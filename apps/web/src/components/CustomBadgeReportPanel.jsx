@@ -9,6 +9,8 @@
 // it keeps focus), on the confirmation once it is sent. A cancel hands
 // focus back to the trigger (the parent's onClose does that).
 import { useEffect, useId, useRef, useState } from 'react';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { badgeReportRefusalWords } from '../lib/badgeReportSpanish.js';
 import BusyLabel from './BusyLabel.jsx';
 import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
 
@@ -21,6 +23,7 @@ import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
  * @param {(args: object) => Promise<{ ok: boolean, error?: string }>} [props.send] test seam
  */
 export default function CustomBadgeReportPanel({ uid, badge, user, onClose, send }) {
+  const { text } = usePublicLanguage();
   const headId = useId();
   const [phase, setPhase] = useState('confirm');
   const [error, setError] = useState('');
@@ -64,11 +67,11 @@ export default function CustomBadgeReportPanel({ uid, badge, user, onClose, send
     return (
       <div className="mt-sm flex flex-col items-start gap-xs">
         <p ref={doneRef} tabIndex={-1} role="status" className="text-caption text-text-secondary">
-          Report sent for “{badge}”. Event staff review reports within one business day, and the same day during
-          the event.
+          {text(`Report sent for “${badge}”. Event staff review reports within one business day, and the same day during the event.`,
+            `Se envió el reporte sobre “${badge}”. El equipo del evento revisa los reportes en un día hábil, y el mismo día durante el evento.`)}
         </p>
         <button type="button" className={secondaryActionClass} onClick={onClose}>
-          Close
+          {text('Close', 'Cerrar')}
         </button>
       </div>
     );
@@ -84,12 +87,12 @@ export default function CustomBadgeReportPanel({ uid, badge, user, onClose, send
       }}
     >
       <p id={headId} className="text-caption text-text-secondary">
-        Report the badge “{badge}” to the event staff? Staff review every report. The attendee does not see who
-        reported it, and no message is sent to either of you.
+        {text(`Report the badge “${badge}” to the event staff? Staff review every report. The attendee does not see who reported it, and no message is sent to either of you.`,
+          `¿Quieres reportar la insignia “${badge}” al equipo del evento? El equipo revisa todos los reportes. La persona no ve quién la reportó y nadie recibe un mensaje.`)}
       </p>
       {phase === 'failed' ? (
         <p role="alert" className="text-caption text-danger">
-          {error}
+          {text(...badgeReportRefusalWords(error))}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-xs">
@@ -101,10 +104,10 @@ export default function CustomBadgeReportPanel({ uid, badge, user, onClose, send
           aria-busy={phase === 'sending' || undefined}
           onClick={submit}
         >
-          <BusyLabel busy={phase === 'sending'} pending="Sending report…">{phase === 'failed' ? 'Try again' : 'Send report'}</BusyLabel>
+          <BusyLabel busy={phase === 'sending'} pending={text('Sending report…', 'Enviando reporte…')}>{phase === 'failed' ? text('Try again', 'Intentar de nuevo') : text('Send report', 'Enviar reporte')}</BusyLabel>
         </button>
         <button type="button" className={secondaryActionClass} disabled={phase === 'sending'} onClick={onClose}>
-          Cancel
+          {text('Cancel', 'Cancelar')}
         </button>
       </div>
     </div>

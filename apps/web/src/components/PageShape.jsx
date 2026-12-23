@@ -294,7 +294,7 @@ function SpeakerShape({ status }) {
   const socials = speaker?.socialHandles ? Object.entries(speaker.socialHandles) : [];
   return (
     <article>
-      <p className="mb-md"><span className="font-data text-caption font-semibold"><Label text="← Back to speakers" /></span></p>
+      <p className="mb-md"><span className="font-data text-caption font-semibold"><Label text={text('← Back to speakers', '← Volver a ponentes')} /></span></p>
       <Rule weight="hairline" />
       <div className="py-sm">
         <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
@@ -343,6 +343,7 @@ export function IndexShape({ status }) {
 const drawNoSection = () => null;
 
 function AttendeesShape({ status }) {
+  const { text } = usePublicLanguage();
   const { features } = useEventConfig();
   const { status: profile } = useProfile();
   // A private directory withholds its sections from a signed-out reader, as
@@ -351,8 +352,8 @@ function AttendeesShape({ status }) {
   return (
     <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
       <SystemPage pageId="attendees" aboveOnly renderSection={withheld ? drawNoSection : undefined}>
-        <h1 className={H1}>Attendees</h1>
-        {IS_DEMO ? <p className="mt-xs text-body"><Label text="A sample of fictional attendees. These profiles show how the directory works." /></p> : null}
+        <h1 className={H1}>{text('Attendees', 'Asistentes')}</h1>
+        {IS_DEMO ? <p className="mt-xs text-body"><Label text={text('A sample of fictional attendees. These profiles show how the directory works.', 'Una muestra de asistentes ficticios. Estos perfiles muestran cómo funciona el directorio.')} /></p> : null}
         <IndexShape status={status} />
       </SystemPage>
       <div />

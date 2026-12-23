@@ -14,7 +14,7 @@ import LoadingState from './LoadingState.jsx';
 import SystemPage from './SystemPage.jsx';
 import { Bar, Control, Label } from './PageShape.jsx';
 import { secondaryActionClass } from './controlClasses.js';
-import { updatesTitle } from '../lib/pageTitles.js';
+import { backToSponsors, updatesTitle } from '../lib/pageTitles.js';
 
 // A page whose first wait sits under its own heading, or in its own column,
 // names that frame here. The route's chunk fallback draws its figure inside
@@ -92,10 +92,11 @@ function SessionFrame({ children }) {
 
 function UpdateFrame({ children }) {
   const { updates = [] } = useContent();
+  const { text } = usePublicLanguage();
   const { id } = useParams();
   return (
     <article>
-      <Back text="← Back to updates" />
+      <Back text={text('← Back to updates', '← Volver a novedades')} />
       <header><Title text={updates.find((update) => update.id === id)?.title} /><Line /></header>
       <Below>{children}</Below>
     </article>
@@ -128,11 +129,12 @@ function SponsorsFrame({ children }) {
 
 function SponsorFrame({ children }) {
   const { organizationsData = [], getPage } = usePublicContent();
+  const { text } = usePublicLanguage();
   const { slug } = useParams();
   const org = organizationsData.find((item) => item.id === slug);
   return (
     <article>
-      <span className="font-data text-caption"><Label text={`← Back to ${(pageHeading(getPage?.('sponsors')) || 'Sponsors').toLowerCase()}`} /></span>
+      <span className="font-data text-caption"><Label text={`← ${backToSponsors(getPage?.('sponsors'), text)}`} /></span>
       <header className="mt-lg">
         {org?.logoPath ? <div className="mb-lg max-w-sm"><div className="max-h-40 bg-surface-alt" style={imageBoxStyle(storedImageSize(org.logoPath), '10rem') ?? { height: '10rem' }} /></div> : null}
         <Title text={org?.name} />

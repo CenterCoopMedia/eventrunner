@@ -25,13 +25,14 @@ import { useRouteResult } from '../lib/routeResult.js';
 import { useContentWait } from '../components/useContentWait.jsx';
 
 function NotFoundState() {
+  const { text } = usePublicLanguage();
   return (
     <EmptyState
-      title="This update is not available"
-      description="It may not be published yet, or the link may be out of date."
+      title={text('This update is not available', 'Esta novedad no está disponible')}
+      description={text('It may not be published yet, or the link may be out of date.', 'Puede que todavía no se haya publicado o que el enlace sea antiguo.')}
       action={
         <Link to="/updates" className={primaryActionClass}>
-          Back to updates
+          {text('Back to updates', 'Volver a novedades')}
         </Link>
       }
     />
@@ -56,11 +57,11 @@ export default function UpdateDetail() {
   if (!features.updates) {
     return (
       <EmptyState
-        title="This event doesn’t have public updates"
-        description="Everything else about the event is on the home page."
+        title={text('This event doesn’t have public updates', 'Este evento no tiene novedades públicas')}
+        description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={
           <Link to="/" className={primaryActionClass}>
-            Go to the home page
+            {text('Go to the home page', 'Ir a la página de inicio')}
           </Link>
         }
       />
@@ -78,7 +79,7 @@ export default function UpdateDetail() {
     <article>
       <p className="mb-md">
         <Link to="/updates" className="font-data text-caption font-semibold text-text-secondary hover:text-text-primary hover:underline">
-          ← Back to updates
+          {text('← Back to updates', '← Volver a novedades')}
         </Link>
       </p>
       <header>

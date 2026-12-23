@@ -53,11 +53,11 @@ export default function Speakers() {
   if (!features.speakers) {
     return (
       <EmptyState
-        title="This event doesn’t have a public speaker directory"
-        description="Everything else about the event is on the home page."
+        title={text('This event doesn’t have a public speaker directory', 'Este evento no tiene un directorio público de ponentes')}
+        description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={
           <Link to="/" className={primaryActionClass}>
-            Go to the home page
+            {text('Go to the home page', 'Ir a la página de inicio')}
           </Link>
         }
       />
@@ -78,8 +78,8 @@ export default function Speakers() {
           ) : speakers.length === 0 ? (
             <div className="mt-lg">
               <EmptyState
-                title="Speakers have not been announced yet"
-                description="Speaker profiles appear here once they are published."
+                title={text('Speakers have not been announced yet', 'Todavía no se anunciaron ponentes')}
+                description={text('Speaker profiles appear here once they are published.', 'Los perfiles aparecerán aquí cuando se publiquen.')}
               />
             </div>
           ) : (
@@ -172,7 +172,7 @@ export default function Speakers() {
                       <SpecimenLabel
                         className="mt-2xs"
                         pencil={index === 0}
-                        fields={[{ key: 'Affiliation', value: affiliation }]}
+                        fields={[{ key: text('Affiliation', 'Organización'), value: affiliation }]}
                       />
                     </div>
                     {speaker.bio ? (

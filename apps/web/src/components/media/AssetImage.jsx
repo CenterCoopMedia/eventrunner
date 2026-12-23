@@ -50,17 +50,18 @@ import { imageLoading } from '../../lib/imageLoading.js';
  *   decorative?: boolean,  // the image carries no information; a miss is silent
  *   sizes?: string,        // the slot's width, for the display sizes
  *   style?: object,        // inline size the caller computes, e.g. a box held before load
+ *   size?: { width: number, height: number }|null,  // the image's own size, for an upload newer than the publish
  *   priority?: boolean,    // the page's first visible image; loads at once (lib/imageLoading.js)
  * }} props
  */
-export default function AssetImage({ path, alt = '', className = '', decorative = false, sizes, style, priority = false }) {
+export default function AssetImage({ path, alt = '', className = '', decorative = false, sizes, style, size: givenSize, priority = false }) {
   const url = assetUrl(path);
   const display = useImageSizeSrcSet(path, Boolean(sizes) && Boolean(url));
   // Once the sizes are exhausted, the original gets one retry before it is a
   // miss (lib/useImageRetry.js). A new path starts fresh, so one missing
   // object does not poison the slot for everything chosen after it.
   const retry = useImageRetry(url);
-  const size = storedImageSize(path);
+  const size = storedImageSize(path) ?? givenSize;
 
   if (!url || retry.failed) {
     if (decorative) {

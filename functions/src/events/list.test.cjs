@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { imageSizePaths } = require('shared/imageSizes');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const { createListEventsHandler, internals: { PAGE_SIZE } } = require('./list.cjs');
 
@@ -12,7 +13,7 @@ function event(endsAt, overrides = {}) {
   return { title: endsAt, startsAt, endsAt, timezone: 'America/New_York', format: 'online', cancelled: false, visible: true, ...overrides };
 }
 
-async function list(docs, { query = {}, now = NOW, features = { events: true }, method = 'GET', headers = {} } = {}) {
+async function list(docs, { query = {}, now = NOW, features = { events: true }, method = 'GET', headers = {}, files = {} } = {}) {
   const res = {
     headers: {},
     set(name, value) { this.headers[name] = value; return this; },
@@ -23,6 +24,7 @@ async function list(docs, { query = {}, now = NOW, features = { events: true }, 
   const errors = [];
   await createListEventsHandler({
     db, now: () => now, getConfig: async () => ({}),
+    getBucket: () => ({ file: (path) => ({ download: async () => [Buffer.from(files[path] ?? '')] }) }),
     auth: { verifyIdToken: async (token) => ({ uid: token, email: `${token}@example.org`, email_verified: true }) },
     log: { error: (...args) => errors.push(args) },
   })({ method, query, headers }, res);
@@ -81,6 +83,19 @@ test('the first answer carries the organizer profile, and a later page does not'
   const next = await list({ ...docs, 'config/organizer': organizer }, { query: { past: '2027-02-01T18:00:00.000Z~webinar' } });
   assert.equal(next.statusCode, 200);
   assert.equal(next.body.organizer, null);
+});
+
+test('the first answer states the size of the logo, and none while its size is not known', async () => {
+  const logo = 'cms-images/a1/logo.png';
+  const docs = { 'config/organizer': { name: 'Example Press Club', logo } };
+  const { manifest } = imageSizePaths(logo);
+  const stored = { status: 'ready', source: logo, sourceGeneration: '1', width: 800, height: 200, sizes: [] };
+  const sizeOf = async (files, query) => (await list(docs, { files, query })).body.logoSize;
+  assert.deepEqual(await sizeOf({ [manifest]: JSON.stringify(stored) }), { width: 800, height: 200 });
+  assert.equal(await sizeOf({ [manifest]: JSON.stringify(stored) }, { past: '2027-02-01T18:00:00.000Z~webinar' }), null);
+  assert.equal(await sizeOf({}), null, 'an upload that is still being read');
+  assert.equal(await sizeOf({ [manifest]: JSON.stringify({ ...stored, height: undefined }) }), null);
+  assert.equal((await list({})).body.logoSize, null);
 });
 
 test('hidden and cancelled events are left out, and a card carries only its own fields', async () => {

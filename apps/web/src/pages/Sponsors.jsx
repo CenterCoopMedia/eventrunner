@@ -35,11 +35,11 @@ export default function Sponsors() {
   if (!features.sponsors) {
     return (
       <EmptyState
-        title="This event doesn’t have public sponsors"
-        description="Everything else about the event is on the home page."
+        title={text('This event doesn’t have public sponsors', 'Este evento no tiene patrocinadores públicos')}
+        description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={
           <Link to="/" className={primaryActionClass}>
-            Go to the home page
+            {text('Go to the home page', 'Ir a la página de inicio')}
           </Link>
         }
       />
@@ -58,8 +58,8 @@ export default function Sponsors() {
           ) : visible.length === 0 ? (
             <div className="mt-lg">
               <EmptyState
-                title="Sponsors have not been announced yet"
-                description="Supporting organizations appear here once they are published."
+                title={text('Sponsors have not been announced yet', 'Todavía no se anunciaron patrocinadores')}
+                description={text('Supporting organizations appear here once they are published.', 'Las organizaciones que apoyan el evento aparecerán aquí cuando se publiquen.')}
               />
             </div>
           ) : (

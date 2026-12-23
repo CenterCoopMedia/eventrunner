@@ -47,13 +47,14 @@ function text(value) {
 }
 
 function NotFoundState() {
+  const { text: translate } = usePublicLanguage();
   return (
     <EmptyState
-      title="This speaker isn’t available"
-      description="They may not have been announced yet, or the link may be out of date."
+      title={translate('This speaker isn’t available', 'Este perfil no está disponible')}
+      description={translate('They may not have been announced yet, or the link may be out of date.', 'Puede que todavía no se haya anunciado o que el enlace sea antiguo.')}
       action={
         <Link to="/speakers" className={primaryActionClass}>
-          Back to speakers
+          {translate('Back to speakers', 'Volver a ponentes')}
         </Link>
       }
     />
@@ -84,11 +85,11 @@ export default function SpeakerDetail() {
   if (!features.speakers) {
     return (
       <EmptyState
-        title="This event doesn’t have a public speaker directory"
-        description="Everything else about the event is on the home page."
+        title={translate('This event doesn’t have a public speaker directory', 'Este evento no tiene un directorio público de ponentes')}
+        description={translate('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={
           <Link to="/" className={primaryActionClass}>
-            Go to the home page
+            {translate('Go to the home page', 'Ir a la página de inicio')}
           </Link>
         }
       />
@@ -132,7 +133,7 @@ export default function SpeakerDetail() {
           to="/speakers"
           className="font-data text-caption font-semibold text-text-secondary hover:text-text-primary hover:underline"
         >
-          ← Back to speakers
+          {translate('← Back to speakers', '← Volver a ponentes')}
         </Link>
       </p>
 
@@ -194,7 +195,7 @@ export default function SpeakerDetail() {
 
       {sessions.length > 0 ? (
         <section className="mt-xl" aria-labelledby="speaker-sessions">
-          <SectionHead title="Sessions" level={2} id="speaker-sessions" />
+          <SectionHead title={translate('Sessions', 'Sesiones')} level={2} id="speaker-sessions" />
           {/* No gap: every row opens with its own hairline, the same list
               idiom Schedule.jsx and SessionCard.jsx use. */}
           <ul className="mt-sm">
@@ -228,7 +229,7 @@ export default function SpeakerDetail() {
                           {range.zone ? <span className="ms-2xs">{range.zone}</span> : null}
                         </>
                       ) : (
-                        'Time to be announced'
+                        translate('Time to be announced', 'Hora por confirmar')
                       )}
                     </p>
                   </div>

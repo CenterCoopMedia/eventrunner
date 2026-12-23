@@ -62,18 +62,19 @@ function excerpt(body, maxLen = 200) {
 
 /** The tags beside a title: the category, then "Pinned". */
 function EntryTags({ update }) {
+  const { text } = usePublicLanguage();
   const category = validUpdateCategory(update.category) ? update.category.trim() : null;
   return (
     <>
       {category ? <Tag>{category}</Tag> : null}
-      {update.pinned === true ? <Tag>Pinned</Tag> : null}
+      {update.pinned === true ? <Tag>{text('Pinned', 'Fijada')}</Tag> : null}
     </>
   );
 }
 
 /** The featured post at the head of the page (issue #191). */
 function LeadEntry({ update, timeZone }) {
-  const { language } = usePublicLanguage();
+  const { language, text } = usePublicLanguage();
   const dateLabel = publishDateLabel(update.publishAt, timeZone, language);
   const body = excerpt(update.body, 320);
   return (
@@ -93,7 +94,7 @@ function LeadEntry({ update, timeZone }) {
           label={dateLabel}
         />
       ) : (
-        <p className="byline mt-3xs">Undated</p>
+        <p className="byline mt-3xs">{text('Undated', 'Sin fecha')}</p>
       )}
       {update.featuredImage ? <div className="mt-sm max-w-2xl"><UpdateImage image={update.featuredImage} /></div> : null}
       {body ? <Standfirst className="mt-xs">{body}</Standfirst> : null}
@@ -113,11 +114,11 @@ export default function Updates() {
   if (!features.updates) {
     return (
       <EmptyState
-        title="This event doesn’t have public updates"
-        description="Everything else about the event is on the home page."
+        title={text('This event doesn’t have public updates', 'Este evento no tiene novedades públicas')}
+        description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={
           <Link to="/" className={primaryActionClass}>
-            Go to the home page
+            {text('Go to the home page', 'Ir a la página de inicio')}
           </Link>
         }
       />
@@ -189,7 +190,7 @@ export default function Updates() {
                         {dateLabel ? (
                           <time dateTime={publishDate.toISOString()}>{dateLabel}</time>
                         ) : (
-                          <span>Undated</span>
+                          <span>{text('Undated', 'Sin fecha')}</span>
                         )}
                       </p>
                       {update.featuredImage ? <div className="mt-sm max-w-xl"><UpdateImage image={update.featuredImage} /></div> : null}

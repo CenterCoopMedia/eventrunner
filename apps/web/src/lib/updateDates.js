@@ -137,9 +137,10 @@ export function publishMonthLabel(publishAt, timeZone, language) {
  */
 export function groupUpdates(sorted, timeZone, language) {
   const runs = [];
+  const text = (english, spanish) => (language === 'es' ? spanish : english);
   // Only a real `true` features a post, the value cmsSaveUpdate stores.
   const lead = sorted.find((update) => update?.featured === true) ?? null;
-  if (lead) runs.push({ kind: 'lead', label: 'Featured', members: [lead] });
+  if (lead) runs.push({ kind: 'lead', label: text('Featured', 'Destacada'), members: [lead] });
   const push = (kind, label, update) => {
     const last = runs[runs.length - 1];
     if (last && last.kind === kind && last.label === label) last.members.push(update);
@@ -148,12 +149,12 @@ export function groupUpdates(sorted, timeZone, language) {
   for (const update of sorted) {
     if (update === lead) continue;
     if (update?.pinned === true) {
-      push('pinned', 'Pinned', update);
+      push('pinned', text('Pinned', 'Fijadas'), update);
       continue;
     }
     const month = publishMonthLabel(update?.publishAt, timeZone, language);
     if (month) push('month', month, update);
-    else push('undated', 'Undated', update);
+    else push('undated', text('Undated', 'Sin fecha'), update);
   }
   return runs;
 }

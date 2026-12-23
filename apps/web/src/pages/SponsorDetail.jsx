@@ -10,6 +10,7 @@
 import { useLocation, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { usePublicContent as useContent } from '../contexts/PublicLanguageProvider.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { visibleOrganizations } from '../components/SponsorWall.jsx';
 import AssetImage from '../components/media/AssetImage.jsx';
@@ -22,6 +23,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { pageHeading } from 'shared/page';
+import { backToSponsors } from '../lib/pageTitles.js';
 import { useRouteResult } from '../lib/routeResult.js';
 import { imageBoxStyle, storedImageSize } from '../lib/storedImageSize.js';
 import { useContentWait } from '../components/useContentWait.jsx';
@@ -31,13 +33,14 @@ function paragraphs(value) {
 }
 
 export default function SponsorDetail() {
+  const { text } = usePublicLanguage();
   const { slug } = useParams();
   const { search } = useLocation();
   const { features } = useEventConfig();
   const { organizationsData, scheduleData = [], getPage } = useContent();
   const directoryLabel = pageHeading(getPage?.('sponsors')) || 'Sponsors';
-  const backLabel = `Back to ${directoryLabel.toLowerCase()}`;
-  const roleLabel = IS_DEMO && directoryLabel === 'Partners' ? 'Historical role' : 'Tier';
+  const backLabel = backToSponsors(getPage?.('sponsors'), text);
+  const roleLabel = IS_DEMO && directoryLabel === 'Partners' ? text('Historical role', 'Función histórica') : text('Tier', 'Nivel');
   const org = features.sponsors && visibleOrganizations(organizationsData).find((item) => item.id === slug);
   useDocumentTitle(org?.name);
   useRouteResult(Boolean(org));
@@ -45,7 +48,8 @@ export default function SponsorDetail() {
 
   if (!org && features.sponsors && waiting) return waiting;
   if (!org) return (
-    <EmptyState title="This sponsor is not available" description="It may not be published yet, or the link may be out of date."
+    <EmptyState title={text('This sponsor is not available', 'Este patrocinador no está disponible')}
+      description={text('It may not be published yet, or the link may be out of date.', 'Puede que todavía no se haya publicado o que el enlace sea antiguo.')}
       action={<Link to={{ pathname: "/sponsors", search }} className={primaryActionClass}>{backLabel}</Link>} />
   );
   const bio = paragraphs(org.bio);
@@ -66,16 +70,16 @@ export default function SponsorDetail() {
         {tier ? <dl className="definition-list mt-md"><DefinitionPair term={roleLabel}>{tier}</DefinitionPair></dl> : null}
       </header>
       {bio.length > 0 ? <section className="mt-xl" aria-labelledby="sponsor-about">
-        <h2 id="sponsor-about" className="font-heading text-h2 font-semibold">About {org.name}</h2>
-        {bio.map((text, index) => <p key={index} className="mt-md text-body text-text-secondary">{text}</p>)}
+        <h2 id="sponsor-about" className="font-heading text-h2 font-semibold">{text(`About ${org.name}`, `Sobre ${org.name}`)}</h2>
+        {bio.map((words, index) => <p key={index} className="mt-md text-body text-text-secondary">{words}</p>)}
       </section> : null}
       {support.length > 0 ? <section className="mt-xl" aria-labelledby="sponsor-support">
-        <h2 id="sponsor-support" className="font-heading text-h2 font-semibold">At the summit</h2>
-        {support.map((text, index) => <p key={index} className="mt-md text-body text-text-secondary">{text}</p>)}
+        <h2 id="sponsor-support" className="font-heading text-h2 font-semibold">{text('At the summit', 'En el evento')}</h2>
+        {support.map((words, index) => <p key={index} className="mt-md text-body text-text-secondary">{words}</p>)}
       </section> : null}
       <div className="mt-xl flex flex-wrap gap-md">
-        {isSafeHref(org.url) ? <ExternalLink href={org.url} className={primaryActionClass}>Visit {org.name}</ExternalLink> : null}
-        {features.schedule ? <Link to={{ pathname: sessionPath || '/schedule', search }} className={primaryActionClass}>{sessionPath ? 'Read about the supported session' : 'Explore the program'}</Link> : null}
+        {isSafeHref(org.url) ? <ExternalLink href={org.url} className={primaryActionClass}>{text(`Visit ${org.name}`, `Visitar ${org.name}`)}</ExternalLink> : null}
+        {features.schedule ? <Link to={{ pathname: sessionPath || '/schedule', search }} className={primaryActionClass}>{sessionPath ? text('Read about the supported session', 'Leer sobre la sesión patrocinada') : text('Explore the program', 'Ver el programa')}</Link> : null}
       </div>
     </article>
   );
