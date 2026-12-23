@@ -15,6 +15,7 @@ const CONFERENCE_WORDS = /\b(attendees?|speakers?|sponsors?|sessions|tickets?|sc
 const ADMIN_LINES = new Set([
   'A conference gets a site of its own, with a schedule, speakers and tickets.',
   'Create and send invoices to sponsors and partners, then track payments.',
+  'Create an invoice for a sponsor or partner.',
 ]);
 
 /** What a reader of the page must not find. */
@@ -101,7 +102,8 @@ test.describe.serial('a site with no conference', () => {
     for (const address of addresses) {
       await page.goto(address);
       await expect(page.locator('main h1'), address).toBeVisible();
-      await expect(page.locator('main [aria-busy="true"]'), address).toHaveCount(0);
+      // A page draws its heading before its content arrives.
+      await expect(page.locator('main').locator('.admin-loading-state, [aria-busy="true"]'), address).toHaveCount(0);
       const text = await page.locator('main').innerText();
       expect(text, address).not.toMatch(EMPTY_VALUE);
       const lines = text.replaceAll('Event Runner', '').split('\n').filter((line) => CONFERENCE_WORDS.test(line) && !ADMIN_LINES.has(line));

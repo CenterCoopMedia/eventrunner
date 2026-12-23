@@ -3,5 +3,6 @@
   "title": "On now and next on the home page",
   "summary": "While your event runs, the home page can list the sessions that are on now and the ones that start next. It reads your published schedule.",
   "setup": "It is off on a site that you already have. Open the Home page, open Page settings, turn on “Show what is on now and next”, and publish the page.",
-  "to": "pages/home"
+  "to": "pages/home",
+  "conference": true
 }
