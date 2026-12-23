@@ -1,9 +1,11 @@
 // An image address an admin can type reaches an <img src>. Only web, local
 // file and page-relative addresses may: any other scheme draws no image.
+// Quotes and angle brackets are percent-encoded, which a browser does to them
+// in a URL anyway, so the address can never close the attribute it sits in.
 const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'blob:']);
 
 /**
- * The address when it is safe to draw, or null.
+ * The address when it is safe to draw, with <>"' percent-encoded, or null.
  *
  * @param {unknown} src
  * @returns {string|null}
@@ -16,5 +18,6 @@ export function safeImageSrc(src) {
   } catch {
     return null;
   }
-  return SAFE_PROTOCOLS.has(url.protocol) ? src : null;
+  if (!SAFE_PROTOCOLS.has(url.protocol)) return null;
+  return src.replace(/[<>"']/g, (mark) => `%${mark.charCodeAt(0).toString(16).toUpperCase()}`);
 }

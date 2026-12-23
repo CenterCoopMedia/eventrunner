@@ -9,6 +9,10 @@ describe('safeImageSrc', () => {
     expect(safeImageSrc('blob:http://localhost/1234')).toBe('blob:http://localhost/1234');
   });
 
+  it('percent-encodes quotes and angle brackets', () => {
+    expect(safeImageSrc('/branding/a"b<c>\'d.png')).toBe('/branding/a%22b%3Cc%3E%27d.png');
+  });
+
   it('draws nothing for any other scheme or an empty value', () => {
     expect(safeImageSrc('javascript:alert(1)')).toBeNull();
     expect(safeImageSrc(' JavaScript:alert(1)')).toBeNull();
