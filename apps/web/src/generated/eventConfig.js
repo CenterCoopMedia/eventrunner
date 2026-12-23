@@ -188,6 +188,7 @@ export const theme = {
     ogDefault: 'branding/nclocal-og.png',
     favicon: 'branding/nclocal-favicon.svg',
   },
+  phoneHeader: 'classic',
 };
 
 export const launch = {

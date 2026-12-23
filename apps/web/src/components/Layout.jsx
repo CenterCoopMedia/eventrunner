@@ -93,6 +93,7 @@ import { buildNameplate } from './editorial/Nameplate.jsx';
 import { openingDividerDrawing, useSectionDivider } from './editorial/Motif.jsx';
 import { useOpeningDivider } from '../lib/openingDivider.js';
 import RegistrationAction from './RegistrationAction.jsx';
+import PhoneHeaderControls from './PhoneHeaderControls.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { isChunkLoadError, recoverChunk } from '../lib/chunkReload.js';
 import DemoBanner from './DemoBanner.jsx';
@@ -104,7 +105,7 @@ import { useMenu } from '../lib/useMenu.js';
 import { watchSiteMotion } from '../lib/siteMotionWatch.js';
 import './siteMotion.css';
 import { linkSiteLook } from './siteLookSheet.js';
-import { siteLookInUse } from 'shared/themeAppearance';
+import { resolvePhoneHeader, siteLookInUse } from 'shared/themeAppearance';
 
 // The feedback dialog and the change request dialog (issue #188) each sit
 // behind a flag that is off by default and open only on a press, so they
@@ -370,6 +371,11 @@ export default function Layout() {
   const accountActionsRef = useRef(null);
   const headerFocusRef = useRef(null);
   const compactHeader = useMediaQuery('(max-width: 639px)');
+  // The phone header (#2055). It reads the languages the event offers, which
+  // the first paint knows, not the ones that have loaded.
+  const bilingual = mayHaveSpanish(eventConfig);
+  const phoneLayout = compactHeader ? resolvePhoneHeader(theme, bilingual) : 'classic';
+  const phoneHeader = phoneLayout !== 'classic';
   // The site's movement (#2055): reveals, count-up, the header on scroll,
   // following data-movement on this page's root (or its preview frame).
   const surfaceRef = useRef(null);
@@ -536,6 +542,8 @@ export default function Layout() {
   const primaryNavItems = compactHeader || navPlacement === 'side' ? navItems : navItems.slice(0, TOP_MENU_SIZE);
   const moreNavItems = compactHeader || navPlacement === 'side' ? [] : navItems.slice(TOP_MENU_SIZE);
   const accountInHeader = !compactHeader;
+  const languages = (short) => (available.length > 1
+    ? <Suspense fallback={null}><LanguageChoice short={short} /></Suspense> : null);
   const moreIsActive = moreNavItems.some((item) => !item.custom && matchPath({ path: item.to, end: item.end }, pathname));
 
   // The event's own social accounts, if it has recorded any (M7 issue 3,
@@ -618,13 +626,17 @@ export default function Layout() {
       onClick={closeMenuOnLink}
       data-placement={compactHeader ? 'compact' : navPlacement}
       // In the header bar the header's own hairline is the only rule; the
-      // phone menu keeps one under its open list.
+      // classic phone menu keeps one under its open list, above the tickets.
       className={
         navPlacement === 'side'
           ? 'site-header-nav relative border-b-hairline border-b-rule-hairline lg:w-48 lg:shrink-0 lg:self-stretch lg:border-b-0 lg:border-e-hairline lg:border-e-rule-hairline lg:pe-md lg:pt-xl'
-          : compactHeader ? 'site-header-nav relative border-b-hairline border-b-rule-hairline' : 'site-header-nav relative'
+          : compactHeader && !phoneHeader ? 'site-header-nav relative border-b-hairline border-b-rule-hairline' : 'site-header-nav relative'
       }
     >
+      {/* One row: the menu opens on the languages. Two rows has them in
+          view, so its menu carries only the note about English text. */}
+      {phoneHeader && bilingual && phoneLayout !== 'two-rows' ? <div className="touch-target">{languages(false)}</div> : null}
+      {phoneLayout === 'two-rows' && language === 'es' ? <p className="pt-xs text-caption text-text-secondary">Puede haber textos en inglés.</p> : null}
       <ul
         className={[
           compactHeader
@@ -646,6 +658,7 @@ export default function Layout() {
           </li>
         ) : null}
       </ul>
+      {phoneLayout === 'row' ? <RegistrationAction placement="header" /> : null}
       {accountInHeader ? null : accountActions}
     </nav>
   ) : null;
@@ -686,7 +699,7 @@ export default function Layout() {
     <div ref={surfaceRef} className="page-surface flex min-h-screen min-h-svh flex-col" data-historical-demo={historicalDemo && theme?.preset === 'newsroom' ? 'nclocal' : undefined}
       onFocusCapture={(event) => {
         const target = event.target;
-        headerFocusRef.current = navRef.current?.contains(target) || accountActionsRef.current?.contains(target) ? target : null;
+        headerFocusRef.current = target === menuButtonRef.current || navRef.current?.contains(target) || accountActionsRef.current?.contains(target) ? target : null;
       }}
       onBlurCapture={() => { headerFocusRef.current = null; }}
     >
@@ -705,25 +718,32 @@ export default function Layout() {
       <header id={TOP_LANDMARK_ID} tabIndex={-1} className="bg-surface">
         <div className="stage">
           <Header
-            mobileControl={
+            phoneLayout={phoneHeader ? phoneLayout : null}
+            mobileControl={<PhoneHeaderControls layout={phoneLayout} languages={bilingual ? languages(true) ?? <span /> : null} menu={(iconOnly) => (
               <button
                 ref={menuButtonRef}
                 type="button"
-                className={`site-header-menu no-print ${quietActionClass}`}
+                className={`site-header-menu no-print ${quietActionClass}${iconOnly ? ' site-header-menu--icon' : ''}`}
                 aria-expanded={menuOpen}
                 data-mobile-visible={compactHeader || settledCompactHeader}
                 aria-controls={accountInHeader ? `${navItems.length ? `${navId} ` : ''}${accountActionsId}` : navId}
                 onClick={() => setMenuOpen((open) => !open)}
                 onKeyDown={closeMenuOnEscape}
               >
-                {text('Menu', 'Menú')}
-                <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" className="disclosure-chevron">
-                  <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                </svg>
+                <span className={iconOnly ? 'sr-only' : undefined}>{text('Menu', 'Menú')}</span>
+                {iconOnly ? (
+                  <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">
+                    <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                ) : (
+                  <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" className="disclosure-chevron">
+                    <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                  </svg>
+                )}
               </button>
-            }
+            )} />}
             variant={headerVariant}
-            actions={(
+            actions={phoneHeader ? null : (
               <div className="site-header-actions no-print">
                 {accountInHeader ? accountActions : null}
                 <RegistrationAction placement="header" />
@@ -736,7 +756,7 @@ export default function Layout() {
             // An unchosen mode keeps the rule the header always had: the
             // logo or icon leads and the name yields to it on phones. A
             // chosen mode whose logo is missing or failed keeps the name.
-            identity={!THEME_HEADER_LOGOS.includes(theme?.headerLogo) ? 'icon'
+            identity={!THEME_HEADER_LOGOS.includes(theme?.headerLogo) ? (phoneHeader && !headerShowsLogo ? 'name' : 'icon')
               : headerShowsLogo ? headerLogo : 'name'}
             markKind={headerShowsLogo ? 'logo' : 'icon'}
             mark={
@@ -776,9 +796,9 @@ export default function Layout() {
           </Header>
           {/* The row's height is held from the first paint, before the
               language code has loaded (#2225). */}
-          {mayHaveSpanish(eventConfig) ? (
+          {bilingual && !phoneHeader ? (
             <div className="no-print touch-target">
-              {available.length > 1 ? <Suspense fallback={null}><LanguageChoice /></Suspense> : null}
+              {languages(false)}
             </div>
           ) : null}
         </div>

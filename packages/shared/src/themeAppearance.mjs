@@ -18,6 +18,8 @@ export {
   THEME_HEADER_LOGOS,
   THEME_HERO_LOGOS,
   THEME_HERO_LAYOUTS,
+  THEME_PHONE_HEADERS,
+  resolvePhoneHeader,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,

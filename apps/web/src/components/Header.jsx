@@ -107,6 +107,7 @@ function useNameFit(barRef, name) {
  *   to?: string,                 // where the identity links
  *   motifMark?: boolean,         // the motif set's nameplate mark beside the name (theme.nameplateMark)
  *   mobileControl?: import('react').ReactNode, // small-screen navigation disclosure
+ *   phoneLayout?: string | null, // the phone header drawn (#2055), null for the classic one
  *   actions?: import('react').ReactNode, // the account control and the ticket button
  *   children?: import('react').ReactNode,  // the navigation
  * }} props
@@ -123,6 +124,7 @@ export default function Header({
   motifMark = false,
   children = null,
   mobileControl = null,
+  phoneLayout = null,
   actions = null,
 }) {
   const markArt = useMotifArt('nameplate-mark');
@@ -248,7 +250,7 @@ export default function Header({
   }
 
   return (
-    <div className={`site-header-treatment site-header--${treatment} border-b-hairline border-b-rule-hairline`}>
+    <div className={`site-header-treatment site-header--${treatment} border-b-hairline border-b-rule-hairline`} data-phone-header={phoneLayout ?? undefined}>
       <div ref={barRef} className="site-header-bar">
         {identityNode}
         {mobileControl}

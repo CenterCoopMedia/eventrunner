@@ -1,31 +1,34 @@
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
-import { quietActionClass } from './controlClasses.js';
+import { controlStateClass, quietActionClass } from './controlClasses.js';
 
 export const languageLabels = { en: 'English', es: 'Español' };
 
-export default function LanguageChoice() {
+// `short` is the phone header's second row (#2055): EN and ES in one box. The
+// name read aloud stays the language's own, and starts with the letters shown.
+export default function LanguageChoice({ short = false }) {
   const { language, available, select, text } = usePublicLanguage();
   if (available.length < 2) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-sm">
-      <div role="group" aria-label={text('Site language', 'Idioma del sitio')} className="flex flex-wrap gap-x-2xs">
+    <div className={short ? undefined : 'flex flex-wrap items-center gap-x-sm'}>
+      <div role="group" aria-label={text('Site language', 'Idioma del sitio')} className={short ? 'flex rounded-brand border-hairline border-control' : 'flex flex-wrap gap-x-2xs'}>
         {available.map((option) => (
           <button
             key={option}
             type="button"
             lang={option}
             aria-pressed={language === option}
-            className={`${quietActionClass} aria-pressed:font-semibold aria-pressed:underline`}
+            aria-label={short ? languageLabels[option] : undefined}
+            className={short ? `${controlStateClass} touch-target flex-1 font-data text-caption aria-pressed:font-semibold aria-pressed:underline` : `${quietActionClass} aria-pressed:font-semibold aria-pressed:underline`}
             onClick={() => select(option)}
           >
-            {languageLabels[option]}
+            {short ? option.toUpperCase() : languageLabels[option]}
           </button>
         ))}
       </div>
       {/* The note takes the width left beside the buttons: two caption lines
           fit in the height the header holds for this row. It wraps below
           them only at large text sizes. */}
-      {language === 'es' ? <p className="flex-1 text-caption text-text-secondary">Puede haber textos en inglés.</p> : null}
+      {!short && language === 'es' ? <p className="flex-1 text-caption text-text-secondary">Puede haber textos en inglés.</p> : null}
     </div>
   );
 }

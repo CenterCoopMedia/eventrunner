@@ -1145,6 +1145,26 @@ describe('publishing the theme', () => {
     expect(theme.heroLogo).toBe('instead');
   });
 
+  it('stores the phone header only once it is chosen, and offers three rows only to a site that has them', async () => {
+    // The demo snapshot under every test theme names the header it has.
+    const { getByLabelText, unmount } = await renderBranding({ ...PRESET_THEME, phoneHeader: undefined });
+    expect(getByLabelText('Three rows')).toBeChecked();
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).theme).not.toHaveProperty('phoneHeader');
+    fireEvent.click(getByLabelText('Two rows'));
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetch.mock.calls[1][1].body).theme.phoneHeader).toBe('two-rows');
+    unmount();
+
+    const { getByLabelText: fresh, queryByLabelText } = await renderBranding({ ...PRESET_THEME, phoneHeader: 'auto' });
+    expect(fresh('Automatic')).toBeChecked();
+    expect(queryByLabelText('Three rows')).toBeNull();
+  });
+
   it('stores the hero layout only once it is chosen, and the fade only behind the text', async () => {
     const { getByLabelText, queryByLabelText } = await renderBranding(PRESET_THEME);
     expect(getByLabelText('Beside')).toBeChecked();

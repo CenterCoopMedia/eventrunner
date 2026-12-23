@@ -54,6 +54,7 @@ import {
   THEME_HEADERS,
   THEME_HEADER_LOGOS,
   THEME_HERO_LAYOUTS,
+  THEME_PHONE_HEADERS,
   THEME_IMAGE_TREATMENTS,
   THEME_AVATAR_STYLES,
   THEME_LOGO_ALT_MAX,
@@ -191,6 +192,15 @@ const HEADER_LOGO_OPTIONS = [
 ];
 
 /** How the home hero places its photograph. Grey bars are text, boxes are the photo. */
+const PHONE_HEADER_CLASSIC = { value: 'classic', name: 'Three rows', summary: 'The logo and menu, then tickets, then languages, as now.', shapes: [[14, 3, 36, 34, 'outline'], [17, 6, 12], [42, 6, 5], [17, 13, 30, 4], [17, 21, 12, 2, 'faint']] };
+/** The public header on a phone (#2055). */
+const PHONE_HEADER_CHOICES = Object.freeze([
+  { value: 'auto', name: 'Automatic', summary: 'Two rows on a site with two languages. One row with tickets on a site with one.', shapes: [[4, 3, 26, 34, 'outline'], [7, 6, 9], [22, 6, 5], [7, 13, 11, 4], [20, 13, 7, 4, 'faint'], [34, 3, 26, 34, 'outline'], [37, 6, 7], [46, 5, 6, 4], [54, 6, 3]] },
+  { value: 'row', name: 'One row', summary: 'The logo, the name and the menu. Tickets and languages are in the menu.', shapes: [[14, 3, 36, 34, 'outline'], [17, 6, 16], [42, 6, 5]] },
+  { value: 'row-tickets', name: 'One row with tickets', summary: 'A small ticket button beside the menu. Languages are in the menu.', shapes: [[14, 3, 36, 34, 'outline'], [17, 6, 11], [31, 5, 9, 5], [43, 6, 4]] },
+  { value: 'two-rows', name: 'Two rows', summary: 'Tickets and a short language switch under the logo and the menu.', shapes: [[14, 3, 36, 34, 'outline'], [17, 6, 16], [42, 6, 5], [17, 13, 18, 4], [37, 13, 10, 4, 'faint']] },
+]);
+
 const HERO_LAYOUT_CHOICES = Object.freeze([
   { value: 'split', name: 'Beside', summary: 'The photo fills the side of the hero next to the text.', shapes: [[6, 12, 22], [6, 18, 18], [6, 24, 14], [36, 4, 24, 32]] },
   { value: 'image', name: 'Behind', summary: 'The photo fills the whole hero, faded behind the text.', shapes: [[4, 4, 56, 32], [10, 12, 26], [10, 18, 20], [10, 24, 14]] },
@@ -321,6 +331,8 @@ export function toForm(theme) {
     // null until the organizer decides: the page then works it out.
     headlineAccentOwnLine: typeof theme?.headlineAccentOwnLine === 'boolean' ? theme.headlineAccentOwnLine : null,
     heroLogo: ['off', 'above', 'instead'].includes(theme?.heroLogo) ? theme.heroLogo : '',
+    // Blank means "not chosen", which draws the header the site has.
+    phoneHeader: pick(theme?.phoneHeader, THEME_PHONE_HEADERS),
     // Blank means "not chosen", which draws the split hero.
     heroLayout: THEME_HERO_LAYOUTS.includes(theme?.heroLayout) ? theme.heroLayout : '',
     heroFade: resolveHeroLayout(theme).fade,
@@ -426,6 +438,7 @@ export function toThemeDoc(form) {
   if (typeof form.headlineAccentOwnLine === 'boolean') doc.headlineAccentOwnLine = form.headlineAccentOwnLine;
   if (form.heroLogo) doc.heroLogo = form.heroLogo;
   if (form.heroLayout) doc.heroLayout = form.heroLayout;
+  if (form.phoneHeader) doc.phoneHeader = form.phoneHeader;
   if (form.heroLayout === 'image') doc.heroFade = form.heroFade;
   if (form.navPlacement) doc.navPlacement = form.navPlacement;
   // Written every time, off included: the live document overlays the built
@@ -583,6 +596,7 @@ const CONFLICT_LABELS = {
   headerLogo: 'Header shows',
   heroLogo: 'Homepage hero shows',
   heroLayout: 'Homepage hero layout',
+  phoneHeader: 'Phone header',
   heroFade: 'Fade',
   logoAlt: 'Logo description',
   headlineAccentWords: 'Highlighted words',
@@ -618,7 +632,7 @@ const STYLE_LOOK_LABELS = {
 
 function brandingTaskForField(field) {
   if (field?.startsWith('theme.logos')
-    || ['theme.headerLogo', 'theme.footerLogo', 'theme.logoAlt', 'theme.heroLogo', 'theme.heroLayout', 'theme.heroFade'].includes(field)) return 'identity';
+    || ['theme.headerLogo', 'theme.footerLogo', 'theme.logoAlt', 'theme.heroLogo', 'theme.heroLayout', 'theme.heroFade', 'theme.phoneHeader'].includes(field)) return 'identity';
   if (field === 'theme.brandColor' || /^theme\.tokens\.(light|dark)\.(surfaceAlt|accent)$/.test(field)) return 'page-style';
   if (field === 'theme.adminScheme') return 'workspace';
   if (['theme.texture', 'theme.headlineAccentWords', 'theme.headlineAccentOwnLine', ...Object.keys(THEME_SITE_STYLE_FIELDS).map((key) => `theme.${key}`)].includes(field)) return 'look';
@@ -743,6 +757,9 @@ export default function AdminBranding() {
   const acknowledged = published?.previous === storedTheme ? published.doc : null;
   const liveTheme = acknowledged ?? theme;
   // Whether the saved theme has a header choice (#1167).
+  // A site leaves the old three rows once: a site that never had them, or that
+  // published another choice, is not offered them.
+  const savedClassicHeader = !THEME_PHONE_HEADERS.includes(liveTheme?.phoneHeader) || liveTheme.phoneHeader === 'classic';
   const savedHeaderLogo = THEME_HEADER_LOGOS.includes(liveTheme?.headerLogo);
   const saved = useMemo(() => themeEditKey(acknowledged ?? toThemeDoc(toForm(theme))), [acknowledged, theme]);
   const isDirty = themeEditKey(candidate) !== saved;
@@ -1080,6 +1097,16 @@ export default function AdminBranding() {
               {/* The hero's photo is the first image block of the home
                   page's hero section, edited below this panel. */}
               <div className="mt-md grid gap-md">
+                <PictureChoice
+                  legend="Phone header"
+                  choices={savedClassicHeader ? [PHONE_HEADER_CLASSIC, ...PHONE_HEADER_CHOICES] : PHONE_HEADER_CHOICES}
+                  columns={PHONE_HEADER_CHOICES.length + (savedClassicHeader ? 1 : 0)}
+                  value={form.phoneHeader || 'classic'}
+                  onChange={(value) => setForm((c) => ({ ...c, phoneHeader: value }))}
+                />
+                {fieldErrors.get('theme.phoneHeader') ? (
+                  <FieldError id="admin-theme-phoneHeader-error" message={fieldErrors.get('theme.phoneHeader')} />
+                ) : null}
                 <PictureChoice
                   legend="Homepage hero layout"
                   choices={HERO_LAYOUT_CHOICES}

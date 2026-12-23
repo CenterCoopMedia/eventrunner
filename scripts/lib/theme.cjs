@@ -266,6 +266,9 @@ function defaultTheme() {
     // Which header the public pages render (design brief §2.1). The theme
     // states the deployment default; a page may override it.
     header: DEFAULT_HEADER,
+    // New sites start on the header that follows their languages (#2055). A
+    // site without the field keeps the one it has.
+    phoneHeader: 'auto',
     logos: { ...PLACEHOLDER_LOGOS },
     placeholderLogos: Object.keys(PLACEHOLDER_LOGOS),
   };
