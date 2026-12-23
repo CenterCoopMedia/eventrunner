@@ -2,7 +2,7 @@
 // One read answers the header, the front page and the event list, so moving
 // between them loads nothing. The shell is the organizer's own: no event
 // navigation, and staff sign in from the footer.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { matchPath, useLocation } from 'react-router';
 import { organizerName } from 'shared/organizer';
 import AnnouncementBanners from '../../components/AnnouncementBanners.jsx';
@@ -21,6 +21,7 @@ import { useComingSoon } from '../../lib/launchSource.js';
 import { useDocumentSite } from '../../lib/useDocumentTitle.js';
 import { storedImageSize } from '../../lib/storedImageSize.js';
 import { fetchEventList } from '../../lib/organizerEvents.js';
+import { RETRY_DELAY_MS } from '../../lib/retrySubscription.js';
 import { useRouteResult } from '../../lib/routeResult.js';
 import { buildNavItems } from '../../lib/siteNavigation.js';
 import OrganizerEvents from './OrganizerEvents.jsx';
@@ -94,20 +95,29 @@ export default function OrganizerSite() {
   const { user } = useAuth();
   const team = comingSoon ? user : null;
   const fetchPage = useCallback((query, signal) => fetchEventList(query, signal, team), [team]);
-  const load = useCallback((signal) => {
-    setFailed(null);
-    fetchPage({}, signal).then(setAnswer, (error) => {
-      if (!signal?.aborted) {
-        console.warn('The events could not be loaded.', error);
-        setFailed(error);
-      }
+  // One read at a time: a new one ends the last, so an older answer never replaces a newer one.
+  const reading = useRef(null);
+  const load = useCallback(() => {
+    reading.current?.abort();
+    const { signal } = reading.current = new AbortController();
+    fetchPage({}, signal).then((list) => { if (!signal.aborted) setAnswer(list); }, (error) => {
+      if (signal.aborted) return;
+      console.warn('The events could not be loaded.', error);
+      setFailed(error);
     });
   }, [fetchPage]);
   useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal);
-    return () => controller.abort();
+    load();
+    return () => reading.current?.abort();
   }, [load]);
+  // With no list yet, the page tries again by itself, and at once when the
+  // signal is back. The message stays while it does.
+  useEffect(() => {
+    if (answer || !failed) return undefined;
+    const timer = setTimeout(load, RETRY_DELAY_MS);
+    globalThis.addEventListener('online', load);
+    return () => { clearTimeout(timer); globalThis.removeEventListener('online', load); };
+  }, [answer, failed, load]);
   // The server moves an event to the past ones at its end, so a page left
   // open reads the list again then. A failed read keeps the list it has and
   // is tried again.
@@ -128,8 +138,8 @@ export default function OrganizerSite() {
       <main id="main-content" tabIndex={-1} className="stage organizer-band flex-1">
         {failed ? (
           <EmptyState page title={text('The events could not be loaded', 'No se pudieron cargar los eventos')}
-            description={text('Check your connection and try again.', 'Comprueba tu conexión e inténtalo de nuevo.')}
-            action={<button type="button" className={primaryActionClass} onClick={() => load()}>{text('Try again', 'Inténtalo de nuevo')}</button>} />
+            description={text('Check your connection. The page tries again by itself.', 'Comprueba tu conexión. La página lo intenta de nuevo.')}
+            action={<button type="button" className={primaryActionClass} onClick={() => { setFailed(null); load(); }}>{text('Try again', 'Inténtalo de nuevo')}</button>} />
         ) : <LoadingState pageLoad label={text('Loading the events…', 'Cargando los eventos…')} />}
       </main>
     );

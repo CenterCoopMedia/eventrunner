@@ -257,6 +257,19 @@ test.describe.serial('an organization site', () => {
     }
   });
 
+  test('an event opened with no signal is not called missing, and opens when the signal is back', async ({ page, context }) => {
+    await put('e2e-no-signal', event(1, { title: 'Signal clinic' }));
+    await page.goto('/events');
+    const link = page.getByRole('link', { name: 'Signal clinic' });
+    await expect(link).toBeVisible();
+    await context.setOffline(true);
+    await link.click();
+    await expect(page.getByRole('heading', { level: 1, name: 'This event could not be loaded' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('This event is not available')).toHaveCount(0);
+    await context.setOffline(false);
+    await expect(page.getByRole('heading', { level: 1, name: 'Signal clinic' })).toBeVisible({ timeout: 60_000 });
+  });
+
   test('with no flagship the page starts with the events ahead, and says when there are none', async ({ page, browser }) => {
     await doc('cmsEvents/e2e-summit').update({ flagship: false });
     await page.goto('/');

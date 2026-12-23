@@ -47,6 +47,24 @@ it('offers another try after a failed load', async () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Press Club' })).toBeInTheDocument();
 });
 
+it('loads by itself when the signal is back, and keeps its message until then', async () => {
+  let load;
+  let last;
+  fetchEventList.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(new Promise((resolve) => { load = resolve; }))
+    .mockReturnValueOnce(new Promise((resolve) => { last = resolve; }));
+  open('/');
+  await screen.findByRole('button', { name: 'Try again' });
+  fireEvent(window, new Event('online'));
+  expect(fetchEventList).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  // A newer read ends this one, so its late answer changes nothing.
+  fireEvent(window, new Event('online'));
+  await act(async () => load(answer({ organizer: { name: 'Old name' } })));
+  expect(screen.queryByText('Old name')).toBeNull();
+  await act(async () => last(answer()));
+  expect(screen.getByRole('heading', { level: 1, name: 'Press Club' })).toBeInTheDocument();
+});
+
 it('names the tab after the organizer, and leaves the served title while the list loads', async () => {
   let load;
   fetchEventList.mockReturnValueOnce(new Promise((resolve) => { load = resolve; }));
