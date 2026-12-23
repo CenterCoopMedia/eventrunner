@@ -886,7 +886,8 @@ export default function AdminEventSettings() {
   if (ticketing?.provider === 'stripe') {
     for (const day of form.days) {
       const from = baseline.current.form.days.find((other) => other.id === day.id)?.date;
-      if (from && day.date && day.date !== from) dayMoves.set(day.id, { dayId: day.id, from, to: day.date, saved: false });
+      // A date field takes a year of up to six digits; the save refuses it.
+      if (from && /^\d{4}-\d\d-\d\d$/.test(day.date) && day.date !== from) dayMoves.set(day.id, { dayId: day.id, from, to: day.date, saved: false });
     }
   }
 

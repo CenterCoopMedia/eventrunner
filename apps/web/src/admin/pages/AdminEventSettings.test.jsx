@@ -680,6 +680,13 @@ describe('AdminEventSettings: an event day with day tickets moves', () => {
     expect(callMock).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the page and its edits when a year has five digits', () => {
+    render(page());
+    move('20277-06-04');
+    expect(screen.getByLabelText('Day 1 date').value).toBe('20277-06-04');
+    expect(callMock).not.toHaveBeenCalled();
+  });
+
   it('still warns when the tickets cannot be counted', async () => {
     callMock.mockRejectedValue(new Error('offline'));
     render(page());
