@@ -25,6 +25,13 @@
  * the email to every Owner. `told` keeps the Owners it accepted, hashed, and
  * the others are tried again the next day.
  *
+ * NEVER SILENT. A step that is due and refused puts `waiting` on the record,
+ * which the sign-ups page shows, and opens one row in `system_errors`, which
+ * raises one alert. The step that goes through clears both.
+ *
+ * A READ-ONLY SITE (`historicalDemo`, how a finished event is closed) still
+ * gets its emails and its deletion: this job does not check that switch.
+ *
  * THE RECORD. `retention_notices/{event id}` holds what was done, for the
  * `endsAt` it was done for. An event whose end moved starts again. Each
  * batch of deletes reads the setting, the event and this record in its own
@@ -41,7 +48,6 @@
 
 const crypto = require('node:crypto');
 const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
-const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { SIGNUPS, RATE_LIMITS } = require('../events/signup.cjs');
 const { TOTALS } = require('../events/noticeChoice.cjs');
@@ -98,8 +104,9 @@ const hashOwner = (email) => crypto.createHash('sha256').update(email).digest('h
 /**
  * Email the Owners who are not in `told`.
  *
- * @returns {Promise<{ told: string[], owners: string[] }>} the Owners the
- *   provider accepted so far, and every Owner, both hashed
+ * @returns {Promise<{ told: string[], owners: string[], refused: boolean }>}
+ *   the Owners the provider accepted so far, and every Owner, both hashed.
+ *   `refused` is false while another pass is still sending.
  */
 async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, step, deleteAfterMs, told }) {
   const channel = transactionalStream(config);
@@ -107,7 +114,7 @@ async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, s
   const owners = ownersOf(config?.bootstrap);
   if (!channel.ok || !url || owners.length === 0) {
     log.error('sign-up deletion notice cannot be sent', { eventId, reason: !channel.ok ? 'transactional-stream' : !url ? 'no-site-url' : 'no-owner' });
-    return { told: [], owners: [] };
+    return { told: [], owners: [], refused: true };
   }
   const rendered = render({
     template: getDefaultTemplate(TEMPLATE_ID), override: null, config, now: () => new Date(nowMs),
@@ -119,6 +126,7 @@ async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, s
   });
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const accepted = new Set(told);
+  let refused = false;
   for (const to of owners) {
     const owner = hashOwner(to);
     if (accepted.has(owner)) continue;
@@ -131,27 +139,49 @@ async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, s
       // One try a day for each Owner, whatever two passes do.
       onceKey: `signup-deletion:${eventId}:${event.endsAt}:${step}:${day}:${owner}`,
       ...(channel.stream ? { messageStream: channel.stream } : {}),
-    }, { reportPreviousFailure: true });
+    }, { reportPreviousFailure: true, onReadOnlySite: true });
     if (sent?.status === 'sent' && sent.accepted !== false) accepted.add(owner);
-    else log.warn('sign-up deletion notice was not accepted', { eventId, step });
+    else if (sent?.status !== 'sent') {
+      refused = true;
+      log.warn('sign-up deletion notice was not accepted', { eventId, step });
+    }
   }
-  return { told: [...accepted], owners: owners.map(hashOwner) };
+  return { told: [...accepted], owners: owners.map(hashOwner), refused };
 }
 
+/** One alert for each step of an event. telemetry/systemErrors.cjs sends it when the row is made. */
+const alertRefFor = (db, eventId, endsAt, step) => db.collection('system_errors')
+  .doc(crypto.createHash('sha256').update(`signup-deletion:${eventId}:${endsAt}:${step}`).digest('hex'));
+const alertRow = (eventId, at, message) => ({
+  kind: 'data-retention-waiting', message, stack: null, url: null, userAgent: null, context: `${NOTICES}/${eventId}`,
+  ipHash: null, resolved: false, alertedAt: null, createdAt: at,
+});
+
 /** Add what one pass sent to the record. Two passes can each have reached some of the Owners. */
-function recordNotice(db, recordRef, { endsAt, step, deleteAfterMs, told, owners, nowMs }) {
+function recordNotice(db, recordRef, { endsAt, step, deleteAfterMs, told, owners, refused, nowMs }) {
+  const alertRef = alertRefFor(db, recordRef.id, endsAt, step);
   return db.runTransaction(async (tx) => {
-    const stored = (await tx.get(recordRef)).data();
+    const [stored, alert] = (await Promise.all([tx.get(recordRef), tx.get(alertRef)])).map((snap) => snap.data());
     const record = stored?.endsAt === endsAt ? stored : { endsAt };
     if (record[`${step}NoticeAt`]) return;
     const all = new Set([...(record.told ?? []), ...told]);
-    const done = owners.every((owner) => all.has(owner));
+    const done = owners.length > 0 && owners.every((owner) => all.has(owner));
+    if (!done && !refused && told.length === 0) return;
+    const at = new Date(nowMs);
+    if (done && alert && !alert.resolved) tx.update(alertRef, { resolved: true, resolvedAt: at, resolvedBy: 'data-retention' });
+    if (refused && !done && !alert) {
+      const why = owners.length === 0 ? 'the site cannot email its Owners' : 'the email to an Owner was not accepted';
+      tx.set(alertRef, alertRow(recordRef.id, at, `The deletion of the sign-ups for the event ${recordRef.id} waits: ${why}. The site tries again each day.`));
+    }
+    const { waiting, ...rest } = record;
     tx.set(recordRef, {
-      ...record,
-      deleteAfter: new Date(Math.max(deleteAfterMs, Date.parse(record.deleteAfter) || 0)).toISOString(),
+      ...rest,
+      ...(done || !(refused || waiting) ? {} : { waiting: waiting ?? { since: at.toISOString() } }),
+      // Nobody was told a date yet, so there is none to keep.
+      ...(all.size === 0 ? {} : { deleteAfter: new Date(Math.max(deleteAfterMs, Date.parse(record.deleteAfter) || 0)).toISOString() }),
       // The next step starts with nobody told.
       told: done ? [] : [...all],
-      ...(done ? { [`${step}NoticeAt`]: new Date(nowMs).toISOString() } : {}),
+      ...(done ? { [`${step}NoticeAt`]: at.toISOString() } : {}),
     });
   });
 }
@@ -212,9 +242,6 @@ async function deleteAll({ db, now, deadlineMs }, query) {
 async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = Date.now, log = console }) {
   const sinceMs = readSince((await retentionRef(db).get()).data());
   if (sinceMs === null) return { outcome: 'off' };
-  const policy = await checkDemoWrites({ db });
-  throwIfDemoPolicyUnavailable(policy);
-  if (!policy.ok) return { outcome: 'off' };
   const deps = { db, now, deadlineMs };
   const nowMs = now();
   const ended = await db.collection(SMALL_EVENTS_COLLECTION)
@@ -222,7 +249,9 @@ async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = 
     .where('endsAt', '<=', new Date(nowMs - RETENTION_DAYS * DAY_MS + FIRST_NOTICE_MS).toISOString())
     .orderBy('endsAt').get();
   let config = null;
-  for (const { id: eventId, ref } of ended.docs) {
+  for (const doc of ended.docs) {
+    const { id: eventId, ref } = doc;
+    const { endsAt } = doc.data();
     if (now() >= deadlineMs) break;
     try {
       const recordRef = db.collection(NOTICES).doc(eventId);
@@ -237,9 +266,11 @@ async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = 
       config ??= await getConfig();
       const told = record?.endsAt === event.endsAt ? record.told ?? [] : [];
       const answer = await tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, ...next, told });
-      if (answer.told.length > 0) await recordNotice(db, recordRef, { endsAt: event.endsAt, ...next, ...answer, nowMs });
+      await recordNotice(db, recordRef, { endsAt: event.endsAt, ...next, ...answer, nowMs });
     } catch (err) {
       log.error('sign-up retention failed', { eventId, error: String(err?.message || err) });
+      const alert = alertRow(eventId, new Date(nowMs), `The deletion of the sign-ups for the event ${eventId} failed. The site tries again each hour. The function log has the reason.`);
+      await alertRefFor(db, eventId, endsAt, 'failed').create(alert).catch(() => {});
     }
   }
   await deleteAll(deps, db.collection(SIGNUPS).where('deletedAt', '<', new Date(nowMs - RETENTION_DAYS * DAY_MS)));
@@ -247,4 +278,18 @@ async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = 
   return { outcome: 'done' };
 }
 
-module.exports = { runSignupRetention, NOTICES };
+/**
+ * Why the deletion of one event's sign-ups waits, for the sign-ups page, or null.
+ *
+ * @returns {Promise<{ since: string, owners: string[] }|null>} `owners` are
+ *   the addresses that did not accept the email; empty when the site has none
+ */
+async function readWaiting({ db, eventId, bootstrap }) {
+  const [setting, event, record] = (await db.getAll(
+    retentionRef(db), db.collection(SMALL_EVENTS_COLLECTION).doc(eventId), db.collection(NOTICES).doc(eventId),
+  )).map((snap) => snap.data());
+  if (readSince(setting) === null || !record?.waiting || record.endsAt !== event?.endsAt) return null;
+  return { since: record.waiting.since, owners: ownersOf(bootstrap).filter((email) => !record.told.includes(hashOwner(email))) };
+}
+
+module.exports = { runSignupRetention, readWaiting, NOTICES };

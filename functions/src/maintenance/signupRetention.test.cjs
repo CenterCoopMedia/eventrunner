@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { runSignupRetention } = require('./signupRetention.cjs');
+const { runSignupRetention, readWaiting } = require('./signupRetention.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
@@ -93,7 +93,7 @@ test('no accepted email, no delete', async () => {
   const refused = setup({ accept: () => works });
   await refused.run(due(0));
   await refused.run(due(0));
-  assert.deepEqual([refused.sent.length, refused.record()], [1, undefined], 'one try a day');
+  assert.deepEqual([refused.sent.length, refused.record().firstNoticeAt], [1, undefined], 'one try a day');
   works = true;
   await refused.run(due(1));
   assert.ok(refused.record().firstNoticeAt);
@@ -102,6 +102,35 @@ test('no accepted email, no delete', async () => {
   const nobody = setup({ bootstrap: { adminEmails: ['help@example.net'], supportAdminEmails: ['help@example.net'] } });
   for (const day of [0, 10, 20, 400]) await nobody.run(due(day));
   assert.deepEqual([nobody.sent.length, nobody.people()], [0, ['a', 'b']]);
+});
+
+test('a deletion that waits says so on the page and raises one alert, and both clear', async () => {
+  let works = false;
+  const bootstrap = { adminEmails: ['owner@example.org', 'second@example.org'] };
+  const site = setup({ bootstrap, accept: (message) => works || (message.to?.email ?? message.to) !== 'second@example.org' });
+  const waiting = () => readWaiting({ db: site.db, eventId: 'clinic', bootstrap });
+  const alerts = async () => (await site.db.collection('system_errors').get()).docs.map((doc) => doc.data());
+  assert.equal(await waiting(), null);
+  for (const day of [-30, -29, -10]) await site.run(due(day));
+  assert.deepEqual(await waiting(), { since: new Date(due(-30)).toISOString(), owners: ['second@example.org'] });
+  const [alert, ...more] = await alerts();
+  assert.deepEqual([more, alert.resolved, alert.alertedAt], [[], false, null]);
+  assert.match(alert.message, /event clinic waits: the email to an Owner was not accepted/);
+  assert.doesNotMatch(JSON.stringify(alert), /example\.org/);
+  works = true;
+  await site.run(due(-9));
+  assert.equal(await waiting(), null);
+  assert.deepEqual((await alerts()).map(({ resolved }) => resolved), [true]);
+
+  const nobody = setup({ bootstrap: { adminEmails: [] } });
+  await nobody.run(due(-30));
+  assert.deepEqual(await readWaiting({ db: nobody.db, eventId: 'clinic', bootstrap: {} }), { since: new Date(due(-30)).toISOString(), owners: [] });
+});
+
+test('a site closed as read-only still gets its emails and its deletion', async () => {
+  const site = setup({ docs: { 'config/event': { name: 'Example site', historicalDemo: true } } });
+  for (const day of [-30, -7, 0]) await site.run(due(day));
+  assert.deepEqual([site.sent.length, site.people()], [2, []]);
 });
 
 test('two passes that each reached one Owner record both', async () => {

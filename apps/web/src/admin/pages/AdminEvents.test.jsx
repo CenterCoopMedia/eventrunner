@@ -599,6 +599,16 @@ describe('two sign-up lists', () => {
     expect(screen.queryByText('Nobody has signed up yet')).toBeNull();
   });
 
+  it('says why a deletion waits, and names the Owner the email did not reach', async () => {
+    const signup = { id: 'a', name: 'Ada Lin', email: 'ada@example.org', status: 'registered', registeredAt: '2026-12-01T15:00:00.000Z', cancelledAt: null };
+    fetch.mockResolvedValueOnce(response({ signups: [signup], deletedAt: null, deletedPeople: null, waiting: { since: '2027-06-13T20:00:00.000Z', owners: ['owner@example.org'] } }));
+    await renderAt('/admin/events/Clinic/signups');
+    await pushEvents([event('Clinic', { timezone: 'America/New_York' })], []);
+    expect(await screen.findByText(/has waited since Jun 13, 2027.*did not reach owner@example\.org\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Access' })).toHaveAttribute('href', '/admin/access');
+    expect(screen.getAllByText('Ada Lin').length).toBeGreaterThan(0);
+  });
+
   it('shows nobody from the event before, however late its answer comes', async () => {
     let first;
     const signups = (name) => response({ signups: [{ id: name, name, email: 'x@example.org', status: 'registered', registeredAt: '2026-12-01T15:00:00.000Z', cancelledAt: null }] });
