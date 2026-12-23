@@ -206,3 +206,12 @@ test('the mail file keeps a copy address and each attachment; the log names the 
   assert.match(log.lines[0], /finance@example\.org/);
   assert.equal(log.lines[0].includes(content), false);
 });
+
+test('mail to the refused domain fails only while the e2e suite captures mail', async () => {
+  const message = { to: 'ada@refused.example.test', from: { email: 'a@example.test' }, subject: 'Hello', text: 'Hi', html: '<p>Hi</p>' };
+  const written = [];
+  const make = (env) => createConsoleProvider({ env, log: { log() {} }, appendFileSync: (...args) => written.push(args) });
+  const refused = await make({ FUNCTIONS_EMULATOR: 'true', E2E_MAIL_FILE: '/tmp/mail.jsonl' }).send(message);
+  assert.deepEqual([refused.status, refused.providerStatus, written.length], ['failed', 422, 0]);
+  assert.equal((await make({ FUNCTIONS_EMULATOR: 'true' }).send(message)).status, 'sent');
+});

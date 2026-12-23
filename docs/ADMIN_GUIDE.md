@@ -432,6 +432,8 @@ Events is on the rail only while **Small events** is on in Features, which is fo
 
 **Full events.** When every place at an event is taken, the public list says **Full** within about a minute. The event's page stays open, and a person who has a place can ask for the email again.
 
+**An email that failed.** The site tries three times to send a person an email about a change, a cancellation or a reminder. If it cannot, the event's **Sign-ups** page marks the person, for example **Did not get the email about the cancellation**, and **Email failed** shows only those people. Press **Send again** to try once more. If the mail service refuses it again, check the address or tell the person another way. **May not have the email** means that the first one may have arrived, so the page asks before it sends a second one. The mark goes away when a later email about the event reaches the person, or when the event ends.
+
 **Cancel or hide.** **This event is cancelled** takes an event off the list. Its page stays and says that it is cancelled. Clear **Show this event when it is published** and publish to take the page off the site too.
 
 **Edit organizer profile** changes the name, logo, summary, text and links on the home page. It has no draft: **Save and publish** changes the site at once.

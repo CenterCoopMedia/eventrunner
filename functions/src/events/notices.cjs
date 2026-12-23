@@ -30,6 +30,11 @@
  * the pass that made it stopped. A send with an unknown result counts as
  * told at once, because a second copy is worse.
  *
+ * NOT SILENT. An email that is given up leaves `missed` on the sign-up: what
+ * the person was last told, and whether the email may have arrived. Staff see
+ * it in the list of sign-ups and can send the news again (`resendNotice`). An
+ * accepted email clears it, because each one has all the details.
+ *
  * WHICH EVENTS. Those that have not ended, on a site with the `events`
  * feature on. A hidden event still counts: hiding takes its page off the
  * site, and only cancelling calls the event off.
@@ -40,7 +45,7 @@ const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoW
 const { EVENT_PRIVATE } = require('./meeting.cjs');
 const { SIGNUPS, freshNews } = require('./signup.cjs');
 const { TOTALS } = require('./noticeChoice.cjs');
-const { eventNews, newsKey, sendEventEmail } = require('./eventEmail.cjs');
+const { eventNews, newsKey, eventEmailProblem, sendEventEmail } = require('./eventEmail.cjs');
 
 const MAX_TRIES = 3;
 const PARALLEL_SENDS = 10;
@@ -63,19 +68,44 @@ function templateFor(told, news, event, meeting) {
   return PHASES.indexOf(phase) > Math.max(0, PHASES.indexOf(toldPhase)) ? 'event.reminder' : null;
 }
 
-/** Email one person, and store what they know now. False when this site cannot send. */
-async function tellPerson(deps, { ref, eventRef, meetingRef }) {
+/** The email that a person whose last one was given up still needs, or null. */
+function missedTemplate(signup, event, meeting, nowMs) {
+  if (signup?.status !== 'registered' || !signup.missed || !(Date.parse(event?.endsAt) > nowMs)) return null;
+  const templateId = templateFor(signup.missed.told, newsKey(event, meeting, nowMs), event, meeting);
+  return templateId === 'event.reminder' && nowMs >= Date.parse(event.startsAt) ? null : templateId;
+}
+
+/**
+ * What staff read about one person's last email: given up (`missed`, or
+ * `unknown` when it may have arrived), or a change that the next pass still
+ * has to send (`pending`). Null when the person is up to date.
+ */
+function noticeStatus(signup, event, meeting, nowMs) {
+  const missed = missedTemplate(signup, event, meeting, nowMs);
+  if (missed) return { state: signup.missed.unknown ? 'unknown' : 'missed', about: missed };
+  if (signup?.status !== 'registered' || !(Date.parse(event?.endsAt) > nowMs)) return null;
+  const next = templateFor(signup.told, newsKey(event, meeting, nowMs), event, meeting);
+  return next && next !== 'event.reminder' ? { state: 'pending', about: next } : null;
+}
+
+/**
+ * Email one person, and store what they know now.
+ *
+ * @returns {Promise<'cannot-send'|'sent'|'sending'|'refused'|'unknown'>}
+ *   `sent` also when there was nothing to send
+ */
+async function tellPerson(deps, { ref, eventRef, meetingRef, lastTry = false }) {
   const { db, log, now } = deps;
   // The event again for each person: a pass that started before a change must
   // not send the old details after the pass that sent the new ones. One read
   // of all three, so an email never mixes an old time with a new link.
   const [snap, eventSnap, meetingSnap] = await db.getAll(ref, eventRef, meetingRef);
   const signup = snap.exists ? snap.data() : null;
-  if (signup?.status !== 'registered' || !eventSnap.exists) return true;
+  if (signup?.status !== 'registered' || !eventSnap.exists) return 'sent';
   const event = eventSnap.data();
   const meeting = meetingSnap.exists ? meetingSnap.data() : null;
   const news = newsKey(event, meeting, now());
-  if (signup.told === news) return true;
+  if (signup.told === news) return 'sent';
   const templateId = templateFor(signup.told, news, event, meeting);
   // Stored as told with no email, so this person does not take a place in the
   // batch of every later pass: no news to send, or a reminder after the start.
@@ -85,12 +115,14 @@ async function tellPerson(deps, { ref, eventRef, meetingRef }) {
   const sent = !templateId || late ? { status: 'sent' } : await sendEventEmail(deps, {
     templateId, onceKey: `event-notice:${ref.id}:${signup.noticeKey}:${about}`, signupId: ref.id, signup, event, meeting, nowMs: now(),
   }, { reportPreviousFailure: true });
-  if (!sent) return false;
+  if (!sent) return 'cannot-send';
   // Another pass claimed this email and waits for the provider, or stopped.
   const waiting = Boolean(sent.skipped) && sent.status === 'sent' && sent.accepted !== true;
   const tries = signup.noticeTries + 1;
   const refused = sent.status !== 'sent' && !sent.ambiguous && !sent.uncertain;
   if (refused) log.warn('event notice refused', { signupId: ref.id, templateId, tries });
+  const givenUp = lastTry ? !waiting : tries >= MAX_TRIES;
+  const accepted = Boolean(templateId) && !late && !waiting && sent.status === 'sent';
   await db.runTransaction(async (tx) => {
     const [latest, eventNow, meetingNow] = await Promise.all([tx.get(ref), tx.get(eventRef), tx.get(meetingRef)]);
     // Cancelled and signed up again, or told something newer, while the email left.
@@ -98,10 +130,43 @@ async function tellPerson(deps, { ref, eventRef, meetingRef }) {
     const current = eventNow.exists && newsKey(eventNow.data(), meetingNow.exists ? meetingNow.data() : null, now()) === news;
     if (!current) {
       if (!refused && !waiting) tx.update(ref, { told: news });
-    } else if (waiting && tries < MAX_TRIES) tx.update(ref, { noticeTries: tries });
-    else tx.update(ref, refused && tries < MAX_TRIES ? freshNews(signup.told, tries) : freshNews(news));
+    } else if (waiting && !givenUp) tx.update(ref, { noticeTries: tries });
+    else if (refused && !givenUp) tx.update(ref, freshNews(signup.told, tries));
+    else if (accepted) tx.update(ref, { ...freshNews(news), missed: null });
+    else if (!templateId || late) tx.update(ref, freshNews(news));
+    // The oldest news they missed stays, so a send again covers all of it.
+    else tx.update(ref, { ...freshNews(news), missed: { told: latest.data().missed?.told ?? signup.told, unknown: !refused, at: new Date(now()) } });
   });
-  return true;
+  if (waiting) return 'sending';
+  if (refused) return 'refused';
+  return sent.status === 'sent' ? 'sent' : 'unknown';
+}
+
+/**
+ * Send one person the news that was given up, for staff. Taking `missed` off
+ * the sign-up is the claim: a second press finds none and sends nothing. The
+ * hourly pass sends it if this call stops after the claim.
+ *
+ * @param {{ db, getConfig, sendEmail: Function, canAttach?: boolean, now?: () => number, log?: Console }} options
+ * @param {{ eventId: string, signupId: string, confirmed: boolean }} request
+ *   `confirmed` when staff accept that the first email may have arrived
+ * @returns {Promise<'nothing'|'confirm'|'cannot-send'|'sent'|'sending'|'refused'|'unknown'>}
+ */
+async function resendNotice({ db, getConfig, sendEmail, canAttach = false, now = Date.now, log = console }, { eventId, signupId, confirmed }) {
+  const config = await getConfig();
+  if (eventEmailProblem(config)) return 'cannot-send';
+  const ref = db.collection(SIGNUPS).doc(signupId);
+  const eventRef = db.collection(SMALL_EVENTS_COLLECTION).doc(eventId);
+  const meetingRef = db.collection(EVENT_PRIVATE).doc(eventId);
+  const refusal = await db.runTransaction(async (tx) => {
+    const [snap, event, meeting] = await Promise.all([tx.get(ref), tx.get(eventRef), tx.get(meetingRef)]);
+    const signup = snap.data();
+    if (signup?.eventId !== eventId || !missedTemplate(signup, event.data(), meeting.data() ?? null, now())) return 'nothing';
+    if (signup.missed.unknown && !confirmed) return 'confirm';
+    tx.update(ref, { ...freshNews(signup.missed.told), missed: null });
+    return null;
+  });
+  return refusal ?? tellPerson({ db, sendEmail, canAttach, now, log, config }, { ref, eventRef, meetingRef, lastTry: true });
 }
 
 /**
@@ -144,7 +209,7 @@ async function runEventNotices({ db, getConfig, sendEmail, canAttach = false, ev
         while (canSend && queue.length > 0 && now() < deadlineMs) {
           const { ref } = queue.shift();
           try {
-            canSend = await tellPerson(deps, { ref, eventRef, meetingRef }) && canSend;
+            canSend = await tellPerson(deps, { ref, eventRef, meetingRef }) !== 'cannot-send' && canSend;
           } catch (err) {
             log.error('event notice failed', { signupId: ref.id, error: String(err?.message || err) });
           }
@@ -194,5 +259,7 @@ function buildHandlers() {
 module.exports = {
   get handlers() { return buildHandlers(); },
   runEventNotices,
+  noticeStatus,
+  resendNotice,
   internals: { MAX_TRIES, eventChanged, linkChanged },
 };
