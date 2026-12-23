@@ -17,29 +17,32 @@
 // disappears and never lies about what a visitor would receive.
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { isUnconfirmedError } from '../../lib/authedWrite.js';
 import {
   SCHEDULE_VISIBILITIES,
   setScheduleVisibility,
   subscribeOwnScheduleShare,
 } from '../../lib/scheduleShareSource.js';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import ShareLink from '../ShareLink.jsx';
 import { quietActionClass } from '../controlClasses.js';
 import { Radio } from '../forms/Choice.jsx';
 
 const RANK = Object.freeze({ private: 0, attendees_only: 1, public: 2 });
 
+// [English, Spanish].
 const LEVEL_COPY = Object.freeze({
   private: {
-    label: 'Nobody',
-    description: 'Only you can see your saved sessions. A shared link says the schedule is private.',
+    label: ['Nobody', 'Nadie'],
+    description: ['Only you can see your saved sessions. A shared link says the schedule is private.', 'Solo tú puedes ver tus sesiones guardadas. El enlace compartido dice que el programa es privado.'],
   },
   attendees_only: {
-    label: 'Attendees',
-    description: 'Signed-in attendees with access can see your saved sessions.',
+    label: ['Attendees', 'Asistentes'],
+    description: ['Signed-in attendees with access can see your saved sessions.', 'Quienes asisten al evento y tienen acceso pueden ver tus sesiones guardadas después de iniciar sesión.'],
   },
   public: {
-    label: 'Anyone',
-    description: 'Anyone with your link can see your saved sessions.',
+    label: ['Anyone', 'Cualquier persona'],
+    description: ['Anyone with your link can see your saved sessions.', 'Cualquier persona con tu enlace puede ver tus sesiones guardadas.'],
   },
 });
 
@@ -48,10 +51,11 @@ const LEVEL_COPY = Object.freeze({
  */
 export default function ShareSchedule({ uid }) {
   const { user } = useAuth();
+  const { text } = usePublicLanguage();
   const [share, setShare] = useState(null); // null = never saved anything
   const [pending, setPending] = useState(null); // a wider choice awaiting its second press
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null); // [English, Spanish]
   const confirmRef = useRef(null);
 
   useEffect(
@@ -81,7 +85,7 @@ export default function ShareSchedule({ uid }) {
   async function apply(next) {
     setPending(null);
     setSaving(true);
-    setError('');
+    setError(null);
     try {
       const result = await setScheduleVisibility({ user, visibility: next });
       setShare((was) => ({
@@ -89,7 +93,12 @@ export default function ShareSchedule({ uid }) {
         scheduleVisibility: result?.scheduleVisibility ?? next,
       }));
     } catch (err) {
-      setError(err.message || 'The schedule visibility could not be saved. Try again.');
+      setError([
+        err.message || 'The schedule visibility could not be saved. Try again.',
+        isUnconfirmedError(err)
+          ? 'El servidor no confirmó quién puede ver tu programa. Es posible que el cambio esté guardado. La opción muestra lo que está guardado.'
+          : 'No se pudo guardar quién puede ver tu programa. Inténtalo de nuevo.',
+      ]);
     } finally {
       setSaving(false);
     }
@@ -98,15 +107,15 @@ export default function ShareSchedule({ uid }) {
   return (
     <section aria-labelledby="share-schedule-heading" className="mt-xl">
       <h2 id="share-schedule-heading" className="font-heading text-h3 font-semibold text-text-primary">
-        Share your schedule
+        {text('Share your schedule', 'Comparte tu programa')}
       </h2>
       <p className="mt-2xs text-body text-text-secondary">
-        Your saved sessions have their own visibility, separate from your profile.
+        {text('Your saved sessions have their own visibility, separate from your profile.', 'Tú decides quién ve tus sesiones guardadas, aparte de quién ve tu perfil.')}
       </p>
 
       <fieldset className="mt-sm">
         <legend className="font-data text-caption font-semibold text-text-primary">
-          Who can see your saved sessions
+          {text('Who can see your saved sessions', 'Quién puede ver tus sesiones guardadas')}
         </legend>
         <div className="mt-xs space-y-xs">
           {SCHEDULE_VISIBILITIES.map((value) => (
@@ -114,8 +123,8 @@ export default function ShareSchedule({ uid }) {
               key={value}
               name="scheduleVisibility"
               value={value}
-              label={LEVEL_COPY[value].label}
-              description={LEVEL_COPY[value].description}
+              label={text(...LEVEL_COPY[value].label)}
+              description={text(...LEVEL_COPY[value].description)}
               checked={pending ? pending === value : current === value}
               onChange={() => choose(value)}
               disabled={saving}
@@ -125,11 +134,11 @@ export default function ShareSchedule({ uid }) {
       </fieldset>
 
       {pending ? (
-        <div role="group" aria-label="Confirm widening" className="mt-sm border-t-hairline border-t-rule-hairline pt-sm">
+        <div role="group" aria-label={text('Confirm widening', 'Confirma que más personas podrán ver tu programa')} className="mt-sm border-t-hairline border-t-rule-hairline pt-sm">
           <p className="text-body text-text-primary">
             {pending === 'public'
-              ? 'Anyone with your link will be able to see your saved sessions.'
-              : 'Signed-in attendees will be able to see your saved sessions.'}
+              ? text('Anyone with your link will be able to see your saved sessions.', 'Cualquier persona con tu enlace podrá ver tus sesiones guardadas.')
+              : text('Signed-in attendees will be able to see your saved sessions.', 'Quienes asisten al evento podrán ver tus sesiones guardadas después de iniciar sesión.')}
           </p>
           <div className="mt-xs flex flex-wrap gap-xs">
             <button
@@ -139,10 +148,10 @@ export default function ShareSchedule({ uid }) {
               onClick={() => apply(pending)}
               className={quietActionClass}
             >
-              {pending === 'public' ? 'Share with anyone' : 'Share with attendees'}
+              {pending === 'public' ? text('Share with anyone', 'Compartir con cualquier persona') : text('Share with attendees', 'Compartir con asistentes')}
             </button>
             <button type="button" disabled={saving} onClick={() => setPending(null)} className={quietActionClass}>
-              Keep it as it is
+              {text('Keep it as it is', 'Dejarlo como está')}
             </button>
           </div>
         </div>
@@ -150,16 +159,16 @@ export default function ShareSchedule({ uid }) {
 
       {error ? (
         <p role="alert" className="mt-sm font-data text-caption text-danger">
-          {error}
+          {text(...error)}
         </p>
       ) : null}
 
       <ShareLink
         className="mt-sm"
         path={`/schedule/user/${encodeURIComponent(uid)}`}
-        title="My schedule"
-        shareLabel="Share your schedule link"
-        copyLabel="Copy your schedule link"
+        title={text('My schedule', 'Mi programa')}
+        shareLabel={text('Share your schedule link', 'Compartir el enlace de tu programa')}
+        copyLabel={text('Copy your schedule link', 'Copiar el enlace de tu programa')}
       />
     </section>
   );

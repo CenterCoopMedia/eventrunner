@@ -1,4 +1,4 @@
-// The registration questions, the ticket claim, the order pages, the profile and the dashboard in Spanish (Refs #2216):
+// The registration questions, the ticket claim, the order pages, the profile, the dashboard and the saved schedule in Spanish (Refs #2216):
 // by keyboard, at phone and desktop widths, with a slow network.
 /* global document, window */
 import fs from 'node:fs/promises';
@@ -36,11 +36,15 @@ test.describe.serial('attendee forms in Spanish', () => {
   const formRef = () => adminDb().doc('config/registration_form');
   let originalEvent;
   let originalForm;
+  let originalFeatures;
   const tickets = [];
+  const sessions = [];
 
   test.beforeAll(async () => {
     originalEvent = (await eventRef().get()).data();
+    originalFeatures = (await adminDb().doc('config/features').get()).data();
     originalForm = (await formRef().get()).data() ?? null;
+    await adminDb().doc('config/features').set({ schedule: true, sessionBookmarks: true, sessionMaterials: true }, { merge: true });
     await eventRef().set({ contentLanguages: BILINGUAL, historicalDemo: false }, { merge: true });
     await formRef().set({ revision: 1, standard: { organization: { enabled: true, required: true }, photoConsent: { enabled: true, required: false } }, custom: [] });
   });
@@ -49,6 +53,9 @@ test.describe.serial('attendee forms in Spanish', () => {
     if (originalForm) await formRef().set(originalForm);
     else await formRef().delete();
     await Promise.all(tickets.flatMap((id) => [adminDb().doc(`tickets/${id}`).delete(), adminDb().doc(`ticket_answers/${id}`).delete()]));
+    await Promise.all(sessions.flatMap(({ id, uid }) => ['cmsSchedule', 'sessionBookmarks', 'session_materials', 'session_materials_public'].map((name) => adminDb().doc(`${name}/${id}`).delete())
+      .concat(adminDb().doc(`users/${uid}/bookmarks/${id}`).delete(), adminDb().doc(`schedule_shares/${uid}`).delete())));
+    await adminDb().doc('config/features').set(originalFeatures);
   });
 
   test.beforeEach(async ({ page }) => {
@@ -66,6 +73,7 @@ test.describe.serial('attendee forms in Spanish', () => {
   });
 
   for (const width of [390, 1440]) test(`the forms read in Spanish at ${width}px`, async ({ page }) => {
+    test.setTimeout(120_000);
     const stamp = `${width}-${Date.now()}`;
     const email = `es-forms-${stamp}@example.test`;
     const uid = await ensureUser(email);
@@ -182,5 +190,57 @@ test.describe.serial('attendee forms in Spanish', () => {
     await screenshot(page, `dashboard-es-${width}`);
     await pressKey(page.getByRole('link', { name: 'Editar tu perfil' }));
     await expect(page.getByRole('heading', { level: 1, name: 'Tu perfil' })).toBeVisible();
+
+    await adminDb().doc(`users/${uid}`).set({ registrationStatus: 'approved' }, { merge: true });
+    // A session that has not started, so the server refuses its material.
+    const session = { id: `e2e-es-${stamp}-session`, uid };
+    sessions.push(session);
+    await adminDb().doc(`cmsSchedule/${session.id}`).set({ title: `Taller ${stamp}`, visible: true, type: 'workshop', dayId: originalEvent.days[0].id, startTime: '16:00', endTime: '16:30', speakerIds: [], order: 900 });
+    await adminDb().doc(`session_materials/${session.id}`).set({ sessionId: session.id, type: 'link', url: 'https://example.org/taller', filename: 'Diapositivas', reviewStatus: 'approved' });
+
+    await page.goto('/schedule/mine?lang=es');
+    await expect(page.getByRole('heading', { name: 'Todavía no guardaste sesiones' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Mi programa' })).toBeVisible();
+    await expectStill(page, `my-schedule-es-${width}-empty`);
+    await assertPageFits(page);
+
+    await page.goto(`/schedule/${session.id}?lang=es`);
+    await expect(page.getByRole('heading', { level: 1, name: `Taller ${stamp}` })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Materiales' })).toBeVisible();
+    await pressKey(page.getByRole('button', { name: /^Diapositivas/ }));
+    await expect(page.getByText('Este material todavía no está disponible.')).toBeVisible();
+    await assertPageFits(page);
+    await screenshot(page, `materials-es-${width}`);
+    await pressKey(page.getByRole('button', { name: 'Guardar', exact: true }));
+    await expect(page.getByRole('button', { name: 'Guardada', exact: true })).toBeVisible();
+    await expect.poll(async () => (await adminDb().doc(`users/${uid}/bookmarks/${session.id}`).get()).exists).toBe(true);
+
+    // A materials link that arrives late can wrap the row's controls, in each language, so this measures the page without one.
+    await adminDb().doc(`session_materials/${session.id}`).delete();
+    await expect.poll(async () => (await adminDb().doc(`session_materials_public/${session.id}`).get()).exists).toBe(false);
+
+    await page.goto('/schedule/mine?lang=es');
+    const note = page.getByLabel('Nota privada');
+    await expect(note).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Comparte tu programa' })).toBeVisible();
+    await expectStill(page, `my-schedule-es-${width}`);
+    await note.focus();
+    await page.keyboard.type('Llegar temprano');
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('Guardada.', { exact: true })).toBeVisible();
+    await page.getByRole('radio', { name: /^Nadie/ }).focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByRole('group', { name: 'Confirma que más personas podrán ver tu programa' })).toBeVisible();
+    await assertPageFits(page);
+    await screenshot(page, `my-schedule-es-${width}`);
+    await pressKey(page.getByRole('button', { name: /^Compartir con / }));
+    await expect.poll(async () => (await adminDb().doc(`schedule_shares/${uid}`).get()).data()?.scheduleVisibility).not.toBe('private');
+
+    await page.goto(`/schedule/user/${uid}?lang=es`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Programa de Ana Prueba' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: `Taller ${stamp}` })).toBeVisible();
+    await expectStill(page, `shared-schedule-es-${width}`);
+    await assertPageFits(page);
+    await screenshot(page, `shared-schedule-es-${width}`);
   });
 });

@@ -9,6 +9,7 @@ import ContentContext from '../contexts/ContentContext.jsx';
 import EventConfigContext from '../contexts/EventConfigContext.jsx';
 import ProfileContext from '../contexts/ProfileContext.jsx';
 import ToastContext from '../contexts/ToastContext.jsx';
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import SharedSchedule from './SharedSchedule.jsx';
 
 const holder = { share: undefined, error: false };
@@ -16,8 +17,14 @@ const clockHolder = { now: new Date('2099-10-15T16:00:00Z') };
 vi.mock('../hooks/useEventClock.js', () => ({
   useEventClock: () => clockHolder.now,
 }));
+const bookmarkHolder = { loading: false };
+vi.mock('../hooks/useMyBookmarks.js', () => ({
+  useMyBookmarks: () => ({ bookmarkedIds: new Set(), loading: bookmarkHolder.loading }),
+}));
+const reads = [];
 vi.mock('../lib/scheduleShareSource.js', () => ({
   subscribeScheduleShare: (uid, onNext, onError) => {
+    reads.push(uid);
     if (holder.error) onError(new Error('denied'));
     else onNext(holder.share);
     return () => {};
@@ -49,7 +56,7 @@ const SESSIONS = [
   },
 ];
 
-function sharedTree({ share, error = false, auth = { user: null, isAdmin: false, loading: false }, profile = { attendeeAccess: false }, features = { schedule: true, sessionBookmarks: true }, eventConfig = EVENT } = {}) {
+function sharedTree({ share, error = false, auth = { user: null, isAdmin: false, loading: false }, profile = { attendeeAccess: false }, features = { schedule: true, sessionBookmarks: true }, eventConfig = EVENT, language = englishLanguage } = {}) {
   holder.share = share;
   holder.error = error;
   return (
@@ -72,7 +79,7 @@ function sharedTree({ share, error = false, auth = { user: null, isAdmin: false,
                       getSectionBlocks: () => [],
                     }}
                   >
-                    <SharedSchedule />
+                    <LanguageContext.Provider value={language}><SharedSchedule /></LanguageContext.Provider>
                   </ContentContext.Provider>
                 </ToastContext.Provider>
               </ProfileContext.Provider>
@@ -185,4 +192,65 @@ it('retries a denied subscription when the viewer signs in with attendee access'
     profile: { attendeeAccess: true },
   }));
   expect(screen.getByRole('heading', { level: 3, name: '[Fixture] Morning kickoff' })).toBeInTheDocument();
+});
+
+describe('while the viewer is not known yet', () => {
+  const share = { scheduleVisibility: 'attendees_only', displayName: 'Alex', sessionIds: ['fx-s1'] };
+  const user = { uid: 'viewer-1' };
+  const known = { share, auth: { user, isAdmin: false, loading: false }, profile: { attendeeAccess: true } };
+  const waits = () => {
+    expect(screen.getByText('Loading the shared schedule…')).toBeInTheDocument();
+    expect(screen.queryByRole('heading')).toBeNull();
+  };
+
+  it('waits for the sign-in check and the account, then reads the share once', () => {
+    reads.length = 0;
+    const view = renderShared({ share, auth: { user: null, isAdmin: false, loading: true } });
+    waits();
+    view.rerender(sharedTree({ ...known, profile: { attendeeAccess: false, profileReady: false, profileConfirmed: false } }));
+    waits();
+    expect(reads).toEqual([]);
+    view.rerender(sharedTree(known));
+    expect(screen.getByRole('heading', { level: 3, name: '[Fixture] Morning kickoff' })).toBeInTheDocument();
+    expect(reads).toEqual(['owner-1']);
+  });
+
+  it('waits for the viewer’s own saved sessions, which can change a row’s height', () => {
+    bookmarkHolder.loading = true;
+    try {
+      const view = renderShared(known);
+      waits();
+      bookmarkHolder.loading = false;
+      view.rerender(sharedTree(known));
+      expect(screen.getByRole('heading', { level: 3, name: '[Fixture] Morning kickoff' })).toBeInTheDocument();
+    } finally {
+      bookmarkHolder.loading = false;
+    }
+  });
+
+  it('answers an account that the server says has no profile', () => {
+    renderShared({ ...known, profile: { attendeeAccess: false, profileReady: false, profileConfirmed: true } });
+    expect(screen.getByRole('heading', { name: 'This schedule is shared with attendees' })).toBeInTheDocument();
+  });
+});
+
+const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+
+describe('the shared schedule in Spanish', () => {
+  const alex = { displayName: '[Fixture] Alex Rivera', sessionIds: ['fx-s1'] };
+  const viewer = { user: { uid: 'viewer-1' }, isAdmin: false, loading: false };
+  it.each([
+    ['a public schedule', { share: { ...alex, scheduleVisibility: 'public' } }, 'Programa de [Fixture] Alex Rivera', 'Las sesiones que esta persona guardó y decidió compartir.'],
+    ['an owner with no name', { share: { sessionIds: ['fx-s1'], scheduleVisibility: 'public' } }, 'Programa de una persona que asiste', 'Las sesiones que esta persona guardó y decidió compartir.'],
+    ['no saved sessions', { share: { ...alex, sessionIds: [], scheduleVisibility: 'public' } }, 'No hay sesiones guardadas para mostrar', 'Esta persona todavía no guardó ninguna sesión publicada.'],
+    ['a private schedule', { share: { ...alex, scheduleVisibility: 'private' } }, 'Este programa es privado', 'La persona que compartió este enlace mantiene su programa en privado.'],
+    ['a refused read', { error: true }, 'Este programa es privado', 'La persona que compartió este enlace mantiene su programa en privado.'],
+    ['a signed-out reader', { share: { ...alex, scheduleVisibility: 'attendees_only' } }, 'Este programa se comparte con asistentes', 'Inicia sesión con tu cuenta de asistente para verlo.'],
+    ['a reader with no access', { share: { ...alex, scheduleVisibility: 'attendees_only' }, auth: viewer }, 'Este programa se comparte con asistentes', 'Tu inscripción no tiene acceso de asistente, así que este programa no se comparte contigo.'],
+    ['an event with no schedule', { features: { schedule: false } }, 'Este evento no tiene un programa público', 'Encontrarás todo lo demás del evento en la página de inicio.'],
+  ])('reads in Spanish for %s', (_name, options, heading, words) => {
+    renderShared({ ...options, language: SPANISH });
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
 });

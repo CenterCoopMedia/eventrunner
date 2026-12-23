@@ -3,25 +3,28 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AuthContext from '../contexts/AuthContext.jsx';
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import SessionMaterialsList from './SessionMaterialsList.jsx';
 
 const subscribeSessionMaterialsMock = vi.fn();
 const fetchSessionMaterialUrlMock = vi.fn();
+const downloadSessionMaterialFileMock = vi.fn();
 vi.mock('../lib/materialsSource.js', () => ({
   subscribeSessionMaterials: (...args) => subscribeSessionMaterialsMock(...args),
   fetchSessionMaterialUrl: (...args) => fetchSessionMaterialUrlMock(...args),
+  downloadSessionMaterialFile: (...args) => downloadSessionMaterialFileMock(...args),
 }));
 
 const session = { id: 'fx-1' };
 
-function renderList(rows, features = { sessionMaterials: true }, auth = { user: null }) {
+function renderList(rows, features = { sessionMaterials: true }, auth = { user: null }, language = englishLanguage) {
   subscribeSessionMaterialsMock.mockImplementation((sessionId, onNext) => {
     onNext(rows);
     return () => {};
   });
   return render(
     <AuthContext.Provider value={auth}>
-      <SessionMaterialsList session={session} features={features} />
+      <LanguageContext.Provider value={language}><SessionMaterialsList session={session} features={features} /></LanguageContext.Provider>
     </AuthContext.Provider>,
   );
 }
@@ -108,5 +111,25 @@ describe('SessionMaterialsList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Slides (opens in a new tab)' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('This material is not available yet.');
+  });
+});
+
+const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+
+describe('SessionMaterialsList in Spanish', () => {
+  it.each([
+    ['forbidden', 'Este material todavía no está disponible.'],
+    ['not-found', 'Este material ya no está disponible.'],
+    ['too-large', 'Este archivo es demasiado grande para descargarlo aquí.'],
+    ['network', 'No pudimos conectar con el servidor.'],
+    ['a-new-code', 'No se pudo abrir el material. Inténtalo de nuevo.'],
+  ])('answers a %s refusal in Spanish', async (code, words) => {
+    downloadSessionMaterialFileMock.mockRejectedValueOnce(Object.assign(new Error('English from the server.'), { code }));
+    renderList([{ id: 'm2', type: 'file', filename: 'handout.pdf', reviewStatus: 'approved' }], undefined, undefined, SPANISH);
+    expect(screen.getByRole('heading', { name: 'Materiales' })).toBeInTheDocument();
+    expect(screen.getByText('Archivo')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'handout.pdf' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(words);
+    expect(screen.getByRole('status')).not.toHaveTextContent('English');
   });
 });

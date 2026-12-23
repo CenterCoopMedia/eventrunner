@@ -17,6 +17,7 @@ import { ticketAccessState, ticketAccessText } from '../../lib/ticketAccess.js';
 import { rowActionClass } from './sessionActionClass.js';
 import TicketAccessNote from './TicketAccessNote.jsx';
 import ActionIcon, { iconActionClass } from './ActionIcon.jsx';
+import { bookmarkRefusalSpanish } from '../../lib/bookmarkSpanish.js';
 import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
 /**
@@ -99,7 +100,12 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
       setOptimistic(null);
       const ticket = ticketAccessState(err.code);
       if (ticket) setTicketDenial({ state: ticket, uid: user.uid, sessionId: session.id });
-      else showToast(err.message || text('The bookmark could not be saved. Try again.', 'No se pudo guardar la sesión. Vuelve a intentarlo.'), { tone: 'error' });
+      else showToast(text(
+        err.message || 'The bookmark could not be saved. Try again.',
+        isUnconfirmedError(err) ? 'El servidor no confirmó el cambio. Es posible que esté guardado. Tu programa muestra lo que está guardado.'
+          : bookmarkRefusalSpanish(err) ?? (next ? 'No se pudo guardar la sesión. Vuelve a intentarlo.'
+            : 'No se pudo quitar la sesión guardada. Vuelve a intentarlo.'),
+      ), { tone: 'error' });
     } finally {
       setPending(false);
     }
