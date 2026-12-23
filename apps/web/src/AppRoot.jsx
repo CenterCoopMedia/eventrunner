@@ -34,7 +34,7 @@ export default function AppRoot({ children }) {
   }, []);
   return <ErrorBoundary title="The site could not be shown">
     <AsyncChunkRecovery />
-    {offlineReady && <Suspense fallback={null}><SavedPublicNotice /></Suspense>}
     {children ?? <App />}
+    {offlineReady && <Suspense fallback={null}><SavedPublicNotice /></Suspense>}
   </ErrorBoundary>;
 }

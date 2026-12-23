@@ -30,7 +30,7 @@ function cacheStorage() {
   };
 }
 
-function worker({ id, caches, failFile, enabled = () => true, open = [], savedAt = '2026-11-22T15:00:00Z' }) {
+function worker({ id, caches, failFile, enabled = () => true, open = [], saveData = () => false, savedAt = '2026-11-22T15:00:00Z' }) {
   const handlers = new Map();
   const chunk = `assets/route-${id[0]}.js`;
   const files = { 'app-shell.html': shell, [chunk]: `export default '${id[0]}';` };
@@ -48,6 +48,7 @@ function worker({ id, caches, failFile, enabled = () => true, open = [], savedAt
     Date: class extends Date { constructor() { super(savedAt); } },
     clients: { matchAll: async () => open },
     self: {
+      navigator: { connection: { get saveData() { return saveData(); } } },
       registration: { scope: base, update: async () => {}, unregister: async () => { unregistered = true; } },
       addEventListener: (name, handler) => handlers.set(name, handler),
       skipWaiting: async () => { skipped = true; },
@@ -152,4 +153,21 @@ test('network-only traffic bypasses the worker and a confirmed disable removes j
   assert.equal(active.unregistered(), true);
   assert.deepEqual(await caches.keys(), ['unrelated']);
   assert.equal(active.request('schedule').response, undefined);
+});
+
+test('a phone with Save-Data saves nothing and drops the copy it has', async () => {
+  let saveData = true;
+  const caches = cacheStorage();
+  const phone = worker({ caches, id: 'd'.repeat(64), saveData: () => saveData });
+  await assert.rejects(phone.event('install').done, /Save-Data is on/);
+  assert.deepEqual(phone.calls.map(({ file }) => file), ['offline-policy.json']);
+  saveData = false;
+  await phone.event('install').done;
+  assert.equal((await caches.keys()).length, 1);
+  saveData = true;
+  await phone.event('message', {
+    source: { id: 'tab', url: base }, data: { type: 'public-offline-check' },
+  }).done;
+  assert.equal(phone.unregistered(), true);
+  assert.deepEqual(await caches.keys(), []);
 });

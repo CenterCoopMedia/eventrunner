@@ -200,7 +200,8 @@ client's GitHub Environment has `EVENT_OFFLINE_COPY` set to `true`. Serve this f
 installed worker. An offline device applies a disable after it can reach
 the policy again.
 
-The saved notice gives the device save time and the snapshot generation time.
+The saved notice shows when there is no signal, when a dataset has no current
+server read, or when a new copy is ready. It gives the time of the snapshot.
 Public server reads confirm each dataset separately. A ready update applies
 when the reader chooses to reload. Account, admin, registration and ticket
 navigation always use the network. The worker stores only public build assets.

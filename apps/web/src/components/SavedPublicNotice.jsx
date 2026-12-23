@@ -1,21 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { quietActionClass } from './controlClasses.js';
+import './savedNotice.css';
 import { publicSubscriptionsForRoute } from '../lib/publicSubscriptions.js';
 import { readSavedPublicBuild } from '../lib/savedPublicBuild.js';
 import { hasStalePublicReads } from '../lib/stalePublicReads.js';
 
 const TYPES = {
   document: 'public-offline-document',
-  download: 'public-offline-download',
   check: 'public-offline-check',
   update: 'public-offline-use-update',
-  disabled: 'public-offline-disabled',
 };
 
-function displayTime(value) {
+// With a signal, each page opens from the saved copy and then hears from the
+// server. The data counts as old only when that takes longer than this.
+const STALE_WAIT_MS = 15_000;
+
+function displayTime(value, language) {
   const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString() : null;
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleString(language, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    : null;
 }
 
 async function fetchPolicy(base) {
@@ -36,13 +41,10 @@ export default function SavedPublicNotice() {
   const { pathname, search } = useLocation();
   const saved = readSavedPublicBuild();
   const savedId = saved?.id;
-  const [registration, setRegistration] = useState(null);
   const [waiting, setWaiting] = useState(null);
-  const [allowed, setAllowed] = useState(false);
-  const [disabled, setDisabled] = useState(false);
-  const [feedback, setFeedback] = useState('');
-  const [downloadRequested, setDownloadRequested] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [, setTick] = useState(0);
+  const staleSince = useRef(null);
   const reloadTimer = useRef(null);
   const saveData = navigator.connection?.saveData === true;
   const service = navigator.serviceWorker;
@@ -53,7 +55,6 @@ export default function SavedPublicNotice() {
     let live = true;
     let observed;
     let installing;
-    setAllowed(false);
     const refresh = () => {
       if (live) setWaiting(observed?.active ? observed.waiting : null);
     };
@@ -61,14 +62,12 @@ export default function SavedPublicNotice() {
       installing?.removeEventListener('statechange', refresh);
       installing = observed?.installing;
       installing?.addEventListener('statechange', refresh);
-      if (downloadRequested) installing?.postMessage({ type: TYPES.download });
       refresh();
     };
     const watch = (next) => {
       if (!live || !next || next.scope !== base || observed === next) return;
       observed?.removeEventListener('updatefound', track);
       observed = next;
-      setRegistration(next);
       observed.addEventListener('updatefound', track);
       track();
     };
@@ -78,42 +77,28 @@ export default function SavedPublicNotice() {
         service.controller.postMessage({ type: TYPES.document, id: savedId ?? null });
       }
     };
-    const check = () => {
-      if (!saveData || downloadRequested) observed?.active?.postMessage({ type: TYPES.check });
-    };
-    const message = ({ source, data }) => {
-      if (source?.scriptURL === scriptUrl && data?.type === TYPES.disabled) setDisabled(true);
-    };
+    const check = () => observed?.active?.postMessage({ type: TYPES.check });
     service.addEventListener('controllerchange', describe);
-    service.addEventListener('message', message);
     globalThis.addEventListener('online', check);
     describe();
     service.getRegistration(base).then(async (existing) => {
       watch(existing);
       const policy = await fetchPolicy(base);
       if (!live) return;
-      if (policy.enabled === false) {
-        if (savedId) setDisabled(true);
-        observed?.active?.postMessage({ type: TYPES.check });
-        return;
-      }
-      if (policy.enabled !== true || !policy.routes?.includes(route)
-        || new URLSearchParams(search).has('preview')) return;
-      setAllowed(true);
-      if (!observed && (!saveData || downloadRequested)) watch(await start(service, base));
+      const publicPage = policy.routes?.includes(route) && !new URLSearchParams(search).has('preview');
+      if (policy.enabled === true && publicPage && !observed && !saveData) watch(await start(service, base));
       check();
     }).catch(() => {
-      if (live && downloadRequested) setFeedback('Connect to download a copy.');
+      // With no answer the saved copy stays as it is.
     });
     return () => {
       live = false;
       installing?.removeEventListener('statechange', refresh);
       observed?.removeEventListener('updatefound', track);
       service.removeEventListener('controllerchange', describe);
-      service.removeEventListener('message', message);
       globalThis.removeEventListener('online', check);
     };
-  }, [base, downloadRequested, route, saveData, savedId, search, service]);
+  }, [base, route, saveData, savedId, search, service]);
 
   useEffect(() => {
     if (!savedId) return undefined;
@@ -130,26 +115,9 @@ export default function SavedPublicNotice() {
 
   useEffect(() => () => reloadTimer.current?.(), []);
 
-  async function retry() {
-    if (saveData) {
-      setDownloadRequested(true);
-      registration?.installing?.postMessage({ type: TYPES.download });
-    }
-    if (!registration) {
-      return;
-    }
-    setFeedback('Checking for a new copy…');
-    try {
-      await registration.update();
-      setWaiting(registration.waiting);
-      setFeedback('');
-    } catch {
-      setFeedback('Connect to check for a new copy.');
-    }
-  }
-
   function useUpdate() {
     reloadTimer.current?.();
+    setFailed(false);
     const oldController = service.controller;
     const channel = new MessageChannel();
     let keepRoute;
@@ -170,41 +138,44 @@ export default function SavedPublicNotice() {
     };
     const timeout = setTimeout(() => {
       cleanup();
-      setFeedback('The new copy did not open. Try again.');
+      setFailed(true);
     }, 10_000);
     reloadTimer.current = cleanup;
     service.addEventListener('controllerchange', reload);
     waiting.postMessage({ type: TYPES.update }, [channel.port2]);
   }
 
-  if (!saved && !(allowed && (waiting || saveData))) return null;
-  const savedAt = saved && displayTime(saved.savedAt);
-  const generatedAt = saved && displayTime(saved.generatedAt);
+  if (!saved) return null;
+  const offline = navigator.onLine === false;
   const datasets = [
     'config/event', 'config/features', 'config/theme',
     ...publicSubscriptionsForRoute(pathname, search).filter((name) => name !== 'badges'),
   ];
-  // This notice sits outside the public language provider, so its words are
-  // English on every page. The mark tells a screen reader so.
+  if (!hasStalePublicReads(datasets)) staleSince.current = null;
+  else staleSince.current ??= Date.now();
+  const old = offline || (staleSince.current !== null && Date.now() - staleSince.current >= STALE_WAIT_MS);
+  if (!old && !waiting) return null;
+  // A new version comes first: it is on the device, so it opens with no signal
+  // too, and it then says how old its own data is.
+
+  // This sits outside the public language provider, which puts the language of
+  // the page on the document.
+  const language = document.documentElement.lang === 'es' ? 'es' : 'en';
+  const text = (en, es) => (language === 'es' ? es : en);
+  const time = displayTime(saved.generatedAt, language) ?? displayTime(saved.savedAt, language);
   return (
-    <div className="notice-bar stage py-xs" role="status" lang="en">
-      {saved && <>
-        <p>Saved copy. Updates have not been confirmed.</p>
-        {savedAt && <p>Saved on this device <time dateTime={saved.savedAt}>{savedAt}</time>.</p>}
-        {generatedAt && <p>Snapshot generated <time dateTime={saved.generatedAt}>{generatedAt}</time>.</p>}
-        {(navigator.onLine === false || hasStalePublicReads(datasets)) && (
-          <p>This information may have changed. Check times and locations with event staff.</p>
+    <div className="notice-bar saved-notice no-print" role="status" lang={language}>
+      <div className="stage flex items-center justify-between gap-sm text-caption">
+        {waiting ? <>
+          <p>{failed
+            ? text('The new version did not open. Try again.', 'La versión nueva no se abrió. Inténtelo de nuevo.')
+            : text('There is a new version of this page.', 'Hay una versión nueva de esta página.')}</p>
+          <button type="button" className={`${quietActionClass} shrink-0`} onClick={useUpdate}>{text('Reload', 'Recargar')}</button>
+        </> : (
+          <p>{text(`Saved copy from ${time}. Check times and places with event staff.`,
+            `Copia guardada del ${time}. Confirme horas y lugares con el personal.`)}</p>
         )}
-      </>}
-      {disabled ? <>
-        <p>Saved copies are turned off.</p>
-        <button type="button" className={quietActionClass} onClick={() => location.reload()}>Reload the page</button>
-      </> : <>
-        {feedback && <p>{feedback}</p>}
-        <button type="button" className={quietActionClass} onClick={waiting ? useUpdate : retry}>
-          {waiting ? 'Reload for the new copy' : saved ? 'Check for a new copy' : 'Download a saved copy'}
-        </button>
-      </>}
+      </div>
     </div>
   );
 }
