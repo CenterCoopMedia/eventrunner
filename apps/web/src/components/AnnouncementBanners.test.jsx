@@ -69,6 +69,13 @@ describe('AnnouncementBanners', () => {
     expect(kept()).toBe('0px');
     unmount();
     expect(kept()).toBe('');
+
+    // A browser that cannot watch an element's size measures a notice on arrival.
+    vi.stubGlobal('ResizeObserver', undefined);
+    render(<AnnouncementBanners />);
+    height.mockReturnValue(120);
+    act(() => report([{ id: 'late', message: 'Late notice', level: 'info', startsAt: '2026-10-02T13:00:00.000Z', endsAt: '2026-10-02T15:00:00.000Z' }]));
+    expect(kept()).toBe('120px');
     vi.unstubAllGlobals();
     height.mockRestore();
   });
