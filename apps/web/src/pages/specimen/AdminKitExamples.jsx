@@ -1,15 +1,14 @@
 import { useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import RecordList from '../../admin/components/RecordList.jsx';
 import SaveBar from '../../admin/components/SaveBar.jsx';
 import SaveStatus from '../../admin/components/SaveStatus.jsx';
+import { SettingsErrorSummary } from '../../admin/components/SettingsLayout.jsx';
 import SidePanel from '../../admin/components/SidePanel.jsx';
 import Switch from '../../admin/components/Switch.jsx';
 import { AdminErrorState, AdminLoadingState } from '../../admin/components/adminChrome.jsx';
 import { DestructiveConfirm, TextField, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
 import { AddItemButton, RemoveItemButton, afterRender } from '../../admin/components/listItemControls.jsx';
 import { DeletionUndoProvider, useToast } from '../../admin/deletionUndo.jsx';
-import { focusFirstError } from '../../lib/focusFirstError.js';
 import { EXAMPLE_TIME } from './adminExampleData.js';
 import { Example } from './AdminExamples.jsx';
 
@@ -39,20 +38,18 @@ function FormKitExample() {
     });
   };
   const [saved, setSaved] = useState(false);
-  const [attempted, setAttempted] = useState(false);
+  const [refused, setRefused] = useState(0);
   const formRef = useRef(null);
   const save = (event) => {
     event.preventDefault();
-    // The error is on the page before the focus moves, so it is read with the field.
-    flushSync(() => setAttempted(!name));
-    if (name) setSaved(true);
-    else focusFirstError(formRef.current);
+    if (name) { setRefused(0); setSaved(true); } else setRefused((count) => count + 1);
   };
   return (
-    <Example id="form-kit" title="Form kit" files={['admin/components/formControls.jsx', 'admin/components/Switch.jsx', 'admin/components/listItemControls.jsx']}>
+    <Example id="form-kit" title="Form kit" files={['admin/components/formControls.jsx', 'admin/components/SettingsLayout.jsx', 'admin/components/Switch.jsx', 'admin/components/listItemControls.jsx']}>
       <form ref={formRef} noValidate onSubmit={save} className="flex flex-col gap-md">
+        <SettingsErrorSummary formRef={formRef} attempt={refused} active={refused > 0} />
         <TextField label="Event name" name="exampleEventName" value={name} onChange={(value) => { setName(value); setSaved(false); }}
-          error={attempted && !name ? 'Enter the event name.' : undefined} />
+          error={refused > 0 && !name ? 'Enter the event name.' : undefined} />
         <TextField label="Short name" optional width="md" value={shortName} onChange={setShortName} hint="Used where space is tight, like phone menus." />
         <Switch label="Ticket sales" checked={sales} onChange={setSales} hint="Attendees can buy tickets." />
         <ul className="flex flex-col gap-xs">
