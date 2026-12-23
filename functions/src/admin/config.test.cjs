@@ -1063,6 +1063,18 @@ test('a day moved past another day saves in one step, in date order, keeping its
   assert.deepEqual(deps.db.docs.get('tickets/sold').dayIds, ['fri']);
 });
 
+test('a day with a date that does not parse keeps its row number in the refusal', async () => {
+  const days = [
+    { id: 'fri', date: '20277-02-05', startTime: '09:00', endTime: '17:00' },
+    { id: 'sat', date: '2027-02-06', startTime: '09:00', endTime: '17:00' },
+  ];
+  const deps = makeDeps({ 'config/event': validEvent({ days: [{ ...days[0], date: '2027-02-05' }, days[1]] }) });
+  const res = makeRes();
+  await createUpdateEventConfigHandler(deps)(makeReq({ event: { days } }), res);
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.error.message, /^days\[0\]\.date:/);
+});
+
 test('two days on one date still have to be apart after the order is fixed', async () => {
   const days = [
     { id: 'a', date: '2027-02-05', startTime: '18:00', endTime: '21:00' },

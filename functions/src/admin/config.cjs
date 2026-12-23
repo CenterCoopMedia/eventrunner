@@ -70,6 +70,7 @@ const { sanitizeRichTextHtml } = require('../cms/richText.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { mergeOpenedFields, EditConflict, editConflictResult } = require('../core/confirmation.cjs');
 const {
+  eventDaysInDateOrder,
   validateEventConfig,
   validateFeatures,
   validateTheme,
@@ -96,18 +97,6 @@ function validateEventWithStamps(event) {
   return { ...verdict, ok: errors.length === 0, errors };
 }
 
-/**
- * The days in date and start-time order (#2481). Staff can move a day past
- * another one in a single save: each day keeps its id, so its sessions and
- * tickets move with it. A list with a malformed entry is left as sent, for
- * the validator to name.
- */
-function inDateOrder(days) {
-  if (!Array.isArray(days)) return days;
-  const sortable = days.every((day) => isPlainObject(day) && typeof day.date === 'string' && typeof day.startTime === 'string');
-  if (!sortable) return days;
-  return days.slice().sort((a, b) => `${a.date}T${a.startTime}`.localeCompare(`${b.date}T${b.startTime}`));
-}
 
 /** Panel-writable doc ids and their shared-schema validators. */
 const WRITABLE_CONFIG_DOCS = Object.freeze({
@@ -844,7 +833,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
           verification.domainVerifiedDomain = storedSender.domainVerifiedDomain ?? null;
         }
         written.sender = { ...writtenSender, ...verification };
-        written.days = inDateOrder(written.days);
+        written.days = eventDaysInDateOrder(written.days);
         const verdict = validate(written);
         if (!verdict.ok) throw new MergedConfigInvalidError(verdict.errors);
         const dayErrors = await removedDayTickets({ db, tx, stored, written });

@@ -1329,7 +1329,25 @@ function validateFeatures(features) {
   return { ok: errors.length === 0, errors };
 }
 
+/**
+ * Event days in date and start-time order (#2481), so a day can move past
+ * another one in a single save: each day keeps its id, and with it its
+ * sessions and tickets. A list with an entry whose date or start time does
+ * not parse is returned as given, so validation names the row as sent.
+ * The admin page sorts before it sends and the server sorts again, so the
+ * order saved and the order the page holds are the same.
+ */
+function eventDaysInDateOrder(days) {
+  if (!Array.isArray(days)) return days;
+  const parsed = days.every((day) => day && typeof day === 'object'
+    && isValidCalendarDate(day.date) && typeof day.startTime === 'string' && HHMM_RE.test(day.startTime));
+  if (!parsed) return days;
+  const sorted = days.slice().sort((a, b) => `${a.date}T${a.startTime}`.localeCompare(`${b.date}T${b.startTime}`));
+  return sorted.every((day, i) => day === days[i]) ? days : sorted;
+}
+
 module.exports = {
+  eventDaysInDateOrder,
   validateEventConfig,
   validateTheme,
   validateBadgesConfig,
