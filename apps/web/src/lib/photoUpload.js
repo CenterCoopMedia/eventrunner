@@ -6,10 +6,16 @@ import { emulatorPorts, useEmulators } from './firebaseSettings.js';
 import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_TYPES, checkFile, fileToBase64 } from './mediaUpload.js';
 
 import { callAdminEndpoint } from '../admin/adminApi.js';
-import { withTimeLimit } from './timeLimit.js';
+import { REQUEST_LIMIT_MS, withTimeLimit } from './timeLimit.js';
 
-/** A photo has up to 2 MB, which a slow signal needs time to carry. */
-const UPLOAD_LIMIT_MS = 60_000;
+/**
+ * The slowest signal an upload is given time for: 50 kbit/s, which is 6.25
+ * bytes in a millisecond. `fetch` does not say how much has left, so the limit
+ * follows the size: 20 seconds for the answer and the time for the bytes. A
+ * 200 KB photo (267 KB as base64) gets about 1 minute, and the largest one,
+ * 2 MiB (2.8 MB as base64), about 8 minutes.
+ */
+const SLOW_BYTES_PER_MS = 6.25;
 
 let client = null;
 
@@ -35,7 +41,7 @@ export async function uploadProfilePhoto({ uid, file }) {
   const data = await fileToBase64(file);
   // An upload that already ran is reported as unconfirmed, so the profile
   // form keeps its other edits (#1790).
-  const payload = await withTimeLimit((signal) => callAdminEndpoint('profilePhotoUpload', { contentType: file.type, data }, () => user.getIdToken(), { alreadyDone: 'unconfirmed', signal }), undefined, UPLOAD_LIMIT_MS);
+  const payload = await withTimeLimit((signal) => callAdminEndpoint('profilePhotoUpload', { contentType: file.type, data }, () => user.getIdToken(), { alreadyDone: 'unconfirmed', signal }), undefined, REQUEST_LIMIT_MS + data.length / SLOW_BYTES_PER_MS);
   return { path: payload.path, expiresAtMs: payload.expiresAtMs };
 }
 
