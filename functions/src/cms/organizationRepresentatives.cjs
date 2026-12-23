@@ -207,8 +207,11 @@ async function gateRepresentative({ auth }, req) {
 async function startWaitingGrant({ db, uid, email, now }) {
   if (!email) return null;
   const waitingRef = db.collection(REPRESENTATIVES).doc(waitingIdOf(email));
-  if (!(await waitingRef.get()).exists) return null;
   const grantRef = db.collection(REPRESENTATIVES).doc(uid);
+  if (!(await waitingRef.get()).exists) {
+    // Another tab may have used it after this request read no grant.
+    return (await grantRef.get()).data()?.organizationId ?? null;
+  }
   return db.runTransaction(async (tx) => {
     const policy = await checkDemoWrites({ db, transaction: tx });
     if (!policy.ok) throw new Refusal(policy.status, policy.code, policy.message);
@@ -405,11 +408,17 @@ async function applyGrant({ db, auth, organizationId, email, actor, now }) {
     const draftSnap = await tx.get(db.collection(DRAFTS).doc(organizationId));
     const waitingSnap = await tx.get(waitingRef);
     const grantSnap = uid ? await tx.get(grantRef) : waitingSnap;
+    // The person can sign in and use the waiting grant after the account
+    // lookup above. A second waiting grant would then outlive a removal of
+    // the first, so an address with a grant of its own never waits.
+    const sameAddress = uid ? null : await tx.get(db.collection(REPRESENTATIVES).where('email', '==', email));
+    const started = sameAddress?.docs.find((doc) => doc.id !== waitingRef.id) ?? null;
     if (!liveSnap.exists && !draftSnap.exists) {
       return { ok: false, status: 404, code: 'not-found', message: `No organization with id "${organizationId}".` };
     }
     const answer = { ...(uid ? { uid } : { waiting: true }), organizationId };
-    if (uid && grantSnap.exists && grantSnap.data()?.organizationId !== organizationId) {
+    const active = started ?? (uid && grantSnap.exists ? grantSnap : null);
+    if (active && active.data()?.organizationId !== organizationId) {
       return {
         ok: false,
         status: 409,
@@ -425,6 +434,7 @@ async function applyGrant({ db, auth, organizationId, email, actor, now }) {
         message: 'email: this address already waits for access to another organization. Remove that access first.',
       };
     }
+    if (started) return { ok: true, body: { uid: started.id, organizationId, changed: false } };
     if (grantSnap.exists) return { ok: true, body: { ...answer, changed: false } };
     const at = new Date(now());
     // The person signed in after staff added them: one grant, not two.

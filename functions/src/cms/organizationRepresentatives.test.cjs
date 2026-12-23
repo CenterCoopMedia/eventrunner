@@ -265,6 +265,53 @@ test('two tabs that open the page at once start the access once', async () => {
   assert.equal(auditRows(db).filter((row) => row.action === 'startOrganizationRepresentative').length, 1);
 });
 
+test('a tab that read no grant before the other tab started the access still opens the page', async () => {
+  const db = seed();
+  await grantDee(db);
+  let raced = false;
+  const racing = {
+    ...db,
+    collection: (name) => {
+      const collection = db.collection(name);
+      return {
+        ...collection,
+        doc: (id) => {
+          const ref = collection.doc(id);
+          if (id !== waitingId(DEE) || raced) return ref;
+          raced = true;
+          return { ...ref, get: async () => { await own(db, 'dee', { action: 'get' }); return ref.get(); } };
+        },
+      };
+    },
+  };
+  const res = await own(racing, 'dee', { action: 'get' });
+  assert.equal(raced, true);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.organizationId, 'tide-media');
+});
+
+test('adding an address again while the person signs in makes no second grant', async (t) => {
+  const lookup = auth.getUserByEmail;
+  t.after(() => { auth.getUserByEmail = lookup; });
+  for (const [organizationId, status] of [['tide-media', 200], ['beacon-fund', 409]]) {
+    const db = seed();
+    auth.getUserByEmail = lookup;
+    await grantDee(db);
+    // The lookup finds no account; the person then signs in and opens the page.
+    auth.getUserByEmail = async (email) => {
+      await own(db, 'dee', { action: 'get' });
+      return lookup(email);
+    };
+    const res = await grantDee(db, organizationId);
+    assert.equal(res.statusCode, status, JSON.stringify(res.body));
+    if (status === 200) assert.deepEqual(res.body, { uid: 'uid-dee', organizationId, changed: false });
+    assert.equal(db.read(REPRESENTATIVES, waitingId(DEE)), undefined);
+    // So a removal is final.
+    await staff(db, { action: 'revoke', uid: 'uid-dee' });
+    assert.equal((await own(db, 'dee', { action: 'get' })).statusCode, 403);
+  }
+});
+
 test('a waiting grant opens for no other address, and for no unconfirmed one', async () => {
   const db = seed();
   await grantDee(db);
