@@ -5,7 +5,7 @@ import SaveStatus from '../../admin/components/SaveStatus.jsx';
 import SidePanel from '../../admin/components/SidePanel.jsx';
 import Switch from '../../admin/components/Switch.jsx';
 import { AdminErrorState, AdminLoadingState } from '../../admin/components/adminChrome.jsx';
-import { AdminForm, DestructiveConfirm, TextField, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
+import { DestructiveConfirm, TextField, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
 import { AddItemButton, RemoveItemButton, afterRender } from '../../admin/components/listItemControls.jsx';
 import { DeletionUndoProvider, useToast } from '../../admin/deletionUndo.jsx';
 import { EXAMPLE_TIME } from './adminExampleData.js';
@@ -37,10 +37,21 @@ function FormKitExample() {
     });
   };
   const [saved, setSaved] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  const nameRef = useRef(null);
+  const save = (event) => {
+    event.preventDefault();
+    setAttempted(!name);
+    if (name) setSaved(true);
+    else nameRef.current?.querySelector('input')?.focus();
+  };
   return (
     <Example id="form-kit" title="Form kit" files={['admin/components/formControls.jsx', 'admin/components/Switch.jsx', 'admin/components/listItemControls.jsx']}>
-      <AdminForm errors={name ? [] : [{ name: 'exampleEventName', message: 'Enter the event name.' }]} onSubmit={() => setSaved(true)} className="flex flex-col gap-md">
-        <TextField label="Event name" name="exampleEventName" value={name} onChange={(value) => { setName(value); setSaved(false); }} />
+      <form noValidate onSubmit={save} className="flex flex-col gap-md">
+        <div ref={nameRef}>
+          <TextField label="Event name" name="exampleEventName" value={name} onChange={(value) => { setName(value); setSaved(false); }}
+            error={attempted && !name ? 'Enter the event name.' : undefined} />
+        </div>
         <TextField label="Short name" optional width="md" value={shortName} onChange={setShortName} hint="Used where space is tight, like phone menus." />
         <Switch label="Ticket sales" checked={sales} onChange={setSales} hint="Attendees can buy tickets." />
         <ul className="flex flex-col gap-xs">
@@ -57,7 +68,7 @@ function FormKitExample() {
           <button type="submit" className={primaryButtonClass}>Save changes</button>
           {saved ? <p role="status" className="text-admin-sm">Example saved. Nothing was stored.</p> : null}
         </div>
-      </AdminForm>
+      </form>
     </Example>
   );
 }

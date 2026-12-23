@@ -16,8 +16,7 @@
 // that clears 3:1, and the error under the field with a mark and a word.
 // `aria-invalid` plus `aria-describedby` carry the failure to a screen
 // reader; nothing is signalled by colour alone.
-import { Suspense, createContext, lazy, useContext, useEffect, useId, useRef, useState } from 'react';
-import AdminIcon from './AdminIcon.jsx';
+import { Suspense, lazy, useEffect, useId, useRef, useState } from 'react';
 import AdminIconControl from './AdminIconControl.jsx';
 import './adminControls.css';
 import { UNCONFIRMED_TITLE, isUnconfirmedError } from '../../lib/authedWrite.js';
@@ -122,58 +121,6 @@ export const rowMetaClass = 'font-admin-data text-admin-xs text-admin-ink-data';
 /** One list row's inner padding, so every galley in the room keeps one rhythm. */
 export const rowClass = 'flex flex-wrap items-center justify-between gap-sm px-md py-sm';
 
-/**
- * A form that shows its errors only after the first save attempt. Pass every
- * current problem as `errors: [{ name, message }]`; each field finds its own
- * by `name`, and a summary at the top links to it. Submit with problems
- * focuses the summary and does not call `onSubmit`. Outside an AdminForm a
- * field shows its `error` prop at once.
- */
-const FormAttempt = createContext(null);
-
-export function AdminForm({ errors = [], onSubmit, children, ...rest }) {
-  const formRef = useRef(null);
-  const summaryRef = useRef(null);
-  const [attempted, setAttempted] = useState(false);
-  // Counts blocked saves only, so each one moves focus to the summary again.
-  const [blocked, setBlocked] = useState(0);
-  useEffect(() => {
-    if (blocked) summaryRef.current?.focus();
-  }, [blocked]);
-  const submit = (event) => {
-    event.preventDefault();
-    setAttempted(true);
-    if (errors.length) setBlocked((count) => count + 1);
-    else onSubmit(event);
-  };
-  return (
-    <FormAttempt.Provider value={{ attempted, errors }}>
-      <form ref={formRef} noValidate onSubmit={submit} {...rest}>
-        {attempted && errors.length ? (
-          <div ref={summaryRef} tabIndex={-1} role="alert" className="mb-md grid grid-cols-[auto_1fr] gap-xs rounded-admin border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm text-admin-sm text-admin-state-error focus:outline-none">
-            <AdminIcon name="alert" />
-            <span>
-              <span className="font-bold">Fix {errors.length === 1 ? '1 thing' : `${errors.length} things`} before saving.</span>{' '}
-              {errors.map(({ name, message }) => (
-                <button key={name} type="button" className="me-xs font-semibold text-admin-ink-link underline underline-offset-2"
-                  onClick={() => formRef.current?.elements.namedItem(name)?.focus()}>{message}</button>
-              ))}
-            </span>
-          </div>
-        ) : null}
-        {children}
-      </form>
-    </FormAttempt.Provider>
-  );
-}
-
-function useFieldError(name, error) {
-  const form = useContext(FormAttempt);
-  if (!form) return error;
-  if (!form.attempted) return undefined;
-  return error || form.errors.find((item) => item.name === name)?.message;
-}
-
 /** Field widths sized to the answer; no width fills the column. */
 const FIELD_WIDTHS = Object.freeze({ xs: 'max-w-[7rem]', sm: 'max-w-[12rem]', md: 'max-w-[22rem]', lg: 'max-w-[36rem]' });
 
@@ -231,7 +178,6 @@ export function TextField({
   ...rest
 }) {
   const id = useId();
-  error = useFieldError(rest.name, error);
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const warningId = `${id}-warning`;
@@ -276,7 +222,6 @@ export function TextAreaField({
   ...rest
 }) {
   const id = useId();
-  error = useFieldError(rest.name, error);
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const describedBy = [hint ? hintId : null, error ? errorId : null]
@@ -320,7 +265,6 @@ export function SelectField({
   ...rest
 }) {
   const id = useId();
-  error = useFieldError(rest.name, error);
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const warningId = `${id}-warning`;
@@ -367,7 +311,6 @@ export function SelectField({
  */
 export function AddOneListField({ label, items, onChange, itemName, hint, error, optional, ...rest }) {
   const id = useId();
-  error = useFieldError(rest.name, error);
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const [draft, setDraft] = useState('');
