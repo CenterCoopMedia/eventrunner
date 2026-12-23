@@ -644,14 +644,36 @@ async function requireEmptySite(ctx) {
 }
 
 /**
+ * Print the speakers and the team of the site. They never stop a purge: a
+ * speaker whom the team imported has no account, so no count above holds them.
+ */
+async function printContent(ctx) {
+  let line;
+  try {
+    const db = ctx.deps.clientDb(ctx.resources.projectId);
+    const [speakers, accounts, access] = await Promise.all([
+      db.collection('speakers').count().get(),
+      db.collection('users').where('role', '==', 'site_team').count().get(),
+      db.collection('config').doc('bootstrap').get(),
+    ]);
+    const { adminEmails = [], staffEmails = [] } = access.data() || {};
+    line = `speakers: ${speakers.data().count}; team: ${accounts.data().count} accounts, ${new Set([...adminEmails, ...staffEmails]).size} addresses with access`;
+  } catch {
+    line = 'cannot count the speakers and the team';
+  }
+  ctx.deps.log.log(`site content (does not stop a purge): ${line}`);
+}
+
+/**
  * Delete protection is deliberate, so a protected database stops the purge.
  * The one exception is purge-now, with the site name confirmed, on a site
  * that counts no people. The scheduled purge never takes it. Once a purge
  * takes it, `emptySiteOnly` on the tombstone holds every later run to the
  * same counts, whatever the protection state is then.
  */
-async function readDeletableDatabase(ctx) {
+async function readDeletableDatabase(ctx, { print = false } = {}) {
   const data = await google(ctx, 'Firestore database', `${FIRESTORE}/projects/${ctx.resources.projectId}/databases/(default)`, { allow: [404] });
+  if (data && print) await printContent(ctx);
   const isProtected = data?.deleteProtectionState === 'DELETE_PROTECTION_ENABLED';
   if (isProtected && !ctx.confirmedNow) throw new Error('database: turn off database delete protection before purge');
   if (isProtected || (data && ctx.tomb?.emptySiteOnly)) await requireEmptySite(ctx);
@@ -948,7 +970,7 @@ async function purge(ctx, now, confirmSite) {
   // resumed purge. Recheck at database deletion for concurrent changes.
   let closeFirst = false;
   if (ctx.resources.projectId && !ctx.projectDeleting && !ctx.completed.includes('database') && !ctx.completed.includes('project')) {
-    const data = await readDeletableDatabase(ctx);
+    const data = await readDeletableDatabase(ctx, { print: true });
     closeFirst = Boolean(data) && (data.deleteProtectionState === 'DELETE_PROTECTION_ENABLED' || Boolean(ctx.tomb?.emptySiteOnly));
   }
   if (!ctx.tomb) {
@@ -1076,6 +1098,7 @@ async function decommission({ appId, mode, now = false, confirmSite = '', deps }
         report.leftovers.push('discovery');
         report.ok = false;
       }
+      if (report.checks.database?.state === 'present') await printContent(ctx);
       deps.log.log(JSON.stringify(report));
       return report.ok ? 0 : 1;
     }

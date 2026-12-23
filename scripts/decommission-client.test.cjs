@@ -43,10 +43,15 @@ const done = () => answer({ name: 'operations/delete', done: true });
  */
 function peopleDb(records = {}) {
   let pass = 0;
-  const query = (name) => ({ count: () => name });
+  const read = (name) => {
+    if (records[name] instanceof Error) throw records[name];
+    return records[name];
+  };
+  const query = (name) => ({ count: () => ({ name, get: async () => ({ data: () => ({ count: read(name) ?? 0 }) }) }) });
   return {
     collection: (name) => ({
       ...query(name),
+      doc: (id) => ({ get: async () => ({ data: () => read(`${name}/${id}`) }) }),
       where: (field, operator, value) => {
         assert.deepEqual([name, field, operator, value], ['users', 'role', '==', 'site_team']);
         return query('siteTeam');
@@ -56,7 +61,7 @@ function peopleDb(records = {}) {
       assert.deepEqual(options, { readOnly: true });
       pass += 1;
       const now = pass;
-      return run({ get: async (name) => {
+      return run({ get: async ({ name }) => {
         const value = records[name] ?? 0;
         if (value instanceof Error) throw value;
         return { data: () => ({ count: typeof value === 'function' ? value(now) : value }) };
@@ -118,7 +123,7 @@ function setup(options = {}) {
     sleep: async (ms) => { if (ms >= 540_000) calls.push({ host: 'clock', p: 'wait', method: 'GET' }); },
     clientDb: (projectId) => {
       assert.equal(projectId, PROJECT);
-      calls.push({ host: 'client-database', p: 'count', method: 'GET' });
+      calls.push({ host: 'client-database', p: 'count', method: 'GET', query: new URLSearchParams() });
       return options.clientDb ?? peopleDb();
     },
     log: { log: (line) => logs.push(line), error: (...args) => logs.push(args.join(' ')) },
@@ -601,8 +606,9 @@ test('purge-now turns delete protection off for a confirmed site with no people,
     if (c.host === 'cloudfunctions.googleapis.com') return `${c.method} function`;
     return c.body?.type === 'SITE_DISABLE' ? 'stop site' : '';
   }).filter(Boolean);
-  assert.deepEqual(steps.slice(0, 15), [
-    'GET database', 'count', 'stop site',
+  // The first count only prints the speakers and the team.
+  assert.deepEqual(steps.slice(0, 16), [
+    'GET database', 'count', 'count', 'stop site',
     'GET function', 'DELETE function', 'DELETE function', 'GET function', 'wait', 'count',
     'GET database', 'count', 'PATCH database', 'GET database', 'count', 'DELETE database',
   ]);
@@ -640,6 +646,23 @@ test('purge-now keeps a protected site that holds people, or that it cannot coun
     assert.equal(s.db.read('applications/a1').status, 'ready', label);
     assert.deepEqual(s.state, before, label);
   }
+});
+
+test('purge-now and verify print the speakers and the team, and neither stops a purge', async () => {
+  const records = { speakers: 12, users: 2, siteTeam: 2, 'config/bootstrap': { adminEmails: ['a@example.org', 'b@example.org'], staffEmails: ['b@example.org'] } };
+  const line = 'site content (does not stop a purge): speakers: 12; team: 2 accounts, 2 addresses with access';
+  const s = setup({ protectedDatabase: true, clientDb: peopleDb(records) });
+  assert.equal(await s.run('verify'), 1);
+  assert.deepEqual(s.logs.filter((item) => item.startsWith('site content')), [line]);
+  assert.ok(!s.logs.join(' ').includes('example.org'), 'counts only, no address');
+  s.logs.length = 0;
+  assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
+  assert.equal(s.logs[0], line, 'before anything is stopped');
+  assert.equal(s.logs.filter((item) => item.startsWith('site content')).length, 1);
+
+  const unread = setup({ protectedDatabase: true, clientDb: peopleDb({ speakers: new Error('PERMISSION_DENIED') }) });
+  assert.equal(await unread.run('purge', true), 0, unread.logs.join('\n'));
+  assert.equal(unread.logs[0], 'site content (does not stop a purge): cannot count the speakers and the team');
 });
 
 test('purge-now never counts or changes a protected site without the exact site name', async () => {

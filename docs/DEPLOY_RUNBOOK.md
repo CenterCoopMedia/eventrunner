@@ -2067,7 +2067,10 @@ count is above 0. The counts are:
 | Messages | `session_pitches`, `change_requests`, `contact_messages` and `feedback` |
 
 Speakers, pages and other content do not count, so read the site before you
-delete it. A test fails when a site gets a new collection that is neither
+delete it. Speakers whom the team imported have no account until they sign in.
+Every purge prints the number of speakers and team members before it stops or
+removes anything, and `verify` prints it too. The numbers do not stop a purge.
+Run `verify` first and read them. A test fails when a site gets a new collection that is neither
 counted nor listed there with a reason.
 
 **Records of people after the site is off.** `purge-now` cannot help here: it
