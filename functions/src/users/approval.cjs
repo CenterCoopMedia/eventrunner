@@ -9,8 +9,17 @@
  *   revokeUser   POST { uid } — admin-gated. Moves the account to `revoked`
  *                and CLEARS `approvalSource`.
  *
+ *   resendApprovalEmail  POST { uid, seenRound, confirmed } — admin-gated.
+ *                Sends the approval email again after it failed.
+ *
  * approveUser also emails the attendee `attendee.approved` once, after the
- * approval commits; a failed send never fails the approval.
+ * approval commits; a failed send never fails the approval. It leaves
+ * `approvalEmail` on the account, which the attendee list shows:
+ *
+ *   state  'refused', or 'unknown' when the email may have arrived, or
+ *          'sent' once a send again worked
+ *   round  how many times staff asked for a send again; each round has a
+ *          send-once key of its own, so two presses from one view send once
  *
  * These are the two edges of the §3.4 table no ticket can produce, and the
  * `approvalSource` they write is what makes the recomputation in
@@ -40,6 +49,7 @@
 const { isValidTransition } = require('shared/registration');
 const { requireAdmin } = require('../core/auth.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
+const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
@@ -140,8 +150,7 @@ async function applyApproveUser({ db, uid, seen, now = () => new Date() }) {
       approvalSource: 'admin',
       previousStatus: current,
       // For the approval email, so it needs no second read.
-      account: { email: data.email ?? null, displayName: data.displayName ?? '',
-        ...(data.registrationLanguage ? { registrationLanguage: data.registrationLanguage } : {}) },
+      account: data,
     };
   });
 }
@@ -219,16 +228,10 @@ function approvedValues({ config, account, asksQuestions }) {
   };
 }
 
-/**
- * Email the attendee that they are approved (ADR 0008 §5). Only when the
- * status moved to approved: a re-pin of a ticket approval or a replay
- * sends nothing, and the onceKey keeps a later re-approval quiet too.
- * Returns whether a message went out.
- */
-async function sendAttendeeApproved({ db, sendEmail, getConfig, uid, result, now }) {
-  if (!sendEmail || result.previousStatus === 'approved' || !result.account) return false;
-  const to = typeof result.account.email === 'string' ? result.account.email.trim() : '';
-  if (!to) return false;
+/** The approval email for this account, or null when this site or account can have none. */
+async function approvedEmail({ db, getConfig, account, now }) {
+  const to = typeof account.email === 'string' ? account.email.trim() : '';
+  if (!to) return null;
   const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
   const { attendeeUrl, renderAttendeeTemplate } = require('../email/attendeeTemplates.cjs');
   const { loadTemplate } = require('../email/templates.cjs');
@@ -236,30 +239,106 @@ async function sendAttendeeApproved({ db, sendEmail, getConfig, uid, result, now
   const config = await getConfig();
   // The email says "You are registered", and an organization site has no
   // conference to register for (ADR 0012).
-  if (config?.features?.events === true) return false;
-  const language = attendeeLanguage(result.account, config?.event);
+  if (config?.features?.events === true) return null;
+  const language = attendeeLanguage(account, config?.event);
   const formSnap = await db.collection('config').doc('registration_form').get();
   const asksQuestions = activeQuestions(formSnap.exists ? formSnap.data() : null).length > 0;
-  const tokenValues = approvedValues({ config, account: result.account, asksQuestions });
-  if (!tokenValues.dashboard_url) return false;
+  const tokenValues = approvedValues({ config, account, asksQuestions });
+  if (!tokenValues.dashboard_url) return null;
   tokenValues.dashboard_url = attendeeUrl(tokenValues.dashboard_url, language);
   tokenValues.registration_url = attendeeUrl(tokenValues.registration_url, language);
   const { template, override } = await loadTemplate({ db, id: 'attendee.approved', now: () => now().getTime() });
   const rendered = renderAttendeeTemplate({ template, override, tokenValues, config, language });
-  const sent = await sendEmail({
+  return {
     to,
     subject: rendered.subject,
     html: rendered.html,
     text: rendered.text,
     tag: 'attendee.approved',
     source: 'attendee-approval',
-    // Once per account, whatever happens to the approval later.
-    onceKey: `attendee-approved:${uid}`,
     storeRendered: rendered.storeRendered,
     hasLegalFooterHtml: rendered.hasLegalFooterHtml,
     hasLegalFooterText: rendered.hasLegalFooterText,
+  };
+}
+
+/** Send one round. @returns {Promise<'sent'|'refused'|'unknown'>} */
+async function sendRound({ sendEmail, uid, message, round }) {
+  const key = `attendee-approved:${uid}`;
+  const sent = await sendEmail({ ...message, onceKey: round ? `${key}:resend-${round}` : key }, { reportPreviousFailure: true });
+  if (sent?.status === 'sent') return 'sent';
+  return sent?.ambiguous || sent?.uncertain ? 'unknown' : 'refused';
+}
+
+/** Store how a round went, unless a later round has started. */
+async function recordEmail({ db, uid, state, round }) {
+  const ref = db.collection(USERS).doc(uid);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || (snap.data().approvalEmail?.round ?? 0) > round) return;
+    tx.update(ref, { approvalEmail: { state, round } });
   });
-  return sent?.status === 'sent';
+}
+
+/**
+ * Email the attendee that they are approved (ADR 0008 §5). Only when the
+ * status moved to approved: a re-pin of a ticket approval or a replay
+ * sends nothing, and the onceKey keeps a later re-approval quiet too. An
+ * account whose email failed before keeps that result for staff to act on.
+ *
+ * @returns {Promise<'none'|'sent'|'refused'|'unknown'>} 'none' when there was nothing to send
+ */
+async function sendAttendeeApproved({ db, sendEmail, getConfig, uid, result, now, log }) {
+  if (!sendEmail || result.previousStatus === 'approved' || !result.account) return 'none';
+  const earlier = result.account.approvalEmail;
+  if (earlier) return earlier.state === 'sent' ? 'none' : earlier.state;
+  let state;
+  try {
+    const message = await approvedEmail({ db, getConfig, account: result.account, now });
+    if (!message) return 'none';
+    state = await sendRound({ sendEmail, uid, message, round: 0 });
+  } catch (err) {
+    log.error('approval email failed', err);
+    state = 'unknown';
+  }
+  if (state !== 'sent') await recordEmail({ db, uid, state, round: 0 });
+  return state;
+}
+
+/**
+ * Send a failed approval email again, for staff. The new round is taken in a
+ * transaction before the email leaves, so of two presses from the same view
+ * one sends. The account says `unknown` until the result is stored, so a call
+ * that stops half way stays visible. It stays `unknown` when an earlier round
+ * may have arrived and this one is refused: the refusal says nothing about it.
+ *
+ * @returns {Promise<'nothing'|'confirm'|'cannot-send'|'sent'|'refused'|'unknown'>}
+ */
+async function resendApprovalEmail({ db, sendEmail, getConfig, uid, seenRound, confirmed, now }) {
+  const ref = db.collection(USERS).doc(uid);
+  const refusalFor = (account) => {
+    const { state, round } = account?.approvalEmail ?? {};
+    if (account?.registrationStatus !== 'approved' || !['refused', 'unknown'].includes(state) || round !== seenRound) return 'nothing';
+    return state === 'unknown' && !confirmed ? 'confirm' : null;
+  };
+  // Written before the claim, so a site that cannot send leaves the account as it was.
+  const account = (await ref.get()).data();
+  const early = refusalFor(account);
+  if (early) return early;
+  const message = await approvedEmail({ db, getConfig, account, now });
+  if (!message) return 'cannot-send';
+  const round = seenRound + 1;
+  const { refusal, doubt } = await db.runTransaction(async (tx) => {
+    const current = (await tx.get(ref)).data();
+    const refused = refusalFor(current);
+    if (refused) return { refusal: refused };
+    tx.update(ref, { approvalEmail: { state: 'unknown', round } });
+    return { doubt: current.approvalEmail.state === 'unknown' };
+  });
+  if (refusal) return refusal;
+  const state = await sendRound({ sendEmail, uid, message, round });
+  await recordEmail({ db, uid, state: state === 'refused' && doubt ? 'unknown' : state, round });
+  return state;
 }
 
 /**
@@ -309,15 +388,18 @@ function createApprovalHandler({ action, apply, notify }, { db, auth, getConfig,
       approvalSource: result.approvalSource,
     };
     if (notify) {
-      body.emailed = false;
+      let state = 'none';
       if (result.changed) {
         try {
-          body.emailed = await notify({ db, sendEmail, getConfig, uid, result, now });
+          state = await notify({ db, sendEmail, getConfig, uid, result, now, log });
         } catch (err) {
-          // The approval stands; the email is a courtesy.
+          // The approval stands, and the screen says what is known of the email.
           log.error(`${action} email failed`, err);
+          state = 'unknown';
         }
       }
+      body.emailed = state === 'sent';
+      body.emailProblem = ['refused', 'unknown'].includes(state) ? state : null;
     }
     res.status(200).json(body);
   };
@@ -333,7 +415,37 @@ function createRevokeUserHandler(deps) {
   return createApprovalHandler({ action: 'revokeUser', apply: applyRevokeUser }, deps);
 }
 
-/** Deployable exports: approveUser, revokeUser. */
+const RESEND_REFUSALS = Object.freeze({
+  nothing: 'There is no email to send again. It was sent since this list was read, or the person is not approved now.',
+  confirm: 'This email may have arrived. Confirm that you want to send it again.',
+  'cannot-send': 'This site cannot send this email now. Contact support for help.',
+});
+
+/** @param {{ db: object, auth: object, getConfig: () => Promise<object>, sendEmail: Function, now?: () => Date, log?: object }} deps */
+function createResendApprovalEmailHandler({ db, auth, getConfig, sendEmail, now = () => new Date(), log = console }) {
+  return async function resendApprovalEmailHandler(req, res) {
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    if (!verdict.ok) return sendError(res, verdict.status, verdict.code, verdict.message);
+    const uid = readUid(req.body?.uid);
+    if (!uid) return badRequest(res, 'uid is required.');
+    const { seenRound, confirmed } = req.body;
+    if (!Number.isSafeInteger(seenRound) || seenRound < 0) return badRequest(res, 'seenRound: must be the round that the list showed.');
+    try {
+      const policy = await checkDemoWrites({ db });
+      if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
+      const outcome = await resendApprovalEmail({ db, sendEmail, getConfig, uid, seenRound, confirmed: confirmed === true, now });
+      if (RESEND_REFUSALS[outcome]) return sendError(res, 409, `resend-${outcome}`, RESEND_REFUSALS[outcome]);
+      await logAdminAction({ db, action: 'resendApprovalEmail', docPath: `${USERS}/${uid}`, actor: verdict, now, details: { outcome }, log });
+      return res.status(200).json({ outcome });
+    } catch (err) {
+      log.error('resendApprovalEmail failed', err);
+      return internal(res, 'The email may not have been sent. Reload the list to see what is known.');
+    }
+  };
+}
+
+/** Deployable exports: approveUser, revokeUser, resendApprovalEmail. */
 function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
@@ -347,21 +459,24 @@ function buildHandlers() {
     const db = getDb();
     const getConfig = () => getEventConfig({ db });
     // Built on first use, so a missing email provider fails only a send.
-    const sendEmail = (message) => {
+    const sendEmail = (message, options) => {
       const { createEmailCore } = require('../email/send.cjs');
       const { getEmailProvider } = require('../email/providers/index.cjs');
-      return createEmailCore({ db, provider: getEmailProvider({ env: process.env }), getConfig }).send(message);
+      return createEmailCore({ db, provider: getEmailProvider({ env: process.env }), getConfig }).send(message, options);
     };
     return { db, auth: getAuth(), getConfig, sendEmail };
   };
   const { defineSecret } = require('firebase-functions/params');
   const { SEND_SECRETS_BY_PROVIDER } = require('../email/send.cjs').internals;
-  // Only approveUser sends mail, so only it is bound to the provider's secrets.
+  // Bound to the functions that send mail.
   const secrets = (SEND_SECRETS_BY_PROVIDER[(process.env.EVENT_EMAIL_PROVIDER || '').trim()] || []).map(defineSecret);
 
   return {
     approveUser: onRequest({ region, secrets }, withEventCors(async (req, res) => {
       await createApproveUserHandler(buildAdminDeps())(req, res);
+    })),
+    resendApprovalEmail: onRequest({ region, secrets }, withEventCors(async (req, res) => {
+      await createResendApprovalEmailHandler(buildAdminDeps())(req, res);
     })),
     revokeUser: onRequest({ region }, withEventCors(async (req, res) => {
       await createRevokeUserHandler(buildAdminDeps())(req, res);
@@ -374,6 +489,7 @@ module.exports = {
   applyRevokeUser,
   createApproveUserHandler,
   createRevokeUserHandler,
+  createResendApprovalEmailHandler,
   requireSeenStatus,
   get handlers() {
     return buildHandlers();

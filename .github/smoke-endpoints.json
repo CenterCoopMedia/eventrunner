@@ -175,6 +175,7 @@
     "ticketingMyTickets",
     "approveUser",
     "revokeUser",
+    "resendApprovalEmail",
     "exportAttendees",
     "updateAttendee",
     "deleteAttendee",

@@ -245,6 +245,53 @@ describe('AdminAttendees', () => {
 });
 
 // Export (issue 184): the title band's one action, over the rows on screen.
+describe('AdminAttendees approval email that failed', () => {
+  beforeEach(() => { callMock.mockReset(); showToastMock.mockReset(); });
+  const approved = (approvalEmail, overrides) => row({ registrationStatus: 'approved', approvalSource: 'admin', approvalEmail, ...overrides });
+
+  it('says so when an approval is saved but its email does not go out', async () => {
+    callMock.mockResolvedValueOnce({ ok: true, changed: true, registrationStatus: 'approved', emailed: false, emailProblem: 'refused' });
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row()]);
+    await act(async () => fireEvent.click(table().getByRole('button', { name: 'Approve Ada Lovelace' })));
+    expect(showToastMock).toHaveBeenCalledWith('Ada Lovelace is approved, but the email that tells them did not go out. Use Send again in the list.', { tone: 'error' });
+  });
+
+  it('marks the person, and one press sends the email again', async () => {
+    let answer;
+    callMock.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([approved({ state: 'refused', round: 1 }), approved({ state: 'sent', round: 1 }, { id: 'uid-bob', displayName: 'Bob Grace', email: 'bob@example.com' })]);
+    expect(table().getAllByText('Did not get the approval email')).toHaveLength(1);
+    expect(screen.getByText(/^Approved, but may not know it: Ada Lovelace\./)).toBeInTheDocument();
+
+    const send = table().getByRole('button', { name: 'Send again to ada@example.com' });
+    fireEvent.click(send);
+    fireEvent.click(send);
+    await act(async () => answer({ outcome: 'sent' }));
+    expect(callMock.mock.calls).toEqual([['resendApprovalEmail', { uid: 'uid-ada', seenRound: 1, confirmed: false }]]);
+    const result = screen.getByText('The approval email to ada@example.com was sent.');
+    expect(document.activeElement).toContainElement(result);
+
+    await pushRows([approved({ state: 'sent', round: 2 })]);
+    expect(screen.queryByText('Did not get the approval email')).toBeNull();
+    expect(screen.queryByText(/^Approved, but may not know it/)).toBeNull();
+  });
+
+  it('asks first when the email may have arrived, and says nothing about a revoked person', async () => {
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([approved({ state: 'unknown', round: 0 })]);
+    fireEvent.click(table().getByRole('button', { name: 'Send again to ada@example.com' }));
+    expect(table().getByText(/they can get it twice\.$/)).toHaveFocus();
+    expect(callMock).not.toHaveBeenCalled();
+    fireEvent.click(table().getByRole('button', { name: 'Do not send' }));
+
+    await pushRows([approved({ state: 'refused', round: 0 }, { registrationStatus: 'revoked', approvalSource: null })]);
+    expect(screen.queryByRole('button', { name: /^Send again/ })).toBeNull();
+    expect(screen.queryByText('Did not get the approval email')).toBeNull();
+  });
+});
+
 describe('AdminAttendees export', () => {
   const three = () => [
     row({ id: 'uid-cy', displayName: 'Cy Marsh', email: 'cy@example.com', registrationStatus: 'approved' }),

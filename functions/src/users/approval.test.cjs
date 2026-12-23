@@ -11,6 +11,7 @@ const { makeFakeDb: makeBareFakeDb } = require('../cms/firestoreFake.cjs');
 const BOOTSTRAP_DOC = { adminEmails: ['admin@example.com'], staffEmails: ['staff@example.com'] };
 const makeFakeDb = (seed = {}) => makeBareFakeDb({ 'config/bootstrap': BOOTSTRAP_DOC, ...seed });
 const approval = require('./approval.cjs');
+const { createEmailCore } = require('../email/send.cjs');
 
 const QUIET = { warn() {}, error() {}, info() {} };
 const T0 = new Date('2026-08-20T10:00:00.000Z');
@@ -127,7 +128,7 @@ test('approveUser takes pending → approved with approvalSource "admin"', async
     ok: true, uid: 'uid-ada', changed: true,
     registrationStatus: 'approved', approvalSource: 'admin',
     // The seeded account has no email address, so nothing was sent.
-    emailed: false,
+    emailed: false, emailProblem: null,
   });
   const stored = db.read('users', 'uid-ada');
   assert.equal(stored.registrationStatus, 'approved');
@@ -318,6 +319,7 @@ async function approveWithMail(db, sendResult = { status: 'sent' }) {
   return { res, sent };
 }
 const withEmail = (form, user = {}) => makeFakeDb({
+  'config/event': { name: 'Example Summit 2027', historicalDemo: false },
   'users/uid-ada': { uid: 'uid-ada', email: 'ada@example.org', displayName: 'Ada Lovelace', registrationStatus: 'pending', approvalSource: null, ...user },
   ...(form ? { 'config/registration_form': form } : {}),
 });
@@ -369,7 +371,104 @@ test('a failed email never fails the approval', async () => {
   const { res } = await approveWithMail(db, new Error('provider down'));
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.emailed, false);
+  assert.equal(res.body.emailProblem, 'unknown', 'a throw does not say whether it arrived');
   assert.equal(db.read('users', 'uid-ada').registrationStatus, 'approved');
+  assert.deepEqual(db.read('users', 'uid-ada').approvalEmail, { state: 'unknown', round: 0 });
+});
+
+/** A site whose real email core sends through a provider that answers `answer`. */
+function mailSite(user) {
+  const db = withEmail(ONE_QUESTION, user);
+  const site = { db, sent: [], answer: { status: 'failed', providerStatus: 422, error: 'refused' } };
+  const provider = { name: 'test', async send(message) {
+    site.sent.push(message);
+    if (site.answer instanceof Error) throw site.answer;
+    return site.answer;
+  } };
+  const getMailConfig = async () => ({ ...MAIL_CONFIG, ...site.config });
+  const sendEmail = createEmailCore({ db, provider, getConfig: getMailConfig, log: QUIET }).send;
+  const call = async (create, body) => {
+    const res = makeRes();
+    await create({ db, auth, getConfig: getMailConfig, sendEmail: site.sendEmail ?? sendEmail, now: () => T0, log: QUIET })(req('admin', { uid: 'uid-ada', ...body }), res);
+    return res;
+  };
+  site.approve = async () => (await call(createApproveUserHandler)).body;
+  site.revoke = async () => (await call(createRevokeUserHandler)).body;
+  site.resend = async (seenRound, confirmed) => { const { body } = await call(approval.createResendApprovalEmailHandler, { seenRound, confirmed }); return body.outcome ?? body.error.code; };
+  site.stored = () => db.read('users', 'uid-ada').approvalEmail;
+  return site;
+}
+
+test('a refused approval email stays on the account, and staff send it again once', async () => {
+  const site = mailSite();
+  assert.deepEqual([(await site.approve()).emailProblem, site.stored()], ['refused', { state: 'refused', round: 0 }]);
+  assert.equal(await site.resend(0), 'refused');
+  assert.deepEqual(site.stored(), { state: 'refused', round: 1 });
+
+  site.answer = { status: 'sent', providerMessageId: 'm' };
+  assert.deepEqual((await Promise.all([site.resend(1), site.resend(1)])).sort(), ['resend-nothing', 'sent']);
+  assert.equal(site.sent.length, 3);
+  assert.deepEqual(site.stored(), { state: 'sent', round: 2 });
+  assert.equal(await site.resend(2), 'resend-nothing');
+
+  // A later approval of the same person sends nothing and reports no failure.
+  await site.revoke();
+  assert.equal(await site.resend(2), 'resend-nothing');
+  assert.equal((await site.approve()).emailProblem, null);
+  assert.equal(site.sent.length, 3);
+  assert.deepEqual(adminLogs(site.db).filter(({ action }) => action === 'resendApprovalEmail').map(({ details }) => details.outcome), ['refused', 'sent']);
+});
+
+test('an approval email that may have arrived is sent again only when staff confirm', async () => {
+  const site = mailSite();
+  site.answer = new Error('timeout');
+  assert.equal((await site.approve()).emailProblem, 'unknown');
+  site.answer = { status: 'sent', providerMessageId: 'm' };
+  assert.equal(await site.resend(0), 'resend-confirm');
+  assert.equal(site.sent.length, 1);
+  assert.equal(await site.resend(0, true), 'sent');
+  assert.equal(site.sent.length, 2);
+});
+
+test('a refusal does not take back that an earlier approval email may have arrived', async () => {
+  const site = mailSite();
+  const refused = site.answer;
+  site.answer = new Error('timeout');
+  await site.approve();
+  site.answer = refused;
+  assert.equal(await site.resend(0, true), 'refused');
+  assert.deepEqual(site.stored(), { state: 'unknown', round: 1 });
+  assert.equal(await site.resend(1), 'resend-confirm');
+  assert.equal(site.sent.length, 2);
+});
+
+test('a person approved again after a failed email still shows the failure', async () => {
+  const site = mailSite();
+  await site.approve();
+  await site.revoke();
+  assert.equal(await site.resend(0), 'resend-nothing', 'nobody tells a revoked person that they are approved');
+  assert.equal((await site.approve()).emailProblem, 'refused');
+  assert.equal(site.sent.length, 1);
+});
+
+test('a send again that stops half way, or that the site cannot make, leaves the mark', async () => {
+  const site = mailSite();
+  await site.approve();
+  site.config = { features: { events: true } };
+  assert.equal(await site.resend(0), 'resend-cannot-send');
+  assert.deepEqual(site.stored(), { state: 'refused', round: 0 });
+  site.config = null;
+  site.sendEmail = async () => { throw new Error('the server stopped'); };
+  assert.equal(await site.resend(0), 'internal');
+  assert.deepEqual(site.stored(), { state: 'unknown', round: 1 });
+});
+
+test('only staff send an approval email again', async () => {
+  const site = mailSite();
+  await site.approve();
+  const res = makeRes();
+  await approval.createResendApprovalEmailHandler({ db: site.db, auth, getConfig, sendEmail: async () => assert.fail('sent'), log: QUIET })(req('ada', { uid: 'uid-ada', seenRound: 0 }), res);
+  assert.equal(res.statusCode, 403);
 });
 
 test('an account without an email address is approved and sent nothing', async () => {
