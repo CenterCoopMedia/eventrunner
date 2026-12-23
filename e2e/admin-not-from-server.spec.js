@@ -67,9 +67,15 @@ for (const width of [390, 1440]) {
       await expect(page.getByText(/^Figures read at /).first()).toBeVisible(SLOW_LOAD);
       await frames(page);
       const before = await page.evaluate(() => globalThis.__shift);
-      // Refuse every Firestore listen request: the browser stays online,
-      // but no listener hears from the server.
+      // Refuse every Firestore listen request, then drop the connection for a
+      // moment: the browser is online again, but no listener hears from the
+      // server. A route does not end the request that is already open. That
+      // one stays for 45 s, and Firestore then waits a random 15 to 45 s
+      // before it reports the loss.
       await page.route('**/google.firestore.v1.Firestore/Listen/**', (route) => route.abort());
+      await context.setOffline(true);
+      await context.setOffline(false);
+      expect(await page.evaluate(() => globalThis.navigator.onLine)).toBe(true);
       await expect(page.getByText(NOTICE)).toBeVisible(SLOW_LOAD);
       await expect(page.getByRole('status').filter({ hasText: NOTICE })).toBeVisible();
       await frames(page);
