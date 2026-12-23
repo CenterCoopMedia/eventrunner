@@ -611,6 +611,7 @@ const FUNCTION_DRAIN_MS = 10 * 60 * 1000;
 const SITE_OFF = 'The site is off: Hosting is stopped and its functions may be deleted. It does not come back by itself. ';
 const RUN_AGAIN = 'Run Decommission client again with purge-now and the same confirm_site.';
 const CANCEL_PURGE = 'The site has records of people, so purge-now stops each time. Run Decommission client with cancel-purge and the same confirm_site. It deletes nothing from the database. Then follow the Deploy Runbook, section 12.6.';
+const SITE_WITH_PEOPLE = 'The site has records of people. When its deletion is approved, turn delete protection off by hand (Deploy Runbook, section 12.6), then run purge-now again.';
 // Google limits function changes per minute.
 const FUNCTION_PAUSE_MS = 1500;
 
@@ -1085,7 +1086,10 @@ async function decommission({ appId, mode, now = false, confirmSite = '', deps }
     else if (mode === 'purge') await purge(ctx, now, confirmSite);
     else throw new Error('setup: invalid mode');
   } catch (err) {
-    if (mode === 'purge' && ctx?.tomb?.siteOff) err.message += `. ${SITE_OFF}${ctx.holdsPeople ? CANCEL_PURGE : RUN_AGAIN}`;
+    if (mode === 'purge' && ctx?.tomb?.siteOff) {
+      const withPeople = ctx.tomb.emptySiteOnly ? CANCEL_PURGE : SITE_WITH_PEOPLE;
+      err.message += `. ${SITE_OFF}${ctx.holdsPeople ? withPeople : RUN_AGAIN}`;
+    }
     deps.log.error(`decommission-client: ${err.message}`);
     // Do not recreate a console build after its final deletion.
     if (mode !== 'verify' && ctx && (await buildRef(ctx).get()).exists) await writeRun(ctx, mode, 'failed', { error: err.message });

@@ -750,7 +750,8 @@ test('cancel-purge after a deletion step keeps the purge, the database and the c
   assert.equal(await s.run('restore'), 1);
 
   assert.equal(await s.run('purge', true), 1, 'purge-now still refuses the site while protection is on');
-  assert.ok(s.logs.at(-1).includes('the site is not empty (attendees: 1)'));
+  assert.match(s.logs.at(-1), /the site is not empty \(attendees: 1\).*turn delete protection off by hand/);
+  assert.doesNotMatch(s.logs.at(-1), /cancel-purge/, 'it would refuse');
   assert.equal(s.state.database, true);
   // The documented manual step for a site with people.
   options.protectedDatabase = false;
