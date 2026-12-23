@@ -136,6 +136,11 @@ test('on a site that offers Spanish, the preview shows the reminder in both lang
   const staffWords = seed({ 'email_templates/speaker.reminder': { subject: 'Staff words', updatedAt: new Date(NOW - HOUR) } });
   await call(staffWords, { action: 'save', ...SETTINGS }, { config: bilingual });
   assert.equal((await call(staffWords, { action: 'preview' }, { config: bilingual })).body.samples[0].alternate, undefined);
+  // Staff wording is sent in English, so its preview is labeled English even on a Spanish-first site.
+  const spanishFirst = { ...bilingual, event: { ...bilingual.event, contentLanguages: { default: 'es', available: ['en', 'es'] } } };
+  const staffSample = (await call(staffWords, { action: 'preview' }, { config: spanishFirst })).body.samples[0];
+  assert.equal(staffSample.language, 'en');
+  assert.equal(staffSample.alternate, undefined);
 });
 
 test('preview with nobody owing anything shows a sample speaker, and refuses without a due date', async () => {

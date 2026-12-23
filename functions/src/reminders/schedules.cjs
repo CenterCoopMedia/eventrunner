@@ -265,7 +265,7 @@ async function previewAction({ db, getConfig, now, actor, body }) {
   // in English alone.
   const { speakerEmailLanguage } = require('../email/templates/speakerSpanish.cjs');
   const { contentLanguages } = require('shared/contentLanguages');
-  const language = speakerEmailLanguage(recipient.speaker, config?.event);
+  const language = loaded.override ? 'en' : speakerEmailLanguage(recipient.speaker, config?.event);
   const other = !loaded.override && contentLanguages(config?.event).available.includes('es')
     ? (language === 'es' ? 'en' : 'es') : null;
   let usedFallback = false;
