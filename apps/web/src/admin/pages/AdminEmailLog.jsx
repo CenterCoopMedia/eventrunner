@@ -46,6 +46,7 @@ import { Link, useSearchParams } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { communicationsError } from '../components/communicationsErrors.js';
+import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import OperationIcon from '../components/OperationIcon.jsx';
 import {
@@ -61,6 +62,11 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import EmailLogTable, { EmailLogFigure, SOURCE_LABELS, known, recentWindow } from '../components/EmailLogTable.jsx';
 
+const SENT_WORDS = Object.freeze({
+  sent: { tone: 'ok', message: (to) => `The email to ${to} was sent.` },
+  refused: { tone: 'error', message: (to) => `The email to ${to} was refused again. Check the address, or tell them another way.` },
+  unknown: { tone: 'caution', message: (to) => `The email to ${to} may not have arrived. Ask them before you send it again.` },
+});
 const PAGE_SIZE = 25;
 const STATUS_WORDS = Object.freeze({ sent: 'Sent', failed: 'Failed' });
 
@@ -128,6 +134,12 @@ export default function AdminEmailLog() {
   const [openId, setOpenId] = useState(null);
   const [details, setDetails] = useState({});
   const [focusTarget, setFocusTarget] = useState(null);
+
+  // The row whose email is being sent again, and what came of the last one.
+  const [sending, setSending] = useState(null);
+  const [sentResult, setSentResult] = useState(null);
+  const sendingRef = useRef(false);
+  const sentResultRef = useRef(null);
 
   const requestRef = useRef(0);
   // The search the page asked for last. While it runs, the rows on screen
@@ -271,6 +283,26 @@ export default function AdminEmailLog() {
     }
   }
 
+  async function sendAgain(row, confirmed) {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(row.id);
+    setSentResult(null);
+    try {
+      const { outcome } = await call('resendFailedEmail', { id: row.id, seenRound: row.resend.round, confirmed });
+      setSentResult({ tone: SENT_WORDS[outcome].tone, message: SENT_WORDS[outcome].message(row.to) });
+    } catch (err) {
+      setSentResult({ tone: 'error', message: err.code === 'resend-nothing' ? 'This email was already sent again. The newest try is at the top of the log.' : communicationsError(err, 'The email may not have been sent. Check the newest rows of the log.') });
+    } finally {
+      sendingRef.current = false;
+      setSending(null);
+      // The button can leave with the answer.
+      sentResultRef.current?.focus();
+      // The new try has a row of its own, at the top.
+      refresh();
+    }
+  }
+
   async function fetchDetail(id, retrying = false) {
     if (detailRequests.current.has(id)) return;
     detailRequests.current.add(id);
@@ -372,7 +404,8 @@ export default function AdminEmailLog() {
   } else {
     body = (
       <EmailLogTable rows={rows} timeZone={timeZone} openId={openId} details={details}
-        previewRefs={previewRefs} onToggle={togglePreview} onRetry={(id) => fetchDetail(id, true)} />
+        previewRefs={previewRefs} onToggle={togglePreview} onRetry={(id) => fetchDetail(id, true)}
+        sending={sending} onSendAgain={sendAgain} />
     );
   }
 
@@ -393,6 +426,7 @@ export default function AdminEmailLog() {
           </button>
         }
       />
+      <div ref={sentResultRef} tabIndex={-1}><ActionFeedback message={sentResult?.message} tone={sentResult?.tone} /></div>
       {denied ? (
         <div ref={accessFeedbackRef} tabIndex={-1}>
           <AdminEmptyState

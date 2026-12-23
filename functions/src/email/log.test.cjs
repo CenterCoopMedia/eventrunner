@@ -327,6 +327,8 @@ test('listSentEmails: newest first, list fields only, and select names no body f
     bodyStored: true,
     bodyTruncated: false,
     sendId: null,
+    resend: null,
+    triedAgain: false,
   });
   assert.equal(res.body.rows[1].to, null);
   assert.equal(res.body.rows[1].error, 'no recipient');
@@ -599,6 +601,8 @@ test('getSentEmail returns the stored bodies and the provider fields', async () 
     bodyStored: true,
     bodyTruncated: true,
     sendId: null,
+    resend: null,
+    triedAgain: false,
     html: '<p>Hi.</p>',
     text: 'Hi.',
     providerMessageId: 'pm-1',

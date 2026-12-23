@@ -1,16 +1,18 @@
 'use strict';
 
 /**
- * The outbound email log (issue #183): three staff-tier POST endpoints over
+ * The outbound email log (issue #183): four staff-tier POST endpoints over
  * `sent_emails`, the audit row email/send.cjs writes for every send() call.
  *
  *   listSentEmails { q?, source?, status?, sendId?, limit?, cursor? } → { rows, nextCursor, scanned }
  *   getSentEmail   { id }                                    → { row }
  *   countFailedEmails {}                                     → { count, days }
+ *   resendFailedEmail { id, seenRound, confirmed }           → { outcome }
  *
  * `sent_emails` is server-only (firestore.rules: allow read, write: if
- * false, admins included), so these three are its only readers, through the
- * Admin SDK. send.cjs stays its only writer. Nothing here writes to it.
+ * false, admins included), so these are its only readers, through the
+ * Admin SDK. send.cjs writes the rows, and resend.cjs marks one that staff
+ * sent again. Nothing else here writes to it.
  *
  * THE COUNT is for the overview: a failed email that nobody looks for stays
  * unseen (issue #2446). It covers FAILED_DAYS and reads no row.
@@ -47,8 +49,10 @@
  */
 
 const { requireAdmin } = require('../core/auth.cjs');
+const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { resendFailedEmail, resendOf } = require('./resend.cjs');
 
 const COLLECTION = 'sent_emails';
 const DEFAULT_LIMIT = 25;
@@ -88,6 +92,8 @@ const LIST_FIELDS = Object.freeze([
   'bodyStored',
   'bodyTruncated',
   'sendId',
+  'providerStatus',
+  'resend',
 ]);
 
 function isPlainObject(v) {
@@ -132,7 +138,7 @@ function toMillis(v) {
 const str = (v) => (typeof v === 'string' ? v : null);
 
 /** One list row: named fields only, so a new stored field never leaks by default. */
-function toRow(doc) {
+function toRow(doc, nowMs) {
   const data = doc.data() || {};
   return {
     id: doc.id,
@@ -151,14 +157,17 @@ function toRow(doc) {
     bodyStored: data.bodyStored !== false,
     bodyTruncated: data.bodyTruncated === true,
     sendId: str(data.sendId),
+    // How staff can send a failed email again, and whether they already did.
+    resend: resendOf(data, nowMs),
+    triedAgain: Boolean(data.resend),
   };
 }
 
 /** One row for the preview: the list fields plus the bodies and the provider fields. */
-function toDetail(doc) {
+function toDetail(doc, nowMs) {
   const data = doc.data() || {};
   return {
-    ...toRow(doc),
+    ...toRow(doc, nowMs),
     html: str(data.html),
     text: str(data.text),
     providerMessageId: str(data.providerMessageId),
@@ -221,7 +230,7 @@ const cursorOf = (row) => ({ sentAt: row.sentAt, id: row.id });
 /**
  * @param {{ db: FirebaseFirestore.Firestore, auth, getConfig, log?: Pick<Console, 'error'> }} deps
  */
-function createListSentEmailsHandler({ db, auth, getConfig, log = console }) {
+function createListSentEmailsHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function listSentEmails(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
@@ -251,7 +260,7 @@ function createListSentEmailsHandler({ db, auth, getConfig, log = console }) {
       log.error('listSentEmails query failed', err);
       return internal(res, 'The email log is temporarily unavailable. Keep this page open and contact support for help.');
     }
-    const all = snap.docs.map(toRow);
+    const all = snap.docs.map((doc) => toRow(doc, now()));
 
     if (!q) {
       const rows = all.slice(0, limit);
@@ -305,7 +314,7 @@ function createGetSentEmailHandler({ db, auth, getConfig, now = Date.now, log = 
       now,
       log,
     });
-    return res.status(200).json({ row: toDetail(snap) });
+    return res.status(200).json({ row: toDetail(snap, now()) });
   };
 }
 
@@ -331,7 +340,38 @@ function createCountFailedEmailsHandler({ db, auth, getConfig, now = Date.now, l
   };
 }
 
-/** Deployable exports: listSentEmails, getSentEmail, countFailedEmails. */
+const RESEND_REFUSALS = Object.freeze({
+  nothing: 'This email was sent again since the log was read. Refresh the log.',
+  confirm: 'This email may have arrived. Confirm that you want to send it again.',
+  'cannot-send': 'This site cannot send this email now. Contact support for help.',
+});
+
+/** @param {{ db, auth, getConfig, sendEmail: Function, now?: () => number, log?: Console }} deps */
+function createResendFailedEmailHandler({ db, auth, getConfig, sendEmail, now = Date.now, log = console }) {
+  return async function resendFailedEmailHandler(req, res) {
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
+    const { id, seenRound, confirmed } = isPlainObject(req.body) ? req.body : {};
+    if (!isValidDocId(id)) return badRequest(res, 'id must be a message id from the email log.');
+    if (!Number.isSafeInteger(seenRound) || seenRound < 0) return badRequest(res, 'seenRound must be the round that the log showed.');
+    try {
+      const policy = await checkDemoWrites({ db });
+      if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
+      const outcome = await resendFailedEmail({ db, getConfig, sendEmail, now }, { id, seenRound, confirmed: confirmed === true });
+      if (RESEND_REFUSALS[outcome]) return sendError(res, 409, `resend-${outcome}`, RESEND_REFUSALS[outcome]);
+      await logAdminAction({
+        db, action: 'resend-failed-email', docPath: `${COLLECTION}/${id}`, actor: { uid: gate.uid, email: gate.email }, details: { outcome }, now, log,
+      });
+      return res.status(200).json({ outcome });
+    } catch (err) {
+      log.error('resendFailedEmail failed', err);
+      return internal(res, 'The email may not have been sent. Refresh the log to see what is known.');
+    }
+  };
+}
+
+/** Deployable exports: listSentEmails, getSentEmail, countFailedEmails, resendFailedEmail. */
 function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
@@ -351,7 +391,16 @@ function buildHandlers() {
       await create(buildDeps())(req, res);
     }));
 
+  const { defineSecret } = require('firebase-functions/params');
+  const { createEmailCore, internals: { SEND_SECRETS_BY_PROVIDER } } = require('./send.cjs');
+  const secrets = (SEND_SECRETS_BY_PROVIDER[(process.env.EVENT_EMAIL_PROVIDER || '').trim()] || []).map(defineSecret);
+
   return {
+    resendFailedEmail: onRequest({ region, secrets }, withEventCors(async (req, res) => {
+      const deps = buildDeps();
+      const provider = require('./providers/index.cjs').getEmailProvider({ env: process.env });
+      await createResendFailedEmailHandler({ ...deps, sendEmail: createEmailCore({ ...deps, provider }).send })(req, res);
+    })),
     listSentEmails: expose(createListSentEmailsHandler),
     getSentEmail: expose(createGetSentEmailHandler),
     countFailedEmails: expose(createCountFailedEmailsHandler),
@@ -362,6 +411,7 @@ module.exports = {
   createListSentEmailsHandler,
   createGetSentEmailHandler,
   createCountFailedEmailsHandler,
+  createResendFailedEmailHandler,
   // Lazily built so requiring this module in tests never pulls in
   // firebase-functions.
   get handlers() {

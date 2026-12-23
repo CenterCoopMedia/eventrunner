@@ -84,6 +84,7 @@
     "listSentEmails",
     "getSentEmail",
     "countFailedEmails",
+    "resendFailedEmail",
     "bookmarkSession",
     "checkSessionAccess",
     "buildSchedulePdf",

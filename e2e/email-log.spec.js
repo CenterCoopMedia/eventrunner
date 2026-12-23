@@ -13,7 +13,7 @@
 // the frame stayed on the message.
 import { test, expect } from './fixtures.mjs';
 import {
-  ADMIN_EMAIL, adminDb, callFunction, endTourAt, ensureUser, idTokenFor, signIn,
+  ADMIN_EMAIL, adminDb, callFunction, endTourAt, ensureUser, idTokenFor, mailFileSize, signIn, taggedMailSince, waitForTaggedMail,
 } from './helpers.mjs';
 
 const PROBE_TO = 'preview-probe@example.test';
@@ -200,6 +200,50 @@ test.describe.serial('the email log', () => {
     await frameElement.evaluate((element, value) => { element.srcdoc = value; }, permissiveSrcdoc);
     await expect(frame.locator(`img[src="${PIXEL_URL}"]`)).toHaveJSProperty('naturalWidth', 1);
     expect(pixelRequests).toEqual([PIXEL_URL]);
+  });
+
+  // A visitor's feedback, whose receipt the mail provider refuses. The console
+  // provider refuses refused.example.test and writes other mail to a file.
+  test('a receipt that failed is sent again from the log', async ({ page }) => {
+    test.setTimeout(120_000);
+    const stamp = Date.now();
+    const to = `receipt-${stamp}@refused.example.test`;
+    const rowsFor = async (email) => (await adminDb().collection('sent_emails').where('to', '==', email).get()).docs;
+    const answer = await callFunction('submitFeedback', { message: `The map is hard to read ${stamp}.`, email: to, submissionKey: `receipt-${stamp}`, startedAt: stamp - 60_000 });
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201);
+    const [failed] = await rowsFor(to);
+    linkProbeRefs.push(failed.ref, adminDb().collection('feedback').doc(`receipt-${stamp}`));
+    expect(failed.data()).toMatchObject({ status: 'failed', source: 'feedback', templateId: 'feedback.confirmation' });
+
+    await signIn(page, ADMIN_EMAIL);
+    await endTourAt(page, '/admin/email-log?status=failed');
+    await search(page, to);
+    const again = page.getByRole('button', { name: `Send again to ${to}` });
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await expect(again).toHaveCount(1);
+      await again.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/admin-visual-evidence/email-log-send-again-${width}.png` });
+      expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await again.press('Enter');
+    await expect(page.getByText(`The email to ${to} was refused again.`, { exact: false })).toBeVisible({ timeout: 30_000 });
+    // The new try has its own row, and only that one can be sent again.
+    await expect(page.getByText('Sent again. The new try has its own row.')).toHaveCount(1);
+    await expect(again).toHaveCount(1);
+
+    // The mail server takes the address now: the same row, with an address that works.
+    const newest = (await rowsFor(to)).find(({ id }) => id !== failed.id);
+    linkProbeRefs.push(newest.ref);
+    const works = `receipt-${stamp}@example.test`;
+    await newest.ref.update({ to: works });
+    await search(page, works);
+    const before = mailFileSize();
+    await page.getByRole('button', { name: `Send again to ${works}` }).press('Enter');
+    await expect(page.getByText(`The email to ${works} was sent.`)).toBeVisible({ timeout: 30_000 });
+    await waitForTaggedMail(before, works, 'feedback.confirmation');
+    expect(taggedMailSince(before, works, 'feedback.confirmation')).toHaveLength(1);
+    for (const doc of await rowsFor(works)) linkProbeRefs.push(doc.ref);
   });
 
   test('the overview counts the emails that failed and opens them in the log', async ({ page }) => {

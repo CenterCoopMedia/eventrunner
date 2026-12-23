@@ -162,8 +162,8 @@ async function syncSiteTeamRoles({ db }) {
  * The welcome email (ADR 0001, decision 7): once per account, through the
  * one send path. The `welcome:{uid}` claim makes a repeat delivery send
  * nothing. Never throws: the account document is already written, and a
- * retry for a lost email would only repeat the trigger. An admin resend is
- * the recovery path.
+ * retry for a lost email would only repeat the trigger. Staff can send a failed
+ * one again from the Email log (email/resend.cjs).
  *
  * @returns {Promise<{ sent: boolean, reason: string }>}
  */
