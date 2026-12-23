@@ -132,6 +132,16 @@ test('two runs in one window send one reminder, with the ledger row made in the 
   assert.equal(db.read(RUNS, 'speakers').running, null, 'the lease is released');
 });
 
+test('an approval carries over when a site turns Spanish on: the shipped Spanish words do not pause it', async () => {
+  const db = seed({ 'speakers/ada': { firstName: 'Ada', lastName: 'Example', email: 'ada@example.test', uid: 'account-1', status: 'accepted', bio: '', headshotPath: '', emailLanguage: 'es' } });
+  const mail = outbox();
+  const bilingual = { ...CONFIG, event: { ...CONFIG.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } };
+  const result = await run(db, IN_7D, { ...mail, config: bilingual });
+  assert.equal(result.outcome, 'completed');
+  assert.deepEqual(result.sent, ['ada']);
+  assert.equal(mail.sent[0].subject, 'Lo que aún necesitamos para Example Event');
+});
+
 test('the next window sends again, and a speaker who finished gets nothing', async () => {
   const db = seed();
   const mail = outbox();

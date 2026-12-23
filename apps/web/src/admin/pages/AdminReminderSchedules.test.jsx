@@ -285,6 +285,22 @@ describe('AdminReminderSchedules', () => {
     expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
   });
 
+  it('on a site that offers Spanish, shows each reminder in both languages for approval', async () => {
+    const both = (days) => ({
+      ...sample(days),
+      language: 'en',
+      alternate: { language: 'es', subject: 'Lo que aún necesitamos para Example Event', html: '<p>Hola, Ada:</p>', text: `Hola, Ada: Envíalos a más tardar el viernes. ${days}` },
+    });
+    route({ speakers: [state(), { ...PREVIEW, samples: [both(14), both(7), both(2)] }] });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+    expect(await screen.findByTestId('schedule-preview-text-14-es')).toHaveTextContent('Envíalos a más tardar el viernes. 14');
+    expect(screen.getByTestId('schedule-preview-text-14-es')).toHaveAttribute('lang', 'es');
+    expect(screen.getByTestId('schedule-preview-text-14')).toHaveTextContent('Please send them by Friday. 14');
+    expect(screen.getAllByText('Speakers who use the site in Spanish get this version. You approve both.')).toHaveLength(3);
+    expect(screen.getAllByText('Lo que aún necesitamos para Example Event')[0]).toHaveAttribute('lang', 'es');
+  });
+
   it('previews one sample per offset, approves with the versions the preview returned, and announces the result', async () => {
     route({ speakers: [state(), PREVIEW, state({ state: 'on', approval: { wordingVersion: 'shipped:abc', at: '2026-11-01T15:00:00.000Z', by: 'staff@example.test' } })] });
     renderPage();

@@ -182,7 +182,7 @@ async function getAction({ db, getConfig, now }) {
     loadSchedule(db), getConfig(), db.collection(RUNS).doc(SCHEDULE_ID).get(), loadReminderTemplate(db, now),
   ]);
   const timeZone = eventTimeZone(config);
-  const version = wordingVersion(loaded.override, null, config?.event);
+  const version = wordingVersion(loaded.override);
   return {
     schedule: SCHEDULE_ID,
     state: scheduleState(schedule),
@@ -260,6 +260,14 @@ async function previewAction({ db, getConfig, now, actor, body }) {
   const { ready, waiting } = audienceFor({ stores, topics: schedule.topics, recorded: new Set(), atMs: nowMs });
   const audience = [...ready, ...waiting].sort((a, b) => a.name.localeCompare(b.name));
   const recipient = audience[0] ?? sampleRecipient(schedule.topics);
+  // On a site that offers Spanish, the shipped reminder goes out in each
+  // speaker's language, so staff approve it in both. Staff wording is sent
+  // in English alone.
+  const { speakerEmailLanguage } = require('../email/templates/speakerSpanish.cjs');
+  const { contentLanguages } = require('shared/contentLanguages');
+  const language = speakerEmailLanguage(recipient.speaker, config?.event);
+  const other = !loaded.override && contentLanguages(config?.event).available.includes('es')
+    ? (language === 'es' ? 'en' : 'es') : null;
   let usedFallback = false;
   const samples = plan.windows.map((window) => {
     // The tokens a run would render when the window opens, which is after
@@ -267,8 +275,13 @@ async function previewAction({ db, getConfig, now, actor, body }) {
     const due = dueTokens(schedule.dueAt, timeZone, window.opensAt.getTime());
     const out = renderReminder({ ...loaded, config, ...recipient, actor: { uid: null, email: null }, due });
     usedFallback = usedFallback || out.usedFallback;
+    const alternate = other && renderReminder({
+      ...loaded, config, ...recipient, speaker: { ...recipient.speaker, emailLanguage: other }, actor: { uid: null, email: null }, due,
+    }).delivered;
     return {
       ...windowOut(window),
+      language,
+      ...(alternate ? { alternate: { language: other, subject: alternate.subject, html: alternate.html, text: alternate.text } } : {}),
       daysLeft: due.daysLeft,
       speakerName: recipient.name,
       sample: recipient.sample === true,
@@ -279,7 +292,7 @@ async function previewAction({ db, getConfig, now, actor, body }) {
   });
   return previewAnswer({
     schedule: SCHEDULE_ID,
-    wordingVersion: wordingVersion(loaded.override, null, config?.event),
+    wordingVersion: wordingVersion(loaded.override),
     settingsVersion: settingsVersion(schedule),
     usedFallback,
     audienceCount: audience.length,
@@ -305,7 +318,7 @@ async function approveAction({ db, getConfig, now, log, actor, body }) {
     const [snap, template] = await Promise.all([
       tx.get(ref), tx.get(db.collection('email_templates').doc(TEMPLATE_ID)),
     ]);
-    const version = wordingVersion(template.data() ?? null, null, config?.event);
+    const version = wordingVersion(template.data() ?? null);
     if (version !== body.wordingVersion) {
       fail(409, 'stale-preview', 'The reminder wording changed after the preview. Preview again, then approve.');
     }

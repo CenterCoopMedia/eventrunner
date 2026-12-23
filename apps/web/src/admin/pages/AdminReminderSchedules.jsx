@@ -80,8 +80,32 @@ function sameForm(form, data) {
     === JSON.stringify([data.settings.offsetsDays, data.settings.sendTime, data.settings.dueAt, data.settings.topics]);
 }
 
+const LANGUAGE_NAMES = { en: 'English', es: 'Spanish' };
+
+function MessageBody({ message, label, testId, lang }) {
+  const srcDoc = useMemo(() => (message.html ? buildPreviewDoc(message.html) : null), [message.html]);
+  return (
+    <>
+      {srcDoc ? (
+        <iframe
+          sandbox=""
+          srcDoc={srcDoc}
+          referrerPolicy="no-referrer"
+          title={label}
+          className="block h-[20rem] w-full rounded-admin border-admin-hairline border-admin-rule-hairline [color-scheme:light]"
+        />
+      ) : null}
+      <HelpDisclosure title="Text preview" help={"Read the email as plain text, without images or page styling."} defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+        <pre lang={lang} data-testid={testId} className="mt-2xs max-h-[20rem] overflow-auto whitespace-pre-wrap break-words font-admin-ui text-admin-sm text-admin-ink">
+          {message.text}
+        </pre>
+      </HelpDisclosure>
+    </>
+  );
+}
+
 function SampleMessage({ sample, timeZone }) {
-  const srcDoc = useMemo(() => (sample.html ? buildPreviewDoc(sample.html) : null), [sample.html]);
+  const { alternate } = sample;
   return (
     <section aria-label={`${sample.offsetDays}-day reminder`} className="flex flex-col gap-xs border-admin-rule-hairline border-t-admin-hairline pt-sm">
       <div className="flex items-center gap-2xs"><h4 className="text-admin-base font-bold text-admin-ink">
@@ -96,24 +120,28 @@ function SampleMessage({ sample, timeZone }) {
         <dt className="font-semibold text-admin-ink">Sample</dt>
         <dd className="text-admin-ink">{sample.sample ? 'A sample speaker. Nobody owes an item now.' : `${sample.speakerName} (${sample.to})`}</dd>
         <dt className="font-semibold text-admin-ink">Subject</dt>
-        <dd className="wrap-anywhere text-admin-ink">{sample.subject}</dd>
+        <dd lang={sample.language} className="wrap-anywhere text-admin-ink">{sample.subject}</dd>
         <dt className="font-semibold text-admin-ink">Items</dt>
         <dd className="text-admin-ink">{itemLabels(sample.items)}</dd>
       </dl>
-      {srcDoc ? (
-        <iframe
-          sandbox=""
-          srcDoc={srcDoc}
-          referrerPolicy="no-referrer"
-          title={`${sample.offsetDays}-day reminder preview`}
-          className="block h-[20rem] w-full rounded-admin border-admin-hairline border-admin-rule-hairline [color-scheme:light]"
-        />
+      <MessageBody message={sample} label={`${sample.offsetDays}-day reminder preview`} testId={`schedule-preview-text-${sample.offsetDays}`} lang={sample.language} />
+      {alternate ? (
+        <div className="flex flex-col gap-xs">
+          <p className="text-admin-sm text-admin-ink">
+            Speakers who use the site in {LANGUAGE_NAMES[alternate.language]} get this version. You approve both.
+          </p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-sm gap-y-3xs text-admin-sm">
+            <dt className="font-semibold text-admin-ink">Subject</dt>
+            <dd lang={alternate.language} className="wrap-anywhere text-admin-ink">{alternate.subject}</dd>
+          </dl>
+          <MessageBody
+            message={alternate}
+            label={`${sample.offsetDays}-day reminder preview in ${LANGUAGE_NAMES[alternate.language]}`}
+            testId={`schedule-preview-text-${sample.offsetDays}-${alternate.language}`}
+            lang={alternate.language}
+          />
+        </div>
       ) : null}
-      <HelpDisclosure title="Text preview" help={"Read the email as plain text, without images or page styling."} defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
-        <pre data-testid={`schedule-preview-text-${sample.offsetDays}`} className="mt-2xs max-h-[20rem] overflow-auto whitespace-pre-wrap break-words font-admin-ui text-admin-sm text-admin-ink">
-          {sample.text}
-        </pre>
-      </HelpDisclosure>
     </section>
   );
 }
