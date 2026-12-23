@@ -30,11 +30,11 @@ async function getConfig() {
 
 async function useOrderEndpoint(page) {
   const handler = createTicketingCommerceAdminHandler({ db: adminDb(), auth: adminAuth(), provider, getConfig, env });
-  // A build-time fact that no stored document can set.
-  await page.route(/\/generated\/eventConfig\.js/, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()).replace(/(export const ticketing = \{\s*provider: )"manual"/, '$1"stripe"') });
-  });
+  // The page asks the server which provider sells the tickets. That is a
+  // setting of the running functions, which no stored document can change.
+  await page.route('**/getTicketingStatus**', (route) => route.fulfill(route.request().method() === 'OPTIONS'
+    ? { status: 204, headers: HEADERS }
+    : { status: 200, headers: HEADERS, json: { provider: 'stripe', webhookSupported: true, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } } }));
   await page.route('**/ticketingCommerceAdmin**', async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: HEADERS });
