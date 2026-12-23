@@ -155,6 +155,8 @@ export default function SavedPublicNotice() {
   else staleSince.current ??= Date.now();
   const old = offline || (staleSince.current !== null && Date.now() - staleSince.current >= STALE_WAIT_MS);
   if (!old && !waiting) return null;
+  // A new version comes first: it is on the device, so it opens with no signal
+  // too, and it then says how old its own data is.
 
   // This sits outside the public language provider, which puts the language of
   // the page on the document.
@@ -164,15 +166,15 @@ export default function SavedPublicNotice() {
   return (
     <div className="notice-bar saved-notice no-print" role="status" lang={language}>
       <div className="stage flex items-center justify-between gap-sm text-caption">
-        {old ? (
-          <p>{text(`Saved copy from ${time}. Check times and places with event staff.`,
-            `Copia guardada del ${time}. Confirme horas y lugares con el personal.`)}</p>
-        ) : <>
+        {waiting ? <>
           <p>{failed
             ? text('The new version did not open. Try again.', 'La versión nueva no se abrió. Inténtelo de nuevo.')
             : text('There is a new version of this page.', 'Hay una versión nueva de esta página.')}</p>
           <button type="button" className={`${quietActionClass} shrink-0`} onClick={useUpdate}>{text('Reload', 'Recargar')}</button>
-        </>}
+        </> : (
+          <p>{text(`Saved copy from ${time}. Check times and places with event staff.`,
+            `Copia guardada del ${time}. Confirme horas y lugares con el personal.`)}</p>
+        )}
       </div>
     </div>
   );

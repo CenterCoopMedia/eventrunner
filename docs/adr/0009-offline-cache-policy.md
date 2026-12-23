@@ -16,11 +16,11 @@
   event staff, when the device is offline or a dataset has no current server read. A device that
   opens the page gets fifteen seconds for the first server read, and a read counts for five
   minutes. A page with current data has no label, because its data is the data of the live site.
-  When a new build is ready, the page offers it. The notice lies over the end of the window, so it
-  never moves the page.
+  When a new build is ready, the page offers that first; it opens with no signal too. The notice
+  lies over the end of the window, so it never moves the page.
 - A device with Save-Data on saves nothing and drops the copy it has.
-- A served policy file is the kill switch. It ships disabled, and a setting of each
-  client turns it on. When it is disabled, the worker deletes its own caches and unregisters.
+- A served policy file is the kill switch. It ships disabled, and a setting of each client turns it
+  on. When it is disabled, the worker deletes its own caches and unregisters.
 - Signed-in attendee data, limited to the reader's own `users/{uid}` record and bookmarks, is
   kept offline through a separate read-only Firestore client with a persistent cache, scoped to
   the current account. Persistence starts only after the reader says the device is trusted. Sign-out

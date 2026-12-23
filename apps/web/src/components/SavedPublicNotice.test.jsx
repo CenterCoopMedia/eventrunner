@@ -93,6 +93,9 @@ describe('SavedPublicNotice', () => {
     expect(registration.waiting.postMessage).toHaveBeenCalledWith({ type: 'public-offline-use-update' }, expect.anything());
     await pass(10_000);
     expect(screen.getByRole('status')).toHaveTextContent('The new version did not open. Try again.');
+    setOnline(false);
+    act(() => { window.dispatchEvent(new Event('offline')); });
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
   });
 
   it('starts a saved copy on a public page, and never with Save-Data', async () => {
