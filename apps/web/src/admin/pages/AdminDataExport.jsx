@@ -3,10 +3,10 @@
 //
 // SPREADSHEETS. Each row asks exportEventData (functions/src/admin/
 // dataExport.cjs) for one CSV file and saves it with the attendee export's
-// download code. Sessions, speakers, speaker logistics, organizations, and
-// invoices are staff tier.
-// Ticket orders and admissions name purchasers and amounts, so the server
-// gives them to an operator only, and this page does not draw those rows
+// download code. Sessions, speakers, speaker logistics, organizations,
+// feedback, and invoices are staff tier.
+// Ticket orders and admissions name purchasers and amounts, and no admin page
+// shows contact messages, so the server gives those to an operator only, and this page does not draw those rows
 // for staff. It says in one sentence who can reach them instead. Attendees
 // and session pitches keep their exports on their own pages, which apply the
 // page's filter; this page links to them.
@@ -45,8 +45,9 @@ import AdminPageHeader from '../components/adminChrome.jsx';
 import AdminIcon from '../components/AdminIcon.jsx';
 
 /** The spreadsheets, in page order. `tier` matches the server's DATASETS. */
-/** The package parts of a site that runs only small events. */
+/** The package parts and the spreadsheets of a site that runs only small events. */
 const ORGANIZATION_PARTS = new Set(['content', 'billing']);
+const ORGANIZATION_SHEETS = new Set(['contactMessages', 'feedback', 'invoices']);
 
 export const SPREADSHEETS = Object.freeze([
   {
@@ -90,6 +91,20 @@ export const SPREADSHEETS = Object.freeze([
     tier: 'operator',
     noun: ['admission', 'admissions'],
     description: 'Ticket holder, ticket type, status, and check-in of every ticket.',
+  },
+  {
+    dataset: 'contactMessages',
+    label: 'Contact messages',
+    tier: 'operator',
+    noun: ['message', 'messages'],
+    description: 'Email address, topic, and text of every message from the contact form.',
+  },
+  {
+    dataset: 'feedback',
+    label: 'Feedback',
+    tier: 'staff',
+    noun: ['message', 'messages'],
+    description: 'Email address when given, category, status, and text of all feedback.',
   },
   {
     dataset: 'invoices',
@@ -167,7 +182,7 @@ export default function AdminDataExport() {
   const packageBusyRef = useRef(false);
   const [packageResult, setPackageResult] = useState(null);
 
-  const sheets = SPREADSHEETS.filter((sheet) => (sheet.tier === 'staff' || isOperator) && (!organization || sheet.dataset === 'invoices'));
+  const sheets = SPREADSHEETS.filter((sheet) => (sheet.tier === 'staff' || isOperator) && (!organization || ORGANIZATION_SHEETS.has(sheet.dataset)));
 
   async function exportSheet(sheet) {
     if (busyRef.current) return;
@@ -236,7 +251,7 @@ export default function AdminDataExport() {
     <div className="flex flex-col gap-md">
       <AdminPageHeader
         title="Data export"
-        description={organization ? 'Download your invoices or a package of your site’s records.' : 'Download spreadsheets or a package of your event’s records.'}
+        description={organization ? 'Download spreadsheets or a package of your site’s records.' : 'Download spreadsheets or a package of your event’s records.'}
       />
 
       <Panel
@@ -266,7 +281,7 @@ export default function AdminDataExport() {
             </>
           )}
           {isOperator ? null : (
-            <p>{organization ? 'An operator exports the data package.' : 'An operator exports ticket orders, admissions, and the event data package.'}</p>
+            <p>{organization ? 'An operator exports contact messages and the data package.' : 'An operator exports ticket orders, admissions, contact messages, and the event data package.'}</p>
           )}
         </div>
       </Panel>

@@ -8,7 +8,8 @@ import * as eventPackageCjs from '../../../../../functions/src/admin/eventPackag
 import * as dataExportCjs from '../../../../../functions/src/admin/dataExport.cjs';
 
 let tier = 'staff';
-vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features: {} }) }));
+let features = {};
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features }) }));
 vi.mock('../../contexts/AuthContext.jsx', () => ({
   useAuth: () => ({ adminTier: tier, user: { getIdToken: async () => 'id-token' } })
 }));
@@ -48,6 +49,7 @@ beforeEach(() => {
   saveTextFileMock.mockReset();
   downloadMock.mockReset();
   tier = 'staff';
+  features = {};
 });
 
 describe('AdminDataExport', () => {
@@ -62,16 +64,17 @@ describe('AdminDataExport', () => {
     );
   });
 
-  it('shows staff the five staff spreadsheets, and says who exports orders and the package', () => {
+  it('shows staff the six staff spreadsheets, and says who exports orders and the package', () => {
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Data export' })).toBeInTheDocument();
-    for (const name of ['Export sessions', 'Export speakers', 'Export speaker logistics', 'Export organizations and sponsors', 'Export invoices']) {
+    for (const name of ['Export sessions', 'Export speakers', 'Export speaker logistics', 'Export organizations and sponsors', 'Export feedback', 'Export invoices']) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
     expect(screen.queryByRole('button', { name: 'Export ticket orders' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Export admissions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Export contact messages' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Event data package' })).toBeNull();
-    expect(screen.getByText('An operator exports ticket orders, admissions, and the event data package.')).toBeInTheDocument();
+    expect(screen.getByText('An operator exports ticket orders, admissions, contact messages, and the event data package.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Attendees' })).toHaveAttribute('href', '/admin/attendees');
   });
 
@@ -152,6 +155,18 @@ describe('AdminDataExport', () => {
     await settle();
     expect(screen.getByRole('alert')).toHaveTextContent('The spreadsheet could not be downloaded. Try again.');
     expect(saveTextFileMock).not.toHaveBeenCalled();
+  });
+
+  it('gives the site of an organization its messages, feedback and invoices, by tier', () => {
+    features = { events: true };
+    const exports = () => screen.getAllByRole('button', { name: /^Export / }).map((button) => button.textContent.replace('Export ', ''));
+    const { unmount } = renderPage();
+    expect(exports()).toEqual(['feedback', 'invoices']);
+    expect(screen.getByText('An operator exports contact messages and the data package.')).toBeInTheDocument();
+    unmount();
+    tier = 'operator';
+    renderPage();
+    expect(exports()).toEqual(['contact messages', 'feedback', 'invoices']);
   });
 
   it('gives an operator orders, admissions, and the package with every part chosen and staff notes off', () => {

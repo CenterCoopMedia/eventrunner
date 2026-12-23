@@ -7,12 +7,12 @@
  * `{ filename, csv, rowCount }`, the same shape exportAttendees answers, and
  * the admin saves it with the same download code.
  *
- * TIERS. Sessions, speakers, speaker logistics, organizations and invoices
- * are staff tier: a staff admin already reads every one of those documents
- * in the admin panel. Ticket
+ * TIERS. Sessions, speakers, speaker logistics, organizations, invoices and
+ * feedback are staff tier: a staff admin already reads every one of those
+ * documents in the admin panel. Ticket
  * orders and admissions are operator tier: they name purchasers and carry
  * payment state, and the ticketing page shows them to staff one order at a
- * time only. The gate admits both tiers, then refuses an operator dataset
+ * time only. Contact messages are operator tier: no admin page shows them. The gate admits both tiers, then refuses an operator dataset
  * to staff by name, so the refusal says which tier it needs.
  *
  * The rules users/export.cjs set for the attendee file hold here too:
@@ -34,6 +34,8 @@ const {
   LIST_SEPARATOR,
   LimitError,
   admissionRecord,
+  contactMessageRecord,
+  feedbackRecord,
   invoiceRecord,
   logisticsRecord,
   orderRecord,
@@ -44,6 +46,7 @@ const {
   speakerRecord,
 } = require('./exportRecords.cjs');
 
+const { internals: { TOPICS } } = require('../public/contact.cjs');
 const { CURRENCY_EXPONENTS } = require('shared/ticketCommerce');
 const { ticketDayNames } = require('shared/ticketDays');
 const { INVOICE_STATUSES, paymentMethodText } = require('shared/invoice');
@@ -306,6 +309,37 @@ const DATASETS = Object.freeze({
       { header: 'Checked in', value: (row) => list(row.arrivals) },
       { header: 'Admitted on the wrong day', value: (row) => list(row.wrongDayArrivals.map(({ at, reason }) => `${at}: ${reason}`)) },
       { header: 'Purchased', value: (row) => row.purchasedAt },
+    ],
+  },
+  contactMessages: {
+    tier: 'operator',
+    filename: 'contact-messages',
+    docPath: 'contact_messages',
+    packagePath: null,
+    packageHolds: null,
+    read: ({ db, counter, maxDocs, cache }) => readRecords({ db, collection: 'contact_messages', counter, maxDocs, cache }, contactMessageRecord),
+    columns: [
+      { header: 'Message ID', value: (row) => row.id },
+      { header: 'Sent', value: (row) => row.createdAt },
+      { header: 'Email', value: (row) => row.email },
+      { header: 'Topic', value: (row) => TOPICS[row.topic] ?? row.topic },
+      { header: 'Message', value: (row) => row.message },
+    ],
+  },
+  feedback: {
+    tier: 'staff',
+    filename: 'feedback',
+    docPath: 'feedback',
+    packagePath: null,
+    packageHolds: null,
+    read: ({ db, counter, maxDocs, cache }) => readRecords({ db, collection: 'feedback', counter, maxDocs, cache }, feedbackRecord),
+    columns: [
+      { header: 'Feedback ID', value: (row) => row.id },
+      { header: 'Sent', value: (row) => row.createdAt },
+      { header: 'Email', value: (row) => row.email },
+      { header: 'Category', value: (row) => row.category },
+      { header: 'Status', value: (row) => row.status },
+      { header: 'Message', value: (row) => row.message },
     ],
   },
   invoices: {

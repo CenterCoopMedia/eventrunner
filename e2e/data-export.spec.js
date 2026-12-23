@@ -61,12 +61,17 @@ test.describe.serial('event data export', () => {
   const title = `=HYPERLINK("http://example.test","Export ${stamp}")`;
   // speakers/invites.cjs stores the SHA-256 digest of the invite token.
   const inviteHash = crypto.createHash('sha256').update(`invite-${stamp}`).digest('hex');
+  const contactId = `e2e-export-contact-${stamp}`;
+  const feedbackId = `e2e-export-feedback-${stamp}`;
   let seededBootstrap;
+  let seededTheme;
 
   test.beforeAll(async () => {
     const db = adminDb();
     const config = db.collection('config');
     seededBootstrap = (await config.doc('bootstrap').get()).data();
+    seededTheme = (await config.doc('theme').get()).data();
+    await config.doc('theme').set({ mode: 'system' }, { merge: true });
     await config.doc('bootstrap').set({
       ...seededBootstrap,
       staffEmails: [...(seededBootstrap.staffEmails ?? []), STAFF_EMAIL],
@@ -127,8 +132,12 @@ test.describe.serial('event data export', () => {
       db.collection('ticket_orders').doc(orderId).delete(),
       db.collection('tickets').doc(ticketId).delete(),
       db.collection('tickets').doc(syncedTicketId).delete(),
+      db.collection('contact_messages').doc(contactId).delete(),
+      db.collection('feedback').doc(feedbackId).delete(),
     ]);
     if (seededBootstrap) await db.collection('config').doc('bootstrap').set(seededBootstrap);
+    if (seededTheme) await db.collection('config').doc('theme').set(seededTheme);
+    else await db.collection('config').doc('theme').delete();
   });
 
   test('staff export the sessions spreadsheet; orders and the package stay with the operator', async ({ browser }) => {
@@ -184,6 +193,34 @@ test.describe.serial('event data export', () => {
     expect((await callFunction('exportEventData', { dataset: 'orders' }, token)).status).toBe(403);
     expect((await callFunction('downloadEventPackage', { sections: ['orders'], includeStaffNotes: false }, token)).status).toBe(403);
     await context.close();
+  });
+
+  test('the operator saves the contact messages and the feedback', async ({ page }) => {
+    const db = adminDb();
+    const at = new Date();
+    await db.collection('contact_messages').doc(contactId).set({ email: 'ada@example.test', topic: 'press', message: `Press pass ${stamp}`, ipHash: 'SECRET-hash', createdAt: at });
+    await db.collection('feedback').doc(feedbackId).set({ email: null, category: 'bug', status: 'new', message: `The map is small ${stamp}`, ipHash: 'SECRET-hash', userAgent: 'SECRET-browser', createdAt: at });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/data-export');
+    for (const [name, words] of [['contact messages', ['ada@example.test', 'Press', `Press pass ${stamp}`]], ['feedback', ['', 'bug', 'new', `The map is small ${stamp}`]]]) {
+      const [download] = await Promise.all([
+        page.waitForEvent('download'), page.getByRole('button', { name: `Export ${name}` }).press('Enter'),
+      ]);
+      const text = fs.readFileSync(await download.path(), 'utf8');
+      expect(text).not.toContain('SECRET');
+      expect(parseCsv(text).find((cells) => [contactId, feedbackId].includes(cells[0])).slice(2)).toEqual(words);
+    }
+    const lastRow = page.getByRole('button', { name: 'Export feedback' }).locator('xpath=ancestor::li[1]');
+    await expect(lastRow.getByRole('status')).toContainText(/^Exported \d+ messages? to feedback-/);
+    const endTour = page.getByRole('button', { name: 'End tour' });
+    if (await endTour.isVisible()) await endTour.click();
+    for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) for (const colorScheme of ['light', 'dark']) {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator('html')).toHaveAttribute('data-mode', colorScheme);
+      await lastRow.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/admin-visual-evidence/data-export-inbox-${width}-${colorScheme}.png` });
+    }
   });
 
   test('the operator downloads the event data package, and it reads back whole', async ({ browser }) => {

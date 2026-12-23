@@ -165,6 +165,18 @@ function logisticsRecord(id, data) {
   return { id, ...readLogistics(data), updatedAt: toIso(data?.updatedAt) };
 }
 
+/** A contact_messages document. Not the hashed network address. */
+function contactMessageRecord(id, data) {
+  return { id, createdAt: toIso(data?.createdAt), email: text(data?.email), topic: text(data?.topic), message: text(data?.message) };
+}
+
+/** A feedback document. Not the hashed network address, the browser, or the screenshots, which go after some days. */
+function feedbackRecord(id, data) {
+  return {
+    id, createdAt: toIso(data?.createdAt), email: text(data?.email), category: text(data?.category), status: text(data?.status), message: text(data?.message),
+  };
+}
+
 /**
  * A speakers document. No account id, no invite token or its hash, no
  * accepting address, no staged edits, no invite send budget.
@@ -509,6 +521,8 @@ class LimitError extends Error {
 
 module.exports = {
   LIST_SEPARATOR,
+  contactMessageRecord,
+  feedbackRecord,
   logisticsRecord,
   PAGE_SIZE,
   LimitError,
