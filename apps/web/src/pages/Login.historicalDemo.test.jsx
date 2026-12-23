@@ -126,6 +126,18 @@ describe('after the site deleted its attendee accounts (issue 675)', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['the deletion is on', { conferenceDeletionSince: '2026-12-01T00:00:00Z' }],
+    ['the accounts were deleted', closed],
+  ])('emails a code to the team of a read-only site where %s', async (_name, site) => {
+    sendOtpCode.mockResolvedValueOnce({ challengeId: 'owner-code', expiresInMinutes: 10 });
+    renderSignIn({ eventConfig: { ...site, historicalDemo: true }, from: '/admin/data-export' });
+    expect(screen.queryByText(/does not send email codes/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Email address' }), { target: { value: 'owner@example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+    expect(await screen.findByRole('textbox', { name: 'Six-digit code' })).toBeInTheDocument();
+  });
+
   it('shows the normal form again when the site has a later event', () => {
     renderSignIn({ eventConfig: { ...closed, days: [{ date: '2028-10-19' }] } });
     expect(screen.queryByText(SENTENCE)).not.toBeInTheDocument();

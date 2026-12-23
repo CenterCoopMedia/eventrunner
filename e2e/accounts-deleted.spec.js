@@ -67,17 +67,64 @@ test('a person on the team still signs in with a code', async ({ page }) => {
   await signIn(page, ADMIN_EMAIL);
   await page.goto('/admin');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The next test makes the site read-only, which stores no account. Later specs need this one.
+  const uid = await accountOf(ADMIN_EMAIL);
+  await expect.poll(async () => (await adminDb().doc(`users/${uid}`).get()).exists, { timeout: 20_000 }).toBe(true);
 });
 
-for (const width of [390, 768, 1440]) {
-  test(`the page moves nothing while it loads at ${width} pixels`, async ({ page }) => {
+test('on a read-only site an Owner signs in with a code and downloads, and an attendee does not', async ({ page }) => {
+  test.setTimeout(120_000);
+  const attendee = `closed-kept-${Date.now()}@example.test`;
+  const { accountsDeletedOn: _deleted, ...before } = (await eventDoc().get()).data();
+  await eventDoc().set({ ...before, historicalDemo: true, conferenceDeletionSince: '2026-01-01T00:00:00.000Z' });
+  // After the write: a site that deleted its accounts removes a new one.
+  const { uid } = await adminAuth().createUser({ email: attendee, emailVerified: true });
+  try {
+    await clearSignInRateLimits();
+    await page.goto('/admin/data-export');
+    await expect(page.getByText('This event is over. Only the people who run this site can sign in.')).toBeVisible();
+    for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) for (const colorScheme of ['light', 'dark']) {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator('html')).toHaveAttribute('data-mode', colorScheme);
+      await page.screenshot({ path: `${EVIDENCE}/team-signin-${width}-${colorScheme}.png` });
+    }
+    const enter = async (email) => {
+      const since = mailFileSize();
+      await page.locator('#signin-email').fill(email);
+      await page.keyboard.press('Enter');
+      await page.locator('#signin-code').fill(await waitForOtpCode(since, email, 30_000));
+      await page.keyboard.press('Enter');
+    };
+    await enter(attendee);
+    await expect(page.locator('#signin-code-error')).toContainText('Only the people who run this site can sign in.');
+    await page.goto('/admin/data-export');
+    await enter(ADMIN_EMAIL);
+    await expect(page).toHaveURL(/\/admin\/data-export$/);
+    await expect(page.getByRole('heading', { name: 'Data export', level: 1 })).toBeVisible();
+    await page.screenshot({ path: `${EVIDENCE}/team-data-export.png` });
+    const saved = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export admissions' }).click();
+    expect((await saved).suggestedFilename()).toMatch(/\.csv$/);
+  } finally {
+    await eventDoc().set({ ...before, accountsDeletedOn: '2027-10-21' });
+    await adminAuth().deleteUser(uid);
+  }
+});
+
+for (const team of [false, true]) for (const width of [390, 768, 1440]) {
+  test(`the ${team ? 'team’s ' : ''}page moves nothing while it loads at ${width} pixels`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
-    await page.addInitScript(() => {
+    // This build is not read-only, so its account link leaves the header when
+    // the live settings arrive. The team's page measures its own content.
+    await page.addInitScript((contentOnly) => {
       globalThis.__shift = 0;
       new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) if (!entry.hadRecentInput) globalThis.__shift += entry.value;
+        for (const entry of list.getEntries()) {
+          if (!entry.hadRecentInput && (!contentOnly || entry.sources.some(({ node }) => (node?.closest ? node : node?.parentElement)?.closest('main')))) globalThis.__shift += entry.value;
+        }
       }).observe({ type: 'layout-shift', buffered: true });
-    });
+    }, team);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Network.enable');
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
@@ -85,12 +132,12 @@ for (const width of [390, 768, 1440]) {
       offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8,
     });
     // A deployed site is built with its own sign-in methods; this build has no Google button.
-    await eventDoc().set({ auth: event.auth ?? {} }, { mergeFields: ['auth'] });
-    await page.goto('/signin');
-    await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 30_000 });
+    await eventDoc().set({ auth: event.auth ?? {}, historicalDemo: team }, { mergeFields: ['auth', 'historicalDemo'] });
+    await page.goto(team ? '/admin/data-export' : '/signin');
+    await expect(page.getByText(team ? 'Only the people who run this site can sign in.' : SENTENCE)).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(3000);
     const shift = await page.evaluate(() => globalThis.__shift);
-    console.log(`closed sign-in layout shift at ${width}: ${shift.toFixed(4)}`);
+    console.log(`${team ? 'team' : 'closed'} sign-in layout shift at ${width}: ${shift.toFixed(4)}`);
     expect(shift).toBeLessThan(0.005);
   });
 }

@@ -1,5 +1,6 @@
 'use strict';
 
+const { teamSignsInWhenClosed } = require('shared/config/dataDeletion');
 const { accountsDeletedOn, accountsDeletedSentence } = require('shared/config/lifecycle');
 
 /**
@@ -60,6 +61,22 @@ async function checkAccountsOpen({ db, transaction }) {
   return accountsOpen((transaction ? await transaction.get(ref) : await ref.get()).data());
 }
 
+/**
+ * Whether a code can be emailed and used for a sign-in. Not on a read-only
+ * demo. On a read-only site that deletes its data after the event, yes, and
+ * `teamOnly` then holds the refusal for everyone who is not on the team. Give
+ * it only after the code is verified: before that, it would tell a stranger
+ * whose address is on the team.
+ */
+async function checkCodeSignIn({ db }) {
+  const policy = await checkDemoWrites({ db });
+  if (policy.code !== 'read-only-demo') return policy;
+  const event = (await db.collection('config').doc('event').get()).data();
+  if (!teamSignsInWhenClosed(event)) return policy;
+  const open = accountsOpen(event);
+  return { ok: true, teamOnly: open.ok ? { ok: false, status: 403, code: 'team-only', message: 'This event is over. Only the people who run this site can sign in.' } : open };
+}
+
 /** Background triggers retry unavailable policy reads, but skip demos. */
 function throwIfDemoPolicyUnavailable(verdict) {
   if (verdict.code !== 'config-unavailable') return;
@@ -68,4 +85,4 @@ function throwIfDemoPolicyUnavailable(verdict) {
   throw error;
 }
 
-module.exports = { checkDemoWrites, checkAccountsOpen, throwIfDemoPolicyUnavailable };
+module.exports = { checkDemoWrites, checkAccountsOpen, checkCodeSignIn, throwIfDemoPolicyUnavailable };

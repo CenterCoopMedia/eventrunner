@@ -1,1 +1,1 @@
-export { RETENTION_DAYS, conferenceEnd, conferenceDeletionSince, deletionDue } from './dataDeletion.cjs';
+export { teamSignsInWhenClosed, RETENTION_DAYS, conferenceEnd, conferenceDeletionSince, deletionDue } from './dataDeletion.cjs';
