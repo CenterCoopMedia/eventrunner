@@ -18,12 +18,15 @@ const live = ({ collectionGroup, queryScope, fields }, state) => ({
   queryScope, state, fields: [...fields, { fieldPath: '__name__', order: 'DESCENDING' }],
 });
 
+const refusal = (status, message) => ({ ok: false, status, json: async () => ({ error: { code: status, message } }) });
+
 /** Runs one command; each entry of `lists` is one answer of Google's index list, and the last one repeats. */
 async function runCommand(command, lists, { files = '', shas = LIVE, gcloud = 0 } = {}) {
   const lines = [];
   const outputs = [];
   let reads = 0;
   let sleeps = 0;
+  const pageTokens = [];
   const code = await command({
     env: { EVENT_FIREBASE_PROJECT_ID: 'client-prod', GITHUB_SHA: RUN, EVENT_DEPLOYED_SHAS: shas, GITHUB_OUTPUT: '/out' },
     declared,
@@ -36,17 +39,22 @@ async function runCommand(command, lists, { files = '', shas = LIVE, gcloud = 0 
     },
     fetch: async (url, { headers }) => {
       assert.equal(headers.Authorization, 'Bearer gcloud-secret');
-      assert.match(url, /^https:\/\/firestore\.googleapis\.com\/v1\/projects\/client-prod\/databases\/\(default\)\/collectionGroups\/-\/indexes\?/);
+      assert.match(url, /^https:\/\/firestore\.googleapis\.com\/v1\/projects\/client-prod\/databases\/\(default\)\/collectionGroups\/-\/indexes(\?|$)/);
+      const query = new URL(url).searchParams;
+      // Google's own answer to any page size on this list (Dec. 23, 2026).
+      if (Number(query.get('pageSize'))) return refusal(400, 'Invalid page size. Only 0 is supported.');
       const answer = lists[Math.min(reads, lists.length - 1)];
       reads += 1;
-      if (typeof answer === 'number') return { ok: false, status: answer };
+      if (typeof answer === 'number') return refusal(answer, 'The caller does not\nhave permission');
+      if (typeof answer === 'string') return { ok: false, status: 400, json: async () => { throw new SyntaxError('not JSON'); } };
+      pageTokens.push(query.get('pageToken'));
       return { ok: true, status: 200, json: async () => (Array.isArray(answer) ? { indexes: answer } : answer) };
     },
     sleep: async () => { sleeps += 1; assert.ok(sleeps < 50, 'the wait does not end'); },
     writeOutput: (file, text) => outputs.push(text),
     log: { log: (line) => lines.push(line), error: (line) => lines.push(line) },
   });
-  return { code, reads, sleeps, outputs, text: lines.join('\n') };
+  return { code, reads, sleeps, outputs, pageTokens, text: lines.join('\n') };
 }
 
 const READY = [live(ONE, 'READY'), live(TWO, 'READY')];
@@ -100,8 +108,11 @@ test('an outage is tried again, a refusal stops the wait, and every page of the 
   assert.equal((await runCommand(wait, [503, READY])).code, 0);
   const refused = await runCommand(wait, [403]);
   assert.equal(refused.code, 1);
-  assert.match(refused.text, /cannot be read \(HTTP 403/);
-  assert.equal((await runCommand(wait, [{ indexes: [READY[0]], nextPageToken: 'n' }, { indexes: [READY[1]] }])).sleeps, 0);
+  // Google's reason is in the line, on one line.
+  assert.match(refused.text, /cannot be read \(HTTP 403 from the Firestore index list: The caller does not have permission\)/);
+  assert.match((await runCommand(wait, ['no JSON'])).text, /cannot be read \(HTTP 400 from the Firestore index list\)/);
+  const paged = await runCommand(wait, [{ indexes: [READY[0]], nextPageToken: 'n&1' }, { indexes: [READY[1]] }]);
+  assert.deepEqual([paged.code, paged.sleeps, paged.pageTokens], [0, 0, [null, 'n&1']]);
 });
 
 test('the names tell the declared indexes apart, and no field override declares an index the wait would not see', () => {

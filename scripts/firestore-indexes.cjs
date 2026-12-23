@@ -48,11 +48,16 @@ async function readStates({ projectId, run, fetch, sleep }) {
   const states = new Map();
   let pageToken = '';
   do {
-    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/collectionGroups/-/indexes?pageSize=300${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+    // No pageSize: Google answers 400 to any page size on this list.
+    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/collectionGroups/-/indexes${pageToken ? `?pageToken=${encodeURIComponent(pageToken)}` : ''}`;
     const response = await retryHttp(() => fetch(url, {
       headers: { Authorization: `Bearer ${token.stdout.trim()}` }, signal: AbortSignal.timeout(30_000),
     }), { attempts: 5, sleep });
-    if (!response.ok) throw new Error(`HTTP ${response.status} from the Firestore index list`);
+    if (!response.ok) {
+      const said = (await response.json().catch(() => null))?.error?.message;
+      const reason = typeof said === 'string' ? `: ${said.replace(/\s+/g, ' ').slice(0, 300)}` : '';
+      throw new Error(`HTTP ${response.status} from the Firestore index list${reason}`);
+    }
     const page = await response.json();
     for (const index of page.indexes || []) {
       states.set(indexName({ ...index, collectionGroup: index.name.split('/').at(-3) }), index.state);
