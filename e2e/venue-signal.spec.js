@@ -102,3 +102,14 @@ test('Home opened with no signal has no page file warning, and its live updates 
     await update.delete();
   }
 });
+
+test('a page file that is gone when the signal is back still offers a reload', async ({ page, context }) => {
+  await page.goto('/schedule');
+  await live(page);
+  await context.setOffline(true);
+  await follow(page, '/');
+  await expect(page.locator('#home-content')).toBeAttached();
+  await page.route(/\/LiveUpdatesFeed-[^/]*\.js/, (route) => route.abort());
+  await context.setOffline(false);
+  await expect(page.getByRole('alert').filter({ hasText: 'A page file did not load.' })).toBeVisible();
+});

@@ -44,7 +44,6 @@ export function useLiveUpdates() {
   useEffect(() => {
     let live = true;
     let unsubscribe = () => {};
-    let lostSignal = false;
     const start = () => Promise.all([
       import('../lib/liveUpdatesSource.js'),
       import('../components/LiveUpdatesFeed.jsx'),
@@ -54,8 +53,7 @@ export function useLiveUpdates() {
       // With no signal the page goes without the feed, which starts when the
       // signal is back (#2433). Any other failure stays unhandled on purpose:
       // AsyncChunkRecovery loads the current build.
-      lostSignal ||= navigator.onLine === false;
-      if (!lostSignal) throw error;
+      if (navigator.onLine !== false) throw error;
       if (live) globalThis.addEventListener('online', start, { once: true });
     });
     start();
