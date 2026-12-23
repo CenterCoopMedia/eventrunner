@@ -232,6 +232,33 @@ describe('the admin overview', () => {
       .toEqual({ action: 'reviewCount' });
   });
 
+  it('says how many emails failed on a line that is there from the first frame, and keeps the last count (issue 2446)', async () => {
+    let answer = () => new Promise(() => {});
+    fetch.mockImplementation(async (url) => (String(url).endsWith('/countFailedEmails') ? answer() : okResponse(STATS)));
+    await renderAt('/admin');
+    const line = await screen.findByText('Counting the emails that failed…');
+    const refresh = () => fireEvent.click(screen.getByRole('button', { name: 'Refresh figures' }));
+    await waitFor(() => expect(readLine()).toBe('Figures read at 9:14 AM EDT.'));
+    answer = () => errorResponse(500, 'internal', 'Not available.');
+    refresh();
+    await waitFor(() => expect(line).toHaveTextContent('The failed emails could not be counted.'));
+    expect(reportClientError).toHaveBeenCalledWith(expect.objectContaining({ context: { source: 'overview-failed-emails' } }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh figures' })).not.toHaveAttribute('aria-busy'));
+    answer = () => okResponse({ count: 0, days: 7 });
+    refresh();
+    await waitFor(() => expect(line).toHaveTextContent('No emails failed in the last 7 days.'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh figures' })).not.toHaveAttribute('aria-busy'));
+    answer = () => okResponse({ count: 1203, days: 7 });
+    refresh();
+    expect(await screen.findByRole('link', { name: '1,203 emails failed in the last 7 days' })).toHaveAttribute('href', '/admin/email-log?status=failed');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh figures' })).not.toHaveAttribute('aria-busy'));
+    reportClientError.mockClear();
+    answer = () => errorResponse(500, 'internal', 'Not available.');
+    refresh();
+    await waitFor(() => expect(reportClientError).toHaveBeenCalled());
+    expect(line).toHaveTextContent('1,203 emails failed in the last 7 days');
+  });
+
   it('links to the coming-soon page editor (issue 2090)', async () => {
     fetch.mockImplementation(async () => okResponse(STATS));
     await renderAt('/admin');

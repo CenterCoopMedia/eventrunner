@@ -1,17 +1,21 @@
 'use strict';
 
 /**
- * The outbound email log (issue #183): two staff-tier POST endpoints over
+ * The outbound email log (issue #183): three staff-tier POST endpoints over
  * `sent_emails`, the audit row email/send.cjs writes for every send() call.
  *
  *   listSentEmails { q?, source?, status?, sendId?, limit?, cursor? } → { rows, nextCursor, scanned }
  *   getSentEmail   { id }                                    → { row }
+ *   countFailedEmails {}                                     → { count, days }
  *
  * `sent_emails` is server-only (firestore.rules: allow read, write: if
- * false, admins included), so these two are its only readers, through the
+ * false, admins included), so these three are its only readers, through the
  * Admin SDK. send.cjs stays its only writer. Nothing here writes to it.
  *
- * TWO ENDPOINTS, NOT ONE. A list never carries a body: the query selects
+ * THE COUNT is for the overview: a failed email that nobody looks for stays
+ * unseen (issue #2446). It covers FAILED_DAYS and reads no row.
+ *
+ * A LIST AND A ROW, APART. A list never carries a body: the query selects
  * LIST_FIELDS, which holds neither `html` nor `text`, so a body never leaves
  * Firestore for a list. Each body can be 100 KB, and a page of 25 with both
  * bodies could reach 5 MB. getSentEmail returns one row with its bodies.
@@ -56,6 +60,8 @@ const MAX_ID_LENGTH = 128;
 const SOURCE_RE = /^[a-z0-9-]{1,64}$/;
 /** The announcement send id shape (announcements/sends.cjs). */
 const SEND_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+/** How far back the overview's count of failed emails goes. */
+const FAILED_DAYS = 7;
 const STATUSES = Object.freeze(['sent', 'failed']);
 /**
  * The first and the last millisecond a Firestore Timestamp can hold
@@ -303,7 +309,29 @@ function createGetSentEmailHandler({ db, auth, getConfig, now = Date.now, log = 
   };
 }
 
-/** Deployable exports: listSentEmails, getSentEmail. */
+/**
+ * @param {{ db: FirebaseFirestore.Firestore, auth, getConfig, now?: () => number,
+ *           log?: Pick<Console, 'error'> }} deps
+ */
+function createCountFailedEmailsHandler({ db, auth, getConfig, now = Date.now, log = console }) {
+  return async function countFailedEmails(req, res) {
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
+    try {
+      const failed = await db.collection(COLLECTION).where('status', '==', 'failed')
+        .where('sentAt', '>=', new Date(now() - FAILED_DAYS * 24 * 60 * 60 * 1000))
+        // The order of the (status, sentAt) index; without it Firestore asks for another one.
+        .orderBy('sentAt', 'desc').count().get();
+      return res.status(200).json({ count: failed.data().count, days: FAILED_DAYS });
+    } catch (err) {
+      log.error('countFailedEmails query failed', err);
+      return internal(res, 'The failed emails could not be counted. Open the email log to see them.');
+    }
+  };
+}
+
+/** Deployable exports: listSentEmails, getSentEmail, countFailedEmails. */
 function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
@@ -326,12 +354,14 @@ function buildHandlers() {
   return {
     listSentEmails: expose(createListSentEmailsHandler),
     getSentEmail: expose(createGetSentEmailHandler),
+    countFailedEmails: expose(createCountFailedEmailsHandler),
   };
 }
 
 module.exports = {
   createListSentEmailsHandler,
   createGetSentEmailHandler,
+  createCountFailedEmailsHandler,
   // Lazily built so requiring this module in tests never pulls in
   // firebase-functions.
   get handlers() {

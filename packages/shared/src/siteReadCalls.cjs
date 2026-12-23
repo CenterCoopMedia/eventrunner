@@ -8,7 +8,7 @@
 // reminders/schedules.cjs, speakers/mailTemplates.cjs, speakers/reminders.cjs,
 // admin/webAddress.cjs and cms/organizationRepresentatives.cjs. webAddress
 // `check` is not one: it can store the connection state.
-const SITE_READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|ticketingList|webMcpCheck)/;
+const SITE_READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|countFailedEmails|ticketingList|webMcpCheck)/;
 const SITE_READ_ACTIONS = new Set([
   'catalog', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
   'promoCodes', 'promoRedemptions', 'reviewCount', 'settings', 'status', 'template', 'templates', 'tickets',

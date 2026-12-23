@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-const { createListSentEmailsHandler, createGetSentEmailHandler, internals } = require('./log.cjs');
+const { createListSentEmailsHandler, createGetSentEmailHandler, createCountFailedEmailsHandler, internals } = require('./log.cjs');
 const { createEmailCore } = require('./send.cjs');
 const { render } = require('./render.cjs');
 const otpTemplate = require('./templates/auth.otp.cjs');
@@ -676,4 +676,34 @@ test('firestore.rules still closes sent_emails to every client (a drift alarm; t
   assert.deepEqual(lines.map((line) => line.trim()), [
     'match /sent_emails/{docId} { allow read, write: if false; }',
   ]);
+});
+
+test('countFailedEmails counts the failed emails of the last 7 days, for staff only', async () => {
+  const day = 24 * 60 * 60 * 1000;
+  const now = 100 * day;
+  const at = (days, status) => row({ status, sentAt: new Date(now - days * day) });
+  const db = require('../cms/firestoreFake.cjs').makeFakeDb({
+    ...BOOTSTRAP,
+    'sent_emails/a': at(0, 'failed'), 'sent_emails/b': at(7, 'failed'), 'sent_emails/c': at(7.01, 'failed'), 'sent_emails/d': at(1, 'sent'),
+  });
+  const count = async (options, from = db) => {
+    const res = fakeRes();
+    await createCountFailedEmailsHandler({ db: from, auth, getConfig, now: () => now, log: quietLog })(req(options), res);
+    return res;
+  };
+  const answer = await count({ token: 'staff-token' });
+  assert.deepEqual([answer.statusCode, answer.body], [200, { count: 2, days: 7 }]);
+  assert.equal((await count({ token: 'user-token' })).statusCode, 403);
+  assert.equal((await count({ method: 'GET' })).statusCode, 405);
+  // The query as Firestore plans it: it must fit the declared (status, sentAt) index.
+  const steps = [];
+  const spy = {
+    where: (...step) => { steps.push(step); return spy; },
+    orderBy: (...step) => { steps.push(step); return spy; },
+    count: () => ({ get: async () => ({ data: () => ({ count: 0 }) }) }),
+  };
+  await count({}, { ...db, collection: (name) => (name === 'sent_emails' ? spy : db.collection(name)) });
+  assert.deepEqual(steps, [['status', '==', 'failed'], ['sentAt', '>=', new Date(now - 7 * day)], ['sentAt', 'desc']]);
+  const broken = { ...db, collection: (name) => { if (name === 'sent_emails') throw new Error('down'); return db.collection(name); } };
+  assert.equal((await count({}, broken)).statusCode, 500);
 });

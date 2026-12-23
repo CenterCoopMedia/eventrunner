@@ -34,6 +34,12 @@
 // read (invoiceAdmin reviewCount) beside the figures, so neither holds back
 // the other. A failed count read keeps the last count shown, says nothing on
 // the page, and is reported to the team.
+//
+// EMAILS THAT FAILED: a line of its own says how many emails failed in the
+// last 7 days, linked to the Email log's Failed filter
+// (functions/src/email/log.cjs countFailedEmails). Nothing else points staff
+// to an email that did not leave. The line is there from the first frame and
+// each of its sentences fits one row of a phone, so its answer moves nothing.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { reportClientError } from '../../lib/clientErrorReport.js';
@@ -102,6 +108,25 @@ export function invoiceReviewWords(count) {
   return count === 1 ? '1 invoice has a payment to review' : `${count} invoices have a payment to review`;
 }
 
+/** "1 email failed in the last 7 days", "3 emails failed in the last 7 days". */
+export function failedEmailWords({ count, days }) {
+  return `${count === 1 ? '1 email' : `${count === 0 ? 'No' : count.toLocaleString('en-US')} emails`} failed in the last ${days} days`;
+}
+
+/** @param {{ failed: { count: number, days: number }|'unread'|null }} props null while the first read runs */
+function FailedEmailsLine({ failed }) {
+  let line = 'Counting the emails that failed…';
+  if (failed === 'unread') line = 'The failed emails could not be counted.';
+  else if (failed) line = `${failedEmailWords(failed)}.`;
+  return (
+    <p className="text-admin-sm text-admin-ink-secondary">
+      {failed?.count > 0 ? (
+        <Link to="/admin/email-log?status=failed" className="font-semibold text-admin-ink-link underline underline-offset-2">{failedEmailWords(failed)}</Link>
+      ) : line}
+    </p>
+  );
+}
+
 export default function AdminOverview() {
   const call = useAdminApi();
   const { eventConfig, features } = useEventConfig();
@@ -110,6 +135,7 @@ export default function AdminOverview() {
   const organization = features.events === true;
   const [stats, setStats] = useState(null);
   const [reviewCount, setReviewCount] = useState(0);
+  const [failedEmails, setFailedEmails] = useState(null);
   const [error, setError] = useState(null);
   // Busy from the first frame: the mount effect starts the first read, and
   // the status line must say so before that effect runs.
@@ -139,6 +165,16 @@ export default function AdminOverview() {
       void reportClientError({
         message: `The overview could not count the invoice payments that need review (${err?.code ?? 'unknown'}).`,
         context: { source: 'overview-invoice-review' },
+      });
+    });
+    call('countFailedEmails', {}).then((result) => {
+      if (request.current === id) setFailedEmails(Number.isInteger(result?.count) ? result : 'unread');
+    }, (err) => {
+      if (request.current === id) setFailedEmails((current) => current ?? 'unread');
+      if ([0, 401, 403].includes(err?.status)) return;
+      void reportClientError({
+        message: `The overview could not count the failed emails (${err?.code ?? 'unknown'}).`,
+        context: { source: 'overview-failed-emails' },
       });
     });
     // The error stays until an answer replaces it, so a retry pressed in the
@@ -218,6 +254,7 @@ export default function AdminOverview() {
           Edit the coming-soon page
         </Link>
       </p>
+      <FailedEmailsLine failed={failedEmails} />
       {/* Quiet: nothing until ten seconds, then the slow notice with a Try
           again that replaces a stalled request, a retry's included.
           Known and not fixed here: pressing that notice's Try again removes
