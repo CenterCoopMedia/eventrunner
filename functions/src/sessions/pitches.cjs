@@ -339,7 +339,10 @@ function createSubmitSessionPitchHandler({ db, auth, getConfig, sendEmail, now =
     }
 
     // The form shows the consent in the page's language when the site offers it.
-    let language = 'en';
+    // If the site's languages cannot be read, the page's own en or es stands,
+    // so the record never names words the person did not see.
+    const asked = req.body?.lang === 'es' ? 'es' : 'en';
+    let language = asked;
     try {
       language = requestLanguage((await getConfig?.())?.event, req.body?.lang);
     } catch (err) {

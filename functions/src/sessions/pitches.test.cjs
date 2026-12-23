@@ -181,3 +181,28 @@ test('a pitch call save after the option lists created the document opens the ca
   assert.equal(db.read('config', 'pitch_call').enabled, true);
   assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Panel']);
 });
+
+test('a Spanish pitch keeps the Spanish consent words when the site languages cannot be read (issue 2216)', async () => {
+  const { createSubmitSessionPitchHandler } = require('./pitches.cjs');
+  const { pitchConsentRecord } = require('shared/pitch');
+  const at = Date.parse('2026-11-01T12:00:00Z');
+  const send = async (getConfig, lang, submissionKey) => {
+    const db = pitchDb({ enabled: true, closesAt: '2026-11-15T22:00:00.000Z', externalFormUrl: null });
+    const auth = { verifyIdToken: async () => ({ uid: 'uid-ada', email: 'ada@example.org', email_verified: true }) };
+    const handler = createSubmitSessionPitchHandler({ db, auth, getConfig, sendEmail: async () => ({}), now: () => at, log: { error() {}, warn() {} } });
+    const res = fakeRes();
+    await handler({ method: 'POST', headers: { authorization: 'Bearer ada' }, body: {
+      title: 'Local reporting beyond the breaking news cycle',
+      description: 'A practical session about durable local reporting partnerships.',
+      leadName: 'Ada Quill', consent: true, submissionKey, lang,
+    } }, res);
+    return { res, consent: db.read('session_pitches', db.ids('session_pitches')[0])?.consent };
+  };
+  const failing = async () => { throw new Error('config unavailable'); };
+  const spanish = await send(failing, 'es', 'key-es-0001');
+  assert.equal(spanish.res.statusCode, 201);
+  assert.deepEqual(spanish.consent, pitchConsentRecord('es', new Date(at)));
+  // A site that offers only English stores English, whatever the request says.
+  assert.equal((await send(async () => ({ event: { contentLanguages: { default: 'en', available: ['en'] } } }), 'es', 'key-es-0002')).consent.language, 'en');
+  assert.equal((await send(async () => ({ event: { contentLanguages: { default: 'en', available: ['en', 'es'] } } }), 'es', 'key-es-0003')).consent.language, 'es');
+});
