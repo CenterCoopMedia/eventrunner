@@ -26,6 +26,17 @@ it('tries again when the SDK does not load, and stops when the page closes', () 
   }
 });
 
+it('previews a saved draft whose live event only the server can rule out', () => {
+  const listeners = {};
+  const sdk = { db: {}, doc: (_db, name) => name, onSnapshot: (name, _options, next) => { listeners[name] = next; return () => {}; } };
+  attach.mockImplementation((run) => run(sdk));
+  const onNext = vi.fn();
+  subscribeSmallEventDraft('clinic', onNext, vi.fn());
+  listeners.cmsEvents_drafts({ exists: () => true, data: () => ({ title: 'Draft' }), metadata: { fromCache: true } });
+  listeners.cmsEvents({ exists: () => false, metadata: { fromCache: true } });
+  expect(onNext).toHaveBeenCalledWith({ title: 'Draft' });
+});
+
 it('previews the saved draft, and the live event when no draft waits, once both have answered', () => {
   const listeners = {};
   const sdk = { db: {}, doc: (_db, name) => name, onSnapshot: (name, _options, next) => { listeners[name] = next; return () => { delete listeners[name]; }; } };

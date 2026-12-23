@@ -68,7 +68,8 @@ export function subscribeSmallEventDraft(id, onNext, onError) {
       [`${SMALL_EVENTS_COLLECTION}_drafts`, SMALL_EVENTS_COLLECTION].forEach((name, index) => {
         stops.push(onSnapshot(doc(db, name, id), SERVER_CONFIRMATION, fromServer((data) => {
           found[index] = data;
-          if (0 in found && 1 in found) onNext(found[0] ?? found[1]);
+          // A draft shows without the live event; no draft falls back once both have answered.
+          if (found[0] || (0 in found && 1 in found)) onNext(found[0] ?? found[1]);
         }, onError), fail));
       });
       return stop;
