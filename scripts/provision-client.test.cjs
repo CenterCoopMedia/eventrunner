@@ -20,7 +20,8 @@ const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
 const { getTeam } = require('../console/functions/src/organizations.cjs');
-const { PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
+const { PUBLISHER_ROLES, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
+const { PUBLISHER_POLICIES } = require('./lib/release-retention.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
 
@@ -116,6 +117,9 @@ function fakeCloud(options = {}) {
     httpsServing: options.httpsServing ?? true,
     jobs: {},
     publisherRepository: null,
+    auditConfigs: {},
+    publisherVersions: [],
+    cleanupLog: [],
     iamRefused: options.iamRefused || null,
   };
   const calls = [];
@@ -139,13 +143,14 @@ function fakeCloud(options = {}) {
     };
   }
 
-  function googleRoute(url, method, body) {
+  function googleRoute(url, method, body, headers) {
     const { pathname: p } = url;
     if (p.endsWith(':getIamPolicy')) {
       if (url.host === 'iam.googleapis.com' && body?.options) {
         return answer({ error: { message: 'options belongs in the query' } }, 400);
       }
-      return answer({ version: 3, etag: 'e', bindings: state.policies[`${url.host}${p.replace(':getIamPolicy', '')}`] || [] });
+      return answer({ version: 3, etag: 'e', bindings: state.policies[`${url.host}${p.replace(':getIamPolicy', '')}`] || [],
+        ...(state.auditConfigs[p.replace(':getIamPolicy', '')] ? { auditConfigs: state.auditConfigs[p.replace(':getIamPolicy', '')] } : {}) });
     }
     if (p.endsWith(':setIamPolicy')) {
       // A caller without setIamPolicy on the resource, as an Editor is.
@@ -163,6 +168,10 @@ function fakeCloud(options = {}) {
         state.policyRefusals -= 1;
         return answer({ error: { message: 'Service account does not exist.' } }, 400);
       }
+      // Google writes only the masked fields, and ignores auditConfigs without a mask.
+      const mask = (body.updateMask || 'bindings,etag').split(',');
+      if (mask.includes('auditConfigs')) state.auditConfigs[p.replace(':setIamPolicy', '')] = body.policy.auditConfigs;
+      if (!mask.includes('bindings')) return answer(body.policy);
       state.policies[`${url.host}${p.replace(':setIamPolicy', '')}`] = body.policy.bindings;
       return answer(body.policy);
     }
@@ -303,6 +312,25 @@ function fakeCloud(options = {}) {
         return done(body);
       }
       return state.jobs[p] ? answer(state.jobs[p]) : answer({}, 404);
+    }
+    if (url.host === 'artifactregistry.googleapis.com' && p.endsWith('/run-of-show/packages/site-publisher/versions')) {
+      assert.equal(url.searchParams.get('view'), 'FULL', 'tags come only with the full view');
+      // One version per page, so a caller that reads only the first page sees too little.
+      const index = Number(url.searchParams.get('pageToken') || 0);
+      return answer({
+        versions: state.publisherVersions.slice(index, index + 1),
+        ...(index + 1 < state.publisherVersions.length ? { nextPageToken: String(index + 1) } : {}),
+      });
+    }
+    if (url.host === 'logging.googleapis.com') {
+      assert.equal(p, '/v2/entries:list');
+      if (!state.services.has('logging.googleapis.com')) return answer({ error: { message: 'not enabled' } }, 403);
+      assert.equal(headers['x-goog-user-project'], PROJECT);
+      assert.deepEqual(body.resourceNames, [`projects/${PROJECT}`]);
+      assert.match(body.filter, /validateOnly=true/);
+      assert.match(body.filter, /repositories\/run-of-show\/packages\//);
+      const since = Date.parse(body.filter.match(/timestamp>="([^"]+)"/)[1]);
+      return answer({ entries: state.cleanupLog.filter((entry) => Date.parse(entry.timestamp) >= since) });
     }
     if (url.host === 'artifactregistry.googleapis.com' && (p.endsWith('/run-of-show') || url.searchParams.get('repositoryId') === 'run-of-show')) {
       if (method === 'GET') return state.publisherRepository ? answer(state.publisherRepository) : answer({}, 404);
@@ -527,7 +555,7 @@ function fakeCloud(options = {}) {
       return answer({}, 404);
     }
     let response = null;
-    if (url.host.endsWith('.googleapis.com')) response = googleRoute(url, method, body);
+    if (url.host.endsWith('.googleapis.com')) response = googleRoute(url, method, body, headers);
     else if (url.host === 'api.cloudflare.com') response = cloudflareRoute(url, method, body, headers);
     else if (url.host === 'api.postmarkapp.com') response = postmarkRoute(url, method, body, headers);
     else if (url.host === 'api.stripe.com') response = stripeRoute(url, method, body, headers);
@@ -1554,6 +1582,145 @@ test('the publisher setup runs from the command line alone', async () => {
   assert.equal(fake.state.variables.EVENT_SITE_PUBLISHER_ENABLED, 'true');
   for (const other of ['--sync-access', '--sync-event-mount', '--test-mode', '--mark-stopped', '--guard-attempt', '--check-capacity']) {
     assert.equal(parseArgs(['--application', 'a1', '--sync-publisher', other]), null, other);
+  }
+});
+
+const REPOSITORY = `projects/${PROJECT}/locations/us-central1/repositories/run-of-show`;
+const IMAGE = `us-central1-docker.pkg.dev/${PROJECT}/run-of-show/site-publisher`;
+const AUDIT_KEY = `/v3/projects/${PROJECT}`;
+const DAY = 24 * 60 * 60 * 1000;
+const versionName = (n) => `${REPOSITORY}/packages/site-publisher/versions/sha256:${String(n).repeat(64)}`;
+const activePolicy = (dryRun) => ({ format: 'DOCKER', cleanupPolicies: structuredClone(PUBLISHER_POLICIES), ...(dryRun ? { cleanupPolicyDryRun: true } : {}) });
+
+/** Six images, one a day, the newest in use, and a dry run after the fifth that names the first. */
+async function publishedSite(fake) {
+  await builtSite(fake, { variables: { EVENT_SITE_PUBLISHER_ENABLED: 'true' } });
+  const now = fake.deps.now();
+  const at = (daysAgo) => new Date(now - daysAgo * DAY).toISOString();
+  fake.state.services.add('logging.googleapis.com');
+  fake.state.publisherRepository = activePolicy(true);
+  fake.state.publisherVersions = [1, 2, 3, 4, 5, 6].map((n) => ({
+    name: versionName(n),
+    createTime: at(6.5 - n),
+    relatedTags: [{ name: `${REPOSITORY}/packages/site-publisher/tags/build-${n}` }],
+    metadata: { mediaType: 'application/vnd.docker.distribution.manifest.v2+json' },
+  }));
+  fake.state.cleanupLog = [{ timestamp: at(1), protoPayload: { request: { names: [versionName(1)] } } }];
+  useImage(fake, `${IMAGE}:build-6`);
+  return { at };
+}
+
+function useImage(fake, image) {
+  fake.state.jobs[`/v2/projects/${PROJECT}/locations/us-central1/jobs/site-publisher`] = { template: { template: { containers: [{ image }] } } };
+}
+
+const cleanup = (fake, action) => publisherCleanup({ appId: 'a1', action, deps: fake.deps });
+
+test('the publisher cleanup check reports the mode, the images and the image in use, and writes nothing', async () => {
+  const fake = setup();
+  await publishedSite(fake);
+  const lines = capture(fake);
+  assert.equal(await cleanup(fake, 'check'), 0);
+  assert.deepEqual(writesOf(fake.calls).filter((call) => !call.url.endsWith('/entries:list')), []);
+  const text = lines.join('\n');
+  assert.match(text, /mode: not active; images: 6; dry-run log entries: 1/);
+  assert.match(text, /keeps: [^\n]*build-6[^\n]*build-5[^\n]*build-4[^\n]*build-3\)$/m);
+  assert.match(text, /image in use: sha256:666666666666 \(build-6\)/);
+  assert.doesNotMatch(text, /problem/);
+  assert.ok(!text.includes(PROJECT), 'the public run log does not name the project');
+});
+
+test('the publisher cleanup applies the policy, reads it back, and changes nothing on a second run', async () => {
+  for (const image of [`${IMAGE}:build-3`, `${IMAGE}@sha256:${'3'.repeat(64)}`]) {
+    const fake = setup();
+    await publishedSite(fake);
+    useImage(fake, image);
+    const lines = capture(fake);
+    assert.equal(await cleanup(fake, 'apply'), 0, lines.join('\n'));
+    assert.deepEqual(fake.state.publisherRepository.cleanupPolicies, PUBLISHER_POLICIES);
+    assert.equal(fake.state.publisherRepository.cleanupPolicyDryRun, false);
+    assert.ok(lines.some((line) => line.includes('policy applied and read back')));
+    fake.state.cleanupLog = [];
+    const before = fake.calls.length;
+    assert.equal(await cleanup(fake, 'apply'), 0);
+    assert.deepEqual(writesOf(fake.calls.slice(before)), []);
+  }
+});
+
+test('the publisher cleanup refuses to apply while anything it needs is wrong or unread', async () => {
+  const cases = [
+    ['the job uses the fifth newest image', /job uses is not among the newest 4/, (fake) => useImage(fake, `${IMAGE}:build-2`)],
+    ['the job uses an image that is gone', /not in the repository/, (fake) => useImage(fake, `${IMAGE}:build-0`)],
+    ['the job uses another repository', /not in the repository/, (fake) => useImage(fake, `${IMAGE.replace('us-central1', 'us-central9')}:build-6`)],
+    ['a dry run names an image that was among the newest four', /would delete one of the newest 4/, (fake) => {
+      fake.state.cleanupLog[0].protoPayload.request.names.push(versionName(2));
+    }],
+    ['an older dry run names one of them', /would delete one of the newest 4/, (fake, { at }) => {
+      fake.state.cleanupLog.push({ timestamp: at(2), protoPayload: { request: { names: [versionName(1)] } } });
+    }],
+    ['no dry run in the last three days', /log has no entries/, (fake, { at }) => { fake.state.cleanupLog[0].timestamp = at(4); }],
+    ['a log entry without names', /entry cannot be read/, (fake) => { fake.state.cleanupLog[0].protoPayload.request = {}; }],
+    ['the log is refused', /log cannot be read/, (fake) => fake.state.services.delete('logging.googleapis.com')],
+    ['the policy is missing', /not in dry-run mode/, (fake) => { fake.state.publisherRepository = { format: 'DOCKER' }; }],
+    ['another policy is in dry run', /not in dry-run mode/, (fake) => {
+      fake.state.publisherRepository.cleanupPolicies['keep-recent-images'].mostRecentVersions.keepCount = 2;
+    }],
+    ['a kept image has no tag', /has no tag/, (fake) => { delete fake.state.publisherVersions[4].relatedTags; }],
+    ['a kept image is an index', /not a single image/, (fake) => {
+      fake.state.publisherVersions[2].metadata.mediaType = 'application/vnd.oci.image.index.v1+json';
+    }],
+    ['an image has no upload time', /no upload time/, (fake) => { delete fake.state.publisherVersions[0].createTime; }],
+    ['there are no images', /no publisher images/, (fake) => { fake.state.publisherVersions = []; }],
+    ['there is no repository', /no publisher repository/, (fake) => { fake.state.publisherRepository = null; }],
+    ['the project is not the request\'s', /not made for this request/, (fake) => { fake.state.project.labels = { 'eventrunner-request': 'other' }; }],
+    ['the environment is another request\'s', /does not match the request/, (fake) => { fake.state.variables.EVENTRUNNER_REQUEST_ID = 'other'; }],
+  ];
+  for (const [label, reason, arrange] of cases) {
+    const fake = setup();
+    arrange(fake, await publishedSite(fake));
+    const lines = capture(fake);
+    assert.equal(await cleanup(fake, 'apply'), 1, label);
+    assert.match(lines.join('\n'), reason, label);
+    assert.equal(fake.calls.some((call) => call.method === 'PATCH'), false, label);
+  }
+});
+
+test('the publisher cleanup prepare sets the dry run and turns on its log, and keeps every grant', async () => {
+  const fake = setup();
+  await publishedSite(fake);
+  fake.state.publisherRepository = { format: 'DOCKER' };
+  fake.state.services.delete('logging.googleapis.com');
+  const grants = [{ role: 'roles/datastore.user', members: [`serviceAccount:${COMPUTE}`] }];
+  fake.state.policies[PROJECT_KEY] = structuredClone(grants);
+  const other = { service: 'storage.googleapis.com', auditLogConfigs: [{ logType: 'DATA_READ' }] };
+  fake.state.auditConfigs[AUDIT_KEY] = [other];
+  assert.equal(await cleanup(fake, 'prepare'), 0);
+  assert.equal(fake.state.publisherRepository.cleanupPolicyDryRun, true);
+  assert.deepEqual(fake.state.publisherRepository.cleanupPolicies, PUBLISHER_POLICIES);
+  assert.ok(fake.state.services.has('logging.googleapis.com'));
+  assert.deepEqual(fake.state.auditConfigs[AUDIT_KEY], [
+    other, { service: 'artifactregistry.googleapis.com', auditLogConfigs: [{ logType: 'DATA_WRITE' }] },
+  ]);
+  assert.deepEqual(bindingsOf(fake, PROJECT_KEY), grants);
+  const before = fake.calls.length;
+  assert.equal(await cleanup(fake, 'prepare'), 0);
+  assert.deepEqual(writesOf(fake.calls.slice(before)), [], 'a second run changes nothing');
+
+  // An active policy stays active.
+  fake.state.publisherRepository = activePolicy(false);
+  assert.equal(await cleanup(fake, 'prepare'), 0);
+  assert.equal(fake.state.publisherRepository.cleanupPolicyDryRun, undefined);
+});
+
+test('the publisher cleanup runs from the command line alone, with a known action', async () => {
+  const fake = setup();
+  await publishedSite(fake);
+  assert.equal(await main(['--application', 'a1', '--publisher-cleanup', 'apply'], fake.deps.env, () => fake.deps), 0);
+  assert.equal(fake.state.publisherRepository.cleanupPolicyDryRun, false);
+  for (const action of ['', 'delete']) assert.equal(parseArgs(['--application', 'a1', '--publisher-cleanup', action]), null);
+  assert.equal(parseArgs(['--application', 'a1', '--publisher-cleanup']), null);
+  for (const other of ['--sync-access', '--sync-event-mount', '--sync-publisher', '--test-mode', '--mark-stopped', '--guard-attempt', '--check-capacity']) {
+    assert.equal(parseArgs(['--application', 'a1', '--publisher-cleanup', 'check', other]), null, other);
   }
 });
 
