@@ -884,6 +884,14 @@ describe('AdminTicketing sync all tickets', () => {
     expect(await screen.findByText('This historical demo is read-only. No tickets changed.')).toBeInTheDocument();
   });
 
+  it('says what the sync saved before the site closed for people', async () => {
+    mockWith(() => Promise.resolve({ ok: true, created: 1, updated: 0, skipped: 0, pages: 1, truncated: false, skippedReason: 'accounts-deleted' }));
+    renderTicketing();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync all tickets' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sync all tickets' }));
+    expect(await screen.findByText('This event is over and its attendee data was deleted, so the site takes no tickets. The sync stopped after it saved 1 new ticket and checked 0 existing tickets.')).toBeInTheDocument();
+  });
+
   it('keeps the dialog open with the provider words on a provider failure', async () => {
     const words = 'The sync stopped because the ticketing provider could not be read. Before it stopped, it saved 2 new tickets and checked 0 existing tickets. Try again in a few minutes.';
     mockWith(() => Promise.reject(apiError('provider-error', 502, words)));

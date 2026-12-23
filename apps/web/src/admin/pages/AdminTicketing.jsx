@@ -136,7 +136,9 @@ function syncResultNotice(progress) {
       : 'This historical demo is read-only. No tickets changed.' };
   }
   if (result.skippedReason === 'accounts-deleted') {
-    return { tone: 'caution', message: 'This event is over and its attendee data was deleted, so the site takes no tickets. No tickets changed.' };
+    return { tone: 'caution', message: `This event is over and its attendee data was deleted, so the site takes no tickets. ${progress.created || progress.updated
+      ? `The sync stopped after it saved ${created} and checked ${checked}.`
+      : 'No tickets changed.'}` };
   }
   if (result.truncated) {
     const stopped = STOP_SENTENCES[result.stoppedReason] || 'The sync stopped before it reached every ticket.';

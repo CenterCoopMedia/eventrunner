@@ -83,6 +83,29 @@ test('a Google sign-in that made an account loses it, unless it is the team', as
   assert.deepEqual([auth.deleted, db.ids('users')], [['ada'], ['owner']]);
 });
 
+test('a late or repeated delivery leaves a kept account alone', async () => {
+  const db = site(CLOSED, { 'users/speaker': { email: 'speaker@example.test', speakerId: 'sp-1' } });
+  const auth = fakeAuth();
+  await createOnUserCreated({ db, auth, log: LOG })({ uid: 'speaker', email: 'speaker@example.test' });
+  assert.deepEqual([auth.deleted, db.read('users', 'speaker').speakerId], [[], 'sp-1']);
+});
+
+test('a lookup that was waiting for the provider when the accounts went stores no ticket', async () => {
+  const db = site({ ...CLOSED, accountsDeletedOn: undefined });
+  const fake = createFakeTicketingProvider({ orders: { 'order-1': { tickets: [TICKET] } } });
+  const provider = {
+    ...fake,
+    lookupByOrderNumber: async (...args) => {
+      await db.collection('config').doc('event').set(CLOSED);
+      return fake.lookupByOrderNumber(...args);
+    },
+  };
+  const auth = fakeAuth({}, { email: 'ada@example.test' });
+  const res = await call(createTicketingVerifyOrderHandler({ db, provider, auth, log: LOG }), post({ orderNumber: 'order-1' }));
+  assert.deepEqual([res.statusCode, res.body.error.code], [403, 'accounts-deleted']);
+  assert.deepEqual(db.ids('tickets'), []);
+});
+
 test('a read-only site also loses the account that Google made', async () => {
   const auth = fakeAuth();
   await createOnUserCreated({ db: site({ ...CLOSED, historicalDemo: true }), auth, log: LOG })({ uid: 'ada', email: 'ada@example.test' });

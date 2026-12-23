@@ -374,7 +374,11 @@ function createTicketingVerifyOrderHandler({ db, provider, auth, now = () => new
     // A manual lookup already read that document. Writing the snapshot
     // back can restore a refund that a CSV import stored after the read.
     if (provider.name !== 'manual' && !provider.ownsTicketPersistence) {
-      await upsertTickets({ db, tickets: found.tickets, providerName: provider.name, now, log });
+      const { blocked } = await upsertTickets({ db, tickets: found.tickets, providerName: provider.name, now, log, respectDemoPolicy: true });
+      if (blocked) {
+        const policy = await checkDemoWrites({ db, people: true });
+        return sendError(res, policy.status ?? 503, policy.code ?? 'unavailable', policy.message ?? 'Ticket lookup is temporarily unavailable. Try again later.');
+      }
     }
 
     const mine = found.tickets
