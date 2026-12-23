@@ -27,6 +27,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { SELF_EDITABLE_SPEAKER_FIELDS } from 'shared/speaker';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -41,6 +42,7 @@ import {
   submitOwnSpeakerProfile,
   updateOwnSpeakerProfile,
 } from '../lib/speakerProfileApi.js';
+import { speakerRefusalWords } from '../lib/speakerSpanish.js';
 import { useOwnSpeaker } from '../lib/useOwnSpeaker.js';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
@@ -98,15 +100,15 @@ const STATUS_COPY = {
   invited: null,
   accepted: {
     tone: 'status',
-    text: 'An organizer reviews your profile before it appears on the public programme.',
+    text: ['An organizer reviews your profile before it appears on the public programme.', 'El equipo del evento revisa tu perfil antes de que aparezca en el programa público.'],
   },
   approved: {
     tone: 'status',
-    text: 'Your profile is live on the public programme. Changes here are reviewed by an organizer before they replace it.',
+    text: ['Your profile is live on the public programme. Changes here are reviewed by an organizer before they replace it.', 'Tu perfil ya aparece en el programa público. El equipo del evento revisa los cambios que hagas aquí antes de que lo reemplacen.'],
   },
   removed: {
     tone: 'status',
-    text: 'This speaker record has been removed and is not on the public programme.',
+    text: ['This speaker record has been removed and is not on the public programme.', 'Este registro de ponente se quitó y no aparece en el programa público.'],
   },
 };
 
@@ -117,9 +119,10 @@ const STATUS_COPY = {
 // SEPARATE note from STATUS_COPY.approved above — the status note is about
 // the whole record's publish state, this one is about a specific edit still
 // in flight.
-const PENDING_EDITS_NOTE =
-  'You have changes awaiting organizer review. The form below shows those changes; the public page ' +
-  'still shows what was last approved until an organizer applies them.';
+const PENDING_EDITS_NOTE = [
+  'You have changes awaiting organizer review. The form below shows those changes; the public page still shows what was last approved until an organizer applies them.',
+  'Tienes cambios en espera de revisión. El formulario de abajo los muestra. La página pública sigue como se aprobó la última vez hasta que el equipo del evento los aplique.',
+];
 
 /** One `label: handle` pair per row, matching Object.entries(socialHandles). */
 function handlesToRows(handles) {
@@ -176,6 +179,7 @@ function fieldsFor(slug, form) {
 }
 
 export default function SpeakerProfile() {
+  const { text } = usePublicLanguage();
   const { user } = useAuth();
   const { status: accountStatus } = useProfile();
   const { showToast } = useToast();
@@ -189,7 +193,7 @@ export default function SpeakerProfile() {
   const [form, setForm] = useState(null);
   const [logistics, setLogisticsState] = useState(BLANK_LOGISTICS);
   const [saved, setSaved] = useState([]);
-  const [savedNote, setSavedNote] = useState('');
+  const [savedNote, setSavedNote] = useState(null);
   const [submitted, setSubmitted] = useState(null);
   const [nameError, setNameError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -273,7 +277,7 @@ export default function SpeakerProfile() {
       })
       .catch((err) => {
         if (requestIdRef.current !== requestId) return; // superseded by a newer request
-        setLoad({ status: 'error', speaker: null, error: err?.message || 'Your profile could not be loaded.' });
+        setLoad({ status: 'error', speaker: null, error: speakerRefusalWords(err, 'Your profile could not be loaded.', 'No se pudo cargar tu perfil. Inténtalo de nuevo en un momento.') });
       });
   }, [user, speakerId]);
 
@@ -297,10 +301,9 @@ export default function SpeakerProfile() {
     // this branch — no redirect, no return-path state to lose.
     return (
       <article className="mx-auto max-w-md">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Sign in to continue</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Sign in to continue', 'Inicia sesión para continuar')}</h1>
         <p className="mt-xs text-body text-text-secondary text-pretty">
-          Your speaker profile is part of your account, so it lives behind sign-in. Sign in below to pick
-          up right where you left off.
+          {text('Your speaker profile is part of your account, so it lives behind sign-in. Sign in below to pick up right where you left off.', 'Tu perfil de ponente es parte de tu cuenta. Inicia sesión aquí abajo para continuar donde lo dejaste.')}
         </p>
         <div className="mt-lg">
           <SignInPanel />
@@ -311,18 +314,21 @@ export default function SpeakerProfile() {
 
   if (accountStatus === 'pending-account' || (!speakerId && linkPending)) {
     return (
-      <PageWait label="Setting up your account…" />
+      <PageWait label={text('Setting up your account…', 'Preparando tu cuenta…')} />
     );
   }
 
   if (!speakerId) {
     return (
       <EmptyState
-        title="This account is not linked to a speaker"
-        description="Sign in with the email address the organizers have for you. If they sent you an invitation, accept it first. Ask the organizers if you are not sure which address they use."
+        title={text('This account is not linked to a speaker', 'Esta cuenta no está vinculada a un ponente')}
+        description={text(
+          'Sign in with the email address the organizers have for you. If they sent you an invitation, accept it first. Ask the organizers if you are not sure which address they use.',
+          'Inicia sesión con el correo que tiene de ti el equipo del evento. Si te envió una invitación, acéptala primero. Pregúntale si no sabes qué correo usa.',
+        )}
         action={
           <Link to="/profile" className={primaryActionClass}>
-            Go to your account
+            {text('Go to your account', 'Ir a tu cuenta')}
           </Link>
         }
       />
@@ -332,11 +338,11 @@ export default function SpeakerProfile() {
   if (load.status === 'error') {
     return (
       <EmptyState
-        title="Your speaker profile could not be loaded"
-        description={load.error}
+        title={text('Your speaker profile could not be loaded', 'No se pudo cargar tu perfil de ponente')}
+        description={text(...load.error)}
         action={
           <button type="button" onClick={loadProfile} className={primaryActionClass}>
-            Try again
+            {text('Try again', 'Inténtalo de nuevo')}
           </button>
         }
       />
@@ -345,7 +351,7 @@ export default function SpeakerProfile() {
 
   if (load.status === 'loading' || form == null) {
     return (
-      <PageWait label="Loading your speaker profile…" />
+      <PageWait label={text('Loading your speaker profile…', 'Cargando tu perfil de ponente…')} />
     );
   }
 
@@ -355,6 +361,7 @@ export default function SpeakerProfile() {
   const review = step.slug === 'review';
   const steps = SPEAKER_STEPS.map((item) => ({
     ...item,
+    title: text(item.title, item.titleEs),
     state: item.slug !== 'review' && (saved.includes(item.slug) || submitted) ? 'done' : 'todo',
   }));
 
@@ -378,17 +385,19 @@ export default function SpeakerProfile() {
         : [{ label: '', handle: '' }],
     }));
 
+  function nameMissing() {
+    const missing = form.firstName.trim().length === 0 || form.lastName.trim().length === 0;
+    setNameError(missing ? ['Enter the name you want printed on the programme.', 'Escribe el nombre que quieres que aparezca en el programa.'] : null);
+    if (missing) nameRef.current?.focus();
+    return missing;
+  }
+
   /**
    * Save one step's answers when they changed. An unchanged step is not
    * sent. @returns {Promise<boolean>} false when the step needs a fix first
    */
   async function saveSlug(slug) {
-    if (slug === 'about' && (form.firstName.trim().length === 0 || form.lastName.trim().length === 0)) {
-      setNameError('Enter the name you want printed on the programme.');
-      nameRef.current?.focus();
-      return false;
-    }
-    if (slug === 'about') setNameError(null);
+    if (slug === 'about' && nameMissing()) return false;
     const key = stepPayloadKey(slug, form, logistics);
     const markSaved = () => setDraftBaseline((previous) => ({
       ...previous, values: { ...previous.values, ...savedValues(form, logistics, [slug]) },
@@ -398,7 +407,7 @@ export default function SpeakerProfile() {
       await saveOwnSpeakerLogistics({ user, speakerId, logistics });
       savedPayloadsRef.current.logistics = key;
       markSaved();
-      setSavedNote('Saved. Only the organizers see these answers.');
+      setSavedNote(['Saved. Only the organizers see these answers.', 'Guardado. Solo el equipo del evento ve estas respuestas.']);
       return true;
     }
     const fields = fieldsFor(slug, form);
@@ -427,20 +436,21 @@ export default function SpeakerProfile() {
       if (!staged) livePhotoPathRef.current = newPath;
     }
     setSavedNote(staged
-      ? 'Saved for review. An organizer reviews changes before they replace your public profile.'
-      : 'Saved.');
+      ? ['Saved for review. An organizer reviews changes before they replace your public profile.', 'Guardado para revisión. El equipo del evento revisa los cambios antes de que reemplacen tu perfil público.']
+      : ['Saved.', 'Guardado.']);
     return true;
   }
 
   async function goNext() {
-    if (saving) return;
+    // Checked before the form is disabled for the save: a disabled field loses the focus.
+    if (saving || (step.slug === 'about' && nameMissing())) return;
     setSaving(true);
     try {
       if (!(await saveSlug(step.slug))) return;
       setSaved((previous) => (previous.includes(step.slug) ? previous : [...previous, step.slug]));
       navigate(hrefFor(SPEAKER_STEPS[current + 1]));
     } catch (err) {
-      showToast(err?.message || 'This step could not be saved. Your answers are still here.', { tone: 'error' });
+      showToast(text(...speakerRefusalWords(err, 'This step could not be saved. Your answers are still here.', 'No se pudo guardar este paso. Tus respuestas siguen aquí.')), { tone: 'error' });
     } finally {
       setSaving(false);
     }
@@ -465,10 +475,10 @@ export default function SpeakerProfile() {
       writeStepperDraft(draftFlow, user.uid, {});
       setSubmitted(new Date().toISOString());
       setSavedNote(result?.emailed
-        ? 'Profile submitted. We emailed you a note that we have it.'
-        : 'Profile submitted.');
+        ? ['Profile submitted. We emailed you a note that we have it.', 'Perfil enviado. Te mandamos un correo para confirmar que lo tenemos.']
+        : ['Profile submitted.', 'Perfil enviado.']);
     } catch (err) {
-      showToast(err?.message || 'Your profile could not be submitted. Your answers are saved.', { tone: 'error' });
+      showToast(text(...speakerRefusalWords(err, 'Your profile could not be submitted. Your answers are saved.', 'No se pudo enviar tu perfil. Inténtalo de nuevo.')), { tone: 'error' });
     } finally {
       setSaving(false);
     }
@@ -476,37 +486,37 @@ export default function SpeakerProfile() {
 
   const submitControl = submitted ? (
     <p role="status" className="font-data text-caption text-text-secondary">
-      Submitted. Changes you save are kept; you do not need to submit again.
+      {text('Submitted. Changes you save are kept; you do not need to submit again.', 'Enviado. Los cambios que guardes se conservan. No necesitas enviarlo de nuevo.')}
     </p>
   ) : (
     <button type="button" className={primaryActionClass} onClick={submit} disabled={saving} aria-busy={saving || undefined}>
-      <BusyLabel busy={saving} pending="Submitting your profile…">Submit profile</BusyLabel>
+      <BusyLabel busy={saving} pending={text('Submitting your profile…', 'Enviando tu perfil…')}>{text('Submit profile', 'Enviar el perfil')}</BusyLabel>
     </button>
   );
 
   return (
     <article className="w-full space-y-lg">
       <header className="space-y-xs">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Your speaker profile</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Your speaker profile', 'Tu perfil de ponente')}</h1>
         <p className="text-body text-text-secondary">
-          This is what appears on the public programme once an organizer approves it. Each step saves when you move on.
+          {text('This is what appears on the public programme once an organizer approves it. Each step saves when you move on.', 'Esto es lo que aparece en el programa público cuando el equipo del evento lo aprueba. Cada paso se guarda cuando avanzas.')}
         </p>
         {statusNote ? (
           <p role="status" className="border-hairline border-rule-hairline bg-surface-alt px-sm py-xs font-data text-caption text-text-primary">
-            {statusNote.text}
+            {text(...statusNote.text)}
           </p>
         ) : null}
         {hasPendingEdits ? (
           <p role="status" className="border-hairline border-warning/40 bg-warning/10 px-sm py-xs font-data text-caption text-warning">
-            {PENDING_EDITS_NOTE}
+            {text(...PENDING_EDITS_NOTE)}
           </p>
         ) : null}
       </header>
       <div className="grid items-start gap-lg lg:grid-cols-[minmax(14rem,18rem)_minmax(0,1fr)]">
-        <StepList steps={steps} current={current} hrefFor={hrefFor} wide={wide} label="Speaker profile steps" />
+        <StepList steps={steps} current={current} hrefFor={hrefFor} wide={wide} text={text} label={text('Speaker profile steps', 'Pasos del perfil de ponente')} />
         <section className="min-w-0 space-y-md border-hairline border-rule-hairline bg-surface-alt p-md sm:p-lg" aria-labelledby="speaker-step-heading">
-          <StepHeading index={current} total={SPEAKER_STEPS.length} title={step.title} headingRef={headingRef} headingId="speaker-step-heading" />
-          {savedNote ? <p role="status" className="font-data text-caption text-text-secondary">{savedNote}</p> : null}
+          <StepHeading index={current} total={SPEAKER_STEPS.length} title={steps[current].title} text={text} headingRef={headingRef} headingId="speaker-step-heading" />
+          {savedNote ? <p role="status" className="font-data text-caption text-text-secondary">{text(...savedNote)}</p> : null}
           <form noValidate className="space-y-lg" onSubmit={(e) => { e.preventDefault(); if (review) submit(); else goNext(); }}>
             <fieldset disabled={saving} className="min-w-0 space-y-lg">
               <SpeakerProfileFields
@@ -527,8 +537,9 @@ export default function SpeakerProfile() {
             </fieldset>
           </form>
           <StepPager
-            previous={SPEAKER_STEPS[current - 1]}
-            next={review ? null : SPEAKER_STEPS[current + 1]}
+            text={text}
+            previous={steps[current - 1]}
+            next={review ? null : steps[current + 1]}
             hrefFor={hrefFor}
             backClass={secondaryActionClass}
             nextClass={primaryActionClass}

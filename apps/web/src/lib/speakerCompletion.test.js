@@ -59,6 +59,7 @@ describe('speaker completion requirements', () => {
     expect(result.outstanding).toEqual([{
       id: 'materials:s/2',
       label: 'Send materials for Second session',
+      labelEs: 'Envía los materiales de Second session',
       to: '/speaker/dashboard?session=s%2F2&tab=materials#speaker-sessions-heading',
       complete: false,
     }]);

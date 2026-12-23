@@ -12,12 +12,14 @@ export function speakerCompletion({ speaker, sessions, materialsBySession }) {
     {
       id: 'bio',
       label: 'Add your biography',
+      labelEs: 'Agrega tu biografía',
       to: bioPath,
       complete: speakerHasBio(speaker),
     },
     {
       id: 'headshot',
       label: 'Add your headshot',
+      labelEs: 'Agrega tu foto',
       to: bioPath,
       complete: speakerHasHeadshot(speaker),
     },
@@ -32,6 +34,7 @@ export function speakerCompletion({ speaker, sessions, materialsBySession }) {
     requirements.push({
       id: `materials:${session.id}`,
       label: `Send materials for ${session.title || 'your session'}`,
+      labelEs: `Envía los materiales de ${session.title || 'tu sesión'}`,
       to: `/speaker/dashboard?session=${encodeURIComponent(session.id)}&tab=materials#speaker-sessions-heading`,
       complete: (materialsBySession[session.id] ?? []).some(materialCounts),
     });

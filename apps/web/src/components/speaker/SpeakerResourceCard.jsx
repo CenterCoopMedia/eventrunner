@@ -12,6 +12,7 @@ import { safeUrlHref } from 'shared/urlSafety';
 import { resolveVenueMap, VENUE_MAP_SECTION_ID } from 'shared/venue';
 import { useContent } from '../../contexts/ContentContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { openStreetMapCoordinates } from '../AreaMap.jsx';
 import ExternalLink from '../ExternalLink.jsx';
 import { useVenueMapImage } from '../VenueMap.jsx';
@@ -83,6 +84,7 @@ function buildSpeakerResources({ eventConfig, features, getPublicPage, venueMap 
 }
 
 export default function SpeakerResourceCard() {
+  const { text } = usePublicLanguage();
   const { getPublicPage } = useContent();
   const { eventConfig, features } = useEventConfig();
   const venueMap = resolveVenueMap(eventConfig);
@@ -116,7 +118,7 @@ export default function SpeakerResourceCard() {
   if (resources.length === 0) return null;
 
   return (
-    <nav aria-label="Speaker resources" className="mt-xl">
+    <nav aria-label={text('Speaker resources', 'Recursos para ponentes')} className="mt-xl">
       <ul className="grid gap-sm sm:grid-cols-2 lg:grid-cols-4">
         {resources.map((resource) => (
           <li key={resource.key}>

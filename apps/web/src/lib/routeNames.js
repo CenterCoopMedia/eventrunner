@@ -14,8 +14,8 @@
 export const ROUTE_NAMES = {
   signin: ['Sign in', 'Iniciar sesión'],
   'speaker/accept': ['Your invitation'],
-  'speaker/profile/:stepSlug?': ['Your speaker profile'],
-  'speaker/dashboard': ['Speaker dashboard'],
+  'speaker/profile/:stepSlug?': ['Your speaker profile', 'Tu perfil de ponente'],
+  'speaker/dashboard': ['Speaker dashboard', 'Panel de ponente'],
   'ticket/claim': ['Claim your ticket', 'Reclama tu entrada'],
   'tickets/status': ['Order status', 'Estado del pedido'],
   'tickets/mine': ['Your tickets', 'Tus entradas'],
