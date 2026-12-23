@@ -126,6 +126,7 @@
   "reportSocialPost": "./src/social/feed.cjs",
   "requestEventEmails": "./src/events/subscribers.cjs",
   "resendAdminAccessInstructions": "./src/admin/access.cjs",
+  "resendApprovalEmail": "./src/users/approval.cjs",
   "resendEventNotice": "./src/events/signupList.cjs",
   "resendSpeakerInvite": "./src/speakers/invites.cjs",
   "resolveSystemErrors": "./src/telemetry/systemErrorsAdmin.cjs",

@@ -86,6 +86,8 @@ import AdminPageHeader, {
   StatusBadge,
 } from '../components/adminChrome.jsx';
 import RecordList from '../components/RecordList.jsx';
+import SendAgain from '../components/SendAgain.jsx';
+import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import SidePanel from '../components/SidePanel.jsx';
 import { deadMatter } from '../recordState.js';
 
@@ -152,6 +154,26 @@ function canRevoke(row) {
     (row.registrationStatus === 'revoked' && row.revocationReason === 'entitlement_lost');
 }
 
+/** 'refused' or 'unknown' when an approved person's approval email did not go out as it should, or null. */
+const emailProblem = (row) => (row.registrationStatus === 'approved' && ['refused', 'unknown'].includes(row.approvalEmail?.state)
+  ? row.approvalEmail.state : null);
+const EMAIL_WORDS = Object.freeze({
+  refused: { tone: 'error', words: 'Did not get the approval email' },
+  unknown: { tone: 'caution', words: 'May not have the approval email' },
+});
+const SENT_WORDS = Object.freeze({
+  sent: { tone: 'ok', message: (to) => `The approval email to ${to} was sent.` },
+  refused: { tone: 'error', message: (to) => `The approval email to ${to} was refused again. Check the address, or tell them another way.` },
+  unknown: { tone: 'caution', message: (to) => `The approval email to ${to} may not have arrived. Ask them before you send it again.` },
+});
+
+/** Who the notice above the list names: up to three people, then a count. */
+function missedEmailNotice(people) {
+  const names = people.slice(0, 3).map(attendeeName);
+  const more = people.length - names.length;
+  return `Approved, but may not know it: ${names.join(', ')}${more ? ` and ${more} more` : ''}. The approval email did not go out as it should. Use Send again in the list.`;
+}
+
 /** "1 attendee", "42 attendees". */
 function attendeeCount(count) {
   return `${count} attendee${count === 1 ? '' : 's'}`;
@@ -195,6 +217,11 @@ export default function AdminAttendees() {
   // { uid, error }: a refusal made before anything was deleted, shown in
   // that row's panel while the row is still listed.
   const [rowDeleteError, setRowDeleteError] = useState(null);
+  // { tone, message } after a send again. The button can leave with the
+  // answer, so the focus moves here.
+  const [emailResult, setEmailResult] = useState(null);
+  const emailResultRef = useRef(null);
+  const actingRef = useRef(false);
   // Whether the open panel is waiting on a write; Close waits with it.
   const [panelBusy, setPanelBusy] = useState(false);
 
@@ -310,12 +337,17 @@ export default function AdminAttendees() {
     if (lines === null) pastAttendanceDrafts.current.delete(uid);
     else pastAttendanceDrafts.current.set(uid, lines);
   };
+  const missedEmails = sorted.filter(emailProblem);
   const openRow = openUid ? sorted.find((row) => row.id === openUid) ?? null : null;
 
   async function act(endpoint, row) {
     setBusyUid(row.id);
     try {
       const result = await call(endpoint, { uid: row.id, expected: seenStatus(row) });
+      if (result?.emailProblem) {
+        showToast(`${attendeeName(row)} is approved, but the email that tells them ${result.emailProblem === 'refused' ? 'did not go out' : 'may not have arrived'}. Use Send again in the list.`, { tone: 'error' });
+        return;
+      }
       showToast(
         result?.changed === false
           ? 'That account was already in this state.'
@@ -327,6 +359,24 @@ export default function AdminAttendees() {
       showToast(plannerMessage(err.message), { tone: 'error' });
     } finally {
       setBusyUid(null);
+    }
+  }
+
+  async function sendEmailAgain(row, confirmed) {
+    if (actingRef.current) return;
+    actingRef.current = true;
+    setBusyUid(row.id);
+    setEmailResult(null);
+    try {
+      const { outcome } = await call('resendApprovalEmail', { uid: row.id, seenRound: row.approvalEmail.round, confirmed });
+      const { tone, message } = SENT_WORDS[outcome];
+      setEmailResult({ tone, message: message(row.email) });
+    } catch (err) {
+      setEmailResult({ tone: 'error', message: plannerMessage(err.message) });
+    } finally {
+      actingRef.current = false;
+      setBusyUid(null);
+      emailResultRef.current?.focus();
     }
   }
 
@@ -427,6 +477,10 @@ export default function AdminAttendees() {
     const ticketApproved = row.registrationStatus === 'approved' && row.approvalSource === 'ticket';
     return (
       <>
+        {emailProblem(row) ? (
+          <SendAgain to={row.email} mayHaveArrived={emailProblem(row) === 'unknown'} busy={busyUid === row.id} disabled={busyUid !== null}
+            onSend={(confirmed) => sendEmailAgain(row, confirmed)} />
+        ) : null}
         {canApprove(row) ? (
           <button
             type="button"
@@ -473,6 +527,7 @@ export default function AdminAttendees() {
       {row.registrationStatus === 'revoked' && row.revocationReason === 'entitlement_lost'
         ? <span className="text-admin-sm text-admin-ink-secondary">{ENTITLEMENT_LOST_NOTE}</span>
         : approvedBy(row) ? <span className="text-admin-sm text-admin-ink-secondary">{approvedBy(row)}</span> : null}
+      {emailProblem(row) ? <StatusBadge tone={EMAIL_WORDS[emailProblem(row)].tone}>{EMAIL_WORDS[emailProblem(row)].words}</StatusBadge> : null}
     </span>
   );
   const notesCell = (row) => {
@@ -518,6 +573,9 @@ export default function AdminAttendees() {
 
       {attendeesLoaded && asksQuestions ? <RegistrationSummary form={registrationForm} records={registration.records} /> : null}
       {attendeesLoaded ? <CustomBadgeReports rows={rows} call={call} isOperator={adminTier === 'operator'} /> : null}
+
+      <div ref={emailResultRef} tabIndex={-1}><ActionFeedback message={emailResult?.message} tone={emailResult?.tone} /></div>
+      {missedEmails.length ? <Notice tone="caution" message={missedEmailNotice(missedEmails)} /> : null}
 
       {exportResult?.tone === 'ok' ? <SaveStatus message={exportResult.message} /> : null}
       {exportResult?.tone === 'error' ? <Notice tone="error" message={exportResult.message} /> : null}

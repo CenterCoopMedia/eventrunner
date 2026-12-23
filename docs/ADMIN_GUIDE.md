@@ -661,6 +661,8 @@ Select a person's row to open their record in a side panel. The current status d
 - **Ticket access ended** → Approve or Revoke access. This means no valid claimed ticket remains. A new valid claimed ticket restores ticket access, under the current automatic-approval policy. Select Revoke access to keep the account blocked after another purchase.
 - **Revoked** → Approve. An explicit organizer revocation stays blocked until an organizer approves the account again.
 
+**An approval email that failed.** The first time you approve a person, the site emails them. If that email does not go out, the person is still approved, the page names them above the list, and their row says **Did not get the approval email**. Press **Send again** on the row. If the first email may have arrived, the page asks before it sends a second one. A person whose access is revoked gets no email.
+
 Approve and revoke always go through the server endpoints. Every registration field involved is server-owned and not editable directly, even for the account's own owner.
 
 **Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV has one row per account in the order the page lists it. One row for each unclaimed ticket whose holder has no account comes after them. Eleven columns come before the registration answer columns.
