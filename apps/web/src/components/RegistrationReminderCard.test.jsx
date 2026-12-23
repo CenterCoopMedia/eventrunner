@@ -29,18 +29,37 @@ describe('RegistrationReminderCard', () => {
     expect(screen.getByText('The organizers have a few questions for you.')).toBeInTheDocument();
   });
 
-  it('is hidden while loading, when nothing is asked, and when everything is answered', () => {
-    state = { ...state, status: 'loading' };
-    const { container, rerender } = renderCard();
+  it('is hidden until the form is known and when it asks nothing', () => {
+    state = { status: 'loading', questionCount: 0, targets: [], saved: {} };
+    const waiting = vi.fn();
+    const card = () => <MemoryRouter><RegistrationReminderCard onWaitingChange={waiting} /></MemoryRouter>;
+    const { container, rerender } = render(card());
     expect(container).toBeEmptyDOMElement();
+    expect(waiting).toHaveBeenLastCalledWith(true);
     state = { status: 'ready', questionCount: 0, targets: TARGETS, saved: {} };
-    rerender(<MemoryRouter><RegistrationReminderCard /></MemoryRouter>);
+    rerender(card());
     expect(container).toBeEmptyDOMElement();
-    state = { status: 'ready', questionCount: 2, targets: TARGETS, saved: { t1: {}, t2: {} } };
-    rerender(<MemoryRouter><RegistrationReminderCard /></MemoryRouter>);
-    expect(container).toBeEmptyDOMElement();
-    state = { status: 'error', questionCount: 2, targets: [], saved: {} };
-    rerender(<MemoryRouter><RegistrationReminderCard /></MemoryRouter>);
-    expect(container).toBeEmptyDOMElement();
+    expect(waiting).toHaveBeenLastCalledWith(false);
+  });
+
+  it('keeps its place through every answer once the form asks something', () => {
+    const waiting = vi.fn();
+    const card = () => <MemoryRouter><RegistrationReminderCard onWaitingChange={waiting} /></MemoryRouter>;
+    state = { status: 'loading', questionCount: 2, targets: [], saved: {} };
+    const { rerender } = render(card());
+    expect(waiting).toHaveBeenLastCalledWith(false);
+    const region = screen.getByRole('region', { name: 'Your registration' });
+    expect(screen.getByRole('status')).toHaveTextContent('Checking your answers…');
+    for (const [next, words] of [
+      [{ status: 'ready', targets: TARGETS, saved: { t1: {}, t2: {} } }, 'You answered the organizers’ questions.'],
+      [{ status: 'ready', targets: [], saved: {} }, 'There is nothing for you to answer right now.'],
+      [{ status: 'error', targets: [], saved: {} }, 'Your answers could not be checked.'],
+    ]) {
+      state = { questionCount: 2, ...next };
+      rerender(card());
+      expect(screen.getByRole('region', { name: 'Your registration' })).toBe(region);
+      expect(screen.getByRole('status')).toHaveTextContent(words);
+      expect(screen.getByRole('link', { name: 'Open your registration' })).toHaveAttribute('href', '/registration');
+    }
   });
 });

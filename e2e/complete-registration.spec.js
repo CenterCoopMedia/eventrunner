@@ -1,6 +1,6 @@
 // Complete your registration (ADR 0008 §5) on the emulators: a signed-in
 // ticket holder sees the dashboard reminder, answers the questions in the
-// steps, sees them on Review, and the reminder goes away.
+// steps, sees them on Review, and the dashboard card says that they answered.
 import { expect } from './fixtures.mjs';
 import { settingsTag, test } from './browser-text-settings.mjs';
 import { adminDb, ensureUser, signIn } from './helpers.mjs';
@@ -65,6 +65,7 @@ test('a ticket holder answers the registration questions from the dashboard remi
 
     await page.getByRole('link', { name: 'Back to your dashboard' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Your registration' })).toContainText('You answered the organizers’ questions.');
     await expect(page.getByRole('region', { name: 'Complete your registration' })).toHaveCount(0);
   } finally {
     await Promise.all([formRef.delete(), db.collection('tickets').doc(ticketId).delete(), db.collection('ticket_answers').doc(ticketId).delete()]);

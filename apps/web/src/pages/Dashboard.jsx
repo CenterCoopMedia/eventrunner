@@ -98,7 +98,7 @@ export default function Dashboard() {
         {/* Account cards share the responsive grid. Each card hides itself
             when its feature or the current account's access is unavailable. */}
         <div className="mt-xl grid items-start gap-lg lg:grid-cols-2">
-          {/* Draws nothing unless questions are still unanswered (ADR 0008 §5). */}
+          {/* Draws nothing when the registration form asks nothing (ADR 0008 §5). */}
           <RegistrationReminderCard onWaitingChange={setRegistrationWaiting} />
           <MySessionsCard onWaitingChange={setSessionsWaiting} />
           <NotificationInbox onWaitingChange={setInboxWaiting} />
