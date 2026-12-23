@@ -80,10 +80,14 @@ describe('edit hold claims in one tab', () => {
   it('knows the hold a claim wrote over, and not another tab\'s hold it never found', async () => {
     const close = openInstance('knows');
     stored = { uid: 'rowan', tab: 'earlier-load', instance: 'before', since: 1 };
+    const moment = (value) => ({ value, isEqual: (other) => other?.value === value });
+    stored.since = moment(1);
     const before = stored;
     expect(predatesClaim(before)).toBe(false);
     await claimHold('cmsUpdates/u1', 'knows');
-    expect(predatesClaim({ ...before, away: true })).toBe(true);
+    expect(predatesClaim({ ...before, since: moment(1), away: true })).toBe(true);
+    // That editor took the record again after this claim.
+    expect(predatesClaim({ ...before, since: moment(2) })).toBe(false);
     expect(predatesClaim({ ...before, instance: 'opened-later' })).toBe(false);
     expect(predatesClaim({ ...before, uid: 'quinn' })).toBe(false);
     expect(predatesClaim(null)).toBe(false);

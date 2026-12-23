@@ -55,8 +55,10 @@ export function claimAdopts(held) {
   return Boolean(held && uid && held.uid === uid && (held.tab !== TAB || !liveInstances.has(held.instance)));
 }
 
-// The editors whose hold a claim from this tab found and wrote over.
-const claimedOver = new Set();
+// The holds a claim from this tab found and wrote over: editor to `since`.
+// The same editor can take the record again, with a later `since`.
+const claimedOver = new Map();
+const sameMoment = (a, b) => a === b || a?.isEqual?.(b) === true;
 
 /**
  * Whether `held` is from before the claim of the editor open now: the hold
@@ -67,7 +69,8 @@ const claimedOver = new Set();
 export function predatesClaim(held) {
   const uid = auth.currentUser?.uid;
   if (!held || !uid || held.uid !== uid) return false;
-  return claimedOver.has(held.instance) || (held.tab === TAB && !liveInstances.has(held.instance));
+  return (claimedOver.has(held.instance) && sameMoment(claimedOver.get(held.instance), held.since))
+    || (held.tab === TAB && !liveInstances.has(held.instance));
 }
 
 // The person's own display name from their sign-in token, which the rules
@@ -109,7 +112,7 @@ export async function claimHold(key, instance, { takeOver = false } = {}) {
     found = held;
     if (held && isMine(held, instance)) return true;
     if (held && !takeOver && !claimAdopts(held)) return false;
-    if (held) claimedOver.add(held.instance);
+    if (held) claimedOver.set(held.instance, held.since);
     tx.set(ref, { ...person, since: serverTimestamp(), ...(held ? previous(held) : {}) });
     return true;
   });
