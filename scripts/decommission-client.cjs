@@ -608,8 +608,10 @@ const PEOPLE_RECORDS = Object.freeze({
 // deleted. The longest timeout in functions/src is 540 seconds, which a test
 // checks. One minute more covers the end of that request.
 const FUNCTION_DRAIN_MS = 10 * 60 * 1000;
-const SITE_OFF = 'The site is off: Hosting is stopped and its functions may be deleted. It does not come back by itself. '
-  + 'If the reason above is a count, read those records first. Then run Decommission client again with purge-now and the same confirm_site.';
+const SITE_OFF = 'The site is off: Hosting is stopped and its functions may be deleted. It does not come back by itself. ';
+const RUN_AGAIN = 'Run Decommission client again with purge-now and the same confirm_site.';
+const CANCEL_PURGE = 'The site has records of people, so purge-now stops each time. Run Decommission client with cancel-purge and the same confirm_site. It deletes nothing from the database. Then follow the Deploy Runbook, section 12.6.';
+const SITE_WITH_PEOPLE = 'The site has records of people. When its deletion is approved, turn delete protection off by hand (Deploy Runbook, section 12.6), then run purge-now again.';
 // Google limits function changes per minute.
 const FUNCTION_PAUSE_MS = 1500;
 
@@ -637,6 +639,7 @@ async function requireEmptySite(ctx) {
     totals[kind] = (totals[kind] || 0) + sign * value;
   });
   const held = Object.entries(totals).filter(([, total]) => total !== 0).map(([kind, total]) => `${kind}: ${total}`);
+  ctx.holdsPeople = held.length > 0;
   if (held.length) throw new Error(`database: delete protection stays on: the site is not empty (${held.join(', ')})`);
 }
 
@@ -685,19 +688,20 @@ async function setDeleteProtection(ctx, base, deleteProtectionState) {
   }
 }
 
+async function markPurge(ctx, field) {
+  await tombRef(ctx).update({ [field]: true, updatedAt: instant(ctx.deps) });
+  ctx.tomb = { ...ctx.tomb, [field]: true };
+}
+
 /**
  * Take an empty site off before the first step of the purge, and count again
  * once nothing can write to it. A person who arrived after the first count
  * then still has every record and file.
  */
 async function closeEmptySite(ctx) {
-  const mark = async (field) => {
-    await tombRef(ctx).update({ [field]: true, updatedAt: instant(ctx.deps) });
-    ctx.tomb = { ...ctx.tomb, [field]: true };
-  };
-  await mark('emptySiteOnly');
+  await markPurge(ctx, 'emptySiteOnly');
   await stopHosting(ctx, 'database');
-  await mark('siteOff');
+  await markPurge(ctx, 'siteOff');
   await deleteFunctions(ctx);
   await ctx.deps.sleep(FUNCTION_DRAIN_MS);
   await requireEmptySite(ctx);
@@ -920,7 +924,7 @@ async function inspect(ctx) {
 
 function checkConfirmation(ctx, app, confirmSite) {
   const name = app ? siteNameOf(app) : ctx.resources.domain?.replace(/\.eventrunner\.org$/, '');
-  if (!name || confirmSite !== name) throw new Error('purge: --now requires --confirm-site with the exact application site name as confirmation');
+  if (!name || confirmSite !== name) throw new Error('purge: --now and --cancel-purge require --confirm-site with the exact application site name as confirmation');
 }
 
 function checkPurge(ctx, app, build, now, confirmSite) {
@@ -954,12 +958,14 @@ async function purge(ctx, now, confirmSite) {
       const app = snap.data();
       if (tomb.exists) throw new Error('purge: another run has started');
       checkPurge(ctx, app, buildSnap.data() || {}, now, confirmSite);
+      const routeState = (await tx.get(eventMountRef(ctx.deps.db, ctx.appId))).data()?.state || null;
       await changeMountForApplication(tx, ctx.deps.db, ctx.appId, 'remove');
       ctx.tomb = {
+        routeState,
         siteAddress: ctx.resources.domain || null, projectId: ctx.resources.projectId || null,
         createdAt: app.createdAt || null, archivedAt: app.archivedAt || null, purgeAfter: app.purgeAfter || null,
         purgeStartedAt: instant(ctx.deps), updatedAt: instant(ctx.deps), purgedAt: null,
-        stepsCompleted: [], resources: ctx.resources,
+        stepsCompleted: [], deletionStarted: false, resources: ctx.resources,
       };
       tx.create(tombRef(ctx), ctx.tomb);
       // Stop new build retries and connection changes even for --now. A site
@@ -979,6 +985,8 @@ async function purge(ctx, now, confirmSite) {
   }
   await refreshApplicationRouteMap(ctx.deps, ctx.appId);
   if (closeFirst) await closeEmptySite(ctx);
+  // From here the site cannot come back, so cancel-purge no longer restores it.
+  if (!ctx.tomb.deletionStarted) await markPurge(ctx, 'deletionStarted');
   for (const step of STEPS) {
     if (ctx.completed.includes(step.id)) continue;
     if (!ctx.resources.projectId && ['ticket-webhooks', 'buckets', 'database', 'custom-domain', 'project'].includes(step.id)) continue;
@@ -997,6 +1005,58 @@ async function purge(ctx, now, confirmSite) {
   ctx.deps.log.log(JSON.stringify(report));
   if (!report.ok) throw new Error(`verify: resources remain or cannot be checked: ${report.leftovers.join(', ')}`);
   if (!ctx.tomb.verifiedAt) await tombRef(ctx).update({ verifiedAt: instant(ctx.deps) });
+}
+
+/**
+ * End a purge that stopped because an empty site got a record of a person.
+ * It never deletes a record and never allows a deletion that a count refused.
+ * Before the first deletion step, the site becomes an archived site again.
+ * After it, only the empty-site exception ends: the purge goes on as one of a
+ * site with people, which needs delete protection turned off by hand.
+ */
+async function cancelPurge(ctx, confirmSite) {
+  if (ctx.app) checkConfirmation(ctx, ctx.app, confirmSite);
+  if (!ctx.app || !ctx.tomb?.emptySiteOnly) throw new Error('cancel-purge: no purge of an empty site is open');
+  if ((await project(ctx))?.state !== 'ACTIVE') throw new Error('cancel-purge: the project is not active');
+  const base = `${FIRESTORE}/projects/${ctx.resources.projectId}/databases/(default)`;
+  const data = await google(ctx, 'Firestore database', base, { allow: [404] });
+  if (!data) throw new Error('cancel-purge: the database is already deleted');
+  if (data.deleteProtectionState !== 'DELETE_PROTECTION_ENABLED') await setDeleteProtection(ctx, base, 'DELETE_PROTECTION_ENABLED');
+  // A record without the mark is from an older run and proves nothing.
+  const started = ctx.tomb.deletionStarted !== false;
+  let versionName = null;
+  if (!started) {
+    versionName = ctx.app.archive?.versionName || await restorableVersion(ctx, await latestRelease(ctx));
+    await stopHosting(ctx, 'cancel-purge');
+    // A deploy checks only the functions it finds. With none left it deploys all of them.
+    if (ctx.tomb.siteOff) await deleteFunctions(ctx);
+  }
+  await ctx.deps.db.runTransaction(async (tx) => {
+    const [snap, tomb, mount] = await Promise.all([tx.get(appRef(ctx)), tx.get(tombRef(ctx)), tx.get(eventMountRef(ctx.deps.db, ctx.appId))]);
+    const app = snap.data();
+    if (app?.status !== 'archived' || !tomb.data()?.emptySiteOnly || tomb.data().deletionStarted !== ctx.tomb.deletionStarted) {
+      throw new Error('cancel-purge: the purge changed');
+    }
+    const at = instant(ctx.deps);
+    if (started) {
+      tx.update(tombRef(ctx), { emptySiteOnly: false, updatedAt: at });
+      tx.set(buildRef(ctx), { decommission: runRecord(ctx, 'cancel-purge', 'done') }, { merge: true });
+      return;
+    }
+    // Hosting is off, so a route that the purge removed comes back as retired.
+    if (mount.data()?.state === 'removed' && ['published', 'retired'].includes(tomb.data().routeState)) {
+      tx.update(eventMountRef(ctx.deps.db, ctx.appId), { state: 'retired' });
+    }
+    tx.update(appRef(ctx), {
+      purgeAfter: new Date(at.getTime() + RECOVERY_MS), archive: { ...app.archive, versionName, pending: false, restoring: false },
+      updatedAt: at, updatedBy: 'decommission', history: [...(app.history || []), historyEntry('archived', at, 'decommission', 'Canceled the deletion')],
+    });
+    tx.set(buildRef(ctx), { resources: ctx.resources, decommission: runRecord(ctx, 'cancel-purge', 'done') }, { merge: true });
+    tx.delete(tombRef(ctx));
+  });
+  ctx.deps.log.log(started
+    ? 'cancel-purge: every record of people stays and delete protection is on. A deletion step has run, so the site cannot be restored. The purge now follows the rule for a site with people.'
+    : 'cancel-purge: the site is archived again with every record, and delete protection is on. It is still off. Restore it within 7 days, then deploy it.');
 }
 
 async function decommission({ appId, mode, now = false, confirmSite = '', deps }) {
@@ -1022,10 +1082,14 @@ async function decommission({ appId, mode, now = false, confirmSite = '', deps }
     if (mode === 'archive') await archive(ctx);
     else if (mode === 'restore') await restore(ctx);
     else if (mode === 'cancel-restore') await cancelRestore(ctx);
+    else if (mode === 'cancel-purge') await cancelPurge(ctx, confirmSite);
     else if (mode === 'purge') await purge(ctx, now, confirmSite);
     else throw new Error('setup: invalid mode');
   } catch (err) {
-    if (mode === 'purge' && ctx?.tomb?.siteOff) err.message += `. ${SITE_OFF}`;
+    if (mode === 'purge' && ctx?.tomb?.siteOff) {
+      const withPeople = ctx.tomb.emptySiteOnly ? CANCEL_PURGE : SITE_WITH_PEOPLE;
+      err.message += `. ${SITE_OFF}${ctx.holdsPeople ? withPeople : RUN_AGAIN}`;
+    }
     deps.log.error(`decommission-client: ${err.message}`);
     // Do not recreate a console build after its final deletion.
     if (mode !== 'verify' && ctx && (await buildRef(ctx).get()).exists) await writeRun(ctx, mode, 'failed', { error: err.message });
@@ -1063,7 +1127,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--application' && !args.appId) args.appId = argv[++i] || '';
-    else if (['--archive', '--restore', '--cancel-restore', '--purge', '--purge-due', '--verify'].includes(arg) && !args.mode) args.mode = arg.slice(2);
+    else if (['--archive', '--restore', '--cancel-restore', '--cancel-purge', '--purge', '--purge-due', '--verify'].includes(arg) && !args.mode) args.mode = arg.slice(2);
     else if (arg === '--confirm-site' && !args.confirmSite) {
       args.confirmSite = argv[++i];
       if (!args.confirmSite || siteNameProblem(args.confirmSite)) return null;
@@ -1073,7 +1137,7 @@ function parseArgs(argv) {
   }
   if (!args.mode || (args.mode !== 'purge-due' && !APP_ID_RE.test(args.appId)) || (args.appId && !APP_ID_RE.test(args.appId))) return null;
   if ((args.now && args.mode !== 'purge') || (args.list && args.mode !== 'purge-due')) return null;
-  if (args.now !== Boolean(args.confirmSite)) return null;
+  if ((args.now || args.mode === 'cancel-purge') !== Boolean(args.confirmSite)) return null;
   return args;
 }
 
@@ -1099,7 +1163,7 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: decommission-client.cjs --application <id> --archive|--restore|--cancel-restore|--purge [--now --confirm-site <site>]|--verify; or --purge-due [--list]');
+    console.error('Usage: decommission-client.cjs --application <id> --archive|--restore|--cancel-restore|--cancel-purge --confirm-site <site>|--purge [--now --confirm-site <site>]|--verify; or --purge-due [--list]');
     return 2;
   }
   if (!env.CONSOLE_PROJECT_ID) throw new Error('setup: CONSOLE_PROJECT_ID is missing');
@@ -1114,4 +1178,4 @@ if (require.main === module) main().then((code) => process.exit(code)).catch((er
   process.exit(1);
 });
 
-module.exports = { DELETED_COLLECTION, RECOVERY_MS, STEPS, decommission, dueApplications, main, parseArgs, purgeDue };
+module.exports = { DELETED_COLLECTION, PEOPLE_RECORDS, RECOVERY_MS, STEPS, decommission, dueApplications, main, parseArgs, purgeDue };

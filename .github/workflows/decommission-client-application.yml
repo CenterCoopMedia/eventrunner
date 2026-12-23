@@ -75,6 +75,7 @@ jobs:
               archive) node scripts/decommission-client.cjs --application "$APPLICATION_ID" --archive ;;
               restore) node scripts/decommission-client.cjs --application "$APPLICATION_ID" --restore ;;
               cancel-restore) node scripts/decommission-client.cjs --application "$APPLICATION_ID" --cancel-restore ;;
+              cancel-purge) node scripts/decommission-client.cjs --application "$APPLICATION_ID" --cancel-purge --confirm-site "$CONFIRM_SITE" ;;
               purge-now) node scripts/decommission-client.cjs --application "$APPLICATION_ID" --purge --now --confirm-site "$CONFIRM_SITE" ;;
               verify) node scripts/decommission-client.cjs --application "$APPLICATION_ID" --verify ;;
               *) echo '::error::The mode is not valid.' >&2; exit 1 ;;
