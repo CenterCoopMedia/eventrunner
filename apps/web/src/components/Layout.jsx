@@ -558,6 +558,10 @@ export default function Layout() {
   const restoringSession = useRestoringSession();
   const [menuHinted] = useState(accountMenuHinted);
   const holdAccountMenu = menuHinted && !accountViews.settled && (restoringSession || Boolean(user));
+  // The two request links in the footer are for a signed-in reader. On a short
+  // page the footer ends at the bottom of the window, so a link that wraps to a
+  // new line later moves it up: a remembered reader's links have their place.
+  const holdRequestLinks = restoringSession && features.changeRequests === true;
   const accountMenuPlace = <span aria-hidden="true" className={`${quietActionClass} invisible`} data-account-menu-slot="">Account</span>;
   useEffect(() => {
     if (accountViews.settled) rememberAccountMenu(accountViews.views.length > 1);
@@ -861,7 +865,7 @@ export default function Layout() {
                 </ul>
               </nav>
             )}
-            {features.feedbackInbox || canRequestChange || canSeeRequests ? (
+            {features.feedbackInbox || canRequestChange || canSeeRequests || holdRequestLinks ? (
               <div className="mt-sm flex flex-wrap gap-x-md">
                 {features.feedbackInbox ? (
                   <button
@@ -886,6 +890,12 @@ export default function Layout() {
                   <Link to="/profile/change-requests" className={FOOTER_LINK_CLASS}>
                     {text('Your change requests', 'Tus solicitudes de cambio')}
                   </Link>
+                ) : null}
+                {holdRequestLinks ? (
+                  <>
+                    <span aria-hidden="true" className={`${FOOTER_LINK_CLASS} invisible`}>{text('Request a change', 'Pedir un cambio')}</span>
+                    <span aria-hidden="true" className={`${FOOTER_LINK_CLASS} invisible`}>{text('Your change requests', 'Tus solicitudes de cambio')}</span>
+                  </>
                 ) : null}
               </div>
             ) : null}
