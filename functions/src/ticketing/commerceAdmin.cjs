@@ -22,7 +22,7 @@ const ADMITTING = ['valid', 'pending_info'];
 const OPERATOR_ACTIONS = new Set(['saveCatalog', 'pauseSales', 'issueComp', 'issueCompCsv', 'allocateRefund', 'releaseHold']);
 const READ_ACTIONS = new Set(['catalog', 'orders', 'order', 'tickets', 'promoCodes', 'promoRedemptions']);
 // Promo codes are staff-editable (ADR 0008 §6); they live in promoCodes.cjs.
-const ACTIONS = new Set([...READ_ACTIONS, ...OPERATOR_ACTIONS, 'updateAttendee', 'cancelTickets', 'resend', 'reconcile', 'savePromoCode', 'deletePromoCode']);
+const ACTIONS = new Set([...READ_ACTIONS, ...OPERATOR_ACTIONS, 'updateAttendee', 'cancelTickets', 'resend', 'resendNotice', 'reconcile', 'savePromoCode', 'deletePromoCode']);
 const { EMAIL_ADDRESS_RE: EMAIL_RE, normalizeEmail } = require('shared/email');
 const { isOrderFulfilled, normalizePromoCode, MAX_ORDER_SEATS, MAX_ADD_ONS } = require('shared/ticketCommerce');
 // Every add-on of a full order: each seat with every add-on.
@@ -152,6 +152,7 @@ async function readOrderDetail({ db, provider, orderId }) {
     const order = requireOrder(await tx.get(db.collection(ORDERS).doc(idOf(orderId, 'Order'))), provider);
     return { order, tickets: await readOrderTickets(db, order, (ref) => tx.get(ref)) };
   });
+  const { noticeResend } = require('./commerceEmail.cjs');
   const logs = await db.collection(AUDIT).where('orderId', '==', order.id).orderBy('at', 'desc').limit(50).get();
   return {
     confirmationVersion: confirmationVersion(reviewedOrder(order), tickets),
@@ -159,7 +160,10 @@ async function readOrderDetail({ db, provider, orderId }) {
     tickets: tickets.map((ticket) => publicTicket(ticket, ticket.id)),
     audit: logs.docs.map((snap) => {
       const row = snap.data();
-      return { id: snap.id, action: row.action, actorUid: row.actorUid || row.uid, at: iso(row.at), reason: row.reason || null, ticketIds: row.ticketIds || [] };
+      return {
+        id: snap.id, action: row.action, actorUid: row.actorUid || row.uid, at: iso(row.at), reason: row.reason || null, ticketIds: row.ticketIds || [],
+        resend: noticeResend({ id: snap.id, row, order, tickets }),
+      };
     }),
     stripeDashboardUrl: dashboardUrl(order),
   };
@@ -638,7 +642,25 @@ async function releaseHold({ db, provider, actor, body, now }) {
   return readOrderDetail({ db, provider, orderId });
 }
 
-function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, now = () => new Date(), sendConfirmations, env = process.env, log = console }) {
+/** Send the failed email of one audit row again, and answer with the order as it is now. */
+async function resendNotice({ db, provider, actor, body, now, getConfig, env, sendEmail }) {
+  const orderId = idOf(body.orderId, 'Order');
+  const noticeId = idOf(body.noticeId, 'Email');
+  if (!Number.isSafeInteger(body.seenRound) || body.seenRound < 0) fail(400, 'bad-request', 'Reload the order, then send the email again.');
+  const { order, tickets } = await db.runTransaction(async (tx) => {
+    const current = requireOrder(await tx.get(db.collection(ORDERS).doc(orderId)), provider);
+    // The view that staff pressed from: its address is where the email goes.
+    return confirmOrder({ db, tx, order: current, body });
+  });
+  const outcome = await require('./commerceEmail.cjs').resendOrderNotice({
+    db, order, tickets, noticeId, seenRound: body.seenRound, confirmed: body.confirmed === true, actorUid: actor.uid, getConfig, sendEmail, env, now,
+  });
+  if (outcome === 'nothing') fail(409, 'resend-nothing', 'Nothing was sent now. The order changed, or this email was sent again, since you opened the order. Refresh the order.');
+  if (outcome === 'confirm') fail(409, 'resend-confirm', 'This email may have arrived. Confirm that you want to send it again.');
+  return { ...await readOrderDetail({ db, provider, orderId }), outcome };
+}
+
+function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, now = () => new Date(), sendConfirmations, sendEmail, env = process.env, log = console }) {
   return async function ticketingCommerceAdmin(req, res) {
     res.set('Cache-Control', 'private, no-store');
     if (req.method !== 'POST') { res.set('Allow', 'POST'); return sendError(res, 405, 'method-not-allowed', 'Use POST.'); }
@@ -710,7 +732,7 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
         });
         const send = sendConfirmations || require('./commerceEmail.cjs').sendOrderConfirmations;
         result = await send({ db, getConfig, orderId, resendKey: `resend-${round}`, actorUid: actor.uid, now, env, confirmedOrder });
-      }
+      } else if (action === 'resendNotice') result = await resendNotice({ ...deps, sendEmail });
       return res.status(200).json(result);
     } catch (error) {
       if (ORGANIZER_ERRORS.has(error) || (Number.isInteger(error.status) && error.status >= 400 && error.status < 500)) {

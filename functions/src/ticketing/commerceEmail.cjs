@@ -173,13 +173,86 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
 }
 
 /**
+ * The audit rows of the emails that tell a person about one order event: a
+ * ticket that ended, or a bank payment that settles late. Each email has one
+ * row, found by its id. A failed or uncertain send leaves the
+ * `-needs-attention` action, which the order page shows with a way to send
+ * the email again (resendOrderNotice).
+ *
+ * `details.round` counts the sends that staff asked for. Each round has a
+ * send-once key of its own, and a replay of an earlier round never replaces
+ * the result of a later one. `details.unknown` says that the email may have
+ * arrived. A later refusal does not take that back (`doubt`).
+ */
+const ADMITTING = ['valid', 'pending_info'];
+const ENDED = ['cancelled', 'refunded'];
+const NOTICE_ROWS = Object.freeze({
+  cancellation: 'ticketing.cancellation-notice',
+  payment: 'ticketing.payment-notice',
+});
+const hashOf = (value) => createHash('sha256').update(value).digest('hex');
+const cancellationKey = (ticketId) => `ticket-cancelled:${ticketId}`;
+const paymentKey = (orderId, order, notice) => `ticket-payment:${orderId}:${order.stripeSessionId}:${notice}`;
+const roundKey = (key, round) => (round ? `${key}:resend-${round}` : key);
+
+/** Which payment notice is true for this order now, or null. */
+function paymentNoticeOf(order) {
+  if (!order?.stripeSessionId) return null;
+  if (order.status === 'failed') return 'failed';
+  return isSettlingPayment(order) ? 'processing' : null;
+}
+
+/** Store what a send did. @returns {{ sent: boolean, failed: boolean, unknown: boolean }} */
+async function recordNotice({ db, kind, key, round, actorUid, orderId, ticketIds, reason, outcome, now, keepSent, doubt }) {
+  const failed = outcome.status !== 'sent';
+  const unknown = failed && Boolean(outcome.uncertain || outcome.ambiguous);
+  // A replay whose earlier send the provider has not accepted yet may still
+  // fail, so it writes nothing; that send records its own result.
+  if (outcome.skipped && !failed && outcome.accepted !== true) return { sent: false, failed: false, unknown: false };
+  const action = `${NOTICE_ROWS[kind]}-${failed ? 'needs-attention' : 'sent'}`;
+  const ref = db.collection('admin_logs').doc(hashOf(key));
+  // Confirmed replays write too: a retry after a lost audit write restores the row.
+  await db.runTransaction(async (tx) => {
+    const previous = (await tx.get(ref)).data();
+    if (!previous && !failed && !keepSent) return;
+    const stored = previous?.details?.round || 0;
+    if (previous && (stored > round || (stored === round && previous.action === action && previous.details?.unknown === (unknown || doubt)))) return;
+    tx.set(ref, {
+      action, docPath: `ticket_orders/${orderId}`, orderId, uid: actorUid, actorUid, at: now(),
+      reason: failed ? reason : null, ticketIds, details: { failed: failed ? 1 : 0, round, unknown: unknown || (failed && doubt) },
+    });
+  });
+  return { sent: !failed && !outcome.skipped, failed, unknown };
+}
+
+/**
+ * How an audit row's email can be sent again, or null: it did not fail, or
+ * what it says is no longer true.
+ *
+ * @param {{ id: string, row: object, order: object, tickets: object[] }} args
+ *   `order` with its `id`
+ * @returns {{ kind: string, round: number, mayHaveArrived: boolean }|null}
+ */
+function noticeResend({ id, row, order, tickets }) {
+  const kind = Object.keys(NOTICE_ROWS).find((name) => row.action === `${NOTICE_ROWS[name]}-needs-attention`);
+  if (!kind) return null;
+  const applies = kind === 'cancellation'
+    ? tickets.some((ticket) => ticket.id === row.ticketIds?.[0] && ENDED.includes(ticket.status))
+    : Boolean(paymentNoticeOf(order)) && id === hashOf(paymentKey(order.id, order, paymentNoticeOf(order)));
+  // A row from before `unknown` was stored does not say, so it counts as unknown.
+  return applies ? { kind, round: row.details?.round || 0, mayHaveArrived: row.details?.unknown !== false } : null;
+}
+
+/**
  * The purchaser's notice about a bank payment (ACH Direct Debit) that settles
  * after Checkout: "processing" while the seats are held, "failed" after the
  * bank refused it and the seats were released (stripeReconcile.cjs). It reads
  * the order's current state, so a repeated or late trigger sends only what is
- * true now, and each notice is sent at most once per Checkout Session.
+ * true now, and each notice is sent at most once per Checkout Session, and
+ * once more for each `round` that staff ask for of the row `noticeId`, to the
+ * address `seenEmail` that they saw.
  */
-async function sendPaymentNotice({ db, getConfig, orderId, sendEmail, env = process.env, now = () => new Date() }) {
+async function sendPaymentNotice({ db, getConfig, orderId, round = 0, noticeId = null, seenEmail = null, doubt = false, actorUid = null, sendEmail, env = process.env, now = () => new Date() }) {
   const policy = await checkDemoWrites({ db });
   throwIfDemoPolicyUnavailable(policy);
   if (!policy.ok) return { sent: false, skipped: 'read-only-demo' };
@@ -188,10 +261,12 @@ async function sendPaymentNotice({ db, getConfig, orderId, sendEmail, env = proc
       !scopeMatches(order, stripeScope(env))) {
     return { sent: false, skipped: 'no-notice' };
   }
-  let notice = null;
-  if (order.status === 'failed') notice = 'failed';
-  else if (isSettlingPayment(order)) notice = 'processing';
+  const notice = paymentNoticeOf(order);
   if (!notice) return { sent: false, skipped: 'no-notice' };
+  const key = paymentKey(orderId, order, notice);
+  // The payment moved on after staff asked for a send again. The trigger of
+  // that change sends the new email, so this call must not send it too.
+  if (noticeId && (noticeId !== hashOf(key) || order.purchaserEmail !== seenEmail)) return { sent: false, skipped: 'no-notice' };
   const templateId = notice === 'failed' ? 'ticket.payment_failed' : 'ticket.payment_processing';
   const publicBase = confirmationPublicBase(env);
   const config = await getConfig();
@@ -211,15 +286,14 @@ async function sendPaymentNotice({ db, getConfig, orderId, sendEmail, env = proc
     send = createEmailCore({ db, provider: getEmailProvider({ env }), getConfig }).send;
   }
   const outcome = await send({
-    to: order.purchaserEmail, ...rendered, tag: templateId,
-    onceKey: `ticket-payment:${orderId}:${order.stripeSessionId}:${notice}`,
+    to: order.purchaserEmail, ...rendered, tag: templateId, onceKey: roundKey(key, round),
     source: 'ticketing-payment-notice', storeRendered: false,
-  });
-  return { sent: outcome.status === 'sent' && !outcome.skipped, notice };
+  }, { reportPreviousFailure: true });
+  return { notice, ...await recordNotice({
+    db, kind: 'payment', key, round, actorUid, orderId, ticketIds: [], outcome, now, keepSent: false, doubt,
+    reason: 'The email to the buyer about their bank payment could not be confirmed.',
+  }) };
 }
-
-const ADMITTING = ['valid', 'pending_info'];
-const ENDED = ['cancelled', 'refunded'];
 
 /**
  * The holder's notice that a ticket stopped admitting them (#1051): staff
@@ -228,7 +302,8 @@ const ENDED = ['cancelled', 'refunded'];
  * an ended one is the only cause. Ended statuses never admit again, so one
  * notice per ticket id is the send-once key; a ticket issued again has a new
  * id. A failed or uncertain send leaves an attention row in the order's
- * audit list, the same as a confirmation.
+ * audit list, the same as a confirmation, and staff can ask for another
+ * `round` from there, to the address `seenEmail` that they saw.
  */
 async function holderAccount(db, ticket, email) {
   if (ticket.claimedByUid) return (await db.collection('users').doc(ticket.claimedByUid).get()).data() ?? null;
@@ -236,8 +311,8 @@ async function holderAccount(db, ticket, email) {
   return matches.docs.length === 1 ? matches.docs[0].data() : null;
 }
 
-async function sendCancellationNotice({ db, getConfig, ticketId, before, sendEmail, env = process.env, now = () => new Date() }) {
-  if (!ADMITTING.includes(before?.status)) return { sent: false, skipped: 'no-change' };
+async function sendCancellationNotice({ db, getConfig, ticketId, before, round = 0, seenEmail = null, doubt = false, actorUid = null, sendEmail, env = process.env, now = () => new Date() }) {
+  if (!round && !ADMITTING.includes(before?.status)) return { sent: false, skipped: 'no-change' };
   // Event Runner sells and ends only Stripe tickets. Another provider's
   // system mails its own attendees.
   if ((env.EVENT_TICKETING_PROVIDER || '').trim() !== 'stripe') return { sent: false, skipped: 'not-ours' };
@@ -248,6 +323,7 @@ async function sendCancellationNotice({ db, getConfig, ticketId, before, sendEma
   if (!ticket || !ENDED.includes(ticket.status) || !normalizeEmail(ticket.email) || !ticket.orderId) {
     return { sent: false, skipped: 'no-change' };
   }
+  if (round && ticket.email !== seenEmail) return { sent: false, skipped: 'no-change' };
   const order = (await db.collection('ticket_orders').doc(ticket.orderId).get()).data();
   if (!order || order.provider !== 'stripe' || !scopeMatches(order, stripeScope(env))) {
     return { sent: false, skipped: 'not-ours' };
@@ -276,23 +352,50 @@ async function sendCancellationNotice({ db, getConfig, ticketId, before, sendEma
     send = createEmailCore({ db, provider: getEmailProvider({ env }), getConfig }).send;
   }
   const outcome = await send({
-    to, ...rendered, tag: 'ticket.cancelled', onceKey: `ticket-cancelled:${ticketId}`,
+    to, ...rendered, tag: 'ticket.cancelled', onceKey: roundKey(cancellationKey(ticketId), round),
     source: 'ticketing-cancellation', storeRendered: false,
   }, { reportPreviousFailure: true });
-  const failed = outcome.status !== 'sent';
-  // A replay whose earlier send the provider has not accepted yet may still
-  // fail, so it writes nothing; that send records its own result.
-  if (outcome.skipped && !failed && outcome.accepted !== true) return { sent: false, failed: false };
-  // Every other pass writes the row, confirmed replays included: a retry
-  // after a lost audit write restores it, and its id keeps one row per ticket.
-  const ref = db.collection('admin_logs').doc(createHash('sha256').update(`ticket-cancelled:${ticketId}`).digest('hex'));
-  await ref.set({
-    action: failed ? 'ticketing.cancellation-notice-needs-attention' : 'ticketing.cancellation-notice-sent',
-    docPath: `ticket_orders/${ticket.orderId}`, orderId: ticket.orderId, uid: null, actorUid: null, at: now(),
-    reason: failed ? 'The cancellation email to the ticket holder could not be confirmed. Review the email log.' : null,
-    ticketIds: [ticketId], details: { failed: failed ? 1 : 0 },
+  return recordNotice({
+    db, kind: 'cancellation', key: cancellationKey(ticketId), round, actorUid, orderId: ticket.orderId, ticketIds: [ticketId], outcome, now, keepSent: true, doubt,
+    reason: 'The cancellation email to the ticket holder could not be confirmed.',
   });
-  return { sent: !failed && !outcome.skipped, failed };
+}
+
+/**
+ * Send one failed notice again, for staff. The new round is taken in a
+ * transaction before the email leaves, so of two presses from the same view
+ * one sends and the other is told that the notice moved on. The row says
+ * `unknown` until the result is stored, so a call that stops half way leaves
+ * it for staff with the warning that the email may have arrived.
+ *
+ * @returns {Promise<'nothing'|'confirm'|'sent'|'refused'|'unknown'>}
+ */
+async function resendOrderNotice({ db, order, tickets, noticeId, seenRound, confirmed, actorUid, ...deps }) {
+  const ref = db.collection('admin_logs').doc(noticeId);
+  const claim = await db.runTransaction(async (tx) => {
+    const row = (await tx.get(ref)).data();
+    const resend = row?.orderId === order.id ? noticeResend({ id: noticeId, row, order, tickets }) : null;
+    if (!resend || resend.round !== seenRound) return { refusal: 'nothing' };
+    if (resend.mayHaveArrived && !confirmed) return { refusal: 'confirm' };
+    const round = resend.round + 1;
+    tx.update(ref, { details: { failed: 1, round, unknown: true } });
+    return { round, kind: resend.kind, ticketId: row.ticketIds?.[0], unknown: resend.mayHaveArrived };
+  });
+  if (claim.refusal) return claim.refusal;
+  const { round, kind, ticketId, unknown } = claim;
+  const result = kind === 'cancellation'
+    ? await sendCancellationNotice({ db, ticketId, round, seenEmail: tickets.find(({ id }) => id === ticketId).email, doubt: unknown, actorUid, ...deps })
+    : await sendPaymentNotice({ db, orderId: order.id, round, noticeId, seenEmail: order.purchaserEmail, doubt: unknown, actorUid, ...deps });
+  // The order or the ticket changed after the claim, so nothing was sent and
+  // the row says again what it said about the earlier send.
+  if (result.skipped) {
+    await db.runTransaction(async (tx) => {
+      if ((await tx.get(ref)).data()?.details?.round === round) tx.update(ref, { details: { failed: 1, round, unknown } });
+    });
+    return 'nothing';
+  }
+  if (result.sent) return 'sent';
+  return result.failed && !result.unknown ? 'refused' : 'unknown';
 }
 
 const CHECK_GRACE_MS = 10 * 60 * 1000;
@@ -414,6 +517,6 @@ function buildHandlers() {
 }
 
 module.exports = {
-  findUnconfirmedOrders, orderEmailCheckHandler, sendCancellationNotice, sendOrderConfirmations, sendPaymentNotice,
+  findUnconfirmedOrders, noticeResend, orderEmailCheckHandler, resendOrderNotice, sendCancellationNotice, sendOrderConfirmations, sendPaymentNotice,
   get handlers() { return buildHandlers(); }, internals: { receiptAmount, addOnSummary },
 };

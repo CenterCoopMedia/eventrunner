@@ -8,6 +8,7 @@ import { addOnLabel, checkInText, formatTicketTime, safeStripeDashboardUrl, disp
 import { formatTicketMoney } from '../../lib/ticketMoney.js';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, secondaryButtonClass, dangerButtonClass, linkButtonClass, TextAreaField, TextField, SelectField } from './formControls.jsx';
+import SendAgain from './SendAgain.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
 import { TicketingTable, TicketingHead, cellClass, dataCellClass } from './StripeTicketList.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
@@ -76,11 +77,19 @@ const AUDIT_LABELS = {
   'confirmation-needs-attention': 'Confirmation needs attention',
   'cancellation-notice-sent': 'Cancellation email sent',
   'cancellation-notice-needs-attention': 'Cancellation email needs attention',
+  'payment-notice-sent': 'Bank payment email sent',
+  'payment-notice-needs-attention': 'Bank payment email needs attention',
   'hold-released': 'Held seats released',
   comp: 'Complimentary tickets issued',
   order_reserved: 'Order placed',
   free_order: 'Free order placed',
 };
+
+const NOTICE_OUTCOMES = Object.freeze({
+  sent: { tone: 'ok', message: (to) => `The email to ${to} was sent.` },
+  refused: { tone: 'error', message: (to) => `The email to ${to} was refused again. Check the address, or tell them another way.` },
+  unknown: { tone: 'caution', message: (to) => `The email to ${to} may not have arrived. Ask them before you send it again.` },
+});
 
 export default function StripeOrderDetail({ call, orderId, isOperator, timezone, onChanged, onClose }) {
   const [data, setData] = useState(null);
@@ -112,6 +121,11 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
   const order = data?.order;
   const tickets = data?.tickets || [];
   const selectedTickets = tickets.filter((ticket) => selected.includes(ticket.externalId || ticket.id));
+  // Who a failed email in the audit trail was for: the ticket holder, or the buyer.
+  const noticeReader = (entry) => (entry.resend.kind === 'cancellation'
+    ? tickets.find((ticket) => (ticket.externalId || ticket.id) === entry.ticketIds[0])?.email
+    : null) || order.purchaserEmail;
+  const failedNotices = (data?.audit ?? []).filter((entry) => entry.resend).length;
   const dashboardUrl = safeStripeDashboardUrl(data?.stripeDashboardUrl);
   const refunds = order?.refunds || data?.refunds || [];
   const selectedRefund = refunds.find((refund) => refund.id === refundId);
@@ -174,6 +188,29 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       setError(plannerMessage(err.message));
     }
     finally { busyRef.current = false; setBusy(false); }
+  }
+
+  /** Send one failed email of the audit trail again. */
+  async function sendNoticeAgain(entry, to, confirmed) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError('');
+    setNotice(null);
+    try {
+      const { outcome, ...current } = await call('ticketingCommerceAdmin', { action: 'resendNotice', orderId, noticeId: entry.id, seenRound: entry.resend.round, confirmed, expectedVersion: data?.confirmationVersion });
+      setData(current);
+      setNotice({ tone: NOTICE_OUTCOMES[outcome].tone, message: NOTICE_OUTCOMES[outcome].message(to) });
+      onChanged();
+    } catch (err) {
+      // As the result: the read that follows clears `error`.
+      setNotice({ tone: 'error', message: plannerMessage(err.message) });
+      setRefresh((value) => value + 1);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+      headingRef.current?.focus();
+    }
   }
 
   function closeConfirmation() { setConfirm(null); setEdit(null); setReason(''); setError(''); opened.adopt(null); }
@@ -240,6 +277,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
         <div><dt className="text-admin-base font-semibold">Refunded amount</dt><dd className="font-admin-data text-admin-sm">{formatTicketMoney(order.refundedAmount || 0, order.currency)}</dd></div>
         <div><dt className="text-admin-base font-semibold">Created</dt><dd className="font-admin-data text-admin-sm">{formatTicketTime(order.createdAt, timezone)}</dd></div>
       </dl>
+      {failedNotices ? <Notice tone="caution" message={`${failedNotices === 1 ? 'An email' : `${failedNotices} emails`} about this order may not have arrived. See the audit trail below to send ${failedNotices === 1 ? 'it' : 'them'} again.`} /> : null}
       {order.reconciliationException ? <Notice tone="caution" message="This payment needs review. Check it in Stripe before changing admission." /> : null}
       <div className="flex flex-wrap gap-sm">
         <AdminIconControl label="Refresh order" icon="refresh" className={secondaryButtonClass} aria-busy={busy} disabled={busy} onClick={() => run({ action: 'reconcile', orderId }, 'Order updated.')} />
@@ -310,7 +348,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       {order.disputes?.length ? <section className="space-y-sm"><div className="flex items-center gap-2xs"><h3 className="text-admin-lg font-bold">Payment disputes</h3><HelpTooltip label="Payment disputes">Check whether the purchaser has challenged a card payment.</HelpTooltip></div><p className="text-admin-sm text-admin-ink-secondary">Review and respond in Stripe Dashboard. A dispute does not automatically change admission; check each ticket before deciding whether to cancel it.</p><ul className="space-y-xs">{order.disputes.map((dispute) => <li key={dispute.id} className="wrap-anywhere">{formatTicketMoney(dispute.amount, dispute.currency || order.currency)} — {disputeStatusLabel(dispute.status)}</li>)}</ul></section> : null}
       <section className="space-y-sm">
         <div className="flex items-center gap-2xs"><h3 className="text-admin-lg font-bold">Audit trail</h3><HelpTooltip label="Audit trail">Review who changed this order and the reasons they recorded.</HelpTooltip></div>
-        {data.audit?.length ? <ol className="space-y-sm">{data.audit.map((entry) => <li key={entry.id} className="space-y-3xs border-b-admin-hairline border-admin-rule-hairline pb-sm"><p className="font-semibold">{AUDIT_LABELS[String(entry.action).replace(/^ticketing\./, '')] || 'Order updated'}</p><p className="wrap-anywhere font-admin-data text-admin-xs">{formatTicketTime(entry.at, timezone)} · {entry.actorEmail || 'Staff'}</p>{entry.reason ? <p className="wrap-anywhere text-admin-sm">{entry.reason}</p> : null}{entry.ticketIds?.length ? <p className="wrap-anywhere font-admin-data text-admin-xs">{entry.ticketIds.length} tickets affected</p> : null}</li>)}</ol> : <p className="text-admin-sm text-admin-ink-secondary">No staff actions have been recorded for this order.</p>}
+        {data.audit?.length ? <ol className="space-y-sm">{data.audit.map((entry) => <li key={entry.id} className="space-y-3xs border-b-admin-hairline border-admin-rule-hairline pb-sm"><p className="font-semibold">{AUDIT_LABELS[String(entry.action).replace(/^ticketing\./, '')] || 'Order updated'}</p><p className="wrap-anywhere font-admin-data text-admin-xs">{formatTicketTime(entry.at, timezone)} · {entry.actorEmail || 'Staff'}</p>{entry.reason ? <p className="wrap-anywhere text-admin-sm">{entry.reason}</p> : null}{entry.ticketIds?.length ? <p className="wrap-anywhere font-admin-data text-admin-xs">{entry.ticketIds.length} tickets affected</p> : null}{entry.resend ? <SendAgain to={noticeReader(entry)} mayHaveArrived={entry.resend.mayHaveArrived} busy={busy} disabled={busy} onSend={(confirmed) => sendNoticeAgain(entry, noticeReader(entry), confirmed)} /> : null}</li>)}</ol> : <p className="text-admin-sm text-admin-ink-secondary">No staff actions have been recorded for this order.</p>}
       </section>
     </div> : null}
     {confirm ? <TicketingConfirmation title={confirm === 'cancel' ? 'Cancel the selected admission tickets?' : confirm === 'refund' ? 'Record this refund’s admission consequences?' : confirm === 'release' ? 'Release this order’s held seats?' : 'Correct attendee details'} confirmLabel={confirm === 'cancel' ? (selected.length ? `Cancel ${selected.length} admission tickets` : `Cancel ${addOnPicks.length} add-ons`) : confirm === 'refund' ? preserveAdmission ? 'Record refund with admission retained' : `Remove admission from ${selected.length} tickets` : confirm === 'release' ? 'Release the held seats' : 'Save attendee correction'} busyLabel={confirm === 'cancel' ? 'Cancelling the tickets…' : confirm === 'refund' ? 'Recording the refund…' : confirm === 'release' ? 'Releasing the seats…' : 'Saving the attendee correction…'} destructive={confirm === 'cancel' || confirm === 'release' || (confirm === 'refund' && !preserveAdmission)} error={error} busy={busy} onClose={closeConfirmation} onConfirm={performConfirmed}>
