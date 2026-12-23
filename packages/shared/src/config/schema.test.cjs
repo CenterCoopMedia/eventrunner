@@ -4,7 +4,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { assertLinearTime } = require('../../../../scripts/lib/linear-time.cjs');
 const {
-  eventDaysInDateOrder,
   validateEventConfig,
   validateTheme,
   validateBadgesConfig,
@@ -174,19 +173,6 @@ test('validateEventConfig applies the ticket button label and style limits', () 
   for (const [key, value] of [['ticketButtonSize', 'huge'], ['ticketButtonCorners', 'pill'], ['ticketButtonAlign', 'left'], ['ticketButtonAlign', 3]]) {
     assert.ok(validate({ [key]: value }).errors.some((error) => error.startsWith(`registration.${key}:`)), key);
   }
-});
-
-test('eventDaysInDateOrder sorts by date and start time, and leaves a list it cannot read as given', () => {
-  const fri = { id: 'fri', date: '2027-02-07', startTime: '09:00' };
-  const sat = { id: 'sat', date: '2027-02-06', startTime: '09:00' };
-  const evening = { id: 'eve', date: '2027-02-06', startTime: '18:00' };
-  assert.deepEqual(eventDaysInDateOrder([fri, evening, sat]).map((day) => day.id), ['sat', 'eve', 'fri']);
-  const inOrder = [sat, evening, fri];
-  assert.equal(eventDaysInDateOrder(inOrder), inOrder, 'a list already in order is the same list');
-  const unreadable = [{ ...fri, date: '20277-02-07' }, sat];
-  assert.equal(eventDaysInDateOrder(unreadable), unreadable);
-  assert.equal(eventDaysInDateOrder([{ ...fri, startTime: '9' }, sat])[0].id, 'fri');
-  assert.equal(eventDaysInDateOrder(null), null);
 });
 
 test('validateEventConfig keeps days in time order and allows two parts of one date, issue 1994', () => {

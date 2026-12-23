@@ -1,5 +1,4 @@
 export {
-  eventDaysInDateOrder,
   validateEventConfig,
   validateTheme,
   validateBadgesConfig,

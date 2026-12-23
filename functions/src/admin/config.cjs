@@ -70,13 +70,13 @@ const { sanitizeRichTextHtml } = require('../cms/richText.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { mergeOpenedFields, EditConflict, editConflictResult } = require('../core/confirmation.cjs');
 const {
-  eventDaysInDateOrder,
   validateEventConfig,
   validateFeatures,
   validateTheme,
   validateBadgesConfig,
 } = require('shared/config');
 const { findThemeContrastFailures, resolveLegacyColors, themePresetId } = require('shared/theme');
+const { eventDaysInDateOrder } = require('shared/config/dayOrder');
 const { lifecycleStampErrors } = require('./lifecycleStamps.cjs');
 const { organizerSiteSettings, validateOrganizer } = require('shared/organizer');
 const { validateEmailDesign } = require('shared/emailDesign');
