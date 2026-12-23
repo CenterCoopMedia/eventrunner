@@ -1,1 +1,1 @@
-export { getEventPhase } from './lifecycle.cjs';
+export { getEventPhase, accountsDeletedOn, accountsDeletedSentence } from './lifecycle.cjs';

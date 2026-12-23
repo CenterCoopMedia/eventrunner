@@ -14,6 +14,7 @@ const { promoRef, takePromoCheck } = require('./promoCodes.cjs');
 const { requireSeen } = require('../core/confirmation.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { hasDayLeft } = require('./ticketArrivals.cjs');
+const { accountsDeletedOn } = require('shared/config/lifecycle');
 const { stripeErrorDetails } = require('./stripeErrors.cjs');
 const { sendError, methodNotAllowed } = require('../core/errors.cjs');
 const {
@@ -37,6 +38,7 @@ function assertWritableEvent(event) {
     throw new CommerceError('config-unavailable', 'Event configuration is unavailable. Try again later.', 503);
   }
   if (event.historicalDemo === true) throw new CommerceError('read-only-demo', 'Ticket purchases are disabled in this historical demo.', 403);
+  if (accountsDeletedOn(event)) throw new CommerceError('accounts-deleted', 'This event is over. Ticket sales are closed.', 403);
 }
 
 function catalogValue(snap) {

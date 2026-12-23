@@ -37,7 +37,7 @@ import { useToast } from '../contexts/ToastContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { adminReturnPath } from '../lib/adminReturnPath.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
-import { prepareAppCheck } from '../lib/firebaseLoader.js';
+import { loadFirebase, prepareAppCheck } from '../lib/firebaseLoader.js';
 import { useRouteSignIn } from '../lib/routeResult.js';
 import {
   inputClass,
@@ -45,6 +45,7 @@ import {
   secondaryButtonClass,
 } from './controlClasses.js';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
+import { accountsDeletedOn, accountsDeletedSentence } from 'shared/config/lifecycle';
 
 /** Seconds remaining until `deadline` (ms epoch), ticking once per second. */
 function useCountdown(deadline) {
@@ -86,6 +87,14 @@ function Countdown({ seconds, lead }) {
   );
 }
 
+/** A Google sign-in that made a new account for a person who is not on the site's team. */
+async function isNewOutsider(result) {
+  const { getAdditionalUserInfo } = await loadFirebase();
+  if (!getAdditionalUserInfo(result)?.isNewUser) return false;
+  const { probeAdmin } = await import('../lib/adminProbe.js');
+  return (await probeAdmin())?.status === 'denied';
+}
+
 const linkButtonClass =
   'touch-target inline-flex items-center rounded-brand px-2xs py-3xs font-data text-caption underline ' +
   'underline-offset-2 text-text-secondary hover:text-text-primary';
@@ -118,9 +127,10 @@ export function FormError({ id, message, errorRef }) {
  *   acceptance page). `initialEmail` prefills the address the invitation
  *   was sent to, when the caller knows it. `allowEmailCode` is false when
  *   the server refuses one-time codes. `allowGoogle` follows the site's
- *   hosting setup, with the historical demo's admin exception.
+ *   hosting setup, with the historical demo's admin exception. `deletedOn` is
+ *   the day the site deleted its attendee accounts (#675), or null.
  */
-function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allowGoogle = false }) {
+function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allowGoogle = false, deletedOn = null }) {
   const { text, language } = usePublicLanguage();
   const { signInWithGoogle, sendOtpCode, verifyOtpCode } = useAuth();
   const { showToast } = useToast();
@@ -158,9 +168,9 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
         err instanceof OtpRequestError
           ? err.message
           : 'Sign-in could not be confirmed. Try again.',
-      spanish: err?.spanish ?? (field === 'code' ? 'No se pudo verificar el código. Revisa el código o solicita otro.' : 'No se pudo completar el inicio de sesión. Inténtalo de nuevo.'),
+      spanish: err?.code === 'accounts-deleted' && deletedOn ? accountsDeletedSentence(deletedOn, 'es') : err?.spanish ?? (field === 'code' ? 'No se pudo verificar el código. Revisa el código o solicita otro.' : 'No se pudo completar el inicio de sesión. Inténtalo de nuevo.'),
     });
-  }, []);
+  }, [deletedOn]);
 
   async function requestCode(event) {
     event.preventDefault();
@@ -250,7 +260,14 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
     setLinkNotice(false);
     setBusy('google');
     try {
-      await signInWithGoogle();
+      const result = await signInWithGoogle();
+      // Google makes a new account by itself. After the attendee accounts were
+      // deleted, only the site's team keeps one; the server deletes it too.
+      if (deletedOn && await isNewOutsider(result)) {
+        await result.user.delete();
+        setError({ field: null, message: accountsDeletedSentence(deletedOn), spanish: accountsDeletedSentence(deletedOn, 'es') });
+        return;
+      }
       showToast(text('Signed in.', 'Sesión iniciada.'));
       onSignedIn?.();
     } catch (err) {
@@ -457,8 +474,13 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
  * A visitor sent here from the admin CMS is the exception: that path shows
  * Google sign-in, because the public tour stays closed.
  */
-function DemoSignInNotice() {
-  const { text } = usePublicLanguage();
+function DemoSignInNotice({ deletedOn }) {
+  const { text, language } = usePublicLanguage();
+  if (deletedOn) return (
+    <p className="border-hairline border-rule-hairline bg-surface-alt p-lg text-text-primary text-pretty">
+      {accountsDeletedSentence(deletedOn, language)}
+    </p>
+  );
   return (
     <div className="space-y-sm border-hairline border-rule-hairline bg-surface-alt p-lg">
       <p className="font-heading text-h3 font-semibold text-text-primary">
@@ -485,15 +507,16 @@ export default function SignInPanel(props) {
   const readOnly = isReadOnlyDemo(eventConfig);
   const adminEntry = adminReturnPath(useLocation().state?.from);
   const { authError } = useAuth();
-  const { text } = usePublicLanguage();
+  const { text, language } = usePublicLanguage();
   const demoNotice = readOnly && !adminEntry;
+  const deletedOn = accountsDeletedOn(eventConfig);
   // A route that ends on this form, or on the demo's notice in its place,
   // says so once it settles (#957).
   useRouteSignIn(demoNotice || !authError, demoNotice
-    ? text('Sign-in is disabled in this demo.', 'El inicio de sesión está desactivado en esta demostración.')
+    ? deletedOn ? accountsDeletedSentence(deletedOn, language) : text('Sign-in is disabled in this demo.', 'El inicio de sesión está desactivado en esta demostración.')
     : undefined);
-  if (demoNotice) return <DemoSignInNotice />;
+  if (demoNotice) return <DemoSignInNotice deletedOn={deletedOn} />;
   if (authError) return null;
   const allowGoogle = eventConfig?.auth?.googleProviderEnabled === true || (readOnly && Boolean(adminEntry));
-  return <SignInForm {...props} allowEmailCode={!readOnly} allowGoogle={allowGoogle} />;
+  return <SignInForm {...props} allowEmailCode={!readOnly} allowGoogle={allowGoogle} deletedOn={deletedOn} />;
 }

@@ -32,7 +32,7 @@ const {
   isProfileComplete,
 } = require('shared/profile');
 
-const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
+const { checkDemoWrites, checkAccountsOpen, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { listedAdminTier } = require('../core/auth.cjs');
 const { REPRESENTATIVES, EDIT_REQUESTS } = require('../cms/organizationRepresentatives.cjs');
@@ -236,16 +236,26 @@ async function sendWelcomeEmail({ db, sendEmail, getConfig, uid, email, displayN
  * the ticket path (createUserFromTicket) can write the document before
  * this trigger runs, and the send-once key stops a second email.
  *
- * @param {{ db: object, now?: () => Date, log?: { error: Function, warn?: Function },
+ * @param {{ db: object, auth?: { deleteUser: Function }, now?: () => Date, log?: { error: Function, warn?: Function },
  *           sendEmail?: Function, getConfig?: () => Promise<object> }} deps
  * @returns {(authUser: { uid: string, email?: string|null, displayName?: string|null })
  *   => Promise<{ created: boolean }>}
  */
-function createOnUserCreated({ db, now = () => new Date(), log = console, sendEmail = null, getConfig = null }) {
+function createOnUserCreated({ db, auth, now = () => new Date(), log = console, sendEmail = null, getConfig = null }) {
   return async function onUserCreated(authUser) {
     if (!authUser || typeof authUser.uid !== 'string' || authUser.uid.length === 0) {
       log.error('onUserCreated called without a uid');
       return { created: false };
+    }
+    // Google makes the identity by itself, also after the site deleted its
+    // attendee accounts (issue #675). Then it goes again, unless the person
+    // is on the site's team. onUserDeleted clears anything it left.
+    if (!(await checkAccountsOpen({ db })).ok) {
+      const bootstrap = (await db.collection('config').doc('bootstrap').get()).data() ?? null;
+      if (!listedAdminTier(bootstrap, authUser.email)) {
+        await auth.deleteUser(authUser.uid).catch((err) => { if (err?.code !== 'auth/user-not-found') throw err; });
+        return { created: false, reason: 'accounts-deleted' };
+      }
     }
     // Auth onCreate runs after the identity exists (including Google sign-in).
     // Suppress our account record and downstream signup work, not the identity.
@@ -400,7 +410,7 @@ function buildHandlers() {
           const { getEmailProvider } = require('../email/providers/index.cjs');
           return createEmailCore({ db, provider: getEmailProvider({ env: process.env }), getConfig }).send(message);
         };
-        await createOnUserCreated({ db, sendEmail, getConfig })({
+        await createOnUserCreated({ db, auth: require('firebase-admin/auth').getAuth(), sendEmail, getConfig })({
           uid: authUser.uid,
           email: authUser.email,
           displayName: authUser.displayName,

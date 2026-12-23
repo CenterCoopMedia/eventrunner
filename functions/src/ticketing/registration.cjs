@@ -26,7 +26,7 @@ const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
 
 const { isCommerceOrderId } = require('shared/ticketCommerce');
 const { normalizeEmail } = require('shared/email');
-const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
+const { checkDemoWrites, checkAccountsOpen, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { sendError, methodNotAllowed, unauthorized, forbidden } = require('../core/errors.cjs');
 const {
   internals: { TICKETS, safeDocId },
@@ -333,6 +333,9 @@ function createTicketingVerifyOrderHandler({ db, provider, auth, now = () => new
       res.status(400).json({ error: { code: 'bad-request', message: 'orderNumber is required.' } });
       return;
     }
+    // The lookup stores the provider's tickets.
+    const open = await checkAccountsOpen({ db });
+    if (!open.ok) return sendError(res, open.status, open.code, open.message);
 
     // Reject before spending shared external-provider credentials.
     if (provider.name !== 'manual') {
@@ -432,7 +435,7 @@ function createCreateUserFromTicketHandler({ db, auth, getConfig, now = () => ne
     }
 
     // Staff authorization does not override the historical account policy.
-    const policy = await checkDemoWrites({ db });
+    const policy = await checkDemoWrites({ db, people: true });
     if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
 
     const snap = await db.collection(TICKETS).doc(externalId).get();

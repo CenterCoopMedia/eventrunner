@@ -1,5 +1,7 @@
 'use strict';
 
+const { accountsDeletedOn, accountsDeletedSentence } = require('shared/config/lifecycle');
+
 /**
  * Server-owned write policy for historical demos (issue #347).
  *
@@ -7,8 +9,11 @@
  * getEventConfig cache may still describe a writable event for five minutes
  * after an operator enables historicalDemo. A request body, Auth claim, or
  * build-time demo flag must never override this durable setting.
+ *
+ * `people: true` is for a write that stores an attendee or a ticket. It is
+ * also refused after the site deleted its attendee accounts.
  */
-async function checkDemoWrites({ db, transaction }) {
+async function checkDemoWrites({ db, transaction, people = false }) {
   const unavailable = {
     ok: false,
     status: 503,
@@ -39,7 +44,20 @@ async function checkDemoWrites({ db, transaction }) {
       message: 'This historical demo is read-only. Account, feedback, and email actions are disabled.',
     };
   }
-  return { ok: true };
+  return people ? accountsOpen(event) : { ok: true };
+}
+
+/** Whether the site still takes people: no after it deleted its attendee accounts (issue #675). */
+function accountsOpen(event) {
+  const on = accountsDeletedOn(event);
+  return on === null ? { ok: true }
+    : { ok: false, status: 403, code: 'accounts-deleted', message: accountsDeletedSentence(on) };
+}
+
+/** The same answer alone, for a path that a read-only site does not refuse. */
+async function checkAccountsOpen({ db, transaction }) {
+  const ref = db.collection('config').doc('event');
+  return accountsOpen((transaction ? await transaction.get(ref) : await ref.get()).data());
 }
 
 /** Background triggers retry unavailable policy reads, but skip demos. */
@@ -50,4 +68,4 @@ function throwIfDemoPolicyUnavailable(verdict) {
   throw error;
 }
 
-module.exports = { checkDemoWrites, throwIfDemoPolicyUnavailable };
+module.exports = { checkDemoWrites, checkAccountsOpen, throwIfDemoPolicyUnavailable };
