@@ -758,6 +758,14 @@ test('cancel-purge after a deletion step keeps the purge, the database and the c
   assert.equal(s.state.database, false);
 });
 
+test('cancel-purge never restores from a deletion record that does not say whether a step has run', async () => {
+  const tomb = { resources: RESOURCES, stepsCompleted: [], emptySiteOnly: true, siteOff: true, purgeStartedAt: new Date(NOW) };
+  const s = archived({ protectedDatabase: true, seed: { 'console_deleted_sites/a1': tomb } });
+  assert.equal(await s.run('cancel-purge', false, 'show'), 0, s.logs.join('\n'));
+  assert.equal(s.db.read('console_deleted_sites/a1').emptySiteOnly, false);
+  assert.equal(await s.run('restore'), 1);
+});
+
 test('cancel-purge refuses a site without an open purge of an empty site', async () => {
   const tomb = { resources: RESOURCES, stepsCompleted: [], purgeStartedAt: new Date(NOW) };
   for (const s of [setup(), archived(), archived({ seed: { 'console_deleted_sites/a1': tomb } })]) {

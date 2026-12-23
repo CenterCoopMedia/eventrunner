@@ -964,7 +964,7 @@ async function purge(ctx, now, confirmSite) {
         siteAddress: ctx.resources.domain || null, projectId: ctx.resources.projectId || null,
         createdAt: app.createdAt || null, archivedAt: app.archivedAt || null, purgeAfter: app.purgeAfter || null,
         purgeStartedAt: instant(ctx.deps), updatedAt: instant(ctx.deps), purgedAt: null,
-        stepsCompleted: [], resources: ctx.resources,
+        stepsCompleted: [], deletionStarted: false, resources: ctx.resources,
       };
       tx.create(tombRef(ctx), ctx.tomb);
       // Stop new build retries and connection changes even for --now. A site
@@ -1021,7 +1021,8 @@ async function cancelPurge(ctx, confirmSite) {
   const data = await google(ctx, 'Firestore database', base, { allow: [404] });
   if (!data) throw new Error('cancel-purge: the database is already deleted');
   if (data.deleteProtectionState !== 'DELETE_PROTECTION_ENABLED') await setDeleteProtection(ctx, base, 'DELETE_PROTECTION_ENABLED');
-  const started = Boolean(ctx.tomb.deletionStarted || ctx.completed.length);
+  // A record without the mark is from an older run and proves nothing.
+  const started = ctx.tomb.deletionStarted !== false;
   let versionName = null;
   if (!started) {
     versionName = ctx.app.archive?.versionName || await restorableVersion(ctx, await latestRelease(ctx));
@@ -1032,7 +1033,7 @@ async function cancelPurge(ctx, confirmSite) {
   await ctx.deps.db.runTransaction(async (tx) => {
     const [snap, tomb, mount] = await Promise.all([tx.get(appRef(ctx)), tx.get(tombRef(ctx)), tx.get(eventMountRef(ctx.deps.db, ctx.appId))]);
     const app = snap.data();
-    if (app?.status !== 'archived' || !tomb.data()?.emptySiteOnly || Boolean(tomb.data().deletionStarted) !== Boolean(ctx.tomb.deletionStarted)) {
+    if (app?.status !== 'archived' || !tomb.data()?.emptySiteOnly || tomb.data().deletionStarted !== ctx.tomb.deletionStarted) {
       throw new Error('cancel-purge: the purge changed');
     }
     const at = instant(ctx.deps);
