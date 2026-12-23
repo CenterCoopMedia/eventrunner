@@ -2003,15 +2003,17 @@ again each day until protection is off.
 
 There is one exception. `purge-now` with the exact `confirm_site` turns protection
 off itself when the site's own database counts 0 attendees, 0 sign-ups and 0
-orders. It counts before the deletion record, and again right before it changes
-the setting. Any count above 0, or a count it cannot read, stops the purge with
-`database: delete protection stays on` and the reason. The counts are:
+orders. It counts before the deletion record. Later it stops the site, waits one
+minute, and counts again before and after it changes the setting. Any count above 0, or a count it cannot read, stops the purge with
+`database: delete protection stays on` and the reason. If the deletion stops
+after the change, the script turns protection on again. Every retry of that
+purge must pass the same counts. The counts are:
 
 | Count | Records |
 |---|---|
 | Attendees | accounts (`users`) without the `site_team` role, and `tickets` |
 | Sign-ups | `event_signups`, `event_email_subscribers` and `event_email_requests` |
-| Orders | `ticket_orders`, `ticket_payment_attempts` and `invoices` |
+| Orders | `ticket_sync_queue`, `ticket_orders`, `ticket_payment_attempts` and `invoices` |
 
 Speakers, pages and other content do not count, so read the site before you
 delete it. For every other site, turn protection off by hand, and only when the

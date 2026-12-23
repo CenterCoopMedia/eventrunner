@@ -169,8 +169,7 @@ function setup(options = {}) {
         if (method === 'DELETE') { state.database = false; return done(); }
         if (method === 'PATCH') {
           assert.equal(url.searchParams.get('updateMask'), 'deleteProtectionState');
-          assert.deepEqual(body, { deleteProtectionState: 'DELETE_PROTECTION_DISABLED' });
-          if (!options.protectionStays) options.protectedDatabase = false;
+          if (!options.protectionStays) options.protectedDatabase = body.deleteProtectionState === 'DELETE_PROTECTION_ENABLED';
           return done();
         }
         return state.database ? answer({ deleteProtectionState: options.protectedDatabase ? 'DELETE_PROTECTION_ENABLED' : 'DELETE_PROTECTION_DISABLED' }) : answer({}, 404);
@@ -566,8 +565,14 @@ test('purge-now turns delete protection off for a confirmed site with no people,
   // Two accounts, both of the site team: they do not attend.
   const s = setup({ protectedDatabase: true, clientDb: peopleDb({ users: 2, siteTeam: 2 }) });
   assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
-  const database = s.calls.filter((c) => c.host === 'firestore.googleapis.com' || c.host === 'client-database').map((c) => (c.p === 'count' ? 'count' : c.method));
-  assert.deepEqual(database.slice(0, 7), ['GET', 'count', 'GET', 'count', 'PATCH', 'GET', 'DELETE'], 'it counts again right before the change');
+  const steps = s.calls.map((c) => {
+    if (c.p === 'count') return 'count';
+    if (c.host === 'firestore.googleapis.com') return `${c.method} database`;
+    return c.body?.type === 'SITE_DISABLE' ? 'stop site' : '';
+  }).filter(Boolean);
+  assert.deepEqual(steps.slice(0, 10), [
+    'GET database', 'count', 'GET database', 'count', 'stop site', 'count', 'PATCH database', 'GET database', 'count', 'DELETE database',
+  ]);
   assert.equal(s.state.database, false);
   assert.ok(s.logs.includes('database: no attendees, sign-ups or orders; delete protection turned off'));
 });
@@ -575,16 +580,17 @@ test('purge-now turns delete protection off for a confirmed site with no people,
 test('purge-now keeps a protected site that holds people, or that it cannot count, untouched', async () => {
   const failed = new Error('PERMISSION_DENIED');
   const cases = [
-    [{ users: 3, siteTeam: 2 }, 'the site has 1 attendees'],
-    [{ tickets: 1 }, 'the site has 1 attendees'],
-    [{ event_signups: 1 }, 'the site has 1 sign-ups'],
-    [{ event_email_subscribers: 2 }, 'the site has 2 sign-ups'],
-    [{ event_email_requests: 1 }, 'the site has 1 sign-ups'],
-    [{ ticket_orders: 1 }, 'the site has 1 orders'],
-    [{ ticket_payment_attempts: 1 }, 'the site has 1 orders'],
-    [{ invoices: 1, tickets: 4 }, 'the site has 4 attendees, 1 orders'],
+    [{ users: 3, siteTeam: 2 }, 'the site is not empty (attendees: 1)'],
+    [{ tickets: 1 }, 'the site is not empty (attendees: 1)'],
+    [{ event_signups: 1 }, 'the site is not empty (sign-ups: 1)'],
+    [{ event_email_subscribers: 2 }, 'the site is not empty (sign-ups: 2)'],
+    [{ event_email_requests: 1 }, 'the site is not empty (sign-ups: 1)'],
+    [{ ticket_sync_queue: 1 }, 'the site is not empty (orders: 1)'],
+    [{ ticket_orders: 1 }, 'the site is not empty (orders: 1)'],
+    [{ ticket_payment_attempts: 1 }, 'the site is not empty (orders: 1)'],
+    [{ invoices: 1, tickets: 4 }, 'the site is not empty (orders: 1, attendees: 4)'],
     ...['users', 'siteTeam', 'tickets', 'event_signups', 'event_email_subscribers', 'event_email_requests',
-      'ticket_orders', 'ticket_payment_attempts', 'invoices'].map((name) => [{ [name]: failed }, 'cannot count']),
+      'ticket_sync_queue', 'ticket_orders', 'ticket_payment_attempts', 'invoices'].map((name) => [{ [name]: failed }, 'cannot count']),
     [{ ticket_orders: () => undefined }, 'cannot count ticket_orders'],
   ];
   for (const [records, reason] of cases) {
@@ -607,21 +613,74 @@ test('purge-now never counts or changes a protected site without the exact site 
   assert.equal(s.state.database, true);
 });
 
-test('a person who arrives during the purge keeps the database protected', async () => {
-  let reads = 0;
-  const s = setup({ protectedDatabase: true, clientDb: peopleDb({ event_signups: () => { reads += 1; return reads > 1 ? 1 : 0; } }) });
-  assert.equal(await s.run('purge', true), 1);
-  assert.ok(s.logs.some((line) => line.includes('delete protection stays on: the site has 1 sign-ups')));
-  assert.equal(s.calls.some((c) => c.host === 'firestore.googleapis.com' && c.method !== 'GET'), false);
-  assert.equal(s.state.database, true);
-  assert.equal(s.state.project.state, 'ACTIVE');
+test('a person who arrives at any point of the purge keeps the database, and protection ends up on', async () => {
+  for (const arrival of [2, 3, 4]) {
+    let reads = 0;
+    const options = { protectedDatabase: true, clientDb: peopleDb({ event_signups: () => { reads += 1; return reads >= arrival ? 1 : 0; } }) };
+    const s = setup(options);
+    assert.equal(await s.run('purge', true), 1, arrival);
+    assert.ok(s.logs.some((line) => line.includes('delete protection stays on: the site is not empty (sign-ups: 1)')), arrival);
+    assert.equal(s.calls.some((c) => c.host === 'firestore.googleapis.com' && c.method === 'DELETE'), false, arrival);
+    assert.equal(options.protectedDatabase, true, arrival);
+    assert.equal(s.state.project.state, 'ACTIVE', arrival);
+  }
 });
 
-test('the database stays when delete protection does not read back as off', async () => {
+test('the ticket queue is counted before the tickets its job writes', async () => {
+  // The job writes the ticket, then removes its queue row, between two counts.
+  let queued = 1;
+  const s = setup({ protectedDatabase: true, clientDb: peopleDb({
+    ticket_sync_queue: () => { const now = queued; queued = 0; return now; },
+    tickets: () => 1 - queued,
+  }) });
+  assert.equal(await s.run('purge', true), 1);
+  assert.equal(mutations(s).length, 0);
+});
+
+test('a failed database deletion turns protection on again, and every retry counts again', async () => {
+  const records = {};
+  const options = { protectedDatabase: true, clientDb: peopleDb(records) };
+  const s = setup(options);
+  const remove = `DELETE firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)`;
+  s.failures.set(remove, 400);
+  assert.equal(await s.run('purge', true), 1);
+  assert.equal(options.protectedDatabase, true);
+  assert.equal(s.db.read('console_deleted_sites/a1').emptySiteOnly, true);
+  s.failures.clear();
+  assert.equal(await s.run('purge'), 1, 'the scheduled purge still refuses a protected database');
+  assert.equal(s.state.database, true);
+
+  // Even with protection off, a purge that began on an empty site needs an empty site.
+  options.protectedDatabase = false;
+  records.tickets = 1;
+  assert.equal(await s.run('purge'), 1);
+  assert.ok(s.logs.at(-1).includes('the site is not empty (attendees: 1)'));
+  assert.equal(s.state.database, true);
+  records.tickets = 0;
+  assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
+  assert.equal(s.state.database, false);
+});
+
+test('the database stays when the delete protection change cannot be confirmed', async () => {
   const s = setup({ protectedDatabase: true, protectionStays: true });
   assert.equal(await s.run('purge', true), 1);
-  assert.ok(s.logs.some((line) => line.includes('delete protection is still on')));
+  assert.ok(s.logs.some((line) => line.includes('delete protection change is unconfirmed')));
   assert.equal(s.state.database, true);
+});
+
+test('a failed restore of delete protection is reported', async () => {
+  const options = { protectedDatabase: true };
+  const s = setup(options);
+  const base = `firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)`;
+  s.failures.set(`DELETE ${base}`, 400);
+  const { fetch } = s.deps;
+  s.deps.fetch = async (raw, init) => {
+    const response = await fetch(raw, init);
+    if (init?.method === 'DELETE') s.failures.set(`PATCH ${base}`, 403);
+    return response;
+  };
+  assert.equal(await s.run('purge', true), 1);
+  assert.ok(s.logs.some((line) => line.includes('delete protection may be off')));
 });
 
 test('purge-due selects only expired archives and continues after a failed application', async () => {
