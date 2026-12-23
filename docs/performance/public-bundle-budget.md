@@ -36,6 +36,17 @@ Every gzip figure is measured after each content hash in an emitted file name is
 
 Follow the approval and measurement rule in `scripts/ci/bundle-budget.json` when proposing a higher initial limit. The [bundle report](public-bundle-report.md) records the measurements for #1122.
 
+### 2026-12-23: page frames leave the first load
+
+A page other than home draws its own title and boxes while its code loads (`components/routeFrames.jsx`, `components/PageShape.jsx`). Home never draws them, but they were in the entry. They are now one chunk, `page-frames`. Home fetches it after its first paint. For any other page, `index.html` asks for it beside the entry, and the page's first render waits for it.
+
+| Build | Initial gzip before | Initial gzip after |
+| --- | ---: | ---: |
+| Normal | 139,713 | 133,199 |
+| Demo | not measured | 133,196 |
+
+The `page-frames` chunk is 24,160 raw / 7,284 gzip bytes, so a first visit to a page other than home downloads about 770 gzip bytes more than before, in parallel. The limits are unchanged.
+
 ### 2026-12-16: each site ships only its own style's palette blocks
 
 The generated stylesheet carried a light, dark and more-contrast palette block for every site style, about 7 KB a style, on every site. A site now ships only the blocks for its own style. A site that changes its style before the next build gets the new style's palette from the runtime stylesheet, which is installed before the page's style attribute changes. The demo's style switch and Branding's preview take the same path.
@@ -116,6 +127,7 @@ The shell prepares a route's JavaScript and CSS after 100 ms of mouse hover, key
 or a touch or pen press on an internal link. `src/routes.jsx` supplies both the router and the
 intent matcher, including demo hash links. Route parameters and the CMS catch-all follow
 React Router's path ranking. Downloads start only after intent, once per route module.
+The page frames load after the first paint, so a link followed from home has its frame ready.
 The route table stays in the entry bundle, so a direct link starts the matched page's import
 without a separate registry download or an extra loading placeholder.
 The optional intent handler loads on the first link interaction; a quick mouse sweep still
