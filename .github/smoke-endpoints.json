@@ -107,6 +107,7 @@
     "listSystemErrors",
     "resolveSystemErrors",
     "getSystemError",
+    "siteErrorCheck",
     "saveLiveUpdate",
     "deleteLiveUpdate",
     "saveAnnouncement",

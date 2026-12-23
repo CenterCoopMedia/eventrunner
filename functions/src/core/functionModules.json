@@ -158,6 +158,7 @@
   "setAdminAccess": "./src/admin/access.cjs",
   "setMaterialReviewStatus": "./src/materials/review.cjs",
   "setScheduleVisibility": "./src/schedule/share.cjs",
+  "siteErrorCheck": "./src/telemetry/siteErrorCheck.cjs",
   "speakerMailTemplates": "./src/speakers/mailTemplates.cjs",
   "speakerPhotoDelete": "./src/media/upload.cjs",
   "speakerPhotoUpload": "./src/media/upload.cjs",

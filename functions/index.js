@@ -81,6 +81,7 @@ const MODULES = [
   './src/telemetry/webVitals.cjs',
   './src/telemetry/systemErrors.cjs',
   './src/telemetry/systemErrorsAdmin.cjs',
+  './src/telemetry/siteErrorCheck.cjs',
   './src/materials/store.cjs',
   './src/materials/review.cjs',
   './src/materials/access.cjs',
