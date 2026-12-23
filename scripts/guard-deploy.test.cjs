@@ -440,6 +440,35 @@ test('invalid rollback requests and failed summary writes cannot bypass the guar
   assert.equal(unavailable.code, 1, 'rollback must still verify deployment state');
 });
 
+test('the console guard checks the requested commit, which must be on main', async () => {
+  const requested = { EVENT_DEPLOY_SHA: OLDER };
+  const accepted = await guard({ environment: 'console', runs: [], envValues: requested, ancestry: [0] });
+  assert.equal(accepted.code, 0, accepted.messages);
+  assert.ok(accepted.messages.includes(`run_sha=${OLDER}`));
+  assert.deepEqual(accepted.git, [['merge-base', '--is-ancestor', OLDER, RUN]]);
+  for (const status of [1, 128]) {
+    const refused = await guard({ environment: 'console', runs: [], envValues: requested, ancestry: [status] });
+    assert.equal(refused.code, 1);
+    assert.match(refused.messages, /The requested commit is not on main/);
+    assert.deepEqual(refused.calls, []);
+  }
+  const short = await guard({ environment: 'console', runs: [], envValues: { EVENT_DEPLOY_SHA: OLDER.slice(0, 12) } });
+  assert.equal(short.code, 1);
+  assert.match(short.messages, /invalid repository, environment, run SHA or run ID/);
+  const older = await guard({ environment: 'console', envValues: requested, ancestry: [0, 0],
+    runs: [run(1, RUN, [{ steps: [] }], { environment: 'console' })] });
+  assert.equal(older.code, 1);
+  assert.match(older.messages, /newer descendant is already live/);
+});
+
+test('a console run that deployed a requested commit counts as that commit, not as the head of main', async () => {
+  const pinned = run(1, NEWER, [{}], { environment: 'console', display_title: `Deploy console ${OLDER}` });
+  const result = await guard({ environment: 'console', runs: [pinned], ancestry: [1, 0] });
+  assert.equal(result.code, 0, result.messages);
+  assert.ok(result.messages.includes(`live_sha=${OLDER}`));
+  assert.deepEqual(result.git, [['merge-base', '--is-ancestor', RUN, OLDER], ['merge-base', '--is-ancestor', OLDER, RUN]]);
+});
+
 const workflow = (name) => fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', name), 'utf8').replace(/\r\n/g, '\n');
 
 // Each job of a workflow file with its name and environment settings.
@@ -507,5 +536,12 @@ test('workflow guards execute before production writes with read-only Actions an
   assert.ok(guardAt > 0 && guardAt < consoleWorkflow.indexOf('run: npm run prepare:functions'));
   assert.match(consoleWorkflow.slice(0, guardAt), /EVENT_DEPLOY_ENVIRONMENT: console/);
   assert.match(consoleWorkflow.slice(0, guardAt), /fetch-depth: 0/);
+  // The guard runs from the head of main. The requested commit builds and is checked after it.
+  assert.match(consoleWorkflow, /run-name: \$\{\{ format\('Deploy console\{0\}', inputs\.sha && format\(' \{0\}', inputs\.sha\) \|\| ''\) \}\}/);
+  assert.match(consoleWorkflow.slice(0, guardAt), /EVENT_DEPLOY_SHA: \$\{\{ inputs\.sha \}\}/);
+  const checkoutAt = consoleWorkflow.indexOf('run: git checkout --detach "$EVENT_DEPLOY_SHA"');
+  assert.ok(guardAt < checkoutAt && checkoutAt < consoleWorkflow.indexOf('run: npm run prepare:functions'));
+  assert.match(consoleWorkflow, /VITE_BUILD_ID: \$\{\{ inputs\.sha \|\| github\.sha \}\}/);
+  assert.match(consoleWorkflow.slice(consoleWorkflow.indexOf('\n  report-check:')), /ref: \$\{\{ inputs\.sha \|\| github\.sha \}\}/);
   assert.doesNotMatch(guardJob + consoleWorkflow, /continue-on-error:/);
 });

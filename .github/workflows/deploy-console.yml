@@ -4,9 +4,17 @@ name: Deploy console
 # hand from main. It is not a client deployment. The WIF provider accepts only
 # this workflow, on main, in the `console` Environment (docs/DEPLOY_RUNBOOK.md §11).
 
+# The title names a requested commit. scripts/guard-deploy.cjs reads it back,
+# because GitHub records the head of main as the run's own commit.
+run-name: ${{ format('Deploy console{0}', inputs.sha && format(' {0}', inputs.sha) || '') }}
+
 on:
   workflow_dispatch:
     inputs:
+      sha:
+        description: Full SHA of a commit on main to deploy. Empty deploys the head of main.
+        type: string
+        default: ''
       rollout_clients:
         description: Also deploy security fixes to every configured active client.
         type: boolean
@@ -64,9 +72,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           EVENT_DEPLOY_ENVIRONMENT: console
+          EVENT_DEPLOY_SHA: ${{ inputs.sha }}
           EVENT_ALLOW_OLDER_SHA: ${{ inputs.allow_older_sha }}
           EVENT_ROLLBACK_REASON: ${{ inputs.rollback_reason }}
         run: node scripts/guard-deploy.cjs
+
+      # The guard above runs from the head of main and accepts only a commit on main.
+      - name: Check out the requested commit
+        if: inputs.sha != ''
+        env:
+          EVENT_DEPLOY_SHA: ${{ inputs.sha }}
+        run: git checkout --detach "$EVENT_DEPLOY_SHA"
 
       - name: Prepare the functions package
         run: npm run prepare:functions
@@ -83,7 +99,7 @@ jobs:
           VITE_CONSOLE_SIGN_IN_PROVIDERS: ${{ vars.VITE_CONSOLE_SIGN_IN_PROVIDERS }}
           VITE_CONSOLE_HELP_EMAIL: ${{ vars.VITE_CONSOLE_HELP_EMAIL }}
           VITE_CONSOLE_HELP_NAME: ${{ vars.CONSOLE_HELP_NAME }}
-          VITE_BUILD_ID: ${{ github.sha }}
+          VITE_BUILD_ID: ${{ inputs.sha || github.sha }}
         run: npm run build:console
 
       - name: Write the functions settings
@@ -172,6 +188,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -192,6 +209,7 @@ jobs:
         env:
           CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
           CONSOLE_REPORT_E2E_ORIGIN: ${{ vars.CONSOLE_REPORT_E2E_ORIGIN }}
+          EVENT_DEPLOY_SHA: ${{ inputs.sha }}
           CONSOLE_REPORT_SYNTHETIC_UIDS: ${{ vars.CONSOLE_REPORT_SYNTHETIC_UIDS }}
         # An installation turns the check on by setting both variables on the
         # console environment (docs/operator/problem-reports.md); they are

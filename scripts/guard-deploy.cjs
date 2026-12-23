@@ -41,6 +41,13 @@ function deployJobs(environment) {
 const CONCLUSIONS = ['success', 'failure', 'cancelled', 'timed_out', 'action_required', 'neutral', 'stale', 'startup_failure'];
 const LIVE_DEPLOY_STEPS = new Set(['Deploy', 'Deploy functions', 'Deploy hosting']);
 
+// A Console run that deployed a requested commit names it in its title. GitHub
+// records the head of main as that run's own commit.
+function sourceSHA(environment, run) {
+  if (environment !== 'console') return run.head_sha;
+  return String(run.display_title || '').match(/^Deploy console ([0-9a-f]{40})$/)?.[1] || run.head_sha;
+}
+
 // The deploy steps of a job that wrote production: all of them in a successful job.
 function writtenSteps(job) {
   const names = job.deployStep ? [].concat(job.deployStep) : [];
@@ -78,7 +85,7 @@ async function* environmentJobs({ repository, environment, read, candidateRunId 
         throw new Error('Cannot verify deploy run identity');
       }
       seen.add(run.id);
-      runs.push({ id: run.id, sha: run.head_sha, created, latest: run.status === 'completed' ? updated : Infinity });
+      runs.push({ id: run.id, sha: run.head_sha, source: sourceSHA(environment, run), created, latest: run.status === 'completed' ? updated : Infinity });
     }
     complete = rows.length < PAGE;
   }
@@ -113,7 +120,7 @@ async function* environmentJobs({ repository, environment, read, candidateRunId 
         // A skipped job never reached the environment.
         if (!deploySteps.has(job.name) || job.conclusion === 'skipped') continue;
         if (job.status === 'completed' && !CONCLUSIONS.includes(job.conclusion)) throw new Error('Cannot verify deployment job status');
-        const environmentJob = { ...job, at, deployStep: deploySteps.get(job.name) };
+        const environmentJob = { ...job, head_sha: run.source, at, deployStep: deploySteps.get(job.name) };
         if (wroteProduction(environmentJob)) writtenSHAs.add(job.head_sha);
         pending.push(environmentJob);
         matched = true;
@@ -204,16 +211,21 @@ async function readLiveSiteSHA({ repository, environment, read, run }) {
 async function main({ env = process.env, fetch = globalThis.fetch, sleep, runGit = spawnSync, writeSummary = appendFileSync, writeOutput = appendFileSync, log = console } = {}) {
   const repository = env.GITHUB_REPOSITORY;
   const environment = env.EVENT_DEPLOY_ENVIRONMENT;
-  const runSHA = env.GITHUB_SHA;
+  const mainSHA = env.GITHUB_SHA;
+  const runSHA = env.EVENT_DEPLOY_SHA || mainSHA;
   const runID = env.GITHUB_RUN_ID;
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository || '') ||
-      !/^[A-Za-z0-9_-]+$/.test(environment || '') || !SHA.test(runSHA || '') || !/^[0-9]+$/.test(runID || '')) {
+      !/^[A-Za-z0-9_-]+$/.test(environment || '') || !SHA.test(mainSHA || '') || !SHA.test(runSHA) || !/^[0-9]+$/.test(runID || '')) {
     log.error('Deploy guard refused: invalid repository, environment, run SHA or run ID');
     return 1;
   }
   let liveSHA = 'unknown';
   const context = () => `environment=${environment} live_sha=${liveSHA || 'none'} run_sha=${runSHA} run_id=${runID}`;
   try {
+    // A commit that is not in the full checkout of main gives status 128.
+    if (runSHA !== mainSHA && runGit('git', ['merge-base', '--is-ancestor', runSHA, mainSHA], { encoding: 'utf8' }).status !== 0) {
+      throw new Error(`The requested commit is not on main; main_sha=${mainSHA}`);
+    }
     const allowOlder = env.EVENT_ALLOW_OLDER_SHA === 'true';
     if (!['', 'false', 'true'].includes(env.EVENT_ALLOW_OLDER_SHA || '')) throw new Error('Invalid rollback option');
     const reason = (env.EVENT_ROLLBACK_REASON || '').trim();

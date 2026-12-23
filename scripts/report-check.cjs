@@ -103,7 +103,7 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
     headers: { Origin: origin, Authorization: `Bearer ${session.idToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       category: 'bug',
-      description: `Post-deploy report check for ${env.GITHUB_SHA || 'this deploy'}. No action needed.`,
+      description: `Post-deploy report check for ${env.EVENT_DEPLOY_SHA || env.GITHUB_SHA || 'this deploy'}. No action needed.`,
       url: `${origin}/admin`,
       consoleLogs: [],
     }),
