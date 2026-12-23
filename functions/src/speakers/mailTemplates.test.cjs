@@ -384,7 +384,7 @@ test('on a site that offers Spanish the invitation preview shows both languages,
   const both = await preview({});
   assert.equal(both.subject, 'You are invited to speak at Example Summit / Te invitamos a participar en Example Summit');
   const link = `https://summit.example.org/speaker/accept?token=${internals.SAMPLE_INVITE_CODE}`;
-  assert.ok(hasLink(hrefsIn(both.html), link));
+  assert.ok(hasLink(hrefsIn(both.html), `${link}&lang=en`));
   assert.ok(hasLink(hrefsIn(both.html), `${link}&lang=es`));
   assert.deepEqual(both.problems, []);
   const draft = await preview({ subject: 'Join us at {{event_name}}' });
