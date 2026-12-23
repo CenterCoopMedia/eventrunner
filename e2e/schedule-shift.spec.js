@@ -14,6 +14,8 @@ function watchShift() {
       if (entry.hadRecentInput) continue;
       globalThis.__shift += entry.value;
       for (const { node, previousRect, currentRect } of entry.sources) {
+        // A pixel or two is text taking the place of its gray figure.
+        if (Math.abs(previousRect.y - currentRect.y) <= 2) continue;
         const words = (node?.textContent ?? '').trim().slice(0, 60);
         globalThis.__moved.push(`${entry.value.toFixed(4)} ${node?.nodeName} "${words}" y ${Math.round(previousRect.y)} to ${Math.round(currentRect.y)}`);
       }
@@ -28,6 +30,8 @@ let saved;
 
 test.beforeEach(async () => {
   db = adminDb();
+  // Another spec's save can leave a public count. The bundle was built without it, so its figure would move the row.
+  for (const { ref } of (await db.collection('sessionBookmarks').get()).docs) await ref.delete();
   email = `schedule-shift-${Date.now()}-${test.info().retry}@example.test`;
   uid = await ensureUser(email);
   const { days } = (await db.doc('config/event').get()).data();
@@ -67,8 +71,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await page.evaluate(() => new Promise((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))));
       const { shift, moved } = await page.evaluate(() => ({ shift: globalThis.__shift, moved: globalThis.__moved }));
       console.log(`${path} ${width}px CLS ${shift.toFixed(4)}`);
-      // The limit is the score. What moved is only for reading a failure.
-      expect(Number(shift.toFixed(2)), moved.join('\n')).toBe(0);
+      expect(moved).toEqual([]);
+      expect(Number(shift.toFixed(2))).toBe(0);
     });
   }
 }
