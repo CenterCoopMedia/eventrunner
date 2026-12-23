@@ -587,16 +587,63 @@ async function buckets(ctx) {
   }
 }
 
+// Records of people. A protected database that holds any of them stays.
+const PEOPLE_RECORDS = Object.freeze({
+  attendees: ['users', 'tickets'],
+  'sign-ups': ['event_signups', 'event_email_subscribers', 'event_email_requests'],
+  orders: ['ticket_orders', 'ticket_payment_attempts', 'invoices'],
+});
+
+/** Refuse unless the site's own database counts no attendees, sign-ups or orders. */
+async function requireEmptySite(ctx) {
+  const db = ctx.deps.clientDb(ctx.resources.projectId);
+  async function count(name, query) {
+    let value;
+    try { value = (await query.count().get()).data().count; } catch { /* refused below */ }
+    if (!Number.isInteger(value) || value < 0) throw new Error(`database: delete protection stays on: cannot count ${name}`);
+    return value;
+  }
+  const held = [];
+  for (const [kind, names] of Object.entries(PEOPLE_RECORDS)) {
+    let total = 0;
+    for (const name of names) {
+      const records = db.collection(name);
+      total += await count(name, records);
+      // Owners and Editors run the site and do not attend (functions/src/admin/eventStats.cjs).
+      if (name === 'users') total -= await count('site team users', records.where('role', '==', 'site_team'));
+    }
+    if (total !== 0) held.push(`${total} ${kind}`);
+  }
+  if (held.length) throw new Error(`database: delete protection stays on: the site has ${held.join(', ')}`);
+}
+
+/**
+ * Delete protection is deliberate, so a protected database stops the purge.
+ * The one exception is purge-now, with the site name confirmed, on a site
+ * that counts no people. The scheduled purge never takes it.
+ */
 async function readDeletableDatabase(ctx) {
   const data = await google(ctx, 'Firestore database', `${FIRESTORE}/projects/${ctx.resources.projectId}/databases/(default)`, { allow: [404] });
-  // Delete protection is deliberate. Report it, rather than silently weakening it.
-  if (data?.deleteProtectionState === 'DELETE_PROTECTION_ENABLED') throw new Error('database: turn off database delete protection before purge');
+  if (data?.deleteProtectionState === 'DELETE_PROTECTION_ENABLED') {
+    if (!ctx.confirmedNow) throw new Error('database: turn off database delete protection before purge');
+    await requireEmptySite(ctx);
+  }
   return data;
 }
 
 async function database(ctx) {
   const base = `${FIRESTORE}/projects/${ctx.resources.projectId}/databases/(default)`;
-  if (!(await readDeletableDatabase(ctx))) return;
+  // This counts again right before the change: people can arrive during a purge.
+  const data = await readDeletableDatabase(ctx);
+  if (!data) return;
+  if (data.deleteProtectionState === 'DELETE_PROTECTION_ENABLED') {
+    await finish(ctx, 'turn off database delete protection', FIRESTORE, await google(ctx, 'turn off database delete protection', `${base}?updateMask=deleteProtectionState`, {
+      method: 'PATCH', json: { deleteProtectionState: 'DELETE_PROTECTION_DISABLED', ...(data.etag ? { etag: data.etag } : {}) },
+    }));
+    const after = await google(ctx, 'confirm database delete protection', base);
+    if (after.deleteProtectionState !== 'DELETE_PROTECTION_DISABLED') throw new Error('database: delete protection is still on');
+    ctx.deps.log.log('database: no attendees, sign-ups or orders; delete protection turned off');
+  }
   const op = await google(ctx, 'delete Firestore database', base, { method: 'DELETE' });
   await finish(ctx, 'delete Firestore database', FIRESTORE, op);
   if (await google(ctx, 'verify deleted database', base, { allow: [404] })) throw new Error('database: database remains');
@@ -805,6 +852,7 @@ function checkPurge(ctx, app, build, now, confirmSite) {
 
 async function purge(ctx, now, confirmSite) {
   if (now) checkConfirmation(ctx, ctx.app, confirmSite);
+  ctx.confirmedNow = now;
   if (!ctx.tomb) {
     checkPurge(ctx, ctx.app, ctx.build, now, confirmSite);
     // Discover with reads only. An ownership or legacy inventory failure must
@@ -949,10 +997,11 @@ function realDeps(env) {
   const { getFirestore } = require('firebase-admin/firestore');
   const { createSecretStore } = require('../console/functions/src/secretStore.cjs');
   const credential = applicationDefault();
-  const app = getApps().find((a) => a.name === env.CONSOLE_PROJECT_ID) || initializeApp({ credential, projectId: env.CONSOLE_PROJECT_ID }, env.CONSOLE_PROJECT_ID);
+  const appFor = (projectId) => getApps().find((a) => a.name === projectId) || initializeApp({ credential, projectId }, projectId);
+  const app = appFor(env.CONSOLE_PROJECT_ID);
   const store = (projectId) => createSecretStore({ projectId, getAccessToken: () => credential.getAccessToken(), fetch: globalThis.fetch });
   return {
-    env, db: getFirestore(app), consoleSecrets: store(env.CONSOLE_PROJECT_ID), clientSecrets: store,
+    env, db: getFirestore(app), clientDb: (projectId) => getFirestore(appFor(projectId)), consoleSecrets: store(env.CONSOLE_PROJECT_ID), clientSecrets: store,
     routeMaps: createRouteMapStore({
       bucket: env.CONSOLE_CLIENT_ROUTE_MAP_BUCKET,
       getStorage: () => require('firebase-admin/storage').getStorage(app),

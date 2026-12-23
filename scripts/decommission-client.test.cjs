@@ -35,6 +35,22 @@ const RESOURCES = {
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const done = () => answer({ name: 'operations/delete', done: true });
 
+/** A site database that only counts: `records` maps a collection to its number, or to an answer. */
+function peopleDb(records = {}) {
+  const answerFor = (name) => ({ count: () => ({ get: async () => {
+    const value = records[name] ?? 0;
+    if (value instanceof Error) throw value;
+    return { data: () => ({ count: typeof value === 'function' ? value() : value }) };
+  } }) });
+  return { collection: (name) => ({
+    ...answerFor(name),
+    where: (field, operator, value) => {
+      assert.deepEqual([name, field, operator, value], ['users', 'role', '==', 'site_team']);
+      return answerFor('siteTeam');
+    },
+  }) };
+}
+
 function setup(options = {}) {
   const app = {
     orgId: 'o1', status: 'ready', createdAt: new Date(NOW - 1000), history: [],
@@ -82,6 +98,11 @@ function setup(options = {}) {
     env: ENV, db, consoleSecrets: secrets, clientSecrets: () => clientSecrets,
     routeMaps: options.routeMaps,
     now: () => state.clock, sleep: async () => {}, getAccessToken: async () => ({ access_token: 'google-fixture' }),
+    clientDb: (projectId) => {
+      assert.equal(projectId, PROJECT);
+      calls.push({ host: 'client-database', p: 'count', method: 'GET' });
+      return options.clientDb ?? peopleDb();
+    },
     log: { log: (line) => logs.push(line), error: (...args) => logs.push(args.join(' ')) },
     fetch: async (raw, init = {}) => {
       const url = new URL(raw);
@@ -146,6 +167,12 @@ function setup(options = {}) {
       if (url.host === 'firestore.googleapis.com') {
         assert.equal(p, `/v1/projects/${PROJECT}/databases/(default)`);
         if (method === 'DELETE') { state.database = false; return done(); }
+        if (method === 'PATCH') {
+          assert.equal(url.searchParams.get('updateMask'), 'deleteProtectionState');
+          assert.deepEqual(body, { deleteProtectionState: 'DELETE_PROTECTION_DISABLED' });
+          if (!options.protectionStays) options.protectedDatabase = false;
+          return done();
+        }
         return state.database ? answer({ deleteProtectionState: options.protectedDatabase ? 'DELETE_PROTECTION_ENABLED' : 'DELETE_PROTECTION_DISABLED' }) : answer({}, 404);
       }
       if (url.host === 'secretmanager.googleapis.com') {
@@ -516,16 +543,16 @@ test('purge refuses a different project owner or environment owner', async () =>
 });
 
 test('manual and scheduled purges refuse protected databases before any irreversible work', async () => {
-  for (const mode of ['purge', 'purge-due', 'immediate', 'resumed']) {
+  for (const mode of ['purge', 'purge-due', 'resumed']) {
     const tomb = { resources: RESOURCES, stepsCompleted: [], purgeStartedAt: new Date(NOW) };
     const options = { protectedDatabase: true, ...(mode === 'resumed' ? { seed: { 'console_deleted_sites/a1': tomb } } : {}) };
-    const s = mode === 'immediate' ? setup(options) : archived(options);
+    const s = archived(options);
     const before = structuredClone(s.state);
     const app = s.db.read('applications/a1');
     const secrets = [...s.secrets.store];
     const clientSecrets = [...s.clientSecrets.store];
-    assert.equal(mode === 'purge-due' ? await purgeDue({ deps: s.deps }) : await s.run('purge', mode === 'immediate'), 1);
-    assert.ok(s.logs.some((line) => line.includes('delete protection')), mode);
+    assert.equal(mode === 'purge-due' ? await purgeDue({ deps: s.deps }) : await s.run('purge'), 1);
+    assert.ok(s.logs.some((line) => line.includes('turn off database delete protection before purge')), mode);
     assert.equal(mutations(s).length, 0, mode);
     assert.deepEqual(s.db.read('console_deleted_sites/a1'), mode === 'resumed' ? tomb : undefined, mode);
     assert.deepEqual(s.db.read('applications/a1'), app, mode);
@@ -533,6 +560,68 @@ test('manual and scheduled purges refuse protected databases before any irrevers
     assert.deepEqual([...s.secrets.store], secrets, mode);
     assert.deepEqual([...s.clientSecrets.store], clientSecrets, mode);
   }
+});
+
+test('purge-now turns delete protection off for a confirmed site with no people, and deletes it', async () => {
+  // Two accounts, both of the site team: they do not attend.
+  const s = setup({ protectedDatabase: true, clientDb: peopleDb({ users: 2, siteTeam: 2 }) });
+  assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
+  const database = s.calls.filter((c) => c.host === 'firestore.googleapis.com' || c.host === 'client-database').map((c) => (c.p === 'count' ? 'count' : c.method));
+  assert.deepEqual(database.slice(0, 7), ['GET', 'count', 'GET', 'count', 'PATCH', 'GET', 'DELETE'], 'it counts again right before the change');
+  assert.equal(s.state.database, false);
+  assert.ok(s.logs.includes('database: no attendees, sign-ups or orders; delete protection turned off'));
+});
+
+test('purge-now keeps a protected site that holds people, or that it cannot count, untouched', async () => {
+  const failed = new Error('PERMISSION_DENIED');
+  const cases = [
+    [{ users: 3, siteTeam: 2 }, 'the site has 1 attendees'],
+    [{ tickets: 1 }, 'the site has 1 attendees'],
+    [{ event_signups: 1 }, 'the site has 1 sign-ups'],
+    [{ event_email_subscribers: 2 }, 'the site has 2 sign-ups'],
+    [{ event_email_requests: 1 }, 'the site has 1 sign-ups'],
+    [{ ticket_orders: 1 }, 'the site has 1 orders'],
+    [{ ticket_payment_attempts: 1 }, 'the site has 1 orders'],
+    [{ invoices: 1, tickets: 4 }, 'the site has 4 attendees, 1 orders'],
+    ...['users', 'siteTeam', 'tickets', 'event_signups', 'event_email_subscribers', 'event_email_requests',
+      'ticket_orders', 'ticket_payment_attempts', 'invoices'].map((name) => [{ [name]: failed }, 'cannot count']),
+    [{ ticket_orders: () => undefined }, 'cannot count ticket_orders'],
+  ];
+  for (const [records, reason] of cases) {
+    const label = JSON.stringify(Object.keys(records));
+    const s = setup({ protectedDatabase: true, clientDb: peopleDb(records) });
+    const before = structuredClone(s.state);
+    assert.equal(await s.run('purge', true), 1, label);
+    assert.ok(s.logs.some((line) => line.includes(`database: delete protection stays on: ${reason}`)), `${label}: ${s.logs.join(' ')}`);
+    assert.equal(mutations(s).length, 0, label);
+    assert.equal(s.db.read('console_deleted_sites/a1'), undefined, label);
+    assert.equal(s.db.read('applications/a1').status, 'ready', label);
+    assert.deepEqual(s.state, before, label);
+  }
+});
+
+test('purge-now never counts or changes a protected site without the exact site name', async () => {
+  const s = setup({ protectedDatabase: true });
+  assert.equal(await s.run('purge', true, 'shows'), 1);
+  assert.equal(s.calls.length, 0);
+  assert.equal(s.state.database, true);
+});
+
+test('a person who arrives during the purge keeps the database protected', async () => {
+  let reads = 0;
+  const s = setup({ protectedDatabase: true, clientDb: peopleDb({ event_signups: () => { reads += 1; return reads > 1 ? 1 : 0; } }) });
+  assert.equal(await s.run('purge', true), 1);
+  assert.ok(s.logs.some((line) => line.includes('delete protection stays on: the site has 1 sign-ups')));
+  assert.equal(s.calls.some((c) => c.host === 'firestore.googleapis.com' && c.method !== 'GET'), false);
+  assert.equal(s.state.database, true);
+  assert.equal(s.state.project.state, 'ACTIVE');
+});
+
+test('the database stays when delete protection does not read back as off', async () => {
+  const s = setup({ protectedDatabase: true, protectionStays: true });
+  assert.equal(await s.run('purge', true), 1);
+  assert.ok(s.logs.some((line) => line.includes('delete protection is still on')));
+  assert.equal(s.state.database, true);
 });
 
 test('purge-due selects only expired archives and continues after a failed application', async () => {
