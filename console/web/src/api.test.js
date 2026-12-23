@@ -35,7 +35,7 @@ describe('callApi', () => {
     });
   });
 
-  it.each([['getTeam', 20000], ['listOrganizations', 0], ['checkWebAddress', 0]])('ends an unanswered %s read at 30 seconds including %sms of token lookup', async (name, tokenDelay) => {
+  it.each([['getTeam', 20000], ['listOrganizations', 0], ['checkWebAddress', 0], ['listSiteErrors', 0]])('ends an unanswered %s read at 30 seconds including %sms of token lookup', async (name, tokenDelay) => {
     vi.useFakeTimers();
     auth.currentUser = { getIdToken: () => new Promise((resolve) => setTimeout(() => resolve('t'), tokenDelay)) };
     const fetch = vi.fn(() => new Promise(() => {}));
