@@ -110,3 +110,24 @@ it('sends the revision the question was asked about, and shows the refusal with 
   expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', { action: 'pauseSales', paused: false, expectedRevision: 1, reason: 'Launch approved.' });
   await waitFor(() => expect(call.mock.calls.filter(([, body]) => body.action === 'catalog').length).toBeGreaterThan(reads));
 });
+
+describe('ticket switches that are off', () => {
+  it.each([
+    [{ published: false, salesPaused: true }, ['Publish tickets', 'Ticket sales']],
+    [{ published: false, salesPaused: false }, ['Publish tickets']],
+    [{ published: true, salesPaused: true }, ['Ticket sales']],
+    [{ published: true, salesPaused: false }, []],
+  ])('are named and open at the switch for %o', async (switches, off) => {
+    saved = { ...CATALOG, ...switches };
+    render(<StripeTicketingWorkspace call={call} />);
+    await screen.findByText('Test mode');
+    expect(screen.queryAllByText(/Visitors cannot buy tickets/)).toHaveLength(off.length ? 1 : 0);
+    for (const label of ['Publish tickets', 'Ticket sales']) {
+      const go = screen.queryByRole('button', { name: label });
+      if (!off.includes(label)) { expect(go).toBeNull(); continue; }
+      fireEvent.click(go);
+      expect(screen.getByRole('switch', { name: label })).toBeVisible();
+      expect(screen.getByRole('switch', { name: label })).toHaveFocus();
+    }
+  });
+});

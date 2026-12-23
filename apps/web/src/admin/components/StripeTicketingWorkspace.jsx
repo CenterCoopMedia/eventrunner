@@ -8,7 +8,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { isReadOnlyDemo } from '../../lib/readOnlyDemo.js';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
-import { Notice, Panel, secondaryButtonClass, TextAreaField } from './formControls.jsx';
+import { linkButtonClass, Notice, Panel, secondaryButtonClass, TextAreaField } from './formControls.jsx';
 import StripeCatalogPanel from './StripeCatalogPanel.jsx';
 import StripeTicketList from './StripeTicketList.jsx';
 import StripeOrderDetail from './StripeOrderDetail.jsx';
@@ -30,6 +30,7 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const detailRef = useRef(null);
+  const settingsRef = useRef(null);
   const bump = useCallback(() => setRefresh((value) => value + 1), []);
   useEffect(() => {
     if (demo) return undefined;
@@ -76,6 +77,11 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
       : connectionEnded ? 'Paid sales closed'
         : chargesDisabled ? 'Paid sales unavailable'
           : chargesUnverified ? 'Paid sales unverified' : 'New sales enabled';
+  const switchesOff = [!catalog?.published && ['published', 'Publish tickets'], (catalog?.salesPaused ?? true) && ['salesPaused', 'Ticket sales']].filter(Boolean);
+  const showSwitch = (name) => {
+    settingsRef.current.open = true;
+    settingsRef.current.querySelector(`[name="${name}"]`).focus();
+  };
   const warnAboutDisconnect = !connectionEnded && hasPaidSales && !chargesDisabled;
   return <div className="min-w-0 space-y-md" key={user?.uid}>
     <Panel title="Stripe sales" description="Manage ticket sales and admission. Purchases already in progress can finish while sales are paused.">
@@ -84,6 +90,10 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
         <StatusBadge tone={salesStatus === 'New sales enabled' ? 'ok' : 'caution'}>{salesStatus}</StatusBadge>
         {isOperator ? <button type="button" className={secondaryButtonClass} onClick={() => { setPause({ paused: !data.catalog?.salesPaused, revision: data.catalog?.revision ?? 0 }); setReason(''); setError(''); }}>{data.catalog?.salesPaused ? 'Reopen sales' : 'Pause sales'}</button> : null}
       </div>
+      {switchesOff.length ? <div className="mt-sm flex flex-wrap items-center gap-xs text-admin-base text-admin-ink-secondary">
+        <span>Visitors cannot buy tickets. Off in Ticket settings:</span>
+        {switchesOff.map(([name, label]) => isOperator ? <button key={name} type="button" className={linkButtonClass} onClick={() => showSwitch(name)}>{label}</button> : <span key={name}>{label}</span>)}
+      </div> : null}
       {connectionEnded ? <div className="mt-sm">
         <Notice tone="caution" message="Paid ticket sales are closed because the Stripe connection ended. ">
           Check the connection in <a href={CONSOLE_ORIGIN} className="font-semibold underline underline-offset-2">Event Runner Console</a>.
@@ -94,7 +104,7 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
       {data.inventory ? <dl className="mt-sm grid gap-sm sm:grid-cols-3"><div><dt className="text-admin-base font-semibold">Event capacity</dt><dd className="font-admin-data">{data.catalog?.capacity ?? 'Not configured'}</dd></div><div><dt className="text-admin-base font-semibold">Seats reserved in checkout</dt><dd className="font-admin-data">{data.inventory.held || 0}</dd></div><div><dt className="text-admin-base font-semibold">Seats issued</dt><dd className="font-admin-data">{data.inventory.sold || 0}</dd></div></dl> : null}
       {error && pause === null ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
     </Panel>
-    {isOperator ? <details className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md"><summary className="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink">Ticket settings</summary><div className="mt-md"><StripeCatalogPanel call={call} data={data} timezone={eventConfig.timezone} days={eventConfig.days} isOperator={isOperator} onSaved={(result) => { setData(result); bump(); }} /></div></details> : null}
+    {isOperator ? <details ref={settingsRef} className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md"><summary className="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink">Ticket settings</summary><div className="mt-md"><StripeCatalogPanel call={call} data={data} timezone={eventConfig.timezone} days={eventConfig.days} isOperator={isOperator} onSaved={(result) => { setData(result); bump(); }} /></div></details> : null}
     <HelpDisclosure title="Promo codes" className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md" titleClassName="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink"><div className="mt-md"><StripePromoCodesPanel call={call} catalog={data.catalog} timezone={eventConfig.timezone} onOpenOrder={setOrderId} /></div></HelpDisclosure>
     <StripeCheckInPanel call={call} timezone={eventConfig.timezone} days={eventConfig.days} isOperator={isOperator} onChanged={bump} />
     {orderId ? <div ref={detailRef} className="scroll-mt-lg"><StripeOrderDetail key={orderId} call={call} orderId={orderId} isOperator={isOperator} timezone={eventConfig.timezone} days={eventConfig.days} onChanged={bump} onClose={() => setOrderId(null)} /></div> : null}

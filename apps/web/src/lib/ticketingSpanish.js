@@ -7,7 +7,6 @@ import { answerText, DIRECTORY_CHOICES, DIRECTORY_CHOICES_SPANISH, standardWords
 import { paymentStatusLabel, refundStateLabel, ticketStatusLabel } from './ticketingDetails.js';
 
 const REVIEW = 'Los organizadores tienen que revisar este pedido. Comunícate con ellos.';
-const NOT_CONFIGURED = 'La venta de entradas no está configurada. Inténtalo más tarde.';
 const GENERAL = 'No pudimos completar la solicitud. Inténtalo de nuevo o comunícate con los organizadores.';
 
 // By error code. A code that covers more than one refusal has words that fit each.
@@ -74,7 +73,7 @@ export const paymentStateWords = stateWords(paymentStatusLabel, PAYMENT_STATES);
 export const refundStateWords = stateWords(refundStateLabel, REFUND_STATES);
 
 const CLOSED = Object.freeze({
-  'Ticket sales are not configured.': NOT_CONFIGURED,
+  'Tickets are not on sale yet.': 'Las entradas todavía no están a la venta.',
   'Ticket sales are paused.': 'La venta de entradas está en pausa.',
   'This event is sold out.': 'Las entradas para este evento están agotadas.',
   'Ticket purchases are disabled in this historical demo.': REFUSALS['read-only-demo'],
