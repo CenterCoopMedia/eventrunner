@@ -18,6 +18,9 @@
  *               linked ('accepted'), with or without an account.
  *   subscribers the event email list (#2212, events/subscribers.cjs): people
  *               who confirmed. Only while the site has the list turned on.
+ *   day:<id>    every valid ticket for that event day only (#2454), claimed
+ *               or not. A ticket for the whole event is not in it. Listed
+ *               once a day ticket is sold.
  *
  * A claimed ticket and a linked speaker record go to their account's
  * address, so one person gets one copy when the ticket or the record names
@@ -44,6 +47,7 @@
  */
 
 const { SUBSCRIBERS, normalizeEmail, suppressionIdFor, readSuppressedIds, internals: suppressionInternals } = require('./suppression.cjs');
+const { ticketDayNames } = require('shared/ticketDays');
 const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
 const { SITE_TEAM } = require('../users/lifecycle.cjs');
 
@@ -94,20 +98,55 @@ const readFeatures = async (db) => (await db.collection('config').doc('features'
 
 /** Refuse the event email list on a site where it is off. */
 async function requireListOn({ db, audience }) {
-  const rule = AUDIENCES[audience];
+  const rule = await audienceRule(db, audience);
   if (rule.subscribers && !isOffered(rule, await readFeatures(db))) {
     throw new AudienceError('audience-off', 'audience: Event emails is off in Features on this site');
   }
 }
 
+const DAY = 'day:';
+
+/** The event days as saved now, so an email about a moved day names the new date at once. */
+const readDays = async (db) => {
+  const days = (await db.collection('config').doc('event').get()).data()?.days;
+  return Array.isArray(days) ? days : [];
+};
+
+const dayRule = (day, days) => ({
+  label: `Day tickets: ${ticketDayNames([day.id], days)[0]}`,
+  description: 'Everybody with a valid ticket for this day, with or without an account. Tickets for the whole event are not included. Owner and Editor accounts are left out.',
+  empty: 'Nobody holds a valid ticket for this day now. Choose another audience.',
+  statuses: [],
+  tickets: true,
+  dayId: day.id,
+});
+
+/** The tickets that name this event day, whatever their status. */
+const dayTickets = (db, dayId) => db.collection(TICKETS).where('dayIds', 'array-contains', dayId);
+
+/** The rule of an audience id. @throws {AudienceError} when the site has no such audience */
+async function audienceRule(db, id) {
+  if (isAudience(id) && !id.startsWith(DAY)) return AUDIENCES[id];
+  const days = isAudience(id) ? await readDays(db) : [];
+  const day = days.find((candidate) => `${DAY}${candidate.id}` === id);
+  if (!day) throw new AudienceError('unknown-audience', 'audience: must be one of the listed audiences');
+  return dayRule(day, days);
+}
+
 /** The audiences as the composer lists them. */
 async function listAudiences(db) {
   const features = await readFeatures(db);
-  return Object.entries(AUDIENCES).filter(([, rule]) => isOffered(rule, features)).map(([id, { label, description }]) => ({ id, label, description }));
+  const days = features?.events === true ? [] : await readDays(db);
+  const sold = await Promise.all(days.map((day) => dayTickets(db, day.id).limit(1).get()));
+  return [
+    ...Object.entries(AUDIENCES).filter(([, rule]) => isOffered(rule, features)),
+    ...days.filter((_, index) => !sold[index].empty).map((day) => [`${DAY}${day.id}`, dayRule(day, days)]),
+  ].map(([id, { label, description }]) => ({ id, label, description }));
 }
 
+/** Whether an id has the shape of an audience. audienceRule says whether the site has it. */
 function isAudience(id) {
-  return typeof id === 'string' && Object.hasOwn(AUDIENCES, id);
+  return typeof id === 'string' && (Object.hasOwn(AUDIENCES, id) || id.startsWith(DAY));
 }
 
 class AudienceError extends Error {
@@ -146,14 +185,13 @@ async function orderLanguages(db, orderIds) {
  * @throws {AudienceError} unknown audience, an event email list that is off, or more than MAX_AUDIENCE
  */
 async function resolveAudience({ db, audience, event, withLanguage = false }) {
-  if (!isAudience(audience)) throw new AudienceError('unknown-audience', 'audience: must be one of the listed audiences');
-  const rule = AUDIENCES[audience];
+  const rule = await audienceRule(db, audience);
   await requireListOn({ db, audience });
   const fields = ['email', 'registrationStatus', 'speakerId', 'role'];
   if (withLanguage) fields.push('registrationLanguage');
   const [userSnap, ticketSnap, speakerSnap, subscriberSnap] = await Promise.all([
     db.collection('users').select(...fields).get(),
-    rule.tickets ? db.collection(TICKETS).where('status', '==', 'valid').select('email', 'claimedByUid', 'orderId').get() : null,
+    rule.tickets ? (rule.dayId ? dayTickets(db, rule.dayId) : db.collection(TICKETS).where('status', '==', 'valid')).select('status', 'email', 'claimedByUid', 'orderId').get() : null,
     rule.speakers ? db.collection(SPEAKERS).where('status', 'in', [...SPEAKER_STATUSES]).select('email', 'uid').get() : null,
     rule.subscribers ? db.collection(SUBSCRIBERS).select('email', 'language').get() : null,
   ]);
@@ -203,7 +241,7 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
   }
 
   if (ticketSnap) {
-    const tickets = ticketSnap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+    const tickets = ticketSnap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) })).filter((ticket) => ticket.status === 'valid');
     const languages = withLanguage ? await orderLanguages(db, tickets.map((t) => t.orderId)) : new Map();
     for (const ticket of tickets) {
       // A claimed ticket is its account's: that account's address and standing.
@@ -254,5 +292,6 @@ module.exports = {
   listAudiences,
   requireListOn,
   isAudience,
+  audienceRule,
   resolveAudience,
 };

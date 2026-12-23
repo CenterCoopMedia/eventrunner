@@ -106,6 +106,7 @@ function memoryFirestore() {
             const v = data[field];
             if (op === '==') return v === value;
             if (op === 'in') return value.includes(v);
+            if (op === 'array-contains') return Array.isArray(v) && v.includes(value);
             if (op === '!=') return v !== undefined && v !== null && v !== value;
             throw new Error(`unsupported op ${op}`);
           });
@@ -621,6 +622,36 @@ for (const backend of backends) {
 
     // Approved access stays an account rule: no ticket adds to it.
     assert.equal((await call(h.preview, { body: { draft: DRAFT, audience: 'approved' } })).body.recipientCount, 1);
+  });
+
+  // Everybody with a day ticket for one event day, and nobody else (#2454).
+  t('a day audience holds the valid tickets for that day only, and the history keeps the name it had', async () => {
+    const day = (id, date) => ({ id, label: id, date, startTime: '09:00', endTime: '17:00' });
+    const h = await harness({ backend, seedOptions: { event: { days: [day('thu', '2027-05-13'), day('fri', '2027-05-14')] } } });
+    const tickets = {
+      friday: { dayIds: ['fri'], email: 'fri@example.org' },
+      both: { dayIds: ['thu', 'fri'], email: 'both@example.org' },
+      thursday: { dayIds: ['thu'], email: 'thu@example.org' },
+      whole: { email: 'whole@example.org' },
+      cancelled: { dayIds: ['fri'], email: 'gone@example.org', status: 'void' },
+    };
+    const audiences = async () => (await call(h.list, { body: {} })).body.audiences.filter(({ id }) => id.startsWith('day:')).map(({ id, label }) => [id, label]);
+    assert.deepEqual(await audiences(), []);
+    for (const [id, data] of Object.entries(tickets)) await h.db.collection('tickets').doc(id).set({ status: 'valid', claimedByUid: null, orderId: null, ...data });
+    assert.deepEqual(await audiences(), [['day:thu', 'Day tickets: Thursday, May 13'], ['day:fri', 'Day tickets: Friday, May 14']]);
+
+    const { preview, sent } = await previewAndSend(h, { audience: 'day:fri' });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.equal(preview.body.audienceLabel, 'Day tickets: Friday, May 14');
+    assert.deepEqual(h.mail.map((message) => message.to).sort(), ['both@example.org', 'fri@example.org']);
+
+    await h.db.collection('config').doc('event').set({ historicalDemo: false, days: [day('thu', '2027-05-13'), day('fri', '2027-06-04')] });
+    assert.deepEqual((await audiences())[1], ['day:fri', 'Day tickets: Friday, June 4']);
+    assert.equal((await call(h.list, { body: {} })).body.sends[0].audienceLabel, 'Day tickets: Friday, May 14');
+
+    const unknown = await call(h.preview, { body: { draft: DRAFT, audience: 'day:sat' } });
+    assert.equal(unknown.status, 400);
+    assert.match(unknown.body.error.message, /must be one of the listed audiences/);
   });
 
   t('a ticket holder with no account gets the language of their order', async () => {

@@ -27,6 +27,9 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig, features, sources: { event: source } }),
 }));
 
+const ticketing = vi.hoisted(() => ({ provider: 'manual' }));
+vi.mock('@generated/eventConfig.js', async (importOriginal) => ({ ...(await importOriginal()), ticketing }));
+
 vi.mock('../adminSource.js', () => ({ subscribeAdminCollection: () => () => {} }));
 
 import AdminEventSettings, { keepEditedStored, unionChanges } from './AdminEventSettings.jsx';
@@ -640,5 +643,47 @@ describe('AdminEventSettings: conflict expectations for a cleared map', () => {
     expect(edited).toEqual({ venue: { map: null } });
     const expected = keepEditedStored(liveStored, oldStored, edited);
     expect(expected.venue.map).toEqual(oldStored.venue.map);
+  });
+});
+
+describe('AdminEventSettings: an event day with day tickets moves', () => {
+  beforeEach(() => {
+    tier = 'operator'; source = 'live'; features = {}; ticketing.provider = 'stripe';
+    eventConfig = storedEvent();
+    callMock.mockReset().mockImplementation(async (name) => (name === 'ticketingCommerceAdmin' ? { count: 12 } : {}));
+  });
+  afterEach(() => { ticketing.provider = 'manual'; });
+  const move = (date) => fireEvent.change(screen.getByLabelText('Day 1 date'), { target: { value: date } });
+
+  it('names the tickets before the save, and offers an email to their holders after it', async () => {
+    render(page());
+    expect(callMock).not.toHaveBeenCalled();
+    move('2027-06-04');
+    await screen.findByText(/^12 day tickets for this day will move to Friday, June 4, 2027 when you save\./);
+    expect(callMock).toHaveBeenCalledWith('ticketingCommerceAdmin', { action: 'dayTickets', dayId: 'day-1' });
+    expect(screen.queryByRole('link', { name: 'Write to these ticket holders' })).toBeNull();
+    fireEvent.click(within(saveBar()).getByRole('button', { name: /Save/ }));
+    await screen.findByText(/^12 day tickets for this day moved from Thursday, May 13, 2027 to Friday, June 4, 2027\./);
+    expect(screen.getByRole('link', { name: 'Write to these ticket holders' }).getAttribute('href')).toBe('/admin/announcements');
+  });
+
+  it('says nothing for a day without day tickets, or on a site that does not sell with Stripe', async () => {
+    callMock.mockResolvedValue({ count: 0 });
+    const view = render(page());
+    move('2027-06-04');
+    await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/will move to/)).toBeNull();
+    view.unmount();
+    ticketing.provider = 'manual';
+    render(page());
+    move('2027-06-04');
+    expect(callMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('still warns when the tickets cannot be counted', async () => {
+    callMock.mockRejectedValue(new Error('offline'));
+    render(page());
+    move('2027-06-04');
+    expect(await screen.findByText(/^Every day ticket for this day will move/)).toBeTruthy();
   });
 });
