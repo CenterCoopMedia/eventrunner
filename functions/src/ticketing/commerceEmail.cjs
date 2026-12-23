@@ -249,9 +249,9 @@ function noticeResend({ id, row, order, tickets }) {
  * bank refused it and the seats were released (stripeReconcile.cjs). It reads
  * the order's current state, so a repeated or late trigger sends only what is
  * true now, and each notice is sent at most once per Checkout Session, and
- * once more for each `round` that staff ask for.
+ * once more for each `round` that staff ask for of the row `noticeId`.
  */
-async function sendPaymentNotice({ db, getConfig, orderId, round = 0, actorUid = null, sendEmail, env = process.env, now = () => new Date() }) {
+async function sendPaymentNotice({ db, getConfig, orderId, round = 0, noticeId = null, actorUid = null, sendEmail, env = process.env, now = () => new Date() }) {
   const policy = await checkDemoWrites({ db });
   throwIfDemoPolicyUnavailable(policy);
   if (!policy.ok) return { sent: false, skipped: 'read-only-demo' };
@@ -262,6 +262,10 @@ async function sendPaymentNotice({ db, getConfig, orderId, round = 0, actorUid =
   }
   const notice = paymentNoticeOf(order);
   if (!notice) return { sent: false, skipped: 'no-notice' };
+  const key = paymentKey(orderId, order, notice);
+  // The payment moved on after staff asked for a send again. The trigger of
+  // that change sends the new email, so this call must not send it too.
+  if (noticeId && noticeId !== hashOf(key)) return { sent: false, skipped: 'no-notice' };
   const templateId = notice === 'failed' ? 'ticket.payment_failed' : 'ticket.payment_processing';
   const publicBase = confirmationPublicBase(env);
   const config = await getConfig();
@@ -280,7 +284,6 @@ async function sendPaymentNotice({ db, getConfig, orderId, round = 0, actorUid =
     const { getEmailProvider } = require('../email/providers/index.cjs');
     send = createEmailCore({ db, provider: getEmailProvider({ env }), getConfig }).send;
   }
-  const key = paymentKey(orderId, order, notice);
   const outcome = await send({
     to: order.purchaserEmail, ...rendered, tag: templateId, onceKey: roundKey(key, round),
     source: 'ticketing-payment-notice', storeRendered: false,
@@ -380,7 +383,7 @@ async function resendOrderNotice({ db, order, tickets, noticeId, seenRound, conf
   const { round, kind, ticketId } = claim;
   const result = kind === 'cancellation'
     ? await sendCancellationNotice({ db, ticketId, round, actorUid, ...deps })
-    : await sendPaymentNotice({ db, orderId: order.id, round, actorUid, ...deps });
+    : await sendPaymentNotice({ db, orderId: order.id, round, noticeId, actorUid, ...deps });
   // The order or the ticket changed after the claim, so nothing was sent.
   if (result.skipped) return 'nothing';
   if (result.sent) return 'sent';

@@ -203,7 +203,8 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       setNotice({ tone: NOTICE_OUTCOMES[outcome].tone, message: NOTICE_OUTCOMES[outcome].message(to) });
       onChanged();
     } catch (err) {
-      setError(plannerMessage(err.message));
+      // As the result: the read that follows clears `error`.
+      setNotice({ tone: 'error', message: plannerMessage(err.message) });
       setRefresh((value) => value + 1);
     } finally {
       busyRef.current = false;

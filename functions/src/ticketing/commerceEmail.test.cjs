@@ -633,6 +633,24 @@ test('a bank payment email that no longer says what is true is not sent again', 
   assert.equal(site.sent.length, 1);
 });
 
+test('a payment that fails during a send again gets one failure email, from its own trigger', async () => {
+  const site = noticeSite({ 'ticket_orders/order-1': { ...BANK_FAILED, status: 'pending', paymentStatus: 'pending', inventoryState: 'held' } });
+  const trigger = () => sendPaymentNotice({ db: site.db, getConfig, orderId: 'order-1', env, sendEmail: site.sendEmail });
+  assert.equal((await trigger()).notice, 'processing');
+  site.answer = { status: 'sent', providerMessageId: 'm' };
+  // The bank refuses the payment after staff pressed and before the email is written.
+  const [row] = await site.rows();
+  const order1 = site.db.collection('ticket_orders').doc('order-1');
+  const seen = { id: 'order-1', ...(await order1.get()).data() };
+  await order1.update({ status: 'failed', paymentStatus: 'failed', inventoryState: 'released' });
+  const outcome = await resendOrderNotice({
+    db: site.db, getConfig, env, sendEmail: site.sendEmail, order: seen, tickets: [], noticeId: row.id, seenRound: 0, confirmed: false, actorUid: 'staff',
+  });
+  assert.equal(outcome, 'nothing');
+  assert.equal((await trigger()).sent, true);
+  assert.deepEqual(site.sent.map(({ tag }) => tag), ['ticket.payment_processing', 'ticket.payment_failed']);
+});
+
 test('a cancellation email that may have arrived is sent again only when staff confirm', async () => {
   const site = noticeSite({ 'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'cancelled', email: 'attendee@example.org' } });
   site.answer = new Error('timeout');

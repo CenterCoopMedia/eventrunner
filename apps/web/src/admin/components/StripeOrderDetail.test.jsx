@@ -526,6 +526,18 @@ describe('an email about the order that failed', () => {
     expect(screen.getByText('Cancellation email sent')).toBeInTheDocument();
   });
 
+  it('keeps the reason of a refused send on the screen while the order loads again', async () => {
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'resendNotice') throw new Error('This record changed after you reviewed it. Reload it and confirm again.');
+      return detail({ kind: 'cancellation', round: 0, mayHaveArrived: false });
+    });
+    render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send again to holder@example.test' }));
+    await waitFor(() => expect(call.mock.calls.filter(([, body]) => body.action === 'order')).toHaveLength(2));
+    await act(async () => {});
+    expect(screen.getByText(/This record changed after you reviewed it/)).toBeInTheDocument();
+  });
+
   it('asks first when it may have arrived, and "Do not send" sends nothing', async () => {
     const call = vi.fn(async () => detail({ kind: 'payment', round: 2, mayHaveArrived: true }));
     render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
