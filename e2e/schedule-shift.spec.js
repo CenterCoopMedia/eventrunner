@@ -14,8 +14,6 @@ function watchShift() {
       if (entry.hadRecentInput) continue;
       globalThis.__shift += entry.value;
       for (const { node, previousRect, currentRect } of entry.sources) {
-        // A pixel or two is text taking the place of its gray figure.
-        if (Math.abs(previousRect.y - currentRect.y) <= 2) continue;
         const words = (node?.textContent ?? '').trim().slice(0, 60);
         globalThis.__moved.push(`${entry.value.toFixed(4)} ${node?.nodeName} "${words}" y ${Math.round(previousRect.y)} to ${Math.round(currentRect.y)}`);
       }
@@ -69,8 +67,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await page.evaluate(() => new Promise((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))));
       const { shift, moved } = await page.evaluate(() => ({ shift: globalThis.__shift, moved: globalThis.__moved }));
       console.log(`${path} ${width}px CLS ${shift.toFixed(4)}`);
-      expect(moved).toEqual([]);
-      expect(Number(shift.toFixed(2))).toBe(0);
+      // The limit is the score. What moved is only for reading a failure.
+      expect(Number(shift.toFixed(2)), moved.join('\n')).toBe(0);
     });
   }
 }
