@@ -909,6 +909,7 @@ export default function AdminEventSettings() {
   const zoneWords = isKnownTimeZone(form.timezone) ? `On the event’s clock (${form.timezone}).` : 'On the event’s clock.';
   const changedSections = new Set(Object.keys(unsaved.changes).map((key) => SECTION_OF_KEY[key]));
   const sections = SECTIONS.filter((section) => !organization || ORGANIZATION_SECTIONS.has(section.id)).map((section) => ({ ...section, changed: changedSections.has(section.id) }));
+  const languagesError = errorFor('contentLanguages') ?? errorFor('contentLanguages.available');
   const descriptionLength = form.seo.description.trim().length;
 
   return (
@@ -994,8 +995,10 @@ export default function AdminEventSettings() {
                   hint="Visitors can choose Spanish on the site. Menus and buttons change to Spanish, and each text you wrote stays in English until you add its Spanish. If you turn this off, your Spanish texts stay saved."
                   checked={form.contentLanguages.available.includes('es')}
                   onChange={(on) => setGroup('contentLanguages', on ? { available: ['en', 'es'] } : { default: 'en', available: ['en'] })}
+                  aria-invalid={languagesError ? 'true' : undefined}
+                  aria-describedby={languagesError ? 'site-languages-error' : undefined}
                 />
-                <FieldError message={errorFor('contentLanguages') ?? errorFor('contentLanguages.available')} />
+                <FieldError id="site-languages-error" message={languagesError} />
               </div>
               {form.contentLanguages.available.includes('es') ? (
                 <SelectField

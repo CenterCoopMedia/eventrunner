@@ -825,6 +825,18 @@ describe('languages', () => {
     await waitFor(() => expect(sent().changes).toEqual({ contentLanguages: { default: 'en', available: ['en'] } }));
   });
 
+  it('ties a refused language setting to its checkbox', async () => {
+    callMock.mockRejectedValue(new AdminApiError({
+      code: 'settings-conflict', status: 409,
+      message: 'contentLanguages.available: changed since you opened these settings.',
+    }));
+    render(page());
+    fireEvent.click(offer());
+    save();
+    await waitFor(() => expect(offer()).toHaveAccessibleDescription(/changed since you opened these settings/));
+    expect(offer()).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('takes a live change to the setting whole when it is not edited here', () => {
     const view = render(page());
     eventConfig = storedEvent({ contentLanguages: both('es') });
