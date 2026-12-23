@@ -382,6 +382,8 @@ Every update on the site's Updates page. Each row gives the update's title, its 
 
 **Write an update** opens an empty panel. Give it a title and the text. **Save** writes a draft: The public page does not show it. **Publish** saves and then publishes it, and the public page shows it at once. **Publish all** on the list publishes every update with a saved draft that is not live. Press Enter in a one-line field to save a draft.
 
+**The same update twice.** The site does not save a new update when another one, a draft or on the site, has the same title and text. The editor says so, and what you typed stays. This happens when you write an update again after a reload, or when a coworker wrote it first. Open the first one in the list to change or publish it.
+
 **The date is the date readers see, on the event's clock.** It is set in the event's time zone (Settings → Event settings), the same clock the public page uses for the date under the title. Leave it empty for an undated update; an undated update goes after every dated one. A date with a part missing is refused when you save, so finish it or clear the field. The date does not delay publishing. An update dated next month goes live when you publish it, and it shows next month's date.
 
 **Pin** an update to hold it at the top of the list, above newer updates. Clear **Show this update when it is published** to publish an update that the public page does not show.

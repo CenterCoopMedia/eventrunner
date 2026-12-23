@@ -35,6 +35,7 @@ const { validUpdateCategory, UPDATE_CATEGORY_MAX } = require('shared/update');
 const { validUpdateImage, validUpdateContent } = require('shared/updateContent');
 const crypto = require('node:crypto');
 const { requireAdmin } = require('../core/auth.cjs');
+const { AlreadyPostedError } = require('../core/createOnce.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { internals: pagesInternals } = require('./pages.cjs');
 const { isAlreadyExistsError, requireSeenRecord } = require('./store.cjs');
@@ -55,6 +56,19 @@ class DeletedUpdate extends Error {
     super('Update not found.');
     this.name = 'DeletedUpdate';
   }
+}
+
+/**
+ * Refuse a new update that has the title and text of one there is already, as
+ * a draft or on the site (#2421): typed again after a reload, or written by
+ * two people at once. The editor makes a new id each time it opens.
+ */
+async function refuseSameUpdate({ tx, db, update }) {
+  const found = await Promise.all([UPDATES_DRAFTS, UPDATES_COLLECTION].map(
+    (name) => tx.get(db.collection(name).where('title', '==', update.title)),
+  ));
+  if (!found.some((snap) => snap.docs.some((doc) => doc.data().body === update.body))) return;
+  throw new AlreadyPostedError('An update with this title and text already exists. Nothing was saved. Open it in the list of updates to change or publish it.');
 }
 
 /** Keys a cmsUpdates doc may carry — anything else is rejected by name. */
@@ -175,6 +189,7 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
       await db.runTransaction(async (tx) => {
         let deletedRef = null;
         let fields = contentFields;
+        let isNew = rawId === undefined;
         if (rawId !== undefined) {
           deletedRef = db.collection(UPDATES_DELETED).doc(id);
           const [deletedSnap, draftSnap, liveSnap] = await Promise.all([
@@ -184,6 +199,7 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
           ]);
           const gone = deletedSnap.exists && !draftSnap.exists && !liveSnap.exists;
           if (gone && restore !== true) throw new DeletedUpdate();
+          isNew = restore !== true && !draftSnap.exists && !liveSnap.exists;
           if (!deletedSnap.exists || restore !== true) deletedRef = null;
           if (expectedFields) {
             // writeDraft replaces the draft, so every update key is checked,
@@ -206,6 +222,7 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
             });
           }
         }
+        if (isNew) await refuseSameUpdate({ tx, db, update: contentFields });
         ({ savedAt } = await store.writeDraft({
           db,
           tx,
@@ -229,6 +246,7 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
     } catch (err) {
       if (err?.httpError) return sendError(res, err.httpError.status, err.httpError.code, err.httpError.message);
       if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
+      if (err instanceof AlreadyPostedError) return sendError(res, err.status, err.code, err.message);
       if (err instanceof DeletedUpdate) return notFound(res, 'Update not found.');
       if (restore === true && isAlreadyExistsError(err)) {
         return sendError(res, 409, 'already-exists', 'This update already exists. Open its version history to choose a version to restore.');

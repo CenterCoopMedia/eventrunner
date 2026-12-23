@@ -11,6 +11,8 @@ import { getStorage } from 'firebase-admin/storage';
 
 const require = createRequire(import.meta.url);
 const { createSaveAnnouncementHandler } = require('../functions/src/admin/announcements.cjs');
+const { createSaveUpdateHandler } = require('../functions/src/cms/updates.cjs');
+const store = require('../functions/src/cms/store.cjs');
 const { createSaveLiveUpdateHandler } = require('../functions/src/admin/liveUpdates.cjs');
 const { createSaveSessionPitchNoteHandler } = require('../functions/src/sessions/pitchNotes.cjs');
 const { addSessionMaterialLink, uploadSessionMaterialBytes } = require('../functions/src/materials/store.cjs');
@@ -157,6 +159,30 @@ describe('the same words from two forms', () => {
     expect((await press(save, { id: first.id, announcement: {
       message: 'The entrance moved.', level: 'urgent', startsAt: at(-HOUR), endsAt: at(HOUR), link: null,
     } })).statusCode).toBe(200);
+  });
+});
+
+describe('an update for the Updates page', () => {
+  const update = { title: 'Rooms are open', body: 'Book by Friday.', publishAt: null, pinned: false, category: null, featured: false };
+  const write = (token, id, more = {}) => press(createSaveUpdateHandler({ ...deps, store }), { id, update: { ...update, ...more } }, token);
+
+  it('is written once when two people save the same one at once, and refused after a reload', async () => {
+    const answers = await Promise.all([write('desk', 'one'), write('second', 'two')]);
+    expect(answers.map((res) => res.statusCode).sort(), JSON.stringify(answers.map((res) => res.body))).toEqual([200, 409]);
+    const again = await write('desk', 'three');
+    expect(again.body.error).toMatchObject({ code: 'already-posted', message: expect.stringMatching(/^An update with this title and text already exists\. Nothing was saved\./) });
+    expect(await rows('cmsUpdates_drafts')).toHaveLength(1);
+    // The first form's own repeat, and another text, are saved.
+    const id = answers.find((res) => res.statusCode === 200).body.id;
+    expect((await write('desk', id)).statusCode).toBe(200);
+    expect((await write('desk', 'four', { body: 'Book by Monday.' })).statusCode).toBe(200);
+  });
+
+  it('is refused while the first one is on the site, and free again after a delete', async () => {
+    await db.doc('cmsUpdates/live').set({ ...update, visible: true, status: 'published', revision: 1 });
+    expect((await write('desk', 'again')).statusCode).toBe(409);
+    await db.doc('cmsUpdates/live').delete();
+    expect((await write('desk', 'again')).statusCode).toBe(200);
   });
 });
 

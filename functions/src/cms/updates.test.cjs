@@ -42,6 +42,12 @@ function fakeDb(seed = {}) {
     added,
     collection(name) {
       return {
+        where: (field, _op, value) => ({
+          get: async () => ({
+            docs: [...docs].filter(([key, data]) => key.startsWith(`${name}/`) && data?.[field] === value)
+              .map(([, data]) => ({ data: () => data })),
+          }),
+        }),
         doc(id) {
           const key = `${name}/${id}`;
           return {
