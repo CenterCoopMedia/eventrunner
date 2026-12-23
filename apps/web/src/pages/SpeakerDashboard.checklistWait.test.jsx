@@ -1,18 +1,17 @@
-// The checklist and the sessions below it are drawn together (#2396).
+// The sessions do not wait for the checklist's answer, and only an answer that
+// adds rows above them holds the page (#2396).
 import { act, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 
 const SPEAKER = { speakerId: 'rae', firstName: 'Rae', lastName: 'Okonkwo', status: 'approved' };
 const list = vi.hoisted(() => vi.fn());
 const hub = vi.hoisted(() => ({ changed: null }));
+const content = vi.hoisted(() => ({ value: null }));
 vi.mock('../contexts/AuthContext.jsx', () => { const user = { uid: 'me' }; return { useAuth: () => ({ user }) }; });
 vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => ({ profile: { speakerId: 'rae' }, status: 'ready' }) }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: {}, features: {} }) }));
-vi.mock('../contexts/ContentContext.jsx', () => {
-  const scheduleData = [{ id: 'one', title: 'Opening', visible: true, speakerIds: ['rae'] }];
-  return { useContent: () => ({ scheduleData }) };
-});
+vi.mock('../contexts/ContentContext.jsx', () => ({ useContent: () => content.value }));
 vi.mock('../lib/speakerProfileApi.js', () => ({ getOwnSpeakerProfile: async () => SPEAKER }));
 vi.mock('../lib/speakerMaterialsApi.js', () => ({ listSpeakerSessionMaterials: list }));
 vi.mock('../components/SignInPanel.jsx', () => ({ default: () => null }));
@@ -21,73 +20,66 @@ vi.mock('../components/speaker/SpeakerResourceCard.jsx', () => ({ default: () =>
 vi.mock('../components/speaker/SpeakerSessionHub.jsx', () => ({
   default: ({ onMaterialsChanged }) => { hub.changed = onMaterialsChanged; return <p>The sessions</p>; },
 }));
+const { RouteWaitContext } = await import('../lib/routeLoading.jsx');
 const { default: SpeakerDashboard } = await import('./SpeakerDashboard.jsx');
 
 let answer;
 let refuse;
 const nextCheck = () => list.mockReturnValueOnce(new Promise((resolve, reject) => { answer = resolve; refuse = reject; }));
 const settle = (run) => act(async () => { run(); });
-const wait = (ms) => act(() => vi.advanceTimersByTime(ms));
-const sessions = () => screen.getByText('The sessions');
-const row = () => screen.queryByText('Send materials for Opening');
-
-const open = (address = '/speaker/dashboard') => act(async () => {
-  render(<MemoryRouter initialEntries={[address]}><SpeakerDashboard /></MemoryRouter>);
-});
+const PROGRAMME = [{ id: 'one', title: 'Opening', visible: true, speakerIds: ['rae'] }];
+const materialsRow = () => screen.queryByText('Send materials for Opening')?.closest('li');
+const page = () => (
+  <RouteWaitContext.Provider value={() => null}>
+    <MemoryRouter initialEntries={['/speaker/dashboard']}><SpeakerDashboard /></MemoryRouter>
+  </RouteWaitContext.Provider>
+);
+const open = () => act(async () => { content.view = render(page()); });
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   list.mockReset();
   nextCheck();
+  content.value = { scheduleData: PROGRAMME, isPending: () => false, retry: vi.fn() };
 });
-afterEach(() => vi.useRealTimers());
 
-it('draws the sessions with the answer of the checklist', async () => {
+it('draws the sessions and every row before the answer, and the answer adds no row', async () => {
   await open();
-  expect(sessions()).not.toBeVisible();
-  // The footer stays back meanwhile (index.css).
-  expect(document.querySelector('[data-page-load]')).not.toBeNull();
-  await settle(() => answer([]));
-  expect(row()).toBeVisible();
-  expect(sessions()).toBeVisible();
-  expect(document.querySelector('[data-page-load]')).toBeNull();
+  expect(screen.getByText('The sessions')).toBeVisible();
+  const rows = screen.getAllByRole('listitem');
+  expect(rows).toHaveLength(3);
+  await settle(() => answer([{ reviewStatus: 'pending' }]));
+  expect(screen.getAllByRole('listitem')).toEqual(rows);
+  expect(materialsRow()).toHaveTextContent('(done)');
 });
 
-it('draws the sessions when the check fails', async () => {
+it('keeps the rows and the sessions when the check fails', async () => {
   await open();
   await settle(() => refuse(new Error('offline')));
-  expect(screen.getByText('Your materials could not be checked.')).toBeVisible();
-  expect(sessions()).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('Your materials could not be checked.');
+  expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  expect(screen.getByText('The sessions')).toBeVisible();
 });
 
-it('draws the sessions after three seconds without an answer', async () => {
+it('keeps the marks while a sent material is checked', async () => {
   await open();
-  wait(2_999);
-  expect(sessions()).not.toBeVisible();
-  wait(1);
-  expect(sessions()).toBeVisible();
-  expect(document.querySelector('[data-page-load]')).toBeNull();
-  // A later answer is still announced.
-  await settle(() => answer([]));
-  expect(screen.getByText('Your next steps are ready.')).toBeInTheDocument();
-});
-
-it('keeps the rows and the sessions while a sent material is checked', async () => {
-  await open();
-  await settle(() => answer([]));
+  await settle(() => answer([{ reviewStatus: 'pending' }]));
   nextCheck();
   await settle(() => hub.changed());
   expect(list).toHaveBeenCalledTimes(2);
-  expect(row()).toBeVisible();
-  expect(sessions()).toBeVisible();
-  expect(screen.queryByText('Checking your next steps…')).toBeNull();
+  expect(materialsRow()).toHaveTextContent('(done)');
   expect(screen.getByRole('region', { name: 'Speaker checklist' })).toHaveAttribute('aria-busy', 'true');
-  await settle(() => answer([{ reviewStatus: 'pending' }]));
-  expect(row()).toBeNull();
+  await settle(() => answer([]));
+  expect(materialsRow()).not.toHaveTextContent('(done)');
   expect(screen.getByRole('region', { name: 'Speaker checklist' })).toHaveAttribute('aria-busy', 'false');
 });
 
-it('draws the sessions at once for a link that names them', async () => {
-  await open('/speaker/dashboard#speaker-sessions-heading');
-  expect(sessions()).toBeVisible();
+it('waits for the live programme only when the saved one has no session of the speaker', async () => {
+  content.value = { scheduleData: [], isPending: (stream) => stream === 'cmsSchedule', retry: vi.fn() };
+  await open();
+  expect(screen.queryByText('The sessions')).toBeNull();
+  expect(list).not.toHaveBeenCalled();
+  content.value = { ...content.value, scheduleData: PROGRAMME };
+  await act(async () => { content.view.rerender(page()); });
+  expect(screen.getByText('The sessions')).toBeVisible();
+  expect(materialsRow()).not.toBeNull();
 });

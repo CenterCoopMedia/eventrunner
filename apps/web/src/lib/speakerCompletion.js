@@ -1,10 +1,13 @@
 import { materialCounts, sessionNeedsMaterials, speakerHasBio, speakerHasHeadshot } from 'shared/speakerReadiness';
 
 /**
- * One set of requirements supplies both the outstanding list and the meter.
+ * One set of requirements supplies both the checklist and the meter.
  * The test behind each item is shared/speakerReadiness, the same rule the
  * staff reminder email reads, so a reminder never asks for an item this list
  * shows as done.
+ *
+ * The requirements come from the speaker and the sessions alone. The materials
+ * only complete them, so the checklist has all its rows before that answer.
  */
 export function speakerCompletion({ speaker, sessions, materialsBySession }) {
   const bioPath = '/speaker/profile/bio';
@@ -43,6 +46,6 @@ export function speakerCompletion({ speaker, sessions, materialsBySession }) {
   return {
     completed: requirements.filter((item) => item.complete).length,
     total: requirements.length,
-    outstanding: requirements.filter((item) => !item.complete),
+    requirements,
   };
 }

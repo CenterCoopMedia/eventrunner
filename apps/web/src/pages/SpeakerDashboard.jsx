@@ -6,7 +6,7 @@
 // Only accepted and approved records enter. Every other signed-in account is
 // sent to the attendee dashboard; a failed request stays visible and retryable
 // because a network error is not evidence that the account is not a speaker.
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useOutletContext } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import AdminEntryLink from '../components/AdminEntryLink.jsx';
@@ -18,6 +18,7 @@ import { useProfile } from '../contexts/ProfileContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import LiveUpdatesCard from '../components/LiveUpdatesCard.jsx';
 import LoadingState from '../components/LoadingState.jsx';
+import { useContentPending } from '../components/useContentWait.jsx';
 import SignInPanel from '../components/SignInPanel.jsx';
 import SpeakerSessionHub from '../components/speaker/SpeakerSessionHub.jsx';
 import SpeakerActionItems from '../components/speaker/SpeakerActionItems.jsx';
@@ -26,6 +27,7 @@ import SpeakerStatusHeader from '../components/speaker/SpeakerStatusHeader.jsx';
 import { secondaryActionClass } from '../components/controlClasses.js';
 import { getOwnSpeakerProfile } from '../lib/speakerProfileApi.js';
 import { speakerRefusalWords } from '../lib/speakerSpanish.js';
+import { selectOwnSpeakerSessions } from '../lib/speakerSessions.js';
 import { useOwnSpeaker } from '../lib/useOwnSpeaker.js';
 import { isSpeakerDashboardEligible } from '../lib/speakerDashboardEligibility.js';
 import { useRouteResult } from '../lib/routeResult.js';
@@ -40,9 +42,6 @@ const SPEAKER_STATUS = Object.freeze({
     detail: ['Your speaker profile is live on the public programme.', 'Tu perfil de ponente ya aparece en el programa público.'],
   },
 });
-
-/** The longest the sessions wait for the checklist above them (#2396). */
-const CHECKLIST_WAIT_MS = 3_000;
 
 const statusCardClass =
   'rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md';
@@ -60,16 +59,11 @@ export default function SpeakerDashboard() {
   const [load, setLoad] = useState({ scope: '', status: 'idle', speaker: null, error: null });
   const [attempt, setAttempt] = useState(0);
   const [materialsRevision, setMaterialsRevision] = useState(0);
-  const [checklistWaiting, setChecklistWaiting] = useState(true);
-  // Whose sessions are drawn. Once drawn, no later check hides them again.
-  const [drawnScope, setDrawnScope] = useState(null);
 
   useEffect(() => {
     if (!user || accountStatus !== 'ready' || !speakerId) return undefined;
     let current = true;
     setLoad({ scope, status: 'loading', speaker: null, error: null });
-    setChecklistWaiting(true);
-    setDrawnScope(null);
     getOwnSpeakerProfile({ user, speakerId }).then(
       (speaker) => {
         if (current) setLoad({ scope, status: 'ready', speaker, error: null });
@@ -90,22 +84,13 @@ export default function SpeakerDashboard() {
     };
   }, [user, accountStatus, speakerId, scope, attempt]);
 
-  // The checklist grows when its answer arrives, so what is below it is drawn
-  // with that answer and does not move. A link to a place on this page does
-  // not wait: ScrollReset looks for that place for a short time only.
+  // A session that the page's own copy of the programme does not have yet
+  // would add rows above the sessions, so the page waits for the live answer.
+  const { pending: schedulePending, onRetry: retrySchedule } = useContentPending('cmsSchedule');
+  const waitsForSchedule = schedulePending && selectOwnSpeakerSessions(scheduleData, speakerId, eventConfig).length === 0;
   const ready = load.scope === scope && load.status === 'ready';
-  const drawn = drawnScope === scope;
-  useLayoutEffect(() => {
-    if (!ready || drawn) return undefined;
-    if (!checklistWaiting || location.hash) {
-      setDrawnScope(scope);
-      return undefined;
-    }
-    const timer = setTimeout(() => setDrawnScope(scope), CHECKLIST_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [ready, drawn, checklistWaiting, location.hash, scope]);
 
-  useRouteResult(Boolean(user) && Boolean(speakerId) && ready);
+  useRouteResult(Boolean(user) && Boolean(speakerId) && ready && !waitsForSchedule);
 
   if (user && (accountStatus === 'pending-account' || (!speakerId && linkPending))) {
     return (
@@ -157,6 +142,13 @@ export default function SpeakerDashboard() {
   }
 
   if (!isSpeakerDashboardEligible(load.speaker)) return <Navigate to="/dashboard" replace />;
+  if (waitsForSchedule) {
+    return (
+      <div className="mt-lg">
+        <LoadingState pageLoad recover onRetry={retrySchedule} label={text('Loading your speaker dashboard…', 'Cargando tu panel de ponente…')} />
+      </div>
+    );
+  }
   const status = SPEAKER_STATUS[load.speaker.status];
   const searchParams = new URLSearchParams(location.search);
 
@@ -186,47 +178,43 @@ export default function SpeakerDashboard() {
         eventConfig={eventConfig}
         user={user}
         refreshKey={materialsRevision}
-        onWaitingChange={setChecklistWaiting}
       />
 
-      {/* While it is held, it marks the page as loading, so the footer stays back (index.css). */}
-      <div hidden={!drawn} data-page-load={drawn ? undefined : ''} data-loading-stage={drawn ? undefined : 'initial'}>
-        <SpeakerSessionHub
-          user={user}
-          eventConfig={eventConfig}
-          scheduleData={scheduleData}
-          speakerId={speakerId}
-          requestedSessionId={searchParams.get('session')}
-          requestedTab={searchParams.get('tab')}
-          navigationKey={location.key}
-          onMaterialsChanged={() => setMaterialsRevision((value) => value + 1)}
-        />
+      <SpeakerSessionHub
+        user={user}
+        eventConfig={eventConfig}
+        scheduleData={scheduleData}
+        speakerId={speakerId}
+        requestedSessionId={searchParams.get('session')}
+        requestedTab={searchParams.get('tab')}
+        navigationKey={location.key}
+        onMaterialsChanged={() => setMaterialsRevision((value) => value + 1)}
+      />
 
-        <SpeakerResourceCard />
+      <SpeakerResourceCard />
 
-        <div className="mt-xl grid items-start gap-lg lg:grid-cols-2">
-          <section aria-labelledby="speaker-status-heading" className={statusCardClass}>
-            <h2 id="speaker-status-heading" className="font-heading text-h3 font-semibold text-text-primary">
-              {text('Your speaker profile', 'Tu perfil de ponente')}
-            </h2>
-            <dl className="mt-md font-data text-caption">
-              <div>
-                <dt className="text-text-secondary">{text('Speaker status', 'Estado como ponente')}</dt>
-                <dd className="text-text-primary">{text(...status.label)}</dd>
-              </div>
-            </dl>
-            <p className="mt-sm text-body text-text-secondary">{text(...status.detail)}</p>
-            <Link to="/speaker/profile" className={`${secondaryActionClass} mt-md`}>
-              {text('Edit your speaker profile', 'Editar tu perfil de ponente')}
-            </Link>
-          </section>
-
-          {features.liveUpdates ? (
-            <div className="min-w-0">
-              <LiveUpdatesCard />
+      <div className="mt-xl grid items-start gap-lg lg:grid-cols-2">
+        <section aria-labelledby="speaker-status-heading" className={statusCardClass}>
+          <h2 id="speaker-status-heading" className="font-heading text-h3 font-semibold text-text-primary">
+            {text('Your speaker profile', 'Tu perfil de ponente')}
+          </h2>
+          <dl className="mt-md font-data text-caption">
+            <div>
+              <dt className="text-text-secondary">{text('Speaker status', 'Estado como ponente')}</dt>
+              <dd className="text-text-primary">{text(...status.label)}</dd>
             </div>
-          ) : null}
-        </div>
+          </dl>
+          <p className="mt-sm text-body text-text-secondary">{text(...status.detail)}</p>
+          <Link to="/speaker/profile" className={`${secondaryActionClass} mt-md`}>
+            {text('Edit your speaker profile', 'Editar tu perfil de ponente')}
+          </Link>
+        </section>
+
+        {features.liveUpdates ? (
+          <div className="min-w-0">
+            <LiveUpdatesCard />
+          </div>
+        ) : null}
       </div>
     </article>
   );

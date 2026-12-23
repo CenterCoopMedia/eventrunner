@@ -1,5 +1,6 @@
 // The speaker dashboard and the profile steps in Spanish (Refs #2216):
-// labels, keyboard and layout shift at phone and desktop widths.
+// labels, keyboard and layout shift at phone and desktop widths. A late
+// checklist answer moves nothing, in both languages (#2396).
 /* global document, window */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -33,6 +34,13 @@ test.afterAll(async () => {
   await adminAuth().deleteUser(uid);
 });
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/src/generated/eventConfig.js*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, { contentLanguages: ${JSON.stringify(BILINGUAL)} });` });
+  });
+});
+
 async function settledShift(page, name) {
   await page.evaluate(() => document.fonts.ready);
   const shifts = await page.evaluate(() => new Promise((done) => { window.requestAnimationFrame(() => window.requestAnimationFrame(() => done(window.shifts))); }));
@@ -47,10 +55,6 @@ async function settledShift(page, name) {
 for (const width of [390, 1440]) {
   test(`a speaker uses the dashboard and the profile steps in Spanish at ${width} px`, async ({ page }) => {
     test.setTimeout(120_000);
-    await page.route('**/src/generated/eventConfig.js*', async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, { contentLanguages: ${JSON.stringify(BILINGUAL)} });` });
-    });
     await page.addInitScript(() => {
       window.shifts = [];
       new PerformanceObserver((list) => {
@@ -96,5 +100,35 @@ for (const width of [390, 1440]) {
     await page.keyboard.press('Enter');
     await expect(main.getByRole('heading', { level: 2, name: 'Biografía y foto' })).toBeFocused();
     await expect(main.getByText('Guardado para revisión.')).toBeVisible();
+  });
+}
+
+// The place of the sessions is compared, and not only the layout shift: a
+// shift counts for less when the sessions are near the edge of the screen.
+for (const width of [390, 1440]) for (const language of ['en', 'es']) for (const result of ['answer', 'failure']) {
+  test(`a late ${result} does not move the sessions at ${width}px in ${language}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height: 844 });
+    await signIn(page, email);
+    const { promise: held, resolve: release } = Promise.withResolvers();
+    await page.route('**/listSessionMaterials', async (route) => {
+      await held;
+      if (result === 'failure') await route.abort();
+      else await route.fulfill({ json: { materials: [{ id: 'sent', reviewStatus: 'pending' }] } });
+    });
+    await page.goto(`/speaker/dashboard?lang=${language}`);
+    const steps = page.locator('section[aria-labelledby="speaker-action-items-heading"] [role="region"]');
+    const sessions = page.locator('#speaker-sessions-heading');
+    await expect(sessions).toBeVisible({ timeout: 20_000 });
+    await expect(steps).toHaveAttribute('aria-busy', 'true');
+    await page.evaluate(() => document.fonts.ready);
+    const top = () => sessions.evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
+    const before = await top();
+    release();
+    await expect(steps).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 });
+    if (result === 'failure') await expect(steps.getByRole('alert')).toBeVisible();
+    else await expect(steps.getByRole('listitem').last()).toContainText('✓');
+    expect(await top()).toBe(before);
+    await page.screenshot({ path: path.join(EVIDENCE, `late-speaker-${result}-${language}-${width}.png`), fullPage: true });
   });
 }

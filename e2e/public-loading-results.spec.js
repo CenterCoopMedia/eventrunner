@@ -96,7 +96,7 @@ async function expectSpokenStatus(status, text) {
 }
 
 async function expectStages(page, label, busy) {
-  await expect(page.locator('.loading-status__label').filter({ hasText: label })).toBeVisible();
+  await expect(page.locator('.loading-status__label').filter({ hasText: label }).or(busy.getByText(label))).toBeVisible();
   await expect(busy).toHaveAttribute('aria-busy', 'true');
   await page.clock.fastForward(1100);
   await expectSpokenStatus(statusLine(page, label), label);
