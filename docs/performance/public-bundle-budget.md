@@ -130,11 +130,15 @@ error boundary's recovery. A successful prefetch avoids the route loading placeh
 
 Venue networks fail between two taps, and a page whose code was never loaded cannot open
 then. While the page is idle, a signed-in person with a ticket or a registration gets the
-code of My schedule, a session and My tickets, the published program, and their saved
-sessions. This starts 24 hours before the event and stops when it ends
-(`src/components/VenuePages.jsx`, `src/lib/venueData.js`). The code and the list of speakers
-are about 75 KB, compressed. The program comes from the database, as on the schedule page.
-Everybody else, and any connection with Save-Data or 2G, downloads nothing early.
+code of My schedule, a session and My tickets, the published program, their saved sessions
+and their tickets. This starts 24 hours before the event and stops when it ends
+(`src/components/VenuePages.jsx`, `src/lib/venueData.js`).
+
+Measured on December 23, 2026, compressed: about 40 KB of code and 43 KB for a program of 200
+sessions with 500-character descriptions (11 KB for 50 sessions). The build's list of speakers comes with the code and
+grows with the event. Everybody else, and any connection that reports Save-Data or 2G,
+downloads nothing early. A 3G connection does download it, and an iPhone reports no connection
+type, so it always does.
 
 ## Acceptance
 

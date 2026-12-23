@@ -3,6 +3,8 @@ import { appCheckHeaders } from './firebaseLoader.js';
 
 export const TICKETING_ID_RE = /^[A-Za-z0-9_-]{1,160}$/;
 
+const NO_ANSWER = 'We could not reach ticketing. Check your connection and try again.';
+
 export class TicketingRequestError extends Error {
   constructor(code, message, status = 0) {
     super(message);
@@ -20,7 +22,9 @@ export async function ticketingRequest(name, { user, body, query, signal } = {})
   if (user) {
     try {
       headers.Authorization = `Bearer ${await user.getIdToken()}`;
-    } catch {
+    } catch (error) {
+      // An old sign-in token needs the network too.
+      if (error?.code === 'auth/network-request-failed') throw new TicketingRequestError('network', NO_ANSWER);
       throw new TicketingRequestError('unauthenticated', 'Your session has expired. Sign in again.', 401);
     }
   }
@@ -35,7 +39,7 @@ export async function ticketingRequest(name, { user, body, query, signal } = {})
     });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
-    throw new TicketingRequestError('network', 'We could not reach ticketing. Check your connection and try again.');
+    throw new TicketingRequestError('network', NO_ANSWER);
   }
   let payload;
   try { payload = await response.json(); } catch { payload = null; }
