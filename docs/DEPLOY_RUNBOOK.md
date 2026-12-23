@@ -2002,26 +2002,29 @@ keeps it archived, and continues with the other expired archives; it fails
 again each day until protection is off.
 
 There is one exception. `purge-now` with the exact `confirm_site` turns protection
-off itself when the site's own database counts 0 attendees, 0 sign-ups and 0
-orders:
+off itself when the site's own database counts 0 attendees, 0 sign-ups, 0
+orders and 0 messages from people:
 
-1. It counts before it writes the deletion record or removes anything.
+1. It counts before it stops or removes anything, so it refuses a site with
+   people while that site still works.
 2. At the database step it stops Hosting and deletes every function of the site,
    because only functions write these records. It waits 10 minutes, longer than
-   any function runs.
+   the 540 seconds that a request in progress can still write.
 3. It counts again, turns protection off, counts once more, and deletes the
    database.
 
 Any count above 0, or a count it cannot read, stops the purge with
 `database: delete protection stays on` and the reason. If the deletion stops
 after protection is off, the script turns protection on again. Every retry of
-that purge must pass the same counts. The counts are:
+that purge must pass the same counts. From step 2 on, an error also says that the
+site is off and that the next step is `purge-now` again. The counts are:
 
 | Count | Records |
 |---|---|
 | Attendees | accounts (`users`) without the `site_team` role, and `tickets` |
 | Sign-ups | `event_signups`, `event_email_subscribers` and `event_email_requests` |
 | Orders | `ticket_sync_queue`, `ticket_orders`, `ticket_payment_attempts` and `invoices` |
+| Messages | `session_pitches`, `change_requests`, `contact_messages` and `feedback` |
 
 Speakers, pages and other content do not count, so read the site before you
 delete it. For every other site, turn protection off by hand, and only when the

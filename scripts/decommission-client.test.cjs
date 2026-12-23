@@ -2,6 +2,8 @@
 
 const assert = require('node:assert/strict');
 const { createHash, generateKeyPairSync } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const { makeFakeDb, makeFakeSecrets } = require('../console/functions/src/fakes.cjs');
 const { fakeRouteMap } = require('../console/functions/src/fakeRouteMap.cjs');
@@ -593,7 +595,7 @@ test('purge-now turns delete protection off for a confirmed site with no people,
     'count', 'PATCH database', 'GET database', 'count', 'DELETE database',
   ]);
   assert.equal(s.state.database, false);
-  assert.ok(s.logs.includes('database: no attendees, sign-ups or orders; delete protection turned off'));
+  assert.ok(s.logs.includes('database: no attendees, sign-ups, orders or messages; delete protection turned off'));
 });
 
 test('purge-now keeps a protected site that holds people, or that it cannot count, untouched', async () => {
@@ -607,9 +609,11 @@ test('purge-now keeps a protected site that holds people, or that it cannot coun
     [{ ticket_sync_queue: 1 }, 'the site is not empty (orders: 1)'],
     [{ ticket_orders: 1 }, 'the site is not empty (orders: 1)'],
     [{ ticket_payment_attempts: 1 }, 'the site is not empty (orders: 1)'],
+    ...['session_pitches', 'change_requests', 'contact_messages', 'feedback'].map((name) => [{ [name]: 1 }, 'the site is not empty (messages: 1)']),
     [{ invoices: 1, tickets: 4 }, 'the site is not empty (orders: 1, attendees: 4)'],
     ...['users', 'siteTeam', 'tickets', 'event_signups', 'event_email_subscribers', 'event_email_requests',
-      'ticket_sync_queue', 'ticket_orders', 'ticket_payment_attempts', 'invoices'].map((name) => [{ [name]: failed }, 'cannot count']),
+      'ticket_sync_queue', 'ticket_orders', 'ticket_payment_attempts', 'invoices',
+      'session_pitches', 'change_requests', 'contact_messages', 'feedback'].map((name) => [{ [name]: failed }, 'cannot count']),
     [{ ticket_orders: () => undefined }, 'cannot count ticket_orders'],
   ];
   for (const [records, reason] of cases) {
@@ -619,6 +623,7 @@ test('purge-now keeps a protected site that holds people, or that it cannot coun
     assert.equal(await s.run('purge', true), 1, label);
     assert.ok(s.logs.some((line) => line.includes(`database: delete protection stays on: ${reason}`)), `${label}: ${s.logs.join(' ')}`);
     assert.equal(mutations(s).length, 0, label);
+    assert.ok(!s.logs.join(' ').includes('The site is off'), label);
     assert.equal(s.db.read('console_deleted_sites/a1'), undefined, label);
     assert.equal(s.db.read('applications/a1').status, 'ready', label);
     assert.deepEqual(s.state, before, label);
@@ -643,6 +648,39 @@ test('a person who arrives at any point of the purge keeps the database, and pro
     assert.equal(options.protectedDatabase, true, arrival);
     assert.equal(s.state.project.state, 'ACTIVE', arrival);
   }
+});
+
+test('an error after the site is off says so, and names the next run', async () => {
+  const off = /The site is off: .*run Decommission client again with purge-now and the same confirm_site/;
+  const s = setup({ protectedDatabase: true });
+  const domain = `DELETE firebasehosting.googleapis.com/v1beta1/projects/${PROJECT}/sites/${SITE}/customDomains/${DOMAIN}`;
+  s.failures.set(domain, 400);
+  assert.equal(await s.run('purge', true), 1);
+  assert.match(s.logs.at(-1), /custom-domain: .*HTTP 400/);
+  assert.match(s.logs.at(-1), off);
+  s.failures.clear();
+  assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
+
+  const stuck = setup({ protectedDatabase: true, state: { functionsStay: true } });
+  assert.equal(await stuck.run('purge', true), 1);
+  assert.match(stuck.logs.at(-1), off);
+  // A retry that is refused before its first step says it too.
+  assert.equal(await stuck.run('purge'), 1);
+  assert.match(stuck.logs.at(-1), off);
+});
+
+test('no function of a site can run longer than the wait before the last count', () => {
+  const root = path.join(__dirname, '../functions/src');
+  const seconds = fs.readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.cjs') && !file.endsWith('.test.cjs'))
+    .flatMap((file) => {
+      const source = fs.readFileSync(path.join(root, file), 'utf8');
+      return [...source.matchAll(/timeoutSeconds:\s*([\w.]+)/g)].map(([, value]) => {
+        const number = Number(value) || Number(source.match(new RegExp(`const ${value} = (\\d+);`))?.[1]);
+        assert.ok(number, `${file}: cannot read timeoutSeconds ${value}`);
+        return number;
+      });
+    });
+  assert.equal(Math.max(...seconds), 540, 'change FUNCTION_DRAIN_MS with the longest timeout');
 });
 
 test('the database stays while a function of the site may still run', async () => {

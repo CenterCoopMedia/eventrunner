@@ -601,13 +601,18 @@ const PEOPLE_RECORDS = Object.freeze({
   orders: ['ticket_sync_queue', 'ticket_orders', 'ticket_payment_attempts', 'invoices'],
   attendees: ['users', 'tickets'],
   'sign-ups': ['event_signups', 'event_email_subscribers', 'event_email_requests'],
+  messages: ['session_pitches', 'change_requests', 'contact_messages', 'feedback'],
 });
-// No function of a site runs for more than 540 seconds.
+// How long a request that already runs can still write after its function is
+// deleted. The longest timeout in functions/src is 540 seconds, which a test
+// checks. One minute more covers the end of that request.
 const FUNCTION_DRAIN_MS = 10 * 60 * 1000;
+const SITE_OFF = 'The site is off: Hosting is stopped and its functions are deleted or partly deleted. It does not come back by itself. '
+  + 'If the reason above is a count, read those records first. Then run Decommission client again with purge-now and the same confirm_site.';
 // Google limits function changes per minute.
 const FUNCTION_PAUSE_MS = 1500;
 
-/** Refuse unless the site's own database counts no attendees, sign-ups or orders. */
+/** Refuse unless the site's own database counts no records of people. */
 async function requireEmptySite(ctx) {
   const db = ctx.deps.clientDb(ctx.resources.projectId);
   async function count(name, query) {
@@ -689,17 +694,18 @@ async function database(ctx) {
     await deleteDatabase(ctx, base);
     return;
   }
+  // Saved first, so a run that dies from here on still says that the site is off.
+  await tombRef(ctx).update({ emptySiteOnly: true, updatedAt: instant(ctx.deps) });
+  ctx.tomb = { ...ctx.tomb, emptySiteOnly: true };
   // After this nothing can write to the site, and requests in progress have ended.
   await stopHosting(ctx, 'database');
   await deleteFunctions(ctx);
   await ctx.deps.sleep(FUNCTION_DRAIN_MS);
   await requireEmptySite(ctx);
-  await tombRef(ctx).update({ emptySiteOnly: true, updatedAt: instant(ctx.deps) });
-  ctx.tomb = { ...ctx.tomb, emptySiteOnly: true };
   try {
     await setDeleteProtection(ctx, base, 'DELETE_PROTECTION_DISABLED');
     await requireEmptySite(ctx);
-    ctx.deps.log.log('database: no attendees, sign-ups or orders; delete protection turned off');
+    ctx.deps.log.log('database: no attendees, sign-ups, orders or messages; delete protection turned off');
     await deleteDatabase(ctx, base);
   } catch (err) {
     // A stopped purge leaves the database as protected as it found it.
@@ -1001,6 +1007,7 @@ async function decommission({ appId, mode, now = false, confirmSite = '', deps }
     else if (mode === 'purge') await purge(ctx, now, confirmSite);
     else throw new Error('setup: invalid mode');
   } catch (err) {
+    if (mode === 'purge' && ctx?.tomb?.emptySiteOnly) err.message += `. ${SITE_OFF}`;
     deps.log.error(`decommission-client: ${err.message}`);
     // Do not recreate a console build after its final deletion.
     if (mode !== 'verify' && ctx && (await buildRef(ctx).get()).exists) await writeRun(ctx, mode, 'failed', { error: err.message });
