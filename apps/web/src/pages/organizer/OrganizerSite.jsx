@@ -21,6 +21,7 @@ import { useComingSoon } from '../../lib/launchSource.js';
 import { useDocumentSite } from '../../lib/useDocumentTitle.js';
 import { storedImageSize } from '../../lib/storedImageSize.js';
 import { fetchEventList } from '../../lib/organizerEvents.js';
+import { RETRY_DELAY_MS } from '../../lib/retrySubscription.js';
 import { useRouteResult } from '../../lib/routeResult.js';
 import { buildNavItems } from '../../lib/siteNavigation.js';
 import OrganizerEvents from './OrganizerEvents.jsx';
@@ -95,7 +96,6 @@ export default function OrganizerSite() {
   const team = comingSoon ? user : null;
   const fetchPage = useCallback((query, signal) => fetchEventList(query, signal, team), [team]);
   const load = useCallback((signal) => {
-    setFailed(null);
     fetchPage({}, signal).then(setAnswer, (error) => {
       if (!signal?.aborted) {
         console.warn('The events could not be loaded.', error);
@@ -108,6 +108,15 @@ export default function OrganizerSite() {
     load(controller.signal);
     return () => controller.abort();
   }, [load]);
+  // With no list yet, the page tries again by itself, and at once when the
+  // signal is back. The message stays while it does.
+  useEffect(() => {
+    if (answer || !failed) return undefined;
+    const again = () => load();
+    const timer = setTimeout(again, RETRY_DELAY_MS);
+    globalThis.addEventListener('online', again);
+    return () => { clearTimeout(timer); globalThis.removeEventListener('online', again); };
+  }, [answer, failed, load]);
   // The server moves an event to the past ones at its end, so a page left
   // open reads the list again then. A failed read keeps the list it has and
   // is tried again.
@@ -128,8 +137,8 @@ export default function OrganizerSite() {
       <main id="main-content" tabIndex={-1} className="stage organizer-band flex-1">
         {failed ? (
           <EmptyState page title={text('The events could not be loaded', 'No se pudieron cargar los eventos')}
-            description={text('Check your connection and try again.', 'Comprueba tu conexión e inténtalo de nuevo.')}
-            action={<button type="button" className={primaryActionClass} onClick={() => load()}>{text('Try again', 'Inténtalo de nuevo')}</button>} />
+            description={text('Check your connection. The page tries again by itself.', 'Comprueba tu conexión. La página lo intenta de nuevo.')}
+            action={<button type="button" className={primaryActionClass} onClick={() => { setFailed(null); load(); }}>{text('Try again', 'Inténtalo de nuevo')}</button>} />
         ) : <LoadingState pageLoad label={text('Loading the events…', 'Cargando los eventos…')} />}
       </main>
     );
