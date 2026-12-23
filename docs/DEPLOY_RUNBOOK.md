@@ -1613,6 +1613,8 @@ The client console ([ADR 0007](adr/0007-client-console-self-serve-onboarding.md)
 
 Dispatch `.github/workflows/deploy-console.yml` from `main`. It runs in the GitHub Environment `console`, which is limited to `main`, and signs in with Workload Identity Federation as the console's deploy service account. The provider's condition names this workflow and that Environment, so no other workflow can use it.
 
+To deploy one exact commit, set `sha` to its full SHA. Leave it empty to deploy the head of `main`. The guard refuses a commit that is not on `main`, and a commit older than the live console unless `allow_older_sha` is on. The run's title names the commit, because GitHub records the head of `main` as the run's own commit.
+
 It deploys Firestore rules and indexes, then the functions with `scripts/deploy-functions.cjs` from `console/` in the same batches of 10 as a client site, then hosting, whose rewrites name the functions.
 
 | Environment variable | Holds |
