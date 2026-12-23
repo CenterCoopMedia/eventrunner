@@ -1097,16 +1097,22 @@ export default function AdminBranding() {
               {/* The hero's photo is the first image block of the home
                   page's hero section, edited below this panel. */}
               <div className="mt-md grid gap-md">
-                <PictureChoice
-                  legend="Phone header"
-                  choices={savedClassicHeader ? [PHONE_HEADER_CLASSIC, ...PHONE_HEADER_CHOICES] : PHONE_HEADER_CHOICES}
-                  columns={PHONE_HEADER_CHOICES.length + (savedClassicHeader ? 1 : 0)}
-                  value={form.phoneHeader || 'classic'}
-                  onChange={(value) => setForm((c) => ({ ...c, phoneHeader: value }))}
-                />
-                {fieldErrors.get('theme.phoneHeader') ? (
-                  <FieldError id="admin-theme-phoneHeader-error" message={fieldErrors.get('theme.phoneHeader')} />
-                ) : null}
+                {/* The choices place the conference's ticket button, which a site
+                    that runs small events does not have. */}
+                {features?.events === true ? null : (
+                  <>
+                    <PictureChoice
+                      legend="Phone header"
+                      choices={savedClassicHeader ? [PHONE_HEADER_CLASSIC, ...PHONE_HEADER_CHOICES] : PHONE_HEADER_CHOICES}
+                      columns={PHONE_HEADER_CHOICES.length + (savedClassicHeader ? 1 : 0)}
+                      value={form.phoneHeader || 'classic'}
+                      onChange={(value) => setForm((c) => ({ ...c, phoneHeader: value }))}
+                    />
+                    {fieldErrors.get('theme.phoneHeader') ? (
+                      <FieldError id="admin-theme-phoneHeader-error" message={fieldErrors.get('theme.phoneHeader')} />
+                    ) : null}
+                  </>
+                )}
                 <PictureChoice
                   legend="Homepage hero layout"
                   choices={HERO_LAYOUT_CHOICES}
