@@ -2012,7 +2012,8 @@ are released. Each new application's cloud project id includes a stable digest
 suffix, while retries and cleanup use the recorded project id.
 
 Each step reads and checks its result. Retry a failed purge with the same id.
-The script does not turn off Firestore delete protection or Storage retention.
+The script does not turn off Storage retention, and it turns off Firestore
+delete protection only for an empty site, as described next.
 
 **Firestore delete protection.** New and retried client databases turn on
 delete protection. Every purge (`purge-now`, the daily schedule, and a retried
@@ -2020,7 +2021,37 @@ purge) reads the default database first and stops with
 `database: turn off database delete protection before purge` before it writes
 a deletion record or removes anything. A scheduled run fails that application,
 keeps it archived, and continues with the other expired archives; it fails
-again each day until protection is off. Turn protection off only when the
+again each day until protection is off.
+
+There is one exception. `purge-now` with the exact `confirm_site` turns protection
+off itself when the site's own database counts 0 attendees, 0 sign-ups, 0
+orders and 0 messages from people:
+
+1. It counts before it stops or removes anything, so it refuses a site with
+   people while that site still works.
+2. Before the first deletion step it stops Hosting and deletes every function of
+   the site, because only functions write these records. It waits 10 minutes, longer than
+   the 540 seconds that a request in progress can still write.
+3. It counts again. A person who arrived in the meantime still has every record
+   and file, because no step has deleted them.
+4. At the database step it counts, turns protection off, counts once more, and
+   deletes the database.
+
+Any count above 0, or a count it cannot read, stops the purge with
+`database: delete protection stays on` and the reason. If the deletion stops
+after protection is off, the script turns protection on again. Every retry of
+that purge must pass the same counts. From step 2 on, an error also says that the
+site is off and that the next step is `purge-now` again. The counts are:
+
+| Count | Records |
+|---|---|
+| Attendees | accounts (`users`) without the `site_team` role, and `tickets` |
+| Sign-ups | `event_signups`, `event_email_subscribers` and `event_email_requests` |
+| Orders | `ticket_sync_queue`, `ticket_orders`, `ticket_payment_attempts` and `invoices` |
+| Messages | `session_pitches`, `change_requests`, `contact_messages` and `feedback` |
+
+Speakers, pages and other content do not count, so read the site before you
+delete it. For every other site, turn protection off by hand, and only when the
 purge is approved:
 
 1. Read the project from the application's private build record

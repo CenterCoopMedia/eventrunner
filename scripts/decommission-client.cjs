@@ -25,6 +25,7 @@ const CRM = 'https://cloudresourcemanager.googleapis.com/v3';
 const HOSTING = 'https://firebasehosting.googleapis.com/v1beta1';
 const STORAGE = 'https://storage.googleapis.com/storage/v1';
 const FIRESTORE = 'https://firestore.googleapis.com/v1';
+const FUNCTIONS = 'https://cloudfunctions.googleapis.com/';
 const SECRETS = 'https://secretmanager.googleapis.com/v1';
 const POSTMARK = 'https://api.postmarkapp.com';
 const STRIPE = 'https://api.stripe.com/v1';
@@ -78,7 +79,7 @@ async function google(ctx, label, url, options = {}) {
   return call(ctx, label, url, {
     ...options, headers: {
       Authorization: `Bearer ${token}`,
-      ...(url.startsWith(HOSTING) ? { 'x-goog-user-project': ctx.resources.projectId } : {}),
+      ...(url.startsWith(HOSTING) || url.startsWith(FUNCTIONS) ? { 'x-goog-user-project': ctx.resources.projectId } : {}),
     },
   });
 }
@@ -215,6 +216,15 @@ async function saveResources(ctx) {
 async function latestRelease(ctx) {
   if (!ctx.resources.site) return null;
   return (await google(ctx, 'Hosting release', `${releasesUrl(ctx)}?pageSize=1`, { allow: [404] }))?.releases?.[0] || null;
+}
+
+async function stopHosting(ctx, label) {
+  if (!ctx.resources.site || (await latestRelease(ctx))?.type === 'SITE_DISABLE') return;
+  let failure = new Error(`${label}: Hosting is still serving`);
+  try { await google(ctx, 'disable Hosting', releasesUrl(ctx), { method: 'POST', json: { type: 'SITE_DISABLE' } }); }
+  catch (err) { failure = err; }
+  // The release decides: a request whose answer was lost may have worked.
+  if ((await latestRelease(ctx))?.type !== 'SITE_DISABLE') throw failure;
 }
 
 async function restorableVersion(ctx, release) {
@@ -587,19 +597,140 @@ async function buckets(ctx) {
   }
 }
 
+// Records of people. A protected database that holds any of them stays.
+const PEOPLE_RECORDS = Object.freeze({
+  orders: ['ticket_sync_queue', 'ticket_orders', 'ticket_payment_attempts', 'invoices'],
+  attendees: ['users', 'tickets'],
+  'sign-ups': ['event_signups', 'event_email_subscribers', 'event_email_requests'],
+  messages: ['session_pitches', 'change_requests', 'contact_messages', 'feedback'],
+});
+// How long a request that already runs can still write after its function is
+// deleted. The longest timeout in functions/src is 540 seconds, which a test
+// checks. One minute more covers the end of that request.
+const FUNCTION_DRAIN_MS = 10 * 60 * 1000;
+const SITE_OFF = 'The site is off: Hosting is stopped and its functions may be deleted. It does not come back by itself. '
+  + 'If the reason above is a count, read those records first. Then run Decommission client again with purge-now and the same confirm_site.';
+// Google limits function changes per minute.
+const FUNCTION_PAUSE_MS = 1500;
+
+/**
+ * Refuse unless the site's own database counts no records of people. One
+ * read-only transaction holds every count to the same moment: a confirmed
+ * email request becomes a subscriber, and a queued order becomes a ticket, so
+ * counts taken one after the other could miss a person in both places.
+ */
+async function requireEmptySite(ctx) {
+  const db = ctx.deps.clientDb(ctx.resources.projectId);
+  const queries = Object.entries(PEOPLE_RECORDS).flatMap(([kind, names]) => names.map((name) => ({ kind, name, sign: 1, query: db.collection(name) })));
+  // Owners and Editors run the site and do not attend (functions/src/admin/eventStats.cjs).
+  queries.push({ kind: 'attendees', name: 'site team users', sign: -1, query: db.collection('users').where('role', '==', 'site_team') });
+  let snapshots;
+  try {
+    snapshots = await db.runTransaction((tx) => Promise.all(queries.map(({ query }) => tx.get(query.count()))), { readOnly: true });
+  } catch {
+    throw new Error('database: delete protection stays on: cannot count the records of people');
+  }
+  const totals = {};
+  queries.forEach(({ kind, name, sign }, index) => {
+    const value = snapshots[index].data().count;
+    if (!Number.isInteger(value) || value < 0) throw new Error(`database: delete protection stays on: cannot count ${name}`);
+    totals[kind] = (totals[kind] || 0) + sign * value;
+  });
+  const held = Object.entries(totals).filter(([, total]) => total !== 0).map(([kind, total]) => `${kind}: ${total}`);
+  if (held.length) throw new Error(`database: delete protection stays on: the site is not empty (${held.join(', ')})`);
+}
+
+/**
+ * Delete protection is deliberate, so a protected database stops the purge.
+ * The one exception is purge-now, with the site name confirmed, on a site
+ * that counts no people. The scheduled purge never takes it. Once a purge
+ * takes it, `emptySiteOnly` on the tombstone holds every later run to the
+ * same counts, whatever the protection state is then.
+ */
 async function readDeletableDatabase(ctx) {
   const data = await google(ctx, 'Firestore database', `${FIRESTORE}/projects/${ctx.resources.projectId}/databases/(default)`, { allow: [404] });
-  // Delete protection is deliberate. Report it, rather than silently weakening it.
-  if (data?.deleteProtectionState === 'DELETE_PROTECTION_ENABLED') throw new Error('database: turn off database delete protection before purge');
+  const isProtected = data?.deleteProtectionState === 'DELETE_PROTECTION_ENABLED';
+  if (isProtected && !ctx.confirmedNow) throw new Error('database: turn off database delete protection before purge');
+  if (isProtected || (data && ctx.tomb?.emptySiteOnly)) await requireEmptySite(ctx);
   return data;
+}
+
+/**
+ * Delete every function of the site. All its records are written by functions,
+ * and a browser calls them directly, so stopping Hosting alone stops nobody.
+ */
+async function deleteFunctions(ctx) {
+  const list = () => pages(ctx, 'functions', `${FUNCTIONS}v2/projects/${ctx.resources.projectId}/locations/-/functions?pageSize=500`, 'functions', async (url) => {
+    const page = await google(ctx, 'functions', url);
+    if (page.unreachable?.length) throw new Error('functions: the list is incomplete');
+    return page;
+  });
+  const started = [];
+  for (const { name, environment: generation } of await list()) {
+    // The v2 list names both generations. Each is deleted through its own API version.
+    const origin = `${FUNCTIONS}${generation === 'GEN_1' ? 'v1' : 'v2'}`;
+    started.push([origin, await google(ctx, 'delete function', `${origin}/${name}`, { method: 'DELETE', allow: [404] })]);
+    await ctx.deps.sleep(FUNCTION_PAUSE_MS);
+  }
+  for (const [origin, operation] of started) await finish(ctx, 'delete function', origin, operation);
+  if ((await list()).length) throw new Error('database: a function of the site remains');
+}
+
+async function setDeleteProtection(ctx, base, deleteProtectionState) {
+  await finish(ctx, 'change database delete protection', FIRESTORE, await google(ctx, 'change database delete protection', `${base}?updateMask=deleteProtectionState`, {
+    method: 'PATCH', json: { deleteProtectionState },
+  }));
+  if ((await google(ctx, 'confirm database delete protection', base)).deleteProtectionState !== deleteProtectionState) {
+    throw new Error('database: the delete protection change is unconfirmed');
+  }
+}
+
+/**
+ * Take an empty site off before the first step of the purge, and count again
+ * once nothing can write to it. A person who arrived after the first count
+ * then still has every record and file.
+ */
+async function closeEmptySite(ctx) {
+  const mark = async (field) => {
+    await tombRef(ctx).update({ [field]: true, updatedAt: instant(ctx.deps) });
+    ctx.tomb = { ...ctx.tomb, [field]: true };
+  };
+  await mark('emptySiteOnly');
+  await stopHosting(ctx, 'database');
+  await mark('siteOff');
+  await deleteFunctions(ctx);
+  await ctx.deps.sleep(FUNCTION_DRAIN_MS);
+  await requireEmptySite(ctx);
+}
+
+async function deleteDatabase(ctx, base) {
+  const op = await google(ctx, 'delete Firestore database', base, { method: 'DELETE' });
+  await finish(ctx, 'delete Firestore database', FIRESTORE, op);
+  if (await google(ctx, 'verify deleted database', base, { allow: [404] })) throw new Error('database: database remains');
 }
 
 async function database(ctx) {
   const base = `${FIRESTORE}/projects/${ctx.resources.projectId}/databases/(default)`;
-  if (!(await readDeletableDatabase(ctx))) return;
-  const op = await google(ctx, 'delete Firestore database', base, { method: 'DELETE' });
-  await finish(ctx, 'delete Firestore database', FIRESTORE, op);
-  if (await google(ctx, 'verify deleted database', base, { allow: [404] })) throw new Error('database: database remains');
+  const data = await readDeletableDatabase(ctx);
+  if (!data) return;
+  if (data.deleteProtectionState !== 'DELETE_PROTECTION_ENABLED' && !ctx.tomb.emptySiteOnly) {
+    await deleteDatabase(ctx, base);
+    return;
+  }
+  try {
+    await setDeleteProtection(ctx, base, 'DELETE_PROTECTION_DISABLED');
+    await requireEmptySite(ctx);
+    ctx.deps.log.log('database: no attendees, sign-ups, orders or messages; delete protection turned off');
+    await deleteDatabase(ctx, base);
+  } catch (err) {
+    // A stopped purge leaves the database as protected as it found it.
+    try {
+      if (await google(ctx, 'Firestore database', base, { allow: [404] })) await setDeleteProtection(ctx, base, 'DELETE_PROTECTION_ENABLED');
+    } catch (restoreError) {
+      throw new Error(`${err.message}; delete protection may be off: ${restoreError.message}`);
+    }
+    throw err;
+  }
 }
 
 // Hosting keeps a deleted custom domain for 30 days with a deleteTime, and
@@ -679,10 +810,7 @@ async function deleteProject(ctx) {
   if (!p || p.state === 'DELETE_REQUESTED') return;
   if (p.state !== 'ACTIVE') throw new Error(`project: unexpected state ${p.state}`);
   // Immediate purge must also stop serving, even if archive was skipped.
-  if (ctx.resources.site && (await latestRelease(ctx))?.type !== 'SITE_DISABLE') {
-    await google(ctx, 'disable Hosting', releasesUrl(ctx), { method: 'POST', json: { type: 'SITE_DISABLE' } });
-    if ((await latestRelease(ctx))?.type !== 'SITE_DISABLE') throw new Error('project: Hosting is still serving');
-  }
+  await stopHosting(ctx, 'project');
   await finish(ctx, 'delete project', CRM, await google(ctx, 'delete project', `${CRM}/projects/${ctx.resources.projectId}`, { method: 'DELETE' }));
   ctx.projectDeletionRequested = true;
   const after = await project(ctx);
@@ -805,6 +933,7 @@ function checkPurge(ctx, app, build, now, confirmSite) {
 
 async function purge(ctx, now, confirmSite) {
   if (now) checkConfirmation(ctx, ctx.app, confirmSite);
+  ctx.confirmedNow = now;
   if (!ctx.tomb) {
     checkPurge(ctx, ctx.app, ctx.build, now, confirmSite);
     // Discover with reads only. An ownership or legacy inventory failure must
@@ -813,8 +942,10 @@ async function purge(ctx, now, confirmSite) {
   } else if (ctx.resources.projectId && !ctx.completed.includes('project')) await project(ctx);
   // Refuse before the tombstone or any destructive step, including on a
   // resumed purge. Recheck at database deletion for concurrent changes.
+  let closeFirst = false;
   if (ctx.resources.projectId && !ctx.projectDeleting && !ctx.completed.includes('database') && !ctx.completed.includes('project')) {
-    await readDeletableDatabase(ctx);
+    const data = await readDeletableDatabase(ctx);
+    closeFirst = Boolean(data) && (data.deleteProtectionState === 'DELETE_PROTECTION_ENABLED' || Boolean(ctx.tomb?.emptySiteOnly));
   }
   if (!ctx.tomb) {
     // One transaction checks the window and makes purge irreversible to restore.
@@ -847,6 +978,7 @@ async function purge(ctx, now, confirmSite) {
     });
   }
   await refreshApplicationRouteMap(ctx.deps, ctx.appId);
+  if (closeFirst) await closeEmptySite(ctx);
   for (const step of STEPS) {
     if (ctx.completed.includes(step.id)) continue;
     if (!ctx.resources.projectId && ['ticket-webhooks', 'buckets', 'database', 'custom-domain', 'project'].includes(step.id)) continue;
@@ -893,6 +1025,7 @@ async function decommission({ appId, mode, now = false, confirmSite = '', deps }
     else if (mode === 'purge') await purge(ctx, now, confirmSite);
     else throw new Error('setup: invalid mode');
   } catch (err) {
+    if (mode === 'purge' && ctx?.tomb?.siteOff) err.message += `. ${SITE_OFF}`;
     deps.log.error(`decommission-client: ${err.message}`);
     // Do not recreate a console build after its final deletion.
     if (mode !== 'verify' && ctx && (await buildRef(ctx).get()).exists) await writeRun(ctx, mode, 'failed', { error: err.message });
@@ -949,10 +1082,11 @@ function realDeps(env) {
   const { getFirestore } = require('firebase-admin/firestore');
   const { createSecretStore } = require('../console/functions/src/secretStore.cjs');
   const credential = applicationDefault();
-  const app = getApps().find((a) => a.name === env.CONSOLE_PROJECT_ID) || initializeApp({ credential, projectId: env.CONSOLE_PROJECT_ID }, env.CONSOLE_PROJECT_ID);
+  const appFor = (projectId) => getApps().find((a) => a.name === projectId) || initializeApp({ credential, projectId }, projectId);
+  const app = appFor(env.CONSOLE_PROJECT_ID);
   const store = (projectId) => createSecretStore({ projectId, getAccessToken: () => credential.getAccessToken(), fetch: globalThis.fetch });
   return {
-    env, db: getFirestore(app), consoleSecrets: store(env.CONSOLE_PROJECT_ID), clientSecrets: store,
+    env, db: getFirestore(app), clientDb: (projectId) => getFirestore(appFor(projectId)), consoleSecrets: store(env.CONSOLE_PROJECT_ID), clientSecrets: store,
     routeMaps: createRouteMapStore({
       bucket: env.CONSOLE_CLIENT_ROUTE_MAP_BUCKET,
       getStorage: () => require('firebase-admin/storage').getStorage(app),
