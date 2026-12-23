@@ -13,15 +13,15 @@ const { GLOBAL_TOKEN_NAMES } = require('../render.cjs');
 module.exports = {
   id: 'event.cancelled',
   subject: 'Cancelled: {{event_title}}',
-  tokens: [...GLOBAL_TOKEN_NAMES, 'event_title', 'event_when', 'event_where', 'event_url', 'join_url', 'join_notes', 'cancel_url'],
+  tokens: [...GLOBAL_TOKEN_NAMES, 'event_title', 'event_when', 'event_where', 'event_organizers', 'event_url', 'join_url', 'join_notes', 'cancel_url'],
   requiredTokens: ['event_title', 'event_when'],
   storeRendered: false,
   html: wrap([
-    '<p>{{event_title}} is cancelled. It was planned for {{event_when}}.</p>',
+    '<p>{{event_title}} is cancelled. It was planned for {{event_when}}.{{#if event_organizers}}<br>{{event_organizers}}{{/if}}</p>',
     '<p>You do not need to do anything. Reply to this email if you have a question.</p>',
   ].join('\n')),
   text: [
-    '{{event_title}} is cancelled. It was planned for {{event_when}}.', '',
+    '{{event_title}} is cancelled. It was planned for {{event_when}}.{{#if event_organizers}}\n{{event_organizers}}{{/if}}', '',
     'You do not need to do anything. Reply to this email if you have a question.',
     '', TEXT_FOOTER,
   ].join('\n'),

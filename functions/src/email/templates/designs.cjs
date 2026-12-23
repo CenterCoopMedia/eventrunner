@@ -105,7 +105,7 @@ function build({ design, look, source, title: heading, notice, values, escapeHtm
     `<p style="margin:${margin};${text};font-size:16px;line-height:1.55;color:${color};">${content}</p>`;
   const wrapped = (content, color) => `<div style="${text};font-size:16px;line-height:1.55;color:${color};">\n${content}\n</div>`;
 
-  const where = '{{#if event_where}}{{event_where}}{{/if}}{{#if join_notes}}<br><span style="white-space:pre-line;">{{join_notes}}</span>{{/if}}';
+  const where = '{{#if event_where}}{{event_where}}{{/if}}{{#if event_organizers}}<br>{{event_organizers}}{{/if}}{{#if join_notes}}<br><span style="white-space:pre-line;">{{join_notes}}</span>{{/if}}';
   const noticeButton = (below) => (values.join_url ? button('{{join_url}}', notice.join, below) : button('{{event_url}}', notice.page, below));
   const noticeLinks = (color) => `<p style="margin:0;${text};font-size:14px;line-height:1.6;color:${color};">${linkRow([
     values.join_url && link('{{event_url}}', notice.page, color),
@@ -130,7 +130,7 @@ function build({ design, look, source, title: heading, notice, values, escapeHtm
           + (notice.opening ? paragraph(notice.opening, c.body.text, '14px 0 0 0') : '')),
         row(c.body.ground, '20px 32px 0 32px', card(
           cell('<strong style="font-size:18px;">{{event_date}}</strong>{{#if event_hours}}<br>{{event_hours}}{{/if}}', dashed)
-          + cell(`<p style="margin:0 0 14px 0;"><strong>{{event_where}}</strong>{{#if join_notes}}<br><span style="white-space:pre-line;">{{join_notes}}</span>{{/if}}</p>${noticeButton(0)}`),
+          + cell(`<p style="margin:0 0 14px 0;"><strong>{{event_where}}</strong>{{#if event_organizers}}<br>{{event_organizers}}{{/if}}{{#if join_notes}}<br><span style="white-space:pre-line;">{{join_notes}}</span>{{/if}}</p>${noticeButton(0)}`),
         )),
         row(c.body.ground, '20px 32px 24px 32px', (notice.lead && notice.leadInTicket ? paragraph(notice.lead, c.body.text) : '') + closing(c.body.text) + noticeLinks(c.body.link)),
       );

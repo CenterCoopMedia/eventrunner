@@ -42,14 +42,14 @@ function eventNotice(subject, lead, cancel, notice) {
     },
     html: [
       leadHtml,
-      '<p><strong>Cuándo:</strong> {{event_when}}{{#if event_where}}<br><strong>Dónde:</strong> {{event_where}}{{/if}}</p>',
+      '<p><strong>Cuándo:</strong> {{event_when}}{{#if event_where}}<br><strong>Dónde:</strong> {{event_where}}{{/if}}{{#if event_organizers}}<br>{{event_organizers}}{{/if}}</p>',
       '{{#if join_url}}<p><a href="{{join_url}}">Participa en línea</a></p><p>Si el enlace no funciona, copia esta dirección en tu navegador:<br>{{join_url}}</p>{{/if}}',
       '{{#if join_notes}}<p style="white-space:pre-line;">{{join_notes}}</p>{{/if}}',
       cancelHtml,
     ],
     text: [
       lead, '',
-      'Cuándo: {{event_when}}{{#if event_where}}\nDónde: {{event_where}}{{/if}}',
+      'Cuándo: {{event_when}}{{#if event_where}}\nDónde: {{event_where}}{{/if}}{{#if event_organizers}}\n{{event_organizers}}{{/if}}',
       'Página del evento: {{event_url}}', '',
       `{{#if join_url}}Participa en línea: {{join_url}}\n\n{{/if}}{{#if join_notes}}{{join_notes}}\n\n{{/if}}${cancelText}`,
     ],
@@ -252,11 +252,11 @@ const SPANISH = {
   'event.cancelled': spanish({
     subject: 'Cancelado: {{event_title}}',
     html: [
-      '<p>Se canceló {{event_title}}. Estaba previsto para el {{event_when}}.</p>',
+      '<p>Se canceló {{event_title}}. Estaba previsto para el {{event_when}}.{{#if event_organizers}}<br>{{event_organizers}}{{/if}}</p>',
       '<p>No tienes que hacer nada. Responde a este correo si tienes alguna pregunta.</p>',
     ],
     text: [
-      'Se canceló {{event_title}}. Estaba previsto para el {{event_when}}.', '',
+      'Se canceló {{event_title}}. Estaba previsto para el {{event_when}}.{{#if event_organizers}}\n{{event_organizers}}{{/if}}', '',
       'No tienes que hacer nada. Responde a este correo si tienes alguna pregunta.',
     ],
   }),
