@@ -12,9 +12,9 @@
  * Firestore.
  *
  * THE JOB (runConferenceRetention) emails the Owners 30 and 7 days before the
- * date (deletionNotices.cjs). It deletes nothing yet: that comes with the
- * switch. Off until `config/event.conferenceDeletionSince` is set, and nothing
- * sets it yet. A conference that ended before that time is never touched. A
+ * date (deletionNotices.cjs), and deletes on the date
+ * (conferenceDeletion.cjs). Off until `config/event.conferenceDeletionSince`
+ * is set. Only scripts/set-data-retention.cjs sets it. A conference that ended before that time is never touched. A
  * read-only site gets the emails too, because that is how a finished event is
  * closed.
  */
@@ -25,6 +25,7 @@ const { conferenceEnd, conferenceDeletionSince } = require('shared/config/dataDe
 const {
   NOTICES, CONFERENCE, nextStep, dueMsOf, giveNotice, alertFailure, closeAlerts, waitingOf,
 } = require('./deletionNotices.cjs');
+const { deleteConference } = require('./conferenceDeletion.cjs');
 const { refusalFor } = require('../users/records.cjs');
 const { isOrderSettled, SETTLED_BY } = require('../ticketing/orderNames.cjs');
 
@@ -84,9 +85,9 @@ const eventRef = (db) => db.collection('config').doc('event');
 /**
  * One pass of the hourly job.
  *
- * @param {{ db, getConfig, sendEmail: Function, now?: () => number, log?: Console }} deps
+ * @param {{ db, auth, getBucket: () => object, getConfig, sendEmail: Function, deadlineMs: number, now?: () => number, log?: Console }} deps
  */
-async function runConferenceRetention({ db, getConfig, sendEmail, now = Date.now, log = console }) {
+async function runConferenceRetention({ db, auth, getBucket, getConfig, sendEmail, deadlineMs, now = Date.now, log = console }) {
   const event = (await eventRef(db).get()).data();
   const sinceMs = conferenceDeletionSince(event);
   const nowMs = now();
@@ -102,7 +103,13 @@ async function runConferenceRetention({ db, getConfig, sendEmail, now = Date.now
     try {
       const record = (await db.collection(NOTICES).doc(CONFERENCE).get()).data();
       const next = nextStep({ sinceMs, endsAt, record, nowMs });
-      if (next && next.step !== 'delete') await giveNotice({ db, sendEmail, config: await getConfig(), log, nowMs }, subject, next, record);
+      if (next?.step === 'delete') {
+        const { failed: incomplete } = await deleteConference({ db, auth, getBucket, now, deadlineMs, log, count: countConference }, subject);
+        if (incomplete) {
+          failed.add(CONFERENCE);
+          await alertFailure({ db, nowMs }, subject);
+        }
+      } else if (next) await giveNotice({ db, sendEmail, config: await getConfig(), log, nowMs }, subject, next, record);
     } catch (err) {
       log.error('conference retention failed', { error: String(err?.message || err) });
       failed.add(CONFERENCE);
@@ -117,10 +124,13 @@ async function runConferenceRetention({ db, getConfig, sendEmail, now = Date.now
 }
 
 /**
- * getConferenceDeletion: POST → { deleteAfter, waiting }, for staff, on the
- * Data export page. `deleteAfter` is the instant the data goes, as far as is
- * known now, and `waiting` says why it waits, or null. Both are null while the
- * deletion is off, and for a conference that ended before it was turned on.
+ * getConferenceDeletion: POST → { deleteAfter, waiting, deleted }, for staff,
+ * on the Data export page. `deleteAfter` is the instant the data goes, as far
+ * as is known now, and `waiting` says why it waits, or null. Both are null
+ * while the deletion is off, and for a conference that ended before it was
+ * turned on. `deleted` is null until the deletion begins. Then it holds
+ * `startedAt`, `finishedAt` (null until the last order is done) and `counts`,
+ * also after the switch was turned off.
  */
 function createGetConferenceDeletionHandler({ db, auth, getConfig, log = console }) {
   return async (req, res) => {
@@ -134,8 +144,11 @@ function createGetConferenceDeletionHandler({ db, auth, getConfig, log = console
       )).map((snap) => snap.data());
       const sinceMs = conferenceDeletionSince(event);
       const endsAt = conferenceEnd(event)?.endsAt;
-      if (sinceMs === null || !(Date.parse(endsAt) >= sinceMs)) return res.status(200).json({ deleteAfter: null, waiting: null });
+      const deleted = endsAt && record?.endsAt === endsAt && record.startedAt
+        ? { startedAt: record.startedAt, finishedAt: record.deletedAt ?? null, counts: record.counts ?? null } : null;
+      if (sinceMs === null || !(Date.parse(endsAt) >= sinceMs)) return res.status(200).json({ deleteAfter: null, waiting: null, deleted });
       return res.status(200).json({
+        deleted,
         deleteAfter: new Date(dueMsOf(record, endsAt)).toISOString(), waiting: waitingOf({ sinceMs, endsAt, record, bootstrap }),
       });
     } catch (err) {

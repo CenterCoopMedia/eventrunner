@@ -1,0 +1,283 @@
+// Deleting the data of a conference against the Firestore emulator (#675); synthetic data only.
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { initializeApp, deleteApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+
+const require = createRequire(import.meta.url);
+const { runConferenceRetention } = require('../functions/src/maintenance/conferenceRetention.cjs');
+const { internals: { COLLECTIONS } } = require('../functions/src/maintenance/retention.cjs');
+const { internals: { WHOLE, ELSEWHERE } } = require('../functions/src/maintenance/conferenceDeletion.cjs');
+const { main: setRetention } = require('../scripts/set-data-retention.cjs');
+const PROJECT = 'demo-conference-deletion';
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const ON = '2027-01-10T00:00:00.000Z';
+// The midnight after the last event day, in New York.
+const END = Date.parse('2027-03-13T05:00:00.000Z');
+const due = (days) => END + (365 + days) * DAY;
+const NAME = 'Ada Lin';
+const ADA = 'ada@example.test';
+let testEnv;
+let app;
+let db;
+let accounts;
+let photos;
+let broken;
+
+const config = {
+  tierA: { publicUrl: 'https://events.example.test' }, bootstrap: { adminEmails: ['owner@example.test'] },
+  event: { name: 'Example summit', sender: { email: 'hello@example.test', name: 'Example' } },
+};
+const notFound = () => Object.assign(new Error('no user'), { code: 'auth/user-not-found' });
+const auth = {
+  async getUser(uid) {
+    if (!accounts.has(uid)) throw notFound();
+    return { uid, email: accounts.get(uid) };
+  },
+  // Two pages, so the second one is read too.
+  async listUsers(_size, token) {
+    const users = [...accounts.keys()].map((uid) => ({ uid }));
+    return token ? { users: users.slice(2) } : { users: users.slice(0, 2), pageToken: 'next' };
+  },
+  async deleteUser(uid) {
+    if (broken.has(uid)) throw new Error('the sign-in service is down');
+    if (!accounts.delete(uid)) throw notFound();
+  },
+};
+const bucket = { async deleteFiles({ prefix }) { photos = photos.filter((path) => !path.startsWith(prefix)); } };
+const log = { error() {}, warn() {}, info() {} };
+
+const run = (ms, { deadlineMs = Infinity, now = () => ms } = {}) => runConferenceRetention({
+  db, auth, getBucket: () => bucket, getConfig: async () => config, sendEmail: async () => ({ status: 'sent' }), now, deadlineMs, log,
+});
+const turn = (flag, ms) => setRetention(['--actor', 'operator@example.test', '--conference', flag], {
+  stdout() {}, stderr() {}, now: () => new Date(ms), init: () => ({ db, projectId: PROJECT, mode: 'emulator' }),
+});
+const read = async (path) => (await db.doc(path).get()).data();
+const idsOf = async (name) => (await db.collection(name).get()).docs.map(({ id }) => id).sort();
+const record = () => read('retention_notices/_conference');
+const alerts = async () => (await db.collection('system_errors').get()).docs.map((doc) => doc.data());
+
+/** Every document of the site, with its path. */
+async function everything() {
+  const all = {};
+  const walk = async (collections) => {
+    for (const collection of collections) {
+      for (const ref of await collection.listDocuments()) {
+        const snap = await ref.get();
+        if (snap.exists) all[ref.path] = snap.data();
+        await walk(await ref.listCollections());
+      }
+    }
+  };
+  await walk(await db.listCollections());
+  return all;
+}
+
+const order = (id, extra = {}) => ({
+  id, status: 'paid', purchaserUid: 'ada', purchaserEmail: ADA, totalAmount: 5000, currency: 'usd', stripePaymentIntentId: `pi_${id}`,
+  attemptId: `att_${id}`, ticketIds: [`${id}_0`], refunds: [], disputes: [], seats: [{ externalId: `${id}_0`, ticketClass: 'General', name: NAME, email: ADA }], ...extra,
+});
+
+async function seed() {
+  const docs = {
+    'config/event': { name: 'Example summit', timezone: 'America/New_York', days: [{ date: '2027-03-11' }, { date: '2027-03-12' }], historicalDemo: true },
+    'config/bootstrap': { adminEmails: ['owner@example.test'], staffEmails: ['desk@example.test'] },
+    'users/ada': { email: ADA, displayName: NAME },
+    'users/cy': { email: 'cy@example.test', displayName: 'Cy Park', speakerId: 'cy-park' },
+    // Signs in with an address on the team list that the profile does not show.
+    'users/desk': { email: 'old@example.test', displayName: 'Eli Novak' },
+    'users_public/ada': { displayName: NAME },
+    'users_public/cy': { displayName: 'Cy Park' },
+    'users_public/orphan': { displayName: NAME },
+    // Saved sessions under an account record that is gone.
+    'users/ghost/bookmarks/s1': { at: 1 },
+    'users/ada/bookmarks/s1': { at: 1 },
+    'users/ada/sessionNotes/s1': { text: NAME },
+    'users/cy/sessionNotes/s1': { text: 'my note' },
+    'users/cy/notifications/n1': { from: NAME },
+    'sessionBookmarks/s1': { count: 3 },
+    'sessionReactions/s1': { counts: { clap: 2 } },
+    'sessionReactions/s1/users/ada': { emoji: 'clap' },
+    'sessionReactions/s1/users/cy': { emoji: 'clap' },
+    'ticket_orders/settled': order('settled'),
+    'ticket_orders/disputed': order('disputed', { disputes: [{ id: 'dp_1', status: 'under_review' }] }),
+    'tickets/settled_0': { orderId: 'settled', ticketClass: 'General', status: 'valid', quantity: 1, email: ADA },
+    'tickets/disputed_0': { orderId: 'disputed', ticketClass: 'General', status: 'valid', quantity: 1, email: ADA },
+    'tickets/eventbrite_1': { orderId: '991', ticketClass: 'Student', status: 'valid', quantity: 1, email: ADA },
+    'tickets/no_order': { ticketClass: 'Guest', status: 'valid', quantity: 2, email: ADA },
+    'ticket_payment_attempts/att_settled': { orderId: 'settled', purchaserEmail: ADA },
+    'ticket_payment_attempts/att_disputed': { orderId: 'disputed', purchaserEmail: ADA },
+    'ticket_payment_attempts/att_lost': { orderId: 'never-stored', purchaserEmail: ADA },
+    'ticket_inventory/current': { sold: 4 },
+    ...Object.fromEntries(['purchaser_', 'free_budget_', 'free_recipient_', 'comp_claim_'].map((prefix) => [`ticket_inventory/${prefix}1`, { orderId: 'settled' }])),
+    'record_imports/registrations__1': { docId: 'no_order' },
+    'record_imports/speakers__1': { docId: 'cy-park' },
+    'speakers/cy-park': { name: 'Cy Park', email: 'cy@example.test' },
+    'admin_logs/request': { action: 'submitChangeRequest', docPath: 'change_requests/1', uid: 'ada', email: ADA },
+    'admin_logs/comp': { action: 'ticketing.comp', orderId: 'settled', uid: 'desk', reason: `Free ticket for ${NAME}` },
+    'admin_logs/staff': { action: 'approveUser', docPath: 'users/ada', uid: 'desk', email: 'desk@example.test' },
+    'email_claims/old': { onceKey: `welcome:${ADA}`, createdAt: new Date(END) },
+    'email_claims/new': { onceKey: 'event-notice:soon', createdAt: new Date(due(0) - DAY) },
+    ...Object.fromEntries(WHOLE.map((name) => [`${name}/1`, { uid: 'ada', email: ADA, text: NAME }])),
+  };
+  const batch = db.batch();
+  for (const [path, data] of Object.entries(docs)) batch.set(db.doc(path), data);
+  await batch.commit();
+}
+
+async function toTheDate() {
+  await turn('--on', Date.parse(ON));
+  await run(due(-30));
+  await run(due(-7));
+}
+
+beforeAll(async () => {
+  testEnv = await initializeTestEnvironment({ projectId: PROJECT, firestore: { rules: readFileSync('firestore.rules', 'utf8') } });
+  app = initializeApp({ projectId: PROJECT }, `conference-deletion-${process.pid}`);
+  db = getFirestore(app);
+});
+beforeEach(async () => {
+  await testEnv.clearFirestore();
+  accounts = new Map([['ada', ADA], ['cy', 'cy@example.test'], ['desk', 'Desk@example.test'], ['never-finished', 'bo@example.test']]);
+  photos = ['profile-photos/ada/1.jpg', 'profile-photos/cy/1.jpg', 'speaker-photos/cy-park/1.jpg'];
+  broken = new Set();
+  await seed();
+});
+afterAll(async () => {
+  await testEnv?.cleanup();
+  if (app) await deleteApp(app);
+});
+
+it('has a decision for every collection with personal data', () => {
+  const byHand = [
+    'users', 'users/*/bookmarks', 'users/*/sessionNotes', 'users/*/notifications', 'users_public', 'sessionReactions/*/users',
+    'tickets', 'ticket_orders', 'ticket_payment_attempts', 'ticket_inventory', 'record_imports', 'admin_logs', 'email_claims',
+  ];
+  const listed = Object.entries(COLLECTIONS).filter(([, { use }]) => use === 'covered' || use === 'partly').map(([path]) => path);
+  expect([...WHOLE, ...ELSEWHERE, ...byHand].sort()).toEqual(listed.sort());
+});
+
+it('is off without the switch, deletes nothing before the date, and never without both emails', async () => {
+  const before = await everything();
+  await run(due(400));
+  expect(await everything()).toEqual(before);
+  await toTheDate();
+  await run(due(0) - 1);
+  expect([await idsOf('tickets'), accounts.size, (await record()).startedAt]).toEqual([['disputed_0', 'eventbrite_1', 'no_order', 'settled_0'], 4, undefined]);
+});
+
+it('deletes the attendees, keeps the program, the team and the money, and lets an open dispute wait', async () => {
+  await toTheDate();
+  await run(due(0));
+
+  expect(await read('config/event')).toMatchObject({ accountsDeletedOn: '2028-03-12' });
+  expect([...accounts.keys()]).toEqual(['cy', 'desk']);
+  expect(photos).toEqual(['profile-photos/cy/1.jpg', 'speaker-photos/cy-park/1.jpg']);
+  expect([await idsOf('users'), await idsOf('users_public')]).toEqual([['cy', 'desk'], ['cy']]);
+  expect(await read('ticket_orders/settled')).toMatchObject({ totalAmount: 5000, stripePaymentIntentId: 'pi_settled', seats: [{ externalId: 'settled_0', ticketClass: 'General' }] });
+  expect([await idsOf('tickets'), await idsOf('ticket_payment_attempts')]).toEqual([['disputed_0'], ['att_disputed']]);
+  expect(await read('ticket_orders/disputed')).toMatchObject({ purchaserEmail: ADA });
+  expect((await record()).waiting).toEqual({ since: new Date(due(0)).toISOString(), orders: 1 });
+  expect(await alerts()).toMatchObject([{ step: 'orders', resolved: false, message: expect.stringMatching(/names on 1 order waits for an open payment, refund or dispute/) }]);
+
+  // Nothing else on the site still names an attendee.
+  const { 'ticket_orders/disputed': _order, 'tickets/disputed_0': _ticket, 'ticket_payment_attempts/att_disputed': _attempt, ...rest } = await everything();
+  expect(JSON.stringify(rest)).not.toMatch(/ada@example|Ada Lin|bo@example/);
+  expect(Object.keys(rest).filter((path) => /\/(bookmarks|sessionNotes|notifications)\/|^sessionReactions\/.*\/users\//.test(path))).toEqual([]);
+  expect(rest).toMatchObject({
+    'sessionBookmarks/s1': { count: 3 }, 'sessionReactions/s1': { counts: { clap: 2 } }, 'ticket_inventory/current': { sold: 4 },
+    'record_imports/speakers__1': {}, 'speakers/cy-park': { email: 'cy@example.test' }, 'email_claims/new': {},
+    'admin_logs/request': { uid: 'ada', email: null }, 'admin_logs/comp': { uid: 'desk', reason: null }, 'admin_logs/staff': { email: 'desk@example.test' },
+  });
+  expect(await idsOf('ticket_inventory')).toEqual(['current']);
+
+  // A message that arrives while the order waits is not part of this deletion.
+  await db.doc('contact_messages/later').set({ text: 'hello' });
+  await run(due(0) + HOUR);
+  expect(await idsOf('contact_messages')).toEqual(['later']);
+
+  await db.doc('ticket_orders/disputed').update({ disputes: [{ id: 'dp_1', status: 'lost' }] });
+  await run(due(3));
+  const done = await record();
+  expect(done).toMatchObject({
+    deletedAt: new Date(due(3)).toISOString(),
+    counts: {
+      accounts: { go: 2, staff: 0, speakers: 1 }, orders: { go: 1, wait: 1, done: 0 },
+      admissions: [{ type: 'General', status: 'valid', count: 2 }, { type: 'Guest', status: 'valid', count: 2 }, { type: 'Student', status: 'valid', count: 1 }],
+    },
+  });
+  expect([done.waiting, done.done, await idsOf('tickets'), await idsOf('ticket_payment_attempts'), await idsOf('contact_messages')]).toEqual([undefined, undefined, [], [], ['later']]);
+  expect(await alerts()).toMatchObject([{ resolved: true }]);
+  expect(JSON.stringify(await everything())).not.toMatch(/ada@example|Ada Lin/);
+
+  const after = await everything();
+  await run(due(30));
+  expect(await everything()).toEqual(after);
+});
+
+it('goes on after a run that was cut off, and after an account that failed', async () => {
+  await toTheDate();
+  broken.add('ada');
+  await run(due(0));
+  expect([accounts.has('ada'), accounts.has('never-finished'), (await record()).deletedAt]).toEqual([true, false, undefined]);
+  expect((await alerts()).filter(({ resolved }) => !resolved).map(({ step }) => step).sort()).toEqual(['failed', 'orders']);
+  broken.clear();
+  await run(due(0) + HOUR);
+  expect(accounts.has('ada')).toBe(false);
+  expect((await alerts()).filter(({ resolved }) => !resolved).map(({ step }) => step)).toEqual(['orders']);
+});
+
+it('stops at its deadline and finishes in later runs', async () => {
+  await toTheDate();
+  await db.doc('ticket_orders/disputed').update({ disputes: [] });
+  // More than one batch.
+  const batch = db.batch();
+  for (let n = 0; n < 230; n += 1) batch.set(db.doc(`feedback/more-${n}`), { text: NAME });
+  await batch.commit();
+  let runs = 0;
+  while (!(await record()).deletedAt) {
+    runs += 1;
+    expect(runs).toBeLessThan(20);
+    // Each look at the clock takes a second, and a run has forty.
+    const start = due(0) + runs * HOUR;
+    let clock = start;
+    await run(start, { deadlineMs: start + 40_000, now: () => (clock += 1000) });
+  }
+  expect(runs).toBeGreaterThan(2);
+  expect((await record()).counts.accounts.go).toBe(2);
+  expect(JSON.stringify(await everything())).not.toMatch(/ada@example|Ada Lin/);
+});
+
+it('two runs at the same time end the same way', async () => {
+  await toTheDate();
+  await db.doc('ticket_orders/disputed').update({ disputes: [] });
+  await Promise.all([run(due(0)), run(due(0))]);
+  if (!(await record()).deletedAt) await run(due(0) + HOUR);
+  expect((await record()).counts.accounts.go).toBe(2);
+  expect(JSON.stringify(await everything())).not.toMatch(/ada@example|Ada Lin/);
+});
+
+it.each([
+  ['a new date', () => db.doc('config/event').update({ days: [{ date: '2029-03-12' }] })],
+  ['the switch', () => turn('--off', due(0))],
+])('%s stops a deletion that began', async (_name, stop) => {
+  await toTheDate();
+  // The run stops before the accounts, and the change comes then.
+  const { listUsers } = auth;
+  auth.listUsers = async (...args) => {
+    await stop();
+    return listUsers(...args);
+  };
+  try {
+    await run(due(0));
+  } finally {
+    auth.listUsers = listUsers;
+  }
+  expect([accounts.size, await idsOf('users'), (await record()).deletedAt]).toEqual([4, ['ada', 'cy', 'desk'], undefined]);
+  await run(due(1));
+  expect(accounts.size).toBe(4);
+});

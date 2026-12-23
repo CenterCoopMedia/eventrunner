@@ -90,15 +90,15 @@ test('a conference is off until its setting is there, and one that ended before 
     const site = conference({ event });
     await site.run(due(-30));
     await site.run(due(400));
-    assert.deepEqual([site.sent.length, site.record(), await site.status()], [0, undefined, { deleteAfter: null, waiting: null }]);
+    assert.deepEqual([site.sent.length, site.record(), await site.status()], [0, undefined, { deleteAfter: null, waiting: null, deleted: null }]);
   }
 });
 
-test('every Owner gets two emails with the date that the job uses, and nothing is deleted yet', async () => {
+test('every Owner gets two emails with the date that the job uses, and nothing goes before it', async () => {
   const site = conference({ event: { historicalDemo: true } });
   await site.run(due(-31));
   assert.equal(site.sent.length, 0);
-  assert.deepEqual(await site.status(), { deleteAfter: new Date(due(0)).toISOString(), waiting: null });
+  assert.deepEqual(await site.status(), { deleteAfter: new Date(due(0)).toISOString(), waiting: null, deleted: null });
   await site.run(due(-30));
   await site.run(due(-30) + 3_600_000);
   assert.deepEqual(site.sent.map((message) => message.to?.email ?? message.to), ['owner@example.org', 'second@example.org']);
@@ -108,7 +108,7 @@ test('every Owner gets two emails with the date that the job uses, and nothing i
   assert.equal(site.sent.length, 4);
   assert.match(site.sent[2].subject, /March 16, 2028$/, 'four days late, so the date moves and the notice stays seven days');
   assert.equal((await site.status()).deleteAfter, new Date(due(4)).toISOString());
-  await site.run(due(400));
+  await site.run(due(4) - 1);
   assert.deepEqual([site.sent.length, site.db.ids('users').length, site.db.ids('ticket_orders').length], [4, 5, 4]);
 });
 
@@ -137,4 +137,17 @@ test('a later last day starts again, and closes the alert', async () => {
 
 test('only staff read the date', async () => {
   assert.equal(await conference().status('visitor@example.org'), 403);
+});
+
+test('after the deletion began, staff read its numbers, also with the switch off', async () => {
+  const site = conference();
+  const counts = { accounts: { go: 2, staff: 2, speakers: 1 }, orders: { go: 1, wait: 2, done: 0 }, admissions: [] };
+  const waiting = { since: '2028-03-12T05:00:00.000Z', orders: 2 };
+  const record = site.db.collection('retention_notices').doc('_conference');
+  await record.set({ endsAt: new Date(END).toISOString(), startedAt: waiting.since, counts, waiting });
+  const deleted = { startedAt: waiting.since, finishedAt: null, counts };
+  assert.deepEqual(await site.status(), { deleteAfter: new Date(due(0)).toISOString(), waiting, deleted });
+  const { conferenceDeletionSince: _off, ...event } = EVENT;
+  await site.db.collection('config').doc('event').set(event);
+  assert.deepEqual(await site.status(), { deleteAfter: null, waiting: null, deleted });
 });

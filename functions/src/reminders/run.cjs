@@ -53,9 +53,9 @@ const RUN_BUDGET_MS = 480_000;
  * next hourly run sends it. The branches touch different documents and
  * hold different leases, so running them together is safe.
  *
- * @param {{ db, getConfig, sendEmail, provider?, emailCore?, notifyOperator?, now?, log?, deadlineMs? }} deps
+ * @param {{ db, getConfig, sendEmail, provider?, emailCore?, notifyOperator?, auth?, getBucket?, now?, log?, deadlineMs? }} deps
  *   `sendEmail` serves the speaker branch; `provider` and `emailCore` the
- *   attendee branch.
+ *   attendee branch; `auth` and `getBucket` the conference branch.
  * @returns {Promise<Record<string, { outcome: string, reason?: string }>>}
  */
 async function runScheduledReminders(deps, branches = BRANCHES) {
@@ -106,8 +106,10 @@ function buildHandlers() {
       const provider = getEmailProvider({ env: process.env });
       const emailCore = createEmailCore({ db, provider, getConfig });
       const sendEmail = (message, options) => emailCore.send(message, options);
+      const { getAuth } = require('firebase-admin/auth');
+      const { getBucket } = require('../core/storage.cjs');
       const notifier = createOperatorNotifier({ env: process.env, getConfig, sendEmail });
-      await runScheduledReminders({ db, getConfig, sendEmail, provider, emailCore, notifyOperator: notifier.notify });
+      await runScheduledReminders({ db, getConfig, sendEmail, provider, emailCore, notifyOperator: notifier.notify, auth: getAuth(), getBucket: () => getBucket() });
     }),
   };
 }

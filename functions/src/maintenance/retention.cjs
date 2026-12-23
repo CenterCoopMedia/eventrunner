@@ -79,11 +79,7 @@ const COLLECTIONS = Object.freeze({
     'Purchaser and seat names, addresses and answers.',
     'amounts, currency, refunds, disputes, and the Stripe account, session, payment, charge, refund and dispute ids',
   ),
-  ticket_payment_attempts: partly(
-    'order',
-    'Purchaser account and address.',
-    'line item amounts, and the Stripe account and session ids',
-  ),
+  ticket_payment_attempts: covered('order', 'Payment attempts, with the purchaser account and address. The order holds the amounts and the Stripe ids.'),
   ticket_inventory: partly('order', 'Purchase limits, by hashed purchaser.', 'the stock counts'),
 
   // What people sent through the site's forms.

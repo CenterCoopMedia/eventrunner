@@ -171,13 +171,38 @@ function SpreadsheetRow({ sheet, busy, result, onExport }) {
   );
 }
 
-/** Whether this conference has a deletion ahead. It ended, or will end, after the deletion was turned on. */
-function hasDeletionAhead(event) {
+/** Whether this conference has a deletion ahead or behind it. It ended, or will end, after the deletion was turned on. */
+function hasDeletion(event) {
   const since = conferenceDeletionSince(event);
-  return since !== null && Date.parse(conferenceEnd(event)?.endsAt) >= since && accountsDeletedOn(event) === null;
+  return accountsDeletedOn(event) !== null || (since !== null && Date.parse(conferenceEnd(event)?.endsAt) >= since);
 }
 
-function DeletionPanel({ call, timeZone }) {
+/** What the deletion did, once it began. */
+function DeletedData({ deleted, waiting, day }) {
+  const { startedAt, finishedAt, counts } = deleted;
+  const admissions = counts?.admissions ?? [];
+  const orders = counts ? counts.orders.go + counts.orders.wait : 0;
+  return (
+    <>
+      <p>
+        <strong>{finishedAt ? `The attendee and order data was deleted on ${day(finishedAt)}.` : `The deletion began on ${day(startedAt)}.`}</strong>{' '}
+        {waiting?.orders
+          ? `${countOf(waiting.orders, ['order', 'orders'])} still ${waiting.orders === 1 ? 'has its names, because its' : 'have their names, because their'} payment, refund or dispute is open. The names go when that is settled.`
+          : finishedAt ? `${countOf(counts.accounts.go, ['account', 'accounts'])} went. ${countOf(orders, ['order', 'orders'])} stayed with their amounts, without names.` : 'It continues each hour until everything is gone.'}
+      </p>
+      {admissions.length > 0 ? (
+        <details className="mt-xs">
+          <summary className="w-fit cursor-pointer font-bold">Admissions before the deletion: {admissions.reduce((sum, { count }) => sum + count, 0)}</summary>
+          <ul className="mt-xs">
+            {admissions.map(({ type, status, count }) => <li key={`${type}/${status}`}>{type}, {status}: {count}</li>)}
+          </ul>
+        </details>
+      ) : null}
+    </>
+  );
+}
+
+function DeletionPanel({ call, timeZone, began }) {
   const [answer, setAnswer] = useState(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
@@ -194,10 +219,10 @@ function DeletionPanel({ call, timeZone }) {
   const waiting = answer?.waiting;
   return (
     <Panel title="Deletion after the event">
-      <div className="min-h-[5lh] text-admin-base text-admin-ink sm:min-h-[2.25lh]" aria-live="polite" aria-busy={!answer && !failed ? 'true' : undefined}>
+      <div className={`min-h-[5lh] text-admin-base text-admin-ink ${began ? 'sm:min-h-[3.5lh] xl:min-h-[2.5lh]' : 'sm:min-h-[2.25lh]'}`} aria-live="polite" aria-busy={!answer && !failed ? 'true' : undefined}>
         {failed ? (
           <p>The deletion date could not be read. <button type="button" className={linkButtonClass} onClick={load}>Try again</button></p>
-        ) : !answer ? <p>Reading the date…</p> : waiting ? (
+        ) : !answer ? <p>Reading the date…</p> : answer.deleted ? <DeletedData deleted={answer.deleted} waiting={waiting} day={day} /> : waiting ? (
           <p>
             <strong>The deletion has waited since {day(waiting.since)}.</strong>{' '}
             {waiting.owners.length === 0 ? 'The site has no Owner it can email.' : `Our email did not reach ${waiting.owners.join(' and ')}.`}{' '}
@@ -304,7 +329,7 @@ export default function AdminDataExport() {
         description={organization ? 'Download spreadsheets or a package of your site’s records.' : 'Download spreadsheets or a package of your event’s records.'}
       />
 
-      {hasDeletionAhead(eventConfig) ? <DeletionPanel call={call} timeZone={eventConfig.timezone} /> : null}
+      {hasDeletion(eventConfig) ? <DeletionPanel call={call} timeZone={eventConfig.timezone} began={accountsDeletedOn(eventConfig) !== null} /> : null}
 
       <Panel
         flush

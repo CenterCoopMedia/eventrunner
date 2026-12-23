@@ -141,12 +141,15 @@ const alertRow = ({ claim, key }, step, at, message) => ({
   ipHash: null, resolved: false, alertedAt: null, createdAt: at,
 });
 
-/** One alert for a pass that failed. A second failure after a pass that worked opens the same row again. */
-async function alertFailure({ db, nowMs }, subject) {
-  const ref = alertRefFor(db, subject, 'failed');
-  const row = alertRow(subject, 'failed', new Date(nowMs), `The deletion of ${subject.what} failed. The site tries again each hour. The function log has the reason.`);
-  await ref.create(row).catch(() => ref.update({ resolved: false })).catch(() => {});
+/** Open one alert, or the same one again. */
+async function raiseAlert({ db, nowMs }, subject, step, message) {
+  const ref = alertRefFor(db, subject, step);
+  await ref.create(alertRow(subject, step, new Date(nowMs), message)).catch(() => ref.update({ resolved: false })).catch(() => {});
 }
+
+/** One alert for a pass that failed. A second failure after a pass that worked opens the same row again. */
+const alertFailure = (deps, subject) => raiseAlert(deps, subject, 'failed',
+  `The deletion of ${subject.what} failed. The site tries again each hour. The function log has the reason.`);
 
 /**
  * Close each alert of one job whose reason is gone: the email went through,
@@ -210,16 +213,19 @@ async function giveNotice({ db, sendEmail, config, log, nowMs }, subject, next, 
 /**
  * Why a deletion waits, for the Owner's page, or null.
  *
- * @returns {{ since: string, owners: string[] }|null} `owners` are the
- *   addresses that did not accept the email; empty when the site has none
+ * @returns {{ since: string, owners: string[] } | { since: string, orders: number } | null}
+ *   `owners` are the addresses that did not accept the email; empty when the
+ *   site has none. `orders` counts the orders whose money is not settled
+ *   (conferenceDeletion.cjs).
  */
 function waitingOf({ sinceMs, endsAt, record, bootstrap }) {
   const { waiting, told } = recordFor(record, endsAt);
   if (!waiting || !covers(sinceMs, endsAt)) return null;
+  if (waiting.orders) return waiting;
   return { since: waiting.since, owners: ownersOf(bootstrap).filter((email) => !told.includes(hashOwner(email))) };
 }
 
 module.exports = {
   NOTICES, CONFERENCE, FIRST_NOTICE_MS, DAY_MS, RETENTION_DAYS, deletionDue,
-  nextStep, dueMsOf, giveNotice, alertFailure, closeAlerts, waitingOf,
+  nextStep, dueMsOf, giveNotice, raiseAlert, alertFailure, closeAlerts, waitingOf,
 };

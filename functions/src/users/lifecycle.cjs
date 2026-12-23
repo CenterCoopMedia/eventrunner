@@ -250,12 +250,12 @@ function createOnUserCreated({ db, auth, now = () => new Date(), log = console, 
     // Google makes the identity by itself, also after the site deleted its
     // attendee accounts (issue #675). Then it goes again, unless the person
     // is on the site's team. onUserDeleted clears anything it left. A record
-    // that exists means this delivery is late: a speaker's account stays, and
-    // an attendee's goes with the deletion.
+    // that exists means this delivery is late: a speaker's account stays.
     if (!(await checkAccountsOpen({ db })).ok) {
       const bootstrap = (await db.collection('config').doc('bootstrap').get()).data() ?? null;
       if (!listedAdminTier(bootstrap, authUser.email)) {
-        if (!(await db.collection(USERS).doc(authUser.uid).get()).exists) {
+        const user = (await db.collection(USERS).doc(authUser.uid).get()).data();
+        if (!user || !require('./records.cjs').refusalFor({ bootstrap, user })) {
           await auth.deleteUser(authUser.uid).catch((err) => { if (err?.code !== 'auth/user-not-found') throw err; });
         }
         return { created: false, reason: 'accounts-deleted' };

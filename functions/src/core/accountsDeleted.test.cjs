@@ -83,6 +83,13 @@ test('a Google sign-in that made an account loses it, unless it is the team', as
   assert.deepEqual([auth.deleted, db.ids('users')], [['ada'], ['owner']]);
 });
 
+test('a late delivery for an attendee whose record is not deleted yet removes the sign-in', async () => {
+  const db = site(CLOSED, { 'users/ada': { email: 'ada@example.test', speakerId: null } });
+  const auth = fakeAuth();
+  await createOnUserCreated({ db, auth, log: LOG })({ uid: 'ada', email: 'ada@example.test' });
+  assert.deepEqual(auth.deleted, ['ada']);
+});
+
 test('a late or repeated delivery leaves a kept account alone', async () => {
   const db = site(CLOSED, { 'users/speaker': { email: 'speaker@example.test', speakerId: 'sp-1' } });
   const auth = fakeAuth();

@@ -235,8 +235,8 @@ describe('AdminDataExport', () => {
     const CONFERENCE = { timezone: 'America/New_York', days: [{ date: '2027-03-12' }], conferenceDeletionSince: '2027-01-01T00:00:00.000Z' };
     const panel = () => screen.queryByRole('heading', { name: 'Deletion after the event' });
 
-    it('has no panel and asks nothing while it is off, after it ran, or for an event that ended before', () => {
-      for (const event of [{}, { ...CONFERENCE, conferenceDeletionSince: undefined }, { ...CONFERENCE, conferenceDeletionSince: '2027-04-01T00:00:00.000Z' }, { ...CONFERENCE, accountsDeletedOn: '2028-03-12' }]) {
+    it('has no panel and asks nothing while it is off, or for an event that ended before', () => {
+      for (const event of [{}, { ...CONFERENCE, conferenceDeletionSince: undefined }, { ...CONFERENCE, conferenceDeletionSince: '2027-04-01T00:00:00.000Z' }]) {
         eventConfig = event;
         const { unmount } = renderPage();
         expect(panel()).toBeNull();
@@ -261,6 +261,25 @@ describe('AdminDataExport', () => {
       expect(await screen.findByText('The deletion has waited since February 11, 2028.')).toBeInTheDocument();
       expect(screen.getByText(/did not reach a@example.org and b@example.org/)).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Open Access' })).toHaveAttribute('href', '/admin/access');
+    });
+
+    const counts = {
+      accounts: { go: 41, staff: 2, speakers: 9 }, orders: { go: 36, wait: 1, done: 0 },
+      admissions: [{ type: 'General', status: 'valid', count: 30 }, { type: 'Student', status: 'refunded', count: 1 }],
+    };
+    const startedAt = '2028-03-12T05:00:00.000Z';
+    it.each([
+      ['is not finished', { startedAt, finishedAt: null, counts: null }, null, /^The deletion began on March 12, 2028\. It continues each hour until everything is gone\.$/],
+      ['waits for one order', { startedAt, finishedAt: null, counts }, { since: startedAt, orders: 1 }, /March 12, 2028\. 1 order still has its names, because its payment, refund or dispute is open\./],
+      ['is done', { startedAt, finishedAt: '2028-03-14T05:00:00.000Z', counts }, null, /was deleted on March 14, 2028\. 41 accounts went\. 37 orders stayed with their amounts, without names\.$/],
+    ])('says what the deletion did when it %s, also with the switch off', async (_name, deleted, waiting, words) => {
+      eventConfig = { ...CONFERENCE, conferenceDeletionSince: undefined, accountsDeletedOn: '2028-03-12' };
+      callMock.mockResolvedValueOnce({ deleteAfter: null, waiting, deleted });
+      renderPage();
+      expect((await screen.findByText(/^The (deletion began|attendee and order data was deleted) on/)).closest('p')).toHaveTextContent(words);
+      if (!deleted.counts) return;
+      expect(screen.getByText('Admissions before the deletion: 31')).toBeInTheDocument();
+      expect(screen.getByText('Student, refunded: 1')).toBeInTheDocument();
     });
 
     it('offers another try when the date cannot be read', async () => {
