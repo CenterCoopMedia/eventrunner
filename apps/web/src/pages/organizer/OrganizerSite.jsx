@@ -127,7 +127,7 @@ export default function OrganizerSite() {
     return (
       <main id="main-content" tabIndex={-1} className="stage organizer-band flex-1">
         {failed ? (
-          <EmptyState title={text('The events could not be loaded', 'No se pudieron cargar los eventos')}
+          <EmptyState page title={text('The events could not be loaded', 'No se pudieron cargar los eventos')}
             description={text('Check your connection and try again.', 'Comprueba tu conexión e inténtalo de nuevo.')}
             action={<button type="button" className={primaryActionClass} onClick={() => load()}>{text('Try again', 'Inténtalo de nuevo')}</button>} />
         ) : <LoadingState pageLoad label={text('Loading the events…', 'Cargando los eventos…')} />}

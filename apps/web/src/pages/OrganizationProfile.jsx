@@ -122,6 +122,7 @@ export default function OrganizationProfile() {
   if (load.status === 'denied') {
     return (
       <EmptyState
+        page
         title={text('This account does not represent an organization', 'Esta cuenta no representa a una organización')}
         description={text('The event team gives access to one account for each organization. Ask them to add the address you signed in with.', 'El equipo del evento da acceso a una cuenta por organización. Pídeles que agreguen la dirección con la que iniciaste sesión.')}
         action={<Link to="/profile" className={primaryActionClass}>{text('Go to your account', 'Ir a tu cuenta')}</Link>}
@@ -132,6 +133,7 @@ export default function OrganizationProfile() {
   if (load.status === 'error') {
     return (
       <EmptyState
+        page
         title={text('Your organization could not be loaded', 'No se pudo cargar tu organización')}
         description={text(...organizationRefusalWords(load.error, 'load'))}
         action={<button type="button" onClick={loadOrganization} className={primaryActionClass}>{text('Try again', 'Intentar de nuevo')}</button>}
@@ -149,6 +151,7 @@ export default function OrganizationProfile() {
   if (!organization) {
     return (
       <EmptyState
+        page
         title={text('Your organization is not on the site yet', 'Tu organización todavía no está en el sitio')}
         description={text('You can edit its profile once the event team publishes it.', 'Podrás editar su perfil cuando el equipo del evento la publique.')}
         action={<Link to="/profile" className={primaryActionClass}>{text('Go to your account', 'Ir a tu cuenta')}</Link>}

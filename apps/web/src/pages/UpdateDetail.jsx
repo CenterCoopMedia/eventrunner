@@ -28,6 +28,7 @@ function NotFoundState() {
   const { text } = usePublicLanguage();
   return (
     <EmptyState
+      page
       title={text('This update is not available', 'Esta novedad no está disponible')}
       description={text('It may not be published yet, or the link may be out of date.', 'Puede que todavía no se haya publicado o que el enlace sea antiguo.')}
       action={
@@ -57,6 +58,7 @@ export default function UpdateDetail() {
   if (!features.updates) {
     return (
       <EmptyState
+        page
         title={text('This event doesn’t have public updates', 'Este evento no tiene novedades públicas')}
         description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={

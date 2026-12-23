@@ -114,6 +114,7 @@ export default function Updates() {
   if (!features.updates) {
     return (
       <EmptyState
+        page
         title={text('This event doesn’t have public updates', 'Este evento no tiene novedades públicas')}
         description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={

@@ -74,7 +74,7 @@ export default function SmallEvent({ id, organizer }) {
     return (
       <div className="stage organizer-band">
         {failed ? (
-          <EmptyState title={text('This event could not be loaded', 'No se pudo cargar este evento')}
+          <EmptyState page title={text('This event could not be loaded', 'No se pudo cargar este evento')}
             description={text('Check your connection. The page tries again by itself.', 'Comprueba tu conexión. La página lo intenta de nuevo.')} />
         ) : <LoadingState pageLoad label={text('Loading the event…', 'Cargando el evento…')} />}
       </div>
@@ -83,7 +83,7 @@ export default function SmallEvent({ id, organizer }) {
   if (!shown) {
     return (
       <div className="stage organizer-band">
-        <EmptyState title={text('This event is not available', 'Este evento no está disponible')}
+        <EmptyState page title={text('This event is not available', 'Este evento no está disponible')}
           description={text('It may not be published yet, or the link may be out of date.', 'Puede que aún no esté publicado o que el enlace ya no sirva.')}
           action={<PublicLink to="/events" className={primaryActionClass}>{text('See all events', 'Ver todos los eventos')}</PublicLink>} />
       </div>

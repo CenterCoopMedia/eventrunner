@@ -162,6 +162,7 @@ export default function MySchedule() {
   if (!available) {
     return (
       <EmptyState
+        page
         title={text('This event doesn’t have a personal schedule', 'Este evento no tiene un programa personal')}
         description={text('Everything else about the event is on the schedule page.', 'Encontrarás todo lo demás del evento en la página del programa.')}
         action={
@@ -178,6 +179,7 @@ export default function MySchedule() {
   if (checkingAccount && offline) {
     return (
       <EmptyState
+        page
         title={text('Your schedule needs a connection', 'Tu programa necesita conexión')}
         description={text('Your account’s saved sessions load when this device is back online.', 'Las sesiones guardadas en tu cuenta se cargarán cuando este dispositivo vuelva a tener conexión.')}
         action={
@@ -198,6 +200,7 @@ export default function MySchedule() {
   if (!user && !device.available) {
     return (
       <EmptyState
+        page
         title={text('Sign in to see your schedule', 'Inicia sesión para ver tu programa')}
         description={text('Bookmark sessions from the schedule page and they’ll show up here.', 'Guarda sesiones en la página del programa y aparecerán aquí.')}
         action={

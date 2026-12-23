@@ -53,6 +53,7 @@ export default function Speakers() {
   if (!features.speakers) {
     return (
       <EmptyState
+        page
         title={text('This event doesn’t have a public speaker directory', 'Este evento no tiene un directorio público de ponentes')}
         description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
         action={

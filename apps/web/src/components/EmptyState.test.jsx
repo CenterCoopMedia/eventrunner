@@ -11,6 +11,22 @@ describe('EmptyState', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'No sessions yet' })).toBeInTheDocument();
   });
 
+  it('renders the title as the page heading, in the same style, when the block is the whole page', () => {
+    const { rerender } = render(<EmptyState title="No sessions yet" />);
+    const inside = screen.getByRole('heading', { level: 2 }).className;
+    rerender(<EmptyState page title="No sessions yet" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'No sessions yet' }).className).toBe(inside);
+  });
+
+  // A page that returns only an empty state has no other h1.
+  it('is marked as the whole page wherever a page returns nothing else', () => {
+    const pages = import.meta.glob(['../pages/**/*.jsx', '!../pages/**/*.test.jsx', '!../pages/specimen/**'], { query: '?raw', import: 'default', eager: true });
+    const returned = Object.entries(pages).flatMap(([file, source]) =>
+      [...source.matchAll(/return \(?\s*<EmptyState\s+(\S+)/g)].map(([, first]) => [file, first]));
+    expect(returned.length).toBeGreaterThan(25);
+    expect(returned.filter(([, first]) => first !== 'page')).toEqual([]);
+  });
+
   it('opens the block with a hairline rule, not a card', () => {
     const { container } = render(<EmptyState title="No sessions yet" />);
     expect(container.querySelector('.border-t-hairline')).not.toBeNull();

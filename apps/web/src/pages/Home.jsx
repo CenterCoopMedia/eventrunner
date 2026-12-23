@@ -171,6 +171,7 @@ export default function Home() {
   if (!page && !title) {
     return (
       <EmptyState
+        page
         title="This site has no content yet"
         description="Once an editor publishes the home page, it appears here."
       />
