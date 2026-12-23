@@ -38,6 +38,7 @@
  * email log can list its rows by send. An older record has no such field.
  */
 
+const { createHash } = require('node:crypto');
 const { EmailBatchError } = require('../email/send.cjs');
 const { holdsLease, leaseIsLive, newLeaseToken } = require('../core/lease.cjs');
 const { newUnsubscribeKey, readSuppressedIds, SUBSCRIBERS, suppressionIdFor, testUnsubscribeUrl, unsubscribeUrlFor } = require('./suppression.cjs');
@@ -78,15 +79,64 @@ function isAlreadyExists(err) {
   return err?.code === 6 || err?.code === 'already-exists' || /ALREADY_EXISTS/i.test(String(err?.message || ''));
 }
 
+const sameLink = (a, b) => (a?.url ?? null) === (b?.url ?? null) && (a?.label ?? null) === (b?.label ?? null);
+
+/**
+ * The addresses a send mailed or will mail. An address the provider refused
+ * got nothing: `retryRecipients` has the ones to try again, and `refused` the
+ * list positions of the rest. An uncertain one may have arrived, and one that
+ * unsubscribed may have got its copy before a lost progress write, so both count.
+ */
+function mailedBy(data) {
+  const refused = new Set(data.refused ?? []);
+  const retryable = new Set(data.retryRecipients ?? []);
+  const list = Array.isArray(data.recipients) ? data.recipients : [];
+  const reached = data.status === 'stopped' ? list.slice(0, data.nextIndex || 0) : list;
+  return reached
+    .filter((recipient, index) => recipient?.email && !refused.has(index) && !retryable.has(recipient.email))
+    .map((recipient) => recipient.email);
+}
+
+/**
+ * The earlier sends of this message to any of these people (#2411), whatever
+ * the audience was called, or null. `key` names those sends: a caller that
+ * means to send the message again gives it back, so a copy that another
+ * person sent in the meantime is never overlooked. A record past its 90 days
+ * holds no message, so it does not count.
+ *
+ * @param {{ get: (query: object) => Promise<object>, db: object, sendId: string, draft: object, recipients: object[] }} input
+ *   `sendId` is the send this is for; it is not an earlier one
+ * @returns {Promise<{ count: number, at: number|null, by: string|null, key: string } | null>}
+ */
+async function findEarlierCopies({ get, db, sendId, draft, recipients }) {
+  const snap = await get(db.collection(SENDS).where('subject', '==', draft.subject));
+  const wanted = new Set(recipients.map((recipient) => recipient.email));
+  const people = new Set();
+  const sends = [];
+  for (const doc of snap.docs) {
+    const data = doc.data();
+    if (doc.id === sendId || data.message !== draft.message || !sameLink(data.link, draft.link)) continue;
+    const again = mailedBy(data).filter((email) => wanted.has(email));
+    if (again.length === 0) continue;
+    again.forEach((email) => people.add(email));
+    sends.push({ id: doc.id, at: toMillis(data.createdAt), by: data.createdBy?.email || null });
+  }
+  if (sends.length === 0) return null;
+  const last = sends.reduce((a, b) => ((b.at ?? 0) > (a.at ?? 0) ? b : a));
+  const key = createHash('sha256').update(sends.map((send) => send.id).sort().join('\n')).digest('hex').slice(0, 32);
+  return { count: people.size, at: last.at, by: last.by, key };
+}
+
 /**
  * Create the send record, with its recipient list frozen. A retry
- * (`retryOf`) also marks the earlier record in the same transaction.
+ * (`retryOf`) also marks the earlier record in the same transaction. A
+ * `refuse(get)` check reads in that transaction and returns an error, or null.
  *
  * @returns {Promise<{ record: object } | { existing: true } | { error: [number, string, string] }>}
  */
 async function startSendRecord({
   db, sendId, nowMs, audience, draft, rendered, spanish = null, channel, receipt, recipients, retryOf = null, createdBy,
-  extra = {}, guard = null, also = null,
+  extra = {}, guard = null, also = null, refuse = async () => null,
 }) {
   const record = {
     status: 'sending',
@@ -113,6 +163,7 @@ async function startSendRecord({
     counts: { ...EMPTY_COUNTS, suppressed: 0 },
     failures: [],
     retryRecipients: [],
+    refused: [],
     auditGaps: 0,
     recipientRowsCarrySendId: true,
     retryOf,
@@ -133,16 +184,17 @@ async function startSendRecord({
       const refused = await db.runTransaction(async (tx) => {
         const earlierRef = db.collection(SENDS).doc(retryOf);
         const [mine, earlier] = [await tx.get(ref), await tx.get(earlierRef)];
-        if (mine.exists) return 'existing';
-        if (earlier.data()?.retriedBy) return 'retry-used';
+        if (mine.exists) return { existing: true };
+        if (earlier.data()?.retriedBy) {
+          return { error: [409, 'retry-used', 'The failed addresses of this send were already sent again. Retry from that later send instead.'] };
+        }
+        const error = await refuse((target) => tx.get(target));
+        if (error) return { error };
         tx.create(ref, record);
         tx.update(earlierRef, { retriedBy: sendId, updatedAt: new Date(nowMs) });
         return null;
       });
-      if (refused === 'existing') return { existing: true };
-      if (refused) {
-        return { error: [409, refused, 'The failed addresses of this send were already sent again. Retry from that later send instead.'] };
-      }
+      if (refused) return refused;
     } else if (guard || also) {
       const outcome = await db.runTransaction(async (tx) => {
         // Every read comes before the first write in a transaction.
@@ -158,7 +210,14 @@ async function startSendRecord({
       });
       if (outcome) return outcome;
     } else {
-      await ref.create(record);
+      const refused = await db.runTransaction(async (tx) => {
+        if ((await tx.get(ref)).exists) return { existing: true };
+        const error = await refuse((target) => tx.get(target));
+        if (error) return { error };
+        tx.create(ref, record);
+        return null;
+      });
+      if (refused) return refused;
     }
   } catch (err) {
     if (isAlreadyExists(err)) return { existing: true };
@@ -240,6 +299,7 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
   const delta = { ...EMPTY_COUNTS };
   const failures = [];
   const retryable = [];
+  const refused = [];
   let auditGaps = 0;
   try {
     const config = await getConfig();
@@ -292,6 +352,8 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
       }
       // Addresses only: the record also holds up to 5,000 recipients.
       if (isTransientFailure(result)) retryable.push(targets[index].email);
+      // A position, not the address: 5,000 recipients nearly fill the record.
+      else if (bucket === 'failed') refused.push(start + chunk.indexOf(targets[index]));
     });
   } catch (err) {
     await releaseLease({ db, sendId, token }).catch(() => {});
@@ -316,6 +378,7 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
         nextIndex,
         failures: [...(current.failures || []), ...failures].slice(0, MAX_FAILURES_KEPT),
         retryRecipients: [...(current.retryRecipients || []), ...retryable],
+        refused: [...(current.refused || []), ...refused],
         auditGaps: (Number.isInteger(current.auditGaps) ? current.auditGaps : 0) + auditGaps,
         lease: null,
         updatedAt: at,
@@ -342,6 +405,7 @@ module.exports = {
   toMillis,
   tally,
   isTransientFailure,
+  findEarlierCopies,
   startSendRecord,
   takeLease,
   markStopped,

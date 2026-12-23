@@ -1000,6 +1000,8 @@ Staff and operators can email one announcement to an audience. A banner and an e
 
 Any edit after the preview removes the preview, so you confirm only what you saw. If someone registers or unsubscribes between the preview and the confirmation, the server refuses the send and asks you to preview again.
 
+**A message that was already sent.** If people on the list already got the same message in the past 90 days, the preview says how many, when it was last sent and by whom. This happens when you open the page again after a send, or when a coworker sent the message first. The button then reads **Send again to N recipients**, and the confirmation says again how many people already got it, when, and that they get a second copy. The site compares the English subject, the message and the button. A changed message counts as a new one.
+
 **Large audiences.** One send can reach at most 5,000 addresses. The site sends 200 addresses at a time and the page keeps going until the send is done, with a progress line. If you close the page part way, the send shows **Sending** in the history. Select **Continue sending** there. Nobody gets a second copy: Every recipient has a send-once key.
 
 **Saved messages.** Save a message you send often, and load it into a new email later. Saved messages are separate from site banners and from the speaker mail wording.

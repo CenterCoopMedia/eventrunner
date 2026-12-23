@@ -12,7 +12,7 @@
  *   getAnnouncementSend       { id }                      → one send's frozen content and failures
  *   previewAnnouncementEmail  { draft, audience }         → rendered email, count, sendId, receipt
  *   sendAnnouncementTest      { draft }                   → one copy to the caller's own address
- *   sendAnnouncementEmail     { sendId, receipt, draft, audience } to start,
+ *   sendAnnouncementEmail     { sendId, receipt, draft, audience, sendAgain? } to start,
  *                             { sendId } to continue      → the send record after one chunk
  *
  * BOUNDED CHUNKS, NO QUEUE. A send freezes its recipient list on
@@ -33,8 +33,14 @@
  * and the channel), not from each preview. A second preview, a second tab
  * or a second staff member with the same email for the same audience gets
  * the same identity, so the send continues instead of mailing everybody
- * again. Once that send has ended, the preview says so and offers no send:
- * a new send needs a changed message or a changed audience.
+ * again.
+ *
+ * A SECOND COPY IS A CHOICE (#2411). Once a send has ended, or when somebody
+ * signs up in between, a new preview is a new send of the same message. The
+ * preview's `alreadySent` says how many of its recipients the message was
+ * already sent to, when and by whom. The send needs that answer's `key` as
+ * `sendAgain`, checked in the transaction that creates the record, so nobody
+ * mails a second copy without being told, and two people cannot both do it.
  *
  * RETRY OF FAILED ADDRESSES. Claims are never released, so a recipient
  * whose message failed is never sent again under the same identity. When
@@ -100,6 +106,7 @@ const {
   toMillis,
   tally,
   isTransientFailure,
+  findEarlierCopies,
   startSendRecord,
   takeLease,
   runChunk,
@@ -392,6 +399,9 @@ function createPreviewAnnouncementEmailHandler(deps) {
         ? receiptFor({ audience: receiptAudience(audience, retryOf), recipients, rendered, spanish, sender, channel })
         : null;
       const sendId = receipt ? await openSendId(db, receipt) : newId();
+      const alreadySent = receipt
+        ? await findEarlierCopies({ get: (query) => query.get(), db, sendId, draft: draft.value, recipients })
+        : null;
       let blocker = null;
       if (!policy.ok) blocker = policy.message;
       else if (!channel.ok) blocker = channel.message;
@@ -405,6 +415,7 @@ function createPreviewAnnouncementEmailHandler(deps) {
         recipientCount: recipients.length,
         suppressedCount: suppressed,
         unusableCount: unusable,
+        alreadySent,
         subject: rendered.subject,
         html: shown.html,
         text: shown.text,
@@ -536,6 +547,11 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
     recipients: audience.recipients,
     retryOf,
     createdBy: { uid: gate.uid, email: gate.email },
+    refuse: async (get) => {
+      const copies = await findEarlierCopies({ get, db, sendId, draft: draft.value, recipients: audience.recipients });
+      if (!copies || body.sendAgain === copies.key) return null;
+      return [409, 'already-sent', `This message was already sent to ${copies.count === 1 ? '1 person' : `${copies.count} people`} on this list. Nothing was sent now. Preview the email again to see when, and to choose if they get a second copy.`];
+    },
   });
   if (!started.record) return started;
   const { record } = started;

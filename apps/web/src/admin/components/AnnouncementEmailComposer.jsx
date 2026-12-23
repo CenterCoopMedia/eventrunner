@@ -103,6 +103,15 @@ function formatWhen(ms, timeZone) {
   return label ? `${text} ${label}` : text;
 }
 
+/** Says that this message already went to people on the list (#2411). */
+function alreadySentSentence({ count, at, by }, total, timeZone) {
+  const who = count === total
+    ? (total === 1 ? 'this person' : `all ${total} of these people`)
+    : `${count} of these ${total} people`;
+  const when = formatWhen(at, timeZone);
+  return `This message was already sent to ${who}${when ? `, last on ${when}` : ''}${by ? `, by ${by}` : ''}. If you send it again, ${count === 1 ? 'that person gets' : 'they get'} a second copy.`;
+}
+
 /** The counts of one send as sentences, omitting zeros after the first. */
 export function countsSentence(send) {
   const { counts = {}, total = 0, processed = 0 } = send;
@@ -607,6 +616,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
         draft: draftBody(preview.draft),
         audience: preview.audience,
         ...(preview.retryOf ? { retryOf: preview.retryOf } : {}),
+        ...(preview.alreadySent ? { sendAgain: preview.alreadySent.key } : {}),
       }, preview.sendId);
       setResult(send);
       setPreview(null);
@@ -619,7 +629,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
       }
     } catch (err) {
       setError(err);
-      if (err?.code === 'preview-stale') setPreview(null);
+      if (err?.code === 'preview-stale' || err?.code === 'already-sent') setPreview(null);
       setConfirming(false);
     } finally {
       setBusy(null);
@@ -750,6 +760,8 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
   const audienceOptions = audiences.map((audience) => ({ value: audience.id, label: audience.label }));
   const audienceHint = audiences.find((audience) => audience.id === selectedAudience)?.description;
   const count = preview?.recipientCount ?? 0;
+  const copies = preview?.alreadySent ?? null;
+  const sendLabel = copies ? `Send again to ${recipients(count)}` : `Send to ${recipients(count)}`;
   const problems = checked ? draftProblems(draft) : {};
   // A bilingual site offers the Spanish version; a draft that already has
   // one keeps showing it, so no text is sent that staff cannot see.
@@ -921,6 +933,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                 </>
               ) : null}
               {preview.canSend ? null : <Notice tone="caution" message={preview.blocker} />}
+              {preview.canSend && copies ? <Notice tone="caution" message={alreadySentSentence(copies, count, timeZone)} /> : null}
               {preview.canSend && !confirming ? (
                 <div className="flex flex-wrap gap-xs">
                   <button
@@ -929,7 +942,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                     className={primaryButtonClass}
                     onClick={() => setConfirming(true)}
                   >
-                    {`Send to ${recipients(count)}`}
+                    {sendLabel}
                   </button>
                   <button
                     type="button"
@@ -948,9 +961,11 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                   className="flex flex-col gap-xs rounded-admin-panel border-admin-strong border-admin-rule-strong px-md py-sm"
                 >
                   <div className="flex items-center gap-2xs"><h3 id="announcement-email-confirm" ref={confirmHeadingRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink focus:outline-none">
-                    {`Send this email to ${recipients(count)}?`}</h3><HelpTooltip label="Send confirmation">Confirm the recipient count and preview before sending. Sending delivers real email.</HelpTooltip></div>
+                    {copies ? `Send this email again to ${recipients(count)}?` : `Send this email to ${recipients(count)}?`}</h3><HelpTooltip label="Send confirmation">Confirm the recipient count and preview before sending. Sending delivers real email.</HelpTooltip></div>
                   <p className="text-admin-sm text-admin-ink">
-                    Each recipient gets one copy. A sent email cannot be recalled.
+                    {copies
+                      ? `${plural(copies.count, 'person was', 'people were')} already sent this message${formatWhen(copies.at, timeZone) ? `, last on ${formatWhen(copies.at, timeZone)}` : ''}. ${copies.count === 1 ? 'That person gets' : 'They get'} a second copy. A sent email cannot be recalled.`
+                      : 'Each recipient gets one copy. A sent email cannot be recalled.'}
                   </p>
                   <div className="flex flex-wrap gap-xs">
                     <button
@@ -960,7 +975,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                       aria-disabled={busy || continuingId !== null ? 'true' : undefined}
                       onClick={confirmSend}
                     >
-                      <BusyLabel busy={busy === 'send'} measured pending={`Sending to ${recipients(count)}…`}>{`Send to ${recipients(count)}`}</BusyLabel>
+                      <BusyLabel busy={busy === 'send'} measured pending={`Sending to ${recipients(count)}…`}>{sendLabel}</BusyLabel>
                     </button>
                     <button
                       type="button"

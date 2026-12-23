@@ -372,13 +372,14 @@ for (const backend of backends) {
 
   // #1790: the send identity was minted per preview, so a second preview or
   // a second tab mailed the whole audience again.
-  t('two previews, two tabs and a concurrent confirm of one email send it once; a new preview after it ended sends again', async () => {
+  t('two previews, two tabs and a concurrent confirm of one email send it once; a second copy goes out only when it is chosen', async () => {
     const h = await harness({ backend });
     const first = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
     const second = await call(h.preview, { token: 'operator', body: { draft: DRAFT, audience: 'registered' } });
     assert.equal(first.body.sendId, second.body.sendId);
-    const confirm = (preview) => call(h.send, { body: {
-      sendId: preview.body.sendId, receipt: preview.body.receipt, draft: DRAFT, audience: 'registered',
+    assert.equal(first.body.alreadySent, null);
+    const confirm = (preview, more = {}) => call(h.send, { body: {
+      sendId: preview.body.sendId, receipt: preview.body.receipt, draft: DRAFT, audience: 'registered', ...more,
     } });
     const answers = await Promise.all([confirm(first), confirm(second), confirm(first)]);
     assert.ok(answers.every((res) => res.status === 200), JSON.stringify(answers.map((res) => res.body)));
@@ -398,13 +399,26 @@ for (const backend of backends) {
     assert.equal(late.body.send.status, 'sent');
     assert.equal(h.mail.length, recipients.length);
 
-    // A saved message loaded again and previewed again is a new intent.
+    // A reload and a new preview is a new send of the same message. It says
+    // so, and a page that does not choose a second copy sends none (#2411).
     const again = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
     const otherTab = await call(h.preview, { token: 'operator', body: { draft: DRAFT, audience: 'registered' } });
     assert.equal(again.body.canSend, true);
     assert.notEqual(again.body.sendId, first.body.sendId);
     assert.equal(otherTab.body.sendId, again.body.sendId);
-    await Promise.all([confirm(again), confirm(otherTab)]);
+    const { count, by, at, key } = again.body.alreadySent;
+    assert.equal(count, recipients.length);
+    assert.equal(by, STAFF);
+    assert.equal(typeof at, 'number');
+    for (const more of [{}, { sendAgain: true }, { sendAgain: 'f'.repeat(32) }]) {
+      const refused = await confirm(again, more);
+      assert.equal(refused.status, 409);
+      assert.equal(refused.body.error.code, 'already-sent');
+      assert.match(refused.body.error.message, /^This message was already sent to 2 people on this list\. Nothing was sent now\./);
+    }
+    assert.equal(h.mail.length, recipients.length);
+    assert.equal((await docsOf(h.db, 'announcement_sends')).length, 1);
+    await Promise.all([confirm(again, { sendAgain: key }), confirm(otherTab, { sendAgain: key })]);
     let resent = null;
     for (let i = 0; i < 5 && resent?.status !== 'sent'; i += 1) resent = (await confirm(again)).body.send;
     assert.equal(resent.status, 'sent');
@@ -414,6 +428,55 @@ for (const backend of backends) {
     const forged = await call(h.send, { body: { sendId: 'send-mine-0001', receipt: first.body.receipt, draft: DRAFT, audience: 'registered' } });
     assert.equal(forged.status, 409);
     assert.equal(forged.body.error.code, 'preview-stale');
+  });
+
+  // #2411: one new sign-up made the list, and so the send, a different one.
+  t('the same message to a list that changed, or to another audience, is refused until a second copy is chosen', async () => {
+    const h = await harness({ backend });
+    const { sent } = await previewAndSend(h);
+    assert.equal(sent.body.send.status, 'sent');
+    const before = h.mail.length;
+    await h.db.collection('users').doc('new').set({ email: 'new@example.org', registrationStatus: 'approved', speakerId: null });
+    const body = { draft: DRAFT, audience: 'registered' };
+    const [one, two] = [await call(h.preview, { body }), await call(h.preview, { token: 'operator', body })];
+    assert.equal(one.body.recipientCount, before + 1);
+    assert.equal(one.body.alreadySent.count, before);
+    const blind = await call(h.send, { body: { ...body, sendId: one.body.sendId, receipt: one.body.receipt } });
+    assert.equal(blind.body.error.code, 'already-sent');
+    const approved = await call(h.preview, { body: { draft: DRAFT, audience: 'approved' } });
+    assert.ok(approved.body.alreadySent.count > 0);
+    // A changed message is a different email.
+    const other = await call(h.preview, { body: { ...body, draft: { ...DRAFT, message: 'Doors open at ten.' } } });
+    assert.equal(other.body.alreadySent, null);
+    assert.equal(h.mail.length, before);
+
+    // Two people choose a second copy at once: one more copy, not two.
+    const choose = (preview) => call(h.send, { body: {
+      ...body, sendId: preview.body.sendId, receipt: preview.body.receipt, sendAgain: preview.body.alreadySent.key,
+    } });
+    await Promise.all([choose(one), choose(two)]);
+    assert.equal(h.mail.length, before + one.body.recipientCount);
+    // The choice was for the copies that were known then. A later copy needs a new one.
+    await h.db.collection('users').doc('newer').set({ email: 'newer@example.org', registrationStatus: 'approved', speakerId: null });
+    const third = await call(h.preview, { body });
+    const old = await call(h.send, { body: {
+      ...body, sendId: third.body.sendId, receipt: third.body.receipt, sendAgain: one.body.alreadySent.key,
+    } });
+    assert.equal(old.body.error.code, 'already-sent');
+    assert.equal(h.mail.length, before + one.body.recipientCount);
+  });
+
+  t('two people start the same message for two lists at once: one starts, the other is told', async () => {
+    const h = await harness({ backend });
+    const previews = [];
+    for (const audience of ['registered', 'approved']) {
+      previews.push({ audience, ...(await call(h.preview, { body: { draft: DRAFT, audience } })).body });
+    }
+    const answers = await Promise.all(previews.map(({ audience, sendId, receipt }) => call(h.send, { body: { draft: DRAFT, audience, sendId, receipt } })));
+    assert.deepEqual(answers.map((res) => res.status).sort(), [200, 409], JSON.stringify(answers.map((res) => res.body)));
+    assert.equal(answers.find((res) => res.status === 409).body.error.code, 'already-sent');
+    assert.equal((await docsOf(h.db, 'announcement_sends')).length, 1);
+    assert.equal(new Set(h.mail.map((message) => message.to)).size, h.mail.length);
   });
 
   t('a continued announcement send stops before another chunk when the mailing address is removed', async () => {
@@ -941,7 +1004,9 @@ for (const backend of backends) {
     assert.equal(preview.body.recipientCount, 1);
     assert.equal(preview.body.suppressedCount, 1);
     h.mail.length = 0;
-    await call(h.send, { body: { sendId: preview.body.sendId, receipt: preview.body.receipt, draft: DRAFT, audience: 'registered' } });
+    await call(h.send, { body: {
+      sendId: preview.body.sendId, receipt: preview.body.receipt, draft: DRAFT, audience: 'registered', sendAgain: preview.body.alreadySent.key,
+    } });
     assert.deepEqual(h.mail.map((m) => m.to), ['ada@example.org']);
 
     // The staff removal path restores the address.
@@ -1236,7 +1301,7 @@ for (const backend of backends) {
     let transactions = 0;
     h.db.runTransaction = (fn) => {
       transactions += 1;
-      return transactions === 2 ? Promise.reject(new Error('deadline exceeded')) : realTransaction(fn);
+      return transactions === 3 ? Promise.reject(new Error('deadline exceeded')) : realTransaction(fn);
     };
     const preview = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
     const { sendId, receipt } = preview.body;
@@ -1275,7 +1340,7 @@ for (const backend of backends) {
     let transactions = 0;
     h.db.runTransaction = (fn) => {
       transactions += 1;
-      return transactions === 2 ? Promise.reject(new Error('deadline exceeded')) : realTransaction(fn);
+      return transactions === 3 ? Promise.reject(new Error('deadline exceeded')) : realTransaction(fn);
     };
     const { preview, sent } = await previewAndSend(h);
     const { sendId } = preview.body;
@@ -1326,6 +1391,52 @@ for (const backend of backends) {
     const retry = await call(h.preview, { body: { draft: DRAFT, audience: 'registered', retryOf: first.body.sendId } });
     assert.equal(retry.status, 409);
     assert.equal(retry.body.error.code, 'nothing-to-retry');
+    // The refused address got nothing, so only the other one got a copy (#2411).
+    const again = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
+    assert.equal(again.body.recipientCount, 2);
+    assert.equal(again.body.alreadySent.count, 1);
+  });
+
+  t('a person who got the email and unsubscribed before a lost progress write was replayed still counts as sent to', async () => {
+    const h = await harness({ backend });
+    const realTransaction = h.db.runTransaction.bind(h.db);
+    let transactions = 0;
+    h.db.runTransaction = (fn) => {
+      transactions += 1;
+      return transactions === 3 ? Promise.reject(new Error('deadline exceeded')) : realTransaction(fn);
+    };
+    const { preview, sent } = await previewAndSend(h);
+    assert.equal(sent.status, 500);
+    assert.equal(h.mail.length, 2);
+    const optOut = h.db.collection('email_suppressions').doc(suppressionIdFor('ada@example.org'));
+    await optOut.set({ via: 'one-click' });
+    await h.db.collection('announcement_sends').doc(preview.body.sendId).update({ lease: null });
+    const resumed = await call(h.send, { body: { sendId: preview.body.sendId } });
+    assert.equal(resumed.body.send.status, 'sent');
+    assert.equal(resumed.body.send.counts.suppressed, 1);
+    await optOut.delete();
+    const again = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
+    assert.equal(again.body.alreadySent.count, 2);
+  });
+
+  t('postmark: a message the provider refused for everyone was sent to nobody, so a new send needs no choice', async () => {
+    let refuse = true;
+    const h = await harness({
+      backend,
+      providerKind: 'postmark',
+      postmarkStream: STREAM(),
+      batchAnswer: (body) => ({
+        status: 200,
+        json: body.map((_, i) => (refuse ? { ErrorCode: 406, Message: 'Inactive recipient' } : { ErrorCode: 0, MessageID: `pm-${i}` })),
+      }),
+    });
+    const { sent } = await previewAndSend(h);
+    assert.equal(sent.body.send.counts.failed, 2);
+    refuse = false;
+    const { preview, sent: second } = await previewAndSend(h);
+    assert.equal(preview.body.alreadySent, null);
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    assert.equal(second.body.send.counts.sent, 2);
   });
 
   t('an opt-out that cannot be saved is asked for again, and a repeat changes nothing', async () => {
@@ -1556,7 +1667,7 @@ for (const backend of backends) {
     let transactions = 0;
     h.db.runTransaction = (fn) => {
       transactions += 1;
-      return transactions === 2 ? Promise.reject(new Error('deadline exceeded')) : realTransaction(fn);
+      return transactions === 3 ? Promise.reject(new Error('deadline exceeded')) : realTransaction(fn);
     };
     const preview = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
     const { sendId, receipt } = preview.body;

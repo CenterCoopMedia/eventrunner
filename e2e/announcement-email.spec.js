@@ -148,6 +148,23 @@ test.describe.serial('announcement email', () => {
     expect(response.status).toBe(200);
     expect(await response.text()).toContain('You are unsubscribed');
 
+    // The same message again, as after a reload: the preview says who already
+    // got it, and the send button asks for a second copy (issue #2411).
+    await page.reload();
+    await page.getByRole('tab', { name: 'Email', exact: true }).click();
+    await page.getByLabel('Audience', { exact: true }).selectOption({ label: 'Approved attendees' });
+    await page.getByLabel('Subject', { exact: true }).fill(SUBJECT);
+    await page.getByLabel('Email message', { exact: true }).fill('Doors open at nine.\n\nBring your badge.');
+    await page.getByLabel('Button link (optional)', { exact: true }).fill('https://example.org/schedule');
+    await page.getByLabel('Button label (optional)', { exact: true }).fill('Read the schedule');
+    const beforeRepeat = mailFileSize();
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await expect(page.getByText(/^This message was already sent to .* a second copy\.$/)).toBeVisible();
+    await page.getByRole('button', { name: /^Send again to \d+ recipients?$/ }).click();
+    await expect(page.getByRole('heading', { name: /^Send this email again to \d+ recipients?\?$/ })).toBeFocused();
+    await page.getByRole('button', { name: 'Go back' }).click();
+    expect(mailSince(beforeRepeat)).toHaveLength(0);
+
     // The next preview leaves that address out.
     await page.getByLabel('Subject', { exact: true }).fill(`${SUBJECT} again`);
     await page.getByLabel('Email message', { exact: true }).fill('A second note.');
