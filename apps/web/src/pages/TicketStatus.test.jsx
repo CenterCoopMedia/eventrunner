@@ -25,6 +25,13 @@ describe('authoritative order status and attendee confirmation', () => {
     ticketingRequest.mockReset();
     ticketingRequest.mockResolvedValue(ORDER);
   });
+  it('shows the days of a day ticket, and nothing more on a ticket for the whole event', async () => {
+    state.event = { ...state.event, days: [{ id: 'fri', date: '2027-05-14' }, { id: 'sat', date: '2027-05-15' }] };
+    ticketingRequest.mockResolvedValue({ ...ORDER, tickets: [{ ...TICKET, dayIds: ['sat'] }, { ...TICKET, externalId: 'whole-event', dayIds: null }] });
+    render(surface());
+    expect(await screen.findByText('Saturday, May 15')).toBeInTheDocument();
+    expect(screen.getAllByText('Valid on')).toHaveLength(1);
+  });
   it('requires purchaser sign-in even if a return URL contains an order and success flag', () => {
     state.auth.user = null;
     render(surface());

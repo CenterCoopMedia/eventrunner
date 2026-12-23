@@ -570,4 +570,49 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await assertPageFits(page, `Order with a wrong day at ${viewport.width}px`);
     await screenshot(page, `day-ticket-order-${viewport.width}`);
   });
+
+  // #2454: a buyer and an attendee read the days, on a small and a large screen, in both languages and schemes.
+  for (const { width, height, language, colorScheme } of [
+    { width: 390, height: 844, language: 'en', colorScheme: 'light' }, { width: 390, height: 844, language: 'es', colorScheme: 'dark' },
+    { width: 1280, height: 900, language: 'es', colorScheme: 'light' }, { width: 1920, height: 1080, language: 'en', colorScheme: 'dark' },
+  ]) test(`a day ticket says its days, ${language} ${colorScheme} at ${width}px`, async ({ page }) => {
+    const spanish = language === 'es';
+    const say = (english, words) => (spanish ? words : english);
+    const savedTheme = (await adminDb().doc('config/theme').get()).data() ?? {};
+    await adminDb().doc('config/event').set({ contentLanguages: BILINGUAL }, { merge: true });
+    await adminDb().doc('config/theme').set({ mode: 'system' }, { merge: true });
+    try {
+      await useStripeDeploy(page, { spanish: true });
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width, height });
+      const types = [{ ...TYPE, id: 'full', name: 'Full pass', dayIds: null }, { ...TYPE, id: 'friday', name: 'Friday pass', description: 'Main day.', dayIds: ['day-2'] }, { ...TYPE, id: 'two', name: 'Workshops and Saturday', description: '', dayIds: ['day-1', 'day-3'] }];
+      await mockEndpoint(page, 'ticketingCatalog', async () => { await new Promise((done) => { setTimeout(done, 1500); }); return { ...PUBLIC, ticketTypes: types }; });
+      await mockEndpoint(page, 'ticketingOrderStatus', async () => ({ ...ORDER, tickets: [{ ...TICKET, ticketClass: 'Friday pass', dayIds: ['day-2'] }] }));
+      await page.addInitScript(() => {
+        window.shifts = [];
+        new PerformanceObserver((list) => { for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.shifts.push(entry.value); }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await signIn(page, ADMIN_EMAIL);
+      await page.goto(`/tickets?lang=${language}`);
+      await expect(page.getByText(say('Valid only on Friday, May 14', 'Acceso solo el viernes 14 de mayo'))).toBeVisible();
+      await expect(page.getByText(say('Valid only on Thursday, May 13 and Saturday, May 15', 'Acceso solo el jueves 13 de mayo y el sábado 15 de mayo'))).toBeVisible();
+      await expect(page.getByText(say('Valid on all event days', 'Acceso todos los días del evento'))).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const moved = await page.evaluate(() => new Promise((done) => { window.requestAnimationFrame(() => window.requestAnimationFrame(() => done(window.shifts.reduce((sum, value) => sum + value, 0)))); }));
+      test.info().annotations.push({ type: 'layout-shift', description: String(moved) });
+      expect(moved).toBeLessThan(0.005);
+      await assertPageFits(page, `Day tickets at ${width}px`);
+      await screenshot(page, `day-ticket-buy-${language}-${colorScheme}-${width}`);
+      await page.goto(`/tickets/status?orderId=${ORDER.orderId}&lang=${language}`);
+      const ticket = page.locator('.ticket-document');
+      await expect(ticket.getByText(say('Valid on', 'Días de acceso'), { exact: true })).toBeVisible();
+      await expect(ticket.getByText(say('Friday, May 14', 'viernes 14 de mayo'), { exact: true })).toBeVisible();
+      await assertPageFits(page, `Ticket with days at ${width}px`);
+      await ticket.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+      await screenshot(page, `day-ticket-mine-${language}-${colorScheme}-${width}`);
+    } finally {
+      await adminDb().doc('config/theme').set(savedTheme);
+      await adminDb().doc('config/event').set({ ...originalEvent, historicalDemo: false });
+    }
+  });
 });

@@ -692,6 +692,7 @@ async function readPurchaserOrder({ db, provider, actor, orderId, requestId, now
       externalId: data.externalId, ticketClass: data.ticketClass,
       email: data.email, firstName: data.firstName, lastName: data.lastName,
       status: data.status, claimedByMe: data.claimedByUid === actor.uid,
+      dayIds: data.dayIds || null,
       ...(data.addOns?.length ? { addOns: addOnViews(data) } : {}),
     };
   });
