@@ -20,7 +20,7 @@
 // row, the filename is the prose-link treatment .rich-text sets, and the
 // type sits beside it in the data face — metadata, never furniture above a
 // heading (§2.4).
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { downloadSessionMaterialFile, fetchSessionMaterialUrl } from '../lib/materialsSource.js';
 import { useSessionMaterials } from '../hooks/useSessionMaterials.js';
@@ -119,11 +119,17 @@ function MaterialRow({ material }) {
 }
 
 /**
- * @param {{ session: object, features?: { sessionMaterials?: boolean } }} props
+ * `onWaitingChange` says whether the list still waits for its answer.
+ *
+ * @param {{ session: object, features?: { sessionMaterials?: boolean },
+ *   onWaitingChange?: (waiting: boolean) => void }} props
  */
-export default function SessionMaterialsList({ session, features = {} }) {
+export default function SessionMaterialsList({ session, features = {}, onWaitingChange }) {
   const { text } = usePublicLanguage();
-  const { materials } = useSessionMaterials(features.sessionMaterials ? session?.id : undefined);
+  const { materials, loading } = useSessionMaterials(features.sessionMaterials ? session?.id : undefined);
+  useLayoutEffect(() => {
+    onWaitingChange?.(loading);
+  }, [onWaitingChange, loading]);
   if (!features.sessionMaterials || materials.length === 0) return null;
 
   return (

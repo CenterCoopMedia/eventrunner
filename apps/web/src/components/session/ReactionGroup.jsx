@@ -23,9 +23,10 @@
 // One reaction per caller per session (the server's dedup subcollection,
 // functions/src/schedule/reactions.cjs): clicking the emoji you already
 // left clears it, clicking a different one switches to it.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useRestoringSession } from '../AuthGate.jsx';
 import { useProfile } from '../../contexts/ProfileContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { REACTION_KINDS, setSessionReaction } from '../../lib/reactionsSource.js';
@@ -39,14 +40,22 @@ import TicketAccessNote from './TicketAccessNote.jsx';
  * `removeOnly` is a cancelled session (#2274): the server refuses a new
  * reaction, so only the reader's own one shows, with a way to take it back.
  *
- * @param {{ session: { id: string }, removeOnly?: boolean }} props
+ * `onWaitingChange` says whether the group still waits for the counts or for
+ * the reader's account: until then it can add a row to the page.
+ *
+ * @param {{ session: { id: string }, removeOnly?: boolean, onWaitingChange?: (waiting: boolean) => void }} props
  */
-export default function ReactionGroup({ session, removeOnly = false }) {
+export default function ReactionGroup({ session, removeOnly = false, onWaitingChange }) {
   const { user } = useAuth();
-  const { attendeeAccess } = useProfile();
+  const { attendeeAccess, profileReady, profileFailed } = useProfile();
   const { text } = usePublicLanguage();
   const { showToast } = useToast();
-  const { counts, myReaction } = useSessionReactions(session.id);
+  const { counts, myReaction, loading } = useSessionReactions(session.id);
+  const restoringSession = useRestoringSession();
+  const waiting = loading || restoringSession || Boolean(user && !profileReady && !profileFailed);
+  useLayoutEffect(() => {
+    onWaitingChange?.(waiting);
+  }, [onWaitingChange, waiting]);
   const [pending, setPending] = useState(false);
   // Same optimistic-override pattern as BookmarkAction: instant visual
   // feedback on click, cleared on failure AND once the live `myReaction`/
