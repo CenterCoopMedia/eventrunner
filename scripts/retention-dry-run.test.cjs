@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { main, readArgs } = require('./retention-dry-run.cjs');
+const { main } = require('./retention-dry-run.cjs');
 
 async function run(argv, collections = ['config']) {
   const out = [];
@@ -26,31 +26,24 @@ async function run(argv, collections = ['config']) {
   return { code, out: out.join('\n'), err: err.join('\n') };
 }
 
-test('--days is required and is a whole number', () => {
-  assert.deepEqual(readArgs(['--days', '180']), { ok: true, help: false, days: 180 });
-  for (const argv of [[], ['--days'], ['--days', '0'], ['--days', '1.5'], ['--days', '-3'], ['--days', '180', '--apply'], ['180']]) {
-    assert.equal(readArgs(argv).ok, false, argv.join(' '));
-  }
-});
-
 test('the dry run prints the project, the window and the counts', async () => {
-  const { code, out, err } = await run(['--days', '180']);
+  const { code, out, err } = await run([]);
   assert.equal(code, 0);
   assert.equal(err, '');
   assert.match(out, /Reading project demo-site \(emulator\)/);
   assert.match(out, /Nothing is deleted or changed/);
-  assert.match(out, /would be reached on 2027-04-18/);
+  assert.match(out, /would be reached on 2027-10-20/);
   assert.match(out, / {2}tickets: 2\./);
 });
 
 test('a collection the list does not name fails the run', async () => {
-  const { code, err } = await run(['--days', '180'], ['config', 'not_a_collection']);
+  const { code, err } = await run([], ['config', 'not_a_collection']);
   assert.equal(code, 1);
   assert.match(err, /not_a_collection/);
 });
 
 test('a wrong flag is a usage error', async () => {
-  const { code, err } = await run(['--dyas', '180']);
+  const { code, err } = await run(['--days', '180']);
   assert.equal(code, 2);
-  assert.match(err, /--dyas/);
+  assert.match(err, /--days/);
 });

@@ -131,10 +131,10 @@ workflow in the deploy runbook.
 
 ### See what a retention window would cover
 
-This dry run shows, for one site, what a window of some days after the last event day would cover:
+The rule is one number for every site: 365 days after an event ends. This dry run shows, for one site, what a deletion on that date would cover:
 
 ```sh
-EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/retention-dry-run.cjs --days 180
+EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/retention-dry-run.cjs
 ```
 
 - It prints counts by collection and no names or addresses. It deletes nothing and writes nothing, so read access to Firestore is enough.
@@ -146,14 +146,14 @@ EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/retention-dry-run.cjs --days
 
 ### Delete old sign-ups automatically
 
-Event Runner can delete the sign-ups of a small event some days after the event ended. This is off on every site. It cannot be undone, so turn it on only after the client agreed to it in writing:
+Event Runner can delete the sign-ups of a small event 365 days after the event ended. This is off on every site. It cannot be undone, so turn it on only after the client agreed to it in writing:
 
 ```sh
-EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --actor <your email> --days 180
+EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --actor <your email> --on
 ```
 
 - It covers events that end after you turn it on. Older events stay as they are.
-- The site's Owners get an email 30 days before the date and again 7 days before it. Each one links to the page that downloads the list. When no Owner can be emailed, nothing is deleted.
+- The site's Owners get an email 30 days before the date and again 7 days before it. Each one links to the page that downloads the list. Nothing is deleted until the mail provider accepted both emails to every Owner. An email that failed is sent again the next day, so remove an Owner whose address no longer works.
 - On the date, the names, addresses and request records go. The event page stays, and the sign-ups page still says how many people had a place. An event that gets a new date later starts with every place free.
 - `--off` stops it at once. The admin log records each change and each deletion.
 - Attendee, ticket and order data are not covered. No setting deletes those.
