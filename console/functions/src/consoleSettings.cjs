@@ -92,7 +92,11 @@ function environmentFor(name) {
 
 /** @returns {Promise<{ gcpFolder: string, billingAccount: string, region: string }>} '' for a missing value */
 async function readConsoleSettings(db) {
-  const snap = await db.collection('console_config').doc('settings').get();
+  return settingsValues(await db.collection('console_config').doc('settings').get());
+}
+
+/** The settings in one read, so the values and their revision always agree (#2414). */
+function settingsValues(snap) {
   const data = snap.exists ? snap.data() : {};
   const limit = data.postmarkServerLimit;
   return { gcpFolder: text(data.gcpFolder), billingAccount: text(data.billingAccount), region: text(data.region),
@@ -217,7 +221,7 @@ async function getConsoleSettings({ db }, { user }) {
     ? { version: data.version, title: data.title, body: data.body, sha256: data.sha256, savedAt: toIso(data.savedAt) }
     : null;
   const settings = await db.collection('console_config').doc('settings').get();
-  return { body: { settings: await readConsoleSettings(db), settingsRevision: settingsRevision(settings.data()), agreement } };
+  return { body: { settings: settingsValues(settings), settingsRevision: settingsRevision(settings.data()), agreement } };
 }
 
 async function saveConsoleSettings({ db, now = Date.now }, { body, user }) {

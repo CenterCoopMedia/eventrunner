@@ -159,9 +159,17 @@ async function createSignupLink(deps, { body, user }) {
 
 async function listSignupLinks({ db, now = Date.now }, { user }) {
   await requireOperator(db, user);
-  const snap = await db.collection(COLLECTION).orderBy('createdAt', 'desc').limit(LIST_LIMIT).get();
   const at = now();
-  const links = snap.docs.map((doc) => {
+  // The newest links, and every open one however old: an open link blocks a
+  // new one for its address (#2413), so it must stay in reach to revoke.
+  const [recent, open] = await Promise.all([
+    db.collection(COLLECTION).orderBy('createdAt', 'desc').limit(LIST_LIMIT).get(),
+    db.collection(COLLECTION).where('status', '==', 'open').get(),
+  ]);
+  const docs = [...new Map([...recent.docs, ...open.docs.filter((doc) => toMillis(doc.data().expiresAt) > at)]
+    .map((doc) => [doc.id, doc])).values()]
+    .sort((a, b) => (toMillis(b.data().createdAt) || 0) - (toMillis(a.data().createdAt) || 0));
+  const links = docs.map((doc) => {
     const link = doc.data();
     return {
       id: doc.id,

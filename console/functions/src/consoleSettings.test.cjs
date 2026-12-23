@@ -191,6 +191,19 @@ test('a settings save from a page opened before another save is refused, and the
   assert.equal(audits(db).length, 1);
 });
 
+test('the settings and their revision come from one read', async () => {
+  const db = seeded();
+  await saveConsoleSettings(dep(db), { body: { settings: SETTINGS, expectedRevision: 0 }, user: ops });
+  // A save that lands between two reads would pair new values with an old revision.
+  const ref = db.collection('console_config').doc('settings');
+  const reads = [];
+  const original = ref.get.bind(ref);
+  const counting = { ...db, collection: (name) => (name === 'console_config' ? { doc: (id) => (id === 'settings' ? { get: async () => { reads.push(id); return original(); } } : db.collection(name).doc(id)) } : db.collection(name)) };
+  const { body } = await getConsoleSettings({ db: counting }, { user: ops });
+  assert.deepEqual(reads, ['settings']);
+  assert.deepEqual([body.settings.region, body.settingsRevision], ['us-east1', 1]);
+});
+
 test('saving the same settings again changes nothing and makes no audit row', async () => {
   const db = seeded();
   await saveConsoleSettings(dep(db), { body: { settings: SETTINGS, expectedRevision: 0 }, user: ops });

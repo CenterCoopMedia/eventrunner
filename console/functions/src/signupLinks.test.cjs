@@ -126,6 +126,23 @@ for (const [ended, end] of [
   assert.deepEqual(db.paths('signup_link_keys/').map((path) => db.read(path).linkId), [again.body.link.id]);
 });
 
+test('an open link that blocks a new one stays in the list to revoke, however many newer links there are', async () => {
+  const db = open();
+  const { body } = await createSignupLink(deps(db), { body: createInput('Example Press'), user: ops });
+  await db.collection('signup_links').doc(body.link.id).update({ createdAt: new Date(NOW - 20 * DAY) });
+  for (let n = 0; n < 101; n += 1) {
+    await db.collection('signup_links').doc(`newer${n}`).set({ organizationName: `Org ${n}`, status: 'used', createdAt: new Date(NOW - n * 1000), expiresAt: new Date(NOW + DAY) });
+  }
+  await db.collection('signup_links').doc('old-expired').set({ organizationName: 'Old', status: 'open', createdAt: new Date(NOW - 60 * DAY), expiresAt: new Date(NOW - 30 * DAY) });
+  await assert.rejects(createSignupLink(deps(db), { body: createInput('Example Press'), user: ops }), { code: 'link-open' });
+  const { links } = (await listSignupLinks(deps(db), { body: {}, user: ops })).body;
+  assert.equal(links.length, 101);
+  assert.equal(links.at(-1).id, body.link.id, 'the blocker comes last, by age');
+  assert.ok(!links.some((link) => link.id === 'old-expired'), 'an expired open link past the newest 100 is left out');
+  await revokeSignupLink(deps(db), { body: { linkId: body.link.id, expectedVersion: links.at(-1).confirmationVersion }, user: ops });
+  assert.equal((await createSignupLink(deps(db), { body: createInput('Example Press'), user: ops })).status, 201);
+});
+
 test('a link whose email failed can be revoked and made again', async () => {
   const db = open();
   const failing = deps(db, { mailer: { async sendSignupLink() { throw new Error('provider down'); } } });
