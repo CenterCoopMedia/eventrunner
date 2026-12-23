@@ -9,7 +9,7 @@ export default function FooterCoOrganizers({ coOrganizers, text, linkClass }) {
   const hosts = Array.isArray(coOrganizers) ? coOrganizers.filter((host) => host?.name) : [];
   if (hosts.length === 0) return null;
   return (
-    <section aria-labelledby="footer-co-organizers" className="mt-sm">
+    <section aria-labelledby="footer-co-organizers" className="mt-md">
       <h2 id="footer-co-organizers" className="font-data text-caption text-text-secondary">{text('Organized with', 'Organizado con')}</h2>
       <ul className="footer-co-organizers">
         {hosts.map((host, index) => {

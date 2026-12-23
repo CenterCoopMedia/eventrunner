@@ -1213,6 +1213,11 @@ test('buildEventJsonLd: a conference names its co-organizers after its organizer
     { '@type': 'Organization', name: 'Example Library', url: 'https://library.example.org/', logo: 'https://cdn.example.org/media/library.png' },
     { '@type': 'Organization', name: 'Example College' },
   ]);
+  // With no search organizer name, the operator leads the list; with no co-organizers, nothing changes.
+  const unnamed = { ...SITE_EVENT, seo: { ...SITE_EVENT.seo, organizerName: null }, legal: { ...SITE_EVENT.legal, operatorName: 'Example Operator' } };
+  const at = (event, list) => buildEventJsonLd({ event, url: 'https://example.org', now: () => Date.parse('2026-09-01T12:00:00Z'), coOrganizers: list });
+  assert.deepEqual(at(unnamed, coOrganizers.slice(0, 1)).organizer.map(({ name }) => name), ['Example Operator', 'Example Library']);
+  assert.equal('organizer' in at(unnamed, []), false);
 });
 
 test('buildEventJsonLd: emits VirtualLocation and MixedEventAttendanceMode for online and hybrid events', () => {
