@@ -580,6 +580,32 @@ describe('AnnouncementEmailComposer', () => {
     expect(call.mock.calls.find(([name]) => name === 'previewAnnouncementEmail')[1]).not.toHaveProperty('retryOf');
   });
 
+  it('says that a message was already sent, and sends a second copy only from its own question', async () => {
+    respond({
+      listAnnouncementSends: listResponse(),
+      previewAnnouncementEmail: {
+        ...PREVIEW,
+        alreadySent: { count: 40, at: Date.parse('2026-12-22T19:05:00Z'), by: 'staff@example.org', key: 'c'.repeat(32) },
+      },
+      sendAnnouncementEmail: () => { throw Object.assign(new Error('This message was already sent to 42 people on this list.'), { code: 'already-sent', status: 409 }); },
+    });
+    await renderLoaded();
+    fillDraft();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText(/^This message was already sent to 40 of these 42 people, last on Dec 22, 2026.*, by staff@example\.org\. If you send it again, they get a second copy\.$/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send to 42 recipients' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Send again to 42 recipients' }));
+    const confirm = await screen.findByRole('heading', { name: 'Send this email again to 42 recipients?' });
+    const region = confirm.closest('section');
+    expect(within(region).getByText(/^40 people were already sent this message, last on Dec 22, 2026.*\. They get a second copy\. A sent email cannot be recalled\.$/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(within(region).getByRole('button', { name: 'Send again to 42 recipients' })); });
+    expect(call.mock.calls.find(([name]) => name === 'sendAnnouncementEmail')[1].sendAgain).toBe('c'.repeat(32));
+    // Somebody else sent it in the meantime: the old preview is gone, the text stays.
+    expect(await screen.findByText(/already sent to 42 people on this list/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Preview' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Subject')).toHaveValue('Doors open at nine');
+  });
+
   it('continues a send that stopped part way', async () => {
     const partial = { ...SENT, id: 'send-part', status: 'sending', total: 400, processed: 200, counts: { sent: 200 }, failures: [] };
     let calls = 0;

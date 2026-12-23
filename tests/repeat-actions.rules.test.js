@@ -12,6 +12,10 @@ import { getFirestore } from 'firebase-admin/firestore';
 const require = createRequire(import.meta.url);
 const { createInvoiceAdminHandler } = require('../functions/src/admin/invoices.cjs');
 const { createAnnouncementMessagesHandler } = require('../functions/src/announcements/messages.cjs');
+const {
+  createPreviewAnnouncementEmailHandler, createSendAnnouncementEmailHandler,
+} = require('../functions/src/announcements/sends.cjs');
+const { createEmailCore } = require('../functions/src/email/send.cjs');
 const { createDeleteEventEmailPersonHandler } = require('../functions/src/events/subscribers.cjs');
 const { createSpeakerPhotoDeleteHandler } = require('../functions/src/media/upload.cjs');
 const { createSpeakerMailTemplatesHandler } = require('../functions/src/speakers/mailTemplates.cjs');
@@ -213,4 +217,50 @@ it('one speaker is published when two people add the same person', async () => {
   expect(answers.map((res) => res.statusCode).sort()).toEqual([200, 409, 409]);
   expect((await db.collection('speakers').get()).docs.map((doc) => doc.data().slug)).toEqual(['rae-example']);
   expect(await logs('createSpeaker')).toBe(1);
+});
+
+it('an announcement email reaches each person once when two people send it to two lists, and again only by choice', async () => {
+  const mail = [];
+  const email = {
+    name: 'console',
+    capabilities: {},
+    async send(message) { mail.push(message.to); return { providerMessageId: `m-${mail.length}`, status: 'sent', providerStatus: 200 }; },
+    sendBatch: (messages) => Promise.all(messages.map(email.send)),
+  };
+  for (const [id, status] of [['a', 'approved'], ['b', 'pending']]) {
+    await db.doc(`users/${id}`).set({ email: `${id}@example.test`, registrationStatus: status });
+  }
+  const getConfig = async () => ({
+    bootstrap: await read('config/bootstrap'), features: {},
+    event: {
+      name: 'Example Event', historicalDemo: false, legal: { postalAddressHtml: '1 Example Street' },
+      sender: { email: 'events@example.test', name: 'Example Event' },
+    },
+    tierA: { publicUrl: 'https://site.example.test' },
+    providers: { email: { provider: 'console', messageStream: null, announcementStream: 'announcements' } },
+  });
+  const mailDeps = { ...deps, getConfig, now: () => NOW.getTime(), provider: email };
+  mailDeps.emailCore = createEmailCore({ db, provider: email, getConfig, log: QUIET });
+  const preview = createPreviewAnnouncementEmailHandler(mailDeps);
+  const send = createSendAnnouncementEmailHandler(mailDeps);
+  const draft = { subject: 'Doors open at nine', message: 'Bring your badge.' };
+  const lists = ['registered', 'approved'];
+  const seen = await Promise.all(lists.map((audience) => press(preview, { draft, audience })));
+  const start = (audience, shown, more = {}, token = 'operator') => press(send, {
+    draft, audience, sendId: shown.body.sendId, receipt: shown.body.receipt, ...more,
+  }, token);
+
+  const both = await Promise.all([start(lists[0], seen[0]), start(lists[1], seen[1], {}, 'second')]);
+  expect(both.map((res) => res.statusCode).sort(), JSON.stringify(both.map((res) => res.body))).toEqual([200, 409]);
+  expect(both.find((res) => res.statusCode === 409).body.error.message).toMatch(/^This message was already sent to 1 person on this list\. Nothing was sent now\./);
+  expect(new Set(mail).size).toBe(mail.length);
+
+  // A reload, a new preview, and two people who both choose a second copy.
+  const shown = await press(preview, { draft, audience: 'approved' });
+  expect(shown.body.alreadySent.count).toBe(1);
+  expect((await start('approved', shown)).body.error.code).toBe('already-sent');
+  const before = mail.length;
+  const again = { sendAgain: shown.body.alreadySent.key };
+  await Promise.all([start('approved', shown, again), start('approved', shown, again, 'second')]);
+  expect(mail.slice(before)).toEqual(['a@example.test']);
 });
