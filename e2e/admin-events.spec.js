@@ -3,7 +3,7 @@
 // row control makes it the flagship event, and the organizer profile saves
 // straight to the site. Layout shift is measured on Slow 4G with the cache off.
 import { editAsAgent, test, expect } from './fixtures.mjs';
-import { ADMIN_EMAIL, adminDb, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
 
 // Slow-network checks run on the built bundle, as visitors get the app.
 test.use({ bundled: true });
@@ -44,6 +44,8 @@ test.describe.serial('the events admin', () => {
     for (const [path, data] of Object.entries(saved)) await (data ? doc(path).set(data) : doc(path).delete());
     for (const name of ['cmsEvents', 'cmsEvents_drafts', 'event_private', 'event_signup_totals']) for (const id of [ID, COPY]) await doc(`${name}/${id}`).delete();
     for (const { ref } of (await adminDb().collection('event_signups').where('eventId', '==', ID).get()).docs) await ref.delete();
+    // The app counts a draft in the write that changes it, so a draft deleted here must be counted again.
+    expect((await callFunction('cmsEnsurePendingCounts', { force: true }, await adminIdToken())).status).toBe(200);
   });
 
   test('staff add an event with the keyboard, publish it, and make it the flagship', async ({ page, context, browser }) => {
