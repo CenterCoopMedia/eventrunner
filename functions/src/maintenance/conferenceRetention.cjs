@@ -21,7 +21,7 @@
 
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, methodNotAllowed, internal } = require('../core/errors.cjs');
-const { conferenceEnd, conferenceDeletionSince } = require('shared/config/lifecycle');
+const { conferenceEnd, conferenceDeletionSince } = require('shared/config/dataDeletion');
 const {
   NOTICES, CONFERENCE, nextStep, dueMsOf, giveNotice, alertFailure, closeAlerts, waitingOf,
 } = require('./deletionNotices.cjs');

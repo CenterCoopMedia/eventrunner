@@ -34,7 +34,7 @@
  */
 
 const crypto = require('node:crypto');
-const { RETENTION_DAYS, deletionDue } = require('shared/config/lifecycle');
+const { RETENTION_DAYS, deletionDue } = require('shared/config/dataDeletion');
 const { eventPageUrl } = require('../core/config.cjs');
 const { transactionalStream } = require('../email/stream.cjs');
 const { render } = require('../email/render.cjs');

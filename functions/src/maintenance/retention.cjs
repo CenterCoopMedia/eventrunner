@@ -21,7 +21,7 @@
  */
 
 const { isKnownTimeZone } = require('shared/eventDateTime');
-const { RETENTION_DAYS, conferenceEnd, deletionDue } = require('shared/config/lifecycle');
+const { RETENTION_DAYS, conferenceEnd, deletionDue } = require('shared/config/dataDeletion');
 
 const covered = (group, holds) => ({ use: 'covered', group, holds });
 const partly = (group, holds, keeps) => ({ use: 'partly', group, holds, keeps });

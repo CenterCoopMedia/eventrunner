@@ -148,7 +148,7 @@ test('a site takes no people from the day it deleted its accounts until it has a
 });
 
 test('a conference ends at the midnight after its last day, on its own clock', () => {
-  const { conferenceEnd, conferenceDeletionSince, deletionDue } = require('./lifecycle.cjs');
+  const { conferenceEnd, conferenceDeletionSince, deletionDue } = require('./dataDeletion.cjs');
   const end = (timezone, ...days) => conferenceEnd({ timezone, days: days.map((date) => ({ date })) })?.endsAt;
   assert.equal(end('America/New_York', '2027-03-12', '2027-03-11'), '2027-03-13T05:00:00.000Z');
   // Cuba goes back to 00:00 at 01:00 on this day, so midnight comes twice, and in Beirut spring skips it.

@@ -30,7 +30,8 @@
 // reads "Export" and names its spreadsheet to assistive technology.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { accountsDeletedOn, conferenceDeletionSince, conferenceEnd } from 'shared/config/lifecycle';
+import { conferenceDeletionSince, conferenceEnd } from 'shared/config/dataDeletion';
+import { accountsDeletedOn } from 'shared/config/lifecycle';
 import { lateWords, useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';

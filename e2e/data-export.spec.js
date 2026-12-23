@@ -18,11 +18,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { FieldValue } from 'firebase-admin/firestore';
 import { test, expect } from './fixtures.mjs';
-import lifecycle from '../packages/shared/src/config/lifecycle.cjs';
+import dataDeletion from '../packages/shared/src/config/dataDeletion.cjs';
 import packageReader from '../functions/src/admin/eventPackageReader.cjs';
 import { ADMIN_EMAIL, adminDb, callFunction, ensureUser, idTokenFor, signIn } from './helpers.mjs';
 
-const { conferenceEnd } = lifecycle;
+const { conferenceEnd } = dataDeletion;
 const { verifyEventPackage, readEventPackage } = packageReader;
 
 const STAFF_EMAIL = 'e2e-export-staff@example.test';
