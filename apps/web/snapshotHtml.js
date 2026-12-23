@@ -56,9 +56,8 @@ export function snapshotHtml() {
   };
 }
 
-// The page's own markup and scripts without comments and indentation. Not for
-// the drawn pages: React hydrates them by the comments it wrote there.
-const compact = (markup) => markup.replace(/<!--[\s\S]*?-->/g, '').split('\n')
+// The page's own markup and scripts without indentation and script comments.
+const compact = (markup) => markup.split('\n')
   .map((line) => line.trim()).filter((line) => line && !line.startsWith('//')).join('\n');
 
 export function injectSnapshotHtml(html, { routes, attributes, display }) {
@@ -68,6 +67,9 @@ export function injectSnapshotHtml(html, { routes, attributes, display }) {
     tag.remove();
     return markup;
   });
+  // The drawn pages below keep their comments: React hydrates by them.
+  const comments = dom.window.document.createNodeIterator(dom.window.document, dom.window.NodeFilter.SHOW_COMMENT);
+  for (let comment; (comment = comments.nextNode());) comment.remove();
   const page = dom.serialize();
   dom.window.close();
   // Let the static content paint before starting the module requests.
