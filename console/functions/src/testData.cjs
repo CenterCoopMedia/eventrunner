@@ -106,16 +106,20 @@ function fakeMailer({ fail = false } = {}) {
 }
 
 const AGREEMENT_TEXT = { title: 'Test agreement', body: 'First test paragraph.\n\nSecond test paragraph.' };
+const SMALL_EVENTS_TEXT = { title: 'Test small events agreement', body: 'Small events test paragraph.' };
 const BUILD_SETTINGS = { gcpFolder: 'folders/123456789012', billingAccount: '012345-6789AB-CDEF01', region: 'us-central1' };
 
 /** The documents a signup needs, with obvious fakes. */
 function signupTerms() {
   const { title, body } = AGREEMENT_TEXT;
   const record = { version: 1, title, body, sha256: agreementHash(title, body), savedAt: new Date(NOW - 5000), savedBy: 'ops' };
+  const small = { ...record, ...SMALL_EVENTS_TEXT, sha256: agreementHash(SMALL_EVENTS_TEXT.title, SMALL_EVENTS_TEXT.body) };
   return {
     'console_config/settings': BUILD_SETTINGS,
     'console_config/agreement': record,
     'console_config/agreement/versions/1': record,
+    'console_config/agreementSmallEvents': small,
+    'console_config/agreementSmallEvents/versions/1': small,
   };
 }
 

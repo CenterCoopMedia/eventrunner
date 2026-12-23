@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const { acceptAgreement, getAgreement } = require('./agreementAcceptance.cjs');
 const { agreementHash, saveAgreement } = require('./consoleSettings.cjs');
 const { createPostmarkMailer } = require('./mailer.cjs');
-const { NOW, ana, applicationDoc, ben, fakeMailer, ops, quietLog, seededDb, signupTerms, stripeConnection, validAnswers, zed } = require('./testData.cjs');
+const { NOW, ana, applicationDoc, ben, fakeMailer, ops, quietLog, seededDb, signupTerms, smallEventsAnswers, stripeConnection, validAnswers, zed } = require('./testData.cjs');
 
 const NAME_HELD = { 'site_names/nclocal': { appId: 'a1', orgId: 'o1', reservedAt: new Date(NOW) } };
 const ACCEPT = { orgId: 'o1', appId: 'a1', accept: true, name: 'Ana Owner', legalName: 'NC Local Inc.', title: 'Director', version: 1 };
@@ -35,6 +35,7 @@ test('an Owner accepts: the answers freeze, the record is written and the build 
   const { title, body } = { title: 'Test agreement', body: 'First test paragraph.\n\nSecond test paragraph.' };
   assert.deepEqual(record, {
     id: result.body.acceptanceId,
+    kind: 'conference',
     version: 1,
     sha256: agreementHash(title, body),
     typedName: 'Ana Owner',
@@ -54,7 +55,7 @@ test('an Owner accepts: the answers freeze, the record is written and the build 
   assert.deepEqual(stored.submittedAt, new Date(NOW));
   assert.equal(stored.submittedBy, 'ana');
   assert.deepEqual(stored.agreementAcceptance, {
-    id: record.id, version: 1, sha256: record.sha256, name: 'Ana Owner', legalName: 'NC Local Inc.', title: 'Director', email: 'ana@example.org', at: new Date(NOW),
+    id: record.id, kind: 'conference', version: 1, sha256: record.sha256, name: 'Ana Owner', legalName: 'NC Local Inc.', title: 'Director', email: 'ana@example.org', at: new Date(NOW),
   });
   assert.deepEqual(stored.history.at(-1), { status: 'approved', at: new Date(NOW), by: 'ana', note: null });
 
@@ -349,6 +350,61 @@ test('a member reads the current text, and after accepting the accepted version'
   assert.equal(after.accepted.name, 'Ana Owner');
 
   await assert.rejects(getAgreement({ db }, { body: IDS, user: zed }), { status: 404 });
+});
+
+const SMALL = { ...ACCEPT, kind: 'smallEvents' };
+const smallReady = () => ready({ 'applications/a1': applicationDoc({ answers: smallEventsAnswers() }) });
+
+test('a small events site shows its own text, and the record, the pointer and the copy name it', async () => {
+  const db = smallReady();
+  const mailer = fakeMailer();
+  const shown = (await getAgreement({ db }, { body: IDS, user: ana })).body;
+  assert.equal(shown.kind, 'smallEvents');
+  assert.equal(shown.agreement.body, 'Small events test paragraph.');
+  await accept(deps(db, { mailer }), SMALL);
+  const [record] = records(db);
+  assert.deepEqual([record.kind, record.version, record.sha256], ['smallEvents', 1, agreementHash('Test small events agreement', 'Small events test paragraph.')]);
+  assert.equal(db.read('applications/a1').agreementAcceptance.kind, 'smallEvents');
+  assert.equal(mailer.sent.find((m) => m.kind === 'agreement').body, 'Small events test paragraph.');
+
+  await saveAgreement({ db, now: () => NOW }, { body: { kind: 'smallEvents', agreement: { title: 'New', body: 'New text.' }, expectedAgreementVersion: 1 }, user: ops });
+  assert.equal((await getAgreement({ db }, { body: IDS, user: ana })).body.agreement.body, 'Small events test paragraph.', 'the accepted version stays');
+});
+
+test('a site kind changed after the page opened asks for the other text, at the same version number', async () => {
+  const cases = [
+    [smallEventsAnswers(), { ...ACCEPT, kind: 'conference' }, 'smallEvents'],
+    [smallEventsAnswers(), ACCEPT, 'smallEvents'],
+    [validAnswers(), SMALL, 'conference'],
+  ];
+  for (const [answers, body, right] of cases) {
+    const db = ready({ 'applications/a1': applicationDoc({ answers }) });
+    await assert.rejects(accept(deps(db), body), { status: 409, code: 'agreement-changed' });
+    assert.deepEqual(records(db), []);
+    assert.equal(db.read('applications/a1').status, 'draft');
+    await accept(deps(db), { ...ACCEPT, kind: right });
+    assert.equal(records(db)[0].kind, right);
+  }
+});
+
+test('with no small events text saved, a small events site cannot accept the conference text', async () => {
+  const { 'console_config/agreementSmallEvents': _unsaved, ...terms } = signupTerms();
+  const db = seededDb({ 'applications/a1': applicationDoc({ answers: smallEventsAnswers() }), ...NAME_HELD, ...terms });
+  assert.equal((await getAgreement({ db }, { body: IDS, user: ana })).body.agreement, null);
+  for (const body of [ACCEPT, SMALL]) await assert.rejects(accept(deps(db), body), { status: 409, code: 'signups-closed' });
+  assert.deepEqual(records(db), []);
+});
+
+test('an acceptance from before the second text still reads the conference version, for either kind of site', async () => {
+  for (const answers of [validAnswers(), smallEventsAnswers()]) {
+    const db = ready({ 'applications/a1': applicationDoc({
+      status: 'approved', answers, frozen: answers,
+      agreementAcceptance: { id: 'r1', version: 1, sha256: 'x', name: 'Ana Owner', email: 'ana@example.org', at: new Date(NOW) },
+    }) });
+    const { body } = await getAgreement({ db }, { body: IDS, user: ana });
+    assert.equal(body.kind, 'conference');
+    assert.match(body.agreement.body, /First test paragraph/);
+  }
 });
 
 test('with no agreement set, the read says so', async () => {

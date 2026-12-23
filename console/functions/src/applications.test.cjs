@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { getApplication, listApplications, newApplicationData } = require('./applications.cjs');
-const { NOW, ana, applicationDoc, ben, cy, ops, seededDb, signupTerms, zed } = require('./testData.cjs');
+const { NOW, ana, applicationDoc, ben, cy, ops, seededDb, signupTerms, smallEventsAnswers, zed } = require('./testData.cjs');
 
 const deps = (db) => ({ db, now: () => NOW });
 
@@ -183,4 +183,13 @@ test('listApplications lists the organization\'s own requests, newest first', as
   const forOps = await listApplications(deps(db), { body: { orgId: 'o1' }, user: ops });
   assert.equal(forOps.body.applications.length, 2);
   await assert.rejects(listApplications(deps(db), { body: { orgId: 'o1' }, user: zed }), { status: 404 });
+});
+
+test('sign-ups for a small events request follow its own agreement', async () => {
+  const terms = signupTerms();
+  const { 'console_config/agreementSmallEvents': _unsaved, ...conferenceOnly } = terms;
+  const request = { 'applications/a1': applicationDoc({ answers: smallEventsAnswers() }) };
+  const read = async (db) => (await getApplication(deps(db), { body: { orgId: 'o1', appId: 'a1' }, user: ana })).body.application.signups;
+  assert.deepEqual(await read(seededDb({ ...terms, ...request })), { open: true });
+  assert.deepEqual(await read(seededDb({ ...conferenceOnly, ...request })), { open: false });
 });

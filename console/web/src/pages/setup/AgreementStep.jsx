@@ -19,7 +19,7 @@ export function AgreementText({ agreement }) {
 }
 
 /**
- * The full current agreement. An Owner types a name and accepts the version
+ * The full current agreement for this kind of site. An Owner types a name and accepts the version
  * this page shows, which starts the build.
  */
 export default function AgreementStep({ app, orgId, appId, onAccepted, onRefresh }) {
@@ -56,7 +56,7 @@ export default function AgreementStep({ app, orgId, appId, onAccepted, onRefresh
     setBusy(true);
     try {
       const result = await callApi('acceptAgreement', {
-        orgId, appId, accept: true, ...signer, version: data.agreement.version,
+        orgId, appId, accept: true, ...signer, version: data.agreement.version, kind: data.kind,
       });
       await onAccepted(result);
     } catch (err) {

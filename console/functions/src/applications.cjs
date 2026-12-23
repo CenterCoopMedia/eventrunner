@@ -30,7 +30,7 @@ const { checkAnswers } = require('./checks.cjs');
 const { connectionsForClient } = require('./connectionState.cjs');
 const { siteAddress } = require('./siteNames.cjs');
 const { LAUNCH_OWNERS } = require('./organizations.cjs');
-const { readSignupTerms } = require('./consoleSettings.cjs');
+const { agreementKind, readSignupTerms } = require('./consoleSettings.cjs');
 const { eventMountRef } = require('./clientHostRecords.cjs');
 
 const COLLECTION = 'applications';
@@ -194,7 +194,7 @@ async function getApplication({ db, connectionsAvailable, consoleTestMode, now =
   const access = await requireMemberOrOperator(db, orgId, user);
   const { ref, data, snap } = await readApplication((r) => r.get(), db, orgId, appId);
   const ownersNeeded = Math.max(0, LAUNCH_OWNERS - await countOwners(db, orgId));
-  const { open } = await readSignupTerms((r) => r.get(), db);
+  const { open } = await readSignupTerms((r) => r.get(), db, agreementKind(data.answers));
   const route = data.eventMountConsent ? (await eventMountRef(db, ref.id).get()).data() : null;
   const record = RETRY_STATUSES.includes(data.status) ? await readBuild((r) => r.get(), db, ref.id) : null;
   const publicBase = route?.appliedPublicBase || route?.standalonePublicBase;

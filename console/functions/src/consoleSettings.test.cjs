@@ -170,9 +170,33 @@ test('sign-ups open only with every build setting and an agreement that matches 
   assert.equal(closed.agreement, null);
 });
 
+test('the small events agreement has its own text and versions, and the conference one stays as it is', async () => {
+  const get = (r) => r.get();
+  const db = seeded();
+  const save = (body, user = ops) => saveAgreement(dep(db), { body, user });
+  await save({ agreement: AGREEMENT, expectedAgreementVersion: 0 });
+  const conference = db.read('console_config/agreement');
+  assert.deepEqual(await readSignupTerms(get, db, 'smallEvents'), { open: false, agreement: null, missing: ['the agreement for small events'] });
+  assert.equal((await readSignupTerms(get, db)).open, true);
+
+  const small = { title: 'Small events', body: 'Small events text.' };
+  assert.equal((await save({ kind: 'smallEvents', agreement: small, expectedAgreementVersion: 0 })).body.agreement.version, 1);
+  await assert.rejects(save({ kind: 'smallEvents', agreement: AGREEMENT, expectedAgreementVersion: 0 }), { code: 'stale-agreement' });
+  assert.equal((await readSignupTerms(get, db, 'smallEvents')).agreement.body, 'Small events text.');
+  assert.deepEqual(db.read('console_config/agreement'), conference);
+  assert.deepEqual(db.paths('console_config/agreement/versions/'), ['console_config/agreement/versions/1']);
+  assert.deepEqual(audits(db).map((a) => a.kind).sort(), ['conference', 'smallEvents']);
+  const { body } = await getConsoleSettings(dep(db), { user: ops });
+  assert.deepEqual([body.agreement.title, body.smallEventsAgreement.title], ['Test agreement', 'Small events']);
+
+  for (const kind of ['other', null, 'constructor', ['smallEvents']]) {
+    await assert.rejects(save({ kind, agreement: small, expectedAgreementVersion: 0 }), { status: 400, code: 'bad-request' });
+  }
+});
+
 test('the console settings answer carries no fee', async () => {
   const { body } = await getConsoleSettings(dep(seeded()), { body: {}, user: ops });
-  assert.deepEqual(Object.keys(body).sort(), ['agreement', 'settings', 'settingsRevision']);
+  assert.deepEqual(Object.keys(body).sort(), ['agreement', 'settings', 'settingsRevision', 'smallEventsAgreement']);
 });
 
 const SETTINGS = { gcpFolder: 'folders/987654321', billingAccount: 'AAAAAA-BBBBBB-CCCCCC', region: 'us-east1' };

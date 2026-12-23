@@ -107,7 +107,7 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Includes console_config/agreement/versions/{version}.
+    // Includes console_config/agreement and agreementSmallEvents, with their versions/{version}.
     match /console_config/{document=**} {
       allow read, write: if false;
     }
