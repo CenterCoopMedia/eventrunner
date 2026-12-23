@@ -9,7 +9,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 const require = createRequire(import.meta.url);
 const { runConferenceRetention } = require('../functions/src/maintenance/conferenceRetention.cjs');
 const { internals: { COLLECTIONS } } = require('../functions/src/maintenance/retention.cjs');
-const { internals: { WHOLE, WITH_SCREENSHOTS, ELSEWHERE, deleteAll, clearRequests, StepDone } } = require('../functions/src/maintenance/conferenceDeletion.cjs');
+const { internals: { WHOLE, WITH_SCREENSHOTS, ELSEWHERE, deleteAll, StepDone } } = require('../functions/src/maintenance/conferenceDeletion.cjs');
 const { screenshotRef } = require('../packages/shared/src/screenshots.cjs');
 const { main: setRetention } = require('../scripts/set-data-retention.cjs');
 const PROJECT = 'demo-conference-deletion';
@@ -58,8 +58,8 @@ const bucket = { async deleteFiles({ prefix }) {
 } };
 const log = { error() {}, warn() {}, info() {} };
 
-const run = (ms, { deadlineMs = Infinity, now = () => ms } = {}) => runConferenceRetention({
-  db, auth, getBucket: () => bucket, getConfig: async () => config, sendEmail: async () => ({ status: 'sent' }), now, deadlineMs, log,
+const run = (ms, { deadlineMs = Infinity, now = () => ms, store = db } = {}) => runConferenceRetention({
+  db: store, auth, getBucket: () => bucket, getConfig: async () => config, sendEmail: async () => ({ status: 'sent' }), now, deadlineMs, log,
 });
 const turn = (flag, ms) => setRetention(['--actor', 'operator@example.test', '--conference', flag], {
   stdout() {}, stderr() {}, now: () => new Date(ms), init: () => ({ db, projectId: PROJECT, mode: 'emulator' }),
@@ -307,24 +307,28 @@ it('keeps the photo and the badge choice of a team member who signs in while the
   expect(await idsOf('custom_badge_blocks')).toContain('new-staff');
 });
 
-it('keeps a request with its screenshot that came while the old ones went', async () => {
+it('keeps a request and its screenshot that came after the old ones went, also when the screenshots fail once', async () => {
   await toTheDate();
-  await run(due(0) - DAY);
   await screenshotRef(db, 'change_requests', '1', 0).set({ uid: 'ada', image: NAME });
-  const fresh = screenshotRef(db, 'change_requests', 'new-request', 0);
-  let sent = false;
-  const slow = {
-    collection: (name) => db.collection(name),
+  let requestsGone = false;
+  const store = Object.assign(Object.create(db), {
+    collection(name) {
+      if (requestsGone && name === 'request_screenshots') throw new Error('the database is busy');
+      return db.collection(name);
+    },
     async runTransaction(work) {
       const result = await db.runTransaction(work);
-      // The change requests are gone now, and the screenshots are not.
-      if (!sent) await db.batch().set(db.doc('change_requests/new-request'), { uid: 'desk' }).set(fresh, { uid: 'desk', image: 'x' }).commit();
-      sent = true;
+      requestsGone ||= (await db.collection('change_requests').get()).empty && (await db.collection('feedback').get()).empty;
       return result;
     },
-  };
-  await clearRequests({ db: slow, now: () => due(0), deadlineMs: Infinity });
-  expect([await idsOf('change_requests'), await idsOf('request_screenshots')]).toEqual([['new-request'], [fresh.id]]);
+  });
+  await run(due(0), { store });
+  expect([requestsGone, (await idsOf('request_screenshots')).length]).toEqual([true, 2]);
+  const fresh = screenshotRef(db, 'change_requests', 'new-request', 0);
+  await db.batch().set(db.doc('change_requests/new-request'), { uid: 'desk' }).set(fresh, { uid: 'desk', image: 'x' }).commit();
+  await db.doc('feedback/new-feedback').set({ uid: 'desk' });
+  await run(due(0) + HOUR);
+  expect([await idsOf('change_requests'), await idsOf('feedback'), await idsOf('request_screenshots')]).toEqual([['new-request'], ['new-feedback'], [fresh.id]]);
 });
 
 it('many orders that wait do not keep the rest from going', async () => {
