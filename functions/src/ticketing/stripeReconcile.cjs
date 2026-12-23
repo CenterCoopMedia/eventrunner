@@ -9,7 +9,7 @@ const { randomUUID } = require('node:crypto');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { TICKET_PAYMENT_METHOD_TYPES, internals: { scopeMatches, metadataMatches, objectId, safeId } } = require('./providers/stripe.cjs');
 const { promoRef, releasedPromoUse } = require('./promoCodes.cjs');
-const { ORDERS, INVENTORY, CURRENT, inventoryTransitionPatch, ticketAddOns, millis } = require('./stripeCommerce.cjs');
+const { ORDERS, INVENTORY, CURRENT, inventoryTransitionPatch, ticketAddOns, ticketDays, millis } = require('./stripeCommerce.cjs');
 const { internals: { TICKETS } } = require('./index.cjs');
 
 const LEASE_MS = 5 * 60_000;
@@ -303,6 +303,7 @@ async function reconcileStripeOrder({ db, provider, orderId, now = () => new Dat
           claimedByUid: existing?.claimedByUid ?? null, claimedAt: existing?.claimedAt ?? null,
           claimPromptSentAt: existing?.claimPromptSentAt ?? null,
           ...(seat.addOns?.length ? { addOns: ticketAddOns(seat, existing) } : {}),
+          ...ticketDays(seat),
           purchasedAt: existing?.purchasedAt || new Date(millis(current.createdAt) || at.getTime()).toISOString(),
           createdAt: existing?.createdAt || at, updatedAt: at,
         };

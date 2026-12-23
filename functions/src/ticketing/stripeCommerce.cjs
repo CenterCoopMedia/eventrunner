@@ -6,6 +6,7 @@ const { MAX_AMOUNT, MAX_STRIPE_TEXT, CURRENCY_MINIMUMS, isSalesWindowOpen } = re
 const { applyPromoCode } = require('shared/promoCodes');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
+const { hasDayLeft } = require('./ticketArrivals.cjs');
 const { TICKET_PAYMENT_METHOD_TYPES } = require('./providers/stripe.cjs');
 
 const CATALOG = 'ticket_catalog';
@@ -179,16 +180,17 @@ async function transitionOrderInventory({ db, orderId, to, patch = {}, now = () 
 /**
  * Server prices for a cart. With a requested code, `promo` is its stored
  * record (null when none exists); the code is applied before the amount
- * limits, so a discounted total must still meet the card minimum.
+ * limits, so a discounted total must still meet the card minimum. `event` is
+ * config/event, which closes a type whose days are over.
  */
-function priceSelections({ catalog, request, at, comp = false, promo = null }) {
+function priceSelections({ catalog, request, at, event, comp = false, promo = null }) {
   if (!comp && (!catalog.published || catalog.salesPaused || !catalog.commercialTermsConfirmed
       || !isSalesWindowOpen(catalog, at))) {
     throw new CommerceError('sales-closed', 'Ticket sales are currently closed.');
   }
   let lines = request.lines.map((selection) => {
     const type = catalog.ticketTypes.find((entry) => entry.id === selection.ticketTypeId);
-    if (!type || !type.active || (!comp && (type.visibility !== 'public' || !isSalesWindowOpen(type, at)))) {
+    if (!type || !type.active || (!comp && (type.visibility !== 'public' || !isSalesWindowOpen(type, at) || !hasDayLeft(type.dayIds, at, event)))) {
       throw new CommerceError('ticket-unavailable', 'A selected ticket type is unavailable.');
     }
     if (!comp && (selection.quantity < type.minPerOrder || selection.quantity > type.maxPerOrder)) {
@@ -296,6 +298,15 @@ function ticketAddOns(seat, existing) {
   }));
 }
 
+/**
+ * The days a seat or its ticket admits on. A seat takes them from its type
+ * when it is reserved and the ticket takes them from the seat, so a later
+ * change of the type never reaches a sold ticket (#2454).
+ */
+function ticketDays(source) {
+  return source?.dayIds ? { dayIds: source.dayIds } : {};
+}
+
 function makeSeats(orderId, lines, request, { catalog, priced } = {}) {
   return lines.flatMap((line, lineIndex) => request.lines[lineIndex].attendees.map(({ addOns, ...person }, seatIndex) => ({
     externalId: `${orderId}_${lineIndex}_${seatIndex}`,
@@ -305,6 +316,7 @@ function makeSeats(orderId, lines, request, { catalog, priced } = {}) {
     seatIndex,
     ...person,
     ...(addOns?.length ? { addOns: seatAddOns(addOns, priced, catalog) } : {}),
+    ...ticketDays(catalog?.ticketTypes.find((type) => type.id === line.ticketTypeId)),
   })));
 }
 
@@ -327,6 +339,7 @@ function ticketsForFreeOrder(order, at = new Date()) {
     claimedAt: null,
     claimPromptSentAt: null,
     ...(seat.addOns?.length ? { addOns: ticketAddOns(seat) } : {}),
+    ...ticketDays(seat),
     createdAt: at,
     updatedAt: at,
   }));
@@ -413,5 +426,5 @@ module.exports = {
   CATALOG, CONNECTION, INVENTORY, ORDERS, ATTEMPTS, CURRENT, HOLD_MS, SAFE_RETRY_MS,
   CommerceError, orderIdFor, attemptIdFor, requestFingerprint, providerScope, assertOrderScope,
   normalizeInventory, reserveInventory, inventoryTransitionPatch, transitionOrderInventory,
-  priceSelections, makeSeats, ticketAddOns, addOnViews, ticketsForFreeOrder, configuredPublicBase, checkoutRequestFor, millis, iso,
+  priceSelections, makeSeats, ticketDays, ticketAddOns, addOnViews, ticketsForFreeOrder, configuredPublicBase, checkoutRequestFor, millis, iso,
 };

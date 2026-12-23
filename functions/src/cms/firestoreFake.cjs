@@ -206,6 +206,7 @@ function makeFakeDb(seed = {}) {
             if (f.op === '>=') return actual !== undefined && orderValue(actual) >= orderValue(f.value);
             if (f.op === '<=') return actual !== undefined && orderValue(actual) <= orderValue(f.value);
             if (f.op === 'in') return f.value.includes(actual);
+            if (f.op === 'array-contains') return Array.isArray(actual) && actual.includes(f.value);
             return actual === f.value;
           }));
         if (order) {

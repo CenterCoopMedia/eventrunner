@@ -88,6 +88,18 @@ function normalizeEmailEndings(input) {
 }
 
 /**
+ * The event days a ticket type admits on, as ids of config/event.days, or
+ * null for the whole event (#2454). An empty list is refused, never read as
+ * the whole event. Returns undefined for a value that is not a list of ids.
+ * The server checks that each id is a day of the event (commerceAdmin.cjs).
+ */
+function normalizeDayIds(input) {
+  if (input === undefined || input === null) return null;
+  if (!Array.isArray(input) || !input.length || input.some((id) => typeof id !== 'string' || !id || id.length > 200)) return undefined;
+  return [...new Set(input)];
+}
+
+/**
  * Whether an email's domain ends in one of the endings, on whole labels:
  * "edu" admits "x.edu" and "dept.school.edu" but not "edu.fake.com" or
  * "fakeedu". No endings admits every email.
@@ -195,6 +207,7 @@ function validateTicketCatalog(input) {
         salesStartAt: isoTime(source.salesStartAt),
         salesEndAt: isoTime(source.salesEndAt),
         emailEndings: normalizeEmailEndings(source.emailEndings),
+        dayIds: normalizeDayIds(source.dayIds),
       };
       if (!isTicketTypeId(type.id) || seen.has(type.id)) problem(`${path}id`, 'Use a unique lowercase ID with letters, numbers, hyphens, or underscores.');
       seen.add(type.id);
@@ -209,6 +222,7 @@ function validateTicketCatalog(input) {
       if (!integer(type.minPerOrder, 1, MAX_ORDER_SEATS)) problem(`${path}minPerOrder`, 'Use a positive minimum quantity.');
       if (!integer(type.maxPerOrder, type.minPerOrder, value.maxPerOrder)) problem(`${path}maxPerOrder`, 'The maximum must fit the minimum and the event’s per-order limit.');
       if (type.emailEndings === null) problem(`${path}emailEndings`, `List up to ${MAX_EMAIL_ENDINGS} domain endings, such as .edu, separated by commas.`);
+      if (type.dayIds === undefined) problem(`${path}dayIds`, 'Choose at least one event day, or the whole event.');
       windowCheck(type, path);
       value.ticketTypes.push(type);
     }

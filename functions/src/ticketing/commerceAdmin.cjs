@@ -193,11 +193,19 @@ async function saveCatalog({ db, provider, actor, body, now }) {
   await db.runTransaction(async (tx) => {
     await requireWrites(db, tx);
     const ref = db.collection(CATALOG).doc('current');
-    const [oldSnap, invSnap] = await Promise.all([tx.get(ref), tx.get(db.collection(INVENTORY).doc('current'))]);
+    const [oldSnap, invSnap, eventSnap] = await Promise.all([
+      tx.get(ref), tx.get(db.collection(INVENTORY).doc('current')), tx.get(db.collection('config').doc('event')),
+    ]);
     const old = oldSnap.exists ? oldSnap.data() : null;
     const inventory = normalizeInventory(invSnap.data(), provider.externalEventId);
     if ((old?.revision || 0) !== body.expectedRevision) fail(409, 'conflict', 'The catalog changed. Reload it before saving.');
     const next = verdict.value;
+    const eventDayIds = new Set((eventSnap.data()?.days || []).map((day) => day?.id));
+    next.ticketTypes.forEach((type, index) => {
+      if (type.dayIds?.some((id) => !eventDayIds.has(id))) {
+        fail(400, 'bad-request', `Invalid catalog: ticketTypes.${index}.dayIds: A chosen day is no longer an event day. Choose the days again.`);
+      }
+    });
     if (old && old.currency !== next.currency) fail(409, 'conflict', 'Keep the event currency unchanged. Use a separate deployment for another currency.');
     if (next.capacity < inventory.held + inventory.sold) fail(409, 'conflict', 'Event capacity cannot be lower than held and sold seats.');
     for (const [id, used] of Object.entries(inventory.types || {})) {
