@@ -29,7 +29,7 @@ const REMOVED = Object.freeze([
   'compReason', 'compedByUid', 'holdReleased', 'refundAllocationDecisions', 'checkoutUrl', 'reconciliationLease', 'statusRefreshAfter',
 ]);
 
-const KEPT_ON_SEAT = Object.freeze(['externalId', 'ticketTypeId', 'ticketClass', 'lineIndex', 'seatIndex', 'addOns']);
+const KEPT_ON_SEAT = Object.freeze(['externalId', 'ticketTypeId', 'ticketClass', 'lineIndex', 'seatIndex', 'addOns', 'dayIds']);
 
 const pick = (record, fields) => Object.fromEntries(fields.filter((field) => record[field] !== undefined).map((field) => [field, record[field]]));
 

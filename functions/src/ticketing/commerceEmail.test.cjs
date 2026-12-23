@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const { findUnconfirmedOrders, orderEmailCheckHandler, resendOrderNotice, sendCancellationNotice, sendOrderConfirmations, sendPaymentNotice } = require('./commerceEmail.cjs');
+const { orderWithoutNames } = require('./orderNames.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { resetTemplateCacheForTest } = require('../email/templates.cjs');
 const { createOnTicketWritten } = require('./entitlement.cjs');
@@ -645,6 +646,16 @@ test('a refused bank payment email is on the order, and staff send it again once
   const after = await site.rows();
   assert.deepEqual(after.map(({ action, actorUid }) => [action, actorUid]), [['ticketing.payment-notice-sent', 'staff']]);
   assert.equal(await site.resend(2), 'nothing');
+});
+
+test('a refused email cannot be sent again once the names on the order were deleted', async () => {
+  const site = noticeSite({ 'ticket_orders/order-1': BANK_FAILED });
+  await sendPaymentNotice({ db: site.db, getConfig, orderId: 'order-1', env, sendEmail: site.sendEmail });
+  await site.db.collection('ticket_orders').doc('order-1').set(orderWithoutNames(BANK_FAILED, new Date()));
+  const before = await site.rows();
+  assert.equal(await site.resend(0), 'nothing');
+  assert.equal(site.sent.length, 1);
+  assert.deepEqual(await site.rows(), before);
 });
 
 test('a bank payment email that no longer says what is true is not sent again', async () => {
