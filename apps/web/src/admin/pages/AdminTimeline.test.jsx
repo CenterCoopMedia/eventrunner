@@ -401,6 +401,12 @@ describe('the timeline entry editor', () => {
     expect(await screen.findByText('Publishing did not finish. Your draft is saved. Try again.')).toBeInTheDocument();
     // The form keeps what was typed.
     expect(screen.getByLabelText('Title')).toHaveValue('A new edition');
+    // A save that the page refuses keeps the notice of what was stored.
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    expect(screen.getByText('Fix 1 thing before saving.')).toBeInTheDocument();
+    expect(screen.getByText('Publishing did not finish. Your draft is saved. Try again.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A new edition' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
@@ -426,6 +432,11 @@ describe('the timeline entry editor', () => {
       expect.stringContaining('Check year and try again.'),
     );
     expect(screen.getByLabelText('Title')).not.toHaveAttribute('aria-invalid');
+    // The page's own list replaces the server's.
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Fix 1 thing before saving.');
+    expect(screen.queryByText('Check year and try again.')).toBeNull();
   });
 
   it('answers a save with an invalid field by moving to it, and sends nothing', async () => {

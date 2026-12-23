@@ -335,6 +335,21 @@ describe('the event editor', () => {
     await waitFor(() => expect(currentPath).toBe('/admin/events/clinic-day'));
   });
 
+  it('makes one link for a repeated clock time with no choice made', async () => {
+    await renderAt('/admin/events/new/event');
+    await screen.findByRole('heading', { level: 2, name: 'New event' });
+    await pushEvents([], []);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic' } });
+    const starts = screen.getByRole('group', { name: 'Start' });
+    fireEvent.change(within(starts).getByLabelText(/Date$/), { target: { value: '2027-11-07' } });
+    fireEvent.change(within(starts).getByLabelText(/Time$/), { target: { value: '01:30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    const summary = (await screen.findByText('Fix 1 thing before saving.')).closest('[role="alert"]');
+    expect(within(starts).getAllByRole('radio')).toHaveLength(2);
+    expect(within(summary).getByRole('button')).toHaveTextContent(/Choose which one you mean/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('refuses to publish without a date, and still saves the draft', async () => {
     await renderAt('/admin/events/new/event');
     await screen.findByRole('heading', { level: 2, name: 'New event' });

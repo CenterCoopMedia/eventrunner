@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AdminIcon from './AdminIcon.jsx';
 import './formErrorSummary.css';
 
-/** The error a field names in aria-describedby, or null. */
+/** The error that a field, or the group around it, names in aria-describedby, or null. */
 function errorElementOf(control) {
-  const ids = (control.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => /-error$/.test(id));
+  const group = control.closest('fieldset[aria-describedby]');
+  const ids = `${control.getAttribute('aria-describedby') ?? ''} ${group?.getAttribute('aria-describedby') ?? ''}`.split(/\s+/).filter((id) => /-error$/.test(id));
   return ids.map((id) => control.ownerDocument.getElementById(id)).find((element) => element?.textContent.trim()) ?? null;
 }
 
@@ -21,7 +22,8 @@ function errorTextOf(control) {
  * "Fix 2 things before saving." and one link per marked field. It reads the
  * fields the form marked (aria-invalid) rather than a list of its own, so
  * any field that marks itself is listed, and it follows them as they are
- * fixed. A date and a time that share one error make one link.
+ * fixed. Controls that share one error, such as a date
+ * and its time, make one link.
  *
  * `attempt` counts refused saves, and each one moves focus here. A form that
  * moves the focus to its first refused field leaves it out.

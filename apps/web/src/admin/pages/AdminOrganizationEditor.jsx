@@ -259,8 +259,8 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
     // sends nothing.
     if (localErrors.size > 0) {
       setAttempted(true);
-      // An earlier refusal is not what stops this save.
-      setError(null);
+      // The page's own list replaces the server's list of fields. A notice of what was stored stays.
+      if (error?.fieldErrors?.length && !errorTitle) setError(null);
       setFocusRequest((count) => count + 1);
       return;
     }

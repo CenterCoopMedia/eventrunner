@@ -501,8 +501,11 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     // value and presses Save would get silence. Pressing it now moves the
     // operator to the field that stopped the save, and sends nothing.
     if (localErrors.size > 0) {
-      // An earlier refusal is not what stops this save.
-      flushSync(() => { setSaveAttempted(true); setError(null); });
+      // The page's own list replaces the server's list of fields. A notice of what was stored stays.
+      flushSync(() => {
+        setSaveAttempted(true);
+        if (error?.fieldErrors?.length && !errorTitle) setError(null);
+      });
       focusFirstError(formRef.current);
       return;
     }
