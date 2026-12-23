@@ -312,6 +312,10 @@ function accountClass({ isActive }) {
 // reader clicked the nameplate (lib/scrollToTop.js, index.css).
 const TOP_LANDMARK_ID = 'site-top';
 
+// Header controls that a phone header (#2055) draws in another place than the
+// wide header does, so a resize replaces them.
+const MOVED_CONTROLS = '.site-header-cta, header button[lang]';
+
 // The footer, named so the back-to-top control can withdraw while it is on
 // screen instead of sitting on top of its last row (BackToTop.jsx).
 const FOOTER_ID = 'site-footer';
@@ -388,7 +392,14 @@ export default function Layout() {
     // Responsive placement can replace a focused control before this effect.
     const previousControl = headerFocusRef.current;
     const lostHeaderFocus = activeElement === doc?.body && previousControl && !previousControl.isConnected;
-    if (compactHeader && (navRef.current?.contains(activeElement) || accountActionsRef.current?.contains(activeElement) || lostHeaderFocus)) {
+    // The ticket button and the languages keep the focus where the new header
+    // shows them too, outside the closed menu.
+    const moved = lostHeaderFocus && (previousControl.lang ? `button[lang="${previousControl.lang}"]`
+      : previousControl.closest('.site-header-cta') && '.site-header-cta > *');
+    const samePlace = moved && [...doc.getElementById(TOP_LANDMARK_ID).querySelectorAll(moved)].find((element) => !element.closest('nav'));
+    if (samePlace) {
+      samePlace.focus();
+    } else if (compactHeader && (navRef.current?.contains(activeElement) || accountActionsRef.current?.contains(activeElement) || lostHeaderFocus)) {
       menu?.focus();
     } else if (!compactHeader && (activeElement === menu || lostHeaderFocus)) {
       // Both controls remain visible for this layout pass. Move focus
@@ -699,7 +710,7 @@ export default function Layout() {
     <div ref={surfaceRef} className="page-surface flex min-h-screen min-h-svh flex-col" data-historical-demo={historicalDemo && theme?.preset === 'newsroom' ? 'nclocal' : undefined}
       onFocusCapture={(event) => {
         const target = event.target;
-        headerFocusRef.current = target === menuButtonRef.current || navRef.current?.contains(target) || accountActionsRef.current?.contains(target) ? target : null;
+        headerFocusRef.current = target === menuButtonRef.current || target.closest(MOVED_CONTROLS) || navRef.current?.contains(target) || accountActionsRef.current?.contains(target) ? target : null;
       }}
       onBlurCapture={() => { headerFocusRef.current = null; }}
     >

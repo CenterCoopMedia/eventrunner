@@ -2309,6 +2309,26 @@ describe('mobile Menu focus across breakpoints', () => {
     expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Home' })).toHaveFocus();
   });
 
+  it.each(['row-tickets', 'two-rows'])('keeps focus on the ticket button and the languages when the width crosses the %s header', async (phoneHeader) => {
+    const resize = viewport(390);
+    renderShell({}, {
+      event: { ...FIXTURE_EVENT, contentLanguages: { default: 'en', available: ['en', 'es'] }, registration: { externalUrl: 'https://example.org/t', actionLabel: 'Get tickets' } },
+      publicLanguage: { ...englishLanguage, available: ['en', 'es'] },
+      themeDoc: { phoneHeader },
+    });
+    await screen.findByRole('button', { name: 'Español', hidden: true });
+    const tickets = () => screen.getByRole('link', { name: /tickets/i });
+    tickets().focus();
+    resize(1280);
+    expect(tickets()).toHaveFocus();
+    resize(390);
+    expect(tickets()).toHaveFocus();
+    if (phoneHeader === 'row-tickets') return;
+    screen.getByRole('button', { name: 'Español' }).focus();
+    resize(1280);
+    expect(screen.getByRole('button', { name: 'Español' })).toHaveFocus();
+  });
+
   it('hands focused Menu to the current desktop link before hiding the button', () => {
     const resize = viewport(639);
     renderShell({}, { path: '/schedule' });
