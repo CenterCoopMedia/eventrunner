@@ -66,6 +66,7 @@ import {
   resolveNavPlacement,
 } from 'shared/themeAppearance';
 import { listSocialAccounts } from 'shared/config/socialAccounts';
+import { siteCoOrganizers } from 'shared/organizer';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useDeviceBookmarks } from '../hooks/useDeviceBookmarks.js';
 import { mayHaveSpanish, usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
@@ -811,7 +812,7 @@ export default function Layout() {
             <p className="font-heading text-body font-semibold text-text-primary">
               {eventConfig?.name}
             </p>
-            <FooterCoOrganizers coOrganizers={eventConfig?.coOrganizers} text={text} linkClass={FOOTER_LINK_CLASS} />
+            <FooterCoOrganizers coOrganizers={siteCoOrganizers({ event: eventConfig, features })} text={text} linkClass={FOOTER_LINK_CLASS} />
             <FooterContent blocks={footerContent} />
             <div className="grid gap-sm lg:grid-cols-2 lg:gap-lg">
             <FooterPageLinks items={footerPages} linkClass={FOOTER_LINK_CLASS} />

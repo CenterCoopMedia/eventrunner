@@ -3,6 +3,7 @@
 const { getEventPhase, httpsUrlHref, isValidCalendarDate } = require('shared/config');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
+const { siteCoOrganizers } = require('shared/organizer');
 const { safeUrlHref } = require('shared/urlSafety');
 const { sessionPlainTitle } = require('shared/sessionCancelled');
 const { CURRENCY_EXPONENTS, publishedTicketCatalog } = require('shared/ticketCommerce');
@@ -1044,6 +1045,7 @@ function buildEventJsonLd({
   ticketing = null,
   comingSoon = false,
   now = Date.now,
+  coOrganizers = [],
   logoUrl = () => null,
 }) {
   if (comingSoon || !event || !isNonEmptyString(event.name)) return null;
@@ -1082,7 +1084,7 @@ function buildEventJsonLd({
     '@type': 'Organization',
     name: organizer.name,
     ...(organizerUrl ? { url: organizerUrl } : {}),
-  } : null, event.coOrganizers, logoUrl);
+  } : null, coOrganizers, logoUrl);
   if (organizers) data.organizer = organizers;
   if (isNonEmptyString(imageUrl)) data.image = imageUrl;
 
@@ -1336,6 +1338,7 @@ function resolveRouteMeta({
       ticketing,
       comingSoon,
       now,
+      coOrganizers: siteCoOrganizers(config),
       logoUrl: (logo) => brandingObjectUrl(logo, { publicBase, bucket: config?.tierA?.storageBucket || null }),
     }),
   };

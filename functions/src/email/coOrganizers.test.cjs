@@ -61,3 +61,19 @@ test('co-organizers are named on the host line, and the postal address stays the
   assert.match(spanish.html, /Organizado por Example Org, R&amp;D Lab y Coalition/);
   assert.match(spanish.text, /\nOrganizado por Example Org, R&D Lab y Coalition\n/);
 });
+
+test('a chosen email design credits them too, and an empty list leaves it as it was', () => {
+  const { EMAIL_DESIGNS } = require('shared/emailDesign');
+  for (const design of EMAIL_DESIGNS) {
+    const designed = (config) => renderAll({ ...config, email: { design } });
+    assert.deepEqual(designed(withList([])), designed(BASE), design);
+    const out = designed(withList(PARTNERS));
+    assert.match(out['account.welcome'].html, /Organized by Example Org, R&amp;D Lab and Coalition<br>Example Org<br>1 Main St/, design);
+    const spanish = Object.entries(out).find(([key]) => key.endsWith(':es'))[1];
+    assert.match(spanish.html, /Organizado por Example Org, R&amp;D Lab y Coalition<br>/, design);
+  }
+});
+
+test('a site that runs small events does not credit a conference list left in its settings', () => {
+  assert.deepEqual(renderAll({ ...withList(PARTNERS), features: { events: true } }), renderAll({ ...BASE, features: { events: true } }));
+});

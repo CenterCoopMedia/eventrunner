@@ -14,7 +14,7 @@ const {
 } = require('shared/theme');
 const { listSocialAccounts } = require('shared/config');
 const { isCalendarDate } = require('shared/eventDateTime');
-const { organizedBy } = require('shared/organizer');
+const { organizedBy, siteCoOrganizers } = require('shared/organizer');
 const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
 const { emailImageUrl, pictureTokens } = require('./images.cjs');
@@ -220,6 +220,8 @@ function chosenSource({ template, source, values, config }) {
     notice: source.html === template.html ? template.notice ?? null : null,
     values: {
       ...values,
+      // A design draws its own foot; it adds the host line only to credit co-organizers.
+      co_organized: siteCoOrganizers(config).length > 0,
       framed_logo: !logoStandsOut(look.color.head.ground, config?.emailLogo?.tones),
       social_accounts: socialAccounts(config?.event?.social),
       site_date: values.event_details && isCalendarDate(firstDay)
@@ -552,7 +554,7 @@ function render({ template, override = null, tokenValues = {}, config, now }) {
   }
   // With co-organizers the footer's host line credits them after the
   // operator (#2389). The postal address below it stays the sender's only.
-  const coOrganizers = config?.event?.coOrganizers;
+  const coOrganizers = siteCoOrganizers(config);
   values.host_label = organizedBy(values.operator_name, coOrganizers, 'en')
     || (values.operator_name ? `Hosted by ${values.operator_name}` : '');
   values.host_label_es = organizedBy(values.operator_name, coOrganizers, 'es')

@@ -103,6 +103,20 @@ function organizedBy(ownName, coOrganizers, language = 'en') {
 }
 
 /**
+ * The co-organizers a conference's settings list (#2389). A site that runs
+ * small events credits them on each event instead (#2388), so a list left in
+ * its settings from before it turned small events on is not used.
+ *
+ * @param {{ event?: object|null, features?: object|null }} config
+ * @returns {Array<{ name: string, website?: string|null, logo?: string|null }>}
+ */
+function siteCoOrganizers(config) {
+  if (config?.features?.events === true) return [];
+  const list = config?.event?.coOrganizers;
+  return Array.isArray(list) ? list : [];
+}
+
+/**
  * The words a person agrees to when they ask for event emails (#2212). The
  * form shows this sentence and the server stores it with the confirmation.
  */
@@ -112,4 +126,4 @@ function eventEmailConsent(name, language = 'en') {
     : `Send me emails from ${name} about its events. I can unsubscribe at any time.`;
 }
 
-module.exports = { ORGANIZER_FIELDS, ORGANIZER_LIMITS, eventEmailConsent, organizedBy, organizedByLine, organizerName, organizerSiteSettings, validateOrganizer };
+module.exports = { ORGANIZER_FIELDS, ORGANIZER_LIMITS, eventEmailConsent, organizedBy, organizedByLine, organizerName, organizerSiteSettings, siteCoOrganizers, validateOrganizer };
