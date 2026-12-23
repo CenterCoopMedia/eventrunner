@@ -537,3 +537,35 @@ test('no function is retired by default, and a request runs the functions job ev
   assert.match(workflow, /\(needs\.changes\.outputs\.functions != 'false' \|\| inputs\.retire_functions != ''\)/);
   assert.match(workflow, /EVENT_RETIRE_FUNCTIONS: \$\{\{ inputs\.retire_functions \}\}\n {10}EVENT_ALLOW_OLDER_SHA: \$\{\{ inputs\.allow_older_sha \}\}\n {8}run: node scripts\/deploy-functions\.cjs/);
 });
+
+// DELETE with the retention-test job (#675).
+test('the retention test runs only on its fixed test site, never with a deploy, and carries out nothing without the typed name', () => {
+  const { load } = require('js-yaml');
+  const { jobs, on } = load(fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'deploy.yml'), 'utf8'));
+  const { COMMANDS, SITE } = require('./retention-test.cjs');
+  assert.deepEqual(on.workflow_dispatch.inputs.retention_test.options, ['none', ...Object.keys(COMMANDS)]);
+  assert.equal(on.workflow_dispatch.inputs.retention_test.default, 'none');
+  const job = jobs['retention-test'];
+  // The two conditions are each other's opposite, so one run is a deploy or a test step.
+  assert.equal(jobs.deploy.if, "${{ !inputs.retention_test || inputs.retention_test == 'none' }}");
+  assert.equal(job.if, "${{ inputs.retention_test && inputs.retention_test != 'none' }}");
+  assert.deepEqual(job.environment, { name: SITE, deployment: false });
+  assert.deepEqual(job.concurrency, { group: `deploy-client-${SITE}`, 'cancel-in-progress': false });
+  assert.match(workflow, /\nconcurrency:\n {2}group: deploy-client-\$\{\{ inputs\.client \}\}\n/);
+  const [refuse, hide, ...rest] = job.steps;
+  const { spawnSync } = require('node:child_process');
+  const run = (env) => spawnSync('bash', ['-c', refuse.run], { env: { PATH: process.env.PATH, CLIENT: SITE, REF: 'refs/heads/main', FORK: 'false', ...env } }).status;
+  assert.equal(run({}), 0);
+  for (const other of [{ CLIENT: 'rehearsal-nov4' }, { CLIENT: 'ncsummit' }, { CLIENT: '' }, { REF: 'refs/heads/x' }, { FORK: 'true' }]) assert.equal(run(other), 1, JSON.stringify(other));
+  // No step before the mask receives a setting of the site.
+  assert.doesNotMatch(JSON.stringify([refuse, hide]), /vars\.|secrets\./);
+  // A config without the values stops the job; an empty mask would hide nothing.
+  const hidden = (config) => spawnSync('bash', ['-e', '-c', `curl() { echo '${config}'; }\n${hide.run}`], { encoding: 'utf8' });
+  assert.equal(hidden('{"projectId":"p-1","messagingSenderId":"42"}').stdout, '::add-mask::p-1\n::add-mask::42\n');
+  assert.notEqual(hidden('{"projectId":"p-1"}').status, 0);
+  const [preview, real] = rest.slice(-2);
+  assert.equal(preview.run, 'node scripts/retention-test.cjs "$STEP"');
+  assert.equal(real.if, "${{ inputs.retention_site != '' }}");
+  assert.equal(real.run, 'node scripts/retention-test.cjs "$STEP" --site "$TYPED_SITE"');
+  assert.equal(rest.filter((entry) => entry.run && /firebase|deploy/.test(entry.run)).length, 0);
+});
