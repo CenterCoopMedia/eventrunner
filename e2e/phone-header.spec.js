@@ -121,6 +121,16 @@ for (const { choice, bilingual, selling, order } of LAYOUTS) {
       await expect(header.getByRole('button', { name: 'Menú', exact: true })).toBeVisible();
       await shot('spanish');
     }
+    // A wider window redraws the ticket button; the keyboard stays in the header.
+    if (choice === 'auto') {
+      await header.locator('.site-header-cta > a').focus();
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await expect(header.locator('[data-phone-header]')).toHaveCount(0);
+      await expect(header.locator(':focus')).toHaveCount(1);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(header.locator('[data-phone-header]')).toHaveCount(1);
+      await expect(header.locator(':focus')).toHaveCount(1);
+    }
     // 200% text, and the narrowest phone: whole words, nothing off the side.
     for (const [width, text] of [[320, '100%'], [390, '200%']]) {
       await page.setViewportSize({ width, height: 844 });

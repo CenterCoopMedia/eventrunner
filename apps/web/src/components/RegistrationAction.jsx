@@ -15,13 +15,13 @@ export { DEFAULT_REGISTRATION_LABEL, resolveRegistrationLink, useRegistrationLin
 
 // The one-row phone header has room for one word. Only a default label gets
 // shorter: words that staff wrote show as written.
-const SHORT_LABELS = { [DEFAULT_TICKET_BUTTON_LABEL]: ['Tickets', 'Entradas'] };
+const SHORT_LABEL = ['Tickets', 'Entradas'];
 
 export function RegistrationLink({ action, placement = 'lead', short = false }) {
   const { text } = usePublicLanguage();
   if (!action) return null;
-  const label = short && SHORT_LABELS[action.label]
-    ? text(...SHORT_LABELS[action.label])
+  const label = short && action.label === DEFAULT_TICKET_BUTTON_LABEL
+    ? text(...SHORT_LABEL)
     : text(action.label, SPANISH_LABELS[action.label] ?? action.label);
   const className = ticketButtonClass(action.button, { native: Boolean(action.native || action.pending), header: placement === 'header' });
   // A pending action holds the button's place, unlabelled and inert, until the

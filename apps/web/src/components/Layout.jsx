@@ -393,9 +393,10 @@ export default function Layout() {
     const previousControl = headerFocusRef.current;
     const lostHeaderFocus = activeElement === doc?.body && previousControl && !previousControl.isConnected;
     // The ticket button and the languages keep the focus where the new header
-    // shows them too, outside the closed menu.
+    // shows them too, outside the closed menu. A ticket button that still waits
+    // for the catalog takes no focus; the current page's link gets it then.
     const moved = lostHeaderFocus && (previousControl.lang ? `button[lang="${previousControl.lang}"]`
-      : previousControl.closest('.site-header-cta') && '.site-header-cta > *');
+      : previousControl.closest('.site-header-cta') && '.site-header-cta > a');
     const samePlace = moved && [...doc.getElementById(TOP_LANDMARK_ID).querySelectorAll(moved)].find((element) => !element.closest('nav'));
     if (samePlace) {
       samePlace.focus();

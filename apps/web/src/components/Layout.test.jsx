@@ -2214,6 +2214,12 @@ describe('phone header (issue 2055)', () => {
     expect(names(container)).toEqual([NAME, 'Tickets', 'Menu']);
   });
 
+  it.each(['Reserve a place', 'constructor'])('keeps the words staff wrote on the short button: %s', (actionLabel) => {
+    onPhone();
+    const { container } = renderShell({}, { event: { ...selling, registration: { ...selling.registration, actionLabel } }, themeDoc: { phoneHeader: 'row-tickets' } });
+    expect(names(container)).toEqual([NAME, actionLabel, 'Menu']);
+  });
+
   it('Automatic on two languages: tickets and the languages under the menu', async () => {
     onPhone();
     const { container } = renderShell({}, { event: { ...selling, contentLanguages: twoLanguages }, publicLanguage: both, themeDoc: { phoneHeader: 'auto' } });
