@@ -303,10 +303,13 @@ async function clearLeftovers(deps) {
 /**
  * Each screenshot that belongs to no request or feedback. Its own step, after
  * those two: a failure here must not delete again what a person who keeps an
- * account sent since.
+ * account sent since. It waits for them, because the screenshot of a request
+ * that is still there stays.
  */
 async function clearScreenshots(deps) {
   const { db } = deps;
+  const { done = [] } = (await recordRef(db).get()).data();
+  if (!WITH_SCREENSHOTS.every((name) => done.includes(name))) throw new Error('the requests and the feedback are not deleted yet');
   // The screenshots first: one is stored in the same write as its request, so the second read finds that request.
   const shots = await db.collection(SCREENSHOT_COLLECTION).select().get();
   const kept = new Set();

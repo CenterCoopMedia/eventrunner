@@ -331,6 +331,32 @@ it('keeps a request and its screenshot that came after the old ones went, also w
   expect([await idsOf('change_requests'), await idsOf('feedback'), await idsOf('request_screenshots')]).toEqual([['new-request'], ['new-feedback'], [fresh.id]]);
 });
 
+it('deletes a screenshot also when its request could not be deleted at first', async () => {
+  await toTheDate();
+  await screenshotRef(db, 'change_requests', '1', 0).set({ uid: 'ada', image: NAME });
+  let counted = false;
+  let failed = false;
+  const store = Object.assign(Object.create(db), {
+    collection(name) {
+      // Only the delete fails. The screenshot step reads the requests after it.
+      if (counted && !failed && name === 'change_requests') {
+        failed = true;
+        throw new Error('the database is busy');
+      }
+      return db.collection(name);
+    },
+    async runTransaction(work) {
+      const result = await db.runTransaction(work);
+      counted ||= Boolean((await record()).counts);
+      return result;
+    },
+  });
+  await run(due(0), { store });
+  expect([await idsOf('change_requests'), await idsOf('feedback')]).toEqual([['1'], []]);
+  await run(due(0) + HOUR);
+  expect([await idsOf('change_requests'), await idsOf('request_screenshots')]).toEqual([[], []]);
+});
+
 it('many orders that wait do not keep the rest from going', async () => {
   await toTheDate();
   const batch = db.batch();
@@ -411,11 +437,29 @@ it('opens the alert of an order that waits again when the switch is on again', a
   expect(await alerts()).toMatchObject([{ step: 'orders', resolved: false }]);
 });
 
-it('two runs at the same time end the same way', async () => {
+// The second run is a whole one inside the first, at a fixed place. Two that race lock each other out for seconds at a time.
+it.each([
+  ['has only closed the site', (state) => Boolean(state.startedAt)],
+  ['has saved the counts', (state) => Boolean(state.counts)],
+  ['is halfway through the steps', (state) => state.done?.length >= 12],
+  ['has deleted the first accounts', (state) => Boolean(state.accountsPass)],
+])('two runs end the same way when the second one comes while the first %s', async (_name, reached) => {
   await toTheDate();
   await db.doc('ticket_orders/disputed').update({ disputes: [] });
-  await Promise.all([run(due(0)), run(due(0))]);
-  if (!(await record()).deletedAt) await run(due(0) + HOUR);
+  let second = null;
+  const store = Object.assign(Object.create(db), {
+    collection: (name) => db.collection(name),
+    async runTransaction(work) {
+      const result = await db.runTransaction(work);
+      if (!second && reached(await record())) second = run(due(0));
+      await second;
+      return result;
+    },
+  });
+  await run(due(0), { store });
+  expect(second).not.toBe(null);
+  await run(due(0) + HOUR);
+  expect((await record()).deletedAt).toBeTruthy();
   expect((await record()).counts.accounts.go).toBe(2);
   expect(JSON.stringify(await everything())).not.toMatch(/ada@example|Ada Lin/);
 });
