@@ -363,7 +363,7 @@ export default function AdminComingSoon() {
                 />}
                 <RichTextEditor
                   label="Message"
-                  help={`Blank shows: “${comingSoonDefaultMessage(features)}”`}
+                  hint={`Blank shows “${comingSoonDefaultMessage(features)}”`}
                   value={form.message}
                   onChange={(value) => set('message', value)}
                   onNormalize={normalizeMessage}

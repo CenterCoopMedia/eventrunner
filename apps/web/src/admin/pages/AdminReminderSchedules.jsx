@@ -1,4 +1,4 @@
-import HelpDisclosure from '../components/HelpDisclosure.jsx';
+import TextDisclosure from '../components/TextDisclosure.jsx';
 // Scheduled reminders (issue #518, ADR 0006): reminders that go out on
 // their own, on a schedule staff set, with wording staff approved.
 // functions/src/reminders/schedules.cjs is the one staff endpoint.
@@ -95,11 +95,11 @@ function MessageBody({ message, label, testId, lang }) {
           className="block h-[20rem] w-full rounded-admin border-admin-hairline border-admin-rule-hairline [color-scheme:light]"
         />
       ) : null}
-      <HelpDisclosure title="Text preview" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+      <TextDisclosure title="Text preview" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
         <pre lang={lang} data-testid={testId} className="mt-2xs max-h-[20rem] overflow-auto whitespace-pre-wrap break-words font-admin-ui text-admin-sm text-admin-ink">
           {message.text}
         </pre>
-      </HelpDisclosure>
+      </TextDisclosure>
     </>
   );
 }

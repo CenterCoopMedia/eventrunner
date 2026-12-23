@@ -5,7 +5,7 @@ import {
   describeEventDateTime, describeTimeZone, formatCalendarDate, formatShift, formatUtcOffset,
   formatWallClock, isKnownTimeZone, resolveEventDateTime, splitEventDateTime, toStoredInstant,
 } from '../../lib/eventDateTime.js';
-import { FieldError, fieldHintClass, fieldLabelClass, inputClass, secondaryButtonClass, withHelp } from './formControls.jsx';
+import { FieldError, fieldHintClass, fieldLabelClass, inputClass, secondaryButtonClass } from './formControls.jsx';
 
 // A date and a time on the event's clock, stored as one RFC3339 instant
 // (issue #476). Staff pick an ordinary date and time; the line under the
@@ -77,7 +77,7 @@ function shortZone(instant, timeZone) {
  */
 export default function EventDateTimeField({
   label, value, timeZone: zoneProp, onChange, onProblemChange, required = false, showError = false, error = null,
-  hint, help, summaryPrefix = '', emptySummary = 'No date set.', clearable = false, disabled = false,
+  hint, summaryPrefix = '', emptySummary = 'No date set.', clearable = false, disabled = false,
 }) {
   const id = useId();
   const timeZone = isKnownTimeZone(zoneProp) ? zoneProp : 'UTC';
@@ -120,7 +120,6 @@ export default function EventDateTimeField({
   const summaryId = `${id}-summary`;
   const errorId = `${id}-error`;
   const legendId = `${id}-legend`;
-  hint = withHelp(hint, help);
   const describedBy = [hint ? hintId : null, zoneId, summaryId, shown ? errorId : null].filter(Boolean).join(' ');
   const zoneInstant = read.instant || (fields.date ? resolveEventDateTime(fields.date, '12:00', timeZone).instant : null) || new Date();
   const summary = read.instant
