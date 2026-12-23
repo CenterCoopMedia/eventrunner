@@ -35,11 +35,12 @@
 // the other. A failed count read keeps the last count shown, says nothing on
 // the page, and is reported to the team.
 //
-// EMAILS THAT FAILED: the same line adds "N emails failed in the last 7 days",
-// linked to the Email log's Failed filter, by the same rules
+// EMAILS THAT FAILED: a line of its own says how many emails failed in the
+// last 7 days, linked to the Email log's Failed filter
 // (functions/src/email/log.cjs countFailedEmails). Nothing else points staff
-// to an email that did not leave.
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+// to an email that did not leave. The line is there from the first frame and
+// each of its sentences fits one row of a phone, so its answer moves nothing.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { reportClientError } from '../../lib/clientErrorReport.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -109,20 +110,22 @@ export function invoiceReviewWords(count) {
 
 /** "1 email failed in the last 7 days", "3 emails failed in the last 7 days". */
 export function failedEmailWords({ count, days }) {
-  return `${count === 1 ? '1 email' : `${count.toLocaleString('en-US')} emails`} failed in the last ${days} days`;
+  return `${count === 1 ? '1 email' : `${count === 0 ? 'No' : count.toLocaleString('en-US')} emails`} failed in the last ${days} days`;
 }
 
-/** The counts the status line links to, each with its read and where it goes. */
-const LINE_COUNTS = Object.freeze([
-  {
-    id: 'failedEmails', endpoint: 'countFailedEmails', body: {}, words: failedEmailWords, to: '/admin/email-log?status=failed',
-    failed: 'The overview could not count the failed emails', source: 'overview-failed-emails',
-  },
-  {
-    id: 'invoiceReviews', endpoint: 'invoiceAdmin', body: { action: 'reviewCount' }, words: ({ count }) => invoiceReviewWords(count), to: '/admin/invoices?status=review',
-    failed: 'The overview could not count the invoice payments that need review', source: 'overview-invoice-review',
-  },
-]);
+/** @param {{ failed: { count: number, days: number }|'unread'|null }} props null while the first read runs */
+function FailedEmailsLine({ failed }) {
+  let line = 'Counting the emails that failed…';
+  if (failed === 'unread') line = 'The failed emails could not be counted.';
+  else if (failed) line = `${failedEmailWords(failed)}.`;
+  return (
+    <p className="text-admin-sm text-admin-ink-secondary">
+      {failed?.count > 0 ? (
+        <Link to="/admin/email-log?status=failed" className="font-semibold text-admin-ink-link underline underline-offset-2">{failedEmailWords(failed)}</Link>
+      ) : line}
+    </p>
+  );
+}
 
 export default function AdminOverview() {
   const call = useAdminApi();
@@ -131,7 +134,8 @@ export default function AdminOverview() {
   // tickets, speakers or sessions to count.
   const organization = features.events === true;
   const [stats, setStats] = useState(null);
-  const [counts, setCounts] = useState({});
+  const [reviewCount, setReviewCount] = useState(0);
+  const [failedEmails, setFailedEmails] = useState(null);
   const [error, setError] = useState(null);
   // Busy from the first frame: the mount effect starts the first read, and
   // the status line must say so before that effect runs.
@@ -150,18 +154,29 @@ export default function AdminOverview() {
     const id = ++request.current;
     busyRef.current = true;
     setBusy(true);
-    // Each count runs beside the figures and lands on its own, so a slow or
-    // failed read of one never holds back or hides another.
+    // The count runs beside the figures and lands on its own, so a slow or
+    // failed read of either never holds back or hides the other.
     const figures = call('getEventStats', {});
-    for (const line of LINE_COUNTS) {
-      call(line.endpoint, line.body).then((result) => {
-        if (request.current === id && Number.isInteger(result?.count)) setCounts((current) => ({ ...current, [line.id]: result }));
-      }, (err) => {
-        // No answer (offline) and no access are not ours to fix.
-        if ([0, 401, 403].includes(err?.status)) return;
-        void reportClientError({ message: `${line.failed} (${err?.code ?? 'unknown'}).`, context: { source: line.source } });
+    call('invoiceAdmin', { action: 'reviewCount' }).then((result) => {
+      if (request.current === id && Number.isInteger(result?.count)) setReviewCount(result.count);
+    }, (err) => {
+      // No answer (offline) and no access are not ours to fix.
+      if ([0, 401, 403].includes(err?.status)) return;
+      void reportClientError({
+        message: `The overview could not count the invoice payments that need review (${err?.code ?? 'unknown'}).`,
+        context: { source: 'overview-invoice-review' },
       });
-    }
+    });
+    call('countFailedEmails', {}).then((result) => {
+      if (request.current === id) setFailedEmails(Number.isInteger(result?.count) ? result : 'unread');
+    }, (err) => {
+      if (request.current === id) setFailedEmails((current) => current ?? 'unread');
+      if ([0, 401, 403].includes(err?.status)) return;
+      void reportClientError({
+        message: `The overview could not count the failed emails (${err?.code ?? 'unknown'}).`,
+        context: { source: 'overview-failed-emails' },
+      });
+    });
     // The error stays until an answer replaces it, so a retry pressed in the
     // error keeps its control, and the focus on it, while the request runs.
     try {
@@ -194,7 +209,6 @@ export default function AdminOverview() {
   }, [busy, failed]);
 
   const readAt = stats ? formatReadAt(stats.readAt, eventConfig.timezone) : null;
-  const shownCounts = LINE_COUNTS.filter(({ id }) => counts[id]?.count > 0);
   const pending = !stats && !error;
   // One status line, held from the first frame, so the work below it never
   // moves when the figures arrive.
@@ -206,15 +220,12 @@ export default function AdminOverview() {
     <div className="admin-overview admin-overview-workspace flex flex-col gap-md">
       <AdminPageHeader
         title="Overview"
-        identifiers={shownCounts.length > 0 ? (
+        identifiers={reviewCount > 0 ? (
           <>
-            {status}
-            {shownCounts.map(({ id, words, to }) => (
-              <Fragment key={id}>
-                {' '}
-                <Link to={to} className="font-semibold text-admin-ink-link underline underline-offset-2">{words(counts[id])}</Link>.
-              </Fragment>
-            ))}
+            {status}{' '}
+            <Link to="/admin/invoices?status=review" className="font-semibold text-admin-ink-link underline underline-offset-2">
+              {invoiceReviewWords(reviewCount)}
+            </Link>
           </>
         ) : status}
         actions={
@@ -243,6 +254,7 @@ export default function AdminOverview() {
           Edit the coming-soon page
         </Link>
       </p>
+      <FailedEmailsLine failed={failedEmails} />
       {/* Quiet: nothing until ten seconds, then the slow notice with a Try
           again that replaces a stalled request, a retry's included.
           Known and not fixed here: pressing that notice's Try again removes

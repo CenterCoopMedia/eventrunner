@@ -201,7 +201,7 @@ The admin opens here, for staff and operators alike. The page states how the eve
 | Speakers | Every speaker record, by stage: Draft, invited, accepted, approved, and removed. |
 | Sessions | The sessions on the site, and the sessions with unpublished changes. A new session that was never published counts as one with unpublished changes. |
 
-**Emails that failed.** When the mail service refused an email in the last 7 days, the line under the title says how many emails failed. Select it to open the Email log showing only failed emails, with the person's address and the kind of email.
+**Emails that failed.** A line near the top says how many emails the mail service refused in the last 7 days, or that none failed. When some failed, select the line to open the Email log showing only failed emails, with the person's address and the kind of email.
 
 **Invoices with a payment to review.** When a card payment for an invoice needs review, the line under the title also says how many invoices have a payment to review. Select it to open the Invoices list showing only those invoices.
 

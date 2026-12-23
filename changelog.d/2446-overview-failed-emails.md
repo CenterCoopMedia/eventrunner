@@ -1,6 +1,6 @@
 ### Added
 
-- The admin **Overview** now says how many emails failed in the last 7 days, with a link to them in the **Email log**. (#2446)
+- The admin **Overview** now has a line that says how many emails failed in the last 7 days, with a link to them in the **Email log**. (#2446)
 
 ### Fixed
 

@@ -227,26 +227,36 @@ describe('the admin overview', () => {
     await renderAt('/admin');
     const link = await screen.findByRole('link', { name: '2 invoices have a payment to review' });
     expect(link).toHaveAttribute('href', '/admin/invoices?status=review');
-    expect(readLine()).toBe('Figures read at 9:14 AM EDT. 2 invoices have a payment to review.');
+    expect(readLine()).toBe('Figures read at 9:14 AM EDT. 2 invoices have a payment to review');
     expect(JSON.parse(fetch.mock.calls.find(([url]) => String(url).endsWith('/invoiceAdmin'))[1].body))
       .toEqual({ action: 'reviewCount' });
   });
 
-  it('links to the emails that failed, only when there are some, and keeps the last count when a read fails (issue 2446)', async () => {
-    let failing = false;
-    fetch.mockImplementation(async (url) => {
-      if (String(url).endsWith('/invoiceAdmin')) return okResponse({ count: 2 });
-      if (!String(url).endsWith('/countFailedEmails')) return okResponse(STATS);
-      return failing ? errorResponse(500, 'internal', 'Not available.') : okResponse({ count: 1203, days: 7 });
-    });
+  it('says how many emails failed on a line that is there from the first frame, and keeps the last count (issue 2446)', async () => {
+    let answer = () => new Promise(() => {});
+    fetch.mockImplementation(async (url) => (String(url).endsWith('/countFailedEmails') ? answer() : okResponse(STATS)));
     await renderAt('/admin');
-    const link = await screen.findByRole('link', { name: '1,203 emails failed in the last 7 days' });
-    expect(link).toHaveAttribute('href', '/admin/email-log?status=failed');
-    await waitFor(() => expect(readLine()).toBe('Figures read at 9:14 AM EDT. 1,203 emails failed in the last 7 days. 2 invoices have a payment to review.'));
-    failing = true;
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh figures' }));
-    await waitFor(() => expect(reportClientError).toHaveBeenCalledWith(expect.objectContaining({ context: { source: 'overview-failed-emails' } })));
-    expect(screen.getByRole('link', { name: '1,203 emails failed in the last 7 days' })).toBeInTheDocument();
+    const line = await screen.findByText('Counting the emails that failed…');
+    const refresh = () => fireEvent.click(screen.getByRole('button', { name: 'Refresh figures' }));
+    await waitFor(() => expect(readLine()).toBe('Figures read at 9:14 AM EDT.'));
+    answer = () => errorResponse(500, 'internal', 'Not available.');
+    refresh();
+    await waitFor(() => expect(line).toHaveTextContent('The failed emails could not be counted.'));
+    expect(reportClientError).toHaveBeenCalledWith(expect.objectContaining({ context: { source: 'overview-failed-emails' } }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh figures' })).not.toHaveAttribute('aria-busy'));
+    answer = () => okResponse({ count: 0, days: 7 });
+    refresh();
+    await waitFor(() => expect(line).toHaveTextContent('No emails failed in the last 7 days.'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh figures' })).not.toHaveAttribute('aria-busy'));
+    answer = () => okResponse({ count: 1203, days: 7 });
+    refresh();
+    expect(await screen.findByRole('link', { name: '1,203 emails failed in the last 7 days' })).toHaveAttribute('href', '/admin/email-log?status=failed');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh figures' })).not.toHaveAttribute('aria-busy'));
+    reportClientError.mockClear();
+    answer = () => errorResponse(500, 'internal', 'Not available.');
+    refresh();
+    await waitFor(() => expect(reportClientError).toHaveBeenCalled());
+    expect(line).toHaveTextContent('1,203 emails failed in the last 7 days');
   });
 
   it('links to the coming-soon page editor (issue 2090)', async () => {
@@ -258,9 +268,8 @@ describe('the admin overview', () => {
   it('takes the singular at one, and shows the line even when the figures fail', async () => {
     fetch.mockImplementation(async (url) => (String(url).endsWith('/invoiceAdmin')
       ? okResponse({ count: 1 })
-      : String(url).endsWith('/countFailedEmails') ? okResponse({ count: 1, days: 7 }) : errorResponse(500, 'internal', 'Not available.')));
+      : errorResponse(500, 'internal', 'Not available.')));
     await renderAt('/admin');
-    expect(await screen.findByRole('link', { name: '1 email failed in the last 7 days' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: '1 invoice has a payment to review' })).toHaveAttribute('href', '/admin/invoices?status=review');
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
