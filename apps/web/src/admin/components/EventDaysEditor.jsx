@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { formatCalendarDate } from '../../lib/eventDateTime.js';
 import { FieldError, Panel, TextField } from './formControls.jsx';
+import MovedDayTickets from './MovedDayTickets.jsx';
 import {
   AddItemButton,
   RemovalWarning,
@@ -78,8 +79,9 @@ function dayName(day) {
  * @param {Map<string, string[]>} props.dayUsage day id → titles of the live and draft sessions on it
  * @param {boolean} [props.usageReady] both session lists have loaded and are listening;
  *   until then a new id or a removal could be judged against sessions not yet read
+ * @param {Map<string, { dayId: string, from: string, to: string, saved: boolean }>} [props.moves] days with a new date, on a site that sells day tickets
  */
-export default function EventDaysEditor({ days, onChange, errorFor, dayUsage, usageReady = true }) {
+export default function EventDaysEditor({ days, onChange, errorFor, dayUsage, usageReady = true, moves }) {
   const [notice, setNotice] = useState('');
   const [confirming, setConfirming] = useState(null);
   const listRef = useRef(null);
@@ -190,6 +192,7 @@ export default function EventDaysEditor({ days, onChange, errorFor, dayUsage, us
                     />
                   </div>
                 </div>
+                {moves?.has(day.id) ? <MovedDayTickets move={moves.get(day.id)} /> : null}
                 {usageReady && uses.length > 0 ? (
                   <p className="mt-sm text-admin-sm text-admin-ink-secondary">{usageSentence(uses)}</p>
                 ) : null}

@@ -612,6 +612,13 @@ test('the door reads which event day counts now', async () => {
   assert.equal(await today({ historicalDemo: false }, ON_DAY_ONE), null);
 });
 
+test('staff read how many valid tickets name an event day', async () => {
+  const db = dbFor({ 'tickets/a': DAY_ONE, 'tickets/b': { ...DAY_ONE, dayIds: ['one', 'two'] }, 'tickets/c': { ...DAY_ONE, status: 'void' }, 'tickets/d': ticket, 'tickets/ticket-1': { ...DAY_ONE, dayIds: ['two'] } });
+  const count = (dayId) => call(createTicketingCommerceAdminHandler({ db, provider, auth }), { action: 'dayTickets', dayId }, 'staff');
+  assert.deepEqual((await count('one')).body, { count: 2 });
+  assert.equal((await count(undefined)).statusCode, 400);
+});
+
 test('an attendee reads the days of a ticket, never a wrong-day reason or who gave it', async () => {
   const held = { ...DAY_ONE, claimedByUid: 'holder', checkedInAt: NOW, checkedInByUid: 'staff', arrivals: [{ at: NOW, byUid: 'staff', wrongDay: { day: 'two', reason: 'Private note.' } }] };
   const db = dbFor({ 'tickets/ticket-1': held });

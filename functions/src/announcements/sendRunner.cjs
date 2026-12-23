@@ -135,12 +135,13 @@ async function findEarlierCopies({ get, db, sendId, draft, recipients }) {
  * @returns {Promise<{ record: object } | { existing: true } | { error: [number, string, string] }>}
  */
 async function startSendRecord({
-  db, sendId, nowMs, audience, draft, rendered, spanish = null, channel, receipt, recipients, retryOf = null, createdBy,
+  db, sendId, nowMs, audience, audienceLabel = null, draft, rendered, spanish = null, channel, receipt, recipients, retryOf = null, createdBy,
   extra = {}, guard = null, also = null, refuse = async () => null,
 }) {
   const record = {
     status: 'sending',
     audience,
+    ...(audienceLabel ? { audienceLabel } : {}),
     subject: draft.subject,
     message: draft.message,
     link: draft.link,

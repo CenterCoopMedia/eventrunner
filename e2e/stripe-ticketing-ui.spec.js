@@ -608,6 +608,39 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await screenshot(page, `day-ticket-form-${viewport.width}`);
   });
 
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }, { width: 1920, height: 1080 }]) test(`a moved event day names its tickets and offers an email to their holders, at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const saved = (await adminDb().doc('config/event').get()).data();
+    const audiences = [{ id: 'registered', label: 'Registered attendees', description: 'Everybody.' }, { id: 'day:day-2', label: 'Day tickets: Friday, June 4', description: 'Everybody with a valid ticket for this day.' }];
+    await mockEndpoint(page, 'ticketingCommerceAdmin', async () => ({ count: 12 }));
+    await mockEndpoint(page, 'listAnnouncementSends', async () => ({ sends: [], nextCursor: null, audiences, channel: { canSend: true, blocker: null, mode: 'app' } }));
+    try {
+      const third = saved.days.map((day) => (day.id === 'day-3' ? { ...day, date: '2027-06-05' } : day));
+      await adminDb().doc('config/event').set({ days: third }, { merge: true });
+      await signIn(page, ADMIN_EMAIL);
+      await page.goto('/admin/settings');
+      const date = page.getByLabel('Day 2 date');
+      await expect(date).toHaveValue('2027-05-14');
+      const endTour = page.getByRole('button', { name: 'End tour', exact: true });
+      if (await endTour.isVisible()) await endTour.click();
+      await date.fill('2027-06-04');
+      await expect(page.getByText(/^12 day tickets for this day will move to Friday, June 4, 2027 when you save/)).toBeVisible();
+      await assertPageFits(page, `A moved day at ${viewport.width}px`);
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      const write = page.getByRole('link', { name: 'Write to these ticket holders' });
+      await expect(write).toBeVisible();
+      await write.evaluate((link) => link.scrollIntoView({ block: 'center' }));
+      await screenshot(page, `day-ticket-moved-${viewport.width}`);
+      await write.click();
+      await expect(page.getByLabel('Audience')).toHaveValue('day:day-2');
+      await expect(page.getByLabel('Subject', { exact: true })).toHaveValue('New date for your ticket: Friday, June 4, 2027');
+      await assertPageFits(page, `The email for a moved day at ${viewport.width}px`);
+      await screenshot(page, `day-ticket-moved-email-${viewport.width}`);
+    } finally {
+      await adminDb().doc('config/event').set({ days: saved.days }, { merge: true });
+    }
+  });
+
   // #2454: a buyer and an attendee read the days, on a small and a large screen, in both languages and schemes.
   for (const { width, height, language, colorScheme } of [
     { width: 390, height: 844, language: 'en', colorScheme: 'light' }, { width: 390, height: 844, language: 'es', colorScheme: 'dark' },

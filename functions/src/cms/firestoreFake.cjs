@@ -175,8 +175,8 @@ function makeFakeDb(seed = {}) {
       // transaction that writes the account).
       _kind: 'query',
       where(field, op, value) {
-        if (!['==', '!=', '<', '>', '>=', '<=', 'in'].includes(op)) {
-          throw new Error(`fake supports only '==', '!=', '<', '>', '>=', '<=' and 'in', got ${op}`);
+        if (!['==', '!=', '<', '>', '>=', '<=', 'in', 'array-contains'].includes(op)) {
+          throw new Error(`fake supports only '==', '!=', '<', '>', '>=', '<=', 'in' and 'array-contains', got ${op}`);
         }
         if (op === 'in' && (!Array.isArray(value) || value.length < 1 || value.length > 30)) {
           throw new Error(`fake 'in' wants 1 to 30 values, got ${Array.isArray(value) ? value.length : typeof value}`);

@@ -20,7 +20,7 @@ const MAX_SCAN = 250;
 const COMP_CSV_BATCH = 50;
 const ADMITTING = ['valid', 'pending_info'];
 const OPERATOR_ACTIONS = new Set(['saveCatalog', 'pauseSales', 'issueComp', 'issueCompCsv', 'allocateRefund', 'releaseHold']);
-const READ_ACTIONS = new Set(['catalog', 'orders', 'order', 'tickets', 'promoCodes', 'promoRedemptions']);
+const READ_ACTIONS = new Set(['catalog', 'orders', 'order', 'tickets', 'promoCodes', 'promoRedemptions', 'dayTickets']);
 // Promo codes are staff-editable (ADR 0008 §6); they live in promoCodes.cjs.
 const ACTIONS = new Set([...READ_ACTIONS, ...OPERATOR_ACTIONS, 'updateAttendee', 'cancelTickets', 'resend', 'resendNotice', 'reconcile', 'savePromoCode', 'deletePromoCode']);
 const { EMAIL_ADDRESS_RE: EMAIL_RE, normalizeEmail } = require('shared/email');
@@ -678,6 +678,13 @@ async function resendNotice({ db, provider, actor, body, now, getConfig, env, se
   return { ...await readOrderDetail({ db, provider, orderId }), outcome };
 }
 
+/** How many valid tickets name one event day: what a move of that day changes. */
+async function countDayTickets({ db, body }) {
+  if (typeof body.dayId !== 'string' || !body.dayId) fail(400, 'bad-request', 'Choose an event day.');
+  const tickets = await db.collection('tickets').where('dayIds', 'array-contains', body.dayId).select('status').get();
+  return { count: tickets.docs.filter((doc) => doc.data().status === 'valid').length };
+}
+
 function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, now = () => new Date(), sendConfirmations, sendEmail, env = process.env, log = console }) {
   return async function ticketingCommerceAdmin(req, res) {
     res.set('Cache-Control', 'private, no-store');
@@ -698,6 +705,7 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
       if (action === 'catalog') result = await readCatalog(deps);
       else if (action === 'saveCatalog') result = await saveCatalog(deps);
       else if (action === 'pauseSales') result = await pauseSales(deps);
+      else if (action === 'dayTickets') result = await countDayTickets(deps);
       else if (action === 'promoCodes') result = await listPromoCodes(deps);
       else if (action === 'promoRedemptions') result = await listPromoRedemptions(deps);
       else if (action === 'savePromoCode') result = await savePromoCode(deps);

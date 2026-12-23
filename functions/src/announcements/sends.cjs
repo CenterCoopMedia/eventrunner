@@ -80,7 +80,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
-const { AUDIENCES, AudienceError, isAudience, listAudiences, requireListOn, resolveAudience } = require('./audience.cjs');
+const { AUDIENCES, AudienceError, audienceRule, isAudience, listAudiences, requireListOn, resolveAudience } = require('./audience.cjs');
 const { testUnsubscribeUrl } = require('./suppression.cjs');
 const {
   composerFields,
@@ -125,10 +125,10 @@ const TEST_SOURCE = 'announcement-test';
 // Why nobody can get an announcement, and what the organizer can do about
 // it. A retry has a fixed list, and an audience whose members all
 // unsubscribed or have unusable addresses is not empty.
-function noRecipientsReason({ audience, retryOf, suppressed = 0, unusable = 0 }) {
+function noRecipientsReason({ rule, retryOf, suppressed = 0, unusable = 0 }) {
   if (retryOf) return 'Nobody from the earlier send can get this email now: every address left has unsubscribed or cannot receive email.';
   if (suppressed + unusable > 0) return 'Everyone in this audience has unsubscribed or has no usable email address, so nobody can get this email.';
-  return AUDIENCES[audience].empty;
+  return rule.empty;
 }
 
 /**
@@ -142,7 +142,7 @@ function summarize(id, data, nowMs) {
     id,
     status: data.status,
     audience: data.audience,
-    audienceLabel: AUDIENCES[data.audience]?.label || data.audience,
+    audienceLabel: AUDIENCES[data.audience]?.label || data.audienceLabel || data.audience,
     subject: data.subject,
     mode: data.mode,
     total: data.total,
@@ -390,6 +390,7 @@ function createPreviewAnnouncementEmailHandler(deps) {
       const { recipients, suppressed, unusable } = retryOf
         ? await resolveRetry({ db, retryOf, audience })
         : await resolveAudience({ db, audience, event: config?.event, withLanguage });
+      const rule = await audienceRule(db, audience);
       const rendered = renderAnnouncement({ config, draft: draft.value, mode });
       const spanish = renderSpanishAnnouncement({ config, draft: draft.value, mode });
       const sender = senderOf(config);
@@ -405,13 +406,13 @@ function createPreviewAnnouncementEmailHandler(deps) {
       let blocker = null;
       if (!policy.ok) blocker = policy.message;
       else if (!channel.ok) blocker = channel.message;
-      else if (recipients.length === 0) blocker = noRecipientsReason({ audience, retryOf, suppressed, unusable });
+      else if (recipients.length === 0) blocker = noRecipientsReason({ rule, retryOf, suppressed, unusable });
       return res.status(200).json({
         sendId,
         receipt,
         audience,
         retryOf,
-        audienceLabel: AUDIENCES[audience].label,
+        audienceLabel: rule.label,
         recipientCount: recipients.length,
         suppressedCount: suppressed,
         unusableCount: unusable,
@@ -512,7 +513,9 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
   if (!channel.ok) return { error: [409, channel.code, channel.message] };
   const retryOf = body.retryOf ?? null;
   let audience;
+  let rule;
   try {
+    rule = await audienceRule(db, body.audience);
     audience = retryOf
       ? await resolveRetry({ db, retryOf, audience: body.audience })
       : await resolveAudience({ db, audience: body.audience, event: config?.event, withLanguage: Boolean(draft.value.spanish) });
@@ -531,7 +534,7 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
     return { error: [409, 'preview-stale', 'The audience or the email changed after the preview. Preview the email again.'] };
   }
   if (audience.recipients.length === 0) {
-    return { error: [409, 'no-recipients', noRecipientsReason({ audience: body.audience, retryOf, suppressed: audience.suppressed, unusable: audience.unusable })] };
+    return { error: [409, 'no-recipients', noRecipientsReason({ rule, retryOf, suppressed: audience.suppressed, unusable: audience.unusable })] };
   }
 
   const started = await startSendRecord({
@@ -539,6 +542,7 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
     sendId,
     nowMs,
     audience: body.audience,
+    audienceLabel: rule.label,
     draft: draft.value,
     rendered,
     spanish,

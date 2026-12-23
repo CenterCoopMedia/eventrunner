@@ -23,6 +23,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { contentLanguages } from 'shared/contentLanguages';
+import { ticketing } from '@generated/eventConfig.js';
 import { senderDomainVerified } from 'shared/readiness';
 import { getEventPhase } from 'shared/config';
 import { VENUE_MAP_RESETTABLE_KEYS } from 'shared/venue';
@@ -502,6 +503,8 @@ export default function AdminEventSettings() {
   const [error, setError] = useState(null);
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   const [status, setStatus] = useSavedMessage(toPayload(form, payloadOptions));
+  // Each day whose date this visit saved, with the date it had first (#2454).
+  const [savedMoves, setSavedMoves] = useState(() => new Map());
   const [liveSessions, setLiveSessions] = useState([]);
   const [draftSessions, setDraftSessions] = useState([]);
   // Whether each session list has delivered a snapshot and is listening.
@@ -815,6 +818,17 @@ export default function AdminEventSettings() {
           };
         }
       }
+      setSavedMoves((moves) => {
+        const now = new Map(moves);
+        for (const day of sentForm.days) {
+          const before = loaded.form.days.find((other) => other.id === day.id)?.date;
+          if (!before || before === day.date) continue;
+          const from = moves.get(day.id)?.from ?? before;
+          if (from === day.date) now.delete(day.id);
+          else now.set(day.id, { dayId: day.id, from, to: day.date, saved: true });
+        }
+        return now;
+      });
       setForm((current) => ({
         ...current,
         venue: {
@@ -867,6 +881,16 @@ export default function AdminEventSettings() {
   }
 
   const verified = senderDomainVerified(eventConfig?.sender);
+  // The days whose date differs from the saved one, then the ones this visit moved.
+  const dayMoves = new Map(ticketing?.provider === 'stripe' ? savedMoves : []);
+  if (ticketing?.provider === 'stripe') {
+    for (const day of form.days) {
+      const from = baseline.current.form.days.find((other) => other.id === day.id)?.date;
+      // A date field takes a year of up to six digits; the save refuses it.
+      if (from && /^\d{4}-\d\d-\d\d$/.test(day.date) && day.date !== from) dayMoves.set(day.id, { dayId: day.id, from, to: day.date, saved: false });
+    }
+  }
+
   // The phase the site is in now, from the saved config: what visitors see.
   const phase = getEventPhase(eventConfig);
   const stampWords = (key) => {
@@ -962,6 +986,7 @@ export default function AdminEventSettings() {
                 errorFor={errorFor}
                 dayUsage={dayUsage}
                 usageReady={liveReady && draftsReady}
+                moves={dayMoves}
               />
               <EventTracksEditor
                 tracks={form.tracks}
