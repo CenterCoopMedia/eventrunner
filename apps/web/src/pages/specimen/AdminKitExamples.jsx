@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import RecordList from '../../admin/components/RecordList.jsx';
 import SaveBar from '../../admin/components/SaveBar.jsx';
 import SaveStatus from '../../admin/components/SaveStatus.jsx';
@@ -8,6 +9,7 @@ import { AdminErrorState, AdminLoadingState } from '../../admin/components/admin
 import { DestructiveConfirm, TextField, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
 import { AddItemButton, RemoveItemButton, afterRender } from '../../admin/components/listItemControls.jsx';
 import { DeletionUndoProvider, useToast } from '../../admin/deletionUndo.jsx';
+import { focusFirstError } from '../../lib/focusFirstError.js';
 import { EXAMPLE_TIME } from './adminExampleData.js';
 import { Example } from './AdminExamples.jsx';
 
@@ -38,20 +40,19 @@ function FormKitExample() {
   };
   const [saved, setSaved] = useState(false);
   const [attempted, setAttempted] = useState(false);
-  const nameRef = useRef(null);
+  const formRef = useRef(null);
   const save = (event) => {
     event.preventDefault();
-    setAttempted(!name);
+    // The error is on the page before the focus moves, so it is read with the field.
+    flushSync(() => setAttempted(!name));
     if (name) setSaved(true);
-    else nameRef.current?.querySelector('input')?.focus();
+    else focusFirstError(formRef.current);
   };
   return (
     <Example id="form-kit" title="Form kit" files={['admin/components/formControls.jsx', 'admin/components/Switch.jsx', 'admin/components/listItemControls.jsx']}>
-      <form noValidate onSubmit={save} className="flex flex-col gap-md">
-        <div ref={nameRef}>
-          <TextField label="Event name" name="exampleEventName" value={name} onChange={(value) => { setName(value); setSaved(false); }}
-            error={attempted && !name ? 'Enter the event name.' : undefined} />
-        </div>
+      <form ref={formRef} noValidate onSubmit={save} className="flex flex-col gap-md">
+        <TextField label="Event name" name="exampleEventName" value={name} onChange={(value) => { setName(value); setSaved(false); }}
+          error={attempted && !name ? 'Enter the event name.' : undefined} />
         <TextField label="Short name" optional width="md" value={shortName} onChange={setShortName} hint="Used where space is tight, like phone menus." />
         <Switch label="Ticket sales" checked={sales} onChange={setSales} hint="Attendees can buy tickets." />
         <ul className="flex flex-col gap-xs">
