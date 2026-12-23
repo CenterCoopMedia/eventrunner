@@ -9,7 +9,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 const require = createRequire(import.meta.url);
 const { runConferenceRetention } = require('../functions/src/maintenance/conferenceRetention.cjs');
 const { internals: { COLLECTIONS } } = require('../functions/src/maintenance/retention.cjs');
-const { internals: { WHOLE, WITH_SCREENSHOTS, ELSEWHERE, deleteAll, clearRequests, StepDone } } = require('../functions/src/maintenance/conferenceDeletion.cjs');
+const { internals: { WHOLE, WITH_SCREENSHOTS, ELSEWHERE, deleteAll, StepDone } } = require('../functions/src/maintenance/conferenceDeletion.cjs');
 const { screenshotRef } = require('../packages/shared/src/screenshots.cjs');
 const { main: setRetention } = require('../scripts/set-data-retention.cjs');
 const PROJECT = 'demo-conference-deletion';
@@ -58,8 +58,8 @@ const bucket = { async deleteFiles({ prefix }) {
 } };
 const log = { error() {}, warn() {}, info() {} };
 
-const run = (ms, { deadlineMs = Infinity, now = () => ms } = {}) => runConferenceRetention({
-  db, auth, getBucket: () => bucket, getConfig: async () => config, sendEmail: async () => ({ status: 'sent' }), now, deadlineMs, log,
+const run = (ms, { deadlineMs = Infinity, now = () => ms, store = db } = {}) => runConferenceRetention({
+  db: store, auth, getBucket: () => bucket, getConfig: async () => config, sendEmail: async () => ({ status: 'sent' }), now, deadlineMs, log,
 });
 const turn = (flag, ms) => setRetention(['--actor', 'operator@example.test', '--conference', flag], {
   stdout() {}, stderr() {}, now: () => new Date(ms), init: () => ({ db, projectId: PROJECT, mode: 'emulator' }),
@@ -307,24 +307,54 @@ it('keeps the photo and the badge choice of a team member who signs in while the
   expect(await idsOf('custom_badge_blocks')).toContain('new-staff');
 });
 
-it('keeps a request with its screenshot that came while the old ones went', async () => {
+it('keeps a request and its screenshot that came after the old ones went, also when the screenshots fail once', async () => {
   await toTheDate();
-  await run(due(0) - DAY);
   await screenshotRef(db, 'change_requests', '1', 0).set({ uid: 'ada', image: NAME });
-  const fresh = screenshotRef(db, 'change_requests', 'new-request', 0);
-  let sent = false;
-  const slow = {
-    collection: (name) => db.collection(name),
+  let requestsGone = false;
+  const store = Object.assign(Object.create(db), {
+    collection(name) {
+      if (requestsGone && name === 'request_screenshots') throw new Error('the database is busy');
+      return db.collection(name);
+    },
     async runTransaction(work) {
       const result = await db.runTransaction(work);
-      // The change requests are gone now, and the screenshots are not.
-      if (!sent) await db.batch().set(db.doc('change_requests/new-request'), { uid: 'desk' }).set(fresh, { uid: 'desk', image: 'x' }).commit();
-      sent = true;
+      requestsGone ||= (await db.collection('change_requests').get()).empty && (await db.collection('feedback').get()).empty;
       return result;
     },
-  };
-  await clearRequests({ db: slow, now: () => due(0), deadlineMs: Infinity });
-  expect([await idsOf('change_requests'), await idsOf('request_screenshots')]).toEqual([['new-request'], [fresh.id]]);
+  });
+  await run(due(0), { store });
+  expect([requestsGone, (await idsOf('request_screenshots')).length]).toEqual([true, 2]);
+  const fresh = screenshotRef(db, 'change_requests', 'new-request', 0);
+  await db.batch().set(db.doc('change_requests/new-request'), { uid: 'desk' }).set(fresh, { uid: 'desk', image: 'x' }).commit();
+  await db.doc('feedback/new-feedback').set({ uid: 'desk' });
+  await run(due(0) + HOUR);
+  expect([await idsOf('change_requests'), await idsOf('feedback'), await idsOf('request_screenshots')]).toEqual([['new-request'], ['new-feedback'], [fresh.id]]);
+});
+
+it('deletes a screenshot also when its request could not be deleted at first', async () => {
+  await toTheDate();
+  await screenshotRef(db, 'change_requests', '1', 0).set({ uid: 'ada', image: NAME });
+  let counted = false;
+  let failed = false;
+  const store = Object.assign(Object.create(db), {
+    collection(name) {
+      // Only the delete fails. The screenshot step reads the requests after it.
+      if (counted && !failed && name === 'change_requests') {
+        failed = true;
+        throw new Error('the database is busy');
+      }
+      return db.collection(name);
+    },
+    async runTransaction(work) {
+      const result = await db.runTransaction(work);
+      counted ||= Boolean((await record()).counts);
+      return result;
+    },
+  });
+  await run(due(0), { store });
+  expect([await idsOf('change_requests'), await idsOf('feedback')]).toEqual([['1'], []]);
+  await run(due(0) + HOUR);
+  expect([await idsOf('change_requests'), await idsOf('request_screenshots')]).toEqual([[], []]);
 });
 
 it('many orders that wait do not keep the rest from going', async () => {
@@ -407,11 +437,29 @@ it('opens the alert of an order that waits again when the switch is on again', a
   expect(await alerts()).toMatchObject([{ step: 'orders', resolved: false }]);
 });
 
-it('two runs at the same time end the same way', async () => {
+// The second run is a whole one inside the first, at a fixed place. Two that race lock each other out for seconds at a time.
+it.each([
+  ['has only closed the site', (state) => Boolean(state.startedAt)],
+  ['has saved the counts', (state) => Boolean(state.counts)],
+  ['is halfway through the steps', (state) => state.done?.length >= 12],
+  ['has deleted the first accounts', (state) => Boolean(state.accountsPass)],
+])('two runs end the same way when the second one comes while the first %s', async (_name, reached) => {
   await toTheDate();
   await db.doc('ticket_orders/disputed').update({ disputes: [] });
-  await Promise.all([run(due(0)), run(due(0))]);
-  if (!(await record()).deletedAt) await run(due(0) + HOUR);
+  let second = null;
+  const store = Object.assign(Object.create(db), {
+    collection: (name) => db.collection(name),
+    async runTransaction(work) {
+      const result = await db.runTransaction(work);
+      if (!second && reached(await record())) second = run(due(0));
+      await second;
+      return result;
+    },
+  });
+  await run(due(0), { store });
+  expect(second).not.toBe(null);
+  await run(due(0) + HOUR);
+  expect((await record()).deletedAt).toBeTruthy();
   expect((await record()).counts.accounts.go).toBe(2);
   expect(JSON.stringify(await everything())).not.toMatch(/ada@example|Ada Lin/);
 });

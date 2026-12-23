@@ -301,13 +301,15 @@ async function clearLeftovers(deps) {
 }
 
 /**
- * Requests and feedback, then each screenshot that belongs to none, in one
- * step. So a request and its screenshots stay or go together, also when a
- * person who keeps an account sends one meanwhile.
+ * Each screenshot that belongs to no request or feedback. Its own step, after
+ * those two: a failure here must not delete again what a person who keeps an
+ * account sent since. It waits for them, because the screenshot of a request
+ * that is still there stays.
  */
-async function clearRequests(deps) {
+async function clearScreenshots(deps) {
   const { db } = deps;
-  for (const name of WITH_SCREENSHOTS) await deleteAll(deps, db.collection(name));
+  const { done = [] } = (await recordRef(db).get()).data();
+  if (!WITH_SCREENSHOTS.every((name) => done.includes(name))) throw new Error('the requests and the feedback are not deleted yet');
   // The screenshots first: one is stored in the same write as its request, so the second read finds that request.
   const shots = await db.collection(SCREENSHOT_COLLECTION).select().get();
   const kept = new Set();
@@ -361,8 +363,8 @@ const STEPS = Object.freeze([
     for (const prefix of PURCHASE_LIMITS) await deleteAll(deps, withPrefix(deps.db, 'ticket_inventory', prefix));
   }],
   ['imports', (deps) => deleteAll(deps, withPrefix(deps.db, 'record_imports', 'registrations__'))],
-  ...WHOLE.map((name) => [name, (deps) => deleteAll(deps, deps.db.collection(name))]),
-  ['requests', clearRequests],
+  ...[...WHOLE, ...WITH_SCREENSHOTS].map((name) => [name, (deps) => deleteAll(deps, deps.db.collection(name))]),
+  [SCREENSHOT_COLLECTION, clearScreenshots],
   ['reactions', clearReactions],
   ['accounts', clearAccounts],
   ['log', clearLog],
@@ -446,4 +448,4 @@ function finish(deps) {
   });
 }
 
-module.exports = { deleteConference, internals: { WHOLE, WITH_SCREENSHOTS, ELSEWHERE, deleteAll, clearRequests, StepDone } };
+module.exports = { deleteConference, internals: { WHOLE, WITH_SCREENSHOTS, ELSEWHERE, deleteAll, StepDone } };
