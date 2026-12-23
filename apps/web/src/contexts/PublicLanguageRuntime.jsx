@@ -69,6 +69,9 @@ export default function PublicLanguageRuntime({ onChange }) {
   }, []);
 
   const browserLanguage = hydrated ? globalThis.navigator?.language?.toLowerCase().split('-')[0] : null;
+  // A list that did not load decides this visit only: nothing is stored or put
+  // in an address, so the next load asks again.
+  const undecided = spanishEvents === 'unknown';
   const wantsSpanish = browserLanguage === 'es' && multilingual;
   const askEvents = wantsSpanish && !isAdmin && !explicit && !savedLanguage && configReady && recordsReady
     && content.readSource !== 'draft' && !IS_DEMO && defaultLanguage !== 'es' && features?.events === true
@@ -100,19 +103,18 @@ export default function PublicLanguageRuntime({ onChange }) {
       ? 'es'
       : browserLanguage === 'en' ? 'en' : defaultLanguage;
     setSaved(initial);
-    // A list that did not load decides this visit only, so the next one asks again.
-    if (!askEvents || spanishEvents !== 'unknown') savePreference(initial);
+    if (!undecided) savePreference(initial);
   }, [hydrated, isAdmin, explicit, configReady, saved, savedLanguage, content, multilingual, recordsReady, eventConfig, features, defaultLanguage,
-    askEvents, browserLanguage, spanishEvents, wantsSpanish]);
+    askEvents, browserLanguage, spanishEvents, undecided, wantsSpanish]);
 
   // Put the effective choice in a multilingual visit's history entry, so
   // switching language and then going Back restores the previous language.
   useEffect(() => {
-    if (isAdmin || !hydrated || !configReady || !multilingual || explicit || !savedLanguage) return;
+    if (isAdmin || !hydrated || !configReady || !multilingual || explicit || !savedLanguage || undecided) return;
     navigate(withContentLanguage(createPath(location), savedLanguage), {
       replace: true, state: location.state,
     });
-  }, [isAdmin, hydrated, configReady, multilingual, explicit, savedLanguage, location, navigate]);
+  }, [isAdmin, hydrated, configReady, multilingual, explicit, savedLanguage, undecided, location, navigate]);
 
   useEffect(() => {
     if (isAdmin) return;
@@ -122,7 +124,7 @@ export default function PublicLanguageRuntime({ onChange }) {
     return () => { root.lang = previous; };
   }, [isAdmin, language]);
 
-  const urlLanguage = explicit ?? (multilingual ? savedLanguage : null);
+  const urlLanguage = explicit ?? (multilingual && !undecided ? savedLanguage : null);
   const localizedContent = useMemo(() => language === 'es' ? projectContent(content, eventConfig) : content,
     [content, language, eventConfig]);
   const homeTitlePart = useMemo(() => {

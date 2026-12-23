@@ -138,7 +138,8 @@ describe('the first visit of a Spanish browser to a site with small events (issu
   const saved = () => Object.entries(localStorage).filter(([key]) => key.startsWith('eventrunner:language:')).map(([, value]) => value);
 
   function Language() {
-    return <output data-testid="language">{usePublicLanguage().language}</output>;
+    const { language, available, localize } = usePublicLanguage();
+    return <><output data-testid="language">{language}</output>{available.length > 1 ? <a href={localize('/events')}>Events</a> : null}</>;
   }
 
   /** The site offers Spanish, and none of its pages, blocks or sessions has any. */
@@ -178,8 +179,10 @@ describe('the first visit of a Spanish browser to a site with small events (issu
   it('remembers nothing when the list did not load, so the next visit asks again', async () => {
     fetchEventList.mockRejectedValue(new Error('offline'));
     visit();
-    // The address gets the choice for this visit.
-    await waitFor(() => expect(location.search).toBe('?lang=en'));
+    // The page is ready in the site's language, and no address holds that choice.
+    expect(await screen.findByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events');
+    expect(screen.getByTestId('language')).toHaveTextContent('en');
+    expect(location.search).toBe('');
     expect(saved()).toEqual([]);
   });
 
