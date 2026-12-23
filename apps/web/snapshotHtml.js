@@ -56,6 +56,11 @@ export function snapshotHtml() {
   };
 }
 
+// The page's own markup and scripts without comments and indentation. Not for
+// the drawn pages: React hydrates them by the comments it wrote there.
+const compact = (markup) => markup.replace(/<!--[\s\S]*?-->/g, '').split('\n')
+  .map((line) => line.trim()).filter((line) => line && !line.startsWith('//')).join('\n');
+
 export function injectSnapshotHtml(html, { routes, attributes, display }) {
   const dom = new JSDOM(html);
   const modules = [...dom.window.document.querySelectorAll('script[data-app-entry], link[rel="modulepreload"]')].map((tag) => {
@@ -156,6 +161,6 @@ export function injectSnapshotHtml(html, { routes, attributes, display }) {
       }
     })();
   </script>`;
-  return page.replace(/<meta\b[^>]*\bname=["']viewport["'][^>]*>/i, (meta) => `${meta}\n${entry}\n${headBootstrap}`)
-    .replace('</body>', () => `${templates}\n${bootstrap}\n</body>`);
+  return compact(page).replace(/<meta\b[^>]*\bname=["']viewport["'][^>]*>/i, (meta) => `${meta}\n${entry}\n${compact(headBootstrap)}`)
+    .replace('</body>', () => `${templates}\n${compact(bootstrap)}\n</body>`);
 }

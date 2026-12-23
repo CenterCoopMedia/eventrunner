@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { summarize } = require('./lighthouse-report.cjs');
+const { markdown, summarize } = require('./lighthouse-report.cjs');
 
 // Field names follow the recorded Lighthouse 13.6 reports. The independent
 // arithmetic example is median(300, 100, 500, 150, 200) = 200 for each route.
@@ -20,14 +20,22 @@ function reports() {
       'largest-contentful-paint': { numericValue: value },
       'total-blocking-time': { numericValue: value / 10 },
       'cumulative-layout-shift': { numericValue: value / 10000 },
+      'network-requests': { details: { items: [{ resourceType: 'Document', transferSize: 14_000 }] } },
     },
   })));
 }
 
 test('groups hash routes separately and takes each metric median', () => {
   assert.deepEqual(summarize(reports()), ['/', '/#/schedule', '/#/speakers'].map((route) => ({
-    route, runs: 5, lcp: 200, tbt: 20, cls: 0.02,
+    route, runs: 5, lcp: 200, tbt: 20, cls: 0.02, html: 14_000,
   })));
+});
+
+test('names HTML above one round trip as the cause of a late paint', () => {
+  const rows = summarize(reports());
+  assert.doesNotMatch(markdown(rows), /second round trip/);
+  rows[0].html = 14_601;
+  assert.match(markdown(rows), /14601[\s\S]*second round trip/);
 });
 
 test('rejects an incomplete collection rather than publishing a partial median', () => {
