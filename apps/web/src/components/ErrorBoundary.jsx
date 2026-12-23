@@ -4,15 +4,19 @@ import { Component, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { chunkRecoveryFailureMessage, isChunkLoadError, recoverChunk } from '../lib/chunkReload.js';
 import { isClientErrorReportingEnabled, loadClientErrorReport } from '../lib/errorReporting.js';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { pageAlertClass, primaryActionClass } from './controlClasses.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { readSavedPublicBuild, reloadPublicPageFromNetwork } from '../lib/savedPublicBuild.js';
 import './ErrorBoundary.css';
 
-const chunkLoadExplanation = 'A page file did not load. Check your connection and reload.';
+// `lang` goes on each message: outside the public language provider (the site
+// root and the admin) the words are English on a page that may be Spanish.
+const chunkLoadExplanation = (text) => text('A page file did not load. Check your connection and reload.', 'No se cargó un archivo de la página. Comprueba tu conexión y recarga.');
 
 // Dynamic imports in effects and event handlers fail outside React's boundary.
 export function AsyncChunkRecovery() {
+  const { text, language } = usePublicLanguage();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const onRejection = ({ reason }) => {
@@ -27,9 +31,9 @@ export function AsyncChunkRecovery() {
 
   if (!failed) return null;
   return (
-    <div role="alert" className={pageAlertClass}>
-      <p>{chunkLoadExplanation}</p>
-      <button type="button" onClick={reloadPublicPageFromNetwork} className={primaryActionClass}>Reload the page</button>
+    <div role="alert" lang={language} className={pageAlertClass}>
+      <p>{chunkLoadExplanation(text)}</p>
+      <button type="button" onClick={reloadPublicPageFromNetwork} className={primaryActionClass}>{text('Reload the page', 'Recargar la página')}</button>
     </div>
   );
 }
@@ -82,28 +86,28 @@ class RenderErrorBoundary extends Component {
 
   render() {
     if (!this.state.failed) return this.props.children;
-    const { appearance = 'public', title = 'This page could not be shown', description } = this.props;
+    const { appearance = 'public', text, language, title = text('This page could not be shown', 'No se pudo mostrar esta página'), description } = this.props;
     const admin = appearance === 'admin';
     const inline = appearance === 'inline';
     const Heading = inline ? 'strong' : 'h1';
     const savedChunk = this.state.chunk && readSavedPublicBuild();
     const explanation = this.state.chunk
-      ? chunkLoadExplanation
-      : description || 'Reload the page to try again.';
+      ? chunkLoadExplanation(text)
+      : description || text('Reload the page to try again.', 'Recarga la página para intentarlo de nuevo.');
     return (
-      <div role="alert" className={inline
+      <div role="alert" lang={language} className={inline
         ? 'stage error-boundary--inline'
         : admin ? 'admin-room error-boundary error-boundary--admin' : 'error-boundary'}>
         <Heading className="error-boundary__title">{title}{inline ? '.' : null}</Heading>{' '}
         <p className="error-boundary__description">
           {explanation}
         </p>
-        {savedChunk && <a href={import.meta.env.BASE_URL} className={primaryActionClass}>Open saved home</a>}
+        {savedChunk && <a href={import.meta.env.BASE_URL} className={primaryActionClass}>{text('Open saved home', 'Abrir el inicio guardado')}</a>}
         <button type="button" onClick={savedChunk
           ? reloadPublicPageFromNetwork
           : this.state.chunk ? this.reloadChunk : this.reload}
           className={`error-boundary__reload ${admin ? '' : primaryActionClass}`}>
-          {savedChunk ? 'Reload after connecting' : 'Reload the page'}
+          {savedChunk ? text('Reload after connecting', 'Recargar con conexión') : text('Reload the page', 'Recargar la página')}
         </button>
       </div>
     );
@@ -112,5 +116,6 @@ class RenderErrorBoundary extends Component {
 
 export default function ErrorBoundary(props) {
   const location = useLocation();
-  return <RenderErrorBoundary {...props} resetKey={location.key} />;
+  const { text, language } = usePublicLanguage();
+  return <RenderErrorBoundary {...props} text={text} language={language} resetKey={location.key} />;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import ExternalLink from './ExternalLink.jsx';
 
 export function openStreetMapCoordinates(value) {
@@ -23,6 +24,8 @@ export default function AreaMap({ url }) {
   const lon = coordinates?.[1];
   const container = useRef(null);
   const [failed, setFailed] = useState(false);
+  const { text } = usePublicLanguage();
+  const markerLabel = text('Venue map reference', 'Ubicación de la sede en el mapa');
 
   useEffect(() => {
     if (lat == null || lon == null || !container.current) return undefined;
@@ -70,7 +73,7 @@ export default function AreaMap({ url }) {
           radius: 8,
           color: 'currentColor',
           fillOpacity: 0.85,
-        }).addTo(map).bindTooltip('Venue map reference', { permanent: true, direction: 'top' });
+        }).addTo(map).bindTooltip(markerLabel, { permanent: true, direction: 'top' });
       } catch {
         clearTimeout(tileTimer);
         tiles?.off(tileEvents);
@@ -98,7 +101,7 @@ export default function AreaMap({ url }) {
       tiles?.off(tileEvents);
       map?.remove();
     };
-  }, [lat, lon]);
+  }, [lat, lon, markerLabel]);
 
   if (!coordinates) return null;
   return (
@@ -106,13 +109,13 @@ export default function AreaMap({ url }) {
       <div
         ref={container}
         role="region"
-        aria-label="OpenStreetMap of the area around the venue"
+        aria-label={text('OpenStreetMap of the area around the venue', 'Mapa de OpenStreetMap de la zona de la sede')}
         className="relative z-0 h-96 w-full text-text-primary"
       />
-      {failed ? <p role="status" className="mt-xs text-body text-text-secondary">The map could not fully load. Use the OpenStreetMap link below.</p> : null}
+      {failed ? <p role="status" className="mt-xs text-body text-text-secondary">{text('The map could not fully load. Use the OpenStreetMap link below.', 'El mapa no se cargó por completo. Usa el enlace a OpenStreetMap que está debajo.')}</p> : null}
       <figcaption className="mt-xs flex flex-wrap justify-between gap-xs font-data text-caption text-text-secondary">
-        <ExternalLink href={url}>Explore the area on OpenStreetMap</ExternalLink>
-        <ExternalLink href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</ExternalLink>
+        <ExternalLink href={url}>{text('Explore the area on OpenStreetMap', 'Explorar la zona en OpenStreetMap')}</ExternalLink>
+        <ExternalLink href="https://www.openstreetmap.org/copyright">{text('© OpenStreetMap contributors', '© Colaboradores de OpenStreetMap')}</ExternalLink>
       </figcaption>
     </figure>
   );

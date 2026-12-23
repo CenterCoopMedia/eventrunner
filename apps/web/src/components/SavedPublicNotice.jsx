@@ -184,8 +184,10 @@ export default function SavedPublicNotice() {
     'config/event', 'config/features', 'config/theme',
     ...publicSubscriptionsForRoute(pathname, search).filter((name) => name !== 'badges'),
   ];
+  // This notice sits outside the public language provider, so its words are
+  // English on every page. The mark tells a screen reader so.
   return (
-    <div className="notice-bar stage py-xs" role="status">
+    <div className="notice-bar stage py-xs" role="status" lang="en">
       {saved && <>
         <p>Saved copy. Updates have not been confirmed.</p>
         {savedAt && <p>Saved on this device <time dateTime={saved.savedAt}>{savedAt}</time>.</p>}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import RoleSwitcher from './RoleSwitcher.jsx';
 import { quietActionClass } from './controlClasses.js';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useMenu } from '../lib/useMenu.js';
 import './PublicDialog.css';
 
@@ -12,6 +13,8 @@ function closeSheet(sheet) {
 }
 
 export default function AccountMenu({ account }) {
+  const { text } = usePublicLanguage();
+  const label = text('Account', 'Cuenta');
   const { open, setOpen, triggerRef: trigger, close: closeMenu, onKeyDown } = useMenu();
   const dialog = useRef(null);
   const [phone, setPhone] = useState(() => window.matchMedia?.(PHONE_VIEWPORT).matches ?? false);
@@ -69,13 +72,13 @@ export default function AccountMenu({ account }) {
   if (phone) {
     return (
       <>
-        <button ref={trigger} type="button" className={quietActionClass} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>Account</button>
-        {open && <dialog ref={dialog} aria-label="Account" aria-modal="true" className="public-dialog site-account-sheet motion-enter" onCancel={(event) => { event.preventDefault(); close(); }} onKeyDown={(event) => {
+        <button ref={trigger} type="button" className={quietActionClass} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>{label}</button>
+        {open && <dialog ref={dialog} aria-label={label} aria-modal="true" className="public-dialog site-account-sheet motion-enter" onCancel={(event) => { event.preventDefault(); close(); }} onKeyDown={(event) => {
           if (event.key === 'Escape') { event.preventDefault(); close(); }
         }}>
           <div className="sticky top-0 flex items-center justify-between gap-sm bg-surface pb-sm">
-            <h2 className="font-heading text-h3">Your account</h2>
-            <button type="button" className={quietActionClass} onClick={close}>Close</button>
+            <h2 className="font-heading text-h3">{text('Your account', 'Tu cuenta')}</h2>
+            <button type="button" className={quietActionClass} onClick={close}>{text('Close', 'Cerrar')}</button>
           </div>
           <RoleSwitcher account={account} onNavigate={close} />
         </dialog>}
@@ -85,7 +88,7 @@ export default function AccountMenu({ account }) {
 
   return (
     <div className="site-account-menu" onKeyDown={onKeyDown}>
-      <button ref={trigger} type="button" className={quietActionClass} aria-expanded={open} onClick={() => setOpen((was) => !was)}>Account</button>
+      <button ref={trigger} type="button" className={quietActionClass} aria-expanded={open} onClick={() => setOpen((was) => !was)}>{label}</button>
       {open ? (
         <div className="site-account-menu__content motion-enter">
           <RoleSwitcher account={account} onNavigate={close} />

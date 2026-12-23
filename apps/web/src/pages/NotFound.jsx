@@ -2,6 +2,7 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { usePublicContent as useContent } from '../contexts/PublicLanguageProvider.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { buildNavItems, SYSTEM_PAGES } from '../lib/siteNavigation.js';
 import { primaryActionClass } from '../components/controlClasses.js';
@@ -23,6 +24,7 @@ function subscribeMotion(onChange) {
 }
 
 function TicketArtwork({ name, angle = 0, dragging = false, replay = false }) {
+  const { text } = usePublicLanguage();
   return (
     <span className="not-found__hanging" data-dragging={dragging} data-replay={replay}
       style={{ '--ticket-angle': `${angle}deg` }} aria-hidden="true">
@@ -31,10 +33,10 @@ function TicketArtwork({ name, angle = 0, dragging = false, replay = false }) {
         <span className="not-found__eyelet" />
         <span className="not-found__event">{name}</span>
         <span className="not-found__number">404</span>
-        <span className="not-found__ticket-caption">Page not found</span>
+        <span className="not-found__ticket-caption">{text('Page not found', 'Página no encontrada')}</span>
         <span className="not-found__stub">
           <span className="not-found__barcode" />
-          <span>Not an admission ticket</span>
+          <span>{text('Not an admission ticket', 'No sirve para entrar')}</span>
         </span>
       </span>
     </span>
@@ -42,6 +44,7 @@ function TicketArtwork({ name, angle = 0, dragging = false, replay = false }) {
 }
 
 function SwingingTicket({ name }) {
+  const { text } = usePublicLanguage();
   const [swing, setSwing] = useState(0);
   const [angle, setAngle] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -63,7 +66,7 @@ function SwingingTicket({ name }) {
     <button
       type="button"
       className="not-found__ticket-control"
-      aria-label="Swing the decorative ticket"
+      aria-label={text('Swing the decorative ticket', 'Balancear la entrada decorativa')}
       onPointerDown={(event) => {
         if (getReducedMotion() || drag.current || event.button !== 0 || !event.isPrimary) return;
         moved.current = false;
@@ -97,6 +100,7 @@ function SwingingTicket({ name }) {
 
 export default function NotFound() {
   const { pages } = useContent();
+  const { text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
   const reducedMotion = useSyncExternalStore(subscribeMotion, getReducedMotion, getServerReducedMotion);
   // Only owner-uploaded empty-state art shows here; with none, the page is unchanged.
@@ -112,13 +116,13 @@ export default function NotFound() {
     <section className="not-found" aria-labelledby="not-found-title">
       <div className="not-found__intro">
         {art ? <Motif slot="empty-state" src={art} className="not-found__art" /> : null}
-        <h1 id="not-found-title">Page not found</h1>
-        <p className="not-found__code">404 / This page missed its cue.</p>
+        <h1 id="not-found-title">{text('Page not found', 'Página no encontrada')}</h1>
+        <p className="not-found__code">{text('404 / This page missed its cue.', '404 / Esta página no salió a escena.')}</p>
         <p className="not-found__description">
-          The address may be mistyped, or the page may have moved.
-          Your next stop is still here.
+          {text('The address may be mistyped, or the page may have moved. Your next stop is still here.',
+            'Puede que la dirección esté mal escrita o que la página haya cambiado de lugar. Tu próxima parada sigue aquí.')}
         </p>
-        <Link to="/" className={primaryActionClass}>Go to the home page</Link>
+        <Link to="/" className={primaryActionClass}>{text('Go to the home page', 'Ir a la página de inicio')}</Link>
       </div>
 
       <div className="not-found__scene">
@@ -127,20 +131,20 @@ export default function NotFound() {
             <TicketArtwork name={eventConfig.name} />
           </div>
         ) : <SwingingTicket name={eventConfig.name} />}
-        {!reducedMotion && <p className="not-found__hint">Drag the ticket, or select it to give it a swing.</p>}
+        {!reducedMotion && <p className="not-found__hint">{text('Drag the ticket, or select it to give it a swing.', 'Arrastra la entrada o selecciónala para que se balancee.')}</p>}
       </div>
 
       {destinations.length > 0 && (
-        <nav className="not-found__destinations" aria-label="Find your next stop">
-          <h2>Find your next stop</h2>
+        <nav className="not-found__destinations" aria-label={text('Find your next stop', 'Busca tu próxima parada')}>
+          <h2>{text('Find your next stop', 'Busca tu próxima parada')}</h2>
           <div className="not-found__links">
             {destinations.map((item, index) => (
               <Link key={item.to} to={item.to} className="not-found__destination">
                 <span className="not-found__index" aria-hidden="true">0{index + 1}</span>
-                <span><strong>{item.label}</strong><span className="not-found__link-detail">
+                <span><strong lang={item.language}>{item.label}</strong><span className="not-found__link-detail">
                   {item.to === SYSTEM_PAGES.schedule.to
-                    ? 'Browse sessions, times and the event program.'
-                    : 'Meet the people taking the stage.'}
+                    ? text('Browse sessions, times and the event program.', 'Consulta las sesiones, los horarios y el programa del evento.')
+                    : text('Meet the people taking the stage.', 'Conoce a las personas que subirán al escenario.')}
                 </span></span>
                 <span aria-hidden="true">↗</span>
               </Link>
