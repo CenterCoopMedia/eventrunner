@@ -82,3 +82,46 @@ test('the home page shows the current price with the regular price struck out', 
     }
   }
 });
+
+// The server puts the present state in the page (functions
+// public/oldCopy.cjs), so a save after the build moves nothing (#2076).
+for (const [name, published] of [['opened', true], ['closed', false]]) {
+  test(`ticket sales ${name} since the build move nothing`, async ({ page }) => {
+    await page.addInitScript(watchShift);
+    await page.route('**/src/generated/eventConfig.js*', async (route) => {
+      const response = await route.fetch();
+      const ticketing = { provider: 'stripe', catalogPublished: !published, homePrice: null };
+      await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, { historicalDemo: false });\nObject.assign(ticketing, ${JSON.stringify(ticketing)});` });
+    });
+    await page.addInitScript((content) => {
+      new globalThis.MutationObserver((_, observer) => {
+        if (!globalThis.document.head) return;
+        observer.disconnect();
+        const meta = globalThis.document.createElement('meta');
+        meta.name = 'eventrunner-tickets';
+        meta.content = content;
+        globalThis.document.head.append(meta);
+      }).observe(globalThis.document, { childList: true, subtree: true });
+    }, JSON.stringify({ catalogPublished: published, homePrice: null }));
+    let answer;
+    await page.route('**/ticketingCatalog**', async (route) => {
+      const headers = { 'access-control-allow-origin': APP_BASE_URL, 'access-control-allow-headers': 'authorization, content-type, x-firebase-appcheck' };
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      await answer.promise;
+      return route.fulfill({ status: 200, headers, json: { ...CATALOG, showHomePrice: false, ...(published ? {} : { catalogRevision: null, ticketTypes: [] }) } });
+    });
+    for (const width of [390, 1280]) {
+      answer = Promise.withResolvers();
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/');
+      await expect(page.locator('.event-hero').getByRole('heading', { level: 1 })).toBeVisible();
+      await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
+      const answered = page.waitForResponse((response) => response.url().includes('ticketingCatalog') && response.request().method() === 'GET');
+      answer.resolve();
+      await answered;
+      await expect(page.getByRole('link', { name: 'Get tickets' })).toHaveCount(published ? 2 : 0);
+      await page.waitForTimeout(500);
+      expect(await page.evaluate(() => globalThis.__shift), `load shift at ${width} px`).toBeLessThan(0.005);
+    }
+  });
+}

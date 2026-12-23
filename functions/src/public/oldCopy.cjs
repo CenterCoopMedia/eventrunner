@@ -11,6 +11,7 @@
  */
 
 const { publicPitchCall } = require('shared/pitch');
+const { ticketButtonCopy } = require('shared/ticketCommerce');
 
 const COPY_STAMP_RE = /<meta name="eventrunner-copy" content="([^"]+)">/;
 // The settings documents the build carries (scripts/generate-content.cjs).
@@ -68,6 +69,24 @@ async function readNewerPitchCall({ db, template, log = console }) {
   }
 }
 
+/**
+ * The ticket button as it is now, or null for a site that does not sell with
+ * Stripe (#2076). A catalog save rebuilds nothing, and a sales window opens
+ * with no save at all, so every page carries the present state.
+ *
+ * @param {{ db: object, config: object|null, now?: () => number, log?: { error: Function } }} deps
+ */
+async function readTicketButton({ db, config, now = Date.now, log = console }) {
+  if (config?.tierA?.ticketingProvider !== 'stripe') return null;
+  try {
+    const snap = await db.collection('ticket_catalog').doc('current').get();
+    return ticketButtonCopy(snap.data(), new Date(now()));
+  } catch (err) {
+    log.error('could not read the ticket button', err);
+    return null;
+  }
+}
+
 /** The mark for the served head, or '' for none. */
 const oldCopyTag = (oldCopy) => (oldCopy ? `<meta name="eventrunner-old-copy" content="${oldCopy}">` : '');
 
@@ -75,4 +94,8 @@ const oldCopyTag = (oldCopy) => (oldCopy ? `<meta name="eventrunner-old-copy" co
 const pitchCallTag = (call, escape) => (call
   ? `<meta name="eventrunner-pitch-call" content="${escape(JSON.stringify(call))}">` : '');
 
-module.exports = { readOldCopy, oldCopyTag, readNewerPitchCall, pitchCallTag };
+/** The present ticket button for the served head, or '' for none. */
+const ticketButtonTag = (button, escape) => (button
+  ? `<meta name="eventrunner-tickets" content="${escape(JSON.stringify(button))}">` : '');
+
+module.exports = { readOldCopy, oldCopyTag, readNewerPitchCall, pitchCallTag, readTicketButton, ticketButtonTag };
