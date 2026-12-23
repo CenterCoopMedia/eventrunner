@@ -9,13 +9,15 @@ import { useSessionReactions } from './useSessionReactions.js';
 let capturedCountsOnNext;
 let capturedCountsOnError;
 let capturedMineOnNext;
+let capturedMineOnError;
 const subscribeSessionReactionsMock = vi.fn((_sessionId, onNext, onError) => {
   capturedCountsOnNext = onNext;
   capturedCountsOnError = onError;
   return () => {};
 });
-const subscribeMySessionReactionMock = vi.fn((_sessionId, _uid, onNext) => {
+const subscribeMySessionReactionMock = vi.fn((_sessionId, _uid, onNext, onError) => {
   capturedMineOnNext = onNext;
+  capturedMineOnError = onError;
   return () => {};
 });
 vi.mock('../lib/reactionsSource.js', () => ({
@@ -33,6 +35,17 @@ beforeEach(() => {
 });
 
 describe('useSessionReactions', () => {
+  it('waits for the reader\'s own reaction apart from the counts', () => {
+    for (const settle of [() => capturedMineOnNext('👍'), () => capturedMineOnError(new Error('offline'))]) {
+      const { result, unmount } = renderHook(() => useSessionReactions('s1'), { wrapper });
+      act(() => capturedCountsOnNext({}));
+      expect(result.current).toMatchObject({ loading: false, mineLoading: true });
+      act(settle);
+      expect(result.current.mineLoading).toBe(false);
+      unmount();
+    }
+  });
+
   it('starts loading and clears on the first counts snapshot', () => {
     const { result } = renderHook(() => useSessionReactions('s1'), { wrapper });
     expect(result.current.loading).toBe(true);
@@ -62,9 +75,9 @@ describe('useSessionReactions', () => {
       wrapper,
       initialProps: { sessionId: 's1' },
     });
-    expect(subscribeMySessionReactionMock).toHaveBeenCalledWith('s1', 'u1', expect.any(Function));
+    expect(subscribeMySessionReactionMock).toHaveBeenCalledWith('s1', 'u1', expect.any(Function), expect.any(Function));
     rerender({ sessionId: 's2' });
-    expect(subscribeMySessionReactionMock).toHaveBeenCalledWith('s2', 'u1', expect.any(Function));
+    expect(subscribeMySessionReactionMock).toHaveBeenCalledWith('s2', 'u1', expect.any(Function), expect.any(Function));
   });
 
   it('resets counts and own-reaction when sessionId changes, instead of showing the previous session\'s stale values', () => {

@@ -4,7 +4,7 @@
 // point of the component, so it is tested first and by name. No Firebase,
 // no network: every source module is mocked.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import AuthContext from '../../contexts/AuthContext.jsx';
 import ProfileContext from '../../contexts/ProfileContext.jsx';
@@ -885,6 +885,17 @@ describe('ticket access states', () => {
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove your reaction' })); });
       expect(setSessionReactionMock).toHaveBeenCalledTimes(1);
       expect(setSessionReactionMock).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'fx-1', emoji: null }));
+    });
+
+    it('waits for the reader’s own reaction, which adds a control', () => {
+      const waiting = vi.fn();
+      useSessionReactionsMock.mockReturnValue({ counts: EMPTY_COUNTS, myReaction: null, loading: false, mineLoading: true });
+      draw({ surface: 'detail', onReactionsWaitingChange: waiting });
+      expect(waiting).toHaveBeenLastCalledWith(true);
+      cleanup();
+      useSessionReactionsMock.mockReturnValue({ counts: EMPTY_COUNTS, myReaction: '👍', loading: false, mineLoading: false });
+      draw({ surface: 'detail', onReactionsWaitingChange: waiting });
+      expect(waiting).toHaveBeenLastCalledWith(false);
     });
 
     it('lets a reader who saved it earlier remove it, and keeps the control in place', async () => {

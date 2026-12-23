@@ -9,15 +9,17 @@ import { subscribeMySessionReaction, subscribeSessionReactions } from '../lib/re
 
 /**
  * @param {string} sessionId
- * @returns {{ counts: Record<string, number>, myReaction: string|null, loading: boolean }}
+ * @returns {{ counts: Record<string, number>, myReaction: string|null, loading: boolean, mineLoading: boolean }}
  *   `loading` is true only for the brief window before the first aggregate
  *   snapshot arrives — same rationale as useMyBookmarks.js's `loading`.
+ *   `mineLoading` is the same for the caller's own reaction.
  */
 export function useSessionReactions(sessionId) {
   const { user } = useAuth();
   const [counts, setCounts] = useState(null);
   const [myReaction, setMyReaction] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [mineLoading, setMineLoading] = useState(true);
 
   useEffect(() => {
     // Reset BEFORE attaching the new listener: without this, switching to a
@@ -47,9 +49,13 @@ export function useSessionReactions(sessionId) {
   // leak into the new subscription's target until it reports in.
   useEffect(() => {
     setMyReaction(null);
-    const unsubscribeMine = subscribeMySessionReaction(sessionId, user?.uid, setMyReaction);
+    setMineLoading(true);
+    const unsubscribeMine = subscribeMySessionReaction(sessionId, user?.uid, (emoji) => {
+      setMyReaction(emoji);
+      setMineLoading(false);
+    }, () => setMineLoading(false));
     return unsubscribeMine;
   }, [sessionId, user?.uid]);
 
-  return { counts: counts ?? {}, myReaction, loading };
+  return { counts: counts ?? {}, myReaction, loading, mineLoading };
 }

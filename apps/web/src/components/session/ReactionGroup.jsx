@@ -50,9 +50,9 @@ export default function ReactionGroup({ session, removeOnly = false, onWaitingCh
   const { attendeeAccess, profileReady, profileFailed } = useProfile();
   const { text } = usePublicLanguage();
   const { showToast } = useToast();
-  const { counts, myReaction, loading } = useSessionReactions(session.id);
+  const { counts, myReaction, loading, mineLoading } = useSessionReactions(session.id);
   const restoringSession = useRestoringSession();
-  const waiting = loading || restoringSession || Boolean(user && !profileReady && !profileFailed);
+  const waiting = loading || (removeOnly && mineLoading) || restoringSession || Boolean(user && !profileReady && !profileFailed);
   useLayoutEffect(() => {
     onWaitingChange?.(waiting);
   }, [onWaitingChange, waiting]);
