@@ -1391,6 +1391,30 @@ for (const backend of backends) {
     const retry = await call(h.preview, { body: { draft: DRAFT, audience: 'registered', retryOf: first.body.sendId } });
     assert.equal(retry.status, 409);
     assert.equal(retry.body.error.code, 'nothing-to-retry');
+    // The refused address got nothing, so only the other one got a copy (#2411).
+    const again = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
+    assert.equal(again.body.recipientCount, 2);
+    assert.equal(again.body.alreadySent.count, 1);
+  });
+
+  t('postmark: a message the provider refused for everyone was sent to nobody, so a new send needs no choice', async () => {
+    let refuse = true;
+    const h = await harness({
+      backend,
+      providerKind: 'postmark',
+      postmarkStream: STREAM(),
+      batchAnswer: (body) => ({
+        status: 200,
+        json: body.map((_, i) => (refuse ? { ErrorCode: 406, Message: 'Inactive recipient' } : { ErrorCode: 0, MessageID: `pm-${i}` })),
+      }),
+    });
+    const { sent } = await previewAndSend(h);
+    assert.equal(sent.body.send.counts.failed, 2);
+    refuse = false;
+    const { preview, sent: second } = await previewAndSend(h);
+    assert.equal(preview.body.alreadySent, null);
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    assert.equal(second.body.send.counts.sent, 2);
   });
 
   t('an opt-out that cannot be saved is asked for again, and a repeat changes nothing', async () => {

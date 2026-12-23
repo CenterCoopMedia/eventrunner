@@ -81,10 +81,13 @@ function isAlreadyExists(err) {
 
 const sameLink = (a, b) => (a?.url ?? null) === (b?.url ?? null) && (a?.label ?? null) === (b?.label ?? null);
 
-/** The addresses a send mailed or will mail. One it can retry got nothing. */
+/**
+ * The addresses a send mailed or will mail. A record from before `notSent`
+ * names only the failures it can retry.
+ */
 function mailedBy(data) {
   const list = (Array.isArray(data.recipients) ? data.recipients : []).map((recipient) => recipient?.email);
-  const notSent = new Set(Array.isArray(data.retryRecipients) ? data.retryRecipients : []);
+  const notSent = new Set(data.notSent ?? data.retryRecipients ?? []);
   const reached = data.status === 'stopped' ? list.slice(0, data.nextIndex || 0) : list;
   return reached.filter((email) => email && !notSent.has(email));
 }
@@ -155,6 +158,7 @@ async function startSendRecord({
     counts: { ...EMPTY_COUNTS, suppressed: 0 },
     failures: [],
     retryRecipients: [],
+    notSent: [],
     auditGaps: 0,
     recipientRowsCarrySendId: true,
     retryOf,
@@ -290,6 +294,8 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
   const delta = { ...EMPTY_COUNTS };
   const failures = [];
   const retryable = [];
+  // Every address this chunk is sure it did not mail: left out, or refused.
+  const notSent = [];
   let auditGaps = 0;
   try {
     const config = await getConfig();
@@ -305,6 +311,7 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
     // An opt-out recorded after the send started still holds.
     const targets = await reachable(db, data.audience, chunk);
     delta.suppressed = chunk.length - targets.length;
+    notSent.push(...chunk.filter((recipient) => !targets.includes(recipient)).map((recipient) => recipient.email));
     const messages = targets.map((recipient) => {
       const url = data.mode === 'app'
         ? unsubscribeUrlFor({ config, sendId, key: data.unsubscribeKey, email: recipient.email })
@@ -341,6 +348,7 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
         failures.push({ email: targets[index].email, error: String(result.error || 'Not sent').slice(0, 300) });
       }
       // Addresses only: the record also holds up to 5,000 recipients.
+      if (bucket === 'failed') notSent.push(targets[index].email);
       if (isTransientFailure(result)) retryable.push(targets[index].email);
     });
   } catch (err) {
@@ -366,6 +374,7 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
         nextIndex,
         failures: [...(current.failures || []), ...failures].slice(0, MAX_FAILURES_KEPT),
         retryRecipients: [...(current.retryRecipients || []), ...retryable],
+        notSent: [...(current.notSent ?? current.retryRecipients ?? []), ...notSent],
         auditGaps: (Number.isInteger(current.auditGaps) ? current.auditGaps : 0) + auditGaps,
         lease: null,
         updatedAt: at,
