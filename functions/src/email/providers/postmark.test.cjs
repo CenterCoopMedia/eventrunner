@@ -279,6 +279,15 @@ test('parseDeliveryEvent maps Bounce with reason from Description then Name', ()
   assert.equal(nameOnly[0].reason, 'Hard bounce');
 });
 
+test('parseDeliveryEvent reads an automatic reply as no news: the mailbox has the message', () => {
+  const provider = createPostmarkProvider({ env: ENV, fetchImpl: fakeFetch([]) });
+  const bounce = (Type) => provider.parseDeliveryEvent({
+    RecordType: 'Bounce', MessageID: 'pm-2', Type, Email: 'a@example.com', BouncedAt: '2026-08-19T01:00:00Z',
+  });
+  for (const type of ['AutoResponder', 'Subscribe', 'Unsubscribe', 'AddressChange']) assert.deepEqual(bounce(type), [], type);
+  for (const type of ['HardBounce', 'SoftBounce', 'Transient', 'Blocked', 'Unknown']) assert.equal(bounce(type)[0].type, 'bounced', type);
+});
+
 test('parseDeliveryEvent maps SpamComplaint to complained', () => {
   const provider = createPostmarkProvider({ env: ENV, fetchImpl: fakeFetch([]) });
   const events = provider.parseDeliveryEvent({

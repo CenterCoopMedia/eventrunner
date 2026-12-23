@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
+const { Filter } = require('firebase-admin/firestore');
 const { createListSentEmailsHandler, createGetSentEmailHandler, createCountFailedEmailsHandler, internals } = require('./log.cjs');
 const { createEmailCore } = require('./send.cjs');
 const { render } = require('./render.cjs');
@@ -51,6 +52,7 @@ function makeFakeDb(seed = {}) {
     const next = (patch) => query(c, { ...state, ...patch });
     return {
       where(field, op, value) {
+        if (field instanceof Filter) return next({ filters: [...state.filters, { any: field._getFilters() }] });
         if (op !== '==') throw new Error(`fake supports only '==', got ${op}`);
         return next({ filters: [...state.filters, { field, value }] });
       },
@@ -72,7 +74,9 @@ function makeFakeDb(seed = {}) {
         let rows = [...store.entries()]
           .filter(([path]) => path.startsWith(`${c}/`))
           .map(([path, data]) => ({ id: path.slice(c.length + 1), data }))
-          .filter((row) => state.filters.every((f) => row.data[f.field] === f.value));
+          .filter((row) => state.filters.every((f) => (f.any
+            ? f.any.some((one) => row.data[one._getField()] === one._getValue())
+            : row.data[f.field] === f.value)));
         rows.sort((a, b) => {
           for (const order of state.orders) {
             const dir = order.direction === 'desc' ? -1 : 1;
@@ -371,13 +375,19 @@ test('source, status, and both together filter the list', async () => {
     'sent_emails/otp-ok': row({ source: 'auth-otp', status: 'sent', sentAt: new Date(4000) }),
     'sent_emails/otp-failed': row({ source: 'auth-otp', status: 'failed', sentAt: new Date(3000) }),
     'sent_emails/feedback-failed': row({ source: 'feedback', status: 'failed', sentAt: new Date(2000) }),
+    'sent_emails/feedback-bounced': row({ source: 'feedback', deliveryStatus: 'bounced', sentAt: new Date(1500) }),
     'sent_emails/feedback-ok': row({ source: 'feedback', status: 'sent', sentAt: new Date(1000) }),
   });
   assert.deepEqual((await list(db, { source: 'auth-otp' })).body.rows.map((r) => r.id), ['otp-ok', 'otp-failed']);
-  assert.deepEqual((await list(db, { status: 'failed' })).body.rows.map((r) => r.id), ['otp-failed', 'feedback-failed']);
+  assert.deepEqual((await list(db, { status: 'failed' })).body.rows.map((r) => r.id), ['otp-failed', 'feedback-failed', 'feedback-bounced']);
   assert.deepEqual(
     (await list(db, { source: 'feedback', status: 'sent' })).body.rows.map((r) => r.id),
-    ['feedback-ok'],
+    // A bounced email was sent, so it is in both.
+    ['feedback-bounced', 'feedback-ok'],
+  );
+  assert.deepEqual(
+    (await list(db, { source: 'feedback', status: 'failed' })).body.rows.map((r) => r.id),
+    ['feedback-failed', 'feedback-bounced'],
   );
 });
 
@@ -671,6 +681,11 @@ test('firestore.indexes.json declares the sent_emails indexes the filters need',
     'sendId ASCENDING, status ASCENDING, sentAt DESCENDING',
     'sendId ASCENDING, source ASCENDING, sentAt DESCENDING',
     'sendId ASCENDING, source ASCENDING, status ASCENDING, sentAt DESCENDING',
+    // The other half of the failed filter: emails that bounced after the mail service took them.
+    'deliveryStatus ASCENDING, sentAt DESCENDING',
+    'source ASCENDING, deliveryStatus ASCENDING, sentAt DESCENDING',
+    'sendId ASCENDING, deliveryStatus ASCENDING, sentAt DESCENDING',
+    'sendId ASCENDING, source ASCENDING, deliveryStatus ASCENDING, sentAt DESCENDING',
   ]) {
     assert.ok(shapes.includes(expected), `missing (${expected}) on sent_emails`);
   }
@@ -684,13 +699,15 @@ test('firestore.rules still closes sent_emails to every client (a drift alarm; t
   ]);
 });
 
-test('countFailedEmails counts the failed emails of the last 7 days, for staff only', async () => {
+test('countFailedEmails counts the failed and the bounced emails of the last 7 days, for staff only', async () => {
   const day = 24 * 60 * 60 * 1000;
   const now = 100 * day;
-  const at = (days, status) => row({ status, sentAt: new Date(now - days * day) });
+  const at = (days, status, deliveryStatus = null) => row({ status, deliveryStatus, sentAt: new Date(now - days * day) });
   const db = require('../cms/firestoreFake.cjs').makeFakeDb({
     ...BOOTSTRAP,
     'sent_emails/a': at(0, 'failed'), 'sent_emails/b': at(7, 'failed'), 'sent_emails/c': at(7.01, 'failed'), 'sent_emails/d': at(1, 'sent'),
+    'sent_emails/e': at(2, 'sent', 'bounced'), 'sent_emails/f': at(8, 'sent', 'bounced'), 'sent_emails/g': at(1, 'sent', 'delivered'),
+    'sent_emails/h': at(1, 'sent', 'suppressed'), 'sent_emails/i': at(1, 'sent', 'complained'),
   });
   const count = async (options, from = db) => {
     const res = fakeRes();
@@ -698,10 +715,10 @@ test('countFailedEmails counts the failed emails of the last 7 days, for staff o
     return res;
   };
   const answer = await count({ token: 'staff-token' });
-  assert.deepEqual([answer.statusCode, answer.body], [200, { count: 2, days: 7 }]);
+  assert.deepEqual([answer.statusCode, answer.body], [200, { count: 3, days: 7 }]);
   assert.equal((await count({ token: 'user-token' })).statusCode, 403);
   assert.equal((await count({ method: 'GET' })).statusCode, 405);
-  // The query as Firestore plans it: it must fit the declared (status, sentAt) index.
+  // The query as Firestore plans it: it must fit the declared (status, sentAt) and (deliveryStatus, sentAt) indexes.
   const steps = [];
   const spy = {
     where: (...step) => { steps.push(step); return spy; },
@@ -709,7 +726,7 @@ test('countFailedEmails counts the failed emails of the last 7 days, for staff o
     count: () => ({ get: async () => ({ data: () => ({ count: 0 }) }) }),
   };
   await count({}, { ...db, collection: (name) => (name === 'sent_emails' ? spy : db.collection(name)) });
-  assert.deepEqual(steps, [['status', '==', 'failed'], ['sentAt', '>=', new Date(now - 7 * day)], ['sentAt', 'desc']]);
+  assert.deepEqual(steps, [[Filter.or(Filter.where('status', '==', 'failed'), Filter.where('deliveryStatus', '==', 'bounced'))], ['sentAt', '>=', new Date(now - 7 * day)], ['sentAt', 'desc']]);
   const broken = { ...db, collection: (name) => { if (name === 'sent_emails') throw new Error('down'); return db.collection(name); } };
   assert.equal((await count({}, broken)).statusCode, 500);
 });

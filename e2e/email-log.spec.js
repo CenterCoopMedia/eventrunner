@@ -287,6 +287,12 @@ test.describe.serial('the email log', () => {
     const ref = adminDb().collection('sent_emails').doc();
     linkProbeRefs.push(ref);
     await ref.set({ ...storedRow('failed-probe@example.test', null, null, null), status: 'failed', bodyStored: false, source: 'ticketing-cancellation' });
+    const bounced = adminDb().collection('sent_emails').doc();
+    linkProbeRefs.push(bounced);
+    await bounced.set({ ...storedRow('bounced-probe@example.test', null, null, null), deliveryStatus: 'bounced', bodyStored: false, source: 'ticketing-cancellation' });
+    const arrived = adminDb().collection('sent_emails').doc();
+    linkProbeRefs.push(arrived);
+    await arrived.set({ ...storedRow('arrived-probe@example.test', null, null, null), deliveryStatus: 'delivered', bodyStored: false, source: 'ticketing-cancellation' });
     await signIn(page, ADMIN_EMAIL);
     await endTourAt(page, '/admin');
     // Other specs can leave failed emails in the same emulator.
@@ -302,6 +308,8 @@ test.describe.serial('the email log', () => {
     const row = page.getByRole('row').filter({ hasText: 'failed-probe@example.test' });
     await expect(row).toContainText('Ticket cancellation');
     await expect(row).toContainText('Failed');
+    await expect(page.getByRole('row').filter({ hasText: 'bounced-probe@example.test' })).toContainText('Bounced');
+    await expect(page.getByText('arrived-probe@example.test')).toHaveCount(0);
   });
 
   test('no stored body can bring a link back: a click sends no request and the frame stays on the message', async ({ page }) => {

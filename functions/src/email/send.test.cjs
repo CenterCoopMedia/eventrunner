@@ -561,6 +561,34 @@ test('delivery webhook compares timestamps as instants, not strings', async () =
   assert.equal(db.state.sentRows[0].deliveryStatus, 'bounced');
 });
 
+test('delivery webhook keeps a bounce or a complaint when the address is suppressed because of it', async () => {
+  for (const [reason, stored, name = 'postmark'] of [
+    ['HardBounce', 'bounced'], ['SpamComplaint', 'complained'], ['ManualSuppression', 'suppressed'], [undefined, 'suppressed'],
+    // The reasons are Postmark's words; another provider's report is stored as it came.
+    ['HardBounce', 'suppressed', 'webhook'],
+  ]) {
+    const db = fakeDb();
+    db.state.sentRows.push({
+      providerMessageId: 'pm-1', to: 'a@example.org', status: 'sent', source: 'ticketing-prompt',
+      deliveryStatus: 'bounced', deliveryUpdatedAt: '2027-01-01T10:00:00Z',
+    });
+    const handler = createDeliveryWebhookHandler({
+      db,
+      provider: {
+        name,
+        verifyDeliveryWebhook: () => true,
+        parseDeliveryEvent: () => [
+          { providerMessageId: 'pm-1', type: 'suppressed', recipient: 'a@example.org', occurredAt: '2027-01-01T10:00:01Z', reason },
+        ],
+      },
+    });
+    const res = fakeRes();
+    await handler({ method: 'POST', headers: {}, body: {} }, res);
+    assert.deepEqual(res.body, { processed: 1, patched: 1 });
+    assert.equal(db.state.sentRows[0].deliveryStatus, stored, `${name} ${reason}`);
+  }
+});
+
 test('delivery webhook ignores an event older than the stored one', async () => {
   const db = fakeDb();
   db.state.sentRows.push({

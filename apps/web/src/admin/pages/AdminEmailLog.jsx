@@ -68,7 +68,7 @@ const SENT_WORDS = Object.freeze({
   unknown: { tone: 'caution', message: (to) => `The email to ${to} may not have arrived. Ask them before you send it again.` },
 });
 const PAGE_SIZE = 25;
-const STATUS_WORDS = Object.freeze({ sent: 'Sent', failed: 'Failed' });
+const STATUS_WORDS = Object.freeze({ sent: 'Sent', failed: 'Failed or bounced' });
 
 /** The id shape of an announcement send, as the server checks it. */
 const SEND_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -477,7 +477,7 @@ export default function AdminEmailLog() {
                   options={[
                     { value: '', label: 'Any' },
                     { value: 'sent', label: 'Sent' },
-                    { value: 'failed', label: 'Failed' },
+                    { value: 'failed', label: STATUS_WORDS.failed },
                   ]}
                 />
               </div>
