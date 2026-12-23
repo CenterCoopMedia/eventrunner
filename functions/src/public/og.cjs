@@ -1129,7 +1129,7 @@ function instantOnClock(instant, timezone) {
  * Google wants a postal address on a Place, so a venue with no
  * address line gives its name there.
  */
-function buildSmallEventJsonLd({ event, url, imageUrl, organizer }) {
+function buildSmallEventJsonLd({ event, url, imageUrl, organizer, logoUrl }) {
   const place = {
     '@type': 'Place',
     ...compactStrings({ name: event.venueName, address: event.venueAddress || event.venueName }),
@@ -1142,6 +1142,12 @@ function buildSmallEventJsonLd({ event, url, imageUrl, organizer }) {
   const performer = (Array.isArray(event.people) ? event.people : [])
     .filter((person) => isNonEmptyString(person?.name))
     .map((person) => ({ '@type': 'Person', name: person.name.trim() }));
+  const coOrganizers = (Array.isArray(event.coOrganizers) ? event.coOrganizers : [])
+    .filter((entry) => isNonEmptyString(entry?.name))
+    .map((entry) => ({
+      '@type': 'Organization',
+      ...compactStrings({ name: entry.name, url: safeUrlHref(entry.website), logo: logoUrl(entry.logo) }),
+    }));
   return {
     '@context': 'https://schema.org',
     '@type': 'Event',
@@ -1156,7 +1162,7 @@ function buildSmallEventJsonLd({ event, url, imageUrl, organizer }) {
     eventAttendanceMode: EVENT_ATTENDANCE_MODES[mode],
     eventStatus: event.cancelled === true ? EVENT_STATUS_CANCELLED : EVENT_STATUS_SCHEDULED,
     location,
-    ...(organizer ? { organizer } : {}),
+    ...(coOrganizers.length > 0 ? { organizer: [...(organizer ? [organizer] : []), ...coOrganizers] } : organizer ? { organizer } : {}),
     ...(performer.length > 0 ? { performer } : {}),
   };
 }
@@ -1276,9 +1282,8 @@ function resolveRouteMeta({
     // The address the sitemap lists: an event has no Spanish version of its own.
     const urlOf = (route) => joinEventPath(publicBase, publicRouteUrls(route, subject.doc, subject.kind, event).en);
     const url = urlOf(path);
-    const organizer = buildOrganizerJsonLd({
-      organizer: subject.organizer, url: urlOf('/'), publicBase, bucket: config?.tierA?.storageBucket || null,
-    });
+    const bucket = config?.tierA?.storageBucket || null;
+    const organizer = buildOrganizerJsonLd({ organizer: subject.organizer, url: urlOf('/'), publicBase, bucket });
     // These pages carry the organizer's name. The browser tab does the same
     // (apps/web/src/lib/useDocumentTitle.js).
     const site = organizer?.name.trim() ?? siteName;
@@ -1297,7 +1302,7 @@ function resolveRouteMeta({
       title: titled(subject.doc.title, site),
       description: smallEventDescription(subject.doc) || eventDescription,
       image: own,
-      jsonLd: buildSmallEventJsonLd({ event: subject.doc, url, imageUrl: own?.url, organizer }),
+      jsonLd: buildSmallEventJsonLd({ event: subject.doc, url, imageUrl: own?.url, organizer, logoUrl: (path) => brandingObjectUrl(path, { publicBase, bucket }) }),
     };
   }
   const home = path === '/' ? homepageMetadata(event, homeBlocks) : null;

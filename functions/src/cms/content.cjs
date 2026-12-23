@@ -717,12 +717,13 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           stored = liveSnap.data();
         }
         const base = contentFieldsOf(stored);
-        // A deletion marker and an absent field compare as the same value.
+        // A deletion marker, an empty field and an absent one compare as the
+        // same value: a save stores an empty field that an older record lacks.
         const fields = mergeOpenedFields({
           sent: checked.fields,
           expected,
           stored,
-          comparable: (value) => (value === DELETE_FIELD_SENTINEL ? undefined : value),
+          comparable: (value) => (value === DELETE_FIELD_SENTINEL || value === null ? undefined : value),
         });
 
         // Deletions are applied to the MERGED set before the reference

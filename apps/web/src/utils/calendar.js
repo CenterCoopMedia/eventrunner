@@ -125,12 +125,12 @@ function outlookCalendarUrl({ title, start, end, details, location }) {
  * lose the meeting link in it.
  *
  * @param {{ title: string, subtitle?: string|null, startsAt: string, endsAt: string }} event
- * @param {{ url: string, location: string }} page
+ * @param {{ url: string, location: string, organizedBy?: string }} page
  */
-export function smallEventCalendar(event, { url, location }) {
+export function smallEventCalendar(event, { url, location, organizedBy = '' }) {
   const entry = {
     title: event.title, start: new Date(event.startsAt), end: new Date(event.endsAt), location,
-    details: [event.subtitle, url].filter(Boolean).join('\n\n'),
+    details: [event.subtitle, organizedBy, url].filter(Boolean).join('\n\n'),
   };
   return {
     googleUrl: googleCalendarUrl(entry),

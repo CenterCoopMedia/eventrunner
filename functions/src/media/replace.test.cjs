@@ -348,9 +348,9 @@ test('a coming-soon replacement with the longest library description saves and v
 });
 
 test('a small event picture and a photo of one of its people are replaced', () => {
-  const doc = { title: 'Records requests', image: source, alt: 'Old description', people: [{ name: 'Ada' }, { name: 'Lin', photo: source }] };
+  const doc = { title: 'Records requests', image: source, alt: 'Old description', people: [{ name: 'Ada' }, { name: 'Lin', photo: source }], coOrganizers: [{ name: 'Example Library', logo: source }] };
   const replace = (alt) => replaceImageFields({
-    collection: 'cmsEvents', id: 'records-requests', doc, expected: ['image', 'people.1.photo'],
+    collection: 'cmsEvents', id: 'records-requests', doc, expected: ['image', 'people.1.photo', 'coOrganizers.0.logo'],
     source: { id: 'old', path: source, alt: 'Old description' }, target: { id: 'new', path: target, alt },
     bucket: bucketName, keepDescription: false,
   });
@@ -358,5 +358,6 @@ test('a small event picture and a photo of one of its people are replaced', () =
   assert.deepEqual(failed, []);
   assert.deepEqual([next.image, next.alt], [target, 'New description']);
   assert.deepEqual(next.people, [{ name: 'Ada' }, { name: 'Lin', photo: target }]);
+  assert.deepEqual(next.coOrganizers, [{ name: 'Example Library', logo: target }]);
   assert.deepEqual(replace('x'.repeat(241)).failed.map(({ field }) => field), ['image']);
 });

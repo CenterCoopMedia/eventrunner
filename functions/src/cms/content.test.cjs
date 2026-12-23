@@ -510,6 +510,25 @@ test('a save that names the draft it saw is refused when that draft changed', as
   assert.equal((await save(unseen, 'now'))[0], 400);
 });
 
+test('co-organizers are added to an event from before the field, after another save of it', async () => {
+  const db = makeFakeDb({ 'cmsEvents/clinic': { title: 'Clinic', visible: true, revision: 1 } });
+  const save = async (fields, expected) => {
+    const res = fakeRes();
+    await createCmsUpdateContentHandler(deps(db))(req({ body: { collection: 'cmsEvents', docId: 'clinic', fields, expected }, rawBody: true }), res);
+    return res.statusCode;
+  };
+  const list = (name) => [{ name, website: null, logo: null }];
+  // Both editors opened the event before either one saved.
+  assert.equal(await save({ title: 'Clinic day' }, { title: 'Clinic' }), 200);
+  assert.equal(await save({ coOrganizers: list('Example Library') }, {}), 200);
+  assert.deepEqual(db.read('cmsEvents_drafts', 'clinic').coOrganizers, list('Example Library'));
+  assert.equal(db.read('cmsEvents_drafts', 'clinic').title, 'Clinic day');
+  // A third editor who still saw no list does not overwrite it.
+  assert.equal(await save({ coOrganizers: list('Example College') }, {}), 409);
+  assert.equal(await save({ coOrganizers: null }, { coOrganizers: list('Example Library') }), 200);
+  assert.equal(db.read('cmsEvents_drafts', 'clinic').coOrganizers, null);
+});
+
 test('an event that was never published moves to a new address once', async () => {
   const draft = { title: 'Clinic', description: null, visible: false, status: 'dirty', basedOnRevision: null, updatedAt: new Date(1) };
   const move = async (db, body = {}) => {

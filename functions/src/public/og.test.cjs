@@ -2279,6 +2279,23 @@ test('routeMeta: a small event is described by its own title, picture and struct
   assert.deepEqual(data.performer, [{ '@type': 'Person', name: 'Ada Lin' }]);
 });
 
+test('routeMeta: co-organizers join the organizer in the structured data, and an empty list changes nothing', async () => {
+  const page = async (event, site = { 'config/organizer': ORGANIZER }) => getRoute(
+    routeHandler(EVENTS_ON, { ...SITE_DOCS, ...site, 'cmsEvents/a': { ...SMALL_EVENT, ...event } }), '/events/a');
+  const coOrganizers = [
+    { name: 'Example Library', website: 'https://library.example.org/', logo: 'cms-images/l2/library.png' },
+    { name: 'Example College', website: null, logo: null },
+  ];
+  const { organizer } = jsonLdOf(await page({ coOrganizers }));
+  assert.deepEqual(organizer.map(({ name, url }) => [name, url]), [
+    ['Example Press Club', ORGANIZER.website], ['Example Library', 'https://library.example.org/'], ['Example College', undefined],
+  ]);
+  assert.match(organizer[1].logo, /library\.png/);
+  assert.deepEqual(jsonLdOf(await page({ coOrganizers }, {})).organizer.map(({ name }) => name), ['Example Library', 'Example College']);
+  const plain = (await page({})).sent;
+  for (const none of [null, []]) assert.equal((await page({ coOrganizers: none })).sent, plain);
+});
+
 test('routeMeta: a small event names its venue, and says when it is cancelled', async () => {
   const docs = { ...SITE_DOCS, 'cmsEvents/a': { ...SMALL_EVENT, format: 'hybrid', venueName: 'Library', venueAddress: '1 Main St', cancelled: true } };
   const res = await getRoute(routeHandler(EVENTS_ON, docs), '/events/a');

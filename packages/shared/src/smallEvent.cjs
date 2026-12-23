@@ -23,6 +23,10 @@
  * `signup` shows the sign-up form, and `capacity` is the number of places,
  * or null for no limit. `smallEventSignupState` is the one reading of them.
  *
+ * `coOrganizers` names the other organizations that run the event, or is null.
+ * It is a public credit only: the site's organizer alone sends the emails,
+ * holds the sign-ups and has access to the admin.
+ *
  * Start and end are instants (UTC ISO strings), which sort and compare as
  * text. `timezone` is the clock the event is announced on. The editor turns
  * a wall time into an instant with `resolveEventDateTime`, which is where a
@@ -43,9 +47,10 @@ const EVENT_FORMATS = Object.freeze(['online', 'in_person', 'hybrid']);
 const SMALL_EVENT_FIELDS = Object.freeze([
   'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format',
   'venueName', 'venueAddress', 'description', 'people', 'cancelled',
-  'linkUrl', 'flagship', 'eventType', 'color', 'signup', 'capacity',
+  'linkUrl', 'flagship', 'eventType', 'color', 'signup', 'capacity', 'coOrganizers',
 ]);
 const PERSON_FIELDS = Object.freeze(['name', 'role', 'organization', 'bio', 'photo', 'links']);
+const CO_ORGANIZER_FIELDS = Object.freeze(['name', 'website', 'logo']);
 const LINK_FIELDS = Object.freeze(['label', 'url']);
 
 const SMALL_EVENT_LIMITS = Object.freeze({
@@ -58,6 +63,7 @@ const SMALL_EVENT_LIMITS = Object.freeze({
   venueAddress: 300,
   description: 20_000,
   people: 20,
+  coOrganizers: 6,
   name: 120,
   role: 120,
   organization: 120,
@@ -185,6 +191,31 @@ function readPeople(value, errors) {
   });
 }
 
+/** The other organizations that run the event, or null for none. */
+function readCoOrganizers(value, errors) {
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value) || value.length > SMALL_EVENT_LIMITS.coOrganizers) {
+    errors.push(`coOrganizers: list up to ${SMALL_EVENT_LIMITS.coOrganizers} organizations`);
+    return null;
+  }
+  const list = value.map((entry, index) => {
+    const at = `coOrganizers[${index}]`;
+    if (!isPlainObject(entry)) {
+      errors.push(`${at}: must be an organization`);
+      return null;
+    }
+    unknownKeys(entry, CO_ORGANIZER_FIELDS, `${at}.`, errors);
+    const name = readText(entry.name, { at: `${at}.name`, max: SMALL_EVENT_LIMITS.name, errors });
+    if (!name) errors.push(`${at}.name: enter a name`);
+    return {
+      name,
+      website: (entry.website ?? '') === '' ? null : readUrl(entry.website, { at: `${at}.website`, errors }),
+      logo: readImage(entry.logo, { at: `${at}.logo`, errors }),
+    };
+  });
+  return list.length > 0 ? list : null;
+}
+
 /**
  * Check and normalize one event's fields. The caller has already sanitized
  * `description`, which is rich text; this module only measures it.
@@ -249,6 +280,7 @@ function validateSmallEventFields(fields) {
     color,
     signup: flag('signup'),
     capacity,
+    coOrganizers: readCoOrganizers(source.coOrganizers, errors),
   };
   return errors.length > 0 ? { ok: false, errors } : { ok: true, fields: out };
 }

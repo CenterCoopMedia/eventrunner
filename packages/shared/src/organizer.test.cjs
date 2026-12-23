@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { eventEmailConsent, organizerName, validateOrganizer } = require('./organizer.cjs');
+const { eventEmailConsent, organizedByLine, organizerName, validateOrganizer } = require('./organizer.cjs');
 
 const errorsOf = (fields) => validateOrganizer({ name: 'Example Press Club', ...fields }).errors;
 
@@ -36,4 +36,13 @@ test('the profile names the organizer, and the site does where there is no profi
   const event = { name: 'Example Summit', legal: { operatorName: 'Example Summit LLC' } };
   assert.equal(organizerName({ organizer: { name: 'Example Press Club' }, event }), 'Example Press Club');
   assert.equal(organizerName({ organizer: null, event }), 'Example Summit');
+});
+
+test('the credit names the organizer first and is blank for an event of one organization', () => {
+  const config = { organizer: { name: 'Example Press Club' } };
+  const co = (...names) => ({ coOrganizers: names.map((name) => ({ name })) });
+  assert.equal(organizedByLine(config, co('Example Library')), 'Organized by Example Press Club and Example Library');
+  assert.equal(organizedByLine(config, co('Example Library', 'Example College')), 'Organized by Example Press Club, Example Library and Example College');
+  assert.equal(organizedByLine(config, co('Example Library', 'Imagen'), 'es'), 'Organizado por Example Press Club, Example Library e Imagen');
+  for (const none of [{}, { coOrganizers: null }, { coOrganizers: [] }]) assert.equal(organizedByLine(config, none), '');
 });

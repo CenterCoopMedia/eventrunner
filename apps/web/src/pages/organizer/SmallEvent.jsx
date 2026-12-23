@@ -1,6 +1,7 @@
 // One small event at /events/<address>.
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { organizedByLine, organizerName } from 'shared/organizer';
 import AssetImage from '../../components/media/AssetImage.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import LoadingState from '../../components/LoadingState.jsx';
@@ -10,6 +11,7 @@ import ShareLink from '../../components/ShareLink.jsx';
 import { CalendarChoices } from '../../components/session/CalendarMenu.jsx';
 import { primaryActionClass, quietActionClass } from '../../components/controlClasses.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { readerZone } from '../../lib/eventTime.js';
 import { subscribeSmallEvent, subscribeSmallEventDraft } from '../../lib/organizerEvents.js';
@@ -36,7 +38,18 @@ function Person({ person }) {
   );
 }
 
-export default function SmallEvent({ id }) {
+/** One organization that runs the event. The logo's box has its size before the file arrives. */
+function Host({ name, website, logo }) {
+  const body = (
+    <>
+      {logo ? <AssetImage path={logo} decorative className="organizer-hosts__logo" sizes="10rem" /> : null}
+      <span className="organizer-hosts__name">{name}</span>
+    </>
+  );
+  return <li>{website ? <a href={website} rel="noreferrer">{body}</a> : <div>{body}</div>}</li>;
+}
+
+export default function SmallEvent({ id, organizer }) {
   const { text } = usePublicLanguage();
   const [answer, setAnswer] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -76,7 +89,7 @@ export default function SmallEvent({ id }) {
       </div>
     );
   }
-  return <SmallEventPage id={id} event={shown} preview={preview === 'admin'} />;
+  return <SmallEventPage id={id} event={shown} organizer={organizer} preview={preview === 'admin'} />;
 }
 
 /**
@@ -84,9 +97,12 @@ export default function SmallEvent({ id }) {
  * date or a place, and its form and links must not act on an event that
  * visitors cannot see.
  */
-export function SmallEventPage({ id, event, preview = false }) {
+export function SmallEventPage({ id, event, organizer = null, preview = false }) {
   const { language, text, urlLanguage } = usePublicLanguage();
+  const { eventConfig } = useEventConfig();
   const people = event.people ?? [];
+  const coOrganizers = event.coOrganizers ?? [];
+  const config = { organizer, event: eventConfig };
   const over = Date.parse(event.endsAt) <= Date.now();
   const place = [eventPlace(event, text), event.format === 'online' ? null : event.venueAddress].filter(Boolean).join('\n');
   const dated = Boolean(event.startsAt && event.endsAt && event.timezone);
@@ -117,7 +133,7 @@ export function SmallEventPage({ id, event, preview = false }) {
       <div className="organizer-event__actions" inert={preview ? '' : undefined}>
         {event.cancelled || over || !dated ? null : (
           <CalendarChoices id={id} title={event.title} buttonClass={quietActionClass}
-            {...smallEventCalendar(event, { url: publicUrl(path, { language: urlLanguage }), location: place.replaceAll('\n', ', ') })} />
+            {...smallEventCalendar(event, { url: publicUrl(path, { language: urlLanguage }), location: place.replaceAll('\n', ', '), organizedBy: organizedByLine(config, event, language) })} />
         )}
         <ShareLink path={path} title={event.title}
           shareLabel={text('Share this event', 'Compartir este evento')} copyLabel={text('Copy event link', 'Copiar enlace del evento')} />
@@ -130,6 +146,15 @@ export function SmallEventPage({ id, event, preview = false }) {
       ) : null}
       <PublicRichText value={event.description} liftHeadings className="rich-text organizer-section" />
       {preview && signup ? <div inert="">{signup}</div> : signup}
+      {coOrganizers.length ? (
+        <section className="organizer-section" aria-labelledby="hosts-title">
+          <h2 id="hosts-title">{text('Organized by', 'Organizado por')}</h2>
+          <ul className="organizer-hosts">
+            {[{ ...organizer, name: organizerName(config) }, ...coOrganizers].filter(({ name }) => name)
+              .map((host, index) => <Host key={`${host.name}-${index}`} name={host.name} website={host.website} logo={host.logo} />)}
+          </ul>
+        </section>
+      ) : null}
       {people.length ? (
         <section className="organizer-section" aria-labelledby="people-title">
           <h2 id="people-title">{text('Who leads it', 'Quién lo dirige')}</h2>
