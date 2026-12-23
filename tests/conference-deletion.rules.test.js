@@ -124,6 +124,14 @@ async function seed() {
     'admin_logs/comp': { action: 'ticketing.comp', orderId: 'settled', uid: 'desk', reason: `Free ticket for ${NAME}` },
     'admin_logs/staff': { action: 'approveUser', docPath: 'users/ada', uid: 'desk', email: 'desk@example.test' },
     'email_claims/old': { onceKey: `welcome:${ADA}`, createdAt: new Date(END) },
+    // The dispute can still change, and the order would send its emails again.
+    'email_claims/order': { onceKey: 'ticket-confirmation:disputed:ticket.order_confirmation:hash:initial', createdAt: new Date(END) },
+    'email_claims/ticket': { onceKey: 'ticket-cancelled:disputed_0', createdAt: new Date(END) },
+    'email_claims/settled': { onceKey: 'ticket-confirmation:settled:ticket.order_confirmation:hash:initial', createdAt: new Date(END) },
+    'custom_badge_blocks/ada': { uid: 'ada', labels: ['news nerd'] },
+    'custom_badge_blocks/cy': { uid: 'cy', labels: ['news nerd'] },
+    'custom_badge_decisions/ada-1': { uid: 'ada', label: 'news nerd' },
+    'custom_badge_decisions/cy-1': { uid: 'cy', label: 'news nerd' },
     'email_claims/new': { onceKey: 'event-notice:soon', createdAt: new Date(due(0) - DAY) },
     ...Object.fromEntries(WHOLE.map((name) => [`${name}/1`, { uid: 'ada', email: ADA, text: NAME }])),
   };
@@ -159,6 +167,7 @@ it('has a decision for every collection with personal data', () => {
   const byHand = [
     'users', 'users/*/bookmarks', 'users/*/sessionNotes', 'users/*/notifications', 'users_public', 'sessionReactions/*/users',
     'tickets', 'ticket_orders', 'ticket_payment_attempts', 'ticket_inventory', 'record_imports', 'admin_logs', 'email_claims',
+    'custom_badge_blocks', 'custom_badge_decisions',
   ];
   const listed = Object.entries(COLLECTIONS).filter(([, { use }]) => use === 'covered' || use === 'partly').map(([path]) => path);
   expect([...WHOLE, ...ELSEWHERE, ...byHand].sort()).toEqual(listed.sort());
@@ -197,6 +206,8 @@ it('deletes the attendees, keeps the program, the team and the money, and lets a
     'admin_logs/request': { uid: 'ada', email: null }, 'admin_logs/comp': { uid: 'desk', reason: null }, 'admin_logs/staff': { email: 'desk@example.test' },
   });
   expect(await idsOf('ticket_inventory')).toEqual(['current']);
+  expect(await idsOf('email_claims')).toEqual(['new', 'order', 'ticket']);
+  expect([await idsOf('custom_badge_blocks'), await idsOf('custom_badge_decisions')]).toEqual([['cy'], ['cy-1']]);
 
   // A message that arrives while the order waits is not part of this deletion.
   await db.doc('contact_messages/later').set({ text: 'hello' });
@@ -214,6 +225,7 @@ it('deletes the attendees, keeps the program, the team and the money, and lets a
     },
   });
   expect([done.waiting, done.done, await idsOf('tickets'), await idsOf('ticket_payment_attempts'), await idsOf('contact_messages')]).toEqual([undefined, undefined, [], [], ['later']]);
+  expect(await idsOf('email_claims')).toEqual(['new']);
   expect(await alerts()).toMatchObject([{ resolved: true }]);
   expect(JSON.stringify(await everything())).not.toMatch(/ada@example|Ada Lin/);
 
@@ -277,6 +289,17 @@ it('stops at its deadline and finishes in later runs', async () => {
   expect(runs).toBeGreaterThan(2);
   expect((await record()).counts.accounts.go).toBe(2);
   expect(JSON.stringify(await everything())).not.toMatch(/ada@example|Ada Lin/);
+});
+
+it('opens the alert of an order that waits again when the switch is on again', async () => {
+  await toTheDate();
+  await run(due(0));
+  await turn('--off', due(0) + HOUR);
+  await run(due(0) + HOUR);
+  expect(await alerts()).toMatchObject([{ step: 'orders', resolved: true }]);
+  await turn('--on', due(0) + 2 * HOUR);
+  await run(due(0) + 2 * HOUR);
+  expect(await alerts()).toMatchObject([{ step: 'orders', resolved: false }]);
 });
 
 it('two runs at the same time end the same way', async () => {

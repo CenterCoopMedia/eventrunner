@@ -46,7 +46,7 @@ const WHOLE = Object.freeze([
   'ticket_answers', 'ticket_answer_holds', 'ticket_access_grants', 'speaker_logistics',
   'session_pitches', 'change_requests', 'request_screenshots', 'organization_edit_requests', 'feedback', 'contact_messages',
   'schedule_shares', 'calendar_addresses', 'organization_representatives', 'profile_photo_uploads', 'request_replays',
-  'social_posts', 'social_reports', 'custom_badge_blocks', 'custom_badge_decisions', 'custom_badge_reports',
+  'social_posts', 'social_reports', 'custom_badge_reports',
   'change_request_rate_limits', 'custom_badge_report_rate_limits', 'session_pitch_rate_limits', 'social_post_rate_limits', 'ticketLookupBudgets',
   'feedback_rate_limits', 'contact_rate_limits', 'unsubscribe_rate_limits',
 ]);
@@ -67,8 +67,15 @@ const ELSEWHERE = Object.freeze([
 const PURCHASE_LIMITS = Object.freeze(['purchaser_', 'free_budget_', 'free_recipient_', 'comp_claim_']);
 /** Log entries that an attendee caused, so `email` is the attendee's. Every other entry names staff. */
 const ATTENDEE_ACTIONS = Object.freeze(['submitChangeRequest', 'submitOrganizationEdit', 'withdrawOrganizationEdit']);
+/** Records of one account, with how each names it. */
+const BY_ACCOUNT = Object.freeze([
+  ['users_public', ({ id }) => id],
+  ['custom_badge_blocks', ({ id }) => id],
+  ['custom_badge_decisions', (doc) => doc.data().uid],
+]);
 const PRIVATE_LISTS = Object.freeze(['bookmarks', 'sessionNotes', 'notifications']);
 const PHOTOS = 'profile-photos';
+const EMAIL_CLAIMS = 'email_claims';
 const EMAIL_CLAIM_MS = 90 * 86_400_000;
 
 const eventRef = (db) => db.collection('config').doc('event');
@@ -230,13 +237,17 @@ async function clearAccounts(deps) {
     }
   }
   if (failure) throw failure;
-  // A directory entry whose account was gone before.
-  const entries = await db.collection('users_public').select().get();
-  for (const { id, ref } of entries.docs) {
-    await db.runTransaction(async (tx) => {
-      await requireDue(tx, deps);
-      if (!(await tx.get(db.collection('users').doc(id))).exists) tx.delete(ref);
-    });
+  // What belongs to an account that is gone. A badge that staff removed stays removed for a person who stays.
+  for (const [name, uidOf] of BY_ACCOUNT) {
+    const entries = await db.collection(name).select('uid').get();
+    for (const entry of entries.docs) {
+      requireTime(deps);
+      await db.runTransaction(async (tx) => {
+        await requireDue(tx, deps);
+        const uid = uidOf(entry);
+        if (!uid || !(await tx.get(db.collection('users').doc(uid))).exists) tx.delete(entry.ref);
+      });
+    }
   }
 }
 
@@ -255,6 +266,23 @@ async function clearLog(deps) {
   await eachRef(deps, reasons.docs.filter((doc) => doc.data().reason).map(({ ref }) => ref), (tx, ref) => tx.update(ref, { reason: null }));
 }
 
+/**
+ * Delete the old send-once marks, which can name an account. Newer ones still
+ * stop a second email, and so do the marks of an order that waits and of its
+ * tickets: a later payment change would send its emails again without them.
+ */
+async function clearEmailClaims(deps, waiting) {
+  const { db, now } = deps;
+  const keep = new Set(waiting);
+  if (waiting.size > 0) {
+    const tickets = await db.collection('tickets').select('orderId').get();
+    for (const doc of tickets.docs) if (waiting.has(doc.data().orderId)) keep.add(doc.id);
+  }
+  const old = await db.collection(EMAIL_CLAIMS).where('createdAt', '<', new Date(now() - EMAIL_CLAIM_MS)).select('onceKey').get();
+  const go = old.docs.filter((doc) => !String(doc.data().onceKey ?? '').split(':').some((part) => keep.has(part)));
+  await eachRef(deps, go.map(({ ref }) => ref), (tx, ref) => tx.delete(ref));
+}
+
 /** Each step by its name in the record. `count` comes before every delete. */
 const STEPS = Object.freeze([
   ['tickets', async (deps, waiting) => {
@@ -269,8 +297,7 @@ const STEPS = Object.freeze([
   ['reactions', clearReactions],
   ['accounts', clearAccounts],
   ['log', clearLog],
-  // Send-once marks can name an account. Newer ones still stop a second email.
-  ['email_claims', (deps) => deleteAll(deps, deps.db.collection('email_claims').where('createdAt', '<', new Date(deps.now() - EMAIL_CLAIM_MS)))],
+  [EMAIL_CLAIMS, clearEmailClaims],
 ]);
 
 /** Replace the record, if the deletion is still due. */
@@ -305,7 +332,8 @@ async function deleteConference(deps, subject) {
       if (done.has(name)) continue;
       try {
         await run(deps, waiting);
-        done.add(name);
+        // The marks of an order that waits go when it is settled.
+        if (name === EMAIL_CLAIMS && waiting.size > 0) continue;
         await save(deps, (stored) => ({ ...stored, done: [...new Set([...(stored.done ?? []), name])] }));
       } catch (err) {
         if (err instanceof Stopped || err instanceof OutOfTime) throw err;
@@ -315,9 +343,8 @@ async function deleteConference(deps, subject) {
     }
     if (waiting.size > 0) {
       const at = new Date(now());
-      if (!record.waiting) {
-        await raiseAlert({ db, nowMs: now() }, subject, 'orders', `The deletion of names on ${waiting.size} ${waiting.size === 1 ? 'order' : 'orders'} waits for an open payment, refund or dispute. The site tries again each hour.`);
-      }
+      // Each time: turning the switch off closed the alert, and it can be on again.
+      await raiseAlert({ db, nowMs: now() }, subject, 'orders', `The deletion of names on ${waiting.size} ${waiting.size === 1 ? 'order' : 'orders'} waits for an open payment, refund or dispute. The site tries again each hour.`);
       await save(deps, (stored) => ({ ...stored, waiting: { since: stored.waiting?.since ?? at.toISOString(), orders: waiting.size } }));
     } else {
       if (record.waiting) await save(deps, ({ waiting: _settled, ...stored }) => stored);

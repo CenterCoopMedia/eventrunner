@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const { createChallenge } = require('../auth/challenges.cjs');
 const { createVerifyOtpHandler } = require('../auth/otp.cjs');
-const { createOnUserCreated } = require('../users/lifecycle.cjs');
+const { createAccount, createOnUserCreated } = require('../users/lifecycle.cjs');
 const { createTicketingImportCsvHandler } = require('../ticketing/csvImport.cjs');
 const { createTicketingVerifyOrderHandler, createCreateUserFromTicketHandler } = require('../ticketing/registration.cjs');
 const { createTicketingWebhookHandler } = require('../ticketing/webhook.cjs');
@@ -81,6 +81,14 @@ test('a Google sign-in that made an account loses it, unless it is the team', as
   assert.deepEqual([auth.deleted, db.ids('users')], [['ada'], []]);
   assert.deepEqual(await created({ uid: 'owner', email: 'owner@example.test' }), { created: true });
   assert.deepEqual([auth.deleted, db.ids('users')], [['ada'], ['owner']]);
+});
+
+test('a call that saw the site open cannot store an account after the deletion', async () => {
+  const db = site();
+  const make = (uid) => createAccount({ db, authUser: { uid, email: `${uid}@example.test` }, now: new Date() });
+  assert.deepEqual(await make('ada'), { created: false, reason: 'accounts-deleted' });
+  assert.deepEqual(await make('desk'), { created: true });
+  assert.deepEqual(db.ids('users'), ['desk']);
 });
 
 test('a late delivery for an attendee whose record is not deleted yet removes the sign-in', async () => {

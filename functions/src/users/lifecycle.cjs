@@ -105,17 +105,21 @@ function buildNewUserDoc(authUser, now, bootstrap) {
  * config/bootstrap read in the same transaction, so an access change that
  * commits first is seen here, and one that commits later reaches this
  * account through syncSiteTeamRoles. An existing document always wins: it
- * may already carry an approval.
+ * may already carry an approval. After the site deleted its attendee
+ * accounts it creates one only for the team; the check is in the transaction,
+ * so a call that began before the deletion cannot bring a person back.
  *
- * @returns {Promise<{ created: boolean }>}
+ * @returns {Promise<{ created: boolean, reason?: string }>}
  */
 async function createAccount({ db, authUser, now }) {
   const ref = db.collection(USERS).doc(authUser.uid);
   const bootstrapRef = db.collection('config').doc('bootstrap');
   return db.runTransaction(async (tx) => {
-    const [account, bootstrap] = await Promise.all([tx.get(ref), tx.get(bootstrapRef)]);
+    const [account, bootstrap, open] = await Promise.all([tx.get(ref), tx.get(bootstrapRef), checkAccountsOpen({ db, transaction: tx })]);
     if (account.exists) return { created: false };
-    tx.create(ref, buildNewUserDoc(authUser, now, bootstrap.exists ? bootstrap.data() : null));
+    const user = buildNewUserDoc(authUser, now, bootstrap.exists ? bootstrap.data() : null);
+    if (!open.ok && user.role !== SITE_TEAM) return { created: false, reason: open.code };
+    tx.create(ref, user);
     return { created: true };
   });
 }
@@ -267,7 +271,8 @@ function createOnUserCreated({ db, auth, now = () => new Date(), log = console, 
     throwIfDemoPolicyUnavailable(policy);
     if (!policy.ok) return { created: false, reason: policy.code };
 
-    const { created } = await createAccount({ db, authUser, now: now() });
+    const { created, reason } = await createAccount({ db, authUser, now: now() });
+    if (reason) return { created, reason };
     if (sendEmail && getConfig) {
       // The normalized address and name the account document stores.
       const { email, displayName } = buildNewUserDoc(authUser, now(), null);
