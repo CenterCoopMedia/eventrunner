@@ -7,12 +7,8 @@ import { speakerCompletion } from '../../lib/speakerCompletion.js';
 import { listSpeakerSessionMaterials } from '../../lib/speakerMaterialsApi.js';
 import { selectOwnSpeakerSessions } from '../../lib/speakerSessions.js';
 
-/**
- * `onWaitingChange` says whether the checklist still waits for its first
- * answer. While `pageLoad` is set, that wait stands for the page's own, so
- * the footer stays back (#2396).
- */
-export default function SpeakerActionItems({ speaker, scheduleData, eventConfig, user, refreshKey, onWaitingChange, pageLoad = false }) {
+/** `onWaitingChange` says whether the checklist still waits for its first answer (#2396). */
+export default function SpeakerActionItems({ speaker, scheduleData, eventConfig, user, refreshKey, onWaitingChange }) {
   const sessions = useMemo(
     () => selectOwnSpeakerSessions(scheduleData, speaker.speakerId, eventConfig),
     [scheduleData, speaker.speakerId, eventConfig],
@@ -71,7 +67,6 @@ export default function SpeakerActionItems({ speaker, scheduleData, eventConfig,
       <LoadingState
         key={`${list}:${attempt}`}
         active={loading}
-        pageLoad={pageLoad}
         label="Checking your next steps…"
         completion={completion ? 'Your next steps are ready.' : ''}
         rows={0}

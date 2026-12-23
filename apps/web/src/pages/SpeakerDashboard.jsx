@@ -183,10 +183,10 @@ export default function SpeakerDashboard() {
         user={user}
         refreshKey={materialsRevision}
         onWaitingChange={setChecklistWaiting}
-        pageLoad={!drawn}
       />
 
-      <div hidden={!drawn}>
+      {/* While it is held, it marks the page as loading, so the footer stays back (index.css). */}
+      <div hidden={!drawn} data-page-load={drawn ? undefined : ''} data-loading-stage={drawn ? undefined : 'initial'}>
         <SpeakerSessionHub
           user={user}
           eventConfig={eventConfig}

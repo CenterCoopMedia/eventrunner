@@ -67,6 +67,9 @@ it('draws the sessions after three seconds without an answer', async () => {
   wait(1);
   expect(sessions()).toBeVisible();
   expect(document.querySelector('[data-page-load]')).toBeNull();
+  // A later answer is still announced.
+  await settle(() => answer([]));
+  expect(screen.getByText('Your next steps are ready.')).toBeInTheDocument();
 });
 
 it('keeps the rows and the sessions while a sent material is checked', async () => {
