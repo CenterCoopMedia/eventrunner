@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const http = require('node:http');
+const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
+const functionModules = require('./functionModules.json');
 const { idempotentHandler } = require('./onRequest.cjs');
 
 const SRC = path.join(__dirname, '..');
@@ -291,4 +294,29 @@ test('the replay scope and the endpoint gate share one token lookup', async () =
   await call(handler, { token: 'u1', key: 'k-0123456789abcdef' });
   assert.equal(decoded.uid, 'u1');
   assert.equal(auth.calls, 1);
+});
+
+test('a function with a private address logs its status and duration, and nothing from the request', async (t) => {
+  for (const name of PRIVATE_ADDRESS_FUNCTIONS) assert.ok(Object.hasOwn(functionModules, name), name);
+
+  const lines = [];
+  const log = { ...console, info: (line) => lines.push(line) };
+  const serve = async (name) => {
+    const wrapped = idempotentHandler(async (req, res) => { res.statusCode = 503; res.end('no'); }, { target: () => name, log });
+    const server = http.createServer(wrapped);
+    await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+    t.after(() => server.close());
+    const answer = await fetch(`http://127.0.0.1:${server.address().port}/calendar/private-code.ics?t=private-code`, { headers: { referer: 'http://127.0.0.1/?t=private-code' } });
+    assert.equal(answer.status, 503);
+    await answer.text();
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+  };
+  await serve('calendarFeed');
+  assert.equal(lines.length, 1);
+  const { durationMs, ...line } = JSON.parse(lines[0]);
+  assert.ok(Number.isInteger(durationMs) && durationMs >= 0);
+  assert.deepEqual(line, { severity: 'INFO', message: 'request', function: 'calendarFeed', status: 503 });
+
+  await serve('siteConfig');
+  assert.equal(lines.length, 1, 'other functions keep their request log and write no line');
 });

@@ -8,6 +8,7 @@
 
 const { onRequest: firebaseOnRequest } = require('firebase-functions/v2/https');
 const { idempotencyKeyOf, withIdempotency } = require('shared/idempotency');
+const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const { isSiteReadCall } = require('shared/siteReadCalls');
 const { checkIdToken, internals: { extractBearerToken } } = require('./auth.cjs');
 const { applyCors, eventAllowedOrigins } = require('./http.cjs');
@@ -62,6 +63,21 @@ async function warmup({ getDb, getAuth }) {
   ]);
 }
 
+/**
+ * One line for each request to a function that Google's request log leaves
+ * out (shared/privateAddresses). It never holds the address, which has a code.
+ */
+function logOutcome(name, res, log) {
+  const startedAt = Date.now();
+  res.once('close', () => {
+    log.info(JSON.stringify({
+      severity: 'INFO', message: 'request', function: name, status: res.statusCode, durationMs: Date.now() - startedAt,
+      // The caller left before the whole answer was sent.
+      ...(res.writableFinished ? {} : { aborted: true }),
+    }));
+  });
+}
+
 function idempotentHandler(handler, {
   getDb = () => require('./firestore.cjs').getDb(),
   getAuth = () => require('firebase-admin/auth').getAuth(),
@@ -88,6 +104,7 @@ function idempotentHandler(handler, {
   });
   let warmed = null;
   return async (req, res) => {
+    if (PRIVATE_ADDRESS_FUNCTIONS.includes(target())) logOutcome(target(), res, log);
     if (!isWarmup(req)) return admitted(req, res);
     warmed ||= warmup({ getDb, getAuth }).catch(() => {});
     await warmed;
