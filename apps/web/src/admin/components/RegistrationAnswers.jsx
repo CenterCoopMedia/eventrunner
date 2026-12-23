@@ -1,4 +1,3 @@
-import HelpTooltip from './HelpTooltip.jsx';
 import QuestionHelp from '../../components/registration/QuestionHelp.jsx';
 // Registration answers on the Attendees page (ADR 0008 §4). The summary
 // counts what catering and access planning need; each attendee's record
@@ -23,7 +22,7 @@ export function RegistrationSummary({ form, records }) {
     !group.labelRecorded || !group.helpRecorded || group.label !== photo?.label || group.help !== (photo?.help || '')
   )));
   return (
-    <Panel help="Review totals for attendees’ diet, access and photo consent answers. Diet and access details are private to staff."
+    <Panel
       title="Registration answers"
       description={`${plural(summary.total, 'attendee')} answered the registration questions. Diet and access answers are private to staff.`}
     >
@@ -108,7 +107,8 @@ export function AttendeeAnswers({ form, records }) {
   const shown = records.length ? records : [{ id: 'none', answers: {} }];
   return (
     <section aria-label="Registration answers" className="flex flex-col gap-xs">
-      <div className="flex items-center gap-2xs"><h3 className="font-admin-ui text-admin-base font-semibold text-admin-ink">Registration answers</h3><HelpTooltip label="Registration answers">Read the attendee’s registration responses. Phone numbers, diet and access details are private to staff.</HelpTooltip></div>
+      <h3 className="font-admin-ui text-admin-base font-semibold text-admin-ink">Registration answers</h3>
+      <p className={fieldHintClass}>Phone numbers, diet and access details are private to staff.</p>
       {!records.length ? <p className={fieldHintClass}>No answers yet.</p> : null}
       {shown.map((record, index) => {
         const invalid = record.ticketStatus !== undefined && record.ticketStatus !== 'valid';

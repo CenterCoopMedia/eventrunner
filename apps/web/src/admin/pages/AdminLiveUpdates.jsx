@@ -229,7 +229,7 @@ export default function AdminLiveUpdates() {
 
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Short posts shown on the live updates card. No approval step — posting here is live immediately."
+      <AdminPageHeader
         title="Live updates"
         description="Short posts shown on the live updates card. No approval step — posting here is live immediately."
         identifiers={rows ? `${ordered.length} update${ordered.length === 1 ? '' : 's'}` : IDENTIFIERS_PENDING}
@@ -258,7 +258,7 @@ export default function AdminLiveUpdates() {
           />
           </div>
           <div className="flex min-w-0 flex-col gap-sm">
-          <TextField help="One or two words shown as a tag beside the update. Leave it empty for none."
+          <TextField hint="One or two words shown as a tag beside the update. Leave it empty for none."
             label="Category"
             
             value={form.category}
@@ -272,7 +272,7 @@ export default function AdminLiveUpdates() {
             onChange={(value) => setForm((f) => ({ ...f, audience: value }))}
             options={AUDIENCE_OPTIONS}
           />
-          <CheckboxField help="Pinned entries show first, above newer unpinned entries."
+          <CheckboxField hint="Pinned entries show first, above newer unpinned entries."
             label="Pinned"
             
             checked={form.pinned}

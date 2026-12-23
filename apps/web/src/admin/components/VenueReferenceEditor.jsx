@@ -276,16 +276,8 @@ export function validateVenueReferences(venue) {
 /**
  * The map's own problems, SEPARATE FROM validateVenueReferences ABOVE.
  *
- * Two validators because they are used at two different moments, and issue
- * #219 is why. The places and the movements above are checked AS THEY ARE
- * TYPED, so a field states its problem while the person is still in it. The
- * map's fields are checked at SUBMIT instead, because until a save is
- * attempted there is nothing to argue with.
- *
- * Neither one disables the save control — a dead button tells nobody which
- * field stopped them. Both refuse in the same place, AdminEventSettings's
- * submit: the offending field is marked, focus moves to the first of them,
- * and nothing is sent.
+ * Both run when a save is attempted, in AdminEventSettings's submit: the
+ * fields are marked, the linked summary takes the focus, and nothing is sent.
  *
  * Nothing is checked until an image is chosen, because until then there is
  * no map to be wrong about.
@@ -534,7 +526,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
                   className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm first:mt-0 first:border-t-0 first:pt-0"
                 >
                   <div className="grid gap-sm sm:grid-cols-3">
-                    <TextField help="Use the room name attendees should look for at the venue."
+                    <TextField
                       label={`Place ${index + 1} name`}
                       value={place.name}
                       onChange={(value) => {
@@ -549,7 +541,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
                       }}
                       error={errorFor(`venue.places[${index}].name`)}
                     />
-                    <TextField help="Lowercase letters, digits, and single hyphens. Keep a saved id stable."
+                    <TextField hint="Lowercase letters, digits, and single hyphens. Keep a saved id stable."
                       label={`Place ${index + 1} id`}
                       value={place.id}
                       onChange={(value) => changePlace(index, { id: value, idTouched: true })}
@@ -557,7 +549,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
                       
                       className="font-admin-data"
                     />
-                    <TextField help="Enter the floor where attendees will find this room."
+                    <TextField
                       label={`Place ${index + 1} floor`}
                       value={place.floor}
                       onChange={(value) => changePlace(index, { floor: value })}
@@ -610,21 +602,21 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
                 className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm first:mt-0 first:border-t-0 first:pt-0"
               >
                 <div className="grid gap-sm sm:grid-cols-2">
-                  <SelectField help="Choose the room where this one-way walking route starts."
+                  <SelectField
                     label={`Movement ${index + 1} from`}
                     value={movement.from}
                     onChange={(value) => changeMovement(index, { from: value })}
                     options={options}
                     error={errorFor(`venue.movements[${index}].from`)}
                   />
-                  <SelectField help="Choose the room where this one-way walking route ends."
+                  <SelectField
                     label={`Movement ${index + 1} to`}
                     value={movement.to}
                     onChange={(value) => changeMovement(index, { to: value })}
                     options={options}
                     error={errorFor(`venue.movements[${index}].to`)}
                   />
-                  <TextField help="A whole number from 0 to 120."
+                  <TextField hint="A whole number from 0 to 120."
                     label={`Movement ${index + 1} walking minutes`}
                     type="number"
                     min="0"
@@ -635,7 +627,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
                     error={errorFor(`venue.movements[${index}].walkingMinutes`)}
                     
                   />
-                  <TextField help="Optional step-free route guidance."
+                  <TextField hint="Optional. How to go without steps."
                     label={`Movement ${index + 1} accessible route`}
                     value={movement.accessibleRoute}
                     onChange={(value) => changeMovement(index, { accessibleRoute: value })}
@@ -679,7 +671,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
         }
       >
         <div className="flex flex-col gap-sm">
-          <ImagePicker help="Choose or upload the map. Clearing this removes the map from the travel page."
+          <ImagePicker hint="Clearing this removes the map from the travel page."
             label="Map image"
             value={map.image}
             // CLEARING THE PICTURE CLEARS WHAT BELONGED TO IT. The alt text
@@ -695,7 +687,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
             error={errorFor('venue.map.image')}
           />
           {map.image ? (
-            <TextField hint="What the map shows, in a sentence. Required, and the map does not publish without it." help="What the map shows, in a sentence. Required, and the map does not publish without it."
+            <TextField hint="What the map shows, in a sentence. Required, and the map does not publish without it."
               label="Map alt text"
               value={map.alt}
               onChange={(value) => changeMap({ alt: value })}
@@ -706,13 +698,13 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
           {replacesStoredImage(storedMapImage, map.image) ? <p className="text-admin-sm">{REPLACED_IMAGE_NOTE}</p> : null}
           {map.image ? (
             <div className="grid gap-sm sm:grid-cols-2">
-              <TextField help="Leave this blank to use the caption from the media library."
+              <TextField hint="Leave this blank to use the caption from the media library."
                 label="Map caption (optional)"
                 value={map.caption ?? ''}
                 onChange={(value) => changeMap({ caption: value })}
                 error={errorFor('venue.map.caption')}
               />
-              <TextField help="Name the photographer or source here. Leave this blank to use the credit from the media library."
+              <TextField hint="Leave this blank to use the credit from the media library."
                 label="Map credit (optional)"
                 value={map.credit ?? ''}
                 maxLength={MAX_CREDIT_LENGTH}
@@ -748,7 +740,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
                     className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm first:mt-0 first:border-t-0 first:pt-0"
                   >
                     <div className="grid gap-sm sm:grid-cols-3">
-                      <SelectField help="Choose which room this marker identifies on the venue map."
+                      <SelectField
                         label={`Marker ${index + 1} room`}
                         value={marker.placeId}
                         onChange={(value) => changeMarker(index, { placeId: value })}
@@ -757,7 +749,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
                       />
                       {/* Typed, not dragged: a number is the coordinate a
                           keyboard can reach, and it is the stored value. */}
-                      <TextField help="0 is the left edge, 100 the right."
+                      <TextField hint="0 is the left edge, 100 the right."
                         label={`Marker ${index + 1} across (%)`}
                         type="number"
                         min="0"
@@ -768,7 +760,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
                         error={errorFor(`venue.map.markers[${index}].x`)}
                         
                       />
-                      <TextField help="0 is the top edge, 100 the bottom."
+                      <TextField hint="0 is the top edge, 100 the bottom."
                         label={`Marker ${index + 1} down (%)`}
                         type="number"
                         min="0"

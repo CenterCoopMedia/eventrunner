@@ -1,4 +1,3 @@
-import HelpTooltip from './HelpTooltip.jsx';
 // "Report a problem" for the admin panel. The report goes to the Event Runner
 // console, which checks the signed-in account against this site's project and
 // passes it to the hosting team. The console adds nothing it is not sent.
@@ -103,15 +102,15 @@ export default function ReportProblemDialog({ onClose, returnFocusRef }) {
       ) : (
         <form ref={formRef} onSubmit={send} onPaste={busy ? undefined : screenshots.onPaste} noValidate className="flex flex-col gap-sm">
           <fieldset aria-label={["What is it? "].join('').trim()} disabled={busy} className="flex flex-col gap-2xs">
-            <legend className={fieldLabelClass}>What is it? <HelpTooltip label="What is it?">Choose the kind of problem you want to report.</HelpTooltip></legend>
+            <legend className={fieldLabelClass}>What is it?</legend>
             {KINDS.map((option) => (
               <label key={option.value} className="flex min-h-admin-control items-center gap-xs text-admin-base text-admin-ink">
-                <input data-help-skip="Named problem-type option; the group tooltip explains the choice." type="radio" name={`${id}-kind`} value={option.value} checked={kind === option.value} onChange={() => setKind(option.value)} />
+                <input type="radio" name={`${id}-kind`} value={option.value} checked={kind === option.value} onChange={() => setKind(option.value)} />
                 <span>{option.label}</span>
               </label>
             ))}
           </fieldset>
-          <TextAreaField help="Describe the problem and what you were trying to do so the team can investigate."
+          <TextAreaField hint="Say what you were trying to do."
             label="What happened?"
             value={description}
             onChange={setDescription}
@@ -120,8 +119,7 @@ export default function ReportProblemDialog({ onClose, returnFocusRef }) {
             maxLength={4000}
             disabled={busy}
           />
-          <AdminScreenshotField selection={screenshots} disabled={busy}
-            data-help-skip="The field explains how to choose, paste, and drop images." />
+          <AdminScreenshotField selection={screenshots} disabled={busy} />
           {error ? <Notice tone="error" message={error.message} /> : null}
           <div className="flex flex-wrap gap-xs">
             <button type="submit" className={primaryButtonClass} disabled={busy}>{busy ? 'Sending report…' : 'Send report'}</button>

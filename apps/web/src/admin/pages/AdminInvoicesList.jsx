@@ -182,7 +182,7 @@ export default function AdminInvoicesList() {
         >
           <div className="admin-record-list__search grow">
             <AdminIcon name="search" className="admin-record-list__search-icon" />
-            <input data-help-skip="Search field; its label identifies the invoice search."
+            <input
               type="search"
               aria-label="Search invoices"
               placeholder="Number, name, email or reference"
