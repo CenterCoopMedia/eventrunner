@@ -96,7 +96,7 @@ export default function SpeakerActionItems({ speaker, scheduleData, eventConfig,
             <li key={item.id} className="flex flex-wrap items-center justify-between gap-xs py-xs first:pt-0 last:pb-0">
               <span className="flex min-w-0 gap-xs text-body text-text-primary">
                 <span aria-hidden="true" className="flex h-[1lh] shrink-0 items-center">
-                  <span className={`grid size-[1.125rem] place-items-center rounded-full border-hairline border-control text-caption font-bold leading-none ${item.complete ? 'bg-surface' : ''}`}>
+                  <span className={`grid size-[1.125rem] place-items-center rounded-brand border-hairline border-control text-caption font-bold leading-none ${item.complete ? 'bg-surface' : ''}`}>
                     {item.complete ? '✓' : null}
                   </span>
                 </span>
