@@ -767,6 +767,7 @@ describe('restoring a version', () => {
       field: 'subtitle',
       fields: EDITED.fields,
       visible: true,
+      restore: true,
     });
   });
 

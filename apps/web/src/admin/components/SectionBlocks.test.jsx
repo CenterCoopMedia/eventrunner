@@ -649,7 +649,7 @@ describe('contextual block actions', () => {
     fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     fireEvent.click(undo);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
-    expect(bodyOf(3)).toEqual({ collection: 'cmsContent', pageId: 'scholarships', section: 'intro', field: 'body', fields, visible: true });
+    expect(bodyOf(3)).toEqual({ collection: 'cmsContent', pageId: 'scholarships', section: 'intro', field: 'body', fields, visible: true, restore: true });
     await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([CTA_BLOCK_DRAFT, { ...fields, id: 'intro__body', status: 'dirty' }]));
     expect(within(row).getByRole('button', { name: 'Restoring the item…' })).toBeDisabled();

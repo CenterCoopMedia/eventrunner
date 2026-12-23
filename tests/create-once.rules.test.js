@@ -11,6 +11,7 @@ import { getStorage } from 'firebase-admin/storage';
 
 const require = createRequire(import.meta.url);
 const { createSaveAnnouncementHandler } = require('../functions/src/admin/announcements.cjs');
+const { createCmsCreateContentHandler } = require('../functions/src/cms/content.cjs');
 const { createSaveUpdateHandler } = require('../functions/src/cms/updates.cjs');
 const store = require('../functions/src/cms/store.cjs');
 const { createSaveLiveUpdateHandler } = require('../functions/src/admin/liveUpdates.cjs');
@@ -183,6 +184,38 @@ describe('an update for the Updates page', () => {
     expect((await write('desk', 'again')).statusCode).toBe(409);
     await db.doc('cmsUpdates/live').delete();
     expect((await write('desk', 'again')).statusCode).toBe(200);
+  });
+});
+
+describe('a session, an event and a timeline entry', () => {
+  const session = { title: 'Lunch', description: 'Food for all.', dayId: 'day-1', startTime: '12:00', endTime: '13:00', location: 'Hall A', parentId: null };
+  const event = { title: 'Records clinic', startsAt: '2099-01-12T18:00:00.000Z' };
+  const entry = { year: 2020, title: 'First summit' };
+  const add = (token, collection, docId, fields, more = {}) => press(createCmsCreateContentHandler(deps), { collection, docId, fields, ...more }, token);
+
+  it.each([
+    ['cmsSchedule', session, { startTime: '12:30' }, /^A session with this title, day, time and place already exists\. Nothing was saved\./],
+    ['cmsSchedule', session, { location: 'Hall B' }, /^A session /],
+    ['cmsEvents', event, { startsAt: '2099-02-12T18:00:00.000Z' }, /^An event with this title and start already exists\. Nothing was saved\./],
+    ['cmsTimeline', entry, { title: 'Second summit' }, /^A timeline entry with this year and title already exists\. Nothing was saved\./],
+  ])('in %s is saved once by two people at once, and refused after a reload', async (collection, fields, other, words) => {
+    const answers = await Promise.all([add('desk', collection, 'one', fields), add('second', collection, 'two', fields)]);
+    expect(answers.map((res) => res.statusCode).sort(), JSON.stringify(answers.map((res) => res.body))).toEqual([200, 409]);
+    const again = await add('desk', collection, 'three', fields);
+    expect(again.body.error).toMatchObject({ code: 'already-posted', message: expect.stringMatching(words) });
+    expect(await rows(`${collection}_drafts`)).toHaveLength(1);
+    expect((await add('desk', collection, 'four', { ...fields, ...other })).statusCode).toBe(200);
+  });
+
+  it('is refused while the first one is on the site, and a deleted one can always come back', async () => {
+    await db.doc('cmsTimeline/live').set({ ...entry, visible: true, status: 'published', revision: 1 });
+    expect((await add('desk', 'cmsTimeline', 'again', entry)).statusCode).toBe(409);
+    expect((await add('desk', 'cmsTimeline', 'again', entry, { restore: true })).statusCode).toBe(200);
+  });
+
+  it('may wait for a date beside another copy of the same event', async () => {
+    expect((await add('desk', 'cmsEvents', 'one', { title: 'Records clinic' })).statusCode).toBe(200);
+    expect((await add('desk', 'cmsEvents', 'two', { title: 'Records clinic' })).statusCode).toBe(200);
   });
 });
 

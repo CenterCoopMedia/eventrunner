@@ -26,6 +26,7 @@ const { mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../co
  */
 
 const { requireAdmin } = require('../core/auth.cjs');
+const { AlreadyPostedError } = require('../core/createOnce.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/errors.cjs');
 const { BLOCK_TYPES } = require('shared/blockTypes');
 const { draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
@@ -519,6 +520,42 @@ async function gateAdminPost({ auth, db, getConfig }, req, res) {
 }
 
 /**
+ * The fields that make two new records the same thing on the public page
+ * (#2424), and what the editor says about it.
+ */
+const SAME_RECORD = Object.freeze({
+  cmsSchedule: {
+    keys: ['title', 'dayId', 'startTime', 'endTime', 'placeId', 'location', 'parentId'],
+    message: 'A session with this title, day, time and place already exists. Nothing was saved. Open it in the list of sessions to change or publish it. To add another one, change the title, time or place.',
+  },
+  // Two copies of an event may both wait for a date, so one without a start is not compared.
+  [SMALL_EVENTS_COLLECTION]: {
+    needs: 'startsAt',
+    keys: ['title', 'startsAt'],
+    message: 'An event with this title and start already exists. Nothing was saved. Open it in the list of events to change or publish it. To add another one, change the title or the start.',
+  },
+  [TIMELINE_COLLECTION]: {
+    keys: ['year', 'title'],
+    message: 'A timeline entry with this year and title already exists. Nothing was saved. Open it in the timeline list to change or publish it. To add another one, change the title.',
+  },
+});
+
+/**
+ * Refuse a new record that is there already, as a draft or on the site: typed
+ * again after a reload, or by two people at once. The editor gives each one a
+ * free id, so the id alone does not catch it. A taken id has its own refusal.
+ */
+async function refuseSameRecord({ db, tx, collection, docId, fields }) {
+  const rule = SAME_RECORD[collection];
+  if (!rule || typeof fields.title !== 'string' || !fields.title || (rule.needs && !fields[rule.needs])) return;
+  const found = await Promise.all([draftCollectionFor(collection), collection].map(
+    (name) => tx.get(db.collection(name).where('title', '==', fields.title)),
+  ));
+  const same = (stored) => rule.keys.every((key) => (stored[key] || null) === (fields[key] || null));
+  if (found.some((snap) => snap.docs.some((doc) => doc.id !== docId && same(doc.data())))) throw new AlreadyPostedError(rule.message);
+}
+
+/**
  * @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps
  */
 function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, log = console }) {
@@ -602,6 +639,8 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
           fields: smallEvent.fields,
         });
         if (!structure.ok) throw new RequestError(400, 'bad-request', structure.message);
+        // A deleted record that someone brings back is wanted, whatever else is there.
+        if (req.body?.restore !== true) await refuseSameRecord({ db, tx, collection, docId, fields: structure.fields });
 
         const written = await writeDraft({
           db,
@@ -623,6 +662,7 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
         const { status, code, message } = err.httpError;
         return sendError(res, status, code, message);
       }
+      if (err instanceof AlreadyPostedError) return sendError(res, err.status, err.code, err.message);
       if (isAlreadyExistsError(err)) {
         return sendError(res, 409, 'already-exists', alreadyExistsMessage(collection, docId));
       }

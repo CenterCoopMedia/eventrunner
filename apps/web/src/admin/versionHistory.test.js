@@ -128,6 +128,7 @@ describe('restoreRequestFor', () => {
         field: 'subtitle',
         fields: version.fields,
         visible: true,
+        restore: true,
       },
     });
     expect(restoreRequestFor('cmsContent', 'hero__subtitle', version, null)).toBeNull();
@@ -136,7 +137,7 @@ describe('restoreRequestFor', () => {
   it('creates another deleted record again', () => {
     expect(restoreRequestFor('cmsTimeline', 't1', entry({ year: 2020, title: 'First' }), null)).toEqual({
       endpoint: 'cmsCreateContent',
-      body: { collection: 'cmsTimeline', docId: 't1', fields: { year: 2020, title: 'First' }, visible: true },
+      body: { collection: 'cmsTimeline', docId: 't1', fields: { year: 2020, title: 'First' }, visible: true, restore: true },
     });
   });
 
