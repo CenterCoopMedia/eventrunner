@@ -104,6 +104,16 @@ async function rolePermissions(roles, request) {
   return permissions;
 }
 
+/** Read one project and plan it. `request` makes each call, so the caller chooses the identity. */
+async function readPlan({ projectId, region, request }) {
+  const read = await readProject({ projectId, region, request });
+  const member = `serviceAccount:${read.compute}`;
+  const held = [read.projectBindings, read.accountBindings, read.jobBindings || []]
+    .flatMap((bindings) => [...unconditional(bindings, member)]);
+  const permissions = await rolePermissions([...new Set([...held, ...COMPUTE_ROLES, SIGNER, JOB_EXECUTOR])].filter((role) => role !== EDITOR), request);
+  return { ...planFor({ ...read, permissionsOf: (role) => permissions.get(role) || [] }), member, projectBindings: read.projectBindings };
+}
+
 function parseArgs(argv) {
   const projects = [];
   let region = 'us-central1';
@@ -129,8 +139,9 @@ function makeRequest({ fetch, getAccessToken }) {
   };
 }
 
-function report(log, projectId, plan) {
-  log.log(`${projectId}: ${plan.ready ? 'ready' : 'NOT READY'}`);
+/** `name` is what the lines call the project. A public log gets the request id. */
+function report(log, name, plan) {
+  log.log(`${name}: ${plan.ready ? 'ready' : 'NOT READY'}`);
   for (const { resource, role } of plan.add) log.log(`  add     ${role} on ${resource}`);
   for (const { resource, role } of plan.remove) log.log(`  remove  ${role} on ${resource}`);
   if (plan.remove.length === 0) log.log('  remove  nothing: the compute account holds no unconditional Editor binding');
@@ -155,12 +166,7 @@ async function main(argv = process.argv.slice(2), deps = null) {
   let code = 0;
   for (const projectId of args.projects) {
     try {
-      const read = await readProject({ projectId, region: args.region, request });
-      const member = `serviceAccount:${read.compute}`;
-      const held = [read.projectBindings, read.accountBindings, read.jobBindings || []]
-        .flatMap((bindings) => [...unconditional(bindings, member)]);
-      const permissions = await rolePermissions([...new Set([...held, ...COMPUTE_ROLES, SIGNER, JOB_EXECUTOR])].filter((role) => role !== EDITOR), request);
-      const plan = planFor({ ...read, permissionsOf: (role) => permissions.get(role) || [] });
+      const plan = await readPlan({ projectId, region: args.region, request });
       report(log, projectId, plan);
       if (!plan.ready) code = 1;
     } catch (err) {
@@ -175,4 +181,4 @@ if (require.main === module) {
   main().then((code) => { process.exitCode = code; });
 }
 
-module.exports = { RUNTIME_CALLS, main, planFor };
+module.exports = { EDITOR, RUNTIME_CALLS, main, planFor, readPlan, report };
