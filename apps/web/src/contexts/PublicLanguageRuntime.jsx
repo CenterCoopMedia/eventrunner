@@ -7,6 +7,7 @@ import { isPublicPage } from 'shared/page';
 import { isDrawable, useContent } from './ContentContext.jsx';
 import { useEventConfig } from './EventConfigContext.jsx';
 import { IS_DEMO } from '../lib/demoMode.js';
+import { fetchEventList } from '../lib/organizerEvents.js';
 import { englishLanguage, isAdminRoute } from './PublicLanguageContext.jsx';
 
 const spanishText = (_en, es) => es;
@@ -37,6 +38,11 @@ function hasApprovedSpanish(content, event, features) {
     || (features?.schedule && content.scheduleData?.some((session) => session.visible && translated(session, 'session')));
 }
 
+// Small events are not in the content records, so the list the site shows is
+// asked. An event counts once its title has Spanish, as for its own address.
+const eventsHaveSpanish = ({ flagship, upcoming, past }) => [flagship, ...(upcoming ?? []), ...(past ?? [])]
+  .some((event) => Boolean(event?.translations?.es?.title));
+
 export default function PublicLanguageRuntime({ onChange }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -46,6 +52,8 @@ export default function PublicLanguageRuntime({ onChange }) {
   const { available, default: defaultLanguage } = contentLanguages(eventConfig);
   const [saved, setSaved] = useState(null);
   const [hydrated, setHydrated] = useState(false);
+  // Whether the small events have Spanish: null until asked, 'unknown' after a failed read.
+  const [spanishEvents, setSpanishEvents] = useState(null);
   const isAdmin = isAdminRoute(location.pathname);
   const multilingual = available.includes('es');
   const configReady = IS_DEMO || sources?.event === 'live';
@@ -60,6 +68,23 @@ export default function PublicLanguageRuntime({ onChange }) {
     setHydrated(true);
   }, []);
 
+  const browserLanguage = hydrated ? globalThis.navigator?.language?.toLowerCase().split('-')[0] : null;
+  // A list that did not load decides this visit only: nothing is stored or put
+  // in an address, so the next load asks again.
+  const undecided = spanishEvents === 'unknown';
+  const wantsSpanish = browserLanguage === 'es' && multilingual;
+  const askEvents = wantsSpanish && !isAdmin && !explicit && !savedLanguage && configReady && recordsReady
+    && content.readSource !== 'draft' && !IS_DEMO && defaultLanguage !== 'es' && features?.events === true
+    && !hasApprovedSpanish(content, eventConfig, features);
+
+  useEffect(() => {
+    if (!askEvents) return undefined;
+    const reading = new AbortController();
+    fetchEventList({}, reading.signal).then(eventsHaveSpanish, () => 'unknown')
+      .then((answer) => { if (!reading.signal.aborted) setSpanishEvents(answer); });
+    return () => reading.abort();
+  }, [askEvents]);
+
   useEffect(() => {
     if (!hydrated || isAdmin) return;
     if (explicit && (explicit === 'en' || configReady)) {
@@ -73,22 +98,23 @@ export default function PublicLanguageRuntime({ onChange }) {
     // intact and wait before remembering any automatic choice.
     if (!configReady || savedLanguage || content.readSource === 'draft') return;
     if (multilingual && !recordsReady) return;
-    const browserLanguage = globalThis.navigator?.language?.toLowerCase().split('-')[0];
-    const initial = browserLanguage === 'es' && multilingual && hasApprovedSpanish(content, eventConfig, features)
+    if (askEvents && spanishEvents === null) return;
+    const initial = wantsSpanish && (askEvents ? spanishEvents === true : hasApprovedSpanish(content, eventConfig, features))
       ? 'es'
       : browserLanguage === 'en' ? 'en' : defaultLanguage;
     setSaved(initial);
-    savePreference(initial);
-  }, [hydrated, isAdmin, explicit, configReady, saved, savedLanguage, content, multilingual, recordsReady, eventConfig, features, defaultLanguage]);
+    if (!undecided) savePreference(initial);
+  }, [hydrated, isAdmin, explicit, configReady, saved, savedLanguage, content, multilingual, recordsReady, eventConfig, features, defaultLanguage,
+    askEvents, browserLanguage, spanishEvents, undecided, wantsSpanish]);
 
   // Put the effective choice in a multilingual visit's history entry, so
   // switching language and then going Back restores the previous language.
   useEffect(() => {
-    if (isAdmin || !hydrated || !configReady || !multilingual || explicit || !savedLanguage) return;
+    if (isAdmin || !hydrated || !configReady || !multilingual || explicit || !savedLanguage || undecided) return;
     navigate(withContentLanguage(createPath(location), savedLanguage), {
       replace: true, state: location.state,
     });
-  }, [isAdmin, hydrated, configReady, multilingual, explicit, savedLanguage, location, navigate]);
+  }, [isAdmin, hydrated, configReady, multilingual, explicit, savedLanguage, undecided, location, navigate]);
 
   useEffect(() => {
     if (isAdmin) return;
@@ -98,7 +124,7 @@ export default function PublicLanguageRuntime({ onChange }) {
     return () => { root.lang = previous; };
   }, [isAdmin, language]);
 
-  const urlLanguage = explicit ?? (multilingual ? savedLanguage : null);
+  const urlLanguage = explicit ?? (multilingual && !undecided ? savedLanguage : null);
   const localizedContent = useMemo(() => language === 'es' ? projectContent(content, eventConfig) : content,
     [content, language, eventConfig]);
   const homeTitlePart = useMemo(() => {

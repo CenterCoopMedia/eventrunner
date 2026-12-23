@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter, HashRouter } from 'react-router';
 import { resolveContentVariant } from 'shared/contentLanguages';
 
@@ -12,6 +12,8 @@ vi.mock('../lib/contentSource.js', () => ({
   subscribeContentCollection: (name, _source, next) => { collections.set(name, next); return () => collections.delete(name); },
   subscribeSpeakersPublic: () => () => {},
 }));
+const fetchEventList = vi.fn();
+vi.mock('../lib/organizerEvents.js', () => ({ fetchEventList: (...args) => fetchEventList(...args) }));
 vi.mock('@generated/eventConfig.js', async (original) => {
   const data = await original();
   return { ...data, eventConfig: { ...data.eventConfig, contentLanguages: { default: 'es', available: ['en', 'es'] } } };
@@ -129,4 +131,64 @@ it.each([['served in Spanish', 'es'], ['from the English shell, with lang=es in 
     document.documentElement.lang = 'en';
     history.replaceState(null, '', '/');
   }
+});
+
+describe('the first visit of a Spanish browser to a site with small events (issue 2479)', () => {
+  const list = (translations) => ({ flagship: null, upcoming: [{ id: 'clinic', title: 'Data clinic', translations }], past: [] });
+  const saved = () => Object.entries(localStorage).filter(([key]) => key.startsWith('eventrunner:language:')).map(([, value]) => value);
+
+  function Language() {
+    const { language, available, localize } = usePublicLanguage();
+    return <><output data-testid="language">{language}</output>{available.length > 1 ? <a href={localize('/events')}>Events</a> : null}</>;
+  }
+
+  /** The site offers Spanish, and none of its pages, blocks or sessions has any. */
+  function visit(features = { events: true }) {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('es-MX');
+    history.replaceState(null, '', '/');
+    render(<BrowserRouter><EventConfigProvider><ContentProvider pathname="/">
+      <PublicLanguageProvider><Language /></PublicLanguageProvider>
+    </ContentProvider></EventConfigProvider></BrowserRouter>);
+    act(() => {
+      config.get('event')({ contentLanguages: { default: 'en', available: ['en', 'es'] } });
+      config.get('features')(features);
+      collections.get('cmsPages')([]);
+      collections.get('cmsContent')([]);
+      collections.get('cmsSchedule')?.([]);
+    });
+  }
+
+  beforeEach(() => { fetchEventList.mockReset(); });
+  afterEach(() => { vi.restoreAllMocks(); history.replaceState(null, '', '/'); });
+
+  it('starts in Spanish when an event has a Spanish title', async () => {
+    fetchEventList.mockResolvedValue(list({ es: { title: 'Taller de datos' } }));
+    visit();
+    await waitFor(() => expect(screen.getByTestId('language')).toHaveTextContent('es'));
+    expect(saved()).toEqual(['es']);
+    expect(fetchEventList).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts in the site language when no event has one', async () => {
+    fetchEventList.mockResolvedValue(list({ es: {} }));
+    visit();
+    await waitFor(() => expect(saved()).toEqual(['en']));
+    expect(screen.getByTestId('language')).toHaveTextContent('en');
+  });
+
+  it('remembers nothing when the list did not load, so the next visit asks again', async () => {
+    fetchEventList.mockRejectedValue(new Error('offline'));
+    visit();
+    // The page is ready in the site's language, and no address holds that choice.
+    expect(await screen.findByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events');
+    expect(screen.getByTestId('language')).toHaveTextContent('en');
+    expect(location.search).toBe('');
+    expect(saved()).toEqual([]);
+  });
+
+  it('asks for no list on a site without small events', async () => {
+    visit({ events: false });
+    await waitFor(() => expect(saved()).toEqual(['en']));
+    expect(fetchEventList).not.toHaveBeenCalled();
+  });
 });

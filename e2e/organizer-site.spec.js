@@ -277,6 +277,18 @@ test.describe.serial('an organization site', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Data workshop' })).toBeVisible();
   });
 
+  test('a Spanish browser starts in Spanish when only an event has Spanish words', async ({ browser, baseURL }) => {
+    await doc('config/event').set({ contentLanguages: { default: 'en', available: ['en', 'es'] } }, { merge: true });
+    await put('e2e-spanish', event(12, { title: 'Data workshop', translations: { es: { title: 'Taller de datos' } } }));
+    const context = await browser.newContext({ baseURL, locale: 'es-MX' });
+    const page = await context.newPage();
+    await page.goto('/events');
+    await expect(page.getByRole('link', { name: 'Taller de datos' })).toBeVisible();
+    await expect(page).toHaveURL(/[?&]lang=es/);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await context.close();
+  });
+
   test('an event opened with no signal is not called missing, and opens when the signal is back', async ({ page, context }) => {
     await put('e2e-no-signal', event(1, { title: 'Signal clinic' }));
     await page.goto('/events');
