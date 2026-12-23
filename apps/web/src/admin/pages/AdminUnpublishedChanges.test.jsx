@@ -101,7 +101,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 import App from '../../App.jsx';
-import { placementWords } from './AdminUnpublishedChanges.jsx';
+import { placementWords } from '../components/BlockPlacement.jsx';
 import { subscribePendingCounts } from '../pendingCountsSource.js';
 import { unavailableButtonClass } from '../components/formControls.jsx';
 import { markTourDone } from '../tourState.js';

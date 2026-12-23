@@ -10,7 +10,7 @@ import { summarizePublish } from './publishResult.js';
 import { state } from './recordState.js';
 import { sectionTier } from './AdminLayout.jsx';
 import { toMillis } from './publishRunWords.js';
-import { blockEditorPath } from '../lib/adminPaths.js';
+import { blockEditorPath, unplacedBlockAnchor } from '../lib/adminPaths.js';
 import { blockPlacements } from './contentDoc.js';
 
 /** Newest first; a missing time sorts after every known one. */
@@ -90,10 +90,15 @@ export function editorPathFor(collection, row, pages = []) {
   let path = null;
   if (collection === 'cmsContent') {
     // The editor opens a section the page draft has; an implicit hero has none.
-    const owner = blockPlacements(row, pages).find((place) => place.inDraft && !place.implicit);
-    path = owner && row.field
-      ? blockEditorPath(owner.pageId, row.section, row.field)
-      : '/admin/pages';
+    const places = blockPlacements(row, pages);
+    const owner = places.find((place) => place.inDraft && !place.implicit);
+    // Only the published page has it: that page's editor is where to put the section back.
+    const liveOwner = places.find((place) => !place.inDraft && !place.implicit);
+    if (owner && row.field) path = blockEditorPath(owner.pageId, row.section, row.field);
+    else if (liveOwner) path = `/admin/pages/${encode(liveOwner.pageId)}`;
+    else path = '/admin/pages';
+    if (sectionTier(path) !== 'staff') return null;
+    return places.length === 0 && row.id ? `${path}#${encode(unplacedBlockAnchor(row.id))}` : path;
   } else if (collection === 'cmsPages' && row?.id &&
     isNavigationLink(pages.find((page) => page.id === row.id)?.current)) {
     path = `/admin/pages/links/${encode(row.id)}`;

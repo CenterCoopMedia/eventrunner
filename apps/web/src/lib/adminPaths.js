@@ -14,6 +14,11 @@ export function pageSectionPath(pageId, sectionId) {
   return `/admin/pages/${encode(pageId)}?section=${encode(sectionId)}`;
 }
 
+/** The id of an unplaced block's row on the Pages list, under "Not on any page". */
+export function unplacedBlockAnchor(docId) {
+  return `unplaced-${docId}`;
+}
+
 /** The editor for one block, or a new block when `field` is '_new'. */
 export function blockEditorPath(pageId, sectionId, field) {
   return `/admin/pages/${encode(pageId)}/sections/${encode(sectionId)}/blocks/${encode(field)}`;

@@ -148,10 +148,14 @@ describe('editorPathFor', () => {
     );
   });
 
-  it('sends a content block no page lists to the pages list', () => {
-    expect(editorPathFor('cmsContent', { id: 'gone__x', section: 'gone', field: 'x' }, pages)).toBe('/admin/pages');
-    expect(editorPathFor('cmsContent', { id: 'hero__x', section: 'hero', field: 'x' }, [])).toBe('/admin/pages');
-    expect(editorPathFor('cmsContent', { id: 'odd' }, pages)).toBe('/admin/pages');
+  it('sends a content block no page lists to its row on the pages list', () => {
+    expect(editorPathFor('cmsContent', { id: 'gone__x', section: 'gone', field: 'x' }, pages)).toBe('/admin/pages#unplaced-gone__x');
+    expect(editorPathFor('cmsContent', { id: 'odd' }, pages)).toBe('/admin/pages#unplaced-odd');
+  });
+
+  it('sends a block that only the published page has to that page', () => {
+    const faq = { id: 'faq', live: { visible: true, sections: [{ id: 'hours' }] }, current: { visible: true, sections: [] } };
+    expect(editorPathFor('cmsContent', { id: 'hours__x', section: 'hours', field: 'x' }, [faq])).toBe('/admin/pages/faq');
   });
 
   it('encodes every segment, and gives no link where a segment would leave its section', () => {

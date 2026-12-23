@@ -1009,6 +1009,40 @@ test('cmsDeleteContent repeated answers the same success with no revision and on
   assert.equal(db.ids('admin_logs').length, 1);
 });
 
+// Issue #2060: "Not on any page" says that visitors see no change. An old tab
+// can press Delete after someone put the block's section back.
+for (const [where, pages] of [
+  ['live', { 'cmsPages/faq': { sections: [{ id: 'removed' }] } }],
+  ['draft', { 'cmsPages/faq': { sections: [] }, 'cmsPages_drafts/faq': { sections: [{ id: 'removed' }] } }],
+]) {
+  test(`cmsDeleteContent refuses an unplaced delete while a ${where} page has the section`, async () => {
+    const db = makeFakeDb({
+      'cmsContent/removed__people': { section: 'removed', field: 'people', value: '1', visible: true, revision: 1 },
+      ...pages,
+    });
+    const res = fakeRes();
+    await createCmsDeleteContentHandler(deps(db))(req({ body: { section: 'removed', field: 'people', unplaced: true } }), res);
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.error.message, /is on a page again, so it was not deleted/);
+    assert.ok(db.read('cmsContent', 'removed__people'));
+    assert.equal(db.ids('admin_logs').length, 0);
+  });
+}
+
+test('cmsDeleteContent deletes an unplaced block once, also when it is sent twice at once', async () => {
+  const db = makeFakeDb({
+    'cmsContent/removed__people': { section: 'removed', field: 'people', value: '1', visible: true, revision: 1 },
+    'cmsPages/faq': { sections: [{ id: 'intro' }] },
+  });
+  const handler = createCmsDeleteContentHandler(deps(db));
+  const [a, b] = [fakeRes(), fakeRes()];
+  const body = { section: 'removed', field: 'people', unplaced: true };
+  await Promise.all([handler(req({ body }), a), handler(req({ body }), b)]);
+  assert.deepEqual([a.statusCode, b.statusCode], [200, 200]);
+  assert.equal(db.read('cmsContent', 'removed__people'), undefined);
+  assert.equal(db.ids('admin_logs').length, 1);
+});
+
 test('cmsDeleteContent sent twice at once deletes once, both succeed, one audit row', async () => {
   const db = makeFakeDb({
     'cmsContent/hero__title': { value: 'live', visible: true, revision: 1 },

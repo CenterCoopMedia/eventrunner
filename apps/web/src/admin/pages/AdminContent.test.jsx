@@ -266,6 +266,35 @@ describe('blocks not on any page', () => {
     expect(screen.getByText('Moved “', { exact: false })).toHaveTextContent('Moved “Bring a notebook.” and published the block.');
   });
 
+  it('opens the row a link names, and deletes the block after a plain question', async () => {
+    const orphan = { ...BODY_BLOCK_DRAFT, id: 'removed__body', section: 'removed', status: undefined };
+    sources.cmsPages = [SCHOLARSHIPS_PAGE];
+    sources.cmsContent = [{ ...orphan, id: 'removed__other', field: 'other', value: 'Another block.' }, orphan];
+    await renderAt('/admin/pages#unplaced-removed__body');
+    const recovery = await screen.findByRole('region', { name: 'Not on any page' });
+    const [other, row] = ['Another block.', 'Scholarships open in spring.'].map((title) => within(recovery).getByText(title).closest('li'));
+    expect(within(row).getByRole('combobox', { name: 'Destination section' })).toBeInTheDocument();
+    expect(within(other).queryByRole('combobox')).toBeNull();
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Delete this block…' }));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(within(row).getByText(/Visitors see no change, because it is on no page\./)).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Keep it' })).toBeEnabled();
+
+    fetch.mockImplementationOnce(async () => errorResponse(409, 'conflict', 'This block is on a page again, so it was not deleted.'));
+    fireEvent.click(within(row).getByRole('button', { name: 'Delete this block' }));
+    expect(await within(row).findByRole('alert')).toHaveTextContent('This block is on a page again');
+
+    fetch.mockImplementationOnce(async () => okResponse({ deleted: [] }));
+    const confirm = within(row).getByRole('button', { name: 'Delete this block' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(await screen.findByText('Deleted “', { exact: false })).toHaveTextContent('Deleted “Scholarships open in spring.”.');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(urlOf(1)).toMatch(/\/cmsDeleteContent$/);
+    expect(bodyOf(1)).toEqual({ section: 'removed', field: orphan.field, expected: { edit: 'live:2', live: 2 }, unplaced: true });
+  });
+
   it('offers a full home hero as the destination for an orphaned picture', async () => {
     sources.cmsPages = [{ ...HOME_PAGE, systemPage: true, sections: [{ ...HOME_PAGE.sections[0], maxBlocks: 2 }] }];
     sources.cmsContent = [
