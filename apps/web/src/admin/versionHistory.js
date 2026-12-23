@@ -198,7 +198,7 @@ export function restoreRequestFor(collection, docId, entry, current, { pageId = 
     if (collection === 'cmsContent' && !nonEmpty(pageId)) return null;
     return {
       endpoint: 'cmsCreateContent',
-      body: { collection, ...target, ...(collection === 'cmsContent' ? { pageId } : {}), fields, visible },
+      body: { collection, ...target, ...(collection === 'cmsContent' ? { pageId } : {}), fields, visible, restore: true },
     };
   }
 
