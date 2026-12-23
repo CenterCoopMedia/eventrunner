@@ -1,0 +1,373 @@
+{
+  "fonts": [
+    {
+      "file": "archivo-condensed-latin",
+      "family": "Archivo SemiBold Condensed",
+      "version": "Version 2.001",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "eaac911b985e1f7619256d8ec8cd367417dc8952",
+        "sha256": "b63a3c2762c5cfed13229240852cdd0bd25ac136d8dd0d6cc6af5739acd7f3af"
+      },
+      "hinting": true,
+      "licence": "archivo-OFL.txt"
+    },
+    {
+      "file": "avara-latin",
+      "family": "Avara",
+      "version": "Version 001.000 ",
+      "upstream": "Velvetyne, the foundry's own woff2, subset to Latin",
+      "source": {
+        "blob": "2c217b9b7e50160355c71938b15d5625ba774ff9",
+        "sha256": "5ed24962bff6eccf4ea211401bd6edfe6aa4c666a83efc2e081b558af19e46dc"
+      },
+      "hinting": true
+    },
+    {
+      "file": "bagnard-latin",
+      "family": "Bagnard",
+      "version": "1.000",
+      "upstream": "Love Letters, the foundry's own woff2, subset to Latin",
+      "source": {
+        "blob": "e8a12a96878e5aefd9a6e0260b5ea49a875f00d9",
+        "sha256": "717c1ed49eac4873b43b7dea4924c49f4ea5e79a346f0c294f6c8251c3ba1f1c"
+      },
+      "hinting": true
+    },
+    {
+      "file": "besley-latin",
+      "family": "Besley",
+      "version": "Version 2.001",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "778ce113c6d07c7717db4ef03d17a96b40a7e475",
+        "sha256": "91396956fe0668950ca51445b3d819b82cc5785eab9e33b6a5488d62b310148a"
+      },
+      "hinting": true,
+      "licence": "besley-OFL.txt"
+    },
+    {
+      "file": "cabin-latin",
+      "family": "Cabin",
+      "version": "Version 3.001",
+      "upstream": "fonts.gstatic.com/s/cabin/v35/u-4i0qWljRw-PfU81xCKCpdpbgZJl6Xvqdns.woff2 (Google Fonts latin slice)",
+      "source": {
+        "blob": "7dc60fa8f91f06e85787650498a7280fe4af510c",
+        "sha256": "f51448b0b7f024d139fb7598d21b4e06e8174268ac93fc26cc2d4196144cb672"
+      },
+      "hinting": true
+    },
+    {
+      "file": "caveat-latin",
+      "family": "Caveat",
+      "version": "Version 2.000",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "56da69bb8c2c708db89db54698e8433e83547fc6",
+        "sha256": "e688dfbb42e89671dee400fa415cfe4eae5f0bd1cbe160395801fbcf8a36de81"
+      },
+      "hinting": true,
+      "licence": "caveat-OFL.txt"
+    },
+    {
+      "file": "fragment-mono-latin",
+      "family": "Fragment Mono",
+      "version": "Version 1.011",
+      "upstream": "Wei Huang, the foundry's own woff2, subset to Latin",
+      "source": {
+        "blob": "39ff33ac7a9796a525483c4baf364fc55ad13f9a",
+        "sha256": "4da208e915399d53da773ac271b742a51d16eea61001e86544e0489dba82a4f6"
+      },
+      "hinting": true
+    },
+    {
+      "file": "fraunces-latin",
+      "family": "Fraunces",
+      "version": "Version 1.000",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "9cebf00df267edc239768233777d297940a1c238",
+        "sha256": "625c10f779824cc3dfa44fe40bf40ca7868ced53fa42968b32ff7da60d3ed8e5"
+      },
+      "hinting": true,
+      "licence": "fraunces-OFL.txt"
+    },
+    {
+      "file": "ibm-plex-mono-400-latin",
+      "family": "IBM Plex Mono",
+      "version": "Version 2.3",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "0804aaff92260b5359330f63e05b9ac25ccabeee",
+        "sha256": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7"
+      },
+      "hinting": true,
+      "licence": "ibm-plex-mono-OFL.txt"
+    },
+    {
+      "file": "ibm-plex-mono-600-latin",
+      "family": "IBM Plex Mono SemiBold",
+      "version": "Version 2.3",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "67aeeb0104a02cf060b813abf6dcb6fdb97b7512",
+        "sha256": "0d1f0b8d0722224e32e9f28261bdc86c79115be73444ae5eceb73976a1bcdf83"
+      },
+      "hinting": true
+    },
+    {
+      "file": "ibm-plex-sans-latin",
+      "family": "IBM Plex Sans",
+      "version": "Version 3.201",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "1dcb8d376b74f0563877453a6a7d2bdda639b7e3",
+        "sha256": "38afb3f8955507ea8a5ff3cc12049b68647115aee31b42548b1d69f0c6718eb3"
+      },
+      "hinting": true,
+      "licence": "ibm-plex-sans-OFL.txt"
+    },
+    {
+      "file": "karrik-latin",
+      "family": "Karrik",
+      "version": "Version 1.500",
+      "upstream": "Velvetyne, the foundry's own woff2, subset to Latin",
+      "source": {
+        "blob": "916d50207c69902fb89c6dd77f5ac39a05813f37",
+        "sha256": "dbe2ca62709a945e8522f38080972b2513c71d1074044051ad2c2a4648e4facc"
+      },
+      "hinting": true
+    },
+    {
+      "file": "libre-baskerville-latin",
+      "family": "Libre Baskerville",
+      "version": "Version 2.005",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "7887332a0425c94113a9e4cf8afeedf7f9928076",
+        "sha256": "8502c148970be52549faab57f1089cfa34842c4f74c2a203981f85f38148eb64"
+      },
+      "hinting": true,
+      "licence": "libre-baskerville-OFL.txt"
+    },
+    {
+      "file": "libre-caslon-display-latin",
+      "family": "Libre Caslon Display",
+      "version": "Version 1.100",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "3c0e63b646b381092cfe9db0846c2658eb0511cb",
+        "sha256": "84267e937417f10dff37df818c5ef7f1e9f2e6a703e03c2dd286d3320af53269"
+      },
+      "hinting": true,
+      "licence": "libre-caslon-display-OFL.txt"
+    },
+    {
+      "file": "libre-caslon-text-400-latin",
+      "family": "Libre Caslon Text",
+      "version": "Version 1.100",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "92a51c0bb1db4ba56f45816dd2a42f0ae9f0323f",
+        "sha256": "29310efc1007f608549e29ff78fa5ce8dffe0c1aa82c21b082d1de9dfc7334f0"
+      },
+      "hinting": true,
+      "licence": "libre-caslon-text-OFL.txt"
+    },
+    {
+      "file": "libre-caslon-text-700-latin",
+      "family": "Libre Caslon Text",
+      "version": "Version 1.100",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "ac5fb46f28b5a10e1ad60b352cda6fd5badac0bb",
+        "sha256": "2819c345e64c715cc4235a5e9c3576351d28b4c0bbbeb934fcbd50ceab0406a0"
+      },
+      "hinting": true
+    },
+    {
+      "file": "libre-franklin-latin",
+      "family": "Libre Franklin Thin",
+      "version": "Version 3.000",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "1c0c5390d52a92e2f637d0e2735a1d2bb351203f",
+        "sha256": "8653ea9ca28d26de0e8a744a4f4ca2efe6a24a3f34c56fa0b4abbf9ef4688bc9"
+      },
+      "hinting": true,
+      "licence": "libre-franklin-OFL.txt"
+    },
+    {
+      "file": "merriweather-400-latin",
+      "family": "Merriweather Light 18pt",
+      "version": "Version 2.100",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "05d13e2c244bb281f4db2e154d0d4039bc19fcec",
+        "sha256": "69df1477fd40e57cc1e425a0fb82995de9d8d2f5a219b024002b94e17ee6e36d"
+      },
+      "hinting": true,
+      "rfn": "Merriweather",
+      "rename": {
+        "from": "Merriweather",
+        "to": "Event Runner Serif M"
+      },
+      "licence": "merriweather-OFL.txt"
+    },
+    {
+      "file": "merriweather-700-latin",
+      "family": "Merriweather Light 18pt",
+      "version": "Version 2.100",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "be94ddac1229e2cb11b5ca62f31dd78851e20007",
+        "sha256": "7104b7723c382c21d6f7277439dbc9558cccceb02a52fadc4f6a73b2bfe8f2ae"
+      },
+      "hinting": true,
+      "rfn": "Merriweather",
+      "rename": {
+        "from": "Merriweather",
+        "to": "Event Runner Serif M"
+      }
+    },
+    {
+      "file": "newsreader-latin",
+      "family": "Newsreader 16pt 16pt",
+      "version": "Version 1.003",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "fe9981b9afd309776b59ba521bee6ce7b18cce64",
+        "sha256": "4ecd1e6618dff6ccc9a9f92d758d7faf087da600f245aaf6670fcb9748ca7cfa"
+      },
+      "hinting": true,
+      "licence": "newsreader-OFL.txt"
+    },
+    {
+      "file": "overpass-latin",
+      "family": "Overpass",
+      "version": "Version 4.000",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "e8442fead1a1c97d8e3b3b8440069e35e6d25c68",
+        "sha256": "e97197c98b29e061678a04340e642b88c1541478c23470ac77fef16e5622d7c7"
+      },
+      "hinting": true,
+      "licence": "overpass-OFL.txt"
+    },
+    {
+      "file": "overpass-mono-latin",
+      "family": "Overpass Mono Light",
+      "version": "Version 4.000",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "3ae50435f918c1ce4e1db77a554d4cf74a2a0f3c",
+        "sha256": "7ac13764a951e90a4cc2703053ec2aeab085e08dfc830b8bae20ce99bf3423ec"
+      },
+      "hinting": true,
+      "licence": "overpass-mono-OFL.txt"
+    },
+    {
+      "file": "playfair-display-600-latin",
+      "family": "Playfair Display",
+      "version": "Version 1.203",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "c19fbc1da4c631a18dace1dce97ae3d7d919a646",
+        "sha256": "5d2286941a6b02a29387efa94809a064f8917598eafa67b938261cf13bb887cd"
+      },
+      "hinting": true,
+      "rfn": "Playfair Display",
+      "rename": {
+        "from": "Playfair Display",
+        "to": "Event Runner Display P"
+      }
+    },
+    {
+      "file": "public-sans-latin",
+      "family": "Public Sans Thin",
+      "version": "Version 2.001",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "331778e64c25c444f3d3573c7dd1fdd1f32679f6",
+        "sha256": "1787ce41188e6980747350bde260e9f9696699232ebbd1f4291013a99c2f9eac"
+      },
+      "hinting": true,
+      "licence": "public-sans-OFL.txt"
+    },
+    {
+      "file": "source-sans-3-latin",
+      "family": "Source Sans 3 ExtraLight",
+      "version": "Version 3.052",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "864cc4177aab8cc9312a81d4b7b6af7fdcf4092c",
+        "sha256": "7a19a7027e125257d310c6dbd78ae3a30b5ea1e3794d60b12bb28227a003bfda"
+      },
+      "hinting": true,
+      "rfn": "Source",
+      "rename": {
+        "from": "Source Sans 3",
+        "to": "Event Runner Sans S"
+      },
+      "licence": "source-sans-3-OFL.txt"
+    },
+    {
+      "file": "source-serif-4-latin",
+      "family": "Source Serif 4",
+      "version": "Version 4.004",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "30dbe2d6277f9764c9c1bdc697da340eff0b6ef8",
+        "sha256": "c1df4596be5029233ed2afbb8b2f6ea20784b3fb1aa5d6b5c6519ccd85eb3dfb"
+      },
+      "hinting": true,
+      "clip": {
+        "wght": [
+          400,
+          700
+        ]
+      },
+      "rfn": "Source",
+      "rename": {
+        "from": "Source Serif 4",
+        "to": "Event Runner Serif S"
+      },
+      "licence": "source-serif-4-OFL.txt"
+    },
+    {
+      "file": "spectral-600-latin",
+      "family": "Spectral SemiBold",
+      "version": "Version 2.005",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "3f56161f258315fa3bcad8adc9c21ed4cc8f1ca7",
+        "sha256": "33faca8b5795a0de1af77cbc43a050a3655c4b1e03e04847fdef4d19d2e361d2"
+      },
+      "hinting": true,
+      "licence": "spectral-OFL.txt"
+    },
+    {
+      "file": "vollkorn-latin",
+      "family": "Vollkorn",
+      "version": "Version 5.001",
+      "upstream": "Google Fonts latin slice (fonts.googleapis.com/css2)",
+      "source": {
+        "blob": "e516b6a82670b381403a049f690eeb2c8adf67b3",
+        "sha256": "950887249ac08d4d5e548ef01c1b9bd83f7f9fa3f2898afee7130174c616ade6"
+      },
+      "hinting": true,
+      "licence": "vollkorn-OFL.txt"
+    },
+    {
+      "file": "young-serif-latin",
+      "family": "Young Serif",
+      "version": "Version 3.003",
+      "upstream": "github.com/noirblancrouge/YoungSerif YoungSerif-Regular.ttf, subset to Latin",
+      "source": {
+        "blob": "eca7644c9ba811d1d27b0e54d096fb0da358204e",
+        "sha256": "aa88cc1dea775d181efddd760e8cdd1251ad6166f993e064d98790cb77d6b4ec"
+      },
+      "hinting": true
+    }
+  ]
+}
