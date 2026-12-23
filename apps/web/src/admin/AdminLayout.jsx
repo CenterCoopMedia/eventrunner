@@ -78,6 +78,7 @@ import { AdminCrumbContext, AdminEmptyState } from './components/adminChrome.jsx
 import AdminIcon from './components/AdminIcon.jsx';
 import AdminIconControl from './components/AdminIconControl.jsx';
 import PendingChangesCount from './components/PendingChangesCount.jsx';
+import AdminClosedSiteNotice from './components/AdminClosedSiteNotice.jsx';
 import AdminOfflineNotice from './components/AdminOfflineNotice.jsx';
 import EditHoldAsks from './editHoldAsks.jsx';
 import ReportProblemDialog from './components/ReportProblemDialog.jsx';
@@ -967,6 +968,7 @@ function AdminDesk() {
         {...(!wide && mobileDocketOpen ? { inert: '' } : null)}
       >
         <AdminOfflineNotice />
+        <AdminClosedSiteNotice />
         {/* An ask for a record held in a part of the page that is hidden. */}
         <EditHoldAsks />
         <div className="admin-stone w-full">
