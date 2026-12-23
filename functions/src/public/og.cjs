@@ -213,10 +213,14 @@ function resolveMeta({ event, update, canonicalUrl }) {
 const TITLE_RE = /<title>[\s\S]*?<\/title>/i;
 const HEAD_CLOSE_RE = /<\/head>/i;
 
-function setDocumentLanguage(template, language) {
+// `pageLanguage` is the language the page's own words load in, when its record
+// text stays English. The app waits for that language before its first draw
+// (apps/web/src/contexts/PublicLanguageProvider.jsx).
+function setDocumentLanguage(template, language, pageLanguage) {
+  const page = pageLanguage && pageLanguage !== language ? ` data-page-language="${escapeHtml(pageLanguage)}"` : '';
   return template.replace(/<html\b([^>]*)>/i, (_, attributes) => {
     const rest = attributes.replace(/\slang\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, '');
-    return `<html lang="${escapeHtml(language)}"${rest}>`;
+    return `<html lang="${escapeHtml(language)}"${page}${rest}>`;
   });
 }
 
@@ -251,7 +255,7 @@ function buildOgHtml({ template, meta }) {
     `<meta name="twitter:description" content="${description}">`,
   ].join('\n    ');
 
-  let html = withIcon(meta.language ? setDocumentLanguage(template, meta.language) : template, meta.icon);
+  let html = withIcon(meta.language ? setDocumentLanguage(template, meta.language, meta.pageLanguage) : template, meta.icon);
   // Replace an existing <title> rather than doubling it — most SPA
   // templates ship a static one for first paint before hydration.
   // Replacer FUNCTIONS, not replacement strings: escapeHtml does not touch
@@ -354,7 +358,10 @@ function createUpdatesMetaHandler({
       const urls = publicRouteUrls(path, update, 'update', config.event);
       const canonicalUrl = !id && !mount ? origin : joinEventPath(publicBase, urls.en);
       const meta = resolveMeta({ event: config.event, update, canonicalUrl });
-      meta.language = selectContentLanguage(config.event, requestedContentLanguage(req));
+      // Update posts have no Spanish text, so the card says English.
+      const selected = selectContentLanguage(config.event, requestedContentLanguage(req));
+      meta.language = urls[selected] ? selected : 'en';
+      meta.pageLanguage = selected;
       meta.canonical = Boolean(update);
       meta.icon = resolveIcon({ config, publicBase });
 
@@ -827,6 +834,7 @@ const MAX_EVENT_JSON_LD_PERFORMERS = 100;
 
 /** Routes that describe the organizer or a small event, never the conference. */
 const SMALL_EVENT_KINDS = new Set(['events', 'small-event']);
+const RECORDS_WITHOUT_SPANISH = new Set(['speaker', 'sponsor']);
 
 function resolveTimestamp(now) {
   const value = typeof now === 'function' ? now() : now;
@@ -1339,11 +1347,15 @@ function resolveRouteMeta({
     };
   }
   const home = path === '/' ? homepageMetadata(event, homeBlocks) : null;
-  const language = home && !home.text[selectedLanguage] ? 'en' : selectedLanguage;
   const urls = home?.urls ?? publicRouteUrls(canonicalPath, subject.doc, subject.kind, event, spanishSections);
+  // Speaker and sponsor records have no Spanish text, so their card says English.
+  const untranslated = home ? !home.text[selectedLanguage]
+    : RECORDS_WITHOUT_SPANISH.has(subject.kind) && !urls[selectedLanguage];
+  const language = untranslated ? 'en' : selectedLanguage;
   const described = {
     ...shell,
     language,
+    pageLanguage: selectedLanguage,
     url: joinEventPath(publicBase, urls[language] ?? urls.en),
     alternates: urls.es
       ? Object.entries(urls).map(([locale, href]) => ({ locale, href: joinEventPath(publicBase, href) }))
@@ -1460,7 +1472,7 @@ function buildRouteHtml({ template, meta }) {
   if (meta.speaker) tags.push(`<script type="application/json" id="speaker-outline">${jsonLdPayload(meta.speaker)}</script>`);
   const block = tags.join('\n    ');
 
-  const localized = withIcon(meta.language ? setDocumentLanguage(template, meta.language) : template, meta.icon);
+  const localized = withIcon(meta.language ? setDocumentLanguage(template, meta.language, meta.pageLanguage) : template, meta.icon);
   const html = TITLE_RE.test(localized)
     ? localized.replace(TITLE_RE, () => `<title>${title}</title>`)
     : localized;
