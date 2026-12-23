@@ -25,6 +25,7 @@ const ReviewApplication = lazyPage(() => import('./pages/review/ReviewApplicatio
 const ReviewQueue = lazyPage(() => import('./pages/review/ReviewQueue.jsx'));
 const ProblemReportReceipts = lazyPage(() => import('./pages/review/ProblemReportReceipts.jsx'));
 const SignupLinks = lazyPage(() => import('./pages/review/SignupLinks.jsx'));
+const SiteErrors = lazyPage(() => import('./pages/review/SiteErrors.jsx'));
 const Deployments = lazyPage(() => import('./pages/review/Deployments.jsx'));
 
 const MARK = (
@@ -197,6 +198,7 @@ export function AppRoutes() {
           <Route path="/review/problem-reports" element={<ProblemReportReceipts />} />
           <Route path="/review/links" element={<SignupLinks />} />
           <Route path="/review/deployments" element={<Deployments />} />
+          <Route path="/review/site-errors" element={<SiteErrors />} />
           <Route path="/review/:appId" element={<ReviewApplication />} />
         </Route>
         <Route path="*" element={<NotFound />} />

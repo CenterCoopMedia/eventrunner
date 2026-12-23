@@ -9,7 +9,8 @@ name: Email reconcile
 # functions/src/ticketing/commerceEmail.cjs), passing on a second token
 # from this job. The console sends one alert per new miss, and
 # this run fails, so a missing email is red here even when the mail
-# provider is down. Both tokens are this job's GitHub OIDC tokens; the
+# provider is down. A second step has the console count the open errors on
+# each client site (issue #1658). All tokens are this job's GitHub OIDC tokens; the
 # console and the client sites accept only this file on main in their own
 # repository.
 #
@@ -112,12 +113,17 @@ jobs:
             -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
             --data-binary @reconcile.json "${CONSOLE_PUBLIC_URL%/}/api/emailReconcile")
           if [ "$status" != 200 ]; then
-            echo "::error::The console did not run the email check (HTTP $status, $(jq -c . result.json 2>/dev/null || echo 'unreadable answer'))."
+            echo "::error::The console did not run the email check (HTTP $status)."
             exit 1
           fi
+          # This log is public: a miss on a client site shows only its kind, never the site, the order or how many.
+          # The alert email and email_reconcile_alerts in the console name each one.
+          public='def short: if test("^order-(confirmation|check):") then sub(":.*"; ": missed, see the Console") else . end;
+            def ids: map(short) | unique;
+            def misses: map(if .errorId | test("^order-") then {errorId: (.errorId | short)} else {errorId, email, state} end) | unique;'
           if [ "$(jq -r '.dryRun // false' result.json)" = true ]; then
-            jq '{since, noCursor, wouldAlert, misses: [.misses[] | {errorId, email, record, state}], skipped}' result.json
-            line=$(jq -r '"dry run\(if .noCursor then ", no cursor" else "" end), \(.wouldAlert | length) misses would alert"' result.json)
+            jq "$public"'{since, noCursor, wouldAlert: (.wouldAlert | ids), misses: (.misses | misses), skipped}' result.json
+            line=$(jq -r "$public"'"dry run\(if .noCursor then ", no cursor" else "" end), \(.wouldAlert | ids | length) entries would alert"' result.json)
             echo "Email reconcile: $line (window from $(jq -r .since result.json))." >> "$GITHUB_STEP_SUMMARY"
             # A start_from the console could not use (not an ISO time, in the future, under 10 minutes
             # old or past the 30-day receipt lifetime) leaves no cursor, so that run fails.
@@ -133,10 +139,36 @@ jobs:
             echo "::warning::$line."
             exit 0
           fi
-          jq -c '{misses: [.misses[] | {errorId, state}], skipped, alerted, unsent}' result.json
+          jq -c "$public"'{misses: (.misses | misses), skipped, alerted: (.alerted | ids), unsent: (.unsent | ids)}' result.json
           # A miss already alerted on an earlier run stays listed but does not
           # fail again; a new miss or an alert that did not go out does.
           if [ "$(jq '(.alerted | length) + (.unsent | length)' result.json)" != 0 ]; then
-            jq -r '.misses[] | "::error::\(.errorId): \(.email) email not accepted (\(.state))"' result.json
+            jq -r "$public"'.misses | misses[] | "::error::\(.errorId)\(if .email then ": \(.email) email not accepted (\(.state))" else "" end)"' result.json
+            exit 1
+          fi
+      # A separate step, so a missing email above does not stop it. The console
+      # reads the sites about every 30 minutes and answers from its last read
+      # in between (console/functions/src/siteErrors.cjs).
+      - name: Check client site errors
+        if: ${{ !cancelled() }}
+        env:
+          CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
+        run: |
+          set -euo pipefail
+          oidc() {
+            curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$1" | jq -r .value
+          }
+          token=$(oidc eventrunner-site-errors-read)
+          echo "::add-mask::$token"
+          site_token=$(oidc eventrunner-site-errors)
+          echo "::add-mask::$site_token"
+          status=$(jq -n --arg token "$site_token" '{siteErrorToken: $token}' | curl -sS -o site-errors.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            --data-binary @- "${CONSOLE_PUBLIC_URL%/}/api/siteErrors")
+          # This log is public, so it never holds a site's name or count, or any part of an unexpected answer.
+          if [ "$status" != 200 ] || ! jq -er 'select((.attention | type) == "boolean" and (.checkedAt | test("^[0-9TZ:.-]+$")))
+              | "site-errors attention=\(if .attention then "yes" else "no" end) checked=\(.checkedAt)"' site-errors.json 2>/dev/null; then
+            echo "::error::The console did not run the site error check (HTTP $status)."
             exit 1
           fi

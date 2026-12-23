@@ -145,6 +145,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Written by siteErrors.cjs; the page reads them through listSiteErrors.
+    match /site_error_checks/{project} {
+      allow read, write: if false;
+    }
+    match /site_error_state/{id} {
+      allow read, write: if false;
+    }
+
     // The open invite of each address (#1790), read when an invite is made.
     match /invite_locks/{lockId} {
       allow read, write: if false;
