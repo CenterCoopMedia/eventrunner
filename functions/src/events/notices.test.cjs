@@ -525,6 +525,36 @@ test('a press while the hourly pass runs still sends one email', async () => {
   assert.equal(await staff.notice(), null);
 });
 
+test('a press while the email about newer news is leaving does not send that email twice', async () => {
+  const site = await setup();
+  await site.db.collection('config').doc('bootstrap').set({ adminEmails: [], staffEmails: ['staff@example.test'] });
+  const staff = staffOf(site);
+  await site.edit({ venueName: 'Library', format: 'hybrid' });
+  site.provider(REFUSED);
+  for (let run = 0; run < MAX_TRIES; run += 1) await site.run();
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  let left;
+  site.provider(new Promise((resolve) => { left = resolve; }));
+  const pass = site.run();
+  while (site.sent.length === 0) await new Promise((resolve) => { setImmediate(resolve); });
+  const answer = await staff.resend();
+  left(ACCEPTED);
+  assert.deepEqual(await pass, ['Changed: Records clinic']);
+  assert.deepEqual(answer, [200, 'sending']);
+  assert.equal(site.sent.length, 1);
+  assert.equal(await staff.notice(), null);
+});
+
+test('a press sends the newer news that no pass has started, and the pass then has nothing to send', async () => {
+  const { site, staff } = await missedCancellation();
+  await site.edit({ cancelled: false, venueName: 'Library', format: 'hybrid' });
+  site.provider(ACCEPTED);
+  assert.deepEqual(await staff.resend(), [200, 'sent']);
+  assert.deepEqual(site.sent.map((mail) => mail.subject), ['Changed: Records clinic']);
+  assert.equal(await staff.notice(), null);
+  assert.deepEqual(await site.run(), []);
+});
+
 test('an email that may have arrived is sent again only when staff confirm', async () => {
   const site = await setup();
   await site.db.collection('config').doc('bootstrap').set({ adminEmails: [], staffEmails: ['staff@example.test'] });
@@ -539,6 +569,20 @@ test('an email that may have arrived is sent again only when staff confirm', asy
   assert.equal(site.sent.length, 0);
   assert.deepEqual(await staff.resend({ confirmed: true }), [200, 'sent']);
   assert.deepEqual(site.sent.map((mail) => mail.subject), ['Changed: Records clinic']);
+});
+
+test('a reminder that is refused does not say that the earlier change never arrived', async () => {
+  const site = await setup();
+  await site.db.collection('config').doc('bootstrap').set({ adminEmails: [], staffEmails: ['staff@example.test'] });
+  const staff = staffOf(site);
+  await site.meeting({ joinUrl: 'https://meet.example.org/two' });
+  site.provider(new Error('timeout'));
+  await site.run();
+  site.provider(REFUSED);
+  site.at(START - DAY);
+  for (let run = 0; run < MAX_TRIES; run += 1) await site.run();
+  assert.deepEqual(await staff.notice(), { state: 'unknown', about: 'event.changed' });
+  assert.deepEqual(await staff.resend(), [409, 'resend-confirm']);
 });
 
 test('a later email that arrives, or the end of the event, clears the mark', async () => {

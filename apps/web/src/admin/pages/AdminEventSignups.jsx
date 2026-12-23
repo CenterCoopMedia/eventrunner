@@ -63,7 +63,7 @@ function SendAgain({ signup, busy, disabled, onSend }) {
   };
   const button = (label, onClick) => (
     <button ref={trigger} type="button" className={secondaryButtonClass} aria-label={`${label} to ${signup.name}`} disabled={disabled} aria-busy={busy || undefined} onClick={onClick}>
-      <BusyLabel busy={busy} pending="Sending…">{label}</BusyLabel>
+      <BusyLabel busy={busy} pending="Sending the email…">{label}</BusyLabel>
     </button>
   );
   if (signup.notice.state === 'missed') return button('Send again', () => onSend(false));

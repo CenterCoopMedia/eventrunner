@@ -68,11 +68,16 @@ function templateFor(told, news, event, meeting) {
   return PHASES.indexOf(phase) > Math.max(0, PHASES.indexOf(toldPhase)) ? 'event.reminder' : null;
 }
 
+/** The email that takes a person from `told` to the news now, or null for none. A reminder after the start is none. */
+function dueTemplate(told, event, meeting, nowMs) {
+  const templateId = templateFor(told, newsKey(event, meeting, nowMs), event, meeting);
+  return templateId === 'event.reminder' && nowMs >= Date.parse(event.startsAt) ? null : templateId;
+}
+
 /** The email that a person whose last one was given up still needs, or null. */
 function missedTemplate(signup, event, meeting, nowMs) {
   if (signup?.status !== 'registered' || !signup.missed || !(Date.parse(event?.endsAt) > nowMs)) return null;
-  const templateId = templateFor(signup.missed.told, newsKey(event, meeting, nowMs), event, meeting);
-  return templateId === 'event.reminder' && nowMs >= Date.parse(event.startsAt) ? null : templateId;
+  return dueTemplate(signup.missed.told, event, meeting, nowMs);
 }
 
 /**
@@ -105,7 +110,11 @@ async function tellPerson(deps, { ref, eventRef, meetingRef, lastTry = false }) 
   const event = eventSnap.data();
   const meeting = meetingSnap.exists ? meetingSnap.data() : null;
   const news = newsKey(event, meeting, now());
-  if (signup.told === news) return 'sent';
+  if (signup.told === news) {
+    // Nothing left to send: another pass has just stored how its email went.
+    if (!signup.missed) return 'sent';
+    return signup.missed.unknown ? 'unknown' : 'refused';
+  }
   const templateId = templateFor(signup.told, news, event, meeting);
   // Stored as told with no email, so this person does not take a place in the
   // batch of every later pass: no news to send, or a reminder after the start.
@@ -134,8 +143,12 @@ async function tellPerson(deps, { ref, eventRef, meetingRef, lastTry = false }) 
     else if (refused && !givenUp) tx.update(ref, freshNews(signup.told, tries));
     else if (accepted) tx.update(ref, { ...freshNews(news), missed: null });
     else if (!templateId || late) tx.update(ref, freshNews(news));
-    // The oldest news they missed stays, so a send again covers all of it.
-    else tx.update(ref, { ...freshNews(news), missed: { told: latest.data().missed?.told ?? signup.told, unknown: !refused, at: new Date(now()) } });
+    // The oldest news they missed stays, so a send again covers all of it. So
+    // does its doubt: a later refusal does not say that it never arrived.
+    else {
+      const earlier = latest.data().missed;
+      tx.update(ref, { ...freshNews(news), missed: { told: earlier?.told ?? signup.told, unknown: !refused || earlier?.unknown === true, at: new Date(now()) } });
+    }
   });
   if (waiting) return 'sending';
   if (refused) return 'refused';
@@ -146,6 +159,10 @@ async function tellPerson(deps, { ref, eventRef, meetingRef, lastTry = false }) 
  * Send one person the news that was given up, for staff. Taking `missed` off
  * the sign-up is the claim: a second press finds none and sends nothing. The
  * hourly pass sends it if this call stops after the claim.
+ *
+ * When there is newer news that a pass still has to send, that email covers
+ * what was given up. It may be leaving now, so this call keeps the pass's
+ * `noticeKey`, and one of the two sends it.
  *
  * @param {{ db, getConfig, sendEmail: Function, canAttach?: boolean, now?: () => number, log?: Console }} options
  * @param {{ eventId: string, signupId: string, confirmed: boolean }} request
@@ -163,6 +180,7 @@ async function resendNotice({ db, getConfig, sendEmail, canAttach = false, now =
     const signup = snap.data();
     if (signup?.eventId !== eventId || !missedTemplate(signup, event.data(), meeting.data() ?? null, now())) return 'nothing';
     if (signup.missed.unknown && !confirmed) return 'confirm';
+    if (dueTemplate(signup.told, event.data(), meeting.data() ?? null, now())) return null;
     tx.update(ref, { ...freshNews(signup.missed.told), missed: null });
     return null;
   });
