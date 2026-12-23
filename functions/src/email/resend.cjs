@@ -18,7 +18,9 @@
  *   round  names the send-once key, so two presses from one view send once
  *
  * A try that stops half way stays 'started'. After STALE_MS staff can send it
- * again, and they are told that the email may have arrived.
+ * again, and they are told that the email may have arrived. `doubt` on a new
+ * row says that an earlier try may have arrived, which a refusal of this one
+ * does not take back.
  */
 
 const { transactionalStream } = require('./stream.cjs');
@@ -44,7 +46,7 @@ function resendOf(row, nowMs) {
   if (!resend) {
     // A provider that refused an email gave a status. No status means that the
     // connection broke, and the provider may have taken the email.
-    return { round: 0, mayHaveArrived: !Number.isFinite(row.providerStatus) };
+    return { round: 0, mayHaveArrived: row.doubt === true || !Number.isFinite(row.providerStatus) };
   }
   if (resend.state === 'failed') return { round: resend.round, mayHaveArrived: resend.uncertain === true };
   return resend.state === 'started' && nowMs - millis(resend.at) >= STALE_MS ? { round: resend.round, mayHaveArrived: true } : null;
@@ -66,10 +68,10 @@ async function resendFailedEmail({ db, getConfig, sendEmail, now = Date.now }, {
     if (resend.mayHaveArrived && !confirmed) return { refusal: 'confirm' };
     const round = resend.round + 1;
     tx.update(ref, { resend: { state: 'started', round, at: new Date(now()) } });
-    return { row, round };
+    return { row, round, doubt: resend.mayHaveArrived };
   });
   if (claim.refusal) return claim.refusal;
-  const { row, round } = claim;
+  const { row, round, doubt } = claim;
   const onceKey = `email-resend:${id}:${round}`;
   const sent = await sendEmail({
     to: row.to, subject: row.subject, html: row.html ?? undefined, text: row.text ?? undefined,
@@ -80,8 +82,10 @@ async function resendFailedEmail({ db, getConfig, sendEmail, now = Date.now }, {
   }, { reportPreviousFailure: true });
   const uncertain = Boolean(sent.ambiguous || sent.uncertain);
   // The email core sends on when it cannot write its row (send.cjs).
-  const hasRow = sent.status === 'sent' || !(await db.collection(COLLECTION).where('onceKey', '==', onceKey).limit(1).get()).empty;
-  await ref.update({ resend: { state: hasRow ? 'done' : 'failed', round, uncertain, at: new Date(now()) } });
+  const newRow = sent.status === 'sent' ? null : (await db.collection(COLLECTION).where('onceKey', '==', onceKey).limit(1).get()).docs[0];
+  if (newRow && doubt) await newRow.ref.update({ doubt });
+  const state = newRow || sent.status === 'sent' ? 'done' : 'failed';
+  await ref.update({ resend: { state, round, uncertain: uncertain || doubt, at: new Date(now()) } });
   if (sent.status === 'sent') return 'sent';
   return uncertain ? 'unknown' : 'refused';
 }

@@ -94,6 +94,7 @@ const LIST_FIELDS = Object.freeze([
   'sendId',
   'providerStatus',
   'resend',
+  'doubt',
 ]);
 
 function isPlainObject(v) {

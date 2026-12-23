@@ -91,6 +91,18 @@ test('a try that stops half way can be made again later, after the question', as
   assert.equal(await site.resend(row, { seenRound: 1, confirmed: true }), 'sent');
 });
 
+test('a refusal does not take back that an earlier email may have arrived', async () => {
+  const site = await logSite(new Error('the connection broke'));
+  const [first] = await site.rows();
+  site.answer = REFUSED;
+  assert.equal(await site.resend(first, { confirmed: true }), 'refused');
+  const [second] = (await site.rows()).filter(({ resend }) => resend);
+  assert.notEqual(second.id, first.id);
+  assert.deepEqual(second.resend, { round: 0, mayHaveArrived: true });
+  assert.equal(await site.resend(second), 'resend-confirm');
+  assert.equal(site.sent.length, 1);
+});
+
 test('a new try that failed without a row of its own leaves the button on the old one', async () => {
   const site = await logSite();
   const [row] = await site.rows();
