@@ -12,7 +12,7 @@ import { safeImageSrc } from '../../lib/safeImageSrc.js';
 import { bundledDemoAssetUrl } from '../../lib/bundledAssets.js';
 import { applyThemePreview, releaseThemePreviewTarget } from '../themePreview.js';
 import { moveItem } from '../reorder.js';
-import { contentFieldHelp } from '../contentFieldHelp.js';
+import { contentFieldHint } from '../contentFieldHints.js';
 import { RemoveItemButton } from './listItemControls.jsx';
 import ModalShell from './media/ModalShell.jsx';
 import MediaLibrary from './media/MediaLibrary.jsx';
@@ -98,12 +98,12 @@ export default function GalleryFields({ values, onChange, errorFor }) {
     <div className="admin-gallery-fields sm:col-span-2">
       <fieldset className="admin-gallery-layout" aria-describedby={layoutError ? `${id}-layout-error` : undefined}>
         <legend className={fieldLabelClass}>Layout</legend>
-        <p className={fieldHintClass}>{contentFieldHelp('gallery', 'layout')}</p>
+        <p className={fieldHintClass}>{contentFieldHint('gallery', 'layout')}</p>
         <div className="admin-gallery-layout__options">
           {LAYOUTS.map((layout) => (
             <label key={layout.id} className="admin-gallery-layout__option" data-selected={values.layout === layout.id || undefined}>
               <span className="admin-gallery-layout__head">
-                <input data-help-skip="Each layout option shows a picture and a one-line description."
+                <input
                   type="radio"
                   name={`${id}-layout`}
                   value={layout.id}
@@ -123,7 +123,7 @@ export default function GalleryFields({ values, onChange, errorFor }) {
 
       <fieldset className="admin-gallery-images" aria-describedby={imagesError ? `${id}-images-error` : undefined}>
         <legend className={fieldLabelClass}>Pictures</legend>
-        <p className={fieldHintClass}>{contentFieldHelp('gallery', 'images')}</p>
+        <p className={fieldHintClass}>{contentFieldHint('gallery', 'images')}</p>
         {images.length ? (
           <ol className="admin-gallery-images__list">
             {images.map((image, index) => (
@@ -146,7 +146,7 @@ export default function GalleryFields({ values, onChange, errorFor }) {
                 </span>
                 <div className="admin-gallery-images__alt">
                   <TextField
-                    help={contentFieldHelp('image', 'alt')}
+                    hint={contentFieldHint('image', 'alt')}
                     label={`Alt text for picture ${index + 1}`}
                     value={image.alt}
                     onChange={(alt) => setImages(images.map((entry, at) => (at === index ? { ...entry, alt } : entry)))}
@@ -171,7 +171,7 @@ export default function GalleryFields({ values, onChange, errorFor }) {
 
       <TextField
         label="Gallery name (optional)"
-        help={contentFieldHelp('gallery', 'label')}
+        hint={contentFieldHint('gallery', 'label')}
         value={values.label ?? ''}
         onChange={(label) => onChange('label', label)}
         error={errorFor('label')}

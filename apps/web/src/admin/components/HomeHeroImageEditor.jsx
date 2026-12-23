@@ -172,7 +172,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
   const heroHold = useEditHoldCanSave() ? 'cmsContent/hero' : null;
   return (
     <EditHold holdKey={heroHold} label="the home page image">
-    <Panel help="Choose the picture shown at the top of the home page." title={branding ? 'Homepage hero image' : 'Hero image'}>
+    <Panel title={branding ? 'Homepage hero image' : 'Hero image'}>
       <fieldset
         disabled={busy || disabled || unavailable}
         className="flex min-w-0 flex-col gap-sm"
@@ -182,7 +182,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
           if (event.key === 'Enter' && event.target.tagName === 'INPUT') event.preventDefault();
         }}
       >
-        <ImagePicker help="Choose or upload a picture for the top of the home page."
+        <ImagePicker
           label={branding ? 'Homepage hero image' : 'Hero image'}
           folder="cms-images"
           value={values.url}
@@ -194,7 +194,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
           hint={branding ? 'The picture at the top of your home page.' : null}
           error={fieldErrors.get('url')}
         />
-        <TextField help="Describe the picture for people who can’t see it."
+        <TextField hint="Describe the picture for people who can’t see it."
           label="Alt text"
           value={values.alt}
           onChange={(value) => change('alt', value)}
@@ -204,7 +204,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         />
         {replacesStoredImage(image?.current?.url, values.url) ? <p className="text-admin-sm">{REPLACED_IMAGE_NOTE}</p> : null}
         {values.url ? (
-          <ImagePicker help="Shown in place of the image when the site is dark, under the same alt text. Leave it empty to use the image in both modes."
+          <ImagePicker hint="Shown in place of the image when the site is dark, under the same alt text. Leave it empty to use the image in both modes."
             label="Image for dark mode (optional)"
             folder="cms-images"
             value={droppedDark ? '' : values.darkUrl ?? ''}
@@ -221,13 +221,13 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         ) : null}
         {values.url ? (
           <div className="grid gap-sm sm:grid-cols-2">
-            <TextField help="Leave this blank to use the caption from the media library."
+            <TextField hint="Leave this blank to use the caption from the media library."
               label="Caption (optional)"
               value={values.caption ?? ''}
               onChange={(value) => change('caption', value)}
               error={fieldErrors.get('caption')}
             />
-            <TextField help="Name the photographer or source here. Leave this blank to use the credit from the media library."
+            <TextField hint="Leave this blank to use the credit from the media library."
               label="Credit (optional)"
               value={values.credit ?? ''}
               maxLength={MAX_CREDIT_LENGTH}

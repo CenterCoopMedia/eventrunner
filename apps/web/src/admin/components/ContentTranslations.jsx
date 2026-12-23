@@ -23,7 +23,7 @@ export default function ContentTranslations({ kind, record, onChange, onNormaliz
     : 'Until every source field is translated, this whole item falls back to English.';
   const change = (field, value) => onChange({ es: { ...spanish, [field]: value } });
   return (
-    <EditorDisclosure title="Spanish translation" className="sm:col-span-2" help="Save and publish the English source and Spanish translation together."
+    <EditorDisclosure title="Spanish translation" className="sm:col-span-2"
       reveal={fields.some((field) => errorFor?.(`translations.es.${field}`))}>
       <p className="text-admin-sm text-admin-ink-secondary">
         Save both languages as one draft. Publishing approves both together. English stays in the main fields.
@@ -37,12 +37,11 @@ export default function ContentTranslations({ kind, record, onChange, onNormaliz
             error: errorFor?.(`translations.es.${field}`),
           };
           if (rich.includes(field)) return (
-            <RichTextField key={field} {...props} onNormalize={(stored, normalized) => onNormalize?.(field, stored, normalized, 'es')}
-              help="Enter the reviewed Spanish wording. Leave unfinished text in the draft until it is ready to publish." />
+            <RichTextField key={field} {...props} onNormalize={(stored, normalized) => onNormalize?.(field, stored, normalized, 'es')} />
           );
           return field === 'description' || field === 'text'
-            ? <TextAreaField key={field} {...props} rows={4} help="Enter the reviewed Spanish wording. Leave unfinished text in the draft until it is ready to publish." />
-            : <TextField key={field} {...props} help="Enter the reviewed Spanish wording. Leave unfinished text in the draft until it is ready to publish." />;
+            ? <TextAreaField key={field} {...props} rows={4} />
+            : <TextField key={field} {...props} />;
         })}
         {record.translations && Object.keys(record.translations).length > 0 ? (
           <button type="button" className={secondaryButtonClass} onClick={() => onChange({})}>Remove Spanish translation</button>

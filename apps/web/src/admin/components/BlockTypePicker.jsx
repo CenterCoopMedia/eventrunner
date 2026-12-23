@@ -148,7 +148,7 @@ export default function BlockTypePicker({ value, onChange, allowed = [], savedTy
           return (
             <label key={id} htmlFor={inputId} className="admin-block-picker__option" data-selected={id === value || undefined} data-disabled={disabled || undefined}>
               <span className="admin-block-picker__head">
-                <input data-help-skip="Each option shows an example and a one-line description."
+                <input
                   id={inputId}
                   type="radio"
                   name={name}

@@ -1602,7 +1602,7 @@ describe('page editor', () => {
     expect(bodyOf(0).page).toMatchObject({ id: 'scholarships', icon: 'book-open', sections: [{ id: 'intro', allowedBlocks: [] }] });
   });
 
-  it('associates labels, help, descriptions and controls for page and section fields', async () => {
+  it('associates labels, hints and controls for page and section fields', async () => {
     draftDocs = [SCHOLARSHIPS_DRAFT];
     await renderAt('/admin/pages/scholarships');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
@@ -1611,9 +1611,9 @@ describe('page editor', () => {
       const field = input.closest('.admin-field');
       expect(field.querySelector('.admin-field__label')).toHaveTextContent(label);
       expect(input).toHaveClass('admin-field__control');
-      const descriptionIds = input.getAttribute('aria-describedby').split(' ');
-      for (const id of descriptionIds) expect(document.getElementById(id).textContent.trim()).not.toBe('');
-      // Help reads as the field's description; no help button sits on the label.
+      // Only this label says all there is to say.
+      if (label === 'Most blocks in this section') expect(input).not.toHaveAttribute('aria-describedby');
+      else expect(input).toHaveAccessibleDescription(/\S/);
       expect(field.querySelector('.admin-help-trigger')).toBeNull();
     }
     expect(sectionField(1, 'Staff can reorder its blocks').closest('.admin-field-toggle')).toBeInTheDocument();

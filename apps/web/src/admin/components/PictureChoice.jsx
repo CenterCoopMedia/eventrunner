@@ -41,7 +41,6 @@ export default function PictureChoice({ legend, value, onChange, choices, column
               {choice.picture ?? <ChoicePicture shapes={choice.shapes} />}
               <span className="admin-picture-choice__head">
                 <input
-                  data-help-skip="Each option shows a picture of the layout and a one-line description."
                   id={inputId}
                   type="radio"
                   name={name}
