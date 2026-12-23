@@ -26,6 +26,7 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { useEventClock } from '../hooks/useEventClock.js';
 import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
+import { useMaterialsSettled } from '../hooks/useSessionMaterials.js';
 import { subscribeScheduleShare } from '../lib/scheduleShareSource.js';
 import EmptyState from '../components/EmptyState.jsx';
 import { PageWait } from '../components/routeFrames.jsx';
@@ -46,12 +47,16 @@ export default function SharedSchedule() {
   const { user, loading: authLoading } = useAuth();
   const { eventConfig, features } = useEventConfig();
   const { scheduleData } = useContent();
-  const { attendeeAccess, profileReady, profileConfirmed } = useProfile();
+  const materialsSettled = useMaterialsSettled(Boolean(features.schedule && features.sessionMaterials));
+  const { attendeeAccess, profileReady, profileConfirmed, profileFailed } = useProfile();
   const { bookmarkedIds, loading: bookmarksLoading } = useMyBookmarks();
   // An attendee whose account is still loading has no access yet, so an
   // earlier answer would tell them that the schedule is not shared with them.
-  // The server can also confirm that an account has no profile.
-  const checkingAccount = authLoading || Boolean(user && !profileReady && !profileConfirmed);
+  // The server can also confirm that an account has no profile. After a failed
+  // account read, a public schedule opens as it does for a visitor. One for
+  // attendees keeps waiting, because the account may well have access.
+  const accountUnknown = Boolean(user && !profileReady && !profileConfirmed);
+  const checkingAccount = authLoading || (accountUnknown && !profileFailed);
   // Same clock as the schedule list, so a shared page left open past the
   // day end drops bookmark and calendar controls without a reload.
   const now = useEventClock();
@@ -121,8 +126,10 @@ export default function SharedSchedule() {
   }
 
   // A row's bookmark control changes its words when the account and its saves
-  // arrive, which can add or remove a line, so the rows wait for both.
-  if (checkingAccount || (share === undefined && !denied) || (share && user && bookmarksLoading)) {
+  // arrive, and the materials count adds a link. Each can add or remove a line,
+  // so the rows wait for them.
+  const accessUnknown = accountUnknown && !attendeeAccess && !denied && share?.scheduleVisibility === 'attendees_only';
+  if (checkingAccount || accessUnknown || (share === undefined && !denied) || (share && ((user && bookmarksLoading) || !materialsSettled))) {
     return (
       <PageWait label={text('Loading the shared schedule…', 'Cargando el programa compartido…')} phase={uid} recover onRetry={reloadPage} />
     );

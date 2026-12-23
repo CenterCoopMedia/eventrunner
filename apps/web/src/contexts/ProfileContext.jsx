@@ -20,6 +20,9 @@
 //   profileReady     this uid has received an existing profile from the
 //                    server. Keeps its own schedule readable offline;
 //                    resets on identity change or a missing profile.
+//   profileFailed    the last read of this uid's profile failed, and a new
+//                    one is due. What does not need the account must not
+//                    wait for it.
 //   needsProfileSetup  true once the account exists but has no display name
 //                    or visibility choice yet — what routes the first
 //                    sign-in into the profile flow.
@@ -41,7 +44,7 @@ const loadProfileSource = () => import('../lib/profileSource.js');
 
 const ProfileContext = createContext(null);
 
-const EMPTY_ACCOUNT = Object.freeze({ uid: null, profile: null, seeded: false, confirmed: false, ready: false, complete: false });
+const EMPTY_ACCOUNT = Object.freeze({ uid: null, profile: null, seeded: false, confirmed: false, ready: false, failed: false, complete: false });
 
 export function ProfileProvider({ children }) {
   const { user, isAdmin, accountLinks, dropLinkedSpeaker } = useAuth();
@@ -76,6 +79,7 @@ export function ProfileProvider({ children }) {
   const seeded = own.seeded;
   const profileConfirmed = own.confirmed;
   const profileReady = own.ready;
+  const profileFailed = own.failed;
   const profileComplete = own.complete;
 
   // Runs again when the sign-in answer lands after the document.
@@ -108,9 +112,10 @@ export function ProfileProvider({ children }) {
       // The private attendee feed opens only on a confirmed grant.
       profileConfirmed,
       profileReady,
+      profileFailed,
       saveProfile,
     };
-  }, [uid, profile, seeded, profileConfirmed, profileReady, profileComplete, isAdmin, saveProfile]);
+  }, [uid, profile, seeded, profileConfirmed, profileReady, profileFailed, profileComplete, isAdmin, saveProfile]);
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;
 }

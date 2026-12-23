@@ -308,6 +308,19 @@ describe('MySchedule', () => {
     expect(screen.getByRole('button', { name: 'Download my schedule (.ics)' })).toBeInTheDocument();
   });
 
+  it('shows browser saves when the account cannot be read, and waits when there are none', () => {
+    const failed = { profile: { attendeeAccess: false, status: 'pending-account', profileConfirmed: false, profileReady: false, profileFailed: true } };
+    const { unmount } = renderMySchedule(failed);
+    expect(screen.getByText('Loading your schedule…')).toBeInTheDocument();
+    expect(screen.queryByText('No bookmarked sessions yet')).toBeNull();
+    unmount();
+    setDeviceBookmarked('fx-late', true);
+    renderMySchedule(failed);
+    expect(screen.getByRole('heading', { name: '[Fixture] Afternoon editing lab' })).toBeInTheDocument();
+    expect(screen.getByText('Your account could not be loaded. Sessions saved to it are not shown here yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/does not have attendee access/)).toBeNull();
+  });
+
   it('shows a designed empty state for a signed-in user with no bookmarks', () => {
     renderMySchedule({ bookmarkedIds: new Set() });
     expect(screen.getByRole('heading', { name: 'No bookmarked sessions yet' })).toBeInTheDocument();

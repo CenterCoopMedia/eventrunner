@@ -52,9 +52,14 @@ const USERS_PUBLIC = 'users_public';
  * @param {string} uid
  * @param {(profile: object | null) => void} onNext
  * @param {(confirmed: boolean) => void} [onConfirmed]
+ * @param {() => void} [onFailed] a read failed; a retry follows
  * @returns {() => void} unsubscribe
  */
-export function subscribeOwnProfile(uid, onNext, onConfirmed) {
+export function subscribeOwnProfile(uid, onNext, onConfirmed, onFailed) {
+  const failed = (error) => {
+    console.warn('own profile subscription failed; retrying.', error);
+    onFailed?.();
+  };
   return subscribeToFirebase(({ db, doc, onSnapshot }) => {
     const ref = doc(db, USERS, uid);
     const next = (snapshot) => {
@@ -66,11 +71,9 @@ export function subscribeOwnProfile(uid, onNext, onConfirmed) {
         onConfirmed
           ? onSnapshot(ref, { includeMetadataChanges: true }, next, onError)
           : onSnapshot(ref, next, onError),
-      (error) => {
-        console.warn('own profile subscription failed; retrying.', error);
-      },
+      failed,
     );
-  });
+  }, failed);
 }
 
 /**

@@ -29,7 +29,7 @@ import { isUnconfirmedError } from '../../lib/authedWrite.js';
  */
 export default function BookmarkAction({ session, bookmarked = false, iconOnly = false }) {
   const { user } = useAuth();
-  const { attendeeAccess, profileReady } = useProfile();
+  const { attendeeAccess, profileReady, profileFailed } = useProfile();
   const { text } = usePublicLanguage();
   const { showToast } = useToast();
   const device = useDeviceBookmarks();
@@ -38,7 +38,9 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
   // their account: wait for it rather than offer the browser-only bookmark
   // (#957). A visitor with no remembered session keeps the browser form.
   const restoringSession = useRestoringSession();
-  const profileLoading = restoringSession || Boolean(user && !profileReady);
+  // After a failed account read the control saves in this browser, and the
+  // reader can add those saves to the account later.
+  const profileLoading = restoringSession || Boolean(user && !profileReady && !profileFailed);
   const deviceSaved = device.ids.includes(session.id);
   const importing = device.merging.includes(session.id);
   const [pending, setPending] = useState(false);

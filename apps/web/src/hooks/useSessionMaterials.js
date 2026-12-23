@@ -3,7 +3,7 @@
 // shared by session/MaterialsLink.jsx (count only) and SessionDetail's
 // materials list (the full rows) — same "shared subscription hook" shape
 // as useMyBookmarks.js.
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { subscribeSessionMaterials } from '../lib/materialsSource.js';
 
 /**
@@ -15,7 +15,8 @@ export function useSessionMaterials(sessionId) {
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(Boolean(sessionId));
 
-  useEffect(() => {
+  // Before paint, so a row that mounts after the answer draws its link at once.
+  useLayoutEffect(() => {
     // Clear immediately on a sessionId change (same class of bug the
     // reactions hook fixes): without this, switching from session A to B
     // keeps rendering A's rows until B's first snapshot arrives — usually
@@ -38,6 +39,35 @@ export function useSessionMaterials(sessionId) {
   }, [sessionId]);
 
   return { materials, loading };
+}
+
+/** How long after the page opens its rows may wait for the counts. */
+const COUNTS_WAIT_MS = 1000;
+
+/**
+ * Start the shared read with the page, and say when the rows can be drawn:
+ * after the answer, a failure or one second, whichever is first. The counts
+ * are then in the rows from the start, and a late link does not add a line
+ * to one (#2368). The second is the limit because a weak connection must not
+ * hide the reader's schedule.
+ *
+ * @param {boolean} enabled
+ * @returns {boolean}
+ */
+export function useMaterialsSettled(enabled) {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const settle = () => setSettled(true);
+    const timer = setTimeout(settle, COUNTS_WAIT_MS);
+    const unsubscribe = subscribeSessionMaterials('page', settle, settle);
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+      setSettled(false);
+    };
+  }, [enabled]);
+  return !enabled || settled;
 }
 
 /**

@@ -233,14 +233,11 @@ test.describe.serial('attendee forms in Spanish', () => {
     await expect(page.getByRole('button', { name: 'Guardada', exact: true })).toBeVisible();
     await expect.poll(async () => (await adminDb().doc(`users/${uid}/bookmarks/${session.id}`).get()).exists).toBe(true);
 
-    // A materials link that arrives late can wrap the row's controls, in each language, so this measures the page without one.
-    await adminDb().doc(`session_materials/${session.id}`).delete();
-    await expect.poll(async () => (await adminDb().doc(`session_materials_public/${session.id}`).get()).exists).toBe(false);
-
     await page.goto('/schedule/mine?lang=es');
     const note = page.getByLabel('Nota privada');
     await expect(note).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Comparte tu programa' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Materiales (1)' })).toBeVisible();
     await expectStill(page, `my-schedule-es-${width}`);
     await note.focus();
     await page.keyboard.type('Llegar temprano');
@@ -257,6 +254,7 @@ test.describe.serial('attendee forms in Spanish', () => {
     await page.goto(`/schedule/user/${uid}?lang=es`);
     await expect(page.getByRole('heading', { level: 1, name: 'Programa de Ana Prueba' })).toBeVisible();
     await expect(page.getByRole('heading', { name: `Taller ${stamp}` })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Materiales (1)' })).toBeVisible();
     await expectStill(page, `shared-schedule-es-${width}`);
     await assertPageFits(page);
     await screenshot(page, `shared-schedule-es-${width}`);
