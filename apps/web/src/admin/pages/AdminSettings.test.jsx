@@ -534,6 +534,13 @@ describe('event settings', () => {
     const venue = bodyOf(0).event.changes.venue;
     expect(venue.places[1]).toEqual({ id: 'studio', name: 'Editing studio', floor: '2' });
     expect(venue).not.toHaveProperty('movements');
+
+    // The save ended the check: a new empty row waits for the next save.
+    await screen.findByText('Saved. The site picks the change up live.');
+    fireEvent.click(screen.getByRole('button', { name: 'Add place' }));
+    expect(getByLabelText('Place 3 name')).not.toHaveAttribute('aria-invalid', 'true');
+    saveEventSettings();
+    await waitFor(() => expect(getByLabelText('Place 3 name')).toHaveAttribute('aria-invalid', 'true'));
   });
 
   it('sends the venue map, its alt text, and a marker as numbers', async () => {

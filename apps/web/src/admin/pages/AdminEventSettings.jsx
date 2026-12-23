@@ -832,6 +832,7 @@ export default function AdminEventSettings() {
         // The sent letters are now the ones sessions can point at.
         tracks: markTracksSaved(current.tracks, sentLetters),
       }));
+      setVenueChecked(false);
       setSocialChecked(false);
       setMilestonesChecked(false);
       setStatus('Saved. The site picks the change up live.');
