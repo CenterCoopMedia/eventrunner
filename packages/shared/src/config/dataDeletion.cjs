@@ -7,6 +7,7 @@
  */
 
 const { isCalendarDate, resolveEventDateTime, splitEventDateTime } = require('../eventDateTime.cjs');
+const { accountsDeletedOn } = require('./lifecycle.cjs');
 
 /** How long after an event its attendee data stays (issue #675). One rule for every site. */
 const RETENTION_DAYS = 365;
@@ -50,4 +51,14 @@ function conferenceDeletionSince(eventConfig) {
   return Number.isFinite(since) ? since : null;
 }
 
-module.exports = { RETENTION_DAYS, conferenceEnd, conferenceDeletionSince, deletionDue };
+/**
+ * Whether the site's team signs in with an emailed code on a read-only site.
+ * It does on a site that deletes its attendee data after the event, because
+ * the Owners download that data first, and not every Owner has a Google
+ * account. A read-only demo sends no codes.
+ */
+function teamSignsInWhenClosed(eventConfig) {
+  return conferenceDeletionSince(eventConfig) !== null || accountsDeletedOn(eventConfig) !== null;
+}
+
+module.exports = { teamSignsInWhenClosed, RETENTION_DAYS, conferenceEnd, conferenceDeletionSince, deletionDue };

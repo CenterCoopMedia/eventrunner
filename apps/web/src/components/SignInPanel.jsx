@@ -45,6 +45,7 @@ import {
   secondaryButtonClass,
 } from './controlClasses.js';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
+import { teamSignsInWhenClosed } from 'shared/config/dataDeletion';
 import { accountsDeletedOn, accountsDeletedSentence } from 'shared/config/lifecycle';
 
 /** Seconds remaining until `deadline` (ms epoch), ticking once per second. */
@@ -168,7 +169,8 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
         err instanceof OtpRequestError
           ? err.message
           : 'Sign-in could not be confirmed. Try again.',
-      spanish: err?.code === 'accounts-deleted' && deletedOn ? accountsDeletedSentence(deletedOn, 'es') : err?.spanish ?? (field === 'code' ? 'No se pudo verificar el código. Revisa el código o solicita otro.' : 'No se pudo completar el inicio de sesión. Inténtalo de nuevo.'),
+      spanish: err?.code === 'accounts-deleted' && deletedOn ? accountsDeletedSentence(deletedOn, 'es')
+        : err?.code === 'team-only' ? 'Este evento terminó. Solo pueden iniciar sesión las personas que administran el sitio.' : err?.spanish ?? (field === 'code' ? 'No se pudo verificar el código. Revisa el código o solicita otro.' : 'No se pudo completar el inicio de sesión. Inténtalo de nuevo.'),
     });
   }, [deletedOn]);
 
@@ -517,6 +519,8 @@ export default function SignInPanel(props) {
     : undefined);
   if (demoNotice) return <DemoSignInNotice deletedOn={deletedOn} />;
   if (authError) return null;
-  const allowGoogle = eventConfig?.auth?.googleProviderEnabled === true || (readOnly && Boolean(adminEntry));
-  return <SignInForm {...props} allowEmailCode={!readOnly} allowGoogle={allowGoogle} deletedOn={deletedOn} />;
+  const allowEmailCode = !readOnly || teamSignsInWhenClosed(eventConfig);
+  // Without codes, Google is the only way in, even where its setup is not recorded.
+  const allowGoogle = eventConfig?.auth?.googleProviderEnabled === true || !allowEmailCode;
+  return <SignInForm {...props} allowEmailCode={allowEmailCode} allowGoogle={allowGoogle} deletedOn={deletedOn} />;
 }

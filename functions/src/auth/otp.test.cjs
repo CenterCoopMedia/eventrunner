@@ -914,3 +914,49 @@ test('sendOtpCode mails the code in the sign-in page language the event offers',
   assert.match(sent[0].html, /<html lang="es">/);
   assert.match(sent[1].subject, /^\d{6} is your sign-in code for Example Summit$/);
 });
+
+// Issue 675: the Owners of a read-only site download its data before the
+// deletion, and an Owner without a Google account needs the emailed code.
+const CLOSING = [
+  ['the deletion is on', { conferenceDeletionSince: '2026-12-01T00:00:00Z' }, 'team-only', /This event is over/],
+  ['the accounts were deleted', { days: [{ date: '2026-10-21' }], accountsDeletedOn: '2027-10-21' }, 'accounts-deleted', /October 21, 2027/],
+];
+for (const [name, closing, code, words] of CLOSING) {
+  test(`on a read-only site where ${name}, a code reaches anyone and signs in only the team`, async () => {
+    const db = fakeDb();
+    db.store.set('config/event', { historicalDemo: true, ...closing });
+    db.store.set('config/bootstrap', { adminEmails: ['owner@example.org'] });
+    const options = [];
+    const send = createSendOtpHandler({
+      db, getConfig: async () => CONFIG, log: { error() {}, warn() {} },
+      sendEmail: async (_message, option) => { options.push(option); return { providerMessageId: 'id', status: 'sent', providerStatus: 200, retries: 0 }; },
+    });
+    const answers = [];
+    for (const email of ['owner@example.org', 'attendee@example.org']) {
+      const res = fakeRes();
+      await send({ method: 'POST', body: { email } }, res);
+      answers.push([res.statusCode, Object.keys(res.body).sort().join()]);
+    }
+    assert.equal(answers[0][0], 200);
+    assert.deepEqual(answers[0], answers[1], 'the answer must not tell whose address is on the team');
+    assert.deepEqual(options, [{ onReadOnlySite: true }, { onReadOnlySite: true }]);
+
+    // The attendee has an account already, so only the team check stops them.
+    const auth = fakeAuth();
+    for (const email of ['attendee@example.org', 'owner@example.org']) await auth.createUser({ email });
+    const verify = async (email, typed) => {
+      const { token } = await createChallenge({ db, email, code: '123456' });
+      const res = fakeRes();
+      await createVerifyOtpHandler({ db, auth })({ method: 'POST', body: { challengeId: token, email, code: typed } }, res);
+      return res;
+    };
+    const wrong = await verify('attendee@example.org', '654321');
+    assert.notEqual(wrong.body.error.code, code, 'a wrong code must not reach the team check');
+    const refused = await verify('attendee@example.org', '123456');
+    assert.equal(refused.statusCode, 403);
+    assert.equal(refused.body.error.code, code);
+    assert.match(refused.body.error.message, words);
+    assert.equal(refused.body.customToken, undefined);
+    assert.equal((await verify('owner@example.org', '123456')).statusCode, 200);
+  });
+}

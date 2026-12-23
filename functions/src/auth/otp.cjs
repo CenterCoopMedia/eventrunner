@@ -14,7 +14,7 @@
  */
 
 const crypto = require('node:crypto');
-const { checkDemoWrites, checkAccountsOpen } = require('../core/demoWrites.cjs');
+const { checkCodeSignIn, checkAccountsOpen } = require('../core/demoWrites.cjs');
 const { loadBootstrap, resolveAdminTier } = require('../core/auth.cjs');
 const { sendError } = require('../core/errors.cjs');
 const { isAlreadyExists } = require('../email/send.cjs').internals;
@@ -148,7 +148,7 @@ function createSendOtpHandler({
       return;
     }
 
-    const policy = await checkDemoWrites({ db });
+    const policy = await checkCodeSignIn({ db });
     if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
 
     const config = await getConfig();
@@ -303,7 +303,7 @@ function createSendOtpHandler({
       storeRendered: rendered.storeRendered,
       hasLegalFooterHtml: rendered.hasLegalFooterHtml,
       hasLegalFooterText: rendered.hasLegalFooterText,
-    });
+    }, { onReadOnlySite: Boolean(policy.teamOnly) });
     if (result.status !== 'sent') {
       res.status(502).json({ error: { code: 'send-failed', message: 'The sign-in email could not be sent. Try again.' } });
       return;
@@ -354,7 +354,7 @@ function createVerifyOtpHandler({ db, auth, now = Date.now, log = console }) {
     }
 
     // Check before even consuming an attempt or a valid existing challenge.
-    const policy = await checkDemoWrites({ db });
+    const policy = await checkCodeSignIn({ db });
     if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
 
     const verdict = await verifyChallenge({ db, token: challengeId, email, code, now });
@@ -371,16 +371,21 @@ function createVerifyOtpHandler({ db, auth, now = Date.now, log = console }) {
     let refusal = null;
     try {
       let user;
-      try {
-        user = await auth.getUserByEmail(verdict.email);
-      } catch (err) {
-        if (err?.code !== 'auth/user-not-found') throw err;
-        // After the attendee accounts were deleted (issue #675), only the
-        // site's team gets a new one. The refusal comes after the code, so
-        // this endpoint still tells nobody whose address has an account.
-        const open = await checkAccountsOpen({ db });
-        if (!open.ok && resolveAdminTier(await loadBootstrap({ db }), verdict.email, now()) === null) refusal = open;
-        else user = await auth.createUser({ email: verdict.email, emailVerified: true });
+      const isTeam = async () => resolveAdminTier(await loadBootstrap({ db }), verdict.email, now()) !== null;
+      // The refusals come after the code, so this endpoint still tells nobody
+      // whose address is on the team or has an account.
+      if (policy.teamOnly && !(await isTeam())) refusal = policy.teamOnly;
+      else {
+        try {
+          user = await auth.getUserByEmail(verdict.email);
+        } catch (err) {
+          if (err?.code !== 'auth/user-not-found') throw err;
+          // After the attendee accounts were deleted (issue #675), only the
+          // site's team gets a new one.
+          const open = await checkAccountsOpen({ db });
+          if (!open.ok && !(await isTeam())) refusal = open;
+          else user = await auth.createUser({ email: verdict.email, emailVerified: true });
+        }
       }
       if (!refusal) token = await tokenFor(user, verdict.email);
     } catch (err) {

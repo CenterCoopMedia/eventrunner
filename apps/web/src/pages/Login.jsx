@@ -22,6 +22,7 @@ import { primaryButtonClass, secondaryButtonClass } from '../components/controlC
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { adminReturnPath } from '../lib/adminReturnPath.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
+import { teamSignsInWhenClosed } from 'shared/config/dataDeletion';
 import { accountsDeletedOn, accountsDeletedSentence } from 'shared/config/lifecycle';
 import LoadingState from '../components/LoadingState.jsx';
 
@@ -34,6 +35,7 @@ export default function Login() {
   const readOnlyDemo = isReadOnlyDemo(eventConfig);
   const returnPath = adminReturnPath(location.state?.from);
   const deletedOn = accountsDeletedOn(eventConfig);
+  const teamOnly = readOnlyDemo && teamSignsInWhenClosed(eventConfig);
   const [reauthenticateUid, setReauthenticateUid] = useState(null);
   const panelOnly = (readOnlyDemo && !returnPath) || authError;
   const checkingSignIn = !panelOnly && loading && !authStalled;
@@ -64,7 +66,7 @@ export default function Login() {
           <Link to={returnPath || '/'} className={primaryButtonClass}>
             {returnPath ? text('Go to the admin CMS', 'Ir al gestor de contenido') : text('Go to the home page', 'Ir a la página de inicio')}
           </Link>
-          {returnPath && user.email && !readOnlyDemo ? (
+          {returnPath && user.email && (!readOnlyDemo || teamOnly) ? (
             <button type="button" onClick={() => setReauthenticateUid(user.uid)} className={secondaryButtonClass}>
               {text(`Continue as ${user.email}`, `Continuar como ${user.email}`)}
             </button>
@@ -92,7 +94,9 @@ export default function Login() {
         ) : null}
         {/* Two lines of room: the live settings can bring the longer sentence after the first paint. */}
         <p className="mt-xs min-h-[2lh] text-body text-text-secondary text-pretty">
-          {readOnlyDemo
+          {teamOnly
+            ? text('This event is over. Only the people who run this site can sign in.', 'Este evento terminó. Solo pueden iniciar sesión las personas que administran el sitio.')
+            : readOnlyDemo
             ? text('Use the Google account for your admin email. This demo does not send email codes.', 'Usa la cuenta de Google de tu correo de administración. Esta demostración no envía códigos por correo.')
             : deletedOn ? accountsDeletedSentence(deletedOn, language)
             : eventConfig?.auth?.googleProviderEnabled === true
