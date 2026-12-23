@@ -1,7 +1,7 @@
 import { plannerMessage } from '../plannerErrors.js';
 import { ORDER_STATUSES, PAYMENT_STATUSES, REFUND_STATUSES, TICKET_STATUSES } from 'shared/ticketCommerce';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { addOnsText, checkInText, formatTicketTime, orderStatusLabel, paymentStatusLabel, refundStateLabel, ticketStatusLabel } from '../../lib/ticketingDetails.js';
+import { addOnsText, checkInText, formatTicketTime, orderStatusLabel, paymentStatusLabel, refundStateLabel, ticketStatusLabel, validOnText } from '../../lib/ticketingDetails.js';
 import { formatTicketMoney } from '../../lib/ticketMoney.js';
 import { AdminEmptyState, AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, secondaryButtonClass, SelectField, TextField, linkButtonClass } from './formControls.jsx';
@@ -9,8 +9,8 @@ import CreateAccountFromTicket, { canCreateAccountFromTicket } from './CreateAcc
 import AdminTableScroll from './AdminTableScroll.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
-export function TicketingTable({ label, children }) {
-  return <AdminTableScroll role="region" aria-label={label} tabIndex={0} className="max-h-[32rem] overflow-auto rounded-admin border-admin-hairline border-admin-rule-hairline"><table className="w-full min-w-[48rem] border-collapse text-admin-sm">{children}</table></AdminTableScroll>;
+export function TicketingTable({ label, wide = false, children }) {
+  return <AdminTableScroll role="region" aria-label={label} tabIndex={0} className="max-h-[32rem] overflow-auto rounded-admin border-admin-hairline border-admin-rule-hairline"><table className={`w-full ${wide ? 'min-w-[64rem] break-words' : 'min-w-[48rem]'} border-collapse text-admin-sm`}>{children}</table></AdminTableScroll>;
 }
 export function TicketingHead({ children, sort }) {
   return <th scope="col" aria-sort={sort} className="sticky top-0 z-10 border-b-admin-strong border-admin-rule-strong bg-admin-ground-soft px-sm py-xs text-start text-admin-xs font-semibold text-admin-ink-secondary">{children}</th>;
@@ -19,7 +19,7 @@ export const cellClass = 'px-sm py-xs text-admin-ink-secondary';
 export const dataCellClass = 'px-sm py-xs font-admin-data text-admin-ink-data';
 
 /** Each search owns its cursor. A late response cannot append rows from a previous filter. */
-export default function StripeTicketList({ call, kind, catalog, timezone, refreshToken, onOpenOrder }) {
+export default function StripeTicketList({ call, kind, catalog, timezone, days, refreshToken, onOpenOrder }) {
   const [filters, setFilters] = useState({ search: '', paymentStatus: '', refundStatus: '', ticketTypeId: '', status: '', claimState: '', checkInState: '' });
   const [submitted, setSubmitted] = useState({});
   // Orders only: the server sorts every matching order by creation time.
@@ -80,6 +80,9 @@ export default function StripeTicketList({ call, kind, catalog, timezone, refres
   const setFilter = (key, value) => setFilters((previous) => ({ ...previous, [key]: value }));
   const options = (values, words) => [{ value: '', label: 'Any' }, ...values.map((value) => ({ value, label: words(value) }))];
 
+  // Shown only at an event that sells day tickets.
+  const showDays = [...(catalog?.ticketTypes || []), ...(rows || [])].some((entry) => entry.dayIds);
+
   return <Panel help="Find orders and individual tickets, then open one to review its details." title={label} description={isOrders ? 'Find orders by purchaser email.' : 'Search attendee email or ticket code. Each row represents one seat.'}>
     <form className="mb-md grid items-end gap-sm sm:grid-cols-2 lg:grid-cols-3" onSubmit={(event) => { event.preventDefault(); setSubmitted({ ...filters }); }}>
       <TextField help="Search using an email address, order reference or ticket code for this list." label={isOrders ? 'Find a purchaser or order' : 'Find an attendee or ticket'} type="search" value={filters.search} onChange={(value) => setFilter('search', value.trimStart())} />
@@ -100,13 +103,13 @@ export default function StripeTicketList({ call, kind, catalog, timezone, refres
     {busy ? <AdminLoadingState label={`Loading ${label.toLowerCase()}…`} quiet={rows !== null} onRetry={() => search(criteria, pendingCursor.current, true)} /> : null}
     {rows?.length === 0 ? <AdminEmptyState title={`No ${label.toLowerCase()} found`} description="Adjust the filters to find another record." /> : rows?.length ? <>
       <p role="status" className="mb-xs text-admin-sm text-admin-ink-secondary">Showing {rows.length} {isOrders ? `orders, ${created} first` : 'tickets'}{cursor ? '; more are available' : ''}.</p>
-      <TicketingTable label={label}>
+      <TicketingTable label={label} wide={showDays}>
         <thead><tr>{isOrders ? <>
           {['Order', 'Purchaser', 'Payment', 'Refund', 'Total'].map((column) => <TicketingHead key={column}>{column}</TicketingHead>)}
           <TicketingHead sort={created === 'newest' ? 'descending' : 'ascending'}>
             <button type="button" className={`${linkButtonClass} inline-flex items-center gap-2xs`} onClick={toggleCreated}>Created<span aria-hidden="true">{created === 'newest' ? '↓' : '↑'}</span></button>
           </TicketingHead>
-        </> : ['Ticket code', 'Attendee', 'Email', 'Type', 'Add-ons', 'Admission', 'Claim', 'Check-in', 'Order'].map((column) => <TicketingHead key={column}>{column}</TicketingHead>)}</tr></thead>
+        </> : ['Ticket code', 'Attendee', 'Email', 'Type', ...(showDays ? ['Valid on'] : []), 'Add-ons', 'Admission', 'Claim', 'Check-in', 'Order'].map((column) => <TicketingHead key={column}>{column}</TicketingHead>)}</tr></thead>
         {/* Order rows hold no state, so they keep their place: a new sort changes
             their text instead of moving rows, which would shift the layout. */}
         <tbody>{rows.map((row, index) => <tr key={isOrders ? index : row.externalId || row.id} className="border-b-admin-hairline border-admin-rule-hairline last:border-b-0">
@@ -122,6 +125,7 @@ export default function StripeTicketList({ call, kind, catalog, timezone, refres
             <td className={cellClass}>{[row.firstName, row.lastName].filter(Boolean).join(' ') || 'Not provided'}</td>
             <td className={dataCellClass}>{row.email}</td>
             <td className={cellClass}>{row.ticketClass}</td>
+            {showDays ? <td className={cellClass}>{validOnText(row.dayIds, days)}</td> : null}
             <td className={cellClass}>{addOnsText(row.addOns) || 'None'}</td>
             <td className={cellClass}><StatusBadge tone={row.status === 'valid' ? 'ok' : 'caution'}>{ticketStatusLabel(row.status)}</StatusBadge></td>
             <td className={cellClass}><div className="flex flex-wrap items-center gap-xs">{row.claimedByUid ? 'Claimed' : 'Unclaimed'}{canCreateAccountFromTicket(row) ? <CreateAccountFromTicket call={call} ticket={row} ticketId={row.externalId || row.id} onDone={onAccountDone} /> : null}</div></td>

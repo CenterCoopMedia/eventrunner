@@ -45,6 +45,7 @@ const {
 } = require('./exportRecords.cjs');
 
 const { CURRENCY_EXPONENTS } = require('shared/ticketCommerce');
+const { ticketDayNames } = require('shared/ticketDays');
 const { INVOICE_STATUSES, paymentMethodText } = require('shared/invoice');
 
 const ADMIN_LOGS = 'admin_logs';
@@ -286,7 +287,10 @@ const DATASETS = Object.freeze({
     docPath: 'tickets',
     packagePath: 'orders/admissions.csv',
     packageHolds: 'the admissions',
-    read: ({ db, counter, maxDocs, cache }) => readRecords({ db, collection: 'tickets', counter, maxDocs, cache }, admissionRecord),
+    async read({ db, counter, maxDocs, cache, config }) {
+      const rows = await readRecords({ db, collection: 'tickets', counter, maxDocs, cache }, admissionRecord);
+      return rows.map((row) => ({ ...row, validOn: row.dayIds ? ticketDayNames(row.dayIds, config?.event?.days) : ['Whole event'] }));
+    },
     columns: [
       { header: 'Ticket ID', value: (row) => row.id },
       { header: 'Order ID', value: (row) => row.orderId },
@@ -298,7 +302,9 @@ const DATASETS = Object.freeze({
       { header: 'Email', value: (row) => row.email },
       { header: 'Status', value: (row) => row.status },
       { header: 'Claimed by an account', value: (row) => (row.claimedByAccountId ? 'yes' : 'no') },
+      { header: 'Valid on', value: (row) => list(row.validOn) },
       { header: 'Checked in', value: (row) => list(row.arrivals) },
+      { header: 'Admitted on the wrong day', value: (row) => list(row.wrongDayArrivals.map(({ at, reason }) => `${at}: ${reason}`)) },
       { header: 'Purchased', value: (row) => row.purchasedAt },
     ],
   },

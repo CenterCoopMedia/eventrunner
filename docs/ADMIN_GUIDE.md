@@ -769,6 +769,14 @@ To issue many comps, choose **Upload attendees from CSV** and download the templ
 
 At the door, staff enter or scan a human-readable code in **Ticket code for check-in**, then select **Check in attendee**. A ticket is checked in once for each event day, so an attendee can come back the next day with the same ticket. A second scan on the same day reports already checked in. A one-day event admits a ticket once, also after midnight, and a check-in before the event counts for its first day. An evening that runs past midnight counts as the day it started: a new event day begins for check-in at 4:00 AM on the event's clock, or at its start time if that is earlier. When two event days share a date, such as a main day and an evening event, the second one begins for check-in when the first one ends. The ticket list, the order and the admissions export show every arrival. Only an operator can use **Undo check-in → Undo recorded check-in**, with a reason. It removes the latest arrival and keeps earlier days.
 
+A ticket can be valid for certain event days only. When the event has more than one day, **Online check-in** says which event day today counts as. If staff scan a ticket for another day, the page says **Wrong day** and checks nobody in. Staff then have three choices:
+
+- Check in the other ticket, if the same person has one that is valid today. The page offers it.
+- Write a reason and select **Admit with this reason**. The reason, the staff member's email address and the time stay on the order, under **Audit trail**, and the ticket list marks the arrival with **wrong day**. The admissions export lists the reason too. Attendees do not see it.
+- Select **Do not admit**.
+
+If the connection drops during a check-in, check the same ticket again. A ticket never gets two arrivals for one event day.
+
 If a payment response is lost, the purchaser uses **Resume existing checkout** or **Recover existing checkout**. A declined attempt can continue through its existing open Stripe session. Returning from Stripe, closing its window, or seeing a local countdown does not fulfill or cancel an order. Use the [support matrix](operator/stripe-ticketing.md#6-support-the-payment-and-the-attendee-separately) before suggesting another payment, refund, resend, or admission change.
 
 ## Invoices

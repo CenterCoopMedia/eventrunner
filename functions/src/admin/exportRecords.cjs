@@ -430,6 +430,10 @@ function admissionRecord(id, data) {
     claimedAt: toIso(source.claimedAt),
     checkedInAt: toIso(source.checkedInAt),
     arrivals: arrivalsOf(source).map(({ at }) => toIso(at)),
+    // Null is the whole event.
+    dayIds: Array.isArray(source.dayIds) ? source.dayIds.map(text) : null,
+    wrongDayArrivals: arrivalsOf(source).filter(({ wrongDay }) => wrongDay)
+      .map(({ at, wrongDay }) => ({ at: toIso(at), dayId: textOrNull(wrongDay.day), reason: text(wrongDay.reason) })),
     purchasedAt: toIso(source.purchasedAt),
     createdAt: toIso(source.createdAt),
   });

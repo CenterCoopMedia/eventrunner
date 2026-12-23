@@ -4,7 +4,7 @@ import AdminIconControl from './AdminIconControl.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import ExternalLink from '../../components/ExternalLink.jsx';
 import { Checkbox } from '../../components/forms/Choice.jsx';
-import { addOnLabel, checkInText, formatTicketTime, safeStripeDashboardUrl, disputeStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel } from '../../lib/ticketingDetails.js';
+import { addOnLabel, checkInText, formatTicketTime, safeStripeDashboardUrl, disputeStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel, validOnText } from '../../lib/ticketingDetails.js';
 import { formatTicketMoney } from '../../lib/ticketMoney.js';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, secondaryButtonClass, dangerButtonClass, linkButtonClass, TextAreaField, TextField, SelectField } from './formControls.jsx';
@@ -72,6 +72,7 @@ const AUDIT_LABELS = {
   'attendee-corrected': 'Attendee updated',
   'reconciliation-requested': 'Payment checked',
   'checked-in': 'Attendee checked in',
+  'admitted-wrong-day': 'Admitted on the wrong day',
   'check-in-corrected': 'Check-in corrected',
   'confirmation-sent': 'Confirmation sent',
   'confirmation-needs-attention': 'Confirmation needs attention',
@@ -91,7 +92,7 @@ const NOTICE_OUTCOMES = Object.freeze({
   unknown: { tone: 'caution', message: (to) => `The email to ${to} may not have arrived. Ask them before you send it again.` },
 });
 
-export default function StripeOrderDetail({ call, orderId, isOperator, timezone, onChanged, onClose }) {
+export default function StripeOrderDetail({ call, orderId, isOperator, timezone, days, onChanged, onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(null);
@@ -120,6 +121,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
   }, [call, orderId, refresh]);
   const order = data?.order;
   const tickets = data?.tickets || [];
+  const showDays = tickets.some((ticket) => ticket.dayIds);
   const selectedTickets = tickets.filter((ticket) => selected.includes(ticket.externalId || ticket.id));
   // Who a failed email in the audit trail was for: the ticket holder, or the buyer.
   const noticeReader = (entry) => (entry.resend.kind === 'cancellation'
@@ -306,7 +308,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
           <button type="button" className={dangerButtonClass} aria-busy={busy} aria-disabled={(!selected.length && !addOnPicks.length) || busy} onClick={reviewCancellation}>Review ticket cancellation</button>
         </div>
         {!isOperator && tickets.some((ticket) => ticket.checkedInAt) ? <p id={cancellationHelpId} className="text-admin-sm text-admin-ink-secondary">An operator must cancel a checked-in ticket.</p> : null}
-        {tickets.length ? <TicketingTable label="Individual tickets on this order"><thead><tr>{['Select', 'Attendee', 'Email', 'Admission', 'Add-ons', 'Claim', 'Check-in', 'Correction'].map((column) => <TicketingHead key={column}>{column}</TicketingHead>)}</tr></thead>
+        {tickets.length ? <TicketingTable label="Individual tickets on this order" wide={showDays}><thead><tr>{['Select', 'Attendee', 'Email', ...(showDays ? ['Valid on'] : []), 'Admission', 'Add-ons', 'Claim', 'Check-in', 'Correction'].map((column) => <TicketingHead key={column}>{column}</TicketingHead>)}</tr></thead>
           <tbody>{tickets.map((ticket) => {
             const id = ticket.externalId || ticket.id;
             const requiresOperator = !isOperator && Boolean(ticket.checkedInAt);
@@ -318,6 +320,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
 
               <td className={cellClass}>{ticket.firstName} {ticket.lastName}</td>
               <td className={dataCellClass}>{ticket.email}</td>
+              {showDays ? <td className={cellClass}>{validOnText(ticket.dayIds, days)}</td> : null}
               <td className={cellClass}><StatusBadge tone={ticket.status === 'valid' ? 'ok' : 'caution'}>{ticketStatusLabel(ticket.status)}</StatusBadge></td>
               <td className={cellClass}>{ticket.addOns?.length ? <ul className="space-y-3xs">{ticket.addOns.map((addOn) => {
                 const key = `${id}/${addOn.id}`;
@@ -348,7 +351,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       {order.disputes?.length ? <section className="space-y-sm"><div className="flex items-center gap-2xs"><h3 className="text-admin-lg font-bold">Payment disputes</h3><HelpTooltip label="Payment disputes">Check whether the purchaser has challenged a card payment.</HelpTooltip></div><p className="text-admin-sm text-admin-ink-secondary">Review and respond in Stripe Dashboard. A dispute does not automatically change admission; check each ticket before deciding whether to cancel it.</p><ul className="space-y-xs">{order.disputes.map((dispute) => <li key={dispute.id} className="wrap-anywhere">{formatTicketMoney(dispute.amount, dispute.currency || order.currency)} — {disputeStatusLabel(dispute.status)}</li>)}</ul></section> : null}
       <section className="space-y-sm">
         <div className="flex items-center gap-2xs"><h3 className="text-admin-lg font-bold">Audit trail</h3><HelpTooltip label="Audit trail">Review who changed this order and the reasons they recorded.</HelpTooltip></div>
-        {data.audit?.length ? <ol className="space-y-sm">{data.audit.map((entry) => <li key={entry.id} className="space-y-3xs border-b-admin-hairline border-admin-rule-hairline pb-sm"><p className="font-semibold">{AUDIT_LABELS[String(entry.action).replace(/^ticketing\./, '')] || 'Order updated'}</p><p className="wrap-anywhere font-admin-data text-admin-xs">{formatTicketTime(entry.at, timezone)} · {entry.actorEmail || 'Staff'}</p>{entry.reason ? <p className="wrap-anywhere text-admin-sm">{entry.reason}</p> : null}{entry.ticketIds?.length ? <p className="wrap-anywhere font-admin-data text-admin-xs">{entry.ticketIds.length} tickets affected</p> : null}{entry.resend ? <SendAgain to={noticeReader(entry)} mayHaveArrived={entry.resend.mayHaveArrived} busy={busy} disabled={busy} onSend={(confirmed) => sendNoticeAgain(entry, noticeReader(entry), confirmed)} /> : null}</li>)}</ol> : <p className="text-admin-sm text-admin-ink-secondary">No staff actions have been recorded for this order.</p>}
+        {data.audit?.length ? <ol className="space-y-sm">{data.audit.map((entry) => <li key={entry.id} className="space-y-3xs border-b-admin-hairline border-admin-rule-hairline pb-sm"><p className="font-semibold">{AUDIT_LABELS[String(entry.action).replace(/^ticketing\./, '')] || 'Order updated'}</p><p className="wrap-anywhere font-admin-data text-admin-xs">{formatTicketTime(entry.at, timezone)} · {entry.actorEmail || 'Staff'}</p>{entry.reason ? <p className="wrap-anywhere text-admin-sm">{entry.reason}</p> : null}{entry.dayIds ? <p className="text-admin-sm text-admin-ink-secondary">Valid on {validOnText(entry.dayIds, days)}. Admitted for {validOnText([entry.day], days)}.</p> : null}{entry.ticketIds?.length ? <p className="wrap-anywhere font-admin-data text-admin-xs">{entry.ticketIds.length} tickets affected</p> : null}{entry.resend ? <SendAgain to={noticeReader(entry)} mayHaveArrived={entry.resend.mayHaveArrived} busy={busy} disabled={busy} onSend={(confirmed) => sendNoticeAgain(entry, noticeReader(entry), confirmed)} /> : null}</li>)}</ol> : <p className="text-admin-sm text-admin-ink-secondary">No staff actions have been recorded for this order.</p>}
       </section>
     </div> : null}
     {confirm ? <TicketingConfirmation title={confirm === 'cancel' ? 'Cancel the selected admission tickets?' : confirm === 'refund' ? 'Record this refund’s admission consequences?' : confirm === 'release' ? 'Release this order’s held seats?' : 'Correct attendee details'} confirmLabel={confirm === 'cancel' ? (selected.length ? `Cancel ${selected.length} admission tickets` : `Cancel ${addOnPicks.length} add-ons`) : confirm === 'refund' ? preserveAdmission ? 'Record refund with admission retained' : `Remove admission from ${selected.length} tickets` : confirm === 'release' ? 'Release the held seats' : 'Save attendee correction'} busyLabel={confirm === 'cancel' ? 'Cancelling the tickets…' : confirm === 'refund' ? 'Recording the refund…' : confirm === 'release' ? 'Releasing the seats…' : 'Saving the attendee correction…'} destructive={confirm === 'cancel' || confirm === 'release' || (confirm === 'refund' && !preserveAdmission)} error={error} busy={busy} onClose={closeConfirmation} onConfirm={performConfirmed}>

@@ -506,4 +506,68 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     expect(actions.filter((action) => action.action === 'cancelTickets')).toEqual([{ action: 'cancelTickets', orderId: ORDER.orderId, ticketIds: [TICKET.externalId], reason: 'The attendee cannot attend.', confirmed: true }]);
     await expect(page.getByRole('link', { name: /Open this payment in Stripe Dashboard/ })).toHaveAttribute('href', 'https://dashboard.stripe.com/acct_synthetic/test/payments/pi_synthetic');
   });
+
+  // #2454: the door page stays still when the day line arrives and at every size.
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }, { width: 1920, height: 1080 }]) test(`the door stops a ticket for another day and records why it was let in, at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const FRIDAY = { ...TICKET, ticketClass: 'Friday pass', dayIds: ['day-2'], arrivals: [], wrongDays: [], confirmationVersion: 'seen' };
+    const at = '2027-05-15T13:12:00.000Z';
+    const reason = 'The Friday workshop was full.';
+    const requests = [];
+    let ticket = FRIDAY;
+    await mockEndpoint(page, 'getTicketingStatus', async () => ({ provider: 'stripe', webhookSupported: true, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } }));
+    await mockEndpoint(page, 'ticketingCommerceAdmin', async (body) => {
+      if (body.action === 'catalog') return { provider: 'stripe', mode: 'test', catalog: { ...CATALOG, ticketTypes: [{ ...TYPE, name: 'Friday pass', dayIds: ['day-2'] }] }, inventory: { held: 0, sold: 1 } };
+      if (body.action === 'orders') return { orders: [ORDER], nextCursor: null };
+      if (body.action === 'tickets') return { tickets: [ticket], nextCursor: null };
+      return { order: ORDER, tickets: [ticket], stripeDashboardUrl: null, audit: [{ id: 'log', action: 'ticketing.admitted-wrong-day', at, actorEmail: ADMIN_EMAIL, reason, ticketIds: [TICKET.id], dayIds: ['day-2'], day: 'day-3' }] };
+    });
+    let answerToday;
+    const todayAsked = new Promise((resolve) => { answerToday = resolve; });
+    await mockEndpoint(page, 'ticketingCheckIn', async (body) => {
+      if (body.action === 'today') { await todayAsked; return { today: 'day-3' }; }
+      requests.push(body);
+      if (!body.reason) return { result: 'wrong_day', today: 'day-3', ticket, otherTicket: { id: 'saturday-seat', ticketClass: 'Saturday pass' } };
+      ticket = { ...FRIDAY, arrivals: [at], checkedInAt: at, wrongDays: [{ at, day: 'day-3', reason: body.reason }] };
+      return { result: 'checked_in', today: 'day-3', ticket };
+    });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/ticketing');
+    const code = page.getByLabel('Ticket code for check-in');
+    await expect(code).toBeVisible();
+    const endTour = page.getByRole('button', { name: 'End tour', exact: true });
+    if (await endTour.isVisible()) await endTour.click();
+    await expect(page.getByRole('region', { name: 'Admission tickets', exact: true })).toBeVisible();
+    const before = await code.boundingBox();
+    answerToday();
+    await expect(page.getByText('Today counts as Saturday, May 15.')).toBeVisible();
+    expect((await code.boundingBox()).y).toBe(before.y);
+
+    await code.fill(TICKET.externalId);
+    await code.press('Enter');
+    await expect(page.getByText(/Wrong day. This ticket is not valid today/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Check in with Saturday pass' })).toBeVisible();
+    await assertPageFits(page, `Wrong day at ${viewport.width}px`);
+    await page.getByText('Today counts as').evaluate((line) => line.scrollIntoView({ block: 'center' }));
+    await page.evaluate((top) => window.scrollBy(0, top), viewport.height / 2 - 200);
+    await screenshot(page, `day-ticket-door-${viewport.width}`);
+    await page.getByRole('button', { name: 'Admit with this reason' }).click();
+    const field = page.getByLabel('Reason to admit on the wrong day');
+    await expect(field).toBeFocused();
+    await field.fill(reason);
+    await page.getByRole('button', { name: 'Admit with this reason' }).click();
+    await expect(page.getByText('Checked in. Admit this attendee.')).toBeVisible();
+    await expect(code).toBeFocused();
+    expect(requests).toEqual([
+      { action: 'checkIn', ticketId: TICKET.externalId },
+      { action: 'checkIn', ticketId: TICKET.externalId, reason, expectedVersion: 'seen' },
+    ]);
+    await expect(page.getByRole('region', { name: 'Admission tickets', exact: true }).getByText('May 15 (wrong day)')).toBeAttached();
+    await page.getByRole('region', { name: 'Orders', exact: true }).getByRole('button', { name: /^View order / }).first().click();
+    const entry = page.getByText('Valid on Friday, May 14. Admitted for Saturday, May 15.');
+    await entry.scrollIntoViewIfNeeded();
+    await expect(entry).toBeVisible();
+    await assertPageFits(page, `Order with a wrong day at ${viewport.width}px`);
+    await screenshot(page, `day-ticket-order-${viewport.width}`);
+  });
 });

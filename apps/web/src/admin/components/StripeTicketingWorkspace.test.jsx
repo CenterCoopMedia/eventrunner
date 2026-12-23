@@ -182,6 +182,96 @@ describe('complimentary tickets and online check-in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo check-in' }));
     expect(screen.getByText(/This removes only the check-in recorded at Jan 4/)).toBeInTheDocument();
   });
+  describe('day tickets at the door', () => {
+    const DAYS = [{ id: 'fri', date: '2027-05-14' }, { id: 'sat', date: '2027-05-15' }];
+    const FRIDAY = { ...TICKET, ticketClass: 'Friday pass', dayIds: ['fri'], confirmationVersion: 'v1', arrivals: [], wrongDays: [] };
+    const lost = (code) => Object.assign(new Error('No answer.'), { code });
+    /** Answers the day line, then these check-ins in order. An Error is thrown. */
+    function door(...answers) {
+      call.mockImplementation(async (_name, body) => {
+        if (body.action === 'today') return { today: 'sat' };
+        const answer = answers.shift();
+        if (answer instanceof Error) throw answer;
+        return answer;
+      });
+      render(<StripeCheckInPanel call={call} isOperator={false} timezone="UTC" days={DAYS} onChanged={vi.fn()} />);
+    }
+    const scan = () => {
+      fireEvent.change(screen.getByLabelText('Ticket code for check-in'), { target: { value: FRIDAY.externalId } });
+      fireEvent.click(screen.getByRole('button', { name: 'Check in attendee' }));
+    };
+    const requests = () => call.mock.calls.map(([, body]) => body).filter((body) => body.action === 'checkIn');
+
+    it('stops a wrong day, needs a reason and sends it with the ticket staff saw', async () => {
+      const at = '2027-05-15T13:00:00Z';
+      door({ result: 'wrong_day', today: 'sat', ticket: FRIDAY, otherTicket: null },
+        { result: 'checked_in', today: 'sat', ticket: { ...FRIDAY, arrivals: [at], checkedInAt: at, wrongDays: [{ at, day: 'sat', reason: 'Workshop was full.' }] } });
+      expect((await screen.findByText('Saturday, May 15')).closest('p')).toHaveTextContent('Today counts as Saturday, May 15.');
+      scan();
+      expect(await screen.findByText(/Wrong day. This ticket is not valid today/)).toBeInTheDocument();
+      expect(screen.getByText('Friday, May 14')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Admit with this reason' }));
+      const field = screen.getByLabelText(/Reason to admit on the wrong day/);
+      expect(field).toHaveFocus();
+      expect(requests()).toHaveLength(1);
+      fireEvent.change(field, { target: { value: 'Workshop was full.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Admit with this reason' }));
+      expect(await screen.findByText('Checked in. Admit this attendee.')).toBeInTheDocument();
+      expect(screen.getByText('Wrong day. Reason: Workshop was full.')).toBeInTheDocument();
+      expect(requests()[1]).toEqual({ ticketId: FRIDAY.externalId, action: 'checkIn', reason: 'Workshop was full.', expectedVersion: 'v1' });
+    });
+
+    it('checks in the ticket this person has for today', async () => {
+      door({ result: 'wrong_day', today: 'sat', ticket: FRIDAY, otherTicket: { id: 'saturday-seat', ticketClass: 'Saturday pass' } },
+        { result: 'checked_in', today: 'sat', ticket: { ...FRIDAY, externalId: 'saturday-seat', ticketClass: 'Saturday pass', dayIds: ['sat'] } });
+      scan();
+      fireEvent.click(await screen.findByRole('button', { name: 'Check in with Saturday pass' }));
+      expect(await screen.findByText('Checked in. Admit this attendee.')).toBeInTheDocument();
+      expect(requests()[1]).toEqual({ ticketId: 'saturday-seat', action: 'checkIn' });
+    });
+
+    it('admits nobody when staff choose not to', async () => {
+      door({ result: 'wrong_day', today: 'sat', ticket: FRIDAY, otherTicket: null });
+      scan();
+      fireEvent.click(await screen.findByRole('button', { name: 'Do not admit' }));
+      expect(screen.queryByText(/Wrong day/)).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Ticket code for check-in')).toHaveFocus();
+      expect(requests()).toHaveLength(1);
+    });
+
+    it('asks again when a slow phone lost the answer of a recorded check-in', async () => {
+      const at = '2027-05-15T13:00:00Z';
+      door(lost('already-done'), { result: 'already_checked_in', today: 'sat', ticket: { ...TICKET, arrivals: [at], checkedInAt: at } });
+      scan();
+      expect(await screen.findByText(/The connection dropped, but this ticket is checked in/)).toBeInTheDocument();
+      expect(requests()).toHaveLength(2);
+    });
+
+    it('says an offline check-in is not known, and keeps the ticket code for another try', async () => {
+      door(lost('unconfirmed'));
+      scan();
+      expect(await screen.findByText(/may or may not be recorded. Check the same ticket again/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Ticket code for check-in')).toHaveValue(FRIDAY.externalId);
+    });
+
+    it('keeps an event with one day as it was', () => {
+      render(<StripeCheckInPanel call={call} isOperator={false} timezone="UTC" days={DAYS.slice(0, 1)} onChanged={vi.fn()} />);
+      expect(screen.queryByText(/Today counts as/)).not.toBeInTheDocument();
+      expect(call).not.toHaveBeenCalled();
+    });
+
+    it('shows the days, the wrong-day arrival, the reason and the person on the order', async () => {
+      const at = '2027-05-15T13:00:00Z';
+      call.mockResolvedValue({ ...DETAIL, tickets: [{ ...FRIDAY, arrivals: [at], checkedInAt: at, wrongDays: [{ at, day: 'sat', reason: 'Workshop was full.' }] }, { ...TICKET, id: 'b', externalId: 'b' }],
+        audit: [{ id: 'log', action: 'ticketing.admitted-wrong-day', at, actorEmail: 'door@example.test', reason: 'Workshop was full.', ticketIds: ['b'], dayIds: ['fri'], day: 'sat' }] });
+      render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" days={DAYS} onChanged={vi.fn()} onClose={vi.fn()} />);
+      expect(await screen.findByText('May 15 (wrong day)')).toBeInTheDocument();
+      expect(screen.getByText('Whole event')).toBeInTheDocument();
+      expect(screen.getByText('Admitted on the wrong day')).toBeInTheDocument();
+      expect(screen.getByText(/door@example.test/)).toBeInTheDocument();
+      expect(screen.getByText('Valid on Friday, May 14. Admitted for Saturday, May 15.')).toBeInTheDocument();
+    });
+  });
   it('does not show staff an operator-only check-in correction', async () => {
     call.mockResolvedValue({ result: 'checked_in', ticket: { ...TICKET, checkedInAt: '2026-01-03T10:00:00Z' } });
     render(<StripeCheckInPanel call={call} isOperator={false} timezone="UTC" onChanged={vi.fn()} />);

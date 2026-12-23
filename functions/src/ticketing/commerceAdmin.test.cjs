@@ -529,6 +529,97 @@ test('two scans at the same moment on day two record one arrival', async () => {
   assert.equal(arrivalTimes(db).length, 2);
 });
 
+// Friday, May 14 is day two in EVENT_DAYS; the ticket is for day one only.
+const DAY_ONE = { ...ticket, dayIds: ['one'] };
+const ON_DAY_ONE = '2027-05-13T13:00:00Z';
+const ON_DAY_TWO = '2027-05-14T13:00:00Z';
+const logsOf = async (db) => (await db.collection('admin_logs').get()).docs.map((doc) => doc.data());
+
+test('a day ticket admits on its day, and a wrong day checks nobody in without a reason', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS, 'tickets/ticket-1': DAY_ONE });
+  const right = (await call(checkInAt(db, ON_DAY_ONE), SCAN)).body;
+  assert.deepEqual([right.result, right.today], ['checked_in', 'one']);
+  // 12:30 AM in New York still belongs to day one.
+  assert.equal((await call(checkInAt(db, '2027-05-14T04:30:00Z'), SCAN)).body.result, 'already_checked_in');
+  const wrong = (await call(checkInAt(db, ON_DAY_TWO), SCAN)).body;
+  assert.deepEqual([wrong.result, wrong.today, wrong.ticket.dayIds], ['wrong_day', 'two', ['one']]);
+  assert.equal(arrivalTimes(db).length, 1);
+  assert.equal((await logsOf(db)).length, 1);
+});
+
+test('a wrong-day admission needs a reason and the ticket staff saw, and keeps reason, person and time', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS, 'tickets/ticket-1': DAY_ONE });
+  const door = checkInAt(db, ON_DAY_TWO);
+  const { ticket: seen } = (await call(door, SCAN)).body;
+  const admit = { ...SCAN, reason: 'The day one workshop was full.', expectedVersion: seen.confirmationVersion };
+  assert.equal((await call(door, { ...admit, reason: '  ' })).statusCode, 400);
+  assert.equal((await call(door, { ...admit, expectedVersion: undefined })).statusCode, 409);
+  assert.equal(arrivalTimes(db).length, 0);
+  const admitted = (await call(door, admit)).body;
+  assert.equal(admitted.result, 'checked_in');
+  const wrongDays = [{ at: '2027-05-14T13:00:00.000Z', day: 'two', reason: admit.reason }];
+  assert.deepEqual(admitted.ticket.wrongDays, wrongDays);
+  const order = (await call(admin(db), { action: 'order', orderId: 'order-1' })).body;
+  assert.deepEqual(order.tickets.find(({ id }) => id === 'ticket-1').wrongDays, wrongDays);
+  const { id: _id, resend: _resend, ...entry } = order.audit.find(({ action }) => action === 'ticketing.admitted-wrong-day');
+  assert.deepEqual(entry, {
+    action: 'ticketing.admitted-wrong-day', actorUid: 'staff', actorEmail: 'staff@example.org', at: '2027-05-14T13:00:00.000Z',
+    reason: admit.reason, ticketIds: ['ticket-1'], dayIds: ['one'], day: 'two',
+  });
+  // Undo removes this arrival and its reason from the ticket; the audit trail keeps both.
+  const undone = (await call(door, { ...SCAN, action: 'undo', reason: 'Wrong person.', confirmed: true, expectedVersion: admitted.ticket.confirmationVersion }, 'operator')).body;
+  assert.deepEqual([undone.ticket.arrivals, undone.ticket.wrongDays], [[], []]);
+  assert.equal((await logsOf(db)).length, 2);
+});
+
+test('a double press or a retry of a wrong-day admission records one arrival', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS, 'tickets/ticket-1': DAY_ONE });
+  const door = checkInAt(db, ON_DAY_TWO);
+  const { ticket: seen } = (await call(door, SCAN)).body;
+  const admit = { ...SCAN, reason: 'Moved by the organizers.', expectedVersion: seen.confirmationVersion };
+  const pressed = await Promise.all([call(door, admit), call(door, admit)]);
+  assert.deepEqual(pressed.map(({ body }) => body.result).sort(), ['already_checked_in', 'checked_in']);
+  assert.equal((await call(door, admit)).body.result, 'already_checked_in');
+  assert.equal((await call(door, SCAN)).body.result, 'already_checked_in');
+  assert.equal(arrivalTimes(db).length, 1);
+  assert.equal((await logsOf(db)).length, 1);
+});
+
+test('a reason never admits a refunded ticket, and is not kept when the day is right', async () => {
+  const refunded = dbFor({ 'config/event': EVENT_DAYS, 'tickets/ticket-1': { ...DAY_ONE, status: 'refunded' } });
+  assert.equal((await call(checkInAt(refunded, ON_DAY_TWO), { ...SCAN, reason: 'Let in.' })).body.result, 'invalid');
+  const db = dbFor({ 'config/event': EVENT_DAYS, 'tickets/ticket-1': DAY_ONE });
+  assert.deepEqual((await call(checkInAt(db, ON_DAY_ONE), { ...SCAN, reason: 'Let in.' })).body.ticket.wrongDays, []);
+});
+
+test('a wrong-day scan offers the other ticket of the same person for today', async () => {
+  const other = (extra) => ({ 'tickets/ticket-2': { ...ticket, externalId: 'ticket-2', ticketClass: 'Day two', dayIds: ['two'], ...extra } });
+  const offered = async (extra) => (await call(checkInAt(
+    dbFor({ 'config/event': EVENT_DAYS, 'tickets/ticket-1': DAY_ONE, ...other(extra) }), ON_DAY_TWO), SCAN)).body.otherTicket;
+  assert.deepEqual(await offered({}), { id: 'ticket-2', ticketClass: 'Day two' });
+  assert.deepEqual(await offered({ dayIds: null }), { id: 'ticket-2', ticketClass: 'Day two' });
+  // One address can hold tickets for several people.
+  assert.equal(await offered({ firstName: 'Someone else' }), null);
+  assert.equal(await offered({ dayIds: ['one'] }), null);
+  assert.equal(await offered({ status: 'cancelled' }), null);
+  assert.equal(await offered({ checkedInAt: new Date('2027-05-14T12:00:00Z') }), null);
+});
+
+test('the door reads which event day counts now', async () => {
+  const today = async (event, instant) => (await call(checkInAt(dbFor({ 'config/event': event }), instant), { action: 'today' })).body.today;
+  assert.equal(await today(EVENT_DAYS, '2027-05-14T07:59:00Z'), 'one');
+  assert.equal(await today(EVENT_DAYS, '2027-05-14T08:00:00Z'), 'two');
+  assert.equal(await today({ historicalDemo: false }, ON_DAY_ONE), null);
+});
+
+test('an attendee reads the days of a ticket, never a wrong-day reason or who gave it', async () => {
+  const held = { ...DAY_ONE, claimedByUid: 'holder', checkedInAt: NOW, checkedInByUid: 'staff', arrivals: [{ at: NOW, byUid: 'staff', wrongDay: { day: 'two', reason: 'Private note.' } }] };
+  const db = dbFor({ 'tickets/ticket-1': held });
+  const res = await call(createTicketingMyTicketsHandler({ db, provider, auth }), {}, 'holder');
+  assert.deepEqual(res.body.tickets[0].dayIds, ['one']);
+  assert.doesNotMatch(JSON.stringify(res.body), /Private note|wrongDay|"staff"/);
+});
+
 test('staff cannot cancel a used ticket and demos cannot mutate admission', async () => {
   const body = { action: 'cancelTickets', orderId: 'order-1', ticketIds: ['ticket-1'], reason: 'Requested', confirmed: true };
   const used = dbFor({ 'tickets/ticket-1': { ...ticket, checkedInAt: NOW } });
