@@ -16,7 +16,7 @@ export default function FooterCoOrganizers({ coOrganizers, text, linkClass }) {
           const body = (
             <>
               {host.logo ? <AssetImage path={host.logo} decorative className="footer-co-organizers__logo" sizes="8rem" /> : null}
-              <span>{host.name}</span>
+              <span className="footer-co-organizers__name">{host.name}</span>
             </>
           );
           return (

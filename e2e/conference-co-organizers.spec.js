@@ -173,3 +173,30 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     }
   });
 }
+
+test('a logo that cannot load keeps its box and moves no name', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.route((url) => /cms-images/.test(decodeURIComponent(url.href)), (route) => route.abort());
+  for (const count of [3, 1]) {
+    // Three: two failed logos and one partner with none. One: every logo failed.
+    const region = await credit(page, count, 'en');
+    await region.scrollIntoViewIfNeeded();
+    await expect(region.locator('span.footer-co-organizers__logo')).toHaveCount(Math.min(count, 2), { timeout: 30_000 });
+    const layout = await region.evaluate((section) => ({
+      slots: [...section.querySelectorAll('.footer-co-organizers__logo')].map((slot) => [slot.clientWidth, slot.clientHeight]),
+      names: [...section.querySelectorAll('.footer-co-organizers__name')].map((name) => {
+        const box = name.getBoundingClientRect();
+        const item = name.closest('li').getBoundingClientRect();
+        return [Math.round(box.top - item.top), Math.round(box.left - item.left)];
+      }),
+    }));
+    console.log(`footer co-organizers with failed logos (${count}): ${JSON.stringify(layout)}`);
+    // The empty slot keeps the logo box, and each name, linked or not, sits
+    // under it at the left of its column: 2 px of link padding, the 48 px
+    // box and a 4 px gap.
+    expect(layout.slots.every(([width, height]) => width === 128 && height === 48), JSON.stringify(layout.slots)).toBe(true);
+    expect(layout.names, JSON.stringify(layout.names)).toEqual(Array(count).fill([54, 0]));
+  }
+  await page.close();
+});
