@@ -149,13 +149,34 @@ async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, s
   return { told: [...accepted], owners: owners.map(hashOwner), refused };
 }
 
+const ALERT = 'data-retention-waiting';
 /** One alert for each step of an event. telemetry/systemErrors.cjs sends it when the row is made. */
 const alertRefFor = (db, eventId, endsAt, step) => db.collection('system_errors')
   .doc(crypto.createHash('sha256').update(`signup-deletion:${eventId}:${endsAt}:${step}`).digest('hex'));
-const alertRow = (eventId, at, message) => ({
-  kind: 'data-retention-waiting', message, stack: null, url: null, userAgent: null, context: `${NOTICES}/${eventId}`,
+const alertRow = (eventId, step, at, message) => ({
+  kind: ALERT, eventId, step, message, stack: null, url: null, userAgent: null, context: `${NOTICES}/${eventId}`,
   ipHash: null, resolved: false, alertedAt: null, createdAt: at,
 });
+
+/**
+ * Close each alert whose reason is gone: the email went through, staff emptied
+ * the list, the event has a new date, or a pass that failed now works.
+ * `failed` holds the events that failed in this pass.
+ */
+async function closeAlerts({ db, nowMs, failed = new Set(), off = false }) {
+  const open = await db.collection('system_errors').where('kind', '==', ALERT).where('resolved', '==', false).get();
+  for (const { ref } of open.docs) {
+    await db.runTransaction(async (tx) => {
+      const alert = (await tx.get(ref)).data();
+      if (alert?.resolved !== false) return;
+      const [event, record] = (await Promise.all([
+        tx.get(db.collection(SMALL_EVENTS_COLLECTION).doc(alert.eventId)), tx.get(db.collection(NOTICES).doc(alert.eventId)),
+      ])).map((snap) => snap.data());
+      const holds = alert.step === 'failed' ? failed.has(alert.eventId) : Boolean(record?.waiting) && record.endsAt === event?.endsAt;
+      if (off || !holds) tx.update(ref, { resolved: true, resolvedAt: new Date(nowMs), resolvedBy: 'data-retention' });
+    });
+  }
+}
 
 /** Add what one pass sent to the record. Two passes can each have reached some of the Owners. */
 function recordNotice(db, recordRef, { endsAt, step, deleteAfterMs, told, owners, refused, nowMs }) {
@@ -168,10 +189,9 @@ function recordNotice(db, recordRef, { endsAt, step, deleteAfterMs, told, owners
     const done = owners.length > 0 && owners.every((owner) => all.has(owner));
     if (!done && !refused && told.length === 0) return;
     const at = new Date(nowMs);
-    if (done && alert && !alert.resolved) tx.update(alertRef, { resolved: true, resolvedAt: at, resolvedBy: 'data-retention' });
     if (refused && !done && !alert) {
       const why = owners.length === 0 ? 'the site cannot email its Owners' : 'the email to an Owner was not accepted';
-      tx.set(alertRef, alertRow(recordRef.id, at, `The deletion of the sign-ups for the event ${recordRef.id} waits: ${why}. The site tries again each day.`));
+      tx.set(alertRef, alertRow(recordRef.id, step, at, `The deletion of the sign-ups for the event ${recordRef.id} waits: ${why}. The site tries again each day.`));
     }
     const { waiting, ...rest } = record;
     tx.set(recordRef, {
@@ -241,18 +261,26 @@ async function deleteAll({ db, now, deadlineMs }, query) {
  */
 async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = Date.now, log = console }) {
   const sinceMs = readSince((await retentionRef(db).get()).data());
-  if (sinceMs === null) return { outcome: 'off' };
-  const deps = { db, now, deadlineMs };
   const nowMs = now();
+  if (sinceMs === null) {
+    await closeAlerts({ db, nowMs, off: true });
+    return { outcome: 'off' };
+  }
+  const deps = { db, now, deadlineMs };
   const ended = await db.collection(SMALL_EVENTS_COLLECTION)
     .where('endsAt', '>=', new Date(sinceMs).toISOString())
     .where('endsAt', '<=', new Date(nowMs - RETENTION_DAYS * DAY_MS + FIRST_NOTICE_MS).toISOString())
     .orderBy('endsAt').get();
   let config = null;
+  const failed = new Set();
+  let reachedAll = true;
   for (const doc of ended.docs) {
     const { id: eventId, ref } = doc;
     const { endsAt } = doc.data();
-    if (now() >= deadlineMs) break;
+    if (now() >= deadlineMs) {
+      reachedAll = false;
+      break;
+    }
     try {
       const recordRef = db.collection(NOTICES).doc(eventId);
       const [event, record] = (await db.getAll(ref, recordRef)).map((snap) => (snap.exists ? snap.data() : null));
@@ -262,17 +290,29 @@ async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = 
         await deleteSignups(deps, eventId);
         continue;
       }
-      if ((await db.collection(SIGNUPS).where('eventId', '==', eventId).limit(1).get()).empty) continue;
+      if ((await db.collection(SIGNUPS).where('eventId', '==', eventId).limit(1).get()).empty) {
+        // Staff deleted the last person, so nothing waits any more.
+        if (record?.waiting) {
+          const { waiting: _waiting, ...rest } = record;
+          await recordRef.set(rest);
+        }
+        continue;
+      }
       config ??= await getConfig();
       const told = record?.endsAt === event.endsAt ? record.told ?? [] : [];
       const answer = await tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, ...next, told });
       await recordNotice(db, recordRef, { endsAt: event.endsAt, ...next, ...answer, nowMs });
     } catch (err) {
       log.error('sign-up retention failed', { eventId, error: String(err?.message || err) });
-      const alert = alertRow(eventId, new Date(nowMs), `The deletion of the sign-ups for the event ${eventId} failed. The site tries again each hour. The function log has the reason.`);
-      await alertRefFor(db, eventId, endsAt, 'failed').create(alert).catch(() => {});
+      failed.add(eventId);
+      const alert = alertRow(eventId, 'failed', new Date(nowMs), `The deletion of the sign-ups for the event ${eventId} failed. The site tries again each hour. The function log has the reason.`);
+      const alertRef = alertRefFor(db, eventId, endsAt, 'failed');
+      // A second failure after a pass that worked opens the same row again.
+      await alertRef.create(alert).catch(() => alertRef.update({ resolved: false })).catch(() => {});
     }
   }
+  // A pass that ran out of time cannot say that a failure is over.
+  if (reachedAll) await closeAlerts({ db, nowMs, failed });
   await deleteAll(deps, db.collection(SIGNUPS).where('deletedAt', '<', new Date(nowMs - RETENTION_DAYS * DAY_MS)));
   await deleteAll(deps, db.collection(RATE_LIMITS).where('updatedAt', '<', new Date(nowMs - 2 * DAY_MS)));
   return { outcome: 'done' };

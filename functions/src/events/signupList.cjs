@@ -110,7 +110,7 @@ function createGetEventSignupsHandler({ now = Date.now, ...deps }) {
     ]);
     const cannotEmail = Date.parse(event?.endsAt) > now() && eventEmailProblem(config) !== null;
     const { deletedAt = null, people = null } = record.data() ?? {};
-    return res.status(200).json({ signups, cannotEmail, deletedAt, deletedPeople: deletedAt ? people : null, waiting });
+    return res.status(200).json({ signups, cannotEmail, deletedAt, deletedPeople: deletedAt ? people : null, waiting: signups.length > 0 ? waiting : null });
   });
 }
 

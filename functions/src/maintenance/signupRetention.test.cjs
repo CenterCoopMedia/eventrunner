@@ -127,6 +127,31 @@ test('a deletion that waits says so on the page and raises one alert, and both c
   assert.deepEqual(await readWaiting({ db: nobody.db, eventId: 'clinic', bootstrap: {} }), { since: new Date(due(-30)).toISOString(), owners: [] });
 });
 
+test('an alert closes when a failed pass works again, when staff empty the list, and when the switch goes off', async () => {
+  const alerts = async ({ db }) => (await db.collection('system_errors').get()).docs.map((doc) => [doc.data().step, doc.data().resolved]);
+  const site = setup();
+  const unavailable = { getConfig: async () => { throw new Error('unavailable'); } };
+  await site.run(due(-30), unavailable);
+  assert.deepEqual(await alerts(site), [['failed', false]]);
+  await site.run(due(-29));
+  assert.deepEqual(await alerts(site), [['failed', true]]);
+  await site.run(due(-6), unavailable);
+  assert.deepEqual(await alerts(site), [['failed', false]], 'a later failure is open again');
+
+  const emptied = setup({ accept: () => false });
+  await emptied.run(due(-30));
+  assert.deepEqual(await alerts(emptied), [['first', false]]);
+  for (const id of emptied.db.ids('event_signups')) await emptied.db.collection('event_signups').doc(id).delete();
+  await emptied.run(due(-29));
+  assert.deepEqual([await alerts(emptied), emptied.record().waiting], [[['first', true]], undefined]);
+
+  const off = setup({ accept: () => false });
+  await off.run(due(-30));
+  await off.db.collection('config').doc('retention').set({ since: null });
+  await off.run(due(-29));
+  assert.deepEqual(await alerts(off), [['first', true]]);
+});
+
 test('a site closed as read-only still gets its emails and its deletion', async () => {
   const site = setup({ docs: { 'config/event': { name: 'Example site', historicalDemo: true } } });
   for (const day of [-30, -7, 0]) await site.run(due(day));
