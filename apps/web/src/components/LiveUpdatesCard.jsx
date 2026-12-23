@@ -21,7 +21,7 @@
 //     Timeline after the feed. They render when the feed is empty; the card
 //     renders nothing only when both are empty. They do not wait for the
 //     feed: they are config, already on the page.
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useLayoutEffect } from 'react';
 import SectionHead from './editorial/SectionHead.jsx';
 import Timeline from './editorial/Timeline.jsx';
 import { useLiveUpdates } from '../hooks/useLiveUpdates.js';
@@ -62,8 +62,12 @@ function KeyDates({ milestones }) {
   );
 }
 
-export default function LiveUpdatesCard() {
+/** `onWaitingChange` says whether the card still waits for the first rows. */
+export default function LiveUpdatesCard({ onWaitingChange }) {
   const { updates, loading } = useLiveUpdates();
+  useLayoutEffect(() => {
+    onWaitingChange?.(loading);
+  }, [onWaitingChange, loading]);
   const { eventConfig } = useEventConfig();
   const keyDates = sortMilestones(eventConfig?.milestones);
   const showFeed = !loading && updates.length > 0;

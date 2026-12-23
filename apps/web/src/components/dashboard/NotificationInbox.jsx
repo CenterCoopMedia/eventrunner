@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useSocialAccess } from '../../hooks/useSocialFeed.js';
@@ -30,14 +30,21 @@ function mergeNotifications(first, second) {
 
 // Unmounting this owner-specific state is intentional. A staff grant may
 // keep the shared feed open after the attendee's own grant has been revoked.
-export default function NotificationInbox() {
-  const { compose, uid, user } = useSocialAccess();
-  if (!compose || !uid || user?.uid !== uid) return null;
-  return <OwnerInbox key={uid} user={user} />;
+/** `onWaitingChange` says whether the inbox still waits for the reader's access or its first page. */
+export default function NotificationInbox({ onWaitingChange }) {
+  const { access, resolving, compose, uid, user } = useSocialAccess();
+  const shown = Boolean(compose && uid && user?.uid === uid);
+  const [answered, setAnswered] = useState(false);
+  const waiting = shown ? !answered : access === 'checking' || (access === 'closed' && resolving);
+  useLayoutEffect(() => {
+    onWaitingChange?.(waiting);
+  }, [onWaitingChange, waiting]);
+  if (!shown) return null;
+  return <OwnerInbox key={uid} user={user} onAnsweredChange={setAnswered} />;
 }
 
 // The messages in state are [English, Spanish], so they follow a language switch.
-function OwnerInbox({ user }) {
+function OwnerInbox({ user, onAnsweredChange }) {
   const { text, language } = usePublicLanguage();
   const [page, setPage] = useState(null);
   const [paging, setPaging] = useState(false);
@@ -154,6 +161,11 @@ function OwnerInbox({ user }) {
       flights.current.delete(id);
     }
   }
+
+  const answered = Boolean(page || error);
+  useLayoutEffect(() => {
+    onAnsweredChange(answered);
+  }, [onAnsweredChange, answered]);
 
   const items = page?.items ?? [];
   return (
