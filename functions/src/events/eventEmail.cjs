@@ -13,7 +13,7 @@
 
 const crypto = require('node:crypto');
 const { eventPageUrl } = require('../core/config.cjs');
-const { contentLanguages } = require('shared/contentLanguages');
+const { contentLanguages, resolveEventText } = require('shared/contentLanguages');
 const { escapeIcsText, toIcsUtc, icsDocument } = require('shared/ics');
 const { organizedByLine, organizerName } = require('shared/organizer');
 
@@ -237,7 +237,7 @@ async function sendEventEmail({ sendEmail, canAttach, config, log, getBucket }, 
   const { requestLanguage } = require('../email/attendeeLanguage.cjs');
   const { getDefaultTemplate } = require('../email/templates.cjs');
   const { transactionalStream } = require('../email/stream.cjs');
-  const { templateId, onceKey, signupId, signup, event, meeting, nowMs } = email;
+  const { templateId, onceKey, signupId, signup, meeting, nowMs } = email;
   const problem = eventEmailProblem(config);
   if (problem) {
     log.error('event email cannot be sent', { reason: problem });
@@ -245,6 +245,8 @@ async function sendEventEmail({ sendEmail, canAttach, config, log, getBucket }, 
   }
   const channel = transactionalStream(config);
   const language = requestLanguage(config?.event, signup.language);
+  // The event's own words in the email's language; a Spanish field left empty keeps the English one.
+  const event = { ...email.event, ...resolveEventText(email.event, language, config?.event).value };
   const cancel = cancelUrl(config, signupId, signup.cancelToken, language);
   const about = { config, eventId: signup.eventId, event, language, meeting, nowMs };
   const rendered = renderAttendeeTemplate({
@@ -261,7 +263,7 @@ async function sendEventEmail({ sendEmail, canAttach, config, log, getBucket }, 
     source: 'event-signup',
     onceKey,
     storeRendered: rendered.storeRendered,
-    logSubject: `${LOG_NAMES[templateId]}: ${event.title}`,
+    logSubject: `${LOG_NAMES[templateId]}: ${email.event.title}`,
     hasLegalFooterHtml: rendered.hasLegalFooterHtml,
     hasLegalFooterText: rendered.hasLegalFooterText,
     ...(canAttach ? { attachments: [icsAttachment({ ...about, now: new Date(nowMs) })] } : {}),

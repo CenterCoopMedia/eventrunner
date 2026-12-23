@@ -189,6 +189,20 @@ test('only routes with their own subtree of further pages carry hasChildren', ()
 
 // --- buildSitemapXml --------------------------------------------------------
 
+test('sitemap lists the Spanish address of a small event whose title reads in Spanish', () => {
+  const xml = buildSitemapXml({
+    event: { contentLanguages: { default: 'en', available: ['en', 'es'] } },
+    publicUrl: PUBLIC_URL, pages: PAGES, features: { ...FEATURES, events: true },
+    events: [
+      { id: 'clinic', title: 'Records clinic', visible: true, translations: { es: { title: 'Taller de registros' } } },
+      { id: 'plain', title: 'Plain', visible: true, translations: { es: { subtitle: 'Solo el resumen' } } },
+    ],
+  });
+  for (const language of ['en', 'es']) assert.ok(xml.includes(`<loc>${PUBLIC_URL}/events/clinic?lang=${language}</loc>`));
+  assert.ok(xml.includes(`<loc>${PUBLIC_URL}/events/plain</loc>`));
+  assert.doesNotMatch(xml, /plain\?lang/);
+});
+
 test('sitemap pairs approved canonical language URLs and preserves route exclusions', () => {
   const event = { contentLanguages: { default: 'en', available: ['en', 'es'] } };
   const args = {

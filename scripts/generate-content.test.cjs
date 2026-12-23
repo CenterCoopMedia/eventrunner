@@ -595,11 +595,18 @@ test('deployment checks legacy page draft paths without including draft bodies',
 
 test('small events are read and written for the sitemap only with the feature on', async () => {
   const { emitAll } = require('./lib/emit.cjs');
-  const collections = { cmsEvents: [{ __id: 'webinar', title: 'Webinar', description: 'Long', visible: true, cancelled: false, linkUrl: null }] };
+  const collections = { cmsEvents: [
+    { __id: 'webinar', title: 'Webinar', description: 'Long', visible: true, cancelled: false, linkUrl: null, translations: { es: { title: 'Seminario', description: 'Largo' } } },
+    { __id: 'plain', title: 'Plain', visible: true, cancelled: false, linkUrl: null, translations: { es: { title: ' ', subtitle: 'Solo' } } },
+  ] };
   const read = (features, failing) => readDeployment({ db: readFake({ config: { ...CONFIG, features }, collections, failing }) });
   const off = await read({}, ['cmsEvents']);
   assert.equal('eventsData.js' in emitAll(off), false);
   const source = emitAll(await read({ events: true }))['eventsData.js'];
   const { eventsData } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
-  assert.deepEqual(eventsData, [{ id: 'webinar', visible: true, cancelled: false, linkUrl: null }]);
+  // The sitemap needs only a Spanish title, to list the Spanish address.
+  assert.deepEqual(eventsData, [
+    { id: 'plain', visible: true, cancelled: false, linkUrl: null },
+    { id: 'webinar', visible: true, cancelled: false, linkUrl: null, translations: { es: { title: 'Seminario' } } },
+  ]);
 });

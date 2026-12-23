@@ -47,8 +47,10 @@ const EVENT_FORMATS = Object.freeze(['online', 'in_person', 'hybrid']);
 const SMALL_EVENT_FIELDS = Object.freeze([
   'title', 'subtitle', 'image', 'alt', 'startsAt', 'endsAt', 'timezone', 'format',
   'venueName', 'venueAddress', 'description', 'people', 'cancelled',
-  'linkUrl', 'flagship', 'eventType', 'color', 'signup', 'capacity', 'coOrganizers',
+  'linkUrl', 'flagship', 'eventType', 'color', 'signup', 'capacity', 'coOrganizers', 'translations',
 ]);
+// The fields a small event may give in Spanish (#2440), under translations.es.
+const SPANISH_FIELDS = Object.freeze(['title', 'subtitle', 'eventType', 'description']);
 const PERSON_FIELDS = Object.freeze(['name', 'role', 'organization', 'bio', 'photo', 'links']);
 const CO_ORGANIZER_FIELDS = Object.freeze(['name', 'website', 'logo']);
 const LINK_FIELDS = Object.freeze(['label', 'url']);
@@ -223,6 +225,30 @@ function readCoOrganizers(value, errors) {
  * @param {object} fields the merged fields as they will be stored
  * @returns {{ ok: true, fields: object } | { ok: false, errors: string[] }}
  */
+/** translations.es: Spanish for the text fields, each optional, read like its English field. */
+function readTranslations(value, errors) {
+  if (value === undefined || value === null) return { es: {} };
+  if (!isPlainObject(value)) { errors.push('translations: must be an object'); return { es: {} }; }
+  unknownKeys(value, ['es'], 'translations.', errors);
+  const spanish = value.es ?? {};
+  if (!isPlainObject(spanish)) { errors.push('translations.es: must be an object'); return { es: {} }; }
+  unknownKeys(spanish, SPANISH_FIELDS, 'translations.es.', errors);
+  const out = {};
+  for (const field of SPANISH_FIELDS) {
+    const at = `translations.es.${field}`;
+    if (field === 'description') {
+      const text = spanish.description ?? null;
+      if (text !== null && typeof text !== 'string') errors.push(`${at}: must be text`);
+      else if (text && text.length > SMALL_EVENT_LIMITS.description) errors.push(`${at}: use ${SMALL_EVENT_LIMITS.description} characters or fewer`);
+      else if (text) out.description = text;
+      continue;
+    }
+    const text = readText(spanish[field], { at, max: SMALL_EVENT_LIMITS[field], errors });
+    if (text) out[field] = text;
+  }
+  return { es: out };
+}
+
 function validateSmallEventFields(fields) {
   const errors = [];
   const source = isPlainObject(fields) ? fields : {};
@@ -281,6 +307,7 @@ function validateSmallEventFields(fields) {
     signup: flag('signup'),
     capacity,
     coOrganizers: readCoOrganizers(source.coOrganizers, errors),
+    translations: readTranslations(source.translations, errors),
   };
   return errors.length > 0 ? { ok: false, errors } : { ok: true, fields: out };
 }

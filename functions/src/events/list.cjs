@@ -51,7 +51,11 @@ const isListed = (doc) => doc.visible === true && doc.cancelled !== true;
 
 function eventItem(id, doc, full) {
   const card = Object.fromEntries(CARD_FIELDS.map((key) => [key, doc[key] ?? null]));
-  return { id, ...card, flagship: doc.flagship === true, path: card.linkUrl ? null : `${EVENTS_PATH}/${id}`, full };
+  // A card shows the Spanish title, subtitle and type; the description stays on the event page.
+  const spanish = doc.translations?.es && typeof doc.translations.es === 'object' ? doc.translations.es : {};
+  const translations = { es: Object.fromEntries(['title', 'subtitle', 'eventType']
+    .filter((key) => typeof spanish[key] === 'string' && spanish[key]).map((key) => [key, spanish[key]])) };
+  return { id, ...card, translations, flagship: doc.flagship === true, path: card.linkUrl ? null : `${EVENTS_PATH}/${id}`, full };
 }
 
 /** The ids of the events that are full. Only one with a number of places costs a read. */

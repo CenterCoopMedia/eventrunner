@@ -4,6 +4,7 @@
 // first publish fixes it.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { contentLanguages } from 'shared/contentLanguages';
 import { EVENTS_PATH } from 'shared/smallEvent';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -32,6 +33,7 @@ import { AdminEmptyState, AdminLoadingState } from '../components/adminChrome.js
 import {
   CheckboxField, DestructiveConfirm, FieldError, Notice, SelectField, ServerErrorSummary, TextAreaField, TextField, secondaryButtonClass,
 } from '../components/formControls.jsx';
+import ContentTranslations from '../components/ContentTranslations.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
 import WideCrop from '../components/media/WideCrop.jsx';
 import { useOpenedVersion } from '../openedVersion.js';
@@ -72,6 +74,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
   const { eventConfig } = useEventConfig();
+  // Spanish fields only while the site offers Spanish (#2440).
+  const spanishOn = contentLanguages(eventConfig).available.includes('es');
   const { rows, ready, error: listenerError, findRow } = events;
   const formId = useId();
   const [{ form, savedForm }, setEditor] = useState(() => {
@@ -363,6 +367,16 @@ export default function AdminEventEditor({ mode, eventId, events }) {
             form: current.form.description === stored ? { ...current.form, description: normalized } : current.form,
             savedForm: current.savedForm.description === stored ? { ...current.savedForm, description: normalized } : current.savedForm,
           }))} />
+        {spanishOn ? (
+          <ContentTranslations kind="event" record={form} onChange={set('translations')}
+            labels={{ title: LABELS.title.toLowerCase(), subtitle: LABELS.subtitle.toLowerCase(), eventType: LABELS.eventType.toLowerCase(), description: LABELS.description.toLowerCase() }}
+            errorFor={errorFor}
+            onNormalize={(field, stored, normalized) => setEditor((current) => {
+              const fix = (state) => (state.translations?.es?.[field] === stored
+                ? { ...state, translations: { ...state.translations, es: { ...state.translations.es, [field]: normalized } } } : state);
+              return { form: fix(current.form), savedForm: fix(current.savedForm) };
+            })} />
+        ) : null}
         <ImagePicker label={LABELS.image} value={form.image} onChange={set('image')} error={errorFor('image')}
           onSelectionChange={(value, libraryAlt) => patch('image', (current) => ({ ...current, image: value, alt: libraryAlt ?? '' }))} />
         {form.image ? <WideCrop path={form.image} alt={form.alt} onCropped={set('image')} /> : null}
