@@ -182,7 +182,7 @@ async function getAction({ db, getConfig, now }) {
     loadSchedule(db), getConfig(), db.collection(RUNS).doc(SCHEDULE_ID).get(), loadReminderTemplate(db, now),
   ]);
   const timeZone = eventTimeZone(config);
-  const version = wordingVersion(loaded.override);
+  const version = wordingVersion(loaded.override, null, config?.event);
   return {
     schedule: SCHEDULE_ID,
     state: scheduleState(schedule),
@@ -279,7 +279,7 @@ async function previewAction({ db, getConfig, now, actor, body }) {
   });
   return previewAnswer({
     schedule: SCHEDULE_ID,
-    wordingVersion: wordingVersion(loaded.override),
+    wordingVersion: wordingVersion(loaded.override, null, config?.event),
     settingsVersion: settingsVersion(schedule),
     usedFallback,
     audienceCount: audience.length,
@@ -305,7 +305,7 @@ async function approveAction({ db, getConfig, now, log, actor, body }) {
     const [snap, template] = await Promise.all([
       tx.get(ref), tx.get(db.collection('email_templates').doc(TEMPLATE_ID)),
     ]);
-    const version = wordingVersion(template.data() ?? null);
+    const version = wordingVersion(template.data() ?? null, null, config?.event);
     if (version !== body.wordingVersion) {
       fail(409, 'stale-preview', 'The reminder wording changed after the preview. Preview again, then approve.');
     }

@@ -240,12 +240,12 @@ async function pauseSchedule({ db, reason, expectVersion, nowMs }) {
  * writes. Never throws: the wording is saved, and a run pauses on the same
  * mismatch anyway.
  */
-async function pauseIfWordingChanged({ db, now, actor, log = console }) {
+async function pauseIfWordingChanged({ db, getConfig, now, actor, log = console }) {
   try {
     const schedule = await loadSchedule(db);
     if (scheduleState(schedule) !== 'on') return false;
-    const loaded = await loadReminderTemplate(db, now);
-    if (wordingVersion(loaded.override) === schedule.approvedWordingVersion) return false;
+    const [loaded, config] = await Promise.all([loadReminderTemplate(db, now), typeof getConfig === 'function' ? getConfig() : null]);
+    if (wordingVersion(loaded.override, null, config?.event) === schedule.approvedWordingVersion) return false;
     const paused = await pauseSchedule({ db, reason: 'wording-changed', expectVersion: schedule.approvedWordingVersion, nowMs: now() });
     if (paused) {
       await logAdminAction({
@@ -277,7 +277,7 @@ async function sendDue({ db, getConfig, sendEmail, notifyOperator, now, log, sch
   const config = await getConfig();
   const timeZone = eventTimeZone(config);
   const loaded = await loadReminderTemplate(db, now);
-  const version = wordingVersion(loaded.override);
+  const version = wordingVersion(loaded.override, null, config?.event);
   if (version !== schedule.approvedWordingVersion) {
     return core.pauseFromRun({
       db,
