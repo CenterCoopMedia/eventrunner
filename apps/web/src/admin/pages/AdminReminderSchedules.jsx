@@ -95,7 +95,7 @@ function MessageBody({ message, label, testId, lang }) {
           className="block h-[20rem] w-full rounded-admin border-admin-hairline border-admin-rule-hairline [color-scheme:light]"
         />
       ) : null}
-      <HelpDisclosure title="Text preview" help={"Read the email as plain text, without images or page styling."} defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+      <HelpDisclosure title="Text preview" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
         <pre lang={lang} data-testid={testId} className="mt-2xs max-h-[20rem] overflow-auto whitespace-pre-wrap break-words font-admin-ui text-admin-sm text-admin-ink">
           {message.text}
         </pre>
@@ -248,7 +248,7 @@ function SpeakerSchedule({ call, onSettled }) {
     if (result) resultRef.current?.focus();
   }, [result]);
 
-  if (loadError && !data) return <Panel help="Choose when speakers receive reminders about missing items." title="Speakers"><Notice tone="error" message={loadError} /><button type="button" className={secondaryButtonClass} onClick={load} disabled={loading} aria-busy={loading || undefined}>{loading ? 'Trying again…' : 'Try again'}</button></Panel>;
+  if (loadError && !data) return <Panel title="Speakers"><Notice tone="error" message={loadError} /><button type="button" className={secondaryButtonClass} onClick={load} disabled={loading} aria-busy={loading || undefined}>{loading ? 'Trying again…' : 'Try again'}</button></Panel>;
   if (!data || !form) return <AdminLoadingState label="Loading the schedule…" />;
 
   const { timeZone } = data;
@@ -437,7 +437,7 @@ function SpeakerSchedule({ call, onSettled }) {
             <FieldError message={offsetsProblem} />
           </fieldset>
 
-          <EventDateTimeField key={form.loadedVersion} help="Set the deadline for missing items."
+          <EventDateTimeField key={form.loadedVersion}
             label="Due date"
             value={form.dueAt}
             timeZone={timeZone}
@@ -548,7 +548,7 @@ export default function AdminReminderSchedules() {
   const holdAttendees = !speakersSettled && speakersStage !== 'prolonged';
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Send automatic reminders before a deadline or the event. Review each message before turning its schedule on."
+      <AdminPageHeader
         title="Scheduled reminders"
         description="Send automatic reminders before a deadline or the event. Review each message before turning its schedule on."
         actions={<Link to="/admin/speakers/reminders/send" className={linkButtonClass}>Speaker reminders</Link>}

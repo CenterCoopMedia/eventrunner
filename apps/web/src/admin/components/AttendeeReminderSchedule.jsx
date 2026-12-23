@@ -92,7 +92,7 @@ function SampleBody({ sample, name, testId }) {
           className="block h-[20rem] w-full rounded-admin border-admin-hairline border-admin-rule-hairline [color-scheme:light]"
         />
       ) : null}
-      <HelpDisclosure title="Text preview" help={"Read the email as plain text, without images or page styling."} defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+      <HelpDisclosure title="Text preview" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
         <pre data-testid={testId} className="mt-2xs max-h-[20rem] overflow-auto whitespace-pre-wrap break-words font-admin-ui text-admin-sm text-admin-ink">
           {sample.text}
         </pre>
@@ -113,7 +113,7 @@ function SampleMessage({ sample, timeZone }) {
       </p>
       <SampleBody sample={sample} name={name} testId={`attendee-preview-text-${sample.offsetDays}`} />
       {sample.spanish ? (
-        <HelpDisclosure title="Spanish version" help="Review the reminder for attendees who registered in Spanish." className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+        <HelpDisclosure title="Spanish version" className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
           <SampleBody sample={sample.spanish} name={`${name}, Spanish`} testId={`attendee-preview-es-${sample.offsetDays}`} />
         </HelpDisclosure>
       ) : null}
@@ -233,7 +233,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
   })();
   if (body) {
     return (
-      <Panel help="Remind attendees before the event, with the date, venue and their ticket link." title="Attendees" description="Remind attendees before the event, with the date, venue and their ticket link.">
+      <Panel title="Attendees" description="Remind attendees before the event, with the date, venue and their ticket link.">
         {body}
       </Panel>
     );
@@ -434,7 +434,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
             hint={`On the event clock, ${zone}. Nothing sends from 8:00 PM to 8:00 AM; a reminder due then waits for 8:00 AM.`}
           />
 
-          <TextField help="[Days until event] adds the time left, such as “7 days” or “1 day”."
+          <TextField hint="[Days until event] adds the time left, such as “7 days” or “1 day”."
             label="Attendee reminder subject"
             value={form.subject}
             onChange={(value) => update({ subject: value })}
@@ -442,7 +442,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
             error={wordingProblems.subject}
             
           />
-          <TextAreaField help="Use [Days until event] to add the time left."
+          <TextAreaField hint="Use [Days until event] to add the time left."
             label="Attendee reminder message"
             rows={5}
             value={form.message}

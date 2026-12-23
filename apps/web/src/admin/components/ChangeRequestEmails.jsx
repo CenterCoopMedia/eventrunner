@@ -140,8 +140,8 @@ export function ChangeRequestEmailSettings({ settings, call }) {
             </>
           ) : null}
           <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The email settings were not saved" />
-          <SelectField help="Choose whether to email people when their change request is received." label="Acknowledgement email" value={acknowledgement} onChange={(value) => { setAcknowledgement(value); setResult(''); }} options={ACKNOWLEDGEMENT_OPTIONS} />
-          <SelectField help="One email for each outcome. Marking a request done again sends nothing more."
+          <SelectField label="Acknowledgement email" value={acknowledgement} onChange={(value) => { setAcknowledgement(value); setResult(''); }} options={ACKNOWLEDGEMENT_OPTIONS} />
+          <SelectField
             hint="One email for each outcome. Marking a request done again sends nothing more."
             label="Outcome email"
             value={outcome}
@@ -231,7 +231,7 @@ function DeliveryLine({ row, slot, record, settings, call }) {
       {canRetry ? (
         <div className="flex basis-full flex-wrap items-center gap-xs">
           {unsure ? (
-            <CheckboxField help="Confirm the earlier message failed before sending another copy." label="I checked the Email log. The earlier email was not delivered." checked={checkedLog} onChange={setCheckedLog} />
+            <CheckboxField label="I checked the Email log. The earlier email was not delivered." checked={checkedLog} onChange={setCheckedLog} />
           ) : null}
           <button
             type="button"
@@ -330,7 +330,7 @@ export function OutcomeDetails({ row, call }) {
       {open ? (
         <form onSubmit={save} className="mt-xs flex flex-col gap-sm" noValidate>
           <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="This was not saved" />
-          <TextAreaField help="The requester reads this on their change requests page. It is not emailed."
+          <TextAreaField
             hint="The requester reads this on their change requests page. It is not emailed."
             label="Reply to the requester (optional)"
             value={reply}
@@ -341,7 +341,7 @@ export function OutcomeDetails({ row, call }) {
           />
           {done ? (
             <>
-              <TextField help="A page on this site that shows the change."
+              <TextField hint="A page on this site that shows the change."
                 label="Result link (optional)"
                 value={link}
                 onChange={(value) => { setLink(value); setChecked(false); setResult(''); }}
@@ -349,7 +349,7 @@ export function OutcomeDetails({ row, call }) {
                 
               />
               {needsCheck ? (
-                <CheckboxField help="Verify the requester can see the completed change at this address."
+                <CheckboxField
                   label="I opened this link and it shows the change."
                   checked={checked}
                   onChange={(value) => { setChecked(value); if (value) setCheckError(null); }}
