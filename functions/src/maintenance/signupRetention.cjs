@@ -17,9 +17,9 @@
  *   second   7 days before the date, the same email again
  *   delete   on the date, every sign-up of the event
  *
- * An event that comes late to this, such as one whose emails failed for some
- * weeks, still gets both emails, with 7 days after each. `deleteAfter` keeps
- * the date the Owners were told.
+ * A late email moves the date and never shortens the notice: the date is at
+ * least 30 days after the first email and 7 days after the second.
+ * `deleteAfter` keeps the date the Owners were told.
  *
  * NO EMAIL, NO DELETE. A step counts only when the mail provider accepted
  * the email to every Owner. `told` keeps the Owners it accepted, hashed, and
@@ -77,7 +77,7 @@ function nextStep({ sinceMs, event, record, nowMs }) {
   if (done.deletedAt) return null;
   const dueMs = Math.max(endedMs + RETENTION_DAYS * DAY_MS, Date.parse(done.deleteAfter) || 0);
   if (!done.firstNoticeAt) {
-    return nowMs >= dueMs - FIRST_NOTICE_MS ? { step: 'first', deleteAfterMs: Math.max(dueMs, nowMs + 2 * SECOND_NOTICE_MS) } : null;
+    return nowMs >= dueMs - FIRST_NOTICE_MS ? { step: 'first', deleteAfterMs: Math.max(dueMs, nowMs + FIRST_NOTICE_MS) } : null;
   }
   if (!done.secondNoticeAt) {
     return nowMs >= dueMs - SECOND_NOTICE_MS ? { step: 'second', deleteAfterMs: Math.max(dueMs, nowMs + SECOND_NOTICE_MS) } : null;
@@ -98,8 +98,8 @@ const hashOwner = (email) => crypto.createHash('sha256').update(email).digest('h
 /**
  * Email the Owners who are not in `told`.
  *
- * @returns {Promise<{ told: string[], all: boolean }>} the Owners the provider
- *   accepted so far, hashed, and whether that is every one
+ * @returns {Promise<{ told: string[], owners: string[] }>} the Owners the
+ *   provider accepted so far, and every Owner, both hashed
  */
 async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, step, deleteAfterMs, told }) {
   const channel = transactionalStream(config);
@@ -107,7 +107,7 @@ async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, s
   const owners = ownersOf(config?.bootstrap);
   if (!channel.ok || !url || owners.length === 0) {
     log.error('sign-up deletion notice cannot be sent', { eventId, reason: !channel.ok ? 'transactional-stream' : !url ? 'no-site-url' : 'no-owner' });
-    return { told, all: false };
+    return { told: [], owners: [] };
   }
   const rendered = render({
     template: getDefaultTemplate(TEMPLATE_ID), override: null, config, now: () => new Date(nowMs),
@@ -135,7 +135,25 @@ async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, s
     if (sent?.status === 'sent' && sent.accepted !== false) accepted.add(owner);
     else log.warn('sign-up deletion notice was not accepted', { eventId, step });
   }
-  return { told: [...accepted], all: owners.every((to) => accepted.has(hashOwner(to))) };
+  return { told: [...accepted], owners: owners.map(hashOwner) };
+}
+
+/** Add what one pass sent to the record. Two passes can each have reached some of the Owners. */
+function recordNotice(db, recordRef, { endsAt, step, deleteAfterMs, told, owners, nowMs }) {
+  return db.runTransaction(async (tx) => {
+    const stored = (await tx.get(recordRef)).data();
+    const record = stored?.endsAt === endsAt ? stored : { endsAt };
+    if (record[`${step}NoticeAt`]) return;
+    const all = new Set([...(record.told ?? []), ...told]);
+    const done = owners.every((owner) => all.has(owner));
+    tx.set(recordRef, {
+      ...record,
+      deleteAfter: new Date(Math.max(deleteAfterMs, Date.parse(record.deleteAfter) || 0)).toISOString(),
+      // The next step starts with nobody told.
+      told: done ? [] : [...all],
+      ...(done ? { [`${step}NoticeAt`]: new Date(nowMs).toISOString() } : {}),
+    });
+  });
 }
 
 /** Delete every sign-up of one event, and record it. */
@@ -217,16 +235,9 @@ async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = 
       }
       if ((await db.collection(SIGNUPS).where('eventId', '==', eventId).limit(1).get()).empty) continue;
       config ??= await getConfig();
-      const before = record?.endsAt === event.endsAt ? record : { endsAt: event.endsAt };
-      const { told, all } = await tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, ...next, told: before.told ?? [] });
-      if (told.length === 0) continue;
-      // The next step starts with nobody told.
-      await recordRef.set({
-        ...before,
-        deleteAfter: new Date(next.deleteAfterMs).toISOString(),
-        told: all ? [] : told,
-        ...(all ? { [`${next.step}NoticeAt`]: new Date(nowMs).toISOString() } : {}),
-      });
+      const told = record?.endsAt === event.endsAt ? record.told ?? [] : [];
+      const answer = await tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, ...next, told });
+      if (answer.told.length > 0) await recordNotice(db, recordRef, { endsAt: event.endsAt, ...next, ...answer, nowMs });
     } catch (err) {
       log.error('sign-up retention failed', { eventId, error: String(err?.message || err) });
     }

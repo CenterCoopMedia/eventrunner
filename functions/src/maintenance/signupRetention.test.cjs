@@ -30,7 +30,7 @@ function setup({ setting = { since: '2027-01-01T00:00:00.000Z' }, docs = {}, boo
   };
   const provider = { capabilities: {}, async send(message) {
     sent.push(message);
-    return accept(message) ? { status: 'sent', providerMessageId: 'm' } : { status: 'failed', providerStatus: 422, error: 'refused', providerMessageId: null };
+    return await accept(message) ? { status: 'sent', providerMessageId: 'm' } : { status: 'failed', providerStatus: 422, error: 'refused', providerMessageId: null };
   } };
   const log = { error() {}, warn() {}, info() {} };
   const { send } = createEmailCore({ db, provider, getConfig: async () => config, sleep: async () => {}, log });
@@ -74,17 +74,17 @@ test('the Owners get two emails, then the sign-ups go and the count stays', asyn
   assert.deepEqual(rows.map(({ action, details }) => [action, details]), [['delete-old-event-signups', { deleted: 2, people: 1 }]]);
 });
 
-test('an event that is late still gets both emails, each a week ahead', async () => {
+test('a late email moves the date and keeps the full notice of 30 and 7 days', async () => {
   const site = setup();
   await site.run(due(50));
-  assert.match(site.sent[0].subject, /March 18, 2028$/);
-  await site.run(due(56));
+  assert.match(site.sent[0].subject, /April 3, 2028$/);
+  await site.run(due(72));
   assert.equal(site.sent.length, 1);
-  await site.run(due(57));
-  assert.equal(site.sent.length, 2);
-  await site.run(due(63));
+  await site.run(due(75));
+  assert.match(site.sent[1].subject, /April 5, 2028$/);
+  await site.run(due(81));
   assert.equal(site.people().length, 2);
-  await site.run(due(64));
+  await site.run(due(82));
   assert.equal(site.people().length, 0);
 });
 
@@ -104,6 +104,23 @@ test('no accepted email, no delete', async () => {
   assert.deepEqual([nobody.sent.length, nobody.people()], [0, ['a', 'b']]);
 });
 
+test('two passes that each reached one Owner record both', async () => {
+  const site = setup({
+    bootstrap: { adminEmails: ['owner@example.org', 'second@example.org'] },
+    // While the first pass waits for the provider, a second one starts and reaches the other Owner.
+    accept: async (message) => {
+      if ((message.to?.email ?? message.to) === 'owner@example.org') {
+        await site.run(due(-30));
+      }
+      return true;
+    },
+  });
+  await site.run(due(-30));
+  assert.equal(site.sent.length, 2);
+  assert.ok(site.record().firstNoticeAt);
+  assert.deepEqual(site.record().told, []);
+});
+
 test('one Owner without an accepted email holds the delete, and the others are not emailed again', async () => {
   let works = false;
   const site = setup({
@@ -120,7 +137,7 @@ test('one Owner without an accepted email holds the delete, and the others are n
   await site.run(due(1));
   assert.ok(site.record().firstNoticeAt);
   works = false;
-  await site.run(due(8));
+  await site.run(due(24));
   await site.run(due(400));
   assert.deepEqual([site.record().secondNoticeAt, site.people().length], [undefined, 2]);
   assert.equal(emails().filter((to) => to === 'owner@example.org').length, 2, 'one for each step');
