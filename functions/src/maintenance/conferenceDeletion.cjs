@@ -33,19 +33,22 @@
 
 const { conferenceEnd, conferenceDeletionSince } = require('shared/config/dataDeletion');
 const { accountsDeletedOn } = require('shared/config/lifecycle');
+const { SCREENSHOT_COLLECTION, MAX_SCREENSHOTS, screenshotRef } = require('shared/screenshots');
 const { splitEventDateTime } = require('shared/eventDateTime');
 const { NOTICES, CONFERENCE, ENDED, ownersOf, nextStep, raiseAlert } = require('./deletionNotices.cjs');
 const { refusalFor } = require('../users/records.cjs');
 const { orderWithoutNames, isOrderSettled, SETTLED_BY } = require('../ticketing/orderNames.cjs');
 
 const BATCH = 200;
+/** A screenshot holds up to 768 KiB, and the deleted records count in the 10 MiB of a transaction. */
+const SCREENSHOTS_AT_ONCE = 8;
 /** Accounts deleted side by side. */
 const ACCOUNTS_AT_ONCE = 5;
 
 /** Collections that go whole. */
 const WHOLE = Object.freeze([
   'ticket_answers', 'ticket_answer_holds', 'ticket_access_grants', 'speaker_logistics',
-  'session_pitches', 'change_requests', 'request_screenshots', 'organization_edit_requests', 'feedback', 'contact_messages',
+  'session_pitches', 'organization_edit_requests', 'contact_messages',
   'schedule_shares', 'calendar_addresses', 'organization_representatives', 'profile_photo_uploads', 'request_replays',
   'social_posts', 'social_reports', 'custom_badge_reports',
   'change_request_rate_limits', 'custom_badge_report_rate_limits', 'session_pitch_rate_limits', 'social_post_rate_limits', 'ticketLookupBudgets',
@@ -53,8 +56,9 @@ const WHOLE = Object.freeze([
 ]);
 /** One transaction takes 10 MiB, with the records it deletes and their index entries. */
 const BATCH_BYTES = 4 * 1024 * 1024;
-/** A screenshot holds up to 768 KiB, so a page of 200 would not fit in memory. */
-const SMALL_BATCH = Object.freeze({ request_screenshots: 8 });
+
+/** What a person sends with screenshots. */
+const WITH_SCREENSHOTS = Object.freeze(['change_requests', 'feedback']);
 
 /**
  * Personal data that another job deletes: cleanup.cjs and the sign-in sweep
@@ -178,12 +182,12 @@ async function clearOrders(deps) {
 }
 
 /** Change known records, a batch at a time. */
-async function eachRef(deps, refs, change) {
-  for (let from = 0; from < refs.length; from += BATCH) {
+async function eachRef(deps, refs, change, size = BATCH) {
+  for (let from = 0; from < refs.length; from += size) {
     requireTime(deps);
     await deps.db.runTransaction(async (tx) => {
       await requireDue(tx, deps);
-      for (const ref of refs.slice(from, from + BATCH)) change(tx, ref);
+      for (const ref of refs.slice(from, from + size)) change(tx, ref);
     });
   }
 }
@@ -195,9 +199,11 @@ async function deleteUnlessWaiting(deps, name, waiting) {
 }
 
 /**
- * Delete one account, or only what it saved when the person stays. The record
- * and the sign-in go last, so the next run finds an account that a cut-off run
- * left half deleted.
+ * Delete one account, or only what it saved when the person stays. The photo
+ * goes after the record: staff can link the account to a speaker until then,
+ * and a speaker keeps the photo. The sign-in goes last, so the next run finds
+ * an account that a cut-off run left half deleted. `clearLeftovers` finds the
+ * photo of one without a sign-in.
  */
 async function clearAccount(deps, uid) {
   const { db, auth, getBucket } = deps;
@@ -216,14 +222,15 @@ async function clearAccount(deps, uid) {
   // The count of each session stays, so the members go without lowering it.
   for (const list of PRIVATE_LISTS) await deleteAll(deps, userRef.collection(list));
   if (kept) return;
-  await getBucket().deleteFiles({ prefix: `${PHOTOS}/${uid}/`, force: true });
   const gone = await db.runTransaction(async (tx) => {
     if (await stays(tx)) return false;
     tx.delete(userRef);
     tx.delete(db.collection('users_public').doc(uid));
     return true;
   });
-  if (gone && signIn) {
+  if (!gone) return;
+  await getBucket().deleteFiles({ prefix: `${PHOTOS}/${uid}/`, force: true });
+  if (signIn) {
     await auth.deleteUser(uid).catch((err) => {
       if (err?.code !== 'auth/user-not-found') throw err;
     });
@@ -268,12 +275,48 @@ async function clearAccounts(deps) {
     }));
     throw failure;
   }
-  // What belongs to an account that is gone. A badge that staff removed stays removed for a person who stays.
-  const kept = new Set((await db.collection('users').select().get()).docs.map(({ id }) => id));
+  await clearLeftovers(deps);
+}
+
+/**
+ * What belongs to an account that is gone. A badge that staff removed stays
+ * removed for a person who stays. The accounts are read last, so a team member
+ * who signs in and adds a photo meanwhile keeps it.
+ */
+async function clearLeftovers(deps) {
+  const { db } = deps;
+  const [files] = await deps.getBucket().getFiles({ prefix: `${PHOTOS}/` });
+  const entries = [];
   for (const [name, uidOf] of BY_ACCOUNT) {
-    const entries = await db.collection(name).select('uid').get();
-    await eachRef(deps, entries.docs.filter((entry) => !kept.has(uidOf(entry))).map(({ ref }) => ref), (tx, ref) => tx.delete(ref));
+    const { docs } = await db.collection(name).select('uid').get();
+    entries.push(...docs.map((entry) => ({ uid: uidOf(entry), ref: entry.ref })));
   }
+  const kept = new Set((await db.collection('users').select().get()).docs.map(({ id }) => id));
+  for (const file of files) {
+    if (kept.has(file.name.split('/')[1])) continue;
+    requireTime(deps);
+    await file.delete({ ignoreNotFound: true });
+  }
+  await eachRef(deps, entries.filter(({ uid }) => !kept.has(uid)).map(({ ref }) => ref), (tx, ref) => tx.delete(ref));
+}
+
+/**
+ * Requests and feedback, then each screenshot that belongs to none, in one
+ * step. So a request and its screenshots stay or go together, also when a
+ * person who keeps an account sends one meanwhile.
+ */
+async function clearRequests(deps) {
+  const { db } = deps;
+  for (const name of WITH_SCREENSHOTS) await deleteAll(deps, db.collection(name));
+  // The screenshots first: one is stored in the same write as its request, so the second read finds that request.
+  const shots = await db.collection(SCREENSHOT_COLLECTION).select().get();
+  const kept = new Set();
+  for (const name of WITH_SCREENSHOTS) {
+    for (const { id } of (await db.collection(name).select().get()).docs) {
+      for (let index = 0; index < MAX_SCREENSHOTS; index += 1) kept.add(screenshotRef(db, name, id, index).id);
+    }
+  }
+  await eachRef(deps, shots.docs.filter(({ id }) => !kept.has(id)).map(({ ref }) => ref), (tx, ref) => tx.delete(ref), SCREENSHOTS_AT_ONCE);
 }
 
 /** Each reaction of an account. The totals of each session stay. */
@@ -318,7 +361,8 @@ const STEPS = Object.freeze([
     for (const prefix of PURCHASE_LIMITS) await deleteAll(deps, withPrefix(deps.db, 'ticket_inventory', prefix));
   }],
   ['imports', (deps) => deleteAll(deps, withPrefix(deps.db, 'record_imports', 'registrations__'))],
-  ...WHOLE.map((name) => [name, (deps) => deleteAll(deps, deps.db.collection(name), SMALL_BATCH[name])]),
+  ...WHOLE.map((name) => [name, (deps) => deleteAll(deps, deps.db.collection(name))]),
+  ['requests', clearRequests],
   ['reactions', clearReactions],
   ['accounts', clearAccounts],
   ['log', clearLog],
@@ -402,4 +446,4 @@ function finish(deps) {
   });
 }
 
-module.exports = { deleteConference, internals: { WHOLE, ELSEWHERE, deleteAll, StepDone } };
+module.exports = { deleteConference, internals: { WHOLE, WITH_SCREENSHOTS, ELSEWHERE, deleteAll, clearRequests, StepDone } };
