@@ -88,7 +88,7 @@ function eventMount(mode) {
   return isDemoModeFlag(env.VITE_DEMO_MODE) ? '' : parseEventPublicBase(env.VITE_EVENT_PUBLIC_URL).mount;
 }
 
-function nonBlockingEntry() {
+function nonBlockingEntry(demo) {
   let base;
   return {
     name: 'non-blocking-entry',
@@ -99,6 +99,7 @@ function nonBlockingEntry() {
       handler(html, { bundle }) {
         // A page other than home first draws its wait in its own frame
         // (src/main.jsx), so it fetches the frames beside the entry.
+        // The demo's page is in the hash.
         const frames = Object.values(bundle).find((file) => file.moduleIds?.includes(pageFramesModule));
         // A held parser-inserted entry script keeps the document loading and
         // Chrome can withhold its accessibility updates. Fetch the same entry
@@ -112,7 +113,7 @@ function nonBlockingEntry() {
             children: `for (const entry of document.querySelectorAll("link[data-app-entry]")) {
   import(entry.href).catch((error) => console.error(error));
 }
-if (location.pathname.startsWith(${JSON.stringify(base)}) && !/^(admin(\\/|$)|$)/.test(location.pathname.slice(${base.length}))) {
+if (!/^(admin(\\/|$)|\\?|$)/.test(${demo ? 'location.hash.slice(2)' : `location.pathname.slice(${base.length})`})) {
   document.head.append(Object.assign(document.createElement("link"), { rel: "modulepreload", crossOrigin: "", href: ${JSON.stringify(base + frames.fileName)} }));
 }`,
             injectTo: 'body',
@@ -154,7 +155,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       if (loadEnv(mode, here, 'VITE_E2E_EMULATOR_BUILD').VITE_E2E_EMULATOR_BUILD !== 'true') return [];
       return [{ tag: 'meta', attrs: { name: 'eventrunner-build', content: 'e2e-emulators' }, injectTo: 'head' }];
     },
-  }, nonBlockingEntry(), shellTitle({ generatedDir }), copyStamp({ generatedDir }),
+  }, nonBlockingEntry(isDemoModeFlag(loadEnv(mode, here, 'VITE_DEMO_MODE').VITE_DEMO_MODE)), shellTitle({ generatedDir }), copyStamp({ generatedDir }),
   loadingScreen({ generatedDir, bucket: loadEnv(mode, here, 'VITE_').VITE_FIREBASE_STORAGE_BUCKET ?? '', site: eventMount(mode) }), snapshotHtml(), specimenBoundary(), signInDomain({ envDir: here }), buildVersion(process.env.EVENT_BUILD_COMMIT),
   offlineBundle({
     root: here,
