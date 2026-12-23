@@ -15,8 +15,7 @@ Pick, once:
   §2 below covers Firebase-specific prerequisites).
 - `<GH_ORG>/<GH_REPO>` — this repository, e.g. `your-org/run-of-show`.
 - `<CLIENT_ENV>` — the GitHub Environment name for this client, e.g. `cjs2027`. This is the
-  value operators pass as `client` to `workflow_dispatch`, and it must exactly match the
-  `AUTO_DEPLOY_ENVIRONMENTS` entry if this client predates the console (§4).
+  value operators pass as `client` to `workflow_dispatch`.
 - `<DEPLOY_SA>` — the deploy service account's short name, e.g. `deploy-cjs2027`.
 
 ## 1. Workload Identity Federation
@@ -339,26 +338,10 @@ with a Secret Manager permission error — which surfaces as a broken client fea
 (Optional) restrict who can approve deploys to this environment: Settings → Environments →
 `<CLIENT_ENV>` → Deployment protection rules → Required reviewers.
 
-## 4. AUTO_DEPLOY_ENVIRONMENTS (sites that predate the console)
+## 4. Which changes need which deploy
 
 A merge to `main` deploys no client site. Each client site deploys only when an operator
 dispatches `deploy.yml` with its `client`, or when a security rollout dispatches it.
-
-`AUTO_DEPLOY_ENVIRONMENTS` is a repository variable (repo Settings → Secrets and variables →
-Actions → Variables) that holds a comma-separated list of `<CLIENT_ENV>` names:
-
-```
-Name:  AUTO_DEPLOY_ENVIRONMENTS
-Value: cjs2027,summit2026
-```
-
-Only the security rollout reads it: **Deploy console** passes it to
-`scripts/dispatch-security-rollout.cjs` when no `legacy_clients` input is given. The rollout finds console-built
-sites from the console's build records, so list only sites that predate the console. Nothing writes
-the list; an operator edits it by hand. A console-built site that is archived or purged is skipped
-even when it is still listed.
-
-### Which changes need which deploy
 
 `.github/deploy-surfaces.json` lists the paths each deploy surface depends on:
 `functions`, `web` and `rules` for a client site, and `console` for the client
@@ -2154,8 +2137,7 @@ Target names come from the provisioner’s recorded GitHub Environment identity;
 workflow token does not need permission to list GitHub Environment variables. Sites recorded as archived, purged or still
 building are excluded. A later manual **Deploy console** run can select
 `rollout_clients` to retry the rollout. For sites that predate the console, supply
-exact environment names in `legacy_clients` (or the existing repository-level
-`AUTO_DEPLOY_ENVIRONMENTS` list). Explicit targets still cannot restore archived,
+exact environment names in `legacy_clients`. Explicit targets still cannot restore archived,
 purged or building console sites. If main advances during console deployment,
 rerun on current main; the dispatcher refuses to attribute a newer deployment to
 an older validated revision.

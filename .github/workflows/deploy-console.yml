@@ -157,7 +157,7 @@ jobs:
         env:
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
           GITHUB_TOKEN: ${{ github.token }}
-          LEGACY_CLIENTS: ${{ inputs.legacy_clients || vars.AUTO_DEPLOY_ENVIRONMENTS }}
+          LEGACY_CLIENTS: ${{ inputs.legacy_clients }}
         run: node scripts/dispatch-security-rollout.cjs
 
   report-check:
