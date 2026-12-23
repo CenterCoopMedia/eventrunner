@@ -110,6 +110,12 @@ describe('the three screen helpers use the shared words', () => {
     expect(contentError({ status: 400, code: 'x', message: 'raw diagnostic' }).message).not.toMatch(/raw diagnostic/);
   });
 
+  it('show what is on the site already as the server wrote it, on every screen', () => {
+    const error = { status: 409, code: 'already-posted', message: 'An update with this title and text already exists. Nothing was saved.' };
+    expect(communicationsError(error, 'fallback')).toBe(error.message);
+    expect(contentError(error, { fallback: 'fallback' })).toMatchObject({ message: error.message, status: 409 });
+  });
+
   it('mark a planner failure whose fix is ours for a Report a problem button', () => {
     const mapped = plannerError({ status: 400, message: 'permission-denied on session_materials/x' });
     expect(mapped.report).toBe(true);
