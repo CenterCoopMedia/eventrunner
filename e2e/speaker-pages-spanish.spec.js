@@ -112,9 +112,14 @@ for (const width of [390, 1440]) for (const language of ['en', 'es']) for (const
     await signIn(page, email);
     const { promise: held, resolve: release } = Promise.withResolvers();
     await page.route('**/listSessionMaterials', async (route) => {
+      const headers = {
+        'access-control-allow-origin': new URL(page.url()).origin,
+        'access-control-allow-headers': 'authorization, content-type, x-firebase-appcheck',
+      };
+      if (route.request().method() === 'OPTIONS') { await route.fulfill({ status: 204, headers }); return; }
       await held;
       if (result === 'failure') await route.abort();
-      else await route.fulfill({ json: { materials: [{ id: 'sent', reviewStatus: 'pending' }] } });
+      else await route.fulfill({ headers, json: { materials: [{ id: 'sent', reviewStatus: 'pending' }] } });
     });
     await page.goto(`/speaker/dashboard?lang=${language}`);
     const steps = page.locator('section[aria-labelledby="speaker-action-items-heading"] [role="region"]');
