@@ -117,6 +117,11 @@ test('storage rules deploy does not grant project IAM', () => {
   assert.doesNotMatch(provision, /firestoreServiceAgent/);
 });
 
+test('the smoke job runs after every hosting deploy, also when an earlier job was skipped', () => {
+  // The default condition counts a skipped job anywhere before this one as not successful.
+  assert.match(job('smoke'), /\n {4}if: \$\{\{ !cancelled\(\) && needs\.hosting\.result == 'success' \}\}\n/);
+});
+
 test('new functions and hosting wait for the Firestore indexes, and an unchanged file adds no wait', () => {
   const indexes = job('indexes');
   assert.match(step('Compare the Firestore indexes with the deployed ones'), /run: node scripts\/firestore-indexes\.cjs changed/);

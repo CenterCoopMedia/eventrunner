@@ -922,6 +922,9 @@ jobs:
   smoke:
     name: Post-deploy smoke test
     needs: hosting
+    # Without its own condition GitHub skips this job when any job before it was
+    # skipped, for example `indexes` or `functions` with nothing to change (#2526).
+    if: ${{ !cancelled() && needs.hosting.result == 'success' }}
     # Reads settings only; no deployment record (issue #1766).
     environment:
       name: ${{ inputs.client }}
