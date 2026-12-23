@@ -17,6 +17,8 @@ const FIELDS = [...REQUIRED_FIELDS, 'postmarkServerLimit'];
 export default function ConsoleSettings() {
   const [values, setValues] = useState(null);
   const [saved, setSaved] = useState(null);
+  // The settings this page opened with, so a save made since is not undone (#2414).
+  const [revision, setRevision] = useState(0);
   const [agreement, setAgreement] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -35,6 +37,7 @@ export default function ConsoleSettings() {
         if (!live) return;
         setValues(body.settings);
         setSaved(body.settings);
+        setRevision(body.settingsRevision ?? 0);
         setAgreement(body.agreement || null);
       })
       .catch((err) => { if (live) setLoadError(err); });
@@ -73,10 +76,11 @@ export default function ConsoleSettings() {
     if (invalid) return;
     setBusy(true);
     try {
-      const body = await callApi('saveConsoleSettings', { settings: values });
+      const body = await callApi('saveConsoleSettings', { settings: values, expectedRevision: revision });
       setValues(body.settings);
       setSaved(body.settings);
-      setNotice('Settings saved. New sites will use them.');
+      setRevision(body.settingsRevision);
+      setNotice(body.changed === false ? 'No changes to save.' : 'Settings saved. New sites will use them.');
     } catch (err) {
       if (err.field && FIELDS.includes(err.field)) setFieldError({ field: err.field, message: err.message });
       else setError(err.message);

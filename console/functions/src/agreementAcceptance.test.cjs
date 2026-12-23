@@ -112,7 +112,7 @@ test('fail closed: with no agreement or a setting missing, the request stays and
 
 test('a page showing an older version is told to read the new one', async () => {
   const db = ready();
-  await saveAgreement({ db, now: () => NOW }, { body: { agreement: { title: 'Test agreement', body: 'A changed test paragraph.' } }, user: ops });
+  await saveAgreement({ db, now: () => NOW }, { body: { agreement: { title: 'Test agreement', body: 'A changed test paragraph.' }, expectedAgreementVersion: 1 }, user: ops });
   await assert.rejects(accept(deps(db)), { status: 409, code: 'agreement-changed' });
   assert.equal(db.read('applications/a1').status, 'draft');
   assert.deepEqual(records(db), []);
@@ -188,7 +188,7 @@ function readsBeforeWrites(db) {
 
 test('a refusal inside the transaction does not use a daily slot', async () => {
   const changed = ready();
-  await saveAgreement({ db: changed, now: () => NOW }, { body: { agreement: { title: 'Test agreement', body: 'A changed test paragraph.' } }, user: ops });
+  await saveAgreement({ db: changed, now: () => NOW }, { body: { agreement: { title: 'Test agreement', body: 'A changed test paragraph.' }, expectedAgreementVersion: 1 }, user: ops });
   const nameGone = ready({ 'site_names/nclocal': { appId: 'other', orgId: 'o2', reservedAt: new Date(NOW) } });
   const noLink = ready({ 'signup_links/paid-o1': { status: 'used', appId: 'other', orgId: 'o1', usedBy: 'ana' } });
   const cases = [[changed, 'agreement-changed'], [nameGone, 'incomplete'], [noLink, 'signup-link-required']];
@@ -247,7 +247,7 @@ test('a transient copy failure retries the accepted version without another acce
       requests.push({ url, ...request });
       if (requests.length === 1) {
         await saveAgreement({ db, now: () => NOW + 60_000 }, {
-          body: { agreement: { title: 'Next agreement', body: 'A changed test paragraph.' } }, user: ops,
+          body: { agreement: { title: 'Next agreement', body: 'A changed test paragraph.' }, expectedAgreementVersion: 1 }, user: ops,
         });
         return { ok: false, status: 503, json: async () => ({ ErrorCode: 100 }) };
       }
@@ -342,7 +342,7 @@ test('a member reads the current text, and after accepting the accepted version'
   assert.equal(before.accepted, null);
 
   await accept(deps(db));
-  await saveAgreement({ db, now: () => NOW }, { body: { agreement: { title: 'Test agreement', body: 'A changed test paragraph.' } }, user: ops });
+  await saveAgreement({ db, now: () => NOW }, { body: { agreement: { title: 'Test agreement', body: 'A changed test paragraph.' }, expectedAgreementVersion: 1 }, user: ops });
   const after = (await getAgreement({ db }, { body: IDS, user: ben })).body;
   assert.equal(after.agreement.version, 1);
   assert.match(after.agreement.body, /First test paragraph/);

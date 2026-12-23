@@ -18,6 +18,7 @@ const { deleteOrganization } = require('../functions/src/organizationDelete.cjs'
 const { removeMember } = require('../functions/src/members.cjs');
 const { closeApplication, declineApplication, launchApplication } = require('../functions/src/reviewDecisions.cjs');
 const { createSignupLink, revokeSignupLink } = require('../functions/src/signupLinks.cjs');
+const { saveAgreement, saveConsoleSettings } = require('../functions/src/consoleSettings.cjs');
 const { NOW, ana, applicationDoc, fakeMailer, ops, quietLog, seededDb, signupTerms, validAnswers } = require('../functions/src/testData.cjs');
 
 const PROJECT_ID = 'demo-console-repeat-actions';
@@ -95,6 +96,16 @@ describe('a signup link', () => {
     expect(await audit()).toEqual(['create-signup-link']);
   });
 
+  it('is made and emailed once for one address and organization, whatever form presses', async () => {
+    await seed();
+    // After a reload, or from a second operator, the form has another id.
+    await expectOneRuns((n) => press(createSignupLink, { ...body, createId: `${'b'.repeat(31)}${n}` }, [ops, two][n]), ['link-open', 'already-created']);
+    expect((await db.collection('signup_links').get()).size).toBe(1);
+    expect((await db.collection('signup_link_keys').get()).size).toBe(1);
+    expect(mailer.sent).toHaveLength(1);
+    expect(await audit()).toEqual(['create-signup-link']);
+  });
+
   it('is not made under an id the form did not make', async () => {
     await seed();
     for (const createId of ['short', '../x', 7, null]) {
@@ -109,6 +120,30 @@ describe('a signup link', () => {
     const expectedVersion = await version('signup_links/l1');
     await expectOneRuns((n) => press(revokeSignupLink, { linkId: 'l1', expectedVersion }, [ops, two][n]), ['link-not-open']);
     expect(await audit()).toEqual(['revoke-signup-link']);
+  });
+});
+
+describe('the console settings', () => {
+  const settings = (region) => ({ gcpFolder: 'folders/123456789012', billingAccount: '012345-6789AB-CDEF01', region });
+
+  it('are saved once by two pages opened together; the other page is told to reload', async () => {
+    await seed();
+    await expectOneRuns((n) => press(saveConsoleSettings, { settings: settings(['us-east1', 'us-west1'][n]), expectedRevision: 0 }, [ops, two][n]), ['stale-settings']);
+    expect((await db.doc('console_config/settings').get()).data().revision).toBe(1);
+    expect(await audit()).toEqual(['save-settings']);
+  });
+
+  it('keep one agreement text when two pages save different texts together', async () => {
+    await seed();
+    const current = (await db.doc('console_config/agreement').get()).data();
+    const texts = ['The first new text.', 'The second new text.'];
+    const both = await Promise.allSettled(texts.map((body, n) => press(saveAgreement, { agreement: { title: current.title, body }, expectedAgreementVersion: current.version }, [ops, two][n])));
+    expect(both.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(both.find((result) => result.status === 'rejected').reason.code).toBe('stale-agreement');
+    const versions = (await db.collection('console_config/agreement/versions').get()).docs.map((doc) => doc.data());
+    expect(versions.map((version) => version.version).sort()).toEqual([current.version, current.version + 1]);
+    expect(versions.find((version) => version.version === current.version).body).toBe(current.body);
+    expect(texts).toContain((await db.doc('console_config/agreement').get()).data().body);
   });
 });
 
