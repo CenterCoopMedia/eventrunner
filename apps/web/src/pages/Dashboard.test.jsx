@@ -2,8 +2,9 @@
 // Firebase, no network. The dashboard composes two existing cards, so what
 // is under test is the shell — who gets in, what they see, and that the
 // page carries no data of its own.
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import AuthContext from '../contexts/AuthContext.jsx';
 import ContentContext from '../contexts/ContentContext.jsx';
@@ -14,8 +15,15 @@ import Dashboard from './Dashboard.jsx';
 // LiveUpdatesCard talks to a listener; the shell is what is under test, so
 // the card is stubbed to a fixed body and its own tests cover the rest.
 vi.mock('../components/LiveUpdatesCard.jsx', () => ({
-  default: () => <section aria-label="Live updates fixture">Live updates</section>,
+  default: function LiveUpdatesCard({ onWaitingChange }) {
+    useLayoutEffect(() => {
+      updates.report = onWaitingChange;
+      onWaitingChange(updates.waiting);
+    }, [onWaitingChange]);
+    return <section aria-label="Live updates fixture">Live updates</section>;
+  },
 }));
+const updates = { waiting: false, report: null };
 
 const READY_PROFILE = {
   displayName: '[Fixture] Alex Rivera',
@@ -103,11 +111,12 @@ vi.mock('../hooks/useMyBookmarks.js', () => ({
 const holder = { bookmarkedIds: new Set() };
 
 // The registration reminder reads the form, tickets and saved answers; the
-// shell test hands its state straight through. Loading draws nothing.
+// shell test hands its state straight through.
 vi.mock('../lib/useRegistrationTargets.js', () => ({
   useRegistrationTargets: () => registration.state,
 }));
-const registration = { state: { status: 'loading', questionCount: 0, targets: [], saved: {} } };
+const NO_QUESTIONS = { status: 'ready', questionCount: 0, targets: [], saved: {} };
+const registration = { state: NO_QUESTIONS };
 
 describe('the attendee dashboard shell', () => {
   it('a signed-in attendee sees their name and their status card', () => {
@@ -264,7 +273,42 @@ describe('the dashboard cards', () => {
       expect(screen.getByRole('heading', { name: 'Complete your registration' })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Answer the questions' })).toHaveAttribute('href', '/registration');
     } finally {
-      registration.state = { status: 'loading', questionCount: 0, targets: [], saved: {} };
+      registration.state = NO_QUESTIONS;
+    }
+  });
+});
+
+describe('the cards on a slow network', () => {
+  const card = () => screen.getByRole('complementary', { name: 'Your profile', hidden: true });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    updates.waiting = false;
+  });
+
+  it('are drawn together with the last answer, and a later wait hides none', () => {
+    updates.waiting = true;
+    renderDashboard();
+    expect(card()).not.toBeVisible();
+    expect(screen.getByText('Loading your dashboard…', { selector: '.loading-status__label' })).toBeInTheDocument();
+    act(() => updates.report(false));
+    expect(card()).toBeVisible();
+    expect(screen.queryByText('Loading your dashboard…', { selector: '.loading-status__label' })).toBeNull();
+    act(() => updates.report(true));
+    expect(card()).toBeVisible();
+  });
+
+  it('are drawn after three seconds when one does not answer', () => {
+    vi.useFakeTimers();
+    registration.state = { ...NO_QUESTIONS, status: 'loading' };
+    try {
+      renderDashboard();
+      act(() => vi.advanceTimersByTime(2_999));
+      expect(card()).not.toBeVisible();
+      act(() => vi.advanceTimersByTime(1));
+      expect(card()).toBeVisible();
+    } finally {
+      registration.state = NO_QUESTIONS;
     }
   });
 });

@@ -2,6 +2,7 @@
 // §5). It shows only when the form asks something and a ticket (or the
 // account) has no saved answers; while loading, or on a failed read, it
 // draws nothing, so the dashboard never shows a card that may be wrong.
+import { useLayoutEffect } from 'react';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
@@ -9,10 +10,15 @@ import { useRegistrationTargets } from '../lib/useRegistrationTargets.js';
 
 const cardClass = 'rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md';
 
-export default function RegistrationReminderCard() {
+/** `onWaitingChange` says whether the card still waits for its answer. */
+export default function RegistrationReminderCard({ onWaitingChange }) {
   const { user } = useAuth();
   const { text } = usePublicLanguage();
   const { status, questionCount, targets, saved } = useRegistrationTargets(user);
+  const waiting = status === 'loading';
+  useLayoutEffect(() => {
+    onWaitingChange?.(waiting);
+  }, [onWaitingChange, waiting]);
   if (status !== 'ready' || !questionCount) return null;
   const left = targets.filter((target) => !saved[target.id]).length;
   if (!left) return null;

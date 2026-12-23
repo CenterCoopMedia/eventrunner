@@ -8,7 +8,7 @@
 //
 // The session titles and times are the event's own data. An event with the
 // bookmarking feature off draws nothing at all — there is nothing to list.
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { usePublicContent as useContent } from '../../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
@@ -23,11 +23,16 @@ const SHOWN = 5;
 const cardClass =
   'rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md';
 
-export default function MySessionsCard() {
+/** `onWaitingChange` says whether the card still waits for the reader's saved sessions. */
+export default function MySessionsCard({ onWaitingChange }) {
   const { language, text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
   const { scheduleData } = useContent();
-  const { bookmarkedIds } = useMyBookmarks();
+  const { bookmarkedIds, loading } = useMyBookmarks();
+  const waiting = Boolean(features.sessionBookmarks) && loading;
+  useLayoutEffect(() => {
+    onWaitingChange?.(waiting);
+  }, [onWaitingChange, waiting]);
 
   // Days are runtime config — drop entries without a usable id the same way
   // the schedule page does, so a malformed day can never throw here.
