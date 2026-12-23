@@ -3,17 +3,17 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import AdminClosedSiteNotice from './AdminClosedSiteNotice.jsx';
 
-const launch = vi.hoisted(() => ({ snapshot: false, live: false }));
+const launch = vi.hoisted(() => ({ snapshot: false, live: false, answered: true }));
 vi.mock('../../lib/launchSource.js', () => ({
   snapshotComingSoon: () => launch.snapshot,
-  useLaunchState: () => ({ comingSoon: launch.live, updatedAt: null, answered: true }),
+  useLaunchState: () => ({ comingSoon: launch.live, updatedAt: null, answered: launch.answered }),
 }));
 
 const CLOSED = /Your site is still closed\. Visitors see only the coming-soon page/;
 const show = (path = '/admin/events') => render(<MemoryRouter initialEntries={[path]}><AdminClosedSiteNotice /></MemoryRouter>);
 
 describe('AdminClosedSiteNotice', () => {
-  beforeEach(() => { launch.snapshot = false; launch.live = false; });
+  beforeEach(() => { launch.snapshot = false; launch.live = false; launch.answered = true; });
 
   it('says that a closed site shows visitors nothing published, and leads to the page that opens it', () => {
     launch.snapshot = true;
@@ -39,6 +39,24 @@ describe('AdminClosedSiteNotice', () => {
     launch.snapshot = true;
     launch.live = true;
     show('/admin/unpublished');
+    expect(screen.queryByText(CLOSED)).not.toBeInTheDocument();
+  });
+
+  it('comes back at once when the site is closed again in an open tab', () => {
+    const tree = () => <MemoryRouter initialEntries={['/admin/events']}><AdminClosedSiteNotice /></MemoryRouter>;
+    const { rerender } = render(tree());
+    expect(screen.queryByText(CLOSED)).not.toBeInTheDocument();
+    launch.live = true;
+    rerender(tree());
+    expect(screen.getByText(CLOSED)).toBeInTheDocument();
+  });
+
+  it('waits for the server before it counts the site as open', () => {
+    launch.answered = false;
+    const tree = () => <MemoryRouter initialEntries={['/admin/events']}><AdminClosedSiteNotice /></MemoryRouter>;
+    const { rerender } = render(tree());
+    launch.live = true;
+    rerender(tree());
     expect(screen.queryByText(CLOSED)).not.toBeInTheDocument();
   });
 });
