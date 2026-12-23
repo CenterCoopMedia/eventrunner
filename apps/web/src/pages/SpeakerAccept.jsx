@@ -28,6 +28,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import SignInPanel from '../components/SignInPanel.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
@@ -40,6 +41,22 @@ import { IS_DEMO } from '../lib/demoMode.js';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import BusyLabel from '../components/BusyLabel.jsx';
 import { useRouteResult } from '../lib/routeResult.js';
+
+// What the invitation asks for (INVITE_TYPES in functions/src/speakers/invites.cjs).
+const INVITED_TO = Object.freeze({
+  speaker: 'participar como ponente',
+  panelist: 'participar como panelista',
+  moderator: 'moderar una sesión',
+  'workshop leader': 'dirigir un taller',
+});
+// The Spanish for a refused answer, by the server's code.
+const REFUSALS = Object.freeze({
+  unconfirmed: 'El servidor no confirmó tu respuesta. Es posible que se haya guardado. Selecciona «Aceptar la invitación» otra vez para comprobarlo. Puedes repetirlo desde esta cuenta sin problema.',
+  unauthorized: 'Inicia sesión primero y abre de nuevo el enlace de la invitación.',
+  'email-mismatch': 'Esta invitación se envió a una dirección de correo distinta de la de tu cuenta.',
+  'link-occupied': 'La cuenta con la que iniciaste sesión ya está vinculada a otro registro de ponente. Inicia sesión con la cuenta que usas para este evento o pide al equipo del evento que desvincule el otro registro.',
+  'account-not-ready': 'Tu cuenta todavía se está preparando. Espera un momento e inténtalo de nuevo.',
+});
 
 const Panel = ({ children }) => (
   <div className="mt-lg space-y-md border-hairline border-rule-hairline bg-surface-alt p-lg">
@@ -54,21 +71,22 @@ const Panel = ({ children }) => (
  * the one demo state that reads as a bug.
  */
 function DemoInviteNotice() {
+  const { text } = usePublicLanguage();
   return (
     <article className="mx-auto max-w-md">
-      <h1 className="font-heading text-h1 font-semibold text-text-primary">Your invitation</h1>
+      <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Your invitation', 'Tu invitación')}</h1>
       <Panel>
         <p className="font-heading text-h3 font-semibold text-text-primary">
-          Invitations are disabled in this demo
+          {text('Invitations are disabled in this demo', 'Las invitaciones están desactivadas en esta demostración')}
         </p>
         <p className="text-body text-text-secondary text-pretty">
-          On a real deployment this page checks the invitation link an
-          organizer emailed you, then links it to the account you sign in
-          with. This is a read-only tour of a fictional event, so no
-          invitation is checked and nothing leaves your browser.
+          {text(
+            'On a real deployment this page checks the invitation link an organizer emailed you, then links it to the account you sign in with. This is a read-only tour of a fictional event, so no invitation is checked and nothing leaves your browser.',
+            'En un sitio real, esta página comprueba el enlace de invitación que recibiste por correo y lo vincula a la cuenta con la que inicias sesión. Este es un recorrido de solo lectura por un evento ficticio: no se comprueba ninguna invitación y nada sale de tu navegador.',
+          )}
         </p>
         <Link to="/" className={primaryActionClass}>
-          Back to the event
+          {text('Back to the event', 'Volver al evento')}
         </Link>
       </Panel>
     </article>
@@ -76,6 +94,7 @@ function DemoInviteNotice() {
 }
 
 export default function SpeakerAccept() {
+  const { text } = usePublicLanguage();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') ?? '';
   const { user, loading, signOut } = useAuth();
@@ -182,9 +201,9 @@ export default function SpeakerAccept() {
   if (loading || check.state === 'checking') {
     return (
       <article className="mx-auto max-w-md">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Your invitation</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Your invitation', 'Tu invitación')}</h1>
         <div className="mt-lg">
-          <LoadingState pageLoad label="Checking your invitation…" />
+          <LoadingState pageLoad label={text('Checking your invitation…', 'Comprobando tu invitación…')} />
         </div>
       </article>
     );
@@ -193,10 +212,13 @@ export default function SpeakerAccept() {
   if (check.state === 'unreachable') {
     return (
       <article className="mx-auto max-w-md">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Your invitation</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Your invitation', 'Tu invitación')}</h1>
         <EmptyState
-          title="We could not check your invitation"
-          description="This looks like a connection problem rather than a problem with your link. Check your connection and reload this page."
+          title={text('We could not check your invitation', 'No pudimos comprobar tu invitación')}
+          description={text(
+            'This looks like a connection problem rather than a problem with your link. Check your connection and reload this page.',
+            'Parece un problema de conexión y no de tu enlace. Comprueba tu conexión y vuelve a cargar esta página.',
+          )}
         />
       </article>
     );
@@ -205,10 +227,13 @@ export default function SpeakerAccept() {
   if (check.state === 'expired') {
     return (
       <article className="mx-auto max-w-md">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Your invitation</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Your invitation', 'Tu invitación')}</h1>
         <EmptyState
-          title="This invitation has expired"
-          description="Invitation links stop working after two weeks. Ask the organizers to send you a new one — nothing is lost, and the new link works the same way."
+          title={text('This invitation has expired', 'Esta invitación venció')}
+          description={text(
+            'Invitation links stop working after two weeks. Ask the organizers to send you a new one — nothing is lost, and the new link works the same way.',
+            'Los enlaces de invitación dejan de funcionar después de dos semanas. Pide al equipo del evento que te envíe otro. No se pierde nada, y el enlace nuevo funciona igual.',
+          )}
         />
       </article>
     );
@@ -217,11 +242,14 @@ export default function SpeakerAccept() {
   if (check.state === 'invalid') {
     return (
       <article className="mx-auto max-w-md">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Your invitation</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Your invitation', 'Tu invitación')}</h1>
         <EmptyState
-          title="This invitation link is not valid"
-          description="It may have already been used, been replaced by a newer invitation, or been copied incompletely. If you are already a speaker, sign in with your invited address to open your dashboard. Otherwise, ask the organizers to send you a new invitation."
-          action={<Link to="/speaker/dashboard" className={secondaryActionClass}>Open your speaker dashboard</Link>}
+          title={text('This invitation link is not valid', 'Este enlace de invitación no es válido')}
+          description={text(
+            'It may have already been used, been replaced by a newer invitation, or been copied incompletely. If you are already a speaker, sign in with your invited address to open your dashboard. Otherwise, ask the organizers to send you a new invitation.',
+            'Es posible que ya se haya usado, que lo haya reemplazado una invitación más reciente o que se haya copiado incompleto. Si ya eres ponente, inicia sesión con la dirección que recibió la invitación para abrir tu panel. Si no, pide al equipo del evento que te envíe una invitación nueva.',
+          )}
+          action={<Link to="/speaker/dashboard" className={secondaryActionClass}>{text('Open your speaker dashboard', 'Abrir tu panel de ponente')}</Link>}
         />
       </article>
     );
@@ -230,11 +258,13 @@ export default function SpeakerAccept() {
   if (accepted) {
     return (
       <article className="mx-auto max-w-md">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">You are confirmed</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('You are confirmed', 'Tu participación está confirmada')}</h1>
         <Panel>
           <p role="status" className="text-text-primary">
-            Thank you{accepted.speakerName ? `, ${accepted.speakerName}` : ''} — your
-            invitation is accepted and linked to this account.
+            {text(
+              `Thank you${accepted.speakerName ? `, ${accepted.speakerName}` : ''} — your invitation is accepted and linked to this account.`,
+              `Gracias${accepted.speakerName ? `, ${accepted.speakerName}` : ''}. Aceptaste la invitación, y quedó vinculada a esta cuenta.`,
+            )}
           </p>
           {/* /speaker/profile is the wizard (issue #22): it edits the
               CANONICAL speaker record an organizer approves, not /profile
@@ -242,12 +272,13 @@ export default function SpeakerAccept() {
               speaker.accepted's email CTA now points at
               (functions/src/speakers/invites.cjs). */}
           <p className="text-body text-text-secondary text-pretty">
-            Next, write your speaker profile — your biography, photograph, and
-            organization — for the public programme. It appears publicly once
-            an organizer has reviewed it.
+            {text(
+              'Next, write your speaker profile — your biography, photograph, and organization — for the public programme. It appears publicly once an organizer has reviewed it.',
+              'Ahora escribe tu perfil de ponente para el programa público: tu biografía, tu foto y tu organización. Se publica cuando el equipo del evento lo haya revisado.',
+            )}
           </p>
           <Link to="/speaker/profile" className={primaryActionClass}>
-            Write your speaker profile
+            {text('Write your speaker profile', 'Escribir tu perfil de ponente')}
           </Link>
         </Panel>
       </article>
@@ -258,19 +289,21 @@ export default function SpeakerAccept() {
 
   return (
     <article className="mx-auto max-w-md">
-      <h1 className="font-heading text-h1 font-semibold text-text-primary">Your invitation</h1>
+      <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Your invitation', 'Tu invitación')}</h1>
       <p className="mt-xs text-body text-text-secondary text-pretty">
-        {invite.speakerName ? `${invite.speakerName}, you` : 'You'} are invited to
-        take part as a {invite.inviteType || 'speaker'}.
+        {text(
+          `${invite.speakerName ? `${invite.speakerName}, you` : 'You'} are invited to take part as a ${invite.inviteType || 'speaker'}.`,
+          `${invite.speakerName ? `${invite.speakerName}, recibiste` : 'Recibiste'} una invitación para ${INVITED_TO[invite.inviteType || 'speaker'] ?? 'participar en el evento'}.`,
+        )}
         {invite.invitedEmailMasked
-          ? ` We sent this invitation to ${invite.invitedEmailMasked}.`
+          ? text(` We sent this invitation to ${invite.invitedEmailMasked}.`, ` La enviamos a ${invite.invitedEmailMasked}.`)
           : ''}
       </p>
 
       {user ? (
         <Panel>
           <p className="text-text-primary">
-            You are signed in{user.email ? ` as ${user.email}` : ''}.
+            {text(`You are signed in${user.email ? ` as ${user.email}` : ''}.`, `Iniciaste sesión${user.email ? ` como ${user.email}` : ''}.`)}
           </p>
           {error ? (
             <p
@@ -282,7 +315,7 @@ export default function SpeakerAccept() {
               <span aria-hidden="true" className="font-semibold">
                 !
               </span>
-              <span>{error.message}</span>
+              <span>{text(error.message, REFUSALS[error.code] ?? 'No pudimos confirmar tu respuesta a la invitación. Inténtalo de nuevo.')}</span>
             </p>
           ) : null}
           {/* The invited address is an authorization boundary, not a
@@ -297,17 +330,19 @@ export default function SpeakerAccept() {
           {error?.code === 'email-mismatch' ? (
             <div className="space-y-sm">
               <p className="text-body text-text-secondary text-pretty">
-                Sign in with{' '}
+                {text('Sign in with', 'Inicia sesión con')}{' '}
                 {error.invitedEmailMasked ? (
                   <strong>{error.invitedEmailMasked}</strong>
                 ) : (
-                  'the invited address'
+                  text('the invited address', 'la dirección que recibió la invitación')
                 )}{' '}
-                and request a sign-in code at that address. To use this account, ask the
-                organizers to re-send the invitation to it.
+                {text(
+                  'and request a sign-in code at that address. To use this account, ask the organizers to re-send the invitation to it.',
+                  'y solicita un código en esa dirección. Para usar esta cuenta, pide al equipo del evento que envíe la invitación a su dirección.',
+                )}
               </p>
               <button type="button" onClick={() => signOut()} className={primaryActionClass}>
-                Sign in with the invited address
+                {text('Sign in with the invited address', 'Iniciar sesión con la dirección de la invitación')}
               </button>
             </div>
           ) : (
@@ -318,14 +353,14 @@ export default function SpeakerAccept() {
                 disabled={accepting}
                 className={primaryActionClass}
               >
-                <BusyLabel busy={accepting} pending="Accepting the invitation…">Accept the invitation</BusyLabel>
+                <BusyLabel busy={accepting} pending={text('Accepting the invitation…', 'Aceptando la invitación…')}>{text('Accept the invitation', 'Aceptar la invitación')}</BusyLabel>
               </button>
               {/* The way out of link-occupied and of "wrong account"
                   generally: the account is the thing that has to change, and
                   signing out here keeps the token in the URL so the page
                   comes straight back to this step. */}
               <button type="button" onClick={() => signOut()} className={secondaryActionClass}>
-                Use a different account
+                {text('Use a different account', 'Usar otra cuenta')}
               </button>
             </>
           )}
@@ -333,10 +368,10 @@ export default function SpeakerAccept() {
       ) : (
         <>
           <p className="mt-md text-body text-text-secondary text-pretty">
-            Sign in with the address this invitation was sent to
-            {invite.invitedEmailMasked ? ` (${invite.invitedEmailMasked})` : ''} to
-            accept it. The quickest way is a one-time code emailed to that
-            address — no password needed.
+            {text(
+              `Sign in with the address this invitation was sent to${invite.invitedEmailMasked ? ` (${invite.invitedEmailMasked})` : ''} to accept it. The quickest way is a one-time code emailed to that address — no password needed.`,
+              `Para aceptarla, inicia sesión con la dirección que recibió esta invitación${invite.invitedEmailMasked ? ` (${invite.invitedEmailMasked})` : ''}. Lo más rápido es un código de un solo uso que te enviamos a esa dirección. No necesitas contraseña.`,
+            )}
           </p>
           <div className="mt-md">
             <SignInPanel />

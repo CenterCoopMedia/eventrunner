@@ -13,7 +13,7 @@
 // Keys are routes.jsx paths.
 export const ROUTE_NAMES = {
   signin: ['Sign in', 'Iniciar sesión'],
-  'speaker/accept': ['Your invitation'],
+  'speaker/accept': ['Your invitation', 'Tu invitación'],
   'speaker/profile/:stepSlug?': ['Your speaker profile', 'Tu perfil de ponente'],
   'speaker/dashboard': ['Speaker dashboard', 'Panel de ponente'],
   'ticket/claim': ['Claim your ticket', 'Reclama tu entrada'],
