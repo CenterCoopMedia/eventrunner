@@ -130,11 +130,11 @@ describe('ConsoleSettings', () => {
       fireEvent.change(await screen.findByLabelText('Text'), { target: { value: 'A changed text.' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save agreement' }));
       expect(await screen.findByText('Version 3 saved. New clients will see this text.')).toBeInTheDocument();
-      expect(callApi).toHaveBeenCalledWith('saveAgreement', { agreement: { title: 'Test agreement', body: 'A changed text.' }, expectedAgreementVersion: 2 });
+      expect(callApi).toHaveBeenCalledWith('saveAgreement', { agreement: { title: 'Test agreement', body: 'A changed text.' }, kind: 'conference', expectedAgreementVersion: 2 });
       expect(screen.getByText(/The current text is version 3/)).toBeInTheDocument();
       fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'A third text.' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save agreement' }));
-      await vi.waitFor(() => expect(callApi).toHaveBeenLastCalledWith('saveAgreement', { agreement: { title: 'Test agreement', body: 'A third text.' }, expectedAgreementVersion: 3 }));
+      await vi.waitFor(() => expect(callApi).toHaveBeenLastCalledWith('saveAgreement', { agreement: { title: 'Test agreement', body: 'A third text.' }, kind: 'conference', expectedAgreementVersion: 3 }));
     });
 
     it('sends version 0 when no agreement is saved yet', async () => {
@@ -143,7 +143,7 @@ describe('ConsoleSettings', () => {
       fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'First agreement' } });
       fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'First text.' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save agreement' }));
-      await vi.waitFor(() => expect(callApi).toHaveBeenCalledWith('saveAgreement', { agreement: { title: 'First agreement', body: 'First text.' }, expectedAgreementVersion: 0 }));
+      await vi.waitFor(() => expect(callApi).toHaveBeenCalledWith('saveAgreement', { agreement: { title: 'First agreement', body: 'First text.' }, kind: 'conference', expectedAgreementVersion: 0 }));
     });
 
     it('keeps the typed text when someone saved another agreement since the page opened', async () => {
@@ -170,6 +170,35 @@ describe('ConsoleSettings', () => {
       await screen.findByLabelText('Text');
       fireEvent.click(screen.getByRole('button', { name: 'Save agreement' }));
       expect(await screen.findByText('No changes to save. Version 2 is current.')).toBeInTheDocument();
+    });
+
+    it('keeps the small events text in its own form, with its own version and refusals', async () => {
+      const refusal = Object.assign(new Error('Enter a title of up to 200 characters.'), { field: 'agreementTitle' });
+      let refuse = true;
+      serve({
+        getConsoleSettings: () => ({ settings: SAVED, agreement: AGREEMENT }),
+        saveAgreement: (body) => {
+          if (refuse) throw refusal;
+          return { created: true, agreement: { ...AGREEMENT, ...body.agreement, version: 1 } };
+        },
+      });
+      page();
+      const region = await screen.findByRole('region', { name: 'Agreement for small events' });
+      expect(region).toHaveTextContent('clients who chose small events cannot accept');
+      const save = screen.getByRole('button', { name: 'Save small events agreement' });
+      fireEvent.click(save);
+      await vi.waitFor(() => expect(screen.getByLabelText('Small events title')).toHaveFocus());
+      expect(screen.getByLabelText('Small events title')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Title')).not.toHaveAttribute('aria-invalid', 'true');
+
+      refuse = false;
+      fireEvent.change(screen.getByLabelText('Small events title'), { target: { value: 'Small' } });
+      fireEvent.change(screen.getByLabelText('Small events text'), { target: { value: 'Small text.' } });
+      fireEvent.click(save);
+      await vi.waitFor(() => expect(region).toHaveTextContent('The current text is version 1'));
+      expect(callApi).toHaveBeenLastCalledWith('saveAgreement', { agreement: { title: 'Small', body: 'Small text.' }, kind: 'smallEvents', expectedAgreementVersion: 0 });
+      expect(screen.getByLabelText('Title')).toHaveValue('Test agreement');
+      expect(screen.getByText(/The current text is version 2/)).toBeInTheDocument();
     });
 
     it('shows a refusal at the agreement field it names', async () => {

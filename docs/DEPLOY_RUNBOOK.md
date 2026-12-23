@@ -1689,13 +1689,13 @@ The first question is **What will you run?** The answer decides the questions th
 | **Small events** | The organization, its home page, the web address, the team and email. There are no event dates and no tickets. | The home page introduces the organization and lists its events. |
 | **A conference** | The organization, the event with its dates and venue, the web address, the team, tickets and email. | A site for that one conference. |
 
-The client can change the answer until they accept the agreement, and the console keeps what they typed for the other kind. A conference is always a site of its own. When an organization that runs small events asks for a conference, create another signup link. An Owner adds the request to the same organization and answers **A conference**.
+The client can change the answer until they accept the agreement, and the console keeps what they typed for the other kind. Each kind has its own agreement. A client who changes the answer reads and accepts the text for the new kind. A conference is always a site of its own. When an organization that runs small events asks for a conference, create another signup link. An Owner adds the request to the same organization and answers **A conference**.
 
 A client who is already an Owner of an organization can add the event to it instead of making a new one. The team carries over, and the new request starts with the website, mailing address and reply address of that organization's latest request that was not withdrawn or declined. The name you entered is then not used.
 
 A link works once and expires after 30 days. It is not tied to an email address, so a forwarded link works for the first person who uses it. The page lists each link with its status, who used it and when. Select **Revoke** on an open link that went to the wrong place. When a client says a link says it is used, expired or revoked, create a new one.
 
-If creating a link says sign-ups are closed, the message names what is missing: the agreement, the client folder, the billing account or the region. Set them at `/review/settings` (§12.1 step 9). While one is missing, an open link also refuses, and so does accepting the agreement.
+If creating a link says sign-ups are closed, the message names what is missing: the agreement for conferences, the client folder, the billing account or the region. Set them at `/review/settings` (§12.1 step 9). While one is missing, an open link also refuses, and so does accepting the agreement.
 
 ### 11.4 Deleting an unused organization
 
@@ -1837,7 +1837,14 @@ The workflow's first job reads capacity before any site resources are created. T
    | Secret | `POSTMARK_ACCOUNT_TOKEN` | Step 7 |
    | Secret | `CONSOLE_POSTMARK_TOKEN` | A copy of the console's mail token, for the emails the build sends |
 
-9. **Settings.** Set the client folder, billing account and region at `/review/settings` in the console, with the agreement. No signup link can be created until all four are set.
+9. **Settings.** Set the client folder, billing account and region at `/review/settings` in the console, with the agreement for conferences. No signup link can be created until all four are set.
+
+   Then save the agreement for small events, in its own form on the same page. Until it is saved, a client who chose small events cannot accept or start a site. Copy the conference text, and change only these two places:
+
+   - Paragraph 2 becomes: “We build and host one website for the organization named in your setup, at the web address you chose. The site includes a home page, a list of your small events, sign-up for those events, pages your team can edit, an admin panel and event email. A conference is not included. The build starts as soon as you accept.”
+   - The last sentence of paragraph 11 becomes: “Our total liability under this agreement is limited to the fees you paid for this site.”
+
+   Joe approved these words on December 23, 2026 (#686). Paragraph 4 stays the same, so always state a hosting period on the invoice for a small events site. When you change the conference text later, make the same change in the small events text.
 
 The `seed` step merges the configured support addresses into `config/bootstrap.adminEmails` alongside client Owners, and records `supportAdminEmails` for the Access page's CCM support label. A retry restores the configured support operators and keeps other operators. Clients can change or remove these accounts under the normal last-operator rule. Provisioning sends no access-instructions email to support accounts. Disclose their access during onboarding; see [Client onboarding](CLIENT_ONBOARDING.md#7-first-operator-then-a-second).
 

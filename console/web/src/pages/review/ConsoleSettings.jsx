@@ -13,13 +13,14 @@ import BusyButton from '../../BusyButton.jsx';
 const REQUIRED_FIELDS = ['gcpFolder', 'billingAccount', 'region'];
 const FIELDS = [...REQUIRED_FIELDS, 'postmarkServerLimit'];
 
-/** The settings every build uses, and the agreement. Hosting team only. */
+/** The settings every build uses, and the agreements. Hosting team only. */
 export default function ConsoleSettings() {
   const [values, setValues] = useState(null);
   const [saved, setSaved] = useState(null);
   // The settings this page opened with, so a save made since is not undone (#2414).
   const [revision, setRevision] = useState(0);
   const [agreement, setAgreement] = useState(null);
+  const [smallEventsAgreement, setSmallEventsAgreement] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [fieldError, setFieldError] = useState(null);
@@ -39,6 +40,7 @@ export default function ConsoleSettings() {
         setSaved(body.settings);
         setRevision(body.settingsRevision ?? 0);
         setAgreement(body.agreement || null);
+        setSmallEventsAgreement(body.smallEventsAgreement || null);
       })
       .catch((err) => { if (live) setLoadError(err); });
     return () => { live = false; };
@@ -106,6 +108,7 @@ export default function ConsoleSettings() {
         {error ? <p className="message error" role="alert" ref={resultRef}>{error}</p> : null}
       </form>
       <AgreementSettings agreement={agreement} onSaved={setAgreement} />
+      <AgreementSettings kind="smallEvents" agreement={smallEventsAgreement} onSaved={setSmallEventsAgreement} />
       <p><Link to="/review">Go to the review queue</Link></p>
     </section>
   );

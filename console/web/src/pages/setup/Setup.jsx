@@ -130,8 +130,9 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
       refusedNow.current = result.saved === false ? [...others, result.step] : others;
       setRefused(refusedNow.current);
       // go() needs the save response before React renders the new errors.
-      applicationNow.current = withStepErrors(applicationNow.current, result.step, result.errors);
-      setApp((prev) => withStepErrors(prev, result.step, result.errors));
+      const saved = (prev) => ({ ...withStepErrors(prev, result.step, result.errors), ...(result.signups ? { signups: result.signups } : {}) });
+      applicationNow.current = saved(applicationNow.current);
+      setApp(saved);
     },
   });
 

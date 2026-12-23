@@ -60,6 +60,8 @@ beforeEach(async () => {
     await setDoc(doc(db, 'console_audit/e1'), { action: 'delete-spam', appId: 'a9', by: 'ops' });
     await setDoc(doc(db, 'console_config/agreement'), { version: 1, title: 'Test agreement', body: 'Test text.', sha256: 'h' });
     await setDoc(doc(db, 'console_config/agreement/versions/1'), { version: 1, title: 'Test agreement', body: 'Test text.', sha256: 'h' });
+    await setDoc(doc(db, 'console_config/agreementSmallEvents'), { version: 1, title: 'Test agreement', body: 'Test text.', sha256: 'h' });
+    await setDoc(doc(db, 'console_config/agreementSmallEvents/versions/1'), { version: 1, title: 'Test agreement', body: 'Test text.', sha256: 'h' });
     await setDoc(doc(db, 'agreement_acceptances/r1'), { version: 1, sha256: 'h', typedName: 'Ana Owner', email: 'ana@example.org', uid: 'ana', orgId: 'o1', appId: 'a1' });
     await setDoc(doc(db, 'signup_links/l1'), { organizationName: 'NC Local', tokenHash: 'h', status: 'open', createdBy: 'ops' });
     await setDoc(doc(db, 'signup_link_keys/k1'), { linkId: 'l1' });
@@ -309,6 +311,8 @@ describe('the agreement and the signup links', () => {
   const PATHS = [
     'console_config/agreement',
     'console_config/agreement/versions/1',
+    'console_config/agreementSmallEvents',
+    'console_config/agreementSmallEvents/versions/1',
     'agreement_acceptances/r1',
     'signup_links/l1',
     'signup_link_keys/k1',

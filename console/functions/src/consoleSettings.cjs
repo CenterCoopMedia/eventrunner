@@ -14,6 +14,11 @@
  * makes a new version and never rewrites an old one. `sha256` is the hash
  * of `title`, two line feeds and `body`.
  *
+ * A small events site has its own text, at `console_config/agreementSmallEvents`
+ * with the same shape and its own versions. The site kind in a request's answers
+ * picks the text (`agreementKind`), and a request with no kind yet reads the
+ * conference text. An acceptance stored without a kind is a conference one.
+ *
  * A build's settings are { gcpFolder, billingAccount, region, projectId,
  * environment }. The project id includes the web-address name and a digest
  * of the application id. The environment uses the web-address name.
@@ -22,6 +27,7 @@
 const { createHash } = require('node:crypto');
 const { ConsoleError } = require('./http.cjs');
 const { toIso } = require('./access.cjs');
+const { isSmallEventsSite } = require('./answers.cjs');
 const { requireOperator } = require('./reviewAccess.cjs');
 
 const FOLDER_RE = /^(?:folders\/)?(\d{6,20})$/;
@@ -178,8 +184,17 @@ function checkedAgreement(data) {
   return { version, title, body, sha256 };
 }
 
-function agreementRef(db) {
-  return db.collection('console_config').doc('agreement');
+const AGREEMENT_DOCS = Object.freeze({ conference: 'agreement', smallEvents: 'agreementSmallEvents' });
+const AGREEMENT_WORDS = Object.freeze({ conference: 'the agreement', smallEvents: 'the agreement for small events' });
+
+/** Which agreement text a request's answers call for. */
+function agreementKind(answers) {
+  return isSmallEventsSite(answers) ? 'smallEvents' : 'conference';
+}
+
+function agreementRef(db, kind = 'conference') {
+  if (!Object.hasOwn(AGREEMENT_DOCS, kind)) throw new Error('Unknown agreement kind.');
+  return db.collection('console_config').doc(AGREEMENT_DOCS[kind]);
 }
 
 const CONSOLE_FIELD_WORDS = Object.freeze({
@@ -191,37 +206,41 @@ const CONSOLE_FIELD_WORDS = Object.freeze({
 /**
  * What a signup needs, read with `get` (a transaction's or the database's).
  * `open` needs the agreement and every setting a build uses, so nothing starts
- * that cannot build. `missing` names what is not set, for an operator.
+ * that cannot build. `missing` names what is not set, for an operator. A small
+ * events request never falls back to the conference text.
  *
  * @returns {Promise<{ open: boolean, agreement: object|null, missing: string[] }>}
  */
-async function readSignupTerms(get, db) {
+async function readSignupTerms(get, db, kind = 'conference') {
   const settings = await get(db.collection('console_config').doc('settings'));
-  const current = await get(agreementRef(db));
+  const current = await get(agreementRef(db, kind));
   const values = settings.exists ? settings.data() : {};
   const agreement = current.exists ? checkedAgreement(current.data()) : null;
   const missing = [
     ...CONSOLE_FIELDS.filter((field) => !NORMALIZERS[field](values[field])).map((field) => CONSOLE_FIELD_WORDS[field]),
-    ...(agreement ? [] : ['the agreement']),
+    ...(agreement ? [] : [AGREEMENT_WORDS[kind]]),
   ];
   return { open: missing.length === 0, agreement, missing };
 }
 
 /** One saved version, checked as above, or null. */
-async function readAgreementVersion(get, db, version) {
-  const snap = await get(agreementRef(db).collection('versions').doc(String(version)));
+async function readAgreementVersion(get, db, version, kind = 'conference') {
+  const snap = await get(agreementRef(db, kind).collection('versions').doc(String(version)));
   return snap.exists ? checkedAgreement(snap.data()) : null;
+}
+
+function agreementForOperator(snap) {
+  if (!snap.exists) return null;
+  const { version, title, body, sha256, savedAt } = snap.data();
+  return { version, title, body, sha256, savedAt: toIso(savedAt) };
 }
 
 async function getConsoleSettings({ db }, { user }) {
   await requireOperator(db, user);
-  const current = await agreementRef(db).get();
-  const data = current.exists ? current.data() : null;
-  const agreement = data
-    ? { version: data.version, title: data.title, body: data.body, sha256: data.sha256, savedAt: toIso(data.savedAt) }
-    : null;
+  const agreement = agreementForOperator(await agreementRef(db).get());
+  const smallEventsAgreement = agreementForOperator(await agreementRef(db, 'smallEvents').get());
   const settings = await db.collection('console_config').doc('settings').get();
-  return { body: { settings: settingsValues(settings), settingsRevision: settingsRevision(settings.data()), agreement } };
+  return { body: { settings: settingsValues(settings), settingsRevision: settingsRevision(settings.data()), agreement, smallEventsAgreement } };
 }
 
 async function saveConsoleSettings({ db, now = Date.now }, { body, user }) {
@@ -266,9 +285,12 @@ function fieldError(field, message) {
  * `expectedAgreementVersion` is the version the page showed, 0 for none: a
  * save from a page opened before another save is refused, so an old text never
  * comes back as a new version (#2414). No saved version is ever changed.
+ * `kind` is the site kind the text is for, the conference one when left out.
  */
 async function saveAgreement({ db, now = Date.now }, { body, user }) {
   await requireOperator(db, user);
+  const kind = body.kind === undefined ? 'conference' : body.kind;
+  if (typeof kind !== 'string' || !Object.hasOwn(AGREEMENT_DOCS, kind)) throw new ConsoleError(400, 'bad-request', 'Choose which agreement to save.');
   const input = body.agreement && typeof body.agreement === 'object' ? body.agreement : {};
   const title = cleanAgreementText(input.title);
   const content = cleanAgreementText(input.body);
@@ -280,7 +302,7 @@ async function saveAgreement({ db, now = Date.now }, { body, user }) {
   }
   const sha256 = agreementHash(title, content);
   const at = new Date(now());
-  const ref = agreementRef(db);
+  const ref = agreementRef(db, kind);
   const auditRef = db.collection('console_audit').doc();
   const saved = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -293,7 +315,7 @@ async function saveAgreement({ db, now = Date.now }, { body, user }) {
     // A create: when the version exists, the save fails and the old text stays.
     tx.create(ref.collection('versions').doc(String(version)), record);
     tx.set(ref, record);
-    tx.create(auditRef, { action: 'save-agreement', appId: null, by: user.uid, at, version });
+    tx.create(auditRef, { action: 'save-agreement', appId: null, by: user.uid, at, version, kind });
     return { ...record, created: true };
   });
   return {
@@ -308,6 +330,7 @@ module.exports = {
   APPROVAL_FIELDS,
   SIGNUPS_CLOSED,
   agreementHash,
+  agreementKind,
   approvalDefaults,
   checkSettings,
   environmentFor,

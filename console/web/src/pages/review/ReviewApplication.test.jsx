@@ -245,6 +245,13 @@ describe('ReviewApplication', () => {
       expect(screen.getByText(/Ana Owner \(ana@example.org\)/)).toBeInTheDocument();
       expect(screen.getByText('Text fingerprint (SHA-256)').closest('.answer')).toHaveTextContent('abc123');
       expect(screen.getByText('Acceptance record').closest('.answer')).toHaveTextContent('r1');
+      expect(screen.getByText('Agreement text').closest('.answer')).toHaveTextContent('Conference');
+    });
+
+    it('names the small events text when that was accepted', async () => {
+      serve(request({ acceptance: { ...ACCEPTANCE, kind: 'smallEvents' } }));
+      page();
+      expect((await screen.findByText('Agreement text')).closest('.answer')).toHaveTextContent('Small events');
     });
 
     it('says when the build did not start', async () => {

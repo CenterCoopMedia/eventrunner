@@ -118,6 +118,7 @@ test('small events: the first question leaves out Your event and Tickets, and th
   await expect(page.getByRole('region', { name: /Your event|Tickets/ })).toHaveCount(0);
   await next('Agreement');
   await heading('Agreement');
+  await expect(page.getByRole('article', { name: 'Test small events agreement' })).toContainText('Small events test paragraph.');
 
   const { answers } = db.read('applications/a1');
   expect(answers.site).toEqual({ kind: 'smallEvents' });

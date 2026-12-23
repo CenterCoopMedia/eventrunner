@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { saveApplicationStep } = require('./applicationSave.cjs');
 const { emptyAnswers } = require('./answers.cjs');
-const { NOW, ana, applicationDoc, ben, cy, ops, seededDb, zed } = require('./testData.cjs');
+const { NOW, ana, applicationDoc, ben, cy, ops, seededDb, signupTerms, zed } = require('./testData.cjs');
 
 const deps = (db) => ({ db, now: () => NOW });
 const save = (db, user, step, answers, appId = 'a1', orgId = 'o1') => (
@@ -121,4 +121,12 @@ test('two requests that save one name at the same time: one gets it', async () =
   const winners = [first, second].filter((r) => r.body?.saved);
   assert.equal(winners.length, 1);
   assert.equal(db.paths('site_names/').length, 1);
+});
+
+test('a change of site kind answers whether sign-ups are open for that kind', async () => {
+  const { 'console_config/agreementSmallEvents': _unsaved, ...conferenceOnly } = signupTerms();
+  const db = draftDb(conferenceOnly);
+  assert.deepEqual((await save(db, ana, 'site', { kind: 'smallEvents' })).body.signups, { open: false });
+  assert.deepEqual((await save(db, ana, 'site', { kind: 'conference' })).body.signups, { open: true });
+  assert.equal('signups' in (await save(db, ana, 'email', { senderName: 'NC Local' })).body, false);
 });

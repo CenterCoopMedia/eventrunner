@@ -33,14 +33,14 @@ describe('Agreement step', () => {
     expect(article.querySelector('b')).toBeNull();
   });
 
-  it('accepts the version on the page, clears its drafts, and opens the status page', async () => {
+  it('accepts the text and version on the page, clears its drafts, and opens the status page', async () => {
     const scope = { userId: 'ana', orgId: 'o1', appId: 'a1' };
     const otherRequest = { ...scope, appId: 'a2' };
     const draft = { step: 'email', answers: { senderName: 'Unfinished sender' } };
     keepAnswer(scope, draft);
     keepAnswer(otherRequest, draft);
     serveApi({
-      getAgreement: { agreement: AGREEMENT, accepted: null },
+      getAgreement: { kind: 'smallEvents', agreement: AGREEMENT, accepted: null },
       acceptAgreement: { status: 'approved', acceptanceId: 'r1', copySent: true, buildStarted: true },
     });
     renderSetup('agreement');
@@ -50,7 +50,7 @@ describe('Agreement step', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Accept agreement' }));
     expect(await screen.findByText('Status page')).toBeInTheDocument();
     expect(callsTo('acceptAgreement')).toEqual([{
-      orgId: 'o1', appId: 'a1', accept: true, name: 'Ana Owner', legalName: 'NC Local Inc.', title: 'Director', version: 3,
+      orgId: 'o1', appId: 'a1', accept: true, name: 'Ana Owner', legalName: 'NC Local Inc.', title: 'Director', version: 3, kind: 'smallEvents',
     }]);
     expect(readKeptAnswer(scope, 'email')).toBeNull();
     expect(readKeptAnswer(otherRequest, 'email')).toEqual(draft);

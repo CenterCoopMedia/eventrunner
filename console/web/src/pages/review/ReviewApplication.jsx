@@ -123,6 +123,7 @@ function Acceptance({ acceptance }) {
       <dl className="answers">
         <div className="answer"><dt>Accepted by</dt><dd>{acceptance.name}{acceptance.title ? `, ${acceptance.title}` : ''} ({acceptance.email}), {formatDateTime(acceptance.at)}</dd></div>
         {acceptance.legalName ? <div className="answer"><dt>Legal name</dt><dd>{acceptance.legalName}</dd></div> : null}
+        <div className="answer"><dt>Agreement text</dt><dd>{acceptance.kind === 'smallEvents' ? 'Small events' : 'Conference'}</dd></div>
         <div className="answer"><dt>Agreement version</dt><dd>{acceptance.version}</dd></div>
         <div className="answer"><dt>Text fingerprint (SHA-256)</dt><dd className="break">{acceptance.sha256}</dd></div>
         <div className="answer"><dt>Acceptance record</dt><dd className="break">{acceptance.id}</dd></div>

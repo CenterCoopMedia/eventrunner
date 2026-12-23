@@ -3,11 +3,17 @@
 /**
  * The agreement step (ADR 0007).
  *
- * `agreement_acceptances/{id}` is the signed record: { version, sha256,
+ * `agreement_acceptances/{id}` is the signed record: { kind, version, sha256,
  * typedName, email, uid, orgId, appId, at }. It is only ever created, the
  * rules give the browser no access, and it outlives the request. The
  * request's `agreementAcceptance` is a pointer to it. Accepting starts the
  * build: no operator approves it and nothing holds it.
+ *
+ * `kind` is the site kind whose text was accepted (consoleSettings.cjs); a
+ * record without one is a conference acceptance. No request goes back to
+ * draft, so the kind cannot change once accepted. A change before that makes
+ * the page's kind wrong, and the acceptance is refused until the right text
+ * has been read.
  */
 
 const { ConsoleError } = require('./http.cjs');
@@ -16,7 +22,7 @@ const { requestTitle } = require('./answers.cjs');
 const { checkAnswers } = require('./checks.cjs');
 const { runStartBuild } = require('./buildDispatch.cjs');
 const { historyEntry, readApplication } = require('./applications.cjs');
-const { readAgreementVersion, readSignupTerms, signupsClosed } = require('./consoleSettings.cjs');
+const { agreementKind, readAgreementVersion, readSignupTerms, signupsClosed } = require('./consoleSettings.cjs');
 const { answersToFreeze, notifyOperators, notifyOwners, refuseIncomplete, statusLink, takeSubmitSlot } = require('./applicationStatus.cjs');
 
 const COLLECTION = 'agreement_acceptances';
@@ -33,11 +39,13 @@ async function getAgreement({ db }, { body, user }) {
   await requireMemberOrOperator(db, orgId, user);
   const { data } = await readApplication((r) => r.get(), db, orgId, appId);
   const accepted = data.agreementAcceptance || null;
+  const kind = accepted ? accepted.kind || 'conference' : agreementKind(data.answers);
   const agreement = accepted
-    ? await readAgreementVersion((r) => r.get(), db, accepted.version)
-    : (await readSignupTerms((r) => r.get(), db)).agreement;
+    ? await readAgreementVersion((r) => r.get(), db, accepted.version, kind)
+    : (await readSignupTerms((r) => r.get(), db, kind)).agreement;
   return {
     body: {
+      kind,
       agreement,
       accepted: accepted ? { version: accepted.version, name: accepted.name, legalName: accepted.legalName || null, title: accepted.title || null, email: accepted.email, at: toIso(accepted.at) } : null,
     },
@@ -126,7 +134,7 @@ async function acceptAgreement(deps, { body, user }) {
   refuseStatus(first.data.status);
   if (body.accept !== true) throw new ConsoleError(400, 'accept-required', 'Select Accept the agreement to continue.');
   const { name, legalName, title } = signer(body);
-  if (!(await readSignupTerms((r) => r.get(), db)).open) throw signupsClosed();
+  if (!(await readSignupTerms((r) => r.get(), db, agreementKind(first.data.answers))).open) throw signupsClosed();
   refuseIncomplete(checkAnswers(first.data.answers, first.data.connections, { testMode }));
 
   const at = new Date(now());
@@ -142,22 +150,25 @@ async function acceptAgreement(deps, { body, user }) {
     if (link?.status !== 'used' || link.appId !== appId || link.orgId !== orgId || link.usedBy !== data.createdBy) {
       throw new ConsoleError(409, 'signup-link-required', 'This request needs a paid signup link. Contact us to continue.');
     }
-    const terms = await readSignupTerms((r) => tx.get(r), db);
+    const kind = agreementKind(data.answers);
+    const terms = await readSignupTerms((r) => tx.get(r), db, kind);
     if (!terms.open) throw signupsClosed();
-    if (terms.agreement.version !== body.version) {
+    // Each kind counts its own versions, so the same number can be another text.
+    // A page from before the second text sends no kind and showed the conference one.
+    if ((body.kind ?? 'conference') !== kind || terms.agreement.version !== body.version) {
       throw new ConsoleError(409, 'agreement-changed', 'The agreement changed. Read the new version, then accept it.');
     }
     const answers = await answersToFreeze(tx, db, appId, data, { testMode });
     // Last read, first write: every refusal above has charged nothing.
     await takeSubmitSlot(tx, db, user, now);
     const { version, sha256 } = terms.agreement;
-    tx.create(recordRef, { version, sha256, typedName: name, legalName, title, email: user.email, uid: user.uid, orgId, appId, at });
+    tx.create(recordRef, { kind, version, sha256, typedName: name, legalName, title, email: user.email, uid: user.uid, orgId, appId, at });
     tx.update(ref, {
       status: 'approved',
       frozen: answers,
       submittedAt: at,
       submittedBy: user.uid,
-      agreementAcceptance: { id: recordRef.id, version, sha256, name, legalName, title, email: user.email, at },
+      agreementAcceptance: { id: recordRef.id, kind, version, sha256, name, legalName, title, email: user.email, at },
       buildStart: { state: 'pending', at, attemptId: recordRef.id },
       updatedAt: at,
       updatedBy: user.uid,

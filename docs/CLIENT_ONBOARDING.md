@@ -512,7 +512,7 @@ Joe approved the past-event hosting default on November 11, 2026 (#831). The agr
 data in the Console, not a source file. The coordinator owns these live steps after this change is
 deployed:
 
-1. In **Review → Settings → Agreement**, read the current version and retain its version and
+1. In **Review → Settings → Agreement for conferences**, read the current version and retain its version and
    checksum in the operator's private record. Replace the default hosting-period sentence with:
    “If the invoice states no hosting period, the public pages, schedule and archive stay online
    after the event at no extra cost.” Keep the other approved terms intact.
