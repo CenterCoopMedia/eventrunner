@@ -67,6 +67,9 @@ test('a person on the team still signs in with a code', async ({ page }) => {
   await signIn(page, ADMIN_EMAIL);
   await page.goto('/admin');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The next test makes the site read-only, which stores no account. Later specs need this one.
+  const uid = await accountOf(ADMIN_EMAIL);
+  await expect.poll(async () => (await adminDb().doc(`users/${uid}`).get()).exists, { timeout: 20_000 }).toBe(true);
 });
 
 test('on a read-only site an Owner signs in with a code and downloads, and an attendee does not', async ({ page }) => {
