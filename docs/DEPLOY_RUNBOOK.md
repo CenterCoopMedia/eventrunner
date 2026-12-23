@@ -1414,6 +1414,11 @@ run, with the request ID as `application_id` and one word in `publisher_cleanup`
 2. Run `check` again. It must report no problem.
 3. Run `apply`. Run `check` again a day later for the new number of images.
 
+Leave the audit log on after `apply`. Google records cleanup deletions only there, so without it
+nobody can see which image was deleted and when. Google keeps an entry for 30 days. `check` and `apply` also read it if an operator
+puts the cleanup back in dry-run mode. It records only writes to Artifact Registry, which happen on
+a publisher build, a site release or a cleanup, so it adds few entries.
+
 `apply` stops when the job uses an image that is not among the newest four, for example after a
 rollback, because the policy protects only the newest uploads. It also stops when a kept image has
 no tag or is an index, when a dry run from the last three days names an image that was among the
