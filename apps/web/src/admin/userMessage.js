@@ -117,6 +117,8 @@ export function describeError(error, { action, what, fallback, serverText = true
   if (code === 'preview-stale' || (!serverText && /changed after the preview/i.test(text))) {
     return { message: PREVIEW_STALE_MESSAGE, report: false };
   }
+  // Says what is on the site already, so every screen shows it as written.
+  if (code === 'already-posted' && text) return { message: text, report: false };
   if (code === 'request-id-in-use') return { message: PUBLISH_RUNNING_MESSAGE, report: false };
 
   if (serverText && text) {

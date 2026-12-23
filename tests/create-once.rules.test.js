@@ -10,6 +10,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
 const require = createRequire(import.meta.url);
+const { createSaveAnnouncementHandler } = require('../functions/src/admin/announcements.cjs');
 const { createSaveLiveUpdateHandler } = require('../functions/src/admin/liveUpdates.cjs');
 const { createSaveSessionPitchNoteHandler } = require('../functions/src/sessions/pitchNotes.cjs');
 const { addSessionMaterialLink, uploadSessionMaterialBytes } = require('../functions/src/materials/store.cjs');
@@ -102,6 +103,55 @@ describe('a live update', () => {
     expect((await press(save, { createId: 'short', update })).statusCode).toBe(400);
     expect((await press(save, { createId: ID, id: 'x', update })).statusCode).toBe(400);
     expect(await rows('live_updates')).toHaveLength(0);
+  });
+});
+
+describe('the same words from two forms', () => {
+  const HOUR = 60 * 60 * 1000;
+  const NOW = Date.parse('2026-10-20T12:00:00Z');
+  const at = (ms) => new Date(NOW + ms).toISOString();
+
+  /** Two people press at once, then one reloads and presses again: one record. */
+  async function expectOne(run, name) {
+    const answers = [...await Promise.all([run('desk', 'a'), run('second', 'b')]), await run('desk', 'c')];
+    expect(answers.slice(0, 2).map((res) => res.statusCode).sort(), JSON.stringify(answers.map((res) => res.body))).toEqual([200, 409]);
+    expect(answers[2].statusCode).toBe(409);
+    for (const { statusCode, body } of answers) {
+      if (statusCode === 409) expect(body.error).toMatchObject({ code: 'already-posted', message: expect.stringMatching(/Nothing was added\./) });
+    }
+    expect(await rows(name)).toHaveLength(1);
+    expect(await rows('admin_logs')).toHaveLength(1);
+  }
+
+  it('post one live update, and the same words again after an hour', async () => {
+    let now = NOW;
+    const save = createSaveLiveUpdateHandler({ ...deps, now: () => now });
+    const post = (token, letter, more = {}) => press(save, {
+      createId: letter.repeat(32), update: { message: 'Lunch is served.', pinned: false, category: null, audience: 'everyone', ...more },
+    }, token);
+    await expectOne(post, 'live_updates');
+    expect((await post('desk', 'd', { audience: 'attendees', message: ' Lunch is served. ' })).statusCode).toBe(409);
+    expect((await post('desk', 'e', { message: 'Coffee is served.' })).statusCode).toBe(200);
+    now += HOUR;
+    expect((await post('desk', 'f')).statusCode).toBe(200);
+    expect(await rows('live_updates')).toHaveLength(3);
+  });
+
+  it('show one banner, and the same words again after it ends', async () => {
+    const save = createSaveAnnouncementHandler({ ...deps, now: () => NOW });
+    const post = (token, _letter, more = {}) => press(save, {
+      announcement: { message: 'The entrance moved.', level: 'info', startsAt: at(-HOUR), endsAt: at(HOUR), link: null, ...more },
+    }, token);
+    await expectOne(post, 'announcements');
+    expect((await db.doc('announcements_public/current').get()).data().announcements).toHaveLength(1);
+    expect((await post('desk', '', { level: 'urgent', startsAt: at(0), endsAt: at(3 * HOUR) })).statusCode).toBe(409);
+    expect((await post('desk', '', { link: { url: 'https://example.org/map', label: 'Map' } })).statusCode).toBe(200);
+    expect((await post('desk', '', { startsAt: at(HOUR), endsAt: at(2 * HOUR) })).statusCode).toBe(200);
+    // An edit of the banner itself is not a repeat.
+    const [first] = (await rows('announcements')).filter((doc) => doc.data().link === null);
+    expect((await press(save, { id: first.id, announcement: {
+      message: 'The entrance moved.', level: 'urgent', startsAt: at(-HOUR), endsAt: at(HOUR), link: null,
+    } })).statusCode).toBe(200);
   });
 });
 

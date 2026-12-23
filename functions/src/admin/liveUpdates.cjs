@@ -62,7 +62,7 @@ const crypto = require('node:crypto');
 const { mergeOpenedFields, requireOpened, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
-const { AlreadyCreatedError, isCreateId, requireFirstCreate } = require('../core/createOnce.cjs');
+const { AlreadyCreatedError, AlreadyPostedError, isCreateId, requireFirstCreate } = require('../core/createOnce.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { internals: pagesInternals } = require('../cms/pages.cjs');
 const { validUpdateCategory, UPDATE_CATEGORY_MAX } = require('shared/update');
@@ -71,6 +71,8 @@ const { DOC_ID_RE } = pagesInternals;
 
 const LIVE_UPDATES_COLLECTION = 'live_updates';
 const MAX_MESSAGE_LEN = 1000;
+/** A new post with the text of one this recent is a repeat; later, the same words are news again. */
+const REPEAT_MS = 60 * 60 * 1000;
 
 /** Keys a live_updates doc may carry — anything else is rejected by name. */
 const UPDATE_KEYS = Object.freeze(['message', 'pinned', 'category', 'audience']);
@@ -117,6 +119,15 @@ function validateLiveUpdateDoc(doc) {
     errors.push(`audience: must be one of ${AUDIENCES.join(', ')}`);
   }
   return { ok: errors.length === 0, errors };
+}
+
+/** Refuse a new post whose text another one from the past hour has, whoever may read it. */
+async function refuseRecentRepeat({ tx, db, message, at }) {
+  const recent = await tx.get(
+    db.collection(LIVE_UPDATES_COLLECTION).where('postedAt', '>', new Date(at.getTime() - REPEAT_MS)),
+  );
+  if (!recent.docs.some((doc) => doc.data()?.message?.trim() === message.trim())) return;
+  throw new AlreadyPostedError('A live update with this text was posted in the past hour. Nothing was added. Edit that update in the list to change it.');
 }
 
 /**
@@ -183,6 +194,7 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
           requireFirstCreate(liveUpdateFields(update, null), stored);
           return { saved: stored };
         }
+        if (rawId === undefined) await refuseRecentRepeat({ tx, db, message: update.message, at });
         // postedAt is stamped once and never moved: an edit fixing a typo
         // must not bump an entry back to the top of a time-ordered feed.
         const postedAt = prior?.postedAt ? prior.postedAt : at;
@@ -221,7 +233,7 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
       });
     } catch (err) {
       if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
-      if (err instanceof AlreadyCreatedError) return sendError(res, err.status, err.code, err.message);
+      if (err instanceof AlreadyCreatedError || err instanceof AlreadyPostedError) return sendError(res, err.status, err.code, err.message);
       log.error('saveLiveUpdate write failed', err);
       return internal(res, 'The live update could not be saved. Keep this page open and contact support for help.');
     }

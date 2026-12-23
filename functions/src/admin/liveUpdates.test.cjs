@@ -60,6 +60,16 @@ function fakeDb(seed = {}) {
     },
     collection(name) {
       return {
+        // The one query here reads the past hour's posts, for the same text.
+        where(field, op, value) {
+          return {
+            key: `${name}?${field}${op}`,
+            get: async () => ({
+              docs: [...docs].filter(([key, data]) => key.startsWith(`${name}/`) && data[field] > value)
+                .map(([, data]) => ({ data: () => data })),
+            }),
+          };
+        },
         doc(id) {
           const key = `${name}/${id === undefined ? `auto${(autoId += 1)}` : id}`;
           return {
