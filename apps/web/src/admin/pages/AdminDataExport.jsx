@@ -45,8 +45,9 @@ import AdminPageHeader from '../components/adminChrome.jsx';
 import AdminIcon from '../components/AdminIcon.jsx';
 
 /** The spreadsheets, in page order. `tier` matches the server's DATASETS. */
-/** The package parts of a site that runs only small events. */
+/** The package parts and the spreadsheets of a site that runs only small events. */
 const ORGANIZATION_PARTS = new Set(['content', 'billing']);
+const ORGANIZATION_SHEETS = new Set(['contactMessages', 'feedback', 'invoices']);
 
 export const SPREADSHEETS = Object.freeze([
   {
@@ -181,7 +182,7 @@ export default function AdminDataExport() {
   const packageBusyRef = useRef(false);
   const [packageResult, setPackageResult] = useState(null);
 
-  const sheets = SPREADSHEETS.filter((sheet) => (sheet.tier === 'staff' || isOperator) && (!organization || sheet.dataset === 'invoices'));
+  const sheets = SPREADSHEETS.filter((sheet) => (sheet.tier === 'staff' || isOperator) && (!organization || ORGANIZATION_SHEETS.has(sheet.dataset)));
 
   async function exportSheet(sheet) {
     if (busyRef.current) return;
@@ -250,7 +251,7 @@ export default function AdminDataExport() {
     <div className="flex flex-col gap-md">
       <AdminPageHeader
         title="Data export"
-        description={organization ? 'Download your invoices or a package of your site’s records.' : 'Download spreadsheets or a package of your event’s records.'}
+        description={organization ? 'Download spreadsheets or a package of your site’s records.' : 'Download spreadsheets or a package of your event’s records.'}
       />
 
       <Panel
@@ -280,7 +281,7 @@ export default function AdminDataExport() {
             </>
           )}
           {isOperator ? null : (
-            <p>{organization ? 'An operator exports the data package.' : 'An operator exports ticket orders, admissions, contact messages, and the event data package.'}</p>
+            <p>{organization ? 'An operator exports contact messages and the data package.' : 'An operator exports ticket orders, admissions, contact messages, and the event data package.'}</p>
           )}
         </div>
       </Panel>
