@@ -18,6 +18,7 @@ describe('small event form', () => {
 
   it('names the field that stops a draft, and asks for more to publish', () => {
     expect([...smallEventFormErrors(smallEventForm(null), { slug: '' }).keys()]).toEqual(['title', 'slug']);
+    expect(smallEventFormErrors(smallEventForm(null), { slug: '' }).get('slug')).toBe('Enter a page address.');
     const draft = { ...smallEventForm(null), title: 'Clinic' };
     expect(smallEventFormErrors(draft, { slug: 'clinic' }).size).toBe(0);
     expect([...smallEventFormErrors(draft, { slug: 'clinic', publish: true }).keys()]).toEqual(['startsAt', 'endsAt', 'timezone']);
