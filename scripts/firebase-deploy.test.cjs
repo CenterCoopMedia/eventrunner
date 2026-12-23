@@ -38,7 +38,7 @@ test('every workflow firebase deploy goes through the shared builder without --f
       assert.ok(only[1].split(',').every((target) => !/^functions\b/.test(target)), `${name}: ${call} deploys functions`);
     }
   }
-  assert.equal(callers, 4);
+  assert.equal(callers, 5);
 });
 
 test('a failed child returns only the debug log text it appended', async () => {

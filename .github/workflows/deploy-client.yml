@@ -20,7 +20,7 @@ on:
         required: true
         type: string
       provision:
-        description: Also deploy firestore:rules, firestore:indexes, and storage (always true regardless — see the provision job).
+        description: Also deploy firestore:rules, firestore:indexes, and storage (always deployed when needed, whatever this says; see the provision and indexes jobs).
         required: false
         type: boolean
         default: false
@@ -137,6 +137,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       functions: ${{ steps.changed.outputs.functions }}
+      indexes: ${{ steps.indexes.outputs.indexes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -177,6 +178,12 @@ jobs:
           EVENT_OTP_SEND_CEILING_PER_HOUR: ${{ vars.EVENT_OTP_SEND_CEILING_PER_HOUR }}
           EVENT_SITE_PUBLISHER_ENABLED: ${{ vars.EVENT_SITE_PUBLISHER_ENABLED }}
         run: node scripts/functions-changed.cjs
+      - name: Compare the Firestore indexes with the deployed ones
+        id: indexes
+        env:
+          EVENT_DEPLOYED_SHAS: ${{ needs.guard.outputs.deployed-shas }}
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+        run: node scripts/firestore-indexes.cjs changed
 
   shared:
     name: Pack shared workspace
@@ -268,6 +275,9 @@ jobs:
           fi
           echo "publisher-enabled=$enabled" >> "$GITHUB_OUTPUT"
 
+  # The job and its deploy step keep "indexes" in their names although the
+  # `indexes` job deploys them: guard-deploy.cjs finds this job by name in the
+  # history of earlier runs.
   provision:
     name: Provision Firestore rules/indexes and Storage rules
     needs: [guard, shared, validate-env]
@@ -298,7 +308,7 @@ jobs:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: >-
           node scripts/firebase-deploy.cjs
-          --only firestore:rules,firestore:indexes,storage
+          --only firestore:rules,storage
           --project "$EVENT_FIREBASE_PROJECT_ID"
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Let the site's origins read Storage media
@@ -330,9 +340,59 @@ jobs:
           jq -e '.[0].origin | length > 0' "$cors" > /dev/null
           gcloud storage buckets update "gs://$EVENT_STORAGE_BUCKET" --cors-file="$cors"
 
+  # A query whose index is still building fails, so new functions wait here
+  # until every declared index is ready. Skipped at once, with no delay for the
+  # functions, only when `changes` proved that nothing is to build.
+  indexes:
+    name: Deploy Firestore indexes
+    needs: [guard, shared, validate-env, changes]
+    if: >-
+      !cancelled() &&
+      needs.guard.result == 'success' &&
+      needs.shared.result == 'success' &&
+      needs.validate-env.result == 'success' &&
+      needs.changes.outputs.indexes != 'false'
+    environment: ${{ inputs.client }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shared-workspace-${{ inputs.client }}
+          path: .
+      - name: Copy the shared tarball to every functions vendor folder
+        # The root npm ci installs every workspace, and each one that
+        # vendors the shared package needs its own copy.
+        run: node scripts/prepare-functions.cjs --copy
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Deploy Firestore indexes
+        env:
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+        run: >-
+          node scripts/firebase-deploy.cjs
+          --only firestore:indexes
+          --project "$EVENT_FIREBASE_PROJECT_ID"
+      # A bootstrap run has no visitors yet. The first full deploy after it
+      # finds an index that is not ready and waits.
+      - name: Wait until every index is ready
+        if: inputs.bootstrap != true
+        env:
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+        run: node scripts/firestore-indexes.cjs wait
+
   functions:
     name: Deploy functions
-    needs: [guard, shared, validate-env, changes]
+    needs: [guard, shared, validate-env, changes, indexes]
     # Skipped only when `changes` succeeded and found the code and the
     # deployed settings unchanged. A failed or skipped `changes` deploys, and
     # so does a request to retire functions.
@@ -341,6 +401,7 @@ jobs:
       needs.guard.result == 'success' &&
       needs.shared.result == 'success' &&
       needs.validate-env.result == 'success' &&
+      (needs.indexes.result == 'success' || needs.indexes.result == 'skipped') &&
       (needs.changes.outputs.functions != 'false' || inputs.retire_functions != '')
     environment: ${{ inputs.client }}
     runs-on: ubuntu-latest
@@ -767,15 +828,17 @@ jobs:
 
   hosting:
     name: Deploy hosting
-    needs: [guard, provision, functions, build]
+    needs: [guard, provision, indexes, functions, build]
     # `functions` is skipped (not failed) when its code and settings are
     # unchanged — `always()` plus the explicit result checks let hosting
-    # proceed only when nothing it depends on actually failed.
+    # proceed only when nothing it depends on actually failed. A failed
+    # `indexes` also skips `functions`, so hosting checks it by itself.
     if: |
       always() &&
       needs.guard.result == 'success' &&
       needs.provision.result == 'success' &&
       needs.build.result == 'success' &&
+      (needs.indexes.result == 'success' || needs.indexes.result == 'skipped') &&
       (needs.functions.result == 'success' || needs.functions.result == 'skipped')
     environment: ${{ inputs.client }}
     runs-on: ubuntu-latest

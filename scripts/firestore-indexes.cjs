@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Keeps new functions behind the Firestore indexes they query. A query whose
+ * index is still building fails, so the functions of a release must not go
+ * live before its indexes are READY (deploy-client.yml, job `indexes`).
+ *
+ *   changed   writes `indexes=false` when firestore.indexes.json is the same
+ *             as in every SHA that may have written this environment, and the
+ *             project has every declared index READY. Anything else, and
+ *             anything that cannot be read, writes `indexes=true`.
+ *   wait      ends when every declared index is READY. It has no time limit:
+ *             a build takes as long as the collection is large. It fails when
+ *             Google reports a build that failed, or when a declared index is
+ *             not in the project.
+ */
+
+const { spawnSync } = require('node:child_process');
+const { appendFileSync, readFileSync } = require('node:fs');
+const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+const { codeChange } = require('./functions-changed.cjs');
+const { retryHttp } = require('../console/functions/src/retryHttp.cjs');
+
+const FILE = 'firestore.indexes.json';
+const POLL_MS = 10_000;
+/** Reads in a row without a declared index before the wait stops: a new index can be missing from the first list. */
+const MISSING_READS = 3;
+
+/** One name for an index, from the file or from Google, which adds `__name__` as the last field. */
+function indexName({ collectionGroup, queryScope = 'COLLECTION', fields }) {
+  const last = fields.at(-1)?.fieldPath === '__name__' ? -1 : fields.length;
+  const names = fields.slice(0, last).map(({ fieldPath, order, arrayConfig, vectorConfig }) => (
+    `${fieldPath} ${order || arrayConfig || `VECTOR ${vectorConfig?.dimension}`}`));
+  return `${collectionGroup} (${names.join(', ')})${queryScope === 'COLLECTION' ? '' : ` ${queryScope}`}`;
+}
+
+const declaredIndexes = (root = path.join(__dirname, '..')) => (
+  JSON.parse(readFileSync(path.join(root, FILE), 'utf8')).indexes.map(indexName));
+
+/** @returns {Promise<Map<string, string>>} the state of each index in the project, by name */
+async function readStates({ projectId, run, fetch, sleep }) {
+  if (!/^[a-z][a-z0-9-]{4,61}[a-z0-9]$/.test(projectId || '')) throw new Error('a valid project id is missing');
+  // Read again for each list: a long build outlives one token.
+  const token = run('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8' });
+  if (token.error || token.status !== 0 || !token.stdout.trim()) throw new Error('cannot get a Google access token');
+  const states = new Map();
+  let pageToken = '';
+  do {
+    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/collectionGroups/-/indexes?pageSize=300${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+    const response = await retryHttp(() => fetch(url, {
+      headers: { Authorization: `Bearer ${token.stdout.trim()}` }, signal: AbortSignal.timeout(30_000),
+    }), { attempts: 5, sleep });
+    if (!response.ok) throw new Error(`HTTP ${response.status} from the Firestore index list`);
+    const page = await response.json();
+    for (const index of page.indexes || []) {
+      states.set(indexName({ ...index, collectionGroup: index.name.split('/').at(-3) }), index.state);
+    }
+    pageToken = page.nextPageToken || '';
+  } while (pageToken);
+  return states;
+}
+
+async function changed({ env = process.env, run = spawnSync, fetch = globalThis.fetch, sleep = delay, writeOutput = appendFileSync, log = console, declared = declaredIndexes() } = {}) {
+  let reason;
+  try {
+    const deployedSHAs = (env.EVENT_DEPLOYED_SHAS || '').split(/\s+/).filter(Boolean);
+    reason = codeChange({ deployedSHAs, runSHA: env.GITHUB_SHA, globs: [FILE], run });
+    if (!reason) {
+      const states = await readStates({ projectId: env.EVENT_FIREBASE_PROJECT_ID, run, fetch, sleep });
+      const open = declared.find((name) => states.get(name) !== 'READY');
+      if (open) reason = `${open} is ${states.get(open) || 'not in the project'}`;
+    }
+  } catch (error) {
+    reason = `cannot verify (${error.message})`;
+  }
+  log.log(reason ? `Deploy indexes, and hold the functions until they are ready: ${reason}` : 'Skip indexes: the file is unchanged and every index is ready');
+  writeOutput(env.GITHUB_OUTPUT, `indexes=${Boolean(reason)}\n`);
+  return 0;
+}
+
+async function wait({ env = process.env, run = spawnSync, fetch = globalThis.fetch, sleep = delay, log = console, declared = declaredIndexes() } = {}) {
+  let told = '';
+  for (let missingReads = 0; ;) {
+    let states;
+    try {
+      states = await readStates({ projectId: env.EVENT_FIREBASE_PROJECT_ID, run, fetch, sleep });
+    } catch (error) {
+      log.error(`::error::The functions were not deployed: the state of the indexes cannot be read (${error.message}).`);
+      return 1;
+    }
+    const open = declared.filter((name) => states.get(name) !== 'READY');
+    if (open.length === 0) {
+      log.log(`All ${declared.length} indexes are ready.`);
+      return 0;
+    }
+    const missing = open.filter((name) => !states.has(name));
+    missingReads = missing.length ? missingReads + 1 : 0;
+    const failed = open.filter((name) => states.has(name) && states.get(name) !== 'CREATING');
+    if (failed.length || missingReads >= MISSING_READS) {
+      for (const name of failed) log.error(`::error::The functions were not deployed: the index ${name} did not build (${states.get(name)}).`);
+      if (missingReads >= MISSING_READS) for (const name of missing) log.error(`::error::The functions were not deployed: the index ${name} is not in the project.`);
+      return 1;
+    }
+    const building = `Building ${open.length} of ${declared.length} indexes: ${open.join('; ')}`;
+    if (building !== told) log.log(building);
+    told = building;
+    await sleep(POLL_MS);
+  }
+}
+
+if (require.main === module) {
+  const command = { changed, wait }[process.argv[2]];
+  if (command) {
+    command().then((code) => { process.exitCode = code; }, (error) => {
+      console.error(error.message);
+      process.exitCode = 1;
+    });
+  } else {
+    console.error('usage: firestore-indexes.cjs changed|wait');
+    process.exitCode = 64;
+  }
+}
+
+module.exports = { changed, wait, indexName, declaredIndexes };

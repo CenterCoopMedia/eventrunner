@@ -42,6 +42,14 @@ function job(name) {
   return next === -1 ? after : after.slice(0, next);
 }
 
+test('the client deploy files are valid YAML', () => {
+  // A pull request does not run them, so a syntax error would show only at the next release.
+  const { load } = require('js-yaml');
+  for (const file of ['deploy.yml', 'deploy-client.yml']) {
+    assert.ok(load(fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', file), 'utf8')).jobs, file);
+  }
+});
+
 test('deploy validation receives the selected client, not a project id', () => {
   const validation = step('Validate Tier A environment (ADR 0001, decision 2) before touching GCP');
   assert.match(validation, /EVENT_DEPLOY_CLIENT: \$\{\{ inputs\.client \}\}/);
@@ -104,9 +112,29 @@ test('Stripe account and mode reach validation, the functions env and its compar
 
 test('storage rules deploy does not grant project IAM', () => {
   const provision = job('provision');
-  assert.match(provision, /firestore:rules,firestore:indexes,storage/);
+  assert.match(provision, /--only firestore:rules,storage\n/);
   assert.doesNotMatch(provision, /add-iam-policy-binding/);
   assert.doesNotMatch(provision, /firestoreServiceAgent/);
+});
+
+test('new functions and hosting wait for the Firestore indexes, and an unchanged file adds no wait', () => {
+  const indexes = job('indexes');
+  assert.match(step('Compare the Firestore indexes with the deployed ones'), /run: node scripts\/firestore-indexes\.cjs changed/);
+  assert.match(job('changes'), /indexes: \$\{\{ steps\.indexes\.outputs\.indexes \}\}/);
+  // Skipped only when `changes` proved that nothing is to build. A failed or skipped `changes` runs it.
+  assert.match(indexes, /needs\.changes\.outputs\.indexes != 'false'/);
+  // A skipped job is decided once its needs end, so it may need nothing that `functions` does not.
+  assert.match(indexes, /\n {4}needs: \[guard, shared, validate-env, changes\]\n/);
+  assert.match(job('functions'), /\n {4}needs: \[guard, shared, validate-env, changes, indexes\]\n/);
+  assert.ok(indexes.indexOf('--only firestore:indexes') < indexes.indexOf('node scripts/firestore-indexes.cjs wait'));
+  assert.match(step('Wait until every index is ready'), /if: inputs\.bootstrap != true/);
+  // Two jobs that create the same index at once would fail one of them.
+  assert.equal(workflow.match(/--only [^\n]*firestore:indexes/g).length, 1);
+  // A failed `indexes` skips `functions`, and hosting accepts a skipped `functions`, so each checks it.
+  for (const name of ['functions', 'hosting']) {
+    assert.match(job(name), /\(needs\.indexes\.result == 'success' \|\| needs\.indexes\.result == 'skipped'\) &&/, name);
+  }
+  assert.match(job('hosting'), /\n {4}needs: \[[^\]\n]*\bindexes\b/);
 });
 
 test('provision lets only the allowed origins read Storage media', () => {
