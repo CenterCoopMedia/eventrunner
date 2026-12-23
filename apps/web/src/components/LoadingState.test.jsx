@@ -44,6 +44,23 @@ describe('LoadingState', () => {
     expect(document.body).not.toHaveTextContent('longer than usual');
   });
 
+  it('says the current stage in the new language after a language switch', () => {
+    const spanish = { ...englishLanguage, language: 'es', text: (_en, es) => es };
+    const view = (language, label) => (
+      <LanguageContext.Provider value={language}><LoadingState label={label} rows={0} /></LanguageContext.Provider>
+    );
+    const { rerender } = render(view(englishLanguage, 'Loading…'));
+    advance(1000);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    rerender(view(spanish, 'Cargando…'));
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando…');
+    advance(9000);
+    expect(screen.getByRole('status')).toHaveTextContent('Esto está tardando más de lo habitual.');
+    rerender(view(englishLanguage, 'Loading…'));
+    expect(screen.getByRole('status')).toHaveTextContent('This is taking longer than usual.');
+    expect(screen.getByRole('status')).not.toHaveTextContent('Esto');
+  });
+
   it('drops the block padding for a status that stands in its result line', () => {
     const { container, rerender } = render(<LoadingStateView label="Checking submissions…" rows={0} />);
     expect(container.querySelector('.loading-state')).toHaveClass('py-xl');
