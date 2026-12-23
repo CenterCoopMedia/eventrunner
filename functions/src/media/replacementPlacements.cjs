@@ -63,6 +63,9 @@ function imagePlacements(collection, id, doc) {
         add(['venue', 'map', 'image'], 'library');
         add(['comingSoonPage', 'image'], 'alt', 'imageDark');
         add(['comingSoonPage', 'imageDark']);
+        if (Array.isArray(doc?.coOrganizers)) {
+          doc.coOrganizers.forEach((_, index) => add(['coOrganizers', index, 'logo']));
+        }
       } else if (id === 'organizer') {
         // The organizer's name describes its logo.
         add(['logo']);

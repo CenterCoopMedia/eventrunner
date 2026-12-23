@@ -170,7 +170,7 @@ function build({ design, look, source, title: heading, notice, values, escapeHtm
   ]);
   rows.push(
     `<tr><td class="side foot" bgcolor="${c.foot.ground}" style="background-color:${c.foot.ground};padding:18px 32px 20px 32px;${text};font-size:13px;line-height:1.6;color:${c.foot.text};">`
-    + `<strong>${values.operator_name ? '{{operator_name}}' : '{{brand_name}}'}</strong><br>{{postal_address_html}}${footLinks ? `<br>${footLinks}` : ''}</td></tr>`,
+    + `<strong>${values.operator_name ? '{{operator_name}}' : '{{brand_name}}'}</strong>${values.co_organized ? `<br>${source.language === 'es' ? '{{host_label_es}}' : '{{host_label}}'}` : ''}<br>{{postal_address_html}}${footLinks ? `<br>${footLinks}` : ''}</td></tr>`,
   );
 
   return [

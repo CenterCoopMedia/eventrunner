@@ -47,12 +47,12 @@ const LAYOUT_TOKENS = [
  */
 const TEXT_FOOTER = [
   '--',
-  '{{event_name}}{{#if event_details}}\n{{event_details}}{{/if}}{{#if operator_name}}\nHosted by {{operator_name}}{{/if}}',
+  '{{event_name}}{{#if event_details}}\n{{event_details}}{{/if}}{{#if host_label}}\n{{host_label}}{{/if}}',
   '{{postal_address_html}}{{#if social_links_text}}',
   '',
   '{{social_links_text}}{{/if}}',
 ].join('\n');
-const TEXT_FOOTER_ES = TEXT_FOOTER.replace('Hosted by', 'Organiza');
+const TEXT_FOOTER_ES = TEXT_FOOTER.replaceAll('host_label', 'host_label_es');
 
 /**
  * Wrap inner body HTML in the shared header/footer chrome.
@@ -64,7 +64,7 @@ const TEXT_FOOTER_ES = TEXT_FOOTER.replace('Hosted by', 'Organiza');
 function wrap(innerHtml, { preheader = '', language = 'en' } = {}) {
   const spanish = language === 'es';
   const host = spanish
-    ? '{{#if operator_name}}<p style="margin:0 0 6px 0;">Organiza {{operator_name}}</p>{{/if}}'
+    ? '{{#if host_label_es}}<p style="margin:0 0 6px 0;">{{host_label_es}}</p>{{/if}}'
     : '{{#if host_label}}<p style="margin:0 0 6px 0;">{{host_label}}</p>{{/if}}';
   return [
     '<!doctype html>',

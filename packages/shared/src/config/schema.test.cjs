@@ -863,6 +863,20 @@ test('validateEventConfig names unsafe or malformed speaker resource fields', ()
   }
 });
 
+// A conference's co-organizers take the small event's checks (#2389).
+test('validateEventConfig checks co-organizers as a small event does', () => {
+  for (const coOrganizers of [undefined, null, [], [{ name: 'Example Library', website: 'https://library.example.org/' }]]) {
+    assert.deepEqual(validateEventConfig({ ...VALID_EVENT, coOrganizers }), { ok: true, errors: [] }, JSON.stringify(coOrganizers));
+  }
+  assert.deepEqual(validateEventConfig({ ...VALID_EVENT, coOrganizers: [{ name: '', role: 'Owner' }] }).errors, [
+    'coOrganizers[0].role: unknown field',
+    'coOrganizers[0].name: enter a name',
+  ]);
+  assert.deepEqual(validateEventConfig({ ...VALID_EVENT, coOrganizers: Array.from({ length: 7 }, () => ({ name: 'A' })) }).errors, [
+    'coOrganizers: list up to 6 organizations',
+  ]);
+});
+
 // THE HOME PAGE DURING AND AFTER THE EVENT (issue #1731).
 test('validateEventConfig accepts home page links and text, and names each bad field', () => {
   for (const homePage of [

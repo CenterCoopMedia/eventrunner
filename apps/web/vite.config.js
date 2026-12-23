@@ -208,6 +208,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/nowNext',
       'shared/smallEvent',
       'shared/organizer',
+      'shared/siteCoOrganizers',
       'shared/emailDesign',
       'shared/email',
       'shared/readiness',

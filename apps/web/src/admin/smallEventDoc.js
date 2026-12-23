@@ -3,6 +3,7 @@
 // field names its problem before the save does.
 import { joinLines, smallEventPublishErrors, smallEventSlugError, takesOnlineSignups, validateSmallEventFields } from 'shared/smallEvent';
 import { generateSlug } from 'shared/slug';
+import { coOrganizerRows, coOrganizersPayload } from './coOrganizerRows.js';
 import { recordStateOf } from './recordState.js';
 
 const FIELDS = [
@@ -53,7 +54,7 @@ export function smallEventForm(event, timezone = '') {
       name: person.name ?? '', role: person.role ?? '', organization: person.organization ?? '', bio: person.bio ?? '',
       photo: person.photo ?? '', links: (person.links ?? []).map(({ label, url }) => ({ label: label ?? '', url: url ?? '' })),
     })),
-    coOrganizers: (event?.coOrganizers ?? []).map(({ name, website, logo }) => ({ name: name ?? '', website: website ?? '', logo: logo ?? '' })),
+    coOrganizers: coOrganizerRows(event?.coOrganizers),
     cancelled: event?.cancelled === true,
     signup: event?.signup === true,
     capacity: String(event?.capacity ?? ''),
@@ -93,7 +94,7 @@ export function smallEventFields(form) {
       ...blanks(person),
       links: person.links,
     })),
-    coOrganizers: form.coOrganizers.length ? form.coOrganizers.map(blanks) : null,
+    coOrganizers: coOrganizersPayload(form.coOrganizers),
   };
 }
 

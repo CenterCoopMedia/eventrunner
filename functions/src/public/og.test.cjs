@@ -1198,6 +1198,23 @@ test('buildEventJsonLd: describes the event from config/event, and omits invalid
   assert.equal(buildEventJsonLd({ event: null, url: 'https://example.org' }), null);
 });
 
+test('buildEventJsonLd: a conference names its co-organizers after its organizer, and none changes nothing', () => {
+  const ld = (coOrganizers, logoUrl) => buildEventJsonLd({ event: SITE_EVENT, url: 'https://example.org', now: () => Date.parse('2026-09-01T12:00:00Z'), coOrganizers, logoUrl });
+  const plain = JSON.stringify(ld(undefined));
+  assert.equal(JSON.stringify(ld([])), plain);
+  const coOrganizers = [
+    { name: 'Example Library', website: 'https://library.example.org/', logo: 'media/library.png' },
+    { name: 'Example College', website: 'javascript:alert(1)', logo: null },
+  ];
+  const data = ld(coOrganizers, (path) => (path ? `https://cdn.example.org/${path}` : null));
+  assertValidGoogleEventRichResult(data);
+  assert.deepEqual(data.organizer, [
+    { '@type': 'Organization', name: '[Fixture] Harborlight Cooperative', url: 'https://example.org/' },
+    { '@type': 'Organization', name: 'Example Library', url: 'https://library.example.org/', logo: 'https://cdn.example.org/media/library.png' },
+    { '@type': 'Organization', name: 'Example College' },
+  ]);
+});
+
 test('buildEventJsonLd: emits VirtualLocation and MixedEventAttendanceMode for online and hybrid events', () => {
   const onlineOnly = buildEventJsonLd({
     event: { ...SITE_EVENT, venue: { onlineUrl: 'https://watch.example.org/live' } },

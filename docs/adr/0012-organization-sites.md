@@ -22,6 +22,8 @@
 8. **People on a small event are stored on that event.** They are not records in `speakers`.
 9. **An event run with other organizations still belongs to one site.** The others are a public
    credit on the event, its "co-organizers". They get no role and no part of the money or sign-ups.
+   A conference site keeps the same list in its settings, and only the operator sends its emails,
+   so the email footer carries the operator's postal address alone.
 
 ## Why
 

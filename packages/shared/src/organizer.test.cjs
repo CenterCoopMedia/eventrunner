@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { eventEmailConsent, organizedByLine, organizerName, validateOrganizer } = require('./organizer.cjs');
+const { siteCoOrganizers } = require('./siteCoOrganizers.cjs');
 
 const errorsOf = (fields) => validateOrganizer({ name: 'Example Press Club', ...fields }).errors;
 
@@ -45,4 +46,11 @@ test('the credit names the organizer first and is blank for an event of one orga
   assert.equal(organizedByLine(config, co('Example Library', 'Example College')), 'Organized by Example Press Club, Example Library and Example College');
   assert.equal(organizedByLine(config, co('Example Library', 'Imagen'), 'es'), 'Organizado por Example Press Club, Example Library e Imagen');
   for (const none of [{}, { coOrganizers: null }, { coOrganizers: [] }]) assert.equal(organizedByLine(config, none), '');
+});
+
+test('a site that runs small events does not use a conference list left in its settings', () => {
+  const coOrganizers = [{ name: 'Example Library' }];
+  assert.deepEqual(siteCoOrganizers({ event: { coOrganizers }, features: {} }), coOrganizers);
+  assert.deepEqual(siteCoOrganizers({ event: { coOrganizers }, features: { events: true } }), []);
+  for (const event of [null, {}, { coOrganizers: null }]) assert.deepEqual(siteCoOrganizers({ event }), []);
 });

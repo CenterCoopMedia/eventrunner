@@ -2244,6 +2244,11 @@
     border: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
   }
   .tabular-nums { font-variant-numeric: tabular-nums; }
+  /* The footer's co-organizers (#2389): a fixed logo box, so a late logo moves no name. */
+  .footer-co-organizers { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); margin-block-start: var(--space-xs); }
+  .footer-co-organizers :is(a, span):has(> img) { display: grid; gap: .25rem; justify-items: start; }
+  .footer-co-organizers__logo { inline-size: 8rem; block-size: 3rem; object-fit: contain; object-position: left center; }
+  :root[data-mode='dark'] img.footer-co-organizers__logo { padding: .25rem; background: white; border-radius: var(--radius-base); object-position: center; }
   /* The full-image layout: the photograph fills the hero behind the copy,
      under a surface-colored layer whose opacity EventHero sets from the
      AA minimum and the fade setting. Two classes deep, so it holds over

@@ -332,6 +332,17 @@ test('the coming-soon picture is replaced with its description, and its layout s
   assert.equal(replace(true).next.comingSoonPage.alt, 'Old description');
 });
 
+test('a co-organizer logo in the event settings is replaced', () => {
+  const event = { name: 'Example Summit', coOrganizers: [{ name: 'Example Library', logo: source }, { name: 'Example College', logo: null }] };
+  const { next, changed, failed } = replaceImageFields({
+    collection: 'config', id: 'event', doc: event, expected: ['coOrganizers.0.logo'],
+    source: { id: 'old', path: source, alt: 'Old description' }, target: { id: 'new', path: target, alt: 'New description' },
+    bucket: bucketName, keepDescription: false,
+  });
+  assert.deepEqual([changed, failed], [['coOrganizers.0.logo'], []]);
+  assert.deepEqual(next.coOrganizers, [{ name: 'Example Library', logo: target }, { name: 'Example College', logo: null }]);
+});
+
 test('a coming-soon replacement with the longest library description saves and validates', () => {
   const alt = 'a'.repeat(MAX_ALT_LENGTH);
   const event = { name: 'Example Summit', shortName: 'EX', timezone: 'America/New_York', days: [], sender: { email: 'x@example.org' },

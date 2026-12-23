@@ -44,6 +44,8 @@ import SettingsLayout, { SettingsErrorSummary, SettingsSection, saveBarCount } f
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
+import EventCoOrganizerFields from '../components/EventCoOrganizerFields.jsx';
+import { coOrganizerRows, coOrganizersPayload } from '../coOrganizerRows.js';
 import {
   describeEventDateTime,
   isKnownTimeZone,
@@ -117,6 +119,7 @@ const SECTION_OF_KEY = {
   deadlineAt: 'home-page',
   sender: 'contacts',
   legal: 'contacts',
+  coOrganizers: 'contacts',
   seo: 'sharing',
   social: 'sharing',
   speakerResources: 'speaker-resources',
@@ -335,6 +338,7 @@ function toForm(eventConfig) {
       conductEmail: legal.conductEmail ?? '',
       contactEmail: legal.contactEmail ?? '',
     },
+    coOrganizers: coOrganizerRows(c.coOrganizers),
     seo: {
       description: seo.description ?? '',
       organizerName: seo.organizerName ?? '',
@@ -452,6 +456,7 @@ function toPayload(form, { includeSender = true, includeLifecycle = true } = {})
       conductEmail: orNull(form.legal.conductEmail),
       contactEmail: orNull(form.legal.contactEmail),
     },
+    coOrganizers: coOrganizersPayload(form.coOrganizers),
     seo: {
       description: orNull(form.seo.description),
       organizerName: orNull(form.seo.organizerName),
@@ -1289,6 +1294,14 @@ export default function AdminEventSettings() {
                 error={errorFor('legal.contactEmail')}
               />
             </div>
+            {organization ? null : (
+              <EventCoOrganizerFields
+                coOrganizers={form.coOrganizers}
+                onChange={(coOrganizers) => setForm((current) => ({ ...current, coOrganizers }))}
+                errorFor={errorFor}
+                hint="Other organizations that run the event with you. The site footer and the emails name them after the organization running the event, so add only the others. Sponsors stay on their own page."
+              />
+            )}
           </Panel>
         </SettingsSection>
 

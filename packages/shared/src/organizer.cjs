@@ -82,13 +82,26 @@ function organizerName({ organizer, event }) {
  * @param {{ coOrganizers?: Array<{ name: string }>|null }} smallEvent
  */
 function organizedByLine(config, smallEvent, language = 'en') {
-  const others = smallEvent.coOrganizers ?? [];
+  return organizedBy(organizerName(config), smallEvent.coOrganizers, language);
+}
+
+/**
+ * "Organized by A, B and C": `ownName` first, then each co-organizer. Blank
+ * when the list is empty, so a site run by one organization keeps its text.
+ * A conference passes its operator's name (#2389).
+ *
+ * @param {string} ownName
+ * @param {Array<{ name: string }>|null|undefined} coOrganizers
+ */
+function organizedBy(ownName, coOrganizers, language = 'en') {
+  const others = coOrganizers ?? [];
   if (others.length === 0) return '';
-  const names = [organizerName(config), ...others.map(({ name }) => name)].filter(Boolean);
+  const names = [ownName, ...others.map(({ name }) => name)].filter(Boolean);
   // en-GB puts no comma before "and", as the rest of the site's text.
   const list = new Intl.ListFormat(language === 'es' ? 'es' : 'en-GB').format(names);
   return language === 'es' ? `Organizado por ${list}` : `Organized by ${list}`;
 }
+
 
 /**
  * The words a person agrees to when they ask for event emails (#2212). The
@@ -100,4 +113,4 @@ function eventEmailConsent(name, language = 'en') {
     : `Send me emails from ${name} about its events. I can unsubscribe at any time.`;
 }
 
-module.exports = { ORGANIZER_FIELDS, ORGANIZER_LIMITS, eventEmailConsent, organizedByLine, organizerName, organizerSiteSettings, validateOrganizer };
+module.exports = { ORGANIZER_FIELDS, ORGANIZER_LIMITS, eventEmailConsent, organizedBy, organizedByLine, organizerName, organizerSiteSettings, validateOrganizer };

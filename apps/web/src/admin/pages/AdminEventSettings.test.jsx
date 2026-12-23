@@ -82,6 +82,21 @@ it('shows only the settings of a site that runs small events, and leaves the res
     expect(screen.queryByLabelText(name)).toBeNull();
   }
   expect(screen.getByRole('link', { name: 'Edit organizer profile' })).toHaveAttribute('href', '/admin/events/organizer/profile');
+  expect(screen.queryByRole('heading', { name: 'Co-organizers' })).toBeNull();
+});
+
+it('saves a conference co-organizer under Contacts, and sends nothing for an untouched empty list', async () => {
+  features = {};
+  render(page());
+  fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'EX' } });
+  save();
+  await waitFor(() => expect(sentEvents()).toHaveLength(1));
+  expect('coOrganizers' in sentEvent()).toBe(false);
+  callMock.mockClear();
+  fireEvent.click(screen.getByRole('button', { name: 'Add a co-organizer' }));
+  fireEvent.change(screen.getByLabelText(/^Organization name/), { target: { value: 'Example Library' } });
+  save();
+  await waitFor(() => expect(sentEvent()).toEqual({ coOrganizers: [{ name: 'Example Library', website: null, logo: null }] }));
 });
 
 function save() {

@@ -3,6 +3,7 @@
 const { getEventPhase, httpsUrlHref, isValidCalendarDate } = require('shared/config');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
+const { siteCoOrganizers } = require('shared/siteCoOrganizers');
 const { safeUrlHref } = require('shared/urlSafety');
 const { sessionPlainTitle } = require('shared/sessionCancelled');
 const { CURRENCY_EXPONENTS, publishedTicketCatalog } = require('shared/ticketCommerce');
@@ -1044,6 +1045,8 @@ function buildEventJsonLd({
   ticketing = null,
   comingSoon = false,
   now = Date.now,
+  coOrganizers = [],
+  logoUrl = () => null,
 }) {
   if (comingSoon || !event || !isNonEmptyString(event.name)) return null;
   const days = sortedEventDays(event);
@@ -1076,14 +1079,13 @@ function buildEventJsonLd({
   data.location = resolvedLocation.location;
 
   const organizer = compactStrings({ name: event?.seo?.organizerName, url: event?.seo?.organizerUrl });
-  if (organizer.name) {
-    const organizerUrl = safeUrlHref(organizer.url);
-    data.organizer = {
-      '@type': 'Organization',
-      name: organizer.name,
-      ...(organizerUrl ? { url: organizerUrl } : {}),
-    };
-  }
+  const organizerUrl = safeUrlHref(organizer.url);
+  const organizers = organizerJsonLd(organizer.name ? {
+    '@type': 'Organization',
+    name: organizer.name,
+    ...(organizerUrl ? { url: organizerUrl } : {}),
+  } : null, coOrganizers, logoUrl);
+  if (organizers) data.organizer = organizers;
   if (isNonEmptyString(imageUrl)) data.image = imageUrl;
 
   const offers = buildEventOffers({ event, ticketing, publicBase: linkBase, at });
@@ -1129,6 +1131,22 @@ function instantOnClock(instant, timezone) {
  * Google wants a postal address on a Place, so a venue with no
  * address line gives its name there.
  */
+/**
+ * The event's `organizer`: the site's own organization alone, or, with
+ * co-organizers, a list that starts with it. Null for neither. Small events
+ * and conferences both use it (#2388, #2389).
+ */
+function organizerJsonLd(organizer, coOrganizers, logoUrl) {
+  const others = (Array.isArray(coOrganizers) ? coOrganizers : [])
+    .filter((entry) => isNonEmptyString(entry?.name))
+    .map((entry) => ({
+      '@type': 'Organization',
+      ...compactStrings({ name: entry.name, url: safeUrlHref(entry.website), logo: logoUrl(entry.logo) }),
+    }));
+  if (others.length > 0) return [...(organizer ? [organizer] : []), ...others];
+  return organizer ?? null;
+}
+
 function buildSmallEventJsonLd({ event, url, imageUrl, organizer, logoUrl }) {
   const place = {
     '@type': 'Place',
@@ -1142,12 +1160,7 @@ function buildSmallEventJsonLd({ event, url, imageUrl, organizer, logoUrl }) {
   const performer = (Array.isArray(event.people) ? event.people : [])
     .filter((person) => isNonEmptyString(person?.name))
     .map((person) => ({ '@type': 'Person', name: person.name.trim() }));
-  const coOrganizers = (Array.isArray(event.coOrganizers) ? event.coOrganizers : [])
-    .filter((entry) => isNonEmptyString(entry?.name))
-    .map((entry) => ({
-      '@type': 'Organization',
-      ...compactStrings({ name: entry.name, url: safeUrlHref(entry.website), logo: logoUrl(entry.logo) }),
-    }));
+  const organizers = organizerJsonLd(organizer, event.coOrganizers, logoUrl);
   return {
     '@context': 'https://schema.org',
     '@type': 'Event',
@@ -1162,7 +1175,7 @@ function buildSmallEventJsonLd({ event, url, imageUrl, organizer, logoUrl }) {
     eventAttendanceMode: EVENT_ATTENDANCE_MODES[mode],
     eventStatus: event.cancelled === true ? EVENT_STATUS_CANCELLED : EVENT_STATUS_SCHEDULED,
     location,
-    ...(coOrganizers.length > 0 ? { organizer: [...(organizer ? [organizer] : []), ...coOrganizers] } : organizer ? { organizer } : {}),
+    ...(organizers ? { organizer: organizers } : {}),
     ...(performer.length > 0 ? { performer } : {}),
   };
 }
@@ -1325,6 +1338,8 @@ function resolveRouteMeta({
       ticketing,
       comingSoon,
       now,
+      coOrganizers: siteCoOrganizers(config),
+      logoUrl: (logo) => brandingObjectUrl(logo, { publicBase, bucket: config?.tierA?.storageBucket || null }),
     }),
   };
 
