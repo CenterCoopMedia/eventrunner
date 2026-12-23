@@ -320,7 +320,9 @@ function createCountFailedEmailsHandler({ db, auth, getConfig, now = Date.now, l
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     try {
       const failed = await db.collection(COLLECTION).where('status', '==', 'failed')
-        .where('sentAt', '>=', new Date(now() - FAILED_DAYS * 24 * 60 * 60 * 1000)).count().get();
+        .where('sentAt', '>=', new Date(now() - FAILED_DAYS * 24 * 60 * 60 * 1000))
+        // The order of the (status, sentAt) index; without it Firestore asks for another one.
+        .orderBy('sentAt', 'desc').count().get();
       return res.status(200).json({ count: failed.data().count, days: FAILED_DAYS });
     } catch (err) {
       log.error('countFailedEmails query failed', err);

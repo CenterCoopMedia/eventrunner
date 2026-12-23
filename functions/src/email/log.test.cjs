@@ -695,6 +695,15 @@ test('countFailedEmails counts the failed emails of the last 7 days, for staff o
   assert.deepEqual([answer.statusCode, answer.body], [200, { count: 2, days: 7 }]);
   assert.equal((await count({ token: 'user-token' })).statusCode, 403);
   assert.equal((await count({ method: 'GET' })).statusCode, 405);
+  // The query as Firestore plans it: it must fit the declared (status, sentAt) index.
+  const steps = [];
+  const spy = {
+    where: (...step) => { steps.push(step); return spy; },
+    orderBy: (...step) => { steps.push(step); return spy; },
+    count: () => ({ get: async () => ({ data: () => ({ count: 0 }) }) }),
+  };
+  await count({}, { ...db, collection: (name) => (name === 'sent_emails' ? spy : db.collection(name)) });
+  assert.deepEqual(steps, [['status', '==', 'failed'], ['sentAt', '>=', new Date(now - 7 * day)], ['sentAt', 'desc']]);
   const broken = { ...db, collection: (name) => { if (name === 'sent_emails') throw new Error('down'); return db.collection(name); } };
   assert.equal((await count({}, broken)).statusCode, 500);
 });

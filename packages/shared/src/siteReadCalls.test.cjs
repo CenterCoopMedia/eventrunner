@@ -10,6 +10,7 @@ test('a site call with no action is a read where its endpoint defaults to a read
   assert.equal(isSiteReadCall('ticketingCommerceAdmin', { action: '' }), true);
   assert.equal(isSiteReadCall('invoiceAdmin', { action: 'send' }), false);
   assert.equal(isSiteReadCall('ticketingCommerceAdmin', { action: 'resendConfirmation' }), false);
+  assert.equal(isSiteReadCall('countFailedEmails', {}), true);
   assert.equal(isSiteReadCall('saveLiveUpdate', {}), false);
   assert.equal(isSiteReadCall('constructor', {}), false);
 });
