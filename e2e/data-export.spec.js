@@ -16,10 +16,13 @@
 // every id, and removed at the end; config/bootstrap is restored.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { FieldValue } from 'firebase-admin/firestore';
 import { test, expect } from './fixtures.mjs';
+import dataDeletion from '../packages/shared/src/config/dataDeletion.cjs';
 import packageReader from '../functions/src/admin/eventPackageReader.cjs';
 import { ADMIN_EMAIL, adminDb, callFunction, ensureUser, idTokenFor, signIn } from './helpers.mjs';
 
+const { conferenceEnd } = dataDeletion;
 const { verifyEventPackage, readEventPackage } = packageReader;
 
 const STAFF_EMAIL = 'e2e-export-staff@example.test';
@@ -220,6 +223,40 @@ test.describe.serial('event data export', () => {
       await expect(page.locator('html')).toHaveAttribute('data-mode', colorScheme);
       await lastRow.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `test-results/admin-visual-evidence/data-export-inbox-${width}-${colorScheme}.png` });
+    }
+  });
+
+  test('an Owner reads when the data goes, or why that waits', async ({ page }) => {
+    const db = adminDb();
+    const eventDoc = db.collection('config').doc('event');
+    const noticeDoc = db.collection('retention_notices').doc('_conference');
+    try {
+      await eventDoc.set({ conferenceDeletionSince: '2020-01-01T00:00:00.000Z' }, { merge: true });
+      const { endsAt } = conferenceEnd((await eventDoc.get()).data());
+      await signIn(page, ADMIN_EMAIL);
+      await page.goto('/admin/data-export');
+      const panel = page.locator('section', { has: page.getByRole('heading', { name: 'Deletion after the event' }) });
+      await expect(panel).toContainText('this site deletes its attendee accounts');
+      const endTour = page.getByRole('button', { name: 'End tour' });
+      if (await endTour.isVisible()) await endTour.click();
+      const pictures = async (name) => {
+        for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) for (const colorScheme of ['light', 'dark']) {
+          await page.setViewportSize({ width, height });
+          await page.emulateMedia({ colorScheme });
+          await expect(page.locator('html')).toHaveAttribute('data-mode', colorScheme);
+          await page.screenshot({ path: `test-results/admin-visual-evidence/data-export-${name}-${width}-${colorScheme}.png` });
+        }
+      };
+      await pictures('deletion');
+      await noticeDoc.set({ endsAt, told: [], waiting: { since: '2026-12-15T12:00:00.000Z' } });
+      await page.reload();
+      await expect(panel).toContainText(`The deletion has waited since December 15, 2026. Our email did not reach ${ADMIN_EMAIL}.`);
+      await pictures('deletion-waiting');
+      await panel.getByRole('link', { name: 'Open Access' }).press('Enter');
+      await expect(page).toHaveURL(/\/admin\/access$/);
+    } finally {
+      await eventDoc.update({ conferenceDeletionSince: FieldValue.delete() });
+      await noticeDoc.delete();
     }
   });
 

@@ -32,7 +32,7 @@ test('the dry run prints the project, the window and the counts', async () => {
   assert.equal(err, '');
   assert.match(out, /Reading project demo-site \(emulator\)/);
   assert.match(out, /Nothing is deleted or changed/);
-  assert.match(out, /would be reached on 2027-10-20/);
+  assert.match(out, /would be reached on 2027-10-21/);
   assert.match(out, / {2}tickets: 2\./);
   assert.match(out, /Accounts: 0 would go/);
 });

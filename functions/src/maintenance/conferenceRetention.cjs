@@ -2,16 +2,29 @@
 
 /**
  * Attendee and order data of a conference, a year after its last day (issue
- * #675). This is the count only: it writes nothing, and nothing here deletes.
- * scripts/retention-dry-run.cjs prints it.
+ * #675).
  *
- * It asks Firestore for the fields that decide and for no name. The account
+ * THE COUNT (countConference) writes nothing. scripts/retention-dry-run.cjs
+ * prints it. It asks Firestore for the fields that decide and for no name. The account
  * address is read to tell staff from attendees, and never leaves here. It is
  * the profile's address: the sign-in address, which also protects staff from
  * the deletion, is in Firebase Authentication, and this command has only
  * Firestore.
+ *
+ * THE JOB (runConferenceRetention) emails the Owners 30 and 7 days before the
+ * date (deletionNotices.cjs). It deletes nothing yet: that comes with the
+ * switch. Off until `config/event.conferenceDeletionSince` is set, and nothing
+ * sets it yet. A conference that ended before that time is never touched. A
+ * read-only site gets the emails too, because that is how a finished event is
+ * closed.
  */
 
+const { requireAdmin } = require('../core/auth.cjs');
+const { sendError, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { conferenceEnd, conferenceDeletionSince } = require('shared/config/dataDeletion');
+const {
+  NOTICES, CONFERENCE, nextStep, dueMsOf, giveNotice, alertFailure, closeAlerts, waitingOf,
+} = require('./deletionNotices.cjs');
 const { refusalFor } = require('../users/records.cjs');
 const { isOrderSettled, SETTLED_BY } = require('../ticketing/orderNames.cjs');
 
@@ -64,4 +77,96 @@ function formatConference({ accounts, orders, admissions }) {
   ];
 }
 
-module.exports = { countConference, formatConference };
+const CLAIM = 'conference-deletion';
+
+const eventRef = (db) => db.collection('config').doc('event');
+
+/**
+ * One pass of the hourly job.
+ *
+ * @param {{ db, getConfig, sendEmail: Function, now?: () => number, log?: Console }} deps
+ */
+async function runConferenceRetention({ db, getConfig, sendEmail, now = Date.now, log = console }) {
+  const event = (await eventRef(db).get()).data();
+  const sinceMs = conferenceDeletionSince(event);
+  const nowMs = now();
+  const failed = new Set();
+  const endsAt = conferenceEnd(event)?.endsAt;
+  if (sinceMs !== null && endsAt) {
+    const subject = {
+      key: CONFERENCE, endsAt, timezone: event.timezone, claim: CLAIM, what: 'the attendee and order data',
+      templateId: 'admin.conference_deletion',
+      path: '/admin/data-export',
+      tokens: (export_url, delete_date) => ({ export_url, delete_date }),
+    };
+    try {
+      const record = (await db.collection(NOTICES).doc(CONFERENCE).get()).data();
+      const next = nextStep({ sinceMs, endsAt, record, nowMs });
+      if (next && next.step !== 'delete') await giveNotice({ db, sendEmail, config: await getConfig(), log, nowMs }, subject, next, record);
+    } catch (err) {
+      log.error('conference retention failed', { error: String(err?.message || err) });
+      failed.add(CONFERENCE);
+      await alertFailure({ db, nowMs }, subject);
+    }
+  }
+  await closeAlerts({
+    db, nowMs, claim: CLAIM, sinceMs, failed,
+    endOf: async (tx) => conferenceEnd((await tx.get(eventRef(db))).data())?.endsAt,
+  });
+  return { outcome: sinceMs === null ? 'off' : 'done' };
+}
+
+/**
+ * getConferenceDeletion: POST → { deleteAfter, waiting }, for staff, on the
+ * Data export page. `deleteAfter` is the instant the data goes, as far as is
+ * known now, and `waiting` says why it waits, or null. Both are null while the
+ * deletion is off, and for a conference that ended before it was turned on.
+ */
+function createGetConferenceDeletionHandler({ db, auth, getConfig, log = console }) {
+  return async (req, res) => {
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
+    res.set('Cache-Control', 'no-store');
+    try {
+      const [event, record, bootstrap] = (await db.getAll(
+        eventRef(db), db.collection(NOTICES).doc(CONFERENCE), db.collection('config').doc('bootstrap'),
+      )).map((snap) => snap.data());
+      const sinceMs = conferenceDeletionSince(event);
+      const endsAt = conferenceEnd(event)?.endsAt;
+      if (sinceMs === null || !(Date.parse(endsAt) >= sinceMs)) return res.status(200).json({ deleteAfter: null, waiting: null });
+      return res.status(200).json({
+        deleteAfter: new Date(dueMsOf(record, endsAt)).toISOString(), waiting: waitingOf({ sinceMs, endsAt, record, bootstrap }),
+      });
+    } catch (err) {
+      log.error('the conference deletion could not be read', { error: String(err?.message || err) });
+      return internal(res, 'The deletion date could not be read. Try again.');
+    }
+  };
+}
+
+/** Deployable export: getConferenceDeletion. */
+function buildHandlers() {
+  const { onRequest } = require('../core/onRequest.cjs');
+  const { withEventCors } = require('../core/http.cjs');
+  const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
+  return {
+    getConferenceDeletion: onRequest({ region }, withEventCors(async (req, res) => {
+      const { getDb } = require('../core/firestore.cjs');
+      const { getEventConfig } = require('../core/config.cjs');
+      const { getAuth } = require('firebase-admin/auth');
+      const db = getDb();
+      await createGetConferenceDeletionHandler({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }) })(req, res);
+    })),
+  };
+}
+
+module.exports = {
+  countConference,
+  formatConference,
+  runConferenceRetention,
+  createGetConferenceDeletionHandler,
+  get handlers() {
+    return buildHandlers();
+  },
+};

@@ -82,6 +82,7 @@ test('listTemplateIds includes account, speaker, claim, and native ticket confir
   assert.deepEqual(listTemplateIds().sort(), [
     'account.welcome',
     'admin.access_granted',
+    'admin.conference_deletion',
     'admin.signup_deletion',
     // ADR 0008 §5: an organizer approved an attendee.
     'attendee.approved',

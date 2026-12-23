@@ -627,7 +627,9 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
     // `accepted` false: the earlier call holds the claim but its provider has
     // not accepted the message yet, so it may still fail.
     if (!failure) {
-      const acceptance = claim ? { accepted: Boolean(claim.acceptedAt) } : {};
+      const acceptance = !claim ? {} : claim.acceptedAt ? { accepted: true }
+        // When the claim was made, so a caller can tell a send in flight from one that was cut off.
+        : { accepted: false, claimedAtMs: (claim.createdAt?.toDate?.() ?? claim.createdAt)?.getTime() };
       return { providerMessageId: null, status: 'sent', skipped: true, ...acceptance, retries: 0, ...gap };
     }
     return {

@@ -190,6 +190,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/richTextContent',
       'shared/config',
       'shared/config/dayOrder',
+      'shared/config/dataDeletion',
       'shared/config/lifecycle',
       'shared/config/publicPath',
       'shared/requestIntent',

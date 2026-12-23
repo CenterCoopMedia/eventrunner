@@ -3,7 +3,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
-const { countConference, formatConference } = require('./conferenceRetention.cjs');
+const { createEmailCore } = require('../email/send.cjs');
+const {
+  countConference, formatConference, runConferenceRetention, createGetConferenceDeletionHandler,
+} = require('./conferenceRetention.cjs');
 
 const SITE = {
   'config/bootstrap': { adminEmails: ['owner@example.test'], staffEmails: ['Desk@example.test'] },
@@ -44,4 +47,94 @@ test('the printed count holds no name and no address', async () => {
   assert.match(text, /goes by the address on each profile/);
   assert.match(text, /Admissions: 6 would go/);
   assert.doesNotMatch(text, /@|Ada|Lin|Reyes|Park|Osei|Novak/);
+});
+
+const DAY = 86_400_000;
+// The midnight after the last event day, in New York.
+const END = Date.parse('2027-03-13T05:00:00.000Z');
+const due = (days) => END + (365 + days) * DAY;
+const EVENT = {
+  name: 'Example summit', timezone: 'America/New_York', days: [{ date: '2027-03-12' }, { date: '2027-03-11' }],
+  sender: { email: 'hello@example.org', name: 'Example' }, conferenceDeletionSince: '2027-01-01T00:00:00.000Z',
+};
+
+function conference({ event = {}, accept = () => true, adminEmails = ['owner@example.org', 'second@example.org'] } = {}) {
+  const bootstrap = { adminEmails };
+  const stored = { ...EVENT, ...event };
+  const db = makeFakeDb({ ...SITE, 'config/event': stored, 'config/bootstrap': bootstrap });
+  const sent = [];
+  const config = { tierA: { publicUrl: 'https://summit.example.org' }, bootstrap, event: stored };
+  const provider = { capabilities: {}, async send(message) {
+    sent.push(message);
+    return accept(message) ? { status: 'sent', providerMessageId: 'm' } : { status: 'failed', providerStatus: 422, error: 'refused', providerMessageId: null };
+  } };
+  const log = { error() {}, warn() {}, info() {} };
+  const { send } = createEmailCore({ db, provider, getConfig: async () => config, sleep: async () => {}, log });
+  const auth = { verifyIdToken: async (email) => ({ uid: 'u', email, email_verified: true }) };
+  const status = createGetConferenceDeletionHandler({ db, auth, getConfig: async () => config, log });
+  return {
+    db, sent,
+    run: (ms) => runConferenceRetention({ db, getConfig: async () => config, sendEmail: send, now: () => ms, log }),
+    record: () => db.read('retention_notices', '_conference'),
+    alerts: async () => (await db.collection('system_errors').get()).docs.map((doc) => doc.data()),
+    async status(email = 'owner@example.org') {
+      const res = { set() { return res; }, status(code) { res.code = code; return res; }, json(body) { res.body = body; return res; } };
+      await status({ method: 'POST', headers: { authorization: `Bearer ${email}` }, body: {} }, res);
+      return res.code === 200 ? res.body : res.code;
+    },
+  };
+}
+
+test('a conference is off until its setting is there, and one that ended before stays alone', async () => {
+  for (const event of [{ conferenceDeletionSince: undefined }, { conferenceDeletionSince: 'soon' }, { conferenceDeletionSince: '2027-03-14T00:00:00.000Z' }, { days: [] }]) {
+    const site = conference({ event });
+    await site.run(due(-30));
+    await site.run(due(400));
+    assert.deepEqual([site.sent.length, site.record(), await site.status()], [0, undefined, { deleteAfter: null, waiting: null }]);
+  }
+});
+
+test('every Owner gets two emails with the date that the job uses, and nothing is deleted yet', async () => {
+  const site = conference({ event: { historicalDemo: true } });
+  await site.run(due(-31));
+  assert.equal(site.sent.length, 0);
+  assert.deepEqual(await site.status(), { deleteAfter: new Date(due(0)).toISOString(), waiting: null });
+  await site.run(due(-30));
+  await site.run(due(-30) + 3_600_000);
+  assert.deepEqual(site.sent.map((message) => message.to?.email ?? message.to), ['owner@example.org', 'second@example.org']);
+  assert.equal(site.sent[0].subject, 'Attendee and order data for Example summit will be deleted on March 12, 2028');
+  assert.match(site.sent[0].text, /https:\/\/summit\.example\.org\/admin\/data-export/);
+  await site.run(due(-3));
+  assert.equal(site.sent.length, 4);
+  assert.match(site.sent[2].subject, /March 16, 2028$/, 'four days late, so the date moves and the notice stays seven days');
+  assert.equal((await site.status()).deleteAfter, new Date(due(4)).toISOString());
+  await site.run(due(400));
+  assert.deepEqual([site.sent.length, site.db.ids('users').length, site.db.ids('ticket_orders').length], [4, 5, 4]);
+});
+
+test('an Owner whose email is refused is named on the page and raises one alert, and both clear', async () => {
+  let works = false;
+  const site = conference({ accept: (message) => works || (message.to?.email ?? message.to) !== 'second@example.org' });
+  for (const day of [-30, -29]) await site.run(due(day));
+  assert.deepEqual((await site.status()).waiting, { since: new Date(due(-30)).toISOString(), owners: ['second@example.org'] });
+  const [alert, ...more] = await site.alerts();
+  assert.deepEqual([more, alert.resolved, alert.alertedAt], [[], false, null]);
+  assert.match(alert.message, /^The deletion of the attendee and order data waits: the email to an Owner was not accepted/);
+  assert.doesNotMatch(JSON.stringify(alert), /example\.org/);
+  works = true;
+  await site.run(due(-28));
+  assert.deepEqual([(await site.status()).waiting, (await site.alerts()).map(({ resolved }) => resolved)], [null, [true]]);
+});
+
+test('a later last day starts again, and closes the alert', async () => {
+  const site = conference({ accept: () => false });
+  await site.run(due(-30));
+  await site.db.collection('config').doc('event').set({ ...EVENT, days: [{ date: '2028-03-10' }] });
+  await site.run(due(-29));
+  assert.deepEqual([(await site.status()).waiting, (await site.alerts()).map(({ resolved }) => resolved)], [null, [true]]);
+  assert.match((await site.status()).deleteAfter, /^2029-03-11/);
+});
+
+test('only staff read the date', async () => {
+  assert.equal(await conference().status('visitor@example.org'), 403);
 });

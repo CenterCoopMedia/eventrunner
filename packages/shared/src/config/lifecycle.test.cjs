@@ -146,3 +146,17 @@ test('a site takes no people from the day it deleted its accounts until it has a
   assert.equal(accountsDeletedSentence('2027-10-21'), 'This event is over, and the accounts were deleted on October 21, 2027.');
   assert.equal(accountsDeletedSentence('2027-10-21', 'es'), 'Este evento terminó y las cuentas se eliminaron el 21 de octubre de 2027.');
 });
+
+test('a conference ends at the midnight after its last day, on its own clock', () => {
+  const { conferenceEnd, conferenceDeletionSince, deletionDue } = require('./dataDeletion.cjs');
+  const end = (timezone, ...days) => conferenceEnd({ timezone, days: days.map((date) => ({ date })) })?.endsAt;
+  assert.equal(end('America/New_York', '2027-03-12', '2027-03-11'), '2027-03-13T05:00:00.000Z');
+  // Cuba goes back to 00:00 at 01:00 on this day, so midnight comes twice, and in Beirut spring skips it.
+  assert.equal(end('America/Havana', '2026-10-31'), '2026-11-01T05:00:00.000Z');
+  assert.equal(end('Asia/Beirut', '2027-03-27'), '2027-03-27T22:00:00.000Z');
+  for (const event of [null, { timezone: 'UTC', days: [] }, { timezone: 'UTC', days: [{ date: '2027-03-12' }, {}] }, { timezone: 'Nowhere', days: [{ date: '2027-03-12' }] }]) {
+    assert.equal(conferenceEnd(event), null);
+  }
+  assert.equal(deletionDue('2027-03-13T05:00:00.000Z', 'America/New_York').on, '2028-03-12');
+  assert.deepEqual([undefined, 'soon', '2027-01-01T00:00:00.000Z'].map((conferenceDeletionSince_) => conferenceDeletionSince({ conferenceDeletionSince: conferenceDeletionSince_ })), [null, null, Date.UTC(2027, 0, 1)]);
+});

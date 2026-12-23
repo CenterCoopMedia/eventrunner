@@ -20,10 +20,8 @@
  * that is not here, and a dry run reports one that a live site holds.
  */
 
-const { isCalendarDate, isKnownTimeZone, splitEventDateTime } = require('shared/eventDateTime');
-
-/** How long after an event its data stays. One rule for every site. */
-const RETENTION_DAYS = 365;
+const { isKnownTimeZone } = require('shared/eventDateTime');
+const { RETENTION_DAYS, conferenceEnd, deletionDue } = require('shared/config/dataDeletion');
 
 const covered = (group, holds) => ({ use: 'covered', group, holds });
 const partly = (group, holds, keeps) => ({ use: 'partly', group, holds, keeps });
@@ -183,8 +181,8 @@ const COLLECTIONS = Object.freeze({
 
 /**
  * The last event day on the site, and the day the window is reached:
- * RETENTION_DAYS whole days later. Dates are the event's own calendar dates. An
- * organization site has no event days, so it has no such window: null.
+ * RETENTION_DAYS after the midnight that ends the last day, on the event's own
+ * clock. An organization site has no event days, so it has no such window: null.
  *
  * @param {object|null} event config/event
  * @param {Date} now
@@ -193,17 +191,10 @@ const COLLECTIONS = Object.freeze({
 function retentionWindow(event, now) {
   if (!isKnownTimeZone(event?.timezone)) throw new Error('config/event has no usable timezone');
   if (Array.isArray(event.days) && event.days.length === 0) return null;
-  const dates = Array.isArray(event.days) ? event.days.map((day) => day?.date) : [];
-  // One unreadable date could be the last one, so none is skipped.
-  if (dates.length === 0 || !dates.every(isCalendarDate)) {
-    throw new Error('config/event has no event days, or a day without a usable date');
-  }
-  const lastDay = [...dates].sort().at(-1);
-  const end = new Date(`${lastDay}T00:00:00Z`);
-  end.setUTCDate(end.getUTCDate() + RETENTION_DAYS);
-  const reachedOn = end.toISOString().slice(0, 10);
-  const today = splitEventDateTime(now.toISOString(), event.timezone).date;
-  return { lastDay, reachedOn, reached: today >= reachedOn, timeZone: event.timezone };
+  const end = conferenceEnd(event);
+  if (!end) throw new Error('config/event has no event days, or a day without a usable date');
+  const due = deletionDue(end.endsAt, event.timezone);
+  return { lastDay: end.lastDay, reachedOn: due.on, reached: now >= due.at, timeZone: event.timezone };
 }
 
 const countOf = async (query) => (await query.count().get()).data().count;
@@ -224,7 +215,7 @@ async function endedEvents({ db, now }) {
   const events = await Promise.all(ended.docs.map(async (doc) => ({
     id: doc.id,
     // The date the Owners read in their email (signupRetention.cjs).
-    reachedOn: splitEventDateTime(new Date(Date.parse(doc.data().endsAt) + RETENTION_DAYS * 86_400_000).toISOString(), doc.data().timezone).date,
+    reachedOn: deletionDue(doc.data().endsAt, doc.data().timezone).on,
     count: await countOf(db.collection('event_signups').where('eventId', '==', doc.id)),
   })));
   return events.filter(({ count }) => count > 0);
