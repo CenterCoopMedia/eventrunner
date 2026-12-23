@@ -866,7 +866,7 @@ export default function Layout() {
                     className={FOOTER_LINK_CLASS}
                     onClick={() => setFeedbackOpen(true)}
                   >
-                    Share feedback
+                    {text('Share feedback', 'Enviar comentarios')}
                   </button>
                 ) : null}
                 {canRequestChange ? (
@@ -875,13 +875,13 @@ export default function Layout() {
                     className={FOOTER_LINK_CLASS}
                     onClick={() => setChangeRequestOpen(true)}
                   >
-                    Request a change
+                    {text('Request a change', 'Pedir un cambio')}
                   </button>
                 ) : null}
                 {/* The reader's own requests and their progress (issue #330). */}
                 {canSeeRequests ? (
                   <Link to="/profile/change-requests" className={FOOTER_LINK_CLASS}>
-                    Your change requests
+                    {text('Your change requests', 'Tus solicitudes de cambio')}
                   </Link>
                 ) : null}
               </div>
@@ -890,14 +890,14 @@ export default function Layout() {
         </div>
       </footer>
       {feedbackOpen ? (
-        <ErrorBoundary appearance="inline" title="The feedback form could not open">
+        <ErrorBoundary appearance="inline" title={text('The feedback form could not open', 'No se pudo abrir el formulario de comentarios')}>
           <Suspense fallback={null}>
             <FeedbackModal onClose={() => setFeedbackOpen(false)} />
           </Suspense>
         </ErrorBoundary>
       ) : null}
       {changeRequestOpen && canRequestChange ? (
-        <ErrorBoundary appearance="inline" title="The change request form could not open">
+        <ErrorBoundary appearance="inline" title={text('The change request form could not open', 'No se pudo abrir el formulario para pedir un cambio')}>
           <Suspense fallback={null}>
             <ChangeRequestModal
               user={user}

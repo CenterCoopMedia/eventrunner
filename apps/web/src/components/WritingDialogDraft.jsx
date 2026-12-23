@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
 
 function focusMessage(dialog) {
@@ -64,16 +65,17 @@ export function useWritingDialogDraft({ dialogRef, submissionStateRef, dirty, on
 
 export function DraftDismissalPrompt({ draft }) {
   const promptId = useId();
+  const { text } = usePublicLanguage();
 
   return (
     <div className="flex flex-col gap-md">
-      <p id={promptId}>Discard your draft?</p>
+      <p id={promptId}>{text('Discard your draft?', '¿Descartar tu borrador?')}</p>
       <div className="flex flex-wrap justify-end gap-xs">
         <button ref={draft.keepRef} type="button" className={primaryActionClass} aria-describedby={promptId} onClick={draft.keepWriting}>
-          Keep writing
+          {text('Keep writing', 'Seguir escribiendo')}
         </button>
         <button type="button" className={secondaryActionClass} onClick={draft.discardDraft}>
-          Discard draft
+          {text('Discard draft', 'Descartar borrador')}
         </button>
       </div>
     </div>
@@ -81,6 +83,7 @@ export function DraftDismissalPrompt({ draft }) {
 }
 
 export function WritingDialogHeading({ id, draft, submitting, children }) {
+  const { text } = usePublicLanguage();
   return (
     <div className="public-writing-dialog__heading">
       <h2 id={id} className="font-heading text-h3 font-semibold text-text-primary">
@@ -93,7 +96,7 @@ export function WritingDialogHeading({ id, draft, submitting, children }) {
         aria-disabled={submitting || undefined}
         onClick={draft.requestDismissal}
       >
-        Close
+        {text('Close', 'Cerrar')}
       </button>
     </div>
   );

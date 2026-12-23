@@ -9,6 +9,7 @@ vi.mock('../lib/feedbackApi.js', () => ({
   submitFeedback: (...args) => submitFeedbackMock(...args),
 }));
 
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import FeedbackModal, { MAX_MESSAGE_LENGTH } from './FeedbackModal.jsx';
 
 beforeEach(() => {
@@ -542,5 +543,48 @@ describe('FeedbackModal', () => {
     await screen.findByRole('heading', { name: 'Thanks for letting us know' });
     const receipt = screen.getByText(/We got your feedback/);
     expect(receipt.textContent.trim()).toBe('We got your feedback.');
+  });
+});
+
+const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+
+describe('FeedbackModal in Spanish', () => {
+  const page = (language) => <LanguageContext.Provider value={language}><FeedbackModal onClose={() => {}} /></LanguageContext.Provider>;
+
+  it('asks, refuses and confirms in Spanish, and a refusal follows the language', async () => {
+    submitFeedbackMock.mockResolvedValueOnce({ ok: false, error: 'Too many submissions. Try again later.' })
+      .mockResolvedValueOnce({ ok: true, id: 'f1' });
+    const { rerender } = render(page(SPANISH));
+    expect(screen.getByRole('dialog', { name: 'Envía tus comentarios' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Algo no funciona' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar comentarios' }));
+    expect(screen.getByText('Escribe un mensaje.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Mensaje'), { target: { value: 'Falta el mapa.' } });
+    fireEvent.change(screen.getByLabelText('Correo electrónico (opcional)'), { target: { value: 'ana@example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar comentarios' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Hiciste demasiados envíos. Inténtalo más tarde.');
+    expect(submitFeedbackMock.mock.calls[0][0].lang).toBe('es');
+    rerender(page(englishLanguage));
+    expect(screen.getByRole('alert')).toHaveTextContent('Too many submissions. Try again later.');
+    rerender(page(SPANISH));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar comentarios' }));
+    expect(await screen.findByRole('heading', { name: 'Gracias por avisarnos' })).toHaveAccessibleDescription(
+      'Recibimos tus comentarios. Si dejaste un correo, intentaremos enviarte una confirmación.',
+    );
+  });
+
+  it('asks in Spanish before it drops a draft, and names each screenshot', () => {
+    render(page(SPANISH));
+    const field = screen.getByLabelText('Capturas de pantalla (opcional)');
+    fireEvent.change(field, { target: { files: [new File([], 'vacia.png', { type: 'image/png' })] } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Elige imágenes de hasta 1 MiB cada una. No se pueden adjuntar archivos vacíos.');
+    fireEvent.change(field, { target: { files: [new File(['x'], 'mapa.png', { type: 'image/png' })] } });
+    expect(screen.getByText('Capturas elegidas: 1 de 3.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Quitar la captura 1, mapa.png' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByText('¿Descartar tu borrador?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Descartar borrador' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir escribiendo' }));
+    expect(screen.getByLabelText('Mensaje')).toHaveFocus();
   });
 });

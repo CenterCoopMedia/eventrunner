@@ -10,14 +10,15 @@ vi.mock('../lib/changeRequestApi.js', () => ({
   submitChangeRequest: (...args) => submitMock(...args),
 }));
 
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import ChangeRequestModal from './ChangeRequestModal.jsx';
 
 const USER = { uid: 'uid-ada', getIdToken: async () => 'id-token' };
 
-function renderModal(props = {}) {
+function renderModal({ language = englishLanguage, ...props } = {}) {
   return render(
     <MemoryRouter>
-      <ChangeRequestModal onClose={() => {}} user={USER} initialPage="/travel" {...props} />
+      <LanguageContext.Provider value={language}><ChangeRequestModal onClose={() => {}} user={USER} initialPage="/travel" {...props} /></LanguageContext.Provider>
     </MemoryRouter>,
   );
 }
@@ -269,5 +270,24 @@ describe('ChangeRequestModal', () => {
     const { container } = renderModal();
     expect(container.innerHTML).not.toMatch(/admin-/);
     expect(screen.getByLabelText('What should change?')).toHaveClass('border-control');
+  });
+});
+
+const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+
+describe('ChangeRequestModal in Spanish', () => {
+  it('asks, refuses and confirms in Spanish', async () => {
+    submitMock.mockResolvedValueOnce({ ok: false, error: 'Too many change requests. Try again in 3 minutes.' })
+      .mockResolvedValueOnce({ ok: true, id: 'k1' });
+    renderModal({ language: SPANISH });
+    expect(screen.getByRole('dialog', { name: 'Pide un cambio' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Enviar solicitud/ }));
+    expect(screen.getByText('Escribe qué hay que cambiar.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('¿Qué hay que cambiar?'), { target: { value: 'El hotel.' } });
+    fireEvent.click(screen.getByRole('button', { name: /Enviar solicitud/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Inténtalo de nuevo en 3 minutos.');
+    fireEvent.click(screen.getByRole('button', { name: /Enviar solicitud/ }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Recibimos tu solicitud. El equipo del evento la leerá.');
+    expect(screen.getByRole('link', { name: 'Ver tus solicitudes de cambio' })).toBeInTheDocument();
   });
 });
