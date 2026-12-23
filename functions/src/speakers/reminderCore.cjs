@@ -94,27 +94,21 @@ function wordingDigest(source) {
  * version. An approval made on that fallback then pauses when a deploy
  * changes the shipped copy, like any other approval of shipped wording.
  *
- * On a site that offers Spanish, the shipped copy is sent in English and in
- * Spanish (#2216), so its digest covers both. A site with English alone keeps
- * the digest it had.
+ * The shipped Spanish reminder is left out on purpose. Joe approved its
+ * words for every site, so an approval carries over when they ship or when
+ * a site turns Spanish on later (#2216). Only changed staff wording pauses.
  *
  * @param {object|null} override the saved wording, or null
  * @param {object} [shipped] the shipped template; the deployed one by default
- * @param {object} [event] config/event, for the languages the site offers
  */
-function wordingVersion(override, shipped = null, event = null) {
+function wordingVersion(override, shipped = null) {
   const template = shipped ?? require('../email/templates.cjs').getDefaultTemplate(TEMPLATE_ID);
   if (override) {
     const { resolveTemplateSource } = require('../email/render.cjs');
     const resolved = resolveTemplateSource(template, override);
     if (!resolved.usedFallback) return wordingDigest(resolved.source);
   }
-  const { contentLanguages } = require('shared/contentLanguages');
-  if (!contentLanguages(event).available.includes('es')) return `${SHIPPED_WORDING_PREFIX}${wordingDigest(template)}`;
-  const { spanishSpeakerTemplate } = require('../email/templates/speakerSpanish.cjs');
-  const spanish = spanishSpeakerTemplate(template);
-  const both = Object.fromEntries(['subject', 'html', 'text'].map((key) => [key, `${template[key]}\u0000${spanish[key]}`]));
-  return `${SHIPPED_WORDING_PREFIX}${wordingDigest(both)}`;
+  return `${SHIPPED_WORDING_PREFIX}${wordingDigest(template)}`;
 }
 
 /**

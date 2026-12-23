@@ -50,7 +50,7 @@ function seed(extra = {}, { demo = false } = {}) {
   });
 }
 
-async function call(db, body, { token = 'staff', now = NOW, method = 'POST' } = {}) {
+async function call(db, body, { token = 'staff', now = NOW, method = 'POST', config = CONFIG } = {}) {
   const res = {
     statusCode: null,
     body: null,
@@ -58,7 +58,7 @@ async function call(db, body, { token = 'staff', now = NOW, method = 'POST' } = 
     json(payload) { res.body = payload; return res; },
     set() { return res; },
   };
-  await createReminderSchedulesHandler({ db, auth, getConfig: async () => CONFIG, now: () => now, log: QUIET })(
+  await createReminderSchedulesHandler({ db, auth, getConfig: async () => config, now: () => now, log: QUIET })(
     { method, headers: token ? { authorization: `Bearer ${token}` } : {}, body: { schedule: 'speakers', ...body } },
     res,
   );
@@ -120,6 +120,27 @@ test('preview: one sample per offset, the due date and days left in each, and th
   assert.match(res.body.samples[0].text, /Please send them by Friday, November 20, 2026/);
   assert.equal(res.body.wordingVersion, wordingVersion(null));
   assert.match(res.body.settingsVersion, /^[0-9a-f]{32}$/);
+});
+
+test('on a site that offers Spanish, the preview shows the reminder in both languages; staff wording only in English', async () => {
+  const bilingual = { ...CONFIG, event: { ...CONFIG.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } };
+  const db = seed();
+  await call(db, { action: 'save', ...SETTINGS }, { config: bilingual });
+  const both = (await call(db, { action: 'preview' }, { config: bilingual })).body.samples[0];
+  assert.equal(both.language, 'en');
+  assert.equal(both.subject, 'Items we still need for Example Event');
+  assert.equal(both.alternate.language, 'es');
+  assert.equal(both.alternate.subject, 'Lo que aún necesitamos para Example Event');
+  assert.match(both.alternate.text, /Envíalos a más tardar el viernes, 20 de noviembre de 2026/);
+  assert.equal((await call(db, { action: 'preview' })).body.samples[0].alternate, undefined, 'an English-only site shows one');
+  const staffWords = seed({ 'email_templates/speaker.reminder': { subject: 'Staff words', updatedAt: new Date(NOW - HOUR) } });
+  await call(staffWords, { action: 'save', ...SETTINGS }, { config: bilingual });
+  assert.equal((await call(staffWords, { action: 'preview' }, { config: bilingual })).body.samples[0].alternate, undefined);
+  // Staff wording is sent in English, so its preview is labeled English even on a Spanish-first site.
+  const spanishFirst = { ...bilingual, event: { ...bilingual.event, contentLanguages: { default: 'es', available: ['en', 'es'] } } };
+  const staffSample = (await call(staffWords, { action: 'preview' }, { config: spanishFirst })).body.samples[0];
+  assert.equal(staffSample.language, 'en');
+  assert.equal(staffSample.alternate, undefined);
 });
 
 test('preview with nobody owing anything shows a sample speaker, and refuses without a due date', async () => {

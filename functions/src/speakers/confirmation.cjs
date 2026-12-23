@@ -48,6 +48,27 @@ function formatSessionTime(eventConfig, session) {
 }
 
 /**
+ * The named time with its date written out in Spanish, for a speaker whose
+ * emails are in Spanish (#2216): "2026-12-01 · 09:00–10:00" becomes
+ * "martes, 1 de diciembre de 2026 · 09:00–10:00", and an authored "10:00 AM"
+ * becomes "10:00 a. m.". The stored slot keeps the English form, so a
+ * changed language is not a changed slot.
+ */
+function spanishSessionTime(time) {
+  const text = String(time ?? '');
+  const clock = (value) => value
+    .replace(/\b(\d{1,2}(?::\d{2})?)\s*AM\b/gi, '$1 a. m.')
+    .replace(/\b(\d{1,2}(?::\d{2})?)\s*PM\b/gi, '$1 p. m.');
+  const match = /^(\d{4}-\d{2}-\d{2})(?=$| · )/.exec(text);
+  const date = match ? new Date(`${match[1]}T00:00:00Z`) : null;
+  if (!date || Number.isNaN(date.getTime())) return clock(text);
+  const long = new Intl.DateTimeFormat('es-US', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  }).format(date);
+  return `${long}${clock(text.slice(match[1].length))}`;
+}
+
+/**
  * Token values for speaker.confirmation, pure and independently testable.
  *
  * @param {{ eventConfig: object, speaker: object,
@@ -101,15 +122,17 @@ async function renderConfirmation({ db, config, speaker, named }) {
   const { renderSpeakerEmail, speakerEmailLanguage } = require('../email/templates/speakerSpanish.cjs');
   const template = getDefaultTemplate('speaker.confirmation');
   const { override } = await loadTemplate({ db, id: 'speaker.confirmation' });
+  const language = speakerEmailLanguage(speaker, config?.event);
   const rendered = renderSpeakerEmail({
     render,
-    language: speakerEmailLanguage(speaker, config?.event),
+    language,
     template,
     override,
     tokenValues: {
       speaker_name: speakerDisplayName(speaker),
       session_title: named.title,
-      session_time: named.time,
+      // Staff wording renders in English, so its date stays English too.
+      session_time: language === 'es' && !override ? spanishSessionTime(named.time) : named.time,
       session_room: named.room,
       admin_contact_email: typeof config?.event?.legal?.supportEmail === 'string'
         ? config.event.legal.supportEmail

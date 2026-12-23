@@ -195,14 +195,19 @@ function withLang(url, language) {
 function renderInvite({ render, template, override, tokenValues, config }) {
   const { available, default: main } = contentLanguages(config?.event);
   if (override || !available.includes('es')) return render({ template, override, tokenValues, config });
-  const english = speakerWordingBody('speaker.invite');
+  const shipped = speakerWordingBody('speaker.invite');
+  // A design's date block reads {{event_dates}} in the main language. On a
+  // Spanish-first site the English half reads its dates from its own token.
+  const english = main === 'es'
+    ? Object.fromEntries(Object.entries(shipped).map(([key, value]) => [key, typeof value === 'string' ? value.replaceAll('{{event_dates}}', '{{event_dates_en}}') : value]))
+    : shipped;
   const halves = main === 'es'
     ? [{ ...INVITE, lang: 'es' }, { ...english, lang: 'en' }]
     : [{ ...english, lang: 'en' }, { ...INVITE, lang: 'es' }];
   const [first, second] = halves;
   const bilingual = {
     ...template,
-    tokens: [...template.tokens, 'invite_type_es', 'event_dates_es', 'invite_url_es'],
+    tokens: [...template.tokens, 'invite_type_es', 'event_dates_es', 'invite_url_es', ...(main === 'es' ? ['event_dates_en'] : [])],
     subject: `${first.subject} / ${second.subject}`,
     html: wrap([
       first.html,
@@ -211,11 +216,17 @@ function renderInvite({ render, template, override, tokenValues, config }) {
     ].join('\n'), { language: main }),
     text: `${first.text}\n\n----------\n\n${second.text}\n\n${main === 'es' ? TEXT_FOOTER_ES : TEXT_FOOTER}`,
   };
-  // The footer follows the main language. The English half keeps its English dates.
-  // Each button names its language, so a saved Spanish preference cannot open
-  // the English button in Spanish and store Spanish as the speaker's language.
+  // The footer and the date block follow the main language. The English half
+  // keeps its English dates. Each button names its language, so a saved
+  // Spanish preference cannot open the English button in Spanish and store
+  // Spanish as the speaker's language.
+  const spanishGlobals = main === 'es' ? spanishTokens({}, config) : null;
   const values = {
-    ...(main === 'es' ? { event_details: spanishTokens({}, config).event_details } : {}),
+    ...(spanishGlobals ? {
+      event_details: spanishGlobals.event_details,
+      event_dates: spanishGlobals.event_dates,
+      event_dates_en: formatEventDates(config?.event || {}),
+    } : {}),
     ...tokenValues,
     invite_url: withLang(tokenValues.invite_url, 'en'),
     invite_type_es: INVITE_TYPE_ES[tokenValues.invite_type] ?? INVITE_TYPE_ES.speaker,
