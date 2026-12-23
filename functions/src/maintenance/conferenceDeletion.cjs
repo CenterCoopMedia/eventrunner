@@ -202,7 +202,7 @@ async function deleteUnlessWaiting(deps, name, waiting) {
  * Delete one account, or only what it saved when the person stays. The photo
  * goes after the record: staff can link the account to a speaker until then,
  * and a speaker keeps the photo. The sign-in goes last, so the next run finds
- * an account that a cut-off run left half deleted. `clearPhotos` finds the
+ * an account that a cut-off run left half deleted. `clearLeftovers` finds the
  * photo of one without a sign-in.
  */
 async function clearAccount(deps, uid) {
@@ -234,17 +234,6 @@ async function clearAccount(deps, uid) {
     await auth.deleteUser(uid).catch((err) => {
       if (err?.code !== 'auth/user-not-found') throw err;
     });
-  }
-}
-
-/** Delete each stored profile photo of an account without a record. */
-async function clearPhotos(deps, kept) {
-  const bucket = deps.getBucket();
-  const [files] = await bucket.getFiles({ prefix: `${PHOTOS}/` });
-  for (const uid of new Set(files.map(({ name }) => name.split('/')[1]))) {
-    if (!uid || kept.has(uid)) continue;
-    requireTime(deps);
-    await bucket.deleteFiles({ prefix: `${PHOTOS}/${uid}/`, force: true });
   }
 }
 
@@ -286,13 +275,29 @@ async function clearAccounts(deps) {
     }));
     throw failure;
   }
-  // What belongs to an account that is gone. A badge that staff removed stays removed for a person who stays.
-  const kept = new Set((await db.collection('users').select().get()).docs.map(({ id }) => id));
-  await clearPhotos(deps, kept);
+  await clearLeftovers(deps);
+}
+
+/**
+ * What belongs to an account that is gone. A badge that staff removed stays
+ * removed for a person who stays. The accounts are read last, so a team member
+ * who signs in and adds a photo meanwhile keeps it.
+ */
+async function clearLeftovers(deps) {
+  const { db } = deps;
+  const [files] = await deps.getBucket().getFiles({ prefix: `${PHOTOS}/` });
+  const entries = [];
   for (const [name, uidOf] of BY_ACCOUNT) {
-    const entries = await db.collection(name).select('uid').get();
-    await eachRef(deps, entries.docs.filter((entry) => !kept.has(uidOf(entry))).map(({ ref }) => ref), (tx, ref) => tx.delete(ref));
+    const { docs } = await db.collection(name).select('uid').get();
+    entries.push(...docs.map((entry) => ({ uid: uidOf(entry), ref: entry.ref })));
   }
+  const kept = new Set((await db.collection('users').select().get()).docs.map(({ id }) => id));
+  for (const file of files) {
+    if (kept.has(file.name.split('/')[1])) continue;
+    requireTime(deps);
+    await file.delete({ ignoreNotFound: true });
+  }
+  await eachRef(deps, entries.filter(({ uid }) => !kept.has(uid)).map(({ ref }) => ref), (tx, ref) => tx.delete(ref));
 }
 
 /**

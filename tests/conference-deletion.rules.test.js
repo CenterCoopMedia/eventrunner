@@ -52,7 +52,9 @@ const bucket = { async deleteFiles({ prefix }) {
   if (broken.has(prefix)) throw new Error('Storage is down');
   photos = photos.filter((path) => !path.startsWith(prefix));
 }, async getFiles({ prefix }) {
-  return [photos.filter((path) => path.startsWith(prefix)).map((name) => ({ name }))];
+  return [photos.filter((path) => path.startsWith(prefix)).map((name) => ({
+    name, async delete() { photos = photos.filter((path) => path !== name); },
+  }))];
 } };
 const log = { error() {}, warn() {}, info() {} };
 
@@ -285,6 +287,24 @@ it('deletes a photo only after the account, because a new speaker link can keep 
   }
   expect(left).toContainEqual(['profile-photos/ada/', null]);
   expect(left.every(([, user]) => user === null)).toBe(true);
+});
+
+it('keeps the photo and the badge choice of a team member who signs in while the rest goes', async () => {
+  await toTheDate();
+  const { getFiles } = bucket;
+  bucket.getFiles = async (args) => {
+    await db.doc('users/new-staff').set({ email: 'new-staff@example.org' });
+    await db.doc('custom_badge_blocks/new-staff').set({ uid: 'new-staff' });
+    photos.push('profile-photos/new-staff/1.jpg');
+    return getFiles(args);
+  };
+  try {
+    await run(due(0));
+  } finally {
+    bucket.getFiles = getFiles;
+  }
+  expect(photos).toContain('profile-photos/new-staff/1.jpg');
+  expect(await idsOf('custom_badge_blocks')).toContain('new-staff');
 });
 
 it('keeps a request with its screenshot that came while the old ones went', async () => {
