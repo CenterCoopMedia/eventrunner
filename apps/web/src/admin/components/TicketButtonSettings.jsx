@@ -142,23 +142,20 @@ export default function TicketButtonSettings({ call, provider }) {
         {native ? (
           <TextField label="Button label" value={label} placeholder={DEFAULT_TICKET_BUTTON_LABEL}
             maxLength={MAX_TICKET_BUTTON_LABEL_LENGTH} disabled={locked}
-            hint="Leave blank to use Get tickets."
-            help={`Enter up to ${MAX_TICKET_BUTTON_LABEL_LENGTH} characters for the ticket button.`}
+            hint={`Up to ${MAX_TICKET_BUTTON_LABEL_LENGTH} characters. Leave blank to use Get tickets.`}
             onChange={(next) => edit('ticketButtonLabel', next)} />
         ) : null}
         <div className="grid gap-sm sm:grid-cols-2">
           <SelectField label="Color" value={value('ticketButtonStyle')} options={styleOptions(contrast)} disabled={locked}
             warning={secondaryFallbackWarning(contrast.secondary, value('ticketButtonStyle') === 'secondary')}
-            help="Colors come from the site's theme. A color whose text would be hard to read cannot be chosen."
+            hint="Colors come from the site's theme. A color whose text would be hard to read cannot be chosen."
             onChange={(next) => edit('ticketButtonStyle', next)} />
           <SelectField label="Size" value={value('ticketButtonSize')} options={SIZE_OPTIONS} disabled={locked}
-            help="Every size stays large enough to tap."
             onChange={(next) => edit('ticketButtonSize', next)} />
           <SelectField label="Corners" value={value('ticketButtonCorners')} options={CORNER_OPTIONS} disabled={locked}
-            help="The site's corners follow the corner setting in Branding."
+            hint="The site's corners follow the corner setting in Branding."
             onChange={(next) => edit('ticketButtonCorners', next)} />
           <SelectField label="Placement" value={value('ticketButtonAlign')} options={ALIGN_OPTIONS} disabled={locked}
-            help="Left, center or right of the home page and coming-soon page, where the ticket button sits with any other buttons."
             onChange={(next) => edit('ticketButtonAlign', next)} />
         </div>
         <p className="text-admin-sm text-admin-ink-secondary">

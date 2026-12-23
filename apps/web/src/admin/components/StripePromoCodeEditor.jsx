@@ -1,4 +1,3 @@
-import HelpTooltip from './HelpTooltip.jsx';
 import '../plannerFields.css';
 // One promo code's form (ADR 0004). It checks the
 // fields with the shared validator before sending; the server checks again
@@ -81,33 +80,32 @@ export default function StripePromoCodeEditor({ formRef, promo, creating, catalo
   return (
     <form ref={formRef} className="space-y-md" onSubmit={submit} noValidate aria-label={creating ? 'New promo code' : `Edit ${draft.code}`}>
       <div className="planner-fields grid gap-md sm:grid-cols-2">
-        {creating ? <TextField help="Attendees enter this at checkout." label="Code" value={draft.code} onChange={(value) => change('code', value)} error={errors.code}
+        {creating ? <TextField hint="Attendees enter this at checkout." label="Code" value={draft.code} onChange={(value) => change('code', value)} error={errors.code}
           maxLength={32} autoCapitalize="characters"  /> : <p className="text-admin-base font-semibold">{draft.code}</p>}
-        <SelectField help="Choose whether the code takes off a percentage or a fixed amount."
-          label="Discount" value={draft.kind} onChange={(value) => change('kind', value)} error={errors.kind}
+        <SelectField label="Discount" value={draft.kind} onChange={(value) => change('kind', value)} error={errors.kind}
           options={[{ value: 'percent', label: 'Percent off each ticket' }, { value: 'amount', label: 'Amount off each ticket' }]}
         />
-        <TextField help="Enter the discount as a percentage or an amount in the event’s currency, as selected above." label={valueLabel} inputMode={draft.kind === 'percent' ? 'numeric' : 'decimal'} value={texts.value} onChange={(value) => changeText('value', value)} error={errors.value} />
-        <TextField help="Discounted tickets over all orders. Empty for no limit." label="Use limit (tickets)" inputMode="numeric" value={texts.maxUses} onChange={(value) => changeText('maxUses', value)} error={errors.maxUses} hint="Discounted tickets over all orders. Empty for no limit." />
-        <TextField help="An order with more discounted tickets is refused. Empty for no limit." label="Limit per order" inputMode="numeric" value={texts.maxPerOrder} onChange={(value) => changeText('maxPerOrder', value)} error={errors.maxPerOrder} hint="An order with more discounted tickets, or more of one discounted add-on, is refused. Empty for no limit." />
-        <EventDateTimeField help="Choose when attendees can begin using this code, on the event’s local clock." label="Code starts" value={draft.startsAt} timeZone={timezone} clearable showError={showTimeErrors} summaryPrefix="Starts" emptySummary="Works as soon as it is saved." onProblemChange={timeProblem('startsAt')} onChange={(value) => change('startsAt', value)} />
-        <EventDateTimeField help="Choose when this code expires, on the event’s local clock." label="Code ends" value={draft.endsAt} timeZone={timezone} clearable showError={showTimeErrors || Boolean(errors.endsAt)} summaryPrefix="Ends" emptySummary="No end." onProblemChange={timeProblem('endsAt')} onChange={(value) => change('endsAt', value)} />
+        <TextField label={valueLabel} inputMode={draft.kind === 'percent' ? 'numeric' : 'decimal'} value={texts.value} onChange={(value) => changeText('value', value)} error={errors.value} />
+        <TextField label="Use limit (tickets)" inputMode="numeric" value={texts.maxUses} onChange={(value) => changeText('maxUses', value)} error={errors.maxUses} hint="Discounted tickets over all orders. Empty for no limit." />
+        <TextField label="Limit per order" inputMode="numeric" value={texts.maxPerOrder} onChange={(value) => changeText('maxPerOrder', value)} error={errors.maxPerOrder} hint="An order with more discounted tickets, or more of one discounted add-on, is refused. Empty for no limit." />
+        <EventDateTimeField label="Code starts" value={draft.startsAt} timeZone={timezone} clearable showError={showTimeErrors} summaryPrefix="Starts" emptySummary="Works as soon as it is saved." onProblemChange={timeProblem('startsAt')} onChange={(value) => change('startsAt', value)} />
+        <EventDateTimeField label="Code ends" value={draft.endsAt} timeZone={timezone} clearable showError={showTimeErrors || Boolean(errors.endsAt)} summaryPrefix="Ends" emptySummary="No end." onProblemChange={timeProblem('endsAt')} onChange={(value) => change('endsAt', value)} />
       </div>
       <FieldError message={errors.endsAt} />
-      <fieldset aria-label={["Tickets it applies to "].join('').trim()} className="min-w-0 space-y-xs">
-        <legend className="text-admin-base font-semibold text-admin-ink">Tickets it applies to <HelpTooltip label="Tickets it applies to">Choose the ticket types attendees can buy with this discount code.</HelpTooltip></legend>
+      <fieldset aria-label="Tickets it applies to" className="min-w-0 space-y-xs">
+        <legend className="text-admin-base font-semibold text-admin-ink">Tickets it applies to</legend>
         <p className="text-admin-sm text-admin-ink-secondary">Choose none for every paid ticket. Free tickets are never discounted.</p>
         {paidTypes.map((type) => (
-          <CheckboxField help="Include this ticket type in the discount code." key={type.id} label={type.name} checked={draft.ticketTypeIds.includes(type.id)} onChange={() => toggle('ticketTypeIds', type.id)} />
+          <CheckboxField key={type.id} label={type.name} checked={draft.ticketTypeIds.includes(type.id)} onChange={() => toggle('ticketTypeIds', type.id)} />
         ))}
         <FieldError message={errors.ticketTypeIds} />
       </fieldset>
       {paidAddOns.length ? (
         <fieldset aria-label="Add-ons it applies to" className="min-w-0 space-y-xs">
-          <legend className="text-admin-base font-semibold text-admin-ink">Add-ons it applies to <HelpTooltip label="Add-ons it applies to">Choose add-ons that get the same discount when the order has a discounted ticket.</HelpTooltip></legend>
-          <p className="text-admin-sm text-admin-ink-secondary">Choose none to keep add-ons at full price. The limit per order also applies to each add-on.</p>
+          <legend className="text-admin-base font-semibold text-admin-ink">Add-ons it applies to</legend>
+          <p className="text-admin-sm text-admin-ink-secondary">The chosen add-ons get the same discount when the order has a discounted ticket. Choose none to keep add-ons at full price. The limit per order also applies to each add-on.</p>
           {paidAddOns.map((addOn) => (
-            <CheckboxField help="Include this add-on in the discount code." key={addOn.id} label={addOn.name} checked={draft.addOnIds.includes(addOn.id)} onChange={() => toggle('addOnIds', addOn.id)} />
+            <CheckboxField key={addOn.id} label={addOn.name} checked={draft.addOnIds.includes(addOn.id)} onChange={() => toggle('addOnIds', addOn.id)} />
           ))}
           <FieldError message={errors.addOnIds} />
         </fieldset>
