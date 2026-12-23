@@ -21,8 +21,9 @@ vi.mock('./editHoldSource.js', () => ({
   openInstance: () => () => {},
   isMine: (entry, instance) => Boolean(entry && entry.uid === 'rowan' && entry.tab === 'tab-1' && entry.instance === instance),
   claimAdopts: vi.fn(),
-  // A closed editor of this tab: editor-0 in tab-1.
-  closedInThisTab: (held) => Boolean(held && held.uid === 'rowan' && held.tab === 'tab-1' && held.instance === 'editor-0'),
+  // A closed editor of this tab (editor-0 in tab-1), or one the claim wrote over (written-over).
+  predatesClaim: (held) => Boolean(held && held.uid === 'rowan'
+    && ((held.tab === 'tab-1' && held.instance === 'editor-0') || held.instance === 'written-over')),
   claimHold: vi.fn(),
   askHold: vi.fn(),
   keepHold: vi.fn(),
@@ -163,6 +164,16 @@ describe('one editor at a time', () => {
     await act(async () => finishClaim(true));
     // The editor this tab closed a moment ago still holds it in this delivery.
     push({ ...ME, instance: 'editor-0', since: at(14, 10) });
+    expect(screen.getByLabelText('Title')).toBeEnabled();
+    expect(screen.queryByText(/Read only/)).toBeNull();
+    push({ ...ME, since: at(14, 14) });
+    expect(screen.getByText('You are editing this. Anyone else who opens it can only read it.')).toBeInTheDocument();
+  });
+
+  it('keeps a reopened editor enabled when the hold its claim wrote over is delivered as away after the claim', async () => {
+    vi.mocked(claimHold).mockResolvedValue(true);
+    await open();
+    push({ ...ME, tab: 'tab-0', instance: 'written-over', since: at(14, 10), away: true });
     expect(screen.getByLabelText('Title')).toBeEnabled();
     expect(screen.queryByText(/Read only/)).toBeNull();
     push({ ...ME, since: at(14, 14) });
