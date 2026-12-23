@@ -25,6 +25,7 @@ const CRM = 'https://cloudresourcemanager.googleapis.com/v3';
 const HOSTING = 'https://firebasehosting.googleapis.com/v1beta1';
 const STORAGE = 'https://storage.googleapis.com/storage/v1';
 const FIRESTORE = 'https://firestore.googleapis.com/v1';
+const FUNCTIONS = 'https://cloudfunctions.googleapis.com';
 const SECRETS = 'https://secretmanager.googleapis.com/v1';
 const POSTMARK = 'https://api.postmarkapp.com';
 const STRIPE = 'https://api.stripe.com/v1';
@@ -78,7 +79,7 @@ async function google(ctx, label, url, options = {}) {
   return call(ctx, label, url, {
     ...options, headers: {
       Authorization: `Bearer ${token}`,
-      ...(url.startsWith(HOSTING) ? { 'x-goog-user-project': ctx.resources.projectId } : {}),
+      ...(url.startsWith(HOSTING) || url.startsWith(FUNCTIONS) ? { 'x-goog-user-project': ctx.resources.projectId } : {}),
     },
   });
 }
@@ -601,8 +602,10 @@ const PEOPLE_RECORDS = Object.freeze({
   attendees: ['users', 'tickets'],
   'sign-ups': ['event_signups', 'event_email_subscribers', 'event_email_requests'],
 });
-// Longer than an ordinary request to the site takes.
-const REQUEST_DRAIN_MS = 60_000;
+// No function of a site runs for more than 540 seconds.
+const FUNCTION_DRAIN_MS = 10 * 60 * 1000;
+// Google limits function changes per minute.
+const FUNCTION_PAUSE_MS = 1500;
 
 /** Refuse unless the site's own database counts no attendees, sign-ups or orders. */
 async function requireEmptySite(ctx) {
@@ -642,6 +645,27 @@ async function readDeletableDatabase(ctx) {
   return data;
 }
 
+/**
+ * Delete every function of the site. All its records are written by functions,
+ * and a browser calls them directly, so stopping Hosting alone stops nobody.
+ */
+async function deleteFunctions(ctx) {
+  const list = () => pages(ctx, 'functions', `${FUNCTIONS}/v2/projects/${ctx.resources.projectId}/locations/-/functions?pageSize=500`, 'functions', async (url) => {
+    const page = await google(ctx, 'functions', url);
+    if (page.unreachable?.length) throw new Error('functions: the list is incomplete');
+    return page;
+  });
+  const started = [];
+  for (const { name, environment: generation } of await list()) {
+    // The v2 list names both generations. Each is deleted through its own API version.
+    const origin = `${FUNCTIONS}/${generation === 'GEN_1' ? 'v1' : 'v2'}`;
+    started.push([origin, await google(ctx, 'delete function', `${origin}/${name}`, { method: 'DELETE', allow: [404] })]);
+    await ctx.deps.sleep(FUNCTION_PAUSE_MS);
+  }
+  for (const [origin, operation] of started) await finish(ctx, 'delete function', origin, operation);
+  if ((await list()).length) throw new Error('database: a function of the site remains');
+}
+
 async function setDeleteProtection(ctx, base, deleteProtectionState) {
   await finish(ctx, 'change database delete protection', FIRESTORE, await google(ctx, 'change database delete protection', `${base}?updateMask=deleteProtectionState`, {
     method: 'PATCH', json: { deleteProtectionState },
@@ -665,9 +689,10 @@ async function database(ctx) {
     await deleteDatabase(ctx, base);
     return;
   }
-  // Nobody can join from the site after this, and requests in progress finish.
+  // After this nothing can write to the site, and requests in progress have ended.
   await stopHosting(ctx, 'database');
-  await ctx.deps.sleep(REQUEST_DRAIN_MS);
+  await deleteFunctions(ctx);
+  await ctx.deps.sleep(FUNCTION_DRAIN_MS);
   await requireEmptySite(ctx);
   await tombRef(ctx).update({ emptySiteOnly: true, updatedAt: instant(ctx.deps) });
   ctx.tomb = { ...ctx.tomb, emptySiteOnly: true };

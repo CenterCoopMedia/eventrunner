@@ -76,6 +76,9 @@ function setup(options = {}) {
   const state = {
     clock: NOW, project: { name: 'projects/123', projectId: PROJECT, parent: 'folders/123456', state: 'ACTIVE', labels: { 'eventrunner-request': createHash('sha256').update('a1').digest('hex').slice(0, 32) } },
     release: { type: 'DEPLOY', version: { name: VERSION } },
+    functions: [['submitEventSignup', 'GEN_2'], ['onUserCreate', 'GEN_1']].map(([id, environment]) => ({
+      name: `projects/${PROJECT}/locations/us-central1/functions/${id}`, environment,
+    })),
     site: true, database: true, customDomain: true, environment: true,
     buckets: new Map([[BUCKET, [{ name: 'folder/one ü.txt', generation: '1' }, { name: 'folder/one ü.txt', generation: '2' }]]]),
     dns: [
@@ -97,7 +100,8 @@ function setup(options = {}) {
   const deps = {
     env: ENV, db, consoleSecrets: secrets, clientSecrets: () => clientSecrets,
     routeMaps: options.routeMaps,
-    now: () => state.clock, sleep: async () => {}, getAccessToken: async () => ({ access_token: 'google-fixture' }),
+    now: () => state.clock, getAccessToken: async () => ({ access_token: 'google-fixture' }),
+    sleep: async (ms) => { if (ms >= 540_000) calls.push({ host: 'clock', p: 'wait', method: 'GET' }); },
     clientDb: (projectId) => {
       assert.equal(projectId, PROJECT);
       calls.push({ host: 'client-database', p: 'count', method: 'GET' });
@@ -173,6 +177,18 @@ function setup(options = {}) {
           return done();
         }
         return state.database ? answer({ deleteProtectionState: options.protectedDatabase ? 'DELETE_PROTECTION_ENABLED' : 'DELETE_PROTECTION_DISABLED' }) : answer({}, 404);
+      }
+      if (url.host === 'cloudfunctions.googleapis.com') {
+        assert.equal(init.headers['x-goog-user-project'], PROJECT);
+        const found = /^\/(v[12])\/projects\/[^/]+\/locations\/([^/]+)\/functions(?:\/(.+))?$/.exec(p);
+        if (method === 'GET') {
+          assert.equal(found[2], '-');
+          return answer({ functions: state.functions, ...(state.unreachable ? { unreachable: ['us-east1'] } : {}) });
+        }
+        const fn = state.functions.find((item) => item.name.endsWith(`/${found[3]}`));
+        assert.equal(found[1], fn.environment === 'GEN_1' ? 'v1' : 'v2');
+        if (!state.functionsStay) state.functions = state.functions.filter((item) => item !== fn);
+        return done();
       }
       if (url.host === 'secretmanager.googleapis.com') {
         const client = p.startsWith(`/v1/projects/${PROJECT}/`);
@@ -566,12 +582,15 @@ test('purge-now turns delete protection off for a confirmed site with no people,
   const s = setup({ protectedDatabase: true, clientDb: peopleDb({ users: 2, siteTeam: 2 }) });
   assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
   const steps = s.calls.map((c) => {
-    if (c.p === 'count') return 'count';
+    if (c.p === 'count' || c.p === 'wait') return c.p;
     if (c.host === 'firestore.googleapis.com') return `${c.method} database`;
+    if (c.host === 'cloudfunctions.googleapis.com') return `${c.method} function`;
     return c.body?.type === 'SITE_DISABLE' ? 'stop site' : '';
   }).filter(Boolean);
-  assert.deepEqual(steps.slice(0, 10), [
-    'GET database', 'count', 'GET database', 'count', 'stop site', 'count', 'PATCH database', 'GET database', 'count', 'DELETE database',
+  assert.deepEqual(steps.slice(0, 15), [
+    'GET database', 'count', 'GET database', 'count', 'stop site',
+    'GET function', 'DELETE function', 'DELETE function', 'GET function', 'wait',
+    'count', 'PATCH database', 'GET database', 'count', 'DELETE database',
   ]);
   assert.equal(s.state.database, false);
   assert.ok(s.logs.includes('database: no attendees, sign-ups or orders; delete protection turned off'));
@@ -623,6 +642,17 @@ test('a person who arrives at any point of the purge keeps the database, and pro
     assert.equal(s.calls.some((c) => c.host === 'firestore.googleapis.com' && c.method === 'DELETE'), false, arrival);
     assert.equal(options.protectedDatabase, true, arrival);
     assert.equal(s.state.project.state, 'ACTIVE', arrival);
+  }
+});
+
+test('the database stays while a function of the site may still run', async () => {
+  for (const [state, reason] of [[{ functionsStay: true }, 'a function of the site remains'], [{ unreachable: true }, 'the list is incomplete']]) {
+    const options = { protectedDatabase: true, state };
+    const s = setup(options);
+    assert.equal(await s.run('purge', true), 1, reason);
+    assert.ok(s.logs.some((line) => line.includes(reason)), reason);
+    assert.equal(options.protectedDatabase, true, reason);
+    assert.equal(s.state.database, true, reason);
   }
 });
 

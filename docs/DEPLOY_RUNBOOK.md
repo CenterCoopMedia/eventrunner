@@ -2003,11 +2003,19 @@ again each day until protection is off.
 
 There is one exception. `purge-now` with the exact `confirm_site` turns protection
 off itself when the site's own database counts 0 attendees, 0 sign-ups and 0
-orders. It counts before the deletion record. Later it stops the site, waits one
-minute, and counts again before and after it changes the setting. Any count above 0, or a count it cannot read, stops the purge with
+orders:
+
+1. It counts before it writes the deletion record or removes anything.
+2. At the database step it stops Hosting and deletes every function of the site,
+   because only functions write these records. It waits 10 minutes, longer than
+   any function runs.
+3. It counts again, turns protection off, counts once more, and deletes the
+   database.
+
+Any count above 0, or a count it cannot read, stops the purge with
 `database: delete protection stays on` and the reason. If the deletion stops
-after the change, the script turns protection on again. Every retry of that
-purge must pass the same counts. The counts are:
+after protection is off, the script turns protection on again. Every retry of
+that purge must pass the same counts. The counts are:
 
 | Count | Records |
 |---|---|
