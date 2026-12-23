@@ -283,7 +283,11 @@ for (const [device, viewport] of Object.entries({ phone: { width: 390, height: 8
       await expect(unavailable).toBeVisible();
       await expect(name).toHaveCount(0);
       await page.goto('/signin');
+      // Sign-out reloads the page, and the signed-out page shows before that.
+      // A goto during the reload competes with it (issue 2511).
+      const reloaded = page.waitForEvent('load');
       await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+      await reloaded;
       await expect(page.getByRole('button', { name: /email me a code/i })).toBeVisible();
       await page.goto(`/attendees/${PROFILE.id}`);
       await expect(unavailable).toBeVisible();
