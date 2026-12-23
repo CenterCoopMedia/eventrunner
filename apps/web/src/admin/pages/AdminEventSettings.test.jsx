@@ -667,6 +667,29 @@ describe('AdminEventSettings: an event day with day tickets moves', () => {
     expect(screen.getByRole('link', { name: 'Write to these ticket holders' }).getAttribute('href')).toBe('/admin/announcements');
   });
 
+  it('moves a day past another in one save; the count follows the day when the saved order comes back', async () => {
+    const thursday = { id: 'day-1', label: 'Thursday', date: '2027-05-13', startTime: '09:00', endTime: '17:00' };
+    const friday = { id: 'day-2', label: 'Friday', date: '2027-05-14', startTime: '09:00', endTime: '17:00' };
+    eventConfig = storedEvent({ days: [thursday, friday], updatedAt: new Date('2026-12-05T20:00:00.000Z') });
+    callMock.mockImplementation(async (name) => {
+      if (name === 'ticketingCommerceAdmin') return { count: 12 };
+      return name === 'updateEventConfig' ? { updatedAt: '2026-12-05T20:00:01.000Z' } : {};
+    });
+    const view = render(page());
+    move('2027-05-15');
+    await screen.findByText(/^12 day tickets for this day will move to Saturday, May 15, 2027 when you save\./);
+    fireEvent.click(within(saveBar()).getByRole('button', { name: /Save/ }));
+    await screen.findByText(/^12 day tickets for this day moved from Thursday, May 13, 2027 to Saturday, May 15, 2027\./);
+    expect(callMock.mock.calls.find(([name]) => name === 'updateEventConfig')[1].event.changes.days.map((day) => day.id)).toEqual(['day-1', 'day-2']);
+    // The server stores the days in date order: the moved day is now Day 2.
+    eventConfig = storedEvent({ days: [friday, { ...thursday, date: '2027-05-15' }], updatedAt: new Date('2026-12-05T20:00:01.000Z') });
+    view.rerender(page());
+    await waitFor(() => expect(screen.getByLabelText('Day 1 date')).toHaveValue('2027-05-14'));
+    expect(screen.getByLabelText('Day 2 date')).toHaveValue('2027-05-15');
+    expect(screen.getAllByText(/^12 day tickets for this day moved from Thursday, May 13, 2027 to Saturday, May 15, 2027\./)).toHaveLength(1);
+    expect(saveBar()).toBeNull();
+  });
+
   it('says nothing for a day without day tickets, or on a site that does not sell with Stripe', async () => {
     callMock.mockResolvedValue({ count: 0 });
     const view = render(page());

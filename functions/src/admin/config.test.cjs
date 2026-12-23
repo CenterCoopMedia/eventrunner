@@ -1043,6 +1043,38 @@ test('an event day that a ticket type or a sold ticket admits on can move but ca
   assert.deepEqual(deps.db.docs.get('config/event').days.map((day) => day.id), ['fri', 'sat']);
 });
 
+test('a day moved past another day saves in one step, in date order, keeping its id', async () => {
+  const days = [
+    { id: 'fri', label: 'Friday', date: '2027-02-05', startTime: '09:00', endTime: '17:00' },
+    { id: 'sat', label: 'Saturday', date: '2027-02-06', startTime: '09:00', endTime: '17:00' },
+  ];
+  const deps = makeDeps({
+    'config/event': validEvent({ days }),
+    'ticket_catalog/current': { ticketTypes: [{ id: 'friday', name: 'Friday pass', dayIds: ['fri'] }] },
+    'tickets/sold': { dayIds: ['fri'], status: 'valid' },
+  });
+  const res = makeRes();
+  // Friday moves to Sunday, still listed first.
+  await createUpdateEventConfigHandler(deps)(makeReq({ event: { days: [{ ...days[0], label: 'Sunday', date: '2027-02-07' }, days[1]] } }), res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const saved = deps.db.docs.get('config/event').days;
+  assert.deepEqual(saved.map((day) => [day.id, day.date]), [['sat', '2027-02-06'], ['fri', '2027-02-07']]);
+  // The ticket still names the day it was sold for.
+  assert.deepEqual(deps.db.docs.get('tickets/sold').dayIds, ['fri']);
+});
+
+test('two days on one date still have to be apart after the order is fixed', async () => {
+  const days = [
+    { id: 'a', date: '2027-02-05', startTime: '18:00', endTime: '21:00' },
+    { id: 'b', date: '2027-02-05', startTime: '09:00', endTime: '19:00' },
+  ];
+  const deps = makeDeps({ 'config/event': validEvent({ days: [days[1]] }) });
+  const res = makeRes();
+  await createUpdateEventConfigHandler(deps)(makeReq({ event: { days } }), res);
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.error.message, /Day 2 starts before Day 1 ends on the same date/);
+});
+
 test('an event day cannot be removed while an unpaid order holds seats for it', async () => {
   const days = [
     { id: 'fri', label: 'Friday', date: '2027-02-05', startTime: '09:00', endTime: '17:00' },
