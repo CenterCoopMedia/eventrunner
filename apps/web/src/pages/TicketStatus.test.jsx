@@ -201,13 +201,18 @@ describe('recipient ticket page', () => {
   it('shows the tickets this tab read earlier, with their time, when a new read gets no answer', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 4, 13, 8, 40).getTime());
     let fail;
-    ticketingRequest.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    ticketingRequest.mockReturnValueOnce(new Promise(() => {}));
     const { unmount } = render(<MemoryRouter><MyTickets /></MemoryRouter>);
     // The early read can end while the page waits for its own.
     act(() => { saveTickets(state.auth.user.uid, { tickets: [{ ...TICKET, claimedByMe: true }], nextCursor: null }); });
     expect(screen.getByText(TICKET.externalId)).toBeInTheDocument();
     clock.mockRestore();
+    await waitFor(() => expect(ticketingRequest).toHaveBeenCalledTimes(1));
     expect(screen.getByText('Saved at May 13, 8:40 AM.')).toBeInTheDocument();
+    // A read that never ends leaves Refresh ready.
+    ticketingRequest.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh tickets' }));
+    await waitFor(() => expect(ticketingRequest).toHaveBeenCalledTimes(2));
     await act(async () => fail(Object.assign(new Error('We could not reach ticketing.'), { code: 'network' })));
     expect(screen.getByRole('alert')).toHaveTextContent('Saved at May 13, 8:40 AM. No connection.');
     expect(screen.queryByText('We could not reach ticketing.')).toBeNull();

@@ -43,6 +43,8 @@ export default function MyTickets() {
   const noAnswer = Boolean(tickets?.length && failure?.uid === user.uid && failure.noAnswer);
   const error = failure && user && failure.uid === user.uid && !noAnswer ? text(...failure.words) : null;
   const loadingTickets = !tickets && !error;
+  // The first update of saved tickets goes on quietly. It can stall, so Refresh stays ready to start again.
+  const updating = busy && !(saved && !read && refresh === 0);
 
   useEffect(() => {
     if (demo || !user?.emailVerified) return undefined;
@@ -93,10 +95,10 @@ export default function MyTickets() {
   if (!user.emailVerified) return <article className="space-y-md">{heading}<p>{text('Sign in with an emailed code to verify your ticket email.', 'Inicia sesión con un código enviado por correo para verificar el correo de tu entrada.')}</p><Link to="/signin" className={secondaryActionClass}>{text('Open sign-in', 'Ir a iniciar sesión')}</Link></article>;
   return <article className="ticket-print-page min-w-0 space-y-lg text-body text-text-primary">
     {heading}
-    <div className="space-y-sm no-print"><p>{text('These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Tu cuenta verificada reclamó estas entradas. Para agregar otra entrada asignada a ti, reclámala con su número de pedido. Los datos de pago de quien compró son privados.')}</p><button type="button" className={secondaryActionClass} aria-busy={busy} aria-disabled={busy} onClick={() => { if (!busy) setRefresh((value) => value + 1); }}>{busy ? text('Refreshing tickets…', 'Actualizando entradas…') : text('Refresh tickets', 'Actualizar entradas')}</button></div>
+    <div className="space-y-sm no-print"><p>{text('These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Tu cuenta verificada reclamó estas entradas. Para agregar otra entrada asignada a ti, reclámala con su número de pedido. Los datos de pago de quien compró son privados.')}</p><button type="button" className={secondaryActionClass} aria-busy={updating} aria-disabled={updating} onClick={() => { if (!updating) setRefresh((value) => value + 1); }}>{updating ? text('Refreshing tickets…', 'Actualizando entradas…') : text('Refresh tickets', 'Actualizar entradas')}</button></div>
     {error ? <p role="alert" className="text-danger">{error}</p> : null}
     <LoadingState
-      active={loadingTickets || (busy && Boolean(read))}
+      active={loadingTickets || updating}
       pageLoad={loadingTickets}
       label={loadingTickets ? text('Loading your tickets…', 'Cargando tus entradas…') : text('Updating your tickets…', 'Actualizando tus entradas…')}
       completion={!error && tickets ? (tickets.length ? text('Your tickets are ready.', 'Tus entradas están listas.') : text('You have no tickets for this account.', 'No tienes entradas en esta cuenta.')) : ''}
