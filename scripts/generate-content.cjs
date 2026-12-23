@@ -267,11 +267,19 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   // Saves per session as published (#1966): aggregates only, for the
   // sessions this snapshot ships. The live listener replaces the figures.
   const savedCounts = {};
+  const shipped = new Set(sessions.map((session) => session.id));
   if (config.features.sessionBookmarks) {
-    const shipped = new Set(sessions.map((session) => session.id));
     for (const doc of (await db.collection('sessionBookmarks').get()).docs) {
       const count = doc.data().count;
       if (shipped.has(doc.id) && Number.isFinite(count) && count > 0) savedCounts[doc.id] = count;
+    }
+  }
+  // Approved materials per shipped session, for the same reason (#2368).
+  const materialCounts = {};
+  if (config.features.sessionMaterials) {
+    for (const doc of (await db.collection('session_materials_public').get()).docs) {
+      const { sessionId } = doc.data();
+      if (shipped.has(sessionId)) materialCounts[sessionId] = (materialCounts[sessionId] ?? 0) + 1;
     }
   }
   const provider = ticketingProvider?.trim() || null;
@@ -313,6 +321,7 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
     ...images,
     sessions,
     savedCounts,
+    materialCounts,
     organizations,
     timeline,
     speakers,

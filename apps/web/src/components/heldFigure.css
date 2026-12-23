@@ -154,3 +154,18 @@
     background-color: CanvasText;
   }
 }
+
+/* The schedule row's bookmark holds the width of its longer word. The word is
+   generated content, so it stays out of the page's text. The shorter word
+   starts beside the star, where the longer one does. */
+.bookmark-word {
+  text-align: start;
+}
+
+.bookmark-word::after {
+  content: attr(data-reserve);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}

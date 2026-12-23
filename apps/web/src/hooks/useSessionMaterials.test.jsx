@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { useMaterialsSettled, useSessionMaterials, useSessionMaterialsCount } from './useSessionMaterials.js';
 
+vi.mock('@generated/scheduleData.js', () => ({ materialCounts: { published: 2 } }));
 const capturedBySessionId = new Map();
 const subscribeSessionMaterialsMock = vi.fn((sessionId, onNext, onError) => {
   capturedBySessionId.set(sessionId, { onNext, onError });
@@ -106,5 +107,16 @@ describe('useSessionMaterialsCount', () => {
     expect(result.current).toBeNull();
     act(() => capturedBySessionId.get('s1').onNext([{ id: 'm1' }, { id: 'm2' }]));
     expect(result.current).toBe(2);
+  });
+
+  it('draws the published count until the live one answers, and keeps it when the read fails (issue 2368)', () => {
+    const { result } = renderHook(() => useSessionMaterialsCount({ id: 'published' }));
+    expect(result.current).toBe(2);
+    act(() => capturedBySessionId.get('published').onError(new Error('offline')));
+    expect(result.current).toBe(2);
+    act(() => capturedBySessionId.get('published').onNext([{ id: 'm1' }]));
+    expect(result.current).toBe(1);
+    act(() => capturedBySessionId.get('published').onNext([]));
+    expect(result.current).toBeNull();
   });
 });

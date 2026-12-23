@@ -236,4 +236,8 @@ export const speakerShelf = {
 // first paint; the live listener replaces the figures (issue 1966).
 export const savedCounts = {};
 
+// Approved materials per session as published, so a row has its link on the
+// first paint; the live listener replaces the figures (issue 2368).
+export const materialCounts = {};
+
 export default scheduleData;
