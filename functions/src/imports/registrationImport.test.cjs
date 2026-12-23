@@ -5,6 +5,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+const { runImport } = require('./recordImport.cjs');
+const registrationImport = require('./registrationImport.cjs');
 const { claimTicket } = require('../ticketing/registration.cjs');
 const { makeDb, previewAndCommit, callImport, writtenCollections } = require('./importTestKit.cjs');
 
@@ -52,6 +54,17 @@ test('a new row makes a valid manual ticket and holds its answers, unclaimed', w
   assert.deepEqual(hold.questions.map((question) => question.id), ['organization', 'q_meal']);
   // A required question the file leaves out is not an error: the attendee answers it later.
   assert.equal(db.ids('ticket_answers').length, 0, 'answers belong to an account, so none before a claim');
+}));
+
+test('after the site deleted its attendee accounts, neither a preview nor a commit stores a person', withProvider('manual', async () => {
+  const closed = { timezone: 'America/New_York', days: [{ date: '2026-10-21' }], accountsDeletedOn: '2027-10-21' };
+  const refused = await callImport(dbWithForm({ 'config/event': closed }), { ...body(), dryRun: true });
+  assert.deepEqual([refused.statusCode, refused.body.error.code], [403, 'accounts-deleted']);
+  // A deletion that begins between the first look and the row.
+  const db = dbWithForm({ 'config/event': closed });
+  const { results } = await runImport({ db, importer: registrationImport, type: 'registrations', mapping: MAPPING, rows: [ROW], dryRun: false, actor: { email: 'desk@example.org' } });
+  assert.deepEqual([results[0].verdict, results[0].reasons], ['error', ['This event is over, and the accounts were deleted on October 21, 2027.']]);
+  assert.deepEqual([db.ids('tickets'), db.ids('ticket_answer_holds'), db.ids('record_imports')], [[], [], []]);
 }));
 
 test('the claim moves held answers to the account and removes the hold', withProvider('manual', async () => {

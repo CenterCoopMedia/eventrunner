@@ -230,6 +230,7 @@ test.describe.serial('event data export', () => {
     const db = adminDb();
     const eventDoc = db.collection('config').doc('event');
     const noticeDoc = db.collection('retention_notices').doc('_conference');
+    const endedDoc = db.collection('retention_notices').doc('_ended');
     try {
       await eventDoc.set({ conferenceDeletionSince: '2020-01-01T00:00:00.000Z' }, { merge: true });
       const { endsAt } = conferenceEnd((await eventDoc.get()).data());
@@ -252,11 +253,45 @@ test.describe.serial('event data export', () => {
       await page.reload();
       await expect(panel).toContainText(`The deletion has waited since December 15, 2026. Our email did not reach ${ADMIN_EMAIL}.`);
       await pictures('deletion-waiting');
+      // The numbers of a real conference, and one order with an open dispute.
+      const startedAt = new Date(Date.parse(endsAt) + 365 * 86_400_000).toISOString();
+      const deletedOn = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'America/New_York' }).format(new Date(startedAt));
+      const counts = {
+        accounts: { go: 412, staff: 6, speakers: 38 }, orders: { go: 371, wait: 1, done: 0 },
+        admissions: [{ type: 'General admission', status: 'valid', count: 322 }, { type: 'General admission', status: 'refunded', count: 11 }, { type: 'Student', status: 'valid', count: 74 }],
+      };
+      await eventDoc.set({ accountsDeletedOn: startedAt.slice(0, 10) }, { merge: true });
+      for (const [name, rest, words] of [
+        ['deletion-orders-wait', { waiting: { since: startedAt, orders: 1 } }, '1 order still has its names'],
+        ['deletion-done', { deletedAt: startedAt }, `was deleted on ${deletedOn}. 412 accounts went. 372 orders stayed`],
+      ]) {
+        await noticeDoc.set({ endsAt, told: [], startedAt, counts, ...rest });
+        await page.reload();
+        await expect(panel).toContainText(words);
+        await panel.getByText('Admissions before the deletion: 407').click();
+        await expect(panel).toContainText('Student, valid: 74');
+        await pictures(name);
+      }
+      const since = (await eventDoc.get()).data().conferenceDeletionSince;
+      await eventDoc.update({ conferenceDeletionSince: FieldValue.delete() });
+      await noticeDoc.set({ endsAt, told: [], startedAt, counts });
+      await page.reload();
+      await expect(panel).toContainText('It is turned off now, so the rest of the data stays.');
+      await pictures('deletion-off-halfway');
+      await eventDoc.update({ conferenceDeletionSince: since, accountsDeletedOn: FieldValue.delete() });
+      await endedDoc.set({ endsAt: '2025-10-22T04:00:00.000Z' });
+      await noticeDoc.delete();
+      await page.reload();
+      await expect(panel).toContainText('This site held an earlier event too');
+      await pictures('deletion-two-events');
+      await endedDoc.delete();
+      await noticeDoc.set({ endsAt, told: [], waiting: { since: '2026-12-15T12:00:00.000Z' } });
+      await page.reload();
       await panel.getByRole('link', { name: 'Open Access' }).press('Enter');
       await expect(page).toHaveURL(/\/admin\/access$/);
     } finally {
-      await eventDoc.update({ conferenceDeletionSince: FieldValue.delete() });
-      await noticeDoc.delete();
+      await eventDoc.update({ conferenceDeletionSince: FieldValue.delete(), accountsDeletedOn: FieldValue.delete() });
+      await Promise.all([noticeDoc.delete(), endedDoc.delete()]);
     }
   });
 

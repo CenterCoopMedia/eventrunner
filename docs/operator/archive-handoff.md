@@ -159,7 +159,28 @@ EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --act
 - A read-only site still sends these emails and still deletes. It sends no other email.
 - On the date, the names, addresses and request records go. The event page stays, and the sign-ups page still says how many people had a place. An event that gets a new date later starts with every place free.
 - `--off` stops it at once. The admin log records each change and each deletion.
-- Attendee, ticket and order data are not covered. No setting deletes those.
+- Attendee, ticket and order data of a conference are not covered. They have a switch of their own, below.
+
+### Delete the attendee and order data of a conference automatically
+
+Event Runner can also delete the attendee and order data of a conference 365 days after its last day. This is off on every site. It cannot be undone, so turn it on only after the client agreed to it in writing:
+
+```sh
+EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --actor <your email> --conference --on
+```
+
+- It covers a conference whose last day comes after you turn it on. The command prints the date, or says that this conference is not covered. Neither switch turns on the other.
+- The emails to the Owners work as for sign-ups: 30 and 7 days before, and nothing goes until every Owner has both. The emails link to **Data export**, which shows the date, or why the deletion waits.
+- An Owner who is added after the emails gets one too, and the date then moves to 7 days later at least.
+- A site that held two events deletes nothing by itself, because the deletion takes the data of both. The site then raises one system error, and **Data export** says so. Decide with the client. To delete the data of both 365 days after the later event, run the command with `--conference --on --both-events`. The site knows an earlier event only when it ended after this version went live, so do not turn this on for a site that held an event before that.
+- **What goes:** attendee accounts with their sign-in, profile, photo, saved sessions, notes and posts; tickets and admissions; registration answers; session pitches, change requests, feedback and contact messages; speaker travel, access and audio needs.
+- **What stays:** the program, the speaker pages, the accounts of speakers and of people on the Access page, invoices, unsubscribe choices, the event email list, and each order without its names. An order keeps its amounts, refunds, disputes and Stripe ids.
+- An order with an open payment, refund or dispute keeps its names until that is settled. **Data export** says so, and the site raises one system error that closes by itself.
+- From the first day of the deletion, the site makes no new attendee account and takes no import of tickets, registrations or session pitches, and no ticket sync. It opens again when the event gets a later date.
+- The deletion runs once. Speakers and the team keep their accounts, so they can still send travel needs, session pitches and change requests afterwards, and visitors can still send contact messages and feedback. Nothing deletes these later records by itself.
+- A large site can need several hourly runs. **Data export** shows when the deletion began, when it finished, and how many accounts, orders and admissions there were.
+- `--off` stops it at once, also halfway. Then `--on` goes on with the same deletion. The admin log records each change, the start and the end.
+- Copies outside the site stay: files that someone downloaded, backups, and the records at Stripe and Eventbrite. Delete the managed export and the Storage copy of this handoff on the same date.
 
 ## Handoff record
 

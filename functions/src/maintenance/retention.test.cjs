@@ -106,11 +106,9 @@ test('what an attendee delete clears is covered by the window', () => {
 });
 
 test('the order records keep the payment amounts and Stripe ids', () => {
-  for (const name of ['ticket_orders', 'ticket_payment_attempts']) {
-    assert.equal(COLLECTIONS[name].use, 'partly');
-    assert.match(COLLECTIONS[name].keeps, /amounts/);
-    assert.match(COLLECTIONS[name].keeps, /Stripe .*ids/);
-  }
+  assert.equal(COLLECTIONS.ticket_orders.use, 'partly');
+  assert.match(COLLECTIONS.ticket_orders.keeps, /amounts/);
+  assert.match(COLLECTIONS.ticket_orders.keeps, /Stripe .*ids/);
 });
 
 const EVENT = {

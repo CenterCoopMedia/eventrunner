@@ -31,13 +31,14 @@ const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { SIGNUPS, RATE_LIMITS } = require('../events/signup.cjs');
 const { TOTALS } = require('../events/noticeChoice.cjs');
 const {
-  NOTICES, FIRST_NOTICE_MS, DAY_MS, RETENTION_DAYS, nextStep, giveNotice, alertFailure, closeAlerts, waitingOf,
+  NOTICES, FIRST_NOTICE_MS, DAY_MS, RETENTION_DAYS, ownersOf, nextStep, giveNotice, alertFailure, closeAlerts, waitingOf,
 } = require('./deletionNotices.cjs');
 
 const CLAIM = 'signup-deletion';
 const BATCH = 200;
 
 const retentionRef = (db) => db.collection('config').doc('retention');
+const bootstrapRef = (db) => db.collection('config').doc('bootstrap');
 
 /** When deletion was turned on, or null when it is off. A record that cannot be read is off. */
 function readSince(data) {
@@ -62,10 +63,10 @@ async function deleteSignups({ db, now, deadlineMs }, eventId) {
   const signups = db.collection(SIGNUPS).where('eventId', '==', eventId).limit(BATCH);
   while (now() < deadlineMs) {
     const more = await db.runTransaction(async (tx) => {
-      const [setting, event, record, total, batch] = await Promise.all([
-        tx.get(retentionRef(db)), tx.get(eventRef), tx.get(recordRef), tx.get(totalRef), tx.get(signups),
+      const [setting, event, record, total, batch, bootstrap] = await Promise.all([
+        tx.get(retentionRef(db)), tx.get(eventRef), tx.get(recordRef), tx.get(totalRef), tx.get(signups), tx.get(bootstrapRef(db)),
       ]);
-      const next = nextStep({ sinceMs: readSince(setting.data()), endsAt: event.data()?.endsAt, record: record.data(), nowMs: now() });
+      const next = nextStep({ sinceMs: readSince(setting.data()), endsAt: event.data()?.endsAt, record: record.data(), nowMs: now(), owners: ownersOf(bootstrap.data()) });
       if (next?.step !== 'delete') return false;
       for (const { ref } of batch.docs) tx.delete(ref);
       const people = batch.docs.filter((doc) => doc.data().status === 'registered').length;
@@ -123,6 +124,7 @@ async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = 
     .where('endsAt', '>=', new Date(sinceMs).toISOString())
     .where('endsAt', '<=', new Date(nowMs - RETENTION_DAYS * DAY_MS + FIRST_NOTICE_MS).toISOString())
     .orderBy('endsAt').get();
+  const owners = ownersOf((await bootstrapRef(db).get()).data());
   let config = null;
   const failed = new Set();
   let reachedAll = true;
@@ -135,7 +137,7 @@ async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = 
     try {
       const recordRef = db.collection(NOTICES).doc(eventId);
       const [event, record] = (await db.getAll(ref, recordRef)).map((snap) => (snap.exists ? snap.data() : null));
-      const next = nextStep({ sinceMs, endsAt: event?.endsAt, record, nowMs });
+      const next = nextStep({ sinceMs, endsAt: event?.endsAt, record, nowMs, owners });
       if (!next) continue;
       if (next.step === 'delete') {
         await deleteSignups(deps, eventId);

@@ -29,6 +29,12 @@ test('an import row carries the pitch stepper fields it has, and a legacy row st
   assert.match(readImport({ source: 'external-form', rows: [{ ...row, lengthMinutes: 'long' }] }).error, /Row 1: lengthMinutes/);
 });
 
+test('no pitch is imported after the site deleted its attendee data', async () => {
+  const db = makeFakeDb({ 'config/bootstrap': bootstrap, 'config/event': { timezone: 'America/New_York', days: [{ date: '2026-10-21' }], accountsDeletedOn: '2027-10-21' } });
+  const res = await invoke(db, 'import', 'staff', { source: 'external-form', rows: [row] });
+  assert.deepEqual([res.statusCode, res.body.error.code, db.ids('session_pitches')], [403, 'accounts-deleted', []]);
+});
+
 test('re-importing a pitch updates its content and retains review decisions and notes', async () => {
   const db = makeFakeDb({ 'config/bootstrap': bootstrap });
   const body = { source: 'external-form', rows: [{ ...row, organization: 'Example newsroom', format: 'Panel', leadName: 'Ada', presenter_1_name: 'Bo', presenter_1_email: 'bo@example.test' }] };
