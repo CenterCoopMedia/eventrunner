@@ -173,7 +173,11 @@ function sentForm(row) {
   };
 }
 
-/** Refuse a new banner whose words and link another one shows for part of the same time. */
+/**
+ * Refuse a new banner whose words and link another one shows for part of the
+ * same time. The caller passes the banners that have not ended: visitors no
+ * longer see an ended one, so it is never a second copy.
+ */
 function refuseSameBanner(docSnaps, value) {
   const [startsAt, endsAt] = [timeMs(value.startsAt), timeMs(value.endsAt)];
   const same = docSnaps.some((doc) => {

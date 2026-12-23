@@ -147,8 +147,13 @@ describe('the same words from two forms', () => {
     expect((await post('desk', '', { level: 'urgent', startsAt: at(0), endsAt: at(3 * HOUR) })).statusCode).toBe(409);
     expect((await post('desk', '', { link: { url: 'https://example.org/map', label: 'Map' } })).statusCode).toBe(200);
     expect((await post('desk', '', { startsAt: at(HOUR), endsAt: at(2 * HOUR) })).statusCode).toBe(200);
+    // One that ended is off the site, so its words are free, whatever start is typed.
+    await db.doc('announcements/ended').set({
+      message: 'Parking is full.', level: 'info', link: null, startsAt: new Date(NOW - 2 * HOUR), endsAt: new Date(NOW - HOUR),
+    });
+    expect((await post('desk', '', { message: 'Parking is full.', startsAt: at(-2 * HOUR) })).statusCode).toBe(200);
     // An edit of the banner itself is not a repeat.
-    const [first] = (await rows('announcements')).filter((doc) => doc.data().link === null);
+    const [first] = (await rows('announcements')).filter((doc) => doc.data().message === 'The entrance moved.' && doc.data().link === null);
     expect((await press(save, { id: first.id, announcement: {
       message: 'The entrance moved.', level: 'urgent', startsAt: at(-HOUR), endsAt: at(HOUR), link: null,
     } })).statusCode).toBe(200);

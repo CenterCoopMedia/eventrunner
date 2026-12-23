@@ -65,7 +65,7 @@ describe('AdminAnnouncements', () => {
     expect(screen.getByText('Choose a site banner or an email to your event email list.')).toBeInTheDocument();
   });
 
-  it('says that the same banner is on the site already, and keeps the typed text (#2412)', async () => {
+  it('says that the same banner is on the site already, and keeps the typed text', async () => {
     const words = 'A banner with this text is already on the site, or planned for the same time. Nothing was added. Edit that banner in the list to change it.';
     call.mockRejectedValueOnce(Object.assign(new Error(words), { status: 409, code: 'already-posted' }));
     renderPage();
