@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Suspense } from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
@@ -1994,6 +1994,39 @@ describe('deployed historical demo shell', () => {
     });
     expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Contact support' })).toHaveAttribute('href', 'mailto:support@example.test');
+  });
+});
+
+// Issue #2389: the footer credits the conference's co-organizers.
+describe('Layout footer co-organizers', () => {
+  const footerHtml = (event, options) => renderShell({}, { event, ...options }).container.querySelector('footer').innerHTML;
+  const PARTNERS = [
+    { name: 'Example Library', website: 'https://library.example.org/', logo: null },
+    { name: 'Example College', website: null, logo: null },
+  ];
+
+  it('changes nothing for a missing, null or empty list', () => {
+    const plain = footerHtml(FIXTURE_EVENT);
+    cleanup();
+    expect(footerHtml({ ...FIXTURE_EVENT, coOrganizers: null })).toBe(plain);
+    cleanup();
+    expect(footerHtml({ ...FIXTURE_EVENT, coOrganizers: [] })).toBe(plain);
+  });
+
+  it('names each one, links its website and keeps the operator line', () => {
+    renderShell({}, { event: { ...FIXTURE_EVENT, legal: { operatorName: 'Example Trust' }, coOrganizers: PARTNERS } });
+    const credit = screen.getByRole('region', { name: 'Organized with' });
+    expect(within(credit).getByRole('link', { name: 'Example Library' })).toHaveAttribute('href', 'https://library.example.org/');
+    expect(within(credit).getByText('Example College').closest('a')).toBeNull();
+    expect(screen.getByText('Operated by Example Trust')).toBeInTheDocument();
+  });
+
+  it('has Spanish words', () => {
+    renderShell({}, {
+      event: { ...FIXTURE_EVENT, coOrganizers: PARTNERS },
+      publicLanguage: { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish },
+    });
+    expect(screen.getByRole('region', { name: 'Organizado con' })).toBeInTheDocument();
   });
 });
 

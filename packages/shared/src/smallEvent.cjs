@@ -359,5 +359,6 @@ module.exports = {
   readImage,
   readUrl,
   readLinks,
+  readCoOrganizers,
   smallEventSignupState,
 };

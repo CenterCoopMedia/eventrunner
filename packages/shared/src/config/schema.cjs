@@ -16,6 +16,7 @@ const { safeUrlHref } = require('../urlSafety.cjs');
 const { readClosesAt } = require('../pitchCall.cjs');
 const { internalRoutePath } = require('../languageUrls.cjs');
 const { MAX_TICKET_BUTTON_LABEL_LENGTH } = require('../registration.cjs');
+const { readCoOrganizers } = require('../smallEvent.cjs');
 const {
   BUTTON_CORNERS, BUTTON_SIZES, TICKET_BUTTON_ALIGNS, TICKET_BUTTON_STYLES,
 } = require('../buttonStyle.cjs');
@@ -661,6 +662,8 @@ function validateEventConfig(event) {
 
   validateMilestones(event.milestones, errors);
   validateHomePage(event.homePage, errors);
+  // The partners the site credits as organizers: the same list a small event has (#2389).
+  readCoOrganizers(event.coOrganizers, errors);
 
   const reg = event.registration;
   if (reg != null) {

@@ -15,5 +15,6 @@ export {
   readImage,
   readUrl,
   readLinks,
+  readCoOrganizers,
   smallEventSignupState,
 } from './smallEvent.cjs';

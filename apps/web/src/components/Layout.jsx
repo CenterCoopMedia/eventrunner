@@ -85,6 +85,7 @@ import { contactFormRoute, contactInbox, contactLinkUrl } from '../lib/contactRo
 // every short or still-loading page.
 import FooterPageLinks, { footerPageItems } from './FooterPageLinks.jsx';
 import FooterContent from './FooterContent.jsx';
+import FooterCoOrganizers from './FooterCoOrganizers.jsx';
 import Header from './Header.jsx';
 import { quietActionClass } from './controlClasses.js';
 import { buildNameplate } from './editorial/Nameplate.jsx';
@@ -810,6 +811,7 @@ export default function Layout() {
             <p className="font-heading text-body font-semibold text-text-primary">
               {eventConfig?.name}
             </p>
+            <FooterCoOrganizers coOrganizers={eventConfig?.coOrganizers} text={text} linkClass={FOOTER_LINK_CLASS} />
             <FooterContent blocks={footerContent} />
             <div className="grid gap-sm lg:grid-cols-2 lg:gap-lg">
             <FooterPageLinks items={footerPages} linkClass={FOOTER_LINK_CLASS} />

@@ -14,6 +14,7 @@ const {
 } = require('shared/theme');
 const { listSocialAccounts } = require('shared/config');
 const { isCalendarDate } = require('shared/eventDateTime');
+const { organizedBy } = require('shared/organizer');
 const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
 const { emailImageUrl, pictureTokens } = require('./images.cjs');
@@ -549,7 +550,13 @@ function render({ template, override = null, tokenValues = {}, config, now }) {
     }
     values[key.toLowerCase()] = value;
   }
-  values.host_label = values.operator_name ? `Hosted by ${values.operator_name}` : '';
+  // With co-organizers the header credits them after the operator (#2389).
+  // The footer's name and postal address stay the sender's only.
+  const coOrganizers = config?.event?.coOrganizers;
+  values.host_label = organizedBy(values.operator_name, coOrganizers, 'en')
+    || (values.operator_name ? `Hosted by ${values.operator_name}` : '');
+  values.host_label_es = organizedBy(values.operator_name, coOrganizers, 'es')
+    || (values.operator_name ? `Organiza ${values.operator_name}` : '');
   values.brand_name ??= values.event_name;
   const html = chosenSource({ template, source: effective, values, config });
 
@@ -582,6 +589,7 @@ function render({ template, override = null, tokenValues = {}, config, now }) {
 const GLOBAL_TOKEN_NAMES = Object.freeze([
   ...Object.keys(buildGlobalTokens({})),
   'host_label',
+  'host_label_es',
   'postal_address_html',
   'social_links_html',
 ]);

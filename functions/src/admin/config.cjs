@@ -134,6 +134,7 @@ const EVENT_EDITABLE_KEYS = Object.freeze([
   'venue',
   'sender',
   'legal',
+  'coOrganizers',
   'social',
   'speakerResources',
   'contentLanguages',
