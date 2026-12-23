@@ -769,8 +769,11 @@ export default function AdminEventSettings() {
     const loaded = baseline.current;
     // The days go in date order, as the server stores them (#2481), so the
     // saved rows, an error's row number and the next save's check all agree.
+    // The rows take that order when the save starts, so an error for a row
+    // lands on the row it names, also when the save is refused.
     const sentDays = eventDaysInDateOrder(form.days);
     const dated = sentDays === form.days ? form : { ...form, days: sentDays };
+    if (dated !== form) setForm((current) => (current.days === form.days ? { ...current, days: sentDays } : current));
     const next = toPayload(dated, payloadOptions);
     // A different map picture drops the old caption and credit unless they
     // were changed (imageReplacement.js); null resets a map field.
@@ -851,8 +854,6 @@ export default function AdminEventSettings() {
         },
         // The sent letters are now the ones sessions can point at.
         tracks: markTracksSaved(current.tracks, sentLetters),
-        // The rows take the saved date order, unless a day changed while the save ran.
-        days: current.days === form.days ? sentDays : current.days,
       }));
       setSocialChecked(false);
       setMilestonesChecked(false);
