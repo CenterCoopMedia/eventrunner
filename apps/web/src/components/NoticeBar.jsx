@@ -35,6 +35,7 @@
 // config/event — is the milestones' work (issues 196 and 199).
 import { useState } from 'react';
 import { quietActionClass } from './controlClasses.js';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { focusAsDestination } from '../lib/scrollToTop.js';
 import { eventStorageKey } from '../lib/eventBrowserState.js';
 
@@ -42,8 +43,8 @@ const STORAGE_PREFIX = eventStorageKey('notice-dismissed:');
 
 /** The two levels, each a word and a role. */
 export const NOTICE_LEVELS = Object.freeze({
-  info: Object.freeze({ word: 'Notice', role: 'status' }),
-  urgent: Object.freeze({ word: 'Urgent', role: 'alert' }),
+  info: Object.freeze({ word: 'Notice', spanish: 'Aviso', role: 'status' }),
+  urgent: Object.freeze({ word: 'Urgent', spanish: 'Urgente', role: 'alert' }),
 });
 
 /** Whether this browser has dismissed the notice with this id. */
@@ -81,12 +82,13 @@ export default function NoticeBar({
   id,
   level = 'info',
   children,
-  dismissLabel = 'Dismiss this notice',
+  dismissLabel,
   onDismiss,
   remember = true,
   focusTargetId = 'main-content',
   className = '',
 }) {
+  const { text } = usePublicLanguage();
   // The id this bar dismissed, if it has dismissed one. Keyed by id rather
   // than a flag, so a different notice arriving in the same slot is not
   // hidden by the dismissal of the one before it.
@@ -112,10 +114,12 @@ export default function NoticeBar({
       ].filter(Boolean).join(' ')}
     >
       <div className="stage flex flex-wrap items-baseline gap-x-md gap-y-xs">
-        <span className="notice-bar__word text-folio font-semibold text-text-primary">{shape.word}</span>
-        <p className="min-w-0 flex-1 text-body text-text-primary text-pretty">{children}</p>
+        <span className="notice-bar__word text-folio font-semibold text-text-primary">{text(shape.word, shape.spanish)}</span>
+        {/* The message takes the whole line on a phone. Beside the word and
+            the control it was a column of one or two words (#2416). */}
+        <p className="min-w-0 basis-full text-body text-text-primary text-pretty sm:flex-1">{children}</p>
         <button type="button" className={quietActionClass} onClick={dismiss}>
-          {dismissLabel}
+          {dismissLabel ?? text('Dismiss this notice', 'Cerrar este aviso')}
         </button>
       </div>
     </div>

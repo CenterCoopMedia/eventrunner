@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import NoticeBar, { isNoticeDismissed, rememberNoticeDismissed } from './NoticeBar.jsx';
+import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { renderInEveryStyle } from '../test/everyStyle.jsx';
 
 describe('NoticeBar', () => {
@@ -23,6 +24,16 @@ describe('NoticeBar', () => {
     const bar = screen.getByRole('alert');
     expect(bar).toHaveClass('notice-bar--urgent');
     expect(bar.textContent).toContain('Urgent');
+  });
+
+  it('says its own words in Spanish on a Spanish page', () => {
+    render(
+      <LanguageContext.Provider value={{ ...englishLanguage, language: 'es', text: (english, spanish) => spanish }}>
+        <NoticeBar id="fire" level="urgent">Salón cerrado.</NoticeBar>
+      </LanguageContext.Provider>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/^Urgente/);
+    expect(screen.getByRole('button', { name: 'Cerrar este aviso' })).toBeInTheDocument();
   });
 
   it('dismisses with a stated control and remembers it for this browser', () => {
