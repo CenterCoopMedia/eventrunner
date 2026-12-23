@@ -263,7 +263,7 @@ function buildOgHtml({ template, meta }) {
   // pattern and inject the matched text instead of itself.
   html = TITLE_RE.test(html) ? html.replace(TITLE_RE, () => `<title>${title}</title>`) : html;
   const metaOnly = tags.replace(/^<title>.*<\/title>\n\s*/, '') + oldCopyTag(meta.oldCopy)
-    + pitchCallTag(meta.pitchCall, escapeHtml);
+    + pitchCallTag(meta.pitchCall, escapeHtml) + ticketButtonTag(meta.ticketButton, escapeHtml);
   html = HEAD_CLOSE_RE.test(html)
     ? html.replace(HEAD_CLOSE_RE, () => `    ${metaOnly}\n  </head>`)
     : `${html}\n${metaOnly}`;
@@ -310,7 +310,7 @@ const {
 const { withContentLanguage } = require('shared/languageUrls');
 const { isValidDocId } = require('../cms/store.cjs');
 const { readComingSoon } = require('../cms/launch.cjs');
-const { readOldCopy, oldCopyTag, readNewerPitchCall, pitchCallTag } = require('./oldCopy.cjs');
+const { readOldCopy, oldCopyTag, readNewerPitchCall, pitchCallTag, readTicketButton, ticketButtonTag } = require('./oldCopy.cjs');
 
 /**
  * @param {{ db: FirebaseFirestore.Firestore, getConfig: () => Promise<object>,
@@ -366,8 +366,9 @@ function createUpdatesMetaHandler({
       meta.icon = resolveIcon({ config, publicBase });
 
       const template = await fetchTemplateFn({ publicBase, now });
-      [meta.oldCopy, meta.pitchCall] = await Promise.all([
+      [meta.oldCopy, meta.pitchCall, meta.ticketButton] = await Promise.all([
         readOldCopy({ db, template, log }), readNewerPitchCall({ db, template, log }),
+        readTicketButton({ db, config, now, log }),
       ]);
       const html = buildOgHtml({ template, meta });
 
@@ -1446,6 +1447,7 @@ function buildRouteHtml({ template, meta }) {
   }
   if (meta.oldCopy) tags.push(oldCopyTag(meta.oldCopy));
   if (meta.pitchCall) tags.push(pitchCallTag(meta.pitchCall, escapeHtml));
+  if (meta.ticketButton) tags.push(ticketButtonTag(meta.ticketButton, escapeHtml));
   if (meta.lightView) tags.push(`<meta name="light-view" content="${escapeHtml(meta.lightView)}">`);
   tags.push(`<meta property="og:title" content="${title}">`);
   if (description) tags.push(`<meta property="og:description" content="${description}">`);
@@ -1589,6 +1591,7 @@ function createRouteMetaHandler({
       // Beside the route's own reads; neither rejects.
       const oldCopy = readOldCopy({ db, template, log });
       const pitchCall = readNewerPitchCall({ db, template, log });
+      const ticketButton = readTicketButton({ db, config, now, log });
       const path = requestedRoutePath(req);
       let subject = null;
       let homeBlocks;
@@ -1636,6 +1639,7 @@ function createRouteMetaHandler({
       });
       meta.oldCopy = await oldCopy;
       meta.pitchCall = await pitchCall;
+      meta.ticketButton = await ticketButton;
       res.status(200);
       res.set('Content-Type', 'text/html; charset=utf-8');
       res.set('Content-Language', meta.language);

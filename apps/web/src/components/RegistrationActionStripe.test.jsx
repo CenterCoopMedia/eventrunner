@@ -220,6 +220,24 @@ describe('registration provider destination', () => {
     expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
   });
 
+  it('holds or drops the place by the state in the page, not by the older one of the deploy (issue 2076)', () => {
+    ticketingRequest.mockImplementation(() => new Promise(() => {}));
+    const served = document.createElement('meta');
+    served.name = 'eventrunner-tickets';
+    document.head.append(served);
+    try {
+      for (const [built, now, places] of [[false, true, 2], [true, false, 0]]) {
+        state.ticketing = { provider: 'stripe', catalogPublished: built };
+        served.content = JSON.stringify({ catalogPublished: now, homePrice: null });
+        const { container, unmount } = render(surface());
+        expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(places);
+        unmount();
+      }
+    } finally {
+      served.remove();
+    }
+  });
+
   it('draws no outage link past the wait when the deploy found no published catalog', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     state.ticketing = { provider: 'stripe', catalogPublished: false };

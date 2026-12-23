@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { createRouteMetaHandler, createUpdatesMetaHandler } = require('./og.cjs');
-const { readOldCopy, readNewerPitchCall } = require('./oldCopy.cjs');
+const { readOldCopy, readNewerPitchCall, readTicketButton } = require('./oldCopy.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
 const BUILT = '2026-12-20T12:00:00.000Z';
@@ -111,5 +111,44 @@ test('a changed call holds no page back, and both page functions serve it once',
       assert.equal(html.includes('eventrunner-old-copy'), false, path);
       assert.equal(html.includes('PRIVATE'), false, path);
     }
+  }
+});
+
+// #2076: a ticket catalog save rebuilds nothing, and a sales window opens with no save.
+const CATALOG = {
+  published: true, commercialTermsConfirmed: true, showHomePrice: true, currency: 'usd', capacity: 50,
+  refundPolicy: 'No refunds.', taxTreatment: 'inclusive', supportEmail: 'help@example.org',
+  salesStartAt: '2026-12-20T13:00:00.000Z',
+  ticketTypes: [{ id: 'general', name: 'General "early"', unitAmount: 2000, capacity: 50, active: true, visibility: 'public' }],
+};
+const stripeConfig = {
+  event: { name: 'Example Summit', timezone: 'America/New_York', days: [] },
+  features: { updates: true }, theme: {}, tierA: { publicUrl: 'https://example.org', ticketingProvider: 'stripe' },
+};
+const readButton = (catalog, { config = stripeConfig, at = '2026-12-20T14:00:00Z' } = {}) => readTicketButton({
+  db: makeFakeDb(catalog ? { 'ticket_catalog/current': catalog } : {}), config, now: () => Date.parse(at), log,
+});
+
+test('the ticket button is the present one: published or not, and the price once sales open', async () => {
+  const price = { name: 'General "early"', unitAmount: 2000, regularAmount: null, currency: 'usd' };
+  assert.deepEqual(await readButton(CATALOG), { catalogPublished: true, homePrice: price });
+  assert.deepEqual(await readButton(CATALOG, { at: '2026-12-20T12:30:00Z' }), { catalogPublished: true, homePrice: null });
+  assert.deepEqual(await readButton({ ...CATALOG, published: false }), { catalogPublished: false, homePrice: null });
+  assert.deepEqual(await readButton(null), { catalogPublished: false, homePrice: null });
+  assert.equal(await readButton(CATALOG, { config: { ...stripeConfig, tierA: { ticketingProvider: 'eventbrite' } } }), null);
+  assert.equal(await readTicketButton({ db: { collection() { throw new Error('unavailable'); } }, config: stripeConfig, log }), null);
+});
+
+test('both page functions serve the ticket button in the head, once', async () => {
+  for (const [create, path] of [[createRouteMetaHandler, '/'], [createUpdatesMetaHandler, '/updates/news']]) {
+    let html;
+    const res = { status() { return this; }, set() { return this; }, send(body) { html = body; }, json(body) { throw new Error(JSON.stringify(body)); } };
+    const db = site();
+    await db.collection('ticket_catalog').doc('current').set(CATALOG);
+    await create({ db, getConfig: async () => stripeConfig, fetchTemplateFn: async () => shell(), now: () => Date.parse('2026-12-20T14:00:00Z'), log })(
+      { method: 'GET', path, query: {}, headers: {}, get: () => undefined }, res);
+    const tags = [...html.slice(0, html.indexOf('</head>')).matchAll(/<meta name="eventrunner-tickets" content="([^"]*)">/g)];
+    assert.equal(tags.length, 1, path);
+    assert.deepEqual(JSON.parse(tags[0][1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')), await readButton(CATALOG));
   }
 });
