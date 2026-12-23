@@ -2322,6 +2322,50 @@ test('a second editor who changes the same field is refused, with who changed it
   assert.equal(saved.description, VALID_SESSION_FIELDS.description);
 });
 
+test('an open editor changes the same field twice, whatever form the first save stored', async () => {
+  const actor = { updatedBy: 'admin@example.org', updatedAt: new Date(NOW), status: 'dirty' };
+  const image = { image: 'cms-images/a1/room.png', alt: 'Room' };
+  const event = { title: 'Clinic', ...image };
+  const entry = { year: 2026, title: 'Founded', ...image };
+  const person = (url) => [{ name: 'Rae Okonkwo', role: null, organization: null, bio: null, photo: null, links: [{ label: 'Site', url }] }];
+  // Each row: the record, then a field as typed, as stored, and as another person changes it.
+  const rows = [
+    ['cmsSchedule', VALID_SESSION_FIELDS, 'recordingUrl', 'https://video.example.org', 'https://video.example.org/', 'https://other.example.org/'],
+    ['cmsEvents', event, 'linkUrl', 'https://tickets.example.org', 'https://tickets.example.org/', 'https://other.example.org/'],
+    ['cmsEvents', event, 'color', '#AA3300', '#aa3300', '#112233'], // eslint-disable-line no-restricted-syntax
+    ['cmsEvents', event, 'alt', 'Main room ', 'Main room', 'Small room'],
+    ['cmsEvents', event, 'venueAddress', '1 Main St,\nMontclair', '1 Main St, Montclair', '2 Main St'],
+    ['cmsEvents', event, 'people', person('https://rae.example.org'), person('https://rae.example.org/'), person('https://other.example.org/')],
+    ['cmsOrganizations', { name: 'Example Library' }, 'url', 'https://library.example.org', 'https://library.example.org/', 'https://other.example.org/'],
+    ['cmsOrganizations', { name: 'Example Library' }, 'description', ' Books. ', 'Books.', 'Maps.'],
+    ['cmsTimeline', entry, 'url', 'https://history.example.org', 'https://history.example.org/', 'https://other.example.org/'],
+    ['cmsTimeline', entry, 'description', 'One\r\nTwo ', 'One\nTwo', 'Three'],
+    ['cmsTimeline', entry, 'alt', ' First room', 'First room', 'Small room'],
+    ['cmsContent', { section: 'about', field: 'intro', blockType: 'richtext', value: '<p>Old</p>' }, 'value', '<p onclick="x">Text<br /></p>', '<p>Text<br></p>', '<p>Theirs</p>'],
+  ];
+  for (const [collection, record, key, typed, stored, theirs] of rows) {
+    const id = collection === 'cmsContent' ? 'about__intro' : 'one';
+    const db = makeFakeDb({ [`${collection}_drafts/${id}`]: { ...record, ...actor } });
+    const save = async (value, opened) => {
+      const res = fakeRes();
+      const target = collection === 'cmsContent' ? { section: 'about', field: 'intro' } : { collection, docId: id };
+      await createCmsUpdateContentHandler(deps(db))(req({ body: { ...target, fields: { [key]: value }, expected: { [key]: opened } }, rawBody: true }), res);
+      return res.statusCode;
+    };
+    const read = () => db.read(`${collection}_drafts`, id)[key];
+    const label = `${collection}.${key}`;
+    const before = record[key];
+    assert.equal(await save(typed, before), 200, label);
+    assert.deepEqual(read(), stored, label);
+    // The form still holds the typed text as the value it opened.
+    assert.equal(await save(theirs, typed), 200, `${label}: second change`);
+    assert.deepEqual(read(), theirs, label);
+    // The field really moved on, so the form that opened the typed text is refused.
+    assert.equal(await save(before ?? null, typed), 409, `${label}: outdated`);
+    assert.deepEqual(read(), theirs, label);
+  }
+});
+
 test('a save without the opened values still writes as before', async () => {
   const db = openedSession();
   assert.equal((await saveSession(db, { title: 'Title from A' }, VALID_SESSION_FIELDS)).statusCode, 200);

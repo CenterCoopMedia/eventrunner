@@ -91,9 +91,11 @@ class EditConflict extends ConfirmationConflict {
  * the save is refused with EditConflict rather than writing it back. A
  * caller whose record may not exist yet (a first save, a restore) passes
  * `missing: 'create'`, and then the sent fields are written as they are.
- * `comparable(value)` maps two encodings of one value to the same value
+ * `comparable(value, key)` maps two encodings of one value to the same value
  * before each comparison (a deletion marker and an absent field, say); the
- * value written is the one sent or stored.
+ * value written is the one sent or stored. A save that stores a field in
+ * another form than typed gives the stored form here: an open editor holds
+ * the typed form as opened after its own save (#2443).
  * `replace` is for a save that writes the whole record: `ignore` lists the
  * stored keys the save owns itself (stamps, derived values).
  */
@@ -117,8 +119,8 @@ function mergeOpenedFields({
   }
   const fields = {};
   const conflicts = [];
-  const same = (a, b) => sameValue(comparable(a), comparable(b));
   for (const key of keys) {
+    const same = (a, b) => sameValue(comparable(a, key), comparable(b, key));
     const value = sent[key];
     let next;
     if (same(opened[key], current[key]) || same(value, current[key])) next = value;
