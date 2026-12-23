@@ -443,6 +443,24 @@ test('a check-in before the event counts for its first day', async () => {
   assert.equal((await call(checkInAt(db, '2027-05-14T13:00:00Z'), SCAN)).body.result, 'checked_in');
 });
 
+test('an evening that runs past midnight counts as the day it started', async () => {
+  const scans = async (days, instants) => {
+    const db = dbFor({ 'config/event': { ...EVENT_DAYS, days } });
+    const results = [];
+    for (const instant of instants) results.push((await call(checkInAt(db, instant), SCAN)).body.result);
+    return results;
+  };
+  const day = (id, date, startTime) => ({ id, date, startTime, endTime: '23:59' });
+  // New York: 11 PM on day one, then 12:30, 3:59 and 4:00 AM on day two.
+  assert.deepEqual(await scans([day('one', '2027-05-13', '09:00'), day('two', '2027-05-14', '09:00')],
+    ['2027-05-14T03:00:00Z', '2027-05-14T04:30:00Z', '2027-05-14T07:59:00Z', '2027-05-14T08:00:00Z']),
+  ['checked_in', 'already_checked_in', 'already_checked_in', 'checked_in']);
+  // A day that starts at 3 AM opens then.
+  assert.deepEqual(await scans([day('one', '2027-05-13', '09:00'), day('two', '2027-05-14', '03:00')],
+    ['2027-05-14T03:00:00Z', '2027-05-14T06:59:00Z', '2027-05-14T07:00:00Z']),
+  ['checked_in', 'already_checked_in', 'checked_in']);
+});
+
 test('a main day and an evening event on one date are two event days', async () => {
   const days = [{ id: 'main', date: '2027-05-13', startTime: '08:30', endTime: '17:00' },
     { id: 'evening', date: '2027-05-13', startTime: '17:30', endTime: '19:30' }, { id: 'two', date: '2027-05-14', startTime: '09:00', endTime: '17:00' }];
