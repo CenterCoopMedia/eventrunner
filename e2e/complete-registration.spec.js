@@ -65,6 +65,7 @@ test('a ticket holder answers the registration questions from the dashboard remi
 
     await page.getByRole('link', { name: 'Back to your dashboard' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Your registration' })).toContainText('You answered the organizers’ questions.');
     await expect(page.getByRole('region', { name: 'Complete your registration' })).toHaveCount(0);
   } finally {
     await Promise.all([formRef.delete(), db.collection('tickets').doc(ticketId).delete(), db.collection('ticket_answers').doc(ticketId).delete()]);

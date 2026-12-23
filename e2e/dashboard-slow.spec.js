@@ -1,8 +1,8 @@
-// The attendee dashboard on a slow network: its cards draw together, so a card
-// with a late answer does not move the others.
-/* global window */
+// The attendee dashboard on a slow network: its cards draw together, and the
+// registration card keeps its place, so a late answer does not move the others.
+/* global document, window */
 import { test, expect } from './fixtures.mjs';
-import { adminAuth, adminDb, ensureUser, signIn } from './helpers.mjs';
+import { FUNCTIONS_ORIGIN, adminAuth, adminDb, ensureUser, signIn } from './helpers.mjs';
 
 // The built app, so the delay counts for the reader's requests and not for each source file.
 test.use({ bundled: true });
@@ -57,4 +57,31 @@ for (const width of [390, 1440]) test(`the cards draw together at ${width}px`, a
   const moved = shifts.reduce((sum, { value }) => sum + value, 0);
   console.log(`dashboard ${width}px layout shift ${moved.toFixed(4)}`);
   expect(moved, JSON.stringify(shifts)).toBeLessThan(0.005);
+});
+
+// The tickets behind the registration card come from a function, and a cold one
+// takes seconds. The other cards are drawn before it answers.
+for (const width of [390, 1440]) for (const result of ['answer', 'failure']) test(`a late registration ${result} moves no card at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await signIn(page, email);
+  const { promise: held, resolve: release } = Promise.withResolvers();
+  await page.route(`${FUNCTIONS_ORIGIN}/ticketingMyTickets`, async (route) => {
+    await held;
+    if (result === 'failure') await route.abort();
+    else await route.continue();
+  });
+  await page.goto('/dashboard');
+  const card = page.locator('section[aria-labelledby="registration-reminder-heading"]');
+  await expect(card.getByText('Checking your answers…')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('region', { name: 'My sessions' }).getByRole('listitem')).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
+  const places = () => page.locator('#main-content h2').evaluateAll((nodes) => nodes.map((node) => {
+    const { left, top } = node.getBoundingClientRect();
+    return [left + window.scrollX, top + window.scrollY];
+  }));
+  const before = await places();
+  expect(before.length).toBeGreaterThan(2);
+  release();
+  await expect(card.getByText(result === 'failure' ? 'Your answers could not be checked.' : 'The organizers have a few questions for you.')).toBeVisible({ timeout: 20_000 });
+  expect(await places()).toEqual(before);
 });
