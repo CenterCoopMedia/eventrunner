@@ -176,7 +176,8 @@ it('has a decision for every collection with personal data', () => {
 it('is off without the switch, deletes nothing before the date, and never without both emails', async () => {
   const before = await everything();
   await run(due(400));
-  expect(await everything()).toEqual(before);
+  // Only the note that a conference ended.
+  expect(await everything()).toEqual({ ...before, 'retention_notices/_ended': { endsAt: new Date(END).toISOString() } });
   await toTheDate();
   await run(due(0) - 1);
   expect([await idsOf('tickets'), accounts.size, (await record()).startedAt]).toEqual([['disputed_0', 'eventbrite_1', 'no_order', 'settled_0'], 4, undefined]);

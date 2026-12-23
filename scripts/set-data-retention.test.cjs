@@ -21,8 +21,8 @@ function setup() {
 }
 
 test('the command needs an operator and one clear choice', () => {
-  assert.deepEqual(readArgs(['--actor', ACTOR, '--on']), { ok: true, actor: ACTOR, conference: false, on: true });
-  assert.deepEqual(readArgs(['--actor', ACTOR, '--off']), { ok: true, actor: ACTOR, conference: false, on: false });
+  assert.deepEqual(readArgs(['--actor', ACTOR, '--on']), { ok: true, actor: ACTOR, conference: false, on: true, bothEvents: false });
+  assert.deepEqual(readArgs(['--actor', ACTOR, '--off']), { ok: true, actor: ACTOR, conference: false, on: false, bothEvents: false });
   for (const argv of [
     ['--on'], ['--actor', ACTOR], ['--actor', ACTOR, '--on', '--off'], ['--actor', ACTOR, '--days', '180'],
     ['--actor', ACTOR, '--of'], ['--actor', ACTOR, '--off', 'now'],
@@ -73,4 +73,22 @@ test('on goes on with a deletion that began, and only with that one', async () =
   await record.update({ deletedAt: '2028-03-12T09:00:00.000Z' });
   await site.run(['--conference', '--on'], '2028-03-12T10:00:00.000Z');
   assert.equal(site.db.read('config', 'event').conferenceDeletionSince, '2028-03-12T10:00:00.000Z');
+});
+
+test('a site that held two events deletes nothing until --both-events', async () => {
+  const site = setup();
+  const event = site.db.collection('config').doc('event');
+  await assert.doesNotReject(event.set({ timezone: 'America/New_York', days: [{ date: '2027-03-12' }] }));
+  // On after the end: the end is noted, so later days are seen as a second event.
+  await site.run(['--conference', '--on'], '2027-06-01T00:00:00.000Z');
+  assert.deepEqual(site.db.read('retention_notices', '_ended'), { endsAt: '2027-03-13T05:00:00.000Z' });
+  await event.update({ days: [{ date: '2028-03-10' }] });
+  await site.run(['--conference', '--on'], '2027-06-02T00:00:00.000Z');
+  assert.match(site.out.at(-1), /deletes nothing by itself, because this site held two events/);
+  await site.run(['--conference', '--on', '--both-events'], '2027-06-03T00:00:00.000Z');
+  assert.match(site.out.at(-1), /on 2029-03-11 at the earliest/);
+  assert.equal(site.db.read('retention_notices', '_ended'), undefined);
+  assert.equal(site.db.read('config', 'event').conferenceDeletionSince, '2027-06-01T00:00:00.000Z');
+  assert.equal((await site.rows()).filter(({ details }) => details.bothEvents).length, 1);
+  assert.match(readArgs(['--actor', ACTOR, '--both-events', '--on']).message, /goes with --conference --on/);
 });

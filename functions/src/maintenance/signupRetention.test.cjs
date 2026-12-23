@@ -75,6 +75,18 @@ test('the Owners get two emails, then the sign-ups go and the count stays', asyn
   assert.deepEqual(rows.map(({ action, details }) => [action, details]), [['delete-old-event-signups', { deleted: 2, people: 1 }]]);
 });
 
+test('an Owner who came after the emails gets one before the sign-ups go', async () => {
+  const bootstrap = { adminEmails: ['owner@example.org'] };
+  const site = setup({ bootstrap, docs: { 'config/bootstrap': bootstrap } });
+  for (const day of [-30, -7]) await site.run(due(day));
+  bootstrap.adminEmails.push('new@example.org');
+  await site.db.collection('config').doc('bootstrap').set(bootstrap);
+  await site.run(due(0));
+  assert.deepEqual([site.sent.length, site.sent.at(-1).to?.email ?? site.sent.at(-1).to, site.people()], [3, 'new@example.org', ['a', 'b']]);
+  await site.run(due(7));
+  assert.deepEqual([site.sent.length, site.people()], [3, []]);
+});
+
 test('a late email moves the date and keeps the full notice of 30 and 7 days', async () => {
   const site = setup();
   await site.run(due(50));

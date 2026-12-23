@@ -126,13 +126,62 @@ test('an Owner whose email is refused is named on the page and raises one alert,
   assert.deepEqual([(await site.status()).waiting, (await site.alerts()).map(({ resolved }) => resolved)], [null, [true]]);
 });
 
-test('a later last day starts again, and closes the alert', async () => {
-  const site = conference({ accept: () => false });
-  await site.run(due(-30));
+test('a last day that moves before the event ended starts again', async () => {
+  const site = conference();
+  await site.run(END - DAY);
   await site.db.collection('config').doc('event').set({ ...EVENT, days: [{ date: '2028-03-10' }] });
-  await site.run(due(-29));
-  assert.deepEqual([(await site.status()).waiting, (await site.alerts()).map(({ resolved }) => resolved)], [null, [true]]);
-  assert.match((await site.status()).deleteAfter, /^2029-03-11/);
+  await site.run(END + DAY);
+  assert.deepEqual([await site.alerts(), (await site.status()).deleteAfter.slice(0, 10)], [[], '2029-03-11']);
+});
+
+test('a site that held two events emails nobody, deletes nothing and raises one alert', async () => {
+  const site = conference({ accept: () => false, event: { conferenceDeletionSince: undefined } });
+  // The first event ends with the switch off, and the days of the second one come later.
+  await site.run(END);
+  const second = { ...EVENT, days: [{ date: '2028-03-10' }] };
+  await site.db.collection('config').doc('event').set(second);
+  for (const day of [1, 2, 700, 800]) await site.run(due(day));
+  assert.deepEqual([site.sent.length, site.record()], [0, undefined]);
+  assert.deepEqual((await site.alerts()).map(({ step, resolved }) => [step, resolved]), [['two-events', false]]);
+  assert.match((await site.alerts())[0].message, /held two events/);
+  assert.deepEqual(await site.status(), { deleteAfter: null, waiting: { earlierEvent: true }, deleted: null });
+  // The decision: scripts/set-data-retention.cjs --both-events takes the note away.
+  await site.db.collection('retention_notices').doc('_ended').delete();
+  await site.run(due(801));
+  assert.equal(site.sent.length, 2);
+  assert.deepEqual((await site.alerts()).filter(({ resolved }) => !resolved).map(({ step }) => step), ['first']);
+});
+
+test('a second event after a finished deletion is not in doubt', async () => {
+  const site = conference();
+  await site.run(END);
+  await site.db.collection('retention_notices').doc('_ended').delete();
+  await site.db.collection('retention_notices').doc('_conference').set({ endsAt: new Date(END).toISOString(), deletedAt: new Date(due(0)).toISOString() });
+  await site.run(due(1));
+  await site.db.collection('config').doc('event').set({ ...EVENT, days: [{ date: '2029-03-09' }] });
+  await site.run(due(2));
+  assert.deepEqual([await site.alerts(), (await site.status()).deleteAfter.slice(0, 10)], [[], '2030-03-10']);
+});
+
+test('an Owner who came after the emails gets one, and the date moves', async () => {
+  const adminEmails = ['owner@example.org', 'second@example.org'];
+  let works = false;
+  const site = conference({ adminEmails, accept: (message) => works || (message.to?.email ?? message.to) !== 'third@example.org' });
+  for (const day of [-30, -7]) await site.run(due(day));
+  assert.equal(site.sent.length, 4);
+  // `adminEmails` is the list that the emails use, and the record is the one the job reads.
+  adminEmails.push('third@example.org');
+  await site.db.collection('config').doc('bootstrap').set({ adminEmails });
+  await site.run(due(-1));
+  assert.deepEqual((await site.status()).waiting, { since: new Date(due(-1)).toISOString(), owners: ['third@example.org'] });
+  assert.deepEqual((await site.alerts()).map(({ step, resolved }) => [step, resolved]), [['second', false]]);
+  works = true;
+  await site.run(due(0));
+  assert.deepEqual(site.sent.slice(4).map((message) => message.to?.email ?? message.to), ['third@example.org', 'third@example.org']);
+  assert.match(site.sent.at(-1).subject, /March 19, 2028$/);
+  assert.deepEqual(await site.status(), { deleteAfter: new Date(due(7)).toISOString(), waiting: null, deleted: null });
+  await site.run(due(7) - 1);
+  assert.deepEqual([site.sent.length, site.record().startedAt, (await site.alerts()).map(({ resolved }) => resolved)], [6, undefined, [true]]);
 });
 
 test('only staff read the date', async () => {

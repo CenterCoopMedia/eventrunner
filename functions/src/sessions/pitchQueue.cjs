@@ -3,6 +3,7 @@
 const { createHash } = require('node:crypto');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { checkAccountsOpen } = require('../core/demoWrites.cjs');
 const { isValidDocId, writeDraft } = require('../cms/store.cjs');
 const { validateSessionShape, validateSessionStructure } = require('../schedule/sessions.cjs');
 const { internals: { readSubmission, lastSourceValues, MAX_BODY_BYTES } } = require('./pitches.cjs');
@@ -91,6 +92,8 @@ async function importPitches({ db, actor, body, at }) {
   const parsed = readImport(body);
   if (parsed.error) fail(400, 'bad-request', parsed.error);
   return db.runTransaction(async (tx) => {
+    const open = await checkAccountsOpen({ db, transaction: tx });
+    if (!open.ok) fail(open.status, open.code, open.message);
     const refs = parsed.rows.map((row) => db.collection('session_pitches').doc(row.id));
     const snaps = await Promise.all(refs.map((ref) => tx.get(ref)));
     let imported = 0;

@@ -34,7 +34,7 @@
 const { conferenceEnd, conferenceDeletionSince } = require('shared/config/dataDeletion');
 const { accountsDeletedOn } = require('shared/config/lifecycle');
 const { splitEventDateTime } = require('shared/eventDateTime');
-const { NOTICES, CONFERENCE, nextStep, raiseAlert } = require('./deletionNotices.cjs');
+const { NOTICES, CONFERENCE, ENDED, ownersOf, nextStep, raiseAlert } = require('./deletionNotices.cjs');
 const { refusalFor } = require('../users/records.cjs');
 const { orderWithoutNames, isOrderSettled, SETTLED_BY } = require('../ticketing/orderNames.cjs');
 
@@ -94,7 +94,8 @@ class OutOfTime extends Error {}
 /** Read the event and the record in a transaction, and stop unless the deletion is still due. */
 async function requireDue(tx, { db, now, step }) {
   const [event, record] = (await Promise.all([tx.get(eventRef(db)), tx.get(recordRef(db))])).map((snap) => snap.data());
-  const next = nextStep({ sinceMs: conferenceDeletionSince(event), endsAt: conferenceEnd(event)?.endsAt, record, nowMs: now() });
+  const owners = record?.startedAt ? [] : ownersOf((await tx.get(db.collection('config').doc('bootstrap'))).data());
+  const next = nextStep({ sinceMs: conferenceDeletionSince(event), endsAt: conferenceEnd(event)?.endsAt, record, nowMs: now(), owners });
   if (next?.step !== 'delete') throw new Stopped();
   if (step && record.done?.includes(step)) throw new StepDone();
   return { event, record };
@@ -388,6 +389,8 @@ function finish(deps) {
     const { done: _done, accountsPass: _pass, ...rest } = record;
     const at = new Date(now());
     tx.set(recordRef(db), { ...rest, deletedAt: at.toISOString() });
+    // A later event on this site finds nothing of this one.
+    tx.delete(db.collection(NOTICES).doc(ENDED));
     tx.set(db.collection('admin_logs').doc(), {
       action: 'finish-conference-deletion', docPath: `${NOTICES}/${CONFERENCE}`, uid: null, email: null, at,
       details: { accounts: record.counts.accounts.go, orders: record.counts.orders.go + record.counts.orders.wait },

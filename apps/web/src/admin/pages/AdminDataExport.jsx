@@ -222,7 +222,11 @@ function DeletionPanel({ call, timeZone, began }) {
       <div className={`min-h-[5lh] text-admin-base text-admin-ink ${began ? 'sm:min-h-[3.5lh] xl:min-h-[2.5lh]' : 'sm:min-h-[2.25lh]'}`} aria-live="polite" aria-busy={!answer && !failed ? 'true' : undefined}>
         {failed ? (
           <p>The deletion date could not be read. <button type="button" className={linkButtonClass} onClick={load}>Try again</button></p>
-        ) : !answer ? <p>Reading the date…</p> : answer.deleted ? <DeletedData deleted={answer.deleted} on={answer.deleteAfter !== null} waiting={waiting} day={day} /> : waiting ? (
+        ) : !answer ? <p>Reading the date…</p> : answer.deleted ? <DeletedData deleted={answer.deleted} on={answer.deleteAfter !== null} waiting={waiting} day={day} /> : waiting?.earlierEvent ? (
+          <p>
+            <strong>Nothing is deleted by itself.</strong> This site held an earlier event too, and the deletion would take the data of both. We decide with you what goes and when.
+          </p>
+        ) : waiting ? (
           <p>
             <strong>The deletion has waited since {day(waiting.since)}.</strong>{' '}
             {waiting.owners.length === 0 ? 'The site has no Owner it can email.' : `Our email did not reach ${waiting.owners.join(' and ')}.`}{' '}

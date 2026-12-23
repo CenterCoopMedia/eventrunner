@@ -230,6 +230,7 @@ test.describe.serial('event data export', () => {
     const db = adminDb();
     const eventDoc = db.collection('config').doc('event');
     const noticeDoc = db.collection('retention_notices').doc('_conference');
+    const endedDoc = db.collection('retention_notices').doc('_ended');
     try {
       await eventDoc.set({ conferenceDeletionSince: '2020-01-01T00:00:00.000Z' }, { merge: true });
       const { endsAt } = conferenceEnd((await eventDoc.get()).data());
@@ -271,14 +272,26 @@ test.describe.serial('event data export', () => {
         await expect(panel).toContainText('Student, valid: 74');
         await pictures(name);
       }
-      await eventDoc.update({ accountsDeletedOn: FieldValue.delete() });
+      const since = (await eventDoc.get()).data().conferenceDeletionSince;
+      await eventDoc.update({ conferenceDeletionSince: FieldValue.delete() });
+      await noticeDoc.set({ endsAt, told: [], startedAt, counts });
+      await page.reload();
+      await expect(panel).toContainText('It is turned off now, so the rest of the data stays.');
+      await pictures('deletion-off-halfway');
+      await eventDoc.update({ conferenceDeletionSince: since, accountsDeletedOn: FieldValue.delete() });
+      await endedDoc.set({ endsAt: '2025-10-22T04:00:00.000Z' });
+      await noticeDoc.delete();
+      await page.reload();
+      await expect(panel).toContainText('This site held an earlier event too');
+      await pictures('deletion-two-events');
+      await endedDoc.delete();
       await noticeDoc.set({ endsAt, told: [], waiting: { since: '2026-12-15T12:00:00.000Z' } });
       await page.reload();
       await panel.getByRole('link', { name: 'Open Access' }).press('Enter');
       await expect(page).toHaveURL(/\/admin\/access$/);
     } finally {
       await eventDoc.update({ conferenceDeletionSince: FieldValue.delete(), accountsDeletedOn: FieldValue.delete() });
-      await noticeDoc.delete();
+      await Promise.all([noticeDoc.delete(), endedDoc.delete()]);
     }
   });
 

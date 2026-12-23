@@ -18,7 +18,8 @@
  *
  * NO EMAIL, NO DELETE. A step counts only when the mail provider accepted
  * the email to every Owner. `told` keeps the Owners it accepted, hashed, and
- * the others are tried again the next day.
+ * the others are tried again the next day. An Owner who was added after the
+ * second email gets it too, and the date moves to 7 days later at least.
  *
  * NEVER SILENT. A step that is due and refused puts `waiting` on the record,
  * which the Owner's page shows, and opens one row in `system_errors`, which
@@ -42,6 +43,8 @@ const { getDefaultTemplate } = require('../email/templates.cjs');
 
 const NOTICES = 'retention_notices';
 const CONFERENCE = '_conference';
+/** The first conference end that passed on this site while its data was still here (conferenceRetention.cjs). */
+const ENDED = '_ended';
 const DAY_MS = 86_400_000;
 const FIRST_NOTICE_MS = 30 * DAY_MS;
 const SECOND_NOTICE_MS = 7 * DAY_MS;
@@ -58,11 +61,12 @@ const recordFor = (record, endsAt) => (record && record.endsAt === endsAt ? reco
 const dueMsOf = (record, endsAt) => Math.max(Date.parse(endsAt) + RETENTION_DAYS * DAY_MS, Date.parse(recordFor(record, endsAt).deleteAfter) || 0);
 
 /**
- * What one subject needs now.
+ * What one subject needs now. `owners` are the addresses of today, needed
+ * until the deletion began.
  *
  * @returns {{ step: 'first'|'second'|'delete', deleteAfterMs: number }|null}
  */
-function nextStep({ sinceMs, endsAt, record, nowMs }) {
+function nextStep({ sinceMs, endsAt, record, nowMs, owners }) {
   if (!covers(sinceMs, endsAt) || Date.parse(endsAt) > nowMs) return null;
   const done = recordFor(record, endsAt);
   if (done.deletedAt) return null;
@@ -70,7 +74,9 @@ function nextStep({ sinceMs, endsAt, record, nowMs }) {
   if (!done.firstNoticeAt) {
     return nowMs >= dueMs - FIRST_NOTICE_MS ? { step: 'first', deleteAfterMs: Math.max(dueMs, nowMs + FIRST_NOTICE_MS) } : null;
   }
-  if (!done.secondNoticeAt) {
+  const begun = Boolean(done.startedAt) || done.people !== undefined;
+  const late = !begun && Boolean(done.secondNoticeAt) && owners.some((email) => !done.told.includes(hashOwner(email)));
+  if (!done.secondNoticeAt || late) {
     return nowMs >= dueMs - SECOND_NOTICE_MS ? { step: 'second', deleteAfterMs: Math.max(dueMs, nowMs + SECOND_NOTICE_MS) } : null;
   }
   return nowMs >= dueMs ? { step: 'delete', deleteAfterMs: dueMs } : null;
@@ -133,6 +139,8 @@ async function tellOwners({ sendEmail, config, log, nowMs }, subject, { step, de
 }
 
 const ALERT = 'data-retention-waiting';
+const CLOSER = 'data-retention';
+const TWO_EVENTS = 'two-events';
 /** One alert for each step. telemetry/systemErrors.cjs sends it when the row is made. */
 const alertRefFor = (db, { claim, key, endsAt }, step) => db.collection('system_errors')
   .doc(crypto.createHash('sha256').update(`${claim}:${key}:${endsAt}:${step}`).digest('hex'));
@@ -157,18 +165,19 @@ const alertFailure = (deps, subject) => raiseAlert(deps, subject, 'failed',
  * or on again, or a pass that failed now works.
  *
  * @param {{ db, nowMs: number, claim: string, sinceMs: number|null, failed?: Set<string>,
- *           endOf: (tx: object, key: string) => Promise<string|undefined> }} args
- *   `failed` holds the keys that failed in this pass
+ *           twoEvents?: boolean, endOf: (tx: object, key: string) => Promise<string|undefined> }} args
+ *   `failed` holds the keys that failed in this pass, and `twoEvents` says
+ *   that the site held an earlier conference (conferenceRetention.cjs)
  */
-async function closeAlerts({ db, nowMs, claim, sinceMs, failed = new Set(), endOf }) {
+async function closeAlerts({ db, nowMs, claim, sinceMs, failed = new Set(), twoEvents = false, endOf }) {
   const open = await db.collection('system_errors').where('kind', '==', ALERT).where('claim', '==', claim).where('resolved', '==', false).get();
   for (const { ref } of open.docs) {
     await db.runTransaction(async (tx) => {
       const alert = (await tx.get(ref)).data();
       if (alert?.resolved !== false) return;
       const [endsAt, record] = await Promise.all([endOf(tx, alert.key), tx.get(db.collection(NOTICES).doc(alert.key)).then((snap) => snap.data())]);
-      const holds = alert.step === 'failed' ? failed.has(alert.key) : Boolean(recordFor(record, endsAt).waiting);
-      if (!covers(sinceMs, endsAt) || !holds) tx.update(ref, { resolved: true, resolvedAt: new Date(nowMs), resolvedBy: 'data-retention' });
+      const holds = { failed: failed.has(alert.key), [TWO_EVENTS]: twoEvents }[alert.step] ?? Boolean(recordFor(record, endsAt).waiting);
+      if (!covers(sinceMs, endsAt) || !holds) tx.update(ref, { resolved: true, resolvedAt: new Date(nowMs), resolvedBy: CLOSER });
     });
   }
 }
@@ -181,11 +190,13 @@ function recordNotice(db, subject, { step, deleteAfterMs, told, owners, refused,
   return db.runTransaction(async (tx) => {
     const [stored, alert] = (await Promise.all([tx.get(recordRef), tx.get(alertRef)])).map((snap) => snap.data());
     const record = stored?.endsAt === endsAt ? stored : { endsAt };
-    if (record[`${step}NoticeAt`]) return;
+    // Another pass recorded this step, and no Owner came after it.
+    if (record[`${step}NoticeAt`] && (step === 'first' || owners.every((owner) => record.told.includes(owner)))) return;
     const all = new Set([...(record.told ?? []), ...told]);
     const done = owners.length > 0 && owners.every((owner) => all.has(owner));
     if (!done && !refused && told.length === 0) return;
     const at = new Date(nowMs);
+    if (refused && !done && alert?.resolvedBy === CLOSER) tx.update(alertRef, { resolved: false, resolvedBy: null });
     if (refused && !done && !alert) {
       const why = owners.length === 0 ? 'the site cannot email its Owners' : 'the email to an Owner was not accepted';
       tx.set(alertRef, alertRow(subject, step, at, `The deletion of ${subject.what} waits: ${why}. The site tries again each day.`));
@@ -196,8 +207,8 @@ function recordNotice(db, subject, { step, deleteAfterMs, told, owners, refused,
       ...(done || !(refused || waiting) ? {} : { waiting: waiting ?? { since: at.toISOString() } }),
       // Nobody was told a date yet, so there is none to keep.
       ...(all.size === 0 ? {} : { deleteAfter: new Date(Math.max(deleteAfterMs, Date.parse(record.deleteAfter) || 0)).toISOString() }),
-      // The next step starts with nobody told.
-      told: done ? [] : [...all],
+      // The second step starts with nobody told. Its own list stays, to find an Owner who came later.
+      told: done && step === 'first' ? [] : [...all],
       ...(done ? { [`${step}NoticeAt`]: at.toISOString() } : {}),
     });
   });
@@ -226,6 +237,6 @@ function waitingOf({ sinceMs, endsAt, record, bootstrap }) {
 }
 
 module.exports = {
-  NOTICES, CONFERENCE, FIRST_NOTICE_MS, DAY_MS, RETENTION_DAYS, deletionDue,
-  nextStep, dueMsOf, giveNotice, raiseAlert, alertFailure, closeAlerts, waitingOf,
+  NOTICES, CONFERENCE, ENDED, TWO_EVENTS, FIRST_NOTICE_MS, DAY_MS, RETENTION_DAYS, deletionDue,
+  covers, ownersOf, nextStep, dueMsOf, giveNotice, raiseAlert, alertFailure, closeAlerts, waitingOf,
 };

@@ -263,6 +263,13 @@ describe('AdminDataExport', () => {
       expect(screen.getByRole('link', { name: 'Open Access' })).toHaveAttribute('href', '/admin/access');
     });
 
+    it('says that a site with two events deletes nothing by itself', async () => {
+      eventConfig = CONFERENCE;
+      callMock.mockResolvedValueOnce({ deleteAfter: null, waiting: { earlierEvent: true }, deleted: null });
+      renderPage();
+      expect((await screen.findByText('Nothing is deleted by itself.')).closest('p')).toHaveTextContent(/held an earlier event too/);
+    });
+
     const counts = {
       accounts: { go: 41, staff: 2, speakers: 9 }, orders: { go: 36, wait: 1, done: 0 },
       admissions: [{ type: 'General', status: 'valid', count: 30 }, { type: 'Student', status: 'refunded', count: 1 }],
