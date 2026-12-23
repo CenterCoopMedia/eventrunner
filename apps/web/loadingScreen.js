@@ -1,10 +1,12 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadingScreenHtml } from './src/lib/loadingScreenMarkup.js';
+import { writeLoadingScreen } from 'shared/loadingScreen';
 
-export { loadingScreenHtml };
-
-/** Vite plugin: writes the mode script into <head> and the intro at the top of <body> for a built site. */
+/**
+ * Vite plugin: writes the loading screen into a built site's HTML. The server
+ * replaces it with the present one on each public page (og.cjs); the account
+ * pages are served as built.
+ */
 export default function loadingScreen({ generatedDir, bucket = '', site = '' }) {
   return {
     name: 'loading-screen',
@@ -13,15 +15,7 @@ export default function loadingScreen({ generatedDir, bucket = '', site = '' }) 
       order: 'pre',
       async handler(html) {
         const { eventConfig, theme } = await import(/* @vite-ignore */ pathToFileURL(path.join(generatedDir, 'eventConfig.js')).href);
-        const intro = loadingScreenHtml({ theme, eventName: eventConfig?.name, bucket, site });
-        if (!intro) return html;
-        // The mode script goes in <head>, so no paint can come before it;
-        // the screen itself opens <body>. Callbacks, so `$&` in a name stays
-        // literal text.
-        const at = intro.indexOf('<div id="site-intro"');
-        return html
-          .replace('</head>', () => `  ${intro.slice(0, at)}\n  </head>`)
-          .replace('<body>', () => `<body>\n    ${intro.slice(at)}`);
+        return writeLoadingScreen(html, { theme, eventName: eventConfig?.name, bucket, site });
       },
     },
   };

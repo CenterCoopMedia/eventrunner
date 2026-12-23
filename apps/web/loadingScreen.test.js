@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import loadingScreen, { loadingScreenHtml } from './loadingScreen.js';
+import { loadingScreenHtml } from 'shared/loadingScreen';
+import loadingScreen from './loadingScreen.js';
 
 // The screen's markup and its scripts, parsed apart as a browser would.
 function parts(html) {

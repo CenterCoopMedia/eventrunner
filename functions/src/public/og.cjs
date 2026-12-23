@@ -5,6 +5,7 @@ const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
 const { siteCoOrganizers } = require('shared/siteCoOrganizers');
 const { safeUrlHref } = require('shared/urlSafety');
+const { writeLoadingScreen } = require('shared/loadingScreen');
 const { sessionPlainTitle } = require('shared/sessionCancelled');
 const { CURRENCY_EXPONENTS, publishedTicketCatalog } = require('shared/ticketCommerce');
 const { hasDayLeft } = require('../ticketing/ticketArrivals.cjs');
@@ -365,7 +366,7 @@ function createUpdatesMetaHandler({
       meta.canonical = Boolean(update);
       meta.icon = resolveIcon({ config, publicBase });
 
-      const template = await fetchTemplateFn({ publicBase, now });
+      const template = withLoadingScreen(await fetchTemplateFn({ publicBase, now }), { config, mount });
       [meta.oldCopy, meta.pitchCall, meta.ticketButton] = await Promise.all([
         readOldCopy({ db, template, log }), readNewerPitchCall({ db, template, log }),
         readTicketButton({ db, config, now, log }),
@@ -741,6 +742,18 @@ function withIcon(html, icon) {
   if (!icon) return html;
   const type = icon.type ? ` type="${escapeHtml(icon.type)}"` : '';
   return html.replace(ICON_LINK_RE, () => `<link rel="icon"${type} href="${escapeHtml(icon.url)}" />`);
+}
+
+/**
+ * The template with the loading screen as the organizer set it now (#2076):
+ * a change in Branding rebuilds nothing. Without a readable theme the page
+ * keeps the screen of its build.
+ */
+function withLoadingScreen(template, { config, mount }) {
+  if (!config?.theme) return template;
+  return writeLoadingScreen(template, {
+    theme: config.theme, eventName: config.event?.name, bucket: config.tierA?.storageBucket || '', site: mount,
+  });
 }
 
 /**
@@ -1587,6 +1600,7 @@ function createRouteMetaHandler({
         // no honest way to invent it.
         return internal(res, 'The page could not be served.');
       }
+      template = withLoadingScreen(template, { config, mount: address?.mount });
 
       // Beside the route's own reads; neither rejects.
       const oldCopy = readOldCopy({ db, template, log });

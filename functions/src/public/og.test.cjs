@@ -18,6 +18,7 @@ const {
     TEMPLATE_FETCH_TIMEOUT_MS,
   },
 } = require('./og.cjs');
+const { writeLoadingScreen } = require('shared/loadingScreen');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const { isPublicPage } = require('shared/page');
 const { stripEventMount } = require('shared/config/publicPath');
@@ -1750,6 +1751,39 @@ test('routeMeta and updatesMeta serve the saved favicon in place of the shell pl
 
   const unset = createRouteMetaHandler({ db: makeFakeDb(SITE_DOCS), getConfig: async () => siteConfig(logos('')), fetchTemplateFn: fromShell });
   assert.ok((await getRoute(unset, '/travel')).sent.includes('<link rel="icon" type="image/svg+xml" href="/branding/favicon.svg" />'));
+});
+
+test('routeMeta and updatesMeta serve the loading screen as it is set now, not as it was built', async () => {
+  const shell = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../../apps/web/index.html'), 'utf8');
+  const built = writeLoadingScreen(shell, { theme: { loadingScreen: 'logo', mode: 'dark' }, eventName: 'Old name' });
+  const serve = async (theme, template, handlerFor = createRouteMetaHandler, path = '/travel') => {
+    const overrides = { theme, ...(handlerFor === createUpdatesMetaHandler ? { features: { updates: true } } : {}) };
+    const res = fakeRes();
+    await handlerFor({ db: makeFakeDb(SITE_DOCS), getConfig: async () => siteConfig(overrides), fetchTemplateFn: async () => template })(
+      { method: 'GET', path, query: {} }, res);
+    return res.sent;
+  };
+  const count = (html, part) => html.split(part).length - 1;
+  const on = { loadingScreen: 'logo', mode: 'system', logos: { primary: 'branding/new/logo.png' } };
+
+  for (const [handlerFor, path] of [[createRouteMetaHandler, '/travel'], [createUpdatesMetaHandler, '/updates']]) {
+    // Turned on, or changed, after the build.
+    for (const template of [shell, built]) {
+      const html = await serve(on, template, handlerFor, path);
+      assert.equal(count(html, '<div id="site-intro"'), 1);
+      assert.equal(count(html, 'const policy ='), 1);
+      assert.ok(html.indexOf("const policy = 'system'") < html.indexOf('</head>'));
+      assert.ok(html.includes('branding%2Fnew%2Flogo.png?alt=media'));
+      assert.ok(!html.includes('Old name'));
+      assert.ok(html.indexOf('<div id="site-intro"') < html.indexOf('<div id="root"'));
+    }
+    // Turned off after the build: nothing of it stays.
+    const off = await serve({ loadingScreen: 'off' }, built, handlerFor, path);
+    assert.equal(off, await serve({ loadingScreen: 'off' }, shell, handlerFor, path));
+    assert.ok(!off.includes('site-intro'));
+    // No readable theme: the built screen stays.
+    assert.ok((await serve(null, built, handlerFor, path)).includes('Old name'));
+  }
 });
 
 test('zoneOffset: reads the offset in force on that day, on both sides of a daylight change', () => {
