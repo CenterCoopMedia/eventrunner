@@ -57,7 +57,9 @@ test.describe.serial('Email design', () => {
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/email-design');
     await page.getByRole('radio', { name: 'Picture header' }).check();
-    await page.getByLabel('Header picture', { exact: true }).fill(path);
+    const header = page.getByLabel('Header picture', { exact: true });
+    await header.locator('../..').getByRole('button', { name: 'Type a file address' }).click();
+    await header.fill(path);
     await page.getByLabel('Picture description').fill('A full room');
     await page.getByLabel('Button color', { exact: true }).fill(PLUM);
     const email = page.frameLocator('iframe[title="Email preview"]');
