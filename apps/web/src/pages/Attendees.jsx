@@ -159,6 +159,8 @@ function useDirectoryFilters(scope) {
 
 /** The longest the profile card waits for the list on a narrow screen. */
 const CARD_WAIT_MS = 10_000;
+/** The longest the directory or the feed above it waits for the other (#2385). */
+const PAIR_WAIT_MS = 3_000;
 
 /**
  * `reporter` is the signed-in viewer ({ user, uid }) who may report, or null.
@@ -335,6 +337,9 @@ export default function Attendees() {
   }, []);
   // A failed attendee feed keeps the route from saying it finished loading.
   const [feedFailed, setFeedFailed] = useState(false);
+  const [feedWaiting, setFeedWaiting] = useState(false);
+  // Once the page has drawn, a later access change never hides it again.
+  const [drawn, setDrawn] = useState(false);
 
   const directoryEnabled = features.attendeeDirectory;
   // A signed-out visitor at an event with no public profiles has nothing to
@@ -424,6 +429,19 @@ export default function Attendees() {
   // Conflating them tells a visitor nobody signed up while the query is
   // still in flight.
   const loading = profiles === null && !failed;
+  // The feed sits above the directory, so the two are drawn together: a feed
+  // that came later would push down the names a reader is about to select.
+  const holdForFeed = !drawn && feedWaiting;
+  useEffect(() => {
+    if (drawn || (loading && feedWaiting)) return undefined;
+    if (!loading && !feedWaiting) {
+      setDrawn(true);
+      return undefined;
+    }
+    // One of the two is here: it waits for the other, but not for long.
+    const timer = setTimeout(() => setDrawn(true), PAIR_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [loading, drawn, feedWaiting]);
 
   useRouteResult(directoryEnabled && !signedOutWithNothingToSee && !failed && !feedFailed);
   useRouteSignIn(directoryEnabled && signedOutWithNothingToSee, text('Sign in to see who’s attending.', 'Inicia sesión para ver quién asiste.'));
@@ -477,9 +495,9 @@ export default function Attendees() {
         {/* The private feed (issue #788). It renders nothing, and asks for
             nothing, unless the feature is live and this reader has a
             current grant; the directory below is unchanged either way. */}
-        <AttendeeFeed onFailedChange={setFeedFailed} />
+        <div hidden={!drawn && (loading || feedWaiting)}><AttendeeFeed onFailedChange={setFeedFailed} onWaitingChange={setFeedWaiting} /></div>
 
-        {loading ? (
+        {loading || holdForFeed ? (
           // The route's loading frame drew this same index (PageShape.jsx).
           <IndexShape status={(
             <LoadingState pageLoad inline rows={0} label={text('Loading the attendee directory…', 'Cargando el directorio…')} phase={directoryScope}
@@ -568,7 +586,7 @@ export default function Attendees() {
       {/* On a narrow screen the card sits below the list, and the loading rows
           are shorter than most lists: shown early, it would move. From lg up
           the wrapper is no box, so the card itself fills the grid cell. */}
-      <div className={`lg:contents${holdCard && loading ? ' max-lg:invisible' : ''}`}><ProfileSidebar /></div>
+      <div className={`lg:contents${holdCard && (loading || holdForFeed) ? ' max-lg:invisible' : ''}`}><ProfileSidebar /></div>
     </div>
   );
 }

@@ -109,6 +109,5 @@ test('an attendee posts, replies and reports in Spanish', async ({ page }) => {
     await expect(page).toHaveURL(/\/attendees\?lang=es$/);
   }
 
-  // The feed's own shift is written to the evidence, not checked: it is open as #2385.
-  for (const [name, { moved, shifts }] of Object.entries(results)) if (name.startsWith('thread')) expect.soft(moved, `${name}: ${JSON.stringify(shifts)}`).toBeLessThan(0.005);
+  for (const [name, { moved, shifts }] of Object.entries(results)) expect.soft(moved, `${name}: ${JSON.stringify(shifts)}`).toBeLessThan(0.005);
 });

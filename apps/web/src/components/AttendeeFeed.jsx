@@ -29,9 +29,21 @@ const PostComposer = lazy(() => import('./PostComposer.jsx'));
 const NO_OLDER = Object.freeze({ through: null, more: false, loading: false, failed: false });
 const NO_FEED = Object.freeze({ posts: null, last: null, size: 0, range: null, failed: false, denied: false });
 
-export default function AttendeeFeed({ onFailedChange }) {
+/** Beside the lazy form inside its Suspense, so it mounts when the form does. */
+function FormReady({ onReady }) {
+  useLayoutEffect(() => { onReady(true); }, [onReady]);
+  return null;
+}
+
+/**
+ * @param {{ onFailedChange?: (failed: boolean) => void, onWaitingChange?: (waiting: boolean) => void }} props
+ *   `onWaitingChange` says whether the feed still waits for the reader's
+ *   access, its first posts or its form (#2385).
+ */
+export default function AttendeeFeed({ onFailedChange, onWaitingChange }) {
   const { text } = usePublicLanguage();
-  const { access, compose, feedKey, user, activeKey } = useSocialAccess();
+  const { access, resolving, compose, feedKey, user, activeKey } = useSocialAccess();
+  const [formReady, setFormReady] = useState(false);
 
   // How far back the feed is loaded: `through` is the oldest loaded document
   // (null = the newest page only), `more` whether the last older fetch was
@@ -51,6 +63,12 @@ export default function AttendeeFeed({ onFailedChange }) {
     onFailedChange(true);
     return () => onFailedChange(false);
   }, [onFailedChange, feedFailed]);
+
+  const waiting = access === 'closed' ? resolving
+    : access === 'checking' || (access === 'open' && !feed.failed && (feed.posts === null || (compose && !formReady)));
+  useLayoutEffect(() => {
+    onWaitingChange?.(waiting);
+  }, [onWaitingChange, waiting]);
 
   useEffect(() => {
     if (feedKey === null) return undefined;
@@ -181,6 +199,7 @@ export default function AttendeeFeed({ onFailedChange }) {
         <div className="mt-sm">
           <Suspense fallback={<LoadingState label={text('Loading the post form…', 'Cargando el formulario…')} />}>
             <PostComposer key={feedKey} user={user} kept={kept.current.value} />
+            <FormReady onReady={setFormReady} />
           </Suspense>
         </div>
       ) : null}
