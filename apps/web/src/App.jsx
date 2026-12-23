@@ -11,6 +11,7 @@ import { ToastProvider } from './contexts/ToastContext.jsx';
 import Layout from './components/Layout.jsx';
 import LaunchGate from './components/LaunchGate.jsx';
 import ProfileSetupRedirect from './components/ProfileSetupRedirect.jsx';
+import VenuePages from './components/VenuePages.jsx';
 import RouteTitle from '@route-title';
 import ScrollReset from './components/ScrollReset.jsx';
 import Home from './pages/Home.jsx';
@@ -161,7 +162,7 @@ export default function App() {
               <ToastProvider>
                 <ScrollReset />
                 {/* The demo has no accounts (lib/demoMode.js). */}
-                {IS_DEMO ? null : <ProfileSetupRedirect />}
+                {IS_DEMO ? null : <><ProfileSetupRedirect /><VenuePages routes={publicRoutes} /></>}
                 <RouteTitle />
                 <AppRoutes />
               </ToastProvider>

@@ -1,0 +1,76 @@
+// A page opened with no signal (#2433). A person with a ticket has the code of
+// the pages for the venue before the signal goes; anybody else reads that
+// there is no connection, and the page loads by itself when it is back.
+import { test, expect } from './fixtures.mjs';
+import { adminAuth, adminDb, ensureUser, signIn } from './helpers.mjs';
+
+// Page files exist only in the built bundle.
+test.use({ bundled: true, viewport: { width: 390, height: 844 } });
+
+let savedEvent;
+test.beforeAll(async () => {
+  const event = adminDb().doc('config/event');
+  savedEvent = (await event.get()).data();
+  const date = new Date().toLocaleDateString('en-CA', { timeZone: savedEvent.timezone });
+  await event.update({ announcedAt: '2020-01-01T00:00', archivedAt: null, contentLanguages: { default: 'en', available: ['en', 'es'] },
+    days: [{ ...savedEvent.days[0], date, startTime: '00:00', endTime: '23:59' }] });
+});
+test.afterAll(async () => { await adminDb().doc('config/event').set(savedEvent); });
+
+// The app's own navigation, with no press that would load the page's code first.
+const follow = (page, path) => page.evaluate((to) => {
+  globalThis.history.pushState(null, '', to);
+  globalThis.dispatchEvent(new globalThis.PopStateEvent('popstate', { state: null }));
+}, path);
+const live = (page) => expect(page.locator('html')).toHaveAttribute('data-live-data', 'ready', { timeout: 30_000 });
+
+test('during the event a person with a ticket opens My schedule for the first time with no signal', async ({ page, context }) => {
+  const email = `venue-${Date.now()}@example.test`;
+  const uid = await ensureUser(email);
+  await adminDb().doc(`users/${uid}`).set({ email, displayName: 'Venue reader', registrationStatus: 'approved', role: 'attendee', profileVisibility: 'private' });
+  const sessionRef = adminDb().doc(`cmsSchedule/venue-${uid}`);
+  await sessionRef.set({ title: 'Saved for the venue', visible: true, type: 'panel', dayId: savedEvent.days[0].id, startTime: '16:00', endTime: '16:30', speakerIds: [], order: 900 });
+  await adminDb().doc(`users/${uid}/bookmarks/${sessionRef.id}`).set({ sessionId: sessionRef.id });
+  try {
+    await signIn(page, email);
+    const files = [];
+    page.on('requestfinished', (request) => files.push(new URL(request.url()).pathname));
+    await page.goto('/');
+    await live(page);
+    for (const name of ['MySchedule', 'SessionDetail', 'MyTickets']) {
+      await expect.poll(() => files.some((file) => file.includes(`/${name}-`) && file.endsWith('.js'))).toBe(true);
+    }
+    // The files that these pages share come with them.
+    await page.waitForTimeout(1000);
+    await context.setOffline(true);
+    await follow(page, '/schedule/mine');
+    await expect(page.getByRole('heading', { level: 1, name: 'My schedule' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Saved for the venue' })).toBeVisible();
+  } finally {
+    await context.setOffline(false);
+    await adminAuth().deleteUser(uid);
+    await adminDb().recursiveDelete(adminDb().doc(`users/${uid}`));
+    await sessionRef.delete();
+  }
+});
+
+for (const [language, title, words, heading] of [
+  ['en', 'This page could not be shown', 'You have no connection. This page loads when the signal is back.', 'My schedule'],
+  ['es', 'No se pudo mostrar esta página', 'No tienes conexión. Esta página se cargará cuando vuelva la señal.', 'Mi programa'],
+]) {
+  test(`a page whose code is missing waits for the signal in ${language}`, async ({ page, context }) => {
+    const files = [];
+    page.on('request', (request) => files.push(request.url()));
+    await page.goto(`/?lang=${language}`);
+    await live(page);
+    // No ticket, so nothing was downloaded early.
+    expect(files.filter((url) => /MySchedule|MyTickets/.test(url))).toEqual([]);
+    await context.setOffline(true);
+    await follow(page, `/schedule/mine?lang=${language}`);
+    const alert = page.getByRole('alert').filter({ hasText: title });
+    await expect(alert).toContainText(words);
+    await expect(alert.getByRole('button')).toHaveCount(0);
+    await context.setOffline(false);
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+  });
+}
