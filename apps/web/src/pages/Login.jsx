@@ -22,16 +22,18 @@ import { primaryButtonClass, secondaryButtonClass } from '../components/controlC
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { adminReturnPath } from '../lib/adminReturnPath.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
+import { accountsDeletedOn, accountsDeletedSentence } from 'shared/config/lifecycle';
 import LoadingState from '../components/LoadingState.jsx';
 
 export default function Login() {
-  const { text, localize } = usePublicLanguage();
+  const { text, localize, language } = usePublicLanguage();
   const { user, loading, authStalled, signOut, authError, retryAuth } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { eventConfig } = useEventConfig();
   const readOnlyDemo = isReadOnlyDemo(eventConfig);
   const returnPath = adminReturnPath(location.state?.from);
+  const deletedOn = accountsDeletedOn(eventConfig);
   const [reauthenticateUid, setReauthenticateUid] = useState(null);
   const panelOnly = (readOnlyDemo && !returnPath) || authError;
   const checkingSignIn = !panelOnly && loading && !authStalled;
@@ -88,9 +90,11 @@ export default function Login() {
             </button>
           </div>
         ) : null}
-        <p className="mt-xs text-body text-text-secondary text-pretty">
+        {/* Two lines of room: the live settings can bring the longer sentence after the first paint. */}
+        <p className="mt-xs min-h-[2lh] text-body text-text-secondary text-pretty">
           {readOnlyDemo
             ? text('Use the Google account for your admin email. This demo does not send email codes.', 'Usa la cuenta de Google de tu correo de administración. Esta demostración no envía códigos por correo.')
+            : deletedOn ? accountsDeletedSentence(deletedOn, language)
             : eventConfig?.auth?.googleProviderEnabled === true
               ? text('Use your Google account, or get a one-time code by email. No password needed.', 'Usa tu cuenta de Google o recibe un código de un solo uso por correo. No necesitas contraseña.')
               : text('Get a one-time code by email. No password needed.', 'Recibe un código de un solo uso por correo. No necesitas contraseña.')}

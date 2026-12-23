@@ -27,6 +27,7 @@
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { confirmationVersion, requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { checkAccountsOpen } = require('../core/demoWrites.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const {
   internals: { TICKETS, isSafeDocId, TICKET_STATUSES },
@@ -334,9 +335,16 @@ function createTicketingImportCsvHandler({ db, auth, getConfig, eventId = null, 
     try {
       const args = { db, mapping, rows, eventId, commitAt: dryRun ? undefined : () => new Date(now()) };
       const expectedVersion = req.body.expectedVersion;
+      // Read in the transaction, so an import cannot store people while the site deletes them.
+      const open = dryRun ? await checkAccountsOpen({ db }) : null;
       result = dryRun
-        ? await processImport(args)
-        : await db.runTransaction((tx) => processImport({ ...args, tx, expectedVersion }));
+        ? open.ok && await processImport(args)
+        : await db.runTransaction(async (tx) => {
+          const policy = await checkAccountsOpen({ db, transaction: tx });
+          return policy.ok ? processImport({ ...args, tx, expectedVersion }) : { refusal: policy };
+        });
+      const refusal = dryRun ? (open.ok ? null : open) : result.refusal;
+      if (refusal) return sendError(res, refusal.status, refusal.code, refusal.message);
     } catch (err) {
       if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error(`ticketingImportCsv ${dryRun ? 'preview' : 'commit'} failed`, err);

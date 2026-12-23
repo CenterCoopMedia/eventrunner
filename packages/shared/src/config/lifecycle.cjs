@@ -130,4 +130,28 @@ function getEventPhase(eventConfig, now = new Date()) {
   return 'announced';
 }
 
-module.exports = { getEventPhase };
+/**
+ * The day the site deleted its attendee accounts (`config/event.accountsDeletedOn`,
+ * issue #675), or null while the site takes people. From that day on it stores
+ * no new account, ticket or import. An event day on or after it means a new
+ * event on the same site, so the site takes people again.
+ *
+ * @param {object} eventConfig
+ * @returns {string|null} YYYY-MM-DD
+ */
+function accountsDeletedOn(eventConfig) {
+  const on = eventConfig?.accountsDeletedOn;
+  if (typeof on !== 'string' || !DATE_RE.test(on) || Number.isNaN(Date.parse(on))) return null;
+  const days = Array.isArray(eventConfig.days) ? eventConfig.days : [];
+  return days.some((day) => typeof day?.date === 'string' && DATE_RE.test(day.date) && day.date >= on) ? null : on;
+}
+
+/** What a person who tries to sign in after that day reads. */
+function accountsDeletedSentence(on, language = 'en') {
+  const day = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${on}T00:00:00Z`));
+  return language === 'es'
+    ? `Este evento terminó y las cuentas se eliminaron el ${day}.`
+    : `This event is over, and the accounts were deleted on ${day}.`;
+}
+
+module.exports = { getEventPhase, accountsDeletedOn, accountsDeletedSentence };

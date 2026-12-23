@@ -1,6 +1,6 @@
 import { lazy } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import AuthContext from '../contexts/AuthContext.jsx';
 import EventConfigContext from '../contexts/EventConfigContext.jsx';
@@ -10,6 +10,8 @@ import DeferredPage from '../components/DeferredPage.jsx';
 import Login from './Login.jsx';
 
 const demo = vi.hoisted(() => ({ staticDemo: false }));
+const probe = vi.hoisted(() => ({ answer: null }));
+vi.mock('../lib/adminProbe.js', () => ({ probeAdmin: async () => probe.answer }));
 vi.mock('../lib/demoMode.js', () => ({ get IS_DEMO() { return demo.staticDemo; } }));
 
 const signInWithGoogle = vi.fn();
@@ -103,6 +105,40 @@ describe('/signin read-only demo gate', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
     expect(await screen.findByRole('textbox', { name: 'Six-digit code' })).toBeInTheDocument();
     expect(sendOtpCode).toHaveBeenCalledWith('owner@example.test', 'en');
+  });
+});
+
+describe('after the site deleted its attendee accounts (issue 675)', () => {
+  const SENTENCE = 'This event is over, and the accounts were deleted on October 21, 2027.';
+  const closed = { days: [{ date: '2026-10-21' }], accountsDeletedOn: '2027-10-21', auth: { googleProviderEnabled: true } };
+
+  it('says so above the form, which the team and the speakers still use', () => {
+    renderSignIn({ eventConfig: closed });
+    expect(screen.getByText(SENTENCE)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Email address' })).toBeInTheDocument();
+    expect(screen.queryByText(/No password needed/)).not.toBeInTheDocument();
+  });
+
+  it('says so in place of the demo notice on a read-only site', () => {
+    renderSignIn({ eventConfig: { ...closed, historicalDemo: true } });
+    expect(screen.getByText(SENTENCE)).toBeInTheDocument();
+    expect(screen.queryByText('Sign-in is disabled in this demo')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('shows the normal form again when the site has a later event', () => {
+    renderSignIn({ eventConfig: { ...closed, days: [{ date: '2028-10-19' }] } });
+    expect(screen.queryByText(SENTENCE)).not.toBeInTheDocument();
+  });
+
+  it.each([['denied', 1], ['admin', 0]])('a new Google account of a person who is %s is deleted %i times', async (status, times) => {
+    probe.answer = { status };
+    const user = { delete: vi.fn(async () => {}) };
+    signInWithGoogle.mockResolvedValueOnce({ user, isNewUser: true });
+    renderSignIn({ eventConfig: closed });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    await waitFor(() => expect(user.delete).toHaveBeenCalledTimes(times));
+    if (times) expect(screen.getAllByText(SENTENCE)).toHaveLength(2);
   });
 });
 

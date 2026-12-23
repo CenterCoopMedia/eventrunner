@@ -191,9 +191,10 @@ function createTicketingWebhookHandler({ db, provider, now = () => new Date(), l
       res.status(413).json({ error: { code: 'payload-too-large', message: 'Delivery is too large.' } });
       return;
     }
-    const policy = await checkDemoWrites({ db });
+    // Stripe still reports refunds and disputes after the attendee accounts were deleted (sync.cjs).
+    const policy = await checkDemoWrites({ db, people: !provider.ownsTicketPersistence });
     if (!policy.ok) {
-      if (policy.code === 'read-only-demo') res.status(200).json({ ok: true, ignored: true });
+      if (policy.code !== 'config-unavailable') res.status(200).json({ ok: true, ignored: true });
       else res.status(policy.status).json({ error: { code: policy.code, message: policy.message } });
       return;
     }

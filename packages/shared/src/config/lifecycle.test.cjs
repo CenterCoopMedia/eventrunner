@@ -135,3 +135,14 @@ test('mixed precision timestamps are truncated to the minute on both sides', () 
   const malformed = withOverrides({ announcedAt: '2027-01-01' });
   assert.equal(getEventPhase(malformed, new Date('2027-06-01T00:00:00Z')), 'draft');
 });
+
+test('a site takes no people from the day it deleted its accounts until it has a later event', () => {
+  const { accountsDeletedOn, accountsDeletedSentence } = require('./lifecycle.cjs');
+  const site = (days, on = '2027-10-21') => ({ days: days.map((date) => ({ date })), accountsDeletedOn: on });
+  assert.equal(accountsDeletedOn(site(['2026-10-20', '2026-10-21'])), '2027-10-21');
+  assert.equal(accountsDeletedOn(site(['2026-10-20', '2028-10-19'])), null);
+  assert.equal(accountsDeletedOn(site([])), '2027-10-21');
+  for (const event of [null, {}, site(['2026-10-21'], null), site(['2026-10-21'], 'soon'), site(['2026-10-21'], '2027-99-99')]) assert.equal(accountsDeletedOn(event), null);
+  assert.equal(accountsDeletedSentence('2027-10-21'), 'This event is over, and the accounts were deleted on October 21, 2027.');
+  assert.equal(accountsDeletedSentence('2027-10-21', 'es'), 'Este evento terminó y las cuentas se eliminaron el 21 de octubre de 2027.');
+});
