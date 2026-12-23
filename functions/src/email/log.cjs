@@ -159,7 +159,8 @@ function toRow(doc, nowMs) {
     sendId: str(data.sendId),
     // How staff can send a failed email again, and whether they already did.
     resend: resendOf(data, nowMs),
-    triedAgain: Boolean(data.resend),
+    triedAgain: data.resend?.state === 'done',
+    tryStarted: data.resend?.state === 'started',
   };
 }
 

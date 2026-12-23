@@ -13,7 +13,8 @@
  * its own, and that row can be sent again if it fails too. `resend` on the old
  * row is the claim, taken in a transaction before the email leaves:
  *
- *   state  'started', then 'done'
+ *   state  'started', then 'done', or 'failed' when the new try failed and
+ *          its own row could not be written, so this row keeps the button
  *   round  names the send-once key, so two presses from one view send once
  *
  * A try that stops half way stays 'started'. After STALE_MS staff can send it
@@ -45,6 +46,7 @@ function resendOf(row, nowMs) {
     // connection broke, and the provider may have taken the email.
     return { round: 0, mayHaveArrived: !Number.isFinite(row.providerStatus) };
   }
+  if (resend.state === 'failed') return { round: resend.round, mayHaveArrived: resend.uncertain === true };
   return resend.state === 'started' && nowMs - millis(resend.at) >= STALE_MS ? { round: resend.round, mayHaveArrived: true } : null;
 }
 
@@ -68,16 +70,20 @@ async function resendFailedEmail({ db, getConfig, sendEmail, now = Date.now }, {
   });
   if (claim.refusal) return claim.refusal;
   const { row, round } = claim;
+  const onceKey = `email-resend:${id}:${round}`;
   const sent = await sendEmail({
     to: row.to, subject: row.subject, html: row.html ?? undefined, text: row.text ?? undefined,
-    tag: row.templateId, source: row.source, onceKey: `email-resend:${id}:${round}`,
+    tag: row.templateId, source: row.source, onceKey,
     // The stored body is the one that left, legal footer included.
     hasLegalFooterHtml: true, hasLegalFooterText: true,
     ...(channel.stream ? { messageStream: channel.stream } : {}),
   }, { reportPreviousFailure: true });
-  await ref.update({ resend: { state: 'done', round, at: new Date(now()) } });
+  const uncertain = Boolean(sent.ambiguous || sent.uncertain);
+  // The email core sends on when it cannot write its row (send.cjs).
+  const hasRow = sent.status === 'sent' || !(await db.collection(COLLECTION).where('onceKey', '==', onceKey).limit(1).get()).empty;
+  await ref.update({ resend: { state: hasRow ? 'done' : 'failed', round, uncertain, at: new Date(now()) } });
   if (sent.status === 'sent') return 'sent';
-  return sent.ambiguous || sent.uncertain ? 'unknown' : 'refused';
+  return uncertain ? 'unknown' : 'refused';
 }
 
 module.exports = { resendFailedEmail, resendOf, STALE_MS, RESENDABLE };

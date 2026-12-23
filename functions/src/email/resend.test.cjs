@@ -81,13 +81,37 @@ test('a try that stops half way can be made again later, after the question', as
   const working = site.sendEmail;
   site.sendEmail = async () => { throw new Error('the server stopped'); };
   assert.equal(await site.resend(row), 'internal');
-  assert.equal((await site.rows())[0].resend, null, 'it may still be running');
+  const [running] = await site.rows();
+  assert.deepEqual([running.resend, running.triedAgain, running.tryStarted], [null, false, true], 'it may still be running');
   site.clock += STALE_MS;
   assert.deepEqual((await site.rows())[0].resend, { round: 1, mayHaveArrived: true });
   site.sendEmail = working;
   site.answer = ACCEPTED;
   assert.equal(await site.resend(row, { seenRound: 1 }), 'resend-confirm');
   assert.equal(await site.resend(row, { seenRound: 1, confirmed: true }), 'sent');
+});
+
+test('a new try that failed without a row of its own leaves the button on the old one', async () => {
+  const site = await logSite();
+  const [row] = await site.rows();
+  const working = site.sendEmail;
+  // The email core sends even when it cannot write its row.
+  const loseRow = async (...args) => {
+    const known = new Set((await site.rows()).map(({ id }) => id));
+    const outcome = await working(...args);
+    for (const { id } of await site.rows()) if (!known.has(id)) await site.db.collection('sent_emails').doc(id).delete();
+    return outcome;
+  };
+  site.sendEmail = loseRow;
+  assert.equal(await site.resend(row), 'refused');
+  const [kept] = await site.rows();
+  assert.deepEqual([kept.id, kept.resend, kept.triedAgain], [row.id, { round: 1, mayHaveArrived: false }, false]);
+  site.answer = new Error('the connection broke');
+  assert.equal(await site.resend(row, { seenRound: 1 }), 'unknown');
+  assert.deepEqual((await site.rows())[0].resend, { round: 2, mayHaveArrived: true });
+  site.sendEmail = working;
+  site.answer = ACCEPTED;
+  assert.equal(await site.resend(row, { seenRound: 2, confirmed: true }), 'sent');
 });
 
 test('the log offers no second send of an email that another screen sends, or that it does not hold whole', async () => {

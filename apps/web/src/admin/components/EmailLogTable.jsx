@@ -154,7 +154,8 @@ function StatusCell({ row, sending, onSendAgain }) {
       {reason ? (
         <p className="mt-3xs max-w-[28ch] break-words text-admin-xs text-admin-ink-secondary">{reason}</p>
       ) : null}
-      {row.triedAgain && !row.resend ? <p className="mt-3xs text-admin-xs text-admin-ink-secondary">Sent again. The new try has its own row.</p> : null}
+      {row.triedAgain ? <p className="mt-3xs text-admin-xs text-admin-ink-secondary">Tried again. The new try has its own row.</p> : null}
+      {row.tryStarted && !row.resend ? <p className="mt-3xs max-w-[28ch] text-admin-xs text-admin-ink-secondary">A new try has started. If no new row appears within 10 minutes, refresh the log to send it again.</p> : null}
       {row.resend && onSendAgain ? (
         <div className="mt-xs max-w-[28ch]">
           <SendAgain to={row.to} mayHaveArrived={row.resend.mayHaveArrived} busy={sending === row.id} disabled={sending !== null}

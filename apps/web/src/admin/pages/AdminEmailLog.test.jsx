@@ -307,8 +307,14 @@ describe('AdminEmailLog', () => {
     expect(callMock.mock.calls.filter(([name]) => name === 'resendFailedEmail')).toEqual([['resendFailedEmail', { id: 'w1', seenRound: 0, confirmed: false }]]);
     const result = screen.getByText('The email to ada@example.test was sent.');
     expect(document.activeElement).toContainElement(result);
-    expect(await screen.findByText('Sent again. The new try has its own row.')).toBeInTheDocument();
+    expect(await screen.findByText('Tried again. The new try has its own row.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Send again/ })).toBeNull();
+  });
+
+  it('does not say that a try that only started was sent', async () => {
+    await renderPage(undefined, { lists: [{ rows: [message({ id: 'w1', status: 'failed', source: 'account-welcome', resend: null, triedAgain: false, tryStarted: true })], nextCursor: null, scanned: 1 }] });
+    expect(screen.getByText(/^A new try has started\./)).toBeInTheDocument();
+    expect(screen.queryByText(/^Tried again/)).toBeNull();
   });
 
   it('asks first when the email may have arrived, and says when another tab was first', async () => {

@@ -229,7 +229,7 @@ test.describe.serial('the email log', () => {
     await again.press('Enter');
     await expect(page.getByText(`The email to ${to} was refused again.`, { exact: false })).toBeVisible({ timeout: 30_000 });
     // The new try has its own row, and only that one can be sent again.
-    await expect(page.getByText('Sent again. The new try has its own row.')).toHaveCount(1);
+    await expect(page.getByText('Tried again. The new try has its own row.')).toHaveCount(1);
     await expect(again).toHaveCount(1);
 
     // The mail server takes the address now: the same row, with an address that works.
