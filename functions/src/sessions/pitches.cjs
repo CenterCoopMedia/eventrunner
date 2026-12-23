@@ -384,7 +384,7 @@ function createSubmitSessionPitchHandler({ db, auth, getConfig, sendEmail, now =
       try {
         await deliverNotice({
           db, sendEmail, getConfig, now, log, pitchId: result.id, slot: 'receipt',
-          record: result.receipt.record, pitch: { title: pitch.title }, settings: result.receipt.settings,
+          record: result.receipt.record, pitch: { title: pitch.title, consent: { language } }, settings: result.receipt.settings,
         });
       } catch (err) {
         log.error('session pitch receipt failed', err);

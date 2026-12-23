@@ -206,3 +206,23 @@ test('a Spanish pitch keeps the Spanish consent words when the site languages ca
   assert.equal((await send(async () => ({ event: { contentLanguages: { default: 'en', available: ['en'] } } }), 'es', 'key-es-0002')).consent.language, 'en');
   assert.equal((await send(async () => ({ event: { contentLanguages: { default: 'en', available: ['en', 'es'] } } }), 'es', 'key-es-0003')).consent.language, 'es');
 });
+
+test('the automatic receipt of a pitch from the Spanish form is in Spanish', async () => {
+  const { createSubmitSessionPitchHandler } = require('./pitches.cjs');
+  const at = Date.parse('2026-11-01T12:00:00Z');
+  const receipt = async (lang, submissionKey) => {
+    const db = pitchDb({ enabled: true, closesAt: '2026-11-15T22:00:00.000Z', externalFormUrl: null });
+    const auth = { verifyIdToken: async () => ({ uid: 'uid-ada', email: 'ada@example.org', email_verified: true }) };
+    const sent = [];
+    const getConfig = async () => ({ event: { name: 'Example Summit', contentLanguages: { default: 'en', available: ['en', 'es'] } } });
+    const sendEmail = async (message) => { sent.push(message); return { status: 'sent' }; };
+    const handler = createSubmitSessionPitchHandler({ db, auth, getConfig, sendEmail, now: () => at, log: { error() {}, warn() {} } });
+    await handler({ method: 'POST', headers: { authorization: 'Bearer ada' }, body: {
+      title: 'Mapas', description: 'A practical session about durable local reporting partnerships.',
+      leadName: 'Ada Quill', consent: true, submissionKey, lang,
+    } }, fakeRes());
+    return sent[0];
+  };
+  assert.equal((await receipt('es', 'key-rx-0001'))?.subject, 'Recibimos tu propuesta de sesión para Example Summit');
+  assert.equal((await receipt('en', 'key-rx-0002'))?.subject, 'We received your session pitch for Example Summit');
+});

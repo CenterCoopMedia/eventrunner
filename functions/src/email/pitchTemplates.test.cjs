@@ -74,3 +74,27 @@ test('edited wording is validated against each email’s token list', () => {
   const malformed = validateOverridePayload('pitch.receipt', pitchNoticeOverride('pitch.receipt', { subject: '{{pitch-title}}', wording: 'x' }));
   assert.ok(malformed.errors.some((error) => error.includes('malformed placeholder')));
 });
+
+test('a pitch sent from the Spanish form gets its emails in Spanish, and staff wording stays English', () => {
+  const { internals: { renderNotice } } = require('../sessions/pitchNotices.cjs');
+  const { readPitchNoticeSettings } = require('shared/pitch');
+  const bilingual = { ...CONFIG, event: { ...CONFIG.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } };
+  const settings = readPitchNoticeSettings(null);
+  const spanishPitch = { title: 'Mapas', consent: { language: 'es' } };
+  const receipt = renderNotice({ config: bilingual, settings, templateId: 'pitch.receipt', pitch: spanishPitch });
+  assert.equal(receipt.subject, 'Recibimos tu propuesta de sesión para Example Summit');
+  assert.ok(receipt.text.startsWith('Hola:\n\nGracias por tu propuesta de sesión para Example Summit. Recibimos “Mapas”.'));
+  assert.match(receipt.html, /<html lang="es"/);
+  const declined = renderNotice({ config: bilingual, settings, templateId: 'pitch.declined', pitch: spanishPitch, feedback: 'Gracias' });
+  assert.ok(declined.text.includes('El equipo organizador la revisó y no puede incluirla en el programa.'));
+  assert.ok(declined.text.includes('Una nota del equipo organizador:\nGracias'));
+
+  // The same pitch on a site that no longer offers Spanish, an English pitch, and
+  // staff wording each give exactly the email English readers get.
+  const english = renderNotice({ config: CONFIG, settings, templateId: 'pitch.receipt', pitch: { title: 'Mapas' } });
+  for (const [config, pitch] of [[CONFIG, spanishPitch], [bilingual, { title: 'Mapas', consent: { language: 'en' } }]]) {
+    assert.deepEqual(renderNotice({ config, settings, templateId: 'pitch.receipt', pitch }), english);
+  }
+  const custom = readPitchNoticeSettings({ templates: { 'pitch.receipt': { subject: 'Thanks for {{pitch_title}}', wording: 'We have it.' } } });
+  assert.equal(renderNotice({ config: bilingual, settings: custom, templateId: 'pitch.receipt', pitch: spanishPitch }).subject, 'Thanks for Mapas');
+});

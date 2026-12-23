@@ -511,6 +511,7 @@ describe('the pitch form in Spanish', () => {
     expect(stepHeading()).toHaveTextContent('Revisar y enviar');
     expect(screen.getByRole('link', { name: 'Editar tu sesión' })).toBeInTheDocument();
     const consent = screen.getByRole('checkbox', { name: /^Acepto que los organizadores guarden mi propuesta y el correo con el que inicio sesión/ });
+    expect(screen.getByText('Tu propuesta se mantiene privada hasta que el equipo organizador cree, edite y publique de forma expresa contenido del evento.')).not.toHaveAttribute('lang');
     fireEvent.click(consent);
     call.mockRejectedValueOnce(Object.assign(new Error('English from the server.'), { code: 'rate-limited' }));
     fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }));

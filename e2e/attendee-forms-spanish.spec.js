@@ -325,6 +325,7 @@ test.describe.serial('attendee forms in Spanish', () => {
       }
     }
     await expect(page.getByText(`Vas a enviar como ${email}`)).toBeVisible();
+    await expect(page.getByText('Tu propuesta se mantiene privada hasta que el equipo organizador cree, edite y publique de forma expresa contenido del evento.')).toBeVisible();
     await page.getByRole('checkbox', { name: /^Acepto que los organizadores guarden mi propuesta/ }).focus();
     await page.keyboard.press('Space');
     await page.screenshot({ path: path.join(EVIDENCE, `pitch-es-${width}-2-review.png`), fullPage: true, animations: 'disabled' });
