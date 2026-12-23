@@ -26,7 +26,7 @@ export const ROUTE_NAMES = {
   dashboard: ['Dashboard', 'Panel personal'],
   // The directory's page document names these once it loads; until then the
   // tab would read the bare event name.
-  attendees: ['Attendees'],
-  'attendees/:uid': ['Attendees'],
-  'attendees/posts/:postId': ['Attendees'],
+  attendees: ['Attendees', 'Asistentes'],
+  'attendees/:uid': ['Attendees', 'Asistentes'],
+  'attendees/posts/:postId': ['Attendees', 'Asistentes'],
 };

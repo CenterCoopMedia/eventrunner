@@ -23,6 +23,7 @@
 // ENABLED box: `focus()` on a disabled input does nothing, so a disabled
 // first box would drop the reader on the body after all.
 import { useRef } from 'react';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { Checkbox } from './Choice.jsx';
 import { quietActionClass } from '../controlClasses.js';
 
@@ -40,8 +41,9 @@ export default function FilterGroup({
   options,
   selected,
   onChange,
-  clearLabel = 'Clear filter',
+  clearLabel,
 }) {
+  const { text } = usePublicLanguage();
   const active = selected.length;
   const boxesRef = useRef(null);
 
@@ -64,7 +66,7 @@ export default function FilterGroup({
       <legend className="font-data text-caption font-semibold text-text-primary">
         {legend}
         {active > 0 ? (
-          <span className="font-normal text-text-secondary"> — {active} on</span>
+          <span className="font-normal text-text-secondary"> — {text(`${active} on`, active === 1 ? '1 activo' : `${active} activos`)}</span>
         ) : null}
       </legend>
       <div ref={boxesRef} className="flex flex-col">
@@ -77,10 +79,10 @@ export default function FilterGroup({
           />
         ))}
       </div>
-      {active > 0 && clearLabel ? (
+      {active > 0 && clearLabel !== null ? (
         <div>
           <button type="button" className={quietActionClass} onClick={clear}>
-            {clearLabel}
+            {clearLabel ?? text('Clear filter', 'Quitar el filtro')}
           </button>
         </div>
       ) : null}

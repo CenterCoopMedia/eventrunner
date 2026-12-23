@@ -22,6 +22,7 @@
 // reader was working and where they would type next, so the field takes
 // focus before the control goes.
 import { useId, useRef } from 'react';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { inputClass, quietActionClass } from '../controlClasses.js';
 
 /**
@@ -33,6 +34,7 @@ import { inputClass, quietActionClass } from '../controlClasses.js';
  * @param {string} [props.placeholder]
  */
 export default function SearchField({ label, value, onChange, status, placeholder }) {
+  const { text } = usePublicLanguage();
   const id = useId();
   const statusId = `${id}-status`;
   const inputRef = useRef(null);
@@ -63,7 +65,7 @@ export default function SearchField({ label, value, onChange, status, placeholde
         />
         {value ? (
           <button type="button" className={quietActionClass} onClick={clear}>
-            Clear search
+            {text('Clear search', 'Borrar la búsqueda')}
           </button>
         ) : null}
       </div>
