@@ -23,7 +23,7 @@ export default function TicketDaysField({ days, value, sold, error, onChange }) 
       <FieldError message={error} />
       <p id={`${id}-hint`} className="mt-2xs text-admin-sm text-admin-ink-secondary">
         {value ? 'Buyers see these days before they pay. There is no seat limit for each day. ' : ''}
-        {sold ? `A change applies to new orders only: ${sold === 1 ? 'the ticket sold so far keeps the days it was' : `the ${sold} tickets sold so far keep the days they were`} sold with.` : 'A change applies to new orders only.'}
+        A change applies to new orders only.{sold ? ` ${sold === 1 ? 'The ticket sold so far keeps the days it was' : `The ${sold} tickets sold so far keep the days they were`} sold with.` : ''}
       </p>
     </fieldset>
   );

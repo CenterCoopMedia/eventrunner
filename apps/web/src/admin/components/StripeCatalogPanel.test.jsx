@@ -265,7 +265,7 @@ describe('the event days of a ticket type', () => {
   it('says that sold tickets keep their days', () => {
     panel({ type: { ...TYPE, dayIds: ['day-2'] }, sold: 12 });
     expect(screen.getByRole('checkbox', { name: 'Friday, May 14' })).toBeChecked();
-    expect(screen.getByText(/the 12 tickets sold so far keep the days they were sold with\./)).toBeInTheDocument();
+    expect(screen.getByText(/The 12 tickets sold so far keep the days they were sold with\./)).toBeInTheDocument();
   });
 
   it('offers no choice for an event with one day', () => {

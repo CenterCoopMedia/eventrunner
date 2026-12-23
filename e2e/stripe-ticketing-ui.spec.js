@@ -596,7 +596,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await expect(validOn.getByText('Choose at least one event day, or the whole event.')).toBeVisible();
     expect(saves).toEqual([]);
     await validOn.getByRole('checkbox', { name: 'Friday, May 14' }).check();
-    await expect(validOn.getByText(/the 12 tickets sold so far keep the days they were sold with/)).toBeVisible();
+    await expect(validOn.getByText(/The 12 tickets sold so far keep the days they were sold with/)).toBeVisible();
     const left = async (locator) => (await locator.boundingBox()).x;
     expect(await left(validOn.getByRole('radio').first())).toBe(await left(validOn.locator('legend')));
     await assertPageFits(page, `Days of a ticket type at ${viewport.width}px`);
