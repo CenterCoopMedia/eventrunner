@@ -1,8 +1,9 @@
 // Render failures stay inside the page or form that failed. A navigation
 // retries a failed subtree without remounting healthy pages and steppers.
-import { Component, useEffect, useState } from 'react';
+import { Component, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import { chunkRecoveryFailureMessage, isChunkLoadError, recoverChunk } from '../lib/chunkReload.js';
+import { useOnline } from '../hooks/useOnline.js';
+import { chunkRecoveryFailureMessage, isChunkLoadError, recoverChunk, siteAnswers } from '../lib/chunkReload.js';
 import { isClientErrorReportingEnabled, loadClientErrorReport } from '../lib/errorReporting.js';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { pageAlertClass, primaryActionClass } from './controlClasses.js';
@@ -35,6 +36,30 @@ export function AsyncChunkRecovery() {
       <p>{chunkLoadExplanation(text)}</p>
       <button type="button" onClick={reloadPublicPageFromNetwork} className={primaryActionClass}>{text('Reload the page', 'Recargar la página')}</button>
     </div>
+  );
+}
+
+// A page whose file did not load. With no connection a reload would lose the
+// whole site, so there is no button for it: the page loads when the signal is
+// back and the site answers.
+function MissingPageFile({ text, reload }) {
+  const online = useOnline();
+  const lostSignal = useRef(!online);
+  useEffect(() => {
+    if (!online) { lostSignal.current = true; return undefined; }
+    if (!lostSignal.current) return undefined;
+    let shown = true;
+    void siteAnswers().then((answers) => { if (shown && answers) reload(); });
+    return () => { shown = false; };
+  }, [online, reload]);
+  if (!online) {
+    return <p className="error-boundary__description">{text('You have no connection. This page loads when the signal is back.', 'No tienes conexión. Esta página se cargará cuando vuelva la señal.')}</p>;
+  }
+  return (
+    <>
+      <p className="error-boundary__description">{chunkLoadExplanation(text)}</p>
+      <button type="button" onClick={reload} className={`error-boundary__reload ${primaryActionClass}`}>{text('Reload the page', 'Recargar la página')}</button>
+    </>
   );
 }
 
@@ -99,16 +124,18 @@ class RenderErrorBoundary extends Component {
         ? 'stage error-boundary--inline'
         : admin ? 'admin-room error-boundary error-boundary--admin' : 'error-boundary'}>
         <Heading className="error-boundary__title">{title}{inline ? '.' : null}</Heading>{' '}
-        <p className="error-boundary__description">
-          {explanation}
-        </p>
-        {savedChunk && <a href={import.meta.env.BASE_URL} className={primaryActionClass}>{text('Open saved home', 'Abrir el inicio guardado')}</a>}
-        <button type="button" onClick={savedChunk
-          ? reloadPublicPageFromNetwork
-          : this.state.chunk ? this.reloadChunk : this.reload}
-          className={`error-boundary__reload ${admin ? '' : primaryActionClass}`}>
-          {savedChunk ? text('Reload after connecting', 'Recargar con conexión') : text('Reload the page', 'Recargar la página')}
-        </button>
+        {this.state.chunk && !savedChunk && appearance === 'public' ? <MissingPageFile text={text} reload={this.reloadChunk} /> : <>
+          <p className="error-boundary__description">
+            {explanation}
+          </p>
+          {savedChunk && <a href={import.meta.env.BASE_URL} className={primaryActionClass}>{text('Open saved home', 'Abrir el inicio guardado')}</a>}
+          <button type="button" onClick={savedChunk
+            ? reloadPublicPageFromNetwork
+            : this.state.chunk ? this.reloadChunk : this.reload}
+            className={`error-boundary__reload ${admin ? '' : primaryActionClass}`}>
+            {savedChunk ? text('Reload after connecting', 'Recargar con conexión') : text('Reload the page', 'Recargar la página')}
+          </button>
+        </>}
       </div>
     );
   }

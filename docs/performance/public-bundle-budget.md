@@ -106,7 +106,7 @@ See [the current bundle report](public-bundle-report.md) for measured results.
 - Keep the existing admin boundary lazy.
 - Move rarely used public workflows behind route-level imports when their providers and shared shell do not require them.
 - Keep each lazy route inside the current chunk error boundary and an accessible loading state.
-- Prefetch only after clear user intent, such as focus, hover, or navigation preparation. Do not download every route during the first paint.
+- Prefetch only after clear user intent, such as focus, hover, or navigation preparation. The one exception is the code for the venue (below). Do not download every route during the first paint.
 - Do not duplicate Firebase or shared application state across chunks.
 - Do not change caching or chunk names only to suppress Vite's warning.
 
@@ -125,6 +125,14 @@ Save-Data and slow-2g/2g connections skip prefetch. This prepares code only; pag
 images and fonts still load when the page renders. A failed prefetch stays silent and leaves
 the tab's reload budget unchanged. Navigation can retry that import and retains the chunk
 error boundary's recovery. A successful prefetch avoids the route loading placeholder.
+
+## Code for the venue
+
+Venue networks fail between two taps, and a page whose code was never loaded cannot open
+then. A signed-in person with a ticket or a registration gets the code of My schedule, a
+session and My tickets, and their saved sessions, while the page is idle, from 24 hours before the event starts until it
+ends (`src/components/VenuePages.jsx`). That is about 75 KB, compressed, and the list of speakers. Everybody
+else, and any connection with Save-Data or 2G, downloads nothing early.
 
 ## Acceptance
 

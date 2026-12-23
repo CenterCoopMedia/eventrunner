@@ -1,7 +1,7 @@
 // A stale entry bundle asking for a replaced admin chunk must not blank the
 // page: one automatic reload, then a retry panel (App.jsx lazy boundary).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import ErrorBoundary, { AsyncChunkRecovery } from './ErrorBoundary.jsx';
@@ -550,5 +550,33 @@ describe('ErrorBoundary', () => {
     });
     expect(screen.getByRole('alert')).toHaveTextContent('The feedback form could not open. Reload to try again.');
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+  });
+});
+
+describe('a page file that is missing with no connection', () => {
+  const failure = new Error('Failed to fetch dynamically imported module: /assets/page-a1.js');
+  let onLine;
+  beforeEach(() => { onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.head.querySelectorAll('[data-app-entry]').forEach((entry) => entry.remove()); });
+  const comeBack = () => { onLine.mockReturnValue(true); fireEvent(window, new Event('online')); };
+
+  it('offers no reload, and loads the page when the site answers again', async () => {
+    serveBuild({ served: 'index-old.js' });
+    const reload = vi.fn();
+    renderBoundary(<Boom error={failure} />, { reload });
+    expect(screen.getByRole('alert')).toHaveTextContent('This page loads when the signal is back.');
+    expect(screen.queryByRole('button')).toBeNull();
+    comeBack();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the page and offers the reload when the new network does not reach the site', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    const reload = vi.fn();
+    renderBoundary(<Boom error={failure} />, { reload });
+    comeBack();
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 20); }); });
+    expect(await screen.findByRole('button', { name: 'Reload the page' })).toBeVisible();
+    expect(reload).not.toHaveBeenCalled();
   });
 });

@@ -119,6 +119,11 @@ function checkServedBuild() {
   return check;
 }
 
+/** Does the site answer now? A phone can join a network that does not reach it. */
+export async function siteAnswers() {
+  return Boolean(await checkServedBuild());
+}
+
 // A reload belongs to the document that started it, and it reserves the
 // served build, which is not the running one.
 export function isChunkReloadPending() {
