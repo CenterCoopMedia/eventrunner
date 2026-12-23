@@ -125,7 +125,7 @@ export default function AdminEventsList({ creating = false, profile = false }) {
               id: 'when', header: 'When', sort: (a, b) => a.current.startsAt.localeCompare(b.current.startsAt), blank: (row) => !row.current.startsAt, sortWords: ['Oldest first', 'Newest first'],
               cell: (row) => <span className="tabular-nums">{whenOf(row)}</span>,
             },
-            { id: 'type', header: 'Type', cell: (row) => row.current.eventType ?? '' },
+            { id: 'type', header: 'Type', cell: (row) => <span className="admin-record-list__label">{row.current.eventType ?? ''}</span> },
             { id: 'status', header: 'Status', cell: statusCell },
           ]}
           search={{ placeholder: 'Search by title or type', text: (row) => `${titleOf(row)} ${row.current.eventType ?? ''}` }}

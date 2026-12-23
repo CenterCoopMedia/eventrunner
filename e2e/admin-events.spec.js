@@ -86,6 +86,31 @@ test.describe.serial('the events admin', () => {
     await visitor.close();
   });
 
+  test('an event type keeps its words whole in the list', async ({ page }) => {
+    // A full row, so the columns compete for the width.
+    const { status: _status, ...live } = (await doc(`cmsEvents/${ID}`).get()).data();
+    const full = { ...live, title: 'Budget workshop for new reporters and editors', eventType: 'Networking', visible: false };
+    const WORDS = `${ID}-words`;
+    await doc(`cmsEvents/${WORDS}`).set(full);
+    await doc(`cmsEvents_drafts/${WORDS}`).set({ ...full, status: 'dirty' });
+    try {
+      await signIn(page, ADMIN_EMAIL);
+      for (const width of [768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/admin/events');
+        const type = page.getByRole('table', { name: 'Events' }).getByText('Networking', { exact: true });
+        await expect(type).toBeVisible();
+        expect(await type.evaluate((node) => {
+          const range = node.ownerDocument.createRange();
+          range.selectNodeContents(node);
+          return range.getClientRects().length;
+        }), `lines at ${width}px`).toBe(1);
+      }
+    } finally {
+      for (const name of ['cmsEvents', 'cmsEvents_drafts']) await doc(`${name}/${WORDS}`).delete();
+    }
+  });
+
   test('typing goes on in the title when the description editor loads late', async ({ page, context }) => {
     await editAsAgent(context);
     let load;
