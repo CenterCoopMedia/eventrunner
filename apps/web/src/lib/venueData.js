@@ -13,8 +13,6 @@ const VENUE_PATHS = new Set(['schedule/mine', 'schedule/:sessionId', 'tickets/mi
  * @returns {() => void} stops the listeners
  */
 export function loadVenue({ uid, features, routes }) {
-  const connection = navigator.connection;
-  if (connection?.saveData || /2g/.test(connection?.effectiveType)) return () => {};
   const stops = [];
   const load = () => {
     const pages = routes.filter(({ path, frame }) => VENUE_PATHS.has(path) && siteHasRoute(path, features)

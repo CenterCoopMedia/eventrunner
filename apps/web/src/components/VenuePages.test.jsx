@@ -25,7 +25,7 @@ async function open(at, { profile = { registrationStatus: 'ticketed' }, event = 
   await act(async () => { await import('../lib/venueData.js'); await vi.advanceTimersByTimeAsync(5000); });
   return loaded;
 }
-beforeEach(() => { vi.useFakeTimers(); bookmarks.subscribe.mockReset().mockReturnValue(bookmarks.stop); program.subscribe.mockReset().mockReturnValue(program.stop); });
+beforeEach(() => { vi.useFakeTimers(); bookmarks.stop.mockClear(); program.stop.mockClear(); bookmarks.subscribe.mockReset().mockReturnValue(bookmarks.stop); program.subscribe.mockReset().mockReturnValue(program.stop); });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const DURING = '2027-05-13T16:00:00.000Z';

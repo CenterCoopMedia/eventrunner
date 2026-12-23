@@ -20,7 +20,8 @@ export default function VenuePages({ routes }) {
     && !['draft', 'ended', 'archived'].includes(getEventPhase(eventConfig, now))
     && ['in_progress', 'ended'].includes(getEventPhase(eventConfig, new Date(now.getTime() + DAY_MS)));
   useEffect(() => {
-    if (!near) return undefined;
+    const connection = navigator.connection;
+    if (!near || connection?.saveData || /2g/.test(connection?.effectiveType)) return undefined;
     let open = true;
     let stop;
     import('../lib/venueData.js').then(({ loadVenue }) => {
