@@ -4,9 +4,10 @@
 /**
  * What a data retention window would cover on one site (issue #675).
  *
- * Prints counts by collection. It reads config/event, the collection names
- * and Firestore's count aggregates, never a person's record, and it writes
- * nothing, not even an admin_logs row. The collection list and the reason
+ * Prints numbers only. It reads config/event, the collection names and
+ * Firestore's count aggregates. For a conference it also reads the few fields
+ * that decide which accounts, orders and admissions would go
+ * (conferenceRetention.cjs). It writes nothing, not even an admin_logs row. The collection list and the reason
  * for each entry are in functions/src/maintenance/retention.cjs.
  *
  * Credentials come from scripts/lib/firebase-init.cjs. Read access to
@@ -55,10 +56,13 @@ async function main(argv = process.argv.slice(2), {
     return 0;
   }
   const { planRetention, formatPlan } = require('../functions/src/maintenance/retention.cjs');
+  const { countConference, formatConference } = require('../functions/src/maintenance/conferenceRetention.cjs');
   const { db, projectId, mode } = (init ?? require('./lib/firebase-init.cjs').initFirebase)();
   stdout(`Reading project ${projectId} (${mode}).`);
   const plan = await planRetention({ db, now: now() });
   for (const line of formatPlan(plan)) stdout(line);
+  // Only a conference has event days, and so a window.
+  if (plan.window) for (const line of formatConference(await countConference({ db }))) stdout(line);
   if (plan.unlisted.length === 0) return 0;
   stderr(`This site holds collections the retention list does not name: ${plan.unlisted.join(', ')}.`);
   stderr('Add each one to functions/src/maintenance/retention.cjs. The counts above are incomplete until then.');

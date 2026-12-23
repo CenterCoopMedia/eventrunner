@@ -31,6 +31,7 @@ const {
   activeQuestions, answeredQuestions, answerFromText, checkAnswers, readRegistrationForm,
 } = require('shared/registrationForm');
 const { internals: { isSafeDocId } } = require('../ticketing/index.cjs');
+const { checkAccountsOpen } = require('../core/demoWrites.cjs');
 const { ANSWERS, HOLDS } = require('../ticketing/ticketAnswers.cjs');
 const {
   reconcileFields,
@@ -149,8 +150,11 @@ function answerRecord({ ticketId, uid, answers, form, status, at, kept = null })
   };
 }
 
-async function planRow({ db, tx, input, key, context, now }) {
+async function planRow({ db, tx, validationTx = tx, input, key, context, now }) {
   const { values, ticketId: id } = input;
+  // Again in the transaction: the site can delete its attendee accounts while a file is imported.
+  const open = await checkAccountsOpen({ db, transaction: validationTx });
+  if (!open.ok) return { verdict: 'error', docId: id, reasons: [open.message] };
   const ticketRef = db.collection(TICKETS).doc(id);
   const ticketSnap = await tx.get(ticketRef);
   const label = labelOf(values);
@@ -257,6 +261,7 @@ async function planRow({ db, tx, input, key, context, now }) {
 
 module.exports = {
   type: TYPE,
+  storesPeople: true,
   docPath: TICKETS,
   fields: FIELDS,
   mappingPrefix: ANSWER_PREFIX,

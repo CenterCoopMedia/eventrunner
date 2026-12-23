@@ -106,11 +106,9 @@ test('what an attendee delete clears is covered by the window', () => {
 });
 
 test('the order records keep the payment amounts and Stripe ids', () => {
-  for (const name of ['ticket_orders', 'ticket_payment_attempts']) {
-    assert.equal(COLLECTIONS[name].use, 'partly');
-    assert.match(COLLECTIONS[name].keeps, /amounts/);
-    assert.match(COLLECTIONS[name].keeps, /Stripe .*ids/);
-  }
+  assert.equal(COLLECTIONS.ticket_orders.use, 'partly');
+  assert.match(COLLECTIONS.ticket_orders.keeps, /amounts/);
+  assert.match(COLLECTIONS.ticket_orders.keeps, /Stripe .*ids/);
 });
 
 const EVENT = {
@@ -118,13 +116,12 @@ const EVENT = {
   days: [{ date: '2026-10-21' }, { date: '2026-10-20' }],
 };
 
-test('the window counts whole days after the last event day, on the event calendar', () => {
+test('the window counts 365 days from the end of the last event day, on the event clock', () => {
   const at = (iso) => retentionWindow(EVENT, new Date(iso));
-  assert.deepEqual(at('2027-10-22T03:59:00Z'), {
-    lastDay: '2026-10-21', reachedOn: '2027-10-21', reached: true, timeZone: 'America/New_York',
+  assert.deepEqual(at('2027-10-22T04:00:00Z'), {
+    lastDay: '2026-10-21', reachedOn: '2027-10-22', reached: true, timeZone: 'America/New_York',
   });
-  assert.equal(at('2027-10-21T03:59:00Z').reached, false);
-  assert.equal(at('2027-10-21T04:00:00Z').reached, true);
+  assert.equal(at('2027-10-22T03:59:00Z').reached, false);
 });
 
 test('a site without a usable last event day is refused', () => {
@@ -173,7 +170,7 @@ test('the plan counts each collection, and a subcollection without its root name
   assert.deepEqual(plan.unlisted, []);
 
   const lines = formatPlan(plan);
-  assert.ok(lines.some((line) => line.includes('would be reached on 2027-10-21')));
+  assert.ok(lines.some((line) => line.includes('would be reached on 2027-10-22')));
   assert.ok(lines.some((line) => line.startsWith('  ticket_orders: 12.') && line.includes('Must stay: amounts')));
   for (const name of Object.keys(COLLECTIONS)) assert.ok(lines.join('\n').includes(name), name);
 });

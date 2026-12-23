@@ -46,6 +46,7 @@ test.describe.serial('the events admin', () => {
   test.afterAll(async () => {
     for (const [path, data] of Object.entries(saved)) await (data ? doc(path).set(data) : doc(path).delete());
     for (const name of ['cmsEvents', 'cmsEvents_drafts', 'event_private', 'event_signup_totals']) for (const id of [ID, COPY]) await doc(`${name}/${id}`).delete();
+    for (const path of ['config/retention', `retention_notices/${ID}`]) await doc(path).delete();
     for (const { ref } of (await adminDb().collection('event_signups').where('eventId', '==', ID).get()).docs) await ref.delete();
     // The app counts a draft in the write that changes it, so a draft deleted here must be counted again.
     expect((await callFunction('cmsEnsurePendingCounts', { force: true }, await adminIdToken())).status).toBe(200);
@@ -289,6 +290,28 @@ test.describe.serial('the events admin', () => {
     });
   }
 
+  test('the sign-up list says why a deletion waits and leads to the Owners', async ({ page, context }) => {
+    await editAsAgent(context);
+    await doc('config/retention').set({ since: '2026-01-01T00:00:00.000Z' });
+    await doc(`retention_notices/${ID}`).set({
+      endsAt: (await doc(`cmsEvents/${ID}`).get()).data().endsAt, told: [], waiting: { since: '2026-12-15T12:00:00.000Z' },
+    });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto(`/admin/events/${ID}/signups`);
+    const waiting = page.getByText('The deletion of this list has waited since Dec 15, 2026');
+    await expect(waiting).toContainText(`did not reach ${ADMIN_EMAIL}`);
+    const endTour = page.getByRole('button', { name: 'End tour' });
+    if (await endTour.isVisible()) await endTour.click();
+    for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) for (const colorScheme of ['light', 'dark']) {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator('html')).toHaveAttribute('data-mode', colorScheme);
+      await page.screenshot({ path: `${EVIDENCE}/events-signups-waiting-${width}-${colorScheme}.png` });
+    }
+    await page.getByRole('link', { name: 'Open Access' }).press('Enter');
+    await expect(page).toHaveURL(/\/admin\/access$/);
+  });
+
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     test(`the sign-up list loads with no layout shift at ${width} pixels`, async ({ page }) => {
       // The dev server sends every module by itself, about 80 s of loading on Slow 4G.
@@ -299,6 +322,7 @@ test.describe.serial('the events admin', () => {
       await slowNetwork(page);
       await page.goto(`/admin/events/${ID}/signups`, { timeout: 150_000 });
       await expect(page.getByRole('heading', { name: /^E2E records clinic: \d of 30 places taken$/ })).toBeVisible({ timeout: 150_000 });
+      await expect(page.getByText('The deletion of this list has waited since')).toBeVisible();
       expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
       const shift = await page.evaluate(() => globalThis.__shift);
       console.log(`sign-up list layout shift at ${width}: ${shift.toFixed(4)}`);

@@ -65,11 +65,19 @@ const SYNC_TIMEOUT_SECONDS = 540;
  */
 const MAX_CURSOR_LENGTH = 1024;
 
-async function writesAllowed(db, transaction) {
-  const policy = await checkDemoWrites({ db, transaction });
+/**
+ * Why the site takes no ticket now, or null. A Stripe order keeps its refunds
+ * and disputes up to date after the site deleted its attendee accounts, and
+ * brings back no ticket (stripeReconcile.cjs), so only a provider whose
+ * tickets this file writes is refused then.
+ */
+async function refusalCode(db, { transaction, people = false } = {}) {
+  const policy = await checkDemoWrites({ db, transaction, people });
   throwIfDemoPolicyUnavailable(policy);
-  return policy.ok;
+  return policy.ok ? null : policy.code;
 }
+
+const writesAllowed = async (db, transaction) => (await refusalCode(db, { transaction })) === null;
 
 /** @param {number} attempts 1-based @returns {number} ms */
 function backoffMsFor(attempts) {
@@ -163,7 +171,7 @@ function ticketForUpdate(current, ticket, unmappedCsvFields) {
 async function upsertTicket({ db, ticket, now = () => new Date(), respectDemoPolicy = false, unmappedCsvFields = [], keepOtherProvider = false }) {
   const ref = db.collection(TICKETS).doc(ticket.externalId);
   return db.runTransaction(async (tx) => {
-    if (respectDemoPolicy && !await writesAllowed(db, tx)) return { action: 'blocked' };
+    if (respectDemoPolicy && await refusalCode(db, { transaction: tx, people: true })) return { action: 'blocked' };
     const snap = await tx.get(ref);
     return writeTicket({ tx, snap, ticket, at: now(), unmappedCsvFields, keepOtherProvider });
   });
@@ -281,7 +289,7 @@ async function drainTicketSyncQueue({
   log = console,
 }) {
   const summary = { scanned: 0, completed: 0, retried: 0, exhausted: 0, skipped: 0 };
-  if (!await writesAllowed(db)) return summary;
+  if (await refusalCode(db, { people: !provider.ownsTicketPersistence })) return summary;
   const nowMs = now().getTime();
   // `status == pending` ordered by readyAt: the ready rows are a prefix of
   // that ordering, so an over-read plus an in-memory cutoff is exact, and
@@ -430,6 +438,8 @@ async function runFullSync({ db, provider, since, cursor, now = () => new Date()
   const startedAt = now().getTime();
   const shouldStop = () => now().getTime() - startedAt >= SYNC_TIME_BUDGET_MS;
   let pageToken = cursor || undefined;
+  const people = !provider.ownsTicketPersistence;
+  let refused;
   // True while the provider lists. A listing that fails has written
   // nothing, unless the provider commits while it lists.
   let listing = false;
@@ -439,11 +449,13 @@ async function runFullSync({ db, provider, since, cursor, now = () => new Date()
         log.warn(`ticketing: full sync stopped at its time budget after ${totals.pages} pages`);
         return { ...totals, truncated: true, stoppedReason: 'time-limit', nextCursor: pageToken };
       }
-      if (!await writesAllowed(db)) return { ...totals, skippedReason: 'read-only-demo' };
+      refused = await refusalCode(db, { people });
+      if (refused) return { ...totals, skippedReason: refused };
       listing = true;
       const result = await provider.listTickets({ since, pageToken, shouldStop });
       listing = false;
-      if (!await writesAllowed(db)) return { ...totals, skippedReason: 'read-only-demo' };
+      refused = await refusalCode(db, { people });
+      if (refused) return { ...totals, skippedReason: refused };
       if (provider.ownsTicketPersistence) {
         // The provider committed these tickets itself while it listed them.
         totals.updated += result?.tickets?.length || 0;
@@ -453,7 +465,7 @@ async function runFullSync({ db, provider, since, cursor, now = () => new Date()
           totals.created += counts.created;
           totals.updated += counts.updated;
           totals.skipped += counts.skipped;
-          if (counts.blocked) return { ...totals, skippedReason: 'read-only-demo' };
+          if (counts.blocked) return { ...totals, skippedReason: await refusalCode(db, { people }) };
         }
       }
       totals.pages += 1;

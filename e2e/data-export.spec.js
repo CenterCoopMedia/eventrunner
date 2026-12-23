@@ -16,10 +16,13 @@
 // every id, and removed at the end; config/bootstrap is restored.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { FieldValue } from 'firebase-admin/firestore';
 import { test, expect } from './fixtures.mjs';
+import dataDeletion from '../packages/shared/src/config/dataDeletion.cjs';
 import packageReader from '../functions/src/admin/eventPackageReader.cjs';
 import { ADMIN_EMAIL, adminDb, callFunction, ensureUser, idTokenFor, signIn } from './helpers.mjs';
 
+const { conferenceEnd } = dataDeletion;
 const { verifyEventPackage, readEventPackage } = packageReader;
 
 const STAFF_EMAIL = 'e2e-export-staff@example.test';
@@ -61,12 +64,17 @@ test.describe.serial('event data export', () => {
   const title = `=HYPERLINK("http://example.test","Export ${stamp}")`;
   // speakers/invites.cjs stores the SHA-256 digest of the invite token.
   const inviteHash = crypto.createHash('sha256').update(`invite-${stamp}`).digest('hex');
+  const contactId = `e2e-export-contact-${stamp}`;
+  const feedbackId = `e2e-export-feedback-${stamp}`;
   let seededBootstrap;
+  let seededTheme;
 
   test.beforeAll(async () => {
     const db = adminDb();
     const config = db.collection('config');
     seededBootstrap = (await config.doc('bootstrap').get()).data();
+    seededTheme = (await config.doc('theme').get()).data();
+    await config.doc('theme').set({ mode: 'system' }, { merge: true });
     await config.doc('bootstrap').set({
       ...seededBootstrap,
       staffEmails: [...(seededBootstrap.staffEmails ?? []), STAFF_EMAIL],
@@ -127,8 +135,12 @@ test.describe.serial('event data export', () => {
       db.collection('ticket_orders').doc(orderId).delete(),
       db.collection('tickets').doc(ticketId).delete(),
       db.collection('tickets').doc(syncedTicketId).delete(),
+      db.collection('contact_messages').doc(contactId).delete(),
+      db.collection('feedback').doc(feedbackId).delete(),
     ]);
     if (seededBootstrap) await db.collection('config').doc('bootstrap').set(seededBootstrap);
+    if (seededTheme) await db.collection('config').doc('theme').set(seededTheme);
+    else await db.collection('config').doc('theme').delete();
   });
 
   test('staff export the sessions spreadsheet; orders and the package stay with the operator', async ({ browser }) => {
@@ -184,6 +196,103 @@ test.describe.serial('event data export', () => {
     expect((await callFunction('exportEventData', { dataset: 'orders' }, token)).status).toBe(403);
     expect((await callFunction('downloadEventPackage', { sections: ['orders'], includeStaffNotes: false }, token)).status).toBe(403);
     await context.close();
+  });
+
+  test('the operator saves the contact messages and the feedback', async ({ page }) => {
+    const db = adminDb();
+    const at = new Date();
+    await db.collection('contact_messages').doc(contactId).set({ email: 'ada@example.test', topic: 'press', message: `Press pass ${stamp}`, ipHash: 'SECRET-hash', createdAt: at });
+    await db.collection('feedback').doc(feedbackId).set({ email: null, category: 'bug', status: 'new', message: `The map is small ${stamp}`, ipHash: 'SECRET-hash', userAgent: 'SECRET-browser', createdAt: at });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/data-export');
+    for (const [name, words] of [['contact messages', ['ada@example.test', 'Press', `Press pass ${stamp}`]], ['feedback', ['', 'bug', 'new', `The map is small ${stamp}`]]]) {
+      const [download] = await Promise.all([
+        page.waitForEvent('download'), page.getByRole('button', { name: `Export ${name}` }).press('Enter'),
+      ]);
+      const text = fs.readFileSync(await download.path(), 'utf8');
+      expect(text).not.toContain('SECRET');
+      expect(parseCsv(text).find((cells) => [contactId, feedbackId].includes(cells[0])).slice(2)).toEqual(words);
+    }
+    const lastRow = page.getByRole('button', { name: 'Export feedback' }).locator('xpath=ancestor::li[1]');
+    await expect(lastRow.getByRole('status')).toContainText(/^Exported \d+ messages? to feedback-/);
+    const endTour = page.getByRole('button', { name: 'End tour' });
+    if (await endTour.isVisible()) await endTour.click();
+    for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) for (const colorScheme of ['light', 'dark']) {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator('html')).toHaveAttribute('data-mode', colorScheme);
+      await lastRow.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/admin-visual-evidence/data-export-inbox-${width}-${colorScheme}.png` });
+    }
+  });
+
+  test('an Owner reads when the data goes, or why that waits', async ({ page }) => {
+    const db = adminDb();
+    const eventDoc = db.collection('config').doc('event');
+    const noticeDoc = db.collection('retention_notices').doc('_conference');
+    const endedDoc = db.collection('retention_notices').doc('_ended');
+    try {
+      await eventDoc.set({ conferenceDeletionSince: '2020-01-01T00:00:00.000Z' }, { merge: true });
+      const { endsAt } = conferenceEnd((await eventDoc.get()).data());
+      await signIn(page, ADMIN_EMAIL);
+      await page.goto('/admin/data-export');
+      const panel = page.locator('section', { has: page.getByRole('heading', { name: 'Deletion after the event' }) });
+      await expect(panel).toContainText('this site deletes its attendee accounts');
+      const endTour = page.getByRole('button', { name: 'End tour' });
+      if (await endTour.isVisible()) await endTour.click();
+      const pictures = async (name) => {
+        for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) for (const colorScheme of ['light', 'dark']) {
+          await page.setViewportSize({ width, height });
+          await page.emulateMedia({ colorScheme });
+          await expect(page.locator('html')).toHaveAttribute('data-mode', colorScheme);
+          await page.screenshot({ path: `test-results/admin-visual-evidence/data-export-${name}-${width}-${colorScheme}.png` });
+        }
+      };
+      await pictures('deletion');
+      await noticeDoc.set({ endsAt, told: [], waiting: { since: '2026-12-15T12:00:00.000Z' } });
+      await page.reload();
+      await expect(panel).toContainText(`The deletion has waited since December 15, 2026. Our email did not reach ${ADMIN_EMAIL}.`);
+      await pictures('deletion-waiting');
+      // The numbers of a real conference, and one order with an open dispute.
+      const startedAt = new Date(Date.parse(endsAt) + 365 * 86_400_000).toISOString();
+      const deletedOn = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'America/New_York' }).format(new Date(startedAt));
+      const counts = {
+        accounts: { go: 412, staff: 6, speakers: 38 }, orders: { go: 371, wait: 1, done: 0 },
+        admissions: [{ type: 'General admission', status: 'valid', count: 322 }, { type: 'General admission', status: 'refunded', count: 11 }, { type: 'Student', status: 'valid', count: 74 }],
+      };
+      await eventDoc.set({ accountsDeletedOn: startedAt.slice(0, 10) }, { merge: true });
+      for (const [name, rest, words] of [
+        ['deletion-orders-wait', { waiting: { since: startedAt, orders: 1 } }, '1 order still has its names'],
+        ['deletion-done', { deletedAt: startedAt }, `was deleted on ${deletedOn}. 412 accounts went. 372 orders stayed`],
+      ]) {
+        await noticeDoc.set({ endsAt, told: [], startedAt, counts, ...rest });
+        await page.reload();
+        await expect(panel).toContainText(words);
+        await panel.getByText('Admissions before the deletion: 407').click();
+        await expect(panel).toContainText('Student, valid: 74');
+        await pictures(name);
+      }
+      const since = (await eventDoc.get()).data().conferenceDeletionSince;
+      await eventDoc.update({ conferenceDeletionSince: FieldValue.delete() });
+      await noticeDoc.set({ endsAt, told: [], startedAt, counts });
+      await page.reload();
+      await expect(panel).toContainText('It is turned off now, so the rest of the data stays.');
+      await pictures('deletion-off-halfway');
+      await eventDoc.update({ conferenceDeletionSince: since, accountsDeletedOn: FieldValue.delete() });
+      await endedDoc.set({ endsAt: '2025-10-22T04:00:00.000Z' });
+      await noticeDoc.delete();
+      await page.reload();
+      await expect(panel).toContainText('This site held an earlier event too');
+      await pictures('deletion-two-events');
+      await endedDoc.delete();
+      await noticeDoc.set({ endsAt, told: [], waiting: { since: '2026-12-15T12:00:00.000Z' } });
+      await page.reload();
+      await panel.getByRole('link', { name: 'Open Access' }).press('Enter');
+      await expect(page).toHaveURL(/\/admin\/access$/);
+    } finally {
+      await eventDoc.update({ conferenceDeletionSince: FieldValue.delete(), accountsDeletedOn: FieldValue.delete() });
+      await Promise.all([noticeDoc.delete(), endedDoc.delete()]);
+    }
   });
 
   test('the operator downloads the event data package, and it reads back whole', async ({ browser }) => {

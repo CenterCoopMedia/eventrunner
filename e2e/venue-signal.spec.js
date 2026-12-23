@@ -141,3 +141,36 @@ test('a page file that is gone when the signal is back still offers a reload', a
   await context.setOffline(false);
   await expect(page.getByRole('alert').filter({ hasText: 'A page file did not load.' })).toBeVisible();
 });
+
+test('a profile save with no answer keeps its notice up until the answer comes', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const email = `venue-wait-${Date.now()}@example.test`;
+  const uid = await ensureUser(email);
+  const account = adminDb().doc(`users/${uid}`);
+  await account.set({ email, displayName: 'Venue reader', registrationStatus: 'approved', role: 'attendee', profileVisibility: 'private' });
+  const held = Promise.withResolvers();
+  try {
+    await signIn(page, email);
+    await page.goto('/profile');
+    const name = page.getByLabel('Name', { exact: true });
+    await expect(name).toHaveValue('Venue reader');
+    await page.route(/Firestore\/Write\/channel/, async (route) => { await held.promise; await route.continue(); });
+    await name.fill('Venue reader two');
+    await page.getByRole('button', { name: 'Save profile' }).click();
+    const notice = page.getByText('There is no answer yet. Keep this page open: your profile is saved when the signal is back.');
+    await expect(notice).toBeVisible({ timeout: 25_000 });
+    // An ordinary notice closes after 5 seconds.
+    await page.waitForTimeout(7_000);
+    await expect(notice).toBeVisible();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/notice-390.png` });
+    held.resolve();
+    await expect(page.getByText('Profile saved.')).toBeVisible({ timeout: 30_000 });
+    await expect(notice).toHaveCount(0);
+    expect((await account.get()).data().displayName).toBe('Venue reader two');
+  } finally {
+    held.resolve();
+    await adminAuth().deleteUser(uid);
+    await adminDb().recursiveDelete(account);
+  }
+});

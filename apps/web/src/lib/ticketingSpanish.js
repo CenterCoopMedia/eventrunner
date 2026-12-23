@@ -19,6 +19,7 @@ const REFUSALS = Object.freeze({
   'payment-link': 'No se pudo verificar el enlace de pago. Consulta el estado de tu pedido o comunícate con los organizadores.',
   'rate-limited': 'Hiciste demasiados intentos. Espera un momento e inténtalo de nuevo.',
   'read-only-demo': 'La compra de entradas está desactivada en esta demostración.',
+  'accounts-deleted': 'Este evento terminó. La venta de entradas está cerrada.',
   'config-unavailable': 'La configuración del evento no está disponible. Inténtalo más tarde.',
   'ticketing-unavailable': 'La venta de entradas no está disponible en este momento. Inténtalo más tarde.',
   'account-not-ready': 'Tu cuenta todavía se está preparando. Espera un momento e inténtalo de nuevo.',
@@ -77,6 +78,7 @@ const CLOSED = Object.freeze({
   'Ticket sales are paused.': 'La venta de entradas está en pausa.',
   'This event is sold out.': 'Las entradas para este evento están agotadas.',
   'Ticket purchases are disabled in this historical demo.': REFUSALS['read-only-demo'],
+  'This event is over. Ticket sales are closed.': REFUSALS['accounts-deleted'],
 });
 
 /** Why the catalog sells nothing now, as [English, Spanish]. */

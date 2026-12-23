@@ -24,6 +24,7 @@ const MODULES = [
   './src/events/meeting.cjs',
   './src/events/signup.cjs',
   './src/events/signupList.cjs',
+  './src/maintenance/conferenceRetention.cjs',
   './src/events/subscribers.cjs',
   './src/events/notices.cjs',
   './src/media/profilePhoto.cjs',

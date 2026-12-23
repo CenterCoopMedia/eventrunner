@@ -152,7 +152,7 @@ export default function Profile() {
   const { eventConfig, features, badges: badgesConfig } = useEventConfig();
   const { language, text } = usePublicLanguage();
   const { profile, status, needsProfileSetup, saveProfile } = useProfile();
-  const { showToast } = useToast();
+  const { showToast, dismiss } = useToast();
 
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -384,6 +384,7 @@ export default function Profile() {
     let uploadedPath = null;
     let fields = null;
     let answerTimer;
+    let answerNotice;
     try {
       let photoPath = form.photoPath ? form.photoPath : null;
       if (photoRef.current?.hasPending()) {
@@ -407,9 +408,9 @@ export default function Profile() {
       };
       // Firestore keeps a write that has no answer and sends it when the signal
       // is back. Save stays off until then: a second write could land first and
-      // be overwritten by this one.
+      // be overwritten by this one. The notice stays as long as the wait does.
       answerTimer = setTimeout(() => {
-        showToast(text('There is no answer yet. Keep this page open: your profile is saved when the signal is back.', 'Todavía no hay respuesta. Deja esta página abierta: tu perfil se guardará cuando vuelva la señal.'), { tone: 'error' });
+        answerNotice = showToast(text('There is no answer yet. Keep this page open: your profile is saved when the signal is back.', 'Todavía no hay respuesta. Deja esta página abierta: tu perfil se guardará cuando vuelva la señal.'), { tone: 'error', duration: 0 });
       }, REQUEST_LIMIT_MS);
       if (needsProfileSetup && !profile?.registrationLanguage && await completesRegistration(eventConfig?.id)) {
         await saveRegistrationProfile(user.uid, fields, language);
@@ -464,6 +465,7 @@ export default function Profile() {
       );
     } finally {
       clearTimeout(answerTimer);
+      if (answerNotice !== undefined) dismiss(answerNotice);
       setSaving(false);
     }
   };

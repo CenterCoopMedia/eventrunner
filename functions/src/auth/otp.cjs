@@ -14,7 +14,8 @@
  */
 
 const crypto = require('node:crypto');
-const { checkDemoWrites } = require('../core/demoWrites.cjs');
+const { checkCodeSignIn, checkAccountsOpen } = require('../core/demoWrites.cjs');
+const { loadBootstrap, resolveAdminTier } = require('../core/auth.cjs');
 const { sendError } = require('../core/errors.cjs');
 const { isAlreadyExists } = require('../email/send.cjs').internals;
 
@@ -147,7 +148,7 @@ function createSendOtpHandler({
       return;
     }
 
-    const policy = await checkDemoWrites({ db });
+    const policy = await checkCodeSignIn({ db });
     if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
 
     const config = await getConfig();
@@ -302,7 +303,7 @@ function createSendOtpHandler({
       storeRendered: rendered.storeRendered,
       hasLegalFooterHtml: rendered.hasLegalFooterHtml,
       hasLegalFooterText: rendered.hasLegalFooterText,
-    });
+    }, { onReadOnlySite: Boolean(policy.teamOnly) });
     if (result.status !== 'sent') {
       res.status(502).json({ error: { code: 'send-failed', message: 'The sign-in email could not be sent. Try again.' } });
       return;
@@ -320,6 +321,24 @@ function createSendOtpHandler({
  *           now?: () => number, log?: Pick<Console, 'warn'|'error'> }} deps
  */
 function createVerifyOtpHandler({ db, auth, now = Date.now, log = console }) {
+  /** The sign-in token of the account that holds this verified address. */
+  async function tokenFor(user, email) {
+    const uid = user?.uid;
+    if (typeof uid !== 'string' || !uid || normalizeEmail(user.email) !== email) {
+      throw new Error('Auth account does not match verified challenge');
+    }
+    if (user.emailVerified !== true) {
+      // Ticket imports can create an unverified Auth account. The OTP proves
+      // this address, so bind the address and its verified flag in one write
+      // before minting a token. An update failure must not create a new UID.
+      user = await auth.updateUser(uid, { email, emailVerified: true });
+    }
+    if (user?.uid !== uid || normalizeEmail(user.email) !== email || user.emailVerified !== true) {
+      throw new Error('Auth account verification was not confirmed');
+    }
+    return auth.createCustomToken(uid);
+  }
+
   return async function verifyOtpCode(req, res) {
     if (req.method !== 'POST') {
       res.set('Allow', 'POST');
@@ -335,7 +354,7 @@ function createVerifyOtpHandler({ db, auth, now = Date.now, log = console }) {
     }
 
     // Check before even consuming an attempt or a valid existing challenge.
-    const policy = await checkDemoWrites({ db });
+    const policy = await checkCodeSignIn({ db });
     if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
 
     const verdict = await verifyChallenge({ db, token: challengeId, email, code, now });
@@ -349,28 +368,26 @@ function createVerifyOtpHandler({ db, auth, now = Date.now, log = console }) {
     // yet deleted: a transient Auth failure below releases it so the user
     // can retry the same code instead of burning another rate slot.
     let token;
+    let refusal = null;
     try {
       let user;
-      try {
-        user = await auth.getUserByEmail(verdict.email);
-      } catch (err) {
-        if (err?.code !== 'auth/user-not-found') throw err;
-        user = await auth.createUser({ email: verdict.email, emailVerified: true });
+      const isTeam = async () => resolveAdminTier(await loadBootstrap({ db }), verdict.email, now()) !== null;
+      // The refusals come after the code, so this endpoint still tells nobody
+      // whose address is on the team or has an account.
+      if (policy.teamOnly && !(await isTeam())) refusal = policy.teamOnly;
+      else {
+        try {
+          user = await auth.getUserByEmail(verdict.email);
+        } catch (err) {
+          if (err?.code !== 'auth/user-not-found') throw err;
+          // After the attendee accounts were deleted (issue #675), only the
+          // site's team gets a new one.
+          const open = await checkAccountsOpen({ db });
+          if (!open.ok && !(await isTeam())) refusal = open;
+          else user = await auth.createUser({ email: verdict.email, emailVerified: true });
+        }
       }
-      const uid = user?.uid;
-      if (typeof uid !== 'string' || !uid || normalizeEmail(user.email) !== verdict.email) {
-        throw new Error('Auth account does not match verified challenge');
-      }
-      if (user.emailVerified !== true) {
-        // Ticket imports can create an unverified Auth account. The OTP proves
-        // this address, so bind the address and its verified flag in one write
-        // before minting a token. An update failure must not create a new UID.
-        user = await auth.updateUser(uid, { email: verdict.email, emailVerified: true });
-      }
-      if (user?.uid !== uid || normalizeEmail(user.email) !== verdict.email || user.emailVerified !== true) {
-        throw new Error('Auth account verification was not confirmed');
-      }
-      token = await auth.createCustomToken(uid);
+      if (!refusal) token = await tokenFor(user, verdict.email);
     } catch (err) {
       log.error('token issuance failed after successful verification', err);
       try {
@@ -389,6 +406,7 @@ function createVerifyOtpHandler({ db, auth, now = Date.now, log = console }) {
     } catch (err) {
       log.error('challenge finalize failed', err);
     }
+    if (refusal) return sendError(res, refusal.status, refusal.code, refusal.message);
     res.status(200).json({ token });
   };
 }

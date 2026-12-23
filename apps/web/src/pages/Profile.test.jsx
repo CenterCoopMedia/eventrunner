@@ -12,6 +12,7 @@ let authValue;
 let profileValue;
 const saveProfileMock = vi.fn(() => Promise.resolve());
 const showToastMock = vi.fn();
+const dismissMock = vi.fn();
 
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ features, badges: badgesConfig }),
@@ -23,7 +24,7 @@ vi.mock('../contexts/ProfileContext.jsx', () => ({
   useProfile: () => ({ ...profileValue, saveProfile: saveProfileMock }),
 }));
 vi.mock('../contexts/ToastContext.jsx', () => ({
-  useToast: () => ({ showToast: showToastMock }),
+  useToast: () => ({ showToast: showToastMock, dismiss: dismissMock }),
 }));
 const deleteOwnPhotoMock = vi.fn(() => Promise.resolve());
 const uploadProfilePhotoMock = vi.fn(async ({ uid }) => ({
@@ -195,6 +196,8 @@ describe('Profile', () => {
     ])('says after 20 seconds that a save has no answer, keeps a second save back, and says when it was %s later', async (_name, settle, words) => {
       const sent = Promise.withResolvers();
       saveProfileMock.mockReturnValueOnce(sent.promise);
+      showToastMock.mockReturnValueOnce('no-answer');
+      dismissMock.mockClear();
       renderPage();
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       try {
@@ -203,12 +206,16 @@ describe('Profile', () => {
         expect(showToastMock).not.toHaveBeenCalled();
         await act(() => vi.advanceTimersByTimeAsync(1_000));
         expect(showToastMock).toHaveBeenLastCalledWith(
-          'There is no answer yet. Keep this page open: your profile is saved when the signal is back.', { tone: 'error' });
+          'There is no answer yet. Keep this page open: your profile is saved when the signal is back.', { tone: 'error', duration: 0 });
         expect(screen.getByRole('button', { name: /Still saving…/ })).toBeDisabled();
         // The write waits on this device, so a read here would find it and prove nothing.
         expect(confirmSaveMock).not.toHaveBeenCalled();
+        // "Keep this page open" holds for the whole wait, so the notice does too.
+        await act(() => vi.advanceTimersByTimeAsync(60_000));
+        expect(dismissMock).not.toHaveBeenCalled();
         settle(sent);
         await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(dismissMock).toHaveBeenCalledWith('no-answer');
         expect(showToastMock).toHaveBeenLastCalledWith(...words);
         expect(screen.getByRole('button', { name: 'Save profile' })).toBeEnabled();
         expect(saveProfileMock).toHaveBeenCalledTimes(1);
@@ -713,7 +720,7 @@ describe('the profile photo lifecycle', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
       await act(() => vi.advanceTimersByTimeAsync(20_000));
-      expect(showToastMock).toHaveBeenLastCalledWith(expect.stringContaining('There is no answer yet.'), { tone: 'error' });
+      expect(showToastMock).toHaveBeenLastCalledWith(expect.stringContaining('There is no answer yet.'), { tone: 'error', duration: 0 });
       expect(deleteOwnPhotoMock).not.toHaveBeenCalled();
       sent.reject(new Error('permission denied'));
       await act(() => vi.advanceTimersByTimeAsync(0));

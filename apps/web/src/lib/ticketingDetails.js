@@ -2,6 +2,11 @@ import { ticketDaysText } from 'shared/ticketDays';
 import { eventStorageKey } from './eventBrowserState.js';
 import { TICKETING_ID_RE } from './ticketingCommerce.js';
 
+/** What stands in place of a buyer whose name the site deleted a year after the event (issue 675). */
+export function namesDeletedText(at, timezone = 'UTC') {
+  return `Deleted on ${new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: timezone }).format(new Date(at))}`;
+}
+
 export function formatTicketTime(value, timezone = 'UTC', language = 'en') {
   if (!value) return 'No deadline';
   const parsed = new Date(typeof value === 'object' && value.seconds ? value.seconds * 1000 : value);

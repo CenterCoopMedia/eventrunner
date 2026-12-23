@@ -25,6 +25,7 @@
     "getEventSignupStatus",
     "cancelEventSignup",
     "getEventSignups",
+    "getConferenceDeletion",
     "exportEventSignups",
     "deleteEventSignup",
     "resendEventNotice",

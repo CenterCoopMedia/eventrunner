@@ -111,7 +111,7 @@ Keep the public site online after the event:
 1. Settle ticketing first. New native paid/free checkout closes when the event ends or is archived, including a catalog with no sales deadline. Existing orders remain available for reconciliation. Check that external ticketing is closed too, finish refunds and reconciliation, and wait until the ticket sync queue is empty. The [deploy runbook](../DEPLOY_RUNBOOK.md) section "Archiving an event with ticket sales" gives the order.
 2. Close the pitch call in **Session pitches**.
 3. In **Event settings → Announce and archive**, an operator sets **Archived**. Every day becomes a back issue: the content stays, and bookmarking, reactions and calendar links go away.
-4. Download the event data package and the spreadsheets first. Then set `config/event.historicalDemo` to `true`. Account, feedback and email actions then refuse writes, and so does sign-in with an email code. An admin who signs in with Google can still open the admin panel and run both exports. An admin who signs in only with an email code cannot get back in until an operator sets `historicalDemo` to `false` again.
+4. Download the event data package and the spreadsheets first. Then set `config/event.historicalDemo` to `true`. Account, feedback and email actions then refuse writes, and so does sign-in with an email code. An admin who signs in with Google can still open the admin panel and run both exports. An admin who signs in only with an email code cannot get back in until an operator sets `historicalDemo` to `false` again. A site that deletes its attendee and order data after the event is the exception: its admins can also sign in with an email code, at `/admin`, so that every Owner can download the data first.
 5. Remove staff access the client no longer needs on **Access**.
 
 The event date does not authorize taking the site offline. If the client requests closure or the
@@ -137,8 +137,9 @@ The rule is one number for every site: 365 days after an event ends. This dry ru
 EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/retention-dry-run.cjs
 ```
 
-- It prints counts by collection and no names or addresses. It deletes nothing and writes nothing, so read access to Firestore is enough.
+- It prints numbers and ticket type names, and no name or address of a person. It deletes nothing and writes nothing, so read access to Firestore is enough.
 - Each count is every record the site holds now. The first lines give the last event day and the date the window is reached, then each small event with sign-ups and its own date.
+- For a conference, the last lines say how many accounts, orders and admissions would go, how many accounts would stay for staff and speakers, and how many orders would wait for an open payment, refund or dispute.
 - Order records name what must stay: payment amounts, refunds, disputes and Stripe ids.
 - A second list names the collections that hold personal data and that the window would leave, with the reason for each.
 - The command exits 1 when the site holds a collection that the list in `functions/src/maintenance/retention.cjs` does not name. Add it there before you use the counts.
@@ -154,9 +155,32 @@ EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --act
 
 - It covers events that end after you turn it on. Older events stay as they are.
 - The site's Owners get an email 30 days before the date and again 7 days before it. Each one links to the page that downloads the list. Nothing is deleted until the mail provider accepted both emails to every Owner. An email that failed is sent again the next day, so remove an Owner whose address no longer works.
+- While an email is refused, the sign-ups page names the Owner it did not reach, and the site raises one system error. The error closes by itself when the reason is gone.
+- A read-only site still sends these emails and still deletes. It sends no other email.
 - On the date, the names, addresses and request records go. The event page stays, and the sign-ups page still says how many people had a place. An event that gets a new date later starts with every place free.
 - `--off` stops it at once. The admin log records each change and each deletion.
-- Attendee, ticket and order data are not covered. No setting deletes those.
+- Attendee, ticket and order data of a conference are not covered. They have a switch of their own, below.
+
+### Delete the attendee and order data of a conference automatically
+
+Event Runner can also delete the attendee and order data of a conference 365 days after its last day. This is off on every site. It cannot be undone, so turn it on only after the client agreed to it in writing:
+
+```sh
+EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --actor <your email> --conference --on
+```
+
+- It covers a conference whose last day comes after you turn it on. The command prints the date, or says that this conference is not covered. Neither switch turns on the other.
+- The emails to the Owners work as for sign-ups: 30 and 7 days before, and nothing goes until every Owner has both. The emails link to **Data export**, which shows the date, or why the deletion waits.
+- An Owner who is added after the emails gets one too, and the date then moves to 7 days later at least.
+- A site that held two events deletes nothing by itself, because the deletion takes the data of both. The site then raises one system error, and **Data export** says so. Decide with the client. To delete the data of both 365 days after the later event, run the command with `--conference --on --both-events`. The site knows an earlier event only when it ended after this version went live, so do not turn this on for a site that held an event before that.
+- **What goes:** attendee accounts with their sign-in, profile, photo, saved sessions, notes and posts; tickets and admissions; registration answers; session pitches, change requests, feedback and contact messages; speaker travel, access and audio needs.
+- **What stays:** the program, the speaker pages, the accounts of speakers and of people on the Access page, invoices, unsubscribe choices, the event email list, and each order without its names. An order keeps its amounts, refunds, disputes and Stripe ids.
+- An order with an open payment, refund or dispute keeps its names until that is settled. **Data export** says so, and the site raises one system error that closes by itself.
+- From the first day of the deletion, the site makes no new attendee account and takes no import of tickets, registrations or session pitches, and no ticket sync. It opens again when the event gets a later date.
+- The deletion runs once. Speakers and the team keep their accounts, so they can still send travel needs, session pitches and change requests afterwards, and visitors can still send contact messages and feedback. Nothing deletes these later records by itself.
+- A large site can need several hourly runs. **Data export** shows when the deletion began, when it finished, and how many accounts, orders and admissions there were.
+- `--off` stops it at once, also halfway. Then `--on` goes on with the same deletion. The admin log records each change, the start and the end.
+- Copies outside the site stay: files that someone downloaded, backups, and the records at Stripe and Eventbrite. Delete the managed export and the Storage copy of this handoff on the same date.
 
 ## Handoff record
 

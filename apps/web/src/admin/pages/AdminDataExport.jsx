@@ -3,10 +3,10 @@
 //
 // SPREADSHEETS. Each row asks exportEventData (functions/src/admin/
 // dataExport.cjs) for one CSV file and saves it with the attendee export's
-// download code. Sessions, speakers, speaker logistics, organizations, and
-// invoices are staff tier.
-// Ticket orders and admissions name purchasers and amounts, so the server
-// gives them to an operator only, and this page does not draw those rows
+// download code. Sessions, speakers, speaker logistics, organizations,
+// feedback, and invoices are staff tier.
+// Ticket orders and admissions name purchasers and amounts, and no admin page
+// shows contact messages, so the server gives those to an operator only, and this page does not draw those rows
 // for staff. It says in one sentence who can reach them instead. Attendees
 // and session pitches keep their exports on their own pages, which apply the
 // page's filter; this page links to them.
@@ -21,10 +21,17 @@
 // why. A running export carries aria-busy and aria-disabled and ignores a
 // second press. Its words stay put; the status line under it names the work.
 //
+// THE DELETION. On a site that deletes its attendee data a year after the
+// event (issue #675), the emails to the Owners lead here, so the first panel
+// says when, or why it waits. The event's own settings say whether the panel
+// is there, and it keeps its height while the date loads, so nothing moves.
+//
 // Every download control is an icon beside a word. A spreadsheet's control
 // reads "Export" and names its spreadsheet to assistive technology.
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { conferenceDeletionSince, conferenceEnd } from 'shared/config/dataDeletion';
+import { accountsDeletedOn } from 'shared/config/lifecycle';
 import { lateWords, useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -45,8 +52,9 @@ import AdminPageHeader from '../components/adminChrome.jsx';
 import AdminIcon from '../components/AdminIcon.jsx';
 
 /** The spreadsheets, in page order. `tier` matches the server's DATASETS. */
-/** The package parts of a site that runs only small events. */
+/** The package parts and the spreadsheets of a site that runs only small events. */
 const ORGANIZATION_PARTS = new Set(['content', 'billing']);
+const ORGANIZATION_SHEETS = new Set(['contactMessages', 'feedback', 'invoices']);
 
 export const SPREADSHEETS = Object.freeze([
   {
@@ -90,6 +98,20 @@ export const SPREADSHEETS = Object.freeze([
     tier: 'operator',
     noun: ['admission', 'admissions'],
     description: 'Ticket holder, ticket type, status, and check-in of every ticket.',
+  },
+  {
+    dataset: 'contactMessages',
+    label: 'Contact messages',
+    tier: 'operator',
+    noun: ['message', 'messages'],
+    description: 'Email address, topic, and text of every message from the contact form.',
+  },
+  {
+    dataset: 'feedback',
+    label: 'Feedback',
+    tier: 'staff',
+    noun: ['message', 'messages'],
+    description: 'Email address when given, category, status, and text of all feedback.',
   },
   {
     dataset: 'invoices',
@@ -149,6 +171,77 @@ function SpreadsheetRow({ sheet, busy, result, onExport }) {
   );
 }
 
+/** Whether this conference has a deletion ahead or behind it. It ended, or will end, after the deletion was turned on. */
+function hasDeletion(event) {
+  const since = conferenceDeletionSince(event);
+  return accountsDeletedOn(event) !== null || (since !== null && Date.parse(conferenceEnd(event)?.endsAt) >= since);
+}
+
+/** What the deletion did, once it began. */
+function DeletedData({ deleted, on, waiting, day }) {
+  const { startedAt, finishedAt, counts } = deleted;
+  const admissions = counts?.admissions ?? [];
+  const orders = counts ? counts.orders.go + counts.orders.wait : 0;
+  return (
+    <>
+      <p>
+        <strong>{finishedAt ? `The attendee and order data was deleted on ${day(finishedAt)}.` : `The deletion began on ${day(startedAt)}.`}</strong>{' '}
+        {waiting?.orders
+          ? `${countOf(waiting.orders, ['order', 'orders'])} still ${waiting.orders === 1 ? 'has its names, because its' : 'have their names, because their'} payment, refund or dispute is open. The names go when that is settled.`
+          : finishedAt ? `${countOf(counts.accounts.go, ['account', 'accounts'])} went. ${countOf(orders, ['order', 'orders'])} stayed with their amounts, without names.` : !on ? 'It is turned off now, so the rest of the data stays.' : 'It continues each hour until everything is gone.'}
+      </p>
+      {admissions.length > 0 ? (
+        <details className="mt-xs">
+          <summary className="w-fit cursor-pointer font-bold">Admissions before the deletion: {admissions.reduce((sum, { count }) => sum + count, 0)}</summary>
+          <ul className="mt-xs">
+            {admissions.map(({ type, status, count }) => <li key={`${type}/${status}`}>{type}, {status}: {count}</li>)}
+          </ul>
+        </details>
+      ) : null}
+    </>
+  );
+}
+
+function DeletionPanel({ call, timeZone, began }) {
+  const [answer, setAnswer] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      setAnswer(await call('getConferenceDeletion', {}));
+    } catch {
+      setFailed(true);
+    }
+  }, [call]);
+  useEffect(() => { load(); }, [load]);
+
+  const day = (iso) => new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone }).format(new Date(iso));
+  const waiting = answer?.waiting;
+  return (
+    <Panel title="Deletion after the event">
+      <div className={`min-h-[5lh] text-admin-base text-admin-ink ${began ? 'sm:min-h-[3.5lh] xl:min-h-[2.5lh]' : 'sm:min-h-[2.25lh]'}`} aria-live="polite" aria-busy={!answer && !failed ? 'true' : undefined}>
+        {failed ? (
+          <p>The deletion date could not be read. <button type="button" className={linkButtonClass} onClick={load}>Try again</button></p>
+        ) : !answer ? <p>Reading the date…</p> : answer.deleted ? <DeletedData deleted={answer.deleted} on={answer.deleteAfter !== null} waiting={waiting} day={day} /> : waiting?.earlierEvent ? (
+          <p>
+            <strong>Nothing is deleted by itself.</strong> This site held an earlier event too, and the deletion would take the data of both. We decide with you what goes and when.
+          </p>
+        ) : waiting ? (
+          <p>
+            <strong>The deletion has waited since {day(waiting.since)}.</strong>{' '}
+            {waiting.owners.length === 0 ? 'The site has no Owner it can email.' : `Our email did not reach ${waiting.owners.join(' and ')}.`}{' '}
+            Nothing is deleted until every Owner has it. <Link className={linkButtonClass} to="/admin/access">Open Access</Link>
+          </p>
+        ) : answer.deleteAfter ? (
+          <p>
+            <strong>On {day(answer.deleteAfter)}</strong>, this site deletes its attendee accounts, tickets, answers, session pitches, feedback, contact messages, and speaker logistics. Download what you need before that day.
+          </p>
+        ) : null}
+      </div>
+    </Panel>
+  );
+}
+
 export default function AdminDataExport() {
   const { user, adminTier } = useAuth();
   const call = useAdminApi();
@@ -159,7 +252,8 @@ export default function AdminDataExport() {
   const [results, setResults] = useState({});
 
   // A site that runs only small events (ADR 0012) has no records of a conference.
-  const organization = useEventConfig().features.events === true;
+  const { eventConfig, features } = useEventConfig();
+  const organization = features.events === true;
   const parts = PACKAGE_SECTIONS.filter((section) => !organization || ORGANIZATION_PARTS.has(section.id));
   const [chosen, setChosen] = useState(() => new Set(parts.map((section) => section.id)));
   const [includeStaffNotes, setIncludeStaffNotes] = useState(false);
@@ -167,7 +261,7 @@ export default function AdminDataExport() {
   const packageBusyRef = useRef(false);
   const [packageResult, setPackageResult] = useState(null);
 
-  const sheets = SPREADSHEETS.filter((sheet) => (sheet.tier === 'staff' || isOperator) && (!organization || sheet.dataset === 'invoices'));
+  const sheets = SPREADSHEETS.filter((sheet) => (sheet.tier === 'staff' || isOperator) && (!organization || ORGANIZATION_SHEETS.has(sheet.dataset)));
 
   async function exportSheet(sheet) {
     if (busyRef.current) return;
@@ -236,8 +330,10 @@ export default function AdminDataExport() {
     <div className="flex flex-col gap-md">
       <AdminPageHeader
         title="Data export"
-        description={organization ? 'Download your invoices or a package of your site’s records.' : 'Download spreadsheets or a package of your event’s records.'}
+        description={organization ? 'Download spreadsheets or a package of your site’s records.' : 'Download spreadsheets or a package of your event’s records.'}
       />
+
+      {hasDeletion(eventConfig) ? <DeletionPanel call={call} timeZone={eventConfig.timezone} began={accountsDeletedOn(eventConfig) !== null} /> : null}
 
       <Panel
         flush
@@ -266,7 +362,7 @@ export default function AdminDataExport() {
             </>
           )}
           {isOperator ? null : (
-            <p>{organization ? 'An operator exports the data package.' : 'An operator exports ticket orders, admissions, and the event data package.'}</p>
+            <p>{organization ? 'An operator exports contact messages and the data package.' : 'An operator exports ticket orders, admissions, contact messages, and the event data package.'}</p>
           )}
         </div>
       </Panel>

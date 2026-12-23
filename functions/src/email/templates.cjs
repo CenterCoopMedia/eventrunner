@@ -21,6 +21,7 @@ const { validateTemplateBody } = require('./render.cjs');
 const DEFAULTS = {
   'auth.otp': require('./templates/auth.otp.cjs'),
   'admin.access_granted': require('./templates/admin.access_granted.cjs'),
+  'admin.conference_deletion': require('./templates/admin.conference_deletion.cjs'),
   'admin.signup_deletion': require('./templates/admin.signup_deletion.cjs'),
   'account.welcome': require('./templates/account.welcome.cjs'),
   // ADR 0008 §5: an organizer approved an attendee (users/approval.cjs).

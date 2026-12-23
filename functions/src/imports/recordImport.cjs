@@ -75,6 +75,7 @@ const { createHash } = require('node:crypto');
 const { confirmationVersion, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { checkAccountsOpen } = require('../core/demoWrites.cjs');
 
 /** The audit collection (cms/store.cjs logAdminAction writes the same shape). */
 const ADMIN_LOGS = 'admin_logs';
@@ -473,6 +474,11 @@ function createImportRecordsCsvHandler({ db, auth, getConfig, importers, now = D
     const validated = validateImportRequest(req.body, importers);
     if (!validated.ok) return badRequest(res, validated.message);
     const { importer, type, mapping, rows, dryRun, confirmDigest } = validated;
+
+    if (importer.storesPeople) {
+      const open = await checkAccountsOpen({ db });
+      if (!open.ok) return sendError(res, open.status, open.code, open.message);
+    }
 
     const digest = requestDigest({ type, mapping, rows });
     if (!dryRun && confirmDigest !== digest) {

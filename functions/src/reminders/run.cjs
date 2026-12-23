@@ -17,15 +17,16 @@
  *
  * The small event branch (events/notices.cjs) has no schedule and no lease:
  * the claim on each email keeps two passes from sending it twice. The
- * retention branch (maintenance/signupRetention.cjs) works the same way. It
- * emails the Owners before it deletes old sign-ups, and it is off until an
- * operator turns it on.
+ * retention branches (maintenance/signupRetention.cjs and
+ * conferenceRetention.cjs) work the same way. They email the Owners before
+ * old personal data goes, and each is off until an operator turns it on.
  */
 
 const { runSpeakerSchedule } = require('./speakerSchedule.cjs');
 const { runAttendeeSchedule } = require('./attendeeSchedule.cjs');
 const { runEventNotices } = require('../events/notices.cjs');
 const { runSignupRetention } = require('../maintenance/signupRetention.cjs');
+const { runConferenceRetention } = require('../maintenance/conferenceRetention.cjs');
 
 /** Each schedule the runner serves, in run order. */
 const BRANCHES = Object.freeze([
@@ -33,6 +34,7 @@ const BRANCHES = Object.freeze([
   { id: 'attendees', run: runAttendeeSchedule },
   { id: 'events', run: ({ provider, ...deps }) => runEventNotices({ ...deps, canAttach: provider?.capabilities?.attachments === true }) },
   { id: 'retention', run: runSignupRetention },
+  { id: 'conference', run: runConferenceRetention },
 ]);
 
 /**
@@ -51,9 +53,9 @@ const RUN_BUDGET_MS = 480_000;
  * next hourly run sends it. The branches touch different documents and
  * hold different leases, so running them together is safe.
  *
- * @param {{ db, getConfig, sendEmail, provider?, emailCore?, notifyOperator?, now?, log?, deadlineMs? }} deps
+ * @param {{ db, getConfig, sendEmail, provider?, emailCore?, notifyOperator?, auth?, getBucket?, now?, log?, deadlineMs? }} deps
  *   `sendEmail` serves the speaker branch; `provider` and `emailCore` the
- *   attendee branch.
+ *   attendee branch; `auth` and `getBucket` the conference branch.
  * @returns {Promise<Record<string, { outcome: string, reason?: string }>>}
  */
 async function runScheduledReminders(deps, branches = BRANCHES) {
@@ -104,8 +106,10 @@ function buildHandlers() {
       const provider = getEmailProvider({ env: process.env });
       const emailCore = createEmailCore({ db, provider, getConfig });
       const sendEmail = (message, options) => emailCore.send(message, options);
+      const { getAuth } = require('firebase-admin/auth');
+      const { getBucket } = require('../core/storage.cjs');
       const notifier = createOperatorNotifier({ env: process.env, getConfig, sendEmail });
-      await runScheduledReminders({ db, getConfig, sendEmail, provider, emailCore, notifyOperator: notifier.notify });
+      await runScheduledReminders({ db, getConfig, sendEmail, provider, emailCore, notifyOperator: notifier.notify, auth: getAuth(), getBucket: () => getBucket() });
     }),
   };
 }

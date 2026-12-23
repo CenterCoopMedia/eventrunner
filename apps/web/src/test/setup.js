@@ -79,6 +79,7 @@ vi.mock('firebase/auth', () => ({
     return () => {};
   }),
   signInWithPopup: vi.fn(async () => ({ user: {} })),
+  getAdditionalUserInfo: vi.fn((result) => ({ isNewUser: result?.isNewUser === true })),
   signInWithCustomToken: vi.fn(async () => ({ user: {} })),
   signOut: vi.fn(async () => {}),
 }));

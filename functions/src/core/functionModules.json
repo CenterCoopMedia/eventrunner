@@ -58,6 +58,7 @@
   "exportEventSignups": "./src/events/signupList.cjs",
   "getAnnouncementSend": "./src/announcements/sends.cjs",
   "getAttendeeRegistration": "./src/users/export.cjs",
+  "getConferenceDeletion": "./src/maintenance/conferenceRetention.cjs",
   "getEventEmailList": "./src/events/subscribers.cjs",
   "getEventSignups": "./src/events/signupList.cjs",
   "getEventSignupStatus": "./src/events/signup.cjs",

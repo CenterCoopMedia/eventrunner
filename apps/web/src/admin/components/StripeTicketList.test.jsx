@@ -23,6 +23,13 @@ describe('StripeTicketList order filters', () => {
     expect(onOpenOrder.mock.calls).toEqual([['ord-1'], ['ord-2'], ['ord-1'], ['ord-1']]);
   });
 
+  it('says when the buyer of an order was deleted', async () => {
+    const call = vi.fn(async () => ({ orders: [{ id: 'ord-1', purchaserEmail: '', namesDeletedAt: '2028-03-12T05:00:00.000Z' }] }));
+    render(<StripeTicketList call={call} kind="orders" catalog={null} timezone="UTC" refreshToken={0} onOpenOrder={vi.fn()} />);
+    expect(await screen.findByText('Deleted on Mar 12, 2028')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'View order ord-1 for a deleted purchaser' })).toBeInTheDocument();
+  });
+
   it('finds the orders that need organizer attention by order state', async () => {
     const call = vi.fn(async () => ({ orders: [], nextCursor: null }));
     render(<StripeTicketList call={call} kind="orders" catalog={null} timezone="UTC" refreshToken={0} onOpenOrder={vi.fn()} />);

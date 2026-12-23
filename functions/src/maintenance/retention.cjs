@@ -20,10 +20,8 @@
  * that is not here, and a dry run reports one that a live site holds.
  */
 
-const { isCalendarDate, isKnownTimeZone, splitEventDateTime } = require('shared/eventDateTime');
-
-/** How long after an event its data stays. One rule for every site. */
-const RETENTION_DAYS = 365;
+const { isKnownTimeZone } = require('shared/eventDateTime');
+const { RETENTION_DAYS, conferenceEnd, deletionDue } = require('shared/config/dataDeletion');
 
 const covered = (group, holds) => ({ use: 'covered', group, holds });
 const partly = (group, holds, keeps) => ({ use: 'partly', group, holds, keeps });
@@ -36,7 +34,7 @@ const SPEAKER = 'Speaker records belong to the program, which stays online.';
 
 const COLLECTIONS = Object.freeze({
   // Attendee accounts and what each account made.
-  users: covered('attendee', 'Accounts and profiles. Deleting an attendee is refused for an account linked to a speaker or on the admin lists, so those need a decision.'),
+  users: covered('attendee', 'Accounts and profiles. The account of a speaker or of a person on the admin lists stays.'),
   'users/*/bookmarks': covered('attendee', 'Saved sessions.'),
   'users/*/sessionNotes': covered('attendee', 'Private notes.'),
   'users/*/notifications': covered('attendee', 'Reply notices.'),
@@ -46,8 +44,8 @@ const COLLECTIONS = Object.freeze({
   'sessionReactions/*/users': covered('attendee', 'Each account\'s reaction to a session.'),
   social_posts: covered('attendee', 'Attendee feed posts.'),
   social_reports: covered('attendee', 'Reports of feed posts.'),
-  custom_badge_blocks: covered('attendee', 'Badge removals, by account.'),
-  custom_badge_decisions: covered('attendee', 'Badge removal decisions, by account.'),
+  custom_badge_blocks: covered('attendee', 'Badge removals, by account. Those of an account that stays also stay.'),
+  custom_badge_decisions: covered('attendee', 'Badge removal decisions, by account. Those of an account that stays also stay.'),
   custom_badge_reports: covered('attendee', 'Badge reports, by account.'),
   organization_representatives: covered('attendee', 'Accounts that may edit an organization, with an address.'),
   profile_photo_uploads: covered('attendee', 'Photo upload records, by account.'),
@@ -72,17 +70,16 @@ const COLLECTIONS = Object.freeze({
   event_signups: covered('event sign-up', 'Names and addresses, counted from the end of each event.'),
   event_signup_rate_limits: covered('event sign-up', 'Limits, by hashed network address or email address.'),
 
+  // The rest of a speaker's record stays with the program.
+  speaker_logistics: covered('speaker', 'Travel, diet and access needs.'),
+
   // Orders. The payment facts stay for refunds, disputes and tax records.
   ticket_orders: partly(
     'order',
     'Purchaser and seat names, addresses and answers.',
     'amounts, currency, refunds, disputes, and the Stripe account, session, payment, charge, refund and dispute ids',
   ),
-  ticket_payment_attempts: partly(
-    'order',
-    'Purchaser account and address.',
-    'line item amounts, and the Stripe account and session ids',
-  ),
+  ticket_payment_attempts: covered('order', 'Payment attempts, with the purchaser account and address. The order holds the amounts and the Stripe ids.'),
   ticket_inventory: partly('order', 'Purchase limits, by hashed purchaser.', 'the stock counts'),
 
   // What people sent through the site's forms.
@@ -103,17 +100,18 @@ const COLLECTIONS = Object.freeze({
   event_email_rate_limits: covered('mail', 'Limits, by hashed network address or email address. A sweep removes old ones.'),
   unsubscribe_rate_limits: covered('mail', 'Limits, by hashed network address.'),
 
+  // The audit log.
+  admin_logs: partly('admin log', 'The name or address of an attendee in an entry.', 'every entry, with the staff member who acted'),
+
   // Personal data the window leaves alone.
   email_suppressions: stays('Unsubscribe choices, by hashed address. Without them the site could mail someone who opted out.'),
   event_email_subscribers: stays('The event email list. Each person confirmed their address, and stays until they unsubscribe or staff delete them.'),
-  admin_logs: stays('The audit log. It names staff, and an entry can name an attendee or purchaser.'),
   invoices: stays('Billing records for sponsors and partners, with a billing contact.'),
   invoice_settings: stays('The organizer\'s own billing details.'),
   config: stays('Site settings, with the admin lists.'),
   speakers: stays(SPEAKER),
   speakers_public: stays(SPEAKER),
   speaker_slugs: stays(SPEAKER),
-  speaker_logistics: stays(`${SPEAKER} These hold travel and access needs, so they need their own decision.`),
   speaker_invites: stays(SPEAKER),
   speaker_reminders: stays(SPEAKER),
   speaker_photo_upload_budgets: stays(SPEAKER),
@@ -179,8 +177,8 @@ const COLLECTIONS = Object.freeze({
 
 /**
  * The last event day on the site, and the day the window is reached:
- * RETENTION_DAYS whole days later. Dates are the event's own calendar dates. An
- * organization site has no event days, so it has no such window: null.
+ * RETENTION_DAYS after the midnight that ends the last day, on the event's own
+ * clock. An organization site has no event days, so it has no such window: null.
  *
  * @param {object|null} event config/event
  * @param {Date} now
@@ -189,17 +187,10 @@ const COLLECTIONS = Object.freeze({
 function retentionWindow(event, now) {
   if (!isKnownTimeZone(event?.timezone)) throw new Error('config/event has no usable timezone');
   if (Array.isArray(event.days) && event.days.length === 0) return null;
-  const dates = Array.isArray(event.days) ? event.days.map((day) => day?.date) : [];
-  // One unreadable date could be the last one, so none is skipped.
-  if (dates.length === 0 || !dates.every(isCalendarDate)) {
-    throw new Error('config/event has no event days, or a day without a usable date');
-  }
-  const lastDay = [...dates].sort().at(-1);
-  const end = new Date(`${lastDay}T00:00:00Z`);
-  end.setUTCDate(end.getUTCDate() + RETENTION_DAYS);
-  const reachedOn = end.toISOString().slice(0, 10);
-  const today = splitEventDateTime(now.toISOString(), event.timezone).date;
-  return { lastDay, reachedOn, reached: today >= reachedOn, timeZone: event.timezone };
+  const end = conferenceEnd(event);
+  if (!end) throw new Error('config/event has no event days, or a day without a usable date');
+  const due = deletionDue(end.endsAt, event.timezone);
+  return { lastDay: end.lastDay, reachedOn: due.on, reached: now >= due.at, timeZone: event.timezone };
 }
 
 const countOf = async (query) => (await query.count().get()).data().count;
@@ -220,7 +211,7 @@ async function endedEvents({ db, now }) {
   const events = await Promise.all(ended.docs.map(async (doc) => ({
     id: doc.id,
     // The date the Owners read in their email (signupRetention.cjs).
-    reachedOn: splitEventDateTime(new Date(Date.parse(doc.data().endsAt) + RETENTION_DAYS * 86_400_000).toISOString(), doc.data().timezone).date,
+    reachedOn: deletionDue(doc.data().endsAt, doc.data().timezone).on,
     count: await countOf(db.collection('event_signups').where('eventId', '==', doc.id)),
   })));
   return events.filter(({ count }) => count > 0);

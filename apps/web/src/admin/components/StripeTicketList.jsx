@@ -1,7 +1,7 @@
 import { plannerMessage } from '../plannerErrors.js';
 import { ORDER_STATUSES, PAYMENT_STATUSES, REFUND_STATUSES, TICKET_STATUSES } from 'shared/ticketCommerce';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { addOnsText, checkInText, formatTicketTime, orderStatusLabel, paymentStatusLabel, refundStateLabel, ticketStatusLabel, validOnText } from '../../lib/ticketingDetails.js';
+import { addOnsText, checkInText, formatTicketTime, namesDeletedText, orderStatusLabel, paymentStatusLabel, refundStateLabel, ticketStatusLabel, validOnText } from '../../lib/ticketingDetails.js';
 import { formatTicketMoney } from '../../lib/ticketMoney.js';
 import { AdminEmptyState, AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, secondaryButtonClass, SelectField, TextField, linkButtonClass } from './formControls.jsx';
@@ -114,8 +114,8 @@ export default function StripeTicketList({ call, kind, catalog, timezone, days, 
             their text instead of moving rows, which would shift the layout. */}
         <tbody>{rows.map((row, index) => <tr key={isOrders ? index : row.externalId || row.id} className="border-b-admin-hairline border-admin-rule-hairline last:border-b-0">
           {isOrders ? <>
-            <td className={dataCellClass}><button type="button" className={linkButtonClass} aria-label={`View order ${row.orderId || row.id} for ${row.purchaserEmail || row.purchaser?.email || 'purchaser'}`} onClick={() => onOpenOrder(row.orderId || row.id)}>View order</button></td>
-            <td className={dataCellClass}>{row.purchaserEmail || row.purchaser?.email || 'Not available'}</td>
+            <td className={dataCellClass}><button type="button" className={linkButtonClass} aria-label={`View order ${row.orderId || row.id} for ${row.purchaserEmail || row.purchaser?.email || (row.namesDeletedAt ? 'a deleted purchaser' : 'purchaser')}`} onClick={() => onOpenOrder(row.orderId || row.id)}>View order</button></td>
+            <td className={dataCellClass}>{row.purchaserEmail || row.purchaser?.email || (row.namesDeletedAt ? namesDeletedText(row.namesDeletedAt, timezone) : 'Not available')}</td>
             <td className={cellClass}><StatusBadge>{paymentStatusLabel(row.paymentStatus)}</StatusBadge></td>
             <td className={cellClass}>{refundStateLabel(row.refundStatus || 'none')}</td>
             <td className={dataCellClass}>{formatTicketMoney(row.totalAmount, row.currency)}</td>

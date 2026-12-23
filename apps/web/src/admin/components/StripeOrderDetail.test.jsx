@@ -548,3 +548,15 @@ describe('an email about the order that failed', () => {
     expect(call).toHaveBeenCalledTimes(1);
   });
 });
+
+it('an order without names says when they went, and offers only what still works', async () => {
+  const order = { ...DETAIL.order, purchaserEmail: '', namesDeletedAt: '2028-03-12T05:00:00.000Z' };
+  const refunds = [{ id: 're_1', amount: 500, currency: 'usd', status: 'succeeded', createdAt: '2027-04-01T12:00:00Z' }];
+  const call = vi.fn(async () => ({ ...DETAIL, order: { ...order, refunds }, stripeDashboardUrl: 'https://dashboard.stripe.com/acct_1/payments/pi_1' }));
+  render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
+  expect(await screen.findByText('Deleted on Mar 12, 2028')).toBeInTheDocument();
+  expect(screen.getByText(/deleted the names, answers, and tickets of this order/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Open this payment in Stripe Dashboard/ })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Refund history' })).toBeInTheDocument();
+  for (const name of [/Resend/, /Review ticket cancellation/, /Review refund allocation/]) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+});

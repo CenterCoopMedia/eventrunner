@@ -29,7 +29,7 @@ const REMOVED = Object.freeze([
   'compReason', 'compedByUid', 'holdReleased', 'refundAllocationDecisions', 'checkoutUrl', 'reconciliationLease', 'statusRefreshAfter',
 ]);
 
-const KEPT_ON_SEAT = Object.freeze(['externalId', 'ticketTypeId', 'ticketClass', 'lineIndex', 'seatIndex', 'addOns']);
+const KEPT_ON_SEAT = Object.freeze(['externalId', 'ticketTypeId', 'ticketClass', 'lineIndex', 'seatIndex', 'addOns', 'dayIds']);
 
 const pick = (record, fields) => Object.fromEntries(fields.filter((field) => record[field] !== undefined).map((field) => [field, record[field]]));
 
@@ -40,6 +40,9 @@ function orderWithoutNames(order, at) {
 
 const REFUND_WAITS = new Set(['pending', 'requires_action']);
 const DISPUTE_ENDED = new Set(['won', 'lost', 'warning_closed', 'prevented']);
+
+/** The fields isOrderSettled reads. */
+const SETTLED_BY = Object.freeze(['status', 'inventoryState', 'refunds', 'disputes']);
 
 /**
  * Whether the money of an order is final, so nobody needs its names to settle
@@ -52,4 +55,4 @@ function isOrderSettled(order) {
     && (order.disputes || []).every((dispute) => DISPUTE_ENDED.has(dispute.status));
 }
 
-module.exports = { orderWithoutNames, isOrderSettled, internals: { KEPT, REMOVED, KEPT_ON_SEAT } };
+module.exports = { orderWithoutNames, isOrderSettled, SETTLED_BY, internals: { KEPT, REMOVED, KEPT_ON_SEAT } };

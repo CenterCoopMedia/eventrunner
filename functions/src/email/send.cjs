@@ -286,14 +286,15 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
     }
   }
 
-  async function send(message, { reportPreviousFailure = false } = {}) {
+  /** `onReadOnlySite`: only for the notice before a deletion, which a closed site still owes its Owners. */
+  async function send(message, { reportPreviousFailure = false, onReadOnlySite = false } = {}) {
     // The final boundary protects every mail caller, including delayed
     // triggers. Refusal must not itself create claims or audit records.
     const policy = await checkDemoWrites({ db });
     // Preserve retryable background-trigger semantics for a transient read
     // failure, rather than acknowledging mail that never reached a provider.
     throwIfDemoPolicyUnavailable(policy);
-    if (!policy.ok) {
+    if (!policy.ok && !(onReadOnlySite && policy.code === 'read-only-demo')) {
       return { providerMessageId: null, status: 'failed', error: policy.code, retries: 0 };
     }
 
@@ -626,7 +627,9 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
     // `accepted` false: the earlier call holds the claim but its provider has
     // not accepted the message yet, so it may still fail.
     if (!failure) {
-      const acceptance = claim ? { accepted: Boolean(claim.acceptedAt) } : {};
+      const acceptance = !claim ? {} : claim.acceptedAt ? { accepted: true }
+        // When the claim was made, so a caller can tell a send in flight from one that was cut off.
+        : { accepted: false, claimedAtMs: (claim.createdAt?.toDate?.() ?? claim.createdAt)?.getTime() };
       return { providerMessageId: null, status: 'sent', skipped: true, ...acceptance, retries: 0, ...gap };
     }
     return {

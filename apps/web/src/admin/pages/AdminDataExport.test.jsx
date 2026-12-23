@@ -8,7 +8,9 @@ import * as eventPackageCjs from '../../../../../functions/src/admin/eventPackag
 import * as dataExportCjs from '../../../../../functions/src/admin/dataExport.cjs';
 
 let tier = 'staff';
-vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features: {} }) }));
+let features = {};
+let eventConfig = {};
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features, eventConfig }) }));
 vi.mock('../../contexts/AuthContext.jsx', () => ({
   useAuth: () => ({ adminTier: tier, user: { getIdToken: async () => 'id-token' } })
 }));
@@ -48,6 +50,8 @@ beforeEach(() => {
   saveTextFileMock.mockReset();
   downloadMock.mockReset();
   tier = 'staff';
+  features = {};
+  eventConfig = {};
 });
 
 describe('AdminDataExport', () => {
@@ -62,16 +66,17 @@ describe('AdminDataExport', () => {
     );
   });
 
-  it('shows staff the five staff spreadsheets, and says who exports orders and the package', () => {
+  it('shows staff the six staff spreadsheets, and says who exports orders and the package', () => {
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Data export' })).toBeInTheDocument();
-    for (const name of ['Export sessions', 'Export speakers', 'Export speaker logistics', 'Export organizations and sponsors', 'Export invoices']) {
+    for (const name of ['Export sessions', 'Export speakers', 'Export speaker logistics', 'Export organizations and sponsors', 'Export feedback', 'Export invoices']) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
     expect(screen.queryByRole('button', { name: 'Export ticket orders' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Export admissions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Export contact messages' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Event data package' })).toBeNull();
-    expect(screen.getByText('An operator exports ticket orders, admissions, and the event data package.')).toBeInTheDocument();
+    expect(screen.getByText('An operator exports ticket orders, admissions, contact messages, and the event data package.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Attendees' })).toHaveAttribute('href', '/admin/attendees');
   });
 
@@ -154,6 +159,18 @@ describe('AdminDataExport', () => {
     expect(saveTextFileMock).not.toHaveBeenCalled();
   });
 
+  it('gives the site of an organization its messages, feedback and invoices, by tier', () => {
+    features = { events: true };
+    const exports = () => screen.getAllByRole('button', { name: /^Export / }).map((button) => button.textContent.replace('Export ', ''));
+    const { unmount } = renderPage();
+    expect(exports()).toEqual(['feedback', 'invoices']);
+    expect(screen.getByText('An operator exports contact messages and the data package.')).toBeInTheDocument();
+    unmount();
+    tier = 'operator';
+    renderPage();
+    expect(exports()).toEqual(['contact messages', 'feedback', 'invoices']);
+  });
+
   it('gives an operator orders, admissions, and the package with every part chosen and staff notes off', () => {
     tier = 'operator';
     renderPage();
@@ -212,5 +229,73 @@ describe('AdminDataExport', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download event data package' }));
     await settle();
     expect(screen.getByRole('alert')).toHaveTextContent(/too large for one download/);
+  });
+
+  describe('the deletion a year after the conference', () => {
+    const CONFERENCE = { timezone: 'America/New_York', days: [{ date: '2027-03-12' }], conferenceDeletionSince: '2027-01-01T00:00:00.000Z' };
+    const panel = () => screen.queryByRole('heading', { name: 'Deletion after the event' });
+
+    it('has no panel and asks nothing while it is off, or for an event that ended before', () => {
+      for (const event of [{}, { ...CONFERENCE, conferenceDeletionSince: undefined }, { ...CONFERENCE, conferenceDeletionSince: '2027-04-01T00:00:00.000Z' }]) {
+        eventConfig = event;
+        const { unmount } = renderPage();
+        expect(panel()).toBeNull();
+        unmount();
+      }
+      expect(callMock).not.toHaveBeenCalled();
+    });
+
+    it('says when the data goes', async () => {
+      eventConfig = CONFERENCE;
+      callMock.mockResolvedValueOnce({ deleteAfter: '2028-03-12T05:00:00.000Z', waiting: null });
+      renderPage();
+      expect(panel()).toBeInTheDocument();
+      expect(callMock).toHaveBeenCalledWith('getConferenceDeletion', {});
+      expect(await screen.findByText('On March 12, 2028')).toBeInTheDocument();
+    });
+
+    it('says why it waits, and leads to the Owners', async () => {
+      eventConfig = CONFERENCE;
+      callMock.mockResolvedValueOnce({ deleteAfter: '2028-03-12T05:00:00.000Z', waiting: { since: '2028-02-11T05:00:00.000Z', owners: ['a@example.org', 'b@example.org'] } });
+      renderPage();
+      expect(await screen.findByText('The deletion has waited since February 11, 2028.')).toBeInTheDocument();
+      expect(screen.getByText(/did not reach a@example.org and b@example.org/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Open Access' })).toHaveAttribute('href', '/admin/access');
+    });
+
+    it('says that a site with two events deletes nothing by itself', async () => {
+      eventConfig = CONFERENCE;
+      callMock.mockResolvedValueOnce({ deleteAfter: null, waiting: { earlierEvent: true }, deleted: null });
+      renderPage();
+      expect((await screen.findByText('Nothing is deleted by itself.')).closest('p')).toHaveTextContent(/held an earlier event too/);
+    });
+
+    const counts = {
+      accounts: { go: 41, staff: 2, speakers: 9 }, orders: { go: 36, wait: 1, done: 0 },
+      admissions: [{ type: 'General', status: 'valid', count: 30 }, { type: 'Student', status: 'refunded', count: 1 }],
+    };
+    const startedAt = '2028-03-12T05:00:00.000Z';
+    it.each([
+      ['was turned off halfway', { startedAt, finishedAt: null, counts: null }, null, /^The deletion began on March 12, 2028\. It is turned off now, so the rest of the data stays\.$/, null],
+      ['is not finished', { startedAt, finishedAt: null, counts: null }, null, /^The deletion began on March 12, 2028\. It continues each hour until everything is gone\.$/, startedAt],
+      ['waits for one order', { startedAt, finishedAt: null, counts }, { since: startedAt, orders: 1 }, /March 12, 2028\. 1 order still has its names, because its payment, refund or dispute is open\./, startedAt],
+      ['is done', { startedAt, finishedAt: '2028-03-14T05:00:00.000Z', counts }, null, /was deleted on March 14, 2028\. 41 accounts went\. 37 orders stayed with their amounts, without names\.$/, null],
+    ])('says what the deletion did when it %s', async (_name, deleted, waiting, words, deleteAfter) => {
+      eventConfig = { ...CONFERENCE, conferenceDeletionSince: undefined, accountsDeletedOn: '2028-03-12' };
+      callMock.mockResolvedValueOnce({ deleteAfter, waiting, deleted });
+      renderPage();
+      expect((await screen.findByText(/^The (deletion began|attendee and order data was deleted) on/)).closest('p')).toHaveTextContent(words);
+      if (!deleted.counts) return;
+      expect(screen.getByText('Admissions before the deletion: 31')).toBeInTheDocument();
+      expect(screen.getByText('Student, refunded: 1')).toBeInTheDocument();
+    });
+
+    it('offers another try when the date cannot be read', async () => {
+      eventConfig = CONFERENCE;
+      callMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ deleteAfter: '2028-03-12T05:00:00.000Z', waiting: null });
+      renderPage();
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText('On March 12, 2028')).toBeInTheDocument();
+    });
   });
 });
