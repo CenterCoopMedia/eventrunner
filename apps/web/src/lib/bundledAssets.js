@@ -7,3 +7,9 @@ export function bundledDemoAssetUrl(value) {
   }
   return `${import.meta.env.BASE_URL}${path}`;
 }
+
+/**
+ * The size of the demo's Recap picture. No publish reads it, because the file
+ * is not in Storage. `fromFile` as in readPublishedImages: it has no copies.
+ */
+export const BUNDLED_IMAGE_SIZES = { 'hero/nclocal-summit.jpg': { width: 950, height: 535, fromFile: true } };

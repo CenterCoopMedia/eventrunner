@@ -15,7 +15,7 @@
 import { IMAGE_SIZE_WIDTHS } from 'shared/imageSizes';
 import { imageDimensions } from '@generated/siteContent.js';
 import { isSafeHref } from '../../lib/sanitizeHtml.js';
-import { bundledDemoAssetUrl } from '../../lib/bundledAssets.js';
+import { BUNDLED_IMAGE_SIZES, bundledDemoAssetUrl } from '../../lib/bundledAssets.js';
 import { useSizedImageSources } from '../../lib/useImageSizeSrcSet.js';
 import ImageFigure from '../media/ImageFigure.jsx';
 
@@ -30,7 +30,7 @@ export default function ImageBlock({ block }) {
   const hasLayout = Boolean(width || alignmentClass);
   const sizes = width ? `(max-width: ${width}px) 100vw, ${width}px` : '100vw';
   // The live content overlay can replace a block while retaining its upload path.
-  const dimensions = sources.path ? imageDimensions[sources.path] : undefined;
+  const dimensions = sources.path ? imageDimensions[sources.path] : BUNDLED_IMAGE_SIZES[block.url];
   // Uploads wider than the smallest copy used the srcset slot as their natural
   // width. A size read from the file itself has no copies behind it.
   const fillsSlot = !dimensions?.fromFile && dimensions?.width > small;

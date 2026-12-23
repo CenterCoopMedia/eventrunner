@@ -1928,6 +1928,27 @@ describe('the footer change request control', () => {
     }
   });
 
+  it('holds the request links’ places while a remembered session restores, and for nobody else', () => {
+    const flags = { featureFlags: { ...FIXTURE_FEATURES, changeRequests: true } };
+    const places = ({ container }) => [...container.querySelectorAll('footer .invisible')].map((place) => place.textContent);
+    rememberSignedIn(true);
+    try {
+      const waiting = renderShell({}, { ...flags, loading: true });
+      expect(places(waiting)).toEqual(['Request a change', 'Your change requests']);
+      expect(requestsLink(waiting.container)).toBeNull();
+      waiting.unmount();
+      const answered = renderShell({}, { ...flags, user: SIGNED_IN });
+      expect(places(answered)).toEqual([]);
+      answered.unmount();
+      const off = renderShell({}, { featureFlags: FIXTURE_FEATURES, loading: true });
+      expect(places(off)).toEqual([]);
+      off.unmount();
+    } finally {
+      rememberSignedIn(false);
+    }
+    expect(places(renderShell({}, { ...flags, loading: true }))).toEqual([]);
+  });
+
   it('offers no requests link while the flag is off or the reader is signed out', () => {
     for (const options of [
       { featureFlags: FIXTURE_FEATURES, user: SIGNED_IN },
