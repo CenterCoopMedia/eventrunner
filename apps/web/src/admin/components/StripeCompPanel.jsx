@@ -4,14 +4,14 @@ import AdminIconControl from './AdminIconControl.jsx';
 import { RemoveItemButton } from './listItemControls.jsx';
 import { useMemo, useRef, useState } from 'react';
 import { MAX_ORDER_SEATS, normalizeAttendee } from 'shared/ticketCommerce';
-import { newTicketingRequestId } from '../../lib/ticketingDetails.js';
+import { newTicketingRequestId, validOnText } from '../../lib/ticketingDetails.js';
 import { formatTicketMoney } from '../../lib/ticketMoney.js';
 import { COMP_CSV_BATCH, compCsvResults, compCsvTemplate, readCompCsv, ticketTypeLabel } from '../compCsv.js';
 import { saveTextFile } from '../downloadFile.js';
 import { Notice, Panel, secondaryButtonClass, SelectField, TextAreaField, TextField } from './formControls.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
 
-export default function StripeCompPanel({ call, catalog, onComplete }) {
+export default function StripeCompPanel({ call, catalog, days = [], onComplete }) {
   const [ticketTypeId, setTicketTypeId] = useState('');
   const [attendees, setAttendees] = useState([{ firstName: '', lastName: '', email: '' }]);
   const [reason, setReason] = useState('');
@@ -124,6 +124,7 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
   return <Panel title="Complimentary tickets" description="Issue free admission to named attendees. Comps reserve real capacity and do not create a payment or refund.">
     <form className="space-y-md" onSubmit={review}>
       <SelectField label="Comp ticket type" value={ticketTypeId} onChange={setTicketTypeId} options={[{ value: '', label: 'Choose a ticket type' }, ...(catalog?.ticketTypes || []).filter((candidate) => candidate.active).map((candidate) => ({ value: candidate.id, label: candidate.name }))]} />
+      {type?.dayIds ? <p className="text-admin-sm text-admin-ink-secondary">Valid on {validOnText(type.dayIds, days)}.</p> : null}
       <button type="button" className={secondaryButtonClass} onClick={() => { setUploadMode(!uploadMode); setError(''); }}>{uploadMode ? 'Enter attendees manually' : 'Upload attendees from CSV'}</button>
       {uploadMode ? <div className="space-y-sm">
         <AdminIconControl label="Download complimentary ticket CSV template" icon="download" className={secondaryButtonClass} onClick={() => saveTextFile('complimentary-tickets.csv', compCsvTemplate)} />
@@ -162,7 +163,7 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
       <p>Reason: {confirmation.reason}</p>
     </TicketingConfirmation> : null}
     {confirmation?.action === 'issueComp' ? <TicketingConfirmation title="Issue complimentary admission?" confirmLabel={`Issue ${confirmation.attendees.length} complimentary tickets`} busyLabel="Issuing complimentary tickets…" busy={busy} error={error} onClose={() => { setConfirmation(null); setError(''); }} onConfirm={issue}>
-      <p>{confirmation.attendees.length} × {type?.name}. Charge: {formatTicketMoney(0, catalog.currency)}. These seats count against event and ticket-type capacity.</p>
+      <p>{confirmation.attendees.length} × {type?.name}{type?.dayIds ? `, valid on ${validOnText(type.dayIds, days)}` : ''}. Charge: {formatTicketMoney(0, catalog.currency)}. These seats count against event and ticket-type capacity.</p>
       <ul>{confirmation.attendees.map((attendee, index) => <li key={index} className="wrap-anywhere">{attendee.firstName} {attendee.lastName} — {attendee.email}</li>)}</ul>
       <p>Each attendee must claim their own admission using a verified email.</p>
       <p>Reason: {confirmation.reason}</p>

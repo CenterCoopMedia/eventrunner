@@ -20,7 +20,7 @@ Ticket checkout offers cards, including card wallets such as Apple Pay and Googl
 
 Before configuration, record the event's refund policy and deadline, support contact, currency, every advertised price, total capacity, per-type limits, sale windows, tax treatment, fee allocation, and who can approve complimentary admission. MVP currencies are USD, CAD, EUR, GBP, AUD, and NZD. Prices use two decimal places; the displayed total includes everything the attendee pays. The organizer absorbs processing fees. Choose **Tax included in ticket prices** or **No tax collected for this event** only after the organizer establishes the correct treatment; the application does not infer an exemption.
 
-All ticket types grant the existing full-event entitlement. Describe early-bird and complimentary types accordingly. Embedded payment collection remains follow-on work in [#325](https://github.com/CenterCoopMedia/eventrunner/issues/325); day/session/material-specific access remains in [#326](https://github.com/CenterCoopMedia/eventrunner/issues/326).
+A ticket type is valid for the whole event unless an operator chooses event days for it under **Valid on**. The days limit admission at the door; every ticket still grants the existing full-event access in the app. Describe early-bird and complimentary types accordingly. Embedded payment collection remains follow-on work in [#325](https://github.com/CenterCoopMedia/eventrunner/issues/325); day/session/material-specific access remains in [#326](https://github.com/CenterCoopMedia/eventrunner/issues/326).
 
 ## 2. Provision an isolated test deployment
 

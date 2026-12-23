@@ -571,6 +571,43 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await screenshot(page, `day-ticket-order-${viewport.width}`);
   });
 
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }, { width: 1920, height: 1080 }]) test(`an operator chooses the days of a ticket type, at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const saves = [];
+    let catalog = { ...CATALOG, ticketTypes: [{ ...TYPE, name: 'Friday pass' }] };
+    const inventory = { held: 0, sold: 12, types: { [TYPE.id]: { held: 0, sold: 12 } } };
+    await mockEndpoint(page, 'getTicketingStatus', async () => ({ provider: 'stripe', webhookSupported: true, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } }));
+    await mockEndpoint(page, 'ticketingCheckIn', async () => ({ today: 'day-1' }));
+    await mockEndpoint(page, 'ticketingCommerceAdmin', async (body) => {
+      if (body.action === 'saveCatalog') { saves.push(body.catalog.ticketTypes[0].dayIds); catalog = { ...body.catalog, revision: body.expectedRevision + 1 }; }
+      if (['catalog', 'saveCatalog'].includes(body.action)) return { provider: 'stripe', mode: 'test', catalog, inventory };
+      return body.action === 'orders' ? { orders: [], nextCursor: null } : { tickets: [], nextCursor: null };
+    });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/ticketing');
+    const settings = page.getByText('Ticket settings', { exact: true });
+    await expect(settings).toBeVisible();
+    const endTour = page.getByRole('button', { name: 'End tour', exact: true });
+    if (await endTour.isVisible()) await endTour.click();
+    await settings.click();
+    const validOn = page.getByRole('group', { name: 'Valid on' });
+    await validOn.getByRole('radio', { name: 'Only these days' }).check();
+    await page.getByRole('button', { name: 'Save ticket settings' }).click();
+    await expect(validOn.getByText('Choose at least one event day, or the whole event.')).toBeVisible();
+    expect(saves).toEqual([]);
+    await validOn.getByRole('checkbox', { name: 'Friday, May 14' }).check();
+    await expect(validOn.getByText(/The 12 tickets sold so far keep the days they were sold with/)).toBeVisible();
+    const left = async (locator) => (await locator.boundingBox()).x;
+    expect(await left(validOn.getByRole('radio').first())).toBe(await left(validOn.locator('legend')));
+    await assertPageFits(page, `Days of a ticket type at ${viewport.width}px`);
+    await page.getByRole('button', { name: 'Save ticket settings' }).click();
+    await expect.poll(() => saves).toEqual([['day-2']]);
+    await expect(validOn.getByRole('checkbox', { name: 'Friday, May 14' })).toBeChecked();
+    await expect(validOn.getByText('Choose at least one event day, or the whole event.')).toHaveCount(0);
+    await validOn.evaluate((field) => field.scrollIntoView({ block: 'center' }));
+    await screenshot(page, `day-ticket-form-${viewport.width}`);
+  });
+
   // #2454: a buyer and an attendee read the days, on a small and a large screen, in both languages and schemes.
   for (const { width, height, language, colorScheme } of [
     { width: 390, height: 844, language: 'en', colorScheme: 'light' }, { width: 390, height: 844, language: 'es', colorScheme: 'dark' },

@@ -71,7 +71,7 @@ payment rehearsal, or live sales are supplied by the epic's repository tests.
 
 - [ ] Complete review and CI for native Stripe ticket commerce ([#483](https://github.com/CenterCoopMedia/eventrunner/issues/483)).
 - [ ] Embedded payment collection ([#325](https://github.com/CenterCoopMedia/eventrunner/issues/325)); the current implementation uses Stripe-hosted Checkout.
-- [ ] Day/session/material-specific ticket entitlements ([#326](https://github.com/CenterCoopMedia/eventrunner/issues/326)); MVP ticket types grant full-event admission.
+- [ ] Day/session/material-specific ticket entitlements ([#326](https://github.com/CenterCoopMedia/eventrunner/issues/326)); a ticket type can be valid for certain event days at the door ([#2454](https://github.com/CenterCoopMedia/eventrunner/issues/2454)), and every ticket still grants full-event access in the app.
 
 ## M5: Packaging and transfer — in progress
 
