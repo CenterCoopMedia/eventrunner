@@ -176,6 +176,17 @@ function renderSpeakerEmail({ render, template, override, tokenValues, config, l
   return render({ template: spanishSpeakerTemplate(template), override: null, tokenValues: values, config });
 }
 
+function withLang(url, language) {
+  if (!url) return url;
+  try {
+    const target = new URL(url);
+    target.searchParams.set('lang', language);
+    return target.href;
+  } catch {
+    return url;
+  }
+}
+
 /**
  * The invitation. On a site that offers Spanish, one email in both languages
  * with the site's main language first, each half with its own button.
@@ -201,9 +212,12 @@ function renderInvite({ render, template, override, tokenValues, config }) {
     text: `${first.text}\n\n----------\n\n${second.text}\n\n${main === 'es' ? TEXT_FOOTER_ES : TEXT_FOOTER}`,
   };
   // The footer follows the main language. The English half keeps its English dates.
+  // Each button names its language, so a saved Spanish preference cannot open
+  // the English button in Spanish and store Spanish as the speaker's language.
   const values = {
     ...(main === 'es' ? { event_details: spanishTokens({}, config).event_details } : {}),
     ...tokenValues,
+    invite_url: withLang(tokenValues.invite_url, 'en'),
     invite_type_es: INVITE_TYPE_ES[tokenValues.invite_type] ?? INVITE_TYPE_ES.speaker,
     event_dates_es: formatEventDates(config?.event || {}, 'es'),
     invite_url_es: attendeeUrl(tokenValues.invite_url, 'es'),

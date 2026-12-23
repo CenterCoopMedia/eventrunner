@@ -78,4 +78,6 @@ test('the invitation is English alone on an English-only site and with staff wor
   assert.deepEqual(both.warnings, []);
   assert.ok(both.text.includes('Te invitamos a dar una charla en Example Summit (del 13 de mayo de 2027 al 14 de mayo de 2027).'), both.text);
   assert.ok(both.text.includes('You are invited to take part in Example Summit (May 13'));
+  assert.ok(both.text.includes('https://summit.example.org/speaker/accept?token=abc&lang=en'), both.text);
+  assert.ok(both.text.includes('https://summit.example.org/speaker/accept?token=abc&lang=es'), both.text);
 });

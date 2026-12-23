@@ -209,7 +209,8 @@ function renderReminder({ template, override, config, speaker, readiness, items,
   const tokenValues = reminderTokenValues({ config, speaker, readiness, items, actor, due });
   const rendered = renderSpeakerEmail({
     render, template, override, config, language, links: ['dashboard_url', 'profile_url'],
-    tokenValues: language === 'es' && due?.dateLabelEs ? { ...tokenValues, due_date: due.dateLabelEs } : tokenValues,
+    // Staff wording renders in English, so its date stays English too.
+    tokenValues: language === 'es' && !override && due?.dateLabelEs ? { ...tokenValues, due_date: due.dateLabelEs } : tokenValues,
   });
   const link = tokenValues.dashboard_url;
   if (!link || !(rendered.html || '').includes(link) || !(rendered.text || '').includes(link)) {

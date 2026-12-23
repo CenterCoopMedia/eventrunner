@@ -1034,7 +1034,7 @@ test('on a site that offers Spanish the invitation is in both languages, each ha
   assert.equal(mail.subject, 'You are invited to speak at Example Summit / Te invitamos a participar en Example Summit');
   const token = mail.text.match(/\/speaker\/accept\?token=([0-9a-f]{64})/)[1];
   const english = `https://summit.example.org/speaker/accept?token=${token}`;
-  assert.ok(mail.html.includes(`href="${english}"`));
+  assert.ok(mail.html.includes(`href="${english}&amp;lang=en"`));
   assert.ok(mail.html.includes(`href="${english}&amp;lang=es"`));
   assert.ok(mail.text.indexOf('Hi ') < mail.text.indexOf('Hola, '), 'the main language comes first');
   assert.ok(mail.text.includes('Te invitamos a participar en un panel en Example Summit'));

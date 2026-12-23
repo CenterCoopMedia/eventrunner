@@ -127,8 +127,8 @@ test('a speaker whose emails are in Spanish gets the Spanish reminder with a Spa
   };
   const readiness = { account: false, bio: true, headshot: false, descriptionSessions: [], materialsSessions: [] };
   const due = dueTokens('2026-11-20T17:00:00.000Z', 'America/New_York', NOW);
-  const render = (emailLanguage) => renderReminder({
-    template: getDefaultTemplate('speaker.reminder'), override: null, config, readiness, items: ['bio'], actor: ACTOR, due,
+  const render = (emailLanguage, override = null) => renderReminder({
+    template: getDefaultTemplate('speaker.reminder'), override, config, readiness, items: ['bio'], actor: ACTOR, due,
     speaker: { firstName: 'Rae', lastName: 'Okonkwo', email: 'rae@example.test', emailLanguage },
   }).message;
   const spanish = render('es');
@@ -139,6 +139,8 @@ test('a speaker whose emails are in Spanish gets the Spanish reminder with a Spa
   const english = render(undefined);
   assert.equal(english.subject, 'Items we still need for Example Summit');
   assert.ok(english.text.includes(`Please send them by ${due.dateLabel}.`));
+  const staff = render('es', { subject: 'Reminder', html: '<p>Due {{due_date}}. {{dashboard_url}}</p>', text: 'Due {{due_date}}. {{dashboard_url}}' });
+  assert.ok(staff.text.startsWith(`Due ${due.dateLabel}.`), staff.text);
 });
 
 test('on a site that offers Spanish, the shipped reminder version covers the Spanish words too', () => {
