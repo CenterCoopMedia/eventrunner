@@ -185,7 +185,8 @@ export default function SessionPitch() {
     try {
       // The submission key makes a repeat answer with the stored pitch, so a
       // submit that already ran with its answer lost is sent again (#1790).
-      const result = await call('submitSessionPitch', body, { alreadyDone: 'resend' });
+      // The language tells the server which words of the consent were shown.
+      const result = await call('submitSessionPitch', { ...body, lang: language }, { alreadyDone: 'resend' });
       setSaved({ id: result.id, email: user.email });
     } catch (err) {
       setError([

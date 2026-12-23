@@ -39,8 +39,9 @@ const PITCH_CALL_PATH = 'config/pitch_call';
 
 const SUBMISSION_KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
 const {
-  readClosesAt, readPitchDeadline, readPitchFormUrl, isPitchCallOpen, PITCH_STATUSES, pitchStatusOf,
+  readClosesAt, readPitchDeadline, readPitchFormUrl, isPitchCallOpen, PITCH_STATUSES, pitchStatusOf, pitchConsentRecord,
 } = require('shared/pitch');
+const { requestLanguage } = require('../email/attendeeLanguage.cjs');
 const {
   IMPORT_FIELDS, WORDING_DEFAULTS, checkPitch, presenterList, readPitchFormOptions, readPresenters, sameValue, validatePitchFormOptions,
 } = require('shared/pitchForm');
@@ -238,7 +239,7 @@ function auditRow({ action, docPath, actor, at, details }) {
  * a delete that lands after it. So a pitch that commits first is swept, and
  * a pitch that reads after the fence is refused.
  */
-async function storePitch({ db, actor, pitch, now = Date.now }) {
+async function storePitch({ db, actor, pitch, language = 'en', now = Date.now }) {
   const id = pitchIdFor(actor.uid, pitch.submissionKey);
   const pitchRef = db.collection(PITCHES).doc(id);
   const limitRef = db.collection(RATE_LIMITS).doc(rateLimitIdFor(actor.uid));
@@ -256,7 +257,7 @@ async function storePitch({ db, actor, pitch, now = Date.now }) {
       // A pre-consent submission may replay only after this caller agrees.
       // Preserve the proposal, review revision, and original submission time.
       if (!stored.consent && pitch.consent === true) {
-        tx.update(pitchRef, { consent: { version: 'session-pitch-review-v1', at: new Date(now()) } });
+        tx.update(pitchRef, { consent: pitchConsentRecord(language, new Date(now())) });
       }
       return { outcome: 'replayed' };
     }
@@ -281,7 +282,8 @@ async function storePitch({ db, actor, pitch, now = Date.now }) {
     const receipt = await automaticReceipt({ db, tx, pitchId: id, email: actor.email, at });
     tx.create(pitchRef, {
       ...proposalOf(pitch, actor.email),
-      ...(pitch.consent ? { consent: { version: 'session-pitch-review-v1', at } } : {}),
+      // The words the person agreed to, in the language the form showed them.
+      ...(pitch.consent ? { consent: pitchConsentRecord(language, at) } : {}),
       uid: actor.uid,
       email: actor.email,
       status: 'new',
@@ -336,9 +338,20 @@ function createSubmitSessionPitchHandler({ db, auth, getConfig, sendEmail, now =
       if (!pitch.ok) return badRequest(res, pitch.message);
     }
 
+    // The form shows the consent in the page's language when the site offers it.
+    // If the site's languages cannot be read, the page's own en or es stands,
+    // so the record never names words the person did not see.
+    const asked = req.body?.lang === 'es' ? 'es' : 'en';
+    let language = asked;
+    try {
+      language = requestLanguage((await getConfig?.())?.event, req.body?.lang);
+    } catch (err) {
+      log.warn?.('submitSessionPitch could not read the site languages', err);
+    }
+
     let result;
     try {
-      result = await storePitch({ db, actor: { uid: decoded.uid, email }, pitch, now });
+      result = await storePitch({ db, actor: { uid: decoded.uid, email }, pitch, language, now });
     } catch (err) {
       log.error('submitSessionPitch failed', err);
       return internal(res, 'The session pitch could not be saved. Try again.');

@@ -17,4 +17,7 @@ export const {
   MAX_SUBMITTER_FEEDBACK_LENGTH,
   PITCH_NOTICE_DEFAULTS,
   readPitchNoticeSettings,
+  PITCH_CONSENT_VERSION,
+  PITCH_CONSENT_WORDS,
+  pitchConsentRecord,
 } = pitch;

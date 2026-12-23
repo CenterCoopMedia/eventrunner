@@ -36,7 +36,7 @@ const { isValidDocId, logAdminAction } = require('../cms/store.cjs');
 const { checkAnswers, readRegistrationForm, savedAnswerRecord } = require('shared/registrationForm');
 const { getEventPhase } = require('shared/config');
 const { isCommerceOrderId } = require('shared/ticketCommerce');
-const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
+const { registrationLanguage, requestLanguage } = require('../email/attendeeLanguage.cjs');
 
 const ANSWERS = 'ticket_answers';
 // Answers from the registration import, and answers staff enter for a ticket
@@ -173,8 +173,9 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
     // The questions as the attendee saw them, so a later change to the form
     // never misreads these answers. An answer the attendee did not change
     // keeps the question it was given under, even if staff have reworded
-    // that question since, and an answer to a removed question stays.
-    const stored = savedAnswerRecord(form, previous, checked.answers, reanswered);
+    // that question since, and an answer to a removed question stays. The
+    // words are kept in the language the page showed them in.
+    const stored = savedAnswerRecord(form, previous, checked.answers, reanswered, requestLanguage(config?.event, language));
     tx.set(answersRef, {
       ...owner.fields, ...(owner.uid ? { uid: owner.uid } : {}), answers: stored.answers, formRevision, answerRevision,
       ...(request ? { answerRequest: request } : {}),

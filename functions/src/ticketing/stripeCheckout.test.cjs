@@ -1061,6 +1061,17 @@ const answered = (patch = {}, answers = ANSWERS) => request({
   ...patch,
 });
 
+test('checkout from a Spanish page keeps the questions in the Spanish words the purchaser saw', async () => {
+  const { deps, db } = setup({ seed: { 'config/registration_form': FORM } });
+  await db.collection('config').doc('event').set({ contentLanguages: { default: 'en', available: ['en', 'es'] } }, { merge: true });
+  const res = await checkout(deps, answered({ lang: 'es' }));
+  assert.equal(res.statusCode, 200);
+  const questions = db.read('ticket_orders', res.body.orderId).registrationQuestions;
+  assert.deepEqual(questions.map((question) => [question.label, question.language]), [
+    ['Organización', 'es'], ['Número de teléfono', 'es'], ['Necesidades alimentarias', 'es'],
+  ]);
+});
+
 test('checkout answers are checked against the live form and held only on the order seats', async () => {
   const { deps, db, calls } = setup({ seed: { 'config/registration_form': FORM } });
   const res = await checkout(deps, answered());

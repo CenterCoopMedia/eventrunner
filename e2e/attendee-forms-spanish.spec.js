@@ -121,8 +121,15 @@ test.describe.serial('attendee forms in Spanish', () => {
     await assertPageFits(page);
     await screenshot(page, `registration-es-${width}-1-questions`);
     await page.keyboard.type('Redacción');
+    // The photo consent reads in the approved Spanish (#2216).
+    await page.getByRole('radio', { name: 'Sí' }).check();
+    await expect(page.getByRole('group', { name: '¿Autorizas a los organizadores a tomarte fotos y a usarlas?' })).toBeVisible();
     await pressKey(next);
     await expect(page.getByText('Tus respuestas están guardadas. Puedes cambiarlas hasta que cierre la inscripción.')).toBeVisible();
+    // The answer keeps the Spanish words the person saw, and their language.
+    const answered = await adminDb().doc(`ticket_answers/${ticketId}`).get();
+    const photo = answered.data()?.questions.find((question) => question.id === 'photoConsent');
+    expect(photo).toMatchObject({ label: '¿Autorizas a los organizadores a tomarte fotos y a usarlas?', language: 'es' });
     await expect(page.getByRole('heading', { level: 2, name: 'Resumen' })).toBeFocused();
     await assertPageFits(page);
     await screenshot(page, `registration-es-${width}-2-review`);
@@ -318,10 +325,13 @@ test.describe.serial('attendee forms in Spanish', () => {
       }
     }
     await expect(page.getByText(`Vas a enviar como ${email}`)).toBeVisible();
-    await page.getByRole('checkbox', { name: /^I agree that organizers/ }).focus();
+    await page.getByRole('checkbox', { name: /^Acepto que los organizadores guarden mi propuesta/ }).focus();
     await page.keyboard.press('Space');
     await page.screenshot({ path: path.join(EVIDENCE, `pitch-es-${width}-2-review.png`), fullPage: true, animations: 'disabled' });
     await pressKey(page.getByRole('button', { name: 'Enviar propuesta' }));
     await expect(page.getByRole('heading', { name: 'Tu propuesta está guardada' })).toBeVisible();
+    // The stored consent keeps the Spanish words the person agreed to (#2216).
+    const stored = await adminDb().collection('session_pitches').where('email', '==', email).get();
+    expect(stored.docs.map((doc) => doc.data().consent)).toEqual([expect.objectContaining({ version: 'session-pitch-review-v1', language: 'es', words: expect.stringMatching(/^Acepto que los organizadores guarden mi propuesta/) })]);
   });
 });

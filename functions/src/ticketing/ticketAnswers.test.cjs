@@ -114,6 +114,22 @@ test('registration answers keep the first valid attendee locale across later edi
   assert.equal(db.read('users_public', 'ada'), undefined);
 });
 
+test('answers saved from a Spanish page keep the Spanish words, and a save in English of the same answers keeps them', async () => {
+  const db = world();
+  const event = { ...OPEN_EVENT, contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const body = { ticketId: 't-1', formRevision: 4, answers: ANSWERS };
+  assert.equal((await save(db, 'ada', { ...body, lang: 'es' }, { event })).statusCode, 200);
+  const directory = () => db.read('ticket_answers', 't-1').questions.find((question) => question.id === 'directoryListing');
+  assert.equal(directory().label, 'Directorio de asistentes');
+  assert.equal(directory().language, 'es');
+  assert.equal((await save(db, 'ada', { ...body, lang: 'en' }, { event })).statusCode, 200);
+  assert.equal(directory().label, 'Directorio de asistentes');
+  // A site without Spanish keeps English words, whatever the request says.
+  const english = world();
+  assert.equal((await save(english, 'ada', { ...body, lang: 'es' })).statusCode, 200);
+  assert.equal(english.read('ticket_answers', 't-1').questions.find((question) => question.id === 'directoryListing').language, 'en');
+});
+
 test('phone is normalized in private answers and never copied into account or public profile records', async () => {
   const originalUser = { uid: 'ada', profileVisibility: 'public', displayName: 'Ada' };
   const publicUser = { displayName: 'Ada', profileVisibility: 'public' };

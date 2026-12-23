@@ -338,7 +338,7 @@ export default function CompleteRegistration() {
       // Keep the questions as answered even if the live form has changed,
       // an unchanged answer's earlier question and the snapshots of answers
       // to removed questions, as the server does.
-      const { questions } = savedAnswerRecord(submittedForm, data.saved[target.id], answers, request.reanswered);
+      const { questions } = savedAnswerRecord(submittedForm, data.saved[target.id], answers, request.reanswered, request.language);
       data.setSaved(target.id, { answers, formRevision, answerRevision, questions });
       // The saved record is now the source, which also empties this target's draft.
       setValues(({ [target.id]: _saved, ...rest }) => rest);

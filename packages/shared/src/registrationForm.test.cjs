@@ -278,7 +278,7 @@ test('staff can reword a standard question without changing its id, staff name o
   assert.equal(organization.id, 'organization');
   assert.equal(organization.name, 'Organization');
   assert.equal(organization.label, 'Organization or school');
-  assert.deepEqual(answeredQuestions(result.form, { organization: 'Montclair State' }), [{ id: 'organization', name: 'Organization', label: 'Organization or school', help: '', kind: 'short_text', choices: [] }]);
+  assert.deepEqual(answeredQuestions(result.form, { organization: 'Montclair State' }), [{ id: 'organization', name: 'Organization', label: 'Organization or school', help: '', kind: 'short_text', choices: [], language: 'en' }]);
   // Wording kept on a question that is off returns with it.
   assert.equal(readRegistrationForm(result.form).standard.jobTitle.label, 'Role');
 
@@ -407,4 +407,35 @@ test('a reworded consent question is asked again, and a new answer to it records
   const again = keepAnsweredQuestions(current, record, answers, ['photoConsent']);
   assert.equal(again.find((q) => q.id === 'photoConsent').label, 'May we film you?');
   assert.equal(again.find((q) => q.id === 'organization'), record.questions.find((q) => q.id === 'organization'));
+});
+
+test('an answer given in Spanish keeps the Spanish words and the language it saw (issue 2216)', () => {
+  const form = validateRegistrationForm({ standard: { photoConsent: { enabled: true }, directoryListing: { enabled: true }, jobTitle: { enabled: true, label: 'Role' } } }).form;
+  const answers = { photoConsent: true, directoryListing: 'private', jobTitle: 'Editor' };
+  const shown = answeredQuestions(form, answers, 'es');
+  const byId = Object.fromEntries(shown.map((question) => [question.id, question]));
+  assert.equal(byId.photoConsent.label, '¿Autorizas a los organizadores a tomarte fotos y a usarlas?');
+  assert.equal(byId.directoryListing.label, 'Directorio de asistentes');
+  assert.equal(byId.directoryListing.help, 'Puedes cambiarlo más adelante en tu perfil.');
+  assert.deepEqual(byId.directoryListing.choices, ['Sí, quiero aparecer en el directorio público de asistentes', 'Quiero aparecer solo para otros asistentes', 'No quiero aparecer']);
+  // Words that staff wrote stay as written.
+  assert.equal(byId.jobTitle.label, 'Role');
+  assert.ok(shown.every((question) => question.language === 'es'));
+  assert.ok(answeredQuestions(form, answers).every((question) => question.language === 'en'));
+});
+
+test('reading the form in the other language never asks for a consent again (issue 2216)', () => {
+  const form = validateRegistrationForm({ standard: { photoConsent: { enabled: true }, directoryListing: { enabled: true } } }).form;
+  const answers = { photoConsent: true, directoryListing: 'attendees_only' };
+  const spanish = { answers, questions: answeredQuestions(form, answers, 'es') };
+  const english = { answers, questions: answeredQuestions(form, answers, 'en') };
+  assert.deepEqual(rewordedConsent(form, spanish), []);
+  assert.deepEqual(rewordedConsent(form, english), []);
+  // An unchanged answer saved again from a page in the other language keeps the words it was given under.
+  const again = savedAnswerRecord(form, spanish, answers, [], 'en');
+  assert.deepEqual(again.questions, spanish.questions);
+  // A real rewording still asks again, in either language.
+  const reworded = validateRegistrationForm({ standard: { photoConsent: { enabled: true, label: 'May we film you?' }, directoryListing: { enabled: true } } }).form;
+  assert.deepEqual(rewordedConsent(reworded, spanish), ['photoConsent']);
+  assert.deepEqual(rewordedConsent(reworded, english), ['photoConsent']);
 });
