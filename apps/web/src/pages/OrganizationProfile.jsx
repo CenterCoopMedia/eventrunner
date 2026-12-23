@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import AssetImage from '../components/media/AssetImage.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -27,38 +28,43 @@ import {
   representativeFields,
   validateRepresentativeForm,
 } from '../lib/organizationProfileForm.js';
+import { organizationFieldWords, organizationRefusalWords } from '../lib/organizationSpanish.js';
 import BusyLabel from '../components/BusyLabel.jsx';
 import { useRouteResult } from '../lib/routeResult.js';
 import { imageBoxStyle, storedImageSize } from '../lib/storedImageSize.js';
 
+// Labels and hints are [English, Spanish].
 const FIELDS = [
   {
     id: 'description',
-    label: 'Short description',
-    hint: 'One or two sentences. They show under your name on the sponsors page and on your own page.',
+    label: ['Short description', 'Descripción breve'],
+    hint: ['One or two sentences. They show under your name on the sponsors page and on your own page.', 'Una o dos frases. Aparecen debajo de tu nombre en la página de patrocinadores y en tu propia página.'],
     rows: 3,
   },
   {
     id: 'bio',
-    label: 'About your organization',
-    hint: 'A longer introduction for your own page. Leave a blank line between paragraphs.',
+    label: ['About your organization', 'Sobre tu organización'],
+    hint: ['A longer introduction for your own page. Leave a blank line between paragraphs.', 'Una presentación más larga para tu propia página. Deja una línea en blanco entre párrafos.'],
     rows: 8,
   },
-  { id: 'url', label: 'Website', hint: 'Starts with http:// or https://.', type: 'url' },
+  { id: 'url', label: ['Website', 'Sitio web'], hint: ['Starts with http:// or https://.', 'Empieza por http:// o https://.'], type: 'url' },
 ];
 
-const PENDING_NOTE =
-  'Your changes are waiting for review. Your public page shows the earlier text until the event team publishes them.';
+const PENDING_NOTE = [
+  'Your changes are waiting for review. Your public page shows the earlier text until the event team publishes them.',
+  'Tus cambios esperan revisión. Tu página pública muestra el texto anterior hasta que el equipo del evento los publique.',
+];
 
-const text = (value) => (typeof value === 'string' ? value : '');
+const plain = (value) => (typeof value === 'string' ? value : '');
 
 function formFrom(view) {
   const effective = { ...(view.organization ?? {}), ...(view.pending?.fields ?? {}) };
-  return { description: text(effective.description), bio: text(effective.bio), url: text(effective.url) };
+  return { description: plain(effective.description), bio: plain(effective.bio), url: plain(effective.url) };
 }
 
 export default function OrganizationProfile() {
   const { user } = useAuth();
+  const { text } = usePublicLanguage();
   const { showToast } = useToast();
   const [load, setLoad] = useState({ status: 'loading', view: null, error: null });
   const [form, setForm] = useState(null);
@@ -70,7 +76,7 @@ export default function OrganizationProfile() {
   // A response applies only while it is still the newest request, so a
   // sign-out and a different sign-in on the same page never mix.
   const requestIdRef = useRef(0);
-  useDocumentTitle('Your organization');
+  useDocumentTitle(text('Your organization', 'Tu organización'));
 
   const loadOrganization = useCallback(() => {
     if (!user) return;
@@ -102,9 +108,9 @@ export default function OrganizationProfile() {
   if (!user) {
     return (
       <article className="mx-auto max-w-md">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Sign in to edit your organization</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Sign in to edit your organization', 'Inicia sesión para editar tu organización')}</h1>
         <p className="mt-xs text-body text-text-secondary text-pretty">
-          Use the address the event team gave access to.
+          {text('Use the address the event team gave access to.', 'Usa la dirección a la que el equipo del evento dio acceso.')}
         </p>
         <div className="mt-lg">
           <SignInPanel />
@@ -116,9 +122,9 @@ export default function OrganizationProfile() {
   if (load.status === 'denied') {
     return (
       <EmptyState
-        title="This account does not represent an organization"
-        description="The event team gives access to one account for each organization. Ask them to add the address you signed in with."
-        action={<Link to="/profile" className={primaryActionClass}>Go to your account</Link>}
+        title={text('This account does not represent an organization', 'Esta cuenta no representa a una organización')}
+        description={text('The event team gives access to one account for each organization. Ask them to add the address you signed in with.', 'El equipo del evento da acceso a una cuenta por organización. Pídeles que agreguen la dirección con la que iniciaste sesión.')}
+        action={<Link to="/profile" className={primaryActionClass}>{text('Go to your account', 'Ir a tu cuenta')}</Link>}
       />
     );
   }
@@ -126,16 +132,16 @@ export default function OrganizationProfile() {
   if (load.status === 'error') {
     return (
       <EmptyState
-        title="Your organization could not be loaded"
-        description={load.error?.message || 'Try again in a moment.'}
-        action={<button type="button" onClick={loadOrganization} className={primaryActionClass}>Try again</button>}
+        title={text('Your organization could not be loaded', 'No se pudo cargar tu organización')}
+        description={text(...organizationRefusalWords(load.error, 'load'))}
+        action={<button type="button" onClick={loadOrganization} className={primaryActionClass}>{text('Try again', 'Intentar de nuevo')}</button>}
       />
     );
   }
 
   if (load.status === 'loading' || !form) {
     return (
-      <PageWait label="Loading your organization…" />
+      <PageWait label={text('Loading your organization…', 'Cargando tu organización…')} />
     );
   }
 
@@ -143,9 +149,9 @@ export default function OrganizationProfile() {
   if (!organization) {
     return (
       <EmptyState
-        title="Your organization is not on the site yet"
-        description="You can edit its profile once the event team publishes it."
-        action={<Link to="/profile" className={primaryActionClass}>Go to your account</Link>}
+        title={text('Your organization is not on the site yet', 'Tu organización todavía no está en el sitio')}
+        description={text('You can edit its profile once the event team publishes it.', 'Podrás editar su perfil cuando el equipo del evento la publique.')}
+        action={<Link to="/profile" className={primaryActionClass}>{text('Go to your account', 'Ir a tu cuenta')}</Link>}
       />
     );
   }
@@ -177,8 +183,8 @@ export default function OrganizationProfile() {
       const result = await submitOrganizationEdit({ user, fields: representativeFields(form) });
       setLoad((current) => ({ ...current, view: { ...current.view, pending: result?.pending ?? null } }));
       showToast(result?.pending
-        ? 'Changes sent. The event team reviews them before they appear.'
-        : 'No changes to send. Your public page already shows this text.');
+        ? text('Changes sent. The event team reviews them before they appear.', 'Cambios enviados. El equipo del evento los revisa antes de que aparezcan.')
+        : text('No changes to send. Your public page already shows this text.', 'No hay cambios que enviar. Tu página pública ya muestra este texto.'));
     } catch (err) {
       setServerError(err);
       const marked = new Map();
@@ -193,8 +199,12 @@ export default function OrganizationProfile() {
     }
   };
 
+  // An error that names no field still has one entry, with a null field.
+  const refusedFields = (serverError?.fieldErrors ?? []).filter((entry) => entry.field);
   const serverMessages = serverError
-    ? (serverError.fieldErrors?.length ? serverError.fieldErrors.map((entry) => entry.message) : [serverError.message])
+    ? (refusedFields.length
+      ? serverError.fieldErrors.map((entry) => text(...organizationFieldWords(entry.field, entry.message)))
+      : [text(...organizationRefusalWords(serverError))])
     : [];
 
   return (
@@ -206,22 +216,22 @@ export default function OrganizationProfile() {
       ) : null}
       <h1 className="font-heading text-h1 font-semibold text-text-primary">{organization.name || organizationId}</h1>
       <p className="mt-xs text-body text-text-secondary">
-        You represent this organization. The event team reviews your changes before they appear on your public page.
-        They keep the name, the logo, and the place on the sponsors page.
+        {text('You represent this organization. The event team reviews your changes before they appear on your public page. They keep the name, the logo, and the place on the sponsors page.',
+          'Representas a esta organización. El equipo del evento revisa tus cambios antes de que aparezcan en tu página pública. El nombre, el logotipo y el lugar en la página de patrocinadores los decide el equipo.')}
       </p>
       <p className="mt-xs">
         <Link to={`/sponsors/${encodeURIComponent(organizationId)}`} className="font-data text-caption text-text-primary underline">
-          See your public page
+          {text('See your public page', 'Ver tu página pública')}
         </Link>
       </p>
       {pending ? (
         <p role="status" className="mt-md border-hairline border-warning/40 bg-warning/10 px-sm py-xs font-data text-caption text-warning">
-          {PENDING_NOTE}
+          {text(...PENDING_NOTE)}
         </p>
       ) : null}
       {otherPending ? (
         <p role="status" className="mt-md border-hairline border-rule-hairline bg-surface-alt px-sm py-xs font-data text-caption text-text-primary">
-          Another representative of your organization has an edit waiting for review. You can send yours after the event team reviews it.
+          {text('Another representative of your organization has an edit waiting for review. You can send yours after the event team reviews it.', 'Otra persona que representa a tu organización tiene un cambio en revisión. Podrás enviar el tuyo cuando el equipo del evento lo revise.')}
         </p>
       ) : null}
       {serverMessages.length > 0 ? (
@@ -250,9 +260,9 @@ export default function OrganizationProfile() {
           };
           return (
             <div key={field.id}>
-              <label htmlFor={id} className="block font-semibold text-text-primary">{field.label}</label>
+              <label htmlFor={id} className="block font-semibold text-text-primary">{text(...field.label)}</label>
               <p id={`${id}-hint`} className="mt-3xs font-data text-caption text-text-secondary">
-                {field.hint} Up to {REPRESENTATIVE_LIMITS[field.id]} characters.
+                {text(...field.hint)} {text(`Up to ${REPRESENTATIVE_LIMITS[field.id]} characters.`, `Hasta ${REPRESENTATIVE_LIMITS[field.id]} caracteres.`)}
               </p>
               {field.rows ? (
                 <textarea {...shared} rows={field.rows} />
@@ -260,13 +270,13 @@ export default function OrganizationProfile() {
                 <input {...shared} type={field.type} inputMode="url" autoComplete="url" spellCheck={false} />
               )}
               {error ? (
-                <p id={`${id}-error`} className="mt-3xs font-data text-caption text-danger">{error}</p>
+                <p id={`${id}-error`} className="mt-3xs font-data text-caption text-danger">{text(...organizationFieldWords(field.id, error))}</p>
               ) : null}
             </div>
           );
         })}
         <button type="submit" className={primaryActionClass} aria-busy={saving || undefined}>
-          <BusyLabel busy={saving} pending="Sending your changes for review…">Send for review</BusyLabel>
+          <BusyLabel busy={saving} pending={text('Sending your changes for review…', 'Enviando tus cambios a revisión…')}>{text('Send for review', 'Enviar a revisión')}</BusyLabel>
         </button>
       </form>
     </article>
