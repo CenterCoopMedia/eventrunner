@@ -252,6 +252,31 @@ describe('AttendeeRecordPanel', () => {
     expect(item).toContainElement(document.activeElement);
   });
 
+  it('offers the reversal only after the removal answers, so the answer cannot take focus from it', async () => {
+    let finish;
+    callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { rerender } = render(<Harness isOperator account={row({ customBadges: ['Chair'] })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove “Chair”' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Remove “Chair”' })).getByRole('button', { name: 'Remove “Chair”' }));
+    rerender(<Harness isOperator account={row({ customBadges: [] })} blockedBadges={['chair']} />);
+    expect(screen.getByRole('button', { name: 'Removing the badge…' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Reverse removal/ })).not.toBeInTheDocument();
+    await act(async () => { finish({ ok: true }); });
+    expect(screen.getByRole('button', { name: 'Reverse removal of “Chair”' })).toBeInTheDocument();
+  });
+
+  it('leaves focus where staff moved it while a removal was on its way', async () => {
+    let finish;
+    callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    render(<Harness isOperator account={row({ customBadges: ['Chair'] })} blockedBadges={['news nerd']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove “Chair”' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Remove “Chair”' })).getByRole('button', { name: 'Remove “Chair”' }));
+    const other = screen.getByRole('button', { name: 'Reverse removal of “news nerd”' });
+    other.focus();
+    await act(async () => { finish({ ok: true }); });
+    expect(document.activeElement).toBe(other);
+  });
+
   it('keeps focus when a removal made before the panel opened leaves the listener before the answer', async () => {
     let finish;
     callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
