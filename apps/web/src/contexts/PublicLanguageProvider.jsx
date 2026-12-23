@@ -24,8 +24,11 @@ export function PublicLanguageProvider({ children }) {
   // The server served this document in Spanish (functions/src/public/og.cjs).
   // The page waits for its Spanish text, which loads apart from the first
   // script: drawn in English first, its rows wrap again and move (#2225).
-  // An account page comes from one English shell, so there the address says it.
-  const [opensInSpanish] = useState(() => globalThis.document?.documentElement.lang === 'es'
+  // A page whose record text stays English says so in `lang` and names its
+  // own words' language apart. An account page comes from one English
+  // shell, so there the address says it.
+  const [opensInSpanish] = useState(() => [globalThis.document?.documentElement.lang,
+    globalThis.document?.documentElement.dataset.pageLanguage].includes('es')
     || (mayHaveSpanish(eventConfig) && new URLSearchParams(search).get('lang') === 'es'));
   const isAdmin = isAdminRoute(pathname);
   const needsRuntime = published !== null || (!isAdmin

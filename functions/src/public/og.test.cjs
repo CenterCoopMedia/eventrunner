@@ -735,7 +735,8 @@ test('speaker, sponsor and update cards say English, because those records have 
     ]) {
       const res = await send(handler, path, search);
       assert.equal(res.headers['Content-Language'], 'en', `${path} ${search}`);
-      assert.ok(res.sent.includes('<html lang="en">'), `${path} ${search}`);
+      // The page's own words still load in Spanish, so the app waits for them.
+      assert.ok(res.sent.includes('<html lang="en" data-page-language="es">'), `${path} ${search}`);
       assert.ok(res.sent.includes(text));
       assert.doesNotMatch(res.sent, /hreflang=/);
     }

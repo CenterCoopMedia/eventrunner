@@ -109,7 +109,13 @@ it.each([
 });
 
 // An account page comes from one English shell, so only its address asks for Spanish.
-it.each([['served in Spanish', 'es'], ['from the English shell, with lang=es in its address', 'en']])('a page %s draws nothing in English first (issue 2225)', async (_page, servedLang) => {
+// A speaker page on a Spanish-first site is served as English for its record
+// text, and names the language of its own words apart.
+it.each([
+  ['served in Spanish', 'es', '/schedule?lang=es'],
+  ['from the English shell, with lang=es in its address', 'en', '/schedule?lang=es'],
+  ['served as English record text with Spanish page words', 'en', '/schedule', 'es'],
+])('a page %s draws nothing in English first (issue 2225)', async (_page, servedLang, address, pageLanguage) => {
   const drawn = [];
   function Words() {
     const { text } = usePublicLanguage();
@@ -119,14 +125,16 @@ it.each([['served in Spanish', 'es'], ['from the English shell, with lang=es in 
   const show = () => render(<BrowserRouter><EventConfigProvider><ContentProvider pathname="/schedule">
     <PublicLanguageProvider><Words /></PublicLanguageProvider>
   </ContentProvider></EventConfigProvider></BrowserRouter>);
-  history.replaceState(null, '', '/schedule?lang=es');
+  history.replaceState(null, '', address);
   document.documentElement.lang = servedLang;
+  if (pageLanguage) document.documentElement.dataset.pageLanguage = pageLanguage;
   try {
     show();
     expect(await screen.findByText('Buscar')).toBeInTheDocument();
     expect(drawn).not.toContain('Search');
   } finally {
     document.documentElement.lang = 'en';
+    delete document.documentElement.dataset.pageLanguage;
     history.replaceState(null, '', '/');
   }
 });
