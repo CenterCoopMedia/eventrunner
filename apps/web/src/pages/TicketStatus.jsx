@@ -13,7 +13,8 @@ import { primaryActionClass, secondaryActionClass } from '../components/controlC
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
-import { TicketingRequestError, ticketingRequest } from '../lib/ticketingCommerce.js';
+import { NO_ANSWER, TicketingRequestError, ticketingRequest } from '../lib/ticketingCommerce.js';
+import { withTimeLimit } from '../lib/timeLimit.js';
 import { paymentStateWords, refundStateWords, refusalWords } from '../lib/ticketingSpanish.js';
 import {
   forgetCheckoutAttempt, formatTicketTime, readCheckoutAttempt, rememberCheckoutAttempt, safeCheckoutUrl,
@@ -106,7 +107,7 @@ export default function TicketStatus() {
     setResumeError(null);
     const uid = user.uid;
     try {
-      const result = await ticketingRequest('ticketingCheckout', { user, body });
+      const result = await withTimeLimit((signal) => ticketingRequest('ticketingCheckout', { user, body, signal }));
       if (uidRef.current !== uid) return;
       rememberCheckoutAttempt(uid, { requestId: body.requestId, orderId: result.orderId });
       if (result.checkoutUrl) {
@@ -116,7 +117,9 @@ export default function TicketStatus() {
       } else navigate(`/tickets/status?orderId=${encodeURIComponent(result.orderId)}`, { replace: true });
       setRefresh((value) => value + 1);
     } catch (err) {
-      if (uidRef.current === uid) setResumeError(refusalWords(err));
+      // Only the time limit ends this request.
+      const reason = err?.name === 'AbortError' ? new TicketingRequestError('network', NO_ANSWER) : err;
+      if (uidRef.current === uid) setResumeError(refusalWords(reason));
     } finally {
       resumeRef.current = false;
       if (uidRef.current === uid) setResuming(false);

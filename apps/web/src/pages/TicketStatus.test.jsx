@@ -164,6 +164,23 @@ describe('authoritative order status and attendee confirmation', () => {
     await waitFor(() => expect(ticketingRequest).toHaveBeenCalledWith('ticketingCheckout', expect.objectContaining({ user: state.auth.user, body: { orderId: ORDER.orderId, resume: true } })));
     expect(JSON.parse(sessionStorage.getItem('eventrunner.ticket-checkout.owner-a')).orderId).toBe(ORDER.orderId);
   });
+  it('ends the recovery of a checkout that gets no answer after 20 seconds, and offers it again', async () => {
+    const pending = { ...ORDER, status: 'pending', paymentStatus: 'pending', tickets: [], checkoutUrl: null, canRecoverCheckout: true };
+    ticketingRequest.mockImplementation((name, { signal } = {}) => name !== 'ticketingCheckout' ? Promise.resolve(pending)
+      : new Promise((_resolve, reject) => { signal?.addEventListener('abort', () => reject(signal.reason)); }));
+    render(surface());
+    const recover = await screen.findByRole('button', { name: 'Recover existing checkout' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(recover);
+      expect(screen.getByRole('button', { name: 'Recovering checkout…' })).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(screen.getByText('We could not reach ticketing. Check your connection and try again.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Recover existing checkout' })).toHaveAttribute('aria-disabled', 'false');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('offers a return after a same-tab checkout status read finds no order and storage is empty', async () => {
     const requestId = 'request-synthetic';
     ticketingRequest.mockRejectedValue(Object.assign(new Error('Order not found.'), { status: 404 }));

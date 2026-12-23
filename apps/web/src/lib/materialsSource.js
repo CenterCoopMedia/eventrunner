@@ -12,6 +12,7 @@
 import { subscribeToFirebase } from './firebaseLoader.js';
 import { functionsOrigin } from './firebaseSettings.js';
 import { SERVER_CONFIRMATION, skipEmptyCache, subscribeWithRetry } from './retrySubscription.js';
+import { withTimeLimit } from './timeLimit.js';
 
 // --- shared collection-wide subscription (issue #23 follow-up) -------------
 //
@@ -98,7 +99,7 @@ export function subscribeSessionMaterials(sessionId, onNext, onError) {
   };
 }
 
-/** Thrown by {@link fetchSessionMaterialUrl} on any non-2xx response. */
+/** Why a material did not open: a refusal, no answer, or a cut download. */
 export class MaterialRequestError extends Error {
   constructor({ code, message, status }) {
     super(message);
@@ -106,6 +107,46 @@ export class MaterialRequestError extends Error {
     this.code = code;
     this.status = status;
   }
+}
+
+const noAnswer = () => new MaterialRequestError({
+  code: 'network',
+  status: 0,
+  message: 'We could not reach the server. Check your connection and try again.',
+});
+
+/** POST one material request. Throws MaterialRequestError unless the answer is a success. */
+async function requestMaterial(name, { user, materialId, refusal, signal }) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (user) {
+    try {
+      headers.Authorization = `Bearer ${await user.getIdToken()}`;
+    } catch (error) {
+      // An old sign-in token needs the network too.
+      if (error?.code === 'auth/network-request-failed') throw noAnswer();
+      throw new MaterialRequestError({ code: 'unauthenticated', status: 401, message: 'Your session has expired. Sign in again.' });
+    }
+  }
+  let response;
+  try {
+    response = await fetch(`${functionsOrigin()}/${name}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ materialId }),
+      signal,
+    });
+  } catch {
+    throw noAnswer();
+  }
+  if (!response.ok) {
+    const error = (await response.json().catch(() => null))?.error ?? {};
+    throw new MaterialRequestError({
+      code: typeof error.code === 'string' ? error.code : 'unknown',
+      status: response.status,
+      message: typeof error.message === 'string' ? error.message : refusal,
+    });
+  }
+  return response;
 }
 
 /**
@@ -118,41 +159,14 @@ export class MaterialRequestError extends Error {
  * @param {{ user?: import('firebase/auth').User|null, materialId: string }} args
  * @returns {Promise<{ url: string, type: string, filename: string }>}
  */
-export async function fetchSessionMaterialUrl({ user, materialId }) {
-  const headers = { 'Content-Type': 'application/json' };
-  if (user) {
-    headers.Authorization = `Bearer ${await user.getIdToken()}`;
-  }
-  let response;
-  try {
-    response = await fetch(`${functionsOrigin()}/getSessionMaterialUrl`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ materialId }),
+export function fetchSessionMaterialUrl({ user, materialId }) {
+  return withTimeLimit(async (signal) => {
+    const response = await requestMaterial('getSessionMaterialUrl', {
+      user, materialId, signal, refusal: 'The material link could not be opened. Try again.',
     });
-  } catch {
-    throw new MaterialRequestError({
-      code: 'network',
-      status: 0,
-      message: 'We could not reach the server. Check your connection and try again.',
-    });
-  }
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-  if (!response.ok) {
-    const error = payload?.error ?? {};
-    throw new MaterialRequestError({
-      code: typeof error.code === 'string' ? error.code : 'unknown',
-      status: response.status,
-      message:
-        typeof error.message === 'string' ? error.message : 'The material link could not be opened. Try again.',
-    });
-  }
-  return payload;
+    // The time limit can end the reading of a body whose status already came.
+    return response.json().catch(() => { throw noAnswer(); });
+  });
 }
 
 /**
@@ -166,63 +180,37 @@ export async function fetchSessionMaterialUrl({ user, materialId }) {
  * why this is a `fetch` (same authenticated-POST shape as
  * fetchSessionMaterialUrl) rather than a navigation: the bytes come back as
  * a Blob, and a throwaway `<a download>` element triggers the save/open
- * exactly the way a real download link would.
+ * exactly the way a real download link would. The request ends when no
+ * byte arrives for the time limit.
  *
  * @param {{ user?: import('firebase/auth').User|null, materialId: string, filename: string }} args
  * @returns {Promise<void>}
  */
 export async function downloadSessionMaterialFile({ user, materialId, filename }) {
-  const headers = { 'Content-Type': 'application/json' };
-  if (user) {
-    headers.Authorization = `Bearer ${await user.getIdToken()}`;
-  }
-  let response;
-  try {
-    response = await fetch(`${functionsOrigin()}/downloadSessionMaterial`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ materialId }),
+  const blob = await withTimeLimit(async (signal, restart) => {
+    const response = await requestMaterial('downloadSessionMaterial', {
+      user, materialId, signal, refusal: 'The material could not be downloaded. Try again.',
     });
-  } catch {
-    throw new MaterialRequestError({
-      code: 'network',
-      status: 0,
-      message: 'We could not reach the server. Check your connection and try again.',
+    const incomplete = () => new MaterialRequestError({
+      code: 'incomplete',
+      status: response.status,
+      message: 'The download stopped before the file finished. Try again.',
     });
-  }
-  if (!response.ok) {
-    let payload = null;
+    const pieces = [];
     try {
-      payload = await response.json();
+      const reader = response.body.getReader();
+      for (let piece = await reader.read(); !piece.done; piece = await reader.read()) {
+        restart();
+        pieces.push(piece.value);
+      }
     } catch {
-      payload = null;
+      throw incomplete();
     }
-    const error = payload?.error ?? {};
-    throw new MaterialRequestError({
-      code: typeof error.code === 'string' ? error.code : 'unknown',
-      status: response.status,
-      message:
-        typeof error.message === 'string' ? error.message : 'The material could not be downloaded. Try again.',
-    });
-  }
-  let blob;
-  try {
-    blob = await response.blob();
-  } catch {
-    throw new MaterialRequestError({
-      code: 'incomplete',
-      status: response.status,
-      message: 'The download stopped before the file finished. Try again.',
-    });
-  }
-  const declared = declaredDownloadLength(response);
-  if (declared !== null && blob.size !== declared) {
-    throw new MaterialRequestError({
-      code: 'incomplete',
-      status: response.status,
-      message: 'The download stopped before the file finished. Try again.',
-    });
-  }
+    const file = new Blob(pieces, { type: response.headers.get('content-type') ?? '' });
+    const declared = declaredDownloadLength(response);
+    if (declared !== null && file.size !== declared) throw incomplete();
+    return file;
+  });
   saveBlobAs(blob, filename);
 }
 

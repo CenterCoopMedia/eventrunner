@@ -181,8 +181,7 @@ describe('downloadSessionMaterialFile', () => {
   }
 
   it('POSTs to downloadSessionMaterial with a bearer token and triggers a local download', async () => {
-    const blob = new Blob(['bytes']);
-    globalThis.fetch.mockResolvedValue({ ok: true, status: 200, blob: async () => blob });
+    globalThis.fetch.mockResolvedValue(new Response('bytes', { headers: { 'content-type': 'application/pdf' } }));
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     await downloadSessionMaterialFile({ user: fakeUser(), materialId: 'm1', filename: 'slides.pdf' });
@@ -192,6 +191,8 @@ describe('downloadSessionMaterialFile', () => {
     expect(opts.headers.Authorization).toBe('Bearer id-token');
     expect(JSON.parse(opts.body)).toEqual({ materialId: 'm1' });
     expect(clickSpy).toHaveBeenCalledTimes(1);
+    const [saved] = globalThis.URL.createObjectURL.mock.calls[0];
+    expect(saved).toMatchObject({ size: 5, type: 'application/pdf' });
 
     clickSpy.mockRestore();
   });
@@ -213,14 +214,9 @@ describe('downloadSessionMaterialFile', () => {
   });
 
   it('turns a failed body read into an incomplete download error', async () => {
-    globalThis.fetch.mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: { get: () => null },
-      blob: async () => {
-        throw new TypeError('Failed to fetch');
-      },
-    });
+    globalThis.fetch.mockResolvedValue(new Response(new ReadableStream({
+      start: (body) => body.error(new TypeError('Failed to fetch')),
+    })));
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     await expect(
@@ -232,13 +228,7 @@ describe('downloadSessionMaterialFile', () => {
   });
 
   it('does not save a file shorter than Content-Length', async () => {
-    const blob = new Blob(['short']);
-    globalThis.fetch.mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: { get: (name) => (name === 'content-length' ? '100' : null) },
-      blob: async () => blob,
-    });
+    globalThis.fetch.mockResolvedValue(new Response('short', { headers: { 'content-length': '100' } }));
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     await expect(
@@ -247,5 +237,89 @@ describe('downloadSessionMaterialFile', () => {
     expect(clickSpy).not.toHaveBeenCalled();
 
     clickSpy.mockRestore();
+  });
+});
+
+describe('a material on a bad signal', () => {
+  const user = { getIdToken: async () => 'id-token' };
+  // A request that connects and never answers ends only when it is stopped.
+  const noAnswer = (_url, { signal } = {}) => new Promise((_resolve, reject) => {
+    signal?.addEventListener('abort', () => reject(signal.reason));
+  });
+  let clickSpy;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    globalThis.fetch = vi.fn(noAnswer);
+    globalThis.URL.createObjectURL = vi.fn(() => 'blob:fake');
+    globalThis.URL.revokeObjectURL = vi.fn();
+    clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    clickSpy.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['link', () => fetchSessionMaterialUrl({ user, materialId: 'm1' })],
+    ['file', () => downloadSessionMaterialFile({ user, materialId: 'm1', filename: 'slides.pdf' })],
+  ])('ends a request for a %s that gets no answer after 20 seconds', async (_type, open) => {
+    const failed = vi.fn();
+    open().catch(failed);
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(failed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(failed).toHaveBeenCalledWith(expect.objectContaining({ name: 'MaterialRequestError', code: 'network' }));
+  });
+
+  it.each([
+    ['auth/network-request-failed', 'network'],
+    ['auth/user-token-expired', 'unauthenticated'],
+  ])('says in our words why the sign-in token failed: %s', async (code, expected) => {
+    const failing = { getIdToken: async () => { throw Object.assign(new Error(`Firebase: Error (${code}).`), { code }); } };
+    for (const open of [
+      fetchSessionMaterialUrl({ user: failing, materialId: 'm1' }),
+      downloadSessionMaterialFile({ user: failing, materialId: 'm1', filename: 'slides.pdf' }),
+    ]) {
+      const error = await open.catch((reason) => reason);
+      expect(error).toMatchObject({ name: 'MaterialRequestError', code: expected });
+      expect(error.message).not.toMatch(/Firebase/);
+    }
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  // One piece every 15 seconds, then silence unless the file ends.
+  function slowFile(pieces, { ends }) {
+    globalThis.fetch.mockImplementation(async (_url, { signal }) => new Response(new ReadableStream({
+      start(body) {
+        signal.addEventListener('abort', () => body.error(signal.reason));
+        for (let piece = 1; piece <= pieces; piece += 1) {
+          setTimeout(() => {
+            body.enqueue(new TextEncoder().encode('bytes'));
+            if (ends && piece === pieces) body.close();
+          }, piece * 15_000);
+        }
+      },
+    })));
+  }
+
+  it('lets a slow file finish while its bytes keep coming', async () => {
+    slowFile(4, { ends: true });
+    const saved = vi.fn();
+    downloadSessionMaterialFile({ user, materialId: 'm1', filename: 'slides.pdf' }).then(saved);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(saved).toHaveBeenCalled();
+    expect(globalThis.URL.createObjectURL.mock.calls[0][0].size).toBe(20);
+  });
+
+  it('ends a file whose bytes stop, and saves nothing', async () => {
+    slowFile(2, { ends: false });
+    const failed = vi.fn();
+    downloadSessionMaterialFile({ user, materialId: 'm1', filename: 'slides.pdf' }).catch(failed);
+    await vi.advanceTimersByTimeAsync(49_000);
+    expect(failed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(failed).toHaveBeenCalledWith(expect.objectContaining({ code: 'incomplete' }));
+    expect(clickSpy).not.toHaveBeenCalled();
   });
 });

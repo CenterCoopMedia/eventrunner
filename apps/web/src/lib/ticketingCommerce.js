@@ -3,7 +3,7 @@ import { appCheckHeaders } from './firebaseLoader.js';
 
 export const TICKETING_ID_RE = /^[A-Za-z0-9_-]{1,160}$/;
 
-const NO_ANSWER = 'We could not reach ticketing. Check your connection and try again.';
+export const NO_ANSWER = 'We could not reach ticketing. Check your connection and try again.';
 
 export class TicketingRequestError extends Error {
   constructor(code, message, status = 0) {
