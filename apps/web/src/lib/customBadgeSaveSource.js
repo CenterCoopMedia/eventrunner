@@ -1,5 +1,6 @@
 // The attendee's custom badge save call (ADR 0011). profileSource.js loads
 // this module only for a profile save that carries custom badges.
+import { withTimeLimit } from './timeLimit.js';
 import { functionsOrigin } from './firebaseSettings.js';
 import { CONFIRMED, UNCONFIRMED, postAuthed } from './authedWrite.js';
 
@@ -46,7 +47,8 @@ export async function saveOwnCustomBadges(user, customBadges, { profileVisibilit
     });
   }
   const token = await user.getIdToken();
-  const { outcome, status, body } = await postAuthed(`${functionsOrigin()}/saveOwnCustomBadges`, {
+  const { outcome, status, body } = await withTimeLimit((signal) => postAuthed(`${functionsOrigin()}/saveOwnCustomBadges`, {
+    signal,
     token,
     body: {
       uid: user.uid,
@@ -56,7 +58,7 @@ export async function saveOwnCustomBadges(user, customBadges, { profileVisibilit
     // The profile form saves more after this; an already-ran save takes
     // the read-back path below rather than a reload that loses the form.
     alreadyDone: 'unconfirmed',
-  });
+  }));
   if (outcome === UNCONFIRMED) {
     // The list may be stored (#1525): the form re-reads the account to say.
     throw new CustomBadgeSaveError({ code: UNCONFIRMED, status, message: UNCONFIRMED_BADGES });

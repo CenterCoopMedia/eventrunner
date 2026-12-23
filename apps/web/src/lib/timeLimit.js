@@ -10,17 +10,18 @@ export const REQUEST_LIMIT_MS = 20_000;
  * @template T
  * @param {(signal: AbortSignal, restart: () => void) => Promise<T>} run
  * @param {AbortSignal} [signal] the caller's own way to end it
+ * @param {number} [limitMs]
  * @returns {Promise<T>}
  */
-export async function withTimeLimit(run, signal) {
+export async function withTimeLimit(run, signal, limitMs = REQUEST_LIMIT_MS) {
   const controller = new AbortController();
   const stop = () => controller.abort();
   if (signal?.aborted) stop();
   signal?.addEventListener('abort', stop, { once: true });
-  let timer = setTimeout(stop, REQUEST_LIMIT_MS);
+  let timer = setTimeout(stop, limitMs);
   const restart = () => {
     clearTimeout(timer);
-    timer = setTimeout(stop, REQUEST_LIMIT_MS);
+    timer = setTimeout(stop, limitMs);
   };
   try {
     return await run(controller.signal, restart);

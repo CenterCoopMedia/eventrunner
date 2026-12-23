@@ -2,7 +2,7 @@
 // the visibility choices the event config allows, and the waiting state
 // before the account document exists (issue #17).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { installPhotoCropStubs, uninstallPhotoCropStubs } from '../test/photoCropStubs.js';
 
@@ -170,6 +170,52 @@ describe('Profile', () => {
     ));
     expect(showToastMock).not.toHaveBeenCalledWith('Your profile could not be saved. Try again.', { tone: 'error' });
     expect(deleteOwnPhotoMock).not.toHaveBeenCalled();
+  });
+
+  describe('on a bad signal', () => {
+    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+
+    it('sends nothing with no connection, and says so at once', async () => {
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      try {
+        renderPage();
+        save();
+        expect(showToastMock).toHaveBeenCalledWith(
+          'You have no connection, so nothing was sent. Try again when the signal is back.', { tone: 'error' });
+        expect(saveProfileMock).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Save profile' })).toBeEnabled();
+      } finally {
+        online.mockRestore();
+      }
+    });
+
+    it.each([
+      ['stored', (sent) => sent.resolve(), ['Profile saved.']],
+      ['refused', (sent) => sent.reject(new Error('permission denied')), ['Your profile could not be saved. Try again.', { tone: 'error' }]],
+    ])('says after 20 seconds that a save has no answer, keeps a second save back, and says when it was %s later', async (_name, settle, words) => {
+      const sent = Promise.withResolvers();
+      saveProfileMock.mockReturnValueOnce(sent.promise);
+      renderPage();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        save();
+        await act(() => vi.advanceTimersByTimeAsync(19_000));
+        expect(showToastMock).not.toHaveBeenCalled();
+        await act(() => vi.advanceTimersByTimeAsync(1_000));
+        expect(showToastMock).toHaveBeenLastCalledWith(
+          'There is no answer yet. Keep this page open: your profile is saved when the signal is back.', { tone: 'error' });
+        expect(screen.getByRole('button', { name: /Still saving…/ })).toBeDisabled();
+        // The write waits on this device, so a read here would find it and prove nothing.
+        expect(confirmSaveMock).not.toHaveBeenCalled();
+        settle(sent);
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(showToastMock).toHaveBeenLastCalledWith(...words);
+        expect(screen.getByRole('button', { name: 'Save profile' })).toBeEnabled();
+        expect(saveProfileMock).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('offers a public profile only when the event runs public attendee profiles', () => {
@@ -648,6 +694,32 @@ describe('the profile photo lifecycle', () => {
       expect(deleteOwnPhotoMock).not.toHaveBeenCalledWith('profile-photos/u1/old.png');
       expect(showToastMock).toHaveBeenCalledWith('Your profile could not be saved. Try again.', { tone: 'error' });
     } finally {
+      uninstallPhotoCropStubs();
+    }
+  });
+
+  it('deletes a new photo when a save with no answer is refused later', async () => {
+    installPhotoCropStubs();
+    const sent = Promise.withResolvers();
+    try {
+      uploadProfilePhotoMock.mockResolvedValueOnce({ path: 'profile-photos/u1/fresh/photo.png' });
+      saveProfileMock.mockReturnValueOnce(sent.promise);
+      profileValue = { profile: withPhoto, status: 'ready', needsProfileSetup: false };
+      renderPage();
+      fireEvent.change(screen.getByLabelText(/^Replace photo/), {
+        target: { files: [new File(['x'], 'me.png', { type: 'image/png' })] },
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Use this crop' }));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(showToastMock).toHaveBeenLastCalledWith(expect.stringContaining('There is no answer yet.'), { tone: 'error' });
+      expect(deleteOwnPhotoMock).not.toHaveBeenCalled();
+      sent.reject(new Error('permission denied'));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(deleteOwnPhotoMock).toHaveBeenCalledWith('profile-photos/u1/fresh/photo.png');
+    } finally {
+      vi.useRealTimers();
       uninstallPhotoCropStubs();
     }
   });
