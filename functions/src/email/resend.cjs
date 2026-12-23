@@ -97,7 +97,7 @@ async function resendFailedEmail({ db, getConfig, sendEmail, now = Date.now }, {
     if (!resend || resend.round !== seenRound || !(discussion || row.html || row.text)) return { refusal: 'nothing' };
     const doubt = resend.mayHaveArrived || needed?.uncertain === true;
     if (doubt && !confirmed) return { refusal: 'confirm' };
-    if (discussion && !claimStaffSend({ tx, ref: speakerRef, speaker, submission: discussion.submission })) return { refusal: 'nothing' };
+    if (discussion && !claimStaffSend({ tx, ref: speakerRef, speaker, submission: discussion.submission, nowMs: now() })) return { refusal: 'nothing' };
     const round = resend.round + 1;
     tx.update(ref, { resend: { state: 'started', round, at: new Date(now()) } });
     return { row, round, doubt };

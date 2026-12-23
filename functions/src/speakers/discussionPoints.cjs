@@ -12,8 +12,8 @@ const { transactionalStream } = require('../email/stream.cjs');
 
 const TEMPLATE_ID = 'speaker.discussion_points';
 const NOTIFICATION_WINDOW_MS = 15 * 60 * 1000;
-/** Longer than a save can run, so its own email has left or never will. */
-const SAVE_SENDING_MS = 10 * 60 * 1000;
+/** Longer than a save or a staff send can run, so its email has left or never will. */
+const SENDING_MS = 10 * 60 * 1000;
 const forbidden = () => ({ ok: false, status: 403, code: 'forbidden', message: 'You may only access your own speaker discussion points.' });
 const conflict = () => ({ ok: false, status: 409, code: 'revision-conflict', message: 'Your saved discussion points changed. Load the current submission before saving again.' });
 
@@ -141,7 +141,8 @@ const speakerIdOfKey = (onceKey) => /^speaker-discussion-points:(.+):\d+$/.exec(
 /**
  * Whether staff can send the organizers what a speaker has saved now, after an
  * email about it failed (email/resend.cjs). Null when the organizers have the
- * newest text, or when the save that made it may be sending it at this moment.
+ * newest text, or when a save or another staff send may be sending it at this
+ * moment. A staff send has its start in `notification.at` until it finishes.
  *
  * @returns {{ uncertain: boolean }|null} `uncertain` when it may have arrived
  */
@@ -149,7 +150,8 @@ function staffSendOf(speaker, nowMs) {
   const saved = speaker?.discussionPoints;
   const state = saved?.notification?.state;
   if (!saved?.text || state === 'accepted') return null;
-  if (state === 'unknown' && nowMs - Date.parse(submissionView(saved).submittedAt) < SAVE_SENDING_MS) return null;
+  const startedAt = saved.notification?.at ?? Date.parse(submissionView(saved).submittedAt);
+  if (state === 'unknown' && nowMs - startedAt < SENDING_MS) return null;
   return { uncertain: state === 'unknown' };
 }
 
@@ -160,10 +162,10 @@ const roundOf = (saved) => saved.notification?.round ?? 0;
  * speaker's record is the claim, so two failed emails about one speaker still
  * make one send. False when the record is not the one that was read.
  */
-function claimStaffSend({ tx, ref, speaker, submission }) {
+function claimStaffSend({ tx, ref, speaker, submission, nowMs }) {
   const saved = speaker?.discussionPoints;
   if (saved?.revision !== submission.revision || saved.requestId !== submission.requestId || roundOf(saved) !== roundOf(submission)) return false;
-  tx.update(ref, { discussionPoints: { ...saved, notification: { state: 'unknown', round: roundOf(saved) + 1 } } });
+  tx.update(ref, { discussionPoints: { ...saved, notification: { state: 'unknown', round: roundOf(saved) + 1, at: nowMs } } });
   return true;
 }
 

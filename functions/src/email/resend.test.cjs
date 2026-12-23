@@ -160,6 +160,30 @@ test('two failed emails about one speaker make one send', async () => {
   assert.deepEqual(await site.open(), []);
 });
 
+test('a second failed email about one speaker waits while the first is being sent, however old the text is', async () => {
+  const site = await discussionSite();
+  await site.save('The first question.');
+  site.clock += 16 * 60 * 1000;
+  await site.save('The second question.');
+  site.clock += 60 * 60 * 1000;
+  const [one, two] = await site.open();
+  site.answer = ACCEPTED;
+  site.sent.length = 0;
+  const working = site.sendEmail;
+  let leave;
+  const held = new Promise((resolve) => { leave = resolve; });
+  let started;
+  const leaving = new Promise((resolve) => { started = resolve; });
+  site.sendEmail = async (...args) => { started(); await held; return working(...args); };
+  const first = site.resend(one, { to: one.resend.to });
+  await leaving;
+  assert.deepEqual(await site.open(), [], 'the log offers no second send');
+  assert.equal(await site.resend(two, { to: two.resend.to, confirmed: true }), 'resend-nothing');
+  leave();
+  assert.equal(await first, 'sent');
+  assert.equal(site.sent.length, 1);
+});
+
 test('a refused try of discussion points can be sent again, and an unknown one asks first', async () => {
   const site = await discussionSite();
   await site.save('The question.');
