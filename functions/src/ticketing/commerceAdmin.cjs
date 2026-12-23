@@ -655,7 +655,7 @@ async function resendNotice({ db, provider, actor, body, now, getConfig, env, se
   const outcome = await require('./commerceEmail.cjs').resendOrderNotice({
     db, order, tickets, noticeId, seenRound: body.seenRound, confirmed: body.confirmed === true, actorUid: actor.uid, getConfig, sendEmail, env, now,
   });
-  if (outcome === 'nothing') fail(409, 'resend-nothing', 'This email was sent again since you opened the order, or it is no longer needed. Refresh the order.');
+  if (outcome === 'nothing') fail(409, 'resend-nothing', 'Nothing was sent now. The order changed, or this email was sent again, since you opened the order. Refresh the order.');
   if (outcome === 'confirm') fail(409, 'resend-confirm', 'This email may have arrived. Confirm that you want to send it again.');
   return { ...await readOrderDetail({ db, provider, orderId }), outcome };
 }

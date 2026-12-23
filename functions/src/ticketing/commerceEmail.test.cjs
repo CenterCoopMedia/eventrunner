@@ -592,11 +592,13 @@ function noticeSite(extra) {
   } };
   site.sendEmail = createEmailCore({ db, provider, getConfig, log: { error() {}, warn() {} } }).send;
   site.rows = async () => (await db.collection('admin_logs').get()).docs.map((snap) => ({ id: snap.id, ...snap.data() }));
-  site.resend = async (round, confirmed = false) => {
+  site.resend = async (round, confirmed = false, afterRead = async () => {}) => {
     const [row] = await site.rows();
     const read = async (name, id) => ({ id, ...(await db.collection(name).doc(id).get()).data() });
+    const seen = { order: await read('ticket_orders', 'order-1'), tickets: [await read('tickets', 'ticket-1')] };
+    await afterRead();
     return resendOrderNotice({
-      db, getConfig, env, sendEmail: site.sendEmail, order: await read('ticket_orders', 'order-1'), tickets: [await read('tickets', 'ticket-1')],
+      db, getConfig, env, sendEmail: site.sendEmail, ...seen,
       noticeId: row.id, seenRound: round, confirmed, actorUid: 'staff',
     });
   };
@@ -649,6 +651,25 @@ test('a payment that fails during a send again gets one failure email, from its 
   assert.equal(outcome, 'nothing');
   assert.equal((await trigger()).sent, true);
   assert.deepEqual(site.sent.map(({ tag }) => tag), ['ticket.payment_processing', 'ticket.payment_failed']);
+});
+
+test('an address that changes during a send again gets no email until staff have seen it', async () => {
+  const cancelled = noticeSite({ 'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'cancelled', email: 'old@example.org' } });
+  await sendCancellationNotice({ db: cancelled.db, getConfig, ticketId: 'ticket-1', before: { status: 'valid' }, env, sendEmail: cancelled.sendEmail });
+  const unpaid = noticeSite({ 'ticket_orders/order-1': { ...BANK_FAILED, purchaserEmail: 'old@example.org' } });
+  await sendPaymentNotice({ db: unpaid.db, getConfig, orderId: 'order-1', env, sendEmail: unpaid.sendEmail });
+  for (const [site, path, field] of [[cancelled, 'tickets/ticket-1', 'email'], [unpaid, 'ticket_orders/order-1', 'purchaserEmail']]) {
+    const [name, id] = path.split('/');
+    site.answer = { status: 'sent', providerMessageId: 'm' };
+    // Another person corrects the address after staff pressed.
+    const change = () => site.db.collection(name).doc(id).update({ [field]: 'new@example.org' });
+    assert.equal(await site.resend(0, false, change), 'nothing');
+    assert.equal(site.sent.length, 1);
+    const [row] = await site.rows();
+    assert.deepEqual(row.details, { failed: 1, round: 1, unknown: false }, 'it does not say that the email may have arrived');
+    assert.equal(await site.resend(1), 'sent');
+    assert.equal(site.sent[1].to, 'new@example.org');
+  }
 });
 
 test('a cancellation email that may have arrived is sent again only when staff confirm', async () => {

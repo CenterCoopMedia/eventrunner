@@ -62,6 +62,11 @@ test.describe.serial('an email about a ticket order that fails', () => {
       await doc(`ticket_orders/${orderId}`).delete();
     }
     await doc(`tickets/${TICKET}`).delete();
+    // A retry of the test sends the same emails, so their send-once claims go too.
+    for (const key of [`ticket-cancelled:${TICKET}`, `ticket-payment:${UNPAID}:`]) {
+      const claims = await adminDb().collection('email_claims').where('onceKey', '>=', key).where('onceKey', '<=', `${key}\uf8ff`).get();
+      for (const claim of claims.docs) await claim.ref.delete();
+    }
   });
 
   test('staff see that the cancellation email failed, and send it again', async ({ page }) => {
