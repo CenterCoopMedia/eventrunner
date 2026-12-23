@@ -1,3 +1,4 @@
+/* global document, getComputedStyle */
 // Automated accessibility check (#1957): axe on the public pages and the
 // main signed-in pages, at phone and desktop width. A serious or critical
 // finding fails the run. This is the standing check, so a real screen-reader
@@ -10,12 +11,77 @@ const WIDTHS = [390, 1440];
 const PUBLIC_ROUTES = ['/', '/schedule', '/speakers', '/sponsors', '/updates', '/attendees', '/signin', '/tickets', '/ticket/claim', '/tickets/status'];
 const SIGNED_IN_ROUTES = ['/dashboard', '/profile', '/schedule/mine', '/tickets/mine', '/admin/overview', '/admin/whats-new', '/admin/pages', '/admin/speakers', '/admin/sessions'];
 
+/**
+ * axe gives no contrast result for text over a background image, and reports
+ * it as "incomplete", which this check does not read. Buttons and links paint
+ * their state tint as an image of one flat color, and a schedule row paints
+ * its ground the same way (index.css). This puts that same color in as the
+ * background color, so axe can judge the text (#2425). It judges the page at
+ * rest, not a control that is hovered or pressed.
+ */
+function flattenPaints() {
+  const parse = (color) => {
+    const [r, g, b, a = 1] = color.match(/[\d.]+/g).map(Number);
+    const scale = color.startsWith('color(') ? 255 : 1;
+    return [r * scale, g * scale, b * scale, a];
+  };
+  const over = (top, ground) => [0, 1, 2].map((i) => top[i] * top[3] + ground[i] * (1 - top[3]));
+  const groundOf = (element) => {
+    const layers = [];
+    for (let node = element; node; node = node.parentElement) {
+      const color = parse(getComputedStyle(node).backgroundColor);
+      if (color[3] > 0) layers.push(color);
+      if (color[3] >= 1) break;
+    }
+    // A page with no ground of its own shows the browser's white.
+    return layers.reduceRight((ground, color) => over(color, ground), [255, 255, 255]);
+  };
+  // Both paints are `linear-gradient(color, color)`.
+  const paintOf = (element) => {
+    const colors = getComputedStyle(element).backgroundImage.match(/(?:rgba?|color)\([^()]*\)/g);
+    return colors ? parse(colors[0]) : null;
+  };
+  const put = (element, color) => {
+    element.style.setProperty('background-image', 'none', 'important');
+    element.style.setProperty('background-color', `rgb(${color.map(Math.round).join(' ')})`, 'important');
+  };
+  // Rows first: a control in a row sits on the row's ground.
+  for (const selector of ['.session-block__face', '.control-tint']) {
+    for (const element of document.querySelectorAll(selector)) {
+      const paint = paintOf(element);
+      if (paint) put(element, over(paint, groundOf(element)));
+    }
+  }
+}
+
+/** One axe run on the page as it stands. */
+async function analyze(page) {
+  await page.evaluate(flattenPaints);
+  // A row's second print pass is a decoration behind the row's own ground, so
+  // it does not change what the text sits on.
+  const { violations, incomplete } = await new AxeBuilder({ page })
+    .options({ checks: { 'color-contrast': { options: { ignorePseudo: true } } } })
+    .analyze();
+  // Text that axe could not judge because of a painted ground is a gap in this
+  // check, so it fails too.
+  const unjudged = incomplete
+    .filter(({ id }) => id === 'color-contrast')
+    .flatMap(({ nodes }) => nodes)
+    .filter((node) => node.any.some(({ data }) => ['bgGradient', 'bgImage', 'pseudoContent'].includes(data?.messageKey)))
+    .map((node) => `not judged color-contrast: ${node.target.join(' ')} (${node.any[0].message})`);
+  return { violations, unjudged };
+}
+
 /** Serious and critical findings on the page as it stands, one line each. */
 async function blockingFindings(page) {
-  const { violations } = await new AxeBuilder({ page }).analyze();
+  let { violations, unjudged } = await analyze(page);
+  // A control drawn again after its paint was replaced, as the sign-in link is
+  // when the session answer arrives, has its tint back. Look once more.
+  if (unjudged.length > 0) ({ violations, unjudged } = await analyze(page));
   return violations
     .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
-    .flatMap((violation) => violation.nodes.map((node) => `${violation.impact} ${violation.id}: ${node.target.join(' ')} (${violation.help})`));
+    .flatMap((violation) => violation.nodes.map((node) => `${violation.impact} ${violation.id}: ${node.target.join(' ')} (${violation.help})`))
+    .concat(unjudged);
 }
 
 // Everything the app draws while a page or a region of it waits: a busy

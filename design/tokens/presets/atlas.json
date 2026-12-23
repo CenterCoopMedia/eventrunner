@@ -94,6 +94,7 @@
     "--schedule-day-radius": "var(--space-xs) var(--space-xs) 0 0",
     "--schedule-day-background": "rgb(var(--color-surface-alt-rgb))",
     "--schedule-day-active-color": "rgb(var(--color-surface-rgb))",
+    "--schedule-day-active-count-color": "rgb(var(--color-surface-rgb))",
     "--schedule-day-active-background": "rgb(var(--color-text-primary-rgb))",
     "--schedule-day-active-border-color": "rgb(var(--color-text-primary-rgb))",
     "--schedule-route-pad-inline-start": "var(--space-lg)",

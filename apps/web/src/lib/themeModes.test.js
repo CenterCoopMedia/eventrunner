@@ -595,6 +595,28 @@ describe('state tint shares', () => {
   });
 });
 
+// Atlas prints the selected day as a filled tab. Its session count kept the
+// secondary ink, at 2.07:1 on that fill (#2425).
+describe('the session count on the selected schedule day', () => {
+  it.each(THEME_PRESET_IDS)('is readable on the ground of the tab in %s', (id) => {
+    for (const mode of ['light', 'dark']) {
+      const scope = {
+        ...declarations(':root', PRESET_RULES[id]),
+        ...declarations(`:root[data-mode='${mode}']`, PRESET_RULES[id]),
+        ...declarations(`:root[data-theme='${id}']`, PRESET_RULES[id]),
+        ...declarations(`:root[data-theme='${id}'][data-mode='${mode}']`, PRESET_RULES[id]),
+      };
+      const colorOf = (name) => {
+        const value = resolve(scope, name);
+        return value === 'transparent' ? channels(resolve(scope, '--color-surface-rgb'))
+          : channels(resolve(scope, value.match(/^rgb\(var\((--[\w-]+)\)\)$/)[1]));
+      };
+      const ratio = contrastRatio(colorOf('--schedule-day-active-count-color'), colorOf('--schedule-day-active-background'));
+      expect(ratio, `${mode}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
 describe('motif sets', () => {
   it('gives every set a block that resolves every slot', () => {
     const sets = RULES.filter((rule) =>
