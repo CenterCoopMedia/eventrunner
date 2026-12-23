@@ -114,6 +114,11 @@ function describeSearch({ q, source, status, send }) {
 /** The senders that a site with only small events (ADR 0012) does not have. */
 const CONFERENCE_SOURCE_RE = /^(?:speaker|ticketing|attendee|session)-/;
 
+/** Why a press sent nothing. An email with its own `to` is written again at each send, so it can also have changed. */
+const resendNothing = (row) => (row.resend.to
+  ? 'Nothing was sent now. You have the newest text already, or the support email address changed since the log was read.'
+  : 'This email was already sent again. The newest try is at the top of the log.');
+
 export default function AdminEmailLog() {
   const call = useAdminApi();
   const { eventConfig, features } = useEventConfig();
@@ -289,10 +294,10 @@ export default function AdminEmailLog() {
     setSending(row.id);
     setSentResult(null);
     try {
-      const { outcome } = await call('resendFailedEmail', { id: row.id, seenRound: row.resend.round, confirmed });
-      setSentResult({ tone: SENT_WORDS[outcome].tone, message: SENT_WORDS[outcome].message(row.to) });
+      const { outcome } = await call('resendFailedEmail', { id: row.id, seenRound: row.resend.round, confirmed, to: row.resend.to });
+      setSentResult({ tone: SENT_WORDS[outcome].tone, message: SENT_WORDS[outcome].message(row.resend.to ?? row.to) });
     } catch (err) {
-      setSentResult({ tone: 'error', message: err.code === 'resend-nothing' ? 'This email was already sent again. The newest try is at the top of the log.' : communicationsError(err, 'The email may not have been sent. Check the newest rows of the log.') });
+      setSentResult({ tone: 'error', message: err.code === 'resend-nothing' ? resendNothing(row) : communicationsError(err, 'The email may not have been sent. Check the newest rows of the log.') });
     } finally {
       sendingRef.current = false;
       setSending(null);

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { STALE_MS, RESENDABLE } = require('./resend.cjs');
 const { createListSentEmailsHandler, createResendFailedEmailHandler } = require('./log.cjs');
 const { createEmailCore } = require('./send.cjs');
+const { createSaveSpeakerDiscussionPointsHandler } = require('../speakers/discussionPoints.cjs');
 const { getDefaultTemplate } = require('./templates.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
@@ -29,8 +30,8 @@ async function logSite(first = REFUSED, message = {}) {
     return res;
   };
   site.rows = async () => (await call(createListSentEmailsHandler, {})).body.rows;
-  site.resend = async (row, { seenRound = 0, confirmed, as } = {}) => {
-    const { body } = await call(createResendFailedEmailHandler, { id: row.id, seenRound, confirmed }, as);
+  site.resend = async (row, { seenRound = 0, confirmed, as, to } = {}) => {
+    const { body } = await call(createResendFailedEmailHandler, { id: row.id, seenRound, confirmed, to }, as);
     return body.outcome ?? body.error.code;
   };
   await send({ ...WELCOME, onceKey: 'welcome:ada', ...message });
@@ -101,6 +102,107 @@ test('a refusal does not take back that an earlier email may have arrived', asyn
   assert.deepEqual(second.resend, { round: 0, mayHaveArrived: true });
   assert.equal(await site.resend(second), 'resend-confirm');
   assert.equal(site.sent.length, 1);
+});
+
+/** A speaker whose discussion points email went as `first` says, and the staff calls on the log. */
+async function discussionSite(first = REFUSED) {
+  const site = await logSite(ACCEPTED);
+  await site.db.collection('config').doc('event').update({ legal: { supportEmail: 'desk@example.test' } });
+  await site.db.collection('speakers').doc('s1').set({ uid: 'u1', status: 'approved', firstName: 'Rae', lastName: 'Okonkwo' });
+  const getConfig = async () => ({ event: { name: 'Example site', sender: { email: 'desk@example.test' }, legal: { operatorName: 'Example', postalAddressHtml: '1 Example Street' } }, providers: {}, tierA: {} });
+  const save = createSaveSpeakerDiscussionPointsHandler({
+    db: site.db, getConfig, sendEmail: (...args) => site.sendEmail(...args), now: () => site.clock, log: QUIET,
+    auth: { verifyIdToken: async () => ({ uid: 'u1', email: 'rae@example.test', email_verified: true }) },
+  });
+  site.saved = () => site.db.read('speakers', 's1').discussionPoints;
+  site.save = async (text) => {
+    const res = { set() { return res; }, status() { return res; }, json(value) { res.body = value; return res; } };
+    const revision = site.saved()?.revision ?? 0;
+    await save({ method: 'POST', headers: { authorization: 'Bearer x' }, body: { speakerId: 's1', text, expectedRevision: revision, requestId: `request_0000000${revision}` } }, res);
+    return res.body.submission.notification.state;
+  };
+  site.open = async () => (await site.rows()).filter(({ resend, templateId }) => resend && templateId === 'speaker.discussion_points');
+  site.answer = first;
+  return site;
+}
+
+test('discussion points go again once, with the newest text, to the address that staff saw', async () => {
+  const site = await discussionSite();
+  assert.equal(await site.save('The first question.'), 'failed');
+  const [row] = await site.open();
+  assert.deepEqual([row.bodyStored, row.resend], [false, { round: 0, mayHaveArrived: false, to: 'desk@example.test' }]);
+  assert.equal(await site.save('The newest question.'), 'omitted');
+  site.answer = ACCEPTED;
+  site.sent.length = 0;
+
+  await site.db.collection('config').doc('event').update({ legal: { supportEmail: 'new@example.test' } });
+  assert.equal(await site.resend(row, { to: row.resend.to }), 'resend-nothing', 'staff did not see the new address');
+  const [now] = await site.open();
+  const press = () => site.resend(now, { to: now.resend.to });
+  assert.deepEqual((await Promise.all([press(), press()])).sort(), ['resend-nothing', 'sent']);
+  assert.deepEqual(site.sent.map(({ to }) => to), ['new@example.test']);
+  assert.match(site.sent[0].text, /The newest question\./);
+  assert.equal(site.saved().notification.state, 'accepted');
+  assert.deepEqual(await site.open(), []);
+  assert.doesNotMatch(JSON.stringify((await site.db.collection('sent_emails').get()).docs.map((doc) => doc.data())), /question/, 'the log never holds the text');
+});
+
+test('two failed emails about one speaker make one send', async () => {
+  const site = await discussionSite();
+  await site.save('The first question.');
+  site.clock += 16 * 60 * 1000;
+  assert.equal(await site.save('The second question.'), 'failed');
+  const [one, two] = await site.open();
+  site.answer = ACCEPTED;
+  site.sent.length = 0;
+  assert.deepEqual((await Promise.all([one, two].map((row) => site.resend(row, { to: row.resend.to })))).sort(), ['resend-nothing', 'sent']);
+  assert.equal(site.sent.length, 1);
+  assert.deepEqual(await site.open(), []);
+});
+
+test('a second failed email about one speaker waits while the first is being sent, however old the text is', async () => {
+  const site = await discussionSite();
+  await site.save('The first question.');
+  site.clock += 16 * 60 * 1000;
+  await site.save('The second question.');
+  site.clock += 60 * 60 * 1000;
+  const [one, two] = await site.open();
+  site.answer = ACCEPTED;
+  site.sent.length = 0;
+  const working = site.sendEmail;
+  let leave;
+  const held = new Promise((resolve) => { leave = resolve; });
+  let started;
+  const leaving = new Promise((resolve) => { started = resolve; });
+  site.sendEmail = async (...args) => { started(); await held; return working(...args); };
+  const first = site.resend(one, { to: one.resend.to });
+  await leaving;
+  assert.deepEqual(await site.open(), [], 'the log offers no second send');
+  assert.equal(await site.resend(two, { to: two.resend.to, confirmed: true }), 'resend-nothing');
+  leave();
+  assert.equal(await first, 'sent');
+  assert.equal(site.sent.length, 1);
+});
+
+test('a refused try of discussion points can be sent again, and an unknown one asks first', async () => {
+  const site = await discussionSite();
+  await site.save('The question.');
+  const [first] = await site.open();
+  assert.equal(await site.resend(first, { to: first.resend.to }), 'refused');
+  assert.equal(site.saved().notification.state, 'failed');
+  const [second, ...others] = await site.open();
+  assert.deepEqual([others.length, second.id !== first.id], [0, true]);
+  site.answer = new Error('the connection broke');
+  assert.equal(await site.resend(second, { to: second.resend.to }), 'unknown');
+  const [third] = await site.open();
+  assert.equal(third, undefined, 'the save is minutes old and may still be sending');
+  site.clock += STALE_MS;
+  const [later] = await site.open();
+  assert.equal(later.resend.mayHaveArrived, true);
+  site.answer = REFUSED;
+  assert.equal(await site.resend(later, { to: later.resend.to }), 'resend-confirm');
+  assert.equal(await site.resend(later, { to: later.resend.to, confirmed: true }), 'refused');
+  assert.equal(site.saved().notification.state, 'unknown', 'the refusal says nothing about the earlier try');
 });
 
 test('a new try that failed without a row of its own leaves the button on the old one', async () => {

@@ -311,6 +311,19 @@ describe('AdminEmailLog', () => {
     expect(screen.queryByRole('button', { name: /^Send again/ })).toBeNull();
   });
 
+  it('names the address of now for discussion points, and sends that address with the press', async () => {
+    const failed = message({ id: 'w1', to: 'old@example.test', status: 'failed', source: 'speaker-discussion-points', bodyStored: false, resend: { round: 0, mayHaveArrived: false, to: 'desk@example.test' } });
+    let answer = () => Promise.reject(serverError(409, 'resend-nothing', 'server text'));
+    await renderPage(undefined, { lists: [{ rows: [failed], nextCursor: null, scanned: 1 }], resend: () => answer() });
+    const press = async () => act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Send again to desk@example.test' })));
+    await press();
+    expect(callMock).toHaveBeenCalledWith('resendFailedEmail', { id: 'w1', seenRound: 0, confirmed: false, to: 'desk@example.test' });
+    expect(screen.getByText(/^Nothing was sent now\. You have the newest text already/)).toBeInTheDocument();
+    answer = () => Promise.resolve({ outcome: 'sent' });
+    await press();
+    expect(screen.getByText('The email to desk@example.test was sent.')).toBeInTheDocument();
+  });
+
   it('does not say that a try that only started was sent', async () => {
     await renderPage(undefined, { lists: [{ rows: [message({ id: 'w1', status: 'failed', source: 'account-welcome', resend: null, triedAgain: false, tryStarted: true })], nextCursor: null, scanned: 1 }] });
     expect(screen.getByText(/^A new try has started\./)).toBeInTheDocument();

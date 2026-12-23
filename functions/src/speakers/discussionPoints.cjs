@@ -12,6 +12,8 @@ const { transactionalStream } = require('../email/stream.cjs');
 
 const TEMPLATE_ID = 'speaker.discussion_points';
 const NOTIFICATION_WINDOW_MS = 15 * 60 * 1000;
+/** Longer than a save or a staff send can run, so its email has left or never will. */
+const SENDING_MS = 10 * 60 * 1000;
 const forbidden = () => ({ ok: false, status: 403, code: 'forbidden', message: 'You may only access your own speaker discussion points.' });
 const conflict = () => ({ ok: false, status: 409, code: 'revision-conflict', message: 'Your saved discussion points changed. Load the current submission before saving again.' });
 
@@ -96,6 +98,87 @@ async function saveSubmission({ db, speakerId, uid, fields, now }) {
   });
 }
 
+/** Where the organizers get these emails, or null. */
+async function organizerAddress(db) {
+  const address = (await db.collection('config').doc('event').get()).data()?.legal?.supportEmail;
+  return typeof address === 'string' && address.trim() ? address.trim() : null;
+}
+
+/** The email about one submission, or null when this site cannot send it. */
+async function organizerEmail({ db, getConfig, to, speaker, submission }) {
+  const config = await getConfig();
+  const channel = transactionalStream(config);
+  if (!channel.ok) return null;
+  const { template, override } = await loadTemplate({ db, id: TEMPLATE_ID });
+  const rendered = render({
+    template, override, config,
+    tokenValues: {
+      speaker_name: speakerDisplayName(speaker),
+      discussion_points: submission.text,
+      submission_revision: String(submission.revision),
+      submitted_at: submissionView(submission).submittedAt,
+    },
+  });
+  return {
+    to,
+    subject: rendered.subject.replace(/\s+/g, ' ').trim(),
+    html: rendered.html,
+    text: rendered.text,
+    tag: TEMPLATE_ID,
+    source: 'speaker-discussion-points',
+    storeRendered: false,
+    hasLegalFooterHtml: rendered.hasLegalFooterHtml,
+    hasLegalFooterText: rendered.hasLegalFooterText,
+    ...(channel.stream ? { messageStream: channel.stream } : {}),
+  };
+}
+
+const onceKeyOf = (speakerId, revision) => `speaker-discussion-points:${speakerId}:${revision}`;
+
+/** The speaker that a send-once key above names, or null. */
+const speakerIdOfKey = (onceKey) => /^speaker-discussion-points:(.+):\d+$/.exec(onceKey ?? '')?.[1] ?? null;
+
+/**
+ * Whether staff can send the organizers what a speaker has saved now, after an
+ * email about it failed (email/resend.cjs). Null when the organizers have the
+ * newest text, or when a save or another staff send may be sending it at this
+ * moment. A staff send has its start in `notification.at` until it finishes.
+ *
+ * @returns {{ uncertain: boolean }|null} `uncertain` when it may have arrived
+ */
+function staffSendOf(speaker, nowMs) {
+  const saved = speaker?.discussionPoints;
+  const state = saved?.notification?.state;
+  if (!saved?.text || state === 'accepted') return null;
+  const startedAt = saved.notification?.at ?? Date.parse(submissionView(saved).submittedAt);
+  if (state === 'unknown' && nowMs - startedAt < SENDING_MS) return null;
+  return { uncertain: state === 'unknown' };
+}
+
+const roundOf = (saved) => saved.notification?.round ?? 0;
+
+/**
+ * Take the send of `submission` for staff, in the caller's transaction. The
+ * speaker's record is the claim, so two failed emails about one speaker still
+ * make one send. False when the record is not the one that was read.
+ */
+function claimStaffSend({ tx, ref, speaker, submission, nowMs }) {
+  const saved = speaker?.discussionPoints;
+  if (saved?.revision !== submission.revision || saved.requestId !== submission.requestId || roundOf(saved) !== roundOf(submission)) return false;
+  tx.update(ref, { discussionPoints: { ...saved, notification: { state: 'unknown', round: roundOf(saved) + 1, at: nowMs } } });
+  return true;
+}
+
+/** Store how that send went, unless the speaker has saved newer text or staff sent again. */
+async function recordStaffSend({ db, ref, submission, state }) {
+  const round = roundOf(submission) + 1;
+  await db.runTransaction(async (tx) => {
+    const saved = (await tx.get(ref)).data()?.discussionPoints;
+    if (saved?.revision !== submission.revision || saved.requestId !== submission.requestId || roundOf(saved) !== round) return;
+    tx.update(ref, { discussionPoints: { ...saved, notification: { state, round } } });
+  });
+}
+
 async function notifyOrganizers({ db, getConfig, sendEmail, log, speakerId, speaker, submission }) {
   const ref = db.collection('speakers').doc(speakerId);
   const skipped = await db.runTransaction(async (tx) => {
@@ -116,38 +199,13 @@ async function notifyOrganizers({ db, getConfig, sendEmail, log, speakerId, spea
     return { state: 'unknown' };
   });
   if (skipped) return skipped;
-  const eventSnap = await db.collection('config').doc('event').get();
-  const address = eventSnap.data()?.legal?.supportEmail;
-  if (typeof address !== 'string' || !address.trim()) return { state: 'omitted' };
-  const config = await getConfig();
-  const channel = transactionalStream(config);
-  if (!channel.ok) return { state: 'failed' };
-  const { template, override } = await loadTemplate({ db, id: TEMPLATE_ID });
-  const rendered = render({
-    template, override, config,
-    tokenValues: {
-      speaker_name: speakerDisplayName(speaker),
-      discussion_points: submission.text,
-      submission_revision: String(submission.revision),
-      submitted_at: submissionView(submission).submittedAt,
-    },
-  });
-  const message = {
-    to: address.trim(),
-    subject: rendered.subject.replace(/\s+/g, ' ').trim(),
-    html: rendered.html,
-    text: rendered.text,
-    tag: TEMPLATE_ID,
-    source: 'speaker-discussion-points',
-    onceKey: `speaker-discussion-points:${speakerId}:${submission.revision}`,
-    storeRendered: false,
-    hasLegalFooterHtml: rendered.hasLegalFooterHtml,
-    hasLegalFooterText: rendered.hasLegalFooterText,
-    ...(channel.stream ? { messageStream: channel.stream } : {}),
-  };
+  const to = await organizerAddress(db);
+  if (!to) return { state: 'omitted' };
+  const message = await organizerEmail({ db, getConfig, to, speaker, submission });
+  if (!message) return { state: 'failed' };
   let result;
   try {
-    result = await sendEmail(message);
+    result = await sendEmail({ ...message, onceKey: onceKeyOf(speakerId, submission.revision) });
   } catch {
     // The provider may have accepted the message before the send call threw.
     log.error('Speaker discussion points notification outcome unknown');
@@ -242,6 +300,13 @@ function buildHandlers() {
 }
 
 module.exports = {
+  DISCUSSION_TEMPLATE: TEMPLATE_ID,
+  organizerAddress,
+  speakerIdOfKey,
+  organizerEmail,
+  staffSendOf,
+  claimStaffSend,
+  recordStaffSend,
   createGetSpeakerDiscussionPointsHandler,
   createSaveSpeakerDiscussionPointsHandler,
   get handlers() { return buildHandlers(); },

@@ -246,6 +246,43 @@ test.describe.serial('the email log', () => {
     for (const doc of await rowsFor(works)) linkProbeRefs.push(doc.ref);
   });
 
+  // The email with a speaker's private text, to an address that refuses it.
+  test('discussion points that did not reach the organizers are sent again from the log', async ({ page }) => {
+    test.setTimeout(120_000);
+    const stamp = Date.now();
+    const speakerId = `e2e-discussion-again-${stamp}`;
+    const uid = await ensureUser(`${speakerId}@example.test`);
+    const [refused, works] = [`desk-${stamp}@refused.example.test`, `desk-${stamp}@example.test`];
+    const speaker = adminDb().collection('speakers').doc(speakerId);
+    const event = adminDb().collection('config').doc('event');
+    const { supportEmail } = (await event.get()).data().legal;
+    linkProbeRefs.push(speaker);
+    await speaker.set({ firstName: 'Rae', lastName: 'Okonkwo', slug: speakerId, email: `${speakerId}@example.test`, status: 'approved', uid, createdAt: new Date(), updatedAt: new Date() });
+    try {
+      await event.update({ 'legal.supportEmail': refused });
+      const saved = await callFunction('saveSpeakerDiscussionPoints', { speakerId, text: 'A private question.', expectedRevision: 0, requestId: `request_${stamp}` }, await idTokenFor(uid));
+      expect(saved.body.submission?.notification, JSON.stringify(saved.body)).toEqual({ state: 'failed' });
+      await event.update({ 'legal.supportEmail': works });
+
+      await signIn(page, ADMIN_EMAIL);
+      await endTourAt(page, '/admin/email-log?status=failed');
+      await search(page, refused);
+      const again = page.getByRole('button', { name: `Send again to ${works}` });
+      const before = mailFileSize();
+      await again.press('Enter');
+      await expect(page.getByText(`The email to ${works} was sent.`)).toBeVisible({ timeout: 30_000 });
+      await waitForTaggedMail(before, works, 'speaker.discussion_points');
+      expect(taggedMailSince(before, works, 'speaker.discussion_points')).toHaveLength(1);
+      await expect(again).toHaveCount(0);
+      expect((await speaker.get()).data().discussionPoints.notification.state).toBe('accepted');
+    } finally {
+      await event.update({ 'legal.supportEmail': supportEmail });
+      for (const to of [refused, works]) {
+        for (const { ref } of (await adminDb().collection('sent_emails').where('to', '==', to).get()).docs) linkProbeRefs.push(ref);
+      }
+    }
+  });
+
   test('the overview counts the emails that failed and opens them in the log', async ({ page }) => {
     const ref = adminDb().collection('sent_emails').doc();
     linkProbeRefs.push(ref);

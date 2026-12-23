@@ -52,7 +52,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
-const { resendFailedEmail, resendOf } = require('./resend.cjs');
+const { finishDiscussionRows, resendFailedEmail, resendOf } = require('./resend.cjs');
 
 const COLLECTION = 'sent_emails';
 const DEFAULT_LIMIT = 25;
@@ -95,6 +95,8 @@ const LIST_FIELDS = Object.freeze([
   'providerStatus',
   'resend',
   'doubt',
+  'onceKey',
+  'speakerId',
 ]);
 
 function isPlainObject(v) {
@@ -263,6 +265,12 @@ function createListSentEmailsHandler({ db, auth, getConfig, now = Date.now, log 
       return internal(res, 'The email log is temporarily unavailable. Keep this page open and contact support for help.');
     }
     const all = snap.docs.map((doc) => toRow(doc, now()));
+    try {
+      await finishDiscussionRows({ db, entries: all.map((row, index) => ({ row, data: snap.docs[index].data() })), nowMs: now() });
+    } catch (err) {
+      log.error('listSentEmails speaker read failed', err);
+      return internal(res, 'The email log is temporarily unavailable. Keep this page open and contact support for help.');
+    }
 
     if (!q) {
       const rows = all.slice(0, limit);
@@ -343,7 +351,7 @@ function createCountFailedEmailsHandler({ db, auth, getConfig, now = Date.now, l
 }
 
 const RESEND_REFUSALS = Object.freeze({
-  nothing: 'This email was sent again since the log was read. Refresh the log.',
+  nothing: 'Nothing was sent now. This email was sent again, or something about it changed, since the log was read. Refresh the log.',
   confirm: 'This email may have arrived. Confirm that you want to send it again.',
   'cannot-send': 'This site cannot send this email now. Contact support for help.',
 });
@@ -354,13 +362,13 @@ function createResendFailedEmailHandler({ db, auth, getConfig, sendEmail, now = 
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
-    const { id, seenRound, confirmed } = isPlainObject(req.body) ? req.body : {};
+    const { id, seenRound, confirmed, to } = isPlainObject(req.body) ? req.body : {};
     if (!isValidDocId(id)) return badRequest(res, 'id must be a message id from the email log.');
     if (!Number.isSafeInteger(seenRound) || seenRound < 0) return badRequest(res, 'seenRound must be the round that the log showed.');
     try {
       const policy = await checkDemoWrites({ db });
       if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
-      const outcome = await resendFailedEmail({ db, getConfig, sendEmail, now }, { id, seenRound, confirmed: confirmed === true });
+      const outcome = await resendFailedEmail({ db, getConfig, sendEmail, now }, { id, seenRound, confirmed: confirmed === true, to: str(to) });
       if (RESEND_REFUSALS[outcome]) return sendError(res, 409, `resend-${outcome}`, RESEND_REFUSALS[outcome]);
       await logAdminAction({
         db, action: 'resend-failed-email', docPath: `${COLLECTION}/${id}`, actor: { uid: gate.uid, email: gate.email }, details: { outcome }, now, log,
