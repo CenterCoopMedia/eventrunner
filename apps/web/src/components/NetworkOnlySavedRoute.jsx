@@ -18,11 +18,12 @@ export default function NetworkOnlySavedRoute({ search }) {
   const language = new URLSearchParams(search).get('lang') === 'es' ? 'es' : 'en';
   const text = (en, es) => (language === 'es' ? es : en);
   useEffect(() => { document.documentElement.lang = language; }, [language]);
+  // A reload, because replacing an address that has a # part only scrolls.
   useEffect(() => {
     if (!online) { lostSignal.current = true; return undefined; }
-    if (!lostSignal.current) { location.replace(location.href); return undefined; }
+    if (!lostSignal.current) { location.reload(); return undefined; }
     let shown = true;
-    void siteAnswers().then((answers) => { if (shown && answers) location.replace(location.href); });
+    void siteAnswers().then((answers) => { if (shown && answers) location.reload(); });
     return () => { shown = false; };
   }, [online]);
   return (

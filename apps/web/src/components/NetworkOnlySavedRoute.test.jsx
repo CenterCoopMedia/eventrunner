@@ -6,16 +6,16 @@ import NetworkOnlySavedRoute from './NetworkOnlySavedRoute.jsx';
 
 vi.mock('../lib/chunkReload.js', () => ({ siteAnswers: vi.fn() }));
 
-const replace = vi.fn();
+const reload = vi.fn();
 let online;
 beforeEach(() => {
   online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-  vi.stubGlobal('location', { href: 'https://event.example/tickets?lang=es', replace });
+  vi.stubGlobal('location', { href: 'https://event.example/tickets?lang=es#top', reload });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  replace.mockClear();
+  reload.mockClear();
   document.documentElement.lang = 'en';
 });
 
@@ -31,9 +31,9 @@ it('speaks the language of the address and opens the page when the site answers'
   expect(document.documentElement.lang).toBe('es');
   expect(screen.getByRole('link', { name: 'Abrir el inicio guardado' })).toHaveAttribute('href', '/?lang=es');
   expect(screen.queryByRole('link', { name: 'Abrir esta página' })).toBeNull();
-  expect(replace).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
   await signalBack();
-  expect(replace).toHaveBeenCalledWith('https://event.example/tickets?lang=es');
+  expect(reload).toHaveBeenCalledOnce();
 });
 
 it('offers a button when the signal is back but the site does not answer', async () => {
@@ -41,11 +41,11 @@ it('offers a button when the signal is back but the site does not answer', async
   render(<NetworkOnlySavedRoute search="" />);
   await signalBack();
   expect(screen.getByRole('link', { name: 'Open this page' })).toBeInTheDocument();
-  expect(replace).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
 });
 
 it('opens from the network at once with a connection', () => {
   online.mockReturnValue(true);
   render(<NetworkOnlySavedRoute search="" />);
-  expect(replace).toHaveBeenCalledOnce();
+  expect(reload).toHaveBeenCalledOnce();
 });
