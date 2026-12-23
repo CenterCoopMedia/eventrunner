@@ -81,3 +81,18 @@ test('the invitation is English alone on an English-only site and with staff wor
   assert.ok(both.text.includes('https://summit.example.org/speaker/accept?token=abc&lang=en'), both.text);
   assert.ok(both.text.includes('https://summit.example.org/speaker/accept?token=abc&lang=es'), both.text);
 });
+
+test('on a Spanish-first site, a design\'s date block is in Spanish and the English half keeps English dates', () => {
+  const template = getDefaultTemplate('speaker.invite');
+  const tokenValues = { speaker_name: 'Rae', invite_url: 'https://summit.example.org/speaker/accept?token=abc', invite_type: 'speaker', admin_contact_email: 'help@example.org' };
+  for (const design of ['color', 'picture', 'ticket']) {
+    const config = { ...BILINGUAL, event: { ...BILINGUAL.event, contentLanguages: { default: 'es', available: ['en', 'es'] } }, email: { design }, theme: { colors: {} } };
+    const out = renderInvite({ render, template, override: null, tokenValues, config });
+    const words = out.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const block = words.indexOf('del 13 de mayo de 2027 al 14 de mayo de 2027');
+    assert.ok(block >= 0, design);
+    assert.equal(words.indexOf('May 13, 2027 to May 14, 2027'), words.lastIndexOf('May 13, 2027 to May 14, 2027'), `${design}: English dates once, in the English half`);
+    assert.ok(words.includes('Example Summit (May 13, 2027 to May 14, 2027) as a speaker'), design);
+    assert.deepEqual(out.warnings, [], design);
+  }
+});
