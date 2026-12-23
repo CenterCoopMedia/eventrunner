@@ -67,6 +67,25 @@ function formatClock(totalSeconds) {
   return `${minutes}:${seconds}`;
 }
 
+/** A countdown at the end of its sentence: the clock to look at, whole minutes to hear. */
+function Countdown({ seconds, lead }) {
+  const { text } = usePublicLanguage();
+  const minutes = Math.ceil(seconds / 60);
+  return (
+    <>
+      {lead}{' '}
+      <span aria-hidden="true" data-numeric className="font-mono">
+        {formatClock(seconds)}
+      </span>
+      <span className="sr-only">
+        {' '}
+        {text(`about ${minutes} minute${minutes === 1 ? '' : 's'}`, `aproximadamente ${minutes} minuto${minutes === 1 ? '' : 's'}`)}
+      </span>
+      .
+    </>
+  );
+}
+
 const linkButtonClass =
   'touch-target inline-flex items-center rounded-brand px-2xs py-3xs font-data text-caption underline ' +
   'underline-offset-2 text-text-secondary hover:text-text-primary';
@@ -115,7 +134,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
   const [expiresInMinutes, setExpiresInMinutes] = useState(null);
   const [expiresAt, setExpiresAt] = useState(null); // ms epoch
   const [retryAt, setRetryAt] = useState(null); // ms epoch (429 window)
-  const [rateLimitMessage, setRateLimitMessage] = useState(null); // 429 w/o a countdown hint
+  const [rateLimitMessage, setRateLimitMessage] = useState(null); // 429 w/o a countdown hint: [English, Spanish]
   const [busy, setBusy] = useState(null); // null | 'send' | 'verify' | 'google'
   const [error, setError] = useState(null); // { field: 'email'|'code'|null, message }
   const [linkNotice, setLinkNotice] = useState(false); // Google waits for this address's code
@@ -190,7 +209,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
           setRateLimitMessage(null);
         } else {
           setRetryAt(null);
-          setRateLimitMessage(err.message);
+          setRateLimitMessage([err.message, 'Solicitaste varios códigos hace poco. Espera un momento e inténtalo de nuevo.']);
         }
       } else {
         // Route to the general (field: null) error slot, which renders on
@@ -326,21 +345,9 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
           </button>
           <p role="status" className="font-data text-caption text-text-secondary">
             {retrySeconds > 0 ? (
-              <>
-                You have requested several codes recently. You can request
-                another in{' '}
-                <span aria-hidden="true" data-numeric className="font-mono">
-                  {formatClock(retrySeconds)}
-                </span>
-                <span className="sr-only">
-                  {' '}
-                  about {Math.max(1, Math.ceil(retrySeconds / 60))} minute
-                  {Math.ceil(retrySeconds / 60) === 1 ? '' : 's'}
-                </span>
-                .
-              </>
+              <Countdown seconds={retrySeconds} lead={text('You have requested several codes recently. You can request another in', 'Solicitaste varios códigos hace poco. Podrás solicitar otro en')} />
             ) : (
-              rateLimitMessage
+              rateLimitMessage && text(...rateLimitMessage)
             )}
           </p>
         </form>
@@ -355,8 +362,8 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
             </p>
           )}
           <p id="signin-code-hint" className="text-text-primary text-pretty">
-            We emailed a six-digit code to <strong>{email}</strong>. Enter it
-            here within {expiresInMinutes} minutes.
+            {text('We emailed a six-digit code to', 'Enviamos un código de seis dígitos a')} <strong>{email}</strong>
+            {text(`. Enter it here within ${expiresInMinutes} minutes.`, `. Escríbelo aquí en un plazo de ${expiresInMinutes} minutos.`)}
           </p>
           <div className="space-y-3xs">
             <label htmlFor="signin-code" className="block font-semibold text-text-primary">
@@ -402,34 +409,11 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
           </button>
           <p role="status" className="font-data text-caption text-text-secondary">
             {retrySeconds > 0 ? (
-              <>
-                You have requested several codes recently. You can request
-                another in{' '}
-                <span aria-hidden="true" data-numeric className="font-mono">
-                  {formatClock(retrySeconds)}
-                </span>
-                <span className="sr-only">
-                  {' '}
-                  about {Math.max(1, Math.ceil(retrySeconds / 60))} minute
-                  {Math.ceil(retrySeconds / 60) === 1 ? '' : 's'}
-                </span>
-                .
-              </>
+              <Countdown seconds={retrySeconds} lead={text('You have requested several codes recently. You can request another in', 'Solicitaste varios códigos hace poco. Podrás solicitar otro en')} />
             ) : rateLimitMessage ? (
-              rateLimitMessage
+              text(...rateLimitMessage)
             ) : expirySeconds > 0 ? (
-              <>
-                Your code expires in{' '}
-                <span aria-hidden="true" data-numeric className="font-mono">
-                  {formatClock(expirySeconds)}
-                </span>
-                <span className="sr-only">
-                  {' '}
-                  about {Math.max(1, Math.ceil(expirySeconds / 60))} minute
-                  {Math.ceil(expirySeconds / 60) === 1 ? '' : 's'}
-                </span>
-                .
-              </>
+              <Countdown seconds={expirySeconds} lead={text('Your code expires in', 'Tu código vence en')} />
             ) : (
               text('Your code has expired. Email yourself a new one below.', 'Tu código venció. Solicita otro abajo.')
             )}
@@ -481,9 +465,10 @@ function DemoSignInNotice() {
         {text('Sign-in is disabled in this demo', 'El inicio de sesión está desactivado en esta demostración')}
       </p>
       <p className="text-text-secondary text-pretty">
-        This is a read-only event tour. Accounts, bookmarks,
-        the attendee directory, and the admin CMS all work on a real
-        deployment — ask us for a walkthrough.
+        {text(
+          'This is a read-only event tour. Accounts, bookmarks, the attendee directory, and the admin CMS all work on a real deployment — ask us for a walkthrough.',
+          'Este es un recorrido de solo lectura por el evento. Las cuentas, las sesiones guardadas, el directorio de asistentes y la administración funcionan en un sitio real. Pídenos una demostración.',
+        )}
       </p>
     </div>
   );

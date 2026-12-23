@@ -37,6 +37,11 @@ function SignInFrame({ children }) {
   return <Narrow heading={text('Sign in', 'Iniciar sesión')}>{children}</Narrow>;
 }
 
+function InvitationFrame({ children }) {
+  const { text } = usePublicLanguage();
+  return <Narrow heading={text('Your invitation', 'Tu invitación')} gap>{children}</Narrow>;
+}
+
 function ClaimFrame({ children }) {
   const { text } = usePublicLanguage();
   return <Narrow heading={text('Claim your ticket', 'Reclama tu entrada')}>{children}</Narrow>;
@@ -227,7 +232,7 @@ function ThreadFrame({ children }) {
 export const ROUTE_FRAMES = {
   signin: { Frame: SignInFrame, rows: 0 },
   claim: { Frame: ClaimFrame, rows: 0 },
-  invitation: { Frame: ({ children }) => <Narrow heading="Your invitation" gap>{children}</Narrow> },
+  invitation: { Frame: InvitationFrame },
   speakerDashboard: { Frame: ({ children }) => <div className="mt-lg">{children}</div> },
   pitch: { Frame: PitchFrame, rows: 0, inline: true },
   session: { Frame: SessionFrame, feature: 'schedule' },
