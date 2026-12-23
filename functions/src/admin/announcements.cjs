@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const { mergeOpenedFields, requireOpened, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { AlreadyPostedError } = require('../core/createOnce.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { internals: pagesInternals } = require('../cms/pages.cjs');
 const {
@@ -172,6 +173,25 @@ function sentForm(row) {
   };
 }
 
+/**
+ * Refuse a new banner whose words and link another one shows for part of the
+ * same time. The caller passes the banners that have not ended: visitors no
+ * longer see an ended one, so it is never a second copy.
+ */
+function refuseSameBanner(docSnaps, value) {
+  const [startsAt, endsAt] = [timeMs(value.startsAt), timeMs(value.endsAt)];
+  const same = docSnaps.some((doc) => {
+    const row = doc.data() || {};
+    const [from, to] = [row.startsAt, row.endsAt].map(announcementTimeMs);
+    return row.message === value.message
+      && (row.link?.url ?? null) === (value.link?.url ?? null)
+      && (row.link?.label ?? null) === (value.link?.label ?? null)
+      && from !== null && to !== null && from < endsAt && startsAt < to;
+  });
+  if (!same) return;
+  throw new AlreadyPostedError('A banner with this text is already on the site, or planned for the same time. Nothing was added. Edit that banner in the list to change it.');
+}
+
 /** Another editor's start or end time leaves the merged announcement with no time to show. */
 class MergedTimesError extends Error {
   constructor() {
@@ -215,6 +235,7 @@ function createSaveAnnouncementHandler({ db, auth, getConfig, now = Date.now, lo
         if (timeMs(value.startsAt) >= timeMs(value.endsAt)) throw new MergedTimesError();
         await tx.get(publicDoc(db));
         const snap = await tx.get(activeAnnouncementQuery(db, at));
+        if (rawId === undefined) refuseSameBanner(snap.docs, value);
         const record = {
           ...value,
           createdAt: existing.exists && existing.data()?.createdAt ? existing.data().createdAt : at,
@@ -228,6 +249,7 @@ function createSaveAnnouncementHandler({ db, auth, getConfig, now = Date.now, lo
       });
     } catch (err) {
       if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
+      if (err instanceof AlreadyPostedError) return sendError(res, err.status, err.code, err.message);
       if (err instanceof MergedTimesError) return badRequest(res, err.message);
       log.error('saveAnnouncement write failed', err);
       return internal(res, 'The announcement could not be saved. Keep this page open and contact support for help.');

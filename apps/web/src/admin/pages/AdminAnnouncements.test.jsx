@@ -65,6 +65,16 @@ describe('AdminAnnouncements', () => {
     expect(screen.getByText('Choose a site banner or an email to your event email list.')).toBeInTheDocument();
   });
 
+  it('says that the same banner is on the site already, and keeps the typed text', async () => {
+    const words = 'A banner with this text is already on the site, or planned for the same time. Nothing was added. Edit that banner in the list to change it.';
+    call.mockRejectedValueOnce(Object.assign(new Error(words), { status: 409, code: 'already-posted' }));
+    renderPage();
+    const message = enterBanner();
+    fireEvent.submit(message.closest('form'));
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(message).toHaveValue('Use the east entrance.');
+  });
+
   it('refreshes status at the start and end boundaries', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-02T13:00:00Z'));

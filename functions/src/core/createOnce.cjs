@@ -22,6 +22,20 @@ class AlreadyCreatedError extends Error {
   }
 }
 
+/**
+ * The same text is on the site already (#2412): typed again after a reload,
+ * or posted by two people at once. Neither carries the other's `createId`, so
+ * the caller compares the text in the transaction that creates the record.
+ */
+class AlreadyPostedError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'AlreadyPostedError';
+    this.status = 409;
+    this.code = 'already-posted';
+  }
+}
+
 /** False for an id that is not one a form makes. An older tab sends none. */
 function isCreateId(value) {
   return value === undefined || (typeof value === 'string' && CREATE_ID_RE.test(value));
@@ -36,4 +50,4 @@ function requireFirstCreate(sent, stored) {
   throw new AlreadyCreatedError();
 }
 
-module.exports = { AlreadyCreatedError, isCreateId, requireFirstCreate };
+module.exports = { AlreadyCreatedError, AlreadyPostedError, isCreateId, requireFirstCreate };
