@@ -118,6 +118,9 @@ async function seed() {
   await db.collection('organization_representatives').doc('rep-b').set({
     uid: 'rep-b', email: 'rep-b@example.test', organizationId: 'org-b', grantedAt: new Date(T0), grantedBy: STAFF_EMAIL,
   });
+  await db.collection('organization_representatives').doc('waiting-abc').set({
+    waiting: true, email: 'someone@example.test', organizationId: 'org-b', grantedAt: new Date(T0), grantedBy: STAFF_EMAIL,
+  });
   await db.collection('organization_edit_requests').doc('org-b').set({
     organizationId: 'org-b', fields: { description: 'B queued.' }, base: { description: 'B live.' },
     submittedByUid: 'rep-b', submittedByEmail: 'rep-b@example.test', submittedAt: new Date(T0),
@@ -170,6 +173,19 @@ describe('rules: grants and queued edits', () => {
       await assertFails(getDoc(doc(reader, 'organization_representatives/rep-a')));
       await assertFails(getDocs(collection(reader, 'organization_representatives')));
       await assertFails(getDoc(doc(reader, 'organization_edit_requests/org-b')));
+    }
+  });
+
+  // Issue #1780: it holds an address, and the person it names is no exception.
+  it('only staff read a grant that waits for a sign-in, and no client writes one', async () => {
+    const path = 'organization_representatives/waiting-abc';
+    await assertSucceeds(getDoc(doc(client('staff'), path)));
+    for (const name of ['repA', 'stranger', 'anon']) await assertFails(getDoc(doc(client(name), path)));
+    for (const name of ['operator', 'staff', 'stranger', 'anon']) {
+      const writer = client(name);
+      await assertFails(setDoc(doc(writer, 'organization_representatives/waiting-def'), { waiting: true, organizationId: 'org-a' }));
+      await assertFails(updateDoc(doc(writer, path), { organizationId: 'org-a' }));
+      await assertFails(deleteDoc(doc(writer, path)));
     }
   });
 

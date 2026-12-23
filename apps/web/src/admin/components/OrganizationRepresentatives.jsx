@@ -9,7 +9,9 @@ import '../plannerFields.css';
 //                            removes it.
 //   Representatives          the accounts that may edit this organization's
 //                            profile. Add one by its sign-in address, or
-//                            remove one.
+//                            remove one. An address that has not signed in
+//                            yet waits in the same list (issue #1780), with
+//                            a link for staff to send.
 //
 // Both call the staff-tier organizationRepresentatives endpoint
 // (functions/src/cms/organizationRepresentatives.cjs), which writes the
@@ -17,6 +19,7 @@ import '../plannerFields.css';
 // address field here never submits the organization.
 import { useId, useRef, useState } from 'react';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
+import { copyTextToClipboard } from '../../lib/clipboard.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { toMillis } from '../publishRunWords.js';
@@ -168,6 +171,11 @@ function EditReview({ organizationId, request, current, draftSavedAt, isUnsaved,
   );
 }
 
+/** Where a representative signs in; their access starts on this page. */
+function signInLink() {
+  return new URL(`${import.meta.env.BASE_URL}profile/organization`, window.location.origin).href;
+}
+
 function RepresentativeList({ organizationId, grants, request, onResult }) {
   const call = useAdminApi();
   const [email, setEmail] = useState('');
@@ -198,11 +206,12 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
     try {
       const result = await call(ENDPOINT, { action: 'grant', organizationId, email: address });
       setEmail('');
+      const words = result?.waiting === true
+        ? ['This address already waits for sign-in.', 'Representative added. Their access starts when they sign in with the sign-in link. Copy it from the list and send it to them.']
+        : ['This account already represents this organization.', 'Representative added. They can edit this organization from their profile.'];
       onResult({
         tone: 'ok',
-        message: result?.changed === false
-          ? 'This account already represents this organization.'
-          : 'Representative added. They can edit this organization from their profile.',
+        message: words[result?.changed === false ? 0 : 1],
         where: 'representatives',
       });
     } catch (err) {
@@ -219,12 +228,30 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
     setError(null);
     try {
       await call(ENDPOINT, { action: 'revoke', uid: grant.uid ?? grant.id });
-      onResult({ tone: 'ok', message: `${grant.email ?? 'The account'} can no longer edit this organization.`, where: 'representatives' });
+      onResult({
+        tone: 'ok',
+        message: grant.waiting
+          ? `${grant.email} no longer waits for access to this organization.`
+          : `${grant.email ?? 'The account'} can no longer edit this organization.`,
+        where: 'representatives',
+      });
     } catch (err) {
       setError(plannerError(err));
     } finally {
       setBusy(null);
     }
+  }
+
+  async function copyLink(grant) {
+    const link = signInLink();
+    const copied = await copyTextToClipboard(link);
+    onResult({
+      tone: copied ? 'ok' : 'caution',
+      message: copied
+        ? `Sign-in link copied. Send it to ${grant.email}.`
+        : `The link was not copied. Select and copy it here: ${link}`,
+      where: 'representatives',
+    });
   }
 
   return (
@@ -236,14 +263,31 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
         <ul className="flex flex-col">
           {grants.map((grant) => (
             <li key={grant.id} className="flex flex-wrap items-center justify-between gap-xs border-b-admin-hairline border-admin-rule-hairline py-xs last:border-b-0">
-              <span className="wrap-anywhere font-admin-data text-admin-sm text-admin-ink">{grant.email ?? 'Unnamed representative'}</span>
+              <span className="min-w-0">
+                <span className="block wrap-anywhere font-admin-data text-admin-sm text-admin-ink">{grant.email ?? 'Unnamed representative'}</span>
+                {grant.waiting ? (
+                  <span className="block text-admin-sm text-admin-ink-secondary">
+                    Waiting for sign-in{dateOf(grant.grantedAt) ? ` since ${dateOf(grant.grantedAt)}` : ''}
+                  </span>
+                ) : null}
+              </span>
+              {grant.waiting ? (
+                <button
+                  type="button"
+                  className={`${secondaryButtonClass} ml-auto`}
+                  onClick={() => copyLink(grant)}
+                  aria-label={`Copy sign-in link for ${grant.email}`}
+                >
+                  Copy sign-in link
+                </button>
+              ) : null}
               <DestructiveConfirm
                 trigger={`Remove ${grant.email ?? 'Unnamed representative'}`}
                 triggerIcon="remove"
                 confirmLabel="Remove access"
                 busyLabel="Removing access…"
                 busy={busy === grant.id}
-                consequence={`This account can no longer edit this organization.${
+                consequence={grant.waiting ? 'This person gets no access when they sign in. The organization’s page does not change.' : `This account can no longer edit this organization.${
                   request?.submittedByUid === (grant.uid ?? grant.id) ? ' Their edit waiting for review is discarded.' : ''
                 } The organization's page does not change.`}
                 onConfirm={() => remove(grant)}
@@ -256,7 +300,7 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
         <div className="min-w-[16rem] flex-1">
           <TextField
             label="Account address"
-            hint="The address they sign in with. They must have signed in to the site once."
+            hint="The address they sign in with. If they have not signed in yet, their access starts when they do."
             type="email"
             autoComplete="off"
             value={email}

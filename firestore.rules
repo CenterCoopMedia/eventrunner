@@ -900,7 +900,9 @@ service cloud.firestore {
 
     // Organization representatives (issue #334). A grant
     // (`organization_representatives/{uid}`) names the account that may
-    // edit one organization's profile, and a queued edit
+    // edit one organization's profile. A grant that waits for a sign-in
+    // (issue #1780) has a hash of the address as its id and holds the
+    // address. A queued edit
     // (`organization_edit_requests/{organizationId}`) holds that person's
     // unreviewed text and identity. Either admin tier reads both for the
     // organization editor's listeners. Nobody else reads them, the

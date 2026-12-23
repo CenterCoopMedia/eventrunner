@@ -13,7 +13,7 @@
 // config/bootstrap is restored when the file is done.
 import { test, expect } from './fixtures.mjs';
 import {
-  adminDb, callFunction, ensureUser, idTokenFor, signIn,
+  adminDb, callFunction, clearSignInRateLimits, ensureUser, idTokenFor, mailFileSize, signIn, waitForOtpCode,
 } from './helpers.mjs';
 
 const STAFF_EMAIL = 'e2e-orgrep-staff@example.test';
@@ -203,6 +203,48 @@ test.describe.serial('organization representatives', () => {
       await expect(page.getByText(newText)).toBeVisible();
     } finally {
       await visitor.close();
+    }
+  });
+
+  // Issue #1780: the person has no account when staff add them.
+  test('staff add a person who never signed in; the link they copy opens the organization', async ({ browser }, testInfo) => {
+    const email = `e2e-orgrep-new-${stamp}-${testInfo.retry}@example.test`;
+    const grantsOf = async () => (await adminDb().collection('organization_representatives').where('email', '==', email).get()).docs;
+    const context = await browser.newContext();
+    try {
+      await staff.goto(`/admin/organizations/${orgB}`);
+      const reps = staff.getByRole('region', { name: 'Representatives' });
+      await reps.getByLabel('Account address', { exact: true }).fill(email);
+      await reps.getByRole('button', { name: 'Add representative' }).click();
+      await expect(reps.getByText(/^Representative added\. Their access starts when they sign in/)).toBeVisible();
+      await expect(reps.getByText(/^Waiting for sign-in since /)).toBeVisible();
+      for (const width of [1280, 390]) {
+        await staff.setViewportSize({ width, height: 844 });
+        await reps.screenshot({ path: testInfo.outputPath(`waiting-representative-${width}.png`) });
+      }
+      await staff.setViewportSize({ width: 1280, height: 720 });
+      await staff.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await reps.getByRole('button', { name: `Copy sign-in link for ${email}` }).click();
+      await expect(reps.getByText(`Sign-in link copied. Send it to ${email}.`)).toBeVisible();
+      const link = await staff.evaluate(() => navigator.clipboard.readText());
+
+      const person = await context.newPage();
+      await clearSignInRateLimits();
+      await person.goto(link);
+      const since = mailFileSize();
+      await person.locator('#signin-email').fill(email);
+      await person.getByRole('button', { name: /email me a code/i }).click();
+      await person.locator('#signin-code').fill(await waitForOtpCode(since, email, 30_000));
+      await person.getByRole('button', { name: /^sign in$/i }).click();
+      await expect(person.getByRole('heading', { level: 1, name: `Rep Org B ${stamp}` })).toBeVisible();
+      await expect(reps.getByText(email, { exact: true })).toBeVisible();
+      await expect(reps.getByText(/^Waiting for sign-in/)).toHaveCount(0);
+      const [grant, ...more] = await grantsOf();
+      expect(more).toEqual([]);
+      expect(grant.data()).toMatchObject({ uid: grant.id, organizationId: orgB, grantedBy: STAFF_EMAIL });
+    } finally {
+      await context.close();
+      for (const grant of await grantsOf()) await grant.ref.delete();
     }
   });
 
