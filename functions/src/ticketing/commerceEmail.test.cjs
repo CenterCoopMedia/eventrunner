@@ -685,6 +685,26 @@ test('a cancellation email that may have arrived is sent again only when staff c
   assert.deepEqual((await site.rows()).map(({ action }) => action), ['ticketing.cancellation-notice-sent']);
 });
 
+test('a refusal does not take back that an earlier email may have arrived', async () => {
+  for (const [extra, send] of [
+    [{ 'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'cancelled', email: 'attendee@example.org' } },
+      (site) => sendCancellationNotice({ db: site.db, getConfig, ticketId: 'ticket-1', before: { status: 'valid' }, env, sendEmail: site.sendEmail })],
+    [{ 'ticket_orders/order-1': BANK_FAILED }, (site) => sendPaymentNotice({ db: site.db, getConfig, orderId: 'order-1', env, sendEmail: site.sendEmail })],
+  ]) {
+    const site = noticeSite(extra);
+    const refused = site.answer;
+    site.answer = new Error('timeout');
+    await send(site);
+    site.answer = refused;
+    assert.equal(await site.resend(0, true), 'refused');
+    assert.deepEqual((await site.rows())[0].details, { failed: 1, round: 1, unknown: true });
+    assert.equal(await site.resend(1), 'confirm');
+    site.answer = { status: 'sent', providerMessageId: 'm' };
+    assert.equal(await site.resend(1, true), 'sent');
+    assert.equal((await site.rows())[0].details.unknown, false);
+  }
+});
+
 test('a send that stops half way keeps the row, with the warning that the email may have arrived', async () => {
   const site = noticeSite({ 'ticket_orders/order-1': BANK_FAILED });
   await sendPaymentNotice({ db: site.db, getConfig, orderId: 'order-1', env, sendEmail: site.sendEmail });
