@@ -13,7 +13,7 @@
 // the frame stayed on the message.
 import { test, expect } from './fixtures.mjs';
 import {
-  ADMIN_EMAIL, adminDb, callFunction, ensureUser, idTokenFor, signIn,
+  ADMIN_EMAIL, adminDb, callFunction, endTourAt, ensureUser, idTokenFor, signIn,
 } from './helpers.mjs';
 
 const PROBE_TO = 'preview-probe@example.test';
@@ -200,6 +200,27 @@ test.describe.serial('the email log', () => {
     await frameElement.evaluate((element, value) => { element.srcdoc = value; }, permissiveSrcdoc);
     await expect(frame.locator(`img[src="${PIXEL_URL}"]`)).toHaveJSProperty('naturalWidth', 1);
     expect(pixelRequests).toEqual([PIXEL_URL]);
+  });
+
+  test('the overview counts the emails that failed and opens them in the log', async ({ page }) => {
+    const ref = adminDb().collection('sent_emails').doc();
+    linkProbeRefs.push(ref);
+    await ref.set({ ...storedRow('failed-probe@example.test', null, null, null), status: 'failed', bodyStored: false, source: 'ticketing-cancellation' });
+    await signIn(page, ADMIN_EMAIL);
+    await endTourAt(page, '/admin');
+    // Other specs can leave failed emails in the same emulator.
+    const link = page.getByRole('link', { name: /^[\d,]+ emails? failed in the last 7 days$/ });
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await expect(link).toBeVisible();
+      await page.screenshot({ path: `test-results/admin-visual-evidence/overview-failed-emails-${width}.png` });
+      expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await link.press('Enter');
+    await expect(page).toHaveURL(/\/admin\/email-log\?status=failed$/);
+    const row = page.getByRole('row').filter({ hasText: 'failed-probe@example.test' });
+    await expect(row).toContainText('Ticket cancellation');
+    await expect(row).toContainText('Failed');
   });
 
   test('no stored body can bring a link back: a click sends no request and the frame stays on the message', async ({ page }) => {

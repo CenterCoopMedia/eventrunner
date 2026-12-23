@@ -28,6 +28,12 @@ export const SOURCE_LABELS = Object.freeze({
   'session-pitches': 'Pitch notice',
   'event-signup': 'Small event',
   'ticketing-confirmation': 'Ticket confirmation',
+  'ticketing-payment-notice': 'Payment notice',
+  'ticketing-cancellation': 'Ticket cancellation',
+  'event-emails': 'Event email list',
+  contact: 'Contact message',
+  'data-retention': 'Sign-up deletion notice',
+  'email-design-test': 'Email design test',
   'account-welcome': 'Welcome email',
 });
 
