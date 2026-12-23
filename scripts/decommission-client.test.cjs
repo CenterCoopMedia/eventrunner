@@ -7,7 +7,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { makeFakeDb, makeFakeSecrets } = require('../console/functions/src/fakes.cjs');
 const { fakeRouteMap } = require('../console/functions/src/fakeRouteMap.cjs');
-const { RECOVERY_MS, STEPS, decommission, dueApplications, main, parseArgs, purgeDue } = require('./decommission-client.cjs');
+const { PEOPLE_RECORDS, RECOVERY_MS, STEPS, decommission, dueApplications, main, parseArgs, purgeDue } = require('./decommission-client.cjs');
 
 const NOW = Date.parse('2026-11-05T12:00:00Z');
 const DOMAIN = 'show.eventrunner.org';
@@ -666,7 +666,7 @@ test('a person who arrives at any point of the purge keeps the database, and pro
 });
 
 test('an error after the site is off says so, and names the next run', async () => {
-  const off = /The site is off: .*run Decommission client again with purge-now and the same confirm_site/;
+  const off = /The site is off: .*Run Decommission client again with purge-now and the same confirm_site/;
   const s = setup({ protectedDatabase: true });
   const domain = `DELETE firebasehosting.googleapis.com/v1beta1/projects/${PROJECT}/sites/${SITE}/customDomains/${DOMAIN}`;
   s.failures.set(domain, 400);
@@ -696,6 +696,166 @@ test('an error after the site is off says so, and names the next run', async () 
   // A retry that is refused before its first step says it too.
   assert.equal(await stuck.run('purge'), 1);
   assert.match(stuck.logs.at(-1), off);
+});
+
+test('cancel-purge gives back a site that got a person after it was off, with every record', async () => {
+  const records = { event_signups: (pass) => (pass >= 2 ? 1 : 0) };
+  const options = { protectedDatabase: true, clientDb: peopleDb(records), state: { oldReleases: [{ type: 'DEPLOY', version: { name: VERSION } }] } };
+  const s = setup(options);
+  assert.equal(await s.run('purge', true), 1);
+  assert.match(s.logs.at(-1), /not empty \(sign-ups: 1\).*The site is off: .*with cancel-purge and the same confirm_site/);
+  assert.doesNotMatch(s.logs.at(-1), /again with purge-now/, 'the same run cannot help');
+  const kept = structuredClone(s.state);
+  const since = s.calls.length;
+
+  assert.equal(await s.run('cancel-purge', false, 'shows'), 1);
+  assert.equal(s.calls.length, since, 'a wrong site name reads and changes nothing');
+  assert.equal(await s.run('cancel-purge', false, 'show'), 0, s.logs.join('\n'));
+  assert.deepEqual(s.state, kept, 'nothing is deleted');
+  assert.equal(options.protectedDatabase, true);
+  assert.equal(s.db.read('console_deleted_sites/a1'), undefined);
+  const app = s.db.read('applications/a1');
+  assert.equal(app.status, 'archived');
+  assert.equal(app.archive.versionName, VERSION);
+  assert.equal(app.purgeAfter.getTime(), NOW + RECOVERY_MS);
+
+  assert.equal(await s.run('restore'), 0, s.logs.join('\n'));
+  assert.equal(s.db.read('applications/a1').status, 'ready');
+  assert.equal(s.state.release.type, 'DEPLOY');
+});
+
+test('cancel-purge deletes the functions that a stopped run left, so the next deploy brings all of them back', async () => {
+  const s = setup({ protectedDatabase: true, state: { functionsStay: true } });
+  assert.equal(await s.run('purge', true), 1);
+  s.state.functions.pop();
+  assert.equal(await s.run('cancel-purge', false, 'show'), 1);
+  assert.ok(s.db.read('console_deleted_sites/a1'), 'the purge stays open while a function remains');
+  s.state.functionsStay = false;
+  assert.equal(await s.run('cancel-purge', false, 'show'), 0, s.logs.join('\n'));
+  assert.equal(s.state.functions.length, 0);
+});
+
+test('cancel-purge after a deletion step keeps the purge, the database and the count rule', async () => {
+  const records = { tickets: (pass) => (pass >= 3 ? 1 : 0) };
+  const options = { protectedDatabase: true, clientDb: peopleDb(records) };
+  const s = setup(options);
+  assert.equal(await s.run('purge', true), 1);
+  assert.match(s.logs.at(-1), /database: .*not empty \(attendees: 1\).*cancel-purge/);
+  options.protectedDatabase = false;
+  assert.equal(await s.run('cancel-purge', false, 'show'), 0, s.logs.join('\n'));
+  assert.equal(options.protectedDatabase, true, 'protection ends up on');
+  const tomb = s.db.read('console_deleted_sites/a1');
+  assert.equal(tomb.emptySiteOnly, false);
+  assert.ok(tomb.stepsCompleted.includes('buckets'));
+  assert.equal(await s.run('restore'), 1);
+
+  assert.equal(await s.run('purge', true), 1, 'purge-now still refuses the site while protection is on');
+  assert.ok(s.logs.at(-1).includes('the site is not empty (attendees: 1)'));
+  assert.equal(s.state.database, true);
+  // The documented manual step for a site with people.
+  options.protectedDatabase = false;
+  assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
+  assert.equal(s.state.database, false);
+});
+
+test('cancel-purge refuses a site without an open purge of an empty site', async () => {
+  const tomb = { resources: RESOURCES, stepsCompleted: [], purgeStartedAt: new Date(NOW) };
+  for (const s of [setup(), archived(), archived({ seed: { 'console_deleted_sites/a1': tomb } })]) {
+    assert.equal(await s.run('cancel-purge', false, 'show'), 1);
+    assert.match(s.logs.at(-1), /no purge of an empty site is open/);
+    assert.equal(mutations(s).length, 0);
+  }
+  const gone = setup({ protectedDatabase: true, state: { functionsStay: true } });
+  assert.equal(await gone.run('purge', true), 1);
+  gone.state.database = false;
+  assert.equal(await gone.run('cancel-purge', false, 'show'), 1);
+  assert.match(gone.logs.at(-1), /the database is already deleted/);
+});
+
+test('cancel-purge retires the route that the purge removed, and only such a route', async () => {
+  for (const [before, after] of [['published', 'retired'], ['retired', 'retired'], ['removed', 'removed']]) {
+    const { routeMaps } = fakeRouteMap();
+    const s = setup({ protectedDatabase: true, clientDb: peopleDb({ tickets: (pass) => (pass >= 2 ? 1 : 0) }), routeMaps, seed: {
+      'console_event_mounts/a1': { host: DOMAIN, mount: '/first', appId: 'a1', publicBase: `https://${DOMAIN}/first/`,
+        projectId: PROJECT, hostingOrigin: `https://${SITE}.web.app`, state: before },
+      [`console_client_hosts/${DOMAIN}`]: { host: DOMAIN, revision: 2 },
+    } });
+    assert.equal(await s.run('purge', true), 1, before);
+    assert.equal(s.db.read('console_event_mounts/a1').state, 'removed', before);
+    assert.equal(await s.run('cancel-purge', false, 'show'), 0, `${before}: ${s.logs.join('\n')}`);
+    assert.equal(s.db.read('console_event_mounts/a1').state, after, before);
+  }
+});
+
+// Collections that purge-now does not count. Before you add a name, ask: can a
+// person outside the site team cause a record here without a record in a
+// counted collection? If yes, add it to PEOPLE_RECORDS instead.
+const NOT_COUNTED = {
+  'content that the site team manages, and its history': `
+    announcements announcements_public announcement_messages announcement_sends cmsContent cmsContentSectionLocks cmsContent_drafts
+    cmsEvents cmsEvents_drafts cmsMeta cmsOrganizations cmsOrganizations_drafts cmsPages cmsPages_drafts cmsPublishQueue
+    cmsSchedule cmsSchedule_drafts cmsTimeline cmsTimeline_drafts cmsUpdates cmsUpdates_deleted cmsUpdates_drafts
+    cmsVersionHistory config edit_holds email_templates event_private live_updates media_assets media_captions
+    record_imports reminder_schedules reminder_schedule_runs web_address change_request_settings session_pitch_settings
+    invoice_settings ticket_catalog ticket_access_policies ticket_promo_codes`,
+  'speakers, whom the site team adds or invites; the runbook says to read them first': `
+    speakers speakers_public speaker_invites speaker_logistics speaker_reminders speaker_slugs session_confirmations
+    session_materials session_materials_public`,
+  'needs a signed-in account, which counts': `
+    bookmarks sessionBookmarks sessionNotes sessionReactions calendar_addresses custom_badge_blocks custom_badge_decisions
+    custom_badge_reports notifications organization_edit_requests organization_representatives profile_photo_uploads
+    request_screenshots schedule_shares social_posts social_reports users_public`,
+  'belongs to a ticket, an order, a sign-up or an invoice, which counts': `
+    event_signup_totals invoice_counters ticket_access_grants ticket_answers ticket_answer_holds ticket_inventory
+    ticket_webhook_deliveries`,
+  'limits, logs and other service records': `
+    admin_logs admin_mail_limits auth_challenges auth_rate_limits auth_send_ceiling change_request_rate_limits
+    client_error_rate_limits contact_rate_limits custom_badge_report_rate_limits email_claims email_suppressions
+    event_email_rate_limits event_signup_rate_limits feedback_rate_limits reminder_ledger request_replays
+    retention_notices sent_emails session_pitch_rate_limits social_post_rate_limits speaker_photo_upload_budgets
+    system_errors system_error_counts ticketLookupBudgets unsubscribe_rate_limits web_vitals_daily`,
+};
+
+test('every collection of a site is counted before a purge, or has a reason not to be', () => {
+  const read = (folder) => {
+    const root = path.join(__dirname, '..', folder);
+    return fs.readdirSync(root, { recursive: true })
+      .filter((file) => file.endsWith('.cjs') && !/(test|fixtures?|fakes?)\.cjs$/i.test(file))
+      .map((file) => fs.readFileSync(path.join(root, file), 'utf8')).join('\n');
+  };
+  const source = read('functions/src');
+  const constants = `${source}\n${read('packages/shared/src')}`;
+  const rules = fs.readFileSync(path.join(__dirname, '../firestore.rules'), 'utf8');
+  const names = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1]);
+  const used = new Set([
+    ...names(rules, /match \/(\w+)\/\{/g),
+    ...names(source, /\.collection(?:Group)?\(\s*['"`](\w+)['"`]/g),
+    ...names(source, /\.doc\(\s*['"`](\w+)\//g),
+  ]);
+  used.delete('databases'); // The root of the rules file.
+  // A collection can also be named by a constant, sometimes under a second name.
+  const values = (constant, seen = new Set()) => {
+    if (seen.has(constant)) return [];
+    seen.add(constant);
+    const following = (pattern) => names(constants, new RegExp(pattern, 'g')).flatMap((name) => values(name, seen));
+    return [
+      ...names(constants, new RegExp(`\\b${constant}\\s*[=:]\\s*['"\`](\\w+)['"\`]`, 'g')),
+      ...following(`\\b${constant}\\s*[=:]\\s*(?:\\w+\\.)?([A-Z][A-Z_]+)\\b`), // X = OTHER, X: OTHER
+      ...following(`\\b([A-Z][A-Z_]+):\\s*${constant}\\b`), // { OTHER: X } = require(...)
+    ];
+  };
+  const unread = [];
+  for (const constant of new Set(names(source, /\.collection(?:Group)?\(\s*(?:\w+\.)?([A-Z][A-Z_]+)\s*\)/g))) {
+    const found = values(constant);
+    // `${X}_drafts` holds the site team's drafts of X.
+    if (!found.length && !new RegExp(`\\b${constant} = \`\\$\\{[A-Z_]+\\}_drafts\``).test(source)) unread.push(constant);
+    for (const name of found) used.add(name);
+  }
+  const listed = [...Object.values(PEOPLE_RECORDS).flat(), ...Object.values(NOT_COUNTED).flatMap((text) => text.trim().split(/\s+/))];
+  assert.deepEqual(unread, [], 'the test cannot read the name behind these constants');
+  assert.deepEqual([...used].filter((name) => !listed.includes(name)), [], 'add each new collection to PEOPLE_RECORDS or to NOT_COUNTED');
+  assert.deepEqual(listed.filter((name) => !used.has(name)), [], 'the site no longer uses these collections');
+  assert.equal(new Set(listed).size, listed.length, 'a collection is on both lists');
 });
 
 test('no function of a site can run longer than the wait before the last count', () => {

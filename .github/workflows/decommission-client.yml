@@ -10,17 +10,18 @@ on:
         required: true
         type: string
       mode:
-        description: Archive, restore, cancel a restore, delete immediately, or check resources.
+        description: Archive, restore, cancel a restore, cancel a deletion that stopped on records of people, delete immediately, or check resources.
         required: true
         type: choice
         options:
           - archive
           - restore
           - cancel-restore
+          - cancel-purge
           - purge-now
           - verify
       confirm_site:
-        description: For purge-now, enter the application's exact site name (for example, nclocal).
+        description: For purge-now and cancel-purge, enter the application's exact site name (for example, nclocal).
         required: false
         type: string
   schedule:
@@ -62,11 +63,11 @@ jobs:
               exit 1
             fi
             case "$MODE" in
-              archive|restore|cancel-restore|purge-now|verify) ;;
+              archive|restore|cancel-restore|cancel-purge|purge-now|verify) ;;
               *) echo '::error::The mode is not valid.' >&2; exit 1 ;;
             esac
-            if [ "$MODE" = "purge-now" ] && [ -z "$CONFIRM_SITE" ]; then
-              echo '::error::Immediate deletion requires the exact application site name in confirm_site.' >&2
+            if { [ "$MODE" = "purge-now" ] || [ "$MODE" = "cancel-purge" ]; } && [ -z "$CONFIRM_SITE" ]; then
+              echo '::error::This mode requires the exact application site name in confirm_site.' >&2
               exit 1
             fi
           fi

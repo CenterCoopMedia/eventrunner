@@ -1955,9 +1955,9 @@ Recovery requires the Owner's approval and an operator. The console has no self-
 ### 12.6 Deleting a console-built site
 
 Run **Decommission client** in GitHub Actions on `main`, with the console
-application id and mode `archive`, `restore`, `cancel-restore`, `purge-now`, or
-`verify`. For `purge-now`, enter the application's exact site name in
-`confirm_site`, for example `nclocal`. The script checks the name against the
+application id and mode `archive`, `restore`, `cancel-restore`, `cancel-purge`,
+`purge-now`, or `verify`. For `purge-now` and `cancel-purge`, enter the
+application's exact site name in `confirm_site`, for example `nclocal`. The script checks the name against the
 application; an empty or different name stops the run.
 It uses the builder's `provisioning` Environment, identity, App, and secrets.
 It refuses forks and shares the builder's concurrency group per application.
@@ -1984,6 +1984,8 @@ Stop separate `Deploy <name>` runs first.
   and clears a stuck restore claim. It can delete an application that is not
   archived, subject to the existing active-build and connection-change guards.
   Once purge starts, restore is refused.
+- **Cancel purge:** Ends a `purge-now` that stopped because an empty site got a
+  record of a person. See "Records of people after the site is off" below.
 
 Purge removes resources in this order: Ticket webhooks; Postmark webhooks,
 server and sender domain; console connection secrets; every Storage object
@@ -2041,7 +2043,8 @@ Any count above 0, or a count it cannot read, stops the purge with
 `database: delete protection stays on` and the reason. If the deletion stops
 after protection is off, the script turns protection on again. Every retry of
 that purge must pass the same counts. From step 2 on, an error also says that the
-site is off and that the next step is `purge-now` again. The counts are:
+site is off and names the next step: `purge-now` again, or `cancel-purge` when a
+count is above 0. The counts are:
 
 | Count | Records |
 |---|---|
@@ -2051,7 +2054,27 @@ site is off and that the next step is `purge-now` again. The counts are:
 | Messages | `session_pitches`, `change_requests`, `contact_messages` and `feedback` |
 
 Speakers, pages and other content do not count, so read the site before you
-delete it. For every other site, turn protection off by hand, and only when the
+delete it. A test fails when a site gets a new collection that is neither
+counted nor listed there with a reason.
+
+**Records of people after the site is off.** `purge-now` cannot help here: it
+stops on the same records each time. Run mode `cancel-purge` with the same
+`confirm_site`. It never deletes a record, and it makes sure that delete
+protection is on. The run log says which of these two cases applies:
+
+- *No deletion step has run* (the count in step 3 stopped the purge). The site is
+  an archived site again, with every record and file, and a new `purgeAfter` in 7
+  days. It is still off. Run `restore` before that time, then run the site's
+  deploy: `purge-now` deleted its functions, and the deploy creates them again.
+  If the site must still go, ask its owner about the records first. When the
+  owner agrees, turn protection off by hand as for any site with people.
+- *A deletion step has run* (a later count stopped the purge). The site cannot be
+  restored, because its mail, secrets or files can be gone. No visitor can add a
+  record at that point, so find out who added it. The database stays. The purge
+  now follows the rule for a site with people: turn protection off by hand when the
+  deletion is approved, then run `purge-now` again.
+
+For every other site, turn protection off by hand, and only when the
 purge is approved:
 
 1. Read the project from the application's private build record
