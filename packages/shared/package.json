@@ -41,6 +41,7 @@
     "./smallEvent": { "require": "./src/smallEvent.cjs", "import": "./src/smallEvent.mjs" },
     "./emailDesign": { "require": "./src/emailDesign.cjs", "import": "./src/emailDesign.mjs" },
     "./organizer": { "require": "./src/organizer.cjs", "import": "./src/organizer.mjs" },
+    "./siteCoOrganizers": { "require": "./src/siteCoOrganizers.cjs", "import": "./src/siteCoOrganizers.mjs" },
     "./slug": { "require": "./src/slug.cjs", "import": "./src/slug.mjs" },
     "./email": { "require": "./src/email.cjs", "import": "./src/email.mjs" },
     "./speaker": { "require": "./src/speaker.cjs", "import": "./src/speaker.mjs" },

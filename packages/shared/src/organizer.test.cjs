@@ -2,7 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { eventEmailConsent, organizedByLine, organizerName, siteCoOrganizers, validateOrganizer } = require('./organizer.cjs');
+const { eventEmailConsent, organizedByLine, organizerName, validateOrganizer } = require('./organizer.cjs');
+const { siteCoOrganizers } = require('./siteCoOrganizers.cjs');
 
 const errorsOf = (fields) => validateOrganizer({ name: 'Example Press Club', ...fields }).errors;
 

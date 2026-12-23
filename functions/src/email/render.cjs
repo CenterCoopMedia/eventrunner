@@ -14,7 +14,8 @@ const {
 } = require('shared/theme');
 const { listSocialAccounts } = require('shared/config');
 const { isCalendarDate } = require('shared/eventDateTime');
-const { organizedBy, siteCoOrganizers } = require('shared/organizer');
+const { organizedBy } = require('shared/organizer');
+const { siteCoOrganizers } = require('shared/siteCoOrganizers');
 const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
 const { emailImageUrl, pictureTokens } = require('./images.cjs');

@@ -66,7 +66,7 @@ import {
   resolveNavPlacement,
 } from 'shared/themeAppearance';
 import { listSocialAccounts } from 'shared/config/socialAccounts';
-import { siteCoOrganizers } from 'shared/organizer';
+import { siteCoOrganizers } from 'shared/siteCoOrganizers';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useDeviceBookmarks } from '../hooks/useDeviceBookmarks.js';
 import { mayHaveSpanish, usePublicContent } from '../contexts/PublicLanguageProvider.jsx';

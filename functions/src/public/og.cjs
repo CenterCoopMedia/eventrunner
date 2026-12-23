@@ -3,7 +3,7 @@
 const { getEventPhase, httpsUrlHref, isValidCalendarDate } = require('shared/config');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
-const { siteCoOrganizers } = require('shared/organizer');
+const { siteCoOrganizers } = require('shared/siteCoOrganizers');
 const { safeUrlHref } = require('shared/urlSafety');
 const { sessionPlainTitle } = require('shared/sessionCancelled');
 const { CURRENCY_EXPONENTS, publishedTicketCatalog } = require('shared/ticketCommerce');
