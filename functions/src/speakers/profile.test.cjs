@@ -150,6 +150,19 @@ test('update merges only the keys sent and stamps the actor', async () => {
   assert.equal(stored.updatedBy, ACTOR.email);
 });
 
+test('an open editor changes a name and email again after a save that stored them trimmed', async () => {
+  const db = makeSpeakersDb({
+    'speakers/s1': { firstName: 'Rae', lastName: 'Okonkwo', slug: 'rae-okonkwo', email: 'rae@example.org', status: 'draft' },
+  });
+  const save = (payload, expected) => applyUpdateSpeaker({ db, speakerId: 's1', payload, expected, actor: ACTOR, now: NOW });
+  const typed = { firstName: 'Rachel ', email: 'Rachel@Example.org' };
+  assert.equal((await save(typed, { firstName: 'Rae', email: 'rae@example.org' })).ok, true);
+  assert.equal((await save({ firstName: 'Ray', email: 'ray@example.org' }, typed)).ok, true);
+  assert.equal(db.read('speakers', 's1').firstName, 'Ray');
+  assert.equal(db.read('speakers', 's1').email, 'ray@example.org');
+  assert.equal((await save({ firstName: 'Rosa' }, typed)).code, 'edit-conflict');
+});
+
 test('a name change re-derives the slug unless one is sent explicitly', async () => {
   const db = makeSpeakersDb({
     'speakers/s1': { firstName: 'Rae', lastName: 'Okonkwo', slug: 'rae-okonkwo', status: 'draft' },

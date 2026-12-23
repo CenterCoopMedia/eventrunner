@@ -463,6 +463,30 @@ function checkSmallEventFields({ collection, fields }) {
   return verdict;
 }
 
+// The other fields each check needs before it returns one field's stored form.
+const FIELD_CHECKS = Object.freeze({
+  [ORGANIZATIONS_COLLECTION]: (field) => validateOrganizationFields({ name: 'Name', ...field }, field),
+  [TIMELINE_COLLECTION]: (field) => validateTimelineFields({ year: 2000, title: 'Title', image: 'cms-images/image.png', alt: 'Image', ...field }),
+  [SMALL_EVENTS_COLLECTION]: (field) => checkSmallEventFields({
+    collection: SMALL_EVENTS_COLLECTION, fields: { title: 'Title', image: 'cms-images/image.png', ...field },
+  }),
+  cmsSchedule: (field) => ({ ok: true, fields: normalizeSessionRecordingUrl(field) }),
+});
+
+/**
+ * One field's value in the form a save stores it, for comparison only. A
+ * deletion marker, an empty field and an absent one are the same value. A
+ * value the save would refuse stays as it is; the checks after the merge
+ * name its problem.
+ */
+function storedForm({ collection, blockType, key, value }) {
+  const field = { [key]: value === undefined || value === DELETE_FIELD_SENTINEL ? null : value };
+  const verdict = Object.hasOwn(FIELD_CHECKS, collection)
+    ? FIELD_CHECKS[collection](field)
+    : { ok: true, fields: sanitizeRichTextFields({ blockType, ...field }) };
+  return (verdict.ok ? verdict.fields[key] : field[key]) ?? undefined;
+}
+
 /** Whether a stored small event already has every one of these values. */
 function alreadyHolds(stored, fields) {
   if (Object.keys(fields).length === 0) return false;
@@ -757,13 +781,12 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           stored = liveSnap.data();
         }
         const base = contentFieldsOf(stored);
-        // A deletion marker, an empty field and an absent one compare as the
-        // same value: a save stores an empty field that an older record lacks.
+        const blockType = checked.fields.blockType ?? stored.blockType;
         const fields = mergeOpenedFields({
           sent: checked.fields,
           expected,
           stored,
-          comparable: (value) => (value === DELETE_FIELD_SENTINEL || value === null ? undefined : value),
+          comparable: (value, key) => storedForm({ collection, blockType, key, value }),
         });
 
         // Deletions are applied to the MERGED set before the reference

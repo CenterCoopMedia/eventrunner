@@ -303,7 +303,13 @@ async function applyUpdateSpeaker({
         throw err;
       }
       const stored = snap.data();
-      const patch = mergeOpenedFields({ sent: verdict.fields, expected, stored });
+      const patch = mergeOpenedFields({
+        sent: verdict.fields,
+        expected,
+        stored,
+        // The open editor holds a name or email as typed, not as saved.
+        comparable: (value, key) => validateSpeaker({ [key]: value }, { partial: true }).fields?.[key] ?? value,
+      });
 
       // Same prefix rule as create and the self-service path, for the same
       // reason — applied to a CHANGE only. A record written before the rule

@@ -1790,6 +1790,23 @@ test('a staff caller saves the coming-soon page, and its message is stored sanit
   assert.equal(written.name, '2027 Example Summit', 'the rest of the event survives the merge');
 });
 
+test('the coming-soon message is changed twice in one form, though the first save stored it sanitized', async () => {
+  const deps = tieredDeps({ 'config/event': { ...validEvent(), comingSoonPage: { message: '<p>Soon</p>' } } });
+  const save = async (message, opened) => {
+    const res = makeRes();
+    await eventHandler(deps)(makeReq({
+      event: { changes: { comingSoonPage: { message } }, expected: { comingSoonPage: { message: opened, $present: true } } },
+    }, { token: 'staff-token' }), res);
+    return res.statusCode;
+  };
+  const typed = '<p class="x">May<br /></p>';
+  assert.equal(await save(typed, '<p>Soon</p>'), 200);
+  assert.equal(deps.db.docs.get('config/event').comingSoonPage.message, '<p>May<br></p>');
+  assert.equal(await save('<p>June</p>', typed), 200);
+  assert.equal(await save('<p>July</p>', typed), 409);
+  assert.equal(deps.db.docs.get('config/event').comingSoonPage.message, '<p>June</p>');
+});
+
 test('the coming-soon page refuses unknown fields, a URL image and an image without a description', async () => {
   for (const [page, error] of [
     [{ colour: 'red' }, 'comingSoonPage.colour: unknown field'],

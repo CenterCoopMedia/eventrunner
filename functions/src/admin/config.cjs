@@ -465,6 +465,15 @@ function deepMerge(base, patch) {
   return out;
 }
 
+/** Whether the value the form opened is the one stored now, in the form a save stores it. */
+function sameSetting(path, previous, current) {
+  if (path === 'venue.map') return isDeepStrictEqual(comparableVenueMap(previous), comparableVenueMap(current));
+  if (path === 'comingSoonPage.message' && typeof previous === 'string' && typeof current === 'string') {
+    return sanitizeRichTextHtml(previous) === sanitizeRichTextHtml(current);
+  }
+  return isDeepStrictEqual(previous, current);
+}
+
 /** A null caption setting resets it to the same default as an omitted key. */
 function comparableVenueMap(value) {
   if (!isPlainObject(value)) return value;
@@ -483,10 +492,7 @@ function changedSettingsFields(fields, expected, stored, prefix = '') {
       if (previous.$present === true && !isPlainObject(current)) return [path];
       return changedSettingsFields(value, previous, current, path + '.');
     }
-    const matches = path === 'venue.map'
-      ? isDeepStrictEqual(comparableVenueMap(previous), comparableVenueMap(current))
-      : isDeepStrictEqual(previous, current);
-    return matches ? [] : [path];
+    return sameSetting(path, previous, current) ? [] : [path];
   });
 }
 
