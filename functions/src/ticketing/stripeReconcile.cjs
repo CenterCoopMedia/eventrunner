@@ -130,7 +130,8 @@ function financialPatch(order, state, at) {
     if (refunds.some((refund) => refund.status === 'requires_action')) refundStatus = 'requires_action';
     if (refunds.some((refund) => refund.status === 'failed')) refundStatus = 'failed';
   }
-  if (!fullRefund && refunds.some((refund) => refund.status === 'succeeded' &&
+  // An order without names has no tickets left to choose from (orderNames.cjs).
+  if (!fullRefund && !order.namesDeletedAt && refunds.some((refund) => refund.status === 'succeeded' &&
       (!Array.isArray(order.refundAllocations?.[refund.id]) ||
        !order.refundAllocations[refund.id].every((id) => order.ticketIds.includes(id)) ||
        (order.refundAllocations[refund.id].length === 0 &&
@@ -287,7 +288,8 @@ async function reconcileStripeOrder({ db, provider, orderId, now = () => new Dat
         const existing = ticketSnapshots[i].exists ? ticketSnapshots[i].data() : null;
         requireMatch(!existing || (existing.orderId === orderId && existing.provider === 'stripe'),
           'ticket-identity-conflict', 'An admission identifier conflicts with another ticket. An organizer must review this order.');
-        if (!paid || patch.reconciliationException?.code === 'payment-after-capacity-release') {
+        // A refund after the names were deleted must not bring the tickets back (orderNames.cjs).
+        if (!paid || current.namesDeletedAt || patch.reconciliationException?.code === 'payment-after-capacity-release') {
           if (existing) tickets.push(existing);
           continue;
         }
