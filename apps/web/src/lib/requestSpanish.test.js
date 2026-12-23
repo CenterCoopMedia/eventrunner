@@ -9,7 +9,7 @@ const read = (path) => readFileSync(resolve(import.meta.dirname, '../../../..', 
 // The endpoint a reader calls ends where the staff endpoints start.
 const between = (source, from, to) => source.slice(source.indexOf(from), source.indexOf(to));
 const sentences = (source) => [...source.matchAll(/'((?:[A-Z]|message: is|message is|email must|submissionKey: already)[^'\n]* [^'\n]*\.)'/g)].map((match) => match[1]);
-const [GENERAL] = requestRefusalWords('No sentence of ours.').slice(1);
+const GENERAL = 'No pudimos completar la solicitud. Inténtalo de nuevo.';
 
 const feedback = read('functions/src/admin/feedback.cjs');
 const changes = read('functions/src/admin/changeRequests.cjs');
