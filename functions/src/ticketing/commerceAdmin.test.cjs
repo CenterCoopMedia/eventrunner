@@ -203,6 +203,32 @@ test('a resend from one view is one round: a double, concurrent or second-staff 
   assert.equal((await call(handler, { action: 'resend', orderId: 'order-1' })).statusCode, 400);
 });
 
+test('the order shows a failed cancellation email, and staff send it again to the address on the order', async () => {
+  const noticeId = require('node:crypto').createHash('sha256').update('ticket-cancelled:ticket-1').digest('hex');
+  const db = dbFor({
+    'tickets/ticket-1': { ...ticket, status: 'cancelled' },
+    [`admin_logs/${noticeId}`]: { action: 'ticketing.cancellation-notice-needs-attention', orderId: 'order-1', ticketIds: ['ticket-1'], at: NOW, uid: null, actorUid: null, reason: 'Refused.', details: { failed: 1, round: 0, unknown: false } },
+  });
+  const sent = [];
+  const handler = admin(db, {
+    env: { EVENT_TICKETING_PROVIDER: 'stripe', EVENT_PUBLIC_URL: 'https://event.example.org', EVENT_TICKETING_EVENT_ID: provider.externalEventId, EVENT_STRIPE_ACCOUNT_ID: provider.stripeAccountId, EVENT_STRIPE_MODE: 'test' },
+    sendEmail: async (message) => { sent.push(message); return { status: 'sent' }; },
+  });
+  const view = (await call(handler, { action: 'order', orderId: 'order-1' })).body;
+  assert.deepEqual(view.audit.map(({ id, resend }) => [id, resend]), [[noticeId, { kind: 'cancellation', round: 0, mayHaveArrived: false }]]);
+  const body = { action: 'resendNotice', orderId: 'order-1', noticeId, seenRound: 0, expectedVersion: view.confirmationVersion };
+  assert.equal((await call(handler, body, 'visitor')).statusCode, 403);
+  assert.equal((await call(handler, { ...body, seenRound: undefined })).statusCode, 400);
+  assert.equal((await call(handler, { ...body, expectedVersion: 'old' })).statusCode, 409);
+  assert.equal(sent.length, 0);
+  const answer = await call(handler, body);
+  assert.deepEqual([answer.statusCode, answer.body.outcome, answer.body.audit[0].resend], [200, 'sent', null]);
+  assert.deepEqual(sent.map(({ to }) => to), ['first@example.org']);
+  const again = await call(handler, body);
+  assert.deepEqual([again.statusCode, again.body.error.code], [409, 'resend-nothing']);
+  assert.equal(sent.length, 1);
+});
+
 test('refresh reports an incomplete payment check and returns current details on retry', async () => {
   const orderId = 'order-1';
   const db = dbFor();

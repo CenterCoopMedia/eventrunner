@@ -506,3 +506,33 @@ describe('attendee correction', () => {
     expect(within(dialog).getByLabelText('Corrected first name')).toHaveValue('Theirs');
   });
 });
+
+describe('an email about the order that failed', () => {
+  const HOLDER = { ...UNUSED_TICKET, externalId: 'seat-1', email: 'holder@example.test', status: 'cancelled' };
+  const entry = (resend) => ({ id: 'row-1', action: `ticketing.cancellation-notice-${resend ? 'needs-attention' : 'sent'}`, at: '2026-01-02T10:00:00Z', reason: null, ticketIds: ['seat-1'], resend });
+  const detail = (resend) => ({ ...DETAIL, confirmationVersion: 'v1', tickets: [HOLDER], audit: [entry(resend)] });
+
+  it('is said at the top, and one press sends it again', async () => {
+    const call = vi.fn(async (_name, body) => (body.action === 'resendNotice' ? { ...detail(null), outcome: 'sent' } : detail({ kind: 'cancellation', round: 0, mayHaveArrived: false })));
+    render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
+    expect(await screen.findByText(/^An email about this order may not have arrived\./)).toBeInTheDocument();
+    const send = screen.getByRole('button', { name: 'Send again to holder@example.test' });
+    fireEvent.click(send);
+    fireEvent.click(send);
+    expect(await screen.findByText('The email to holder@example.test was sent.')).toBeInTheDocument();
+    const presses = call.mock.calls.map(([, body]) => body).filter(({ action }) => action === 'resendNotice');
+    expect(presses).toEqual([{ action: 'resendNotice', orderId: 'order-1', noticeId: 'row-1', seenRound: 0, confirmed: false, expectedVersion: 'v1' }]);
+    expect(screen.queryByText(/may not have arrived\. See the audit trail/)).toBeNull();
+    expect(screen.getByText('Cancellation email sent')).toBeInTheDocument();
+  });
+
+  it('asks first when it may have arrived, and "Do not send" sends nothing', async () => {
+    const call = vi.fn(async () => detail({ kind: 'payment', round: 2, mayHaveArrived: true }));
+    render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send again to purchaser@example.test' }));
+    expect(screen.getByText(/they can get it twice\.$/)).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Do not send' }));
+    expect(screen.getByRole('button', { name: 'Send again to purchaser@example.test' })).toHaveFocus();
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+});

@@ -14,6 +14,7 @@ import { saveTextFile } from '../downloadFile.js';
 import { useAdminEvents } from '../useAdminEvents.js';
 import { describeError } from '../userMessage.js';
 import { ActionFeedback } from '../components/ActionFeedback.jsx';
+import SendAgain from '../components/SendAgain.jsx';
 import RecordList from '../components/RecordList.jsx';
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import { DestructiveConfirm, Notice, secondaryButtonClass } from '../components/formControls.jsx';
@@ -42,43 +43,6 @@ function NoticeStatus({ notice }) {
   if (!notice) return null;
   const { tone, words } = NOTICE_WORDS[notice.state];
   return <StatusBadge tone={tone}>{words(ABOUT[notice.about])}</StatusBadge>;
-}
-
-/** Send the last email again. One that may have arrived asks first. */
-function SendAgain({ signup, busy, disabled, onSend }) {
-  const [asking, setAsking] = useState(false);
-  const question = useRef(null);
-  const trigger = useRef(null);
-  const wasAsking = useRef(false);
-  useEffect(() => {
-    if (asking) question.current?.focus();
-    else if (wasAsking.current) trigger.current?.focus();
-    wasAsking.current = asking;
-  }, [asking]);
-  const send = async () => {
-    await onSend(true);
-    // The page has moved the focus to the result.
-    wasAsking.current = false;
-    setAsking(false);
-  };
-  const button = (label, onClick) => (
-    <button ref={trigger} type="button" className={secondaryButtonClass} aria-label={`${label} to ${signup.name}`} disabled={disabled} aria-busy={busy || undefined} onClick={onClick}>
-      <BusyLabel busy={busy} pending="Sending the email…">{label}</BusyLabel>
-    </button>
-  );
-  if (signup.notice.state === 'missed') return button('Send again', () => onSend(false));
-  if (!asking) return button('Send again', () => setAsking(true));
-  return (
-    <span role="group" className="flex flex-col items-start gap-xs whitespace-normal">
-      <span ref={question} tabIndex={-1} className="text-admin-sm text-admin-ink">
-        The first email to {signup.name} may have arrived. If you send it again, they can get it twice.
-      </span>
-      <span className="flex flex-wrap gap-xs">
-        {button('Send it again', send)}
-        <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => setAsking(false)}>Do not send</button>
-      </span>
-    </span>
-  );
 }
 
 /** Each event has its own page state, so a row never acts under another event's address. */
@@ -224,7 +188,7 @@ function EventSignups({ eventId }) {
             ]}
             rowActions={(signup) => (
               <span className="inline-flex flex-wrap items-start gap-xs text-start align-top [&>section]:w-72 [&>section]:max-w-full">
-                {missedEmail(signup) ? <SendAgain signup={signup} busy={busy === signup.id} disabled={busy !== null} onSend={(confirmed) => sendAgain(signup, confirmed)} /> : null}
+                {missedEmail(signup) ? <SendAgain to={signup.name} mayHaveArrived={signup.notice.state === 'unknown'} busy={busy === signup.id} disabled={busy !== null} onSend={(confirmed) => sendAgain(signup, confirmed)} /> : null}
                 <DestructiveConfirm trigger={`Delete ${signup.name}`} triggerIcon="delete" confirmLabel="Delete this person" busyLabel="Deleting this person…"
                   busy={busy === signup.id} disabled={busy !== null}
                   consequence={`Their name and email address leave this list.${holdsPlace(signup) ? ' Their place opens for someone else.' : ''} They get no email about it.`}

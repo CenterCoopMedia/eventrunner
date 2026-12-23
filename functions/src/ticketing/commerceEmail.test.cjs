@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
-const { findUnconfirmedOrders, orderEmailCheckHandler, sendCancellationNotice, sendOrderConfirmations, sendPaymentNotice } = require('./commerceEmail.cjs');
+const { findUnconfirmedOrders, orderEmailCheckHandler, resendOrderNotice, sendCancellationNotice, sendOrderConfirmations, sendPaymentNotice } = require('./commerceEmail.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { resetTemplateCacheForTest } = require('../email/templates.cjs');
 const { createOnTicketWritten } = require('./entitlement.cjs');
@@ -450,7 +450,7 @@ test('a settling bank payment sends one processing notice, then one failure noti
   const provider = { name: 'test', async send(message) { sent.push(message); return { status: 'sent', providerMessageId: `synthetic-${sent.length}` }; } };
   const sendEmail = createEmailCore({ db, provider, getConfig }).send;
   const run = () => sendPaymentNotice({ db, getConfig, orderId: 'order-1', env, sendEmail });
-  assert.deepEqual(await run(), { sent: true, notice: 'processing' });
+  assert.deepEqual(await run(), { sent: true, notice: 'processing', failed: false, unknown: false });
   await run();
   assert.equal(sent.length, 1);
   assert.equal(sent[0].to, 'buyer@example.org');
@@ -461,7 +461,7 @@ test('a settling bank payment sends one processing notice, then one failure noti
   assert.equal((await sendOrderConfirmations({ db, getConfig, orderId: 'order-1', env, sendEmail })).skipped, 'not-confirmed');
 
   await db.collection('ticket_orders').doc('order-1').set({ status: 'failed', paymentStatus: 'failed', inventoryState: 'released' }, { merge: true });
-  assert.deepEqual(await run(), { sent: true, notice: 'failed' });
+  assert.deepEqual(await run(), { sent: true, notice: 'failed', failed: false, unknown: false });
   await run();
   assert.equal(sent.length, 2);
   assert.match(sent[1].subject, /did not go through/);
@@ -577,6 +577,86 @@ test('a replay of a send the provider has not accepted yet leaves the audit row 
   const id = createHash('sha256').update('ticket-cancelled:ticket-1').digest('hex');
   await db.collection('admin_logs').doc(id).set(attention);
   const result = await sendCancellationNotice({ db, getConfig, ticketId: 'ticket-1', before: { status: 'valid' }, env, sendEmail });
-  assert.deepEqual(result, { sent: false, failed: false });
+  assert.deepEqual(result, { sent: false, failed: false, unknown: false });
   assert.deepEqual((await db.collection('admin_logs').doc(id).get()).data(), attention);
+});
+
+/** A bank payment that failed, whose email the provider refuses while `answer` says so. */
+function noticeSite(extra) {
+  const db = fixture(extra);
+  const site = { db, sent: [], answer: { status: 'failed', error: 'refused', providerStatus: 422 } };
+  const provider = { name: 'test', async send(message) {
+    site.sent.push(message);
+    if (site.answer instanceof Error) throw site.answer;
+    return site.answer;
+  } };
+  site.sendEmail = createEmailCore({ db, provider, getConfig, log: { error() {}, warn() {} } }).send;
+  site.rows = async () => (await db.collection('admin_logs').get()).docs.map((snap) => ({ id: snap.id, ...snap.data() }));
+  site.resend = async (round, confirmed = false) => {
+    const [row] = await site.rows();
+    const read = async (name, id) => ({ id, ...(await db.collection(name).doc(id).get()).data() });
+    return resendOrderNotice({
+      db, getConfig, env, sendEmail: site.sendEmail, order: await read('ticket_orders', 'order-1'), tickets: [await read('tickets', 'ticket-1')],
+      noticeId: row.id, seenRound: round, confirmed, actorUid: 'staff',
+    });
+  };
+  return site;
+}
+const BANK_FAILED = { ...order, status: 'failed', paymentStatus: 'failed', checkoutStatus: 'complete', inventoryState: 'released', stripeSessionId: 'cs_test_bank' };
+
+test('a refused bank payment email is on the order, and staff send it again once', async () => {
+  const site = noticeSite({ 'ticket_orders/order-1': BANK_FAILED });
+  const trigger = () => sendPaymentNotice({ db: site.db, getConfig, orderId: 'order-1', env, sendEmail: site.sendEmail });
+  assert.equal((await trigger()).failed, true);
+  const [row] = await site.rows();
+  assert.equal(row.action, 'ticketing.payment-notice-needs-attention');
+  assert.deepEqual([row.orderId, row.details], ['order-1', { failed: 1, round: 0, unknown: false }]);
+
+  assert.equal(await site.resend(0), 'refused');
+  site.answer = { status: 'sent', providerMessageId: 'm' };
+  assert.deepEqual((await Promise.all([site.resend(1), site.resend(1)])).sort(), ['nothing', 'sent']);
+  assert.equal(site.sent.length, 3);
+  // The trigger runs again on every write of the order: it neither sends nor
+  // brings back the result of its own first try.
+  await trigger();
+  assert.equal(site.sent.length, 3);
+  const after = await site.rows();
+  assert.deepEqual(after.map(({ action, actorUid }) => [action, actorUid]), [['ticketing.payment-notice-sent', 'staff']]);
+  assert.equal(await site.resend(2), 'nothing');
+});
+
+test('a bank payment email that no longer says what is true is not sent again', async () => {
+  const site = noticeSite({ 'ticket_orders/order-1': BANK_FAILED });
+  await sendPaymentNotice({ db: site.db, getConfig, orderId: 'order-1', env, sendEmail: site.sendEmail });
+  await site.db.collection('ticket_orders').doc('order-1').update({ status: 'paid', paymentStatus: 'succeeded', inventoryState: 'sold' });
+  assert.equal(await site.resend(0), 'nothing');
+  assert.equal(site.sent.length, 1);
+});
+
+test('a cancellation email that may have arrived is sent again only when staff confirm', async () => {
+  const site = noticeSite({ 'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'cancelled', email: 'attendee@example.org' } });
+  site.answer = new Error('timeout');
+  await sendCancellationNotice({ db: site.db, getConfig, ticketId: 'ticket-1', before: { status: 'valid' }, env, sendEmail: site.sendEmail });
+  assert.equal(await site.resend(0), 'confirm');
+  assert.equal(site.sent.length, 1);
+  assert.equal(await site.resend(0, true), 'unknown');
+  site.answer = { status: 'sent', providerMessageId: 'm' };
+  assert.equal(await site.resend(1, true), 'sent');
+  assert.equal(site.sent.length, 3);
+  assert.deepEqual((await site.rows()).map(({ action }) => action), ['ticketing.cancellation-notice-sent']);
+});
+
+test('a send that stops half way keeps the row, with the warning that the email may have arrived', async () => {
+  const site = noticeSite({ 'ticket_orders/order-1': BANK_FAILED });
+  await sendPaymentNotice({ db: site.db, getConfig, orderId: 'order-1', env, sendEmail: site.sendEmail });
+  const working = site.sendEmail;
+  site.sendEmail = async () => { throw new Error('the server stopped'); };
+  await assert.rejects(site.resend(0), /the server stopped/);
+  const [row] = await site.rows();
+  assert.deepEqual([row.action, row.details], ['ticketing.payment-notice-needs-attention', { failed: 1, round: 1, unknown: true }]);
+  site.sendEmail = working;
+  site.answer = { status: 'sent', providerMessageId: 'm' };
+  assert.equal(await site.resend(0, true), 'nothing', 'the old view does not send');
+  assert.equal(await site.resend(1), 'confirm');
+  assert.equal(await site.resend(1, true), 'sent');
 });
