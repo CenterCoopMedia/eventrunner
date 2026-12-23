@@ -12,7 +12,7 @@
   .saved-notice {
     position: sticky;
     z-index: 30;
-    bottom: var(--window-notices-height, 0px);
+    bottom: calc(var(--window-notices-height, 0px) + var(--ticket-buy-bar-height, 0px));
   }
 
   /* Focus, toasts, page alerts and Back to top stay clear of it. */
@@ -20,7 +20,8 @@
     scroll-padding-block-end: calc(6rem + var(--window-notices-height, 0px));
   }
 
-  :root:has(.saved-notice) :is(.fixed.bottom-md, .focus-within\:bottom-md:focus-within) {
-    bottom: calc(var(--window-notices-height, 0px) + 4rem + env(safe-area-inset-bottom) + var(--space-md));
+  /* Both classes, so this wins over the ticket bar's own rule (ticketStep.css). */
+  :root:has(.notice-bar.saved-notice) :is(.fixed.bottom-md, .focus-within\:bottom-md:focus-within) {
+    bottom: calc(var(--window-notices-height, 0px) + var(--ticket-buy-bar-height, 0px) + 4rem + env(safe-area-inset-bottom) + var(--space-md));
   }
 }

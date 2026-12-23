@@ -26,7 +26,7 @@
 }
 
 /* Toasts, page alerts and Back to top sit above them. The saved-copy notice
-   and the ticket bar do too, by the same height in their own styles. */
+   and the ticket bar do too, in their own styles. */
 .fixed.bottom-md,
 .focus-within\:bottom-md:focus-within {
   bottom: calc(var(--window-notices-height, 0px) + var(--space-md));
