@@ -1,10 +1,9 @@
 ### Changed
 
 - From the day before the event until it ends, a signed-in person with a ticket
-  or a registration gets the code of My schedule, a session and My tickets, and
-  their saved sessions, while the page is idle, so these pages open with no
-  signal. Save-Data and 2G
-  connections download nothing early (#2433).
+  or a registration gets My schedule, a session, My tickets, the program and
+  their saved sessions while the page is idle, so these pages open with no
+  signal. Save-Data and 2G connections download nothing early (#2433).
 
 ### Fixed
 
