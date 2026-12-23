@@ -5,7 +5,7 @@ import { REPRESENTATIVE_LIMITS } from './organizationProfileForm.js';
 
 const EXPIRED = 'Tu sesión venció. Inicia sesión de nuevo.';
 const REFUSALS = Object.freeze({
-  unconfirmed: 'El servidor no confirmó tus cambios. Es posible que se hayan enviado. Recarga la página para comprobarlo antes de enviarlos de nuevo.',
+  unconfirmed: 'El servidor no confirmó tus cambios. Es posible que se hayan enviado. Abre esta página en otra pestaña para comprobarlo antes de enviarlos de nuevo.',
   unreachable: 'No pudimos conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.',
   unauthenticated: EXPIRED,
   unauthorized: EXPIRED,

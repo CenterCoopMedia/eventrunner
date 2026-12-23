@@ -64,7 +64,9 @@ describe('the organization profile in Spanish', () => {
     fireEvent.change(site, { target: { value: 'https://example.org' } });
     submit.mockRejectedValueOnce(refusal('unconfirmed'));
     fireEvent.click(send);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Es posible que se hayan enviado.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Es posible que se hayan enviado. Abre esta página en otra pestaña');
+    // The typed text stays, so the words must not ask for a reload.
+    expect(description).toHaveValue('Nuevo');
     submit.mockRejectedValueOnce(refusal('bad-request', 'url: must start with http:// or https://'));
     fireEvent.click(send);
     await waitFor(() => expect(site).toHaveAccessibleDescription(/Escribe un enlace que empiece por/));
