@@ -13,6 +13,7 @@ import AdminEntryLink from '../components/AdminEntryLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useContent } from '../contexts/ContentContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import LiveUpdatesCard from '../components/LiveUpdatesCard.jsx';
@@ -24,18 +25,19 @@ import SpeakerResourceCard from '../components/speaker/SpeakerResourceCard.jsx';
 import SpeakerStatusHeader from '../components/speaker/SpeakerStatusHeader.jsx';
 import { secondaryActionClass } from '../components/controlClasses.js';
 import { getOwnSpeakerProfile } from '../lib/speakerProfileApi.js';
+import { speakerRefusalWords } from '../lib/speakerSpanish.js';
 import { useOwnSpeaker } from '../lib/useOwnSpeaker.js';
 import { isSpeakerDashboardEligible } from '../lib/speakerDashboardEligibility.js';
 import { useRouteResult } from '../lib/routeResult.js';
 
 const SPEAKER_STATUS = Object.freeze({
   accepted: {
-    label: 'Accepted',
-    detail: 'An organizer is reviewing your speaker profile before it appears on the public programme.',
+    label: ['Accepted', 'Aceptado'],
+    detail: ['An organizer is reviewing your speaker profile before it appears on the public programme.', 'El equipo del evento revisa tu perfil de ponente antes de que aparezca en el programa público.'],
   },
   approved: {
-    label: 'Approved',
-    detail: 'Your speaker profile is live on the public programme.',
+    label: ['Approved', 'Aprobado'],
+    detail: ['Your speaker profile is live on the public programme.', 'Tu perfil de ponente ya aparece en el programa público.'],
   },
 });
 
@@ -48,6 +50,7 @@ const statusCardClass =
 export default function SpeakerDashboard() {
   const accountViews = useOutletContext();
   const location = useLocation();
+  const { text } = usePublicLanguage();
   const { user } = useAuth();
   const { eventConfig, features } = useEventConfig();
   const { scheduleData } = useContent();
@@ -77,7 +80,7 @@ export default function SpeakerDashboard() {
             scope,
             status: 'error',
             speaker: null,
-            error: error?.message || 'Your speaker dashboard could not be loaded.',
+            error: speakerRefusalWords(error, 'Your speaker dashboard could not be loaded.', 'No se pudo cargar tu panel de ponente. Inténtalo de nuevo en un momento.'),
           });
         }
       },
@@ -107,7 +110,7 @@ export default function SpeakerDashboard() {
   if (user && (accountStatus === 'pending-account' || (!speakerId && linkPending))) {
     return (
       <div className="mt-lg">
-        <LoadingState pageLoad label="Loading your speaker dashboard…" />
+        <LoadingState pageLoad label={text('Loading your speaker dashboard…', 'Cargando tu panel de ponente…')} />
       </div>
     );
   }
@@ -118,9 +121,9 @@ export default function SpeakerDashboard() {
     // resumes its owner-checked load without losing the requested URL.
     return (
       <article className="mx-auto max-w-md">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Sign in to continue</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Sign in to continue', 'Inicia sesión para continuar')}</h1>
         <p className="mt-xs text-body text-text-secondary text-pretty">
-          Your speaker dashboard is part of your account. Sign in below to continue where you left off.
+          {text('Your speaker dashboard is part of your account. Sign in below to continue where you left off.', 'Tu panel de ponente es parte de tu cuenta. Inicia sesión aquí abajo para continuar donde lo dejaste.')}
         </p>
         <div className="mt-lg">
           <SignInPanel />
@@ -133,11 +136,11 @@ export default function SpeakerDashboard() {
   if (load.scope === scope && load.status === 'error') {
     return (
       <EmptyState
-        title="Your speaker dashboard could not be loaded"
-        description={load.error}
+        title={text('Your speaker dashboard could not be loaded', 'No se pudo cargar tu panel de ponente')}
+        description={text(...load.error)}
         action={
           <button type="button" onClick={() => setAttempt((value) => value + 1)} className={secondaryActionClass}>
-            Try again
+            {text('Try again', 'Inténtalo de nuevo')}
           </button>
         }
       />
@@ -147,7 +150,7 @@ export default function SpeakerDashboard() {
   if (!ready) {
     return (
       <div className="mt-lg">
-        <LoadingState pageLoad label="Loading your speaker dashboard…" />
+        <LoadingState pageLoad label={text('Loading your speaker dashboard…', 'Cargando tu panel de ponente…')} />
       </div>
     );
   }
@@ -163,9 +166,9 @@ export default function SpeakerDashboard() {
   return (
     <article>
       <header>
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">Speaker dashboard</h1>
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Speaker dashboard', 'Panel de ponente')}</h1>
         <p className="mt-xs text-body text-text-secondary">
-          Welcome back{name ? `, ${name}` : ''}. This is your place at the event.
+          {text(`Welcome back${name ? `, ${name}` : ''}. This is your place at the event.`, `Te damos la bienvenida de nuevo${name ? `, ${name}` : ''}. Este es tu lugar en el evento.`)}
         </p>
         <AdminEntryLink account={accountViews} />
       </header>
@@ -203,17 +206,17 @@ export default function SpeakerDashboard() {
         <div className="mt-xl grid items-start gap-lg lg:grid-cols-2">
           <section aria-labelledby="speaker-status-heading" className={statusCardClass}>
             <h2 id="speaker-status-heading" className="font-heading text-h3 font-semibold text-text-primary">
-              Your speaker profile
+              {text('Your speaker profile', 'Tu perfil de ponente')}
             </h2>
             <dl className="mt-md font-data text-caption">
               <div>
-                <dt className="text-text-secondary">Speaker status</dt>
-                <dd className="text-text-primary">{status.label}</dd>
+                <dt className="text-text-secondary">{text('Speaker status', 'Estado como ponente')}</dt>
+                <dd className="text-text-primary">{text(...status.label)}</dd>
               </div>
             </dl>
-            <p className="mt-sm text-body text-text-secondary">{status.detail}</p>
+            <p className="mt-sm text-body text-text-secondary">{text(...status.detail)}</p>
             <Link to="/speaker/profile" className={`${secondaryActionClass} mt-md`}>
-              Edit your speaker profile
+              {text('Edit your speaker profile', 'Editar tu perfil de ponente')}
             </Link>
           </section>
 

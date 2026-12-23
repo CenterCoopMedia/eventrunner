@@ -20,6 +20,7 @@ import {
   typeLabel,
   uploadSpeakerPhoto,
 } from '../../lib/speakerProfileApi.js';
+import { speakerRefusalWords } from '../../lib/speakerSpanish.js';
 import AssetImage from './AssetImage.jsx';
 import PhotoCrop from './PhotoCrop.jsx';
 import DefaultAvatarPicker from './DefaultAvatarPicker.jsx';
@@ -31,8 +32,8 @@ export default function SpeakerPhotoField({
   speakerId,
   value,
   onChange,
-  label = 'Photo',
-  saveNote = 'Save to publish the change; an organizer reviews it before it appears on the public programme.',
+  label,
+  saveNote,
   appearance = 'public',
   onBusyChange = null,
 }) {
@@ -57,7 +58,7 @@ export default function SpeakerPhotoField({
       const { path } = await uploadSpeakerPhoto({ user, speakerId, file });
       onChange(path);
     } catch (err) {
-      setError(err?.message || 'Your photo could not be uploaded. Try again.');
+      setError(speakerRefusalWords(err, 'Your photo could not be uploaded. Try again.', 'No se pudo subir tu foto. Inténtalo de nuevo.'));
     } finally {
       setBusy(false);
       setCropFile(null);
@@ -71,13 +72,10 @@ export default function SpeakerPhotoField({
     // Same pre-check ProfilePhotoField runs: a courtesy that turns a server
     // rejection into a sentence before a slow upload even starts, not the
     // boundary — speakerPhotoUpload enforces the same limits server-side.
-    const problem = checkFile(file, {
-      types: SPEAKER_PHOTO_TYPES,
-      maxBytes: SPEAKER_PHOTO_MAX_BYTES,
-      exclusive: true,
-    });
+    const limits = { types: SPEAKER_PHOTO_TYPES, maxBytes: SPEAKER_PHOTO_MAX_BYTES, exclusive: true };
+    const problem = checkFile(file, limits);
     if (problem) {
-      setError(problem);
+      setError([problem, checkFile(file, { ...limits, text: (_english, spanish) => spanish })]);
       if (inputRef.current) inputRef.current.value = '';
       return;
     }
@@ -104,19 +102,19 @@ export default function SpeakerPhotoField({
       role="group"
       aria-labelledby={labelId}
     >
-      <span id={labelId} className={admin ? 'block text-admin-base font-semibold text-admin-ink' : 'block font-semibold text-text-primary'}>{label}</span>
+      <span id={labelId} className={admin ? 'block text-admin-base font-semibold text-admin-ink' : 'block font-semibold text-text-primary'}>{label ?? text('Photo', 'Foto')}</span>
       {/* Square portrait, brand radius (design brief §2.4) — not a circle. */}
       <div className="flex items-center gap-4">
         {value && !defaultUrl ? (
           <AssetImage
             path={value}
-            alt="Your current speaker photo"
+            alt={text('Your current speaker photo', 'Tu foto de ponente actual')}
             className={frameClass}
           />
         ) : defaultUrl ? (
           <img
             src={defaultUrl}
-            alt="Your chosen default avatar"
+            alt={text('Your chosen default avatar', 'El avatar predeterminado que elegiste')}
             className={frameClass}
           />
         ) : (
@@ -126,7 +124,7 @@ export default function SpeakerPhotoField({
               ? 'flex h-20 w-20 items-center justify-center rounded-admin border border-dashed border-admin-rule-strong text-admin-sm text-admin-ink-secondary'
               : 'flex h-20 w-20 items-center justify-center rounded-brand border border-dashed border-text-primary/20 text-xs text-text-secondary'}
           >
-            None
+            {text('None', 'Ninguna')}
           </span>
         )}
         <div className="flex flex-col gap-2">
@@ -134,7 +132,7 @@ export default function SpeakerPhotoField({
             htmlFor="speaker-photo"
             className={uploadClass}
           >
-            <BusyLabel busy={busy} pending="Uploading the photo…">{value ? 'Replace photo' : 'Upload a photo'}</BusyLabel>
+            <BusyLabel busy={busy} pending={text('Uploading the photo…', 'Subiendo la foto…')}>{value ? text('Replace photo', 'Cambiar la foto') : text('Upload a photo', 'Subir una foto')}</BusyLabel>
           </label>
           <input
             id="speaker-photo"
@@ -155,7 +153,7 @@ export default function SpeakerPhotoField({
               onClick={remove}
               disabled={busy}
             >
-              Remove photo
+              {text('Remove photo', 'Quitar la foto')}
             </button>
           ) : null}
         </div>
@@ -168,14 +166,14 @@ export default function SpeakerPhotoField({
           onCancel={() => setCropFile(null)}
         />
       ) : null}
-      <DefaultAvatarPicker value={value} onChange={onChange} namePrefix="speaker" tone={admin ? 'admin' : 'public'} />
+      <DefaultAvatarPicker value={value} onChange={onChange} namePrefix="speaker" tone={admin ? 'admin' : 'public'} text={text} />
       <p id="speaker-photo-hint" className={admin ? 'text-admin-sm text-admin-ink-secondary' : 'text-sm text-text-secondary'}>
-        {SPEAKER_PHOTO_TYPES.map(typeLabel).join(', ')} · up to{' '}
-        {formatBytes(SPEAKER_PHOTO_MAX_BYTES)}. {saveNote}
+        {SPEAKER_PHOTO_TYPES.map(typeLabel).join(', ')} · {text('up to', 'hasta')}{' '}
+        {formatBytes(SPEAKER_PHOTO_MAX_BYTES)}. {saveNote ?? text('Save to publish the change; an organizer reviews it before it appears on the public programme.', 'Guarda para publicar el cambio. El equipo del evento lo revisa antes de que aparezca en el programa público.')}
       </p>
       {error ? (
         <p role="alert" className={admin ? 'text-admin-sm text-admin-state-error' : 'text-sm text-danger'}>
-          {error}
+          {text(...error)}
         </p>
       ) : null}
     </div>

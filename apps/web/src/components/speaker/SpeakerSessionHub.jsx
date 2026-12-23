@@ -10,6 +10,7 @@ import { Tab, TabList, TabPanel, Tabs } from '../forms/Tabs.jsx';
 import { useSessionSpeakerNames } from '../SessionCard.jsx';
 import { sessionCancelled, sessionPlainTitle } from 'shared/sessionCancelled';
 import { sessionRoom } from 'shared/venue';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { formatSessionTimeRange } from '../../lib/sessionTime.js';
 import { selectOwnSpeakerSessions } from '../../lib/speakerSessions.js';
 import SpeakerSessionMaterials from './SpeakerSessionMaterials.jsx';
@@ -27,15 +28,16 @@ function Detail({ term, children, className = '' }) {
 }
 
 function SessionDetails({ eventConfig, session }) {
-  const range = formatSessionTimeRange(eventConfig, session);
+  const { text, language } = usePublicLanguage();
+  const range = formatSessionTimeRange(eventConfig, session, language);
   const day = Array.isArray(eventConfig?.days)
     ? eventConfig.days.find((candidate) => candidate?.id === session.dayId)
     : null;
 
   return (
     <dl className="grid gap-md sm:grid-cols-2">
-      {sessionCancelled(session) ? <Detail term="Status" className="sm:col-span-2">Cancelled. This session will not take place.</Detail> : null}
-      <Detail term="Time">
+      {sessionCancelled(session) ? <Detail term={text('Status', 'Estado')} className="sm:col-span-2">{text('Cancelled. This session will not take place.', 'Cancelada. Esta sesión no se realizará.')}</Detail> : null}
+      <Detail term={text('Time', 'Hora')}>
         {day?.label ? <span>{day.label}</span> : null}
         {day?.label ? ' · ' : null}
         {range ? (
@@ -49,14 +51,14 @@ function SessionDetails({ eventConfig, session }) {
             {range.zone ? <span className="ms-2xs">{range.zone}</span> : null}
           </span>
         ) : (
-          'To be announced'
+          text('To be announced', 'Por confirmar')
         )}
       </Detail>
-      <Detail term="Room">{sessionRoom(eventConfig, session) || 'To be announced'}</Detail>
-      <Detail term="Format">{session.type || 'Not specified'}</Detail>
-      <Detail term="Description" className="sm:col-span-2">
+      <Detail term={text('Room', 'Sala')}>{sessionRoom(eventConfig, session) || text('To be announced', 'Por confirmar')}</Detail>
+      <Detail term={text('Format', 'Formato')}>{session.type || text('Not specified', 'Sin especificar')}</Detail>
+      <Detail term={text('Description', 'Descripción')} className="sm:col-span-2">
         <span className="whitespace-pre-line text-pretty">
-          {session.description || 'No description is available.'}
+          {session.description || text('No description is available.', 'No hay descripción.')}
         </span>
       </Detail>
     </dl>
@@ -64,11 +66,12 @@ function SessionDetails({ eventConfig, session }) {
 }
 
 function CoSpeakers({ session, speakerId }) {
+  const { text } = usePublicLanguage();
   const publicSpeakers = useSessionSpeakerNames(session?.speakerIds);
   const coSpeakers = publicSpeakers.filter((speaker) => speaker.id !== speakerId);
 
   if (coSpeakers.length === 0) {
-    return <p className="text-body text-text-secondary">No co-speakers are listed for this session.</p>;
+    return <p className="text-body text-text-secondary">{text('No co-speakers are listed for this session.', 'Esta sesión no tiene otros ponentes en el programa.')}</p>;
   }
 
   return (
@@ -89,6 +92,7 @@ export default function SpeakerSessionHub(props) {
 function SpeakerSessionHubContent({
   eventConfig, scheduleData, speakerId, user, requestedSessionId, requestedTab, navigationKey, onMaterialsChanged,
 }) {
+  const { text, language } = usePublicLanguage();
   const discussion = useSpeakerDiscussion({ user, speakerId });
   const sessions = useMemo(
     () => selectOwnSpeakerSessions(scheduleData, speakerId, eventConfig),
@@ -123,30 +127,32 @@ function SpeakerSessionHubContent({
 
   return (
     <section aria-labelledby="speaker-sessions-heading" className="mt-xl">
-      <SectionHead id="speaker-sessions-heading" title="Your sessions" />
+      <SectionHead id="speaker-sessions-heading" title={text('Your sessions', 'Tus sesiones')} />
       <div className="mt-md">
         {selectedSession ? (
           <SelectField
-            label="Session"
+            label={text('Session', 'Sesión')}
             value={selectedSession.id}
             onChange={setSelectedId}
-            options={sessions.map((session) => ({ value: session.id, label: sessionPlainTitle(session) }))}
+            options={sessions.map((session) => ({ value: session.id, label: sessionPlainTitle(session, { language }) }))}
           />
         ) : (
-          <p className="text-body text-text-secondary">No sessions are assigned to you.</p>
+          <p className="text-body text-text-secondary">{text('No sessions are assigned to you.', 'No tienes sesiones asignadas.')}</p>
         )}
         <div className="mt-md">
           <Tabs value={selectedSession ? activeTab : 'discussion'} onChange={setActiveTab}
             tabs={selectedSession ? TAB_IDS : ['discussion']}>
-            <TabList label={selectedSession ? 'Session information and speaker discussion points' : 'Speaker discussion points'}>
+            <TabList label={selectedSession
+              ? text('Session information and speaker discussion points', 'Información de la sesión y puntos de conversación')
+              : text('Speaker discussion points', 'Puntos de conversación')}>
               {selectedSession ? (
                 <>
-                  <Tab id="details">Details</Tab>
-                  <Tab id="co-speakers">Co-speakers</Tab>
-                  <Tab id="materials">Materials</Tab>
+                  <Tab id="details">{text('Details', 'Detalles')}</Tab>
+                  <Tab id="co-speakers">{text('Co-speakers', 'Otros ponentes')}</Tab>
+                  <Tab id="materials">{text('Materials', 'Materiales')}</Tab>
                 </>
               ) : null}
-              <Tab id="discussion">Discussion points</Tab>
+              <Tab id="discussion">{text('Discussion points', 'Puntos de conversación')}</Tab>
             </TabList>
             <TabPanel id="discussion">
               <SpeakerDiscussionPoints discussion={discussion} />

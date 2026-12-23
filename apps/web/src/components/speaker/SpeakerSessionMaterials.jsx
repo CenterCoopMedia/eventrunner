@@ -7,6 +7,8 @@ import {
   updateSpeakerMaterial,
   uploadSpeakerMaterialFile,
 } from '../../lib/speakerMaterialsApi.js';
+import { speakerRefusalWords } from '../../lib/speakerSpanish.js';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useCreateOnce } from '../../lib/useCreateOnce.js';
 import {
   inputClass,
@@ -18,19 +20,16 @@ import BusyLabel from '../BusyLabel.jsx';
 import { isEditConflict } from '../../admin/editConflict.jsx';
 
 const REVIEW_LABELS = Object.freeze({
-  pending: 'Awaiting review',
-  approved: 'Approved',
-  rejected: 'Changes requested',
+  pending: ['Awaiting review', 'En espera de revisión'],
+  approved: ['Approved', 'Aprobado'],
+  rejected: ['Changes requested', 'Se pidieron cambios'],
 });
 
-function errorMessage(error, fallback) {
-  return typeof error?.message === 'string' && error.message ? error.message : fallback;
-}
-
 function ReviewStatus({ value }) {
+  const { text } = usePublicLanguage();
   return (
     <span className="inline-flex rounded-brand border-hairline border-rule-hairline bg-surface-alt px-xs py-3xs font-data text-caption text-text-secondary">
-      {REVIEW_LABELS[value] ?? 'Review status unavailable'}
+      {text(...(REVIEW_LABELS[value] ?? ['Review status unavailable', 'Estado de revisión no disponible']))}
     </span>
   );
 }
@@ -40,6 +39,7 @@ function openedOf(material) {
 }
 
 function MaterialEditor({ material, sessionId, user, onSaved, onCancel }) {
+  const { text } = usePublicLanguage();
   const [filename, setFilename] = useState(material.filename ?? '');
   const [url, setUrl] = useState(material.url ?? '');
   const [error, setError] = useState(null);
@@ -77,13 +77,13 @@ function MaterialEditor({ material, sessionId, user, onSaved, onCancel }) {
             ...opened.current,
             ...Object.fromEntries(refused.filter((field) => field in theirs).map((field) => [field, theirs[field]])),
           };
-          setError('Someone else changed this item after you opened it. Your edits are still here. Save again to replace their version with yours, or cancel to see theirs.');
+          setError(['Someone else changed this item after you opened it. Your edits are still here. Save again to replace their version with yours, or cancel to see theirs.', 'Otra persona cambió este material después de que lo abriste. Tus cambios siguen aquí. Guarda de nuevo para reemplazar su versión con la tuya, o cancela para ver la suya.']);
         } catch {
-          setError('Someone else changed this item after you opened it, and their version could not be read. Your edits are still here. Save again to try again, or cancel to see theirs.');
+          setError(['Someone else changed this item after you opened it, and their version could not be read. Your edits are still here. Save again to try again, or cancel to see theirs.', 'Otra persona cambió este material después de que lo abriste, y no pudimos leer su versión. Tus cambios siguen aquí. Guarda de nuevo para volver a intentarlo, o cancela para ver la suya.']);
         }
         return;
       }
-      setError(errorMessage(nextError, 'The material could not be updated.'));
+      setError(speakerRefusalWords(nextError, 'The material could not be updated.', 'No se pudo cambiar el material. Inténtalo de nuevo.'));
     } finally {
       setSaving(false);
     }
@@ -91,11 +91,11 @@ function MaterialEditor({ material, sessionId, user, onSaved, onCancel }) {
 
   return (
     <form onSubmit={save} className="mt-sm grid gap-sm rounded-brand border-hairline border-rule-hairline p-sm">
-      <TextField label="Display name" value={filename} onChange={setFilename} required />
+      <TextField label={text('Display name', 'Nombre que se muestra')} value={filename} onChange={setFilename} required />
       {material.type === 'link' ? (
-        <TextField label="Link URL" type="url" value={url} onChange={setUrl} required />
+        <TextField label={text('Link URL', 'Dirección del enlace')} type="url" value={url} onChange={setUrl} required />
       ) : null}
-      {error ? <p role="alert" className="text-caption text-danger">{error}</p> : null}
+      {error ? <p role="alert" className="text-caption text-danger">{text(...error)}</p> : null}
       <div className="flex flex-wrap gap-xs">
         <button
           type="submit"
@@ -103,10 +103,10 @@ function MaterialEditor({ material, sessionId, user, onSaved, onCancel }) {
           aria-disabled={saving ? 'true' : undefined}
           aria-busy={saving ? 'true' : undefined}
         >
-          <BusyLabel busy={saving} pending="Saving your materials…">Save changes</BusyLabel>
+          <BusyLabel busy={saving} pending={text('Saving your materials…', 'Guardando tus materiales…')}>{text('Save changes', 'Guardar los cambios')}</BusyLabel>
         </button>
         <button type="button" className={secondaryActionClass} onClick={() => onCancel(conflicted)}>
-          Cancel
+          {text('Cancel', 'Cancelar')}
         </button>
       </div>
     </form>
@@ -114,6 +114,7 @@ function MaterialEditor({ material, sessionId, user, onSaved, onCancel }) {
 }
 
 function MaterialRow({ material, sessionId, speakerId, user, onSaved, onReload }) {
+  const { text } = usePublicLanguage();
   const [editing, setEditing] = useState(false);
   const ownMaterial = material.submittedBySpeakerId === speakerId;
   const editable = ownMaterial && material.reviewStatus === 'pending';
@@ -123,10 +124,11 @@ function MaterialRow({ material, sessionId, speakerId, user, onSaved, onReload }
       <div className="flex flex-wrap items-start justify-between gap-sm">
         <div className="min-w-0">
           <p className="break-words text-body font-semibold text-text-primary">
-            {material.filename || (material.type === 'link' ? 'External link' : 'Untitled file')}
+            {material.filename || (material.type === 'link' ? text('External link', 'Enlace externo') : text('Untitled file', 'Archivo sin nombre'))}
           </p>
           <p className="mt-3xs font-data text-caption text-text-secondary">
-            {material.type === 'link' ? 'Link' : 'File'}{ownMaterial ? ' · Submitted by you' : ' · Submitted for this session'}
+            {material.type === 'link' ? text('Link', 'Enlace') : text('File', 'Archivo')}
+            {ownMaterial ? text(' · Submitted by you', ' · Lo enviaste tú') : text(' · Submitted for this session', ' · Enviado para esta sesión')}
           </p>
         </div>
         <ReviewStatus value={material.reviewStatus} />
@@ -138,12 +140,12 @@ function MaterialRow({ material, sessionId, speakerId, user, onSaved, onReload }
           aria-expanded={editing}
           onClick={() => setEditing((current) => !current)}
         >
-          {editing ? 'Close editor' : 'Edit'}
+          {editing ? text('Close editor', 'Cerrar el editor') : text('Edit', 'Editar')}
         </button>
       ) : null}
       {ownMaterial && material.reviewStatus !== 'pending' ? (
         <p className="mt-sm text-caption text-text-secondary">
-          An organizer has reviewed this item. Ask an organizer if it must change.
+          {text('An organizer has reviewed this item. Ask an organizer if it must change.', 'El equipo del evento ya revisó este material. Escríbele si tiene que cambiar.')}
         </p>
       ) : null}
       {editing ? (
@@ -160,6 +162,7 @@ function MaterialRow({ material, sessionId, speakerId, user, onSaved, onReload }
 }
 
 export default function SpeakerSessionMaterials({ sessionId, speakerId, onMaterialsChanged }) {
+  const { text } = usePublicLanguage();
   const { user } = useAuth();
   const requestIdRef = useRef(0);
   const fileInputRef = useRef(null);
@@ -169,7 +172,7 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
   const [linkState, setLinkState] = useState({ busy: false, error: null });
   const [file, setFile] = useState(null);
   const [fileState, setFileState] = useState({ busy: false, error: null });
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(null);
 
   const userId = user?.uid ?? null;
   const scopeKey = `${userId ?? ''}:${speakerId ?? ''}:${sessionId ?? ''}`;
@@ -188,7 +191,7 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
     setLinkState({ busy: false, error: null });
     setFile(null);
     setFileState({ busy: false, error: null });
-    setNotice('');
+    setNotice(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   }, [userId, sessionId, speakerId]);
 
@@ -209,7 +212,7 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
           setLoad({
             ...request,
             status: 'error',
-            error: errorMessage(error, 'Your materials could not be loaded.'),
+            error: speakerRefusalWords(error, 'Your materials could not be loaded.', 'No se pudieron cargar tus materiales. Inténtalo de nuevo.'),
           });
         }
       },
@@ -219,7 +222,7 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
     };
   }, [user, sessionId, scopeKey, canRead, attempt]);
 
-  function refresh(message = '', expectedScope = scopeKey) {
+  function refresh(message = null, expectedScope = scopeKey) {
     if (scopeKeyRef.current !== expectedScope) return;
     onMaterialsChanged?.();
     setNotice(message);
@@ -237,11 +240,11 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
       if (scopeKeyRef.current !== operationScope) return;
       setLink({ url: '', label: '' });
       setLinkState({ busy: false, error: null });
-      refresh('Link sent for organizer review.', operationScope);
+      refresh(['Link sent for organizer review.', 'Enlace enviado. El equipo del evento lo revisará.'], operationScope);
     } catch (error) {
       if (scopeKeyRef.current !== operationScope) return;
-      setLinkState({ busy: false, error: errorMessage(error, 'The link could not be added.') });
-      if (error?.code === 'already-created') refresh('', operationScope);
+      setLinkState({ busy: false, error: speakerRefusalWords(error, 'The link could not be added.', 'No se pudo agregar el enlace. Inténtalo de nuevo.') });
+      if (error?.code === 'already-created') refresh(null, operationScope);
     }
   }
 
@@ -258,11 +261,11 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
       if (fileInputRef.current) fileInputRef.current.value = '';
       setFile(null);
       setFileState({ busy: false, error: null });
-      refresh('File sent for organizer review.', operationScope);
+      refresh(['File sent for organizer review.', 'Archivo enviado. El equipo del evento lo revisará.'], operationScope);
     } catch (error) {
       if (scopeKeyRef.current !== operationScope) return;
-      setFileState({ busy: false, error: errorMessage(error, 'The file could not be uploaded.') });
-      if (error?.code === 'already-created') refresh('', operationScope);
+      setFileState({ busy: false, error: speakerRefusalWords(error, 'The file could not be uploaded.', 'No se pudo subir el archivo. Inténtalo de nuevo.') });
+      if (error?.code === 'already-created') refresh(null, operationScope);
     }
   }
 
@@ -271,27 +274,27 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
       <LoadingState
         key={`${scopeKey}:${attempt}`}
         active={loading}
-        label="Loading materials…"
-        completion={ready && !notice ? 'Session materials are ready.' : ''}
+        label={text('Loading materials…', 'Cargando los materiales…')}
+        completion={ready && !notice ? text('Session materials are ready.', 'Los materiales de la sesión están listos.') : ''}
         rows={0}
         onRetry={canRead ? retryRead : undefined}
       />
-      <div role="region" aria-label="Session materials" aria-busy={loading} className="grid gap-lg">
+      <div role="region" aria-label={text('Session materials', 'Materiales de la sesión')} aria-busy={loading} className="grid gap-lg">
         {!loading && load.status === 'error' ? (
           <div>
-            <p role="alert" className="text-body text-danger">{load.error}</p>
+            <p role="alert" className="text-body text-danger">{text(...load.error)}</p>
             <button type="button" className={`${secondaryActionClass} mt-sm`} onClick={retryRead}>
-              Try again
+              {text('Try again', 'Inténtalo de nuevo')}
             </button>
           </div>
         ) : null}
         {ready ? <section aria-labelledby="submitted-materials-heading">
           <h3 id="submitted-materials-heading" className="font-heading text-h3 font-semibold text-text-primary">
-            Submitted materials
+            {text('Submitted materials', 'Materiales enviados')}
           </h3>
-          {notice ? <p role="status" className="mt-xs text-caption text-text-secondary">{notice}</p> : null}
+          {notice ? <p role="status" className="mt-xs text-caption text-text-secondary">{text(...notice)}</p> : null}
           {load.materials.length === 0 ? (
-            <p className="mt-sm text-body text-text-secondary">No materials have been sent for this session.</p>
+            <p className="mt-sm text-body text-text-secondary">{text('No materials have been sent for this session.', 'No se han enviado materiales para esta sesión.')}</p>
           ) : (
             <ul className="mt-sm divide-y divide-rule-hairline">
               {load.materials.map((material) => (
@@ -301,8 +304,8 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
                   sessionId={sessionId}
                   speakerId={speakerId}
                   user={user}
-                  onSaved={() => refresh('Material updated.', scopeKey)}
-                  onReload={() => refresh('', scopeKey)}
+                  onSaved={() => refresh(['Material updated.', 'Material actualizado.'], scopeKey)}
+                  onReload={() => refresh(null, scopeKey)}
                 />
               ))}
             </ul>
@@ -312,39 +315,39 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
         {/* Keep the browser's file selection through a read or retry. */}
         <div hidden={!ready} className={ready ? 'grid gap-lg md:grid-cols-2' : undefined}>
           <form onSubmit={submitLink} className="grid content-start gap-sm border-t-hairline border-rule-hairline pt-sm">
-            <h3 className="font-heading text-h3 font-semibold text-text-primary">Add a link</h3>
+            <h3 className="font-heading text-h3 font-semibold text-text-primary">{text('Add a link', 'Agregar un enlace')}</h3>
             <TextField
-              label="Link URL"
+              label={text('Link URL', 'Dirección del enlace')}
               type="url"
               value={link.url}
               onChange={(url) => setLink((current) => ({ ...current, url }))}
               required
             />
             <TextField
-              label="Display name"
+              label={text('Display name', 'Nombre que se muestra')}
               value={link.label}
               onChange={(label) => setLink((current) => ({ ...current, label }))}
-              hint="Optional. If blank, the item is called External link."
+              hint={text('Optional. If blank, the item is called External link.', 'Opcional. Si lo dejas vacío, el material se llama External link.')}
             />
-            {linkState.error ? <p role="alert" className="text-caption text-danger">{linkState.error}</p> : null}
+            {linkState.error ? <p role="alert" className="text-caption text-danger">{text(...linkState.error)}</p> : null}
             <button
               type="submit"
               className={primaryActionClass}
               aria-disabled={linkState.busy ? 'true' : undefined}
               aria-busy={linkState.busy ? 'true' : undefined}
             >
-              <BusyLabel busy={linkState.busy} pending="Sending the link…">Send link</BusyLabel>
+              <BusyLabel busy={linkState.busy} pending={text('Sending the link…', 'Enviando el enlace…')}>{text('Send link', 'Enviar el enlace')}</BusyLabel>
             </button>
           </form>
 
           <form onSubmit={submitFile} className="grid content-start gap-sm border-t-hairline border-rule-hairline pt-sm">
-            <h3 className="font-heading text-h3 font-semibold text-text-primary">Upload a file</h3>
+            <h3 className="font-heading text-h3 font-semibold text-text-primary">{text('Upload a file', 'Subir un archivo')}</h3>
             <div className="flex flex-col gap-2xs">
               <label htmlFor={`speaker-material-file-${sessionId}`} className="font-data text-caption font-semibold text-text-primary">
-                File
+                {text('File', 'Archivo')}
               </label>
               <p id={`speaker-material-file-${sessionId}-hint`} className="text-caption text-text-secondary">
-                The file limit is 9 MB.
+                {text('The file limit is 9 MB.', 'El límite es de 9 MB por archivo.')}
               </p>
               <input
                 ref={fileInputRef}
@@ -356,14 +359,14 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
                 required
               />
             </div>
-            {fileState.error ? <p role="alert" className="text-caption text-danger">{fileState.error}</p> : null}
+            {fileState.error ? <p role="alert" className="text-caption text-danger">{text(...fileState.error)}</p> : null}
             <button
               type="submit"
               className={primaryActionClass}
               aria-disabled={fileState.busy ? 'true' : undefined}
               aria-busy={fileState.busy ? 'true' : undefined}
             >
-              <BusyLabel busy={Boolean(fileState.busy)} pending="Uploading the file…">Upload file</BusyLabel>
+              <BusyLabel busy={Boolean(fileState.busy)} pending={text('Uploading the file…', 'Subiendo el archivo…')}>{text('Upload file', 'Subir archivo')}</BusyLabel>
             </button>
           </form>
         </div>

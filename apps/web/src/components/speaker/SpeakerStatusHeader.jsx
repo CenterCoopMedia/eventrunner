@@ -5,6 +5,7 @@ import { getEventPhase } from 'shared/config/lifecycle';
 import { sessionRoom } from 'shared/venue';
 import EventCountdown from '../EventCountdown.jsx';
 import SectionHead from '../editorial/SectionHead.jsx';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useEventClock } from '../../hooks/useEventClock.js';
 import { formatSessionTimeRange } from '../../lib/sessionTime.js';
 import {
@@ -15,12 +16,13 @@ import {
 const FINISHED_PHASES = new Set(['ended', 'archived']);
 
 export default function SpeakerStatusHeader({ eventConfig, scheduleData, speakerId }) {
+  const { text, language } = usePublicLanguage();
   const now = useEventClock();
   const phase = getEventPhase(eventConfig, now);
   const finished = FINISHED_PHASES.has(phase);
   const sessions = selectOwnSpeakerSessions(scheduleData, speakerId, eventConfig);
   const nextSession = finished ? null : nextSpeakerSession(sessions, eventConfig, now);
-  const range = nextSession ? formatSessionTimeRange(eventConfig, nextSession) : null;
+  const range = nextSession ? formatSessionTimeRange(eventConfig, nextSession, language) : null;
   const room = sessionRoom(eventConfig, nextSession);
   const day = nextSession && Array.isArray(eventConfig?.days)
     ? eventConfig.days.find((candidate) => candidate?.id === nextSession.dayId)
@@ -32,8 +34,8 @@ export default function SpeakerStatusHeader({ eventConfig, scheduleData, speaker
         <section aria-labelledby="speaker-next-session-heading" className="min-w-0">
           <SectionHead
             id="speaker-next-session-heading"
-            title={nextSession?.title || 'Next session'}
-            folio={nextSession ? 'Next session' : null}
+            title={nextSession?.title || text('Next session', 'Próxima sesión')}
+            folio={nextSession ? text('Next session', 'Próxima sesión') : null}
           />
           {nextSession ? (
             <>
@@ -51,7 +53,7 @@ export default function SpeakerStatusHeader({ eventConfig, scheduleData, speaker
                     {range.zone ? <span className="ms-2xs">{range.zone}</span> : null}
                   </span>
                 ) : (
-                  'Time to be announced'
+                  text('Time to be announced', 'Hora por confirmar')
                 )}
               </p>
               {room ? (
@@ -61,7 +63,7 @@ export default function SpeakerStatusHeader({ eventConfig, scheduleData, speaker
               ) : null}
             </>
           ) : (
-            <p className="mt-sm text-body text-text-secondary">No upcoming session is scheduled.</p>
+            <p className="mt-sm text-body text-text-secondary">{text('No upcoming session is scheduled.', 'No tienes ninguna sesión próxima en el programa.')}</p>
           )}
         </section>
       ) : null}

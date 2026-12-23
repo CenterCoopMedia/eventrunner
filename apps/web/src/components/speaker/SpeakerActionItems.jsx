@@ -4,11 +4,13 @@ import Progress from '../Progress.jsx';
 import LoadingState from '../LoadingState.jsx';
 import { secondaryActionClass } from '../controlClasses.js';
 import { speakerCompletion } from '../../lib/speakerCompletion.js';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { listSpeakerSessionMaterials } from '../../lib/speakerMaterialsApi.js';
 import { selectOwnSpeakerSessions } from '../../lib/speakerSessions.js';
 
 /** `onWaitingChange` says whether the checklist still waits for its first answer (#2396). */
 export default function SpeakerActionItems({ speaker, scheduleData, eventConfig, user, refreshKey, onWaitingChange }) {
+  const { text } = usePublicLanguage();
   const sessions = useMemo(
     () => selectOwnSpeakerSessions(scheduleData, speaker.speakerId, eventConfig),
     [scheduleData, speaker.speakerId, eventConfig],
@@ -40,7 +42,7 @@ export default function SpeakerActionItems({ speaker, scheduleData, eventConfig,
       },
       () => {
         if (current) {
-          setLoad({ list, scope, status: 'error', materialsBySession: {}, error: 'Your materials could not be checked.' });
+          setLoad({ list, scope, status: 'error', materialsBySession: {}, error: true });
         }
       },
     );
@@ -62,35 +64,35 @@ export default function SpeakerActionItems({ speaker, scheduleData, eventConfig,
       className="mt-xl rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md"
     >
       <h2 id="speaker-action-items-heading" className="font-heading text-h3 font-semibold text-text-primary">
-        Your next steps
+        {text('Your next steps', 'Tus próximos pasos')}
       </h2>
       <LoadingState
         key={`${list}:${attempt}`}
         active={loading}
-        label="Checking your next steps…"
-        completion={completion ? 'Your next steps are ready.' : ''}
+        label={text('Checking your next steps…', 'Comprobando tus próximos pasos…')}
+        completion={completion ? text('Your next steps are ready.', 'Tus próximos pasos están listos.') : ''}
         rows={0}
       />
-      <div role="region" aria-label="Speaker checklist" aria-busy={loading || load.scope !== scope}>
+      <div role="region" aria-label={text('Speaker checklist', 'Lista de tareas de ponente')} aria-busy={loading || load.scope !== scope}>
         {completion ? (
-          <Progress value={completion.completed} max={completion.total} unit="items" done="complete" className="mt-sm" />
+          <Progress value={completion.completed} max={completion.total} unit="items" done="complete" statement={text(undefined, `${completion.completed} de ${completion.total} tareas completas`)} className="mt-sm" />
         ) : null}
         {load.scope === scope && load.status === 'error' ? (
           <div className="mt-md">
-            <p role="alert" className="text-body text-danger">{load.error}</p>
+            <p role="alert" className="text-body text-danger">{text('Your materials could not be checked.', 'No se pudieron comprobar tus materiales.')}</p>
             <button type="button" className={`${secondaryActionClass} mt-sm`} onClick={() => setAttempt((value) => value + 1)}>
-              Try again
+              {text('Try again', 'Inténtalo de nuevo')}
             </button>
           </div>
         ) : null}
         {completion?.outstanding.length === 0 ? (
-          <p className="mt-md text-body text-text-secondary">Your speaker checklist is complete.</p>
+          <p className="mt-md text-body text-text-secondary">{text('Your speaker checklist is complete.', 'Tu lista de tareas de ponente está completa.')}</p>
         ) : completion ? (
           <ul className="mt-md divide-y divide-rule-hairline">
             {completion.outstanding.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-xs py-xs first:pt-0 last:pb-0">
-                <span className="wrap-anywhere min-w-0 text-body text-text-primary">{item.label}</span>
-                <Link to={item.to} aria-label={`Open ${item.label}`} className={secondaryActionClass}>Open</Link>
+                <span className="wrap-anywhere min-w-0 text-body text-text-primary">{text(item.label, item.labelEs)}</span>
+                <Link to={item.to} aria-label={text(`Open ${item.label}`, `Abrir: ${item.labelEs}`)} className={secondaryActionClass}>{text('Open', 'Abrir')}</Link>
               </li>
             ))}
           </ul>

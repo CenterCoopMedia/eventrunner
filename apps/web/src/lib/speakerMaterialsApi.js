@@ -7,6 +7,9 @@ import { fileToBase64, formatBytes } from './mediaUpload.js';
 
 export const MAX_SPEAKER_MATERIAL_FILE_BYTES = 9 * 1024 * 1024;
 
+// lib/speakerSpanish.js shows `spanish` on a Spanish page.
+const refusal = (message, spanish) => Object.assign(new Error(message), { spanish });
+
 function idTokenGetter(user) {
   return () => {
     if (!user || typeof user.getIdToken !== 'function') {
@@ -33,11 +36,12 @@ export function addSpeakerMaterialLink({ user, sessionId, url, label, createId }
 }
 
 export async function uploadSpeakerMaterialFile({ user, sessionId, file, createId }) {
-  if (!file) throw new Error('Choose a file to upload.');
-  if (!Number.isFinite(file.size) || file.size <= 0) throw new Error('Choose a file that is not empty.');
+  if (!file) throw refusal('Choose a file to upload.', 'Elige un archivo para subir.');
+  if (!Number.isFinite(file.size) || file.size <= 0) throw refusal('Choose a file that is not empty.', 'Elige un archivo que no esté vacío.');
   if (file.size > MAX_SPEAKER_MATERIAL_FILE_BYTES) {
-    throw new Error(
+    throw refusal(
       `That file is ${formatBytes(file.size)}. The limit is ${formatBytes(MAX_SPEAKER_MATERIAL_FILE_BYTES)}.`,
+      `Ese archivo pesa ${formatBytes(file.size)}. El límite es de ${formatBytes(MAX_SPEAKER_MATERIAL_FILE_BYTES)}.`,
     );
   }
   const data = await fileToBase64(file);
