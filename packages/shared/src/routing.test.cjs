@@ -8,6 +8,7 @@ const {
   firstPathSegment,
   isCanonicalPagePath,
   isReservedPathSegment,
+  siteHasRoute,
   systemPageIdForPath,
 } = require('./routing.cjs');
 
@@ -145,4 +146,17 @@ test('systemPageIdForPath answers nothing for a route no system page mounts', ()
   assert.equal(systemPageIdForPath(''), null);
   assert.equal(systemPageIdForPath(undefined), null);
   assert.equal(systemPageIdForPath(null), null);
+});
+
+test('siteHasRoute keeps every route on a conference site', () => {
+  for (const path of ['schedule', 'speakers/:slug', 'tickets', 'updates']) assert.equal(siteHasRoute(path, {}), true, path);
+});
+
+test('siteHasRoute drops the conference routes on an organization site and keeps the rest', () => {
+  const features = { events: true };
+  for (const path of ['schedule/mine', 'speaker/accept', 'speakers', 'sponsors', 'attendees/:uid', 'pitch/:stepSlug?', 'registration/:stepSlug?', 'ticket/claim', '/tickets/mine', 'updates']) {
+    assert.equal(siteHasRoute(path, features), false, path);
+  }
+  for (const path of ['signin', 'profile', 'dashboard', 'contact', '/ticketing-policy', '*']) assert.equal(siteHasRoute(path, features), true, path);
+  assert.equal(siteHasRoute('updates/:id', { events: true, updates: true }), true);
 });

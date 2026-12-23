@@ -2022,6 +2022,17 @@ test('resolveRouteSubject: reads live docs only, and strictly by visibility', as
   assert.equal(await resolveRouteSubject({ db, config, path: '/travel/deeper/still' }), null);
 });
 
+test('resolveRouteSubject: a small events site has no conference pages', async () => {
+  const db = makeFakeDb(SITE_DOCS);
+  const config = siteConfig();
+  const small = { ...config, features: { ...config.features, events: true } };
+  for (const path of ['/schedule', '/schedule/s-101', '/speakers/rae-okonkwo']) {
+    assert.ok(await resolveRouteSubject({ db, config, path }), path);
+    assert.equal(await resolveRouteSubject({ db, config: small, path }), null, path);
+  }
+  assert.equal((await resolveRouteSubject({ db, config: small, path: '/travel' })).kind, 'page');
+});
+
 test('resolveRouteSubject: a page saved at a nested path is matched on its whole path', async () => {
   const db = makeFakeDb({
     ...SITE_DOCS,
