@@ -754,6 +754,20 @@ describe('ReactionGroup, on the detail surface', () => {
     expect(screen.getByRole('button', { name: /react with 👍/i })).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it.each([
+    ['unconfirmed', 'Es posible que esté guardada.'],
+    ['offline', 'No tienes conexión, así que no se envió nada.'],
+    ['a-new-code', 'No se pudo guardar la reacción.'],
+  ])('answers a %s reaction in Spanish', async (code, words) => {
+    setSessionReactionMock.mockRejectedValue(Object.assign(new Error('English from the server.'), { code }));
+    onDetail({
+      features: { sessionReactions: true }, auth: { user: { uid: 'u1' } }, profile: { attendeeAccess: true },
+      language: { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /👍/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+  });
+
   it('reverts the optimistic pick when the request fails', async () => {
     setSessionReactionMock.mockRejectedValue(new Error('The reaction could not be saved.'));
     onDetail({
@@ -908,20 +922,6 @@ describe('ticket access states', () => {
       expect(save).toHaveAccessibleName('Saving is closed');
     });
   });
-});
-
-it.each([
-  ['unconfirmed', 'Es posible que esté guardada.'],
-  ['offline', 'No tienes conexión, así que no se envió nada.'],
-  ['a-new-code', 'No se pudo guardar la reacción.'],
-])('answers a %s reaction in Spanish', async (code, words) => {
-  setSessionReactionMock.mockRejectedValue(Object.assign(new Error('English from the server.'), { code }));
-  onDetail({
-    features: { sessionReactions: true }, auth: { user: { uid: 'u1' } }, profile: { attendeeAccess: true },
-    language: { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish },
-  });
-  fireEvent.click(screen.getByRole('button', { name: /👍/ }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(words);
 });
 
 it.each([
