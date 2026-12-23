@@ -1,7 +1,8 @@
 'use strict';
 
-const { imageSizePaths, imageSizeSource, readImageSizeManifest } = require('shared/imageSizes');
+const { imageSizeSource } = require('shared/imageSizes');
 const { storageObjectPath } = require('shared/venue');
+const { loadImageManifest } = require('../media/imageManifest.cjs');
 
 /**
  * The pictures an email shows: the logo and the header picture. An email
@@ -37,14 +38,7 @@ function emailLogoSource(theme, email) {
  * @returns {Promise<{ path: string, width: number, height: number }|null>}
  */
 async function loadCopy(source, copy, getBucket) {
-  const paths = imageSizePaths(source);
-  if (!paths) return null;
-  try {
-    const [buffer] = await getBucket().file(paths.manifest).download();
-    return readImageSizeManifest(source, JSON.parse(buffer.toString('utf8')))?.[copy] ?? null;
-  } catch {
-    return null;
-  }
+  return (await loadImageManifest(source, getBucket))?.[copy] ?? null;
 }
 
 /** The picture at the top of the published home page, or null. */

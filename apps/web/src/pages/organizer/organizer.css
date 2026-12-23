@@ -4,6 +4,8 @@
 .organizer-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm) var(--space-lg); align-items: center; justify-items: start; padding-block: var(--space-md); }
 .organizer-header__brand { display: flex; align-items: center; gap: var(--space-md); min-block-size: 2.75rem; color: inherit; text-decoration: none; }
 .organizer-header__logo { block-size: 4rem; inline-size: auto; max-inline-size: 10rem; object-fit: contain; }
+/* With no known size the box keeps its full width, so the name does not move when the logo arrives. */
+.organizer-header__logo--unsized { inline-size: 10rem; object-position: left center; }
 /* A logo drawn for a light page keeps a light ground in dark mode. */
 :root[data-mode='dark'] .organizer-header__logo { padding: .25rem; background: white; border-radius: var(--radius-base); }
 .organizer-header__name { font-family: var(--font-heading); font-size: 1.375rem; font-weight: 700; line-height: 1.2; text-wrap: balance; }

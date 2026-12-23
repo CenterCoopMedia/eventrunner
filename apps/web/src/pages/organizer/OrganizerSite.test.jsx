@@ -243,3 +243,18 @@ it('adds a page of older events once, says when a page fails, and keeps the butt
   expect(screen.getByRole('link', { name: 'Event a' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'All events are shown' })).toBe(button);
 });
+
+it('holds the logo\'s box before the file arrives, at its own size or at full width', async () => {
+  const logo = 'cms-images/a1/logo.png';
+  const image = async (logoSize) => {
+    fetchEventList.mockResolvedValueOnce(answer({ organizer: { name: 'Press Club', logo }, logoSize }));
+    const { container, unmount } = open('/');
+    await screen.findByRole('heading', { level: 1, name: 'Press Club' });
+    const { className, attributes } = container.querySelector('.organizer-header__logo');
+    const found = [className.includes('--unsized'), attributes.width?.value, attributes.height?.value];
+    unmount();
+    return found;
+  };
+  expect(await image({ width: 800, height: 200 })).toEqual([false, '800', '200']);
+  expect(await image(null)).toEqual([true, undefined, undefined]);
+});

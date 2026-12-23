@@ -4,7 +4,7 @@
 // on Slow 4G with the cache off. The features and the organizer profile are
 // restored and the events deleted at the end, because later specs read them.
 import { test, expect } from './fixtures.mjs';
-import { adminDb } from './helpers.mjs';
+import { FUNCTIONS_ORIGIN, adminDb, adminIdToken, callFunction } from './helpers.mjs';
 
 // Slow-network checks run on the built bundle, as visitors get the app.
 test.use({ bundled: true });
@@ -114,6 +114,53 @@ test.describe.serial('an organization site', () => {
       await page.screenshot({ path: `test-results/admin-visual-evidence/organizer-site-${languages.join('-')}-${width}.png`, fullPage: true });
       console.log(`organizer front page (${languages.join(' and ')}) layout shift at ${width}: ${shift.toFixed(4)}`);
       expect(shift).toBeLessThan(0.005);
+    });
+  }
+
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    test(`the organizer's name stays in place when a new logo arrives at ${width} pixels`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height });
+      const data = await page.evaluate(() => {
+        const canvas = Object.assign(globalThis.document.createElement('canvas'), { width: 300, height: 300 });
+        const paint = canvas.getContext('2d');
+        paint.fillStyle = 'navy';
+        paint.fillRect(0, 0, 300, 300);
+        return canvas.toDataURL('image/png').split(',')[1];
+      });
+      const token = await adminIdToken();
+      const upload = await callFunction('mediaUpload', { folder: 'cms-images', contentType: 'image/png', filename: `club-${width}.png`, data, alt: 'Club logo' }, token);
+      expect(upload.status, JSON.stringify(upload.body)).toBe(200);
+      const { id, path } = upload.body.asset;
+      const profile = (await doc('config/organizer').get()).data();
+      try {
+        await doc('config/organizer').set({ ...profile, logo: path });
+        // The size is read from the upload a moment after it is stored.
+        await expect.poll(async () => (await (await fetch(`${FUNCTIONS_ORIGIN}/listEvents`)).json()).logoSize, { timeout: 30_000 })
+          .toEqual({ width: 300, height: 300 });
+        await page.addInitScript(watchShift);
+        // The logo waits until the name has been measured without it.
+        let send;
+        const measured = new Promise((resolve) => { send = resolve; });
+        await page.route((url) => decodeURIComponent(url.href).includes(path), async (route) => { await measured; await route.continue(); });
+        await slowNetwork(page);
+        await page.goto('/');
+        const name = page.getByRole('heading', { level: 1, name: ORGANIZER.name });
+        await expect(name).toBeVisible({ timeout: 60_000 });
+        await page.waitForTimeout(4000);
+        const before = await name.boundingBox();
+        send();
+        await expect.poll(() => page.locator('.organizer-header__logo').evaluate((image) => image.naturalWidth), { timeout: 30_000 }).toBeGreaterThan(0);
+        await page.waitForTimeout(1000);
+        expect(await name.boundingBox()).toEqual(before);
+        const shift = await page.evaluate(() => globalThis.__shift);
+        console.log(`organizer logo layout shift at ${width}: ${shift.toFixed(4)}`);
+        expect(shift).toBeLessThan(0.005);
+        await page.screenshot({ path: `test-results/admin-visual-evidence/organizer-logo-${width}.png` });
+      } finally {
+        await doc('config/organizer').set(profile);
+        expect((await callFunction('mediaDelete', { assetId: id, force: true }, token)).status).toBe(200);
+      }
     });
   }
 
