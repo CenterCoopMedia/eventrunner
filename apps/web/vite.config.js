@@ -43,6 +43,7 @@ const reactRouterProduction = path.join(
 const generatedDir = resolveGeneratedDir(process.env, path.resolve(here, 'src/generated'));
 const entryModule = normalizePath(path.resolve(here, 'src/main.jsx'));
 const firebaseModule = normalizePath(path.resolve(here, 'src/firebase.js'));
+const pageFramesModule = normalizePath(path.resolve(here, 'src/components/routeFrames.jsx'));
 const scheduleModule = normalizePath(path.resolve(here, 'src/pages/Schedule.jsx'));
 const speakersModule = normalizePath(path.resolve(here, 'src/pages/Speakers.jsx'));
 
@@ -87,13 +88,24 @@ function eventMount(mode) {
   return isDemoModeFlag(env.VITE_DEMO_MODE) ? '' : parseEventPublicBase(env.VITE_EVENT_PUBLIC_URL).mount;
 }
 
-function nonBlockingEntry() {
+function nonBlockingEntry(demo) {
+  let base;
   return {
     name: 'non-blocking-entry',
     apply: 'build',
+    configResolved(config) { base = config.base; },
     transformIndexHtml: {
       order: 'post',
-      handler(html) {
+      handler(html, { bundle }) {
+        // A page other than home first draws its wait in its own frame
+        // (src/main.jsx), so it fetches the frames beside the entry.
+        // The demo's entry asks for them itself. Its HTML holds drawn pages and is
+        // just under one round trip (14,600 bytes) in the Lighthouse check; these
+        // bytes add a second one, and 150 ms to its largest paint.
+        // A test page built with this config has its own entry and no frames.
+        const chunkWith = (id) => Object.values(bundle).find((file) => file.moduleIds?.includes(id));
+        const frames = !demo && chunkWith(entryModule) ? chunkWith(pageFramesModule) : null;
+        if (frames === undefined) throw new Error('The build has no page-frames chunk (src/lib/pageFrames.js)');
         // A held parser-inserted entry script keeps the document loading and
         // Chrome can withhold its accessibility updates. Fetch the same entry
         // from the head and import it without holding the document open.
@@ -105,7 +117,10 @@ function nonBlockingEntry() {
             attrs: { 'data-app-entry': true },
             children: `for (const entry of document.querySelectorAll("link[data-app-entry]")) {
   import(entry.href).catch((error) => console.error(error));
-}`,
+}
+${!frames ? '' : `if (!/^(admin(\\/|$)|$)/.test(location.pathname.slice(${base.length}))) {
+  document.head.append(Object.assign(document.createElement("link"), { rel: "modulepreload", crossOrigin: "", href: ${JSON.stringify(base + frames.fileName)} }));
+}`}`,
             injectTo: 'body',
           }],
         };
@@ -145,7 +160,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       if (loadEnv(mode, here, 'VITE_E2E_EMULATOR_BUILD').VITE_E2E_EMULATOR_BUILD !== 'true') return [];
       return [{ tag: 'meta', attrs: { name: 'eventrunner-build', content: 'e2e-emulators' }, injectTo: 'head' }];
     },
-  }, nonBlockingEntry(), shellTitle({ generatedDir }), copyStamp({ generatedDir }),
+  }, nonBlockingEntry(isDemoModeFlag(loadEnv(mode, here, 'VITE_DEMO_MODE').VITE_DEMO_MODE)), shellTitle({ generatedDir }), copyStamp({ generatedDir }),
   loadingScreen({ generatedDir, bucket: loadEnv(mode, here, 'VITE_').VITE_FIREBASE_STORAGE_BUCKET ?? '', site: eventMount(mode) }), snapshotHtml(), specimenBoundary(), signInDomain({ envDir: here }), buildVersion(process.env.EVENT_BUILD_COMMIT),
   offlineBundle({
     root: here,
@@ -238,6 +253,13 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
               debugName: 'initial',
               name: (id, context) =>
                 !/\.css(\?|$)/.test(id) && staticImportGraph(context).has(id) ? 'initial' : null,
+            },
+            {
+              // What a page draws while it loads (src/lib/pageFrames.js), less
+              // what the group above already holds.
+              debugName: 'page-frames',
+              name: (id, context) => !/\.css(\?|$)/.test(id)
+                && staticImportGraph(context, pageFramesModule).has(id) ? 'page-frames' : null,
             },
             {
               debugName: 'firebase-sdk',

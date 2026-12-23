@@ -13,6 +13,8 @@ import { imageBoxStyle, storedImageSize } from '../lib/storedImageSize.js';
 import LoadingState from './LoadingState.jsx';
 import SystemPage from './SystemPage.jsx';
 import { Bar, Control, Label } from './PageShape.jsx';
+
+export { default as PageShape, PAGE_SHAPES } from './PageShape.jsx';
 import { secondaryActionClass } from './controlClasses.js';
 import { backToSponsors, updatesTitle } from '../lib/pageTitles.js';
 

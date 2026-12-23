@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import App from './App.jsx';
 import ErrorBoundary, { AsyncChunkRecovery } from './components/ErrorBoundary.jsx';
 import { IS_DEMO } from './lib/demoMode.js';
+import { loadPageFrames } from './lib/pageFrames.js';
 
 const SavedPublicNotice = import.meta.env.PROD && !IS_DEMO
   ? lazy(() => import('./components/SavedPublicNotice.jsx').catch(() => ({ default: () => null })))
@@ -19,6 +20,8 @@ export default function AppRoot({ children }) {
   // Static content keeps the entry's existing recovery control until React
   // commits. This also clears it when the root boundary shows an error.
   useEffect(() => { document.getElementById('app-boot')?.remove(); }, []);
+  // Ready for the first link a reader follows from home.
+  useEffect(() => { void loadPageFrames(); }, []);
   // Busy controls draw no figure for their first second, so the observer
   // loads after first paint and stays out of the entry bundle.
   useEffect(() => {
