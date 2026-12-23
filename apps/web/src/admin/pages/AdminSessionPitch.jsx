@@ -128,18 +128,18 @@ function ConvertToDrafts({ pitch, call, disabled, onConverted, onUnsaved, onBusy
                   <p className="text-admin-sm text-admin-ink-secondary">Already a speaker: {speaker.displayName}.</p>
                 ) : (
                   <div className="planner-fields grid gap-sm sm:grid-cols-2">
-                    <TextField data-help-skip="The label directly names the presenter’s first or last name." label={`${label} first name`} value={names[index][0]} onChange={(value) => setName(index, 0, value)} required maxLength={100} />
-                    <TextField data-help-skip="The label directly names the presenter’s first or last name." label={`${label} last name`} value={names[index][1]} onChange={(value) => setName(index, 1, value)} required maxLength={100} />
+                    <TextField label={`${label} first name`} value={names[index][0]} onChange={(value) => setName(index, 0, value)} required maxLength={100} />
+                    <TextField label={`${label} last name`} value={names[index][1]} onChange={(value) => setName(index, 1, value)} required maxLength={100} />
                   </div>
                 )}
               </li>
             );
           })}
         </ul>
-        <SelectField help="Place this session on one of the days set up in Event settings." label="Event day" value={dayId} onChange={setDayId} required options={[{ value: '', label: 'Choose a day' }, ...(event.days || []).map((day, i) => ({ value: day.id, label: dayOptionLabel(day, i, event.timezone) }))]} />
-        <div className="planner-fields grid gap-sm sm:grid-cols-2"><TextField help={`Enter when the session begins, in ${clock}.`} label="Start time" type="time" value={startTime} onChange={setStartTime} required /><TextField help={`Enter when the session ends, in ${clock}.`} label="End time" type="time" value={endTime} onChange={setEndTime} required /></div>
-        <CheckboxField help="Each new speaker gets the speaker invite email, to make an account and fill in a profile. Linked speakers get nothing." label="Invite the presenters now" hint="Each new speaker gets the speaker invite email, to make an account and fill in a profile. Linked speakers get nothing." checked={invite} onChange={setInvite} />
-        <CheckboxField help="Confirm these details are ready before creating session and speaker drafts." label="I reviewed the proposal, the presenters, consent, and the time." checked={confirmed} onChange={setConfirmed} />
+        <SelectField label="Event day" value={dayId} onChange={setDayId} required options={[{ value: '', label: 'Choose a day' }, ...(event.days || []).map((day, i) => ({ value: day.id, label: dayOptionLabel(day, i, event.timezone) }))]} />
+        <div className="planner-fields grid gap-sm sm:grid-cols-2"><TextField hint={`In ${clock}.`} label="Start time" type="time" value={startTime} onChange={setStartTime} required /><TextField hint={`In ${clock}.`} label="End time" type="time" value={endTime} onChange={setEndTime} required /></div>
+        <CheckboxField label="Invite the presenters now" hint="Each new speaker gets the speaker invite email, to make an account and fill in a profile. Linked speakers get nothing." checked={invite} onChange={setInvite} />
+        <CheckboxField label="I reviewed the proposal, the presenters, consent, and the time." checked={confirmed} onChange={setConfirmed} />
       </fieldset>
       <button className={secondaryButtonClass} disabled={busy || disabled || !confirmed || speakersLoading}><BusyLabel busy={busy} pending="Creating the drafts…">Create drafts</BusyLabel></button>
     </form>

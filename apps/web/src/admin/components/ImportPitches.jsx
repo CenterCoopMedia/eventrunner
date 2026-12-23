@@ -1,5 +1,4 @@
 import HelpDisclosure from './HelpDisclosure.jsx';
-import HelpTooltip from './HelpTooltip.jsx';
 // The reviewed CSV import of session pitches. Moved from the pitch page to
 // its own page (/admin/pitches/import) so the queue holds the queue alone.
 import { useEffect, useRef, useState } from 'react';
@@ -17,7 +16,7 @@ const EXTRA_FIELDS = PITCH_IMPORT_FIELDS.filter(({ id }) => !PITCH_COLUMNS.inclu
 
 function ColumnMatches({ fields, headers, mapping, onChange }) {
   return <div className="grid grid-cols-1 gap-sm sm:grid-cols-2">
-    {fields.map((field) => <SelectField help="Choose the source column for this proposal detail. Leave optional details unmatched if they are absent."
+    {fields.map((field) => <SelectField
       key={field.id}
       label={`${field.label}${field.required ? ' (required)' : ''}`}
       value={mapping[field.id] ?? ''}
@@ -86,21 +85,21 @@ export default function ImportPitches({ call }) {
     } catch (err) { setError(err); }
     finally { setBusy(false); }
   }
-  return <Panel help="Bring proposals from another form into the private queue. Nothing is published or emailed." title="Import proposals from CSV" description="Bring proposals from another form into the private queue. Nothing is published or emailed.">
+  return <Panel title="Import proposals from CSV" description="Bring proposals from another form into the private queue. Nothing is published or emailed.">
     <form onSubmit={readyToImport ? importRows : reviewRows} className="space-y-md">
       <p className="text-admin-sm text-admin-ink-secondary">Choose a file, match its columns, then review the proposals before importing. Use 1-50 proposals per file. Unmatched columns are ignored.</p>
       <p className="text-admin-sm text-admin-ink-secondary">Using Airtable? Download your view as CSV and upload it here.</p>
       <ServerErrorSummary error={error} errorRef={errorRef} />
       <fieldset disabled={busy} className="space-y-md">
-        <TextField help="Use the same source name and source IDs to update existing proposals." label="Source name" value={source} onChange={(v) => { setSource(v); clearReview(); }} required maxLength={80} pattern="[A-Za-z0-9_-]+" hint="Use the same source name and source IDs to update existing proposals." />
-        <label className="flex flex-col gap-xs font-semibold">Proposal CSV<input data-help-skip="File chooser; the surrounding import instructions describe the required CSV." type="file" accept=".csv,text/csv" onChange={readFile} className="min-h-admin-control min-w-0 max-w-full text-admin-sm" /></label>
+        <TextField label="Source name" value={source} onChange={(v) => { setSource(v); clearReview(); }} required maxLength={80} pattern="[A-Za-z0-9_-]+" hint="Use the same source name and source IDs to update existing proposals." />
+        <label className="flex flex-col gap-xs font-semibold">Proposal CSV<input type="file" accept=".csv,text/csv" onChange={readFile} className="min-h-admin-control min-w-0 max-w-full text-admin-sm" /></label>
         {reading ? <p role="status">Reading the CSV…</p> : null}
         {file ? <section aria-label="Match proposal columns" className="space-y-sm">
-          <div className="flex items-center gap-2xs"><h3 className="font-admin-ui text-admin-lg font-bold">Match columns</h3><HelpTooltip label="Match columns">Match each proposal detail to a column from the uploaded file.</HelpTooltip></div>
+          <h3 className="font-admin-ui text-admin-lg font-bold">Match columns</h3>
           <p className="break-words text-admin-sm">{file.name} · {file.count} {file.count === 1 ? 'proposal' : 'proposals'}</p>
           <p className="text-admin-sm text-admin-ink-secondary">Check each match. A file column can be used once. Organization and format can be left out.</p>
           <ColumnMatches fields={MAIN_FIELDS} headers={file.headers} mapping={mapping} onChange={changeMapping} />
-          <HelpDisclosure title="Other proposal answers" help={"Choose which extra source answers to keep with the imported proposal."} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold">
+          <HelpDisclosure title="Other proposal answers" className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold">
             <div className="pt-sm"><ColumnMatches fields={EXTRA_FIELDS} headers={file.headers} mapping={mapping} onChange={changeMapping} /></div>
           </HelpDisclosure>
         </section> : null}
@@ -116,7 +115,7 @@ export default function ImportPitches({ call }) {
               <p className="text-admin-sm">Consent: Recorded in source form</p>
             </>}
           </li>)}</ul>
-          {readyToImport ? <CheckboxField help="Confirm the original form gives permission to use these proposals and presenter details." label="I reviewed these proposals and verified consent in the source form" checked={reviewed} onChange={setReviewed} /> : null}
+          {readyToImport ? <CheckboxField label="I reviewed these proposals and verified consent in the source form" checked={reviewed} onChange={setReviewed} /> : null}
         </> : null}
       </fieldset>
       {readyToImport ? <button className={primaryButtonClass} disabled={busy || !reviewed}><BusyLabel busy={busy} pending="Importing proposals…">Import reviewed proposals</BusyLabel></button> : null}
