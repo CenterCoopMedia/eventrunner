@@ -127,6 +127,7 @@ describe('markSocialNotificationRead', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner-token', 'Idempotency-Key': expect.stringMatching(/^[0-9a-f]{32}$/) },
       body: JSON.stringify({ notificationId: 'reply-1', action: 'read' }),
+      signal: expect.any(AbortSignal),
     });
     expect(error).toMatchObject({
       name: 'SocialNotificationRequestError', code: 'not-found', status: 404,

@@ -912,6 +912,8 @@ describe('ticket access states', () => {
 
 it.each([
   ['unconfirmed', false, 'El servidor no confirmó el cambio. Es posible que esté guardado.'],
+  ['offline', false, 'No tienes conexión, así que no se envió nada.'],
+  ['auth/network-request-failed', false, 'No tienes conexión, así que no se envió nada.'],
   ['session-cancelled', false, 'Esta sesión está cancelada, así que no se puede guardar.'],
   ['forbidden', false, 'Tu cuenta no tiene acceso de asistente.'],
   ['a-new-code', false, 'No se pudo guardar la sesión.'],

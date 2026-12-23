@@ -7,7 +7,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useDeviceBookmarks } from '../../hooks/useDeviceBookmarks.js';
 import { readBookmarkImportVisibility, setSessionBookmarked } from '../../lib/bookmarksSource.js';
 import { bookmarkRefusalSpanish } from '../../lib/bookmarkSpanish.js';
-import { isUnconfirmedError } from '../../lib/authedWrite.js';
+import { isUnconfirmedError, noConnection } from '../../lib/authedWrite.js';
 import { getDeviceBookmarks } from '../../lib/deviceBookmarks.js';
 import { removeDeviceBookmarks, setDeviceMergePending } from '../../lib/deviceBookmarkChanges.js';
 import { quietActionClass } from '../controlClasses.js';
@@ -82,7 +82,7 @@ export default function DeviceScheduleMerge() {
         } catch (err) {
           if (current) {
             failedForUid.current = uid;
-            setError([
+            setError(noConnection(err) ?? [
               err.message || 'Your browser saves could not be added. They are still here. Try again.',
               isUnconfirmedError(err)
                 ? 'El servidor no confirmó todas las sesiones. Es posible que alguna ya esté en tu cuenta. Tu programa muestra lo que está guardado.'

@@ -49,6 +49,12 @@ describe('the ticket claim page in Spanish', () => {
     claim();
     expect(await screen.findByText(/^El servidor no confirmó la solicitud\./)).toBeInTheDocument();
 
+    // An old sign-in token cannot be renewed with no signal; the person is still signed in.
+    state.user.getIdToken = async () => { throw Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), { code: 'auth/network-request-failed' }); };
+    claim();
+    expect(await screen.findByText(/^No tienes conexión, así que no se envió nada\./)).toBeInTheDocument();
+    state.user.getIdToken = async () => 'token';
+
     verifyTicketOrder.mockResolvedValueOnce({ ok: true, claimed: 2 });
     claim();
     expect(await screen.findByText('Las 2 entradas de ese pedido ya están vinculadas a tu cuenta.')).toBeInTheDocument();

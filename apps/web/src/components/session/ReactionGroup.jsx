@@ -29,6 +29,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useRestoringSession } from '../AuthGate.jsx';
 import { useProfile } from '../../contexts/ProfileContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
+import { noConnection } from '../../lib/authedWrite.js';
 import { REACTION_KINDS, setSessionReaction } from '../../lib/reactionsSource.js';
 import { useSessionReactions } from '../../hooks/useSessionReactions.js';
 import { useSessionAccessRefusal } from '../../hooks/useSessionAccessRefusal.js';
@@ -94,7 +95,7 @@ export default function ReactionGroup({ session, removeOnly = false, onWaitingCh
         setOptimistic(undefined);
         const ticket = ticketAccessState(err.code);
         if (ticket) setTicketDenial({ state: ticket, uid: user.uid, sessionId: session.id });
-        else showToast(err.message || text('The reaction could not be saved. Try again.', 'No se pudo guardar la reacción. Vuelve a intentarlo.'), { tone: 'error' });
+        else showToast(text(...(noConnection(err) ?? [err.message || 'The reaction could not be saved. Try again.', 'No se pudo guardar la reacción. Vuelve a intentarlo.'])), { tone: 'error' });
       } finally {
         setPending(false);
       }

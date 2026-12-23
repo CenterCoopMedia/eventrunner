@@ -33,7 +33,7 @@ import LoadingStatus from '../components/LoadingStatus.jsx';
 import { TicketClaimError, verifyTicketOrder } from '../lib/ticketClaim.js';
 import { inputClass, primaryActionClass } from '../components/controlClasses.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
-import { isUnconfirmedError } from '../lib/authedWrite.js';
+import { isUnconfirmedError, noConnection } from '../lib/authedWrite.js';
 import BusyLabel from '../components/BusyLabel.jsx';
 import { useRouteOwner, useRouteSpeaker, useRouteWait } from '../lib/routeLoading.jsx';
 import { useRouteResult } from '../lib/routeResult.js';
@@ -184,6 +184,11 @@ function ClaimForm({ user, orderNumber, setOrderNumber, onRequireSignIn }) {
         if (active.current) setResult(claimed);
       } catch (err) {
         if (!active.current) return;
+        const unsent = noConnection(err);
+        if (unsent) {
+          setError(unsent);
+          return;
+        }
         if ((err instanceof TicketClaimError && [401, 403].includes(err.status)) || (typeof err?.code === 'string' && err.code.startsWith('auth/'))) {
           onRequireSignIn();
           return;

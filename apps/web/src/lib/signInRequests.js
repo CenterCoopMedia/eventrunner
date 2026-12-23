@@ -3,6 +3,7 @@
 // chunk (#1870), and AuthContext imports them when an action runs.
 import { appCheckHeaders, loadFirebase } from './firebaseLoader.js';
 import { functionsOrigin } from './firebaseSettings.js';
+import { withTimeLimit } from './timeLimit.js';
 import { SIGN_IN_WAIT_MS } from '../contexts/AuthContext.jsx';
 
 /**
@@ -59,11 +60,18 @@ export async function postJson(name, body) {
     console.warn('App Check is slow; sending the request unattested.', error);
     return {};
   });
+  let payload = null;
   try {
-    response = await fetch(`${functionsOrigin()}/${name}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...attestation },
-      body: JSON.stringify(body),
+    response = await withTimeLimit(async (signal) => {
+      const answer = await fetch(`${functionsOrigin()}/${name}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...attestation },
+        body: JSON.stringify(body),
+        signal,
+      });
+      // A body that is not JSON (a proxy's error page) reads as null.
+      payload = await answer.json().catch((error) => { if (signal.aborted) throw error; return null; });
+      return answer;
     });
   } catch {
     throw new OtpRequestError({
@@ -72,12 +80,6 @@ export async function postJson(name, body) {
       message:
         'We could not reach the sign-in service. Check your connection and try again.',
     });
-  }
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null; // non-JSON body (proxy error page); fall through
   }
   if (!response.ok) {
     const error = payload?.error ?? {};

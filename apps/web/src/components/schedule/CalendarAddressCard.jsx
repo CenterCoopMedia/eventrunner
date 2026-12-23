@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
+import { noConnection } from '../../lib/authedWrite.js';
 import { calendarAppLinks, changeCalendarAddress } from '../../lib/calendarAddress.js';
 import { copyTextToClipboard } from '../../lib/clipboard.js';
 import ExternalLink from '../ExternalLink.jsx';
@@ -62,7 +63,7 @@ export default function CalendarAddressCard({ user }) {
       setStatus({ error: false, message: answers[next || action === 'create' ? action : 'stop'] });
     } catch (error) {
       if (action === 'create') focusNext.current = startRef;
-      setStatus({ error: true, message: text(error.message, 'No se pudo cambiar la dirección del calendario. Vuelve a intentarlo.') });
+      setStatus({ error: true, message: text(...(noConnection(error) ?? [error.message, 'No se pudo cambiar la dirección del calendario. Vuelve a intentarlo.'])) });
     } finally {
       running.current = false;
       setBusy(null);
