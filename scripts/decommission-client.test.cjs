@@ -654,7 +654,7 @@ test('purge-now and verify print the speakers and the team, and neither stops a 
   const s = setup({ protectedDatabase: true, clientDb: peopleDb(records) });
   assert.equal(await s.run('verify'), 1);
   assert.deepEqual(s.logs.filter((item) => item.startsWith('site content')), [line]);
-  assert.ok(!s.logs.join(' ').includes('example.org'), 'counts only, no address');
+  assert.doesNotMatch(s.logs.join(' '), /@/, 'counts only, no address');
   s.logs.length = 0;
   assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
   assert.equal(s.logs[0], line, 'before anything is stopped');
