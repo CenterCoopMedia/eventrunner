@@ -220,8 +220,11 @@ async function latestRelease(ctx) {
 
 async function stopHosting(ctx, label) {
   if (!ctx.resources.site || (await latestRelease(ctx))?.type === 'SITE_DISABLE') return;
-  await google(ctx, 'disable Hosting', releasesUrl(ctx), { method: 'POST', json: { type: 'SITE_DISABLE' } });
-  if ((await latestRelease(ctx))?.type !== 'SITE_DISABLE') throw new Error(`${label}: Hosting is still serving`);
+  let failure = new Error(`${label}: Hosting is still serving`);
+  try { await google(ctx, 'disable Hosting', releasesUrl(ctx), { method: 'POST', json: { type: 'SITE_DISABLE' } }); }
+  catch (err) { failure = err; }
+  // The release decides: a request whose answer was lost may have worked.
+  if ((await latestRelease(ctx))?.type !== 'SITE_DISABLE') throw failure;
 }
 
 async function restorableVersion(ctx, release) {
@@ -682,6 +685,24 @@ async function setDeleteProtection(ctx, base, deleteProtectionState) {
   }
 }
 
+/**
+ * Take an empty site off before the first step of the purge, and count again
+ * once nothing can write to it. A person who arrived after the first count
+ * then still has every record and file.
+ */
+async function closeEmptySite(ctx) {
+  const mark = async (field) => {
+    await tombRef(ctx).update({ [field]: true, updatedAt: instant(ctx.deps) });
+    ctx.tomb = { ...ctx.tomb, [field]: true };
+  };
+  await mark('emptySiteOnly');
+  await stopHosting(ctx, 'database');
+  await mark('siteOff');
+  await deleteFunctions(ctx);
+  await ctx.deps.sleep(FUNCTION_DRAIN_MS);
+  await requireEmptySite(ctx);
+}
+
 async function deleteDatabase(ctx, base) {
   const op = await google(ctx, 'delete Firestore database', base, { method: 'DELETE' });
   await finish(ctx, 'delete Firestore database', FIRESTORE, op);
@@ -696,17 +717,6 @@ async function database(ctx) {
     await deleteDatabase(ctx, base);
     return;
   }
-  const mark = async (field) => {
-    await tombRef(ctx).update({ [field]: true, updatedAt: instant(ctx.deps) });
-    ctx.tomb = { ...ctx.tomb, [field]: true };
-  };
-  await mark('emptySiteOnly');
-  // After this nothing can write to the site, and requests in progress have ended.
-  await stopHosting(ctx, 'database');
-  await mark('siteOff');
-  await deleteFunctions(ctx);
-  await ctx.deps.sleep(FUNCTION_DRAIN_MS);
-  await requireEmptySite(ctx);
   try {
     await setDeleteProtection(ctx, base, 'DELETE_PROTECTION_DISABLED');
     await requireEmptySite(ctx);
@@ -932,8 +942,10 @@ async function purge(ctx, now, confirmSite) {
   } else if (ctx.resources.projectId && !ctx.completed.includes('project')) await project(ctx);
   // Refuse before the tombstone or any destructive step, including on a
   // resumed purge. Recheck at database deletion for concurrent changes.
+  let closeFirst = false;
   if (ctx.resources.projectId && !ctx.projectDeleting && !ctx.completed.includes('database') && !ctx.completed.includes('project')) {
-    await readDeletableDatabase(ctx);
+    const data = await readDeletableDatabase(ctx);
+    closeFirst = Boolean(data) && (data.deleteProtectionState === 'DELETE_PROTECTION_ENABLED' || Boolean(ctx.tomb?.emptySiteOnly));
   }
   if (!ctx.tomb) {
     // One transaction checks the window and makes purge irreversible to restore.
@@ -966,6 +978,7 @@ async function purge(ctx, now, confirmSite) {
     });
   }
   await refreshApplicationRouteMap(ctx.deps, ctx.appId);
+  if (closeFirst) await closeEmptySite(ctx);
   for (const step of STEPS) {
     if (ctx.completed.includes(step.id)) continue;
     if (!ctx.resources.projectId && ['ticket-webhooks', 'buckets', 'database', 'custom-domain', 'project'].includes(step.id)) continue;

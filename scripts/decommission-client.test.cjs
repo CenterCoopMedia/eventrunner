@@ -602,9 +602,9 @@ test('purge-now turns delete protection off for a confirmed site with no people,
     return c.body?.type === 'SITE_DISABLE' ? 'stop site' : '';
   }).filter(Boolean);
   assert.deepEqual(steps.slice(0, 15), [
-    'GET database', 'count', 'GET database', 'count', 'stop site',
-    'GET function', 'DELETE function', 'DELETE function', 'GET function', 'wait',
-    'count', 'PATCH database', 'GET database', 'count', 'DELETE database',
+    'GET database', 'count', 'stop site',
+    'GET function', 'DELETE function', 'DELETE function', 'GET function', 'wait', 'count',
+    'GET database', 'count', 'PATCH database', 'GET database', 'count', 'DELETE database',
   ]);
   assert.equal(s.state.database, false);
   assert.ok(s.logs.includes('database: no attendees, sign-ups, orders or messages; delete protection turned off'));
@@ -657,6 +657,10 @@ test('a person who arrives at any point of the purge keeps the database, and pro
     assert.ok(s.logs.some((line) => line.includes('delete protection stays on: the site is not empty (sign-ups: 1)')), arrival);
     assert.equal(s.calls.some((c) => c.host === 'firestore.googleapis.com' && c.method === 'DELETE'), false, arrival);
     assert.equal(options.protectedDatabase, true, arrival);
+    if (arrival === 2) {
+      assert.equal(s.state.buckets.size, 1, 'the files of a person who arrived before the site was off stay');
+      assert.ok(s.state.server && s.state.endpoints.some((hook) => hook.id === 'we_own'));
+    }
     assert.equal(s.state.project.state, 'ACTIVE', arrival);
   }
 });
@@ -676,6 +680,15 @@ test('an error after the site is off says so, and names the next run', async () 
   serving.failures.set(`POST firebasehosting.googleapis.com/v1beta1/sites/${SITE}/releases`, 400);
   assert.equal(await serving.run('purge', true), 1);
   assert.match(serving.logs.at(-1), /disable Hosting: HTTP 400$/, 'a site that still serves is not called off');
+
+  const lost = setup({ protectedDatabase: true });
+  const { fetch: answered } = lost.deps;
+  lost.deps.fetch = async (raw, init) => {
+    const response = await answered(raw, init);
+    if (init?.body?.includes('SITE_DISABLE')) throw new Error('socket closed');
+    return response;
+  };
+  assert.equal(await lost.run('purge', true), 0, 'a lost answer is settled by the release');
 
   const stuck = setup({ protectedDatabase: true, state: { functionsStay: true } });
   assert.equal(await stuck.run('purge', true), 1);

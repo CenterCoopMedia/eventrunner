@@ -2007,11 +2007,13 @@ orders and 0 messages from people:
 
 1. It counts before it stops or removes anything, so it refuses a site with
    people while that site still works.
-2. At the database step it stops Hosting and deletes every function of the site,
-   because only functions write these records. It waits 10 minutes, longer than
+2. Before the first deletion step it stops Hosting and deletes every function of
+   the site, because only functions write these records. It waits 10 minutes, longer than
    the 540 seconds that a request in progress can still write.
-3. It counts again, turns protection off, counts once more, and deletes the
-   database.
+3. It counts again. A person who arrived in the meantime still has every record
+   and file, because no step has deleted them.
+4. At the database step it counts, turns protection off, counts once more, and
+   deletes the database.
 
 Any count above 0, or a count it cannot read, stops the purge with
 `database: delete protection stays on` and the reason. If the deletion stops
