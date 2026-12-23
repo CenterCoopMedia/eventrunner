@@ -12,16 +12,26 @@ import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { useRouteSignIn } from '../lib/routeResult.js';
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
+import { saveTickets, useSavedTickets } from '../lib/savedTickets.js';
 import { refusalWords } from '../lib/ticketingSpanish.js';
 
+// The day is there only when it is not today.
+function savedTime(at, language) {
+  const today = new Date(at).toDateString() === new Date().toDateString();
+  return new Date(at).toLocaleString(language, { ...(today ? {} : { month: 'short', day: 'numeric' }), hour: 'numeric', minute: '2-digit' });
+}
+
 export default function MyTickets() {
-  const { text } = usePublicLanguage();
+  const { text, language } = usePublicLanguage();
   useDocumentTitle(text('Your tickets', 'Tus entradas'));
   const { user } = useAuth();
   const { eventConfig } = useEventConfig();
   const demo = isReadOnlyDemo(eventConfig);
   const initialRead = useInitialMyTicketsRead();
-  const [loaded, setLoaded] = useState(null);
+  const [read, setLoaded] = useState(null);
+  // Tickets read earlier in this tab show at once. At a door the new read can take long, or never end.
+  const saved = useSavedTickets(user?.uid);
+  const loaded = read?.uid === user?.uid && read ? read : saved;
   const [failure, setFailure] = useState(null);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -29,8 +39,12 @@ export default function MyTickets() {
   const requestController = useRef(null);
   const paging = useRef(false);
   const tickets = loaded && user && loaded.uid === user.uid ? loaded.tickets : null;
-  const error = failure && user && failure.uid === user.uid ? text(...failure.words) : null;
+  // With tickets to show, a read that got no answer is said beside their time.
+  const noAnswer = Boolean(tickets?.length && failure?.uid === user.uid && failure.noAnswer);
+  const error = failure && user && failure.uid === user.uid && !noAnswer ? text(...failure.words) : null;
   const loadingTickets = !tickets && !error;
+  // The first update of saved tickets goes on quietly. It can stall, so Refresh stays ready to start again.
+  const updating = busy && !(saved && !read && refresh === 0);
 
   useEffect(() => {
     if (demo || !user?.emailVerified) return undefined;
@@ -41,9 +55,9 @@ export default function MyTickets() {
     setBusy(true);
     setFailure(null);
     result.then((page) => {
-      if (!controller.signal.aborted) setLoaded({ uid: user.uid, tickets: page.tickets, nextCursor: page.nextCursor });
+      if (!controller.signal.aborted) setLoaded(saveTickets(user.uid, page));
     }).catch((err) => {
-      if (!controller.signal.aborted) setFailure({ uid: user.uid, words: refusalWords(err) });
+      if (!controller.signal.aborted) setFailure({ uid: user.uid, words: refusalWords(err), noAnswer: err?.code === 'network' });
     }).finally(() => { if (!controller.signal.aborted) { busyRef.current = false; setBusy(false); } });
     return () => requestController.current?.abort();
   }, [user, demo, refresh, initialRead]);
@@ -59,9 +73,7 @@ export default function MyTickets() {
     setFailure(null);
     try {
       const result = await ticketingRequest('ticketingMyTickets', { user, body: { cursor: loaded.nextCursor }, signal: controller.signal });
-      if (!controller.signal.aborted) setLoaded((previous) => ({
-        uid: user.uid, tickets: [...previous.tickets, ...result.tickets], nextCursor: result.nextCursor,
-      }));
+      if (!controller.signal.aborted) setLoaded(saveTickets(user.uid, { tickets: [...loaded.tickets, ...result.tickets], nextCursor: result.nextCursor }));
     } catch (err) {
       if (!controller.signal.aborted) setFailure({ uid: user.uid, words: refusalWords(err) });
     } finally {
@@ -83,10 +95,10 @@ export default function MyTickets() {
   if (!user.emailVerified) return <article className="space-y-md">{heading}<p>{text('Sign in with an emailed code to verify your ticket email.', 'Inicia sesión con un código enviado por correo para verificar el correo de tu entrada.')}</p><Link to="/signin" className={secondaryActionClass}>{text('Open sign-in', 'Ir a iniciar sesión')}</Link></article>;
   return <article className="ticket-print-page min-w-0 space-y-lg text-body text-text-primary">
     {heading}
-    <div className="space-y-sm no-print"><p>{text('These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Tu cuenta verificada reclamó estas entradas. Para agregar otra entrada asignada a ti, reclámala con su número de pedido. Los datos de pago de quien compró son privados.')}</p><button type="button" className={secondaryActionClass} aria-busy={busy} aria-disabled={busy} onClick={() => { if (!busy) setRefresh((value) => value + 1); }}>{busy ? text('Refreshing tickets…', 'Actualizando entradas…') : text('Refresh tickets', 'Actualizar entradas')}</button></div>
+    <div className="space-y-sm no-print"><p>{text('These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Tu cuenta verificada reclamó estas entradas. Para agregar otra entrada asignada a ti, reclámala con su número de pedido. Los datos de pago de quien compró son privados.')}</p><button type="button" className={secondaryActionClass} aria-busy={updating} aria-disabled={updating} onClick={() => { if (!updating) setRefresh((value) => value + 1); }}>{updating ? text('Refreshing tickets…', 'Actualizando entradas…') : text('Refresh tickets', 'Actualizar entradas')}</button></div>
     {error ? <p role="alert" className="text-danger">{error}</p> : null}
     <LoadingState
-      active={loadingTickets || busy}
+      active={loadingTickets || updating}
       pageLoad={loadingTickets}
       label={loadingTickets ? text('Loading your tickets…', 'Cargando tus entradas…') : text('Updating your tickets…', 'Actualizando tus entradas…')}
       completion={!error && tickets ? (tickets.length ? text('Your tickets are ready.', 'Tus entradas están listas.') : text('You have no tickets for this account.', 'No tienes entradas en esta cuenta.')) : ''}
@@ -95,6 +107,7 @@ export default function MyTickets() {
       onRetry={retryTickets}
     />
     <section aria-label={text('Tickets', 'Tus entradas')} aria-busy={busy || loadingTickets} className="space-y-lg">
+    {tickets?.length ? <p role={noAnswer ? 'alert' : undefined} className="no-print text-text-secondary">{text(`Saved at ${savedTime(loaded.at, language)}.`, `Guardado: ${savedTime(loaded.at, language)}.`)}{noAnswer ? text(' No connection.', ' Sin conexión.') : null}</p> : null}
     {tickets?.length ? <TicketDocuments tickets={tickets} eventName={eventConfig.name} timezone={eventConfig.timezone} /> : tickets ? <section className="space-y-sm"><h2 className="font-heading text-h2">{text('No tickets found for this account', 'No encontramos entradas en esta cuenta')}</h2><p>{text('Use the email assigned by the purchaser. If you have an order reference, you can check it through the ticket claim form.', 'Usa el correo que indicó la persona que compró la entrada. Si tienes un número de pedido, puedes comprobarlo en el formulario para reclamar entradas.')}</p><Link to="/ticket/claim" className={secondaryActionClass}>{text('Claim an existing ticket', 'Reclamar una entrada')}</Link></section> : null}
     {loaded && user && loaded.uid === user.uid && loaded.nextCursor ? <button type="button" className={`${secondaryActionClass} no-print`} aria-busy={busy} aria-disabled={busy} onClick={() => loadMore()}>{busy ? text('Loading tickets…', 'Cargando entradas…') : text('Load more tickets', 'Cargar más entradas')}</button> : null}
     </section>

@@ -24,7 +24,9 @@
   kept offline through a separate read-only Firestore client with a persistent cache, scoped to
   the current account. Persistence starts only after the reader says the device is trusted. Sign-out
   or an account change stops that client and clears its storage in every open tab. Ticket,
-  registration-answer and admin data stay online only. Not built yet: #634 tracks it, and the app
+  registration-answer and admin data never go to the storage of a device. My tickets keeps the
+  tickets it read in the memory of the open tab, and shows them with their time when there is no
+  signal. Not built yet: #634 tracks it, and the app
   still uses the memory-only cache (`apps/web/src/firebase.js`).
 
 ## Why
@@ -40,7 +42,8 @@ still reach the site.
 Attendees need their own saved sessions at a venue with no network. Firestore persistence stores
 whole documents and cannot exclude fields, and browser storage is not reliably erasable on shared
 devices. A separate client limited to two paths keeps privileged documents out of durable storage,
-and the trusted-device question leaves shared devices on memory-only reads. Tickets stay online only.
+and the trusted-device question leaves shared devices on memory-only reads. The memory of a tab
+goes away with the tab, so a ticket there leaves nothing on a shared device.
 
 ## Options considered
 
@@ -51,7 +54,8 @@ and the trusted-device question leaves shared devices on memory-only reads. Tick
   the foreground visit.
 - **Persistence on the main Firestore client:** rejected; it would put every document the app
   reads, including privileged ones, into durable browser storage.
-- **Offline tickets:** rejected; ticket routes and data stay online only.
+- **Tickets stored on the device:** rejected, because other people may use it. A closed tab needs a
+  signal to show a ticket again.
 - **Light view as the offline copy:** rejected because the light view requires live logistics.
 - **Retention guarantees:** browsers, especially Safari, may evict saved storage. A saved copy is
   a convenience, not a durable ticket or emergency plan.

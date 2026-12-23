@@ -3,11 +3,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({}));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => state.config }));
-vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => ({ uid: 'u1', profile: state.profile }) }));
+vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => ({ profile: state.profile }) }));
+const USER = vi.hoisted(() => ({ uid: 'u1', emailVerified: true }));
+vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ user: USER }) }));
+const request = vi.hoisted(() => vi.fn());
+vi.mock('../lib/ticketingCommerce.js', () => ({ ticketingRequest: request }));
 const bookmarks = vi.hoisted(() => ({ stop: vi.fn(), subscribe: vi.fn() }));
 vi.mock('../lib/bookmarksSource.js', () => ({ subscribeMyBookmarks: bookmarks.subscribe }));
 const program = vi.hoisted(() => ({ stop: vi.fn(), subscribe: vi.fn() }));
 vi.mock('../lib/contentSource.js', () => ({ subscribeContentCollection: program.subscribe }));
+import { savedTicketsFor } from '../lib/savedTickets.js';
 import VenuePages from './VenuePages.jsx';
 
 const EVENT = { timezone: 'America/New_York', announcedAt: '2027-01-01T00:00', days: [
@@ -25,7 +30,7 @@ async function open(at, { profile = { registrationStatus: 'ticketed' }, event = 
   await act(async () => { await import('../lib/venueData.js'); await vi.advanceTimersByTimeAsync(5000); });
   return loaded;
 }
-beforeEach(() => { vi.useFakeTimers(); bookmarks.stop.mockClear(); program.stop.mockClear(); bookmarks.subscribe.mockReset().mockReturnValue(bookmarks.stop); program.subscribe.mockReset().mockReturnValue(program.stop); });
+beforeEach(() => { vi.useFakeTimers(); request.mockReset().mockResolvedValue({ tickets: [{ id: 'T1' }], nextCursor: null }); bookmarks.stop.mockClear(); program.stop.mockClear(); bookmarks.subscribe.mockReset().mockReturnValue(bookmarks.stop); program.subscribe.mockReset().mockReturnValue(program.stop); });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const DURING = '2027-05-13T16:00:00.000Z';
@@ -66,4 +71,10 @@ it('keeps the program and the saved sessions in memory until the page closes', a
   view.unmount();
   expect(bookmarks.stop).toHaveBeenCalledTimes(1);
   expect(program.stop).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the tickets of the person in memory', async () => {
+  await open(DURING);
+  expect(savedTicketsFor('u1').tickets).toEqual([{ id: 'T1' }]);
+  expect(savedTicketsFor('u2')).toBe(null);
 });

@@ -11,6 +11,7 @@ vi.mock('../lib/ticketingCommerce.js', async (original) => ({ ...await original(
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
 import TicketStatus from './TicketStatus.jsx';
 import MyTickets from './MyTickets.jsx';
+import { saveTickets } from '../lib/savedTickets.js';
 
 const TICKET = { externalId: 'opaque-ticket-synthetic', orderId: 'order-synthetic', ticketClass: 'General admission', firstName: 'Synthetic', lastName: 'Attendee', email: 'attendee@example.test', status: 'valid', claimedByMe: false };
 const ORDER = { orderId: 'order-synthetic', status: 'paid', paymentStatus: 'succeeded', currency: 'usd', subtotalAmount: 2500, totalAmount: 2500, lines: [{ ticketTypeId: 'general', name: 'General admission', quantity: 1, unitAmount: 2500, lineAmount: 2500 }], tickets: [TICKET], refundStatus: 'none', refundedAmount: 0 };
@@ -196,6 +197,37 @@ describe('recipient ticket page', () => {
     expect(ticketingRequest).toHaveBeenCalledWith('ticketingMyTickets', expect.objectContaining({ user: state.auth.user, body: {} }));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh tickets' }));
     await waitFor(() => expect(ticketingRequest).toHaveBeenCalledTimes(2));
+  });
+  it('shows the tickets this tab read earlier, with their time, when a new read gets no answer', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 4, 13, 8, 40).getTime());
+    let fail;
+    ticketingRequest.mockReturnValueOnce(new Promise(() => {}));
+    const { unmount } = render(<MemoryRouter><MyTickets /></MemoryRouter>);
+    // The early read can end while the page waits for its own.
+    act(() => { saveTickets(state.auth.user.uid, { tickets: [{ ...TICKET, claimedByMe: true }], nextCursor: null }); });
+    expect(screen.getByText(TICKET.externalId)).toBeInTheDocument();
+    clock.mockRestore();
+    await waitFor(() => expect(ticketingRequest).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Saved at May 13, 8:40 AM.')).toBeInTheDocument();
+    // A read that never ends leaves Refresh ready.
+    ticketingRequest.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh tickets' }));
+    await waitFor(() => expect(ticketingRequest).toHaveBeenCalledTimes(2));
+    await act(async () => fail(Object.assign(new Error('We could not reach ticketing.'), { code: 'network' })));
+    expect(screen.getByRole('alert')).toHaveTextContent('Saved at May 13, 8:40 AM. No connection.');
+    expect(screen.queryByText('We could not reach ticketing.')).toBeNull();
+    unmount();
+
+    // Any other answer is said in full, and another account sees nothing of them.
+    ticketingRequest.mockRejectedValueOnce(Object.assign(new Error('Sign in again.'), { code: 'unauthenticated' }));
+    const second = render(<MemoryRouter><MyTickets /></MemoryRouter>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign in again.');
+    second.unmount();
+    state.auth.user = { uid: 'owner-b', email: 'b@example.test', emailVerified: true };
+    ticketingRequest.mockReturnValueOnce(new Promise(() => {}));
+    render(<MemoryRouter><MyTickets /></MemoryRouter>);
+    expect(screen.queryByText(TICKET.externalId)).toBeNull();
+    saveTickets('', { tickets: [] });
   });
   it('appends the next claimed-ticket page without requesting purchaser financial details', async () => {
     ticketingRequest.mockResolvedValueOnce({ tickets: [{ ...TICKET, claimedByMe: true }], nextCursor: TICKET.externalId });

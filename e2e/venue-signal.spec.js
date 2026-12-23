@@ -24,7 +24,7 @@ const follow = (page, path) => page.evaluate((to) => {
 }, path);
 const live = (page) => expect(page.locator('html')).toHaveAttribute('data-live-data', 'ready', { timeout: 30_000 });
 
-test('during the event a person with a ticket opens My schedule for the first time with no signal', async ({ page, context }) => {
+test('during the event a person with a ticket opens My schedule and My tickets for the first time with no signal', async ({ page, context }) => {
   const email = `venue-${Date.now()}@example.test`;
   const uid = await ensureUser(email);
   await adminDb().doc(`users/${uid}`).set({ email, displayName: 'Venue reader', registrationStatus: 'approved', role: 'attendee', profileVisibility: 'private' });
@@ -33,6 +33,9 @@ test('during the event a person with a ticket opens My schedule for the first ti
   await adminDb().doc(`users/${uid}/bookmarks/${sessionRef.id}`).set({ sessionId: sessionRef.id });
   try {
     await signIn(page, email);
+    await page.route(/\/ticketingMyTickets(\?|$)/, (route) => route.fulfill({ json: { tickets: [
+      { externalId: 'venue-ticket-1', ticketClass: 'General admission', firstName: 'Venue', lastName: 'Reader', status: 'valid', claimedByMe: true },
+    ], nextCursor: null } }));
     const files = [];
     page.on('requestfinished', (request) => files.push(new URL(request.url()).pathname));
     await page.goto('/');
@@ -42,10 +45,14 @@ test('during the event a person with a ticket opens My schedule for the first ti
     }
     // The files that these pages share come with them.
     await page.waitForTimeout(1000);
+    await page.unroute(/\/ticketingMyTickets(\?|$)/);
     await context.setOffline(true);
     await follow(page, '/schedule/mine');
     await expect(page.getByRole('heading', { level: 1, name: 'My schedule' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Saved for the venue' })).toBeVisible();
+    await follow(page, '/tickets/mine');
+    await expect(page.getByText('venue-ticket-1')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText(/^Saved at \d{1,2}:\d{2} [AP]M\. No connection\.$/);
   } finally {
     await context.setOffline(false);
     await adminAuth().deleteUser(uid);
