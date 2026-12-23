@@ -435,8 +435,14 @@ describe('the timeline entry editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
     expect(fetch).not.toHaveBeenCalled();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Year')));
-    expect(screen.getByText('Enter a year as four digits.')).toBeInTheDocument();
-    expect(screen.getByText('Enter a title.')).toBeInTheDocument();
+    expect(screen.getByText('Enter a year as four digits.', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('Enter a title.', { selector: 'p' })).toBeInTheDocument();
+    const summary = screen.getByText('Fix 2 things before saving.').closest('[role="alert"]');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Enter a title.' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Title'));
+    // A fixed field leaves the summary.
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Launch' } });
+    expect(await screen.findByText('Fix 1 thing before saving.')).toBeInTheDocument();
     // The controls stay enabled, so the next press says the same.
     expect(screen.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled();
   });
@@ -451,7 +457,7 @@ describe('the timeline entry editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
     expect(fetch).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Year')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Enter a year as four digits.')).toBeInTheDocument();
+    expect(screen.getByText('Enter a year as four digits.', { selector: 'p' })).toBeInTheDocument();
     // A save that is sent ends the check until the next refused one.
     fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
     fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2024' } });

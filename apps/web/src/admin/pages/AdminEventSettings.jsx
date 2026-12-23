@@ -43,7 +43,8 @@ import {
   linkButtonClass,
 } from '../components/formControls.jsx';
 import SaveBar from '../components/SaveBar.jsx';
-import SettingsLayout, { SettingsErrorSummary, SettingsSection, saveBarCount } from '../components/SettingsLayout.jsx';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
+import SettingsLayout, { SettingsSection, saveBarCount } from '../components/SettingsLayout.jsx';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
@@ -921,7 +922,7 @@ export default function AdminEventSettings() {
           <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
         </div>
         <ServerErrorSummary error={error} errorRef={errorRef} />
-        <SettingsErrorSummary formRef={formRef} attempt={refusedSave} active={refusedSave > 0} />
+        <FormErrorSummary formRef={formRef} attempt={refusedSave} active={refusedSave > 0} />
 
         <SettingsSection id="basics" label="Basics">
           <Panel

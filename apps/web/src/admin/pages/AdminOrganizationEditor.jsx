@@ -1,6 +1,7 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import Switch from '../components/Switch.jsx';
 // The organization editor (issue #192): create or edit one cmsOrganizations
 // record through the generic content endpoints, and publish it through
@@ -258,6 +259,8 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
     // sends nothing.
     if (localErrors.size > 0) {
       setAttempted(true);
+      // An earlier refusal is not what stops this save.
+      setError(null);
       setFocusRequest((count) => count + 1);
       return;
     }
@@ -420,6 +423,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={creating ? '/admin/organizations' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <FormErrorSummary formRef={formRef} active={attempted} />
         <EditConflictNotice
           conflict={editConflict.conflict}
           latest={row?.current}

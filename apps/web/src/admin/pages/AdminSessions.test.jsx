@@ -596,9 +596,12 @@ describe('admin Sessions workspace', () => {
     expect(screen.getByLabelText('Public title')).not.toHaveAttribute('aria-invalid');
 
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(screen.getByText(/Enter a public title\./)).toBeInTheDocument();
-    expect(screen.getByText(/Select an event day\./)).toBeInTheDocument();
+    expect(screen.getByText(/Enter a public title\./, { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText(/Select an event day\./, { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByLabelText('Public title')).toHaveFocus();
+    const summary = screen.getByText(/^Fix \d+ things before saving\.$/).closest('[role="alert"]');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Select an event day.' }));
+    expect(screen.getByLabelText('Day')).toHaveFocus();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -610,8 +613,8 @@ describe('admin Sessions workspace', () => {
     expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
     expect(screen.queryByText(/End time must be after start time\./)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(screen.getByText(/End time must be after start time\./)).toBeInTheDocument();
-    expect(screen.getByText(/Enter a public title\./)).toBeInTheDocument();
+    expect(screen.getByText(/End time must be after start time\./, { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText(/Enter a public title\./, { selector: 'p' })).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -737,7 +740,7 @@ describe('admin Sessions workspace', () => {
       fireEvent.change(field, { target: { value: bad } });
       fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
       expect(
-        await screen.findByText('Enter a link that starts with http:// or https://.'),
+        await screen.findByText('Enter a link that starts with http:// or https://.', { selector: 'p' }),
         `accepted ${bad}`,
       ).toBeInTheDocument();
       expect(field).toHaveAttribute('aria-invalid', 'true');

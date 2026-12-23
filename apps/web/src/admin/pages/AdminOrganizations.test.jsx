@@ -576,7 +576,7 @@ describe('the organization editor', () => {
     await settle();
     expect(fetch).not.toHaveBeenCalled();
     await waitFor(() => expect(document.activeElement).toBe(address));
-    expect(screen.getByText('Another organization already uses this address.')).toBeInTheDocument();
+    expect(screen.getByText('Another organization already uses this address.', { selector: 'p' })).toBeInTheDocument();
   });
 
   it('answers a save with a blank name by moving to it, and sends nothing', async () => {
@@ -588,7 +588,9 @@ describe('the organization editor', () => {
     expect(fetch).not.toHaveBeenCalled();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Name')));
     expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Enter the organization’s name.')).toBeInTheDocument();
+    expect(screen.getByText('Enter the organization’s name.', { selector: 'p' })).toBeInTheDocument();
+    const summary = screen.getByText('Fix 2 things before saving.').closest('[role="alert"]');
+    expect(within(summary).getAllByRole('button').map((link) => link.textContent)).toEqual(['Enter the organization’s name.', 'Enter a page address.']);
   });
 
   it('edits a stored organization as an update and keeps its address fixed', async () => {

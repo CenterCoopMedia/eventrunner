@@ -11,6 +11,7 @@ import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import Switch from '../components/Switch.jsx';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
@@ -500,7 +501,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     // value and presses Save would get silence. Pressing it now moves the
     // operator to the field that stopped the save, and sends nothing.
     if (localErrors.size > 0) {
-      flushSync(() => setSaveAttempted(true));
+      // An earlier refusal is not what stops this save.
+      flushSync(() => { setSaveAttempted(true); setError(null); });
       focusFirstError(formRef.current);
       return;
     }
@@ -727,6 +729,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? SESSIONS_LIST : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <FormErrorSummary formRef={formRef} active={saveAttempted} />
         <EditConflictNotice
           conflict={editConflict.conflict}
           latest={row?.current}
