@@ -20,6 +20,7 @@ import { buildVersion } from './buildVersion.js';
 import { criticalFontTags } from './criticalFonts.js';
 import { siteLookTags } from './siteLookTags.js';
 import { storagePreconnectTags } from './storagePreconnect.js';
+import { heroPreload } from './heroPreload.js';
 import { snapshotHtml } from './snapshotHtml.js';
 import { specimenBoundary } from './specimenBoundary.js';
 import { treeShaking } from './treeShaking.js';
@@ -151,7 +152,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
         return storagePreconnectTags({ bucket: env.VITE_FIREBASE_STORAGE_BUCKET, demo: isDemoModeFlag(env.VITE_DEMO_MODE) });
       },
     },
-  }, {
+  }, heroPreload({ generatedDir, envDir: here }), {
     // The e2e suite's emulator build names itself, so a deploy can refuse
     // it (scripts/check-web-bundle.cjs). No other build has the tag.
     name: 'e2e-emulator-build-marker',

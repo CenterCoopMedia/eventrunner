@@ -156,7 +156,7 @@ async function readTicketingCatalog({ db, provider, getConfig, now = () => new D
     eventName: typeof config?.event?.name === 'string' ? config.event.name : '',
     refundPolicy: '', taxTreatment: null, taxAmount: 0, feeAmount: 0,
     salesStartAt: null, salesEndAt: null,
-    maxPerOrder: 0, ticketTypes: [], addOns: [], showBeforeSignIn: false, showHomePrice: false, closedReason: 'Ticket sales are not configured.',
+    maxPerOrder: 0, ticketTypes: [], addOns: [], showBeforeSignIn: false, showHomePrice: false, closedReason: 'Tickets are not on sale yet.',
   };
   let scope;
   try { scope = providerScope(provider); } catch { return closed; }

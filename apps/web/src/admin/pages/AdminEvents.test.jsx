@@ -221,6 +221,13 @@ describe('the event editor', () => {
     await renderAt('/admin/events/new/event');
     await screen.findByRole('heading', { level: 2, name: 'New event' });
     await pushEvents([], []);
+    // No field is marked while someone types, only after a refused save.
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Records' } });
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: '' } });
+    expect(screen.getByLabelText('Title')).not.toHaveAttribute('aria-invalid');
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveAttribute('aria-invalid', 'true'));
+    expect(fetch).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Records Clinic: Ask Us' } });
     expect(screen.getByLabelText('Page address')).toHaveValue('records-clinic-ask-us');
     fetch.mockResolvedValueOnce(response({ status: 'dirty' }));

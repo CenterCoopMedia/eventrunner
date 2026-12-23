@@ -75,7 +75,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
       .filter({ has: page.getByRole('heading', { level: 1 }) })
       .getByRole('link', { name: 'Get tickets' });
     // The shape the public catalog read answers before staff publish a catalog.
-    const UNPUBLISHED = { provider: 'stripe', mode: 'test', salesEnabled: false, catalogRevision: null, currency: null, ticketTypes: [], closedReason: 'Ticket sales are not configured.' };
+    const UNPUBLISHED = { provider: 'stripe', mode: 'test', salesEnabled: false, catalogRevision: null, currency: null, ticketTypes: [], closedReason: 'Tickets are not on sale yet.' };
     let response = UNPUBLISHED;
     let reads = 0;
     await mockEndpoint(page, 'ticketingCatalog', async () => { reads += 1; return response; });

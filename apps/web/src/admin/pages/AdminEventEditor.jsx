@@ -90,7 +90,6 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const [copy, setCopy] = useState(null);
   // The id a save gave this event, until the route has it (null for a new event).
   const [given, setGiven] = useState(null);
-  const [touched, setTouched] = useState(() => new Set());
   // 'draft' or 'publish' once that press was refused; publishing asks for more.
   const [attempted, setAttempted] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
@@ -157,7 +156,6 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     setOpening((count) => count + 1);
     openVersion(row);
     setEditor({ form: incoming, savedForm: incoming });
-    setTouched(new Set());
     setAttempted(null);
     setError(null);
     setErrorTitle(undefined);
@@ -174,10 +172,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   };
   const localErrors = errorsFor(attempted === 'publish');
   const serverErrors = useMemo(() => new Map((error?.fieldErrors ?? []).map((item) => [item.field, item.message])), [error]);
-  const errorFor = (field) => {
-    const top = field.replace(/[[.].*$/, '');
-    return (attempted || touched.has(top) ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
-  };
+  const errorFor = (field) => (attempted ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
   const editedFields = changedSmallEventFields(form, savedForm);
   // While a new address is saved, the list can lose the old one first.
   const copying = mode === 'create' && Boolean(from) && !copy;
@@ -187,7 +182,6 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const close = () => leaveGuard.leave(LIST, { state: { keepScroll: true } });
   useCommandRecent(row?.current?.title);
   const patch = (field, update) => {
-    setTouched((current) => new Set(current).add(field));
     setEditor((current) => ({ ...current, form: update(current.form) }));
   };
   const set = (field) => (value) => patch(field, (current) => ({ ...current, [field]: value }));
@@ -206,6 +200,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       return;
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
+    setAttempted(null);
     lastPublishRef.current = publish;
     setError(null);
     setErrorTitle(undefined);
@@ -348,7 +343,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         <TextField {...field('title')} required />
         {creating || !row?.live ? (
           <TextField label={LABELS.slug} hint={`The page is at ${EVENTS_PATH}/${slug || 'address'}. The address cannot change after the event is first published.`} autoComplete="off"
-            value={slug} onChange={(value) => { setTypedSlug(value); setTouched((current) => new Set(current).add('slug')); }} error={errorFor('slug')} required />
+            value={slug} onChange={(value) => setTypedSlug(value)} error={errorFor('slug')} required />
         ) : null}
         <TextField {...field('subtitle')} hint="One sentence, shown under the title in the list." />
         <TextField {...field('eventType')} width="sm" hint="Choose a type or write your own." list={`${formId}-types`} />

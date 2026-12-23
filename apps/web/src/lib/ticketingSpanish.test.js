@@ -59,6 +59,7 @@ describe('Spanish for messages the server and shared checks give in English', ()
   });
 
   it('says why sales are closed', () => {
+    expect(closedReasonWords('Tickets are not on sale yet.')).toEqual(['Tickets are not on sale yet.', 'Las entradas todavía no están a la venta.']);
     expect(closedReasonWords('Ticket sales are paused.')[1]).toBe('La venta de entradas está en pausa.');
     expect(closedReasonWords(null)).toEqual(['The organizers are not accepting new ticket orders right now.', 'Los organizadores no aceptan pedidos nuevos en este momento.']);
   });

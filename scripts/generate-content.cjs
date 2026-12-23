@@ -41,8 +41,7 @@ const { demoSnapshot } = require('./lib/demo-event.cjs');
 const { assertNoPitchPageCollisions } = require('./lib/pitch-route-check.cjs');
 const { imageSizePaths, readImageSizeManifest } = require('shared/imageSizes');
 const { readImageHeader } = require('./lib/image-header.cjs');
-const { publishedTicketCatalog, isSalesWindowOpen } = require('shared/ticketCommerce');
-const { homeTicketPrice } = require('shared/registration');
+const { ticketButtonCopy } = require('shared/ticketCommerce');
 const { publicPitchCall } = require('shared/pitch');
 const { isPublicPage } = require('shared/page');
 const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
@@ -283,17 +282,10 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
     }
   }
   const provider = ticketingProvider?.trim() || null;
-  // The same rule as the public catalog read (shared/ticketCommerce). A
-  // catalog published or withdrawn after this deploy is corrected by the
-  // header's live check.
+  // A catalog published or withdrawn after this deploy reaches the page from
+  // the server (functions public/oldCopy.cjs).
   const catalogSnap = provider === 'stripe' ? await db.collection('ticket_catalog').doc('current').get() : null;
-  const catalog = publishedTicketCatalog(catalogSnap?.exists ? catalogSnap.data() : null);
-  const catalogPublished = catalogSnap ? Boolean(catalog) : null;
-  // The price as deployed only holds the place beside the button; the live
-  // catalog read draws it.
-  const price = catalog?.showHomePrice && !catalog.salesPaused && isSalesWindowOpen(catalog)
-    ? homeTicketPrice(catalog.ticketTypes.filter((type) => type.visibility === 'public' && type.active && isSalesWindowOpen(type))) : null;
-  const homePrice = price && { ...price, currency: catalog.currency };
+  const { catalogPublished, homePrice } = catalogSnap ? ticketButtonCopy(catalogSnap.data()) : { catalogPublished: null, homePrice: null };
   const headerLogoPath = storageObjectPath(config.theme?.logos?.primary);
   // Every other uploaded image a public page draws as an <img> of its own size.
   const imagePaths = [

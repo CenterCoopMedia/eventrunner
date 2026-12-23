@@ -247,9 +247,9 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, d
         <Checkbox tone="admin" label="Commercial terms are approved for this event" checked={draft.commercialTermsConfirmed} onChange={(event) => changed('commercialTermsConfirmed', event.target.checked)} />
         <FieldError message={issue('commercialTermsConfirmed')} />
         <p className="text-admin-sm text-admin-ink-secondary">Confirm the organizer’s merchant account, currency, taxes, refund/support responsibilities, and fee allocation before opening sales.</p>
-        <Switch label="Publish tickets" checked={draft.published} onChange={(value) => changed('published', value)} />
+        <Switch name="published" label="Publish tickets" checked={draft.published} onChange={(value) => changed('published', value)} />
         <FieldError message={issue('published')} />
-        <Switch label="Ticket sales" checked={!draft.salesPaused} onChange={(value) => changed('salesPaused', !value)} />
+        <Switch name="salesPaused" label="Ticket sales" checked={!draft.salesPaused} onChange={(value) => changed('salesPaused', !value)} />
         <Switch label="Show public tickets before sign-in" checked={draft.showBeforeSignIn === true} onChange={(value) => changed('showBeforeSignIn', value)}
           hint="Visitors who are not signed in see each public ticket type’s name, price, eligibility and availability. They still sign in to buy. Hidden and inactive ticket types are never shown." />
         <FieldError message={issue('showBeforeSignIn')} />

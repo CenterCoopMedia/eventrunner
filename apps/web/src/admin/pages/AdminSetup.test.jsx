@@ -287,8 +287,8 @@ describe('the setup stepper', () => {
   it('lists each published placeholder block with its page and section, linked to its editor', async () => {
     Object.assign(adminDocs, {
       cmsPages: [
-        { id: 'home', title: 'Home', sections: [{ id: 'hero', label: 'Opening' }, { id: 'faq', label: 'Questions' }] },
-        { id: 'travel', title: 'Travel', sections: [{ id: 'faq', label: 'Questions' }] },
+        { id: 'home', title: 'Home', visible: true, sections: [{ id: 'hero', label: 'Opening' }, { id: 'faq', label: 'Questions' }] },
+        { id: 'travel', title: 'Travel', visible: false, sections: [{ id: 'faq', label: 'Questions' }] },
       ],
       cmsPages_drafts: [],
       cmsContent: [
@@ -317,14 +317,15 @@ describe('the setup stepper', () => {
       const items = within(list).getAllByRole('listitem');
       expect(items).toHaveLength(4);
       expect(items[3]).toHaveTextContent('attendees expected');
-      expect(items[3]).toHaveTextContent('On no page: visitors do not see it');
-      expect(items.find((item) => item.textContent.includes('Is there wifi?'))).toHaveTextContent('Home › Questions; Travel › Questions');
+      expect(items[3]).toHaveTextContent('Not on any page');
+      expect(within(items[3]).getByRole('link')).toHaveAttribute('href', '/admin/pages#unplaced-stats__attendees');
+      expect(items.find((item) => item.textContent.includes('Is there wifi?'))).toHaveTextContent('Home › Questions; Travel › Questions (not shown to visitors)');
       const tagline = items.find((item) => item.textContent.includes('Your tagline'));
       expect(within(tagline).getByRole('link')).toHaveAttribute('href', '/admin/pages/home/sections/hero/blocks/subtitle');
       expect(tagline).toHaveTextContent('Home › Opening');
       expect(tagline).toHaveTextContent('Not edited yet.');
       const parking = items.find((item) => item.textContent.includes('Where do I park?'));
-      expect(parking).toHaveTextContent('Home › Questions; Travel › Questions');
+      expect(parking).toHaveTextContent('Home › Questions; Travel › Questions (not shown to visitors)');
       expect(parking).toHaveTextContent('Edited. Publish it to clear this.');
       expect(within(list).queryByText(/Is lunch served/)).toBeNull();
       expect(within(list).queryByText(/June 1–2|When/)).toBeNull();

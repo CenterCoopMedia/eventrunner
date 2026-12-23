@@ -929,6 +929,24 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
   };
 }
 
+/**
+ * Whether a page holds a content block's section. A section can still belong
+ * to the live page while a draft removes it, so both revisions count.
+ */
+async function readBlockPlacement({ db, tx, live, draft }) {
+  const [livePages, draftPages] = await Promise.all([
+    tx.get(db.collection(PAGES_COLLECTION)),
+    tx.get(db.collection(PAGES_DRAFTS)),
+  ]);
+  const blockSections = [live?.section, draft?.section];
+  // Home also reads hero blocks directly, even without a section record.
+  const placed = blockSections.includes('hero') || [...livePages.docs, ...draftPages.docs].some((page) => {
+    const sections = page.data().sections;
+    return Array.isArray(sections) && sections.some((entry) => entry?.id && blockSections.includes(entry.id));
+  });
+  return { livePages, placed };
+}
+
 /** @param {{ db, auth, getConfig, env?: object, fetchImpl?: typeof fetch, notifyOperator?: Function, now?: () => number, log?: Console, asDraft?: boolean }} deps */
 function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, notifyOperator, now = Date.now, log = console, asDraft = false }) {
   return async function cmsMoveContent(req, res) {
@@ -963,18 +981,8 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
           throw new RequestError(400, 'bad-request', 'This block has an invalid saved address.');
         }
 
-        // A section can still belong to the live page while a draft removes it.
-        const [livePages, draftPages] = await Promise.all([
-          tx.get(db.collection(PAGES_COLLECTION)),
-          tx.get(db.collection(PAGES_DRAFTS)),
-        ]);
-        const sourceSections = [live?.section, draft?.section];
-        // Home also reads hero blocks directly, even without a section record.
-        const ownsSource = sourceSections.includes('hero') || [...livePages.docs, ...draftPages.docs].some((page) => {
-          const sections = page.data().sections;
-          return Array.isArray(sections) && sections.some((entry) => entry?.id && sourceSections.includes(entry.id));
-        });
-        if (ownsSource) {
+        const { livePages, placed } = await readBlockPlacement({ db, tx, live, draft });
+        if (placed) {
           throw new RequestError(409, 'conflict', 'This block already belongs to a page. Refresh Content and try again.');
         }
 
@@ -1164,6 +1172,20 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, env, fetchImpl, no
           tx.delete(db.collection(TOTALS).doc(target.docId));
           tx.delete(db.collection(EVENT_PRIVATE).doc(target.docId));
           return deleted;
+        });
+      } else if (target.collection === 'cmsContent' && req.body.unplaced === true) {
+        // The question said that the block is on no page. An old tab can ask
+        // after someone put its section back.
+        paths = await db.runTransaction(async (tx) => {
+          const [live, draft] = await tx.getAll(
+            db.collection(target.collection).doc(target.docId),
+            db.collection(draftCollectionFor(target.collection)).doc(target.docId),
+          );
+          if (live.exists || draft.exists) {
+            const { placed } = await readBlockPlacement({ db, tx, live: live.data(), draft: draft.data() });
+            if (placed) throw new RequestError(409, 'conflict', 'This block is on a page again, so it was not deleted. Open the page to change it.');
+          }
+          return deleteBoth({ ...deletion, tx });
         });
       } else {
         paths = await deleteBoth(deletion);

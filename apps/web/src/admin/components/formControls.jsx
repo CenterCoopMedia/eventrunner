@@ -660,6 +660,7 @@ export function Notice({ tone = 'info', message, children, report = false }) {
  * @param {string} [props.busyLabel] shown while the call is in flight
  * @param {boolean} [props.busy]
  * @param {string} [props.title] heading for the moment
+ * @param {string} [props.keepLabel] the words that close the question and change nothing
  * @param {boolean} [props.initiallyOpen] open the warning when the trigger was already confirmed elsewhere
  */
 export function DestructiveConfirm({
@@ -674,6 +675,7 @@ export function DestructiveConfirm({
   busy = false,
   busyLabel,
   title,
+  keepLabel = 'Keep it',
   className = '',
   initiallyOpen = false,
 }) {
@@ -755,7 +757,7 @@ export function DestructiveConfirm({
           disabled={busy}
           onClick={() => setOpen(false)}
         >
-          Keep it
+          {keepLabel}
         </button>
       </div>
     </section>

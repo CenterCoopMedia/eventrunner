@@ -4,6 +4,7 @@
 
 const { isEmailAddress, normalizeEmail } = require('./email.cjs');
 const { LANGUAGES } = require('./languageUrls.cjs');
+const { homeTicketPrice } = require('./registration.cjs');
 
 const MAX_TICKET_TYPES = 20;
 const MAX_ADD_ONS = 10;
@@ -407,6 +408,21 @@ function isSalesWindowOpen(object, at = new Date()) {
 }
 
 /**
+ * What the ticket button needs before the live catalog answers: whether the
+ * site sells tickets, and the price that stands beside the home button now, if
+ * the organizer shows it. The build writes it into the site, and the server
+ * writes the present one into each page (functions public/oldCopy.cjs).
+ *
+ * @param {unknown} input the stored ticket_catalog/current document
+ */
+function ticketButtonCopy(input, at = new Date()) {
+  const catalog = publishedTicketCatalog(input);
+  const price = catalog?.showHomePrice && !catalog.salesPaused && isSalesWindowOpen(catalog, at)
+    ? homeTicketPrice(catalog.ticketTypes.filter((type) => type.visibility === 'public' && type.active && isSalesWindowOpen(type, at))) : null;
+  return { catalogPublished: Boolean(catalog), homePrice: price && { ...price, currency: catalog.currency } };
+}
+
+/**
  * Published, not paused, and a public type whose sales are open or scheduled
  * that charges: a paid type, or a free type with an active paid add-on.
  */
@@ -461,6 +477,6 @@ module.exports = {
   MAX_TICKET_TYPES, MAX_ADD_ONS, MAX_ORDER_SEATS, MAX_CAPACITY, MAX_AMOUNT, MAX_ANSWERS_BYTES, MAX_STRIPE_TEXT,
   CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, TAX_TREATMENTS,
   isTicketTypeId, isCommerceRequestId, isCommerceOrderId, normalizeAttendee, normalizePromoCode,
-  normalizeAddOnChoices, validateTicketCatalog, publishedTicketCatalog, validateCheckoutRequest, isSalesWindowOpen, hasOpenPaidSales,
+  normalizeAddOnChoices, validateTicketCatalog, publishedTicketCatalog, ticketButtonCopy, validateCheckoutRequest, isSalesWindowOpen, hasOpenPaidSales,
   MAX_EMAIL_ENDINGS, normalizeEmailEndings, emailMatchesEndings, emailEndingsText,
 };

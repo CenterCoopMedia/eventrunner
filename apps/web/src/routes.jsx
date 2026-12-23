@@ -9,6 +9,7 @@ import { loadSpeakerSnapshot } from './lib/speakerSnapshot.js';
 import { ROUTE_NAMES } from './lib/routeNames.js';
 import { IS_DEMO } from './lib/demoMode.js';
 import { eventAppPath } from './lib/eventPath.js';
+import { servedInSpanish } from './lib/servedLanguage.js';
 
 // Routes whose page shows a signed-in or a signed-out view. Each waits for
 // auth to answer before the page decides which (#957, components/AuthGate.jsx).
@@ -86,7 +87,7 @@ export const prefetchRoutes = [{ path: '/' }, adminRoute, ...publicRoutes];
 
 // A page that opens in Spanish waits for its Spanish text (PublicLanguageProvider),
 // so its own code loads beside that text, not after it.
-if (!IS_DEMO && (document.documentElement.lang === 'es' || new URLSearchParams(location.search).get('lang') === 'es')) {
+if (!IS_DEMO && (servedInSpanish() || new URLSearchParams(location.search).get('lang') === 'es')) {
   // Null for an address outside this event's mount, which draws no page.
   const path = eventAppPath(location.pathname);
   if (path) publicRoutes.find((route) => matchPath(`/${route.path}`, path))?.prefetch();

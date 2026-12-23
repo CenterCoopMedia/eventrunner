@@ -6,6 +6,7 @@ import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useEventClock } from '../hooks/useEventClock.js';
 import { isReadOnlyDemo } from './readOnlyDemo.js';
+import { ticketButtonCopy } from './ticketButtonCopy.js';
 import { requestTicketing } from './ticketingOnDemand.js';
 import { registrationEnded } from './registrationAvailability.js';
 
@@ -106,6 +107,7 @@ export function useRegistrationLink() {
   // appearing (and pushing the page down) when the catalog request returns.
   // A legacy provider needs no request at all.
   const deployedProvider = ticketing?.provider ?? null;
+  const [{ catalogPublished, homePrice }] = useState(ticketButtonCopy);
   const ended = registrationEnded(eventConfig, now);
   const enabled = !ended && Boolean(endpoint) && !isReadOnlyDemo(eventConfig) && !LEGACY_PROVIDERS.includes(deployedProvider);
   const key = catalogKey(eventConfig?.id);
@@ -134,7 +136,7 @@ export function useRegistrationLink() {
     // The deadline counts from the lookup's start, so route changes and
     // visibility events while it is pending do not extend it.
     const lookup = providerEntry(key, saleChange);
-    // A deploy that found no published catalog waits for the answer or a
+    // A page that says no catalog is published waits for the answer or a
     // failure; only CATALOG_HANG_BACKSTOP_MS ends a hang. A failure draws the
     // fallback at once (the catch below), so a client that opened sales after
     // its last deploy keeps the button in an outage (coordinator ruling on
@@ -149,7 +151,7 @@ export function useRegistrationLink() {
           && (current.published !== false || LEGACY_PROVIDERS.includes(current.provider))
           ? current : { key, provider: null, published: null }));
       }
-    }, Math.max(0, lookup.at + (ticketing?.catalogPublished === false ? CATALOG_HANG_BACKSTOP_MS : CATALOG_WAIT_MS) - Date.now()));
+    }, Math.max(0, lookup.at + (catalogPublished === false ? CATALOG_HANG_BACKSTOP_MS : CATALOG_WAIT_MS) - Date.now()));
     // An answer ends the wait, so the timer never overrides it; an answer
     // after the wait still replaces the outage state.
     lookup.promise.then((catalog) => {
@@ -160,32 +162,29 @@ export function useRegistrationLink() {
       if (active) setResolved({ key, provider: null, published: null });
     });
     return () => { active = false; clearTimeout(wait); };
-  }, [enabled, key, pathname, visits, saleChange]);
+  }, [enabled, key, pathname, visits, saleChange, catalogPublished]);
 
   // A Stripe site keeps its action's place while the published-catalog check
   // runs: a pending action reserves the button's box and offers no link until
   // the check confirms a published catalog. The place goes only when the check
-  // finds none, which happens before staff publish one. A catalog save does
-  // not publish the site, so the snapshot cannot say whether one is published.
-  // The deploy records whether a catalog was published then
-  // (ticketing.catalogPublished), so a site before its sales holds no place
-  // that the check would take away. A snapshot without the field holds it.
-  // A catalog published after the deploy draws late, until the next deploy:
-  // a catalog save does not rebuild the site, and the site publisher is off
-  // on client deployments, so no publish is requested here (coordinator
-  // ruling on #1580, Dec. 12, 2026). At 390 px the button cannot share the
-  // logo and Menu row without shrinking the logo.
+  // finds none, which happens before staff publish one. The server puts the
+  // present state in each page (lib/ticketButtonCopy.js), so a site before its
+  // sales holds no place that the check would take away, and one that opened
+  // sales after its last deploy holds it from the first paint (#2076). A
+  // signed-in page has the state of the deploy: there the button draws late
+  // until the next one. At 390 px the button cannot share the logo and Menu
+  // row without shrinking the logo.
   if (ended) return null;
   if (enabled && resolved?.key !== key) {
-    return deployedProvider === 'stripe' && ticketing?.catalogPublished !== false
-      ? { ...nativeAction(eventConfig), pending: true, price: ticketing.homePrice ?? null } : null;
+    return deployedProvider === 'stripe' && catalogPublished !== false
+      ? { ...nativeAction(eventConfig), pending: true, price: homePrice ?? null } : null;
   }
   // Only a confirmed legacy provider may use its external destination.
   // An outage must not send a Stripe purchaser to an older checkout source;
   // the native page presents the catalog error and its retry control.
   if (enabled && !LEGACY_PROVIDERS.includes(resolved?.provider)) {
     // A native action needs a published catalog. Until staff publish one, the
-    // page could only say that sales are not configured, so no action shows.
+    // page could only say that tickets are not on sale yet, so no action shows.
     // A published catalog keeps the action while sales are paused or every
     // window is closed, so a visitor can read when sales open. An outage
     // (published is null) keeps it too: the page carries the retry control.

@@ -60,4 +60,19 @@ describe('useImageRetry', () => {
     unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('holds the image with no connection and tries again when it is back', () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { result } = renderHook(() => useImageRetry(LOGO, { holdOffline: true }));
+    act(() => result.current.onError());
+    expect(vi.getTimerCount()).toBe(0);
+    expect(result.current).toMatchObject({ attempt: 0, failed: false, held: true });
+
+    online.mockReturnValue(true);
+    act(() => globalThis.dispatchEvent(new Event('online')));
+    expect(result.current).toMatchObject({ attempt: 1, failed: false, held: false });
+    act(() => result.current.onError());
+    expect(result.current).toMatchObject({ failed: true, held: false });
+    online.mockRestore();
+  });
 });

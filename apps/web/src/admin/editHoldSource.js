@@ -55,14 +55,22 @@ export function claimAdopts(held) {
   return Boolean(held && uid && held.uid === uid && (held.tab !== TAB || !liveInstances.has(held.instance)));
 }
 
+// The holds a claim from this tab found and wrote over: editor to `since`.
+// The same editor can take the record again, with a later `since`.
+const claimedOver = new Map();
+const sameMoment = (a, b) => a === b || a?.isEqual?.(b) === true;
+
 /**
- * Whether `held` is the hold of an editor this tab has closed. A closed
- * editor's claim no longer writes (claimHold), so a delivery that still
- * shows its hold predates the claim of the editor open now (#1996).
+ * Whether `held` is from before the claim of the editor open now: the hold
+ * of an editor this tab has closed, whose claim no longer writes (#1996), or
+ * one a claim here wrote over. A change to that hold as its page went, such
+ * as the `away` mark, can be delivered after the claim is confirmed.
  */
-export function closedInThisTab(held) {
+export function predatesClaim(held) {
   const uid = auth.currentUser?.uid;
-  return Boolean(held && uid && held.uid === uid && held.tab === TAB && !liveInstances.has(held.instance));
+  if (!held || !uid || held.uid !== uid) return false;
+  return (claimedOver.has(held.instance) && sameMoment(claimedOver.get(held.instance), held.since))
+    || (held.tab === TAB && !liveInstances.has(held.instance));
 }
 
 // The person's own display name from their sign-in token, which the rules
@@ -99,12 +107,26 @@ function write(key, instance, change) {
  */
 export async function claimHold(key, instance, { takeOver = false } = {}) {
   const person = await me(instance);
-  return write(key, instance, (tx, ref, held) => {
+  let found;
+  const claim = () => write(key, instance, (tx, ref, held) => {
+    found = held;
     if (held && isMine(held, instance)) return true;
     if (held && !takeOver && !claimAdopts(held)) return false;
+    if (held) claimedOver.set(held.instance, held.since);
     tx.set(ref, { ...person, since: serverTimestamp(), ...(held ? previous(held) : {}) });
     return true;
   });
+  // When the found hold ends before this write lands, the rules check the
+  // write as a new hold and refuse the names of the holder before it. So a
+  // refusal is final only when the record still has the hold it was for.
+  for (let refusedFor = null; ;) {
+    try {
+      return await claim();
+    } catch (error) {
+      if (error?.code !== 'permission-denied' || !found || found.instance === refusedFor) throw error;
+      refusedFor = found.instance;
+    }
+  }
 }
 
 /** Ask the holder for the record. */

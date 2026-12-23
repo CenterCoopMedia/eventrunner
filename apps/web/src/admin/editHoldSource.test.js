@@ -1,3 +1,4 @@
+import { runTransaction } from 'firebase/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // One hold document in memory, behind the transaction calls the source makes.
@@ -27,7 +28,7 @@ vi.mock('firebase/auth', () => ({
   onIdTokenChanged: vi.fn((auth, callback) => { signIn.listener = callback; return () => {}; }),
 }));
 
-const { askHold, claimAdopts, claimHold, closedInThisTab, leaveHold, openInstance, sendHoldExit } = await vi.importActual('./editHoldSource.js');
+const { askHold, claimAdopts, claimHold, leaveHold, openInstance, predatesClaim, sendHoldExit } = await vi.importActual('./editHoldSource.js');
 
 beforeEach(() => {
   stored = null;
@@ -51,13 +52,13 @@ describe('edit hold claims in one tab', () => {
     await claimHold('cmsUpdates/u1', 'first');
     const closeSecond = openInstance('second');
     expect(claimAdopts(stored)).toBe(false);
-    expect(closedInThisTab(stored)).toBe(false);
+    expect(predatesClaim(stored)).toBe(false);
     expect(await claimHold('cmsUpdates/u1', 'second')).toBe(false);
     expect(stored.instance).toBe('first');
     closeFirst();
     expect(claimAdopts(stored)).toBe(true);
-    expect(closedInThisTab(stored)).toBe(true);
-    expect(closedInThisTab({ ...stored, tab: 'another-tab' })).toBe(false);
+    expect(predatesClaim(stored)).toBe(true);
+    expect(predatesClaim({ ...stored, tab: 'another-tab' })).toBe(false);
     expect(await claimHold('cmsUpdates/u1', 'second')).toBe(true);
     expect(stored).toMatchObject({ instance: 'second', takenFromUid: 'rowan' });
     closeSecond();
@@ -73,6 +74,56 @@ describe('edit hold claims in one tab', () => {
     expect(claimAdopts(stored)).toBe(false);
     expect(await claimHold('cmsUpdates/u1', 'here')).toBe(false);
     expect(stored.uid).toBe('quinn');
+    close();
+  });
+
+  it('knows the hold a claim wrote over, and not another tab\'s hold it never found', async () => {
+    const close = openInstance('knows');
+    stored = { uid: 'rowan', tab: 'earlier-load', instance: 'before', since: 1 };
+    const moment = (value) => ({ value, isEqual: (other) => other?.value === value });
+    stored.since = moment(1);
+    const before = stored;
+    expect(predatesClaim(before)).toBe(false);
+    await claimHold('cmsUpdates/u1', 'knows');
+    expect(predatesClaim({ ...before, since: moment(1), away: true })).toBe(true);
+    // That editor took the record again after this claim.
+    expect(predatesClaim({ ...before, since: moment(2) })).toBe(false);
+    expect(predatesClaim({ ...before, instance: 'opened-later' })).toBe(false);
+    expect(predatesClaim({ ...before, uid: 'quinn' })).toBe(false);
+    expect(predatesClaim(null)).toBe(false);
+    close();
+  });
+
+  // The rules refuse a new hold that names an earlier holder, which is what
+  // the write becomes when the found hold ends first.
+  const refuse = (ends) => vi.mocked(runTransaction).mockImplementationOnce(async (db, body) => {
+    const found = stored;
+    await body({ get: async () => ({ exists: () => found !== null, data: () => found }), set: () => {} });
+    if (ends) stored = null;
+    throw Object.assign(new Error('refused'), { code: 'permission-denied' });
+  });
+
+  it('claims again when the hold it found ended before its write landed', async () => {
+    const close = openInstance('again');
+    stored = { uid: 'rowan', tab: 'earlier-load', instance: 'ending', since: 1 };
+    refuse(true);
+    expect(await claimHold('cmsUpdates/u1', 'again')).toBe(true);
+    expect(stored).toMatchObject({ uid: 'rowan', instance: 'again' });
+    expect(stored).not.toHaveProperty('takenFromUid');
+    close();
+  });
+
+  it('reports a refusal when the hold it found is still there, or there was none', async () => {
+    const close = openInstance('refused');
+    stored = { uid: 'rowan', tab: 'earlier-load', instance: 'staying', since: 1 };
+    refuse(false);
+    refuse(false);
+    await expect(claimHold('cmsUpdates/u1', 'refused')).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(stored.instance).toBe('staying');
+    stored = null;
+    refuse(false);
+    await expect(claimHold('cmsUpdates/u1', 'refused')).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(stored).toBeNull();
     close();
   });
 
