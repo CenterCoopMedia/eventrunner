@@ -1,4 +1,4 @@
-import HelpDisclosure from './HelpDisclosure.jsx';
+import TextDisclosure from './TextDisclosure.jsx';
 // The attendee panel of the Scheduled reminders page (issue #518, ADR
 // 0006): "the event is in N days", with the time, the place and the ticket
 // link, to registered attendees before the event starts.
@@ -92,11 +92,11 @@ function SampleBody({ sample, name, testId }) {
           className="block h-[20rem] w-full rounded-admin border-admin-hairline border-admin-rule-hairline [color-scheme:light]"
         />
       ) : null}
-      <HelpDisclosure title="Text preview" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+      <TextDisclosure title="Text preview" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
         <pre data-testid={testId} className="mt-2xs max-h-[20rem] overflow-auto whitespace-pre-wrap break-words font-admin-ui text-admin-sm text-admin-ink">
           {sample.text}
         </pre>
-      </HelpDisclosure>
+      </TextDisclosure>
     </div>
   );
 }
@@ -113,9 +113,9 @@ function SampleMessage({ sample, timeZone }) {
       </p>
       <SampleBody sample={sample} name={name} testId={`attendee-preview-text-${sample.offsetDays}`} />
       {sample.spanish ? (
-        <HelpDisclosure title="Spanish version" className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+        <TextDisclosure title="Spanish version" className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
           <SampleBody sample={sample.spanish} name={`${name}, Spanish`} testId={`attendee-preview-es-${sample.offsetDays}`} />
-        </HelpDisclosure>
+        </TextDisclosure>
       ) : null}
     </section>
   );

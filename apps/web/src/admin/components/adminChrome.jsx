@@ -301,7 +301,6 @@ function useDockReserve(active) {
  * @param {React.ReactNode} [props.state] the record's state badge
  * @param {React.ReactNode} [props.identifiers] a count or a record fact, in words
  * @param {React.ReactNode} [props.description] what this page does, one sentence under the header
- * @param {React.ReactNode} [props.help] older pages' help text, shown in the status line after the description
  * @param {React.ReactNode} [props.actions] the page's own controls
  * @param {{ label: string, onSelect?: () => void, to?: string, tone?: 'danger' }[]} [props.more] the ⋯ menu
  * @param {{ label: string, to?: string }[]} [props.breadcrumb] replaces the shell's breadcrumb
@@ -318,15 +317,12 @@ export default function AdminPageHeader({
   more = [],
   breadcrumb,
   feedback,
-  help,
   as: Heading = 'h1',
 }) {
   const headerRef = useAdminHeaderPadding();
   const shellCrumbs = useContext(AdminCrumbContext);
   const crumbs = breadcrumb ?? (Heading === 'h1' ? shellCrumbs : []);
   const editor = feedback !== undefined;
-  // The "?" icon is gone; its help text joins the status line so no text is lost.
-  const sentences = [description, help !== description ? help : null].filter(Boolean);
   const dockRef = useDockReserve(editor);
   useCommandRecent(Heading === 'h1' ? recentTitle : null);
   const toolbar = actions || more.length > 0 ? (
@@ -382,13 +378,13 @@ export default function AdminPageHeader({
       </div>
       {/* The status sentence follows the title row and runs the full width;
           a long address or identifier breaks anywhere rather than widen the page.
-          Each sentence starts its own line, so the line count does not change
+          The sentence starts its own line, so the line count does not change
           when a loading identifier gives way to a shorter count. */}
-      {state || identifiers || sentences.length > 0 ? (
+      {state || identifiers || description ? (
         <div className="admin-job-line__status flex min-w-0 flex-wrap items-center gap-x-xs gap-y-2xs text-admin-sm text-admin-ink-secondary wrap-anywhere [&>*]:min-w-0">
           {state}
           {identifiers ? <span className="tabular-nums">{identifiers}</span> : null}
-          {sentences.map((text, index) => <p key={index} className="m-0 basis-full text-pretty">{text}</p>)}
+          {description ? <p className="m-0 basis-full text-pretty">{description}</p> : null}
         </div>
       ) : null}
     </header>

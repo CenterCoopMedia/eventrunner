@@ -1,4 +1,4 @@
-import HelpDisclosure from './HelpDisclosure.jsx';
+import TextDisclosure from './TextDisclosure.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import { CONSOLE_ORIGIN } from '../consoleOrigin.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -105,7 +105,7 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
       {error && pause === null ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
     </Panel>
     {isOperator ? <details ref={settingsRef} className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md"><summary className="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink">Ticket settings</summary><div className="mt-md"><StripeCatalogPanel call={call} data={data} timezone={eventConfig.timezone} days={eventConfig.days} isOperator={isOperator} onSaved={(result) => { setData(result); bump(); }} /></div></details> : null}
-    <HelpDisclosure title="Promo codes" className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md" titleClassName="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink"><div className="mt-md"><StripePromoCodesPanel call={call} catalog={data.catalog} timezone={eventConfig.timezone} onOpenOrder={setOrderId} /></div></HelpDisclosure>
+    <TextDisclosure title="Promo codes" className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md" titleClassName="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink"><div className="mt-md"><StripePromoCodesPanel call={call} catalog={data.catalog} timezone={eventConfig.timezone} onOpenOrder={setOrderId} /></div></TextDisclosure>
     <StripeCheckInPanel call={call} timezone={eventConfig.timezone} days={eventConfig.days} isOperator={isOperator} onChanged={bump} />
     {orderId ? <div ref={detailRef} className="scroll-mt-lg"><StripeOrderDetail key={orderId} call={call} orderId={orderId} isOperator={isOperator} timezone={eventConfig.timezone} days={eventConfig.days} onChanged={bump} onClose={() => setOrderId(null)} /></div> : null}
     <StripeTicketList call={call} kind="orders" catalog={data.catalog} timezone={eventConfig.timezone} days={eventConfig.days} refreshToken={refresh} onOpenOrder={setOrderId} />

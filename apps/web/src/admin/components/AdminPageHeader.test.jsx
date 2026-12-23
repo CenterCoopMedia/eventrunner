@@ -19,13 +19,12 @@ function renderHeader(props, crumbs = []) {
 }
 
 describe('the admin page header', () => {
-  it('takes its breadcrumb from the shell and keeps older help text as its sentence', () => {
-    renderHeader({ help: 'People who speak at the event.' }, [{ label: 'Program' }, { label: 'Speakers', to: '/admin/speakers' }]);
+  it('takes its breadcrumb from the shell and shows its description', () => {
+    renderHeader({ description: 'People who speak at the event.' }, [{ label: 'Program' }, { label: 'Speakers', to: '/admin/speakers' }]);
     const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(within(crumbs).getByText('Program')).toBeInTheDocument();
     expect(within(crumbs).getByRole('link', { name: 'Speakers' })).toHaveAttribute('href', '/admin/speakers');
     expect(screen.getByText('People who speak at the event.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /help/i })).toBeNull();
   });
 
   it('keeps an editor’s feedback beside its actions and reserves the bar’s measured height', () => {
@@ -55,12 +54,6 @@ describe('the admin page header', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(80);
     renderHeader({ actions: <button type="button">Publish</button>, feedback: null });
     expect(document.documentElement.style.getPropertyValue('--admin-dock-height')).toBe('80px');
-  });
-
-  it('keeps help text beside a description', () => {
-    renderHeader({ description: 'Entries appear on the Timeline page.', help: 'Add a Timeline block in the page editor to show them.' });
-    expect(screen.getByText('Entries appear on the Timeline page.')).toBeInTheDocument();
-    expect(screen.getByText('Add a Timeline block in the page editor to show them.')).toBeInTheDocument();
   });
 
   it('keeps an editor\u2019s last two actions in its bar and the rest under the title', () => {

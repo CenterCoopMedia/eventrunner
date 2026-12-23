@@ -1,6 +1,7 @@
 // Hosted acceptance for the Admin specimen. The before view uses the PR base's
 // shared presentation inside the same synthetic specimen. The owners are shared
 // with the real pages; no authenticated page or provider is mounted here.
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -95,10 +96,21 @@ test.beforeAll(async () => {
     const { default: configureWeb } = await import('../apps/web/vite.config.js');
     const webConfig = configureWeb({ command: 'serve', mode: 'development', isSsrBuild: false });
     server = await createServer({ ...webConfig, configFile: false, root: path.join(ROOT, 'apps/web'), base: '/',
-      plugins: [{ name: 'admin-specimen-base-presentation', enforce: 'pre', load(id) {
+      plugins: [{ name: 'admin-specimen-base-presentation', enforce: 'pre', resolveId(from, importer) {
+        // A base owner can import a module this PR deletes: that one comes from the base too.
+        // Vite asks again by its address, so a file already taken resolves to itself.
+        const taken = [from, path.join(ROOT, 'apps/web', from)].find((file) => baseline.has(file.split('?')[0]));
+        if (taken) return taken;
+        const owner = importer?.split('?')[0];
+        if (!from.startsWith('.') || !baseline.has(owner)) return null;
+        const file = path.resolve(path.dirname(owner), from);
+        if (existsSync(file)) return null;
+        if (!baseline.has(file)) baseline.set(file, execFileSync('git', ['show', `${base}:${path.relative(ROOT, file)}`], { encoding: 'utf8' }));
+        return file;
+      }, load(id) {
         const file = id.split('?')[0];
         const source = baseline.get(file);
-        if (source !== undefined) loadedBaseOwners.add(path.basename(file));
+        if (BASE_OWNERS.includes(path.basename(file)) && source !== undefined) loadedBaseOwners.add(path.basename(file));
         return source ?? null;
       } }, ...webConfig.plugins],
       css: { postcss: { plugins: [tailwindcss({ ...tailwind,

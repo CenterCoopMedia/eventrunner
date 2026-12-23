@@ -105,8 +105,6 @@ test('event days, tracks, and the time zone use labelled compact controls that f
       const within = (selector) => sections.flatMap((section) => [...section.querySelectorAll(selector)]);
       const controls = within('input, button, [role="listbox"]').filter((element) => element.getClientRects().length > 0);
       const buttons = within('button').filter((element) => element.getClientRects().length > 0);
-      // Labels carry the meaning: no "?" help icon.
-      const helpTargets = within('.admin-help-trigger').filter((element) => element.getClientRects().length > 0);
       return {
         pageFits: document.documentElement.scrollWidth <= window.innerWidth + 1,
         controlsInCards: controls.every((element) => inside(element, element.closest('.admin-settings-row-card, .admin-panel'))),
@@ -114,7 +112,6 @@ test('event days, tracks, and the time zone use labelled compact controls that f
         // Compact never means smaller: every add and remove control keeps one height.
         buttonHeights: [...new Set(buttons.map((element) => Math.round(element.getBoundingClientRect().height)))],
         minButtonHeight: Math.min(...buttons.map((element) => element.getBoundingClientRect().height)),
-        helpTargets: helpTargets.length,
       };
     });
     expect(geometry.pageFits, `no sideways scroll at ${name}`).toBe(true);
@@ -122,7 +119,6 @@ test('event days, tracks, and the time zone use labelled compact controls that f
     expect(geometry.cardsFit, `cards hold their content at ${name}`).toBe(true);
     expect(geometry.minButtonHeight, `buttons keep a full target at ${name}`).toBeGreaterThanOrEqual(24);
     expect(geometry.buttonHeights.length, `buttons share one height at ${name}`).toBe(1);
-    expect(geometry.helpTargets, `no help icon at ${name}`).toBe(0);
     if (EVIDENCE) {
       await fs.mkdir(EVIDENCE, { recursive: true });
       await page.evaluate(() => document.fonts.ready);
