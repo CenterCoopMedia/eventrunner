@@ -936,17 +936,29 @@ test('a new project loses the automatic compute Editor grant and keeps support E
   assert.ok(holds(project, 'roles/editor', 'user:jamditis@gmail.com'));
 });
 
-test('a retry on a project an earlier run made leaves the compute Editor grant', async () => {
+test('a retry removes the compute Editor grant that an earlier run left', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  const identityStep = () => fake.db.read('console_builds/a1').steps.find((entry) => entry.id === 'deploy-identity');
-  const finished = identityStep();
   const key = `cloudresourcemanager.googleapis.com/v3/projects/${PROJECT}`;
   fake.state.policies[key].push({ role: 'roles/editor', members: [`serviceAccount:${COMPUTE}`] });
   await fake.db.doc('applications/a1').update({ status: 'building' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.ok(holds(bindingsOf(fake, key), 'roles/editor', `serviceAccount:${COMPUTE}`));
-  assert.deepEqual(identityStep(), finished);
+  const project = bindingsOf(fake, key);
+  assert.equal(holds(project, 'roles/editor', `serviceAccount:${COMPUTE}`), false);
+  assert.ok(holds(project, 'roles/editor', 'user:jamditis@gmail.com'), 'support keeps Editor');
+});
+
+test('a build that failed right after it made the project removes Editor in the next run', async () => {
+  const fake = setup();
+  const { fetch } = fake.deps;
+  fake.deps.fetch = async (url, init) => (new URL(url).hostname === 'firebase.googleapis.com' ? answer({ error: { message: 'no permission yet' } }, 403) : fetch(url, init));
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  assert.equal(fake.db.read('console_builds/a1').failedStep, 'firebase');
+  const key = `cloudresourcemanager.googleapis.com/v3/projects/${PROJECT}`;
+  assert.ok(holds(bindingsOf(fake, key), 'roles/editor', `serviceAccount:${COMPUTE}`), 'Google gave it in the first run');
+  fake.deps.fetch = fetch;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(holds(bindingsOf(fake, key), 'roles/editor', `serviceAccount:${COMPUTE}`), false);
 });
 
 test('provisioning keeps three prior live releases and leaves other channel settings intact', async () => {

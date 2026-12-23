@@ -594,7 +594,6 @@ async function stepProject(ctx) {
       });
       await finish(ctx, 'create the project', CRM, op);
     }, () => google(ctx, 'confirm the project', projectResource(ctx), { visibleAfterCreate: true }));
-    ctx.createdProject = true;
     notes.push('created the project');
   }
   if (project.parent !== settings.gcpFolder) throw new Error(`project ${projectId} exists outside the client folder`);
@@ -768,11 +767,11 @@ async function stepDeployIdentity(ctx) {
     member: serviceAccount(`service-${projectNumber}@gcp-sa-eventarc.iam.gserviceaccount.com`),
   };
   // Google gives the compute account Editor when the Compute API is turned on.
-  // COMPUTE_ROLES and the bindings below cover what the runtime calls, so a
-  // project this run created loses that grant before its first deploy. A
-  // retry leaves it; scripts/compute-editor-plan.cjs plans older projects.
-  const revoke = ctx.createdProject ? [{ role: 'roles/editor', member: serviceAccount(compute) }] : [];
-  if (!ctx.createdProject) notes.push('left any automatic compute Editor grant on a project an earlier run made');
+  // COMPUTE_ROLES and the bindings below cover what the runtime calls, so the
+  // write that adds them removes that grant, also in a retry: the run that
+  // made the project can fail before this step. stepProject accepts only a
+  // project made for this request.
+  const revoke = [{ role: 'roles/editor', member: serviceAccount(compute) }];
   const readJson = { options: { requestedPolicyVersion: 3 } };
   const changed = await grant(ctx, 'project roles', projectResource(ctx), [
     ...[...DEPLOY_ROLES, `projects/${projectId}/roles/${INVOKER_ROLE}`].map((name) => ({ role: name, member: deployMember })),
