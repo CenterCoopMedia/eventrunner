@@ -945,14 +945,50 @@ describe('organization representatives', () => {
     expect(bodyOf(1)).toEqual({ action: 'revoke', uid: 'uid-ada' });
   });
 
+  // Issue #1780.
+  it('shows who waits for sign-in since when, copies the link for them, and removes them', async () => {
+    await openTideMedia();
+    const since = new Date('2026-10-20T10:00:00Z');
+    const waiting = { id: 'waiting-abc', waiting: true, email: 'dee@example.org', organizationId: 'tide-media', grantedAt: { toDate: () => since } };
+    const reps = screen.getByRole('region', { name: 'Representatives' });
+    fetch.mockResolvedValueOnce(response({ waiting: true, organizationId: 'tide-media', changed: true }));
+    fireEvent.change(within(reps).getByLabelText('Account address'), { target: { value: 'dee@example.org' } });
+    fireEvent.click(within(reps).getByRole('button', { name: 'Add representative' }));
+    expect(await within(reps).findByText(/^Representative added\. Their access starts when they sign in/)).toBeInTheDocument();
+    await pushRepresentatives([...GRANTS, waiting]);
+    expect(within(reps).getByText(`Waiting for sign-in since ${since.toLocaleString()}`)).toBeInTheDocument();
+    // The account with access has no such line and no link to send.
+    expect(within(reps).getAllByRole('button', { name: /^Copy sign-in link/ })).toHaveLength(1);
+
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValue(new Error('refused'));
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    const copy = within(reps).getByRole('button', { name: 'Copy sign-in link for dee@example.org' });
+    fireEvent.click(copy);
+    expect(await within(reps).findByText('Sign-in link copied. Send it to dee@example.org.')).toBeInTheDocument();
+    const link = `${window.location.origin}/profile/organization`;
+    expect(writeText).toHaveBeenCalledWith(link);
+    fireEvent.click(copy);
+    expect(await within(reps).findByText(`The link was not copied. Select and copy it here: ${link}`)).toBeInTheDocument();
+    vi.unstubAllGlobals();
+    vi.stubGlobal('fetch', fetch);
+
+    fireEvent.click(within(reps).getByRole('button', { name: 'Remove dee@example.org' }));
+    const moment = screen.getByRole('region', { name: 'Remove dee@example.org' });
+    expect(moment).toHaveTextContent('This person gets no access when they sign in.');
+    fetch.mockResolvedValueOnce(response({ uid: 'waiting-abc', organizationId: 'tide-media', discardedEdit: false }));
+    fireEvent.click(within(moment).getByRole('button', { name: 'Remove access' }));
+    expect(await within(reps).findByText('dee@example.org no longer waits for access to this organization.')).toBeInTheDocument();
+    expect(bodyOf(1)).toEqual({ action: 'revoke', uid: 'waiting-abc' });
+  });
+
   it('names the server’s refusal of an address next to the field', async () => {
     await openTideMedia();
     const reps = screen.getByRole('region', { name: 'Representatives' });
-    fetch.mockResolvedValueOnce(refusal(404, 'email: no account uses this address. Ask them to sign in to the site once, then try again.', 'no-account'));
+    fetch.mockResolvedValueOnce(refusal(409, 'email: this account is turned off.', 'account-disabled'));
     const field = within(reps).getByLabelText('Account address');
     fireEvent.change(field, { target: { value: 'nobody@example.org' } });
     fireEvent.click(within(reps).getByRole('button', { name: 'Add representative' }));
     await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'));
-    expect(field).toHaveAccessibleDescription(expect.stringContaining('no account uses this address'));
+    expect(field).toHaveAccessibleDescription(expect.stringContaining('this account is turned off'));
   });
 });

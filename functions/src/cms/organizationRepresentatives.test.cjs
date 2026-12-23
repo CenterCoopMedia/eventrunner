@@ -9,11 +9,14 @@ const assert = require('node:assert/strict');
 
 const { makeFakeDb: makeBareFakeDb } = require('./firestoreFake.cjs');
 const { publishDocs } = require('./store.cjs');
+const { emailHash } = require('../auth/challenges.cjs');
 const {
   REPRESENTATIVES,
   EDIT_REQUESTS,
   createOwnOrganizationProfileHandler,
   createOrganizationRepresentativesHandler,
+  readOrganizationAccess,
+  removeOrganizationAccess,
 } = require('./organizationRepresentatives.cjs');
 
 const OPERATOR = 'operator@example.org';
@@ -74,6 +77,11 @@ const TOKENS = {
   bo: { uid: 'uid-bo', email: 'bo@example.org', email_verified: true },
   cy: { uid: 'uid-cy', email: 'cy@example.org', email_verified: true },
   unverified: { uid: 'uid-ada', email: 'ada@example.org', email_verified: false },
+  // Signed in after staff added the address.
+  dee: { uid: 'uid-dee', email: 'Dee@Example.org', email_verified: true },
+  deeUnconfirmed: { uid: 'uid-dee', email: 'dee@example.org', email_verified: false },
+  deeTagged: { uid: 'uid-tag', email: 'dee+other@example.org', email_verified: true },
+  adaNowDee: { uid: 'uid-ada', email: 'dee@example.org', email_verified: true },
 };
 const ACCOUNTS = {
   'ada@example.org': { uid: 'uid-ada', email: 'ada@example.org', emailVerified: true },
@@ -173,24 +181,19 @@ test('staff grant an account representative status for one organization, with an
   assert.equal(auditRows(db).length, 1);
 });
 
-test('a grant refuses a second organization, an unknown or unverified account, and a missing organization', async () => {
+test('a grant refuses a second organization, a disabled account, and a missing organization', async () => {
   const db = seed();
   const other = await staff(db, { action: 'grant', organizationId: 'tide-media', email: 'ada@example.org' });
   assert.equal(other.statusCode, 409);
   assert.equal(other.body.error.code, 'already-representative');
   assert.equal(db.read(REPRESENTATIVES, 'uid-ada').organizationId, 'beacon-fund');
 
-  const unknown = await staff(db, { action: 'grant', organizationId: 'tide-media', email: 'nobody@example.org' });
-  assert.equal(unknown.statusCode, 404);
-  assert.equal(unknown.body.error.code, 'no-account');
-
-  const unverified = await staff(db, { action: 'grant', organizationId: 'tide-media', email: 'unverified@example.org' });
-  assert.equal(unverified.statusCode, 409);
-  assert.equal(unverified.body.error.code, 'unverified-account');
-
   const disabled = await staff(db, { action: 'grant', organizationId: 'tide-media', email: 'disabled@example.org' });
   assert.equal(disabled.statusCode, 409);
-  assert.equal(disabled.body.error.code, 'unverified-account');
+  assert.equal(disabled.body.error.code, 'account-disabled');
+
+  const missingWaiting = await staff(db, { action: 'grant', organizationId: 'no-such-org', email: 'dee@example.org' });
+  assert.equal(missingWaiting.statusCode, 404);
 
   const missing = await staff(db, { action: 'grant', organizationId: 'no-such-org', email: 'cy@example.org' });
   assert.equal(missing.statusCode, 404);
@@ -199,8 +202,191 @@ test('a grant refuses a second organization, an unknown or unverified account, a
     const res = await staff(db, { action: 'grant', ...bad });
     assert.equal(res.statusCode, 400, JSON.stringify(bad));
   }
-  assert.equal(db.read(REPRESENTATIVES, 'uid-cy'), undefined);
+  assert.deepEqual(db.ids(REPRESENTATIVES).sort(), ['uid-ada', 'uid-bo']);
   assert.equal(auditRows(db).length, 0);
+});
+
+// ---------------------------------------------------- waiting grants (#1780)
+
+const DEE = 'dee@example.org';
+const waitingId = (email) => `waiting-${emailHash(email)}`;
+const grantDee = (db, organizationId = 'tide-media') => staff(db, { action: 'grant', organizationId, email: DEE });
+
+test('an address with no confirmed account waits, and staff can see who', async () => {
+  for (const email of [DEE, 'unverified@example.org']) {
+    const db = seed();
+    const res = await staff(db, { action: 'grant', organizationId: 'tide-media', email: ` ${email.toUpperCase()}` });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { waiting: true, organizationId: 'tide-media', changed: true });
+    assert.deepEqual(db.read(REPRESENTATIVES, waitingId(email)), {
+      waiting: true, email, organizationId: 'tide-media', grantedAt: new Date(T0), grantedBy: STAFF,
+    });
+    const [row, ...more] = auditRows(db);
+    assert.equal(more.length, 0);
+    assert.equal(row.action, 'grantOrganizationRepresentative');
+    assert.equal(row.docPath, `${REPRESENTATIVES}/${waitingId(email)}`);
+    assert.deepEqual(row.details, { organizationId: 'tide-media', waiting: true });
+    assert.equal(JSON.stringify(row).includes(email), false, 'the audit row holds no address');
+  }
+});
+
+test('the first visit with that confirmed address turns the waiting grant into the account’s own', async () => {
+  const db = seed();
+  await grantDee(db);
+  // Any length of time later: a waiting grant has no end date.
+  const later = () => T0 + 400 * 24 * 60 * 60 * 1000;
+  const res = await own(db, 'dee', { action: 'get' }, later);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.organizationId, 'tide-media');
+  assert.equal(db.read(REPRESENTATIVES, waitingId(DEE)), undefined);
+  assert.deepEqual(db.read(REPRESENTATIVES, 'uid-dee'), {
+    uid: 'uid-dee', email: DEE, organizationId: 'tide-media', grantedAt: new Date(T0), grantedBy: STAFF,
+  });
+  const started = auditRows(db).filter((row) => row.action === 'startOrganizationRepresentative');
+  assert.deepEqual(started, [{
+    action: 'startOrganizationRepresentative',
+    docPath: `${REPRESENTATIVES}/uid-dee`,
+    uid: 'uid-dee',
+    email: DEE,
+    at: new Date(later()),
+    details: { organizationId: 'tide-media', waitingId: waitingId(DEE) },
+  }]);
+  // From here it is the grant every other action knows.
+  assert.equal((await own(db, 'dee', { action: 'submit', fields: { description: 'Ours.' } })).statusCode, 200);
+  assert.equal((await staff(db, { action: 'revoke', uid: 'uid-dee' })).body.discardedEdit, true);
+  assert.equal((await own(db, 'dee', { action: 'get' })).statusCode, 403);
+});
+
+test('two tabs that open the page at once start the access once', async () => {
+  const db = seed();
+  await grantDee(db);
+  const both = await Promise.all([own(db, 'dee', { action: 'get' }), own(db, 'dee', { action: 'get' })]);
+  assert.deepEqual(both.map((res) => [res.statusCode, res.body.organizationId]), [[200, 'tide-media'], [200, 'tide-media']]);
+  assert.equal(auditRows(db).filter((row) => row.action === 'startOrganizationRepresentative').length, 1);
+});
+
+test('a tab that read no grant before the other tab started the access still opens the page', async () => {
+  const db = seed();
+  await grantDee(db);
+  let raced = false;
+  const racing = {
+    ...db,
+    collection: (name) => {
+      const collection = db.collection(name);
+      return {
+        ...collection,
+        doc: (id) => {
+          const ref = collection.doc(id);
+          if (id !== waitingId(DEE) || raced) return ref;
+          raced = true;
+          return { ...ref, get: async () => { await own(db, 'dee', { action: 'get' }); return ref.get(); } };
+        },
+      };
+    },
+  };
+  const res = await own(racing, 'dee', { action: 'get' });
+  assert.equal(raced, true);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.organizationId, 'tide-media');
+});
+
+test('adding an address again while the person signs in makes no second grant', async (t) => {
+  const lookup = auth.getUserByEmail;
+  t.after(() => { auth.getUserByEmail = lookup; });
+  for (const [organizationId, status] of [['tide-media', 200], ['beacon-fund', 409]]) {
+    const db = seed();
+    auth.getUserByEmail = lookup;
+    await grantDee(db);
+    // The lookup finds no account; the person then signs in and opens the page.
+    auth.getUserByEmail = async (email) => {
+      await own(db, 'dee', { action: 'get' });
+      return lookup(email);
+    };
+    const res = await grantDee(db, organizationId);
+    assert.equal(res.statusCode, status, JSON.stringify(res.body));
+    if (status === 200) assert.deepEqual(res.body, { uid: 'uid-dee', organizationId, changed: false });
+    assert.equal(db.read(REPRESENTATIVES, waitingId(DEE)), undefined);
+    // So a removal is final.
+    await staff(db, { action: 'revoke', uid: 'uid-dee' });
+    assert.equal((await own(db, 'dee', { action: 'get' })).statusCode, 403);
+  }
+});
+
+test('a waiting grant opens for no other address, and for no unconfirmed one', async () => {
+  const db = seed();
+  await grantDee(db);
+  for (const token of ['cy', 'deeTagged', 'deeUnconfirmed']) {
+    const res = await own(db, token, { action: 'get', email: DEE });
+    assert.equal(res.statusCode, 403, token);
+    assert.equal(res.body.error.code, 'not-representative');
+  }
+  assert.equal(db.read(REPRESENTATIVES, waitingId(DEE)).organizationId, 'tide-media');
+  assert.equal(db.ids(REPRESENTATIVES).length, 3);
+});
+
+test('a removed waiting grant opens nothing, and a second removal says so', async () => {
+  const db = seed();
+  await grantDee(db);
+  const res = await staff(db, { action: 'revoke', uid: waitingId(DEE) });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal((await own(db, 'dee', { action: 'get' })).statusCode, 403);
+  const row = auditRows(db).find((entry) => entry.action === 'revokeOrganizationRepresentative');
+  assert.equal(row.docPath, `${REPRESENTATIVES}/${waitingId(DEE)}`);
+  assert.equal(JSON.stringify(row).includes(DEE), false);
+  const again = await staff(db, { action: 'revoke', uid: waitingId(DEE) });
+  assert.equal(again.statusCode, 404);
+  assert.match(again.body.error.message, /no longer waits/);
+});
+
+test('one address waits for one organization, also when two staff add it at once', async () => {
+  const db = seed();
+  const both = await Promise.all([grantDee(db), grantDee(db, 'beacon-fund')]);
+  assert.deepEqual(both.map((res) => res.statusCode).sort(), [200, 409]);
+  assert.equal(both.find((res) => res.statusCode === 409).body.error.code, 'already-representative');
+  const held = db.read(REPRESENTATIVES, waitingId(DEE)).organizationId;
+  const again = await grantDee(db, held);
+  assert.deepEqual(again.body, { waiting: true, organizationId: held, changed: false });
+  assert.equal(auditRows(db).length, 1);
+});
+
+test('adding a person again after they signed in leaves one grant, not two', async (t) => {
+  const db = seed();
+  await grantDee(db);
+  ACCOUNTS[DEE] = { uid: 'uid-dee', email: DEE, emailVerified: true };
+  t.after(() => { delete ACCOUNTS[DEE]; });
+  assert.equal((await grantDee(db, 'beacon-fund')).statusCode, 409, 'it still waits for the first organization');
+  const res = await grantDee(db);
+  assert.deepEqual(res.body, { uid: 'uid-dee', organizationId: 'tide-media', changed: true });
+  assert.equal(db.read(REPRESENTATIVES, waitingId(DEE)), undefined);
+  assert.equal(db.read(REPRESENTATIVES, 'uid-dee').organizationId, 'tide-media');
+});
+
+test('an account that already represents an organization keeps it, and the waiting grant stays', async () => {
+  const db = seed();
+  await grantDee(db);
+  const res = await own(db, 'adaNowDee', { action: 'get' });
+  assert.equal(res.body.organizationId, 'beacon-fund');
+  assert.equal(db.read(REPRESENTATIVES, 'uid-ada').organizationId, 'beacon-fund');
+  assert.equal(db.read(REPRESENTATIVES, waitingId(DEE)).organizationId, 'tide-media');
+});
+
+test('a read-only demo starts no access', async () => {
+  const db = seed({ [`${REPRESENTATIVES}/${waitingId(DEE)}`]: { waiting: true, email: DEE, organizationId: 'tide-media' }, 'config/event': { historicalDemo: true } });
+  const res = await own(db, 'dee', { action: 'get' });
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.error.code, 'read-only-demo');
+  assert.equal(db.read(REPRESENTATIVES, 'uid-dee'), undefined);
+});
+
+test('deleting the organization removes the grant that waits for it', async () => {
+  const db = seed();
+  await grantDee(db);
+  await db.runTransaction(async (tx) => {
+    const access = await readOrganizationAccess({ db, tx, organizationId: 'tide-media' });
+    removeOrganizationAccess({ db, tx, organizationId: 'tide-media', access, actor: { uid: 'staff-1', email: STAFF }, at: new Date(T0) });
+  });
+  assert.deepEqual(db.ids(REPRESENTATIVES), ['uid-ada']);
+  assert.equal((await own(db, 'dee', { action: 'get' })).statusCode, 403);
 });
 
 test('a draft-only organization can take a representative', async () => {

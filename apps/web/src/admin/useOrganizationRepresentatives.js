@@ -6,7 +6,7 @@ import { combinedServerRead } from './useRevisionPair.js';
 /**
  * Organization representatives and their edits waiting for review (issue
  * #334), for every organization. Both stores are staff-readable and small:
- * one grant per account and one edit per organization, so the listeners
+ * one grant per account or waiting address and one edit per organization, so the listeners
  * read them whole and the callers pick their organization's rows.
  */
 export function useOrganizationRepresentatives() {

@@ -13,7 +13,7 @@
  *
  *   organizationRepresentatives POST, staff tier.
  *     { action: 'grant', organizationId, email }
- *     { action: 'revoke', uid }
+ *     { action: 'revoke', uid }  an account's id, or a waiting grant's
  *     { action: 'apply', organizationId, overwrite? }
  *                               the queued edit into the organization's
  *                               draft; staff then publish it as usual
@@ -21,13 +21,21 @@
  *
  * THE GRANT is `organization_representatives/{uid}`: one organization per
  * account, so the account's id is the key and the server reads the
- * organization from the grant, never from the request. Staff grant by the
- * address of an account that already exists and has a verified address
- * (Firebase Auth); the uid is what the grant holds. A representative
- * cannot see or name another organization, because no request field
- * chooses one. The grant is server-written only and staff-readable only
- * (firestore.rules), so a representative's identity never reaches a
- * public read.
+ * organization from the grant, never from the request. Staff grant by
+ * address. A representative cannot see or name another organization,
+ * because no request field chooses one. The grant is server-written only
+ * and staff-readable only (firestore.rules), so a representative's
+ * identity never reaches a public read.
+ *
+ * A WAITING GRANT (issue #1780) is what staff get when no account has
+ * confirmed that address yet: `organization_representatives/waiting-{hash
+ * of the address}`, with `waiting: true` and the address, so staff see who
+ * waits. It gives no access by itself. The first time an account with
+ * exactly that confirmed address opens its organization page, one
+ * transaction replaces it with the account's own grant. It has no end
+ * date: it stays until it is used, staff remove it, or the organization is
+ * deleted. Its id is what the admin log holds. The site sends the person
+ * no email; staff copy the link.
  *
  * THE QUEUE is `organization_edit_requests/{organizationId}`: at most one
  * open edit per organization. It is NOT a field on the organization's
@@ -60,6 +68,7 @@
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
+const { emailHash } = require('../auth/challenges.cjs');
 const { contentFieldsOf, draftStamp, isValidDocId, writeDraft } = require('./store.cjs');
 const {
   ORGANIZATIONS_COLLECTION,
@@ -72,6 +81,11 @@ const REPRESENTATIVES = 'organization_representatives';
 const EDIT_REQUESTS = 'organization_edit_requests';
 const DRAFTS = `${ORGANIZATIONS_COLLECTION}_drafts`;
 const ADMIN_LOGS = 'admin_logs';
+
+// Firebase Auth makes no account id with this prefix, so a waiting grant
+// is never read as an account's own.
+const WAITING_PREFIX = 'waiting-';
+const waitingIdOf = (email) => `${WAITING_PREFIX}${emailHash(email)}`;
 
 const MAX_UID_LENGTH = 128;
 const MAX_EMAIL_LENGTH = 254;
@@ -184,9 +198,54 @@ async function gateRepresentative({ auth }, req) {
   return { ok: true, uid: decoded.uid, email: typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '' };
 }
 
-async function applyGetOwn({ db, uid }) {
+/**
+ * Turn the grant that waits for this confirmed address into the account's
+ * own. Returns the organization, or null when nothing waits. An account
+ * that already represents an organization keeps that one, and the waiting
+ * grant stays for staff to see and remove.
+ */
+async function startWaitingGrant({ db, uid, email, now }) {
+  if (!email) return null;
+  const waitingRef = db.collection(REPRESENTATIVES).doc(waitingIdOf(email));
+  const grantRef = db.collection(REPRESENTATIVES).doc(uid);
+  if (!(await waitingRef.get()).exists) {
+    // Another tab may have used it after this request read no grant.
+    return (await grantRef.get()).data()?.organizationId ?? null;
+  }
+  return db.runTransaction(async (tx) => {
+    const policy = await checkDemoWrites({ db, transaction: tx });
+    if (!policy.ok) throw new Refusal(policy.status, policy.code, policy.message);
+    const grantSnap = await tx.get(grantRef);
+    const waitingSnap = await tx.get(waitingRef);
+    // Two tabs at once: the second finds the grant the first one made.
+    if (grantSnap.exists) return grantSnap.data()?.organizationId ?? null;
+    const waiting = waitingSnap.exists ? waitingSnap.data() : null;
+    if (!isValidDocId(waiting?.organizationId) || waiting.email !== email) return null;
+    const { organizationId, grantedAt, grantedBy } = waiting;
+    tx.delete(waitingRef);
+    tx.set(grantRef, { uid, email, organizationId, grantedAt, grantedBy });
+    tx.set(db.collection(ADMIN_LOGS).doc(), auditRow({
+      action: 'startOrganizationRepresentative',
+      docPath: `${REPRESENTATIVES}/${uid}`,
+      actor: { uid, email },
+      at: new Date(now()),
+      details: { organizationId, waitingId: waitingRef.id },
+    }));
+    return organizationId;
+  });
+}
+
+async function applyGetOwn({ db, uid, email, now }) {
   const grantSnap = await db.collection(REPRESENTATIVES).doc(uid).get();
-  const organizationId = grantSnap.exists ? grantSnap.data()?.organizationId : null;
+  let organizationId;
+  try {
+    organizationId = grantSnap.exists
+      ? grantSnap.data()?.organizationId
+      : await startWaitingGrant({ db, uid, email, now });
+  } catch (err) {
+    if (err?.refusal) return { ok: false, ...err.refusal };
+    throw err;
+  }
   if (!isValidDocId(organizationId)) return { ok: false, ...NOT_REPRESENTATIVE };
   const [liveSnap, requestSnap] = await Promise.all([
     db.collection(ORGANIZATIONS_COLLECTION).doc(organizationId).get(),
@@ -306,7 +365,7 @@ function createOwnOrganizationProfileHandler({ db, auth, now = Date.now, log = c
     let result;
     try {
       result = action === 'get'
-        ? await applyGetOwn({ db, uid: gate.uid })
+        ? await applyGetOwn({ db, uid: gate.uid, email: gate.email, now })
         : await applySubmit({ db, uid: gate.uid, email: gate.email, sent: req.body?.fields, now });
     } catch (err) {
       log.error('ownOrganizationProfile failed', err);
@@ -321,42 +380,45 @@ function createOwnOrganizationProfileHandler({ db, auth, now = Date.now, log = c
 
 // ---------------------------------------------------------------- staff side
 
-async function applyGrant({ db, auth, organizationId, email, actor, now }) {
-  let account;
+/** The account that signs in with this address, or null when there is none. */
+async function accountFor({ auth, email }) {
   try {
-    account = await auth.getUserByEmail(email);
+    return await auth.getUserByEmail(email);
   } catch (err) {
-    if (err?.code === 'auth/user-not-found') {
-      return {
-        ok: false,
-        status: 404,
-        code: 'no-account',
-        message: 'email: no account uses this address. Ask them to sign in to the site once, then try again.',
-      };
-    }
+    if (err?.code === 'auth/user-not-found') return null;
     throw err;
   }
-  if (account?.emailVerified !== true || account?.disabled === true || !readUid(account?.uid)) {
-    return {
-      ok: false,
-      status: 409,
-      code: 'unverified-account',
-      message: 'email: this account has no confirmed address, or it is turned off.',
-    };
+}
+
+/**
+ * Access for one address. An account that confirmed the address starts at
+ * once. Any other address waits (see A WAITING GRANT above).
+ */
+async function applyGrant({ db, auth, organizationId, email, actor, now }) {
+  const account = await accountFor({ auth, email });
+  if (account?.disabled === true) {
+    return { ok: false, status: 409, code: 'account-disabled', message: 'email: this account is turned off.' };
   }
-  const uid = account.uid;
-  const grantRef = db.collection(REPRESENTATIVES).doc(uid);
+  const uid = account?.emailVerified === true ? readUid(account.uid) : null;
+  const waitingRef = db.collection(REPRESENTATIVES).doc(waitingIdOf(email));
+  const grantRef = uid ? db.collection(REPRESENTATIVES).doc(uid) : waitingRef;
 
   return db.runTransaction(async (tx) => {
     const liveSnap = await tx.get(db.collection(ORGANIZATIONS_COLLECTION).doc(organizationId));
     const draftSnap = await tx.get(db.collection(DRAFTS).doc(organizationId));
-    const grantSnap = await tx.get(grantRef);
+    const waitingSnap = await tx.get(waitingRef);
+    const grantSnap = uid ? await tx.get(grantRef) : waitingSnap;
+    // The person can sign in and use the waiting grant after the account
+    // lookup above. A second waiting grant would then outlive a removal of
+    // the first, so an address with a grant of its own never waits.
+    const sameAddress = uid ? null : await tx.get(db.collection(REPRESENTATIVES).where('email', '==', email));
+    const started = sameAddress?.docs.find((doc) => doc.id !== waitingRef.id) ?? null;
     if (!liveSnap.exists && !draftSnap.exists) {
       return { ok: false, status: 404, code: 'not-found', message: `No organization with id "${organizationId}".` };
     }
-    if (grantSnap.exists) {
-      const held = grantSnap.data()?.organizationId;
-      if (held === organizationId) return { ok: true, body: { uid, organizationId, changed: false } };
+    const answer = { ...(uid ? { uid } : { waiting: true }), organizationId };
+    const active = started ?? (uid && grantSnap.exists ? grantSnap : null);
+    if (active && active.data()?.organizationId !== organizationId) {
       return {
         ok: false,
         status: 409,
@@ -364,25 +426,47 @@ async function applyGrant({ db, auth, organizationId, email, actor, now }) {
         message: 'email: this account already represents another organization. Remove that access first.',
       };
     }
+    if (waitingSnap.exists && waitingSnap.data()?.organizationId !== organizationId) {
+      return {
+        ok: false,
+        status: 409,
+        code: 'already-representative',
+        message: 'email: this address already waits for access to another organization. Remove that access first.',
+      };
+    }
+    if (started) return { ok: true, body: { uid: started.id, organizationId, changed: false } };
+    if (grantSnap.exists) return { ok: true, body: { ...answer, changed: false } };
     const at = new Date(now());
-    tx.set(grantRef, { uid, email, organizationId, grantedAt: at, grantedBy: actor.email });
+    // The person signed in after staff added them: one grant, not two.
+    if (uid && waitingSnap.exists) tx.delete(waitingRef);
+    tx.set(grantRef, {
+      ...(uid ? { uid } : { waiting: true }), email, organizationId, grantedAt: at, grantedBy: actor.email,
+    });
     tx.set(db.collection(ADMIN_LOGS).doc(), auditRow({
       action: 'grantOrganizationRepresentative',
-      docPath: `${REPRESENTATIVES}/${uid}`,
+      docPath: `${REPRESENTATIVES}/${grantRef.id}`,
       actor,
       at,
-      details: { organizationId },
+      details: { organizationId, ...(uid ? {} : { waiting: true }) },
     }));
-    return { ok: true, body: { uid, organizationId, changed: true } };
+    return { ok: true, body: { ...answer, changed: true } };
   });
 }
 
+/** `uid` is the account's id, or the id of a waiting grant. */
 async function applyRevoke({ db, uid, actor, now }) {
   const grantRef = db.collection(REPRESENTATIVES).doc(uid);
   return db.runTransaction(async (tx) => {
     const grantSnap = await tx.get(grantRef);
     if (!grantSnap.exists) {
-      return { ok: false, status: 404, code: 'not-found', message: 'This account is not a representative.' };
+      return {
+        ok: false,
+        status: 404,
+        code: 'not-found',
+        message: uid.startsWith(WAITING_PREFIX)
+          ? 'This address no longer waits. The person signed in, or someone removed it. Check the list again.'
+          : 'This account is not a representative.',
+      };
     }
     const organizationId = grantSnap.data()?.organizationId;
     let requestSnap = null;
@@ -528,7 +612,7 @@ function createOrganizationRepresentativesHandler({ db, auth, getConfig, now = D
         if (!isValidDocId(organizationId)) return badRequest(res, 'organizationId: is required');
         if (action === 'grant') {
           const email = readEmail(body.email);
-          if (!email) return badRequest(res, 'email: enter the address of the account to add');
+          if (!email) return badRequest(res, 'email: enter the address the person signs in with');
           result = await applyGrant({ db, auth, organizationId, email, actor, now });
         } else if (action === 'apply') {
           result = await applyApprove({ db, organizationId, overwrite: body.overwrite === true, actor, now, reviewed: reviewedStamps(body.reviewed) });
