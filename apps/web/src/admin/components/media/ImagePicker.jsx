@@ -37,6 +37,7 @@ import {
   secondaryButtonClass,
 } from '../formControls.jsx';
 import { assetUrl, brandingSrc } from '../../../lib/mediaSource.js';
+import { safeImageSrc } from '../../../lib/safeImageSrc.js';
 import AssetSlotStatus, { ASSET_SLOT_STATUS, assetFailureKind } from './AssetSlotStatus.jsx';
 import ModalShell from './ModalShell.jsx';
 import MediaLibrary from './MediaLibrary.jsx';
@@ -47,7 +48,7 @@ import { RemoveItemButton } from '../listItemControls.jsx';
 // upload is a Storage object. assetUrl sends every flat path to Storage.
 function slotSrc(folder, value) {
   if (!value) return null;
-  return folder === 'branding' ? brandingSrc(value) : assetUrl(value);
+  return safeImageSrc(folder === 'branding' ? brandingSrc(value) : assetUrl(value));
 }
 
 /** The file name at the end of a stored path, as a person reads it. */

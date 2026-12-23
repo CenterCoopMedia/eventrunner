@@ -71,6 +71,7 @@ import RoleSwitcher from '../components/RoleSwitcher.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { brandingSrc } from '../lib/mediaSource.js';
+import { safeImageSrc } from '../lib/safeImageSrc.js';
 import { useMediaQuery } from '../lib/viewport.js';
 import { useMenu } from '../lib/useMenu.js';
 import { useRouteLoadingAttempt } from '../lib/routeLoadingReady.jsx';
@@ -583,7 +584,7 @@ function AdminDesk() {
     close: closeDocket,
   } = useMenu(typeof window === 'undefined' || typeof window.matchMedia !== 'function');
   const [phoneNameClipped, setPhoneNameClipped] = useState(false);
-  const markSrc = brandingSrc(theme?.logos?.mark ?? theme?.logos?.primary);
+  const markSrc = safeImageSrc(brandingSrc(theme?.logos?.mark ?? theme?.logos?.primary));
   // An unknown tier (the probe failed for a reason other than
   // permission-denied) draws the sections every admin holds and refuses
   // nothing on a guess: the server decides, and the rail says the check
