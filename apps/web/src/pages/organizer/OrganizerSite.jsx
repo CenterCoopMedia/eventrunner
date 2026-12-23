@@ -49,13 +49,13 @@ function Header({ organizer, logoSize, home }) {
     </>
   );
   return (
-    <header className="stage organizer-header">
+    <div className="stage organizer-header">
       {home ? <div className="organizer-header__brand">{brand}</div> : <PublicLink to="/" className="organizer-header__brand">{brand}</PublicLink>}
       {home && organizer?.summary ? <p className="organizer-header__summary">{organizer.summary}</p> : null}
       {home
         ? organizer?.website ? <a href={organizer.website} rel="noreferrer" className={secondaryActionClass}>{text('Website', 'Sitio web')}</a> : null
         : <PublicLink to="/events" className={secondaryActionClass}>{text('All events', 'Todos los eventos')}</PublicLink>}
-    </header>
+    </div>
   );
 }
 
@@ -138,9 +138,11 @@ export default function OrganizerSite() {
   return (
     <>
       <a href="#main-content" className="skip-link">{text('Skip to main content', 'Saltar al contenido principal')}</a>
-      <Header organizer={organizer} logoSize={logoSize} home={home} />
-      {/* The row holds its height before the language code has loaded. */}
-      {mayHaveSpanish(eventConfig) ? <div className="stage no-print pb-md"><div className="touch-target"><LanguageChoice /></div></div> : null}
+      <header>
+        <Header organizer={organizer} logoSize={logoSize} home={home} />
+        {/* The row holds its height before the language code has loaded. */}
+        {mayHaveSpanish(eventConfig) ? <div className="stage no-print pb-md"><div className="touch-target"><LanguageChoice /></div></div> : null}
+      </header>
       <AnnouncementBanners />
       <main id="main-content" tabIndex={-1} className="organizer flex-1">
         {home ? <OrganizerHome organizer={organizer} list={answer} />
