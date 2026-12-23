@@ -39,7 +39,7 @@ export default function AnnouncementBanners() {
   // and a screen reader. It is drawn at the end of the window.
   const notices = announcements.map((announcement) => (
     <NoticeBar key={announcement.id} id={dismissalId(announcement)} level={announcement.level}>
-      <span className="me-sm">{announcement.message}</span>
+      <span className="min-w-0 basis-full sm:me-sm">{announcement.message}</span>
       {announcement.link ? (
         <ExternalLink href={announcement.link.url} className={quietActionClass}>
           {announcement.link.label}

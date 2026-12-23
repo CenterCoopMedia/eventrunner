@@ -117,8 +117,9 @@ export default function NoticeBar({
       <div className="stage flex flex-wrap items-baseline gap-x-md gap-y-xs">
         <span className="notice-bar__word text-folio font-semibold text-text-primary">{text(shape.word, shape.spanish)}</span>
         {/* The message takes the whole line on a phone. Beside the word and
-            the control it was a column of one or two words (#2416). */}
-        <p className="min-w-0 basis-full text-body text-text-primary text-pretty sm:flex-1">{children}</p>
+            the control it was a column of one or two words (#2416). There the
+            paragraph has no box, so a link in it shares the control's line. */}
+        <p className="min-w-0 text-body text-text-primary text-pretty max-sm:contents sm:flex-1">{children}</p>
         <button type="button" className={quietActionClass} onClick={dismiss}>
           {dismissLabel ?? text('Dismiss this notice', 'Cerrar este aviso')}
         </button>
