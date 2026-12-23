@@ -707,6 +707,41 @@ test('routeMeta: direct language URLs use approved page and session text and rec
   assert.doesNotMatch(hidden.sent, /Privado|canonical|hreflang=/);
 });
 
+test('speaker, sponsor and update cards say English, because those records have no Spanish text', async () => {
+  const docs = {
+    ...SITE_DOCS,
+    'cmsOrganizations/harbor': { name: '[Fixture] Harbor Press', description: 'Prints the program.', visible: true },
+    'cmsUpdates/news': { title: 'Big news', body: 'Details here.', visible: true },
+  };
+  const send = async (handler, path, search) => {
+    const res = fakeRes();
+    await handler({ method: 'GET', path, originalUrl: `${path}${search}` }, res);
+    assert.equal(res.statusCode, 200);
+    return res;
+  };
+  for (const [languages, search] of [
+    [{ default: 'en', available: ['en', 'es'] }, '?lang=es'],
+    [{ default: 'es', available: ['es', 'en'] }, ''],
+  ]) {
+    const event = { ...SITE_EVENT, contentLanguages: languages };
+    const deps = { db: makeFakeDb(docs), getConfig: async () => siteConfig({ event, features: { speakers: true, sponsors: true, updates: true } }), fetchTemplateFn };
+    const routeMeta = createRouteMetaHandler(deps);
+    const updatesMeta = createUpdatesMetaHandler(deps);
+    for (const [handler, path, text] of [
+      [routeMeta, '/speakers/rae-okonkwo', 'Rae Okonkwo'],
+      [routeMeta, '/sponsors/harbor', 'Harbor Press'],
+      [updatesMeta, '/updates/news', 'Big news'],
+      [updatesMeta, '/updates', SITE_EVENT.name],
+    ]) {
+      const res = await send(handler, path, search);
+      assert.equal(res.headers['Content-Language'], 'en', `${path} ${search}`);
+      assert.ok(res.sent.includes('<html lang="en">'), `${path} ${search}`);
+      assert.ok(res.sent.includes(text));
+      assert.doesNotMatch(res.sent, /hreflang=/);
+    }
+  }
+});
+
 test('routeMeta: translations in a public section body make a page eligible for language URLs', async () => {
   const event = { ...SITE_EVENT, contentLanguages: { default: 'en', available: ['en', 'es'] } };
   const sections = Array.from({ length: 31 }, (_, index) => ({ id: `travel-${index}` }));

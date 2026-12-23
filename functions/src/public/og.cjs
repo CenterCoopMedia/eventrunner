@@ -353,7 +353,9 @@ function createUpdatesMetaHandler({
       const urls = publicRouteUrls(path, update, 'update', config.event);
       const canonicalUrl = !id && !mount ? origin : joinEventPath(publicBase, urls.en);
       const meta = resolveMeta({ event: config.event, update, canonicalUrl });
-      meta.language = selectContentLanguage(config.event, requestedContentLanguage(req));
+      // Update posts have no Spanish text, so the card says English.
+      const selected = selectContentLanguage(config.event, requestedContentLanguage(req));
+      meta.language = urls[selected] ? selected : 'en';
       meta.canonical = Boolean(update);
       meta.icon = resolveIcon({ config, publicBase });
 
@@ -826,6 +828,7 @@ const MAX_EVENT_JSON_LD_PERFORMERS = 100;
 
 /** Routes that describe the organizer or a small event, never the conference. */
 const SMALL_EVENT_KINDS = new Set(['events', 'small-event']);
+const RECORDS_WITHOUT_SPANISH = new Set(['speaker', 'sponsor']);
 
 function resolveTimestamp(now) {
   const value = typeof now === 'function' ? now() : now;
@@ -1336,8 +1339,11 @@ function resolveRouteMeta({
     };
   }
   const home = path === '/' ? homepageMetadata(event, homeBlocks) : null;
-  const language = home && !home.text[selectedLanguage] ? 'en' : selectedLanguage;
   const urls = home?.urls ?? publicRouteUrls(canonicalPath, subject.doc, subject.kind, event, spanishSections);
+  // Speaker and sponsor records have no Spanish text, so their card says English.
+  const untranslated = home ? !home.text[selectedLanguage]
+    : RECORDS_WITHOUT_SPANISH.has(subject.kind) && !urls[selectedLanguage];
+  const language = untranslated ? 'en' : selectedLanguage;
   const described = {
     ...shell,
     language,
