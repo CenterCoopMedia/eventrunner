@@ -222,7 +222,7 @@ describe('AdminMaterialsTab: the list', () => {
     URL.createObjectURL = createObjectURL;
     URL.revokeObjectURL = vi.fn();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    handlers.downloadSessionMaterial = () => ({ ok: true, status: 200, blob: async () => new Blob(['%PDF']) });
+    handlers.downloadSessionMaterial = () => new Response('%PDF');
 
     await renderLoaded();
     fireEvent.click(within(rowOf('Slides.pdf')).getByRole('button', { name: 'Download' }));
