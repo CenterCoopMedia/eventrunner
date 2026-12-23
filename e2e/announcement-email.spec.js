@@ -15,7 +15,7 @@
 // follow it to that send's recipient rows in the email log.
 import fs from 'node:fs';
 import { test, expect } from './fixtures.mjs';
-import { ADMIN_EMAIL, FUNCTIONS_ORIGIN, MAIL_FILE, adminDb, mailFileSize, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, FUNCTIONS_ORIGIN, MAIL_FILE, adminDb, adminIdToken, callFunction, mailFileSize, signIn } from './helpers.mjs';
 
 const RUN = Date.now().toString(36);
 const RECIPIENTS = [`announce-a-${RUN}@example.test`, `announce-b-${RUN}@example.test`];
@@ -271,6 +271,32 @@ test.describe.serial('announcement email', () => {
     await expect(page.getByText('This list shows only the messages of one announcement send.')).toBeVisible();
     for (const address of RECIPIENTS) {
       await expect(page.getByRole('row').filter({ hasText: address })).toContainText(SUBJECT);
+    }
+  });
+
+  // Preview and send run in separate containers, and each can hold its own
+  // copy of the event settings.
+  test('a settings change does not make a new preview stale', async () => {
+    const token = await adminIdToken();
+    const eventSettings = adminDb().collection('config').doc('event');
+    const saved = (await eventSettings.get()).data();
+    const request = { draft: { subject: `Settings ${RUN}`, message: 'Doors open at nine.' }, audience: 'registered' };
+    const preview = async () => (await callFunction('previewAnnouncementEmail', request, token)).body;
+    const send = ({ sendId, receipt }) => callFunction('sendAnnouncementEmail', { ...request, sendId, receipt }, token);
+    try {
+      // Both containers read the settings; this receipt is for no preview.
+      const before = await preview();
+      const refused = await send({ ...before, receipt: '0'.repeat(64) });
+      expect(refused.body.error.code).toBe('preview-stale');
+
+      await eventSettings.set({ name: `Renamed event ${RUN}` }, { merge: true });
+      const after = await preview();
+      expect(after.html).toContain(`Renamed event ${RUN}`);
+      const sent = await send(after);
+      expect(sent.body.error).toBeUndefined();
+      expect(sent.body.send.counts.sent).toBe(after.recipientCount);
+    } finally {
+      await eventSettings.set(saved);
     }
   });
 });

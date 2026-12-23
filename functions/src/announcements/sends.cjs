@@ -640,7 +640,10 @@ function buildHandlers() {
     const { getEmailProvider } = require('../email/providers/index.cjs');
     const { createEmailCore } = require('../email/send.cjs');
     const db = getDb();
-    const getConfig = () => getEventConfig({ db });
+    // One fresh read for each request. The preview and the send run in separate
+    // containers, and a cached copy in one refuses the other's receipt.
+    let config;
+    const getConfig = () => (config ??= getEventConfig({ db, forceRefresh: true }));
     const provider = getEmailProvider({ env: process.env });
     return { db, auth: getAuth(), getConfig, provider, emailCore: createEmailCore({ db, provider, getConfig }) };
   };
