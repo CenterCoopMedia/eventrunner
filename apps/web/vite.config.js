@@ -102,7 +102,10 @@ function nonBlockingEntry(demo) {
         // The demo's entry asks for them itself. Its HTML holds drawn pages and is
         // just under one round trip (14,600 bytes) in the Lighthouse check; these
         // bytes add a second one, and 150 ms to its largest paint.
-        const frames = Object.values(bundle).find((file) => file.moduleIds?.includes(pageFramesModule));
+        // A test page built with this config has its own entry and no frames.
+        const chunkWith = (id) => Object.values(bundle).find((file) => file.moduleIds?.includes(id));
+        const frames = !demo && chunkWith(entryModule) ? chunkWith(pageFramesModule) : null;
+        if (frames === undefined) throw new Error('The build has no page-frames chunk (src/lib/pageFrames.js)');
         // A held parser-inserted entry script keeps the document loading and
         // Chrome can withhold its accessibility updates. Fetch the same entry
         // from the head and import it without holding the document open.
@@ -115,7 +118,7 @@ function nonBlockingEntry(demo) {
             children: `for (const entry of document.querySelectorAll("link[data-app-entry]")) {
   import(entry.href).catch((error) => console.error(error));
 }
-${demo ? '' : `if (!/^(admin(\\/|$)|$)/.test(location.pathname.slice(${base.length}))) {
+${!frames ? '' : `if (!/^(admin(\\/|$)|$)/.test(location.pathname.slice(${base.length}))) {
   document.head.append(Object.assign(document.createElement("link"), { rel: "modulepreload", crossOrigin: "", href: ${JSON.stringify(base + frames.fileName)} }));
 }`}`,
             injectTo: 'body',
