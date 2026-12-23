@@ -178,7 +178,7 @@ function hasDeletion(event) {
 }
 
 /** What the deletion did, once it began. */
-function DeletedData({ deleted, waiting, day }) {
+function DeletedData({ deleted, on, waiting, day }) {
   const { startedAt, finishedAt, counts } = deleted;
   const admissions = counts?.admissions ?? [];
   const orders = counts ? counts.orders.go + counts.orders.wait : 0;
@@ -188,7 +188,7 @@ function DeletedData({ deleted, waiting, day }) {
         <strong>{finishedAt ? `The attendee and order data was deleted on ${day(finishedAt)}.` : `The deletion began on ${day(startedAt)}.`}</strong>{' '}
         {waiting?.orders
           ? `${countOf(waiting.orders, ['order', 'orders'])} still ${waiting.orders === 1 ? 'has its names, because its' : 'have their names, because their'} payment, refund or dispute is open. The names go when that is settled.`
-          : finishedAt ? `${countOf(counts.accounts.go, ['account', 'accounts'])} went. ${countOf(orders, ['order', 'orders'])} stayed with their amounts, without names.` : 'It continues each hour until everything is gone.'}
+          : finishedAt ? `${countOf(counts.accounts.go, ['account', 'accounts'])} went. ${countOf(orders, ['order', 'orders'])} stayed with their amounts, without names.` : !on ? 'It is turned off now, so the rest of the data stays.' : 'It continues each hour until everything is gone.'}
       </p>
       {admissions.length > 0 ? (
         <details className="mt-xs">
@@ -222,7 +222,7 @@ function DeletionPanel({ call, timeZone, began }) {
       <div className={`min-h-[5lh] text-admin-base text-admin-ink ${began ? 'sm:min-h-[3.5lh] xl:min-h-[2.5lh]' : 'sm:min-h-[2.25lh]'}`} aria-live="polite" aria-busy={!answer && !failed ? 'true' : undefined}>
         {failed ? (
           <p>The deletion date could not be read. <button type="button" className={linkButtonClass} onClick={load}>Try again</button></p>
-        ) : !answer ? <p>Reading the date…</p> : answer.deleted ? <DeletedData deleted={answer.deleted} waiting={waiting} day={day} /> : waiting ? (
+        ) : !answer ? <p>Reading the date…</p> : answer.deleted ? <DeletedData deleted={answer.deleted} on={answer.deleteAfter !== null} waiting={waiting} day={day} /> : waiting ? (
           <p>
             <strong>The deletion has waited since {day(waiting.since)}.</strong>{' '}
             {waiting.owners.length === 0 ? 'The site has no Owner it can email.' : `Our email did not reach ${waiting.owners.join(' and ')}.`}{' '}

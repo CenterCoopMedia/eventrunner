@@ -269,12 +269,13 @@ describe('AdminDataExport', () => {
     };
     const startedAt = '2028-03-12T05:00:00.000Z';
     it.each([
-      ['is not finished', { startedAt, finishedAt: null, counts: null }, null, /^The deletion began on March 12, 2028\. It continues each hour until everything is gone\.$/],
-      ['waits for one order', { startedAt, finishedAt: null, counts }, { since: startedAt, orders: 1 }, /March 12, 2028\. 1 order still has its names, because its payment, refund or dispute is open\./],
-      ['is done', { startedAt, finishedAt: '2028-03-14T05:00:00.000Z', counts }, null, /was deleted on March 14, 2028\. 41 accounts went\. 37 orders stayed with their amounts, without names\.$/],
-    ])('says what the deletion did when it %s, also with the switch off', async (_name, deleted, waiting, words) => {
+      ['was turned off halfway', { startedAt, finishedAt: null, counts: null }, null, /^The deletion began on March 12, 2028\. It is turned off now, so the rest of the data stays\.$/, null],
+      ['is not finished', { startedAt, finishedAt: null, counts: null }, null, /^The deletion began on March 12, 2028\. It continues each hour until everything is gone\.$/, startedAt],
+      ['waits for one order', { startedAt, finishedAt: null, counts }, { since: startedAt, orders: 1 }, /March 12, 2028\. 1 order still has its names, because its payment, refund or dispute is open\./, startedAt],
+      ['is done', { startedAt, finishedAt: '2028-03-14T05:00:00.000Z', counts }, null, /was deleted on March 14, 2028\. 41 accounts went\. 37 orders stayed with their amounts, without names\.$/, null],
+    ])('says what the deletion did when it %s', async (_name, deleted, waiting, words, deleteAfter) => {
       eventConfig = { ...CONFERENCE, conferenceDeletionSince: undefined, accountsDeletedOn: '2028-03-12' };
-      callMock.mockResolvedValueOnce({ deleteAfter: null, waiting, deleted });
+      callMock.mockResolvedValueOnce({ deleteAfter, waiting, deleted });
       renderPage();
       expect((await screen.findByText(/^The (deletion began|attendee and order data was deleted) on/)).closest('p')).toHaveTextContent(words);
       if (!deleted.counts) return;

@@ -14,7 +14,8 @@
  * the next hourly run goes on with the rest. One failed step does not stop the
  * others. A finished step does not run again: a message that a visitor sends
  * after the deletion stays. Each batch reads the event and the record in its
- * own transaction, so a new event date or the switch stops the rest.
+ * own transaction, so a new event date or the switch stops the rest, and a
+ * slower run stops a step that another run finished.
  *
  * ORDERS THAT WAIT. An order with an open refund, dispute or payment keeps its
  * names and its tickets until that is settled (orderNames.cjs). The record
@@ -50,7 +51,9 @@ const WHOLE = Object.freeze([
   'change_request_rate_limits', 'custom_badge_report_rate_limits', 'session_pitch_rate_limits', 'social_post_rate_limits', 'ticketLookupBudgets',
   'feedback_rate_limits', 'contact_rate_limits', 'unsubscribe_rate_limits',
 ]);
-/** A screenshot holds up to 768 KiB, and one transaction takes 10 MiB. */
+/** One transaction takes 10 MiB, with the records it deletes and their index entries. */
+const BATCH_BYTES = 4 * 1024 * 1024;
+/** A screenshot holds up to 768 KiB, so a page of 200 would not fit in memory. */
 const SMALL_BATCH = Object.freeze({ request_screenshots: 8 });
 
 /**
@@ -83,14 +86,17 @@ const recordRef = (db) => db.collection(NOTICES).doc(CONFERENCE);
 
 /** The deletion may not go on: the event has a new date, or the switch is off. */
 class Stopped extends Error {}
+/** Another run finished this step. */
+class StepDone extends Error {}
 /** The run reached its deadline. The next one goes on. */
 class OutOfTime extends Error {}
 
 /** Read the event and the record in a transaction, and stop unless the deletion is still due. */
-async function requireDue(tx, { db, now }) {
+async function requireDue(tx, { db, now, step }) {
   const [event, record] = (await Promise.all([tx.get(eventRef(db)), tx.get(recordRef(db))])).map((snap) => snap.data());
   const next = nextStep({ sinceMs: conferenceDeletionSince(event), endsAt: conferenceEnd(event)?.endsAt, record, nowMs: now() });
   if (next?.step !== 'delete') throw new Stopped();
+  if (step && record.done?.includes(step)) throw new StepDone();
   return { event, record };
 }
 
@@ -100,14 +106,19 @@ function requireTime({ now, deadlineMs }) {
 
 /** Change what a query finds, a batch at a time, until it finds nothing. `change` must take a record out of the query. */
 async function eachBatch(deps, query, change, size = BATCH) {
-  let found = size;
-  while (found === size) {
+  let more = true;
+  while (more) {
     requireTime(deps);
-    found = await deps.db.runTransaction(async (tx) => {
+    more = await deps.db.runTransaction(async (tx) => {
       await requireDue(tx, deps);
-      const page = await tx.get(query.limit(size));
-      for (const doc of page.docs) change(tx, doc);
-      return page.size;
+      const { docs } = await tx.get(query.limit(size));
+      let bytes = 0;
+      for (const [index, doc] of docs.entries()) {
+        bytes += Buffer.byteLength(JSON.stringify(doc.data()));
+        if (index > 0 && bytes > BATCH_BYTES) return true;
+        change(tx, doc);
+      }
+      return docs.length === size;
     });
   }
 }
@@ -216,7 +227,12 @@ async function clearAccount(deps, uid) {
   }
 }
 
-/** Every account: with a record, with only a sign-in, or with only saved sessions left under a deleted record. */
+/**
+ * Every account: with a record, with only a sign-in, or with only saved
+ * sessions left under a deleted record. `accountsPass` in the record says how
+ * far the pass came, so many accounts that stay do not use up every run. A
+ * pass with a failed account starts again.
+ */
 async function clearAccounts(deps) {
   const { db, auth } = deps;
   const uids = new Set((await db.collection('users').listDocuments()).map(({ id }) => id));
@@ -226,28 +242,34 @@ async function clearAccounts(deps) {
     for (const { uid } of page.users) uids.add(uid);
     ({ pageToken } = page);
   } while (pageToken);
-  const all = [...uids];
-  let failure = null;
-  for (let from = 0; from < all.length; from += ACCOUNTS_AT_ONCE) {
-    const results = await Promise.allSettled(all.slice(from, from + ACCOUNTS_AT_ONCE).map((uid) => clearAccount(deps, uid)));
+  const { accountsPass: pass = { number: 0, after: '', failed: false } } = (await recordRef(db).get()).data();
+  // A run that is behind another one changes nothing.
+  const savePass = (next) => save(deps, ({ accountsPass: stored = pass, ...rest }) => ({
+    ...rest, accountsPass: stored.number === pass.number && stored.after <= next.after ? { ...next, failed: next.failed || stored.failed } : stored,
+  }));
+  const rest = [...uids].filter((uid) => uid > pass.after).sort();
+  let failure = pass.failed ? new Error('an account failed in an earlier run') : null;
+  for (let from = 0; from < rest.length; from += ACCOUNTS_AT_ONCE) {
+    const group = rest.slice(from, from + ACCOUNTS_AT_ONCE);
+    const results = await Promise.allSettled(group.map((uid) => clearAccount(deps, uid)));
     for (const { reason } of results.filter(({ status }) => status === 'rejected')) {
-      if (reason instanceof Stopped || reason instanceof OutOfTime) throw reason;
+      if ([Stopped, StepDone, OutOfTime].some((kind) => reason instanceof kind)) throw reason;
       // One account that fails does not keep the others.
       failure = reason;
     }
+    await savePass({ ...pass, after: group.at(-1), failed: failure !== null });
   }
-  if (failure) throw failure;
+  if (failure) {
+    await save(deps, ({ accountsPass: stored = pass, ...record }) => ({
+      ...record, accountsPass: stored.number === pass.number ? { number: pass.number + 1, after: '', failed: false } : stored,
+    }));
+    throw failure;
+  }
   // What belongs to an account that is gone. A badge that staff removed stays removed for a person who stays.
+  const kept = new Set((await db.collection('users').select().get()).docs.map(({ id }) => id));
   for (const [name, uidOf] of BY_ACCOUNT) {
     const entries = await db.collection(name).select('uid').get();
-    for (const entry of entries.docs) {
-      requireTime(deps);
-      await db.runTransaction(async (tx) => {
-        await requireDue(tx, deps);
-        const uid = uidOf(entry);
-        if (!uid || !(await tx.get(db.collection('users').doc(uid))).exists) tx.delete(entry.ref);
-      });
-    }
+    await eachRef(deps, entries.docs.filter((entry) => !kept.has(uidOf(entry))).map(({ ref }) => ref), (tx, ref) => tx.delete(ref));
   }
 }
 
@@ -331,11 +353,12 @@ async function deleteConference(deps, subject) {
     for (const [name, run] of STEPS) {
       if (done.has(name)) continue;
       try {
-        await run(deps, waiting);
+        await run({ ...deps, step: name }, waiting);
         // The marks of an order that waits go when it is settled.
         if (name === EMAIL_CLAIMS && waiting.size > 0) continue;
         await save(deps, (stored) => ({ ...stored, done: [...new Set([...(stored.done ?? []), name])] }));
       } catch (err) {
+        if (err instanceof StepDone) continue;
         if (err instanceof Stopped || err instanceof OutOfTime) throw err;
         log.error('conference deletion step failed', { step: name, error: String(err?.message || err) });
         failed = true;
@@ -362,7 +385,7 @@ function finish(deps) {
   const { db, now } = deps;
   return db.runTransaction(async (tx) => {
     const { record } = await requireDue(tx, deps);
-    const { done: _done, ...rest } = record;
+    const { done: _done, accountsPass: _pass, ...rest } = record;
     const at = new Date(now());
     tx.set(recordRef(db), { ...rest, deletedAt: at.toISOString() });
     tx.set(db.collection('admin_logs').doc(), {
@@ -372,4 +395,4 @@ function finish(deps) {
   });
 }
 
-module.exports = { deleteConference, internals: { WHOLE, ELSEWHERE } };
+module.exports = { deleteConference, internals: { WHOLE, ELSEWHERE, deleteAll, StepDone } };

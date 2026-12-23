@@ -9,7 +9,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 const require = createRequire(import.meta.url);
 const { runConferenceRetention } = require('../functions/src/maintenance/conferenceRetention.cjs');
 const { internals: { COLLECTIONS } } = require('../functions/src/maintenance/retention.cjs');
-const { internals: { WHOLE, ELSEWHERE } } = require('../functions/src/maintenance/conferenceDeletion.cjs');
+const { internals: { WHOLE, ELSEWHERE, deleteAll, StepDone } } = require('../functions/src/maintenance/conferenceDeletion.cjs');
 const { main: setRetention } = require('../scripts/set-data-retention.cjs');
 const PROJECT = 'demo-conference-deletion';
 const DAY = 86_400_000;
@@ -224,6 +224,7 @@ it('deletes the attendees, keeps the program, the team and the money, and lets a
       admissions: [{ type: 'General', status: 'valid', count: 2 }, { type: 'Guest', status: 'valid', count: 2 }, { type: 'Student', status: 'valid', count: 1 }],
     },
   });
+  expect(done).not.toHaveProperty('accountsPass');
   expect([done.waiting, done.done, await idsOf('tickets'), await idsOf('ticket_payment_attempts'), await idsOf('contact_messages')]).toEqual([undefined, undefined, [], [], ['later']]);
   expect(await idsOf('email_claims')).toEqual(['new']);
   expect(await alerts()).toMatchObject([{ resolved: true }]);
@@ -268,6 +269,41 @@ it('many orders that wait do not keep the rest from going', async () => {
     await run(clock, { deadlineMs: clock + 50_000, now: () => (clock += 1000) });
   }
   expect(accounts.has('ada')).toBe(false);
+});
+
+it('many accounts that stay do not keep the later ones from going', async () => {
+  await toTheDate();
+  const batch = db.batch();
+  for (let n = 100; n < 160; n += 1) batch.set(db.doc(`users/a-${n}`), { email: `s${n}@example.test`, speakerId: `s-${n}` });
+  await batch.commit();
+  // 150 looks at the clock for each run. The accounts that stay need eight each, so 480.
+  for (let hour = 0; hour < 12 && accounts.has('ada'); hour += 1) {
+    let clock = due(0) + hour * HOUR;
+    await run(clock, { deadlineMs: clock + 150_000, now: () => (clock += 1000) });
+  }
+  expect(accounts.has('ada')).toBe(false);
+  await run(due(1));
+  expect((await idsOf('users')).length).toBe(62);
+});
+
+it('a slower run leaves what came after another run finished the step', async () => {
+  await toTheDate();
+  await run(due(0));
+  await db.doc('contact_messages/later').set({ text: 'hello' });
+  const slower = { db, now: () => due(0) + HOUR, deadlineMs: Infinity, step: 'contact_messages' };
+  await expect(deleteAll(slower, db.collection('contact_messages'))).rejects.toBeInstanceOf(StepDone);
+  expect(await idsOf('contact_messages')).toEqual(['later']);
+});
+
+it('deletes long session pitches in batches that Firestore takes', async () => {
+  await toTheDate();
+  for (let from = 0; from < 200; from += 50) {
+    const batch = db.batch();
+    for (let n = from; n < from + 50; n += 1) batch.set(db.doc(`session_pitches/long-${n}`), { abstract: 'x'.repeat(60_000) });
+    await batch.commit();
+  }
+  await run(due(0));
+  expect([await idsOf('session_pitches'), (await record()).done.includes('session_pitches')]).toEqual([[], true]);
 });
 
 it('stops at its deadline and finishes in later runs', async () => {
