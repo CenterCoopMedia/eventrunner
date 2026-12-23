@@ -226,7 +226,7 @@ export default function AdminOrganizationsList({ creating = false }) {
             },
             {
               id: 'tier', header: 'Tier', sort: (a, b) => tierOf(a).localeCompare(tierOf(b)), blank: (row) => tierOf(row) == null,
-              cell: (row) => tierOf(row) ?? <span className="text-admin-ink-secondary">No tier</span>,
+              cell: (row) => <span className={tierOf(row) == null ? 'text-admin-ink-secondary' : 'admin-record-list__label'}>{tierOf(row) ?? 'No tier'}</span>,
             },
             {
               id: 'position', header: 'Order', sort: (a, b) => a.position - b.position, sortWords: ['First to last', 'Last to first'],

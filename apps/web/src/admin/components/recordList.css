@@ -96,6 +96,15 @@
   overflow-wrap: anywhere;
 }
 
+/* A column of short labels, such as a type or a tier, may shrink only to its
+   longest word: anywhere drew "Webina / r". The cap still breaks a label
+   that is one very long word. */
+.admin-record-list__label {
+  display: inline-block;
+  max-width: 16ch;
+  overflow-wrap: break-word;
+}
+
 .admin-record-list__table td {
   padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid rgb(var(--admin-rule-hairline-rgb));

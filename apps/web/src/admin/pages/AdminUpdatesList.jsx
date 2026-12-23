@@ -219,7 +219,7 @@ export default function AdminUpdatesList({ creating = false }) {
             },
             {
               id: 'category', header: 'Category',
-              cell: (row) => categoryOf(row.current) ?? <span className="text-admin-ink-secondary">None</span>,
+              cell: (row) => <span className={categoryOf(row.current) == null ? 'text-admin-ink-secondary' : 'admin-record-list__label'}>{categoryOf(row.current) ?? 'None'}</span>,
             },
             { id: 'placement', header: 'Placement', cell: (row) => placementOf(row.current) },
             { id: 'status', header: 'Status', cell: statusCell },
