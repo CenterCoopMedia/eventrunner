@@ -9,7 +9,8 @@ import { getFirestore } from 'firebase-admin/firestore';
 const require = createRequire(import.meta.url);
 const { runConferenceRetention } = require('../functions/src/maintenance/conferenceRetention.cjs');
 const { internals: { COLLECTIONS } } = require('../functions/src/maintenance/retention.cjs');
-const { internals: { WHOLE, ELSEWHERE, deleteAll, StepDone } } = require('../functions/src/maintenance/conferenceDeletion.cjs');
+const { internals: { WHOLE, WITH_SCREENSHOTS, ELSEWHERE, deleteAll, clearRequests, StepDone } } = require('../functions/src/maintenance/conferenceDeletion.cjs');
+const { screenshotRef } = require('../packages/shared/src/screenshots.cjs');
 const { main: setRetention } = require('../scripts/set-data-retention.cjs');
 const PROJECT = 'demo-conference-deletion';
 const DAY = 86_400_000;
@@ -50,6 +51,8 @@ const auth = {
 const bucket = { async deleteFiles({ prefix }) {
   if (broken.has(prefix)) throw new Error('Storage is down');
   photos = photos.filter((path) => !path.startsWith(prefix));
+}, async getFiles({ prefix }) {
+  return [photos.filter((path) => path.startsWith(prefix)).map((name) => ({ name }))];
 } };
 const log = { error() {}, warn() {}, info() {} };
 
@@ -133,7 +136,7 @@ async function seed() {
     'custom_badge_decisions/ada-1': { uid: 'ada', label: 'news nerd' },
     'custom_badge_decisions/cy-1': { uid: 'cy', label: 'news nerd' },
     'email_claims/new': { onceKey: 'event-notice:soon', createdAt: new Date(due(0) - DAY) },
-    ...Object.fromEntries(WHOLE.map((name) => [`${name}/1`, { uid: 'ada', email: ADA, text: NAME }])),
+    ...Object.fromEntries([...WHOLE, ...WITH_SCREENSHOTS, 'request_screenshots'].map((name) => [`${name}/1`, { uid: 'ada', email: ADA, text: NAME }])),
   };
   const batch = db.batch();
   for (const [path, data] of Object.entries(docs)) batch.set(db.doc(path), data);
@@ -170,7 +173,7 @@ it('has a decision for every collection with personal data', () => {
     'custom_badge_blocks', 'custom_badge_decisions',
   ];
   const listed = Object.entries(COLLECTIONS).filter(([, { use }]) => use === 'covered' || use === 'partly').map(([path]) => path);
-  expect([...WHOLE, ...ELSEWHERE, ...byHand].sort()).toEqual(listed.sort());
+  expect([...WHOLE, ...WITH_SCREENSHOTS, 'request_screenshots', ...ELSEWHERE, ...byHand].sort()).toEqual(listed.sort());
 });
 
 it('is off without the switch, deletes nothing before the date, and never without both emails', async () => {
@@ -265,6 +268,43 @@ it('finds an account without a sign-in again when its photos could not be delete
   broken.clear();
   await run(due(0) + HOUR);
   expect([photos, await idsOf('users')]).toEqual([['profile-photos/cy/1.jpg', 'speaker-photos/cy-park/1.jpg'], ['cy', 'desk']]);
+});
+
+it('deletes a photo only after the account, because a new speaker link can keep both until then', async () => {
+  await toTheDate();
+  const { deleteFiles } = bucket;
+  const left = [];
+  bucket.deleteFiles = async (args) => {
+    left.push([args.prefix, (await read(`users/${args.prefix.split('/')[1]}`)) ?? null]);
+    return deleteFiles(args);
+  };
+  try {
+    await run(due(0));
+  } finally {
+    bucket.deleteFiles = deleteFiles;
+  }
+  expect(left).toContainEqual(['profile-photos/ada/', null]);
+  expect(left.every(([, user]) => user === null)).toBe(true);
+});
+
+it('keeps a request with its screenshot that came while the old ones went', async () => {
+  await toTheDate();
+  await run(due(0) - DAY);
+  await screenshotRef(db, 'change_requests', '1', 0).set({ uid: 'ada', image: NAME });
+  const fresh = screenshotRef(db, 'change_requests', 'new-request', 0);
+  let sent = false;
+  const slow = {
+    collection: (name) => db.collection(name),
+    async runTransaction(work) {
+      const result = await db.runTransaction(work);
+      // The change requests are gone now, and the screenshots are not.
+      if (!sent) await db.batch().set(db.doc('change_requests/new-request'), { uid: 'desk' }).set(fresh, { uid: 'desk', image: 'x' }).commit();
+      sent = true;
+      return result;
+    },
+  };
+  await clearRequests({ db: slow, now: () => due(0), deadlineMs: Infinity });
+  expect([await idsOf('change_requests'), await idsOf('request_screenshots')]).toEqual([['new-request'], [fresh.id]]);
 });
 
 it('many orders that wait do not keep the rest from going', async () => {
