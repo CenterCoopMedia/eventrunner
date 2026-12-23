@@ -123,6 +123,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // The one open link for an address and organization (#2413): a hash,
+    // for the functions only.
+    match /signup_link_keys/{key} {
+      allow read, write: if false;
+    }
+
     match /console_rate_limits/{key} {
       allow read, write: if false;
     }

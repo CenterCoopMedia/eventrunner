@@ -97,6 +97,24 @@ describe('SignupLinks', () => {
     expect(ids[2]).not.toBe(ids[0]);
   });
 
+  it('keeps the typed values and shows the open link when the address already has one', async () => {
+    let links = [];
+    serve({
+      listSignupLinks: () => ({ links }),
+      createSignupLink: () => {
+        links = [NEW];
+        throw Object.assign(new Error('This address already has an open signup link for this organization. Find it in the list.'), { code: 'link-open', status: 409 });
+      },
+    });
+    page();
+    create();
+    expect(await screen.findByText(/already has an open signup link/)).toBeInTheDocument();
+    expect(within(await screen.findByRole('list', { name: 'Links' })).getByText('New Org')).toBeInTheDocument();
+    expect(screen.getByLabelText('Organization name')).toHaveValue('New Org');
+    expect(screen.getByLabelText('Recipient email')).toHaveValue('recipient@example.org');
+    expect(screen.queryByLabelText('Signup link')).not.toBeInTheDocument();
+  });
+
   it('says to copy by hand when the browser refuses', async () => {
     serve({ createSignupLink: () => ({ link: NEW, url: URL_ONE }) });
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => { throw new Error('denied'); }) }, configurable: true });

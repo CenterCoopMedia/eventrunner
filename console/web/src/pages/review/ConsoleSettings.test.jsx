@@ -29,13 +29,42 @@ describe('ConsoleSettings', () => {
     expect(screen.getByLabelText('Region')).toHaveValue('us-central1');
   });
 
-  it('saves the settings and says so', async () => {
-    serve({ saveConsoleSettings: (body) => ({ settings: { ...body.settings, region: 'us-east1' } }) });
+  it('saves the settings with the revision it opened with, and says so', async () => {
+    let revision = 3;
+    serve({
+      getConsoleSettings: () => ({ settings: SAVED, settingsRevision: 3 }),
+      saveConsoleSettings: (body) => ({ settings: { ...body.settings, region: 'us-east1' }, settingsRevision: (revision += 1), changed: true }),
+    });
     page();
     fireEvent.change(await screen.findByLabelText('Region'), { target: { value: 'us-east1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     expect(await screen.findByText('Settings saved. New sites will use them.')).toBeInTheDocument();
-    expect(callApi).toHaveBeenCalledWith('saveConsoleSettings', { settings: { ...SAVED, region: 'us-east1' } });
+    expect(callApi).toHaveBeenCalledWith('saveConsoleSettings', { settings: { ...SAVED, region: 'us-east1' }, expectedRevision: 3 });
+    // The next save sends the revision the first one made.
+    fireEvent.change(screen.getByLabelText('Region'), { target: { value: 'us-west1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await screen.findByText('Settings saved. New sites will use them.');
+    expect(callApi).toHaveBeenLastCalledWith('saveConsoleSettings', { settings: { ...SAVED, region: 'us-west1' }, expectedRevision: 4 });
+  });
+
+  it('keeps the typed values when someone saved the settings since the page opened', async () => {
+    serve({
+      saveConsoleSettings: () => {
+        throw Object.assign(new Error('Someone saved the hosting settings after you opened this page. Reload the page to see them. Your values are still here.'), { code: 'stale-settings', status: 409 });
+      },
+    });
+    page();
+    fireEvent.change(await screen.findByLabelText('Region'), { target: { value: 'us-east1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Someone saved the hosting settings after you opened this page.');
+    expect(screen.getByLabelText('Region')).toHaveValue('us-east1');
+  });
+
+  it('says when the same settings saved nothing', async () => {
+    serve({ saveConsoleSettings: (body) => ({ settings: body.settings, settingsRevision: 0, changed: false }) });
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('No changes to save.')).toBeInTheDocument();
   });
 
   it('checks each value before it saves and focuses the first bad field', async () => {
@@ -101,8 +130,35 @@ describe('ConsoleSettings', () => {
       fireEvent.change(await screen.findByLabelText('Text'), { target: { value: 'A changed text.' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save agreement' }));
       expect(await screen.findByText('Version 3 saved. New clients will see this text.')).toBeInTheDocument();
-      expect(callApi).toHaveBeenCalledWith('saveAgreement', { agreement: { title: 'Test agreement', body: 'A changed text.' } });
+      expect(callApi).toHaveBeenCalledWith('saveAgreement', { agreement: { title: 'Test agreement', body: 'A changed text.' }, expectedAgreementVersion: 2 });
       expect(screen.getByText(/The current text is version 3/)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'A third text.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save agreement' }));
+      await vi.waitFor(() => expect(callApi).toHaveBeenLastCalledWith('saveAgreement', { agreement: { title: 'Test agreement', body: 'A third text.' }, expectedAgreementVersion: 3 }));
+    });
+
+    it('sends version 0 when no agreement is saved yet', async () => {
+      serve({ saveAgreement: (body) => ({ created: true, agreement: { ...AGREEMENT, ...body.agreement, version: 1 } }) });
+      page();
+      fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'First agreement' } });
+      fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'First text.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save agreement' }));
+      await vi.waitFor(() => expect(callApi).toHaveBeenCalledWith('saveAgreement', { agreement: { title: 'First agreement', body: 'First text.' }, expectedAgreementVersion: 0 }));
+    });
+
+    it('keeps the typed text when someone saved another agreement since the page opened', async () => {
+      serve({
+        getConsoleSettings: () => ({ settings: SAVED, agreement: AGREEMENT }),
+        saveAgreement: () => {
+          throw Object.assign(new Error('Someone saved a different agreement after you opened this page. Reload the page to see it. Your text is still here.'), { code: 'stale-agreement', status: 409 });
+        },
+      });
+      page();
+      fireEvent.change(await screen.findByLabelText('Text'), { target: { value: 'My changed text.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save agreement' }));
+      expect(await screen.findByText(/Someone saved a different agreement after you opened this page/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Text')).toHaveValue('My changed text.');
+      expect(screen.getByText(/The current text is version 2/)).toBeInTheDocument();
     });
 
     it('says when the same text saved nothing', async () => {

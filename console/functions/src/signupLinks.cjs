@@ -22,9 +22,13 @@ const { confirmationVersion, requireConfirmation } = require('./confirmation.cjs
  * link puts it after `#`, so navigation does not send it to a server log.
  * A forwarded link still works once. No browser can read
  * this collection (console/firestore.rules).
+ *
+ * `signup_link_keys/{sha256 hex of the folded address, a line feed and the
+ * folded organization name}` = { linkId, at } holds the one open link for an
+ * address and organization (#2413). The address itself is never stored.
  */
 
-const { randomBytes } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
 const { isBareEmailAddress } = require('shared/email');
 const { ConsoleError } = require('./http.cjs');
 const { requireOwner, toIso, toMillis, validOrgId } = require('./access.cjs');
@@ -36,12 +40,23 @@ const { NAME_MAX, NAME_MIN, cleanName } = require('./organizations.cjs');
 const { requireOperator } = require('./reviewAccess.cjs');
 
 const COLLECTION = 'signup_links';
+const KEYS = 'signup_link_keys';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPIRES_IN_DAYS = 30;
 const LIST_LIMIT = 100;
 const TOKEN_MAX_LEN = 200;
 const CREATE_ID_RE = /^[a-f0-9]{32}$/;
 const ALREADY_CREATED = 'This signup link was already created, and its email may have been sent. Find it in the list. If the client did not get the email, revoke that link, then create a new one.';
+
+function linkOpen(link) {
+  const day = toIso(link.createdAt)?.slice(0, 10);
+  return new ConsoleError(409, 'link-open', `This address already has an open signup link for this organization${day ? `, made on ${day}` : ''}. Find it in the list. To send a new one, revoke that link, then create the link again.`);
+}
+
+/** The key of the one open link for an address and organization, with case folded. */
+function linkKey(address, organizationName) {
+  return createHash('sha256').update(`${address.toLowerCase()}\n${organizationName.toLowerCase()}`, 'utf8').digest('hex');
+}
 
 const invalid = () => new ConsoleError(404, 'link-invalid', `This signup link is not valid. Ask ${hostName()} for a new link.`);
 
@@ -57,12 +72,14 @@ function requireName(value) {
  * Make a link. Automatic invoices can call this with their own `by`.
  *
  * @param {{ db: object, now?: () => number, publicUrl: string }} deps
- * @param {{ organizationName: string, by: string, createId?: string }} input `createId`
- *   is the form's id for this link: a second press after a lost answer sends
- *   it again, and makes no second link (#1790)
+ * @param {{ organizationName: string, by: string, createId?: string, recipientEmail?: string }} input
+ *   `createId` is the form's id for this link: a second press after a lost
+ *   answer sends it again, and makes no second link (#1790). With
+ *   `recipientEmail`, a second link for the same address and organization is
+ *   refused while the first is open, whatever form makes it (#2413).
  * @returns {Promise<{ link: object, url: string }>} the only time the url exists
  */
-async function createLink({ db, now = Date.now, publicUrl }, { organizationName, by, createId }) {
+async function createLink({ db, now = Date.now, publicUrl }, { organizationName, by, createId, recipientEmail }) {
   if (typeof publicUrl !== 'string' || !/^https?:\/\//.test(publicUrl)) {
     const failed = new ConsoleError(502, 'not-configured', 'The console address is not set, so a link cannot be made.');
     failed.cause = new Error('CONSOLE_PUBLIC_URL is not set');
@@ -84,9 +101,18 @@ async function createLink({ db, now = Date.now, publicUrl }, { organizationName,
     createdAt: at,
     expiresAt: new Date(at.getTime() + EXPIRES_IN_DAYS * DAY_MS),
   };
+  const keyRef = recipientEmail ? db.collection(KEYS).doc(linkKey(recipientEmail, name)) : null;
   await db.runTransaction(async (tx) => {
     // Only the token's hash is stored, so the first answer cannot be given again.
     if ((await tx.get(ref)).exists) throw new ConsoleError(409, 'already-created', ALREADY_CREATED);
+    if (keyRef) {
+      // A used, revoked or expired link frees its key in this same transaction.
+      const key = await tx.get(keyRef);
+      const held = key.exists ? await tx.get(db.collection(COLLECTION).doc(key.data().linkId)) : null;
+      const link = held?.exists ? held.data() : null;
+      if (link?.status === 'open' && toMillis(link.expiresAt) > at.getTime()) throw linkOpen(link);
+      tx.set(keyRef, { linkId: ref.id, at });
+    }
     tx.create(ref, data);
     tx.create(db.collection('console_audit').doc(), { action: 'create-signup-link', linkId: ref.id, by, at });
   });
@@ -109,7 +135,7 @@ async function createSignupLink(deps, { body, user }) {
   if (createId !== undefined && !(typeof createId === 'string' && CREATE_ID_RE.test(createId))) {
     throw new ConsoleError(400, 'bad-request', 'Reload the page, then create the link again.');
   }
-  const created = await createLink(deps, { organizationName: body.organizationName, by: user.uid, createId });
+  const created = await createLink(deps, { organizationName: body.organizationName, by: user.uid, createId, recipientEmail: to });
   const { link, url } = created;
   let messageId;
   try {
@@ -133,9 +159,17 @@ async function createSignupLink(deps, { body, user }) {
 
 async function listSignupLinks({ db, now = Date.now }, { user }) {
   await requireOperator(db, user);
-  const snap = await db.collection(COLLECTION).orderBy('createdAt', 'desc').limit(LIST_LIMIT).get();
   const at = now();
-  const links = snap.docs.map((doc) => {
+  // The newest links, and every open one however old: an open link blocks a
+  // new one for its address (#2413), so it must stay in reach to revoke.
+  const [recent, open] = await Promise.all([
+    db.collection(COLLECTION).orderBy('createdAt', 'desc').limit(LIST_LIMIT).get(),
+    db.collection(COLLECTION).where('status', '==', 'open').get(),
+  ]);
+  const docs = [...new Map([...recent.docs, ...open.docs.filter((doc) => toMillis(doc.data().expiresAt) > at)]
+    .map((doc) => [doc.id, doc])).values()]
+    .sort((a, b) => (toMillis(b.data().createdAt) || 0) - (toMillis(a.data().createdAt) || 0));
+  const links = docs.map((doc) => {
     const link = doc.data();
     return {
       id: doc.id,

@@ -62,6 +62,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'console_config/agreement/versions/1'), { version: 1, title: 'Test agreement', body: 'Test text.', sha256: 'h' });
     await setDoc(doc(db, 'agreement_acceptances/r1'), { version: 1, sha256: 'h', typedName: 'Ana Owner', email: 'ana@example.org', uid: 'ana', orgId: 'o1', appId: 'a1' });
     await setDoc(doc(db, 'signup_links/l1'), { organizationName: 'NC Local', tokenHash: 'h', status: 'open', createdBy: 'ops' });
+    await setDoc(doc(db, 'signup_link_keys/k1'), { linkId: 'l1' });
   });
 });
 
@@ -310,6 +311,7 @@ describe('the agreement and the signup links', () => {
     'console_config/agreement/versions/1',
     'agreement_acceptances/r1',
     'signup_links/l1',
+    'signup_link_keys/k1',
   ];
 
   it('nobody reads the agreement, an acceptance record or a signup link from the browser, operators included', async () => {
@@ -317,6 +319,7 @@ describe('the agreement and the signup links', () => {
       for (const path of PATHS) await assertFails(getDoc(doc(db, path)));
       await assertFails(getDocs(collection(db, 'agreement_acceptances')));
       await assertFails(getDocs(collection(db, 'signup_links')));
+      await assertFails(getDocs(collection(db, 'signup_link_keys')));
     }
   });
 

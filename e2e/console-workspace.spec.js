@@ -199,12 +199,12 @@ test('status withdrawal and settings saves keep their outcome beside the action'
       await withdrawalPending;
       return route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'The request could not be withdrawn. Try again.' } } });
     }
-    if (action === 'getConsoleSettings') return route.fulfill({ json: { settings,
+    if (action === 'getConsoleSettings') return route.fulfill({ json: { settings, settingsRevision: 0,
       agreement: { version: 1, title: 'Event hosting agreement', body: 'A synthetic agreement for this fixture.', savedAt: '2026-11-01T12:00:00.000Z' } } });
     if (action === 'saveConsoleSettings') {
       saves += 1;
       await settingsPending;
-      return route.fulfill({ json: { settings: route.request().postDataJSON().settings } });
+      return route.fulfill({ json: { settings: route.request().postDataJSON().settings, settingsRevision: 1, changed: true } });
     }
     throw new Error(`Unexpected console action: ${action}`);
   });

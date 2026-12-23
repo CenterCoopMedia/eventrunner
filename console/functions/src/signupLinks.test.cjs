@@ -86,6 +86,73 @@ test('only one bare recipient can receive the same signup URL offered for copyin
   assert.ok(!JSON.stringify(fixtures.log.errors).includes(body.url));
 });
 
+test('a second link for the same address and organization is refused while the first is open', async () => {
+  const db = open();
+  const sent = [];
+  const fixtures = deps(db, { mailer: { async sendSignupLink(input) { sent.push(input.to); return { messageId: `m${sent.length}` }; } } });
+  const create = (body) => createSignupLink(fixtures, { body: { ...createInput('Example Press'), ...body }, user: ops });
+  const first = (await create({})).body.link;
+  // After a reload the form has a new id; a second operator has their own form.
+  for (const [body, user] of [[{}, ops], [{ recipientEmail: 'Recipient@Example.ORG', organizationName: '  example   PRESS ' }, ops], [{}, { uid: 'two', email: 'two@ccm.example' }]]) {
+    await assert.rejects(createSignupLink(fixtures, { body: { ...createInput('Example Press'), ...body }, user }), (error) => {
+      assert.equal(error.status, 409);
+      assert.equal(error.code, 'link-open');
+      assert.match(error.message, new RegExp(`made on ${new Date(NOW).toISOString().slice(0, 10)}\\. Find it in the list\\. To send a new one, revoke that link, then create the link again\\.$`));
+      return true;
+    });
+  }
+  assert.deepEqual(db.paths('signup_links/'), [`signup_links/${first.id}`]);
+  assert.deepEqual(sent, [RECIPIENT]);
+  // Another address or another organization is another link.
+  await create({ recipientEmail: 'other@example.org' });
+  await create({ organizationName: 'Example Radio' });
+  assert.equal(db.paths('signup_links/').length, 3);
+  // The key record holds the link, never the address or the name.
+  const keys = db.paths('signup_link_keys/').map((path) => JSON.stringify(db.read(path)));
+  assert.equal(keys.length, 3);
+  for (const key of keys) assert.ok(!/example/i.test(key), key);
+});
+
+for (const [ended, end] of [
+  ['revoked', async (db, link) => revokeSignupLink(deps(db), { body: { linkId: link.id, expectedVersion: await listedVersion(db, link.id) }, user: ops })],
+  ['used', async (db, link) => db.collection('signup_links').doc(link.id).update({ status: 'used', usedBy: 'ana' })],
+  ['expired', async (db, link) => db.collection('signup_links').doc(link.id).update({ expiresAt: new Date(NOW - 1) })],
+]) test(`a ${ended} link frees its address and organization for a new one`, async () => {
+  const db = open();
+  const { body } = await createSignupLink(deps(db), { body: createInput('Example Press'), user: ops });
+  await end(db, body.link);
+  const again = await createSignupLink(deps(db), { body: createInput('Example Press'), user: ops });
+  assert.equal(again.status, 201);
+  assert.deepEqual(db.paths('signup_link_keys/').map((path) => db.read(path).linkId), [again.body.link.id]);
+});
+
+test('an open link that blocks a new one stays in the list to revoke, however many newer links there are', async () => {
+  const db = open();
+  const { body } = await createSignupLink(deps(db), { body: createInput('Example Press'), user: ops });
+  await db.collection('signup_links').doc(body.link.id).update({ createdAt: new Date(NOW - 20 * DAY) });
+  for (let n = 0; n < 101; n += 1) {
+    await db.collection('signup_links').doc(`newer${n}`).set({ organizationName: `Org ${n}`, status: 'used', createdAt: new Date(NOW - n * 1000), expiresAt: new Date(NOW + DAY) });
+  }
+  await db.collection('signup_links').doc('old-expired').set({ organizationName: 'Old', status: 'open', createdAt: new Date(NOW - 60 * DAY), expiresAt: new Date(NOW - 30 * DAY) });
+  await assert.rejects(createSignupLink(deps(db), { body: createInput('Example Press'), user: ops }), { code: 'link-open' });
+  const { links } = (await listSignupLinks(deps(db), { body: {}, user: ops })).body;
+  assert.equal(links.length, 101);
+  assert.equal(links.at(-1).id, body.link.id, 'the blocker comes last, by age');
+  assert.ok(!links.some((link) => link.id === 'old-expired'), 'an expired open link past the newest 100 is left out');
+  await revokeSignupLink(deps(db), { body: { linkId: body.link.id, expectedVersion: links.at(-1).confirmationVersion }, user: ops });
+  assert.equal((await createSignupLink(deps(db), { body: createInput('Example Press'), user: ops })).status, 201);
+});
+
+test('a link whose email failed can be revoked and made again', async () => {
+  const db = open();
+  const failing = deps(db, { mailer: { async sendSignupLink() { throw new Error('provider down'); } } });
+  const { body } = await createSignupLink(failing, { body: createInput('Example Press'), user: ops });
+  assert.equal(body.emailAccepted, false);
+  await assert.rejects(createSignupLink(deps(db), { body: createInput('Example Press'), user: ops }), { code: 'link-open', message: /revoke that link, then create the link again/ });
+  await revokeSignupLink(deps(db), { body: { linkId: body.link.id, expectedVersion: await listedVersion(db, body.link.id) }, user: ops });
+  assert.equal((await createSignupLink(deps(db), { body: createInput('Example Press'), user: ops })).body.emailAccepted, true);
+});
+
 test('createLink can be called with no signed-in person, for automatic invoices later', async () => {
   const db = open();
   const { link, url } = await createLink(deps(db), { organizationName: 'Example Press', by: 'invoicing' });

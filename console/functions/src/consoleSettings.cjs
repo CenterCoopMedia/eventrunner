@@ -4,9 +4,10 @@
  * Console settings and the agreement (ADR 0007), and the
  * settings a build uses (§5).
  *
- * `console_config/settings` = { gcpFolder, billingAccount, region }, the values
- * for every build. Operators edit them through saveConsoleSettings; the browser
- * never writes them.
+ * `console_config/settings` = { gcpFolder, billingAccount, region, revision },
+ * the values for every build. Operators edit them through saveConsoleSettings;
+ * the browser never writes them. `revision` counts the saves that changed
+ * something, so a save from a page opened before another save is refused (#2414).
  *
  * `console_config/agreement` is the current agreement, and
  * `console_config/agreement/versions/{version}` keeps each version. A save
@@ -91,7 +92,11 @@ function environmentFor(name) {
 
 /** @returns {Promise<{ gcpFolder: string, billingAccount: string, region: string }>} '' for a missing value */
 async function readConsoleSettings(db) {
-  const snap = await db.collection('console_config').doc('settings').get();
+  return settingsValues(await db.collection('console_config').doc('settings').get());
+}
+
+/** The settings in one read, so the values and their revision always agree (#2414). */
+function settingsValues(snap) {
   const data = snap.exists ? snap.data() : {};
   const limit = data.postmarkServerLimit;
   return { gcpFolder: text(data.gcpFolder), billingAccount: text(data.billingAccount), region: text(data.region),
@@ -140,6 +145,14 @@ const CONSOLE_FIELDS = Object.freeze(['gcpFolder', 'billingAccount', 'region']);
 const APPROVAL_FIELDS = Object.freeze([...CONSOLE_FIELDS, 'projectId', 'environment']);
 const AGREEMENT_TITLE_MAX = 200;
 const AGREEMENT_BODY_MAX = 200000;
+
+const STALE_SETTINGS = 'Someone saved the hosting settings after you opened this page. Reload the page to see them. Your values are still here.';
+const STALE_AGREEMENT = 'Someone saved a different agreement after you opened this page. Reload the page to see it. Your text is still here.';
+
+/** The revision a settings record is at: 0 before the first counted save. */
+function settingsRevision(data) {
+  return Number.isSafeInteger(data?.revision) && data.revision > 0 ? data.revision : 0;
+}
 
 const SIGNUPS_CLOSED = 'This site is not taking sign-ups right now. We saved your answers. Try again later.';
 
@@ -207,7 +220,8 @@ async function getConsoleSettings({ db }, { user }) {
   const agreement = data
     ? { version: data.version, title: data.title, body: data.body, sha256: data.sha256, savedAt: toIso(data.savedAt) }
     : null;
-  return { body: { settings: await readConsoleSettings(db), agreement } };
+  const settings = await db.collection('console_config').doc('settings').get();
+  return { body: { settings: settingsValues(settings), settingsRevision: settingsRevision(settings.data()), agreement } };
 }
 
 async function saveConsoleSettings({ db, now = Date.now }, { body, user }) {
@@ -222,12 +236,22 @@ async function saveConsoleSettings({ db, now = Date.now }, { body, user }) {
     else if (given === null || (typeof given === 'string' && given.trim() === '')) settings.postmarkServerLimit = null;
     else throw fieldError('postmarkServerLimit', 'Enter a positive whole number or unlimited, or leave the field blank.');
   }
+  const ref = db.collection('console_config').doc('settings');
   const auditRef = db.collection('console_audit').doc();
-  await db.runTransaction(async (tx) => {
-    tx.set(db.collection('console_config').doc('settings'), settings, { merge: true });
+  const saved = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const stored = snap.exists ? snap.data() : {};
+    const revision = settingsRevision(stored);
+    // A page from before another save would put that save's values back (#2414).
+    // A page with no revision is from before this check, so it reloads too.
+    if (body.expectedRevision !== revision) throw new ConsoleError(409, 'stale-settings', STALE_SETTINGS);
+    // The same values again change nothing and make no audit row.
+    if (Object.entries(settings).every(([field, value]) => (stored[field] ?? null) === value)) return { revision, changed: false };
+    tx.set(ref, { ...settings, revision: revision + 1 }, { merge: true });
     tx.create(auditRef, { action: 'save-settings', appId: null, by: user.uid, at: new Date(now()) });
+    return { revision: revision + 1, changed: true };
   });
-  return { body: { settings } };
+  return { body: { settings, settingsRevision: saved.revision, changed: saved.changed } };
 }
 
 function fieldError(field, message) {
@@ -239,6 +263,9 @@ function fieldError(field, message) {
 /**
  * Save the agreement as a new version. The same text saves nothing, so a
  * second select does not make a version that clients must accept again.
+ * `expectedAgreementVersion` is the version the page showed, 0 for none: a
+ * save from a page opened before another save is refused, so an old text never
+ * comes back as a new version (#2414). No saved version is ever changed.
  */
 async function saveAgreement({ db, now = Date.now }, { body, user }) {
   await requireOperator(db, user);
@@ -259,7 +286,9 @@ async function saveAgreement({ db, now = Date.now }, { body, user }) {
     const snap = await tx.get(ref);
     const current = snap.exists ? snap.data() : null;
     if (current?.sha256 === sha256) return { ...current, created: false };
-    const version = (Number.isSafeInteger(current?.version) ? current.version : 0) + 1;
+    const currentVersion = Number.isSafeInteger(current?.version) ? current.version : 0;
+    if (body.expectedAgreementVersion !== currentVersion) throw new ConsoleError(409, 'stale-agreement', STALE_AGREEMENT);
+    const version = currentVersion + 1;
     const record = { version, title, body: content, sha256, savedAt: at, savedBy: user.uid };
     // A create: when the version exists, the save fails and the old text stays.
     tx.create(ref.collection('versions').doc(String(version)), record);

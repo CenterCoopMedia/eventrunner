@@ -30,7 +30,8 @@ export default function AgreementSettings({ agreement, onSaved }) {
     setErrors({});
     setBusy(true);
     try {
-      const result = await callApi('saveAgreement', { agreement: { title, body } });
+      // The version this page shows, so an older page cannot put its text back (#2414).
+      const result = await callApi('saveAgreement', { agreement: { title, body }, expectedAgreementVersion: agreement?.version ?? 0 });
       setTitle(result.agreement.title);
       setBody(result.agreement.body);
       onSaved(result.agreement);

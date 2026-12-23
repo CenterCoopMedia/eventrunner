@@ -79,26 +79,28 @@ test('only an operator reads or saves the settings', async () => {
 test('saveConsoleSettings checks each value, stores only the three fields, and audits the change', async () => {
   const db = seeded();
   const result = await saveConsoleSettings({ db, now: () => NOW }, {
-    body: { settings: { gcpFolder: '987654321', billingAccount: 'aaaaaa-bbbbbb-cccccc', region: 'US-EAST1', extra: 'x' } },
+    body: { settings: { gcpFolder: '987654321', billingAccount: 'aaaaaa-bbbbbb-cccccc', region: 'US-EAST1', extra: 'x' }, expectedRevision: 0 },
     user: ops,
   });
   const stored = { gcpFolder: 'folders/987654321', billingAccount: 'AAAAAA-BBBBBB-CCCCCC', region: 'us-east1' };
-  assert.deepEqual(result.body.settings, stored);
-  assert.deepEqual(db.read('console_config/settings'), stored);
+  assert.deepEqual(result.body, { settings: stored, settingsRevision: 1, changed: true });
+  assert.deepEqual(db.read('console_config/settings'), { ...stored, revision: 1 });
   const audit = db.paths('console_audit/').map((p) => db.read(p));
   assert.deepEqual(audit, [{ action: 'save-settings', appId: null, by: 'ops', at: new Date(NOW) }]);
 
   await assert.rejects(
-    saveConsoleSettings({ db }, { body: { settings: { gcpFolder: '987654321', billingAccount: 'nope', region: 'us-east1' } }, user: ops }),
+    saveConsoleSettings({ db }, { body: { settings: { gcpFolder: '987654321', billingAccount: 'nope', region: 'us-east1' }, expectedRevision: 1 }, user: ops }),
     { status: 400, field: 'billingAccount' },
   );
-  assert.deepEqual(db.read('console_config/settings'), stored);
+  assert.deepEqual(db.read('console_config/settings'), { ...stored, revision: 1 });
 });
 
 test('the Postmark server limit accepts a positive count or unlimited and can be cleared', async () => {
   const db = seeded();
   const settings = db.read('console_config/settings');
-  const save = (postmarkServerLimit) => saveConsoleSettings({ db }, { body: { settings: { ...settings, postmarkServerLimit } }, user: ops });
+  const save = async (postmarkServerLimit) => saveConsoleSettings({ db }, {
+    body: { settings: { ...settings, postmarkServerLimit }, expectedRevision: (await getConsoleSettings({ db }, { user: ops })).body.settingsRevision }, user: ops,
+  });
   await save('5');
   assert.equal(db.read('console_config/settings').postmarkServerLimit, 5);
   await save('Unlimited');
@@ -114,13 +116,13 @@ const audits = (db) => db.paths('console_audit/').map((path) => db.read(path));
 
 test('each saved agreement is a new version, and an old version never changes', async () => {
   const db = seeded();
-  const first = await saveAgreement(dep(db), { body: { agreement: AGREEMENT }, user: ops });
+  const first = await saveAgreement(dep(db), { body: { agreement: AGREEMENT, expectedAgreementVersion: 0 }, user: ops });
   assert.equal(first.body.created, true);
   assert.equal(first.body.agreement.version, 1);
   const kept = db.read('console_config/agreement/versions/1');
   assert.equal(kept.body, AGREEMENT.body);
 
-  const second = await saveAgreement(dep(db), { body: { agreement: { ...AGREEMENT, body: 'A changed test paragraph.' } }, user: ops });
+  const second = await saveAgreement(dep(db), { body: { agreement: { ...AGREEMENT, body: 'A changed test paragraph.' }, expectedAgreementVersion: 1 }, user: ops });
   assert.equal(second.body.agreement.version, 2);
   assert.deepEqual(db.read('console_config/agreement/versions/1'), kept, 'version 1 is unchanged');
   assert.equal(db.read('console_config/agreement/versions/2').body, 'A changed test paragraph.');
@@ -130,7 +132,7 @@ test('each saved agreement is a new version, and an old version never changes', 
 
 test('the same text saves nothing, and line endings do not make a new version', async () => {
   const db = seeded();
-  await saveAgreement(dep(db), { body: { agreement: AGREEMENT }, user: ops });
+  await saveAgreement(dep(db), { body: { agreement: AGREEMENT, expectedAgreementVersion: 0 }, user: ops });
   const again = await saveAgreement(dep(db), {
     body: { agreement: { title: ` ${AGREEMENT.title} `, body: `${AGREEMENT.body.replace('\n\n', '\r\n\r\n')}\n` } }, user: ops,
   });
@@ -152,7 +154,7 @@ test('sign-ups open only with every build setting and an agreement that matches 
   const get = (r) => r.get();
   const db = seeded();
   assert.deepEqual(await readSignupTerms(get, db), { open: false, agreement: null, missing: ['the agreement'] });
-  await saveAgreement(dep(db), { body: { agreement: AGREEMENT }, user: ops });
+  await saveAgreement(dep(db), { body: { agreement: AGREEMENT, expectedAgreementVersion: 0 }, user: ops });
   const open = await readSignupTerms(get, db);
   assert.equal(open.open, true);
   assert.deepEqual(open.missing, []);
@@ -170,5 +172,63 @@ test('sign-ups open only with every build setting and an agreement that matches 
 
 test('the console settings answer carries no fee', async () => {
   const { body } = await getConsoleSettings(dep(seeded()), { body: {}, user: ops });
-  assert.deepEqual(Object.keys(body).sort(), ['agreement', 'settings']);
+  assert.deepEqual(Object.keys(body).sort(), ['agreement', 'settings', 'settingsRevision']);
+});
+
+const SETTINGS = { gcpFolder: 'folders/987654321', billingAccount: 'AAAAAA-BBBBBB-CCCCCC', region: 'us-east1' };
+
+test('a settings save from a page opened before another save is refused, and the other save stays', async () => {
+  const db = seeded();
+  const opened = (await getConsoleSettings({ db }, { user: ops })).body.settingsRevision;
+  await saveConsoleSettings(dep(db), { body: { settings: SETTINGS, expectedRevision: opened }, user: ops });
+  for (const expectedRevision of [opened, undefined, '1', 2]) {
+    await assert.rejects(
+      saveConsoleSettings(dep(db), { body: { settings: { ...SETTINGS, region: 'us-west1' }, expectedRevision }, user: ops }),
+      { status: 409, code: 'stale-settings', message: /^Someone saved the hosting settings after you opened this page\. Reload the page to see them\. Your values are still here\.$/ },
+    );
+  }
+  assert.deepEqual(db.read('console_config/settings'), { ...SETTINGS, revision: 1 });
+  assert.equal(audits(db).length, 1);
+});
+
+test('the settings and their revision come from one read', async () => {
+  const db = seeded();
+  await saveConsoleSettings(dep(db), { body: { settings: SETTINGS, expectedRevision: 0 }, user: ops });
+  // A save that lands between two reads would pair new values with an old revision.
+  const ref = db.collection('console_config').doc('settings');
+  const reads = [];
+  const original = ref.get.bind(ref);
+  const counting = { ...db, collection: (name) => (name === 'console_config' ? { doc: (id) => (id === 'settings' ? { get: async () => { reads.push(id); return original(); } } : db.collection(name).doc(id)) } : db.collection(name)) };
+  const { body } = await getConsoleSettings({ db: counting }, { user: ops });
+  assert.deepEqual(reads, ['settings']);
+  assert.deepEqual([body.settings.region, body.settingsRevision], ['us-east1', 1]);
+});
+
+test('saving the same settings again changes nothing and makes no audit row', async () => {
+  const db = seeded();
+  await saveConsoleSettings(dep(db), { body: { settings: SETTINGS, expectedRevision: 0 }, user: ops });
+  const again = await saveConsoleSettings(dep(db), { body: { settings: { ...SETTINGS, region: 'US-EAST1' }, expectedRevision: 1 }, user: ops });
+  assert.deepEqual(again.body, { settings: SETTINGS, settingsRevision: 1, changed: false });
+  assert.deepEqual(db.read('console_config/settings'), { ...SETTINGS, revision: 1 });
+  assert.equal(audits(db).length, 1);
+});
+
+test('an agreement save from a page opened before another save is refused, and no version changes', async () => {
+  const db = seeded();
+  await saveAgreement(dep(db), { body: { agreement: AGREEMENT, expectedAgreementVersion: 0 }, user: ops });
+  await saveAgreement(dep(db), { body: { agreement: { ...AGREEMENT, body: 'The new text.' }, expectedAgreementVersion: 1 }, user: ops });
+  const versions = db.paths('console_config/agreement/versions/').map((path) => db.read(path));
+  // The older page still shows version 1 and its text, and saves it again.
+  for (const expectedAgreementVersion of [1, undefined, 0, '2']) {
+    await assert.rejects(
+      saveAgreement(dep(db), { body: { agreement: AGREEMENT, expectedAgreementVersion }, user: ops }),
+      { status: 409, code: 'stale-agreement', message: /^Someone saved a different agreement after you opened this page\. Reload the page to see it\. Your text is still here\.$/ },
+    );
+  }
+  assert.equal(db.read('console_config/agreement').body, 'The new text.');
+  assert.deepEqual(db.paths('console_config/agreement/versions/').map((path) => db.read(path)), versions);
+  // The text that is current already saves nothing, from any page.
+  const same = await saveAgreement(dep(db), { body: { agreement: { ...AGREEMENT, body: 'The new text.' }, expectedAgreementVersion: 1 }, user: ops });
+  assert.equal(same.body.created, false);
+  assert.equal(audits(db).length, 2);
 });

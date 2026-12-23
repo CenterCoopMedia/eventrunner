@@ -160,6 +160,9 @@ export default function SignupLinks() {
         if (err.code === 'already-created') {
           createId.current = null;
           await load();
+        } else if (err.code === 'link-open') {
+          // The open link is in the list; the typed values stay (#2413).
+          await load();
         }
         setError(err);
       }
