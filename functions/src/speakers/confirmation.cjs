@@ -98,9 +98,12 @@ function sameNamedSlot(a, b) {
 async function renderConfirmation({ db, config, speaker, named }) {
   const { render } = require('../email/render.cjs');
   const { getDefaultTemplate, loadTemplate } = require('../email/templates.cjs');
+  const { renderSpeakerEmail, speakerEmailLanguage } = require('../email/templates/speakerSpanish.cjs');
   const template = getDefaultTemplate('speaker.confirmation');
   const { override } = await loadTemplate({ db, id: 'speaker.confirmation' });
-  const rendered = render({
+  const rendered = renderSpeakerEmail({
+    render,
+    language: speakerEmailLanguage(speaker, config?.event),
     template,
     override,
     tokenValues: {

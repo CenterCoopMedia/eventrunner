@@ -79,11 +79,15 @@ function profileReceivedValues({ config, speaker }) {
 async function sendProfileReceived({ db, sendEmail, getConfig, speakerId, speaker, now }) {
   const { render } = require('../email/render.cjs');
   const { getDefaultTemplate, loadTemplate } = require('../email/templates.cjs');
+  const { renderSpeakerEmail, speakerEmailLanguage } = require('../email/templates/speakerSpanish.cjs');
   const config = await getConfig();
   const tokenValues = profileReceivedValues({ config, speaker });
   if (!tokenValues.profile_url) return false;
   const { override } = await loadTemplate({ db, id: 'speaker.profile_received', now });
-  const rendered = render({ template: getDefaultTemplate('speaker.profile_received'), override, tokenValues, config });
+  const rendered = renderSpeakerEmail({
+    render, template: getDefaultTemplate('speaker.profile_received'), override, tokenValues, config,
+    language: speakerEmailLanguage(speaker, config?.event), links: ['profile_url'],
+  });
   const result = await sendEmail({
     to: speaker.email,
     subject: rendered.subject,
@@ -108,6 +112,17 @@ function createSubmitOwnSpeakerProfileHandler({ db, auth, getConfig, sendEmail, 
     const gate = await gateSpeakerSelfOrAdmin({ auth, db, getConfig }, req);
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     const at = new Date(now());
+    // The speaker's own page language becomes the language of their emails (#2216).
+    // Staff who send a profile for a speaker leave it as it is.
+    let language = null;
+    if (!gate.isAdmin) {
+      try {
+        const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
+        language = registrationLanguage((await getConfig())?.event, req.body?.lang);
+      } catch (err) {
+        log.warn?.('submitOwnSpeakerProfile could not read the site languages', err);
+      }
+    }
     let outcome;
     try {
       outcome = await db.runTransaction(async (tx) => {
@@ -117,8 +132,8 @@ function createSubmitOwnSpeakerProfileHandler({ db, auth, getConfig, sendEmail, 
           refuse(400, 'bad-request', 'firstName and lastName: Add your first and last name before you submit.');
         }
         if (stored.profileSubmittedAt) return { first: false, stored };
-        tx.set(ref, { profileSubmittedAt: at }, { merge: true });
-        return { first: true, stored };
+        tx.set(ref, { profileSubmittedAt: at, ...(language ? { emailLanguage: language } : {}) }, { merge: true });
+        return { first: true, stored: language ? { ...stored, emailLanguage: language } : stored };
       });
     } catch (err) {
       if (err?.conflict) return respondConflict(res, err);

@@ -116,3 +116,27 @@ test('saved plain fields change the reminder approval version when their wording
   assert.notEqual(wordingVersion({ fields: { ...fields, introduction: 'Please send the missing items.' } }), version);
   assert.equal(wordingVersion({ fields: { subject: 'Incomplete' } }), wordingVersion(null));
 });
+
+test('a speaker whose emails are in Spanish gets the Spanish reminder with a Spanish due date', () => {
+  const { renderReminder } = require('./reminderCore.cjs');
+  const { getDefaultTemplate } = require('../email/templates.cjs');
+  const { dueTokens } = require('../reminders/speakerSchedule.cjs');
+  const config = {
+    event: { name: 'Example Summit', contentLanguages: { default: 'en', available: ['en', 'es'] }, legal: { postalAddressHtml: 'Org', supportEmail: 'help@example.test' } },
+    tierA: { publicUrl: 'https://summit.example.test' },
+  };
+  const readiness = { account: false, bio: true, headshot: false, descriptionSessions: [], materialsSessions: [] };
+  const due = dueTokens('2026-11-20T17:00:00.000Z', 'America/New_York', NOW);
+  const render = (emailLanguage) => renderReminder({
+    template: getDefaultTemplate('speaker.reminder'), override: null, config, readiness, items: ['bio'], actor: ACTOR, due,
+    speaker: { firstName: 'Rae', lastName: 'Okonkwo', email: 'rae@example.test', emailLanguage },
+  }).message;
+  const spanish = render('es');
+  assert.equal(spanish.subject, 'Lo que aún necesitamos para Example Summit');
+  assert.ok(spanish.text.includes(`Envíalos a más tardar el ${due.dateLabelEs}.`), spanish.text);
+  assert.match(due.dateLabelEs, /viernes, 20 de noviembre de 2026/);
+  assert.ok(spanish.text.includes('https://summit.example.test/speaker/dashboard?lang=es'));
+  const english = render(undefined);
+  assert.equal(english.subject, 'Items we still need for Example Summit');
+  assert.ok(english.text.includes(`Please send them by ${due.dateLabel}.`));
+});

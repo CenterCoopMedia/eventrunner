@@ -28,4 +28,13 @@ describe('acceptSpeakerInvite', () => {
     expect(keyOf(fetch.mock.calls[2])).not.toBe(keyOf(fetch.mock.calls[0]));
     expect(reloadPage).not.toHaveBeenCalled();
   });
+
+  it('sends the page language with the answer only when there is one', async () => {
+    const fetch = vi.fn().mockResolvedValue(json(200, { speakerId: 'sp-1', speakerName: 'Ada Lee', emailMismatch: false }));
+    vi.stubGlobal('fetch', fetch);
+    await acceptSpeakerInvite({ token: 'invite-token', idToken: 'id-token', lang: 'es' });
+    await acceptSpeakerInvite({ token: 'invite-token', idToken: 'id-token' });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ token: 'invite-token', lang: 'es' });
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).not.toHaveProperty('lang');
+  });
 });

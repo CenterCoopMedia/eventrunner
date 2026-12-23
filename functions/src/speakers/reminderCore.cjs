@@ -194,8 +194,13 @@ function reminderTokenValues({ config, speaker, readiness, items, actor, due = n
 function renderReminder({ template, override, config, speaker, readiness, items, actor, due = null }) {
   const { render } = require('../email/render.cjs');
   const { withLegalFooter } = require('../email/send.cjs');
+  const { renderSpeakerEmail, speakerEmailLanguage } = require('../email/templates/speakerSpanish.cjs');
+  const language = speakerEmailLanguage(speaker, config?.event);
   const tokenValues = reminderTokenValues({ config, speaker, readiness, items, actor, due });
-  const rendered = render({ template, override, tokenValues, config });
+  const rendered = renderSpeakerEmail({
+    render, template, override, config, language, links: ['dashboard_url', 'profile_url'],
+    tokenValues: language === 'es' && due?.dateLabelEs ? { ...tokenValues, due_date: due.dateLabelEs } : tokenValues,
+  });
   const link = tokenValues.dashboard_url;
   if (!link || !(rendered.html || '').includes(link) || !(rendered.text || '').includes(link)) {
     fail(409, 'not-ready', 'The reminder could not be prepared: The event has no public site address for the dashboard link.');

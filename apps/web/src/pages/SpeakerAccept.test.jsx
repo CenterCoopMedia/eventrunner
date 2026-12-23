@@ -208,7 +208,8 @@ describe('accepting', () => {
     const acceptCall = globalThis.fetch.mock.calls.find(([url]) =>
       String(url).endsWith('/acceptSpeakerInvite'),
     );
-    expect(JSON.parse(acceptCall[1].body)).toEqual({ token: TOKEN });
+    // The page language goes too: the speaker's emails use it.
+    expect(JSON.parse(acceptCall[1].body)).toEqual({ token: TOKEN, lang: 'en' });
     expect(acceptCall[1].headers.Authorization).toBe('Bearer id-token');
   });
 

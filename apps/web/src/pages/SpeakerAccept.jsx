@@ -94,7 +94,7 @@ function DemoInviteNotice() {
 }
 
 export default function SpeakerAccept() {
-  const { text } = usePublicLanguage();
+  const { text, language } = usePublicLanguage();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') ?? '';
   const { user, loading, signOut } = useAuth();
@@ -156,7 +156,7 @@ export default function SpeakerAccept() {
     setAccepting(true);
     try {
       const idToken = await user.getIdToken();
-      const result = await acceptSpeakerInvite({ token, idToken });
+      const result = await acceptSpeakerInvite({ token, idToken, lang: language });
       setAccepted(result);
     } catch (err) {
       setError({
@@ -180,7 +180,7 @@ export default function SpeakerAccept() {
     } finally {
       setAccepting(false);
     }
-  }, [token, user]);
+  }, [token, user, language]);
 
   // The invitation itself is the content; the sign-in panel a signed-out
   // visitor sees in its place says nothing.

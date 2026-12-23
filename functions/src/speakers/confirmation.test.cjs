@@ -114,3 +114,14 @@ test('sendSessionConfirmationEmail never throws: a sender throw is a failed outc
   const noKey = await sendSessionConfirmationEmail({ ...base, onceKey: '', sendEmail: async () => ({ status: 'sent' }) });
   assert.equal(noKey.status, 'failed');
 });
+
+test('a speaker whose emails are in Spanish gets the Spanish confirmation', async () => {
+  const { renderConfirmation } = require('./confirmation.cjs');
+  const config = { ...CONFIG, event: { ...CONFIG.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } };
+  const named = namedSlotOf(config.event, SESSION);
+  const spanish = await renderConfirmation({ db: makeSpeakersDb(), config, speaker: { ...SPEAKER, emailLanguage: 'es' }, named });
+  assert.equal(spanish.subject, 'Tu sesión en Example Summit está confirmada: Reporting on Deadline');
+  assert.ok(spanish.text.startsWith('Hola, Rae Okonkwo:\n\nTu sesión en Example Summit está confirmada:\n\nReporting on Deadline\n2027-05-13 · 10:00 AM–10:45 AM\nRoom B'));
+  const english = await renderConfirmation({ db: makeSpeakersDb(), config, speaker: SPEAKER, named });
+  assert.equal(english.subject, 'Your session at Example Summit is confirmed: Reporting on Deadline');
+});

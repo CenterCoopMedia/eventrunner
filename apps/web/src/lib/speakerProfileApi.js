@@ -61,11 +61,11 @@ export function saveOwnSpeakerLogistics({ user, speakerId, logistics }) {
 /**
  * Submit the profile. The first submit sends speaker.profile_received.
  *
- * @param {{ user: object, speakerId: string }} args
+ * @param {{ user: object, speakerId: string, lang?: string }} args `lang` is the page language; the speaker's emails use it
  * @returns {Promise<{ submitted: true, emailed: boolean, replayed?: true }>}
  */
-export function submitOwnSpeakerProfile({ user, speakerId }) {
-  return callAdminEndpoint('submitOwnSpeakerProfile', { speakerId }, idTokenGetter(user));
+export function submitOwnSpeakerProfile({ user, speakerId, lang }) {
+  return callAdminEndpoint('submitOwnSpeakerProfile', { speakerId, ...(lang ? { lang } : {}) }, idTokenGetter(user));
 }
 
 /**

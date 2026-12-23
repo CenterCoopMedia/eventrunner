@@ -179,7 +179,7 @@ function fieldsFor(slug, form) {
 }
 
 export default function SpeakerProfile() {
-  const { text } = usePublicLanguage();
+  const { text, language } = usePublicLanguage();
   const { user } = useAuth();
   const { status: accountStatus } = useProfile();
   const { showToast } = useToast();
@@ -471,7 +471,7 @@ export default function SpeakerProfile() {
           return;
         }
       }
-      const result = await submitOwnSpeakerProfile({ user, speakerId });
+      const result = await submitOwnSpeakerProfile({ user, speakerId, lang: language });
       // Submitting finishes the profile: no unsaved copy outlives it, even a
       // half-filled link row the save dropped.
       writeStepperDraft(draftFlow, user.uid, {});

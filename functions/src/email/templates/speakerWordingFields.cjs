@@ -184,6 +184,20 @@ function buildSpeakerWording(id, input) {
   };
 }
 
+/**
+ * The shipped wording without its frame: the html between the layout's head
+ * and foot, and the text before the footer. The invitation on a bilingual
+ * site puts two of these bodies in one frame.
+ */
+function speakerWordingBody(id) {
+  const shape = shapeFor(id);
+  return {
+    subject: buildChannel(shape.subject, shape.defaults),
+    html: buildChannel(shape.html.slice(1, -1), shape.defaults),
+    text: buildChannel(shape.text.slice(0, -1), shape.defaults).trimEnd(),
+  };
+}
+
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -241,6 +255,7 @@ function parseSpeakerWording(id, source) {
 module.exports = {
   SpeakerWordingFieldsError,
   buildSpeakerWording,
+  speakerWordingBody,
   parseSpeakerWording,
   readSpeakerWordingFields: readFields,
   defaultSpeakerWordingFields: (id) => ({ ...shapeFor(id).defaults }),

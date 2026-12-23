@@ -155,8 +155,8 @@ function ledgerIdFor(windowKey, speakerId) {
 }
 
 /** The due date in words on the event's clock, with the zone's short name. */
-function formatDue(dueAt, timeZone) {
-  return new Intl.DateTimeFormat('en-US', {
+function formatDue(dueAt, timeZone, language = 'en') {
+  return new Intl.DateTimeFormat(language === 'es' ? 'es-US' : 'en-US', {
     timeZone,
     weekday: 'long',
     year: 'numeric',
@@ -175,7 +175,12 @@ function calendarDaysLeft(dueAt, timeZone, atMs) {
 
 /** The `due_date` and `days_left` token values at one moment. */
 function dueTokens(dueAt, timeZone, atMs) {
-  return { dateLabel: formatDue(dueAt, timeZone), daysLeft: calendarDaysLeft(dueAt, timeZone, atMs) };
+  return {
+    dateLabel: formatDue(dueAt, timeZone),
+    // For a speaker whose emails are in Spanish (#2216).
+    dateLabelEs: formatDue(dueAt, timeZone, 'es'),
+    daysLeft: calendarDaysLeft(dueAt, timeZone, atMs),
+  };
 }
 
 async function loadSchedule(db) {
