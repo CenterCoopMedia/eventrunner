@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { contrastRatio, hexToRgb } = require('shared/theme');
+const { THEME_FONT_STACKS, contrastRatio, hexToRgb } = require('shared/theme');
 const { emailLook, logoStandsOut } = require('../look.cjs');
 const { render } = require('../render.cjs');
 const { renderAttendeeTemplate, spanishTemplateVariant } = require('../attendeeTemplates.cjs');
@@ -192,4 +192,26 @@ test('a logo gets a frame on the band only when it would not stand out there', (
   assert.equal(framed([0.01, 1]), true);
   assert.equal(framed(null), true);
   assert.equal(logoStandsOut('#ffffff', [0, 0.2]), true);
+});
+
+test('with pictures blocked the name in place of the logo reads on the ground it sits on', () => {
+  for (const design of EMAIL_DESIGNS) {
+    // The first logo stands out on the band, the second gets a white frame there.
+    for (const tones of [[], [0.01, 0.05]]) {
+      const { html } = render({
+        template: getDefaultTemplate('ticket.order_confirmation'),
+        config: { ...config(design, { colors: { primary: '#0f5c4a' } }), emailLogo: { path: 'branding/a/_sizes/1/email.png', width: 200, height: 40, tones }, tierA: { storageBucket: 'b' } },
+      });
+      const [, ground, color] = html.match(/.*background-color:(#[0-9a-f]{6}).*?<img src="[^"]*email\.png[^>]*;color:(#[0-9a-f]{6})/);
+      assert.ok(contrastRatio(hexToRgb(color), hexToRgb(ground)) >= 4.5, `${design} ${color} on ${ground}`);
+    }
+  }
+});
+
+test('Outlook for Windows gets a font that Windows has, for every font of a site', () => {
+  for (const font of Object.keys(THEME_FONT_STACKS)) {
+    const { html } = render({ template: getDefaultTemplate('ticket.order_confirmation'), config: { ...config('color'), email: { design: 'color', headingFont: font, bodyFont: font } } });
+    const [outlook] = html.match(/<!--\[if mso\]><style>[\s\S]*?<\/style><!\[endif\]-->/);
+    assert.equal(outlook.match(/font-family:(?:Arial|Georgia|Consolas|'Segoe Script')!important/g)?.length, 2, font);
+  }
 });
