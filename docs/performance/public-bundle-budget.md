@@ -38,7 +38,7 @@ Follow the approval and measurement rule in `scripts/ci/bundle-budget.json` when
 
 ### 2026-12-23: page frames leave the first load
 
-A page other than home draws its own title and boxes while its code loads (`components/routeFrames.jsx`, `components/PageShape.jsx`). Home never draws them, but they were in the entry. They are now one chunk, `page-frames`. Home fetches it after its first paint. For any other page, `index.html` asks for it beside the entry, and the page's first render waits for it.
+A page other than home draws its own title and boxes while its code loads (`components/routeFrames.jsx`, `components/PageShape.jsx`). Home never draws them, but they were in the entry. They are now one chunk, `page-frames`. Home fetches it after its first paint. For any other page, `index.html` asks for it beside the entry, and the page's first render waits for it. In the demo the entry asks for it instead. The demo's HTML holds drawn pages, and in the Lighthouse check it is 14,568 bytes compressed. Above 14,600 it needs a second round trip, which adds 150 ms to the largest paint of home and Program: with the request in the HTML (14,647 bytes) it was 2,560 ms, over the 2,500 limit; without it, 2,404 ms.
 
 | Build | Initial gzip before | Initial gzip after |
 | --- | ---: | ---: |

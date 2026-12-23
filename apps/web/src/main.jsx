@@ -94,7 +94,7 @@ if (matchesSnapshot()) {
 } else if (opensWithoutFrames) {
   mount();
 } else {
-  // This page's first render is its own wait, inside its frame. index.html
-  // already asked for the frames beside the entry (vite.config.js).
+  // This page's first render is its own wait, inside its frame. Except in
+  // the demo, index.html already asked for the frames (vite.config.js).
   loadPageFrames().then(mount);
 }
