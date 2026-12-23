@@ -194,8 +194,8 @@ from the published routes and the web build's public chunks. The worker
 downloads one file at a time and checks every file against the build before
 making the copy available. A failed download leaves the previous copy available.
 
-The deployment emits `offline-policy.json` with `enabled: false` until the
-offline acceptance checks are complete. Serve this file and `sw.js` with
+The deployment emits `offline-policy.json` with `enabled: false` unless the
+client's GitHub Environment has `EVENT_OFFLINE_COPY` set to `true`. Serve this file and `sw.js` with
 `Cache-Control: no-store` at the event base, including when disabling an
 installed worker. An offline device applies a disable after it can reach
 the policy again.
