@@ -1215,6 +1215,20 @@ describe('Layout footer', () => {
       }
     });
 
+    it('names the links in Spanish only while they keep their default name', () => {
+      sectionBlocks = { footer: [link('contact', 'About', 'Contact the organizers', 'mailto:help@example.org')] };
+      const publicLanguage = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
+      const nameOf = (label) => {
+        const pageDoc = { ...HOME_DOC, sections: [{ id: 'footer', label }] };
+        const { container, unmount } = renderShell({}, { pageDoc, publicLanguage });
+        const name = within(footer(container)).getByRole('link', { name: 'Contact the organizers' }).closest('nav').getAttribute('aria-label');
+        unmount();
+        return name;
+      };
+      expect(nameOf('Footer links')).toBe('Enlaces del pie de página');
+      expect(nameOf('More from us')).toBe('More from us');
+    });
+
     it('draws no link to a section that is off, and no group left empty', () => {
       sectionBlocks = {
         footer: [

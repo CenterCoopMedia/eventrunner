@@ -15,6 +15,7 @@
 // other page. ContentPage.jsx decides when a page is long enough to show it.
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 
 /**
  * @param {{ sections: Array<{ id: string, label: string }> }} props
@@ -27,6 +28,7 @@ export default function SectionIndexNav({ sections }) {
   // when the reader's own scroll position hasn't said otherwise yet.
   const [activeId, setActiveId] = useState(null);
   const { search } = useLocation();
+  const { text } = usePublicLanguage();
   // A stable key for the effect below: the actual section ids change when a
   // keyword filter narrows the page, and the observer has to re-target.
   const ids = sections.map((section) => section.id).join('|');
@@ -97,7 +99,7 @@ export default function SectionIndexNav({ sections }) {
   if (sections.length === 0) return null;
 
   return (
-    <nav aria-label="Sections on this page" className="mb-lg">
+    <nav aria-label={text('Sections on this page', 'Secciones de esta página')} className="mb-lg">
       <ul className="flex flex-col gap-3xs border-s-hairline border-s-rule-hairline">
         {sections.map((section) => {
           const current = section.id === activeId;

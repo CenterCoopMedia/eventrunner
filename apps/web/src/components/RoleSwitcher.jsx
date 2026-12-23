@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { quietActionClass } from './controlClasses.js';
+
+// The compact switcher shows only in the admin, which is always English.
+const SPANISH_VIEWS = { attendee: 'Asistente', speaker: 'Ponente', admin: 'Administración' };
 
 function CompactRoleSwitcher({ account, linkClass, selectClass, labelClass, onNavigate }) {
   const [stagedId, setStagedId] = useState(account.current?.id);
@@ -29,14 +33,16 @@ function CompactRoleSwitcher({ account, linkClass, selectClass, labelClass, onNa
 
 export default function RoleSwitcher({ account, presentation = 'links', linkClass = quietActionClass, selectClass = '', labelClass = 'text-caption', onNavigate }) {
   const { eventConfig } = useEventConfig();
+  const { text } = usePublicLanguage();
+  const nameOf = (view) => text(view.label, SPANISH_VIEWS[view.id]);
   if (isReadOnlyDemo(eventConfig) || account.views.length < 2) return null;
   if (presentation === 'select') {
     return <CompactRoleSwitcher key={account.current?.id} account={account} linkClass={linkClass}
       selectClass={selectClass} labelClass={labelClass} onNavigate={onNavigate} />;
   }
   return (
-    <nav aria-label="Account views" className="w-full">
-      <p className={`mb-2xs ${labelClass}`}>View as: {account.current?.label}</p>
+    <nav aria-label={text('Account views', 'Vistas de la cuenta')} className="w-full">
+      <p className={`mb-2xs ${labelClass}`}>{text('View as:', 'Ver como:')} {account.current ? nameOf(account.current) : null}</p>
       <ul className="flex flex-col gap-2xs">
         {account.views.map((view) => (
           <li key={view.id}>
@@ -45,7 +51,7 @@ export default function RoleSwitcher({ account, presentation = 'links', linkClas
               aria-current={view.id === account.current?.id ? 'true' : undefined}
               className={`${linkClass} w-full min-h-11 aria-[current=true]:font-bold aria-[current=true]:underline underline-offset-4`}
               onClick={() => { account.select(view.id); onNavigate?.(); }}
-            >{view.label}</Link>
+            >{nameOf(view)}</Link>
           </li>
         ))}
       </ul>

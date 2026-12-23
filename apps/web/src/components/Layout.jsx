@@ -137,11 +137,18 @@ const ChangeRequestModal = lazy(() => import('./ChangeRequestModal.jsx'));
 // Import account code only when this signed-in reader has browser saves.
 const DeviceScheduleMerge = lazy(() => import('./schedule/DeviceScheduleMerge.jsx'));
 
+// New sites store the section under this default name, so it has Spanish. A
+// name that staff wrote shows as written.
+const FOOTER_LINKS_NAME = 'Footer links';
+const nameOfFooterLinks = (label, text) => (
+  label && label !== FOOTER_LINKS_NAME ? label : text(FOOTER_LINKS_NAME, 'Enlaces del pie de página'));
+
 function AccountBrowserSaves() {
   const device = useDeviceBookmarks();
+  const { text } = usePublicLanguage();
   if (!device.available || device.ids.length === 0) return null;
   return (
-    <ErrorBoundary appearance="inline" title="Your browser saves could not be added to your account">
+    <ErrorBoundary appearance="inline" title={text('Your browser saves could not be added to your account', 'No se pudieron agregar a tu cuenta las sesiones guardadas en este navegador')}>
       <Suspense fallback={null}><DeviceScheduleMerge /></Suspense>
     </ErrorBoundary>
   );
@@ -562,7 +569,7 @@ export default function Layout() {
   // page the footer ends at the bottom of the window, so a link that wraps to a
   // new line later moves it up: a remembered reader's links have their place.
   const holdRequestLinks = restoringSession && features.changeRequests === true;
-  const accountMenuPlace = <span aria-hidden="true" className={`${quietActionClass} invisible`} data-account-menu-slot="">Account</span>;
+  const accountMenuPlace = <span aria-hidden="true" className={`${quietActionClass} invisible`} data-account-menu-slot="">{text('Account', 'Cuenta')}</span>;
   useEffect(() => {
     if (accountViews.settled) rememberAccountMenu(accountViews.views.length > 1);
   }, [accountViews.settled, accountViews.views.length]);
@@ -821,7 +828,7 @@ export default function Layout() {
             <div className="grid gap-sm lg:grid-cols-2 lg:gap-lg">
             <FooterPageLinks items={footerPages} linkClass={FOOTER_LINK_CLASS} />
             <FooterLinkGroups
-              label={footerSection?.label || 'Footer links'}
+              label={nameOfFooterLinks(footerSection?.label, text)}
               groups={footerGroups}
               linkClass={FOOTER_LINK_CLASS}
             />
@@ -845,7 +852,7 @@ export default function Layout() {
             {/* An event that has recorded no social account renders no
                 block, no heading, and no empty list. */}
             {socialLinks.length === 0 ? null : (
-              <nav aria-label="Social accounts" className="mt-sm">
+              <nav aria-label={text('Social accounts', 'Redes sociales')} className="mt-sm">
                 <ul className="flex flex-wrap gap-x-md">
                   {/* Keyed on both halves: an event can record two accounts
                       that share a URL (one platform, two labels) or two
