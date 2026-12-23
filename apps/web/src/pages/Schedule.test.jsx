@@ -18,7 +18,7 @@ import Schedule from './Schedule.jsx';
 import { zonedDateTime } from '../lib/eventTime.js';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
 
-vi.mock('@generated/scheduleData.js', () => ({ default: [] }));
+vi.mock('@generated/scheduleData.js', () => ({ default: [], materialCounts: {} }));
 vi.mock('@generated/speakersData.js', () => ({ speakers: [] }));
 
 // The aggregate counts (issue #165) are steered per test through this

@@ -155,8 +155,11 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
       ) : (
         <>
           <span aria-hidden="true" className="inline-block w-[1em] text-center" data-held-glyph="">{profileLoading ? '\u00a0' : isBookmarked ? '★' : '☆'}</span>
-          {/* The wait is wider than the answer and wrapped the row on a phone, so it is said and "Bookmark" holds the width. */}
-          {profileLoading ? <><span aria-hidden="true">{text('Bookmark', 'Guardar')}</span><span className="sr-only">{label}</span></> : label}
+          {/* The wait is wider than the answer and wrapped the row on a phone, so it is said and "Bookmark" shows.
+              "Bookmarked" is wider; its width is held from the start, so the answer or a save never wraps the row (#2368). */}
+          <span data-reserve={text('Bookmarked', 'Guardada')} className="bookmark-word">
+            {profileLoading ? <><span aria-hidden="true">{text('Bookmark', 'Guardar')}</span><span className="sr-only">{label}</span></> : label}
+          </span>
         </>
       )}
     </button>

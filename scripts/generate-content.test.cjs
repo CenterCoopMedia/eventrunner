@@ -154,6 +154,24 @@ test('publishes saves per shipped session, aggregates only, and none when bookma
   assert.deepEqual((await read(false)).savedCounts, {});
 });
 
+test('publishes a count of approved materials per shipped session, and none when materials are off (issue 2368)', async () => {
+  const { emitAll } = require('./lib/emit.cjs');
+  const collections = {
+    cmsSchedule: [{ __id: 's1', visible: true }, { __id: 's2', visible: true }, { __id: 'hidden', visible: false }],
+    session_materials_public: [
+      { __id: 'm1', sessionId: 's1', filename: 'Slides.pdf' }, { __id: 'm2', sessionId: 's1', filename: 'Notes.pdf' },
+      { __id: 'm3', sessionId: 'hidden', filename: 'Draft.pdf' }, { __id: 'm4', sessionId: 'gone', filename: 'Old.pdf' },
+    ],
+  };
+  const read = (sessionMaterials) => readDeployment({ db: readFake({ config: { ...CONFIG, features: { sessionMaterials } }, collections }) });
+  const on = await read(true);
+  assert.deepEqual(on.materialCounts, { s1: 2 });
+  const file = emitAll(on)['scheduleData.js'];
+  assert.match(file, /export const materialCounts = \{\s*s1: 2,?\s*\};/);
+  assert.doesNotMatch(file, /\.pdf/);
+  assert.deepEqual((await read(false)).materialCounts, {});
+});
+
 test('deployment reads include approved paired text and never private draft translations', async () => {
   const translations = { es: { label: 'Texto publicado' } };
   const unpublished = { es: { label: 'PRIVATE_UNPUBLISHED_TRANSLATION' } };
