@@ -416,6 +416,13 @@ function holdsAdminAccess(bootstrap, emails) {
   return emails.some((email) => email && listedAdminTier(bootstrap, email) !== null);
 }
 
+/** Why an account is not deleted: the person runs the site or is a speaker. Null for an attendee. */
+function refusalFor({ bootstrap, user, signInEmail = '' }) {
+  if (holdsAdminAccess(bootstrap, [normalizedEmail(user.email), signInEmail])) return REFUSALS.admin;
+  const linked = typeof user.speakerId === 'string' ? user.speakerId.length > 0 : user.speakerId != null;
+  return linked ? REFUSALS.speaker : null;
+}
+
 /**
  * Phase 1: the guarded, atomic removal from the directory.
  *
@@ -446,12 +453,8 @@ async function removeFromDirectory({ db, uid, signInEmail, seen, actor, now }) {
 
     const user = userSnap.data() || {};
     const bootstrap = bootstrapSnap.exists ? bootstrapSnap.data() : null;
-    if (holdsAdminAccess(bootstrap, [normalizedEmail(user.email), signInEmail])) {
-      return { outcome: 'refused', refusal: REFUSALS.admin };
-    }
-    if (typeof user.speakerId === 'string' ? user.speakerId.length > 0 : user.speakerId != null) {
-      return { outcome: 'refused', refusal: REFUSALS.speaker };
-    }
+    const refusal = refusalFor({ bootstrap, user, signInEmail });
+    if (refusal) return { outcome: 'refused', refusal };
     requireSeenStatus(seen, user);
     const claimCount = claims.reduce((sum, { docs }) => sum + docs.length, 0);
     if (claimCount > MAX_RELEASED_CLAIMS) {
@@ -882,6 +885,7 @@ module.exports = {
   ORGANIZER_OWNED_FIELDS,
   PER_ACCOUNT_STORES,
   clearAccountStores,
+  refusalFor,
   createUpdateAttendeeHandler,
   createDeleteAttendeeHandler,
   get handlers() {
