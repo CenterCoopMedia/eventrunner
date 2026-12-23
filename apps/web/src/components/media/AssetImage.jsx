@@ -60,7 +60,7 @@ export default function AssetImage({ path, alt = '', className = '', decorative 
   // Once the sizes are exhausted, the original gets one retry before it is a
   // miss (lib/useImageRetry.js). A new path starts fresh, so one missing
   // object does not poison the slot for everything chosen after it.
-  const retry = useImageRetry(url);
+  const retry = useImageRetry(url, { holdOffline: decorative });
   const size = storedImageSize(path) ?? givenSize;
 
   if (!url || retry.failed) {
@@ -90,7 +90,8 @@ export default function AssetImage({ path, alt = '', className = '', decorative 
       className={className}
       // Hidden only while the manifest is read, so the alt text does not
       // flash in the slot before the picture.
-      style={display.pending ? { ...style, visibility: 'hidden' } : style}
+      // Also with no connection, where the box stays and the file does not come.
+      style={display.pending || retry.held ? { ...style, visibility: 'hidden' } : style}
       onError={() => {
         if (!display.onError()) retry.onError();
       }}

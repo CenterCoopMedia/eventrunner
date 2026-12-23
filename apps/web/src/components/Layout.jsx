@@ -464,7 +464,7 @@ export default function Layout() {
   const markRetry = useImageRetry(markSrc);
   const markFailed = markRetry.failed;
   const logoRetry = useImageRetry(uploadedPrimary);
-  const footerLogoRetry = useImageRetry(footerLogo);
+  const footerLogoRetry = useImageRetry(footerLogo, { holdOffline: true });
   // A runtime config/event doc can replace `legal` wholesale (shallow
   // overlay) with a partial or malformed object; fall back per-field so one
   // bad admin write never white-screens the shell that wraps every route.
@@ -816,6 +816,7 @@ export default function Layout() {
                 className="site-footer-logo mb-sm h-12 w-auto max-w-[12rem] object-contain"
                 width={footerLogoSize.width}
                 height={footerLogoSize.height}
+                style={footerLogoRetry.held ? { visibility: 'hidden' } : undefined}
                 loading="lazy"
                 onError={footerLogoRetry.onError}
               />

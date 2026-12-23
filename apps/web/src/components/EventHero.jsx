@@ -73,7 +73,7 @@ export default function EventHero({
   // stays in the document as the heading either way, so assistive tech and
   // search read the event name. A logo that fails twice leaves the name in
   // view (lib/useImageRetry.js).
-  const logoRetry = useImageRetry(logo);
+  const logoRetry = useImageRetry(logo, { holdOffline: logoPlacement !== 'instead' });
   const showLogo = Boolean(logo) && logoPlacement !== 'off' && !logoRetry.failed;
   const nameHidden = showLogo && logoPlacement === 'instead';
   const alt = typeof image?.alt === 'string' ? image.alt.trim() : '';
@@ -144,7 +144,7 @@ export default function EventHero({
       {movement === 'lively' ? <Suspense fallback={null}><Specks /></Suspense> : null}
       <div className="event-hero__copy">
         {showLogo ? (
-          <img key={logoRetry.attempt} className="event-hero__logo mb-sm block" src={logo} width={logoSize?.width} height={logoSize?.height} alt="" onError={logoRetry.onError} />
+          <img key={logoRetry.attempt} className="event-hero__logo mb-sm block" src={logo} width={logoSize?.width} height={logoSize?.height} alt="" style={logoRetry.held ? { visibility: 'hidden' } : undefined} onError={logoRetry.onError} />
         ) : null}
         {name ? <Name id={nameId} className={`event-hero__title font-heading${lineChars ? ' event-hero__title--fit-line' : ''}${nameHidden ? ' sr-only' : ''}`} style={lineChars ? { '--hero-title-line-chars': lineChars } : undefined}>{movement !== 'off' || accent ? revealWords(name, { accent, accentWords, ownLine: accentOwnLine }) : name}</Name> : null}
         {dates || place ? (

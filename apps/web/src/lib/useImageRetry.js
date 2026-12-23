@@ -17,10 +17,16 @@ export const IMAGE_RETRY_DELAY_MS = 1000;
  * The second error sets `failed`. A new `src` starts again at attempt 0, so a
  * newly published logo gets its own try.
  *
+ * With `holdOffline`, an error with no connection sets `held` in place of
+ * `failed`: the caller keeps the image's box, hidden, so the page does not
+ * move, and the image loads when the connection is back (#634). Not for an
+ * image that stands in for text, because the text would stay away.
+ *
  * @param {unknown} src the image address
- * @returns {{ failed: boolean, attempt: number, onError: () => void }}
+ * @param {{ holdOffline?: boolean }} [options]
+ * @returns {{ failed: boolean, held: boolean, attempt: number, onError: () => void }}
  */
-export function useImageRetry(src) {
+export function useImageRetry(src, { holdOffline = false } = {}) {
   const [state, setState] = useState({ src, attempt: 0, failed: false });
   const timer = useRef(null);
   let current = state;
@@ -37,9 +43,19 @@ export function useImageRetry(src) {
     timer.current = null;
   }, [src]);
 
-  const { attempt } = current;
+  const { attempt, held } = current;
+  useEffect(() => {
+    if (!held) return undefined;
+    const again = () => setState({ src, attempt: attempt + 1, failed: false });
+    globalThis.addEventListener('online', again);
+    return () => globalThis.removeEventListener('online', again);
+  }, [held, src, attempt]);
   const onError = useCallback(() => {
     if (timer.current !== null) return;
+    if (holdOffline && navigator.onLine === false) {
+      setState({ src, attempt, failed: false, held: true });
+      return;
+    }
     if (attempt > 0) {
       setState({ src, attempt, failed: true });
       return;
@@ -48,7 +64,7 @@ export function useImageRetry(src) {
       timer.current = null;
       setState({ src, attempt: 1, failed: false });
     }, IMAGE_RETRY_DELAY_MS);
-  }, [src, attempt]);
+  }, [src, attempt, holdOffline]);
 
-  return { failed: current.failed, attempt, onError };
+  return { failed: current.failed, held: Boolean(held), attempt, onError };
 }
