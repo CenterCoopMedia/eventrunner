@@ -106,6 +106,31 @@ test('an event email shows its time as a date block and its link as a button', (
   assert.match(mail('en', 'color', {}, null), /style="display:block[^>]*>Event page</);
 });
 
+test('every email about an event names its co-organizers once, and none leaves the email as it was', () => {
+  const event = { title: 'Budgets', startsAt: '2027-01-07T19:45:00.000Z', endsAt: '2027-01-07T20:45:00.000Z', timezone: 'America/New_York', format: 'online' };
+  const others = [{ name: 'Example Library' }, { name: 'Books & <Co>' }];
+  for (const id of ['event.signup_confirmation', 'event.reminder', 'event.changed', 'event.cancelled']) {
+    for (const language of ['en', 'es']) {
+      for (const design of [null, ...EMAIL_DESIGNS]) {
+        const at = `${id} ${language} ${design}`;
+        const mail = (patch, tokens = {}) => renderAttendeeTemplate({
+          template: getDefaultTemplate(id), language, config: config(design),
+          tokenValues: { ...PICTURE, ...eventTokens({ config: config(design), eventId: 'b', event: { ...event, ...patch }, meeting: null, language, nowMs: 0 }), cancel_url: 'https://events.example.org/c', ...tokens },
+        });
+        const [one, three] = [others.slice(0, 1), others].map((coOrganizers) => mail({ coOrganizers }));
+        const by = language === 'es' ? ['Organizado por', 'y'] : ['Organized by', 'and'];
+        const line = `${by[0]} Example Press Club, Example Library ${by[1]} Books `;
+        assert.ok(one.text.includes(`${by[0]} Example Press Club ${by[1]} Example Library\n`), at);
+        assert.ok(three.text.includes(`${line}& <Co>\n`), at);
+        assert.equal(three.html.split(`${line}&amp; &lt;Co&gt;`).length, 2, at);
+        const { html, text } = mail({}, { event_organizers: undefined });
+        assert.ok(!text.includes(by[0]) && !html.includes(by[0]), at);
+        for (const coOrganizers of [undefined, null, []]) assert.deepEqual([mail({ coOrganizers }).html, mail({ coOrganizers }).text], [html, text], at);
+      }
+    }
+  }
+});
+
 test('text holds 4.5:1 on its ground for any brand color, light or dark site', () => {
   const colors = ['#ffffff', '#fffde0', '#ffe98a', '#777777', '#767676', '#00ff00', '#ff0000', '#0000ff', '#808000', '#111111', '#000000'];
   const themes = [{}, { preset: 'atlas', mode: 'dark' }, { preset: 'civic', brandColor: '#ffe98a' }];

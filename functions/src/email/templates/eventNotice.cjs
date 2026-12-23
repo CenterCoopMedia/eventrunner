@@ -58,7 +58,7 @@ function eventNoticeTemplate(id) {
   return {
     id,
     subject,
-    tokens: [...GLOBAL_TOKEN_NAMES, 'event_title', 'event_when', 'event_start', 'event_where', 'event_url', 'event_month', 'event_day', 'event_line', 'event_date', 'event_hours', 'join_url', 'join_notes', 'cancel_url'],
+    tokens: [...GLOBAL_TOKEN_NAMES, 'event_title', 'event_when', 'event_start', 'event_where', 'event_organizers', 'event_url', 'event_month', 'event_day', 'event_line', 'event_date', 'event_hours', 'join_url', 'join_notes', 'cancel_url'],
     requiredTokens: ['event_title', 'event_when', 'cancel_url'],
     storeRendered: false,
     slots: {
@@ -69,14 +69,14 @@ function eventNoticeTemplate(id) {
     notice: { join: 'Join online', page: 'Event page', cancel: 'Cancel my sign-up', ...notice },
     html: wrap([
       leadHtml,
-      '<p><strong>When:</strong> {{event_when}}{{#if event_where}}<br><strong>Where:</strong> {{event_where}}{{/if}}</p>',
+      '<p><strong>When:</strong> {{event_when}}{{#if event_where}}<br><strong>Where:</strong> {{event_where}}{{/if}}{{#if event_organizers}}<br>{{event_organizers}}{{/if}}</p>',
       '{{#if join_url}}<p><a href="{{join_url}}">Join the event online</a></p><p>If the link does not work, copy this address into your browser:<br>{{join_url}}</p>{{/if}}',
       '{{#if join_notes}}<p style="white-space:pre-line;">{{join_notes}}</p>{{/if}}',
       cancelHtml,
     ].join('\n')),
     text: [
       lead, '',
-      'When: {{event_when}}{{#if event_where}}\nWhere: {{event_where}}{{/if}}',
+      'When: {{event_when}}{{#if event_where}}\nWhere: {{event_where}}{{/if}}{{#if event_organizers}}\n{{event_organizers}}{{/if}}',
       'Event page: {{event_url}}', '',
       `{{#if join_url}}Join the event online: {{join_url}}\n\n{{/if}}{{#if join_notes}}{{join_notes}}\n\n{{/if}}${cancelText}`,
       '', TEXT_FOOTER,

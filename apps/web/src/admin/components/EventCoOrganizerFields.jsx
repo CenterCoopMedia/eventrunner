@@ -7,7 +7,7 @@ import ImagePicker from './media/ImagePicker.jsx';
 
 const NEW_CO_ORGANIZER = { name: '', website: '', logo: '' };
 
-/** The other organizations that run a small event: a public credit, with no access and no part in the emails. */
+/** The other organizations that run a small event: a public credit, with no access. The site's own organization still sends the emails. */
 export default function EventCoOrganizerFields({ coOrganizers, onChange, errorFor }) {
   const headingId = useId();
   const listRef = useRef(null);
@@ -24,7 +24,7 @@ export default function EventCoOrganizerFields({ coOrganizers, onChange, errorFo
   return (
     <section aria-labelledby={headingId} className="flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
       <h3 id={headingId} className={panelSectionTitleClass}>Co-organizers</h3>
-      <p className={fieldHintClass}>Other organizations that run this event with you. The event page names your organization first, so add only the others.</p>
+      <p className={fieldHintClass}>Other organizations that run this event with you. The event page and the emails to people who sign up name your organization first, so add only the others.</p>
       {coOrganizers.length ? (
         <ol ref={listRef} className="flex w-full flex-col gap-lg">
           {coOrganizers.map((entry, index) => {

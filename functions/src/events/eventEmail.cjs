@@ -15,7 +15,7 @@ const crypto = require('node:crypto');
 const { eventPageUrl } = require('../core/config.cjs');
 const { contentLanguages } = require('shared/contentLanguages');
 const { escapeIcsText, toIcsUtc, icsDocument } = require('shared/ics');
-const { organizerName } = require('shared/organizer');
+const { organizedByLine, organizerName } = require('shared/organizer');
 
 // Below a reserved address, so no page that a client made can be there.
 const CANCEL_PATH = '/tickets/cancel-signup';
@@ -141,7 +141,8 @@ function cancelUrl(config, signupId, cancelToken, language = 'en') {
 function eventIcs({ config, eventId, event, meeting, language = 'en', now }) {
   const url = eventPageUrl(config, `/events/${eventId}`);
   const joinUrl = event.format === 'in_person' ? null : meeting?.joinUrl;
-  const details = event.cancelled ? [url] : [event.subtitle, joinUrl && `${WORDS[language].join}: ${joinUrl}`, meeting?.joinNotes, url].filter(Boolean);
+  const organizers = organizedByLine(config, event, language);
+  const details = event.cancelled ? [organizers, url] : [event.subtitle, organizers, joinUrl && `${WORDS[language].join}: ${joinUrl}`, meeting?.joinNotes, url];
   return icsDocument(event.title, [
     'BEGIN:VEVENT',
     `UID:event-${crypto.createHash('sha256').update(url, 'utf8').digest('hex').slice(0, 32)}@${new URL(url).host}`,
@@ -152,7 +153,7 @@ function eventIcs({ config, eventId, event, meeting, language = 'en', now }) {
     `DTEND:${toIcsUtc(new Date(event.endsAt))}`,
     `SUMMARY:${escapeIcsText(event.title)}`,
     `LOCATION:${escapeIcsText(eventWhere(event, language))}`,
-    `DESCRIPTION:${escapeIcsText(details.join('\n'))}`,
+    `DESCRIPTION:${escapeIcsText(details.filter(Boolean).join('\n'))}`,
     `URL:${url}`,
     'END:VEVENT',
   ]);
@@ -205,6 +206,8 @@ function eventTokens({ config, eventId, event, meeting, language = 'en', nowMs }
     event_when: eventWhen(event, language),
     event_start: eventStart(event, language, nowMs),
     event_where: eventWhere(event, language),
+    // Blank unless other organizations run the event too.
+    event_organizers: organizedByLine(config, event, language),
     ...eventDateParts(event, language),
     // With no language in the link, the browser's saved choice decides.
     event_url: contentLanguages(config?.event).available.length > 1 ? `${url}?lang=${language}` : url,

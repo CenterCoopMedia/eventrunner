@@ -169,6 +169,23 @@ test('a new date brings new reminders', async () => {
   assert.deepEqual(await site.run(), ['Reminder: Records clinic']);
 });
 
+test('co-organizers are named in the email and its calendar file, and a change to them sends nothing', async () => {
+  const site = await setup();
+  await site.edit({ coOrganizers: [{ name: 'Example Library', website: null, logo: null }] });
+  assert.deepEqual(await site.run(), []);
+  site.at(START - DAY + HOUR);
+  assert.deepEqual(await site.run(), ['Reminder: Records clinic']);
+  const line = 'Organized by Example site and Example Library';
+  const description = (mail) => /DESCRIPTION:(.*)/.exec(icsOf(mail).replaceAll('\r\n ', ''))[1];
+  assert.ok(site.sent[0].text.includes(line) && site.sent[0].html.includes(line));
+  assert.equal(site.sent[0].from.name, 'Example site');
+  assert.ok(description(site.sent[0]).startsWith(`${line}\\n`));
+  await site.edit({ cancelled: true });
+  assert.deepEqual(await site.run(), ['Cancelled: Records clinic']);
+  assert.ok(site.sent[0].text.includes(line));
+  assert.ok(description(site.sent[0]).startsWith(`${line}\\n`));
+});
+
 test('a cancelled event tells everybody once, takes the event off calendars, and sends no reminder', async () => {
   const site = await setup();
   await site.edit({ cancelled: true, visible: false });
