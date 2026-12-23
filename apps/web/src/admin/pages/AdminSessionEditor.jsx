@@ -9,6 +9,7 @@
 // panel ends with "Where this shows" and Delete.
 import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import { isFieldRefusal } from '../contentError.js';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
 import FormErrorSummary from '../components/FormErrorSummary.jsx';
@@ -504,7 +505,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       // The page's own list replaces the server's list of fields. A notice of what was stored stays.
       flushSync(() => {
         setSaveAttempted(true);
-        if (error?.fieldErrors?.length && !errorTitle) setError(null);
+        if (isFieldRefusal(error) && !errorTitle) setError(null);
       });
       focusFirstError(formRef.current);
       return;

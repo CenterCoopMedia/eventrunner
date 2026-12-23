@@ -579,6 +579,24 @@ describe('the organization editor', () => {
     expect(screen.getByText('Another organization already uses this address.', { selector: 'p' })).toBeInTheDocument();
   });
 
+  it.each([
+    [400, false],
+    [500, true],
+  ])('after a %i on a draft save, a save that the page refuses keeps the server notice: %s', async (status, kept) => {
+    await openNewOrganization();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Tide Media' } });
+    fetch.mockResolvedValueOnce(refusal(status, 'url: is not valid'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const heading = status === 500 ? 'This did not finish' : 'This was not saved';
+    expect(await screen.findByText(heading)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/^Fix \d things? before saving\.$/)).toBeInTheDocument();
+    expect(screen.queryAllByText(heading)).toHaveLength(kept ? 1 : 0);
+  });
+
   it('answers a save with a blank name by moving to it, and sends nothing', async () => {
     await openNewOrganization();
     // A blank form shows no errors until the operator acts.

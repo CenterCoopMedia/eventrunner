@@ -23,3 +23,12 @@ export function contentError(error, { labels = {}, fallback } = {}) {
   const status = typeof error?.status === 'number' ? { status: error.status } : {};
   return { message, fieldErrors, ...status, ...(report ? { report } : {}) };
 }
+
+/**
+ * True for a refusal (4xx) that names fields: nothing was stored, so the
+ * page's own list of fields can replace it. A 5xx or a lost answer may have
+ * stored the change, and its notice stays.
+ */
+export function isFieldRefusal(error) {
+  return error?.status >= 400 && error.status < 500 && error.fieldErrors?.length > 0;
+}

@@ -11,7 +11,7 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
-import { contentError } from '../contentError.js';
+import { contentError, isFieldRefusal } from '../contentError.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { summarizePublish } from '../publishResult.js';
@@ -198,7 +198,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     if (errorsFor(publish).size > 0) {
       setAttempted(publish ? 'publish' : 'draft');
       // The page's own list replaces the server's list of fields. A notice of what was stored stays.
-      if (error?.fieldErrors?.length && !errorTitle) setError(null);
+      if (isFieldRefusal(error) && !errorTitle) setError(null);
       setFocusRequest((count) => count + 1);
       return;
     }

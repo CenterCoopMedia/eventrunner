@@ -1,4 +1,5 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import { isFieldRefusal } from '../contentError.js';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
 import FormErrorSummary from '../components/FormErrorSummary.jsx';
@@ -260,7 +261,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
     if (localErrors.size > 0) {
       setAttempted(true);
       // The page's own list replaces the server's list of fields. A notice of what was stored stays.
-      if (error?.fieldErrors?.length && !errorTitle) setError(null);
+      if (isFieldRefusal(error) && !errorTitle) setError(null);
       setFocusRequest((count) => count + 1);
       return;
     }
