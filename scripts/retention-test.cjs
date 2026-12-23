@@ -187,11 +187,13 @@ async function cleanup({ db }) {
     await db.recursiveDelete(db.collection('users').doc(uid));
     await db.collection('users_public').doc(uid).delete();
   }
-  for (const id of [CONFERENCE, ENDED]) await db.collection(NOTICES).doc(id).delete();
   const late = lateOwnerOf(await requireTestOwners(db));
-  await bootstrapRef(db).update({ adminEmails: FieldValue.arrayRemove(late) });
-  // The site had no event days and none of these settings before the test. The read-only setting goes last.
-  await eventRef(db).update(Object.fromEntries(['days', 'conferenceDeletionSince', 'accountsDeletedOn', 'historicalDemo'].map((field) => [field, FieldValue.delete()])));
+  // Last and in one write, so a cleanup that failed before it can run again. The site had no event days and none of these settings before the test.
+  const batch = db.batch();
+  for (const id of [CONFERENCE, ENDED]) batch.delete(db.collection(NOTICES).doc(id));
+  batch.update(bootstrapRef(db), { adminEmails: FieldValue.arrayRemove(late) });
+  batch.update(eventRef(db), Object.fromEntries(['days', 'conferenceDeletionSince', 'accountsDeletedOn', 'historicalDemo'].map((field) => [field, FieldValue.delete()])));
+  await batch.commit();
 }
 
 /** Each command: what it does, in one line for the log, and the work. */
