@@ -13,7 +13,7 @@
  * Firestore is enough.
  *
  * Usage:
- *   EVENT_FIREBASE_PROJECT_ID=… node scripts/retention-dry-run.cjs --days 180
+ *   EVENT_FIREBASE_PROJECT_ID=… node scripts/retention-dry-run.cjs
  *
  * Exit codes: 0 done, 1 the counts could not be read or the site holds a
  * collection the list does not name, 2 a usage error.
@@ -21,22 +21,18 @@
 
 const { parseArgv, unknownFlags } = require('./lib/args.cjs');
 
-const USAGE = 'Usage: EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/retention-dry-run.cjs --days <days after the last event day>';
+const USAGE = 'Usage: EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/retention-dry-run.cjs';
 
 /**
  * @param {string[]} argv
- * @returns {{ ok: true, help: boolean, days?: number } | { ok: false, message: string }}
+ * @returns {{ ok: true, help: boolean } | { ok: false, message: string }}
  */
 function readArgs(argv) {
-  const args = parseArgv(argv, { withValue: ['days'] });
-  const unknown = unknownFlags(args, ['days', 'help']);
+  const args = parseArgv(argv);
+  const unknown = unknownFlags(args, ['help']);
   if (unknown.length > 0) return { ok: false, message: `Unknown flag: ${unknown.map((flag) => `--${flag}`).join(', ')}` };
   if (args._.length > 0) return { ok: false, message: `Unexpected argument: ${args._.join(' ')}` };
-  if (args.help) return { ok: true, help: true };
-  if (!/^[1-9]\d{0,3}$/.test(String(args.days ?? ''))) {
-    return { ok: false, message: '--days needs a whole number from 1 to 9999.' };
-  }
-  return { ok: true, help: false, days: Number(args.days) };
+  return { ok: true, help: args.help === true };
 }
 
 /**
@@ -61,7 +57,7 @@ async function main(argv = process.argv.slice(2), {
   const { planRetention, formatPlan } = require('../functions/src/maintenance/retention.cjs');
   const { db, projectId, mode } = (init ?? require('./lib/firebase-init.cjs').initFirebase)();
   stdout(`Reading project ${projectId} (${mode}).`);
-  const plan = await planRetention({ db, days: args.days, now: now() });
+  const plan = await planRetention({ db, now: now() });
   for (const line of formatPlan(plan)) stdout(line);
   if (plan.unlisted.length === 0) return 0;
   stderr(`This site holds collections the retention list does not name: ${plan.unlisted.join(', ')}.`);

@@ -1,13 +1,13 @@
 'use strict';
 
 /**
- * Deletes the sign-ups of a small event some days after the event ended
+ * Deletes the sign-ups of a small event 365 days after the event ended
  * (issue #675). It cannot be undone.
  *
- * OFF UNTIL SET. `config/retention` holds the number of `days`, and `since`,
- * the time it was turned on. Only scripts/set-data-retention.cjs writes it.
- * With no such record nothing is read, sent or deleted here. An event that
- * ended before `since` is never touched: those need a decision of their own.
+ * OFF UNTIL SET. `config/retention` holds `since`, the time it was turned on.
+ * Only scripts/set-data-retention.cjs writes it. With no such record nothing
+ * is read, sent or deleted here. An event that ended before `since` is never
+ * touched: those need a decision of their own.
  *
  * THREE STEPS for each event, one at a time, on the hourly job
  * (reminders/run.cjs):
@@ -17,13 +17,13 @@
  *   second   7 days before the date, the same email again
  *   delete   on the date, every sign-up of the event
  *
- * An event that comes late to this, such as one whose date was already near
- * when the setting was turned on, still gets both emails, with 7 days after
- * each. `deleteAfter` keeps the date the Owners were told, so a shorter
- * window cannot move it closer.
+ * A late email moves the date and never shortens the notice: the date is at
+ * least 30 days after the first email and 7 days after the second.
+ * `deleteAfter` keeps the date the Owners were told.
  *
  * NO EMAIL, NO DELETE. A step counts only when the mail provider accepted
- * the email to at least one Owner. Otherwise it is tried again the next day.
+ * the email to every Owner. `told` keeps the Owners it accepted, hashed, and
+ * the others are tried again the next day.
  *
  * THE RECORD. `retention_notices/{event id}` holds what was done, for the
  * `endsAt` it was done for. An event whose end moved starts again. Each
@@ -48,22 +48,21 @@ const { TOTALS } = require('../events/noticeChoice.cjs');
 const { transactionalStream } = require('../email/stream.cjs');
 const { render } = require('../email/render.cjs');
 const { getDefaultTemplate } = require('../email/templates.cjs');
+const { RETENTION_DAYS } = require('./retention.cjs');
 
 const NOTICES = 'retention_notices';
 const TEMPLATE_ID = 'admin.signup_deletion';
 const DAY_MS = 86_400_000;
-/** Room for both emails before the date. */
-const MIN_DAYS = 60;
 const FIRST_NOTICE_MS = 30 * DAY_MS;
 const SECOND_NOTICE_MS = 7 * DAY_MS;
 const BATCH = 200;
 
 const retentionRef = (db) => db.collection('config').doc('retention');
 
-/** The setting, or null when deletion is off. A record that is not whole is off. */
-function readSetting(data) {
+/** When deletion was turned on, or null when it is off. A record that cannot be read is off. */
+function readSince(data) {
   const sinceMs = Date.parse(data?.since);
-  return Number.isSafeInteger(data?.days) && data.days >= MIN_DAYS && Number.isFinite(sinceMs) ? { days: data.days, sinceMs } : null;
+  return Number.isFinite(sinceMs) ? sinceMs : null;
 }
 
 /**
@@ -71,14 +70,14 @@ function readSetting(data) {
  *
  * @returns {{ step: 'first'|'second'|'delete', deleteAfterMs: number }|null}
  */
-function nextStep({ setting, event, record, nowMs }) {
+function nextStep({ sinceMs, event, record, nowMs }) {
   const endedMs = Date.parse(event?.endsAt);
-  if (!setting || !(endedMs >= setting.sinceMs) || endedMs > nowMs) return null;
+  if (sinceMs === null || !(endedMs >= sinceMs) || endedMs > nowMs) return null;
   const done = record?.endsAt === event.endsAt ? record : {};
   if (done.deletedAt) return null;
-  const dueMs = Math.max(endedMs + setting.days * DAY_MS, Date.parse(done.deleteAfter) || 0);
+  const dueMs = Math.max(endedMs + RETENTION_DAYS * DAY_MS, Date.parse(done.deleteAfter) || 0);
   if (!done.firstNoticeAt) {
-    return nowMs >= dueMs - FIRST_NOTICE_MS ? { step: 'first', deleteAfterMs: Math.max(dueMs, nowMs + 2 * SECOND_NOTICE_MS) } : null;
+    return nowMs >= dueMs - FIRST_NOTICE_MS ? { step: 'first', deleteAfterMs: Math.max(dueMs, nowMs + FIRST_NOTICE_MS) } : null;
   }
   if (!done.secondNoticeAt) {
     return nowMs >= dueMs - SECOND_NOTICE_MS ? { step: 'second', deleteAfterMs: Math.max(dueMs, nowMs + SECOND_NOTICE_MS) } : null;
@@ -94,14 +93,21 @@ function ownersOf(bootstrap) {
   return [...new Set(listOf(bootstrap?.adminEmails))].filter((email) => !support.has(email));
 }
 
-/** Email the Owners. True when the provider accepted at least one. */
-async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, step, deleteAfterMs }) {
+const hashOwner = (email) => crypto.createHash('sha256').update(email).digest('hex').slice(0, 16);
+
+/**
+ * Email the Owners who are not in `told`.
+ *
+ * @returns {Promise<{ told: string[], owners: string[] }>} the Owners the
+ *   provider accepted so far, and every Owner, both hashed
+ */
+async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, step, deleteAfterMs, told }) {
   const channel = transactionalStream(config);
   const url = eventPageUrl(config, `/admin/events/${eventId}/signups`);
   const owners = ownersOf(config?.bootstrap);
   if (!channel.ok || !url || owners.length === 0) {
     log.error('sign-up deletion notice cannot be sent', { eventId, reason: !channel.ok ? 'transactional-stream' : !url ? 'no-site-url' : 'no-owner' });
-    return false;
+    return { told: [], owners: [] };
   }
   const rendered = render({
     template: getDefaultTemplate(TEMPLATE_ID), override: null, config, now: () => new Date(nowMs),
@@ -112,9 +118,10 @@ async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, s
     },
   });
   const day = new Date(nowMs).toISOString().slice(0, 10);
-  let accepted = false;
+  const accepted = new Set(told);
   for (const to of owners) {
-    const owner = crypto.createHash('sha256').update(to).digest('hex').slice(0, 16);
+    const owner = hashOwner(to);
+    if (accepted.has(owner)) continue;
     const sent = await sendEmail({
       ...rendered,
       subject: rendered.subject.replace(/\s+/g, ' ').trim(),
@@ -125,10 +132,28 @@ async function tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, s
       onceKey: `signup-deletion:${eventId}:${event.endsAt}:${step}:${day}:${owner}`,
       ...(channel.stream ? { messageStream: channel.stream } : {}),
     }, { reportPreviousFailure: true });
-    if (sent?.status === 'sent' && sent.accepted !== false) accepted = true;
+    if (sent?.status === 'sent' && sent.accepted !== false) accepted.add(owner);
     else log.warn('sign-up deletion notice was not accepted', { eventId, step });
   }
-  return accepted;
+  return { told: [...accepted], owners: owners.map(hashOwner) };
+}
+
+/** Add what one pass sent to the record. Two passes can each have reached some of the Owners. */
+function recordNotice(db, recordRef, { endsAt, step, deleteAfterMs, told, owners, nowMs }) {
+  return db.runTransaction(async (tx) => {
+    const stored = (await tx.get(recordRef)).data();
+    const record = stored?.endsAt === endsAt ? stored : { endsAt };
+    if (record[`${step}NoticeAt`]) return;
+    const all = new Set([...(record.told ?? []), ...told]);
+    const done = owners.every((owner) => all.has(owner));
+    tx.set(recordRef, {
+      ...record,
+      deleteAfter: new Date(Math.max(deleteAfterMs, Date.parse(record.deleteAfter) || 0)).toISOString(),
+      // The next step starts with nobody told.
+      told: done ? [] : [...all],
+      ...(done ? { [`${step}NoticeAt`]: new Date(nowMs).toISOString() } : {}),
+    });
+  });
 }
 
 /** Delete every sign-up of one event, and record it. */
@@ -142,7 +167,7 @@ async function deleteSignups({ db, now, deadlineMs }, eventId) {
       const [setting, event, record, total, batch] = await Promise.all([
         tx.get(retentionRef(db)), tx.get(eventRef), tx.get(recordRef), tx.get(totalRef), tx.get(signups),
       ]);
-      const next = nextStep({ setting: readSetting(setting.data()), event: event.data(), record: record.data(), nowMs: now() });
+      const next = nextStep({ sinceMs: readSince(setting.data()), event: event.data(), record: record.data(), nowMs: now() });
       if (next?.step !== 'delete') return false;
       for (const { ref } of batch.docs) tx.delete(ref);
       const people = batch.docs.filter((doc) => doc.data().status === 'registered').length;
@@ -185,16 +210,16 @@ async function deleteAll({ db, now, deadlineMs }, query) {
  * @param {{ db, getConfig, sendEmail: Function, deadlineMs: number, now?: () => number, log?: Console }} deps
  */
 async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = Date.now, log = console }) {
-  const setting = readSetting((await retentionRef(db).get()).data());
-  if (!setting) return { outcome: 'off' };
+  const sinceMs = readSince((await retentionRef(db).get()).data());
+  if (sinceMs === null) return { outcome: 'off' };
   const policy = await checkDemoWrites({ db });
   throwIfDemoPolicyUnavailable(policy);
   if (!policy.ok) return { outcome: 'off' };
   const deps = { db, now, deadlineMs };
   const nowMs = now();
   const ended = await db.collection(SMALL_EVENTS_COLLECTION)
-    .where('endsAt', '>=', new Date(setting.sinceMs).toISOString())
-    .where('endsAt', '<=', new Date(nowMs - setting.days * DAY_MS + FIRST_NOTICE_MS).toISOString())
+    .where('endsAt', '>=', new Date(sinceMs).toISOString())
+    .where('endsAt', '<=', new Date(nowMs - RETENTION_DAYS * DAY_MS + FIRST_NOTICE_MS).toISOString())
     .orderBy('endsAt').get();
   let config = null;
   for (const { id: eventId, ref } of ended.docs) {
@@ -202,7 +227,7 @@ async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = 
     try {
       const recordRef = db.collection(NOTICES).doc(eventId);
       const [event, record] = (await db.getAll(ref, recordRef)).map((snap) => (snap.exists ? snap.data() : null));
-      const next = nextStep({ setting, event, record, nowMs });
+      const next = nextStep({ sinceMs, event, record, nowMs });
       if (!next) continue;
       if (next.step === 'delete') {
         await deleteSignups(deps, eventId);
@@ -210,19 +235,16 @@ async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = 
       }
       if ((await db.collection(SIGNUPS).where('eventId', '==', eventId).limit(1).get()).empty) continue;
       config ??= await getConfig();
-      if (!await tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, ...next })) continue;
-      const at = new Date(nowMs).toISOString();
-      const deleteAfter = new Date(next.deleteAfterMs).toISOString();
-      await recordRef.set(next.step === 'first'
-        ? { endsAt: event.endsAt, firstNoticeAt: at, deleteAfter }
-        : { ...record, secondNoticeAt: at, deleteAfter });
+      const told = record?.endsAt === event.endsAt ? record.told ?? [] : [];
+      const answer = await tellOwners({ sendEmail, config, log, nowMs }, { eventId, event, ...next, told });
+      if (answer.told.length > 0) await recordNotice(db, recordRef, { endsAt: event.endsAt, ...next, ...answer, nowMs });
     } catch (err) {
       log.error('sign-up retention failed', { eventId, error: String(err?.message || err) });
     }
   }
-  await deleteAll(deps, db.collection(SIGNUPS).where('deletedAt', '<', new Date(nowMs - setting.days * DAY_MS)));
+  await deleteAll(deps, db.collection(SIGNUPS).where('deletedAt', '<', new Date(nowMs - RETENTION_DAYS * DAY_MS)));
   await deleteAll(deps, db.collection(RATE_LIMITS).where('updatedAt', '<', new Date(nowMs - 2 * DAY_MS)));
   return { outcome: 'done' };
 }
 
-module.exports = { runSignupRetention, NOTICES, MIN_DAYS, internals: { readSetting, nextStep, ownersOf } };
+module.exports = { runSignupRetention, NOTICES };

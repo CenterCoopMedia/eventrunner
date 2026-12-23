@@ -119,12 +119,12 @@ const EVENT = {
 };
 
 test('the window counts whole days after the last event day, on the event calendar', () => {
-  const at = (iso) => retentionWindow(EVENT, 180, new Date(iso));
-  assert.deepEqual(at('2027-04-20T03:59:00Z'), {
-    lastDay: '2026-10-21', reachedOn: '2027-04-19', reached: true, timeZone: 'America/New_York',
+  const at = (iso) => retentionWindow(EVENT, new Date(iso));
+  assert.deepEqual(at('2027-10-22T03:59:00Z'), {
+    lastDay: '2026-10-21', reachedOn: '2027-10-21', reached: true, timeZone: 'America/New_York',
   });
-  assert.equal(at('2027-04-19T03:59:00Z').reached, false);
-  assert.equal(at('2027-04-19T04:00:00Z').reached, true);
+  assert.equal(at('2027-10-21T03:59:00Z').reached, false);
+  assert.equal(at('2027-10-21T04:00:00Z').reached, true);
 });
 
 test('a site without a usable last event day is refused', () => {
@@ -132,9 +132,8 @@ test('a site without a usable last event day is refused', () => {
   for (const event of [
     null, { days: EVENT.days }, { ...EVENT, days: undefined },
     { ...EVENT, days: [...EVENT.days, { date: '2026-02-30' }] }, { ...EVENT, days: [...EVENT.days, {}] },
-  ]) assert.throws(() => retentionWindow(event, 180, now), /config\/event/);
-  assert.throws(() => retentionWindow(EVENT, 0, now), /days/);
-  assert.equal(retentionWindow({ ...EVENT, days: [] }, 180, now), null, 'an organization site has no event days');
+  ]) assert.throws(() => retentionWindow(event, now), /config\/event/);
+  assert.equal(retentionWindow({ ...EVENT, days: [] }, now), null, 'an organization site has no event days');
 });
 
 /** A database that can only count, list names, and read config/event and when small events ended. */
@@ -163,7 +162,6 @@ function countingDb(counts, { event = EVENT, ended = {}, signups = {} } = {}) {
 test('the plan counts each collection, and a subcollection without its root namesake', async () => {
   const plan = await planRetention({
     db: countingDb({ config: 5, users: 40, 'users/*/bookmarks': 90, 'sessionReactions/*/users': 7, ticket_orders: 12 }),
-    days: 180,
     now: new Date('2026-12-21T12:00:00Z'),
   });
   const counts = Object.fromEntries(plan.rows.map((row) => [row.path, row.count]));
@@ -175,14 +173,14 @@ test('the plan counts each collection, and a subcollection without its root name
   assert.deepEqual(plan.unlisted, []);
 
   const lines = formatPlan(plan);
-  assert.ok(lines.some((line) => line.includes('would be reached on 2027-04-19')));
+  assert.ok(lines.some((line) => line.includes('would be reached on 2027-10-21')));
   assert.ok(lines.some((line) => line.startsWith('  ticket_orders: 12.') && line.includes('Must stay: amounts')));
   for (const name of Object.keys(COLLECTIONS)) assert.ok(lines.join('\n').includes(name), name);
 });
 
 test('the plan names a collection the site holds and the list does not', async () => {
   const plan = await planRetention({
-    db: countingDb({ config: 5, not_a_collection: 3 }), days: 30, now: new Date('2026-12-21T12:00:00Z'),
+    db: countingDb({ config: 5, not_a_collection: 3 }), now: new Date('2026-12-21T12:00:00Z'),
   });
   assert.deepEqual(plan.unlisted, ['not_a_collection']);
 });
@@ -194,8 +192,8 @@ test('each small event with sign-ups has its own date, on a site with no event d
       ended: { clinic: '2026-12-02T01:00:00.000Z', empty: '2026-12-02T20:00:00.000Z', ahead: '2027-02-01T20:00:00.000Z' },
       signups: { clinic: 24, ahead: 3 },
     }),
-    days: 180, now: new Date('2026-12-21T12:00:00Z'),
+    now: new Date('2026-12-21T12:00:00Z'),
   });
-  assert.deepEqual([plan.window, plan.events], [null, [{ id: 'clinic', reachedOn: '2027-05-30', count: 24 }]], 'an evening event keeps its own date');
-  assert.ok(formatPlan(plan).includes('The small event clinic has 24 sign-up records. 180 days after its end is 2027-05-30.'));
+  assert.deepEqual([plan.window, plan.events], [null, [{ id: 'clinic', reachedOn: '2027-12-01', count: 24 }]], 'an evening event keeps its own date');
+  assert.ok(formatPlan(plan).includes('The small event clinic has 24 sign-up records. 365 days after its end is 2027-12-01.'));
 });

@@ -22,6 +22,9 @@
 
 const { isCalendarDate, isKnownTimeZone, splitEventDateTime } = require('shared/eventDateTime');
 
+/** How long after an event its data stays. One rule for every site. */
+const RETENTION_DAYS = 365;
+
 const covered = (group, holds) => ({ use: 'covered', group, holds });
 const partly = (group, holds, keeps) => ({ use: 'partly', group, holds, keeps });
 const stays = (reason) => ({ use: 'stays', reason });
@@ -175,17 +178,15 @@ const COLLECTIONS = Object.freeze({
 });
 
 /**
- * The last event day on the site, and the day the window is reached: `days`
- * whole days later. Dates are the event's own calendar dates. An
+ * The last event day on the site, and the day the window is reached:
+ * RETENTION_DAYS whole days later. Dates are the event's own calendar dates. An
  * organization site has no event days, so it has no such window: null.
  *
  * @param {object|null} event config/event
- * @param {number} days
  * @param {Date} now
  * @returns {{ lastDay: string, reachedOn: string, reached: boolean, timeZone: string }|null}
  */
-function retentionWindow(event, days, now) {
-  if (!Number.isSafeInteger(days) || days < 1) throw new Error('days must be a whole number of 1 or more');
+function retentionWindow(event, now) {
   if (!isKnownTimeZone(event?.timezone)) throw new Error('config/event has no usable timezone');
   if (Array.isArray(event.days) && event.days.length === 0) return null;
   const dates = Array.isArray(event.days) ? event.days.map((day) => day?.date) : [];
@@ -195,7 +196,7 @@ function retentionWindow(event, days, now) {
   }
   const lastDay = [...dates].sort().at(-1);
   const end = new Date(`${lastDay}T00:00:00Z`);
-  end.setUTCDate(end.getUTCDate() + days);
+  end.setUTCDate(end.getUTCDate() + RETENTION_DAYS);
   const reachedOn = end.toISOString().slice(0, 10);
   const today = splitEventDateTime(now.toISOString(), event.timezone).date;
   return { lastDay, reachedOn, reached: today >= reachedOn, timeZone: event.timezone };
@@ -214,36 +215,36 @@ async function countCollection(db, path) {
 }
 
 /** Each small event that ended and still has sign-ups, with its own date. */
-async function endedEvents({ db, days, now }) {
+async function endedEvents({ db, now }) {
   const ended = await db.collection('cmsEvents').where('endsAt', '<=', now.toISOString()).orderBy('endsAt').select('endsAt', 'timezone').get();
   const events = await Promise.all(ended.docs.map(async (doc) => ({
     id: doc.id,
     // The date the Owners read in their email (signupRetention.cjs).
-    reachedOn: splitEventDateTime(new Date(Date.parse(doc.data().endsAt) + days * 86_400_000).toISOString(), doc.data().timezone).date,
+    reachedOn: splitEventDateTime(new Date(Date.parse(doc.data().endsAt) + RETENTION_DAYS * 86_400_000).toISOString(), doc.data().timezone).date,
     count: await countOf(db.collection('event_signups').where('eventId', '==', doc.id)),
   })));
   return events.filter(({ count }) => count > 0);
 }
 
 /**
- * @param {{ db: object, days: number, now: Date }} args
- * @returns {Promise<{ days: number, window: object|null, unlisted: string[],
+ * @param {{ db: object, now: Date }} args
+ * @returns {Promise<{ window: object|null, unlisted: string[],
  *   events: Array<{ id: string, reachedOn: string, count: number }>, rows: Array<{ path: string, count: number, use: string }> }>}
  *   `unlisted` names root collections the site holds and COLLECTIONS does not.
  */
-async function planRetention({ db, days, now }) {
+async function planRetention({ db, now }) {
   const event = (await db.collection('config').doc('event').get()).data() ?? null;
-  const window = retentionWindow(event, days, now);
+  const window = retentionWindow(event, now);
   const unlisted = (await db.listCollections()).map((ref) => ref.id)
     .filter((id) => !Object.hasOwn(COLLECTIONS, id)).sort();
   const rows = await Promise.all(Object.entries(COLLECTIONS).map(async ([path, entry]) => (
     { path, ...entry, count: await countCollection(db, path) }
   )));
-  return { days, window, unlisted, events: await endedEvents({ db, days, now }), rows };
+  return { window, unlisted, events: await endedEvents({ db, now }), rows };
 }
 
 /** The plan as lines an operator reads: collection names and counts, no record. */
-function formatPlan({ days, window, events, rows }) {
+function formatPlan({ window, events, rows }) {
   const of = (use) => rows.filter((row) => row.use === use);
   const line = (row, text) => `  ${row.path}: ${row.count}. ${text}`;
   const countsOf = (list) => list.map((row) => `${row.path}: ${row.count}`).join(', ');
@@ -251,9 +252,9 @@ function formatPlan({ days, window, events, rows }) {
   return [
     'Dry run. Nothing is deleted or changed.',
     window
-      ? `The last event day is ${window.lastDay} (${window.timeZone}). A window of ${days} days ${window.reached ? 'was reached' : 'would be reached'} on ${window.reachedOn}.`
+      ? `The last event day is ${window.lastDay} (${window.timeZone}). A window of ${RETENTION_DAYS} days ${window.reached ? 'was reached' : 'would be reached'} on ${window.reachedOn}.`
       : 'This site has no event days, so only its small events have a date.',
-    ...events.map(({ id, reachedOn, count }) => `The small event ${id} has ${count} sign-up records. ${days} days after its end is ${reachedOn}.`),
+    ...events.map(({ id, reachedOn, count }) => `The small event ${id} has ${count} sign-up records. ${RETENTION_DAYS} days after its end is ${reachedOn}.`),
     'Each count is every record the site holds now.',
     ...groups.flatMap((group) => [
       '',
@@ -274,6 +275,7 @@ function formatPlan({ days, window, events, rows }) {
 }
 
 module.exports = {
+  RETENTION_DAYS,
   planRetention,
   formatPlan,
   internals: { COLLECTIONS, retentionWindow },

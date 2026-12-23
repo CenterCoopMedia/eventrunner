@@ -19,7 +19,7 @@
  * the claim on each email keeps two passes from sending it twice. The
  * retention branch (maintenance/signupRetention.cjs) works the same way. It
  * emails the Owners before it deletes old sign-ups, and it is off until an
- * operator sets a number of days.
+ * operator turns it on.
  */
 
 const { runSpeakerSchedule } = require('./speakerSchedule.cjs');
