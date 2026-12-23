@@ -685,4 +685,41 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
       await adminDb().doc('config/event').set({ ...originalEvent, historicalDemo: false });
     }
   });
+
+  test('staff read an order whose names were deleted a year after the event', async ({ page }) => {
+    const deleted = { ...ORDER, purchaserEmail: '', purchaser: { email: '' }, namesDeletedAt: '2028-03-12T05:00:00.000Z' };
+    const orders = [deleted, ...[1, 2, 3].map((n) => ({ ...deleted, id: `${ORDER.orderId}-${n}`, orderId: `${ORDER.orderId}-${n}` }))];
+    await mockEndpoint(page, 'getTicketingStatus', async () => ({ provider: 'stripe', webhookSupported: true, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } }));
+    await mockEndpoint(page, 'ticketingCommerceAdmin', async (body) => {
+      if (body.action === 'catalog') return { provider: 'stripe', mode: 'test', catalog: CATALOG, inventory: { held: 0, sold: 4 } };
+      if (body.action === 'orders') return { orders, nextCursor: null };
+      if (body.action === 'tickets') return { tickets: [], nextCursor: null };
+      return { order: deleted, tickets: [], audit: [], stripeDashboardUrl: 'https://dashboard.stripe.com/acct_synthetic/test/payments/pi_synthetic' };
+    });
+    await signIn(page, ADMIN_EMAIL);
+    const theme = adminDb().doc('config/theme');
+    const before = (await theme.get()).data();
+    await theme.set({ mode: 'system' }, { merge: true });
+    try {
+      await page.goto('/admin/ticketing');
+      const list = page.getByRole('region', { name: 'Orders', exact: true });
+      await expect(list.getByText('Deleted on Mar 12, 2028').first()).toBeVisible();
+      const endTour = page.getByRole('button', { name: 'End tour', exact: true });
+      if (await endTour.isVisible()) await endTour.click();
+      await list.getByRole('button', { name: /for a deleted purchaser$/ }).first().click();
+      const text = page.getByText(/deleted the names, answers, and tickets of this order/);
+      await expect(text).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Resend ticket confirmation' })).toHaveCount(0);
+      for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) for (const colorScheme of ['light', 'dark']) {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ colorScheme });
+        await expect(page.locator('html')).toHaveAttribute('data-mode', colorScheme);
+        await assertPageFits(page, `An order without names at ${width}px`);
+        await text.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+        await page.screenshot({ path: `${EVIDENCE}/order-names-deleted-${width}-${colorScheme}.png` });
+      }
+    } finally {
+      await (before ? theme.set(before) : theme.delete());
+    }
+  });
 });

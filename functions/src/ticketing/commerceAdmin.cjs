@@ -121,7 +121,7 @@ function publicOrder(order) {
     refundAllocations: order.refundAllocations || {}, refundAllocationDecisions: order.refundAllocationDecisions || {},
     lines: order.lines || [], addOnLines: order.addOnLines || [], source: order.source || 'checkout', inventoryState: order.inventoryState,
     stripeAccountId: order.stripeAccountId, livemode: order.livemode,
-    createdAt: iso(order.createdAt), updatedAt: iso(order.updatedAt),
+    createdAt: iso(order.createdAt), updatedAt: iso(order.updatedAt), namesDeletedAt: iso(order.namesDeletedAt),
     reconciliationException: order.reconciliationException ? {
       code: order.reconciliationException.code, message: order.reconciliationException.message,
     } : null,
@@ -749,6 +749,7 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
         const orderRef = db.collection(ORDERS).doc(orderId);
         const { confirmedOrder, round } = await db.runTransaction(async (tx) => {
           const order = requireOrder(await tx.get(orderRef), provider);
+          if (order.namesDeletedAt) fail(409, 'names-deleted', 'The names on this order were deleted, so there is nobody to email.');
           if (order.inventoryState !== 'sold') fail(409, 'conflict', 'Confirm payment before sending ticket information.');
           const rounds = confirmationResends(order);
           if (seen > rounds) fail(409, 'stale-confirmation', 'Reload the order, then resend.');

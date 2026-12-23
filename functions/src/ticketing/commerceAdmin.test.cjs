@@ -178,6 +178,17 @@ test('order confirmation refuses a changed ticket before cancellation or resend'
   assert.equal(db.read('tickets', 'ticket-1').status, 'cancelled');
 });
 
+test('an order without names says when they went, and emails nobody', async () => {
+  const { orderWithoutNames } = require('./orderNames.cjs');
+  const db = dbFor({ 'ticket_orders/order-1': orderWithoutNames(order, NOW) });
+  const sent = [];
+  const handler = admin(db, { sendConfirmations: async (args) => { sent.push(args); return {}; } });
+  const { body } = await call(handler, { action: 'order', orderId: 'order-1' });
+  assert.deepEqual([body.order.namesDeletedAt, body.order.purchaserEmail], [NOW.toISOString(), '']);
+  const res = await call(handler, { action: 'resend', orderId: 'order-1', resendsSeen: 0, expectedVersion: body.confirmationVersion });
+  assert.deepEqual([res.statusCode, res.body.error.code, sent], [409, 'names-deleted', []]);
+});
+
 // #1790: the resend key was a request id minted in the browser, so a reload,
 // a second tab or a second staff member sent every confirmation again.
 test('a resend from one view is one round: a double, concurrent or second-staff press sends once; the next view sends again', async () => {

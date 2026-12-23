@@ -3,7 +3,7 @@ import AdminIconControl from './AdminIconControl.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import ExternalLink from '../../components/ExternalLink.jsx';
 import { Checkbox } from '../../components/forms/Choice.jsx';
-import { addOnLabel, checkInText, formatTicketTime, safeStripeDashboardUrl, disputeStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel, validOnText } from '../../lib/ticketingDetails.js';
+import { addOnLabel, checkInText, formatTicketTime, namesDeletedText, safeStripeDashboardUrl, disputeStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel, validOnText } from '../../lib/ticketingDetails.js';
 import { formatTicketMoney } from '../../lib/ticketMoney.js';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, secondaryButtonClass, dangerButtonClass, linkButtonClass, TextAreaField, TextField, SelectField } from './formControls.jsx';
@@ -269,7 +269,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
     {notice && confirm !== 'cancel' ? <Notice tone={notice.tone} message={notice.message} /> : null}
     {order ? <div className="space-y-md">
       <dl className="grid min-w-0 gap-md sm:grid-cols-2 lg:grid-cols-3">
-        <div><dt className="text-admin-base font-semibold">Purchaser</dt><dd className="wrap-anywhere font-admin-data text-admin-sm">{order.purchaserEmail || order.purchaser?.email}</dd></div>
+        <div><dt className="text-admin-base font-semibold">Purchaser</dt><dd className="wrap-anywhere font-admin-data text-admin-sm">{order.namesDeletedAt ? namesDeletedText(order.namesDeletedAt, timezone) : order.purchaserEmail || order.purchaser?.email}</dd></div>
         <div><dt className="text-admin-base font-semibold">Payment</dt><dd><StatusBadge>{paymentStatusLabel(order.paymentStatus)}</StatusBadge></dd></div>
         <div><dt className="text-admin-base font-semibold">Original total</dt><dd className="font-admin-data text-admin-sm">{formatTicketMoney(order.totalAmount, order.currency)}</dd></div>
         {order.addOnLines?.length ? <div><dt className="text-admin-base font-semibold">Add-ons</dt><dd className="font-admin-data text-admin-sm"><ul>{order.addOnLines.map((line) => <li key={line.addOnId}>{line.quantity} × {line.name}: {formatTicketMoney(line.lineAmount, order.currency)}</li>)}</ul></dd></div> : null}
@@ -282,7 +282,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       {order.reconciliationException ? <Notice tone="caution" message="This payment needs review. Check it in Stripe before changing admission." /> : null}
       <div className="flex flex-wrap gap-sm">
         <AdminIconControl label="Refresh order" icon="refresh" className={secondaryButtonClass} aria-busy={busy} disabled={busy} onClick={() => run({ action: 'reconcile', orderId }, 'Order updated.')} />
-        <button type="button" className={secondaryButtonClass} aria-busy={busy} aria-disabled={busy} onClick={() => {
+        {order.namesDeletedAt ? null : <button type="button" className={secondaryButtonClass} aria-busy={busy} aria-disabled={busy} onClick={() => {
           if (busyRef.current) return;
           const last = resendRef.current;
           if (!last || last.orderId !== orderId || last.completed) {
@@ -292,14 +292,16 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
             resendRef.current = { orderId, resendsSeen, unconfirmed: false };
           }
           run({ action: 'resend', orderId, resendsSeen: resendRef.current.resendsSeen });
-        }}>Resend ticket confirmation</button>
+        }}>Resend ticket confirmation</button>}
         {dashboardUrl ? <ExternalLink href={dashboardUrl} className={secondaryButtonClass}>Open this payment in Stripe Dashboard</ExternalLink> : null}
         {isOperator && order.status === 'exception' && order.inventoryState === 'held' && order.paymentStatus !== 'succeeded' ? (
           <button type="button" className={dangerButtonClass} aria-busy={busy} aria-disabled={busy} onClick={() => { setReason(''); setError(''); setConfirm('release'); }}>Release the held seats</button>
         ) : null}
       </div>
-      <p className="text-admin-sm text-admin-ink-secondary">Refund money through the authorized organizer’s Stripe Dashboard. Cancelling a ticket here removes admission without refunding the purchaser. Neither action returns sold seats to inventory. Payment amounts remain the original historical record.</p>
-      <section className="space-y-sm" aria-label="Order admission tickets">
+      {order.namesDeletedAt
+        ? <p>This site deleted the names, answers, and tickets of this order a year after the event. The amounts, refunds, and disputes stay. If the buyer needs a refund, make it in Stripe Dashboard.</p>
+        : <p className="text-admin-sm text-admin-ink-secondary">Refund money through the authorized organizer’s Stripe Dashboard. Cancelling a ticket here removes admission without refunding the purchaser. Neither action returns sold seats to inventory. Payment amounts remain the original historical record.</p>}
+      {order.namesDeletedAt ? null : <section className="space-y-sm" aria-label="Order admission tickets">
         <h3 className="text-admin-lg font-bold">Individual tickets</h3>
         <div className="flex flex-wrap items-center gap-sm">
           <p role="status" className="text-admin-sm">{selected.length || addOnPicks.length ? [selected.length ? `${selected.length} tickets selected` : '', addOnPicks.length ? `${addOnPicks.length} add-ons selected` : ''].filter(Boolean).join(', ') : 'No tickets selected'}</p>
@@ -333,11 +335,11 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
               <td className={cellClass}><AdminIconControl label="Correct attendee" icon="edit" className={linkButtonClass} onClick={() => { setEdit({ ticketId: id, ...attendeeOf(ticket), claimed: Boolean(ticket.claimedByUid), checkedIn: Boolean(ticket.checkedInAt) }); opened.adopt(ticket); setReason(''); setError(''); setConfirm('edit'); }} /></td>
             </tr>;
           })}</tbody></TicketingTable> : <p className="text-admin-sm text-admin-ink-secondary">No admission tickets have been issued for this order.</p>}
-      </section>
+      </section>}
       {refunds.length ? <section className="space-y-sm">
         <h3 className="text-admin-lg font-bold">Refund history</h3>
         <ul className="space-y-xs">{refunds.map((refund) => <li key={refund.id} className="wrap-anywhere border-b-admin-hairline border-admin-rule-hairline pb-xs">{formatTicketMoney(refund.amount, refund.currency || order.currency)} — {refundLabel(refund.status)} — {formatTicketTime(refund.createdAt, timezone)}{refund.failureReason ? ` — ${refund.failureReason}` : ''}</li>)}</ul>
-        {isOperator ? <>
+        {isOperator && !order.namesDeletedAt ? <>
           <p className="text-admin-sm text-admin-ink-secondary">An amount-only partial refund does not identify which attendee loses admission. Record the organizer’s decision using the ticket selection above, or explicitly retain every ticket. For a refund of add-ons only, select the add-ons above and keep every ticket valid.</p>
           <SelectField label="Refund to allocate" value={refundId} onChange={setRefundId} options={[{ value: '', label: 'Choose a refund' }, ...refunds.map((refund) => ({ value: refund.id, label: `${formatTicketMoney(refund.amount, refund.currency || order.currency)} · ${formatTicketTime(refund.createdAt, timezone)} · ${refundLabel(refund.status)}` }))]} />
           <Checkbox tone="admin" label="Keep every ticket valid" checked={preserveAdmission} onChange={(event) => setPreserveAdmission(event.target.checked)} />
