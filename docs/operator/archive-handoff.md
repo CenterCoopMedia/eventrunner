@@ -137,8 +137,9 @@ The rule is one number for every site: 365 days after an event ends. This dry ru
 EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/retention-dry-run.cjs
 ```
 
-- It prints counts by collection and no names or addresses. It deletes nothing and writes nothing, so read access to Firestore is enough.
+- It prints numbers and ticket type names, and no name or address of a person. It deletes nothing and writes nothing, so read access to Firestore is enough.
 - Each count is every record the site holds now. The first lines give the last event day and the date the window is reached, then each small event with sign-ups and its own date.
+- For a conference, the last lines say how many accounts, orders and admissions would go, how many accounts would stay for staff and speakers, and how many orders would wait for an open payment, refund or dispute.
 - Order records name what must stay: payment amounts, refunds, disputes and Stripe ids.
 - A second list names the collections that hold personal data and that the window would leave, with the reason for each.
 - The command exits 1 when the site holds a collection that the list in `functions/src/maintenance/retention.cjs` does not name. Add it there before you use the counts.

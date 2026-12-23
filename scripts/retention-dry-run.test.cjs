@@ -18,7 +18,7 @@ async function run(argv, collections = ['config']) {
       mode: 'emulator',
       db: {
         listCollections: async () => collections.map((id) => ({ id })),
-        collection: () => ({ ...query, where: () => ({ orderBy: () => ({ select: () => ({ get: async () => ({ docs: [] }) }) }) }), doc: () => ({ get: async () => ({ data: () => event }) }) }),
+        collection: () => ({ ...query, select: () => ({ get: async () => ({ docs: [] }) }), where: () => ({ orderBy: () => ({ select: () => ({ get: async () => ({ docs: [] }) }) }) }), doc: () => ({ get: async () => ({ data: () => event }) }) }),
         collectionGroup: () => query,
       },
     }),
@@ -34,6 +34,7 @@ test('the dry run prints the project, the window and the counts', async () => {
   assert.match(out, /Nothing is deleted or changed/);
   assert.match(out, /would be reached on 2027-10-20/);
   assert.match(out, / {2}tickets: 2\./);
+  assert.match(out, /Accounts: 0 would go/);
 });
 
 test('a collection the list does not name fails the run', async () => {

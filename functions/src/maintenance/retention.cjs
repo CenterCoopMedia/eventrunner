@@ -36,7 +36,7 @@ const SPEAKER = 'Speaker records belong to the program, which stays online.';
 
 const COLLECTIONS = Object.freeze({
   // Attendee accounts and what each account made.
-  users: covered('attendee', 'Accounts and profiles. Deleting an attendee is refused for an account linked to a speaker or on the admin lists, so those need a decision.'),
+  users: covered('attendee', 'Accounts and profiles. The account of a speaker or of a person on the admin lists stays.'),
   'users/*/bookmarks': covered('attendee', 'Saved sessions.'),
   'users/*/sessionNotes': covered('attendee', 'Private notes.'),
   'users/*/notifications': covered('attendee', 'Reply notices.'),
@@ -72,6 +72,9 @@ const COLLECTIONS = Object.freeze({
   event_signups: covered('event sign-up', 'Names and addresses, counted from the end of each event.'),
   event_signup_rate_limits: covered('event sign-up', 'Limits, by hashed network address or email address.'),
 
+  // The rest of a speaker's record stays with the program.
+  speaker_logistics: covered('speaker', 'Travel, diet and access needs.'),
+
   // Orders. The payment facts stay for refunds, disputes and tax records.
   ticket_orders: partly(
     'order',
@@ -103,17 +106,18 @@ const COLLECTIONS = Object.freeze({
   event_email_rate_limits: covered('mail', 'Limits, by hashed network address or email address. A sweep removes old ones.'),
   unsubscribe_rate_limits: covered('mail', 'Limits, by hashed network address.'),
 
+  // The audit log.
+  admin_logs: partly('admin log', 'The name or address of an attendee in an entry.', 'every entry, with the staff member who acted'),
+
   // Personal data the window leaves alone.
   email_suppressions: stays('Unsubscribe choices, by hashed address. Without them the site could mail someone who opted out.'),
   event_email_subscribers: stays('The event email list. Each person confirmed their address, and stays until they unsubscribe or staff delete them.'),
-  admin_logs: stays('The audit log. It names staff, and an entry can name an attendee or purchaser.'),
   invoices: stays('Billing records for sponsors and partners, with a billing contact.'),
   invoice_settings: stays('The organizer\'s own billing details.'),
   config: stays('Site settings, with the admin lists.'),
   speakers: stays(SPEAKER),
   speakers_public: stays(SPEAKER),
   speaker_slugs: stays(SPEAKER),
-  speaker_logistics: stays(`${SPEAKER} These hold travel and access needs, so they need their own decision.`),
   speaker_invites: stays(SPEAKER),
   speaker_reminders: stays(SPEAKER),
   speaker_photo_upload_budgets: stays(SPEAKER),
