@@ -23,22 +23,25 @@ export function snapshotComingSoon() {
 /**
  * The stored launch state: whether visitors should see the coming-soon page,
  * when it was last changed (milliseconds, or null when nothing says), and
- * whether the live document has answered or failed. An open or close sends
- * the time, so the server can refuse one pressed from an old view.
+ * whether the live document has answered or failed. `confirmed` is true only
+ * while the value shown came from the server, not a cache or a failed read.
+ * An open or close sends the time, so the server can refuse one pressed from
+ * an old view.
  *
- * @returns {{ comingSoon: boolean, updatedAt: number|null, answered: boolean }}
+ * @returns {{ comingSoon: boolean, updatedAt: number|null, answered: boolean, confirmed: boolean }}
  */
 export function useLaunchState() {
   const [live, setLive] = useState(null);
   const [answered, setAnswered] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
   useEffect(() => {
     if (IS_DEMO) return undefined;
     return subscribeConfigDoc('launch', (data) => setLive({
       comingSoon: data?.comingSoon === true, updatedAt: data?.updatedAt?.toMillis?.() ?? null,
-    }), undefined, () => setAnswered(true));
+    }), (status) => setConfirmed(status === 'confirmed'), () => setAnswered(true));
   }, []);
-  if (IS_DEMO) return { comingSoon: false, updatedAt: null, answered };
-  return { ...(live ?? { comingSoon: snapshotComingSoon(), updatedAt: null }), answered };
+  if (IS_DEMO) return { comingSoon: false, updatedAt: null, answered, confirmed: false };
+  return { ...(live ?? { comingSoon: snapshotComingSoon(), updatedAt: null }), answered, confirmed };
 }
 
 /** @returns {boolean} true while visitors should see the coming-soon page */

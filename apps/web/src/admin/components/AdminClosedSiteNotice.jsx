@@ -17,10 +17,11 @@ import { Notice } from './formControls.jsx';
 const OPEN_PAGE = '/admin/unpublished';
 
 export default function AdminClosedSiteNotice() {
-  const { comingSoon, answered } = useLaunchState();
+  const { comingSoon, confirmed } = useLaunchState();
   const { pathname } = useLocation();
   const [seenOpen, setSeenOpen] = useState(false);
-  if (answered && !comingSoon && !seenOpen) setSeenOpen(true);
+  // A failed read also settles, and then shows the snapshot: only the server counts.
+  if (confirmed && !comingSoon && !seenOpen) setSeenOpen(true);
   if (!comingSoon || !(snapshotComingSoon() || seenOpen) || pathname === OPEN_PAGE) return null;
   return (
     <div className="px-md py-sm">
