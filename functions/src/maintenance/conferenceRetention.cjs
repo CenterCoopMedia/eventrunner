@@ -6,7 +6,10 @@
  * scripts/retention-dry-run.cjs prints it.
  *
  * It asks Firestore for the fields that decide and for no name. The account
- * address is read to tell staff from attendees, and never leaves here.
+ * address is read to tell staff from attendees, and never leaves here. It is
+ * the profile's address: the sign-in address, which also protects staff from
+ * the deletion, is in Firebase Authentication, and this command has only
+ * Firestore.
  */
 
 const { refusalFor } = require('../users/records.cjs');
@@ -54,6 +57,7 @@ function formatConference({ accounts, orders, admissions }) {
     '',
     'A deletion after this conference would do this with the records of today:',
     `  Accounts: ${accounts.go} would go. ${accounts.staff} would stay for people who run the site, and ${accounts.speakers} for speakers.`,
+    '    This goes by the address on each profile. A person who signs in with an address on the team list stays too, whatever the profile says.',
     `  Orders: ${orders.go} would lose their names. ${orders.wait} would wait until a payment, refund or dispute is settled. ${orders.done} have no names already.`,
     `  Admissions: ${admissions.reduce((sum, { count }) => sum + count, 0)} would go, and these numbers would stay:`,
     ...admissions.map(({ type, status, count }) => `    ${type}, ${status}: ${count}`),

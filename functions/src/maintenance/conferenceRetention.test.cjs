@@ -41,6 +41,7 @@ test('the count says what goes, what stays and what waits, and changes nothing',
 test('the printed count holds no name and no address', async () => {
   const text = formatConference(await countConference({ db: makeFakeDb(SITE) })).join('\n');
   assert.match(text, /Accounts: 2 would go\. 2 would stay for people who run the site, and 1 for speakers\./);
+  assert.match(text, /goes by the address on each profile/);
   assert.match(text, /Admissions: 6 would go/);
   assert.doesNotMatch(text, /@|Ada|Lin|Reyes|Park|Osei|Novak/);
 });
