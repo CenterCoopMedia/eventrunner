@@ -1,7 +1,7 @@
 'use strict';
 
-// A conference's co-organizers in its emails (#2389): the header credits them,
-// the footer keeps the operator's name and postal address alone, and an
+// A conference's co-organizers in its emails (#2389): the footer's host line credits them,
+// the postal address stays the operator's alone, and an
 // empty list leaves every email as it was.
 
 const test = require('node:test');
@@ -50,7 +50,7 @@ test('a missing, null or empty list renders every email the same', () => {
   assert.match(missing['account.welcome'].html, /Hosted by Example Org/);
 });
 
-test('co-organizers are named in the header and the text, and the footer keeps the operator alone', () => {
+test('co-organizers are named on the host line, and the postal address stays the operator’s alone', () => {
   const out = renderAll(withList(PARTNERS));
   const { html, text } = out['account.welcome'];
   assert.match(html, /Organized by Example Org, R&amp;D Lab and Coalition/);

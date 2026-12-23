@@ -550,8 +550,8 @@ function render({ template, override = null, tokenValues = {}, config, now }) {
     }
     values[key.toLowerCase()] = value;
   }
-  // With co-organizers the header credits them after the operator (#2389).
-  // The footer's name and postal address stay the sender's only.
+  // With co-organizers the footer's host line credits them after the
+  // operator (#2389). The postal address below it stays the sender's only.
   const coOrganizers = config?.event?.coOrganizers;
   values.host_label = organizedBy(values.operator_name, coOrganizers, 'en')
     || (values.operator_name ? `Hosted by ${values.operator_name}` : '');
