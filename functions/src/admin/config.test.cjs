@@ -1043,6 +1043,28 @@ test('an event day that a ticket type or a sold ticket admits on can move but ca
   assert.deepEqual(deps.db.docs.get('config/event').days.map((day) => day.id), ['fri', 'sat']);
 });
 
+test('an event day cannot be removed while an unpaid order holds seats for it', async () => {
+  const days = [
+    { id: 'fri', label: 'Friday', date: '2027-02-05', startTime: '09:00', endTime: '17:00' },
+    { id: 'sat', label: 'Saturday', date: '2027-02-06', startTime: '09:00', endTime: '17:00' },
+  ];
+  const removeFriday = async (inventoryState) => {
+    const deps = makeDeps({
+      'config/event': validEvent({ days }),
+      // The type changed to Saturday after this order reserved a Friday seat.
+      'ticket_catalog/current': { ticketTypes: [{ id: 'pass', name: 'Pass', dayIds: ['sat'] }] },
+      'ticket_orders/pending': { inventoryState, seats: [{ dayIds: ['fri'] }, {}] },
+    });
+    const res = makeRes();
+    await createUpdateEventConfigHandler(deps)(makeReq({ event: { days: [days[1]] } }), res);
+    return res;
+  };
+  const refused = await removeFriday('held');
+  assert.equal(refused.statusCode, 400);
+  assert.match(refused.body.error.message, /cannot remove Friday because it is used by an order that waits for payment/);
+  assert.equal((await removeFriday('released')).statusCode, 200);
+});
+
 test('an unused venue place can be removed', async () => {
   const event = validEvent({
     venue: {
