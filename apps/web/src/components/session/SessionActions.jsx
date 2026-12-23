@@ -68,7 +68,8 @@ function DetailsLink({ session, iconOnly }) {
  * @param {{ session: object, eventConfig: object, features?: object,
  *           bookmarked?: boolean, backIssue?: boolean,
  *           surface?: 'row' | 'detail', iconOnly?: boolean,
- *           withBookmark?: boolean }} props
+ *           withBookmark?: boolean,
+ *           onReactionsWaitingChange?: (waiting: boolean) => void }} props
  */
 export default function SessionActions({
   session,
@@ -79,6 +80,7 @@ export default function SessionActions({
   surface = 'row',
   iconOnly = false,
   withBookmark = true,
+  onReactionsWaitingChange,
 }) {
   const onRow = surface === 'row';
   const live = !backIssue;
@@ -107,7 +109,7 @@ export default function SessionActions({
       {showBookmark ? <BookmarkAction session={session} bookmarked={bookmarked} /> : null}
       {showRecording ? <RecordingLink session={session} /> : null}
       {showCalendar ? <CalendarMenu eventConfig={eventConfig} session={session} iconOnly={iconOnly} /> : null}
-      {showReactions ? <ReactionGroup session={session} removeOnly={cancelled} /> : null}
+      {showReactions ? <ReactionGroup session={session} removeOnly={cancelled} onWaitingChange={onReactionsWaitingChange} /> : null}
       {onRow ? <DetailsLink session={session} iconOnly={iconOnly} /> : null}
       {/* Last, because its count arrives late and must not push another control. */}
       {showMaterials ? <MaterialsLink session={session} /> : null}

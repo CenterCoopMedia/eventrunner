@@ -3,6 +3,7 @@
 // navigation bypasses the nav, so the route itself must gate too, matching
 // the Speakers.jsx pattern). A session id that does not resolve to a
 // visible cmsSchedule doc 404s here rather than rendering a blank page.
+import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { usePublicContent as useContent } from '../contexts/PublicLanguageProvider.jsx';
@@ -28,6 +29,9 @@ import { useDocumentDescription } from '../lib/useDocumentDescription.js';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
 import { useContentWait } from '../components/useContentWait.jsx';
+
+/** The longest the end of the page waits for the parts that can still add to it. */
+const END_WAIT_MS = 3_000;
 
 function NotFoundState({ search }) {
   const { text } = usePublicLanguage();
@@ -62,7 +66,7 @@ export default function SessionDetail() {
   // without this, an admin previewing drafts loses the preview the moment
   // they click "back to the schedule" (spec: matches SessionCard.jsx's
   // detail-link fix for the same round trip).
-  const { search } = useLocation();
+  const { search, hash } = useLocation();
 
   // Looked up here, ahead of every early return, so useSessionSpeakerNames
   // (a hook) is called unconditionally — React's rules of hooks forbid
@@ -78,6 +82,19 @@ export default function SessionDetail() {
 
   useRouteResult(features.schedule && Boolean(session));
   const waiting = useContentWait('cmsSchedule');
+
+  // The reactions and the materials list come with live answers and add to
+  // the page. The end of the page is drawn after them, so it does not move.
+  const [reactionsWaiting, setReactionsWaiting] = useState(false);
+  const [materialsWaiting, setMaterialsWaiting] = useState(false);
+  const [waitedFor, setWaitedFor] = useState(null);
+  const endWaiting = reactionsWaiting || materialsWaiting;
+  const held = endWaiting && waitedFor !== sessionId;
+  useEffect(() => {
+    if (!endWaiting) return undefined;
+    const timer = setTimeout(() => setWaitedFor(sessionId), END_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [endWaiting, sessionId]);
 
   if (!features.schedule) {
     return (
@@ -172,10 +189,16 @@ export default function SessionDetail() {
           features={features}
           bookmarked={bookmarkedIds.has(session.id)}
           backIssue={backIssue}
+          onReactionsWaitingChange={setReactionsWaiting}
         />
       </div>
 
-      <SessionMaterialsList session={session} features={features} />
+      {/* While it is held, it marks the page as loading, so the footer stays
+          back (index.css). A link to the materials does not wait: ScrollReset
+          looks for that place for a short time only. */}
+      <div hidden={held && !hash} data-page-load={held ? '' : undefined} data-loading-stage={held ? 'initial' : undefined}>
+        <SessionMaterialsList session={session} features={features} onWaitingChange={setMaterialsWaiting} />
+      </div>
     </article>
   );
 }

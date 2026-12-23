@@ -1,8 +1,8 @@
 // SessionDetail — one published session at /schedule/:sessionId (issue #16).
 // No Firebase, no network; context providers only, same pattern
 // as Schedule.test.jsx.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, cleanup, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, cleanup, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { getRouteTitlePart, resetRouteTitleForTest } from '../lib/useDocumentTitle.js';
 import EventConfigContext from '../contexts/EventConfigContext.jsx';
@@ -348,5 +348,47 @@ describe('SessionDetail', () => {
     });
     renderDetail('fx-early', { features: { schedule: true, sessionMaterials: false } });
     expect(screen.queryByRole('heading', { name: 'Materials' })).toBeNull();
+  });
+});
+
+// The footer stays back while the page can still grow (index.css reads the marks).
+describe('the end of the page on a slow network', () => {
+  const features = { schedule: true, sessionMaterials: true };
+  const held = () => document.querySelector('[data-page-load]') !== null;
+  let answer;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    subscribeSessionMaterialsMock.mockImplementation((sessionId, onNext) => {
+      answer = () => act(() => onNext([{ id: 'm1', sessionId, type: 'link', filename: '[Fixture] Slides', reviewStatus: 'approved' }]));
+      return () => {};
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('waits for the materials', () => {
+    renderDetail('fx-early', { features });
+    expect(held()).toBe(true);
+    answer();
+    expect(held()).toBe(false);
+    expect(screen.getByRole('heading', { name: 'Materials' })).toBeVisible();
+  });
+
+  it('waits three seconds at most', () => {
+    renderDetail('fx-early', { features });
+    act(() => vi.advanceTimersByTime(2_999));
+    expect(held()).toBe(true);
+    act(() => vi.advanceTimersByTime(1));
+    expect(held()).toBe(false);
+  });
+
+  it('does not wait when the event has no materials or reactions', () => {
+    renderDetail('fx-early', { features: { schedule: true } });
+    expect(held()).toBe(false);
+  });
+
+  it('shows the list at once to a reader who follows a link to it', () => {
+    renderDetail('fx-early', { features, search: '#session-materials' });
+    expect(document.querySelector('[data-page-load]')).not.toHaveAttribute('hidden');
   });
 });
