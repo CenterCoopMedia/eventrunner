@@ -117,6 +117,56 @@ test('storage rules deploy does not grant project IAM', () => {
   assert.doesNotMatch(provision, /firestoreServiceAgent/);
 });
 
+/**
+ * Which jobs of a workflow run, by GitHub's rule: without a status function in
+ * its `if`, a job is skipped when any job before it, near or far, did not
+ * succeed, and a skipped job did not. `skipped` names jobs with nothing to do.
+ */
+function jobResults(file, { skipped = [], failed = [], inputs = {} } = {}) {
+  const { load } = require('js-yaml');
+  const { jobs } = load(fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', file), 'utf8'));
+  const needsOf = (name) => [].concat(jobs[name].needs || []);
+  const before = (name) => needsOf(name).flatMap((need) => [need, ...before(need)]);
+  const results = {};
+  const resultOf = (name) => {
+    if (results[name]) return results[name];
+    before(name).forEach(resultOf);
+    const succeeded = before(name).every((need) => results[need] === 'success');
+    const condition = String(jobs[name].if ?? 'success()').replace(/^\$\{\{|\}\}$/g, '');
+    const needs = Object.fromEntries(needsOf(name).map((need) => [need, { result: results[need], outputs: {
+      indexes: String(!skipped.includes('indexes')), functions: String(!skipped.includes('functions')), 'publisher-enabled': String(!skipped.includes('publisher')),
+    } }]));
+    const script = condition
+      .replace(/needs\.([a-z-]+)\.result/g, "needs['$1'].result")
+      .replace(/needs\.([a-z-]+)\.outputs\.([a-z-]+)/g, "needs['$1'].outputs['$2']");
+    const state = { success: () => succeeded, always: () => true, cancelled: () => false, needs, inputs: { retire_functions: '', ...inputs } };
+    const met = Boolean(new Function(...Object.keys(state), `return (${script});`)(...Object.values(state)));
+    const allowed = /\b(?:success|always|cancelled|failure)\(/.test(condition) || succeeded;
+    results[name] = met && allowed ? (failed.includes(name) ? 'failure' : 'success') : 'skipped';
+    return results[name];
+  };
+  Object.keys(jobs).forEach(resultOf);
+  return results;
+}
+
+test('the live site is checked after every hosting deploy, whichever jobs had nothing to do', () => {
+  for (const skipped of [[], ['indexes'], ['publisher'], ['indexes', 'publisher'], ['functions'], ['indexes', 'functions', 'publisher']]) {
+    const results = jobResults('deploy-client.yml', { skipped });
+    for (const name of skipped) assert.equal(results[name], 'skipped', `${name} is skipped in this case`);
+    assert.deepEqual([results.hosting, results.smoke], ['success', 'success'], `skipped: ${skipped}`);
+  }
+});
+
+test('hosting and its check stay behind a failed job and out of a bootstrap deploy', () => {
+  for (const name of ['guard', 'provision', 'indexes', 'functions', 'content', 'build']) {
+    const results = jobResults('deploy-client.yml', { failed: [name] });
+    assert.deepEqual([results.hosting, results.smoke], ['skipped', 'skipped'], `failed: ${name}`);
+  }
+  assert.equal(jobResults('deploy-client.yml', { failed: ['hosting'] }).smoke, 'skipped');
+  const bootstrap = jobResults('deploy-client.yml', { inputs: { bootstrap: true } });
+  assert.deepEqual([bootstrap.functions, bootstrap.hosting, bootstrap.smoke], ['success', 'skipped', 'skipped']);
+});
+
 test('new functions and hosting wait for the Firestore indexes, and an unchanged file adds no wait', () => {
   const indexes = job('indexes');
   assert.match(step('Compare the Firestore indexes with the deployed ones'), /run: node scripts\/firestore-indexes\.cjs changed/);
