@@ -154,9 +154,14 @@ function loadingScreenHtml({ theme, eventName = '', bucket = '', site = '', prev
   return `${mode}<div id="site-intro" aria-hidden="true"${mount}><style>${STYLE}</style>${mark}${label}</div><script>${SCRIPT}</script>`;
 }
 
-// The mode script and the screen that writeLoadingScreen put in a document.
-const MODE_SCRIPT_RE = /<script>\(\(\) => \{ const policy = [\s\S]*?<\/script>\s*/;
-const SCREEN_RE = /<div id="site-intro"[\s\S]*?<\/script>\s*/;
+// The document without the part of the loading screen that starts at `open`.
+// Both parts end with their own script.
+function without(html, open) {
+  const from = html.indexOf(open);
+  if (from < 0) return html;
+  const end = html.indexOf('</script>', from) + '</script>'.length;
+  return html.slice(0, from) + html.slice(end).trimStart();
+}
 
 /**
  * The document with this site's loading screen in place of any screen it
@@ -168,7 +173,7 @@ const SCREEN_RE = /<div id="site-intro"[\s\S]*?<\/script>\s*/;
  * @returns {string}
  */
 function writeLoadingScreen(html, site) {
-  const bare = html.replace(MODE_SCRIPT_RE, '').replace(SCREEN_RE, '');
+  const bare = without(without(html, '<script>(() => { const policy = '), '<div id="site-intro"');
   const intro = loadingScreenHtml(site);
   if (!intro) return bare;
   const at = intro.indexOf('<div id="site-intro"');
