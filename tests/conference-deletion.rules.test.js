@@ -47,7 +47,10 @@ const auth = {
     if (!accounts.delete(uid)) throw notFound();
   },
 };
-const bucket = { async deleteFiles({ prefix }) { photos = photos.filter((path) => !path.startsWith(prefix)); } };
+const bucket = { async deleteFiles({ prefix }) {
+  if (broken.has(prefix)) throw new Error('Storage is down');
+  photos = photos.filter((path) => !path.startsWith(prefix));
+} };
 const log = { error() {}, warn() {}, info() {} };
 
 const run = (ms, { deadlineMs = Infinity, now = () => ms } = {}) => runConferenceRetention({
@@ -229,6 +232,30 @@ it('goes on after a run that was cut off, and after an account that failed', asy
   await run(due(0) + HOUR);
   expect(accounts.has('ada')).toBe(false);
   expect((await alerts()).filter(({ resolved }) => !resolved).map(({ step }) => step)).toEqual(['orders']);
+});
+
+it('finds an account without a sign-in again when its photos could not be deleted', async () => {
+  await toTheDate();
+  accounts.delete('ada');
+  broken.add('profile-photos/ada/');
+  await run(due(0));
+  expect(photos).toContain('profile-photos/ada/1.jpg');
+  broken.clear();
+  await run(due(0) + HOUR);
+  expect([photos, await idsOf('users')]).toEqual([['profile-photos/cy/1.jpg', 'speaker-photos/cy-park/1.jpg'], ['cy', 'desk']]);
+});
+
+it('many orders that wait do not keep the rest from going', async () => {
+  await toTheDate();
+  const batch = db.batch();
+  for (let n = 0; n < 60; n += 1) batch.set(db.doc(`ticket_orders/open-${n}`), order(`open-${n}`, { status: 'pending' }));
+  await batch.commit();
+  // Fifty looks at the clock, fewer than there are orders that wait.
+  for (let hour = 0; hour < 10 && accounts.has('ada'); hour += 1) {
+    let clock = due(0) + hour * HOUR;
+    await run(clock, { deadlineMs: clock + 50_000, now: () => (clock += 1000) });
+  }
+  expect(accounts.has('ada')).toBe(false);
 });
 
 it('stops at its deadline and finishes in later runs', async () => {

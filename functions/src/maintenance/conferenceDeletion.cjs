@@ -35,7 +35,7 @@ const { accountsDeletedOn } = require('shared/config/lifecycle');
 const { splitEventDateTime } = require('shared/eventDateTime');
 const { NOTICES, CONFERENCE, nextStep, raiseAlert } = require('./deletionNotices.cjs');
 const { refusalFor } = require('../users/records.cjs');
-const { orderWithoutNames, isOrderSettled } = require('../ticketing/orderNames.cjs');
+const { orderWithoutNames, isOrderSettled, SETTLED_BY } = require('../ticketing/orderNames.cjs');
 
 const BATCH = 200;
 /** Accounts deleted side by side. */
@@ -132,9 +132,11 @@ function close(deps) {
  */
 async function clearOrders(deps) {
   const { db, now } = deps;
-  const waiting = new Set();
-  const orders = await db.collection('ticket_orders').select('namesDeletedAt').get();
-  for (const { id, ref } of orders.docs.filter((doc) => !doc.data().namesDeletedAt)) {
+  const orders = await db.collection('ticket_orders').select('namesDeletedAt', ...SETTLED_BY).get();
+  const named = orders.docs.filter((doc) => !doc.data().namesDeletedAt);
+  // An order that waits costs no time here, however many there are.
+  const waiting = new Set(named.filter((doc) => !isOrderSettled(doc.data())).map(({ id }) => id));
+  for (const { id, ref } of named.filter((doc) => !waiting.has(doc.id))) {
     requireTime(deps);
     await db.runTransaction(async (tx) => {
       waiting.delete(id);
@@ -172,8 +174,9 @@ async function deleteUnlessWaiting(deps, name, waiting) {
 }
 
 /**
- * Delete one account, or only what it saved when the person stays. The sign-in
- * goes last, so an account that a cut-off run left half deleted is found again.
+ * Delete one account, or only what it saved when the person stays. The record
+ * and the sign-in go last, so the next run finds an account that a cut-off run
+ * left half deleted.
  */
 async function clearAccount(deps, uid) {
   const { db, auth, getBucket } = deps;
@@ -183,19 +186,23 @@ async function clearAccount(deps, uid) {
     throw err;
   });
   const userRef = db.collection('users').doc(uid);
-  const stays = await db.runTransaction(async (tx) => {
+  const stays = async (tx) => {
     await requireDue(tx, deps);
     const [user, bootstrap] = await Promise.all([tx.get(userRef), tx.get(db.collection('config').doc('bootstrap'))]);
-    if (refusalFor({ bootstrap: bootstrap.data() ?? null, user: user.data() ?? {}, signInEmail: signIn?.email?.trim().toLowerCase() })) return true;
-    tx.delete(userRef);
-    tx.delete(db.collection('users_public').doc(uid));
-    return false;
-  });
+    return refusalFor({ bootstrap: bootstrap.data() ?? null, user: user.data() ?? {}, signInEmail: signIn?.email?.trim().toLowerCase() }) !== null;
+  };
+  const kept = await db.runTransaction(stays);
   // The count of each session stays, so the members go without lowering it.
   for (const list of PRIVATE_LISTS) await deleteAll(deps, userRef.collection(list));
-  if (stays) return;
+  if (kept) return;
   await getBucket().deleteFiles({ prefix: `${PHOTOS}/${uid}/`, force: true });
-  if (signIn) {
+  const gone = await db.runTransaction(async (tx) => {
+    if (await stays(tx)) return false;
+    tx.delete(userRef);
+    tx.delete(db.collection('users_public').doc(uid));
+    return true;
+  });
+  if (gone && signIn) {
     await auth.deleteUser(uid).catch((err) => {
       if (err?.code !== 'auth/user-not-found') throw err;
     });
@@ -289,7 +296,8 @@ async function deleteConference(deps, subject) {
     const record = (await recordRef(db).get()).data();
     if (!record.counts) {
       const counts = await count({ db });
-      await save(deps, (stored) => ({ ...stored, counts }));
+      // Another run can have saved them, and begun to delete, while this one counted.
+      await save(deps, (stored) => ({ ...stored, counts: stored.counts ?? counts }));
     }
     const waiting = await clearOrders(deps);
     const done = new Set(record.done);
