@@ -18,8 +18,8 @@ test('a narrow image picker shows the full title and filename', async ({ page })
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/branding');
     await page.getByRole('button', { name: 'Identity', exact: true }).click();
-    const primaryLogo = page.getByRole('textbox', { name: 'Primary logo' });
-    await primaryLogo.locator('..').getByRole('button', { name: 'Choose or upload…' }).click();
+    const primaryLogo = page.getByLabel('Primary logo', { exact: true });
+    await primaryLogo.locator('../..').getByRole('button', { name: 'Choose or upload…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Choose an image', exact: true });
     const tile = dialog.getByRole('button', { name: filename });
     for (const profile of [{ width: 320 }, { width: 720, rootSize: 32 }]) {

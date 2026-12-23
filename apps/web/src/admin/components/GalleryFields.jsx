@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import SectionBlocks from '../../components/blocks/SectionBlocks.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { assetUrl } from '../../lib/mediaSource.js';
+import { safeImageSrc } from '../../lib/safeImageSrc.js';
 import { bundledDemoAssetUrl } from '../../lib/bundledAssets.js';
 import { applyThemePreview, releaseThemePreviewTarget } from '../themePreview.js';
 import { moveItem } from '../reorder.js';
@@ -50,7 +51,7 @@ function LayoutPicture({ id }) {
 }
 
 function thumbnailSrc(url) {
-  return bundledDemoAssetUrl(url) ?? assetUrl(url);
+  return safeImageSrc(bundledDemoAssetUrl(url) ?? assetUrl(url));
 }
 
 /**

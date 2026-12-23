@@ -27,6 +27,7 @@
 // resolving is shared/venue.cjs resolveVenueMap's job, including the rule
 // that a picture with no alt text does not render at all.
 import { assetUrl } from '../lib/mediaSource.js';
+import { safeImageSrc } from '../lib/safeImageSrc.js';
 import { useImageRetry } from '../lib/useImageRetry.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
 import ImageFigure from './media/ImageFigure.jsx';
@@ -45,7 +46,7 @@ import './VenueMap.css';
  * @returns {{ src: string, attempt: number, onError: () => void } | null}
  */
 export function useVenueMapImage(map) {
-  const src = map ? assetUrl(map.image) : null;
+  const src = map ? safeImageSrc(assetUrl(map.image)) : null;
   // One retry before the map goes (lib/useImageRetry.js). A new picture
   // starts fresh, so one deleted object does not hide every map after it.
   const { failed, attempt, onError } = useImageRetry(src);

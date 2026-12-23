@@ -6,9 +6,9 @@ test('the Branding picker uploads once without navigating or publishing the them
   await signIn(page, ADMIN_EMAIL);
   await page.goto('/admin/branding');
   await page.getByRole('button', { name: 'Identity', exact: true }).click();
-  const primary = page.getByRole('textbox', { name: 'Primary logo' });
+  const primary = page.getByLabel('Primary logo', { exact: true });
   const savedTheme = (await adminDb().doc('config/theme').get()).data();
-  await primary.locator('..').getByRole('button', { name: 'Choose or upload…' }).click();
+  await primary.locator('../..').getByRole('button', { name: 'Choose or upload…' }).click();
   await page.getByRole('dialog', { name: 'Choose an image', exact: true })
     .getByRole('button', { name: 'Upload a file', exact: true }).first().click();
   const upload = page.getByRole('dialog', { name: 'Upload a file', exact: true });

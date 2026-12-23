@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import ImagePicker from './ImagePicker.jsx';
+import ImagePicker, { pictureName } from './ImagePicker.jsx';
 
 vi.mock('./MediaLibrary.jsx', () => ({
   default: ({ onSelect }) => (
@@ -42,5 +42,35 @@ describe('ImagePicker library alt text', () => {
     const onChange = vi.fn();
     expect(pick(' cms-images/a/stage.jpg ', 'Pick stage', onChange)).not.toHaveBeenCalled();
     expect(onChange).toHaveBeenCalledWith('cms-images/a/stage.jpg');
+  });
+});
+
+describe('ImagePicker file name', () => {
+  it('names the picture by its file name and keeps the stored path out of sight', () => {
+    render(<ImagePicker label="Picture" value="cms-images/clinic/budget%20clinic.png" onChange={() => {}} />);
+    expect(screen.getByText('budget clinic.png')).toBeVisible();
+    expect(screen.getByLabelText('Picture')).not.toBeVisible();
+    const typed = screen.getByRole('button', { name: 'Type a file address' });
+    expect(typed).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(typed);
+    expect(typed).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('textbox', { name: 'Picture' })).toHaveValue('cms-images/clinic/budget%20clinic.png');
+  });
+
+  it('says that no image is chosen in an empty slot', () => {
+    render(<ImagePicker label="Picture" value="" onChange={() => {}} />);
+    expect(screen.getByText('No image chosen')).toBeVisible();
+  });
+
+  it('opens the typed address when it has an error, so the error has its field', () => {
+    render(<ImagePicker label="Picture" value="cms-images/x" error="That file is not in the library." onChange={() => {}} />);
+    expect(screen.getByRole('textbox', { name: 'Picture' })).toBeVisible();
+  });
+
+  it('reads the file name from the end of any path', () => {
+    expect(pictureName('branding/logo.svg')).toBe('logo.svg');
+    expect(pictureName(' cms-images/a/b/stage.jpg ')).toBe('stage.jpg');
+    expect(pictureName('cms-images/a/100%.png')).toBe('100%.png');
+    expect(pictureName('')).toBe('');
   });
 });

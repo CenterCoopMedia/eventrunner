@@ -11,11 +11,12 @@
 // replaced, and would pin config/theme to one bucket; the path is the stable
 // identity every consumer (and scanMediaUsage) already speaks.
 //
-// The path stays editable as text underneath, in the mono: it is an
-// identifier, and identifiers are the machine's. Assets seeded by init
+// The slot names the picture by its file name, the last part of the path. A
+// person who is not technical never sees the path (#2434). The path stays
+// editable behind "Type a file address": assets seeded by init
 // (`branding/logo.svg`) or served from the bundle have no media_assets row
 // to click, and a picker that could not express them would be a downgrade
-// from the plain field it replaces.
+// from the plain field it replaces. An error on the path opens that field.
 //
 // ALT TEXT FOLLOWS THE PICTURE. Choosing a different library image calls
 // onSelectionChange(path, libraryAlt) with the alt text saved on that asset
@@ -32,9 +33,11 @@ import {
   withHelp,
   fieldHintClass,
   fieldLabelClass,
+  linkButtonClass,
   secondaryButtonClass,
 } from '../formControls.jsx';
 import { assetUrl, brandingSrc } from '../../../lib/mediaSource.js';
+import { safeImageSrc } from '../../../lib/safeImageSrc.js';
 import AssetSlotStatus, { ASSET_SLOT_STATUS, assetFailureKind } from './AssetSlotStatus.jsx';
 import ModalShell from './ModalShell.jsx';
 import MediaLibrary from './MediaLibrary.jsx';
@@ -45,7 +48,17 @@ import { RemoveItemButton } from '../listItemControls.jsx';
 // upload is a Storage object. assetUrl sends every flat path to Storage.
 function slotSrc(folder, value) {
   if (!value) return null;
-  return folder === 'branding' ? brandingSrc(value) : assetUrl(value);
+  return safeImageSrc(folder === 'branding' ? brandingSrc(value) : assetUrl(value));
+}
+
+/** The file name at the end of a stored path, as a person reads it. */
+export function pictureName(path) {
+  const last = String(path ?? '').trim().split('/').filter(Boolean).pop() ?? '';
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
 }
 
 // The frame clips the picture only. The status sentence is a sibling below the row.
@@ -82,6 +95,7 @@ export default function ImagePicker({
   const identity = `${value ?? ''}\0${src ?? ''}`;
   const generation = useRef(0);
   const [browsing, setBrowsing] = useState(false);
+  const [typing, setTyping] = useState(false);
   const [reload, setReload] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const [phase, setPhase] = useState(() => initialPhase(value, src));
@@ -140,6 +154,7 @@ export default function ImagePicker({
   }
 
   const statusId = `${id}-status`;
+  const showTyped = typing || Boolean(error);
 
   return (
     <div className="flex min-w-0 flex-col gap-2xs">
@@ -176,19 +191,22 @@ export default function ImagePicker({
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <input
-            id={id}
-            className="min-h-admin-control min-w-0 w-full rounded-admin border-admin-hairline border-admin-rule-control bg-admin-ground-input px-sm py-xs font-admin-data text-admin-sm text-admin-ink-data aria-[invalid=true]:border-admin-rule-alarm"
-            value={value ?? ''}
-            onChange={(event) => onChange(event.target.value)}
-            aria-invalid={error ? 'true' : undefined}
-            aria-describedby={
-              [hint ? `${id}-hint` : null, shownPhase === 'loading' || !ASSET_SLOT_STATUS[shownPhase] ? null : statusId, error ? `${id}-error` : null]
-                .filter(Boolean)
-                .join(' ') || undefined
-            }
-            placeholder="Choose an image"
-          />
+          <p className="min-h-admin-control py-xs text-admin-sm text-admin-ink wrap-anywhere">{value ? pictureName(value) : 'No image chosen'}</p>
+          <div id={`${id}-typed`} hidden={!showTyped}>
+            <input
+              id={id}
+              className="min-h-admin-control min-w-0 w-full rounded-admin border-admin-hairline border-admin-rule-control bg-admin-ground-input px-sm py-xs font-admin-data text-admin-sm text-admin-ink-data aria-[invalid=true]:border-admin-rule-alarm"
+              value={value ?? ''}
+              onChange={(event) => onChange(event.target.value)}
+              aria-invalid={error ? 'true' : undefined}
+              aria-describedby={
+                [hint ? `${id}-hint` : null, shownPhase === 'loading' || !ASSET_SLOT_STATUS[shownPhase] ? null : statusId, error ? `${id}-error` : null]
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
+              placeholder="Choose an image"
+            />
+          </div>
           <div className="mt-2xs flex flex-wrap gap-2xs">
             <button type="button" className={secondaryButtonClass} onClick={() => setBrowsing(true)}>
               Choose or upload…
@@ -196,6 +214,10 @@ export default function ImagePicker({
             {value ? (
               <RemoveItemButton name={`Remove ${label.toLowerCase()}`} onClick={() => select('', '')} />
             ) : null}
+            <button type="button" className={linkButtonClass} aria-expanded={showTyped} aria-controls={`${id}-typed`}
+              onClick={() => setTyping(!showTyped)}>
+              Type a file address
+            </button>
           </div>
         </div>
       </div>

@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-23",
+  "title": "Pictures show their file name",
+  "summary": "An image field now names the picture you chose, such as picture.png, instead of a long storage address.",
+  "to": "events"
+}

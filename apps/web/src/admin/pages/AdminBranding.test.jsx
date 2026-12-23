@@ -310,7 +310,7 @@ describe('the Homepage hero image field', () => {
     adminSources.cmsContent = [night];
     fetch.mockResolvedValueOnce(okResponse({ docId: photo.id }));
     await renderBranding();
-    const darkPicker = () => screen.getByRole('textbox', { name: /Image for dark mode/ });
+    const darkPicker = () => screen.getByLabelText(/Image for dark mode/);
     expect(darkPicker()).toHaveValue(night.darkUrl);
     fireEvent.change(getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
     expect(screen.getByText(/The picture for dark mode was removed with the old picture/)).toBeInTheDocument();
@@ -637,7 +637,7 @@ describe('the staff workflow', () => {
     expect(getByLabelText('Corners')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Identity', exact: true }));
     expect(getByLabelText('Primary logo')).toHaveValue('branding/draft.svg');
-    expect(getByLabelText('Primary logo')).toBeVisible();
+    expect(screen.getByText('Primary logo', { selector: 'label' })).toBeVisible();
     expect(previewIframe()).toBe(proof);
   });
 
@@ -1411,9 +1411,9 @@ describe('publishing the theme', () => {
     expect(getByLabelText('Primary logo')).toHaveValue('branding/logo.svg');
     expect(getByLabelText('Square icon')).toHaveValue('branding/mark.svg');
     // The other three are still here, one disclosure away.
-    expect(getByLabelText('Favicon').closest('[hidden]')).not.toBeNull();
+    expect(screen.getByText('Favicon', { selector: 'label' }).closest('[hidden]')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'More image slots' }));
-    expect(getByLabelText('Favicon').closest('[hidden]')).toBeNull();
+    expect(screen.getByText('Favicon', { selector: 'label' }).closest('[hidden]')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Choose or upload…' }).length).toBe(6);
   });
 
