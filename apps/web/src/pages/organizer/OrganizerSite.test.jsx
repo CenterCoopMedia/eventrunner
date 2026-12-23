@@ -84,7 +84,9 @@ it('offers the languages of a bilingual site, and none elsewhere', async () => {
   plain.unmount();
   Object.assign(language, { available: ['en', 'es'], select: vi.fn() });
   open('/events');
-  fireEvent.click(await screen.findByRole('button', { name: 'Español' }));
+  // In the page header, so that landmark navigation reaches it (#2425).
+  const banner = within(await screen.findByRole('banner'));
+  fireEvent.click(banner.getByRole('button', { name: 'Español' }));
   expect(language.select).toHaveBeenCalledWith('es');
   language.available = null;
 });
