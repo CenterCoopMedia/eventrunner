@@ -1,6 +1,7 @@
-// The registration questions, the ticket claim, the order pages, the profile, the dashboard, the saved schedule, the feedback form and change requests in Spanish (Refs #2216):
+// The registration questions, the ticket claim, the order pages, the profile, the dashboard, the saved schedule, the feedback form, change requests and the pitch form in Spanish (Refs #2216):
 // by keyboard, at phone and desktop widths, with a slow network.
 /* global document, window */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
@@ -37,6 +38,8 @@ test.describe.serial('attendee forms in Spanish', () => {
   let originalEvent;
   let originalForm;
   let originalFeatures;
+  let originalCall;
+  const callRef = () => adminDb().doc('config/pitch_call');
   const tickets = [];
   const sessions = [];
   const readers = [];
@@ -44,6 +47,8 @@ test.describe.serial('attendee forms in Spanish', () => {
   test.beforeAll(async () => {
     originalEvent = (await eventRef().get()).data();
     originalFeatures = (await adminDb().doc('config/features').get()).data();
+    originalCall = (await callRef().get()).data() ?? null;
+    await callRef().set({ enabled: true, closesAt: '2030-11-30T23:59:59Z', externalFormUrl: null });
     originalForm = (await formRef().get()).data() ?? null;
     await adminDb().doc('config/features').set({ schedule: true, sessionBookmarks: true, sessionMaterials: true, feedbackInbox: true, changeRequests: true }, { merge: true });
     await eventRef().set({ contentLanguages: BILINGUAL, historicalDemo: false }, { merge: true });
@@ -57,11 +62,17 @@ test.describe.serial('attendee forms in Spanish', () => {
     await Promise.all(sessions.flatMap(({ id, uid }) => ['cmsSchedule', 'sessionBookmarks', 'session_materials', 'session_materials_public'].map((name) => adminDb().doc(`${name}/${id}`).delete())
       .concat(adminDb().doc(`users/${uid}/bookmarks/${id}`).delete(), adminDb().doc(`schedule_shares/${uid}`).delete())));
     for (const uid of readers) {
-      const sent = await adminDb().collection('change_requests').where('uid', '==', uid).get();
-      await Promise.all(sent.docs.map(({ ref }) => ref.delete()));
+      // A pitch left behind would join the queue that another test counts.
+      for (const name of ['change_requests', 'session_pitches']) {
+        const sent = await adminDb().collection(name).where('uid', '==', uid).get();
+        await Promise.all(sent.docs.map(({ ref }) => ref.delete()));
+      }
+      await adminDb().doc(`session_pitch_rate_limits/${createHash('sha256').update(uid).digest('hex')}`).delete();
       await adminDb().doc(`change_request_rate_limits/${uid}`).delete();
     }
     await adminDb().doc('config/features').set(originalFeatures);
+    if (originalCall) await callRef().set(originalCall);
+    else await callRef().delete();
   });
 
   test.beforeEach(async ({ page }) => {
@@ -283,5 +294,36 @@ test.describe.serial('attendee forms in Spanish', () => {
     await screenshot(page, `change-requests-es-${width}`);
     await pressKey(page.getByRole('button', { name: /Actualizar/ }));
     await expect(page.getByText('Estado: Recibida')).toBeVisible();
+
+    await page.goto('/pitch?lang=es');
+    await expect(page.getByText('La convocatoria está abierta', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Propón una sesión' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Tu sesión' })).toBeVisible();
+    await expectStill(page, `pitch-es-${width}`);
+    const forward = () => pressKey(page.getByRole('button', { name: /^Siguiente:/ }));
+    await forward();
+    const title = page.getByLabel('Título de la sesión');
+    await expect(title).toBeFocused();
+    await expect(page.getByText('Escribe el título de la sesión.')).toBeVisible();
+    await assertPageFits(page);
+    await screenshot(page, `pitch-es-${width}-1-session`);
+    await page.keyboard.type('Datos para redacciones pequeñas');
+    await page.getByLabel('Descripción de la sesión').focus();
+    await page.keyboard.type('Un taller sobre datos locales.');
+    for (const heading of ['Formato', 'Ponentes', 'Accesibilidad y notas', 'Revisar y enviar']) {
+      await forward();
+      await expect(page.getByRole('heading', { level: 2, name: heading, exact: true })).toBeFocused();
+      await assertPageFits(page);
+      if (heading === 'Ponentes') {
+        await page.getByLabel('Tu nombre').focus();
+        await page.keyboard.type('Persona de prueba');
+      }
+    }
+    await expect(page.getByText(`Vas a enviar como ${email}`)).toBeVisible();
+    await page.getByRole('checkbox', { name: /^I agree that organizers/ }).focus();
+    await page.keyboard.press('Space');
+    await page.screenshot({ path: path.join(EVIDENCE, `pitch-es-${width}-2-review.png`), fullPage: true, animations: 'disabled' });
+    await pressKey(page.getByRole('button', { name: 'Enviar propuesta' }));
+    await expect(page.getByRole('heading', { name: 'Tu propuesta está guardada' })).toBeVisible();
   });
 });

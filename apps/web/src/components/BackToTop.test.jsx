@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import BackToTop from './BackToTop.jsx';
+import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageContext.jsx';
 import { FOCUS_RING_ATTRIBUTE } from '../lib/scrollToTop.js';
 
 let scrollTo;
@@ -98,6 +99,16 @@ describe('BackToTop, when it is offered', () => {
     window.scrollY = 2000;
     renderControl();
     expect(control()).not.toBeNull();
+  });
+
+  it('is in Spanish on a Spanish page', () => {
+    window.scrollY = 2000;
+    render(
+      <LanguageContext.Provider value={{ ...englishLanguage, language: 'es', text: (en, es) => es }}>
+        <BackToTop targetId="banner" footerId="site-footer" />
+      </LanguageContext.Provider>,
+    );
+    expect(screen.getByRole('button', { name: 'Volver arriba' })).toBeTruthy();
   });
 
   it('goes away again when the reader returns to the top', () => {
