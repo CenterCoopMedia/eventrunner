@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const { waitingIdOf } = require('../cms/representativeGrants.cjs');
 const { execFileSync } = require('node:child_process');
 
 const {
@@ -181,6 +182,20 @@ test('deleting the auth account removes its representative grant and the edit it
   assert.equal(db.docs.has('organization_edit_requests/beacon-fund'), false);
   assert.equal(db.docs.has('organization_representatives/u2'), true);
   assert.equal(db.docs.has('organization_edit_requests/tide-media'), true);
+});
+
+// Issue #1780: a new account with the address must not get the access.
+test('deleting the auth account removes the access that waits for its addresses, and no other', async () => {
+  const waiting = (email) => ({ waiting: true, email, organizationId: 'beacon-fund' });
+  const db = fakeDb({
+    'users/u1': { uid: 'u1', email: 'old@example.test' },
+    [`organization_representatives/${waitingIdOf('ada@example.test')}`]: waiting('ada@example.test'),
+    [`organization_representatives/${waitingIdOf('old@example.test')}`]: waiting('old@example.test'),
+    [`organization_representatives/${waitingIdOf('bo@example.test')}`]: waiting('bo@example.test'),
+  });
+  await createOnUserDeleted({ db, clearStores: noStores })({ uid: 'u1', email: 'Ada@Example.test' });
+  assert.deepEqual([...db.docs.keys()].filter((path) => path.startsWith('organization_representatives/')),
+    [`organization_representatives/${waitingIdOf('bo@example.test')}`]);
 });
 
 test('the cleanup runs for an account with no document too, and keeps an edit another account sent', async () => {

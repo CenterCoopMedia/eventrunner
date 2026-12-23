@@ -213,6 +213,7 @@ test.describe.serial('event data export', () => {
       expect(text).not.toContain('SECRET');
       expect(parseCsv(text).find((cells) => [contactId, feedbackId].includes(cells[0])).slice(2)).toEqual(words);
     }
+    const representatives = page.getByRole('button', { name: 'Export organization representatives' }).locator('xpath=ancestor::li[1]');
     const lastRow = page.getByRole('button', { name: 'Export feedback' }).locator('xpath=ancestor::li[1]');
     await expect(lastRow.getByRole('status')).toContainText(/^Exported \d+ messages? to feedback-/);
     const endTour = page.getByRole('button', { name: 'End tour' });
@@ -223,6 +224,8 @@ test.describe.serial('event data export', () => {
       await expect(page.locator('html')).toHaveAttribute('data-mode', colorScheme);
       await lastRow.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `test-results/admin-visual-evidence/data-export-inbox-${width}-${colorScheme}.png` });
+      await representatives.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/admin-visual-evidence/data-export-representatives-${width}-${colorScheme}.png` });
     }
   });
 

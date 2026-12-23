@@ -73,7 +73,9 @@ const ELSEWHERE = Object.freeze([
 /** Purchase limits by hashed address, beside the stock counts in `current`. */
 const PURCHASE_LIMITS = Object.freeze(['purchaser_', 'free_budget_', 'free_recipient_', 'comp_claim_']);
 /** Log entries that an attendee caused, so `email` is the attendee's. Every other entry names staff. */
-const ATTENDEE_ACTIONS = Object.freeze(['submitChangeRequest', 'submitOrganizationEdit', 'withdrawOrganizationEdit']);
+const ATTENDEE_ACTIONS = Object.freeze([
+  'submitChangeRequest', 'submitOrganizationEdit', 'withdrawOrganizationEdit', 'startOrganizationRepresentative',
+]);
 /** Records of one account, with how each names it. */
 const BY_ACCOUNT = Object.freeze([
   ['users_public', ({ id }) => id],

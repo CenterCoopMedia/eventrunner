@@ -33,8 +33,8 @@
  * waits. It gives no access by itself. The first time an account with
  * exactly that confirmed address opens its organization page, one
  * transaction replaces it with the account's own grant. It has no end
- * date: it stays until it is used, staff remove it, or the organization is
- * deleted. Its id is what the admin log holds. The site sends the person
+ * date: it stays until it is used, staff remove it, or the organization or
+ * an account with that address is deleted. Its id is what the admin log holds. The site sends the person
  * no email; staff copy the link.
  *
  * THE QUEUE is `organization_edit_requests/{organizationId}`: at most one
@@ -67,8 +67,8 @@
 
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
-const { checkDemoWrites } = require('../core/demoWrites.cjs');
-const { emailHash } = require('../auth/challenges.cjs');
+const { checkDemoWrites, checkAccountsOpen } = require('../core/demoWrites.cjs');
+const { REPRESENTATIVES, EDIT_REQUESTS, WAITING_PREFIX, waitingIdOf } = require('./representativeGrants.cjs');
 const { contentFieldsOf, draftStamp, isValidDocId, writeDraft } = require('./store.cjs');
 const {
   ORGANIZATIONS_COLLECTION,
@@ -77,15 +77,8 @@ const {
   validateRepresentativeFields,
 } = require('./organizations.cjs');
 
-const REPRESENTATIVES = 'organization_representatives';
-const EDIT_REQUESTS = 'organization_edit_requests';
 const DRAFTS = `${ORGANIZATIONS_COLLECTION}_drafts`;
 const ADMIN_LOGS = 'admin_logs';
-
-// Firebase Auth makes no account id with this prefix, so a waiting grant
-// is never read as an account's own.
-const WAITING_PREFIX = 'waiting-';
-const waitingIdOf = (email) => `${WAITING_PREFIX}${emailHash(email)}`;
 
 const MAX_UID_LENGTH = 128;
 const MAX_EMAIL_LENGTH = 254;
@@ -213,7 +206,7 @@ async function startWaitingGrant({ db, uid, email, now }) {
     return (await grantRef.get()).data()?.organizationId ?? null;
   }
   return db.runTransaction(async (tx) => {
-    const policy = await checkDemoWrites({ db, transaction: tx });
+    const policy = await checkDemoWrites({ db, transaction: tx, people: true });
     if (!policy.ok) throw new Refusal(policy.status, policy.code, policy.message);
     const grantSnap = await tx.get(grantRef);
     const waitingSnap = await tx.get(waitingRef);
@@ -404,6 +397,9 @@ async function applyGrant({ db, auth, organizationId, email, actor, now }) {
   const grantRef = uid ? db.collection(REPRESENTATIVES).doc(uid) : waitingRef;
 
   return db.runTransaction(async (tx) => {
+    // The deletion after a conference runs once, so no address may come after it.
+    const open = await checkAccountsOpen({ db, transaction: tx });
+    if (!open.ok) return open;
     const liveSnap = await tx.get(db.collection(ORGANIZATIONS_COLLECTION).doc(organizationId));
     const draftSnap = await tx.get(db.collection(DRAFTS).doc(organizationId));
     const waitingSnap = await tx.get(waitingRef);

@@ -35,7 +35,7 @@ const {
 const { checkDemoWrites, checkAccountsOpen, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { listedAdminTier } = require('../core/auth.cjs');
-const { REPRESENTATIVES, EDIT_REQUESTS } = require('../cms/organizationRepresentatives.cjs');
+const { REPRESENTATIVES, EDIT_REQUESTS, waitingGrantRefs } = require('../cms/representativeGrants.cjs');
 
 const USERS = 'users';
 const USERS_PUBLIC = 'users_public';
@@ -292,8 +292,11 @@ function createOnUserCreated({ db, auth, now = () => new Date(), log = console, 
  * this account sent and nobody has reviewed. The query runs in a
  * transaction, so an edit another representative sent in the meantime is
  * read as theirs and kept. Idempotent, so a retried delivery is safe.
+ * A grant that waits for one of the account's addresses goes too (issue
+ * #1780), or a new account with that address would get the access.
  */
-async function removeRepresentativeAccess({ db, uid }) {
+async function removeRepresentativeAccess({ db, uid, emails }) {
+  for (const ref of waitingGrantRefs(db, emails)) await ref.delete();
   const grantRef = db.collection(REPRESENTATIVES).doc(uid);
   if ((await grantRef.get()).exists) await grantRef.delete();
   await db.runTransaction(async (tx) => {
@@ -323,9 +326,9 @@ function createOnUserDeleted({ db, getBucket, now = () => new Date(), log = cons
       log.error('onUserDeleted called without a uid');
       return { deleted: false };
     }
-    await removeRepresentativeAccess({ db, uid });
     const userRef = db.collection(USERS).doc(uid);
     const existing = await userRef.get();
+    await removeRepresentativeAccess({ db, uid, emails: [authUser.email, existing.data()?.email] });
     if (existing.exists) {
       await userRef.delete();
     }
