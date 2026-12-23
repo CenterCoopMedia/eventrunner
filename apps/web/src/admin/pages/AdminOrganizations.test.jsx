@@ -568,6 +568,10 @@ describe('the organization editor', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Tide Media' } });
     const address = screen.getByLabelText(/^Page address/);
     expect(address).toHaveValue('tide-media');
+    fireEvent.change(address, { target: { value: 'tide-media-2' } });
+    fireEvent.change(address, { target: { value: 'tide-media' } });
+    // No field is marked while someone types.
+    expect(address).not.toHaveAttribute('aria-invalid');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await settle();
     expect(fetch).not.toHaveBeenCalled();

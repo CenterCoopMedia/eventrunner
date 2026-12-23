@@ -127,26 +127,20 @@ function editorSnapshot(form) {
   return JSON.stringify(form);
 }
 
-// A new session's empty fields say nothing until a save is attempted: a
-// blank form has nothing wrong with it yet. A value that is filled in and
-// wrong is named at once.
-function validateForm(form, { requireFilled = true } = {}) {
+function validateForm(form) {
   const errors = new Map();
-  if (requireFilled) {
-    if (!form.title.trim()) errors.set('title', 'Enter a public title.');
-    if (!form.description.trim()) errors.set('description', 'Enter a public description.');
-    if (!form.dayId) errors.set('dayId', 'Select an event day.');
-    if (!form.startTime) errors.set('startTime', 'Enter a start time.');
-    if (!form.endTime) errors.set('endTime', 'Enter an end time.');
-  }
+  if (!form.title.trim()) errors.set('title', 'Enter a public title.');
+  if (!form.description.trim()) errors.set('description', 'Enter a public description.');
+  if (!form.dayId) errors.set('dayId', 'Select an event day.');
+  if (!form.startTime) errors.set('startTime', 'Enter a start time.');
+  if (!form.endTime) errors.set('endTime', 'Enter an end time.');
   if (form.startTime && form.endTime && form.startTime >= form.endTime) {
     errors.set('endTime', 'End time must be after start time.');
   }
   // The recording link is optional, so an empty box is valid. A filled one
   // goes through the same protocol allowlist the server applies
-  // (functions/src/schedule/sessions.cjs), so the editor names the problem
-  // while the operator is still looking at the field rather than after a
-  // failed save.
+  // (functions/src/schedule/sessions.cjs), so a save with a bad link sends
+  // nothing.
   const recordingUrl = String(form.recordingUrl ?? '').trim();
   if (recordingUrl && !isSafeUrl(recordingUrl)) {
     errors.set('recordingUrl', 'Enter a link that starts with http:// or https://.');
@@ -330,10 +324,6 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
 
   const [saveAttempted, setSaveAttempted] = useState(false);
   const localErrors = useMemo(() => validateForm(form), [form]);
-  const shownErrors = useMemo(
-    () => (creating && !saveAttempted ? validateForm(form, { requireFilled: false }) : localErrors),
-    [creating, saveAttempted, form, localErrors],
-  );
   const serverErrors = useMemo(() => {
     const map = new Map();
     for (const segment of error?.fieldErrors ?? []) {
@@ -341,7 +331,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     }
     return map;
   }, [error]);
-  const errorFor = (field) => shownErrors.get(field) ?? serverErrors.get(field);
+  const errorFor = (field) => (saveAttempted ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
 
   const configuredDays = eventConfig.days ?? [];
@@ -523,6 +513,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     const docId = creating ? nextForm.id : currentId;
     const endpoint = creating ? 'cmsCreateContent' : 'cmsUpdateContent';
     if (!beginSave(publish ? 'publish' : 'draft')) return;
+    setSaveAttempted(false);
     lastPublishRef.current = publish;
     setError(null);
     setErrorTitle(undefined);
