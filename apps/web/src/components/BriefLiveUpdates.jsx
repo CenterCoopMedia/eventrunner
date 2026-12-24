@@ -1,14 +1,18 @@
 // The live updates on the home page (#2643): the first update, and a button
 // that opens the rest. Everything under it is on the page before the first
-// answer, so each state has the same height: the wait, no updates, no
+// answer. The server says in the page's head whether there are updates
+// (functions/src/public/oldCopy.cjs). If there are, the part has its place from
+// the start, and each state has the same height: the wait, no updates, no
 // connection, and an update of any length. Only the reader's own press on the
-// button changes it.
+// button changes it. If there are none, the part is drawn when one arrives.
 import { lazy, Suspense, useCallback, useState } from 'react';
 import SectionHead from './editorial/SectionHead.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 
 const LiveUpdatesFeed = lazy(() => import('./LiveUpdatesFeed.jsx'));
 const LatestUpdate = lazy(() => import('./LiveUpdatesFeed.jsx').then((feed) => ({ default: feed.LatestUpdate })));
+
+const servedMark = () => Boolean(globalThis.document?.querySelector('meta[name="eventrunner-live-updates"]'));
 
 /**
  * A sentence in the room of an update: its two lines, then its line of tags.
@@ -26,11 +30,15 @@ function Sentence({ children }) {
 /** @param {{ updates: Array<object>, loading: boolean, failed: boolean }} props */
 export default function BriefLiveUpdates({ updates, loading, failed }) {
   const { text } = usePublicLanguage();
+  const [held, setHeld] = useState(servedMark);
   const [open, setOpen] = useState(false);
   const [cut, setCut] = useState(false);
   // The button that had the focus is gone, so the list it opened takes it.
   const focusList = useCallback((list) => list?.focus({ preventScroll: true }), []);
   const count = updates.length;
+  // Once drawn, the part keeps its place, also through a sign-in or a sign-out.
+  if (count > 0 && !held) setHeld(true);
+  if (count === 0 && !held) return null;
   const wait = <Sentence>{text('Loading the updates…', 'Cargando las novedades…')}</Sentence>;
 
   if (open && count > 0) return <Suspense fallback={null}><LiveUpdatesFeed updates={updates} listRef={focusList} /></Suspense>;

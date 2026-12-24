@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
 let language = 'en';
@@ -13,7 +13,15 @@ const PINNED = { id: 'pinned', message: 'The doors open at nine.', pinned: true,
 const draw = (props) => render(<BriefLiveUpdates updates={[]} loading={false} failed={false} {...props} />);
 const more = () => screen.getByText(/^(Show|Mostrar)/);
 
+// The mark that the server puts in the head of a site with updates.
+beforeEach(() => {
+  const mark = document.createElement('meta');
+  mark.name = 'eventrunner-live-updates';
+  document.head.append(mark);
+});
+
 afterEach(() => {
+  document.head.querySelector('meta[name="eventrunner-live-updates"]')?.remove();
   language = 'en';
   vi.restoreAllMocks();
 });
@@ -31,6 +39,22 @@ describe('BriefLiveUpdates', () => {
     language = 'es';
     draw(props);
     expect(within(screen.getByRole('region', { name: 'Novedades en vivo' })).getByText(es)).toBeVisible();
+  });
+
+  it('draws nothing on a site with no updates, until one arrives, and then keeps its place', async () => {
+    document.head.querySelector('meta[name="eventrunner-live-updates"]').remove();
+    const props = { updates: [], loading: true, failed: false };
+    const { container, rerender } = draw(props);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<BriefLiveUpdates {...props} loading={false} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<BriefLiveUpdates {...props} loading={false} failed />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<BriefLiveUpdates updates={[NEW]} loading={false} failed={false} />);
+    expect(await screen.findByText('Lunch is served.')).toBeVisible();
+    // A sign-in asks again.
+    rerender(<BriefLiveUpdates {...props} />);
+    expect(screen.getByText('Loading the updates…')).toBeVisible();
   });
 
   it('shows the pinned update first, and opens the rest with the focus on the list', async () => {

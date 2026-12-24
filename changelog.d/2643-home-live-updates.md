@@ -6,6 +6,7 @@
 
 ### Fixed
 
-- Live updates no longer push the home page down when they come in late. The
-  part has its place from the start. It says when there are no updates yet,
-  and when they could not be loaded (#2643).
+- Live updates no longer push the home page down when they come in late. On a
+  site with updates the part has its place from the start, and it says when
+  the updates could not be loaded. A site with no updates has no empty part
+  (#2643).

@@ -1,6 +1,6 @@
 // The live updates on the home page (#2643): the first answer comes when the
-// page is drawn, and moves nothing.
-/* global document, window */
+// page is drawn, and moves nothing. The place is kept only on a site with updates.
+/* global MutationObserver, document, requestAnimationFrame, window */
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
@@ -35,16 +35,37 @@ test.afterAll(async () => {
   if (features) await adminDb().doc('config/features').set(features);
 });
 
+const answerLate = (page) => page.route('**/src/lib/liveUpdatesSource.js*', (route) => route.fulfill({
+  contentType: 'text/javascript',
+  body: 'export const subscribeLiveUpdates = (audiences, next) => { window.answer = () => next(window.given.rows, window.given.failed); return () => {}; };',
+}));
+
+test('a site with no updates has no empty part', async ({ page }) => {
+  await answerLate(page);
+  await page.addInitScript(() => { window.given = { rows: [], failed: false }; });
+  await page.goto('/');
+  await page.waitForFunction(() => typeof window.answer === 'function');
+  const part = page.getByRole('region', { name: 'Live updates' });
+  await expect(part).toHaveCount(0);
+  await page.evaluate(() => new Promise((done) => { window.answer(); requestAnimationFrame(() => requestAnimationFrame(done)); }));
+  await expect(part).toHaveCount(0);
+});
+
 // At 320 the sentence about the connection takes more than the two lines of an update.
 for (const width of [320, 390, 1440]) for (const [name, { rows, failed = false, says, more }] of Object.entries(ANSWERS)) {
   test(`a late answer (${name}) moves nothing at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
-    await page.route('**/src/lib/liveUpdatesSource.js*', (route) => route.fulfill({
-      contentType: 'text/javascript',
-      body: 'export const subscribeLiveUpdates = (audiences, next) => { window.answer = () => next(window.given.rows, window.given.failed); return () => {}; };',
-    }));
+    await answerLate(page);
     await page.addInitScript((given) => {
       window.given = given;
+      // The served head of a site with updates (functions/src/public/oldCopy.cjs).
+      new MutationObserver((_, observer) => {
+        if (!document.head) return;
+        observer.disconnect();
+        const mark = document.createElement('meta');
+        mark.name = 'eventrunner-live-updates';
+        document.head.append(mark);
+      }).observe(document, { childList: true, subtree: true });
       window.shifts = [];
       new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) window.shifts.push({ value: entry.value, moved: entry.sources.map(({ node }) => node?.outerHTML?.slice(0, 80)) });

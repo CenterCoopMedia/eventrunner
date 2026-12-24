@@ -87,10 +87,15 @@ export function LatestUpdate({ updates, onCut }) {
   const message = useRef(null);
   useLayoutEffect(() => {
     const nodes = [facts.current, message.current];
-    const measure = () => onCut(nodes.some((node) => node.scrollHeight > node.clientHeight + 1));
+    const measure = () => onCut(nodes.some((node) => node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1));
     measure();
     const observer = observeSize(nodes, measure);
-    return () => observer.disconnect();
+    // A font that loads later changes the text and not the size of its box.
+    document.fonts?.addEventListener('loadingdone', measure);
+    return () => {
+      observer.disconnect();
+      document.fonts?.removeEventListener('loadingdone', measure);
+    };
     // The tags are longer or shorter in the other language, in the same box.
   }, [update, language, onCut]);
   return (
