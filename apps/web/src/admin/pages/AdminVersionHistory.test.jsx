@@ -190,6 +190,30 @@ describe('the header while the record loads', () => {
     reportRecord({ live: [{ ...LIVE, value: 'A newer value.' }], drafts: [] });
     expect(screen.getByRole('heading', { level: 1, name: 'A newer value.' })).toBeVisible();
   });
+
+  function renderListed(recordName, recordState, pages) {
+    serve({ pages });
+    render(
+      <MemoryRouter initialEntries={[{ pathname: `/admin/versions/${DOC_PATH}`, state: { recordName, recordState } }]}>
+        <Routes><Route path="/admin/versions/:collection/:docId" element={<AdminVersionHistory />} /></Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('keeps the state of a removed record until its versions load', async () => {
+    const history = deferred();
+    renderListed('Four days of workshops.', { id: 'dead', label: 'Removed' }, [() => history.promise]);
+    reportRecord({ live: [], drafts: [] });
+    expect(screen.getByText('Removed')).toBeVisible();
+    await act(async () => history.resolve({ entries: [EDITED], nextCursor: null }));
+    expect(screen.getByText('Removed')).toBeVisible();
+  });
+
+  it('keeps the name of the draft when the versions load before the record', async () => {
+    renderListed('A new draft name.', { id: 'dirty', label: 'Unpublished changes' });
+    expect(await screen.findByRole('list', { name: 'Versions' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'A new draft name.' })).toBeVisible();
+  });
 });
 
 describe('one record’s versions', () => {

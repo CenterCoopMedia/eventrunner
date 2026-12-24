@@ -362,9 +362,11 @@ export default function AdminVersionHistory() {
   const entries = result?.entries ?? [];
   const denied = error?.status === 403;
   let recordState = null;
-  if (!records.ready && listed?.recordState) recordState = <RecordState state={listed.recordState} />;
-  else if (records.ready && row) recordState = <RecordState state={row.state} />;
+  if (records.ready && row) recordState = <RecordState state={row.state} />;
   else if (records.ready && entries.length > 0) recordState = <RecordState state={deadMatter('Removed')} />;
+  else if (listed?.recordState) recordState = <RecordState state={listed.recordState} />;
+  // A version's name can be older than the draft's, so it waits for the record.
+  const named = row?.current ?? (records.ready || !listed?.recordName ? entries[0]?.fields : null);
 
   let errorNotice = null;
   if (error && !denied) {
@@ -535,9 +537,7 @@ export default function AdminVersionHistory() {
   return (
     <div className="flex flex-col gap-md">
       <AdminPageHeader
-        title={row?.current || entries.length > 0 || !listed?.recordName
-          ? versionRecordName(choice.id, row?.current ?? entries[0]?.fields, { full: true })
-          : listed.recordName}
+        title={named || !listed?.recordName ? versionRecordName(choice.id, named, { full: true }) : listed.recordName}
         state={recordState}
         description="Newest first. A version is added each time this record is published."
         actions={
