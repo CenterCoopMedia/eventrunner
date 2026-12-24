@@ -52,7 +52,7 @@ List every public, admin, speaker, unsubscribe, welcome, reminder, ticket and pa
 
 ## 6. Cut over one event
 
-1. Have the rollback commands ready before you start. Pause other deploys and publisher jobs for this event only.
+1. Have the rollback commands ready before you start. Pause other deploys and publisher jobs for this event only. Release `main` to this event, and hold merges to `main` until the cutover ends. The next step, and a rollback, stop when `main` has a commit that the event does not run.
 2. Run `gh workflow run provision-client.yml --ref main -f application_id=<app> -f sync_event_mount=true`. It writes the mounted URL variables and runs **Deploy** for this event. **Proven** (runs 1 and 2).
    - Window 1, publication to mounted Hosting release: 11 min 18 s (A, run 1), 23 min 28 s (B, run 1, of which about 19 min was queue), 12 min 10 s (A, run 2) and 20 min 6 s (B, run 2, including one Deploy retry).
    - Window 2, release to applied receipt: 3 min 21 s and 3 min 27 s (run 1), 3 min 51 s and 3 min 16 s (run 2).

@@ -440,6 +440,20 @@ test('invalid rollback requests and failed summary writes cannot bypass the guar
   assert.equal(unavailable.code, 1, 'rollback must still verify deployment state');
 });
 
+test('a deploy that may not change the version runs only at the commit of the site', async () => {
+  const envValues = { EVENT_SAME_VERSION: 'true' };
+  const same = await guard({ runs: [run(1, RUN, [{}])], envValues });
+  assert.equal(same.code, 0, same.messages);
+  // The same deploy again, after its first try stopped in the middle.
+  const again = await guard({ runs: [run(2, RUN, [{ conclusion: 'failure' }]), run(1, RUN, [{}])], envValues });
+  assert.equal(again.code, 0, again.messages);
+  for (const runs of [[run(1, OLDER, [{}])], []]) {
+    const refused = await guard({ runs, records: [], envValues, ancestry: [1, 0] });
+    assert.equal(refused.code, 1);
+    assert.match(refused.messages, /may not change the version of the site/);
+  }
+});
+
 test('the console guard checks the requested commit, which must be on main', async () => {
   const requested = { EVENT_DEPLOY_SHA: OLDER };
   const accepted = await guard({ environment: 'console', runs: [], envValues: requested, ancestry: [0] });
@@ -531,6 +545,8 @@ test('workflow guards execute before production writes with read-only Actions an
     assert.match(text, /EVENT_ROLLBACK_REASON: \$\{\{ inputs\.rollback_reason \}\}/);
   }
   assert.match(caller, /allow_older_sha: \$\{\{ inputs\.allow_older_sha \}\}/);
+  assert.match(caller, /same_version: \$\{\{ inputs\.same_version \}\}/);
+  assert.match(guardJob, /EVENT_SAME_VERSION: \$\{\{ inputs\.same_version \}\}/);
   assert.doesNotMatch(caller, /\n {2}push:/);
   const guardAt = consoleWorkflow.indexOf('run: node scripts/guard-deploy.cjs');
   assert.ok(guardAt > 0 && guardAt < consoleWorkflow.indexOf('run: npm run prepare:functions'));

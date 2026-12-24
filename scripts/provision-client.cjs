@@ -64,7 +64,7 @@ const { internals: { WEBHOOK_EVENTS } } = require('../functions/src/ticketing/pr
 const { internals: { stampVerification } } = require('./verify-sender-domain.cjs');
 const { internals: { stampWebhookRegistration } } = require('./register-ticketing-webhook.cjs');
 const { EMAIL_ADDRESS_RE } = require('shared/email');
-const { readLiveSiteSHA } = require('./guard-deploy.cjs');
+const { readLiveSiteSHA, readLiveState, siteHasSHA } = require('./guard-deploy.cjs');
 const {
   PUBLISHER_IMAGE, PUBLISHER_POLICIES, PUBLISHER_REPOSITORY, hasPublisherRetention, retainHostingReleases,
   retainPublisherImages, reviewPublisherCleanup,
@@ -1542,7 +1542,26 @@ async function stepEnvironment(ctx) {
   return summary(notes);
 }
 
-/** Apply the effective address for a completed event through a full ordinary deploy. */
+/**
+ * A new address must not bring a new version of the app, and deploy.yml only
+ * deploys the head of main. So the site must already run that commit. The
+ * deploy's own guard checks it again, because main can move in between.
+ */
+async function requireLiveMain(ctx) {
+  const { env } = ctx.deps;
+  const headers = { ...GITHUB_HEADERS, Authorization: `Bearer ${env.GITHUB_TOKEN}` };
+  const repository = env.GITHUB_REPOSITORY;
+  const main = (await call(ctx, 'read the current main revision', `${GITHUB}/repos/${repository}/git/ref/heads/main`, { headers })).object?.sha;
+  const live = await readLiveState({
+    repository, environment: ctx.settings.environment,
+    read: (path) => call(ctx, 'read the live site version', `${GITHUB}${path}`, { headers }),
+  });
+  if (!REVISION_RE.test(main || '') || !siteHasSHA(live, main)) {
+    throw new Error(`main (${main || 'unknown'}) is not the version of this site (${live.liveSHA || 'unknown'}). Release main to the site, then run this again. Nothing was changed`);
+  }
+}
+
+/** Apply the effective address for a completed event through a full deploy of the version that it runs. */
 async function syncEventMount({ appId, deps }) {
   const { db, log } = deps;
   if (!APP_ID_RE.test(appId)) throw new Error('invalid application id');
@@ -1569,15 +1588,16 @@ async function syncEventMount({ appId, deps }) {
     throw new Error('the deployment environment does not match the event request, project and Hosting site');
   }
   const base = resolveEventPublicBase(route, { ...ctx, existingPublicUrl: stored.get('EVENT_PUBLIC_URL') });
-  await recordStandalonePublicBase(db, appId, base);
   const rootUrl = `https://${domain}`;
   const variables = base.mount
     ? mountedVariables(base, stored.get('EVENT_ALLOWED_ORIGINS'), rootUrl, `https://${site}.web.app`)
     : { VITE_EVENT_PUBLIC_URL: base.publicBase, EVENT_PUBLIC_URL: base.publicBase };
-  const written = await writeEnvironmentVariables(ctx, target, variables);
-  if (written || route.appliedPublicBase !== base.publicBase) {
-    await deploy(ctx, { bootstrap: false, after: deps.now(), fresh: true });
-  }
+  const needsDeploy = route.appliedPublicBase !== base.publicBase
+    || Object.entries(variables).some(([name, value]) => stored.get(name) !== value);
+  if (needsDeploy) await requireLiveMain(ctx);
+  await recordStandalonePublicBase(db, appId, base);
+  await writeEnvironmentVariables(ctx, target, variables);
+  if (needsDeploy) await deploy(ctx, { bootstrap: false, after: deps.now(), fresh: true, sameVersion: true });
   await recordAppliedPublicBase(deps, ctx, base.publicBase);
   log.log('provision-client: event public URL applied');
   return 0;
@@ -1664,7 +1684,7 @@ function deployInputsChangedAt(ctx) {
  * Reuse checks the original build revision and any changed deploy inputs.
  * New deploys must contain the current provisioning revision.
  */
-async function deploy(ctx, { bootstrap, after, fresh = Boolean(ctx.publicConfig?.mount && (!ctx.resuming || ctx.mountInputsChanged)) }) {
+async function deploy(ctx, { bootstrap, after, sameVersion = false, fresh = Boolean(ctx.publicConfig?.mount && (!ctx.resuming || ctx.mountInputsChanged)) }) {
   const { deps: { env, sleep }, settings: { environment } } = ctx;
   const applicationCreatedAt = toMillis(ctx.app.createdAt);
   if (!Number.isFinite(applicationCreatedAt)) throw new Error('the request has no valid creation time');
@@ -1736,7 +1756,7 @@ async function deploy(ctx, { bootstrap, after, fresh = Boolean(ctx.publicConfig?
       await call(ctx, 'start the deploy', `${workflow}/dispatches`, {
         method: 'POST',
         headers,
-        json: { ref: 'main', inputs: { client: environment, ...(env.GITHUB_RUN_ID ? { provision_run_id: env.GITHUB_RUN_ID } : {}), ...(bootstrap ? { provision: 'true', bootstrap: 'true' } : {}) } },
+        json: { ref: 'main', inputs: { client: environment, ...(env.GITHUB_RUN_ID ? { provision_run_id: env.GITHUB_RUN_ID } : {}), ...(bootstrap ? { provision: 'true', bootstrap: 'true' } : {}), ...(sameVersion ? { same_version: 'true' } : {}) } },
       });
       dispatches += 1;
       await sleep(DEPLOY_WAIT_MS);

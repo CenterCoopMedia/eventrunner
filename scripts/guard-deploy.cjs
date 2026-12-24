@@ -191,6 +191,11 @@ async function readLiveState({ repository, environment, read }) {
   return { liveSHA, partialSHAs, attemptedSHAs };
 }
 
+/** Whether the site runs this commit, or a deploy of it stopped after its first production write. */
+function siteHasSHA({ liveSHA, partialSHAs }, sha) {
+  return sha === liveSHA || partialSHAs.has(sha);
+}
+
 /** Confirm that the completed deploy checked the served site at its live revision. */
 async function readLiveSiteSHA({ repository, environment, read, run }) {
   const smokeName = `Deploy (${environment}) / Post-deploy smoke test`;
@@ -257,6 +262,9 @@ async function main({ env = process.env, fetch = globalThis.fetch, sleep, runGit
     };
     const live = await readLiveState({ repository, environment, read });
     liveSHA = live.liveSHA;
+    if (env.EVENT_SAME_VERSION === 'true' && !siteHasSHA(live, runSHA)) {
+      throw new Error('This deploy may not change the version of the site. Release this commit to the site first');
+    }
     for (const deployedSHA of new Set([...live.partialSHAs, liveSHA].filter(Boolean))) {
       if (deployedSHA === runSHA) continue;
       const isAncestor = (base, head) => {
@@ -293,4 +301,4 @@ if (require.main === module) {
   main().then((code) => { process.exitCode = code; });
 }
 
-module.exports = { deployJobs, main, readLiveSiteSHA };
+module.exports = { deployJobs, main, readLiveSiteSHA, readLiveState, siteHasSHA };
