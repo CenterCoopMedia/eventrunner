@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { isCanonicalPagePath } from 'shared/routing';
-import { criticalFontTags } from './criticalFonts.js';
+import { criticalFontFiles } from './criticalFonts.js';
 import { isNetworkOnlyPath } from './src/lib/offlineRoutes.js';
 import { isAdminModule, isMapLibrary, networkOnlyPageModules, savedAppRoutes } from './routeModules.js';
 
@@ -71,7 +71,8 @@ export function offlineBundle({ root, generatedDir, project }) {
         }
         const css = readFileSync(path.join(generatedDir, 'theme.css'), 'utf8');
         const { theme } = await import(/* @vite-ignore */ pathToFileURL(path.join(generatedDir, 'eventConfig.js')).href);
-        for (const tag of criticalFontTags(css, theme)) files.add(tag.attrs.href.slice(1));
+        const fonts = criticalFontFiles(css, theme);
+        for (const file of [...fonts.everyPage, ...fonts.headline]) files.add(file.slice(1));
         this.emitFile({
           type: 'asset',
           fileName: OFFLINE_INPUTS_FILE,
