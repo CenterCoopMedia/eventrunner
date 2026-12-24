@@ -693,6 +693,8 @@ describe('one editor at a time', () => {
       vi.mocked(claimHold).mockResolvedValue(true);
       await wait(1);
       expect(claimHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1', { unanswered: 'editor-9' });
+      // The bar keeps its words, and so its height, until it leaves.
+      expect(screen.getByRole('status')).toHaveTextContent('Checking if they are still here');
       push({ ...ME, since: at(9, 31), unanswered: true, takenFromUid: 'quinn' });
       expect(screen.getByLabelText('Title')).toBeEnabled();
       expect(screen.queryByRole('region')).toBeNull();
@@ -736,12 +738,27 @@ describe('one editor at a time', () => {
     it.each([
       ['typing', () => fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'New title' } })],
       ['a key the rich text editor handles', () => fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Enter' })],
+      ['a cut', () => fireEvent.cut(screen.getByLabelText('Title'))],
       ['a paste', () => fireEvent.paste(screen.getByLabelText('Title'))],
       ['a drop', () => fireEvent.drop(screen.getByLabelText('Title'))],
       ['a button press', () => fireEvent.click(screen.getByRole('button', { name: 'Save' }))],
     ])('asks instead once %s may have changed the record', async (_name, change) => {
       await replaceQuinn();
       change();
+      push(comesBack);
+      await act(async () => {});
+      expect(giveHold).not.toHaveBeenCalled();
+      expect(screen.getByRole('region', { name: 'Quinn Ash wants to edit this.' })).toBeInTheDocument();
+    });
+
+    it('asks instead when something was typed before the first check came back', async () => {
+      await open();
+      fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'New title' } });
+      push(held);
+      push(checked);
+      vi.mocked(claimHold).mockResolvedValue(true);
+      await wait(CHECK_WAIT_MS);
+      push({ ...ME, since: at(9, 31), unanswered: true, takenFromUid: 'quinn' });
       push(comesBack);
       await act(async () => {});
       expect(giveHold).not.toHaveBeenCalled();

@@ -84,6 +84,9 @@ export function useEditHold(key) {
   const [checking, setChecking] = useState(null);
   // The silent editor this one replaced, until something here is changed.
   const replaced = useRef(null);
+  // Something here may have been changed since the editor opened, also while
+  // the first check or the wait for an answer was still out.
+  const touched = useRef(false);
   // Whether this editor is giving the record back to that one, unchanged.
   const gaveBack = useRef(false);
   // The hold line, where focus goes when the bar does.
@@ -126,6 +129,7 @@ export function useEditHold(key) {
     setSeen(NO_HOLD);
     setChecking(null);
     replaced.current = null;
+    touched.current = false;
     gaveBack.current = false;
     const reads = !claimsOnOpen();
     readerRef.current = reads;
@@ -212,8 +216,14 @@ export function useEditHold(key) {
     if (!checking || !silent) return undefined;
     const timer = setTimeout(() => {
       if (opened.current?.instance !== checking) return;
-      replaced.current = silent;
-      run(key, checking, () => claimHold(key, checking, { unanswered: silent }).finally(() => setChecking((current) => (current === checking ? null : current))));
+      if (!touched.current) replaced.current = silent;
+      const over = () => setChecking((current) => (current === checking ? null : current));
+      // After a claim that landed, the listener ends the check together with
+      // the bar. Ending it here would show the full bar again for a moment.
+      run(key, checking, () => claimHold(key, checking, { unanswered: silent }).then(
+        (wrote) => { if (wrote !== true) over(); return wrote; },
+        (error) => { over(); throw error; },
+      ));
     }, CHECK_WAIT_MS);
     return () => clearTimeout(timer);
   }, [checking, silent, key, run]);
@@ -270,6 +280,7 @@ export function useEditHold(key) {
   // it does anyone; the outdated-save refusal still guards the save.
   const reading = reader && state === 'checking';
   const canSave = !reading && (state === 'off' || state === 'checking' || state === 'mine' || state === 'failed');
+  const locked = reading || ((state === 'held' || (state === 'free' && !hadIt)) && !typedEarly);
   return {
     state,
     lineId,
@@ -286,12 +297,17 @@ export function useEditHold(key) {
     barred: !canSave || Boolean(asker),
     // A reader's form is disabled. The person who lost the hold keeps
     // theirs enabled so the text can be selected and copied.
-    locked: reading || ((state === 'held' || (state === 'free' && !hadIt)) && !typedEarly),
+    locked,
     // The holder's tab is being asked whether it is still there.
     checking: state === 'held' && Boolean(checking),
     noteTyping: () => { if (state === 'checking') setTypedEarly(true); },
     // Anything done among the fields that may have changed the record.
-    noteChange: () => { replaced.current = null; gaveBack.current = false; },
+    noteChange: () => {
+      if (locked) return;
+      touched.current = true;
+      replaced.current = null;
+      gaveBack.current = false;
+    },
     nudges,
     nudge: () => setNudges((count) => count + 1),
     claim: () => { edits(); act(claimHold, { claim: true }); },
@@ -628,6 +644,7 @@ export function EditHoldFields({ hold, children }) {
           onPointerUpCapture={pressed}
           onKeyDownCapture={keyed}
           onInputCapture={() => { hold.noteChange(); hold.noteTyping(); }}
+          onCutCapture={hold.noteChange}
           onPasteCapture={hold.noteChange}
           onDropCapture={hold.noteChange}
         >
