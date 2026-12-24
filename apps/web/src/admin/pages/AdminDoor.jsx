@@ -20,7 +20,7 @@ export default function AdminDoor({ volunteer = false }) {
   return <div className="space-y-md">
     <AdminPageHeader title="Door check-in" />
     {closed ? <Notice message={closed} />
-      : <StripeCheckInPanel key={user?.uid} call={call} timezone={eventConfig.timezone} days={eventConfig.days} volunteer={volunteer} />}
+      : <StripeCheckInPanel key={user?.uid} uid={user?.uid} call={call} timezone={eventConfig.timezone} days={eventConfig.days} volunteer={volunteer} />}
     {volunteer ? null : <p><Link to="/admin/ticketing" className={linkButtonClass}>Look up, change or cancel a ticket</Link></p>}
   </div>;
 }

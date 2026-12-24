@@ -818,7 +818,9 @@ A ticket can be valid for certain event days only. When the event has more than 
 
 If a ticket does not admit anyone, the page says why: the ticket was canceled or refunded, the order is not paid, the ticket still waits for a payment or details, or the person's registration was withdrawn.
 
-If the connection drops during a check-in, check the same ticket again. A ticket never gets two arrivals for one event day.
+If a phone has no network, or no answer comes, the page keeps the check-in on the phone and says **Saved on this phone, waiting for network**, with the number that wait. The ticket is not checked yet, so the page cannot tell a canceled ticket from a good one. The phone sends each check-in by itself when the network is back, with the time of the scan, and the server counts it once. Keep the page open and stay signed in until the number is gone: without a network the page cannot open again. Finding a person by name needs the network.
+
+If the server refuses a saved check-in, the page shows the person or the code and the reason until someone selects **Clear**. This happens when a ticket was canceled, or when two phones let in the same ticket while both were offline: the second phone says that the ticket was already checked in. A ticket never gets two arrivals for one event day.
 
 If a payment response is lost, the purchaser uses **Resume existing checkout** or **Recover existing checkout**. A declined attempt can continue through its existing open Stripe session. Returning from Stripe, closing its window, or seeing a local countdown does not fulfill or cancel an order. Use the [support matrix](operator/stripe-ticketing.md#6-support-the-payment-and-the-attendee-separately) before suggesting another payment, refund, resend, or admission change.
 
