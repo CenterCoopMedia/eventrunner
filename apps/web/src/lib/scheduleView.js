@@ -221,13 +221,13 @@ export function readScheduleView(searchParams, known = {}) {
 
 /**
  * The URLSearchParams one view produces. Defaults are omitted, so a cleared
- * view keeps the clean URL it started from.
+ * view keeps the clean URL it started from. A picked day always stays: an
+ * address with no day opens on another day tomorrow.
  *
  * @param {{ q?: string, formats?: string[], tracks?: string[], day?: string | null, sort?: string }} view
- * @param {{ firstDayId?: string | null }} [defaults]
  * @param {URLSearchParams} [previousParams] parameters from the current URL
  */
-export function writeScheduleView(view, defaults = {}, previousParams) {
+export function writeScheduleView(view, previousParams) {
   const params = new URLSearchParams(previousParams);
   for (const key of ['q', 'format', 'track', 'day', 'sort']) params.delete(key);
   if (typeof view.q === 'string' && view.q) params.set('q', view.q);
@@ -237,7 +237,7 @@ export function writeScheduleView(view, defaults = {}, previousParams) {
   if (Array.isArray(view.tracks) && view.tracks.length > 0) {
     params.set('track', view.tracks.join(','));
   }
-  if (view.day && view.day !== defaults.firstDayId) params.set('day', view.day);
+  if (view.day) params.set('day', view.day);
   if (view.sort === 'saved') params.set('sort', 'saved');
   return params;
 }

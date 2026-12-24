@@ -118,3 +118,22 @@ test('compareStartTimes orders mixed stored clocks by the time, with no start fi
     [undefined, '9:00 AM', '09:30', '10:00', '2027-06-09T11:30:00', '1:00 PM'],
   );
 });
+
+test('openDayAt turns the day at 4:00 AM, so an evening past midnight is still its own day', () => {
+  const { openDayAt } = require('./zoneClock.cjs');
+  const days = [
+    { id: 'one', date: '2027-05-13', startTime: '09:00', endTime: '17:00' },
+    { id: 'party', date: '2027-05-13', startTime: '19:00', endTime: '23:30' },
+    { id: 'two', date: '2027-05-14', startTime: '09:00', endTime: '17:00' },
+  ];
+  const at = (local) => { const { id, current } = openDayAt(local, days); return [id, current]; };
+  assert.deepEqual(at('2027-05-12T20:00:00'), ['one', false]);
+  assert.deepEqual(at('2027-05-13T03:59:59'), ['one', false]);
+  assert.deepEqual(at('2027-05-13T04:00:00'), ['one', true]);
+  assert.deepEqual(at('2027-05-13T17:00:00'), ['party', true]);
+  assert.deepEqual(at('2027-05-14T00:30:00'), ['party', true]);
+  assert.deepEqual(at('2027-05-14T04:00:00'), ['two', true]);
+  assert.deepEqual(at('2027-05-15T03:59:59'), ['two', true]);
+  assert.deepEqual(at('2027-05-15T04:00:00'), ['two', false]);
+  assert.deepEqual(openDayAt('2027-05-15T04:00', []), { opens: '2027-05-15', id: null, current: false });
+});

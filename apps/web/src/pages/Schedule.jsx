@@ -459,9 +459,6 @@ export default function Schedule() {
     const day = previousView.day ?? (pendingParams.current ? null : fragmentDay);
     const params = writeScheduleView(
       { ...previousView, day, ...change },
-      // An address with no day opens on another day tomorrow, so during the
-      // event each picked day is in the address.
-      { firstDayId: openingDay === days[0]?.id ? openingDay : null },
       previous,
     );
     pendingParams.current = params;
