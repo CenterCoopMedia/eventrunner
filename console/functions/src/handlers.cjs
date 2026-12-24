@@ -64,7 +64,7 @@ const { REPORT_ALLOWED_HEADERS, reportOriginAllowed, reportProblemHandler, sendR
 const { getProblemReportReceipts, readProblemReportScreenshot } = require('./problemReportReceipts.cjs');
 const { reportOutcomeHandler } = require('./problemReportOutcome.cjs');
 const { emailReconcileHandler } = require('./emailReconcile.cjs');
-const { checkSiteErrors, listSiteErrors, siteErrorsHandler } = require('./siteErrors.cjs');
+const { checkSiteErrors, listSiteErrors, resolveSiteErrors, siteErrorsHandler } = require('./siteErrors.cjs');
 const { reportCheckHandler } = require('./problemReportCheck.cjs');
 const { freshScreenshotAuth } = require('shared/screenshots');
 const { STRIPE_WEBHOOK_FUNCTION, STRIPE_WEBHOOK_SECRET, stripeConnectWebhook } = require('./stripeWebhooks.cjs');
@@ -117,6 +117,7 @@ const ENDPOINTS = Object.freeze({
   redeploySite: { action: redeploySite, deployments: true },
   listSiteErrors: { action: listSiteErrors },
   checkSiteErrors: { action: checkSiteErrors, github: true },
+  resolveSiteErrors: { action: resolveSiteErrors, github: true },
   deleteSpamApplication: { action: deleteSpamApplication, connect: true },
   getConsoleSettings: { action: getConsoleSettings },
   saveConsoleSettings: { action: saveConsoleSettings },

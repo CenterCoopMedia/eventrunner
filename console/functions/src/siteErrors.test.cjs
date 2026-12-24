@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { test } = require('node:test');
 const { makeFakeDb, makeReq, makeRes } = require('./fakes.cjs');
-const { checkSiteErrors, listSiteErrors, readSiteErrors, siteErrorsHandler } = require('./siteErrors.cjs');
+const { checkSiteErrors, listSiteErrors, readSiteErrors, resolveSiteErrors, siteErrorsHandler } = require('./siteErrors.cjs');
 
 const REPO = 'CenterCoopMedia/eventrunner';
 const NOW = Date.parse('2026-12-23T12:00:00Z');
@@ -50,7 +50,7 @@ test('each finished site is asked with the site token and its counts are kept by
   assert.equal(sites[0].id, 'event-one', 'the site with new errors is first');
   assert.deepEqual([sites[0].open, sites[0].newInLastDay, sites[0].listed, sites[0].checkedAt], [7, 2, 3, '2026-12-23T12:00:00.000Z']);
   assert.deepEqual(sites[0].groups, [
-    { kind: 'client-error', route: '/schedule', count: 2, lastSeenAt: '2026-12-23T11:59:00.000Z' },
+    { kind: 'client-error', route: '/schedule', count: 2, lastSeenAt: '2026-12-23T11:59:00.000Z', resolve: { state: 'open' } },
     { kind: 'function', route: null, count: 1, lastSeenAt: '2026-12-23T11:59:00.000Z' },
   ]);
 });
@@ -142,6 +142,111 @@ test('a check that could not start says so and the sites stay due', async () => 
   assert.ok(kit.db.read('site_error_state/request').requestedAt);
 });
 
+/** One site with page errors, read once. `press` asks to resolve /schedule as the page showed it. */
+async function resolveKit() {
+  const open = { open: 2, newInLastDay: 0, rows: [row('client-error', '/schedule'), row('warning', null)] };
+  const kit = setup({ 'event-one': open });
+  const started = [];
+  const deps = { ...kit.deps, dispatchWorkflow: async (name) => { started.push(name); } };
+  await readSiteErrors(kit.deps, 't');
+  const seenAt = new Date(NOW).toISOString();
+  const press = (extra = {}, run = deps) => resolveSiteErrors(run, { user, body: { site: 'event-one', route: '/schedule', seenAt, ...extra } });
+  const group = async (route = '/schedule') => (await byId(kit))['event-one'].groups.find((entry) => entry.route === route);
+  const sent = () => kit.calls.filter(({ url }) => url.includes('event-one')).map(({ options }) => JSON.parse(options.body).resolve);
+  const audit = () => kit.db.paths('console_audit/').map((path) => kit.db.read(path));
+  return { ...kit, audit, deps, group, open, press, sent, started };
+}
+
+test('Resolve asks the site once for what the page showed, and says when the error comes back', async () => {
+  const kit = await resolveKit();
+  assert.deepEqual([(await kit.group()).resolve, (await kit.group(null)).resolve], [{ state: 'open' }, undefined], 'only a page error can be resolved here');
+  await kit.press();
+  await kit.press();
+  assert.deepEqual(kit.started, ['emailReconcile']);
+  assert.deepEqual(kit.audit().map(({ action, project, route, by }) => ({ action, project, route, by })), [
+    { action: 'resolve-site-errors', project: 'event-one', route: '/schedule', by: 'ops' },
+  ]);
+  assert.equal((await kit.group()).resolve.state, 'waiting');
+  assert.equal((await list(kit)).waiting, true);
+
+  kit.clock.at += MIN;
+  kit.answers['event-one'] = { open: 1, newInLastDay: 0, rows: [row('warning', null)], resolved: [{ count: 1, done: true }] };
+  await readSiteErrors(kit.deps, 't');
+  assert.deepEqual(kit.sent(), [[], [{ route: '/schedule', through: NOW }]]);
+  assert.equal(kit.calls.length, 4, 'the other sites are not due');
+  assert.equal(await kit.group(), undefined);
+  assert.equal((await list(kit)).waiting, false);
+
+  kit.clock.at += 30 * MIN;
+  kit.answers['event-one'] = { ...kit.open, rows: [row('client-error', '/schedule', kit.clock.at - MIN)], resolved: [] };
+  await readSiteErrors(kit.deps, 't');
+  assert.deepEqual((await kit.group()).resolve, { state: 'open', cameBackAfter: new Date(NOW).toISOString() });
+  await kit.press({ seenAt: new Date(kit.clock.at).toISOString() });
+  assert.equal((await kit.group()).resolve.state, 'waiting', 'it can be resolved again');
+});
+
+test('a resolve waits for a site that does not answer, and goes on when the site needs a second call', async () => {
+  const kit = await resolveKit();
+  await kit.press();
+  for (const [answer, state] of [[503, 'waiting'], [404, 'waiting'], [{ ...kit.open, resolved: [{ count: 300, done: false }] }, 'waiting'], [{ ...kit.open, resolved: [{ count: 5, done: true }] }, 'open']]) {
+    kit.clock.at += 10 * MIN;
+    kit.answers['event-one'] = answer;
+    await readSiteErrors(kit.deps, 't');
+    assert.equal((await kit.group()).resolve.state, state, JSON.stringify(answer));
+  }
+  assert.equal(kit.db.read(kit.db.paths('site_error_resolves/')[0]).count, 305);
+});
+
+test('a site from before Resolve says so, and can be asked again after a deploy', async () => {
+  const kit = await resolveKit();
+  await kit.press();
+  kit.clock.at += MIN;
+  await readSiteErrors(kit.deps, 't');
+  assert.equal((await kit.group()).resolve.state, 'refused');
+  assert.equal((await list(kit)).waiting, false);
+  await kit.press();
+  assert.equal((await kit.group()).resolve.state, 'waiting');
+});
+
+test('a request made while the site answers an older one is kept', async () => {
+  const kit = await resolveKit();
+  await kit.press();
+  kit.clock.at += 30 * MIN;
+  const fetch = async (url, options) => {
+    if (url.includes('event-one')) {
+      await kit.db.doc('site_error_checks/event-one').update({ checkedAt: new Date(NOW + 20 * MIN) });
+      await kit.press({ seenAt: new Date(NOW + 20 * MIN).toISOString() });
+      return { ok: true, status: 200, json: async () => ({ ...kit.open, resolved: [{ count: 1, done: true }] }) };
+    }
+    return kit.deps.fetch(url, options);
+  };
+  await readSiteErrors({ ...kit.deps, fetch }, 't');
+  assert.equal((await kit.group()).resolve.state, 'waiting');
+});
+
+test('an old tab covers only what it showed, and cannot name what the page did not', async () => {
+  const kit = await resolveKit();
+  await kit.press({ seenAt: new Date(NOW - 60 * MIN).toISOString() });
+  kit.clock.at += MIN;
+  await readSiteErrors(kit.deps, 't');
+  assert.deepEqual(kit.sent().at(-1), [{ route: '/schedule', through: NOW - 60 * MIN }]);
+  for (const body of [{ route: '/speakers' }, { route: null }, { site: 'event-nine' }, { seenAt: new Date(NOW + 9 * MIN).toISOString() }]) {
+    await assert.rejects(kit.press(body), { status: 409 }, JSON.stringify(body));
+  }
+  for (const body of [{ site: '../x' }, { site: null }, { route: '/pat@example.org' }, { route: undefined }, { seenAt: 'soon' }]) {
+    await assert.rejects(kit.press(body), { status: 400 }, JSON.stringify(body));
+  }
+});
+
+test('a resolve is kept when its run could not start, and goes with a removed site', async () => {
+  const kit = await resolveKit();
+  await kit.press({}, { ...kit.deps, dispatchWorkflow: async () => { throw new Error('HTTP 403'); } });
+  assert.equal((await kit.group()).resolve.state, 'waiting');
+  await kit.db.doc('applications/a1').delete();
+  await readSiteErrors(kit.deps, 't');
+  assert.deepEqual(kit.db.paths('site_error_resolves/'), []);
+});
+
 test('a site whose check stopped is marked late', async () => {
   const kit = setup();
   await readSiteErrors(kit.deps, 't');
@@ -152,7 +257,7 @@ test('a site whose check stopped is marked late', async () => {
 
 test('only an operator may read the page or start a check', async () => {
   const { deps } = setup();
-  for (const action of [listSiteErrors, checkSiteErrors]) {
+  for (const action of [listSiteErrors, checkSiteErrors, resolveSiteErrors]) {
     await assert.rejects(action(deps, { user: { uid: 'x', email: 'x@example.org' } }), { status: 403 });
   }
 });

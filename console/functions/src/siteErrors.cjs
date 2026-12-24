@@ -13,10 +13,17 @@
  * A read that fails never clears a count: the last good numbers stay, with the
  * time they were read, beside the state of the failed read.
  *
+ * An operator can resolve a site's page errors from the Console. The request
+ * waits in `site_error_resolves` until the workflow's next call to that site,
+ * because only the workflow's token opens the site. It covers what the page
+ * showed (`through`, the time of that read), so an error that came later stays
+ * open and the page says that it is new.
+ *
  * The workflow's log is public, so the answer to it is only `attention` and a
  * time. Which site it is, and how many errors, is on the Console page.
  */
 
+const crypto = require('node:crypto');
 const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
 const { toIso, toMillis } = require('./access.cjs');
 const { requestTitle } = require('./answers.cjs');
@@ -27,12 +34,17 @@ const { requireOperator, reviewedAnswers, siteNameOf } = require('./reviewAccess
 const AUDIENCE = 'eventrunner-site-errors-read';
 const WORKFLOW = '.github/workflows/email-reconcile.yml';
 const CHECKS = 'site_error_checks';
+const RESOLVES = 'site_error_resolves';
+const RESOLVABLE_KIND = 'client-error';
+// The site takes this many in one call (functions/src/telemetry/siteErrorCheck.cjs).
+const RESOLVES_PER_CALL = 50;
 const REQUEST = ['site_error_state', 'request'];
 // The workflow runs every 10 minutes, give or take; 25 makes every third run read.
 const READ_EVERY_MS = 25 * 60 * 1000;
 const REQUEST_AGAIN_MS = 2 * 60 * 1000;
 const SITE_TIMEOUT_MS = 20 * 1000;
 const KIND_RE = /^[a-z0-9-]{1,80}$/;
+const PROJECT_RE = /^[a-z][a-z0-9-]{4,29}$/;
 const ROUTE_RE = /^\/[a-z*-]*(?:\/[a-z*-]+){0,3}$/;
 
 const count = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -54,20 +66,21 @@ function groupRows(rows) {
   return [...groups.values()].sort((a, b) => b.count - a.count || (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0));
 }
 
-/** One site's answer: its counts, or only the state of a read that failed. */
-async function askSite({ fetch }, { projectId, region }, token) {
+/** One site's answer: its counts and what it resolved, or only the state of a read that failed. */
+async function askSite({ fetch }, { projectId, region }, token, resolves) {
   try {
     const response = await fetch(`https://${region}-${projectId}.cloudfunctions.net/siteErrorCheck`, {
-      method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(SITE_TIMEOUT_MS),
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(SITE_TIMEOUT_MS),
+      body: JSON.stringify({ resolve: resolves.map(({ route, through }) => ({ route, through: toMillis(through) })) }),
     });
     // A site deployed before the check existed has no such function.
-    if (response.status === 404) return { state: 'too-old' };
-    if (!response.ok) return { state: 'no-answer' };
-    const { open, newInLastDay, rows } = await response.json();
-    if (!count(open) || !count(newInLastDay) || !Array.isArray(rows)) return { state: 'no-answer' };
-    return { state: 'ok', open, newInLastDay, listed: rows.length, groups: groupRows(rows) };
+    if (response.status === 404) return { check: { state: 'too-old' } };
+    if (!response.ok) return { check: { state: 'no-answer' } };
+    const { open, newInLastDay, rows, resolved } = await response.json();
+    if (!count(open) || !count(newInLastDay) || !Array.isArray(rows)) return { check: { state: 'no-answer' } };
+    return { check: { state: 'ok', open, newInLastDay, listed: rows.length, groups: groupRows(rows) }, resolved: Array.isArray(resolved) ? resolved : [] };
   } catch {
-    return { state: 'no-answer' };
+    return { check: { state: 'no-answer' } };
   }
 }
 
@@ -77,22 +90,39 @@ async function askSite({ fetch }, { projectId, region }, token) {
  */
 const needsAttention = (check) => check.newInLastDay > 0 || check.state === 'no-answer' || (check.state === 'too-old' && Boolean(check.checkedAt));
 
+/** Keep what a site answered to one resolve request, unless a newer one took its place meanwhile. */
+async function recordResolve({ db }, { ref, through }, answer, at) {
+  await db.runTransaction(async (tx) => {
+    const current = (await tx.get(ref)).data();
+    if (current?.state !== 'waiting' || toMillis(current.through) !== toMillis(through)) return;
+    // A site from before Resolve answers with counts only. Nothing changed there, and asking again would not help.
+    if (!count(answer?.count)) tx.update(ref, { state: 'refused' });
+    else tx.update(ref, { count: current.count + answer.count, ...(answer.done === true ? { state: 'done', resolvedAt: new Date(at) } : {}) });
+  });
+}
+
 /** Read each site that is due. @returns {Promise<{ attention: boolean, checkedAt: string }>} */
 async function readSiteErrors(deps, siteErrorToken) {
   const { db, now } = deps;
   const at = now();
-  const [sites, stored, request] = await Promise.all([
-    clientSites(deps), db.collection(CHECKS).get(), db.collection(REQUEST[0]).doc(REQUEST[1]).get(),
+  const [sites, stored, request, asked] = await Promise.all([
+    clientSites(deps), db.collection(CHECKS).get(), db.collection(REQUEST[0]).doc(REQUEST[1]).get(), db.collection(RESOLVES).get(),
   ]);
   const checks = new Map(stored.docs.map((doc) => [doc.id, doc.data()]));
   const requestedAt = timeOr(request.data()?.requestedAt, -Infinity);
   const known = new Set(sites.map((site) => site.projectId));
-  await Promise.all([...checks.keys()].filter((id) => !known.has(id)).map((id) => db.collection(CHECKS).doc(id).delete()));
+  await Promise.all([
+    ...stored.docs.filter((doc) => !known.has(doc.id)), ...asked.docs.filter((doc) => !known.has(doc.data().project)),
+  ].map((doc) => doc.ref.delete()));
   const current = await Promise.all(sites.map(async (site) => {
     const before = checks.get(site.projectId);
     const triedAt = timeOr(before?.triedAt, -Infinity);
-    if (at - triedAt < READ_EVERY_MS && triedAt >= requestedAt) return before;
-    const answer = await askSite(deps, site, siteErrorToken);
+    const resolves = asked.docs.map((doc) => ({ ...doc.data(), ref: doc.ref }))
+      .filter((resolve) => resolve.project === site.projectId && resolve.state === 'waiting').slice(0, RESOLVES_PER_CALL);
+    if (at - triedAt < READ_EVERY_MS && triedAt >= requestedAt && !resolves.length) return before;
+    const { check: answer, resolved } = await askSite(deps, site, siteErrorToken, resolves);
+    // A site that did not answer is asked again by the next run.
+    if (resolved) await Promise.all(resolves.map((resolve, i) => recordResolve(deps, resolve, resolved[i], at)));
     const check = {
       ...before, ...answer, appId: site.appId, triedAt: new Date(at), ...(answer.state === 'ok' ? { checkedAt: new Date(at) } : {}),
     };
@@ -142,12 +172,23 @@ function siteErrorsHandler(deps) {
   };
 }
 
+/** One request for each page of a site, so two people who press at once make one. */
+const resolveId = (project, route) => `${project}__${crypto.createHash('sha256').update(JSON.stringify(route)).digest('hex').slice(0, 32)}`;
+
+/** What the page says beside a group: `state` is `open`, `waiting` or `refused`. */
+function resolveState(resolve, group) {
+  if (!resolve) return { state: 'open' };
+  if (resolve.state !== 'done') return { state: resolve.state };
+  return { state: 'open', ...(group.lastSeenAt > toMillis(resolve.through) ? { cameBackAfter: toIso(resolve.through) } : {}) };
+}
+
 /** The Console page: every checked site, most new errors first, then most open. */
 async function listSiteErrors({ db, now = Date.now }, { user }) {
   await requireOperator(db, user);
-  const [stored, request] = await Promise.all([
-    db.collection(CHECKS).get(), db.collection(REQUEST[0]).doc(REQUEST[1]).get(),
+  const [stored, request, asked] = await Promise.all([
+    db.collection(CHECKS).get(), db.collection(REQUEST[0]).doc(REQUEST[1]).get(), db.collection(RESOLVES).get(),
   ]);
+  const resolves = new Map(asked.docs.map((doc) => [doc.id, doc.data()]));
   const checks = stored.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
   const withApp = checks.filter((check) => check.appId);
   const apps = withApp.length ? await db.getAll(...withApp.map((check) => db.collection('applications').doc(check.appId))) : [];
@@ -168,10 +209,13 @@ async function listSiteErrors({ db, now = Date.now }, { user }) {
     late: at - toMillis(check.triedAt) > 3 * READ_EVERY_MS,
     ...(check.checkedAt ? {
       open: check.open, newInLastDay: check.newInLastDay, listed: check.listed,
-      groups: check.groups.map((group) => ({ ...group, lastSeenAt: group.lastSeenAt === null ? null : new Date(group.lastSeenAt).toISOString() })),
+      groups: check.groups.map((group) => ({
+        ...group, lastSeenAt: group.lastSeenAt === null ? null : new Date(group.lastSeenAt).toISOString(),
+        ...(group.kind === RESOLVABLE_KIND ? { resolve: resolveState(resolves.get(resolveId(check.id, group.route)), group) } : {}),
+      })),
     } : {}),
   })).sort((a, b) => (b.newInLastDay ?? 0) - (a.newInLastDay ?? 0) || (b.open ?? 0) - (a.open ?? 0) || a.name.localeCompare(b.name));
-  const waiting = checks.some((check) => toMillis(check.triedAt) < requestedAt);
+  const waiting = checks.some((check) => toMillis(check.triedAt) < requestedAt) || [...resolves.values()].some((resolve) => resolve.state === 'waiting');
   return { body: { sites, waiting } };
 }
 
@@ -197,4 +241,36 @@ async function checkSiteErrors({ db, now = Date.now, log, dispatchWorkflow }, { 
   return { body: { requested: true } };
 }
 
-module.exports = { AUDIENCE, checkSiteErrors, listSiteErrors, readSiteErrors, siteErrorsHandler };
+/**
+ * "Resolve" for one site's errors on one page. `seenAt` is the check time the
+ * operator's page showed, so an old tab covers only what it showed.
+ */
+async function resolveSiteErrors({ db, now = Date.now, log, dispatchWorkflow }, { body, user }) {
+  await requireOperator(db, user);
+  const { site, route } = body;
+  const through = Date.parse(body.seenAt);
+  if (typeof site !== 'string' || !PROJECT_RE.test(site) || !(route === null || (typeof route === 'string' && ROUTE_RE.test(route))) || !Number.isFinite(through)) {
+    throw new ConsoleError(400, 'bad-request', 'Choose the errors to resolve.');
+  }
+  const ref = db.collection(RESOLVES).doc(resolveId(site, route));
+  const at = new Date(now());
+  const added = await db.runTransaction(async (tx) => {
+    const check = (await tx.get(db.collection(CHECKS).doc(site))).data();
+    const current = (await tx.get(ref)).data();
+    if (!check?.checkedAt || through > toMillis(check.checkedAt) || !check.groups.some((group) => group.kind === RESOLVABLE_KIND && group.route === route)) {
+      throw new ConsoleError(409, 'errors-changed', 'These errors are no longer on the list. Reload the page to see what is open now.');
+    }
+    // The same request again, or one from an older tab.
+    if (current && current.state !== 'refused' && toMillis(current.through) >= through) return false;
+    tx.set(ref, { project: site, route, through: new Date(through), state: 'waiting', count: 0, by: user.uid, at });
+    tx.create(db.collection('console_audit').doc(), { action: 'resolve-site-errors', project: site, route, by: user.uid, at });
+    return true;
+  });
+  if (added) {
+    // The request is stored, so when this start fails the next scheduled run carries it.
+    await dispatchWorkflow('emailReconcile').catch((err) => log.error('site errors: the resolve run did not start', err?.message));
+  }
+  return { body: { requested: true } };
+}
+
+module.exports = { AUDIENCE, checkSiteErrors, listSiteErrors, readSiteErrors, resolveSiteErrors, siteErrorsHandler };
