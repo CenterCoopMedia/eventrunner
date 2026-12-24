@@ -619,6 +619,28 @@ describe('creating and editing a block', () => {
     // client-side, since the generic content endpoints validate only
     // reserved keys, never block shape.
     expect(fetch).not.toHaveBeenCalled();
+    // The summary links each field (#2551), and a fixed field leaves it.
+    expect(alert).toHaveTextContent('Fix 6 things before saving.');
+    await waitFor(() => expect(alert).toHaveFocus());
+    fireEvent.click(within(alert).getByRole('button', { name: 'Caption: is required.' }));
+    expect(screen.getByLabelText(/^Caption/)).toHaveFocus();
+    fireEvent.change(screen.getByLabelText(/^Figure/), { target: { value: '42' } });
+    expect(await screen.findByText('Fix 5 things before saving.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Figure/)).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('links a gallery with no pictures to the way to choose them', async () => {
+    sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/_new');
+
+    await chooseBlockType('Gallery');
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Fix 1 thing before saving.');
+    fireEvent.click(within(alert).getByRole('button', { name: /is required/ }));
+    expect(screen.getByRole('button', { name: 'Choose pictures…' })).toHaveFocus();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   // The stat contract (design brief §2.1.1) is enforced from PR3 on: the
@@ -935,5 +957,31 @@ describe('server errors and publish skips', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     expect(bodyOf(2)).toEqual({ queueId: 'queue-9' });
     expect(await screen.findByText('Published.', { selector: 'p[role="status"]' })).toBeInTheDocument();
+  });
+
+  it('keeps the notice of a stored draft when the page then refuses a save', async () => {
+    sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
+    sources.cmsContent_drafts = [BODY_BLOCK_DRAFT];
+    fetch
+      .mockResolvedValueOnce(okResponse({ docId: 'intro__body', status: 'dirty' }))
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: { code: 'publish-failed', message: 'Publish failed part-way.' }, queueId: 'queue-9' }),
+      });
+
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
+    fireEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+    await screen.findByRole('button', { name: 'Resume publish' });
+
+    const editor = await findRichText();
+    act(() => {
+      Quill.find(editor.parentElement).setText('', 'user');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText('Fix 1 thing before saving.')).toBeInTheDocument();
+    expect(screen.getByText('The draft is saved, and it is not published')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resume publish' })).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

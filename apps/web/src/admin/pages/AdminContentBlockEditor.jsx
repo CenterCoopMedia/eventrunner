@@ -33,10 +33,11 @@ import { featureLabel } from '../featureChoices.js';
 import { useAdminApi } from '../adminApi.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import ContentTranslations from '../components/ContentTranslations.jsx';
 import RichTextField from '../components/RichTextField.jsx';
-import { contentError } from '../contentError.js';
+import { contentError, isFieldRefusal } from '../contentError.js';
 import { useAdminPages } from '../useAdminPages.js';
 import { useAdminContent } from '../useAdminContent.js';
 import {
@@ -108,6 +109,16 @@ const BUTTON_COLOR_NAMES = {
 
 /** A banner's fields that only the picture background uses. */
 const BANNER_PICTURE_FIELDS = Object.freeze(['image', 'alt', 'gradient', 'imageSize', 'imageSide']);
+
+/** The required fields a save would refuse, in the editor's words. */
+function requiredContentErrors(content) {
+  return validateRequiredContent(content).map((item) => ({
+    ...item,
+    message: item.field === 'blockType' ? 'Choose a content type.'
+      : item.field === 'limit' ? 'Enter a whole number of 1 or more, or clear the field.'
+        : item.message,
+  }));
+}
 
 /** What each choice is called in the editor, by block type and field. */
 const CHOICE_LABELS = {
@@ -579,13 +590,16 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     if (error) errorRef.current?.focus();
   }, [error]);
 
+  // Refused saves since the last one sent. The required fields are checked
+  // as they change until then.
+  const [attempt, setAttempt] = useState(0);
   const fieldErrors = useMemo(() => {
     const map = new Map();
-    for (const segment of error?.fieldErrors ?? []) {
+    for (const segment of [...(attempt > 0 ? requiredContentErrors(content) : []), ...(error?.fieldErrors ?? [])]) {
       if (segment.field && !map.has(segment.field)) map.set(segment.field, segment.message);
     }
     return map;
-  }, [error]);
+  }, [attempt, content, error]);
   const errorFor = (name) => fieldErrors.get(name);
 
   useEffect(() => {
@@ -742,26 +756,19 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   async function save({ publish }) {
     if (busy !== null || unconfirmedSave) return;
     const textDraftsAtSave = { ...textDraftsRef.current };
-    setError(null);
-    setErrorTitle(undefined);
     setStatus('');
-    setResumeQueueId(null);
     // Give immediate field feedback before the server repeats the same
-    // required-field contract at the write boundary.
-    const validationErrors = validateRequiredContent(content).map((item) => ({
-      ...item,
-      message: item.field === 'blockType' ? 'Choose a content type.'
-        : item.field === 'limit' ? 'Enter a whole number of 1 or more, or clear the field.'
-          : item.message,
-    }));
-    if (validationErrors.length > 0) {
-      setError({
-        message: 'Fill in the required fields before saving.',
-        fieldErrors: validationErrors,
-        clientValidation: true,
-      });
+    // required-field contract at the write boundary. The page's own list
+    // replaces the server's list of fields; a notice of what was stored stays.
+    if (requiredContentErrors(content).length > 0) {
+      if (isFieldRefusal(error) && !errorTitle) setError(null);
+      setAttempt((count) => count + 1);
       return;
     }
+    setAttempt(0);
+    setError(null);
+    setErrorTitle(undefined);
+    setResumeQueueId(null);
     let nextFieldId = String(fieldId ?? '').trim();
     if (!isExisting && !nextFieldId) {
       const taken = new Set();
@@ -1085,11 +1092,8 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       />
 
       <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? pageSectionPath(pageId, sectionId) : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-      <ServerErrorSummary
-        error={error}
-        errorRef={errorRef}
-        title={error?.clientValidation ? 'Fill in the required fields' : errorTitle}
-      />
+      <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+      <FormErrorSummary formRef={formRef} attempt={attempt} active={attempt > 0} />
       <EditConflictNotice
         conflict={editConflict.conflict}
         // A block created here reaches the listener after its save. Until its
