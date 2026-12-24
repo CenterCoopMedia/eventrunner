@@ -313,9 +313,11 @@ test('the two longest suites run in shards, and each shard is told its slice', (
   const job = (name, next) => workflow.slice(workflow.indexOf(`\n  ${name}:`), workflow.indexOf(`\n  ${next}:`));
 
   const e2e = job('e2e', 'gate');
-  assert.match(e2e, /strategy:\s+fail-fast: false\s+matrix:\s+shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.e2eConsoleOnly == 'true' && '\[1\]' \|\| '\[1, 2, 3, 4\]'\) \}\}/);
-  assert.match(e2e, /PLAYWRIGHT_SHARD: .*e2eConsoleOnly != 'true' && format\('\{0\}\/4', matrix\.shard\)/);
-  // The demo evidence is one job's work, not four.
+  // The shard count stands in scripts/ci/e2e-shards.cjs; the changes job reads it.
+  assert.match(job('changes', 'dco'), /run: node scripts\/ci\/e2e-shards\.cjs --matrix >> "\$GITHUB_OUTPUT"/);
+  assert.match(e2e, /strategy:\s+fail-fast: false\s+matrix:\s+shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.e2eConsoleOnly == 'true' && '\[1\]' \|\| needs\.changes\.outputs\.e2eShards\) \}\}/);
+  assert.match(e2e, /PLAYWRIGHT_SHARD: .*e2eConsoleOnly != 'true' && format\('\{0\}\/\{1\}', matrix\.shard, needs\.changes\.outputs\.e2eShardCount\)/);
+  // The demo evidence is one job's work, not one per shard.
   for (const step of ['demo_builds', 'demo_visuals']) {
     const at = e2e.indexOf(`id: ${step}`);
     assert.match(e2e.slice(at, at + 350), /matrix\.shard == 1/, step);

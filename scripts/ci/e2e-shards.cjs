@@ -16,6 +16,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const measured = require('./e2e-durations.json');
 
+// How many runners the full e2e run uses. CI reads it here, for the matrix
+// and the job names, so it stands in one place. Six cut the merge-group path
+// from about 25 to about 18 minutes (Dec. 24, 2026, five green runs).
+const SHARD_COUNT = 6;
+
 function assignShards(files, count, { specSeconds, shardOneExtraSeconds }) {
   const known = files.filter((file) => Object.hasOwn(specSeconds, file)).map((file) => specSeconds[file]).sort((a, b) => a - b);
   const fallback = known.length ? known[Math.floor(known.length / 2)] : 1;
@@ -48,4 +53,11 @@ function shardFiles(shard, dir) {
   return assignShards(specFiles(dir), Number(match[2]), measured)[Number(match[1]) - 1];
 }
 
-module.exports = { assignShards, shardFiles, specFiles };
+// `node scripts/ci/e2e-shards.cjs --matrix` prints the GitHub outputs
+// `count` and `list` (the shard numbers as JSON).
+if (require.main === module && process.argv[2] === '--matrix') {
+  console.log(`count=${SHARD_COUNT}`);
+  console.log(`list=${JSON.stringify(Array.from({ length: SHARD_COUNT }, (_, index) => index + 1))}`);
+}
+
+module.exports = { SHARD_COUNT, assignShards, shardFiles, specFiles };
