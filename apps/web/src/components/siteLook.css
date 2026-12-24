@@ -1632,3 +1632,106 @@
 @media (forced-colors: active) {
   [data-home-form] .event-hero__label { border: 1px solid CanvasText; }
 }
+
+/* ---- Gallery's schedule (#550): the room view as a floor plan --------------
+   Rooms with walls between them, the hours at the left, and a door at each
+   room's foot. The page draws it only with session cards (FloorPlan.jsx). */
+[data-theme='gallery'] .schedule-screen--cards .schedule-days button[aria-pressed='true'] { border-block-end-color: rgb(var(--color-accent-soft-rgb)); }
+@media screen {
+  .floor-plan {
+    --floor-wall: 4px;
+    --floor-ink: rgb(var(--color-text-primary-rgb));
+    --schedule-time-ink: var(--floor-ink);
+    margin-block-start: var(--space-md);
+  }
+  .schedule-day--cards:has(.floor-plan) .schedule-day-mark { display: none; }
+  .schedule-day--cards:has(.floor-plan) > :nth-child(2) { grid-column: 1 / -1; }
+  .floor-plan__links ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-sm); }
+  .floor-plan__links a { display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: .3em; }
+  .floor-plan__floor + .floor-plan__floor { margin-block-start: var(--space-xl); }
+  .floor-plan h3 { font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.15; letter-spacing: -.02em; }
+  .floor-plan .schedule-slot__clock { font-weight: 400; letter-spacing: -.02em; }
+  .floor-plan__sessions { display: grid; gap: var(--space-sm); }
+  .floor-plan__room {
+    position: relative;
+    border: var(--floor-wall) solid var(--floor-ink);
+    padding: var(--space-sm) var(--space-xs) 5.5rem;
+  }
+  .floor-plan__room + .floor-plan__room, .floor-plan__open { margin-block-start: var(--space-lg); }
+  .floor-plan__name { margin-block-end: var(--space-sm); }
+  .floor-plan__open > h3 { margin-block-end: var(--space-sm); }
+  /* The opening is the page's ground over the wall, the leaf and its swing
+     stand in it. */
+  .floor-plan__door {
+    position: absolute;
+    inset-block-end: calc(-1 * var(--floor-wall));
+    inset-inline-end: 1.5rem;
+    inline-size: 66px;
+    block-size: 68px;
+    color: var(--floor-ink);
+    background: linear-gradient(rgb(var(--color-surface-rgb)), rgb(var(--color-surface-rgb))) 4px 100% / calc(100% - 4px) var(--floor-wall) no-repeat;
+  }
+  .floor-plan:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .session-tile {
+    border: 0;
+    padding: var(--space-sm);
+    background-color: var(--look-card-surface);
+    --color-text-secondary-rgb: var(--look-card-muted-rgb, var(--brand-ink-muted-rgb));
+  }
+  /* The large time on a phone's card says when; the small one stays for a
+     screen reader. */
+  .floor-plan .session-tile .schedule-slot__time { align-items: baseline; }
+}
+@media screen and (max-width: 63.99rem) {
+  .floor-plan__time { display: none; }
+  .floor-plan .session-tile__fact--time {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media screen and (min-width: 64rem) {
+  .floor-plan__links, .floor-plan .session-tile .schedule-slot__time { display: none; }
+  .floor-plan__floor {
+    display: grid;
+    grid-template-columns: 6rem repeat(var(--floor-rooms), minmax(0, 1fr));
+    /* The room's name, a row for each time, the door. */
+    grid-template-rows: auto repeat(var(--floor-rows), auto) 5rem;
+    row-gap: var(--space-sm);
+  }
+  .floor-plan__room, .floor-plan__open {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+  }
+  .floor-plan__room { grid-column: var(--floor-room); padding-block-end: 0; }
+  /* Two rooms share the wall between them. */
+  .floor-plan__room + .floor-plan__room { margin-block-start: 0; margin-inline-start: calc(-1 * var(--floor-wall)); }
+  .floor-plan__name { margin: 0; padding-inline: var(--space-2xs); }
+  .floor-plan__sessions { grid-row: 2 / -2; grid-template-rows: subgrid; row-gap: var(--space-sm); }
+  .floor-plan__sessions > li { grid-row: var(--floor-row); align-self: start; }
+  .floor-plan__door { inset-inline: 1.5rem auto; }
+  .floor-plan__time {
+    grid-column: 1;
+    grid-row: calc(var(--floor-row) + 1);
+    position: static;
+    align-items: flex-start;
+    padding-block-start: var(--space-sm);
+  }
+  .floor-plan__time .schedule-slot__clock { font-size: 1.75rem; }
+  /* A session with no room, such as lunch, runs across all of them. */
+  .floor-plan__open { grid-column: 2 / -1; z-index: 1; padding-inline: var(--space-sm); pointer-events: none; }
+  .floor-plan__open li { pointer-events: auto; }
+  .floor-plan__open > h3 {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

@@ -764,6 +764,8 @@ Use this style for exhibitions, design conferences and museum programs.
 
 **home-form-note.** The home page of this style has one arrangement of its own, for both card looks (siteLook.css).
 
+**site-style-note.** Session cards, so that the schedule of this style is a floor plan: rooms side by side with the hours at the left (FloorPlan.jsx).
+
 **tokens-note.** Remaps existing tier 2 and tier 3 tokens. The brand's light step is the floor mark under the open page. On a home page with cards the event name stands on the wall above the picture, the facts hang beside the picture as a wall label, each section has its name in the left column, and the figures are one sentence.
 
 ### Heading face: `headingFace`

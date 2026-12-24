@@ -37,10 +37,11 @@ import SortControl from '../components/forms/SortControl.jsx';
 import SegmentedControl from '../components/forms/SegmentedControl.jsx';
 import ScheduleGrid from '../components/ScheduleGrid.jsx';
 import ScheduleCards from '../components/schedule/ScheduleCards.jsx';
+import FloorPlan from '../components/schedule/FloorPlan.jsx';
 import { SessionTypeIcon } from '../components/schedule/SessionTypeChip.jsx';
 import { sessionFormatWord, sessionTypeLabel, sessionTypeSlots } from '../lib/sessionTypes.js';
 import ActionIcon, { iconActionClass } from '../components/session/ActionIcon.jsx';
-import { resolveSiteStyle } from 'shared/themeAppearance';
+import { resolveFloorPlan, resolveSiteStyle } from 'shared/themeAppearance';
 import SchedulePrint from '../components/SchedulePrint.jsx';
 import HorizontalScrollRegion from '../components/HorizontalScrollRegion.jsx';
 import { scheduleViewOptions } from '../lib/scheduleGrid.js';
@@ -155,6 +156,7 @@ export default function Schedule() {
   // The session-card layout (#2055), an organizer's choice in every style.
   // Its filters always sit behind one Filters toggle, at every width.
   const cardLayout = resolveSiteStyle(theme).scheduleLayout === 'cards';
+  const plansRooms = resolveFloorPlan(theme);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const filtersId = useId();
   const viewId = useId();
@@ -391,8 +393,8 @@ export default function Schedule() {
   const fragmentDay = knownView.dayIds.has(targetDayId) ? targetDayId : null;
   const activeDayId = view.day ?? fragmentDay ?? days[0]?.id ?? null;
   const viewOptions = useMemo(
-    () => scheduleViewOptions(sessionsByDay.get(activeDayId) ?? NO_SESSIONS, eventConfig, text),
-    [sessionsByDay, activeDayId, eventConfig, text],
+    () => scheduleViewOptions(sessionsByDay.get(activeDayId) ?? NO_SESSIONS, eventConfig, text, { floorPlan: plansRooms }),
+    [sessionsByDay, activeDayId, eventConfig, text, plansRooms],
   );
   const [pickedLayout, pickLayout] = useBrowserChoice('schedule-view', viewOptions.map((option) => option.value));
 
@@ -531,10 +533,12 @@ export default function Schedule() {
 
   const activeDay = days.find((d) => d.id === activeDayId) ?? null;
   // Without a pick, the viewport and the organizer's layout decide: the
-  // session cards already set parallel sessions side by side.
-  const layout = pickedLayout ?? (!cardLayout && wide && columns.length > 0 ? 'track' : 'list');
+  // session cards already set parallel sessions side by side, and a floor
+  // plan opens on its rooms.
+  const layout = pickedLayout ?? (plansRooms && viewOptions.some((option) => option.value === 'room') ? 'room' : !cardLayout && wide && columns.length > 0 ? 'track' : 'list');
   // A grid runs by time and cannot preserve a popularity rank.
   const shownLayout = sort === 'time' ? layout : 'list';
+  const showPlan = plansRooms && shownLayout === 'room';
   const showGrid = shownLayout !== 'list' && entries.length > 0;
   // The back issue (brief §2.1): a day the event has moved past, or a whole
   // event the operator has archived. Nothing is hidden — the palette drops
@@ -1069,6 +1073,17 @@ export default function Schedule() {
                     ? text(`No sessions on ${activeDayName} match “${query.trim()}”. Clear the search or a filter to see more sessions.`, `Ninguna sesión de ${activeDayName} coincide con «${query.trim()}». Borra la búsqueda o quita un filtro para ver más sesiones.`)
                     : text(`No sessions on ${activeDayName} match the selected filters. Clear a filter to see more sessions.`, `Ninguna sesión de ${activeDayName} coincide con los filtros seleccionados. Quita un filtro para ver más sesiones.`)}
                 </p>
+              ) : showPlan ? (
+                <FloorPlan
+                  entries={entries}
+                  eventConfig={timeConfig}
+                  features={features}
+                  bookmarkedIds={bookmarkedIds}
+                  backIssue={backIssue}
+                  countsById={countsById}
+                  now={now}
+                  typeSlots={typeSlots}
+                />
               ) : showGrid ? (
                 // The programme page: time down, tracks or rooms across (brief
                 // §2.1). It scrolls inside its own box rather than pushing

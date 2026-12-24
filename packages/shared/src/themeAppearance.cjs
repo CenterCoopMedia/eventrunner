@@ -305,6 +305,14 @@ function resolveWallLabel(theme) {
   return resolveHomeLook(theme) !== 'plain' && presetAppearance(themePresetId(theme))?.homeForm === 'wall-label';
 }
 
+/**
+ * Whether the schedule's room view is a floor plan: session cards in the
+ * style with a home arrangement of its own (Gallery).
+ */
+function resolveFloorPlan(theme) {
+  return resolveSiteStyle(theme).scheduleLayout === 'cards' && presetAppearance(themePresetId(theme))?.homeForm === 'wall-label';
+}
+
 /** The stored hero layout and fade, or the defaults for anything else. */
 function resolveHeroLayout(theme) {
   const layout = THEME_HERO_LAYOUTS.includes(theme?.heroLayout) ? theme.heroLayout : DEFAULT_HERO_LAYOUT;
@@ -582,6 +590,7 @@ module.exports = {
   THEME_HOME_LOOKS,
   resolveHomeLook,
   resolveWallLabel,
+  resolveFloorPlan,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,

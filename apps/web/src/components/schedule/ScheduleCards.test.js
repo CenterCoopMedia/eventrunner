@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { groupByStart, rankedRows, startParts } from './ScheduleCards.jsx';
+import { groupByStart, rankedRows } from './ScheduleCards.jsx';
+import { startParts } from './StartTime.jsx';
 
 describe('startParts', () => {
   it('splits a day period off a 12-hour start', () => {

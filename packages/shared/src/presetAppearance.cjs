@@ -181,7 +181,9 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-only',
       tableRules: 'hairline-rows',
     },
-    siteStyle: {},
+    siteStyle: {
+      scheduleLayout: 'cards',
+    },
     homeForm: 'wall-label',
   },
   nclocal: {

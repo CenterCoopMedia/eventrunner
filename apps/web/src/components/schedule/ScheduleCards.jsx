@@ -10,23 +10,10 @@
 // Cards settle in through the shared movement module (lib/siteMotion.js)
 // when the site has movement on: the list is a data-reveal-group, and this
 // file adds no motion of its own.
-import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
-import { clock24, formatSessionStart } from '../../lib/sessionTime.js';
+import { clock24 } from '../../lib/sessionTime.js';
 import { sessionStateOf } from '../../lib/scheduleState.js';
 import SessionTile from './SessionTile.jsx';
-
-/**
- * A start label as its clock and its day period: "8:00 AM" → "8:00" and
- * "AM". formatSessionStart always carries the period (a range drops a
- * shared one), and a 24-hour language has none.
- */
-export function startParts(label) {
-  const text = String(label ?? '').trim();
-  // Only a day period splits off ("AM", "p. m."); a 24-hour "13:30"
-  // stays whole, so the minutes never drop into the period's place.
-  const match = /^(.*\d)\s*([^\d\s:.,].*)$/.exec(text);
-  return match ? { clock: match[1], period: match[2] } : { clock: text, period: '' };
-}
+import StartTime from './StartTime.jsx';
 
 /**
  * One row per session, keyed by the session: the ranked ("Most saved")
@@ -58,25 +45,12 @@ export function groupByStart(entries) {
 export default function ScheduleCards({
   entries, eventConfig, features, bookmarkedIds, backIssue, countsById, now, typeSlots, ranked = false,
 }) {
-  const { language, text } = usePublicLanguage();
   return (
     <ol data-schedule-results="" className="schedule-cards">
       {(ranked ? rankedRows(entries) : groupByStart(entries)).map((group) => {
-        const shown = formatSessionStart(eventConfig, group.entries[0].session, language);
-        // A weekday stands with the day period, so the clock keeps its size.
-        const start = shown ? startParts(shown.startDay ? shown.startLabel.slice(shown.startDay.length + 1) : shown.startLabel) : null;
         return (
           <li key={group.key} className="schedule-slot">
-            <p className="schedule-slot__time" aria-hidden="true">
-              {start ? (
-                <>
-                  <span className="schedule-slot__clock">{start.clock}</span>
-                  {start.period || shown.startDay ? <span className="schedule-slot__meridiem">{[start.period, shown.startDay].filter(Boolean).join(' ')}</span> : null}
-                </>
-              ) : (
-                <span className="schedule-slot__meridiem">{text('Time to be announced', 'Hora por confirmar')}</span>
-              )}
-            </p>
+            <StartTime eventConfig={eventConfig} session={group.entries[0].session} />
             <ul className="schedule-slot__sessions" data-reveal-group="">
               {group.entries.map((entry) => (
                 <SessionTile
