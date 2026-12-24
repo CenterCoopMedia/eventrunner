@@ -1346,6 +1346,11 @@ test('the door reads every ticket of a large event', async () => {
   const crowd = Array.from({ length: 1100 }, (_, i) => String(i).padStart(4, '0'));
   const db = dbFor(Object.fromEntries(crowd.map((n) => [`tickets/seat-${n}`, { ...ticket, externalId: `seat-${n}`, eventId: provider.externalEventId, firstName: 'Guest', lastName: n === '1099' ? 'Last' : 'Crowd' }])));
   assert.deepEqual((await call(checkIn(db), { action: 'findAtDoor', search: 'last guest' })).body.people.map((row) => row.id), ['seat-1099']);
+  // Every page comes from one read-only transaction, so a ticket sold during the search cannot be skipped.
+  const scans = [];
+  const runTransaction = db.runTransaction.bind(db);
+  db.runTransaction = (work, options) => { scans.push(options); return runTransaction(work, options); };
   const all = (await call(checkIn(db), { action: 'findAtDoor', search: 'crowd' })).body;
   assert.deepEqual([all.people.length, all.more], [20, true]);
+  assert.deepEqual(scans, [{ readOnly: true }]);
 });

@@ -12,7 +12,7 @@ const RESULT_MESSAGES = {
   already_checked_in: 'This attendee is already checked in for this event day.',
   wrong_day: 'Wrong day. This ticket is not valid today. Nobody is checked in yet.',
   invalid: 'Do not admit. This ticket is invalid, canceled, refunded, or unavailable.',
-  corrected: 'Check-in corrected. The ticket can be checked in again if it remains valid.',
+  corrected: 'Check-in undone. The ticket can be checked in again if it remains valid.',
 };
 
 // A write whose answer was lost and that the server already ran. The door asks
@@ -26,7 +26,12 @@ const NO_ANSWER = 'No answer came back, so this check-in may or may not be recor
 const RECOVERED_MESSAGE = 'The connection dropped, but this ticket is checked in for this event day. Compare the time below before you admit this attendee.';
 
 // The whole card has one color, so a person two steps away can read the result.
-const CARD_TONES = { ok: 'bg-admin-state-ok', caution: 'bg-admin-state-caution', error: 'bg-admin-state-error' };
+const CARD_TONES = {
+  ok: 'border-admin-state-ok bg-admin-state-ok text-admin-ink-inverse',
+  caution: 'border-admin-state-caution bg-admin-ground-proof text-admin-ink',
+  error: 'border-admin-state-error bg-admin-state-error text-admin-ink-inverse',
+  neutral: 'border-admin-rule-hairline bg-admin-ground-raised text-admin-ink',
+};
 
 /** The time alone for a check-in today, with the date for any other day. */
 function arrivalTime(at, timezone) {
@@ -229,7 +234,8 @@ export default function StripeCheckInPanel({ call, timezone, days = [] }) {
 
   const wrongDay = result?.result === 'wrong_day';
   const recovered = result?.recovered && result.result === 'already_checked_in';
-  const tone = result?.result === 'invalid' ? 'error' : ['wrong_day', 'already_checked_in', 'corrected'].includes(result?.result) ? 'caution' : 'ok';
+  const tone = result?.result === 'invalid' ? 'error' : result?.result === 'corrected' ? 'neutral'
+    : wrongDay || result?.result === 'already_checked_in' ? 'caution' : 'ok';
   const todayText = today ? validOnText([today], days) : null;
   return <Panel title="Check in a person" description="Scan a ticket, or type a name.">
     {severalDays ? <p className="mb-sm text-admin-sm text-admin-ink-secondary">{today === null
@@ -243,7 +249,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [] }) {
     {error && !correction ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
     {found ? <FoundPeople found={found} busy={busy} timezone={timezone} onCheckIn={checkPerson} /> : null}
     {result ? <div className="mt-md space-y-sm">
-      <div className={`space-y-xs rounded-admin p-md text-admin-ink-inverse ${CARD_TONES[tone]}`}>
+      <div className={`space-y-xs rounded-admin border-admin-strong p-md ${CARD_TONES[tone]}`}>
         <p role={tone === 'error' ? 'alert' : 'status'} className="text-admin-base font-bold">{(recovered && RECOVERED_MESSAGE) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'}</p>
         {result.ticket ? <>
           <p className="wrap-anywhere text-admin-title font-bold">{result.ticket.firstName} {result.ticket.lastName}</p>

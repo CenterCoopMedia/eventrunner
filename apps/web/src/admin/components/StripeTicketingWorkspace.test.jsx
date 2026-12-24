@@ -340,7 +340,7 @@ describe('complimentary tickets and online check-in', () => {
     expect(screen.queryByLabelText('Reason for check-in correction')).not.toBeInTheDocument();
     call.mockResolvedValueOnce({ result: 'corrected', ticket: { ...TICKET, undo: null } });
     fireEvent.click(screen.getByRole('button', { name: 'Undo recorded check-in' }));
-    expect(await screen.findByText(/^Check-in corrected/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Check-in undone/)).toBeInTheDocument();
     expect(call).toHaveBeenLastCalledWith('ticketingCheckIn', { ticketId: 'opaque-seat-1', action: 'undo', confirmed: true, expectedVersion: 'v1' });
     expect(screen.queryByRole('button', { name: 'Undo check-in' })).not.toBeInTheDocument();
   });

@@ -886,18 +886,22 @@ async function findAtDoor({ db, provider, search, now }) {
   const event = (await db.collection('config').doc('event').get()).data();
   const at = now();
   const today = eventDayId(at, event);
-  const found = [];
-  let last = null;
-  do {
-    let query = db.collection(TICKETS).where('provider', 'in', ['stripe', 'manual']).orderBy('externalId');
-    if (last) query = query.startAfter(last);
-    const { docs } = await query.limit(DOOR_PAGE).get();
-    for (const doc of docs) {
-      const row = { ...doc.data(), id: doc.id };
-      if ((isImported(row) || row.eventId === provider.externalEventId) && matchesFilters(row, { search }, 'tickets')) found.push(row);
-    }
-    last = docs.length === DOOR_PAGE ? docs.at(-1).data().externalId : null;
-  } while (last);
+  // One transaction reads one moment, so a ticket sold between two pages cannot slip past the search.
+  const found = await db.runTransaction(async (tx) => {
+    const rows = [];
+    let last = null;
+    do {
+      let query = db.collection(TICKETS).where('provider', 'in', ['stripe', 'manual']).orderBy('externalId');
+      if (last) query = query.startAfter(last);
+      const { docs } = await tx.get(query.limit(DOOR_PAGE));
+      for (const doc of docs) {
+        const row = { ...doc.data(), id: doc.id };
+        if ((isImported(row) || row.eventId === provider.externalEventId) && matchesFilters(row, { search }, 'tickets')) rows.push(row);
+      }
+      last = docs.length === DOOR_PAGE ? docs.at(-1).data().externalId : null;
+    } while (last);
+    return rows;
+  }, { readOnly: true });
   const nameOf = (row) => `${row.lastName || ''} ${row.firstName || ''}`;
   found.sort((a, b) => (a.status !== 'valid') - (b.status !== 'valid') || nameOf(a).localeCompare(nameOf(b)));
   return {
