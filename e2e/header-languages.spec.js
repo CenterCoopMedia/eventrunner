@@ -1,6 +1,6 @@
-// The language choice in the header from 640px (#2055): in the bar's own row
-// where it fits, at the end of the navigation's row where it does not, and a
-// load that moves nothing while its code arrives late.
+// The language choice in the header from 640px (#2055): at the end of the
+// navigation's row at every width, and a load that moves nothing while its
+// code arrives late.
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
@@ -25,7 +25,7 @@ test.afterAll(async () => {
 
 const SHORT = 'Harbor';
 const LONG = 'Harbor and River News and Information Summit 2027';
-for (const [width, name, place] of [[1440, SHORT, 'row'], [1440, LONG, 'below'], [1024, SHORT, 'below'], [768, LONG, 'below']]) {
+for (const [width, name] of [[1440, SHORT], [1440, LONG], [1024, SHORT], [768, LONG]]) {
   test(`${width}px, ${name === LONG ? 'a long name' : 'a short name'}`, async ({ page }) => {
     const live = { ...LIVE, name, shortName: name };
     await event().set({ ...saved, ...live });
@@ -61,14 +61,13 @@ for (const [width, name, place] of [[1440, SHORT, 'row'], [1440, LONG, 'below'],
     expect(await boxes(), 'places after the late code').toEqual(before);
     expect(await page.evaluate(() => globalThis.__shift), 'load shift').toBeLessThan(0.005);
 
-    // One row, or the navigation's row: never a row with nothing else in it.
+    // The navigation's row: never a row with nothing else in it.
     const nav = await header.getByRole('navigation', { name: 'Main' }).boundingBox();
     const choice = await header.locator('.site-header-languages').boundingBox();
     const account = await header.locator('.site-header-actions').boundingBox();
     const middle = (box) => box.y + box.height / 2;
     expect(Math.abs(middle(choice) - middle(nav)), 'beside the navigation').toBeLessThan(6);
-    if (place === 'row') expect(Math.abs(middle(choice) - middle(account)), 'beside the ticket button').toBeLessThan(6);
-    else expect(choice.y).toBeGreaterThanOrEqual(account.y + account.height);
+    expect(choice.y).toBeGreaterThanOrEqual(account.y + account.height);
     expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth)).toBe(true);
 
     // The keyboard meets it last in the header, and each option is a full target.
