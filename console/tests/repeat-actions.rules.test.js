@@ -17,7 +17,7 @@ const { makeFakeSecrets } = require('../functions/src/fakes.cjs');
 const { deleteOrganization } = require('../functions/src/organizationDelete.cjs');
 const { removeMember } = require('../functions/src/members.cjs');
 const { closeApplication, declineApplication, launchApplication } = require('../functions/src/reviewDecisions.cjs');
-const { checkSiteErrors, listSiteErrors, readSiteErrors } = require('../functions/src/siteErrors.cjs');
+const { checkSiteErrors, listSiteErrors, readSiteErrors, resolveSiteErrors } = require('../functions/src/siteErrors.cjs');
 const { createSignupLink, revokeSignupLink } = require('../functions/src/signupLinks.cjs');
 const { saveAgreement, saveConsoleSettings } = require('../functions/src/consoleSettings.cjs');
 const { NOW, ana, applicationDoc, fakeMailer, ops, quietLog, seededDb, signupTerms, validAnswers } = require('../functions/src/testData.cjs');
@@ -261,4 +261,32 @@ it('Check now pressed by two people starts one run, and each site is read once m
   const { body } = await listSiteErrors({ ...deps(), now: () => NOW + 120_000 }, { user: ops });
   expect(body.waiting).toBe(false);
   expect(body.sites.find((site) => site.id === 'event-one')).toMatchObject({ open: 2, newInLastDay: 1, state: 'ok', late: false });
+});
+
+it('Resolve pressed by two people on two tabs asks the site once, up to the newest time shown', async () => {
+  await seed({ 'applications/site1': { status: 'launched' }, 'console_builds/site1': { state: 'done', resources: { projectId: 'event-one', region: 'us-central1' } } });
+  const rows = [{ kind: 'client-error', route: '/schedule', firstSeenAt: NOW - 5000, lastSeenAt: NOW - 5000 }];
+  const sent = [];
+  let answer = { open: 1, newInLastDay: 1, rows, resolved: [] };
+  const fetch = async (url, options) => {
+    if (url.includes('event-one')) sent.push(...JSON.parse(options.body).resolve);
+    return { ok: true, status: 200, json: async () => answer };
+  };
+  const runs = [];
+  const read = (at) => readSiteErrors({ ...deps(), fetch, now: () => at }, 'site-token');
+  const resolve = (user, seenAt) => resolveSiteErrors(
+    { ...deps(), now: () => NOW + 1000, dispatchWorkflow: async (name) => { runs.push(name); } },
+    { user, body: { site: 'event-one', route: '/schedule', seenAt: new Date(seenAt).toISOString() } },
+  );
+  await read(NOW);
+  await Promise.all([resolve(ops, NOW), resolve(two, NOW)]);
+  await resolve(two, NOW - 60_000);
+  expect(runs).toEqual(['emailReconcile']);
+  expect((await audit()).filter((action) => action === 'resolve-site-errors')).toHaveLength(1);
+  answer = { open: 0, newInLastDay: 0, rows: [], resolved: [{ count: 1, done: true }] };
+  await read(NOW + 60_000);
+  await read(NOW + 120_000);
+  expect(sent).toEqual([{ route: '/schedule', through: NOW }]);
+  const { body } = await listSiteErrors({ ...deps(), now: () => NOW + 120_000 }, { user: ops });
+  expect(body.waiting).toBe(false);
 });
