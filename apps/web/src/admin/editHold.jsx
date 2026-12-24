@@ -627,7 +627,8 @@ export function EditHoldFields({ hold, children }) {
   // such as the rich text editor.
   const keyed = (event) => {
     // The rich text editor handles keys and pastes itself, with no input event.
-    if (keyName(event) !== 'Tab') hold.noteChange();
+    // Tab writes there, and moves on everywhere else.
+    if (keyName(event) !== 'Tab' || event.target.closest?.('[contenteditable]')) hold.noteChange();
     if (!hold.locked || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = keyName(event);
     const editing = key.length === 1 || key === 'Enter' || key === 'Backspace' || key === 'Delete';

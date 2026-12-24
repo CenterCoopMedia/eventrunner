@@ -751,6 +751,10 @@ describe('one editor at a time', () => {
     it.each([
       ['typing', () => fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'New title' } })],
       ['a key the rich text editor handles', () => fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Enter' })],
+      ['a Tab in the rich text editor', () => {
+        screen.getByLabelText('Title').setAttribute('contenteditable', 'true');
+        fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Tab' });
+      }],
       ['a cut', () => fireEvent.cut(screen.getByLabelText('Title'))],
       ['a paste', () => fireEvent.paste(screen.getByLabelText('Title'))],
       ['a drop', () => fireEvent.drop(screen.getByLabelText('Title'))],
