@@ -150,7 +150,6 @@ export function useEditHold(key) {
     let checked = false;
     let answering = false;
     // The hold this editor already asked to have back.
-    let askedBack = null;
     const unsubscribe = subscribeHold(key, (hold) => {
       const lost = isMine(latest, instance) && hold && !isMine(hold, instance);
       latest = hold;
@@ -167,8 +166,7 @@ export function useEditHold(key) {
           gaveBack.current = true;
           run(key, instance, () => giveHold(key, instance, hold.ask));
         }
-      } else if (lost && hold.unanswered === true && askedBack !== hold.instance) {
-        askedBack = hold.instance;
+      } else if (lost && hold.unanswered === true) {
         run(key, instance, () => askHold(key, instance));
       }
       // A hold given to this editor after its ask counts as Edit.
@@ -217,7 +215,11 @@ export function useEditHold(key) {
     const timer = setTimeout(() => {
       if (opened.current?.instance !== checking) return;
       if (!touched.current) replaced.current = silent;
-      const over = () => setChecking((current) => (current === checking ? null : current));
+      const over = () => {
+        // Nothing was replaced, so a later ask from that person is an ordinary one.
+        if (replaced.current === silent) replaced.current = null;
+        setChecking((current) => (current === checking ? null : current));
+      };
       // After a claim that landed, the listener ends the check together with
       // the bar. Ending it here would show the full bar again for a moment.
       run(key, checking, () => claimHold(key, checking, { unanswered: silent }).then(

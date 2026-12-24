@@ -717,6 +717,19 @@ describe('one editor at a time', () => {
       expect(screen.getByRole('button', { name: 'Take over' })).toBeEnabled();
     });
 
+    it('gives nothing away by itself when the holder answered just as the wait ended', async () => {
+      await openChecking();
+      vi.mocked(claimHold).mockResolvedValue(false);
+      await wait(CHECK_WAIT_MS);
+      push(held);
+      vi.mocked(claimHold).mockResolvedValue(true);
+      push({ ...ME, since: at(9, 31), takenFromUid: 'quinn' });
+      push({ ...ME, since: at(9, 31), takenFromUid: 'quinn', ask: { ...QUINN, at: at(9, 32) } });
+      await act(async () => {});
+      expect(giveHold).not.toHaveBeenCalled();
+      expect(screen.getByRole('region', { name: 'Quinn Ash wants to edit this.' })).toBeInTheDocument();
+    });
+
     const comesBack = { ...ME, answers: true, since: at(9, 31), unanswered: true, takenFromUid: 'quinn', ask: { ...QUINN, answers: true, at: at(9, 32) } };
     async function replaceQuinn() {
       await openChecking();
@@ -812,6 +825,11 @@ describe('one editor at a time', () => {
       push({ ...taken, away: true });
       await act(async () => {});
       expect(askHold).toHaveBeenCalledExactlyOnceWith('cmsUpdates/u1', 'editor-1');
+      // Given back, then lost to the same editor once more.
+      push({ ...ME, answers: true, handedOver: true, since: at(9, 40) });
+      push(taken);
+      await act(async () => {});
+      expect(askHold).toHaveBeenCalledTimes(2);
     });
 
     it('does not ask back after a take over the other person chose', async () => {
