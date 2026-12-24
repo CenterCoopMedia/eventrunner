@@ -12,6 +12,7 @@ const BASE = (import.meta.env.VITE_CONSOLE_API_BASE || '').replace(/\/+$/, '');
 // stops waiting. Unknown actions stay untimed until their contract is known.
 const READ_ACTIONS = CONSOLE_READ_ACTIONS;
 // The one read for a visitor with no Console sign-in (pages/SiteConnectReturn.jsx).
+// It never uses a session that is there: one that expired must not stop the visitor.
 const PUBLIC_READ = 'siteStripeReturn';
 const READ_TIMEOUT_MS = 30000;
 
@@ -38,7 +39,7 @@ export class ApiError extends Error {
  * @throws {ApiError} with a message that is safe to show
  */
 export async function callApi(name, body = {}, { keepalive = false, freshToken = false, alreadyDone } = {}) {
-  const user = auth.currentUser;
+  const user = name === PUBLIC_READ ? null : auth.currentUser;
   if (!user && name !== PUBLIC_READ) throw new ApiError(401, 'unauthorized', 'Sign in to continue.');
   if (!READ_ACTIONS.has(name) && name !== PUBLIC_READ) return postWrite(user, name, body, keepalive, alreadyDone);
 

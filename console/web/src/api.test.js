@@ -41,6 +41,8 @@ describe('callApi', () => {
     await expect(callApi('getTeam')).rejects.toMatchObject({ status: 401 });
     await expect(callApi('completeConnection')).rejects.toMatchObject({ status: 401 });
     expect(fetch).not.toHaveBeenCalled();
+    // An old Console session must not stop the return.
+    auth.currentUser = { getIdToken: async () => { throw new Error('expired'); } };
     await expect(callApi('siteStripeReturn', { state: 'site_1' })).resolves.toEqual({ returnUrl: 'https://summit.example/' });
     expect(fetch.mock.calls[0][1].headers).toEqual({ 'Content-Type': 'application/json' });
   });
