@@ -559,6 +559,25 @@ describe('attendee ticket selection', () => {
       expect(screen.getByLabelText('Quantity — General admission')).toBeInTheDocument();
     });
 
+    it('starts empty after an order that this tab filled in was paid in another', async () => {
+      sessionStorage.clear();
+      order = new TicketingRequestError('network', 'Connection interrupted');
+      render(<MemoryRouter initialEntries={['/tickets']}><Location /><Tickets /></MemoryRouter>);
+      await fill();
+      fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
+      await screen.findByText('Connection interrupted');
+      order = { orderId, status: 'paid', paymentStatus: 'succeeded' };
+      await showTab();
+      fireEvent.click(screen.getByRole('button', { name: 'Choose tickets for a new order' }));
+      expect(await screen.findByText('Location: /tickets?step=tickets')).toBeInTheDocument();
+      expect(screen.getByLabelText('Quantity — General admission')).toHaveTextContent('0');
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Choose your tickets' })).toHaveFocus());
+      await choose();
+      next('Attendees');
+      expect(screen.getByLabelText('First name')).toHaveValue('');
+      expect(checkoutCalls()).toHaveLength(1);
+    });
+
     it('leaves the answer to a resume that is running', async () => {
       order = { orderId, status: 'pending', paymentStatus: 'unpaid' };
       mount();

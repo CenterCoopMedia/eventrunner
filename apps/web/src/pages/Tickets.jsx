@@ -189,6 +189,8 @@ export default function Tickets() {
   // is that order's own sentence once nothing is left to continue.
   const [saved, setSaved] = useState(null);
   const [closedOrder, setClosedOrder] = useState(null);
+  // Each new round starts a purchase with nothing left of the one before.
+  const [purchaseRound, setPurchaseRound] = useState(0);
   const [passed, setPassed] = useState([]);
   // undefined until the first read; null when no form is stored.
   const [liveForm, setLiveForm] = useState(undefined);
@@ -281,7 +283,7 @@ export default function Tickets() {
       promoCheckRef.current?.abort();
       promoCheckRef.current = null;
     };
-  }, [user?.uid, user?.emailVerified, demo]);
+  }, [user?.uid, user?.emailVerified, demo, purchaseRound]);
 
   // The saved attempt is only a reference. The order can expire while this tab
   // is closed, hidden or at Stripe, so its state is read when the page opens
@@ -918,10 +920,13 @@ export default function Tickets() {
 
   function chooseAgain() {
     forgetCheckoutAttempt(user.uid);
-    requestRef.current = null;
     // The pressed button goes away, so its focus moves to the choice it opened.
     flushSync(() => setSaved({ uid: user.uid, attempt: null }));
     headingRef.current?.focus();
+    // The finished order can be the one this tab filled in. Its tickets, names
+    // and accepted policy must not become a second order. An
+    // empty order has only its first step open.
+    setPurchaseRound((value) => value + 1);
   }
 
   function renderSavedCheckout() {
