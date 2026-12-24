@@ -422,7 +422,7 @@
 
 .home-days {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--logo-wall-mark-size) * 1.15)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
   gap: var(--space-md);
   margin-block-start: var(--space-md);
   counter-reset: home-day;
@@ -1486,8 +1486,9 @@
   order: 1;
   inline-size: auto;
 }
-[data-home-form] .event-hero--label .event-hero__media {
+[data-home-form] .event-hero.event-hero--label .event-hero__media {
   position: relative;
+  min-block-size: 0;
   block-size: auto;
   aspect-ratio: 16 / 9;
 }
@@ -1553,7 +1554,7 @@
    has a larger frame (MARK_SIZES in SponsorWall.jsx). */
 [data-home-form='wall-label'][data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--logo-wall-mark-size) * 1.15)), 1fr));
   gap: 2rem;
 }
 [data-home-form='wall-label'][data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li.site-card {
