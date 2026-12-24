@@ -43,20 +43,25 @@ function arrivalTime(at, timezone) {
 /** One row for each person, with everything staff need to tell two people with one name apart. */
 function FoundPeople({ found, busy, timezone, onCheckIn }) {
   const clock = (at) => new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: timezone }).format(new Date(at));
+  const looks = (person) => JSON.stringify([person.firstName, person.lastName, person.ticketClass, person.emailStart]);
+  const shared = (person) => found.people.filter((other) => looks(other) === looks(person)).length > 1;
   return <div className="mt-md">
     <p role="status" className="text-admin-sm text-admin-ink-secondary">{found.more ? `The first ${found.people.length} people. Type more of the name to find the others.`
       : `${found.people.length} ${found.people.length === 1 ? 'person' : 'people'} found.`}</p>
     <ul className="mt-xs">{found.people.map((person) => {
       const name = `${person.firstName} ${person.lastName}`.trim() || 'No name';
+      // Two rows that read the same show their ticket codes, which are on the person's ticket.
+      const code = shared(person) ? person.id : '';
       return <li key={person.id} className="flex items-center justify-between gap-sm border-t-admin-hairline border-admin-rule-hairline py-sm">
         <div className="min-w-0">
           <p className="wrap-anywhere text-admin-lg font-bold">{name}</p>
           <p className="wrap-anywhere text-admin-sm text-admin-ink-secondary">{[person.ticketClass, person.emailStart && `${person.emailStart}…`].filter(Boolean).join(' · ')}</p>
+          {code ? <p className="wrap-anywhere font-admin-data text-admin-sm">{code}</p> : null}
           {person.status === 'valid' && !person.arrivedAt && !person.validToday ? <p className="text-admin-sm text-admin-ink-secondary">Not valid today</p> : null}
         </div>
         {person.status !== 'valid' ? <StatusBadge tone="caution">{ticketStatusLabel(person.status)}</StatusBadge>
           : person.arrivedAt ? <StatusBadge tone="ok">In at {clock(person.arrivedAt)}</StatusBadge>
-            : <button type="button" className={`${primaryButtonClass} shrink-0`} aria-label={`Check in ${name}, ${person.ticketClass}`} aria-disabled={busy} onClick={() => onCheckIn(person.id)}>Check in</button>}
+            : <button type="button" className={`${primaryButtonClass} shrink-0`} aria-label={`Check in ${[name, person.ticketClass, code].filter(Boolean).join(', ')}`} aria-disabled={busy} onClick={() => onCheckIn(person.id)}>Check in</button>}
       </li>;
     })}</ul>
   </div>;

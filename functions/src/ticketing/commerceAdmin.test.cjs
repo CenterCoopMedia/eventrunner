@@ -1327,7 +1327,12 @@ test('the door finds people by name with what tells them apart, and never a full
   const db = dbFor(Object.fromEntries([
     seat('seat-1'), seat('seat-2', { status: 'cancelled' }), seat('seat-3', { checkedInAt: NOW }),
     seat('SHEET-9', { provider: 'manual', email: 'a@example.org' }), seat('seat-5', { eventId: 'another-event' }), seat('seat-6', { firstName: 'Bo', lastName: 'Lee' }),
-  ]));
+    // Same event, but a sale in the other Stripe mode, from another account, and without an order.
+    seat('seat-7', { orderId: 'live-order' }), seat('seat-8', { orderId: 'other-account' }), seat('seat-9', { orderId: 'no-order' }),
+  ].concat([
+    ['ticket_orders/live-order', { ...order, id: 'live-order', livemode: true }],
+    ['ticket_orders/other-account', { ...order, id: 'other-account', stripeAccountId: 'acct_other' }],
+  ])));
   const find = (search, user) => call(checkIn(db), { action: 'findAtDoor', search }, user);
   const { statusCode, body } = await find('nunez ana');
   assert.equal(statusCode, 200);

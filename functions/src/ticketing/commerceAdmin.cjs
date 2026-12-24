@@ -900,7 +900,11 @@ async function findAtDoor({ db, provider, search, now }) {
       }
       last = docs.length === DOOR_PAGE ? docs.at(-1).data().externalId : null;
     } while (last);
-    return rows;
+    // The order says whose sale it is: a test sale or another Stripe account's ticket cannot be admitted here.
+    const orderIds = [...new Set(rows.filter((row) => !isImported(row) && safeDocId(row.orderId)).map((row) => row.orderId))];
+    const parents = orderIds.length ? await tx.getAll(...orderIds.map((id) => db.collection(ORDERS).doc(id))) : [];
+    const ours = new Set(parents.filter((parent) => parent.exists && scopeMatches(parent.data(), provider)).map((parent) => parent.id));
+    return rows.filter((row) => isImported(row) || ours.has(row.orderId));
   }, { readOnly: true });
   const nameOf = (row) => `${row.lastName || ''} ${row.firstName || ''}`;
   found.sort((a, b) => (a.status !== 'valid') - (b.status !== 'valid') || nameOf(a).localeCompare(nameOf(b)));

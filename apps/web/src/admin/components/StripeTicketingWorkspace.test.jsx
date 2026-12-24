@@ -258,8 +258,10 @@ describe('complimentary tickets and online check-in', () => {
       expect(screen.getByText('General admission · nun…')).toBeInTheDocument();
       expect(screen.getByText('In at 1:05 PM')).toBeInTheDocument();
       expect(requests()).toEqual([]);
-      const buttons = screen.getAllByRole('button', { name: 'Check in Ana Núñez, General admission' });
-      expect(buttons).toHaveLength(2);
+      // Rows that would read the same show the ticket code, and their buttons say it.
+      expect(screen.getAllByText(/^seat-/).map((line) => line.textContent)).toEqual(['seat-a', 'seat-c', 'seat-d']);
+      const buttons = screen.getAllByRole('button', { name: /^Check in Ana Núñez/ });
+      expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Check in Ana Núñez, General admission, seat-a', 'Check in Ana Núñez, General admission']);
       fireEvent.click(buttons[1]);
       fireEvent.click(buttons[0]);
       expect(await screen.findByText('Checked in. Admit this attendee.')).toBeInTheDocument();
