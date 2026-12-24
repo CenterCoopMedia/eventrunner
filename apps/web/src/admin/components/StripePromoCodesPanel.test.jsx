@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import StripePromoCodesPanel from './StripePromoCodesPanel.jsx';
 import { saveTextFile } from '../downloadFile.js';
 
@@ -141,6 +141,25 @@ describe('promo codes panel', () => {
     expect(field).toHaveAccessibleDescription(expect.stringContaining('A code with this name already exists.'));
     fireEvent.click(within(summary).getByRole('button', { name: 'A code with this name already exists.' }));
     expect(field).toHaveFocus();
+  });
+
+  it('says a taken code in the notice when another editor opened while the save was pending (issue 2616)', async () => {
+    const { AdminApiError } = await import('../adminApi.js');
+    let refuse;
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'promoCodes') return { codes: [EARLY] };
+      return new Promise((_resolve, reject) => {
+        refuse = () => reject(new AdminApiError({ code: 'conflict', status: 409, message: 'code: A code with this name already exists.' }));
+      });
+    });
+    render(<StripePromoCodesPanel call={call} catalog={CATALOG} timezone="America/New_York" onOpenOrder={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New promo code' }));
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'early' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save promo code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit EARLY' }));
+    await act(async () => refuse());
+    expect(await screen.findByText(/A code with this name already exists\./)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /^Code/ })).toBeNull();
   });
 
   it('marks a bad value and sends nothing', async () => {

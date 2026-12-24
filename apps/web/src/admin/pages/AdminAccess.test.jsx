@@ -742,6 +742,21 @@ describe('staff access with an end time', () => {
     expect(endTime()).toHaveFocus();
   });
 
+  it('says a refused end time in the question when the form no longer shows it (issue 2616)', async () => {
+    const { fieldErrorsOf } = await vi.importActual('../adminApi.js');
+    const refusal = serverError(400, 'bad-request', 'expiresAt: must be later than now.');
+    refusal.fieldErrors = fieldErrorsOf(refusal.message);
+    await renderPage({ set: refusal });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'new.desk@example.org' } });
+    enterEnd(new Date(Date.now() + 3_600_000).toISOString());
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    // The role changes while the question is open, so the end time is hidden.
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'operator' } });
+    fireEvent.click(within(screen.getByRole('region', CONFIRMATION_REGION)).getByRole('button', { name: /^Grant staff access/ }));
+    expect(await screen.findByText('Access could not be changed. Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('region', CONFIRMATION_REGION)).toBeInTheDocument();
+  });
+
   it('a new end time for an account that is already staff is a change, stated as one', async () => {
     await renderPage({ list: TEMP_LIST });
     const ends = new Date(Date.now() + 5 * 24 * 3_600_000);

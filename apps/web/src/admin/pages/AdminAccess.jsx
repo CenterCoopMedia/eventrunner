@@ -101,6 +101,8 @@ function grantFieldErrors(fieldErrors = []) {
   }));
 }
 
+const sameGrantForm = (a, b) => a.email === b.email && a.tier === b.tier && a.endsAt === b.endsAt;
+
 /** The longest a staff grant may run. The server holds the same limit. */
 const MAX_STAFF_ACCESS_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -331,6 +333,9 @@ export default function AdminAccess() {
   const [lastServerRead, setLastServerRead] = useState(undefined);
   const listFailed = useListenerFailureReport('access-list-refresh', { error: loadError, hasRows: accounts !== null, lastServerRead });
   const [form, setForm] = useState({ email: '', tier: 'staff', endsAt: '' });
+  // The grant form now, read when a confirmed change's answer arrives.
+  const currentFormRef = useRef(form);
+  currentFormRef.current = form;
   const [formError, setFormError] = useState(null);
   const [endsError, setEndsError] = useState(null);
   // Why the end-time field cannot name an instant yet (a missing part, a
@@ -585,7 +590,10 @@ export default function AdminAccess() {
         && err.code !== 'unknown' && !isUnconfirmedError(err);
       // A refused grant field (an end time that passed while the question
       // was open) goes back to the grant form, marked there (#2616).
-      const marks = refused && err.status < 500 && pending.grantForm ? grantFieldErrors(err.fieldErrors) : null;
+      // Only while the form still holds what was submitted, so the refused
+      // field is there (a role changed since hides the end time).
+      const shown = pending.grantForm && sameGrantForm(currentFormRef.current, pending.grantForm);
+      const marks = refused && err.status < 500 && shown ? grantFieldErrors(err.fieldErrors) : null;
       if (marks) {
         setFormError(marks.email ?? null);
         setEndsError(marks.expiresAt ?? null);
