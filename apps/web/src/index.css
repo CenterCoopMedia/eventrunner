@@ -1836,8 +1836,8 @@
   }
 
   /* THE NOTICE BAR (record §3.2): a site-wide message with a level, as a
-     ruled band. The level is a word and a rule weight:
-     information takes the hairline, urgent takes the strong rule. Nothing
+     ruled band. The level is a word: information is on the quiet ground,
+     urgent fills the band with the action colour and adds an icon. Nothing
      here is a colour on its own. */
   .notice-bar {
     padding-block: var(--notice-bar-pad-block);
