@@ -1017,7 +1017,7 @@ If the file or the mapping changes after the preview, the import is refused. Pre
 | Sessions | `external_id,title,description,day,start_time,end_time,track,place,location,recording_url,materials_not_needed,speakers,session_id` |
 | Organizations | `external_id,name,slug,tier,website,description,order` |
 
-**Speaker columns.** `first_name` and `last_name` are required. If the file has one name column, map it to **Full name** instead. "Ada Lovelace", "Lovelace, Ada" and "Dr. Ada Lovelace" are all read as the same person's name. `slug` is the speaker's page address. Leave it empty and the import makes it from the name. A name change does not change the slug; change the `slug` cell to change it. A new slug that another speaker uses is an error. The import does not change the email address of a speaker who has an open invitation. Change it in the speaker editor.
+**Speaker columns.** `first_name` and `last_name` are required. If the file has one name column, map it to **Full name** instead. It can say "Ada Lovelace", "Lovelace, Ada" or "Dr. Ada Lovelace". `slug` is the speaker's page address. Leave it empty and the import makes it from the name. A name change does not change the slug; change the `slug` cell to change it. A new slug that another speaker uses is an error. The import does not change the email address of a speaker who has an open invitation. Change it in the speaker editor.
 
 **Session columns.** `title` is required, and a session also needs a day, a start time and an end time before it can be saved. **How sessions can be written** above names the other forms:
 

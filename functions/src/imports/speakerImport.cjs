@@ -151,7 +151,7 @@ async function planCreate({ db, tx, payload, derived, claimed, actor, now, newId
     if (!ownerSnap.exists) {
       return { verdict: 'error', label: labelOf(fields), reasons: [slugTakenReason(fields.slug)] };
     }
-    if (await linkedByImport({ db, tx, type: TYPE, docId: owner, named: !derived })) {
+    if (await linkedByImport({ db, tx, type: TYPE, docId: owner, derived: derived ? undefined : false })) {
       return {
         verdict: 'error',
         label: labelOf(fields),

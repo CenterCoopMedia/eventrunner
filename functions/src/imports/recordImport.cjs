@@ -220,15 +220,17 @@ function overLongCells(row, mapping) {
  * record. A record linked that way belongs to another external ID, so a
  * row with no key must not be matched to it. A key that a file without
  * references left (`derived`) names no other ID, so a row with a reference
- * of its own passes `named`. A page address is not enough: two rows of one
- * file can give the same one by mistake.
+ * of its own passes `derived: false` to count only the keys with one. The
+ * session import counts only keys of the row's own kind. A page address is
+ * not enough: two rows of one file can give the same one by mistake.
  *
- * @param {{ db, tx, type: string, docId: string, named?: boolean }} args
+ * @param {{ db, tx, type: string, docId: string, derived?: boolean }} args
  * @returns {Promise<boolean>}
  */
-async function linkedByImport({ db, tx, type, docId, named = false }) {
+async function linkedByImport({ db, tx, type, docId, derived }) {
   const snap = await tx.get(db.collection(RECORD_IMPORTS).where('docId', '==', docId));
-  return snap.docs.some((doc) => doc.data()?.type === type && !(named && doc.data().derived));
+  return snap.docs.some((doc) => doc.data()?.type === type
+    && (derived === undefined || Boolean(doc.data().derived) === derived));
 }
 
 /** The note on a row matched to a record that already exists. */
@@ -455,7 +457,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
         const own = keySnaps.findLast((snap) => snap.exists && !taken.has(snap.data().docId))?.data();
         // The last import is on the record's newest key: a time that changed
         // and changed back finds a narrow key an older file wrote.
-        const all = derived && own ? (await reader.get(db.collection(RECORD_IMPORTS).where('docId', '==', own.docId))).docs : [];
+        const all = own ? (await reader.get(db.collection(RECORD_IMPORTS).where('docId', '==', own.docId))).docs : [];
         const key = all.map((doc) => doc.data()).filter((one) => one.type === type)
           .reduce((newest, one) => (importedMillis(one) >= importedMillis(newest) ? one : newest), own) ?? null;
         const planArgs = { db, tx: reader, validationTx: tx, input: mapped.input, derived, claimed, context, actor, now, newId };

@@ -354,7 +354,7 @@ function mapRow({ row, mapping, context, reference = '' }) {
       values.placeId = null;
       values.location = raw;
       roomText = raw;
-      notes.push(`place: "${raw}" is not a room in event settings, so it is saved as the location text.`);
+      notes.push(`place: "${raw}" is not a room in event settings, so it is the location text, unless staff chose a room for this session.`);
     } else reasons.push(resolved.reason);
   }
   const times = readTimes({ row, mapping, day: context.days.find((d) => d.id === values.dayId), days: context.days });
@@ -468,7 +468,7 @@ async function storedSession({ db, tx, id }) {
  *                   { ok: false, reason: string }>}
  */
 async function allocateId({ db, tx, input, derived, claimed }) {
-  const linked = (id) => linkedByImport({ db, tx, type: TYPE, docId: id, named: !derived });
+  const linked = (id) => linkedByImport({ db, tx, type: TYPE, docId: id, derived: Boolean(derived) });
   if (input.slug) {
     if (claimed.has(`session:${input.slug}`)) {
       return { ok: false, reason: `slug: an earlier row of this file uses "${input.slug}". Map a different session ID.` };

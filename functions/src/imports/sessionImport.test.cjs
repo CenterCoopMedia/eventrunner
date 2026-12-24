@@ -548,6 +548,18 @@ test('two sessions with one title are found again after their room is renamed', 
   assert.deepEqual(commit.body.rows.map((r) => r.verdict), ['unchanged', 'unchanged', 'unchanged']);
 });
 
+test('a file with references finds its sessions again without them, and merges with the last import of either', async () => {
+  const db = makeDb();
+  const rows = [{ ...SHEET[1], Ref: 'L1' }, { ...SHEET[3], Ref: 'L2' }];
+  const withRef = (list) => ({ ...sheetBody(list), mapping: { ...SHEET_MAPPING, externalId: 'Ref' } });
+  const ids = (await previewAndCommit(db, withRef(rows))).commit.body.rows.map((r) => r.docId);
+  const plain = await previewAndCommit(db, sheetBody(rows), { now: () => T0 + 1 });
+  assert.deepEqual(plain.commit.body.rows.map((r) => r.docId), ids);
+  await previewAndCommit(db, sheetBody([{ ...rows[0], Time: '12:30 - 13:00' }]), { now: () => T0 + 2 });
+  await previewAndCommit(db, withRef([{ ...rows[0], Time: '12:45 - 13:00' }]), { now: () => T0 + 3 });
+  assert.equal(db.read('cmsSchedule_drafts', ids[0]).startTime, '12:45');
+});
+
 test('references added to sessions with one title and day go by the time, in any order', async () => {
   const db = makeDb();
   const rows = ['9:00 - 9:15', '15:00 - 15:15'].map((Time, i) => ({ ...SHEET[1], Session: 'Break', Time, Ref: `B${i}` }));
