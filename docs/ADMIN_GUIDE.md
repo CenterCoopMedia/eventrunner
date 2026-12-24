@@ -958,7 +958,7 @@ Add speakers, sessions, organizations (sponsors and partners) and registrations 
 **The import saves drafts only**, except registrations, which make tickets (below). It publishes nothing and sends no email or invitation:
 
 - A new speaker has the status **Not invited** (draft). It is not in the public speaker directory. Approve or invite the speaker on the **Speakers** page.
-- A new session or organization is a draft, and it is hidden: **Show on the schedule** and **Show on the sponsors page** are off. Turn the option on in the editor, then publish.
+- A new session or organization is a draft. Visitors see it after you publish it. **Unpublished changes** publishes all of them at once.
 - A changed session or organization gets a new draft. The published version does not change until you publish.
 - A speaker has no draft. A change to a speaker who is not yet approved is saved on the speaker. A change to an approved speaker is not shown on the site: it waits on the **Speakers** page as **Changes pending review**, the same as a change the speaker makes. Apply or discard it there. The import does not change an approved speaker's slug. Change it in the speaker editor.
 - The import does not change a speaker's status or a record's **Show** option.

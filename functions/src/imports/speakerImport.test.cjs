@@ -352,11 +352,11 @@ test('a file with no IDs keeps each speaker by name, refuses a repeated person, 
   const input = {
     type: 'speakers',
     mapping: { name: 'Speaker', email: 'Email' },
-    rows: [{ Speaker: 'Lovelace, Ada', Email: 'ada@example.com' }, { Speaker: 'Alan Turing, PhD', Email: '' }, { Speaker: 'ada  lovelace', Email: '' }],
+    rows: [{ Speaker: 'Lovelace, Ada', Email: 'ada@example.com' }, { Speaker: 'Alan Turing, PhD', Email: '' }, { Speaker: 'Dr. ada  lovelace', Email: '' }],
   };
   const { commit } = await previewAndCommit(db, input);
   assert.deepEqual(commit.body.rows.map((r) => [r.verdict, r.label ?? null]), [
-    ['create', 'Ada Lovelace'], ['create', 'Alan Turing, PhD'], ['error', 'ada  lovelace'],
+    ['create', 'Ada Lovelace'], ['create', 'Alan Turing, PhD'], ['error', 'Dr. ada  lovelace'],
   ]);
   assert.match(commit.body.rows[2].reasons[0], /^name: this name is on row 1 too/);
 

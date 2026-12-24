@@ -58,7 +58,7 @@ test('a new organization is a hidden draft, with the editor’s canonical link a
   assert.equal(commit.body.rows[0].docId, 'northwind-press');
 
   const draft = db.read('cmsOrganizations_drafts', 'northwind-press');
-  assert.equal(draft.visible, false);
+  assert.equal(draft.visible, true);
   assert.equal(draft.status, 'dirty');
   assert.equal(draft.name, 'Northwind Press');
   assert.equal(draft.tier, 'Gold');

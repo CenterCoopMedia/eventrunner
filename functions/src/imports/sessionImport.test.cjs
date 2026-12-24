@@ -159,7 +159,7 @@ test('an imported session that needs no materials is stored with the mark, and "
 /* Create                                                           */
 /* ---------------------------------------------------------------- */
 
-test('a new session is a hidden draft; no live document is written', async () => {
+test('a new session is a draft that a publish shows; no live document is written', async () => {
   const db = makeDb();
   const { preview, commit } = await previewAndCommit(db, body([ROW]));
   assert.equal(preview.body.rows[0].verdict, 'create');
@@ -167,7 +167,7 @@ test('a new session is a hidden draft; no live document is written', async () =>
   assert.equal(commit.body.rows[0].docId, 'verification-at-speed');
 
   const draft = db.read('cmsSchedule_drafts', 'verification-at-speed');
-  assert.equal(draft.visible, false);
+  assert.equal(draft.visible, true);
   assert.equal(draft.status, 'dirty');
   assert.equal(draft.title, 'Verification at speed');
   assert.equal(draft.dayId, 'day-1');
@@ -446,9 +446,9 @@ test('a plain sheet with no IDs imports: written days, one time column, rooms no
 
 test('a sheet finds a speaker whose address is not their name, and keeps a 24-hour start before a marked end', async () => {
   const db = makeDb({ ...speakerSeed(), 'speakers/spk-c': { firstName: 'Ada', lastName: 'King', slug: 'countess', status: 'draft' } });
-  const { commit } = await previewAndCommit(db, sheetBody([{ ...SHEET[0], Time: '09:15 - 10:00 AM', Speakers: 'Ada King' }]));
+  const { commit } = await previewAndCommit(db, sheetBody([{ ...SHEET[0], Time: '09:15 - 10:00 AM', Speakers: 'Ada King, Dr. Grace Hopper' }]));
   const draft = db.read('cmsSchedule_drafts', commit.body.rows[0].docId);
-  assert.deepEqual([draft.speakerIds, draft.startTime], [['spk-c'], '09:15']);
+  assert.deepEqual([draft.speakerIds, draft.startTime], [['spk-c', 'spk-b'], '09:15']);
   const early = await callImport(db, { ...sheetBody([{ ...SHEET[0], Time: '01:00 - 2:00 PM' }]), dryRun: true });
   assert.ok(!JSON.stringify(early.body.rows[0]).includes('01:00 PM'));
 });

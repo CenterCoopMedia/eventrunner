@@ -6,8 +6,8 @@
  *
  * An organization is a `cmsOrganizations` record in the two-revision
  * model, so the import writes `cmsOrganizations_drafts` only, through
- * store.writeDraft. A new organization is a hidden draft
- * (`visible: false`); an update keeps the record's visibility.
+ * store.writeDraft. A new organization is a draft that
+ * a publish shows; an update keeps the record's visibility.
  *
  * Validation is the editor's own: cms/organizations.cjs
  * `organizationSlugError` for the page address and
@@ -150,7 +150,7 @@ async function planRow({ db, tx, input, key, claimed, actor, now }) {
           collection: ORGANIZATIONS_COLLECTION,
           docId,
           fields: incoming.fields,
-          visible: false,
+          visible: true,
           actor,
           now,
           createOnly: true,

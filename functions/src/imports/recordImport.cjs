@@ -15,8 +15,8 @@
  *
  * DRAFTS ONLY. A new speaker is `status: 'draft'`, which has no public
  * projection. A new session or organization is a draft in the two-revision
- * model with `visible: false`, so even a "publish all" keeps it off the
- * site until staff switch it on. An update never changes a speaker's status
+ * model, as one typed in its editor is: a publish shows it. A sheet of 40
+ * sessions must not need 40 editors opened to switch each one on. An update never changes a speaker's status
  * or a session's or organization's visibility, and it writes the draft,
  * never the live document. Nothing here sends mail or an invitation.
  *

@@ -14,13 +14,18 @@ const textKey = (text) => plain(text).replace(/\s+/g, ' ');
 // "Rivera, PhD" is one person with a degree, not "PhD Rivera".
 const NAME_SUFFIX_RE = /^(?:jr|sr|ii|iii|iv|ph\.?d|m\.?d|ed\.?d|j\.?d|esq|mba|mfa|ma|ms|msw|rn|cpa)\.?$/i;
 
+// "Dr. Ada Lovelace" keeps the title with the first name, and is the same person without it.
+const NAME_TITLE_RE = /^(?:(?:dr|dra|prof|mr|mrs|ms|sr|sra)\.?\s+)+(?=\S)/i;
+const withoutTitle = (name) => String(name ?? '').trim().replace(NAME_TITLE_RE, '');
+
 /** "Ada Lovelace" or "Lovelace, Ada" as a first name and the rest. */
 function splitName(name) {
   const text = String(name ?? '').trim();
   const comma = text.match(/^([^,]+),\s*([^,]+)$/);
   if (comma && !NAME_SUFFIX_RE.test(comma[2].trim())) return { firstName: comma[2].trim(), lastName: comma[1].trim() };
-  const [firstName = '', ...rest] = text.split(/\s+/);
-  return { firstName, lastName: rest.join(' ') };
+  const bare = withoutTitle(text);
+  const [firstName = '', ...rest] = bare.split(/\s+/);
+  return { firstName: text.slice(0, text.length - bare.length) + firstName, lastName: rest.join(' ') };
 }
 
 const WEEKDAYS = [
@@ -92,4 +97,4 @@ function splitTimeRange(raw) {
   return { start, end };
 }
 
-module.exports = { daysNamed, splitName, splitTimeRange, textKey };
+module.exports = { daysNamed, splitName, splitTimeRange, textKey, withoutTitle };

@@ -10,7 +10,7 @@ import '../plannerFields.css';
 // or a mapping that changed after the preview.
 //
 // Everything the import writes is a draft: a speaker in Draft, a session or
-// an organization as a hidden draft. Staff publish from the record's own
+// an organization as a draft. Staff publish from the record's own
 // list. The page says so before and after the import, and it never sends
 // mail.
 //

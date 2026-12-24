@@ -4,7 +4,7 @@
 //
 // One record type end to end. The seeded operator uploads an organizations
 // CSV, maps it (the template headers map themselves), previews it, confirms
-// it, and the two organizations exist as hidden drafts with no live
+// it, and the two organizations exist as drafts with no live
 // document and no mail sent. The same file uploaded again previews as
 // "No change" on every row and offers nothing to import.
 //
@@ -44,7 +44,7 @@ test.describe.serial('import records: upload -> preview -> import, organizations
     await Promise.all(keys.docs.filter((doc) => SLUGS.includes(doc.data().docId)).map((doc) => doc.ref.delete()));
   });
 
-  test('a previewed and confirmed file becomes hidden drafts, and sends no mail', async ({ page }) => {
+  test('a previewed and confirmed file becomes drafts, and sends no mail', async ({ page }) => {
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/import');
     await expect(page.getByRole('heading', { level: 1, name: 'Import records' })).toBeVisible();
@@ -73,10 +73,10 @@ test.describe.serial('import records: upload -> preview -> import, organizations
       tier: 'Gold',
       url: 'https://press.example.org/',
       order: 1,
-      visible: false,
+      visible: true,
       status: 'dirty',
     });
-    expect((await db.doc(`cmsOrganizations_drafts/${SLUGS[1]}`).get()).data().visible).toBe(false);
+    expect((await db.doc(`cmsOrganizations_drafts/${SLUGS[1]}`).get()).data().visible).toBe(true);
     for (const slug of SLUGS) {
       expect((await db.doc(`cmsOrganizations/${slug}`).get()).exists).toBe(false);
     }

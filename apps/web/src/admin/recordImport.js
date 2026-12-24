@@ -37,8 +37,8 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     label: 'Sessions',
     noun: 'session',
     plural: 'sessions',
-    previewNote: 'New sessions are saved as hidden drafts. Changed sessions get a new draft. Nothing is published and no email is sent.',
-    doneNote: 'The new and changed sessions are drafts. Publish them from the Sessions page.',
+    previewNote: 'New sessions are saved as drafts. Changed sessions get a new draft. Nothing is published and no email is sent.',
+    doneNote: 'The new and changed sessions are drafts. Check them, then publish them all from Unpublished changes.',
     fields: [
       { id: 'externalId', label: 'Reference', more: true, header: 'external_id', example: 'SES-001' },
       { id: 'title', also: ['session', 'session title', 'session name', 'name', 'talk', 'titulo', 'sesion'], label: 'Title', required: true, header: 'title', example: 'Opening keynote' },
@@ -60,8 +60,8 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     label: 'Organizations',
     noun: 'organization',
     plural: 'organizations',
-    previewNote: 'New organizations are saved as hidden drafts. Changed organizations get a new draft. Nothing is published and no email is sent.',
-    doneNote: 'The new and changed organizations are drafts. Publish them from the Organizations page.',
+    previewNote: 'New organizations are saved as drafts. Changed organizations get a new draft. Nothing is published and no email is sent.',
+    doneNote: 'The new and changed organizations are drafts. Check them, then publish them all from Unpublished changes.',
     fields: [
       { id: 'externalId', label: 'Reference', more: true, header: 'external_id', example: 'ORG-001' },
       { id: 'name', also: ['organization', 'organisation', 'sponsor', 'sponsor name', 'organization name', 'company', 'partner', 'nombre'], label: 'Name', required: true, header: 'name', example: 'Example Foundation' },

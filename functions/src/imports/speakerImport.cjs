@@ -43,7 +43,7 @@ const {
   reconcileFields,
   internals: { cell, externalIdError, conflictNote, isPlainObject, linkedByImport, matchNote, DELETED_NOTE },
 } = require('./recordImport.cjs');
-const { splitName, textKey } = require('./writtenValues.cjs');
+const { splitName, textKey, withoutTitle } = require('./writtenValues.cjs');
 
 const TYPE = 'speakers';
 
@@ -73,7 +73,7 @@ function mappingError(mapping) {
 
 /** The reference a person's name gives. A session names its speakers the same way. */
 function nameReference({ firstName, lastName }) {
-  const key = textKey(`${firstName} ${lastName}`);
+  const key = textKey(withoutTitle(`${firstName} ${lastName}`));
   return key && `name:${key}`;
 }
 
