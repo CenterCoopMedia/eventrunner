@@ -898,6 +898,12 @@
 /* A page set to the list keeps one speaker in a row. */
 @media (min-width: 64rem) {
   [data-page-look] .portrait-shelf.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* One speaker alone stands under the centered title, as wide as in a pair. */
+  [data-page-look='centered'] .portrait-shelf.grid > :only-child {
+    grid-column: 1 / -1;
+    justify-self: center;
+    inline-size: calc(50% - var(--space-md) / 2);
+  }
 }
 
 /* The logos of one level share a card, as wide as they need, with one inner
@@ -1482,7 +1488,7 @@
     overflow-wrap: anywhere;
   }
   [data-home-form] .event-hero--label .event-hero__dateline {
-    margin-block: 0 var(--space-lg);
+    margin-block: var(--space-sm) var(--space-lg);
     font-family: var(--font-heading);
     font-size: clamp(min(1.75rem, 8.5cqi), 6cqi, 4.25rem);
     line-height: 1.1;
