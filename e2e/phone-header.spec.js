@@ -133,7 +133,7 @@ for (const { choice, bilingual, selling, order } of LAYOUTS) {
       await expect(header.locator(':focus')).toHaveCount(1);
     }
     // 200% text, and the narrowest phone: whole words, nothing off the side.
-    for (const [width, text] of [[320, '100%'], [390, '200%']]) {
+    for (const [width, text] of [[320, '100%'], [390, '200%'], [360, '200%'], [320, '200%']]) {
       await page.setViewportSize({ width, height: 844 });
       await page.evaluate((size) => { globalThis.document.documentElement.style.fontSize = size; }, text);
       const beyond = await header.evaluate((root) => [...root.querySelectorAll('*')]
