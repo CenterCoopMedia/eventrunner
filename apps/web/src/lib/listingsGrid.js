@@ -45,7 +45,9 @@ export function listingsGrid(entries, eventConfig) {
         const from = starts.indexOf(timeOf(entry));
         const until = clock24(entry.session.endTime);
         let end = from + 1;
-        while (until && end < starts.length && starts[end] && starts[end] < until) end += 1;
+        // An end at or before its start is on the next day, so it is after every start.
+        const nextDay = until && until <= starts[from];
+        while (until && end < starts.length && starts[end] && (nextDay || starts[end] < until)) end += 1;
         const free = ends.findIndex((taken) => taken <= from);
         const lane = free < 0 ? ends.length : free;
         ends[lane] = end;

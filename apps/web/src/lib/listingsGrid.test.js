@@ -34,6 +34,11 @@ describe('listingsGrid (issue 550)', () => {
     expect(bands.flatMap(cells)).toHaveLength(count);
   });
 
+  it('runs a session that ends after midnight to the end of its band', () => {
+    const [band] = listingsGrid([entry('party', '21:00', '00:30', 'Hall'), entry('set', '22:00', '23:00', 'Hall'), entry('late', '23:00', '23:30', 'Lab')], {});
+    expect(cells(band)).toEqual([['party', 1, 1, 4], ['set', 2, 2, 3], ['late', 3, 3, 4]]);
+  });
+
   it('keeps a session with no times', () => {
     const [band] = listingsGrid([entry('soon', '', '', 'Hall'), entry('a', '09:00', '', 'Hall')], {});
     expect(cells(band)).toHaveLength(2);
