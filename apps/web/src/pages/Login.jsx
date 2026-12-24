@@ -42,12 +42,12 @@ export default function Login() {
   const { user, loading, authStalled, signOut, authError, retryAuth } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   const readOnlyDemo = isReadOnlyDemo(eventConfig);
   const returnPath = adminReturnPath(location.state?.from);
   // Where people register with an account, the dashboard says how it stands.
-  const landing = returnPath || (takesSiteRegistrations(eventConfig) ? '/dashboard' : '/');
-  const takesRegistrations = siteRegistrationOpen(eventConfig, useEventClock());
+  const landing = returnPath || (takesSiteRegistrations(eventConfig, features) ? '/dashboard' : '/');
+  const takesRegistrations = siteRegistrationOpen(eventConfig, useEventClock(), features);
   const deletedOn = accountsDeletedOn(eventConfig);
   const teamOnly = readOnlyDemo && teamSignsInWhenClosed(eventConfig);
   const [reauthenticateUid, setReauthenticateUid] = useState(null);

@@ -13,9 +13,14 @@ import { registrationEnded } from './registrationAvailability.js';
 
 export const DEFAULT_REGISTRATION_LABEL = 'Register';
 
-/** Whether an account is how people register here. A site that sells tickets through Stripe registers by ticket. */
-export function takesSiteRegistrations(eventConfig) {
-  return registersOnSite(eventConfig) && !isReadOnlyDemo(eventConfig) && ticketing?.provider !== 'stripe';
+/**
+ * Whether an account is how people register here. A site that sells tickets
+ * through Stripe registers by ticket, and an organization site registers for
+ * each event (ADR 0012), also when the choice is still stored.
+ */
+export function takesSiteRegistrations(eventConfig, features) {
+  return registersOnSite(eventConfig) && !isReadOnlyDemo(eventConfig) && ticketing?.provider !== 'stripe'
+    && features?.events !== true;
 }
 
 /**
@@ -23,15 +28,15 @@ export function takesSiteRegistrations(eventConfig) {
  * date to the closing date, and never after the event starts. The dates count
  * on a site with no announced date too: visitors can see such a site.
  */
-export function siteRegistrationOpen(eventConfig, now) {
-  return takesSiteRegistrations(eventConfig)
+export function siteRegistrationOpen(eventConfig, now, features) {
+  return takesSiteRegistrations(eventConfig, features)
     && getEventPhase({ ...eventConfig, announcedAt: '1970-01-01T00:00' }, now) === 'registration_open';
 }
 
 /** The external destination remains shared with registration emails. */
-export function resolveRegistrationLink(eventConfig, now) {
+export function resolveRegistrationLink(eventConfig, now, features) {
   if (registersOnSite(eventConfig)) {
-    return siteRegistrationOpen(eventConfig, now)
+    return siteRegistrationOpen(eventConfig, now, features)
       ? { label: eventConfig.registration.actionLabel?.trim() || DEFAULT_REGISTRATION_LABEL, url: '/signin', native: true } : null;
   }
   if (registrationEnded(eventConfig, now)) return null;
@@ -119,7 +124,7 @@ function nativeAction(eventConfig) {
 }
 
 export function useRegistrationLink() {
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   const now = useEventClock();
   const endpoint = import.meta.env.VITE_FUNCTIONS_ORIGIN || import.meta.env.VITE_FIREBASE_PROJECT_ID;
   // The deploy and the site publisher write the functions' ticketing provider
@@ -211,6 +216,6 @@ export function useRegistrationLink() {
     if (resolved?.published === false) return null;
     return { ...nativeAction(eventConfig), price: livePrice(resolved?.catalog) };
   }
-  const external = resolveRegistrationLink(eventConfig, now);
+  const external = resolveRegistrationLink(eventConfig, now, features);
   return external && { ...external, button: resolveTicketButtonStyle(eventConfig?.registration) };
 }
