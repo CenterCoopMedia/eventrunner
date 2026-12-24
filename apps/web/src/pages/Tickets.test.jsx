@@ -673,6 +673,36 @@ describe('attendee ticket selection', () => {
     expect(screen.queryByRole('button', { name: 'Resume existing checkout' })).not.toBeInTheDocument();
     expect(ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout')).toHaveLength(1);
   });
+  it('says that no order was made when the security check refuses a new one, and offers the button again', async () => {
+    let calls = 0;
+    ticketingRequest.mockImplementation(async (name) => {
+      if (name === 'ticketingCatalog') return CATALOG;
+      if (++calls === 1) throw new TicketingRequestError('security-check', 'A blocker or the network stopped a security check.', 401);
+      return { orderId: 'order-synthetic', checkoutUrl: null };
+    });
+    mount(); await fill();
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
+    await screen.findByText('A blocker or the network stopped a security check. No order was made.');
+    expect(screen.getByText('attendee-1@example.test')).toBeInTheDocument();
+    expect(sessionStorage.getItem('eventrunner.ticket-checkout.purchaser-a')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume existing checkout' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
+    await screen.findByText('Location: /tickets/status?orderId=order-synthetic');
+  });
+  it('keeps the saved order when the security check refuses a resume', async () => {
+    const saved = JSON.stringify({ requestId: 'saved-request-123456789' });
+    sessionStorage.setItem('eventrunner.ticket-checkout.purchaser-a', saved);
+    ticketingRequest.mockImplementation(async (name) => {
+      if (name === 'ticketingCatalog') return CATALOG;
+      throw new TicketingRequestError('security-check', 'A blocker or the network stopped a security check.', 401);
+    });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume existing checkout' }));
+    await screen.findByText('A blocker or the network stopped a security check.');
+    expect(JSON.parse(sessionStorage.getItem('eventrunner.ticket-checkout.purchaser-a'))).toMatchObject({ requestId: 'saved-request-123456789' });
+    expect(screen.getByRole('button', { name: 'Resume existing checkout' })).toBeInTheDocument();
+  });
   it.each([
     { requestId: 'stale-request-123456789' },
     { orderId: 'ord_1234567890abcdef1234567890abcdef12345678' },
