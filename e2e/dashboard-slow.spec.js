@@ -206,3 +206,22 @@ for (const width of [390, 1440]) test(`with no connection to Firestore the dashb
   await fs.mkdir(EVIDENCE, { recursive: true });
   await page.screenshot({ fullPage: true, path: path.join(EVIDENCE, `dashboard-no-connection-${width}.png`) });
 });
+
+// The connection goes away while the reader is on another page: the site still
+// has its settings and the account, but only from the cache.
+for (const width of [390, 1440]) test(`a dashboard opened after the connection went away ends its waits at ${width}px`, async ({ page, context }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await signIn(page, email);
+  await page.goto('/dashboard');
+  const main = page.locator('#main-content');
+  const pages = page.getByRole('navigation', { name: 'Event resources' });
+  await expect(pages).toBeVisible({ timeout: 30_000 });
+  await pages.getByRole('link', { name: 'FAQ' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Frequently asked questions' })).toBeVisible();
+  await context.setOffline(true);
+  await page.goBack();
+  await expect(main.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+  await expect(pages).toBeVisible({ timeout: 30_000 });
+  await expect(main.getByText(/Loading|Setting up/)).toHaveCount(0);
+  console.log(`dashboard ${width}px, connection lost: ${(await main.innerText()).replace(/\n+/g, ' | ')}`);
+});

@@ -65,6 +65,7 @@ function renderDashboard({
   scheduleData = FIXTURE_SESSIONS,
   bookmarkedIds = new Set(['fx-s1', 'fx-s2']),
   pages = FIXTURE_PAGES,
+  featuresStatus = 'confirmed',
 } = {}) {
   holder.bookmarkedIds = bookmarkedIds;
   return render(
@@ -76,6 +77,7 @@ function renderDashboard({
               days: [{ id: 'fx-day-1', label: 'Day one', date: '2026-10-15' }],
             },
             features,
+            featuresStatus,
             theme: {},
             badges: null,
             source: 'snapshot',
@@ -325,6 +327,13 @@ describe('the cards on a slow network', () => {
     registration.state = { ...NO_QUESTIONS, status: 'loading', unanswered: true };
     renderDashboard();
     expect(screen.queryByRole('heading', { name: /registration/ })).toBeNull();
+    expect(loading()).toBeNull();
+    expect(pages()).toBeInTheDocument();
+  });
+
+  it('a connection that has gone ends every wait', () => {
+    updates.waiting = true;
+    renderDashboard({ featuresStatus: 'cached' });
     expect(loading()).toBeNull();
     expect(pages()).toBeInTheDocument();
   });

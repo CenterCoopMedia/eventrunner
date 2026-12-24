@@ -108,7 +108,7 @@ function listenLiveUpdates({ db, collection, limit, onSnapshot, orderBy, query, 
     ? onSnapshot(target, SERVER_CONFIRMATION, afterServerConfirms(onRows, onRows), onError)
     : onSnapshot(target, onRows, onError);
 
-  const onListenerError = (label, answerNone) => (error) => {
+  const onListenerError = (label) => (error) => {
     if (onRefused && error?.code === 'permission-denied') {
       onRefused();
       return;
@@ -116,8 +116,9 @@ function listenLiveUpdates({ db, collection, limit, onSnapshot, orderBy, query, 
     // Fail soft: the caller keeps its last-known merged rows;
     // subscribeWithRetry re-attaches a fresh listener after a delay.
     console.warn(`live_updates (${label}) subscription failed; keeping last-known rows and retrying.`, error);
-    answerNone();
-    emit();
+    // Until both have answered there is no feed: half of one could miss a
+    // pinned entry. The caller learns that it need not wait for the retry.
+    if (pinnedDocs === null || recentDocs === null) onNext([]);
   };
 
   const unsubPinned = subscribeWithRetry(
@@ -126,7 +127,7 @@ function listenLiveUpdates({ db, collection, limit, onSnapshot, orderBy, query, 
         pinnedDocs = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
         emit();
       }, onError),
-    onListenerError('pinned', () => { pinnedDocs ??= []; }),
+    onListenerError('pinned'),
   );
   const unsubRecent = subscribeWithRetry(
     (onError) =>
@@ -134,7 +135,7 @@ function listenLiveUpdates({ db, collection, limit, onSnapshot, orderBy, query, 
         recentDocs = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
         emit();
       }, onError),
-    onListenerError('recent', () => { recentDocs ??= []; }),
+    onListenerError('recent'),
   );
 
   return () => {

@@ -30,7 +30,7 @@ export default function Dashboard() {
   const accountViews = useOutletContext();
   const { user } = useAuth();
   const { text } = usePublicLanguage();
-  const { features } = useEventConfig();
+  const { features, featuresStatus } = useEventConfig();
   const { profile, status, profileUnanswered } = useProfile();
 
   const [registrationWaiting, setRegistrationWaiting] = useState(true);
@@ -39,7 +39,9 @@ export default function Dashboard() {
   const [updatesWaiting, setUpdatesWaiting] = useState(true);
   // One for each card below; the profile card waits for nothing.
   const waits = [registrationWaiting, sessionsWaiting, inboxWaiting, false, Boolean(features.liveUpdates) && updatesWaiting];
-  const answered = waits.includes(true) ? waits.indexOf(true) : waits.length;
+  // The site listens to its settings on every page. When the browser gives them
+  // from its cache, the connection has gone, and no card's answer comes for now.
+  const answered = waits.includes(true) && featuresStatus !== 'cached' ? waits.indexOf(true) : waits.length;
   // A drawn card stays drawn: no later wait hides it again.
   const [shown, setShown] = useState(0);
   if (answered > shown) setShown(answered);
