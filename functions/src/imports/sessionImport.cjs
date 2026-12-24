@@ -447,8 +447,8 @@ async function storedSession({ db, tx, id }) {
  * @returns {Promise<{ ok: true, id: string, matched: boolean, note?: string } |
  *                   { ok: false, reason: string }>}
  */
-async function allocateId({ db, tx, input, claimed }) {
-  const linked = (id) => linkedByImport({ db, tx, type: TYPE, docId: id });
+async function allocateId({ db, tx, input, derived, claimed }) {
+  const linked = (id) => linkedByImport({ db, tx, type: TYPE, docId: id, named: !derived || Boolean(input.slug) });
   if (input.slug) {
     if (claimed.has(`session:${input.slug}`)) {
       return { ok: false, reason: `slug: an earlier row of this file uses "${input.slug}". Map a different session ID.` };
@@ -505,7 +505,7 @@ async function planRow(args) {
   return planned;
 }
 
-async function planSession({ db, tx, validationTx = tx, input, key, claimed, actor, now }) {
+async function planSession({ db, tx, validationTx = tx, input, key, derived, claimed, actor, now }) {
   const incoming = { ...input.values };
   if (input.speakerTokens) {
     const speakers = await resolveSpeakers({ db, tx, tokens: input.speakerTokens });
@@ -521,7 +521,7 @@ async function planSession({ db, tx, validationTx = tx, input, key, claimed, act
   if (incoming.recordingUrl) incoming.recordingUrl = normalizeSessionRecordingUrl(incoming).recordingUrl;
 
   if (!key) {
-    const allocated = await allocateId({ db, tx, input, claimed });
+    const allocated = await allocateId({ db, tx, input, derived, claimed });
     if (!allocated.ok) return { verdict: 'error', label: incoming.title ?? null, reasons: [allocated.reason] };
     const docId = allocated.id;
     if (allocated.matched) {

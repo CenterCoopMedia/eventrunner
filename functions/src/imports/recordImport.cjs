@@ -218,14 +218,16 @@ function overLongCells(row, mapping) {
 /**
  * True when an import key other than this row's already points at the
  * record. A record linked that way belongs to another external ID, so a
- * row with no key must not be matched to it.
+ * row with no key must not be matched to it. A key that a file without
+ * references left (`derived`) names no other ID, so a row that says which
+ * record it is, by a reference or a page address, passes `named`.
  *
- * @param {{ db, tx, type: string, docId: string }} args
+ * @param {{ db, tx, type: string, docId: string, named?: boolean }} args
  * @returns {Promise<boolean>}
  */
-async function linkedByImport({ db, tx, type, docId }) {
+async function linkedByImport({ db, tx, type, docId, named = false }) {
   const snap = await tx.get(db.collection(RECORD_IMPORTS).where('docId', '==', docId));
-  return snap.docs.some((doc) => doc.data()?.type === type);
+  return snap.docs.some((doc) => doc.data()?.type === type && !(named && doc.data().derived));
 }
 
 /** The note on a row matched to a record that already exists. */
@@ -477,6 +479,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
             tx.set(keyRef, {
               type,
               docId: planned.docId,
+              ...(derived ? { derived } : {}),
               values: digestValues(planned.values),
               createdAt: at,
               importedAt: at,
@@ -496,7 +499,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
             if (snap.data()?.docId !== planned.docId || outdated || staleKey(snap.data(), values)) {
               // A key that moves to another record keeps nothing of the old one.
               const kept = snap.data()?.docId === planned.docId;
-              tx.set(keyRefs[i], { type, docId: planned.docId, values, importedAt: at, importedBy: actor.email }, { merge: kept });
+              tx.set(keyRefs[i], { type, docId: planned.docId, ...(derived ? { derived } : {}), values, importedAt: at, importedBy: actor.email }, { merge: kept });
             }
           });
         }

@@ -132,7 +132,7 @@ function slugTakenReason(slug) {
 const PUBLISHED_NOTE = 'The changes are pending review, because this speaker is published. Apply or discard them on the Speakers page.';
 const PUBLISHED_SLUG_NOTE = 'slug: kept the page address, because this speaker is published. Change it in the speaker editor.';
 
-async function planCreate({ db, tx, payload, claimed, actor, now, newId }) {
+async function planCreate({ db, tx, payload, derived, claimed, actor, now, newId }) {
   const verdict = validateSpeaker(payload);
   if (!verdict.ok) return { verdict: 'error', label: labelOf(payload), reasons: verdict.errors };
   const fields = { ...newSpeakerDefaults(), ...verdict.fields, status: 'draft' };
@@ -151,7 +151,7 @@ async function planCreate({ db, tx, payload, claimed, actor, now, newId }) {
     if (!ownerSnap.exists) {
       return { verdict: 'error', label: labelOf(fields), reasons: [slugTakenReason(fields.slug)] };
     }
-    if (await linkedByImport({ db, tx, type: TYPE, docId: owner })) {
+    if (await linkedByImport({ db, tx, type: TYPE, docId: owner, named: !derived })) {
       return {
         verdict: 'error',
         label: labelOf(fields),
@@ -303,7 +303,7 @@ async function planRow({ db, tx, input, key, derived, claimed, actor, now, newId
   if (key && derived && await isSomebodyElse({ db, tx, payload: input, key })) {
     return { verdict: 'error', docId: key.docId, label: labelOf(input), reasons: [ANOTHER_EMAIL] };
   }
-  if (!key) return planCreate({ db, tx, payload: input, claimed, actor, now, newId });
+  if (!key) return planCreate({ db, tx, payload: input, derived, claimed, actor, now, newId });
   return planUpdate({ db, tx, payload: input, key, claimed, actor, now });
 }
 

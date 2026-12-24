@@ -17,8 +17,9 @@ const NAME_SUFFIX_RE = /^(?:jr|sr|ii|iii|iv|ph\.?d|m\.?d|ed\.?d|j\.?d|esq|m\.?b\
 const DEGREE_RE = /^(?:[A-Z]{2,6}|[A-Z][A-Za-z]*D|[BM](?:Sc|Ed|Phil))$/;
 // After a surname alone, "J.D." and "Ma" are a person: "Salinger, J.D.", "Chen, Ma". Two dotted
 // letters are initials after a longer surname too, unless they are a degree people write.
+const DOTTED_DEGREE_RE = /^(?:B\.\s*[AS]|M\.\s*[ADS]|[JE]\.\s*D|R\.\s*N|D\.\s*O)\.?$/;
 const INITIALS_RE = /^(?:[A-Z]\.\s*)+[A-Z]?$/;
-const isGivenName = (text, before) => (/\s/.test(before) ? /^[A-Z]\.\s*[A-Z]\.?$/.test(text) && !NAME_SUFFIX_RE.test(text)
+const isGivenName = (text, before) => (/\s/.test(before) ? /^[A-Z]\.\s*[A-Z]\.?$/.test(text) && !DOTTED_DEGREE_RE.test(text)
   : INITIALS_RE.test(text) || /^M[ads]$/.test(text));
 const isSuffix = (text, before) => !isGivenName(text, before) && (NAME_SUFFIX_RE.test(text)
   || (/\S\s+\S/.test(before) && before !== before.toUpperCase() && DEGREE_RE.test(text.replace(/\./g, ''))));

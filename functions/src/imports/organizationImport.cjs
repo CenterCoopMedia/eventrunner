@@ -114,7 +114,7 @@ function normalizedIncoming(values) {
   return { ok: true, fields: out };
 }
 
-async function planRow({ db, tx, input, key, claimed, actor, now }) {
+async function planRow({ db, tx, input, key, derived, claimed, actor, now }) {
   const label = input.values.name ?? null;
   const incoming = normalizedIncoming(input.values);
   if (!incoming.ok) return { verdict: 'error', label, reasons: incoming.errors };
@@ -127,7 +127,7 @@ async function planRow({ db, tx, input, key, claimed, actor, now }) {
       return { verdict: 'error', label, reasons: [`slug: an earlier row of this file uses "${docId}". Give one of the rows a different address.`] };
     }
     if (await slugStored({ db, tx, slug: docId })) {
-      if (await linkedByImport({ db, tx, type: TYPE, docId })) {
+      if (await linkedByImport({ db, tx, type: TYPE, docId, named: !derived || Boolean(input.slug) })) {
         return {
           verdict: 'error',
           label,

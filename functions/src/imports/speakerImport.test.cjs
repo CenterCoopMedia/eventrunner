@@ -382,6 +382,10 @@ test('a file with no IDs keeps each speaker by name, refuses a repeated person, 
   assert.match(commit.body.rows[2].reasons[0], /^name: this name is on row 1 too/);
 
   const { docId } = commit.body.rows[0];
+  // A reference column added later links the same speaker, once.
+  const withRef = (Ref) => ({ ...input, mapping: { ...input.mapping, externalId: 'Ref' }, rows: [{ ...input.rows[0], Ref }] });
+  assert.equal((await previewAndCommit(db, withRef('A'))).commit.body.rows[0].docId, docId);
+  assert.equal((await previewAndCommit(db, withRef('B'))).commit.body.rows[0].verdict, 'error');
   await db.collection('speakers').doc(docId).delete();
   await db.collection('speaker_slugs').doc('ada-lovelace').delete();
   const again = await previewAndCommit(db, input);
