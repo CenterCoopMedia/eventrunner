@@ -638,7 +638,12 @@ describe('page editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     const summary = screen.getByText('Fix 2 things before saving.').closest('[role="alert"]');
     expect(screen.getByLabelText('Navigation label')).toHaveFocus();
+    // A link opens the closed settings that hold its field.
+    const settings = screen.getByRole('button', { name: /Page settings/ });
+    fireEvent.click(settings);
+    expect(settings).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(within(summary).getByRole('button', { name: /lowercase letters, numbers and hyphens/ }));
+    expect(settings).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByLabelText('Path')).toHaveFocus();
     // A fixed field leaves the list.
     fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: 'Parking' } });
@@ -1232,6 +1237,13 @@ describe('page editor', () => {
     expect(screen.getByRole('button', { name: 'Intro 0 blocks' })).toHaveAttribute('aria-expanded', 'true');
     expect(sectionField(1, 'Most blocks in this section')).toBeVisible();
     expect(screen.queryByRole('button', { name: /Allowed block types/ })).not.toBeInTheDocument();
+    // Closed again, the section opens when its link in the notice is followed (#2551).
+    const section = screen.getByRole('button', { name: 'Intro 0 blocks' });
+    fireEvent.click(section);
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Check max blocks and try again.' }));
+    expect(section).toHaveAttribute('aria-expanded', 'true');
+    expect(sectionField(1, 'Most blocks in this section')).toHaveFocus();
   });
 
   it('reveals a rejected individual layout setting', async () => {

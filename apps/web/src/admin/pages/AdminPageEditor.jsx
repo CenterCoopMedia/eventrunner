@@ -607,6 +607,18 @@ function PageEditor({ mode, block, onCreated }) {
   const [pane, setPane] = useState('edit');
   // Synchronous, so a summary link can focus a field in the edit pane at once.
   const showEditPane = () => flushSync(() => setPane('edit'));
+  // A summary link also opens what holds its field: the page settings, the
+  // advanced layout, a section, or its settings.
+  const revealField = (control) => flushSync(() => {
+    setPane('edit');
+    if (control?.closest('#admin-page-settings-content')) setPageSettingsOpen(true);
+    if (control?.closest('#admin-page-layout-advanced')) setLayoutOpen(true);
+    const row = control?.closest('[data-editor-section]');
+    const key = row && page.sections.map((section) => section[EDITOR_SECTION_KEY]).find((candidate) => String(candidate) === row.dataset.editorSection);
+    if (key === undefined || key === null) return;
+    setOpenSections((current) => new Set([...current, key]));
+    if (control.closest('.admin-page-outline__settings')) setOpenSectionSettings((current) => new Set([...current, key]));
+  });
   // Leaving a block for the outline (a section picked in the preview) shows
   // the outline, where that section opens.
   const [shownBlock, setShownBlock] = useState(block);
@@ -1096,8 +1108,8 @@ function PageEditor({ mode, block, onCreated }) {
       />
 
       <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? '/admin/pages' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-      {!addressOnlyError ? <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={attempt > 0 ? undefined : formRef} onReveal={showEditPane} /> : null}
-      <FormErrorSummary formRef={formRef} active={attempt > 0} onReveal={showEditPane} />
+      {!addressOnlyError ? <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={attempt > 0 ? undefined : formRef} onReveal={revealField} /> : null}
+      <FormErrorSummary formRef={formRef} active={attempt > 0} onReveal={revealField} />
       {/* Beside the error that names it, above both panes, so a phone
           showing the preview still has the way to finish the publish. */}
       {resumeQueueId ? (
