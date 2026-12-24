@@ -219,8 +219,9 @@ function overLongCells(row, mapping) {
  * True when an import key other than this row's already points at the
  * record. A record linked that way belongs to another external ID, so a
  * row with no key must not be matched to it. A key that a file without
- * references left (`derived`) names no other ID, so a row that says which
- * record it is, by a reference or a page address, passes `named`.
+ * references left (`derived`) names no other ID, so a row with a reference
+ * of its own passes `named`. A page address is not enough: two rows of one
+ * file can give the same one by mistake.
  *
  * @param {{ db, tx, type: string, docId: string, named?: boolean }} args
  * @returns {Promise<boolean>}

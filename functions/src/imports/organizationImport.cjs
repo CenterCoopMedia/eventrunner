@@ -127,7 +127,7 @@ async function planRow({ db, tx, input, key, derived, claimed, actor, now }) {
       return { verdict: 'error', label, reasons: [`slug: an earlier row of this file uses "${docId}". Give one of the rows a different address.`] };
     }
     if (await slugStored({ db, tx, slug: docId })) {
-      if (await linkedByImport({ db, tx, type: TYPE, docId, named: !derived || Boolean(input.slug) })) {
+      if (await linkedByImport({ db, tx, type: TYPE, docId, named: !derived })) {
         return {
           verdict: 'error',
           label,

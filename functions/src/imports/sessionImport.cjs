@@ -448,7 +448,7 @@ async function storedSession({ db, tx, id }) {
  *                   { ok: false, reason: string }>}
  */
 async function allocateId({ db, tx, input, derived, claimed }) {
-  const linked = (id) => linkedByImport({ db, tx, type: TYPE, docId: id, named: !derived || Boolean(input.slug) });
+  const linked = (id) => linkedByImport({ db, tx, type: TYPE, docId: id, named: !derived });
   if (input.slug) {
     if (claimed.has(`session:${input.slug}`)) {
       return { ok: false, reason: `slug: an earlier row of this file uses "${input.slug}". Map a different session ID.` };
@@ -475,8 +475,10 @@ async function allocateId({ db, tx, input, derived, claimed }) {
       const sameTitle = lower(existing.title) === lower(input.values.title);
       const dayId = input.values.dayId;
       const sameDay = dayId != null && dayId === existing.dayId;
-      if (sameTitle && sameDay && !(await linked(id))) return { ok: true, id, matched: true };
-      note = `A session with the ID "${id}" already exists. This row makes a new session. If it is the same session, map a session ID column with "${id}".`;
+      const taken = await linked(id);
+      if (sameTitle && sameDay && !taken) return { ok: true, id, matched: true };
+      note = `A session with the ID "${id}" already exists. This row makes a new session. If it is the same session, ${
+        derived && taken ? 'leave this row out and change that session in the admin panel' : `map a session ID column with "${id}"`}.`;
     }
   }
   return { ok: false, reason: 'slug: no free session ID could be made from this title. Map a session ID column.' };

@@ -563,20 +563,24 @@ test('an import that goes back to old times is the last import for the next file
   assert.equal(db.read('cmsSchedule_drafts', 'lunch').startTime, '12:30');
 });
 
-test('a reference or session ID column added later finds the sessions a file without one made', async () => {
+test('a reference column added later finds the sessions a file without one made', async () => {
   const db = makeDb();
   const keynote = { ...SHEET[0], Speakers: '' };
-  const rows = [keynote, SHEET[3]];
-  const ids = (await previewAndCommit(db, sheetBody(rows))).commit.body.rows.map((r) => r.docId);
-  const wide = (column, field, values, day) => ({
-    ...sheetBody(rows.map((row, i) => ({ ...row, ...(day && i === 0 ? { Day: day } : {}), [column]: values[i] }))),
-    mapping: { ...SHEET_MAPPING, [field]: column },
-  });
-  const named = await previewAndCommit(db, wide('Page', 'slug', ids, 'Friday'), { now: () => T0 + 1 });
-  assert.deepEqual(named.commit.body.rows.map((r) => r.docId), ids);
-  const first = await previewAndCommit(db, { ...sheetBody([{ ...keynote, Ref: 'A' }]), mapping: { ...SHEET_MAPPING, externalId: 'Ref' } }, { now: () => T0 + 2 });
-  assert.equal(first.commit.body.rows[0].docId, ids[0]);
+  const { docId } = (await previewAndCommit(db, sheetBody([keynote]))).commit.body.rows[0];
+  const run = async (Ref) => (await previewAndCommit(db, { ...sheetBody([{ ...keynote, Ref }]), mapping: { ...SHEET_MAPPING, externalId: 'Ref' } })).commit.body.rows[0];
+  assert.equal((await run('A')).docId, docId);
   // The record now belongs to that reference, so another one makes its own.
-  const other = await previewAndCommit(db, { ...sheetBody([{ ...keynote, Ref: 'B' }]), mapping: { ...SHEET_MAPPING, externalId: 'Ref' } }, { now: () => T0 + 3 });
-  assert.notEqual(other.commit.body.rows[0].docId, ids[0]);
+  assert.notEqual((await run('B')).docId, docId);
+});
+
+test('two rows that give one session ID by mistake stay apart, also when the file is imported again', async () => {
+  const db = makeDb();
+  const rows = [{ ...SHEET[0], Speakers: '', Page: 'keynote' }, { ...SHEET[1], Session: 'Panel', Page: 'keynote' }];
+  const input = { ...sheetBody(rows), mapping: { ...SHEET_MAPPING, slug: 'Page' } };
+  for (const verdicts of [['create', 'error'], ['unchanged', 'error']]) {
+    assert.deepEqual((await previewAndCommit(db, input)).commit.body.rows.map((r) => r.verdict), verdicts);
+  }
+  // A corrected day: the note names a step that works.
+  const moved = await callImport(db, { ...sheetBody([{ ...rows[0], Session: 'Keynote', Day: 'Friday' }]), dryRun: true });
+  assert.match(moved.body.rows[0].notes.join(' '), /leave this row out and change that session in the admin panel/);
 });

@@ -40,6 +40,8 @@ function splitName(name) {
   if (comma && !isSuffix(comma[2].trim(), comma[1].trim())) return { firstName: comma[2].trim(), lastName: comma[1].trim() };
   const bare = withoutTitle(text);
   const [firstName = '', ...rest] = bare.split(/\s+/);
+  // "Dr. Lovelace" is a title and a last name.
+  if (rest.length === 0 && bare !== text) return { firstName: text.slice(0, text.length - bare.length).trim(), lastName: bare };
   return { firstName: text.slice(0, text.length - bare.length) + firstName, lastName: rest.join(' ') };
 }
 

@@ -23,6 +23,11 @@ test('initials and a short given name after a surname are not a degree', () => {
   assert.deepEqual(splitName('Ada Lovelace, M.P.H.'), { firstName: 'Ada', lastName: 'Lovelace, M.P.H.' });
 });
 
+test('a title and one name are a title and a last name', () => {
+  assert.deepEqual(splitName('Dr. Lovelace'), { firstName: 'Dr.', lastName: 'Lovelace' });
+  assert.deepEqual(splitName('Lovelace'), { firstName: 'Lovelace', lastName: '' });
+});
+
 test('one mark serves both ends of a zero-padded range', () => {
   assert.deepEqual(splitTimeRange('01:00 - 02:00 PM'), { start: '01:00 PM', end: '02:00 PM' });
   assert.deepEqual(splitTimeRange('07:30 - 10:00 PM'), { start: '07:30 PM', end: '10:00 PM' });
