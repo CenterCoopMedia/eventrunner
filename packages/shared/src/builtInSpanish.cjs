@@ -129,9 +129,9 @@ function resolveDisplayVariant(record, kind, requestedLanguage, event = {}) {
   const variant = resolveContentVariant(record, kind, requestedLanguage, event);
   if (!record || variant.requestedLanguage !== 'es' || !contentLanguages(event).available.includes('es')) return variant;
   let { value, language } = variant;
-  // A Spanish name the organizer started and did not finish keeps the English
-  // the editor promises, never a third wording.
-  const started = ['label', 'title'].some((field) => typeof record.translations?.es?.[field] === 'string' && record.translations.es[field].trim());
+  // An item the organizer started to translate and did not finish stays in
+  // English, as the editor promises, and never gets a third wording.
+  const started = Object.values(record.translations?.es ?? {}).some((text) => typeof text === 'string' && text.trim());
   if (language !== 'es' && !started) {
     const spanish = kind === 'page' ? builtInNames(own(PAGE_NAMES, record.id), record, record.systemPage === true ? ['label'] : ['label', 'title'])
       : kind === 'section' ? builtInNames(own(SECTION_NAMES, record.id), record, ['label']) : null;

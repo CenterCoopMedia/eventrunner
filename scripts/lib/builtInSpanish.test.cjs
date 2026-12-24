@@ -40,8 +40,10 @@ test('an organizer’s own words stay as typed, and their own Spanish comes firs
   const travel = defaultPages().find((page) => page.id === 'travel');
   assert.equal(spanish({ ...travel, label: 'Guidelines' }, 'page').value.label, 'Guidelines');
   assert.equal(spanish({ ...travel.sections[1], label: 'Lodging' }, 'section').value.label, 'Lodging');
-  const started = { ...travel.sections[1], guidance: 'For staff', translations: { es: { label: 'Dónde dormir' } } };
-  assert.equal(spanish(started, 'section').value.label, travel.sections[1].label, 'an unfinished translation reads in English');
+  for (const es of [{ label: 'Dónde dormir' }, { guidance: 'Para el equipo' }]) {
+    const started = { ...travel.sections[1], guidance: 'For staff', translations: { es } };
+    assert.equal(spanish(started, 'section').value.label, travel.sections[1].label, 'an unfinished translation reads in English');
+  }
   assert.equal(spanish({ blockType: 'link_group', section: 'press-links', group: 'About', label: 'Fact sheet', url: '/f' }, 'block').value.groupLabel, undefined);
 });
 
