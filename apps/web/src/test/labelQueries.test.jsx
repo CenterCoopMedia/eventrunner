@@ -2,7 +2,7 @@
 // they exist only to make the same lookup cheaper.
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { getByLabelText, queryByLabelText } from './labelQueries.js';
+import { getButton, getByLabelText, getGroup, getRadio, queryByLabelText } from './labelQueries.js';
 
 function Field({ id, label, hint }) {
   return (
@@ -89,5 +89,41 @@ describe('scoped label queries', () => {
     render(<section><Field id="d" label="Domain verified" /></section>);
     expect(queryByLabelText(/domain verified/i)).toBe(document.getElementById('d'));
     expect(queryByLabelText('Not here')).toBeNull();
+  });
+});
+
+describe('scoped role queries', () => {
+  it('find the element the screen-wide query finds', () => {
+    render(
+      <>
+        <button type="button"><span>Publish</span><span hidden> Publishing</span></button>
+        <button type="button" aria-label="Close">x</button>
+        <fieldset>
+          <legend>Layout</legend>
+          <label><input type="radio" name="l" aria-labelledby="one" /><span id="one">One row</span> A summary</label>
+          <label><input type="radio" name="l" aria-labelledby="two" /><span id="two">One row with tickets</span></label>
+        </fieldset>
+      </>,
+    );
+    for (const name of ['Publish', 'Close']) expect(getButton(name)).toBe(screen.getByRole('button', { name }));
+    for (const name of ['One row', 'One row with tickets']) expect(getRadio(name)).toBe(screen.getByRole('radio', { name }));
+    expect(getGroup('Layout')).toBe(screen.getByRole('group', { name: 'Layout' }));
+  });
+
+  it('still refuse a hidden element and a name used twice', () => {
+    render(
+      <>
+        <div hidden><button type="button">Undo</button></div>
+        <p><button type="button">Save</button></p>
+        <p><button type="button">Save</button></p>
+      </>,
+    );
+    expect(() => getButton('Undo')).toThrow(/unable to find an accessible element/i);
+    expect(() => getButton('Save')).toThrow(/multiple elements/i);
+  });
+
+  it('finds a labelled control that is in no section, and one named by aria-label', () => {
+    render(<div><Field id="page" label="Page" /><p><input aria-label="Page picker" /></p></div>);
+    for (const label of ['Page', 'Page picker']) expect(getByLabelText(label)).toBe(screen.getByLabelText(label));
   });
 });
