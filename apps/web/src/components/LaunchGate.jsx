@@ -13,6 +13,7 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { CONTACT_PATH, contactInbox } from '../lib/contactRoute.js';
 import { snapshotComingSoon, useLaunchState } from '../lib/launchSource.js';
+import { OPEN_PREFIXES } from '../lib/openPrefixes.js';
 import { routePage } from '../lib/routePage.jsx';
 import DeferredPage from './DeferredPage.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
@@ -24,12 +25,6 @@ import { endOldCopyWait, OldCopyWait, WHOLE_SITE } from '../lib/oldCopy.js';
 // chunk now, beside the initial chunk, instead of after the first render.
 const comingSoonPage = routePage(() => import('./ComingSoon.jsx'), { chunkName: 'ComingSoon' });
 if (snapshotComingSoon()) comingSoonPage.prefetch();
-
-const OPEN_PREFIXES = Object.freeze([
-  'signin', 'pitch', 'tickets', 'ticket', 'registration', 'speaker', 'profile', 'dashboard',
-  // What those pages link to: the legal pages, and a speaker's resources.
-  'privacy', 'terms', 'guidelines', 'travel',
-]);
 
 /**
  * Whether a path is one of the pages that stay open while the site is coming

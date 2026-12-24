@@ -141,19 +141,28 @@ ${!frames ? '' : `if (!/^(admin(\\/|$)|$)/.test(location.pathname.slice(${base.l
   };
 }
 
-export default defineConfig(({ command, isSsrBuild, mode }) => ({
-  base: eventAssetBase(mode),
-  define: { __WHATS_NEW_ID__: JSON.stringify(whatsNewId()) },
-  plugins: [treeShaking(), react(), keepConnections(), {
+/** Ask for the fonts of the first screen with the page. */
+function snapshotFontPreloads() {
+  let base = '/';
+  return {
     name: 'snapshot-font-preloads',
+    configResolved(config) {
+      base = config.base;
+    },
     transformIndexHtml: {
       order: 'pre',
       async handler() {
-        const { theme } = await import(/* @vite-ignore */ pathToFileURL(path.join(generatedDir, 'eventConfig.js')).href);
-        return criticalFontTags(readFileSync(path.join(generatedDir, 'theme.css'), 'utf8'), theme);
+        const { theme, launch } = await import(/* @vite-ignore */ pathToFileURL(path.join(generatedDir, 'eventConfig.js')).href);
+        return criticalFontTags(readFileSync(path.join(generatedDir, 'theme.css'), 'utf8'), { theme, launch, base });
       },
     },
-  }, siteLookTags({ generatedDir }), {
+  };
+}
+
+export default defineConfig(({ command, isSsrBuild, mode }) => ({
+  base: eventAssetBase(mode),
+  define: { __WHATS_NEW_ID__: JSON.stringify(whatsNewId()) },
+  plugins: [treeShaking(), react(), keepConnections(), snapshotFontPreloads(), siteLookTags({ generatedDir }), {
     name: 'storage-preconnect',
     apply: 'build',
     transformIndexHtml: {
