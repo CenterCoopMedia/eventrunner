@@ -35,3 +35,9 @@ export function sessionStateOf(eventConfig, session, now) {
   // 09:45, not still running.
   return now < end ? 'running' : 'finished';
 }
+
+/** Whether a session's end has passed. A session with no known end is not over. */
+export function sessionOver(eventConfig, session, now) {
+  const { end } = resolveSessionInstants(eventConfig, session);
+  return Boolean(end) && end <= now;
+}

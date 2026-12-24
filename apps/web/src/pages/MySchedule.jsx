@@ -34,6 +34,7 @@ import SectionHead from '../components/editorial/SectionHead.jsx';
 import TransferLine from '../components/TransferLine.jsx';
 import { isBackIssue } from '../lib/backIssue.js';
 import { formatDayDate } from '../lib/eventTime.js';
+import { sessionOver, sessionStateOf } from '../lib/scheduleState.js';
 import { resolveTracks } from '../lib/scheduleTracks.js';
 import { sortSessions } from '../lib/scheduleView.js';
 import { eventZoneName, useScheduleZone } from '../lib/scheduleZone.js';
@@ -176,6 +177,14 @@ export default function MySchedule() {
   const accountSessions = useMemo(() => mySessions.filter((session) => accountBookmarkedIds.has(session.id)), [mySessions, accountBookmarkedIds]);
   // The handout is in event time, as the program's is, and says so.
   const myDays = useMemo(() => days.filter((day) => myByDay.has(day.id)), [days, myByDay]);
+  // On the screen, a day whose saved sessions are all over comes after the days
+  // that are left, so the page opens on what is next. The order is that of the
+  // moment the page opened: no day moves while somebody reads it.
+  const [openedAt] = useState(() => now);
+  const screenDays = useMemo(() => {
+    const over = (day) => myByDay.get(day.id).every((session) => sessionOver(eventConfig, session, openedAt));
+    return [...myDays.filter((day) => !over(day)), ...myDays.filter(over)];
+  }, [myDays, myByDay, eventConfig, openedAt]);
   const columns = useMemo(() => resolveTracks(eventConfig), [eventConfig]);
   const eventZone = useMemo(() => eventZoneName(eventConfig), [eventConfig]);
   const { pending: schedulePending, onRetry: retrySchedule } = useContentPending('cmsSchedule');
@@ -349,7 +358,7 @@ export default function MySchedule() {
         <>
         <ZoneSwitch zoneSwitch={zoneSwitch} />
         <div className="no-print my-schedule-days">
-        {myDays.map((day) => (
+        {screenDays.map((day) => (
             // The Atlas sheet, on the one surface that holds a programme
             // (owner review, 2026-08-27). See Schedule.jsx for the rule.
             <section key={day.id} aria-labelledby={`my-day-${day.id}`} className="map-grid mt-xl">
@@ -397,6 +406,7 @@ export default function MySchedule() {
                         features={features}
                         readOnly={Boolean(kept)}
                         bookmarked
+                        state={sessionStateOf(eventConfig, session, now)}
                         backIssue={isBackIssue(day, eventConfig, now)}
                         // The attendee's private note on this session
                         // (issue #170): the row is theirs, and so is the
