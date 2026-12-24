@@ -217,19 +217,24 @@ describe('AdminAccess', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByText('ops@example.org').closest('table')));
   });
 
-  it('refuses an address that is not one, marks the field, and puts the keyboard on it', async () => {
+  it('refuses an address that is not one, marks the field, and links it from the alert that takes the keyboard', async () => {
     await renderPage();
     const email = screen.getByLabelText('Email address');
     fireEvent.change(email, { target: { value: 'not-an-address' } });
     const submit = screen.getByRole('button', { name: 'Grant access' });
     submit.focus();
     fireEvent.click(submit);
-    expect(screen.getByText('Enter an email address.')).toBeInTheDocument();
+    expect(email).toHaveAccessibleDescription('Enter an email address.');
     expect(email).toHaveAttribute('aria-invalid', 'true');
-    await waitFor(() => expect(document.activeElement).toBe(email));
+    const summary = screen.getByRole('alert');
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(summary).toHaveTextContent('Fix 1 thing before granting access.');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Enter an email address.' }));
+    expect(email).toHaveFocus();
     expect(screen.queryByRole('region', CONFIRMATION_REGION)).toBeNull();
     expect(setCalls()).toHaveLength(0);
   });
+
 
   it('locks the grant form during a write and preserves a newer draft behind its confirmation', async () => {
     await renderPage();
@@ -666,12 +671,12 @@ describe('staff access with an end time', () => {
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'demo@example.org' } });
     enterEnd(new Date(Date.now() - 3_600_000).toISOString());
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
-    expect(screen.getByText('Pick a time later than now.')).toBeInTheDocument();
+    expect(endTime()).toHaveAccessibleDescription(expect.stringContaining('Pick a time later than now.'));
     expect(endTime()).toHaveAttribute('aria-invalid', 'true');
 
     enterEnd(new Date(Date.now() + 91 * 24 * 3_600_000).toISOString());
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
-    expect(screen.getByText('Pick a time at most 90 days from now.')).toBeInTheDocument();
+    expect(endTime()).toHaveAccessibleDescription(expect.stringContaining('Pick a time at most 90 days from now.'));
     expect(screen.queryByRole('region', CONFIRMATION_REGION)).toBeNull();
     expect(setCalls()).toHaveLength(0);
   });
@@ -700,8 +705,21 @@ describe('staff access with an end time', () => {
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'demo@example.org' } });
     fireEvent.change(endDate(), { target: { value: '2026-10-23' } });
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
-    expect(screen.getByText('Enter a time.')).toBeInTheDocument();
+    expect(endTime()).toHaveAccessibleDescription(expect.stringContaining('Enter a time.'));
     expect(screen.queryByRole('region', CONFIRMATION_REGION)).toBeNull();
+    expect(setCalls()).toHaveLength(0);
+  });
+
+  it('lists a bad address and a bad end time in one alert (issue 2616)', async () => {
+    await renderPage();
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'not-an-address' } });
+    enterEnd(new Date(Date.now() - 3_600_000).toISOString());
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    const summary = screen.getByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(summary).toHaveTextContent('Fix 2 things before granting access.');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Pick a time later than now.' }));
+    expect(endTime()).toHaveFocus();
     expect(setCalls()).toHaveLength(0);
   });
 

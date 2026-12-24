@@ -61,7 +61,7 @@ import BusyLabel, { useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { tierScope } from '../AdminLayout.jsx';
 import {
@@ -332,6 +332,8 @@ export default function AdminAccess() {
   const surfaceRef = useRef(null);
   const errorRef = useRef(null);
   const formRef = useRef(null);
+  // Refused grants: each lists the marked fields above them.
+  const [attempt, setAttempt] = useState(0);
   // The control that opened the surface, and whether the next close should
   // hand focus back to it. Both are read by the focus effect, never by the
   // async continuation that closes the surface.
@@ -460,10 +462,11 @@ export default function AdminAccess() {
     setFormError(emailBad ? 'Enter an email address.' : null);
     setEndsError(ends.error ?? null);
     if (emailBad || ends.error) {
-      // After the render that marks the field, not before it.
-      window.setTimeout(() => focusFirstError(formRef.current), 0);
+      // The summary lists the marked fields and takes the focus (#2616).
+      setAttempt((count) => count + 1);
       return;
     }
+    setAttempt(0);
     const { expiresAt } = ends;
     const existing = accounts ? accounts.find((account) => account.email === email) : undefined;
     if (existing && existing.tier === form.tier) {
@@ -613,6 +616,7 @@ export default function AdminAccess() {
           <p className="mt-2xs">Operators can manage {scope.operatorOnly}. Staff can manage {scope.staff}.</p>
         </details>
         <form ref={formRef} onSubmit={submitGrant} className="flex flex-col gap-sm" noValidate>
+          <FormErrorSummary formRef={formRef} attempt={attempt} active={attempt > 0} action="granting access" />
           <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-end gap-sm">
             <div className="min-w-0 w-full sm:w-[22rem]">
               <TextField

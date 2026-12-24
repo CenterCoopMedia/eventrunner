@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
+import { validateEmailDesign } from 'shared/emailDesign';
 import { AdminApiError } from '../adminApi.js';
 
 const call = vi.fn();
@@ -185,6 +186,33 @@ describe('Email design', () => {
     await waitFor(() => expect(saves()).toHaveLength(2));
     expect(saves()[1].email).toEqual({ design: 'picture' });
     expect(saves()[1].expected).toEqual(own);
+  });
+
+  it('marks and links the field a refused save names, in one alert, until it changes (issue 2616)', async () => {
+    // functions/src/admin/config.cjs joins the shared check's lines; this
+    // server's check refuses a font the page offered.
+    const words = validateEmailDesign({ design: 'picture', headingFont: 'no-such-font' }).errors;
+    expect(words).toEqual([expect.stringMatching(/^headingFont: /)]);
+    const answer = call.getMockImplementation();
+    call.mockImplementation(async (name, body) => {
+      if (name === 'updateEmailDesign') throw new AdminApiError({ code: 'bad-request', status: 400, message: words.join('; ') });
+      return answer(name, body);
+    });
+    await open({ design: 'picture', updatedAt: 'x', updatedBy: 'y' });
+    const font = screen.getByLabelText('Title font');
+    fireEvent.change(font, { target: { value: 'cabin' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const alert = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await waitFor(() => expect(alert).toHaveFocus());
+    const reason = `${words[0].slice('headingFont: '.length).replace(/^./, (letter) => letter.toUpperCase())}.`;
+    expect(font).toHaveAttribute('aria-invalid', 'true');
+    expect(font).toHaveAccessibleDescription(reason);
+    fireEvent.click(within(alert).getByRole('button', { name: reason }));
+    expect(font).toHaveFocus();
+    fireEvent.change(font, { target: { value: 'merriweather' } });
+    expect(font).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('keeps a picture without a description on screen when another design is picked', async () => {
