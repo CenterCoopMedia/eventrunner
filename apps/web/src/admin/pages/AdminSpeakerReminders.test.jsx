@@ -424,6 +424,25 @@ describe('reminder wording', () => {
     expect(await screen.findByLabelText('Greeting')).toHaveValue(TEMPLATE.editor.fields.greeting);
     expect(callsFor('template')).toHaveLength(2);
   });
+  it('lists the refused field at the top of the form, linked to the field (issue 2551)', async () => {
+    serve({
+      saveTemplate: () => {
+        throw new AdminApiError({ code: 'bad-request', status: 400, message: 'materialsItem: unknown token {{nope}}' });
+      },
+    });
+    renderPage();
+    const item = await screen.findByLabelText('Materials item');
+    fireEvent.change(item, { target: { value: 'Send {{nope}}' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save wording' }));
+    const link = await screen.findByRole('button', { name: /^Materials item: unknown token \{\{nope\}\}$/i });
+    // One alert announces the refusal; the notice beside the buttons stays quiet.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('This was not saved');
+    screen.getByRole('button', { name: 'Save wording' }).focus();
+    fireEvent.click(link);
+    expect(item).toHaveFocus();
+  });
+
   it('shows the server refusal of an unknown token and saves valid wording', async () => {
     serve({
       saveTemplate: (body) => {
@@ -442,7 +461,7 @@ describe('reminder wording', () => {
     expect(screen.getByText('The shipped wording is in use.')).toBeInTheDocument();
     fireEvent.change(item, { target: { value: 'Send {{materials_sessions}} {{nope}}' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save wording' }));
-    expect(await screen.findByText('materialsItem: unknown token {{nope}}')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/unknown token \{\{nope\}\}/);
     expect(item).toHaveAttribute('aria-invalid', 'true');
     await waitFor(() => expect(item).toHaveFocus());
 
