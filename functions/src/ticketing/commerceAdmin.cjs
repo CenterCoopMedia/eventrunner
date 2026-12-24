@@ -886,11 +886,16 @@ const DOOR_SHOWN = 20;
  * The door sees the first letters of an address, enough to tell two people
  * with one name apart.
  */
-async function findAtDoor({ db, provider, search, now }) {
+async function findAtDoor({ db, provider, search, volunteer, now }) {
   if (!foldName(textOf(search, 150))) fail(400, 'bad-request', 'ticketId: Enter a name or a ticket code.');
   const event = (await db.collection('config').doc('event').get()).data();
   const at = now();
   const today = eventDayId(at, event);
+  // A match on a part of an address or an order number tells a volunteer what the answer
+  // hides, so only the whole address finds a person for them.
+  const typed = normalizeEmail(textOf(search, 150));
+  const searched = (row) => (volunteer
+    ? { ...row, orderId: null, purchaserEmail: null, email: normalizeEmail(row.email) === typed ? row.email : null } : row);
   // One transaction reads one moment, so a ticket sold between two pages cannot slip past the search.
   const found = await db.runTransaction(async (tx) => {
     const rows = [];
@@ -901,7 +906,7 @@ async function findAtDoor({ db, provider, search, now }) {
       const { docs } = await tx.get(query.limit(DOOR_PAGE));
       for (const doc of docs) {
         const row = { ...doc.data(), id: doc.id };
-        if ((isImported(row) || row.eventId === provider.externalEventId) && matchesFilters(row, { search }, 'tickets')) rows.push(row);
+        if ((isImported(row) || row.eventId === provider.externalEventId) && matchesFilters(searched(row), { search }, 'tickets')) rows.push(row);
       }
       last = docs.length === DOOR_PAGE ? docs.at(-1).data().externalId : null;
     } while (last);
@@ -954,7 +959,7 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
       if (body.action === 'today') {
         return res.status(200).json({ today: eventDayId(now(), (await db.collection('config').doc('event').get()).data()) });
       }
-      if (body.action === 'findAtDoor') return res.status(200).json(await findAtDoor({ db, provider, search: body.search, now }));
+      if (body.action === 'findAtDoor') return res.status(200).json(await findAtDoor({ db, provider, search: body.search, volunteer: actor.tier === 'door', now }));
       if (body.action !== 'checkIn' && !undo) fail(400, 'bad-request', 'Choose check-in or correction.');
       const ticketId = safeDocId(body.ticketId);
       if (!ticketId) fail(400, 'bad-request', 'ticketId: This is not a ticket code. Scan or enter the code again.');

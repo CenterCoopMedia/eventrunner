@@ -1380,6 +1380,16 @@ test('a door volunteer finds a person, checks them in and undoes that, and never
   assert.deepEqual(arrivalTimes(db), []);
 });
 
+test('a volunteer\'s search tells nothing about an address or an order that the answer hides', async () => {
+  const db = doorDb(undefined, { 'tickets/ticket-1': { ...ticket, eventId: provider.externalEventId, email: 'contact@example.org' } });
+  const found = async (search, user) => (await call(checkIn(db), { action: 'findAtDoor', search }, user)).body.people.map((row) => row.id);
+  for (const part of ['act@', 'tact@exam', 'ontact@example.org', 'contact@example.or', 'order-1', 'rder-1']) {
+    assert.deepEqual(await found(part, VOLUNTEER), [], part);
+    assert.deepEqual(await found(part, 'staff'), ['ticket-1'], part);
+  }
+  for (const whole of ['contact@example.org', ' Contact@Example.org ', 'first guest', 'ticket-1']) assert.deepEqual(await found(whole, VOLUNTEER), ['ticket-1'], whole);
+});
+
 test('a door volunteer cannot undo another person\'s check-in or admit on the wrong day', async () => {
   const db = doorDb(undefined, {
     'config/event': { historicalDemo: false, timezone: 'UTC', days: [{ id: 'one', date: '2026-10-13' }, { id: 'two', date: '2026-10-14' }] },
