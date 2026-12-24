@@ -146,6 +146,18 @@ function fakeCloud(options = {}) {
 
   function googleRoute(url, method, body, headers) {
     const { pathname: p } = url;
+    if (url.host === 'cloudfunctions.googleapis.com') {
+      if (method === 'GET') return answer({ functions: state.functions });
+      assert.equal(url.searchParams.get('updateMask'), 'serviceConfig.secretEnvironmentVariables');
+      if (state.functionsRefused) return answer({ error: { message: 'refused' } }, 403);
+      const fn = state.functions.find(({ name }) => p === `/v2/${name}`);
+      fn.serviceConfig = { ...fn.serviceConfig, ...body.serviceConfig };
+      return done(fn);
+    }
+    if (url.host === 'secretmanager.googleapis.com' && p.endsWith('/versions/latest')) {
+      const version = state.secretVersions?.[p.split('/').at(-3)];
+      return version ? answer({ name: p.replace(/latest$/, version) }) : answer({}, 404);
+    }
     if (p.endsWith(':getIamPolicy')) {
       if (url.host === 'iam.googleapis.com' && body?.options) {
         return answer({ error: { message: 'options belongs in the query' } }, 400);
@@ -2655,6 +2667,21 @@ async function reconnectedSite({ livemode = true, token = STRIPE_TOKEN, record =
   await fake.client.collection('config').doc('providers').set({ ticketing: { stripeAccountId: 'acct_1' } });
   await fake.client.collection('ticket_catalog').doc('connection').set({ ended: true, at: new Date(NOW) });
   await fake.deps.clientSecrets().writeSecret('TICKETING_API_TOKEN', 'rk_live_ended');
+  const bound = (secret, version) => ({ key: secret, projectId: PROJECT, secret, version });
+  const named = (name, ...secrets) => ({
+    name: `projects/${PROJECT}/locations/us-central1/functions/${name}`, state: 'ACTIVE',
+    serviceConfig: { environmentVariables: { EVENT_BUILD: 'live' }, secretEnvironmentVariables: secrets },
+  });
+  fake.state.secretVersions = { TICKETING_API_TOKEN: '2', TICKETING_WEBHOOK_SECRET: '5' };
+  fake.state.functions = [
+    named('ticketingCheckout', bound('TICKETING_API_TOKEN', '1'), bound('TICKETING_WEBHOOK_SECRET', '5')),
+    named('processTicketSyncQueue', bound('POSTMARK_SERVER_TOKEN', '1'), bound('TICKETING_API_TOKEN', '1')),
+    named('sendAnnouncement', bound('POSTMARK_SERVER_TOKEN', '1')),
+  ];
+  fake.versions = () => fake.state.functions.map(({ serviceConfig }) => (
+    Object.fromEntries(serviceConfig.secretEnvironmentVariables.map(({ secret, version }) => [secret, version]))
+  ));
+  fake.functionWrites = () => fake.calls.filter(({ method, url }) => method === 'PATCH' && url.includes('cloudfunctions')).length;
   fake.lines = [];
   const line = (...args) => fake.lines.push(args.join(' '));
   fake.deps.log = { log: line, warn: line, error: line };
@@ -2664,20 +2691,28 @@ async function reconnectedSite({ livemode = true, token = STRIPE_TOKEN, record =
 }
 const connect = (fake) => connectStripe({ appId: 'a1', deps: fake.deps });
 
-test('a key from a new Stripe connection reaches the built site, and the site is deployed', async () => {
+test('a key from a new Stripe connection reaches the running functions, and a newer main is not deployed', async () => {
   const fake = await reconnectedSite();
   assert.equal(await connect(fake), 0, fake.lines.join());
   assert.equal(await fake.siteToken(), STRIPE_TOKEN);
   assert.equal(await fake.deps.consoleSecrets.readSecret('connection-stripe-a1'), null, 'the console keeps no copy');
   assert.equal(fake.db.read('console_stripe_routes/acct_1').appId, 'a1');
-  assert.equal(fake.state.runs.length, 1);
-  assert.deepEqual(fake.state.runs[0].inputs, { client: 'nclocal', provision_run_id: '42' });
+  assert.deepEqual(fake.versions(), [
+    { TICKETING_API_TOKEN: '2', TICKETING_WEBHOOK_SECRET: '5' },
+    { POSTMARK_SERVER_TOKEN: '1', TICKETING_API_TOKEN: '2' },
+    { POSTMARK_SERVER_TOKEN: '1' },
+  ]);
+  assert.equal(fake.functionWrites(), 2, 'a function without the key is left alone');
+  assert.deepEqual(fake.state.functions[0].serviceConfig.environmentVariables, { EVENT_BUILD: 'live' });
+  // A client site changes its version only by a release.
+  assert.equal(fake.calls.some(({ url }) => url.includes('/dispatches')), false);
+  assert.equal(fake.state.runs.length, 0);
   assert.equal((await fake.mark()).ended, true, 'only the site opens paid sales');
   assert.equal(fake.db.read('applications/a1').status, 'ready');
 
-  // A rerun after the move finds the key on the site and deploys it.
+  // A rerun after the move finds the key on the site and every function in order.
   assert.equal(await connect(fake), 0, fake.lines.join());
-  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.functionWrites(), 2);
   assert.doesNotMatch(fake.lines.join(), /acct_|rk_|whsec_/, 'the public log names no account and no key');
 });
 
@@ -2767,8 +2802,42 @@ test('a connection that does not fit the site changes nothing', async () => {
   }
 });
 
-test('a deploy that fails leaves paid sales closed, and the last step tells the site and the operators', async () => {
-  const fake = await reconnectedSite({ cloud: { deployFailures: 3 } });
+test('a deploy that is running cannot leave the old key on a function', async () => {
+  const fake = await reconnectedSite();
+  const run = { id: 9, display_title: 'Deploy nclocal', status: 'in_progress', created_at: new Date(NOW).toISOString() };
+  const waiting = { ...run, id: 8, status: 'waiting' };
+  const other = { ...run, id: 7, display_title: 'Deploy other' };
+  fake.state.runs = [other, waiting, run];
+  const { sleep } = fake.deps;
+  let writesBefore = null;
+  fake.deps.sleep = async (ms) => {
+    if (run.status !== 'completed') {
+      writesBefore = fake.functionWrites();
+      // The deploy read the old version when it began, and writes it last.
+      run.status = 'completed';
+      fake.state.functions[2].serviceConfig.secretEnvironmentVariables.push({ key: 'TICKETING_API_TOKEN', projectId: PROJECT, secret: 'TICKETING_API_TOKEN', version: '1' });
+    }
+    return sleep(ms);
+  };
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(writesBefore, 0, 'it waits for the deploy');
+  assert.deepEqual(fake.versions().map((held) => held.TICKETING_API_TOKEN), ['2', '2', '2']);
+});
+
+test('a site whose functions cannot take the key does not count as connected', async () => {
+  const none = await reconnectedSite();
+  none.state.functions.splice(0, 2);
+  assert.equal(await connect(none), 1);
+  assert.match(none.lines.join(), /no function reads the Stripe key/);
+  const broken = await reconnectedSite();
+  broken.state.functions[1].state = 'FAILED';
+  assert.equal(await connect(broken), 1);
+  assert.match(broken.lines.join(), /is not active/);
+});
+
+test('a run that fails leaves paid sales closed, and the last step tells the site and the operators', async () => {
+  const fake = await reconnectedSite();
+  fake.state.functionsRefused = true;
   assert.equal(await connect(fake), 1);
   assert.equal(await connectStripeStopped({ appId: 'a1', deps: fake.deps }), 0, fake.lines.join());
   const mark = await fake.mark();
@@ -2780,6 +2849,7 @@ test('a deploy that fails leaves paid sales closed, and the last step tells the 
   assert.doesNotMatch(JSON.stringify([notices, fake.lines]), /acct_|rk_|whsec_/);
 
   // A later run works, because the key is already on the site.
+  fake.state.functionsRefused = false;
   assert.equal(await connect(fake), 0, fake.lines.join());
   // The site is open again, so a late failure note must not close it.
   await fake.client.collection('ticket_catalog').doc('connection').set({});

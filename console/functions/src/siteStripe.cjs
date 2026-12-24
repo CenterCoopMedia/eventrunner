@@ -16,7 +16,7 @@
  *   3. finishSiteStripe: the site's server sends the code with the Owner's id
  *      and the verifier. Only the same Stripe account and mode are kept: old
  *      orders and refunds belong to that account. Then it starts the workflow
- *      that moves the key to the site and deploys it (provision-client.yml).
+ *      that moves the key to the site (provision-client.yml).
  *
  * These rows use `siteUid`, never `uid`, so completeConnection refuses them,
  * and the site functions refuse the Console's own.

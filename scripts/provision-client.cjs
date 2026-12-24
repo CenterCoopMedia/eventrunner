@@ -86,6 +86,8 @@ const IDENTITY = 'https://identitytoolkit.googleapis.com';
 const IAM = 'https://iam.googleapis.com/v1';
 const ARTIFACTS = 'https://artifactregistry.googleapis.com/v1';
 const RUN = 'https://run.googleapis.com/v2';
+const FUNCTIONS = 'https://cloudfunctions.googleapis.com/v2';
+const SECRETS = 'https://secretmanager.googleapis.com/v1';
 const LOGGING = 'https://logging.googleapis.com/v2';
 const CLOUDFLARE = 'https://api.cloudflare.com/client/v4';
 const POSTMARK = 'https://api.postmarkapp.com';
@@ -536,7 +538,7 @@ async function putClientSecret(ctx, id, value) {
     await noteDeployInputChange(ctx);
     await secrets.writeSecret(id, value);
   }
-  await grant(ctx, `secret ${id}`, `https://secretmanager.googleapis.com/v1/projects/${ctx.projectId}/secrets/${id}`, [
+  await grant(ctx, `secret ${id}`, `${SECRETS}/projects/${ctx.projectId}/secrets/${id}`, [
     { role: 'roles/secretmanager.secretAccessor', member: serviceAccount(computeAccount(ctx)) },
   ], { readVia: 'GET' });
   return changed;
@@ -2712,12 +2714,70 @@ async function syncPublisher({ appId, deps }) {
 }
 
 /**
+ * Move the running functions to the newest ticketing secrets and nothing else.
+ * A function keeps the secret version it was deployed with. This changes only
+ * that version, as `firebase functions:secrets:set` does, so the code stays at
+ * the commit that the site has. A deploy that began earlier can put the old
+ * version back, so this waits for it and then reads every function again.
+ * @returns {Promise<number>} how many functions it changed
+ */
+async function useNewSecrets(ctx) {
+  const { projectId, deps: { env, sleep }, settings: { environment } } = ctx;
+  const parent = `projects/${projectId}`;
+  const latest = new Map();
+  for (const id of [TOKEN_SECRET, WEBHOOK_SECRET]) {
+    const version = await google(ctx, `read the version of ${id}`, `${SECRETS}/${parent}/secrets/${id}/versions/latest`, { allow: [404] });
+    if (version) latest.set(id, version.name.split('/').pop());
+  }
+  const runs = `${GITHUB}/repos/${env.GITHUB_REPOSITORY}/actions/workflows/deploy.yml/runs?event=workflow_dispatch&branch=main&per_page=50`;
+  const headers = { ...GITHUB_HEADERS, Authorization: `Bearer ${env.GITHUB_TOKEN}` };
+  const old = ({ secret, version }) => latest.has(secret) && String(version) !== latest.get(secret);
+  const changed = new Set();
+  let rounds = 0;
+  for (let poll = 0; poll < DEPLOY_POLLS; poll += 1) {
+    const { workflow_runs: listed = [] } = await call(ctx, 'read the deploy runs', runs, { headers });
+    // A run that waits for approval has not read any secret yet.
+    if (listed.some(({ display_title: name, status }) => !['completed', 'waiting'].includes(status)
+        && (matchesDeployment(name, `Deploy ${environment}`) || matchesDeployment(name, `Deploy ${environment} (bootstrap)`)))) {
+      await sleep(DEPLOY_WAIT_MS);
+      continue;
+    }
+    const functions = [];
+    let pageToken = '';
+    do {
+      const page = await google(ctx, 'read the functions', `${FUNCTIONS}/${parent}/locations/-/functions?pageSize=500${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`);
+      if (page.unreachable?.length) throw new Error('some function locations did not answer');
+      functions.push(...(page.functions || []));
+      pageToken = page.nextPageToken || '';
+    } while (pageToken);
+    const secretsOf = (fn) => fn.serviceConfig?.secretEnvironmentVariables || [];
+    const readers = functions.filter((fn) => secretsOf(fn).some(({ secret }) => secret === TOKEN_SECRET));
+    if (!readers.length) throw new Error('no function reads the Stripe key');
+    const stale = functions.filter((fn) => secretsOf(fn).some(old));
+    if (!stale.length) {
+      if (readers.some(({ state }) => state !== 'ACTIVE')) throw new Error('a function that reads the Stripe key is not active');
+      return changed.size;
+    }
+    if (rounds >= DEPLOY_ATTEMPTS) throw new Error('some functions kept the old key');
+    rounds += 1;
+    await Promise.all(stale.map(async (fn) => {
+      await finish(ctx, 'give a function the new key', FUNCTIONS, await google(
+        ctx, 'give a function the new key', `${FUNCTIONS}/${fn.name}?updateMask=serviceConfig.secretEnvironmentVariables`,
+        { method: 'PATCH', json: { name: fn.name, serviceConfig: { secretEnvironmentVariables: secretsOf(fn).map((item) => (old(item) ? { ...item, version: latest.get(item.secret) } : item)) } } },
+      ));
+      changed.add(fn.name);
+    }));
+  }
+  throw new Error('a deploy of the site did not finish');
+}
+
+/**
  * Give one built site the Stripe key that its Owner connected again (#676,
  * docs/DEPLOY_RUNBOOK.md §12.5.1). The console checked the account and mode
  * at the exchange, and this checks them again against the site's own settings.
- * A function keeps the key it was deployed with, so this always ends with a
- * full deploy. It never opens paid sales: the ended mark on the site stays. No line here may name an account or a key, because the
- * run's log is public.
+ * It never deploys: a client site changes its version only by a release. It
+ * never opens paid sales: the ended mark on the site stays. No line here may
+ * name an account or a key, because the run's log is public.
  * @returns {Promise<number>} the exit code
  */
 async function connectStripe({ appId, deps }) {
@@ -2760,7 +2820,7 @@ async function connectStripe({ appId, deps }) {
     }))) {
       notes.push('left the newer connection for its own run');
     }
-    await deploy(ctx, { bootstrap: false, after: deps.now(), fresh: true });
+    notes.push(`gave ${await useNewSecrets(ctx)} functions the key`);
     log.log(`${label}: request ${appId} ${summary(notes)}. The site has the new key. Paid sales stay closed until the ended mark is cleared (Deploy Runbook 12.5.1).`);
     return 0;
   } catch (err) {

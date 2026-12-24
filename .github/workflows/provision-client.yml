@@ -66,7 +66,7 @@ on:
         required: false
         type: string
       connect_stripe:
-        description: Give one built site the Stripe key that its Owner connected again, and deploy it (Deploy Runbook §12.5.1). The console starts this.
+        description: Give one built site the Stripe key that its Owner connected again, with no deploy (Deploy Runbook §12.5.1). The console starts this.
         required: false
         type: boolean
         default: false
@@ -335,7 +335,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # google-github-actions/auth (WIF)
-      actions: write # dispatch deploy.yml and read its runs
+      actions: read # wait for a deploy of the site that is running
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -355,7 +355,7 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.WIF_PROVIDER }}
           service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
-      - name: Move the Stripe key and deploy the site
+      - name: Move the Stripe key to the site
         # The application id goes through env, so a crafted id stays data. The
         # script checks it before it reads anything.
         env:

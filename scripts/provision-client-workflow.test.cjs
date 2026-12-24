@@ -104,6 +104,7 @@ test('connecting Stripe again runs alone on main, and a run that stops tells the
   assert.match(job, /if: github\.event_name == 'workflow_dispatch' && inputs\.connect_stripe && !inputs\.team_sync && !inputs\.sync_owners && !github\.event\.repository\.fork && github\.ref == 'refs\/heads\/main'/);
   assert.match(job, /environment: provisioning/);
   assert.match(job, /run: node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --connect-stripe\n/);
+  assert.match(job, /\n {6}actions: read /, 'it cannot start a deploy');
   assert.match(job, /if: \$\{\{ \(failure\(\) \|\| cancelled\(\)\) && steps\.auth\.outcome == 'success' \}\}[\s\S]*--connect-stripe-stopped\n/);
   assert.doesNotMatch(job, /run:[^\n]*\$\{\{/, 'no input goes straight into a script');
 });
