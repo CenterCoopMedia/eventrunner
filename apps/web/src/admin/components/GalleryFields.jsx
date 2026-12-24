@@ -93,8 +93,6 @@ export default function GalleryFields({ values, onChange, errorFor }) {
 
   const layoutError = errorFor('layout');
   const imagesError = errorFor('images');
-  // A picture's own refusal has no control to mark, so the group names it.
-  const pictureErrorIds = images.flatMap((_, index) => (errorFor(`images.${index + 1}.url`) ? [`${id}-picture-${index + 1}-error`] : []));
 
   return (
     <div className="admin-gallery-fields sm:col-span-2">
@@ -123,7 +121,7 @@ export default function GalleryFields({ values, onChange, errorFor }) {
         <FieldError id={`${id}-layout-error`} message={layoutError} />
       </fieldset>
 
-      <fieldset className="admin-gallery-images" aria-describedby={[...(imagesError ? [`${id}-images-error`] : []), ...pictureErrorIds].join(' ') || undefined}>
+      <fieldset className="admin-gallery-images" aria-describedby={imagesError ? `${id}-images-error` : undefined}>
         <legend className={fieldLabelClass}>Pictures</legend>
         <p className={fieldHintClass}>{contentFieldHint('gallery', 'images')}</p>
         {images.length ? (
@@ -146,7 +144,12 @@ export default function GalleryFields({ values, onChange, errorFor }) {
                 <span className="admin-gallery-images__frame">
                   {thumbnailSrc(image.url) ? <img src={thumbnailSrc(image.url)} alt="" /> : null}
                 </span>
-                <div className="admin-gallery-images__alt">
+                {/* A picture's own refusal has no control to mark, so its group names it. */}
+                <fieldset
+                  className="admin-gallery-images__alt"
+                  aria-label={`Picture ${index + 1}`}
+                  aria-describedby={errorFor(`images.${index + 1}.url`) ? `${id}-picture-${index + 1}-error` : undefined}
+                >
                   <TextField
                     hint={contentFieldHint('image', 'alt')}
                     label={`Alt text for picture ${index + 1}`}
@@ -156,7 +159,7 @@ export default function GalleryFields({ values, onChange, errorFor }) {
                     required
                   />
                   <FieldError id={`${id}-picture-${index + 1}-error`} message={errorFor(`images.${index + 1}.url`)} />
-                </div>
+                </fieldset>
                 <RemoveItemButton name={`Remove picture ${index + 1}`} onClick={() => remove(index)} />
               </li>
             ))}

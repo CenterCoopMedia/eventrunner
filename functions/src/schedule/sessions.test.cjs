@@ -757,12 +757,12 @@ test('a parent that changes neither day nor line keeps its children', async () =
 
 test('a child in the publish set needs its parent live or published with it', async () => {
   const db = makeFakeDb({
-    'cmsSchedule_drafts/parent': { dayId: 'day-2', status: 'dirty' },
+    'cmsSchedule_drafts/parent': { title: 'Clinics', dayId: 'day-2', status: 'dirty' },
     'cmsSchedule_drafts/child': { dayId: 'day-2', parentId: 'parent', status: 'dirty' },
   });
   const alone = await checkSchedulePublishSet({ db, docIds: ['child'] });
   assert.equal(alone.ok, false);
-  assert.match(alone.refusals[0].error, /^parentId: the session that this one is part of is not published\./);
+  assert.equal(alone.refusals[0].error, 'parentId: this session is part of “Clinics”, which is not published. Publish “Clinics” first, or publish both together.');
 
   assert.deepEqual(
     await checkSchedulePublishSet({ db, docIds: ['child', 'parent'] }),
@@ -779,7 +779,7 @@ test('a parent in the set but with no draft of its own does not count as publish
   });
   const verdict = await checkSchedulePublishSet({ db, docIds: ['child', 'parent'] });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.refusals[0].error, /is not published/);
+  assert.equal(verdict.refusals[0].error, 'parentId: the session that this one is part of no longer exists. Choose another session, or none.');
 });
 
 test('every stranded child is named, not just the first', async () => {

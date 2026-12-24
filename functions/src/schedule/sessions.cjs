@@ -751,12 +751,20 @@ async function checkSchedulePublishSet({ db, docIds }) {
   const elsewhere = [...new Set([...parentOf.values()].filter((id) => !publishing.has(id)))];
   if (elsewhere.length > 0) {
     const liveSnaps = await getAllChunked(db, elsewhere.map((id) => db.collection(SESSIONS).doc(id)));
-    const unpublished = new Set(elsewhere.filter((_, i) => !liveSnaps[i].exists));
+    const unpublished = elsewhere.filter((_, i) => !liveSnaps[i].exists);
+    const parentDrafts = await getAllChunked(db, unpublished.map((id) => db.collection(SESSIONS_DRAFTS).doc(id)));
+    // Two sessions in one publish can wait for two parents, so each is named.
+    const refusalOf = new Map(unpublished.map((id, i) => {
+      const parent = parentDrafts[i].exists ? `“${oneSegment(parentDrafts[i].data()?.title)}”` : null;
+      return [id, parent
+        ? `parentId: this session is part of ${parent}, which is not published. Publish ${parent} first, or publish both together.`
+        : 'parentId: the session that this one is part of no longer exists. Choose another session, or none.'];
+    }));
     refusals.push(...[...parentOf.entries()]
-      .filter(([, parentId]) => unpublished.has(parentId))
-      .map(([childId]) => ({
+      .filter(([, parentId]) => refusalOf.has(parentId))
+      .map(([childId, parentId]) => ({
         title: draftById.get(childId).title,
-        error: 'parentId: the session that this one is part of is not published. Publish that session first, or publish both together.',
+        error: refusalOf.get(parentId),
       })));
   }
 

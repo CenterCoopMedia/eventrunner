@@ -728,7 +728,7 @@ test('publishing a child whose parent is unpublished is refused, naming the fiel
   );
   assert.equal(res.statusCode, 400);
   assert.equal(res.body.error.message,
-    'parentId: the session that this one is part of is not published. Publish that session first, or publish both together.');
+    'parentId: this session is part of “Workshop”, which is not published. Publish “Workshop” first, or publish both together.');
   // Refused before any work: nothing live, and no queue row to resume.
   assert.deepEqual(db.ids('cmsSchedule'), []);
   assert.deepEqual(db.ids('cmsPublishQueue'), []);
