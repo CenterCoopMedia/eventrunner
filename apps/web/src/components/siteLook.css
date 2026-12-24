@@ -1470,7 +1470,7 @@
 [data-theme='gallery'] .event-hero--label .event-hero__dateline {
   margin-block: 0 var(--space-lg);
   font-family: var(--font-heading);
-  font-size: clamp(1.75rem, 6cqi, 4.25rem);
+  font-size: clamp(min(1.75rem, 8.5cqi), 6cqi, 4.25rem);
   line-height: 1.1;
   letter-spacing: -.03em;
 }
@@ -1584,6 +1584,7 @@
   padding-inline: 1.375rem;
 }
 [data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > :nth-last-child(2):not(.logo-wall__mark) { grid-row: 2; padding-block-start: 1rem; }
+[data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li:not(:has(> .logo-wall__mark)) { align-self: end; }
 [data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > a { grid-row: 3; margin-block-end: .5rem; }
 
 @media (min-width: 64rem) {
@@ -1609,12 +1610,20 @@
   [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) > section:has(+ .home-figures) > .home-days { grid-column: 2; }
 }
 @media (max-width: 63.99rem) {
-  [data-theme='gallery'] [data-home-look] .home-days { margin-block-start: var(--space-sm); }
+  [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) > section:has(+ .home-figures) > .home-days { margin-block-start: var(--space-sm); }
+  [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) > section + .home-figures { grid-column: 1; }
   [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) { grid-template-columns: minmax(0, 1fr); }
   [data-theme='gallery'] [data-home-look='left'] .stage-row > section:has(+ .home-figures):has(+ .home-figures) { display: block; }
 }
 @media (max-width: 39.99rem) {
   [data-theme='gallery'] [data-home-look] :is(.home-day, .timeline__entry > .site-card, .logo-wall > li > :not(.logo-wall__mark)) { margin-inline-end: min(3.5rem, 14vw); }
+}
+/* Text at twice its size on a phone: a label takes the full width. */
+@container (max-width: 17rem) {
+  [data-theme='gallery'] .event-hero--label .event-hero__label { margin-inline-end: 0; padding-inline: var(--space-2xs); }
+  [data-theme='gallery'] [data-home-look] :is(.home-day, .timeline__entry > .site-card, .logo-wall > li > :not(.logo-wall__mark)) { margin-inline-end: 0; }
+  [data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > :not(.logo-wall__mark) { padding-inline: var(--space-2xs); }
+  [data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > .logo-wall__mark { padding: var(--space-2xs); }
 }
 @media (forced-colors: active) {
   [data-theme='gallery'] .event-hero__label { border: 1px solid CanvasText; }
