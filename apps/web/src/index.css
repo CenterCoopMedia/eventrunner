@@ -878,7 +878,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    inline-size: min(100%, var(--logo-wall-mark-size));
+    /* Not one min(): a cell as wide as its content does not count a size with
+       a percentage in it, so the box grew when the picture came. */
+    inline-size: var(--logo-wall-mark-size);
+    max-inline-size: 100%;
     aspect-ratio: 5 / 3;
     padding: var(--space-xs);
     border-radius: var(--radius-base);
