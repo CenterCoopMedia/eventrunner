@@ -1138,6 +1138,10 @@ describe('per-document adoption', () => {
 });
 
 describe('feature flags', () => {
+  // The status line. A toast says the same words for five seconds, so a query
+  // for the words alone finds two and waits until the toast has gone.
+  const savedLine = () => screen.findByText(/Features saved\./, { selector: '.admin-settings-status' });
+
   it('clears the saved claim when a feature is changed again', async () => {
     await renderAt('/admin/features');
     await pushConfig('features', { schedule: true });
@@ -1146,9 +1150,9 @@ describe('feature flags', () => {
     saveEventSettings();
     expect(fetch).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Turn it off' }));
-    expect(await screen.findByText(/Features saved\./)).toBeInTheDocument();
+    expect(await savedLine()).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Public schedule' }));
-    expect(screen.queryByText(/Features saved\./)).not.toBeInTheDocument();
+    expect(document.querySelector('.admin-settings-status')).toHaveTextContent('Changes take effect after you save.');
   });
 
   it('asks before a save that turns features off, and saves nothing on Go back', async () => {
@@ -1166,7 +1170,7 @@ describe('feature flags', () => {
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/features' }));
     saveEventSettings();
     fireEvent.click(screen.getByRole('button', { name: 'Turn them off' }));
-    expect(await screen.findByText(/Features saved\./)).toBeInTheDocument();
+    expect(await savedLine()).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
   it('closes the turn-off confirmation without saving when another organizer takes the edit hold, on any page', async () => {
