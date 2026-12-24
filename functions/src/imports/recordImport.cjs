@@ -414,7 +414,9 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
     }
     seenAt.set(externalId, index);
 
-    const keyRef = db.collection(RECORD_IMPORTS).doc(importKeyId(type, externalId));
+    // No typed ID can hold a control character, so a made reference never
+    // takes the key of an ID that reads the same.
+    const keyRef = db.collection(RECORD_IMPORTS).doc(importKeyId(type, derived ? `\u0000${externalId}` : externalId));
     let rowPlan;
     try {
       rowPlan = await db.runTransaction(async (tx) => {
