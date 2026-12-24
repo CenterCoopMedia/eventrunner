@@ -25,6 +25,8 @@ vi.mock('../adminSource.js', () => ({
     return () => {};
   },
 }));
+vi.mock('../../lib/errorReporting.js', async (importOriginal) => ({ ...(await importOriginal()), isClientErrorReportingEnabled: () => true }));
+vi.mock('../../lib/clientErrorReport.js', async (importOriginal) => ({ ...(await importOriginal()), reportClientError: vi.fn(async () => true) }));
 vi.mock('../../lib/configSource.js', () => ({
   subscribeConfigDoc: (id, onNext) => {
     if (id === 'features') onNext({ events: true });
@@ -63,6 +65,7 @@ vi.mock('firebase/firestore', () => ({
 import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
 import { waitForListener } from '../testListeners.js';
+import { reportClientError } from '../../lib/clientErrorReport.js';
 
 let currentPath = '';
 let go = null;
@@ -234,6 +237,9 @@ describe('the sign-up count in the list', () => {
     act(() => adminErrors.get('event_signup_totals')(new Error('offline')));
     expect((await screen.findAllByText('Clinic', { selector: 'b' })).length).toBeGreaterThan(0);
     expect(rowText('Clinic')).toBe('');
+    // The organizer sees nothing, so a second failure in a row is reported.
+    act(() => adminErrors.get('event_signup_totals')(new Error('offline')));
+    expect(reportClientError).toHaveBeenCalledWith(expect.objectContaining({ context: { source: 'event-signup-totals-listener', code: null } }));
   });
 });
 
