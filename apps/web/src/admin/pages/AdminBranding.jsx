@@ -207,7 +207,7 @@ const PHONE_HEADER_CHOICES = Object.freeze([
 /** The home page below the hero (#2055). */
 const HOME_LOOK_CHOICES = Object.freeze([
   { value: 'plain', name: 'Plain', summary: 'Lists on one background, with headings at the left.', shapes: [[6, 5, 16], [6, 11, 52, 1], [6, 14, 12], [44, 14, 14], [6, 20, 52, 1], [6, 23, 12], [44, 23, 14], [6, 31, 16]] },
-  { value: 'centered', name: 'Centered cards', summary: 'Dates, history and sponsors on drawn cards under centered headings. Large numbers count the days, sessions and speakers once the schedule is public.', shapes: [[1, 1, 62, 18, 'faint'], [24, 3, 16], [8, 8, 23, 8, 'round'], [34, 8, 23, 8, 'round'], [24, 21, 16], [31.5, 26, 1, 13], [14, 29, 13, 5], [36, 27, 22, 9, 'round']] },
+  { value: 'centered', name: 'Centered cards', summary: 'Dates, history and sponsors on drawn cards under centered headings. Large numbers count the days, sessions and speakers once the schedule is public. Speakers, Sponsors, Travel and Tickets have cards too.', shapes: [[1, 1, 62, 18, 'faint'], [24, 3, 16], [8, 8, 23, 8, 'round'], [34, 8, 23, 8, 'round'], [24, 21, 16], [31.5, 26, 1, 13], [14, 29, 13, 5], [36, 27, 22, 9, 'round']] },
   { value: 'left', name: 'Left-aligned cards', summary: 'The same cards and numbers, with headings at the left. The numbers are beside the dates’ heading, and the history has two entries to a row.', shapes: [[1, 1, 62, 18, 'faint'], [8, 3, 16], [42, 3, 4], [48, 3, 4], [54, 3, 4], [8, 8, 23, 8, 'round'], [34, 8, 23, 8, 'round'], [8, 21, 16], [8, 26, 23, 1], [34, 26, 23, 1], [8, 29, 23, 8, 'round'], [34, 29, 23, 8, 'round']] },
 ]);
 

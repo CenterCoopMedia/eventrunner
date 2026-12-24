@@ -559,8 +559,9 @@
 [data-page-look] .portrait-shelf__plate { align-content: start; }
 [data-page-look] :is(.portrait-shelf--over, .portrait-shelf--beside) > .portrait-shelf__plate {
   grid-template: auto 1fr / 4.5rem minmax(0, 1fr);
-  gap: var(--space-2xs) var(--space-md);
+  gap: var(--space-xs) var(--space-md);
 }
+[data-page-look] .portrait-shelf__plate > :first-child { margin-block-start: 0; }
 [data-page-look] .portrait-shelf__frame {
   align-self: start;
   aspect-ratio: 1;
@@ -569,7 +570,7 @@
 }
 [data-page-look] .portrait-shelf__frame > img { object-position: 50% 25%; }
 @media (min-width: 40rem) {
-  [data-page-look] :is(.portrait-shelf--over, .portrait-shelf--beside) > .portrait-shelf__plate { grid-template-columns: 6rem minmax(0, 1fr); }
+  [data-page-look] :is(.portrait-shelf--over, .portrait-shelf--beside) > .portrait-shelf__plate { grid-template-columns: 6rem minmax(0, 1fr); row-gap: var(--space-2xs); }
   [data-page-look] .portrait-shelf__frame { grid-row: span 2; }
   [data-page-look] :is(.portrait-shelf--over, .portrait-shelf--beside) > .portrait-shelf__plate > p { grid-column: 2; }
 }
@@ -590,6 +591,9 @@
 [data-page-look='centered'] .logo-wall > li { text-align: center; }
 [data-page-look='centered'] .logo-wall__mark { margin-inline: auto; }
 [data-page-look] .logo-wall__mark { padding: 0; }
+[data-page-look='left'] .logo-wall__mark > img { object-position: 0 50%; }
+/* Even columns: a long name wraps under its logo. One sponsor has no column. */
+[data-page-look] .logo-wall > li:not(:only-child) { inline-size: min(100%, calc(var(--logo-wall-mark-size) * 1.2)); }
 
 /* The map and its address share a card. */
 [data-page-look] .map-card { display: grid; gap: var(--space-xs) var(--space-lg); }
