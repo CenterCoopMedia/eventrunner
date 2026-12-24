@@ -195,7 +195,10 @@ export default function AdminEmailDesign() {
   const [refused, setRefused] = useState(null);
   const formRef = useRef(null);
   const refusedRef = useRef(null);
-  useEffect(() => { if (refused) refusedRef.current?.focus(); }, [refused]);
+  // Counts refusals as they arrive: only a new one takes the focus, not a
+  // field that drops its reason while the person corrects it.
+  const [refusals, setRefusals] = useState(0);
+  useEffect(() => { if (refusals) refusedRef.current?.focus(); }, [refusals]);
   const [chosenSample, setSample] = useState(null);
   // The one email of this site whose words an organizer writes here.
   const written = hasEvents ? 'signup' : 'order';
@@ -233,8 +236,6 @@ export default function AdminEmailDesign() {
     const next = emailChoice({ ...email, ...fields, ...(fields.headerImage === '' ? { alt: '' } : {}) });
     setDraft(sameChoice(next, saved) ? null : next);
     // A changed field no longer shows the server's reason.
-    // The same refusal stays when no named field changed, so typing elsewhere
-    // does not move the focus back to it.
     setRefused((last) => {
       if (!last) return last;
       const left = last.fieldErrors.filter((segment) => !Object.hasOwn(fields, segment.field));
@@ -285,8 +286,10 @@ export default function AdminEmailDesign() {
     } catch (err) {
       if (edit.capture(err) || capture(err)) return;
       const named = refusalOf(err);
-      if (named) setRefused(named);
-      else setError(err.message);
+      if (named) {
+        setRefused(named);
+        setRefusals((count) => count + 1);
+      } else setError(err.message);
     } finally {
       setAction(null);
     }

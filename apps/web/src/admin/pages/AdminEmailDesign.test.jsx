@@ -191,8 +191,8 @@ describe('Email design', () => {
   it('marks and links the field a refused save names, in one alert, until it changes (issue 2616)', async () => {
     // functions/src/admin/config.cjs joins the shared check's lines; this
     // server's check refuses a font the page offered.
-    const words = validateEmailDesign({ design: 'picture', headingFont: 'no-such-font' }).errors;
-    expect(words).toEqual([expect.stringMatching(/^headingFont: /)]);
+    const words = validateEmailDesign({ design: 'picture', headingFont: 'no-such-font', bodyFont: 'no-such-font' }).errors;
+    expect(words).toEqual([expect.stringMatching(/^headingFont: /), expect.stringMatching(/^bodyFont: /)]);
     const answer = call.getMockImplementation();
     call.mockImplementation(async (name, body) => {
       if (name === 'updateEmailDesign') throw new AdminApiError({ code: 'bad-request', status: 400, message: words.join('; ') });
@@ -208,15 +208,25 @@ describe('Email design', () => {
     const reason = `${words[0].slice('headingFont: '.length).replace(/^./, (letter) => letter.toUpperCase())}.`;
     expect(font).toHaveAttribute('aria-invalid', 'true');
     expect(font).toHaveAccessibleDescription(reason);
-    fireEvent.click(within(alert).getByRole('button', { name: reason }));
+    // Both fonts are refused in the same words: one link each, in page order.
+    const links = within(alert).getAllByRole('button', { name: reason });
+    expect(links).toHaveLength(2);
+    fireEvent.click(links[0]);
     expect(font).toHaveFocus();
-    // Typing in another field keeps the focus there.
+    // Correcting one refused field, or typing in another, keeps the focus there.
     const body = screen.getByLabelText('Text font');
     body.focus();
     fireEvent.change(body, { target: { value: 'cabin' } });
     await act(async () => {});
     expect(body).toHaveFocus();
+    expect(body).not.toHaveAttribute('aria-invalid');
     expect(screen.getByRole('alert')).toBe(alert);
+    const color = screen.getByLabelText('Main color');
+    color.focus();
+    fireEvent.change(color, { target: { value: '#123456' } });
+    await act(async () => {});
+    expect(color).toHaveFocus();
+    font.focus();
     fireEvent.change(font, { target: { value: 'merriweather' } });
     expect(font).not.toHaveAttribute('aria-invalid');
     expect(screen.queryByRole('alert')).toBeNull();
