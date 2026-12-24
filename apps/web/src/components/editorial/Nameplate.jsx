@@ -41,8 +41,8 @@ export function buildNameplate(eventConfig, { compact = false, language } = {}) 
  *   nameAs?: string,           // 'p' by default: the running site identity
  *                              // is not a heading, so the page keeps its h1
  *   nameId?: string,
- *   oneLine?: boolean,         // the name never wraps (the running header
- *                              // truncates it), so the mark is centred on it
+ *   oneLine?: boolean,         // the running header, where the mark is
+ *                              // centred on the name
  *   className?: string,
  * }} props
  */
