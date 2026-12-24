@@ -510,10 +510,6 @@ function buildEvent({ answers, tierA }) {
  * to nothing. A client who names one brand color means "this one is
  * different", not "drop the other twelve".
  *
- * `placeholderLogos` is recomputed rather than merged: a slot a client
- * supplied their own asset for is no longer a placeholder, and the
- * launch-readiness branding row reads exactly this list.
- *
  * @param {object} base defaultTheme()
  * @param {*} overrides answers.theme
  * @returns {object}
@@ -523,10 +519,6 @@ function mergeTheme(base, overrides) {
   const merged = { ...base, ...overrides };
   for (const key of ['colors', 'fonts', 'logos']) {
     if (isPlainObject(overrides[key])) merged[key] = { ...base[key], ...overrides[key] };
-  }
-  if (isPlainObject(overrides.logos)) {
-    const supplied = new Set(Object.keys(overrides.logos));
-    merged.placeholderLogos = base.placeholderLogos.filter((slot) => !supplied.has(slot));
   }
   return merged;
 }

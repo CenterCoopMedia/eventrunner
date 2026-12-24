@@ -3,6 +3,35 @@
 const DEFAULT_SEEDED_THRESHOLD = 0;
 const MIN_ADMINS = 2;
 
+/** The neutral files a new site starts with (ADR 0001, decision 10). An upload never gets one of these paths. */
+const PLACEHOLDER_LOGOS = Object.freeze({
+  primary: 'branding/logo.svg',
+  mark: 'branding/mark.svg',
+  footer: 'branding/mark.svg',
+  ogDefault: 'branding/og-default.svg',
+  favicon: 'branding/favicon.svg',
+});
+const PLACEHOLDER_PATHS = new Set(Object.values(PLACEHOLDER_LOGOS));
+
+/** Whether a logo slot holds one of those files. */
+const isPlaceholderLogo = (path) => typeof path === 'string' && PLACEHOLDER_PATHS.has(path.trim());
+
+/**
+ * The starter pictures that people can still see. An empty slot counts: the
+ * site then shows the starter file. The primary and footer logos never count,
+ * because the public site shows the name in place of a starter file there.
+ */
+function starterPictures({ theme, event }) {
+  const own = (path) => typeof path === 'string' && path.trim() !== '' && !isPlaceholderLogo(path);
+  // Link previews skip an SVG and show the starter picture (public/og.cjs imageTypeFor).
+  const ownCard = (path) => own(path) && /\.(png|jpe?g|webp|gif)$/i.test(path.trim());
+  return [
+    !own(theme?.logos?.mark) && 'square icon',
+    !own(theme?.logos?.favicon) && 'favicon',
+    !ownCard(theme?.logos?.ogDefault) && !ownCard(event?.seo?.defaultOgImagePath) && 'social sharing image',
+  ].filter(Boolean);
+}
+
 function senderDomainVerified(sender) {
   const recordedDomain = typeof sender?.domainVerifiedDomain === 'string'
     ? sender.domainVerifiedDomain.trim().toLowerCase()
@@ -56,7 +85,7 @@ function evaluateReadiness({
     'Replace the remaining [Replace] blocks in the admin CMS; publishing an edited block clears its seeded flag.',
   );
 
-  const placeholders = Array.isArray(theme?.placeholderLogos) ? theme.placeholderLogos : [];
+  const placeholders = starterPictures({ theme, event });
   row(
     'branding',
     'Branding',
@@ -64,7 +93,7 @@ function evaluateReadiness({
     placeholders.length === 0
       ? 'no placeholder branding assets remain'
       : `placeholder assets in: ${placeholders.join(', ')}`,
-    'Upload the client logo, mark, favicon, and OG image from admin Settings → Branding.',
+    'Upload the client square icon, favicon and social sharing image from admin Settings → Branding.',
   );
 
   // Operators only (issue #186): a staff account cannot restore anyone's
@@ -133,6 +162,8 @@ function formatReadinessTable(rows) {
 module.exports = {
   DEFAULT_SEEDED_THRESHOLD,
   MIN_ADMINS,
+  PLACEHOLDER_LOGOS,
+  isPlaceholderLogo,
   senderDomainVerified,
   evaluateReadiness,
   allReady,

@@ -388,6 +388,8 @@ test.describe.serial('the events admin', () => {
       await page.goto('/admin/events', { timeout: 150_000 });
       await expect(page.getByRole('button', { name: 'Flagship: E2E records clinic' })).toBeVisible({ timeout: 150_000 });
       expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(width);
+      // The clinic holds 30 places; the phone's card says it in words.
+      await expect(page.getByText(width === 390 ? / · \d of 30 signed up$/ : /^\d of 30$/).filter({ visible: true })).toHaveCount(1);
       const shift = await page.evaluate(() => globalThis.__shift);
       console.log(`events list layout shift at ${width}: ${shift.toFixed(4)}`);
       expect(shift).toBeLessThan(0.005);

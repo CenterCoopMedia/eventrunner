@@ -187,6 +187,26 @@ test('co-organizers are named in the email and its calendar file, and a change t
   assert.ok(description(site.sent[0]).startsWith(`${line}\\n`));
 });
 
+test('an event moved from online to in person sends none of its old joining details', async () => {
+  const site = await setup();
+  await site.meeting({ joinNotes: 'Passcode 1234' });
+  await site.edit({ format: 'in_person', venueName: 'Example Library' });
+  const all = (mail) => mail.text + mail.html + icsOf(mail);
+  const clean = (mail) => !all(mail).includes('Passcode 1234') && !all(mail).includes(MEETING.joinUrl);
+  assert.deepEqual(await site.run(), ['Changed: Records clinic']);
+  assert.ok(clean(site.sent[0]));
+  site.at(START - DAY);
+  assert.deepEqual(await site.run(), ['Reminder: Records clinic']);
+  assert.ok(clean(site.sent[0]));
+  await site.signUp('bo@example.org', 'key-00000002');
+  assert.equal(site.sent.at(-1).to, 'bo@example.org');
+  assert.ok(clean(site.sent.at(-1)));
+  // People can still join a hybrid event online.
+  await site.edit({ format: 'hybrid' });
+  await site.run();
+  assert.ok(site.sent.length && site.sent.every((mail) => mail.text.includes('Passcode 1234') && icsOf(mail).includes('Passcode 1234')));
+});
+
 test('a cancelled event tells everybody once, takes the event off calendars, and sends no reminder', async () => {
   const site = await setup();
   await site.edit({ cancelled: true, visible: false });
