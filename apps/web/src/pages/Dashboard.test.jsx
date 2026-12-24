@@ -112,6 +112,11 @@ vi.mock('../hooks/useMyBookmarks.js', () => ({
 }));
 const holder = { bookmarkedIds: new Set() };
 
+vi.mock('../hooks/useEventClock.js', () => ({ useEventClock: () => clock.now }));
+const BEFORE_EVENT = new Date('2026-10-14T12:00:00Z');
+const clock = { now: BEFORE_EVENT };
+afterEach(() => { clock.now = BEFORE_EVENT; });
+
 // The registration reminder reads the form, tickets and saved answers; the
 // shell test hands its state straight through.
 vi.mock('../lib/useRegistrationTargets.js', () => ({
@@ -212,6 +217,23 @@ describe('the dashboard cards', () => {
   it('carries the day and the time beside each session, as data', () => {
     renderDashboard();
     expect(screen.getByText(/Day one · 9:05–9:45 AM/)).toBeInTheDocument();
+  });
+
+  it('drops a finished session, marks the running one and names its room (issue 2685)', () => {
+    clock.now = new Date('2026-10-15T14:30:00-05:00');
+    const lab = { ...FIXTURE_SESSIONS[1], endTime: '15:00', location: 'Room 204' };
+    renderDashboard({ scheduleData: [FIXTURE_SESSIONS[0], lab] });
+    const card = screen.getByRole('region', { name: 'My sessions' });
+    expect([...card.querySelectorAll('li')].map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/Afternoon editing lab Running now.*Room 204$/),
+    ]);
+  });
+
+  it('says that the saved sessions are over, and still leads to them', () => {
+    clock.now = new Date('2026-10-16T12:00:00Z');
+    renderDashboard();
+    expect(screen.getByText(/Your saved sessions have ended/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Your full schedule' })).toHaveAttribute('href', '/schedule/mine');
   });
 
   it('an attendee with no bookmarks gets the way back to the schedule', () => {

@@ -411,6 +411,18 @@ describe('MySchedule', () => {
     expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
   });
 
+  it('opens on the day that is left, marks its sessions, and prints in program order (issue 2685)', () => {
+    clockHolder.now = new Date('2099-10-16T05:30:00Z');
+    const { container } = renderMySchedule({ bookmarkedIds: new Set(['fx-late', 'fx-d2']) });
+    expect(screen.getAllByRole('heading', { level: 2, name: /^Day/ }).map((day) => day.textContent)).toEqual([
+      expect.stringContaining('Day two'), expect.stringContaining('Day one'),
+    ]);
+    expect(screen.getAllByText('Finished')).toHaveLength(1);
+    expect([...container.querySelectorAll('.schedule-print__title')].map((title) => title.textContent))
+      .toEqual(['[Fixture] Afternoon editing lab', '[Fixture] Day-two roundtable']);
+    clockHolder.now = new Date('2099-10-15T16:00:00Z');
+  });
+
   it('drops row controls when the open page clock passes the day end', () => {
     const options = {
       bookmarkedIds: new Set(['fx-early']),

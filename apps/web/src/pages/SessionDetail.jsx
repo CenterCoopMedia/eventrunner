@@ -23,6 +23,7 @@ import SessionMaterialsList from '../components/SessionMaterialsList.jsx';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
 import { sessionCancelled, sessionPlainTitle } from 'shared/sessionCancelled';
 import { sessionRoom } from 'shared/venue';
+import { sessionStateOf } from '../lib/scheduleState.js';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import { useScheduleZone } from '../lib/scheduleZone.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
@@ -139,7 +140,7 @@ export default function SessionDetail() {
         <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
           <h1 lang={session.publicLanguage} className="wrap-anywhere font-heading text-h1 font-semibold text-text-primary">{session.title}</h1>
           <SessionFormat format={session.type} />
-          <SessionState state={cancelled ? 'cancelled' : null} />
+          <SessionState state={sessionStateOf(eventConfig, session, now)} />
         </div>
         {cancelled ? (
           <p className="mt-xs text-body text-text-primary">

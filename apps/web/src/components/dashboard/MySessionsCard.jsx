@@ -6,6 +6,9 @@
 // enough to scan and long enough to answer "what's next" on the first
 // screen of the event.
 //
+// A finished session leaves the list: on the second day the card must not
+// hold yesterday. Each row says the room, because the reader is on the way.
+//
 // The session titles and times are the event's own data. An event with the
 // bookmarking feature off draws nothing at all — there is nothing to list.
 import { dayLabel } from 'shared/dayLabel';
@@ -14,9 +17,13 @@ import { PublicLink as Link } from '../PublicLink.jsx';
 import { usePublicContent as useContent } from '../../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import { useEventClock } from '../../hooks/useEventClock.js';
 import { useMyBookmarks } from '../../hooks/useMyBookmarks.js';
-import CancelledWord from '../session/CancelledWord.jsx';
+import SessionState from '../session/SessionState.jsx';
 import SessionTitle from '../session/SessionTitle.jsx';
+import { sessionRoom } from 'shared/venue';
+import { sessionOver, sessionStateOf } from '../../lib/scheduleState.js';
+import { useScheduleZone } from '../../lib/scheduleZone.js';
 import { clock24, formatSessionTimeRange } from '../../lib/sessionTime.js';
 
 const SHOWN = 5;
@@ -30,6 +37,8 @@ export default function MySessionsCard({ onWaitingChange }) {
   const { eventConfig, features } = useEventConfig();
   const { scheduleData } = useContent();
   const { bookmarkedIds, loading, unread, unanswered } = useMyBookmarks();
+  const { timeConfig } = useScheduleZone(eventConfig);
+  const now = useEventClock();
   const waiting = Boolean(features.sessionBookmarks) && loading && !unanswered;
   useLayoutEffect(() => {
     onWaitingChange?.(waiting);
@@ -50,10 +59,13 @@ export default function MySessionsCard({ onWaitingChange }) {
   // Programme order: the day's place in config/event.days, then the day's
   // own time order — the same two keys the schedule page sorts by, so the
   // card can never disagree with the pages it links to.
+  const saved = useMemo(
+    () => scheduleData.filter((session) => session.visible && bookmarkedIds.has(session.id)),
+    [scheduleData, bookmarkedIds],
+  );
   const upcoming = useMemo(() => {
-    if (bookmarkedIds.size === 0) return [];
-    return scheduleData
-      .filter((session) => session.visible && bookmarkedIds.has(session.id))
+    return saved
+      .filter((session) => !sessionOver(eventConfig, session, now))
       .sort(
         (a, b) =>
           (dayIndex.get(a.dayId) ?? days.length) - (dayIndex.get(b.dayId) ?? days.length) ||
@@ -62,7 +74,7 @@ export default function MySessionsCard({ onWaitingChange }) {
           String(a.title).localeCompare(String(b.title)),
       )
       .slice(0, SHOWN);
-  }, [scheduleData, bookmarkedIds, dayIndex, days.length]);
+  }, [saved, eventConfig, now, dayIndex, days.length]);
 
   if (!features.sessionBookmarks) return null;
 
@@ -71,7 +83,16 @@ export default function MySessionsCard({ onWaitingChange }) {
       <h2 id="my-sessions-heading" className="font-heading text-h3 font-semibold text-text-primary">
         {text('My sessions', 'Mis sesiones')}
       </h2>
-      {upcoming.length === 0 ? (
+      {upcoming.length === 0 && saved.length > 0 ? (
+        <>
+          <p className="mt-xs text-body text-text-secondary">
+            {text('Your saved sessions have ended. Recordings and materials show with each session.', 'Tus sesiones guardadas ya terminaron. Las grabaciones y los materiales aparecen en cada sesión.')}
+          </p>
+          <Link to="/schedule/mine" className="mt-md inline-block font-medium text-accent hover:underline">
+            {text('Your full schedule', 'Tu programa completo')}
+          </Link>
+        </>
+      ) : upcoming.length === 0 ? (
         <>
           <p className="mt-xs text-body text-text-secondary">
             {unread || unanswered
@@ -89,7 +110,7 @@ export default function MySessionsCard({ onWaitingChange }) {
         <>
           <ul className="mt-sm">
             {upcoming.map((session) => {
-              const range = formatSessionTimeRange(eventConfig, session, language);
+              const range = formatSessionTimeRange(timeConfig, session, language);
               return (
                 <li
                   key={session.id}
@@ -102,12 +123,15 @@ export default function MySessionsCard({ onWaitingChange }) {
                   >
                     <SessionTitle session={session} />
                   </Link>
-                  <CancelledWord session={session} />{' '}
-                  <span className="font-mono text-caption text-text-secondary">
-                    {[dayNames.get(session.dayId), range ? [range.startLabel, range.endLabel].filter(Boolean).join('–') : null]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
+                  {' '}
+                  <SessionState state={sessionStateOf(eventConfig, session, now)} />
+                  <p className="font-mono text-caption text-text-secondary">
+                    {[
+                      dayNames.get(session.dayId),
+                      range ? `${[range.startLabel, range.endLabel].filter(Boolean).join('–')} ${range.zone}` : null,
+                      sessionRoom(eventConfig, session),
+                    ].filter(Boolean).join(' · ')}
+                  </p>
                 </li>
               );
             })}

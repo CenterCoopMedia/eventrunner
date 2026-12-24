@@ -204,7 +204,6 @@ export default function SessionCard({
             )}
           </h3>
           <SessionFormat format={session.type} />
-          {/* A personal schedule passes no clock state; it still says cancelled. */}
           <SessionState state={sessionCancelled(session) ? 'cancelled' : state} />
           <SavedCount count={savedCount} />
         </div>
