@@ -457,6 +457,7 @@ function SpeakerSchedule({ call, onSettled }) {
             timeZone={timeZone}
             onChange={(value) => update({ dueAt: value })}
             onProblemChange={setDueProblem}
+            showError={refusal.attempt > 0}
             error={dueMissing}
             summaryPrefix="Due"
             emptySummary="No due date is set."

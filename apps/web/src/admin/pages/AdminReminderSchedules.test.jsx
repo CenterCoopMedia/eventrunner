@@ -467,6 +467,19 @@ describe('AdminReminderSchedules', () => {
     expect(screen.queryByText(/anchor:/)).not.toBeInTheDocument();
   });
 
+  it('marks a due date with no time when a save is refused (issue 2622)', async () => {
+    route({ speakers: [state()] });
+    renderPage();
+    const panel = within(await screen.findByRole('group', { name: 'Due date' }));
+    fireEvent.change(panel.getByLabelText('Time'), { target: { value: '' } });
+    fireEvent.click(within(speakerPanel()).getByRole('button', { name: 'Save' }));
+    const summary = await screen.findByRole('alert');
+    expect(summary).toHaveTextContent('Fix 1 thing before saving.');
+    fireEvent.click(within(summary).getByRole('button'));
+    expect(panel.getByLabelText('Time')).toHaveFocus();
+    expect(callsFor('speakers').map(([, body]) => body.action)).toEqual(['get']);
+  });
+
   it('marks the days and links to them when no reminder is left at approval (issue 2622)', async () => {
     const words = 'No reminder is left before the due date. Choose a later due date or fewer days.';
     route({ speakers: [state(), PREVIEW, Object.assign(refusal(`offsetsDays: ${words}`, { code: 'not-ready', status: 409 }), {
