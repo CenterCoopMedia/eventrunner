@@ -288,7 +288,7 @@ function resolvePhoneHeader(theme, bilingual = false) {
  * What `config/theme.homeLook` may say (#2055): the home page below the hero.
  * `plain` is first because it is what a site that never chose draws.
  */
-const THEME_HOME_LOOKS = Object.freeze(['plain', 'centered']);
+const THEME_HOME_LOOKS = Object.freeze(['plain', 'centered', 'left']);
 
 /** The home look a site draws. */
 function resolveHomeLook(theme) {

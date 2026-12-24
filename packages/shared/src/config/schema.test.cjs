@@ -1147,7 +1147,9 @@ test('a site draws the plain home page until its theme names another look (issue
     assert.equal(siteLookInUse(theme), false, 'a plain site does not download the look stylesheet');
   }
   assert.equal(resolveHomeLook({ homeLook: 'centered' }), 'centered');
+  assert.equal(resolveHomeLook({ homeLook: 'left' }), 'left');
   assert.equal(siteLookInUse({ homeLook: 'centered' }), true);
+  assert.equal(siteLookInUse({ homeLook: 'left' }), true);
   for (const homeLook of THEME_HOME_LOOKS) assert.equal(validateTheme({ colors: {}, homeLook }).ok, true);
   assert.ok(validateTheme({ colors: {}, homeLook: 'sideways' }).errors.some((e) => e.startsWith('theme.homeLook:')));
 });
