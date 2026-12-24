@@ -54,6 +54,14 @@ function Stages({ app }) {
   );
 }
 
+/** A first Stripe connection from the site's own admin (console/functions/src/siteStripe.cjs), until the site sells with Stripe. */
+const STRIPE_START = {
+  moving: 'Stripe is connected. We are moving the site from spreadsheet tickets to Stripe. Until that is done, the site goes on with spreadsheet tickets.',
+  changing: 'Stripe is connected. The site is changing from spreadsheet tickets to Stripe now.',
+  saved: 'Stripe is connected and saved. The site changes from spreadsheet tickets to Stripe with its next update.',
+  failed: 'Stripe is connected, but we could not finish. The site goes on with spreadsheet tickets. An Owner can try again on the Ticketing page of the site.',
+};
+
 function elapsedBuildTime(minutes) {
   if (minutes === 0) return 'less than a minute';
   const hours = Math.floor(minutes / 60);
@@ -347,6 +355,8 @@ export default function ApplicationStatus() {
         onNotice={(message) => setConnectionResults((current) => ({ ...current, [provider]: { kind: 'success', message } }))}
       />
       </fieldset>
+      {provider === 'stripe' && app.connections.stripe.connected && STRIPE_START[app.stripeStart]
+        ? <p className={app.stripeStart === 'failed' ? 'message error' : 'message'}>{STRIPE_START[app.stripeStart]}</p> : null}
       <ActionNotice result={connectionResults[provider]} onRefresh={() => refreshResult(provider)} refreshing={refreshing === provider} />
     </div>
   );

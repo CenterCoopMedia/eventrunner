@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { test } = require('node:test');
 const { STATE_TTL_MS, completeConnection, connectionSecretId, startConnection } = require('./connections.cjs');
-const { finishSiteStripe, siteStripeReturn, startSiteStripe } = require('./siteStripe.cjs');
+const { finishSiteStripe, siteStripeReturn, siteStripeStarted, siteStripeState, startSiteStripe } = require('./siteStripe.cjs');
 const { SITE_AUDIENCE, googleTokenVerifier, requireSite } = require('./siteIdentity.cjs');
 const { makeFakeConnector, makeFakeSecrets, makeReq, makeRes } = require('./fakes.cjs');
 const { openEndpoint } = require('./http.cjs');
@@ -29,9 +29,12 @@ const asked = (over = {}) => ({
   accountId: 'acct_same', livemode: true, returnUrl: RETURN_URL, ...over,
 });
 
+/** The answers of a site that was built to import its tickets. */
+const imports = { ...applicationDoc().answers, tickets: { choice: 'spreadsheet' } };
+
 function setup(extra = {}) {
   const db = seededDb({
-    'applications/a1': applicationDoc({ status: 'launched', connections: {} }),
+    'applications/a1': applicationDoc({ status: 'launched', answers: imports, connections: {} }),
     'applications/a2': applicationDoc({ orgId: 'o2', status: 'ready', connections: {} }),
     'console_builds/a1': build('1001'),
     'console_builds/a2': build('1002'),
@@ -253,4 +256,81 @@ test('the endpoint takes only a POST with an object', async () => {
     await run(req, res);
     assert.equal(res.statusCode, status);
   }
+});
+
+/** A site that imports its tickets knows no account and no mode. */
+const FIRST = { first: true, accountId: undefined, livemode: undefined };
+const stripeStart = ({ db }) => db.read('applications/a1').stripeStart;
+
+test('a site with imported tickets connects its first Stripe account, and says when it sells with Stripe', async () => {
+  const context = setup();
+  const { db, deps, dispatched, secrets } = context;
+  context.stripe.answer.accountId = 'acct_new';
+  const state = await start(deps, FIRST);
+  assert.deepEqual((await finish(deps, state)).body, { connected: true, displayName: 'NC Local' });
+  assert.equal(secrets.store.get(connectionSecretId('a1', 'stripe')), TOKEN);
+  assert.equal(db.read('console_connections/a1').stripe.accountId, 'acct_new');
+  assert.deepEqual(dispatched, [['connectStripe', 'a1']]);
+  assert.deepEqual(stripeStart(context), { state: 'moving', at: new Date(NOW) });
+
+  // Until the site has changed over, the Owner can start again, also with another account.
+  Object.assign(deps, { now: () => NOW + 1 });
+  assert.ok(await start(deps, FIRST));
+
+  // The run did not write its settings yet: the site can sell with an account that was replaced.
+  for (const state of ['moving', 'failed']) {
+    await db.doc('applications/a1').update({ stripeStart: { state, at: new Date(NOW) } });
+    assert.equal((await siteStripeStarted(deps, { token: 'one' })).body.done, false);
+    assert.equal(stripeStart(context).state, state);
+  }
+  await db.doc('applications/a1').update({ stripeStart: { state: 'changing', at: new Date(NOW) } });
+  const route = { appId: 'a1', projectId: 'er-one', region: 'us-central1' };
+  await db.collection('console_stripe_routes').doc('acct_new').set({ ...route, waiting: true });
+  assert.deepEqual((await siteStripeStarted(deps, { token: 'one' })).body, { done: true, connected: true });
+  assert.equal(stripeStart(context).state, 'done');
+  assert.deepEqual(db.read('console_stripe_routes/acct_new'), route, 'payment notices go to the site from now on');
+  await siteStripeStarted({ ...deps, now: () => NOW + 2 }, { token: 'one' });
+  assert.deepEqual(stripeStart(context).at, new Date(NOW + 1), 'a second word changes nothing');
+  await assert.rejects(start(deps, FIRST), { code: 'already-connected' });
+  await assert.rejects(siteStripeStarted(deps, { token: 'forged' }), { status: 401 });
+  assert.deepEqual((await siteStripeState(deps, { token: 'one' })).body, { connected: true });
+  await assert.rejects(siteStripeState(deps, { token: 'forged' }), { status: 401 });
+  await db.collection('applications').doc('a1').update({ connections: {} });
+  assert.deepEqual((await siteStripeState(deps, { token: 'one' })).body, { connected: false });
+  assert.deepEqual((await siteStripeStarted(deps, { token: 'one' })).body, { done: true, connected: false }, 'the Owner disconnected while the site waited');
+  await siteStripeStarted(deps, { token: 'two' });
+  assert.equal(db.read('applications/a2').stripeStart, undefined, 'a site that was built with Stripe gets no mark');
+});
+
+test('a first connection is refused on a site that has Stripe, and for an account of another live site', async () => {
+  for (const extra of [
+    { 'console_builds/a1': build('1001', { stripeRouteAccountId: 'acct_same' }) },
+    { 'applications/a1': applicationDoc({ status: 'ready', connections: {} }) },
+  ]) await assert.rejects(start(setup(extra).deps, FIRST), { code: 'already-connected' });
+
+  // Connected during setup, before the Owner chose a spreadsheet.
+  const left = { stripe: { connected: true, displayName: 'NC Local', livemode: true, connectedAt: new Date(NOW) } };
+  const unused = setup({ 'applications/a1': applicationDoc({ status: 'ready', answers: imports, connections: left }) });
+  assert.equal((await finish(unused.deps, await start(unused.deps, FIRST))).body.connected, true);
+
+  const taken = setup({ 'console_stripe_routes/acct_same': { appId: 'a2', projectId: 'er-two', region: 'us-central1' } });
+  await assert.rejects(finish(taken.deps, await start(taken.deps, FIRST)), { code: 'locked' });
+  nothingStored(taken);
+  assert.equal(stripeStart(taken), undefined);
+  assert.deepEqual(taken.dispatched, []);
+});
+
+test('an Owner who says no, or a state for another site, starts no first connection', async () => {
+  const context = setup();
+  assert.deepEqual((await finish(context.deps, await start(context.deps, FIRST), { denied: true, code: undefined })).body, { connected: false });
+  await assert.rejects(finish(context.deps, await start({ ...context.deps, now: () => NOW + 1 }, FIRST), {}, 'two'), { code: 'state-mismatch' });
+  nothingStored(context);
+  assert.equal(stripeStart(context), undefined);
+});
+
+test('a first connection whose run does not start says so', async () => {
+  const context = setup();
+  context.deps.dispatchWorkflow = async () => { throw new Error('github dispatch provision-client.yml: HTTP 503'); };
+  await assert.rejects(finish(context.deps, await start(context.deps, FIRST)), { code: 'not-started' });
+  assert.equal(stripeStart(context).state, 'failed');
 });

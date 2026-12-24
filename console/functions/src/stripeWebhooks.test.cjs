@@ -87,6 +87,18 @@ test('a failed site delivery remains retryable after the Console records the dis
   assert.equal(calls[0].url, ticketWebhookUrl(SITES[0]));
 });
 
+test('nothing goes to a site that still imports its tickets, but its disconnect is recorded', async () => {
+  const { db, deliver, calls, logs } = setup({
+    'applications/a1': { connections: { stripe: LIVE_STRIPE } },
+    'console_connections/a1': { stripe: { accountId: 'acct_one', livemode: true } },
+  });
+  await db.doc('console_stripe_routes/acct_one').update({ waiting: true });
+  assert.equal((await deliver(request())).statusCode, 200, 'a refusal could disable the endpoint for every site');
+  assert.equal((await deliver(request('acct_one', { body: REVOKED }))).statusCode, 200);
+  assert.deepEqual(db.read('applications/a1').connections, {});
+  assert.deepEqual([calls.length, logs.length], [0, 0]);
+});
+
 test('an invalid deauthorization signature changes nothing and an unknown account is acknowledged', async () => {
   const { db, deliver, calls, logs } = setup({
     'applications/a1': { connections: { stripe: LIVE_STRIPE } },
@@ -226,6 +238,9 @@ test('route registration is retryable, refuses an account owned by another site,
   assert.deepEqual(db.read('console_stripe_routes/acct_one'), { appId: 'a1', projectId: 'er-first', region: 'us-central1' });
   await assert.rejects(registerStripeRoute({ ...input, ...SITES[1], accountId: 'acct_one', recordRef: db.doc('console_builds/a2') }), /another site/);
   await registerStripeRoute({ ...input, accountId: 'acct_new' });
+  await db.doc('applications/a1').set({ stripeStart: { state: 'done' } });
+  await registerStripeRoute({ ...input, accountId: 'acct_new', waiting: true });
+  assert.equal(db.read('console_stripe_routes/acct_new').waiting, undefined, 'a late run holds no notices back from a site that sells');
   assert.equal(db.read('console_stripe_routes/acct_one'), undefined);
   assert.equal(db.read('console_builds/a1').stripeRouteAccountId, 'acct_new');
   await assert.rejects(deleteStripeRoutes({ db, secrets, appId: 'a1', projectId: 'er-other' }), /another project/);

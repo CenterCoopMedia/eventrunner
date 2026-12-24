@@ -1,7 +1,8 @@
 'use strict';
 
 /**
- * Connecting Stripe again from a built site's own admin (#676). The Console
+ * Connecting Stripe from a built site's own admin: again (#676), or for the
+ * first time on a site that imports its tickets (#1804). The Console
  * holds the only key that can finish a Stripe sign-in, and Stripe returns
  * people only to the Console. So the site asks and the Console does the
  * exchange. The Owner never signs in to the Console.
@@ -10,13 +11,22 @@
  *      Stripe's page. The state works once, for one hour, and is bound to the
  *      site, that Owner's account id, the Stripe account and mode the site
  *      sells with, and the browser session: the browser keeps a random
- *      verifier and sends only its SHA-256.
+ *      verifier and sends only its SHA-256. A first connection (`first`) has
+ *      no account yet, and gets the Console's own mode.
  *   2. siteStripeReturn: the Console's return page asks where that state came
  *      from and sends the browser back there. It uses nothing up.
  *   3. finishSiteStripe: the site's server sends the code with the Owner's id
  *      and the verifier. Only the same Stripe account and mode are kept: old
  *      orders and refunds belong to that account. Then it starts the workflow
  *      that moves the key to the site (provision-client.yml).
+ *   4. siteStripeStarted: a first connection needs a deploy, which can come
+ *      later. The site says here that it now sells with Stripe. Until then
+ *      siteStripeState tells it whether the account is still connected.
+ *
+ * applications/{appId}.stripeStart = { state, at } says where a first
+ * connection is: `moving` (the run has the key), `changing` (the site is being
+ * deployed), `saved` (the site changes over with its next release), `failed`,
+ * or `done`. Members read it, so it holds nothing private.
  *
  * These rows use `siteUid`, never `uid`, so completeConnection refuses them,
  * and the site functions refuse the Console's own.
@@ -25,9 +35,11 @@
 const { createHash, randomBytes } = require('node:crypto');
 const { ConsoleError } = require('./http.cjs');
 const { toMillis } = require('./access.cjs');
-const { BUILT_STATUSES } = require('./connectionState.cjs');
+const { BUILT_STATUSES, liveConnection } = require('./connectionState.cjs');
+const { reviewedAnswers } = require('./reviewAccess.cjs');
 const { takeSlot } = require('./rateLimit.cjs');
 const { requireSite } = require('./siteIdentity.cjs');
+const { STRIPE_ROUTE_COLLECTION } = require('./stripeWebhooks.cjs');
 const { eventMountRef } = require('./clientHostRecords.cjs');
 const {
   MISMATCH, STARTS_PER_DAY, STATE_TTL_MS, consumeState, exchange, redirectUri, requireCode, requireConnector, revokeIfUnused, stateRef, storeAnswer, validState,
@@ -41,6 +53,7 @@ const ACCOUNT_ID = /^acct_[A-Za-z0-9]{1,100}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 const VERIFIER = /^[A-Za-z0-9_-]{43,128}$/;
 const URL_MAX = 500;
+const ALREADY = 'This site already has a Stripe account. Reload the page.';
 const DIFFERENT = 'That is a different Stripe account. Connect the account this site used before.';
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128;
@@ -67,12 +80,26 @@ async function siteHosts(db, appId, { domain, site } = {}) {
   return [domain, ...(site ? [`${site}.web.app`, `${site}.firebaseapp.com`] : []), ...mounted].filter(Boolean);
 }
 
+/**
+ * A first connection can start again until the site sells with Stripe. A site
+ * that was built with Stripe has no first one. A connection alone does not say
+ * that: an Owner can connect Stripe during setup and then choose a spreadsheet.
+ */
+function requireFirst(app, build) {
+  const { state } = app.stripeStart || {};
+  if (state === 'done' || (!state && (build.stripeRouteAccountId || reviewedAnswers(app).tickets?.choice === PROVIDER))) {
+    throw new ConsoleError(409, 'already-connected', ALREADY);
+  }
+}
+
 async function startSiteStripe(deps, { body, token }) {
   const { db, now = Date.now, publicUrl } = deps;
-  const { appId, orgId, build } = await requireSite(deps, token);
-  const { uid, verifierHash, accountId, livemode } = body;
+  const { appId, orgId, build, app } = await requireSite(deps, token);
+  const first = body.first === true;
+  const { uid, verifierHash } = body;
   const returnUrl = readReturnUrl(body.returnUrl);
-  if (!validUid(uid) || !SHA256.test(verifierHash || '') || !ACCOUNT_ID.test(accountId || '') || typeof livemode !== 'boolean' || !returnUrl) {
+  if (!validUid(uid) || !SHA256.test(verifierHash || '') || !returnUrl
+      || (!first && (!ACCOUNT_ID.test(body.accountId || '') || typeof body.livemode !== 'boolean'))) {
     throw new ConsoleError(400, 'bad-request', 'The request is not valid.');
   }
   if (!(await siteHosts(db, appId, build.resources)).includes(new URL(returnUrl).host)) {
@@ -80,8 +107,13 @@ async function startSiteStripe(deps, { body, token }) {
   }
   const connector = requireConnector(deps, PROVIDER);
   // Stripe gives a code only in the mode of the Console's own key.
-  if (connector.livemode !== livemode) throw new ConsoleError(409, 'wrong-mode', 'This site and the Console use different Stripe modes.');
-  if (build.stripeRouteAccountId && build.stripeRouteAccountId !== accountId) throw new ConsoleError(409, 'different-account', DIFFERENT);
+  const { livemode } = connector;
+  const accountId = first ? null : body.accountId;
+  if (first) requireFirst(app, build);
+  else {
+    if (livemode !== body.livemode) throw new ConsoleError(409, 'wrong-mode', 'This site and the Console use different Stripe modes.');
+    if (build.stripeRouteAccountId && build.stripeRouteAccountId !== accountId) throw new ConsoleError(409, 'different-account', DIFFERENT);
+  }
   await takeSlot(db, {
     key: `site-connect-${appId}`,
     max: STARTS_PER_DAY,
@@ -92,7 +124,7 @@ async function startSiteStripe(deps, { body, token }) {
   const state = `${STATE_PREFIX}${randomBytes(32).toString('base64url')}`;
   const at = now();
   await stateRef(db, state).create({
-    siteUid: uid, orgId, appId, provider: PROVIDER, verifierHash, accountId, livemode, returnUrl,
+    siteUid: uid, orgId, appId, provider: PROVIDER, verifierHash, first, accountId, livemode, returnUrl,
     createdAt: new Date(at), expiresAt: new Date(at + STATE_TTL_MS),
   });
   return { body: { url: connector.authorizeUrl({ state, redirectUri: redirectUri(publicUrl, PROVIDER) }) } };
@@ -107,7 +139,7 @@ async function siteStripeReturn({ db, now = Date.now }, { body }) {
 
 async function finishSiteStripe(deps, { body, token }) {
   const { db, now = Date.now, log = console } = deps;
-  const { appId, orgId } = await requireSite(deps, token);
+  const { appId, orgId, build } = await requireSite(deps, token);
   const verifierHash = VERIFIER.test(body.verifier || '') ? createHash('sha256').update(body.verifier).digest('hex') : null;
   const row = await consumeState(deps, body.state, (stored) => validUid(stored.siteUid) && stored.siteUid === body.uid
     && stored.appId === appId && stored.verifierHash === verifierHash);
@@ -115,7 +147,7 @@ async function finishSiteStripe(deps, { body, token }) {
   requireCode(body.code, PROVIDER);
   const connector = requireConnector(deps, PROVIDER);
   const answer = await exchange(deps, { connector, provider: PROVIDER, code: body.code });
-  if (answer.accountId !== row.accountId || answer.details.livemode !== row.livemode) {
+  if ((!row.first && answer.accountId !== row.accountId) || answer.details.livemode !== row.livemode) {
     await revokeIfUnused(deps, PROVIDER, answer.accountId, { requireSuccess: true });
     throw new ConsoleError(409, 'different-account', DIFFERENT);
   }
@@ -124,19 +156,55 @@ async function finishSiteStripe(deps, { body, token }) {
     orgId, appId, provider: PROVIDER, answer, by,
     requireOpen: (get, data) => {
       if (!BUILT_STATUSES.includes(data.status)) throw new ConsoleError(409, 'locked', 'This site cannot change its Stripe account now.');
+      if (row.first) requireFirst(data, build);
     },
   });
   // The connection is live. A lost audit row must not tell the Owner that it failed.
   await db.collection('console_audit').doc().create({ action: 'site-stripe-connected', appId, by, at: new Date(now()) })
     .catch((err) => log.error('console could not audit a site connection', appId, err.message));
   // The site gets its key only from this run. If it does not start, the Owner must know and can connect again.
+  const note = (state) => db.collection('applications').doc(appId).update({ stripeStart: { state, at: new Date(now()) } });
   try {
+    if (row.first) await note('moving');
     await deps.dispatchWorkflow('connectStripe', appId);
   } catch (err) {
     log.error('console could not start the Stripe move', appId, err.message);
+    if (row.first) await note('failed').catch((failed) => log.error('console could not note a failed Stripe start', appId, failed.message));
     throw new ConsoleError(502, 'not-started', 'Stripe is connected, but we could not finish. Try again.');
   }
-  return { body: { connected: true } };
+  return { body: { connected: true, ...(row.first ? { displayName: answer.displayName || null } : {}) } };
 }
 
-module.exports = { finishSiteStripe, siteStripeReturn, startSiteStripe };
+/** Only the Console hears of a disconnect while the site still imports its tickets. */
+async function siteStripeState(deps, { token }) {
+  const { app } = await requireSite(deps, token);
+  return { body: { connected: Boolean(liveConnection(app.connections, PROVIDER)) } };
+}
+
+/**
+ * The site's own word that its running version sells with Stripe. Payment
+ * notices go to it from now on. While a run still has to write its settings,
+ * the site can sell with an account that the Owner replaced since, so the
+ * first connection stays open for that run and the site asks again.
+ */
+async function siteStripeStarted(deps, { token }) {
+  const { db, now = Date.now } = deps;
+  const { appId, app: site } = await requireSite(deps, token);
+  const ref = db.collection('applications').doc(appId);
+  const done = await db.runTransaction(async (tx) => {
+    const [app, routes] = await Promise.all([tx.get(ref), tx.get(db.collection(STRIPE_ROUTE_COLLECTION).where('appId', '==', appId))]);
+    const { stripeStart } = app.data() || {};
+    if (!stripeStart || stripeStart.state === 'done') return true;
+    if (!['changing', 'saved'].includes(stripeStart.state)) return false;
+    tx.update(ref, { stripeStart: { state: 'done', at: new Date(now()) } });
+    for (const route of routes.docs) {
+      const { waiting: _waiting, ...live } = route.data();
+      tx.set(route.ref, live);
+    }
+    return true;
+  });
+  // Its Owner can disconnect while the site waits for its deploy. The site then has a dead key.
+  return { body: { done, connected: Boolean(liveConnection(site.connections, PROVIDER)) } };
+}
+
+module.exports = { finishSiteStripe, siteStripeReturn, siteStripeStarted, siteStripeState, startSiteStripe };

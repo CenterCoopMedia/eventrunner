@@ -1245,7 +1245,7 @@ async function stripeEndpoint(ctx, token, notes) {
   notes.push('created the payment webhook');
 }
 
-async function stripeRoute(ctx, connection, notes) {
+async function stripeRoute(ctx, connection, notes, { waiting = false } = {}) {
   const { db, consoleSecrets } = ctx.deps;
   if (!(await consoleSecrets.versionStamp(STRIPE_WEBHOOK_SECRET))) {
     throw new Error('the shared Stripe webhook signing secret is not configured in the console project');
@@ -1258,7 +1258,7 @@ async function stripeRoute(ctx, connection, notes) {
   requireProvisionWork(ctx);
   await registerStripeRoute({
     db, secrets: consoleSecrets, appId: ctx.appId, projectId: ctx.projectId, region: ctx.region,
-    accountId: connection.accountId, secret, recordRef: ctx.recordRef,
+    accountId: connection.accountId, secret, recordRef: ctx.recordRef, waiting,
   });
   ctx.stripeRouteAccountId = connection.accountId;
   notes.push('registered the payment route');
@@ -1454,6 +1454,26 @@ async function writeEnvironmentVariables(ctx, { headers, base, stored }, variabl
   return written;
 }
 
+/** The account identifier, masked: the deploy logs are public. @returns {Promise<boolean>} whether it was written */
+async function writeStripeAccountId(ctx, { base, headers }, environment, stripeAccountId) {
+  const secretUrl = `${base}/secrets/EVENT_STRIPE_ACCOUNT_ID`;
+  const secret = await call(ctx, 'read the Stripe identifier metadata', secretUrl, { headers, quiet: true, allow: [404] });
+  const binding = `${environment}:${stripeAccountId}`;
+  // GitHub exposes secret metadata, so the private build record retains the last value written.
+  if (secret && ctx.stripeEnvironmentBinding === binding) return false;
+  await noteDeployInputChange(ctx);
+  const sodium = require('libsodium-wrappers');
+  await sodium.ready;
+  const key = await call(ctx, 'read the Environment encryption key', `${base}/secrets/public-key`, { headers, quiet: true });
+  const encrypted = sodium.crypto_box_seal(Buffer.from(stripeAccountId), Buffer.from(key.key, 'base64'));
+  await call(ctx, 'write the Stripe account identifier', secretUrl, {
+    method: 'PUT', headers, quiet: true,
+    json: { key_id: key.key_id, encrypted_value: Buffer.from(encrypted).toString('base64') },
+  });
+  await ctx.recordRef.update({ stripeEnvironmentBinding: binding });
+  return true;
+}
+
 async function stepEnvironment(ctx) {
   ctx.eventMount = (await eventMountRef(ctx.deps.db, ctx.appId).get()).data();
   const { environment } = ctx.settings;
@@ -1509,25 +1529,7 @@ async function stepEnvironment(ctx) {
   }
   ctx.vars = deployVariables(ctx);
   const { stripeAccountId, variables } = environmentInputs(ctx.vars);
-  if (stripeAccountId) {
-    const secretUrl = `${base}/secrets/EVENT_STRIPE_ACCOUNT_ID`;
-    const secret = await call(ctx, 'read the Stripe identifier metadata', secretUrl, { headers, quiet: true, allow: [404] });
-    const binding = `${environment}:${stripeAccountId}`;
-    // GitHub exposes secret metadata, so the private build record retains the last value written.
-    if (!secret || ctx.stripeEnvironmentBinding !== binding) {
-      await noteDeployInputChange(ctx);
-      const sodium = require('libsodium-wrappers');
-      await sodium.ready;
-      const key = await call(ctx, 'read the Environment encryption key', `${base}/secrets/public-key`, { headers, quiet: true });
-      const encrypted = sodium.crypto_box_seal(Buffer.from(stripeAccountId), Buffer.from(key.key, 'base64'));
-      await call(ctx, 'write the Stripe account identifier', secretUrl, {
-        method: 'PUT', headers, quiet: true,
-        json: { key_id: key.key_id, encrypted_value: Buffer.from(encrypted).toString('base64') },
-      });
-      await ctx.recordRef.update({ stripeEnvironmentBinding: binding });
-      notes.push('wrote the masked Stripe account identifier');
-    }
-  }
+  if (stripeAccountId && await writeStripeAccountId(ctx, env, environment, stripeAccountId)) notes.push('wrote the masked Stripe account identifier');
   if (Object.entries(variables).some(([name, value]) => stored.get(name) !== value)) {
     if (ctx.publicConfig.mount) ctx.mountInputsChanged = true;
     await noteDeployInputChange(ctx);
@@ -2800,6 +2802,9 @@ async function useNewSecrets(ctx) {
  * never opens paid sales: it tells the site that every function has the key,
  * and the site asks Stripe (confirmStripeConnection). No line here may name an
  * account or a key, because the run's log is public.
+ *
+ * A first connection (#1804) comes here too: the console left `stripeStart` on
+ * the request, and startStripe does the rest.
  * @returns {Promise<number>} the exit code
  */
 async function connectStripe({ appId, deps }) {
@@ -2809,8 +2814,11 @@ async function connectStripe({ appId, deps }) {
   if (!ctx) return code;
   const { projectId, record } = ctx;
   try {
-    const { environment, stored, region } = await publisherTarget(ctx, label);
-    if (stored.get('EVENT_TICKETING_PROVIDER') !== 'stripe') throw new Error('the site does not sell with Stripe');
+    const { environment, target, stored, region } = await publisherTarget(ctx, label);
+    const first = startingStripe(ctx.app);
+    const provider = stored.get('EVENT_TICKETING_PROVIDER');
+    // A first connection that stopped can have the new setting already.
+    if (provider !== 'stripe' && !(first && provider === 'manual')) throw new Error(first ? 'the site does not import its tickets' : 'the site does not sell with Stripe');
     const connection = await readConnectionDetails(ctx, 'stripe');
     if (!connection) throw new Error('the console has no Stripe connection for this site');
     Object.assign(ctx, {
@@ -2822,6 +2830,7 @@ async function connectStripe({ appId, deps }) {
       stripeRouteAccountId: record.stripeRouteAccountId || null,
       stripeEndpointId: record.stripeEndpointId || null,
       stripeEndpointOwner: record.stripeEndpointOwner || null,
+      stripeEnvironmentBinding: record.stripeEnvironmentBinding || null,
     });
     const secretId = connectionSecretId(appId, 'stripe');
     const consoleCopy = await deps.consoleSecrets.readSecret(secretId);
@@ -2829,21 +2838,29 @@ async function connectStripe({ appId, deps }) {
     const token = consoleCopy || await ctx.clientSecrets.readSecret(TOKEN_SECRET);
     if (!token) throw new Error('the Stripe key is gone');
     const live = connection.livemode !== false && !/^(?:sk|rk)_test_/.test(token);
-    if (stored.get('EVENT_STRIPE_MODE') !== (live ? 'live' : 'test')) throw new Error('the connection and the site use different Stripe modes');
-    const site = (await deps.clientDb(projectId).collection('config').doc('providers').get()).data()?.ticketing?.stripeAccountId;
-    if ([site, live && ctx.stripeRouteAccountId].some((id) => id && id !== connection.accountId)) {
-      throw new Error('the connection is for another Stripe account than the site uses');
+    if (!first) {
+      if (stored.get('EVENT_STRIPE_MODE') !== (live ? 'live' : 'test')) throw new Error('the connection and the site use different Stripe modes');
+      const site = (await deps.clientDb(projectId).collection('config').doc('providers').get()).data()?.ticketing?.stripeAccountId;
+      if ([site, live && ctx.stripeRouteAccountId].some((id) => id && id !== connection.accountId)) {
+        throw new Error('the connection is for another Stripe account than the site uses');
+      }
     }
     await testToken(ctx, 'stripe', token, connection);
     const notes = [];
-    if (live) await stripeRoute(ctx, connection, notes);
+    if (live) await stripeRoute(ctx, connection, notes, { waiting: first });
     else await stripeEndpoint(ctx, token, notes);
     if (await putClientSecret(ctx, TOKEN_SECRET, token)) notes.push('moved the token');
     if (consoleCopy && !(await deleteMovedConnection({ db: deps.db, secrets: deps.consoleSecrets, now: deps.now }, {
       orgId: ctx.app.orgId, appId, provider: 'stripe', connection,
     }))) {
+      if (first) {
+        // The Owner chose another account since. Its own run waits for this one and starts the site.
+        log.log(`${label}: request ${appId} has a newer connection, which has its own run. Nothing was deployed.`);
+        return 0;
+      }
       notes.push('left the newer connection for its own run');
     }
+    if (first) return await startStripe(ctx, { target, connection: { ...connection, livemode: live }, notes, label });
     notes.push(`gave ${await useNewSecrets(ctx)} functions the key`);
     for (const id of [TOKEN_SECRET, WEBHOOK_SECRET]) await ctx.clientSecrets.destroyOlder(id);
     // The scheduled jobs can have the key before checkout, so only now may the site check it.
@@ -2854,6 +2871,79 @@ async function connectStripe({ appId, deps }) {
     log.error(`${label}: request ${appId} failed:`, err.message);
     return 1;
   }
+}
+
+/** Whether the site imports its tickets still, and its Owner connected a first Stripe account (console/functions/src/siteStripe.cjs). */
+const startingStripe = (app) => Boolean(app.stripeStart) && app.stripeStart.state !== 'done';
+
+/**
+ * Say in the console and on the site where a first connection is. The site
+ * says itself when it sells with Stripe, and nothing here goes back on that.
+ * An Owner can connect another account while a run is under way. That account's
+ * run waits for this one, so this one must not speak for it.
+ * @returns {Promise<'noted' | 'done' | 'replaced'>}
+ */
+async function noteStripeStart(ctx, state) {
+  const { appId, projectId, deps: { db, clientDb, now } } = ctx;
+  const mark = { state, at: new Date(now()) };
+  const app = db.collection('applications').doc(appId);
+  const outcome = await db.runTransaction(async (tx) => {
+    const data = (await tx.get(app)).data() || {};
+    if (!startingStripe(data)) return 'done';
+    const current = data.connections?.stripe;
+    if (ctx.connectedAt && current?.connected === true && toMillis(current.connectedAt) !== ctx.connectedAt) return 'replaced';
+    tx.update(app, { stripeStart: mark });
+    return 'noted';
+  });
+  if (outcome === 'noted') await clientDb(projectId).collection('ticket_catalog').doc('start').set(mark, { merge: true });
+  return outcome;
+}
+
+/**
+ * The rest of a first connection (#1804): the key is in the client project.
+ * Sales stay closed: a catalog that is there already is paused. The provider
+ * setting goes last, because from then on each deploy of the site changes it
+ * over. If the site runs the version that main has, deploy it at once with
+ * that same version. If not, the site changes over with its next release.
+ */
+async function startStripe(ctx, { target, connection, notes, label }) {
+  const { appId, projectId, resources, settings: { environment }, deps: { clientDb, log, now } } = ctx;
+  ctx.connectedAt = toMillis(ctx.app.connections.stripe.connectedAt);
+  const name = siteNameOf(ctx.app);
+  const client = clientDb(projectId);
+  const catalog = client.collection('ticket_catalog').doc('current');
+  await client.runTransaction(async (tx) => {
+    const current = (await tx.get(catalog)).data();
+    if (current && current.salesPaused !== true) tx.update(catalog, { salesPaused: true, revision: current.revision + 1 });
+    return true;
+  });
+  const webhookId = ctx.stripeRouteAccountId ? `route:${ctx.stripeRouteAccountId}` : ctx.stripeEndpointId;
+  await client.collection('config').doc('providers').set({ ticketing: {
+    externalEventId: name, stripeAccountId: connection.accountId, livemode: connection.livemode,
+    registeredFor: ['stripe', connection.accountId, name].join(':'), webhookId, webhookRegisteredAt: new Date(now()).toISOString(),
+  } }, { merge: true });
+  // Deleting the site later must end its payment notices.
+  if (resources.ticketProvider !== 'stripe') await ctx.recordRef.update({ resources: { ...resources, ticketProvider: 'stripe' } });
+  const { stripeAccountId, variables: { EVENT_TICKETING_PROVIDER: provider, ...rest } } = environmentInputs(ticketing({ name }, 'stripe', connection));
+  await writeStripeAccountId(ctx, target, environment, stripeAccountId);
+  await writeEnvironmentVariables(ctx, target, rest);
+  await writeEnvironmentVariables(ctx, target, { EVENT_TICKETING_PROVIDER: provider });
+  const replaced = () => {
+    log.log(`${label}: request ${appId} has a newer connection, which has its own run. Nothing was deployed.`);
+    return 0;
+  };
+  if (await noteStripeStart(ctx, 'saved') === 'replaced') return replaced();
+  log.log(`${label}: request ${appId} ${summary(notes)}. The site's settings are for Stripe now.`);
+  try {
+    await requireLiveMain(ctx);
+  } catch (err) {
+    log.log(`${label}: the site changes over with its next release. ${err.message}`);
+    return 0;
+  }
+  if (await noteStripeStart(ctx, 'changing') === 'replaced') return replaced();
+  await deploy(ctx, { bootstrap: false, after: now(), fresh: true, sameVersion: true });
+  log.log(`${label}: request ${appId} was deployed at its own version. The site says when it sells with Stripe.`);
+  return 0;
 }
 
 /** Say on the site's ended mark how the move went. A site that is already open again is left alone. */
@@ -2877,10 +2967,24 @@ async function connectStripeStopped({ appId, deps }) {
   const label = 'connect Stripe';
   const { code, ctx } = await builtClient(label, appId, deps);
   if (!ctx) return code;
+  if (startingStripe(ctx.app)) return startStripeStopped(ctx, label);
   const told = await quietly(ctx, 'the note on the site', () => noteReconnect(ctx, 'failed'));
   const sent = await quietly(ctx, 'the operator alert', () => notifyOperators(consoleDeps(ctx), {
     orgId: ctx.app.orgId, appId, eventName: requestTitle(reviewedAnswers(ctx.app)), site: siteNameOf(ctx.app), kind: 'site-unavailable',
     problem: 'An Owner connected Stripe again, but the site did not get the new key. Paid sales are still closed. Read the workflow run, then follow Deploy Runbook 12.5.1.',
+  }));
+  log.log(`${label}: request ${appId} stopped. Paid sales stay closed.`);
+  return told && sent !== false ? 0 : 1;
+}
+
+/** A first connection that stopped. Once its settings are written, the next release changes the site over anyway. */
+async function startStripeStopped(ctx, label) {
+  const { appId, app, deps: { log } } = ctx;
+  const saved = ['saved', 'changing'].includes(app.stripeStart.state);
+  const told = await quietly(ctx, 'the note on the site', () => noteStripeStart(ctx, saved ? 'saved' : 'failed'));
+  const sent = await quietly(ctx, 'the operator alert', () => notifyOperators(consoleDeps(ctx), {
+    orgId: app.orgId, appId, eventName: requestTitle(reviewedAnswers(app)), site: siteNameOf(app), kind: 'site-unavailable',
+    problem: `An Owner connected a first Stripe account, but the ${saved ? 'deploy that changes the site over' : 'move to Stripe'} did not finish. Paid sales are closed. Read the workflow run, then follow Deploy Runbook 12.5.2.`,
   }));
   log.log(`${label}: request ${appId} stopped. Paid sales stay closed.`);
   return told && sent !== false ? 0 : 1;

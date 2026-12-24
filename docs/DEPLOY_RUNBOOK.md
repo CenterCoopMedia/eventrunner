@@ -2048,6 +2048,64 @@ The Console knows a site by the web app id in its build record. A site without o
 3. In the client project, remove the `ticket_catalog/connection` marker for the ended connection. In the site's Ticketing workspace, verify the catalog, current orders, and sale window. Resume new sales if the Owner authorizes it and confirm the public catalog reflects the expected availability.
 4. Tell the Owner that the console will still show Stripe as disconnected. To retire the replacement key later, revoke it in Stripe.
 
+### 12.5.2 First Stripe account on a site with imported tickets
+
+An Owner of a built site that uses spreadsheet tickets selects **Connect Stripe** on the site's Ticketing page and approves on Stripe's page. The Console then starts **Provision client** with `connect_stripe`, as in 12.5.1. For a first account the run does this:
+
+1. It checks the account and mode, and moves the key to the client project.
+2. It claims the Stripe account for this site in `console_stripe_routes`, with `waiting: true`. The Console answers Stripe's notices for a waiting route itself and sends nothing to the site.
+3. It pauses sales in a ticket catalog that is there already.
+4. It writes the site's Stripe settings to its GitHub environment. `EVENT_TICKETING_PROVIDER` goes last.
+5. If the site runs the same version as `main`, it deploys the site at once at that version. If not, it does not deploy. The site changes over with its next release.
+
+The site's two-minute job then tells the Console that the site sells with Stripe. The Console removes `waiting`, so payment notices go to the site. Sales stay closed until an Owner of the site publishes ticket types and opens sales. Imported tickets stay valid.
+
+`stripeStart.state` on the application, and the state in the site's `ticket_catalog/start`, say where it is:
+
+| State | Meaning |
+| --- | --- |
+| `moving` | The run has the key. |
+| `changing` | The settings are written and the site is being deployed. |
+| `saved` | The settings are written. The next deploy of the site changes it over. |
+| `failed` | The run stopped before it changed the site's settings to Stripe. The Owner can select **Connect Stripe** again. |
+| `done` | The site sells with Stripe. |
+
+If the run stops, the operators get one "Site needs attention" email. Read the run and fix the cause. Then run **Provision client** on `main` with the application id and `connect_stripe`. It is safe to run again. In the state `saved` you can also deploy the site with its next release.
+
+If the Owner disconnects Stripe on the Console before the site changes over, the Ticketing page says that Stripe is not connected and that paid ticket sales are closed, with **Connect Stripe again**. In the states `changing` and `saved` the site still changes over. After the change, the page says the same, and the Owner connects the same account again (12.5.1). To keep the site on spreadsheet tickets instead, set `EVENT_TICKETING_PROVIDER` back to `manual` in the site's GitHub environment before its next deploy.
+
+**Watch the first real change-over.** An operator watches the first one on a client site. Agree the time with the Owner. Make these reads in this order. Do not print the account identifier or a key.
+
+Before the Owner selects **Connect Stripe**:
+
+1. `jawn-ops eventrunner live` says which version the site runs. If it is not the version of `main`, expect `saved` and no deploy.
+2. The site's GitHub environment has `EVENT_TICKETING_PROVIDER` `manual`.
+3. In the site's Firestore, count `tickets` with provider `manual`. Keep the number.
+4. `ticket_access_policies/current` does not exist, or has `effectiveRevision` 0 and `candidateRevision` null.
+
+After the Owner approves on Stripe's page:
+
+5. The **Connect Stripe** job in **Provision client** passes. Its log names no account and no key.
+6. `stripeStart.state` on the application goes from `moving` to `saved` or `changing`. The route in `console_stripe_routes` has this `appId` and `waiting: true`.
+7. The environment has `EVENT_TICKETING_PROVIDER` `stripe`, and `EVENT_STRIPE_MODE` is the mode that you expect.
+8. If there is a ticket catalog, `ticket_catalog/current` has `salesPaused: true`.
+9. For `changing`, the Deploy run of the site passes, at the version from read 1.
+
+Within five minutes after the deploy:
+
+10. `stripeStart.state` is `done`, the route has no `waiting`, and `ticket_catalog/start` is gone. If not, read the log of `processTicketSyncQueue` on the site.
+11. The Ticketing page shows **Stripe sales**, and the public ticket page sells nothing.
+12. The number of tickets with provider `manual` is the same as in read 3, and **Admission tickets** lists them as **Imported**.
+13. Staff check in one imported ticket that the Owner names, and undo it.
+
+After the Owner opens sales:
+
+14. The first order is paid in the site, its ticket is in the list, and `stripeConnectWebhook` logged no failure for the site.
+
+If a read is wrong, pause sales in the Ticketing workspace, then find the cause.
+
+A site with published [ticket access rules](operator/ticket-resource-grants.md) refuses a first connection, because those rules name the ticket provider. Roll the rules back first.
+
 ### 12.6 Deleting a console-built site
 
 Run **Decommission client** in GitHub Actions on `main`, with the console

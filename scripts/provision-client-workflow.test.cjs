@@ -108,13 +108,14 @@ test('the operator addresses come from secrets, with no default and no address i
   assert.doesNotMatch(workflow, /@[a-z0-9-]+\.(com|org|edu|net)\b/i);
 });
 
-test('connecting Stripe again runs alone on main, and a run that stops tells the site', () => {
+test('connecting Stripe runs alone on main, and a run that stops tells the site', () => {
   assert.match(workflow, /connect_stripe:\s+description: [^\n]+\s+required: false\s+type: boolean\s+default: false/);
   const job = workflow.match(/\n {2}connect-stripe:\n([\s\S]*?)(?=\n {2}[a-z0-9-]+:\n)/)?.[1] || '';
   assert.match(job, /if: github\.event_name == 'workflow_dispatch' && inputs\.connect_stripe && !inputs\.team_sync && !inputs\.sync_owners && !github\.event\.repository\.fork && github\.ref == 'refs\/heads\/main'/);
   assert.match(job, /environment: provisioning/);
   assert.match(job, /run: node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --connect-stripe\n/);
-  assert.match(job, /\n {6}actions: read /, 'it cannot start a deploy');
+  assert.match(job, /\n {6}actions: write /, 'a first connection starts a deploy of the site');
+  assert.match(job, /\n {6}deployments: read /);
   assert.match(job, /if: \$\{\{ \(failure\(\) \|\| cancelled\(\)\) && steps\.auth\.outcome == 'success' \}\}[\s\S]*--connect-stripe-stopped\n/);
   assert.doesNotMatch(job, /run:[^\n]*\$\{\{/, 'no input goes straight into a script');
 });

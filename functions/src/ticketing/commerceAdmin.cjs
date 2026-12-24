@@ -13,7 +13,7 @@ const { listPromoCodes, savePromoCode, deletePromoCode, promoRef, releasedPromoU
 const { HOLDS } = require('./ticketAnswers.cjs');
 const { ORDERS, CATALOG, CONNECTION, INVENTORY, CommerceError, normalizeInventory, inventoryTransitionPatch, addOnViews } = require('./stripeCommerce.cjs');
 const { internals: { scopeMatches } } = require('./providers/stripe.cjs');
-const { startReconnect, finishReconnect } = require('./stripeReconnect.cjs');
+const { startReconnect, finishReconnect, readStripeStart } = require('./stripeReconnect.cjs');
 const { eventAllowedOrigins } = require('../core/http.cjs');
 
 const AUDIT = 'admin_logs';
@@ -22,7 +22,9 @@ const MAX_SCAN = 250;
 const COMP_CSV_BATCH = 50;
 const ADMITTING = ['valid', 'pending_info'];
 const OPERATOR_ACTIONS = new Set(['saveCatalog', 'pauseSales', 'issueComp', 'issueCompCsv', 'allocateRefund', 'releaseHold', 'startStripe', 'finishStripe']);
-const READ_ACTIONS = new Set(['catalog', 'orders', 'order', 'tickets', 'promoCodes', 'promoRedemptions', 'dayTickets']);
+const READ_ACTIONS = new Set(['catalog', 'orders', 'order', 'tickets', 'promoCodes', 'promoRedemptions', 'dayTickets', 'stripeStart']);
+// A site that imports its tickets can only connect a first Stripe account (#1804).
+const FIRST_STRIPE_ACTIONS = new Set(['stripeStart', 'startStripe', 'finishStripe']);
 // Promo codes are staff-editable (ADR 0008 §6); they live in promoCodes.cjs.
 const ACTIONS = new Set([...READ_ACTIONS, ...OPERATOR_ACTIONS, 'updateAttendee', 'cancelTickets', 'resend', 'resendNotice', 'reconcile', 'savePromoCode', 'deletePromoCode']);
 const { EMAIL_ADDRESS_RE: EMAIL_RE, normalizeEmail } = require('shared/email');
@@ -709,7 +711,8 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
     const action = body.action || 'catalog';
     const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: OPERATOR_ACTIONS.has(action) ? 'operator' : 'staff' });
     if (!actor.ok) return sendError(res, actor.status, actor.code, actor.message);
-    if (provider?.name !== 'stripe') return sendError(res, 409, 'provider-unavailable', 'Native ticket sales are not configured for this event.');
+    const first = provider?.name === 'manual' && FIRST_STRIPE_ACTIONS.has(action);
+    if (provider?.name !== 'stripe' && !first) return sendError(res, 409, 'provider-unavailable', 'Native ticket sales are not configured for this event.');
     if (!ACTIONS.has(action)) return sendError(res, 400, 'bad-request', 'Choose a supported ticketing action.');
     try {
       if (!READ_ACTIONS.has(action)) {
@@ -717,18 +720,20 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
         if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
       }
       const deps = { db, provider, actor, body, now, getConfig, env };
+      const consoleDeps = { fetchImpl, consoleOrigin, log };
       let result;
       if (action === 'catalog') result = await readCatalog(deps);
       else if (action === 'saveCatalog') result = await saveCatalog(deps);
       else if (action === 'pauseSales') result = await pauseSales(deps);
+      else if (action === 'stripeStart') result = await readStripeStart({ ...deps, consoleDeps });
       else if (action === 'startStripe') {
-        result = await startReconnect({ ...deps, allowedOrigins: eventAllowedOrigins(env), consoleDeps: { fetchImpl, consoleOrigin, log } });
+        result = await startReconnect({ ...deps, allowedOrigins: eventAllowedOrigins(env), consoleDeps });
       } else if (action === 'finishStripe') {
         const logRef = auditRef(db);
         const connected = await finishReconnect({
-          ...deps, consoleDeps: { fetchImpl, consoleOrigin, log }, audit: (tx) => audit(tx, logRef, { action: 'stripe-connected-again', actor, now }),
+          ...deps, consoleDeps, audit: (tx) => audit(tx, logRef, { action: first ? 'stripe-connected' : 'stripe-connected-again', actor, now }),
         });
-        result = { ...await readCatalog(deps), connected };
+        result = { ...await (first ? readStripeStart({ ...deps, consoleDeps }) : readCatalog(deps)), connected };
       } else if (action === 'dayTickets') result = await countDayTickets(deps);
       else if (action === 'promoCodes') result = await listPromoCodes(deps);
       else if (action === 'promoRedemptions') result = await listPromoRedemptions(deps);

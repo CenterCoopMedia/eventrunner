@@ -135,6 +135,7 @@ function applicationForClient(id, data, { role, operator, ownersNeeded, signups,
     canAccept: owner && draft,
     canWithdraw: owner && WITHDRAWABLE.includes(data.status),
     connections: connectionsForClient(data.connections, { available, status: data.status, role, reconnect: build.failed }),
+    stripeStart: data.stripeStart?.state || null,
   };
   if (operator) {
     body.frozen = data.frozen || null;
