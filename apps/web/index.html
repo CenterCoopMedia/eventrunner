@@ -47,6 +47,7 @@
             const { lang, dataset } = document.documentElement;
             const spanish = (dataset.pageLanguage || lang) === 'es';
             const text = (en, es) => spanish ? es : en;
+            boot.lang = text('en', 'es');
             light.textContent = text('Open the light version', 'Abrir la versión ligera');
             reload.textContent = text('Reload this page', 'Recargar esta página');
             const lightUrl = document.querySelector('meta[name="light-view"]')?.content;

@@ -87,6 +87,7 @@ describe('the static boot fallback', () => {
     try {
       const { boot, status } = mountBoot();
       const [copy] = boot.querySelectorAll('p');
+      expect(boot.lang).toBe(spanish ? 'es' : 'en');
       vi.advanceTimersByTime(1050);
       expect(status.textContent).toBe(spanish ? 'Abriendo este sitio…' : 'Opening this site…');
       vi.advanceTimersByTime(9000);
