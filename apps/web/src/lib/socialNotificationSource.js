@@ -76,7 +76,11 @@ export function watchSocialNotifications({ uid, onData, onError }) {
       target,
       { includeMetadataChanges: true },
       (snapshot) => {
-        if (snapshot.metadata?.fromCache !== false) return;
+        if (snapshot.metadata?.fromCache !== false) {
+          // Empty and from the cache: the server cannot be reached for now.
+          if (!snapshot.docs.length) onError?.(new Error('The server cannot be reached.'));
+          return;
+        }
         onData(notificationPage(snapshot));
       },
       onListenerError,

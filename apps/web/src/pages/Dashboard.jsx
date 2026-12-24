@@ -3,8 +3,9 @@
 // The cards own their account, schedule, reply-notification and event data.
 // The shell arranges them and carries no data or subscriptions itself. It
 // draws them in order, each one after all before it have answered, so a late
-// answer has nothing under it to move (#2504). The profile card waits for
-// nothing, so it stands first and a slow or lost connection never hides it.
+// answer has nothing under it to move (#2504). A failed read, or the SDK's own
+// sign that it cannot reach the server, ends a card's wait too: the card then
+// says so or draws nothing, and holds back none after it.
 import { Fragment, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
@@ -30,13 +31,14 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { text } = usePublicLanguage();
   const { features } = useEventConfig();
-  const { profile, status } = useProfile();
+  const { profile, status, profileUnanswered } = useProfile();
 
   const [registrationWaiting, setRegistrationWaiting] = useState(true);
   const [sessionsWaiting, setSessionsWaiting] = useState(true);
   const [inboxWaiting, setInboxWaiting] = useState(true);
   const [updatesWaiting, setUpdatesWaiting] = useState(true);
-  const waits = [registrationWaiting, sessionsWaiting, inboxWaiting, Boolean(features.liveUpdates) && updatesWaiting];
+  // One for each card below; the profile card waits for nothing.
+  const waits = [registrationWaiting, sessionsWaiting, inboxWaiting, false, Boolean(features.liveUpdates) && updatesWaiting];
   const answered = waits.includes(true) ? waits.indexOf(true) : waits.length;
   // A drawn card stays drawn: no later wait hides it again.
   const [shown, setShown] = useState(0);
@@ -46,7 +48,7 @@ export default function Dashboard() {
   useRouteResult(Boolean(user) && drawn);
   useRouteSignIn(!user, text('Sign in to see your dashboard.', 'Inicia sesión para ver tu panel.'));
 
-  if (status === 'pending-account') {
+  if (status === 'pending-account' && !profileUnanswered) {
     return (
       <PageWait label={text('Loading your dashboard…', 'Cargando tu panel…')} />
     );
@@ -87,21 +89,17 @@ export default function Dashboard() {
       {/* Account cards share the responsive grid. Each card hides itself
           when its feature or the current account's access is unavailable. */}
       <div className="mt-xl grid items-start gap-lg lg:grid-cols-2">
-        <ProfileSidebar />
         {[
           // Draws nothing when the registration form asks nothing (ADR 0008 §5).
           <RegistrationReminderCard key="registration" onWaitingChange={setRegistrationWaiting} />,
           <MySessionsCard key="sessions" onWaitingChange={setSessionsWaiting} />,
           <NotificationInbox key="inbox" onWaitingChange={setInboxWaiting} />,
-          features.liveUpdates ? (
-            <div key="updates" className="min-w-0">
-              <LiveUpdatesCard onWaitingChange={setUpdatesWaiting} />
-            </div>
-          ) : null,
+          <ProfileSidebar key="profile" />,
+          features.liveUpdates ? <LiveUpdatesCard key="updates" onWaitingChange={setUpdatesWaiting} /> : null,
         ].map((card, index) => (
           <Fragment key={index}>
-            {/* Mounted before it is drawn, because the card asks for its own data. */}
-            <div className={index < shown ? 'contents' : 'hidden'}>{card}</div>
+            {/* Mounted before it is drawn, because the card asks for its own data. A card with nothing to show leaves no gap. */}
+            <div className={index < shown ? 'min-w-0 empty:hidden' : 'hidden'}>{card}</div>
             {index === shown ? <LoadingState pageLoad label={text('Loading your dashboard…', 'Cargando tu panel…')} /> : null}
           </Fragment>
         ))}

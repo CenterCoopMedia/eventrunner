@@ -21,7 +21,7 @@
 //     Timeline after the feed. They render when the feed is empty; the card
 //     renders nothing only when both are empty. They do not wait for the
 //     feed: they are config, already on the page.
-import { lazy, Suspense, useLayoutEffect } from 'react';
+import { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import SectionHead from './editorial/SectionHead.jsx';
 import Timeline from './editorial/Timeline.jsx';
 import { useLiveUpdates } from '../hooks/useLiveUpdates.js';
@@ -62,15 +62,23 @@ function KeyDates({ milestones }) {
   );
 }
 
-/** `onWaitingChange` says whether the card still waits for the first rows. */
+/** Beside the feed in its Suspense boundary, so it runs when the feed is drawn. */
+function Drawn({ onDrawn }) {
+  useLayoutEffect(() => onDrawn(true), [onDrawn]);
+  return null;
+}
+
+/** `onWaitingChange` says whether the card still waits for the first rows, or for the feed that draws them. */
 export default function LiveUpdatesCard({ onWaitingChange }) {
   const { updates, loading } = useLiveUpdates();
-  useLayoutEffect(() => {
-    onWaitingChange?.(loading);
-  }, [onWaitingChange, loading]);
   const { eventConfig } = useEventConfig();
   const keyDates = sortMilestones(eventConfig?.milestones);
   const showFeed = !loading && updates.length > 0;
+  const [feedDrawn, setFeedDrawn] = useState(false);
+  const waiting = loading || (showFeed && !feedDrawn);
+  useLayoutEffect(() => {
+    onWaitingChange?.(waiting);
+  }, [onWaitingChange, waiting]);
 
   if (!showFeed && keyDates.length === 0) return null;
   if (!showFeed) return <KeyDates milestones={keyDates} />;
@@ -78,6 +86,7 @@ export default function LiveUpdatesCard({ onWaitingChange }) {
   const feed = (
     <Suspense fallback={null}>
       <LiveUpdatesFeed updates={updates} />
+      <Drawn onDrawn={setFeedDrawn} />
     </Suspense>
   );
 

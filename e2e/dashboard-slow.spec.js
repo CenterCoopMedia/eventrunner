@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
-import { FUNCTIONS_ORIGIN, adminAuth, adminDb, ensureUser, signIn } from './helpers.mjs';
+import { FUNCTIONS_ORIGIN, PORTS, adminAuth, adminDb, ensureUser, signIn } from './helpers.mjs';
 
 // The built app, so the delay counts for the reader's requests and not for each source file.
 test.use({ bundled: true });
@@ -100,10 +100,10 @@ for (const width of [390, 1440]) for (const result of ['answer', 'failure']) tes
 // first answer waits and nothing else does; that needs the source files.
 const onNext = (name) => `export const ${name} = (first, next, ...rest) => real.${name}(first, async (...answer) => { await window.held; next(...answer); }, ...rest);`;
 const LATE = [
-  { card: 'registration', file: 'registrationFormSource.js', heading: 'Complete your registration', above: 1,
+  { card: 'registration', file: 'registrationFormSource.js', heading: 'Complete your registration', above: 0,
     wrap: 'export const subscribeRegistrationForm = (next, ...rest) => real.subscribeRegistrationForm(async (...answer) => { await window.held; next(...answer); }, ...rest);' },
-  { card: 'sessions', file: 'bookmarksSource.js', heading: 'My sessions', above: 2, wrap: onNext('subscribeMyBookmarks') },
-  { card: 'inbox', file: 'socialNotificationSource.js', heading: 'Reply notifications', above: 3,
+  { card: 'sessions', file: 'bookmarksSource.js', heading: 'My sessions', above: 1, wrap: onNext('subscribeMyBookmarks') },
+  { card: 'inbox', file: 'socialNotificationSource.js', heading: 'Reply notifications', above: 2,
     wrap: 'export const watchSocialNotifications = (options) => real.watchSocialNotifications({ ...options, onData: async (answer) => { await window.held; options.onData(answer); } });' },
   { card: 'updates', file: 'liveUpdatesSource.js', heading: 'Live updates', above: 4, wrap: onNext('subscribeLiveUpdates') },
 ];
@@ -161,4 +161,48 @@ test.describe('one late card', () => {
     await page.screenshot({ fullPage: true, path: path.join(EVIDENCE, `dashboard-late-${card}-${width}-drawn.png`) });
     expect(moved, JSON.stringify(shifts)).toBeLessThan(0.005);
   });
+
+  // The same four, each with no answer: its source gets what the SDK gives
+  // when it cannot reach the server, and the other cards get their answers.
+  const LOST = {
+    registration: { wrap: 'export const subscribeRegistrationForm = (next, error, unanswered) => { queueMicrotask(unanswered); return () => {}; };', missing: 'Complete your registration' },
+    sessions: { wrap: 'export const subscribeMyBookmarks = (uid, next, error, unanswered) => { queueMicrotask(unanswered); return () => {}; };', says: 'Your saved sessions could not be loaded.' },
+    inbox: { wrap: "export const watchSocialNotifications = ({ onError }) => { queueMicrotask(() => onError(new Error('no server'))); return () => {}; };", says: 'Your inbox could not load.' },
+    updates: { wrap: 'export const subscribeLiveUpdates = (audiences, next) => { queueMicrotask(() => next([])); return () => {}; };', missing: 'Live updates' },
+  };
+  for (const width of [390, 1440]) for (const { card, file } of LATE) test(`no ${card} answer holds back no other card at ${width}px`, async ({ page }) => {
+    const { wrap, missing, says } = LOST[card];
+    await page.setViewportSize({ width, height: 844 });
+    await signIn(page, email);
+    const source = `/src/lib/${file}`;
+    await page.route((url) => url.pathname === source && !url.searchParams.has('real'), (route) => route.fulfill({ contentType: 'text/javascript', body: `import * as real from '${source}?real'; export * from '${source}?real'; ${wrap}` }));
+    await page.goto('/dashboard');
+    await expect(page.getByRole('navigation', { name: 'Event resources' })).toBeVisible({ timeout: 30_000 });
+    const main = page.locator('#main-content');
+    for (const [name, answer] of Object.entries(ANSWERS)) if (name !== card) await expect(main.getByText(answer)).toBeVisible();
+    if (says) await expect(main.getByText(says)).toBeVisible();
+    if (missing) await expect(main.getByRole('heading', { name: missing })).toHaveCount(0);
+    await expect(main.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+    await expect(main.getByText(/Loading|Setting up/)).toHaveCount(0);
+  });
+});
+
+// No answer from Firestore at all: the SDK says so, and no wait stays.
+for (const width of [390, 1440]) test(`with no connection to Firestore the dashboard ends its waits at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await signIn(page, email);
+  await page.route((url) => url.port === String(PORTS.firestore), (route) => route.abort());
+  await page.goto('/dashboard');
+  const main = page.locator('#main-content');
+  await expect(page.getByRole('navigation', { name: 'Event resources' })).toBeVisible({ timeout: 30_000 });
+  await expect(main.getByText('Your saved sessions could not be loaded.')).toBeVisible();
+  await expect(main.getByText('Your profile could not be loaded.')).toBeVisible();
+  await expect(main.getByText(/Loading|Setting up/)).toHaveCount(0);
+  await expect(page.locator('#site-footer')).toBeVisible();
+  // The registration card has nothing to show, and leaves no gap in the grid.
+  const left = async (locator) => (await locator.boundingBox()).x;
+  expect(await left(main.getByRole('region', { name: 'My sessions' }))).toBeCloseTo(await left(main.getByRole('heading', { level: 1 })), 0);
+  console.log(`dashboard ${width}px, no Firestore: ${(await main.innerText()).replace(/\n+/g, ' | ')}`);
+  await fs.mkdir(EVIDENCE, { recursive: true });
+  await page.screenshot({ fullPage: true, path: path.join(EVIDENCE, `dashboard-no-connection-${width}.png`) });
 });

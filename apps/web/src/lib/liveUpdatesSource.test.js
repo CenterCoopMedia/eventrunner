@@ -65,6 +65,17 @@ describe('subscribeLiveUpdates', () => {
     expect(ids).toContain('new');
   });
 
+  it('a failed listener counts as no rows, so the card does not wait for its retry', () => {
+    const onNext = vi.fn();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    subscribeLiveUpdates(['everyone'], onNext);
+    const [pinned, recent] = calls;
+    recent.onSuccess({ docs: [doc('new', { message: 'Newer', postedAt: new Date(9000) })] });
+    pinned.onError(new Error('down'));
+    expect(onNext.mock.calls.at(-1)[0].map((d) => d.id)).toEqual(['new']);
+    warn.mockRestore();
+  });
+
   it('waits for both listeners to report before emitting', () => {
     const onNext = vi.fn();
     subscribeLiveUpdates(['everyone'], onNext);

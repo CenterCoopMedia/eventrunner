@@ -307,18 +307,32 @@ describe('the cards on a slow network', () => {
     expect(pages()).toBeInTheDocument();
   });
 
-  it('a card that never answers leaves the profile card, and time draws nothing under it', () => {
+  it('time alone draws nothing under a card that waits', () => {
     vi.useFakeTimers();
     registration.state = { ...NO_QUESTIONS, status: 'loading' };
     try {
       const { container } = renderDashboard();
       act(() => vi.advanceTimersByTime(30_000));
-      expect(profile()).toBeInTheDocument();
       expect(container.querySelector('[aria-labelledby="my-sessions-heading"]').parentElement).toHaveClass('hidden');
       expect(loading()).toBeInTheDocument();
       expect(pages()).toBeNull();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('a read that cannot reach the server ends its wait', () => {
+    registration.state = { ...NO_QUESTIONS, status: 'loading', unanswered: true };
+    renderDashboard();
+    expect(screen.queryByRole('heading', { name: /registration/ })).toBeNull();
+    expect(loading()).toBeNull();
+    expect(pages()).toBeInTheDocument();
+  });
+
+  it('an account that cannot be read still shows the dashboard, and the profile card says why', () => {
+    renderDashboard({ profile: { profile: null, status: 'pending-account', needsProfileSetup: false, profileUnanswered: true } });
+    expect(profile()).toHaveTextContent('Your profile could not be loaded.');
+    expect(loading()).toBeNull();
+    expect(pages()).toBeInTheDocument();
   });
 });

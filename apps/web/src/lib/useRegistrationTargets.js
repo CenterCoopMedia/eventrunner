@@ -29,9 +29,10 @@ async function readAllTickets(user) {
 
 /**
  * `form` is undefined until the first read, and null when no form is stored.
+ * `unanswered` says that the server cannot be reached for that read.
  *
  * @returns {{ status: 'loading'|'ready'|'error', form: object|null|undefined, questionCount: number,
- *   targets: object[], saved: Record<string, object|null>, setSaved: Function, retry: Function, error: string|null }}
+ *   targets: object[], saved: Record<string, object|null>, setSaved: Function, retry: Function, error: string|null, unanswered: boolean }}
  */
 export function useRegistrationTargets(user) {
   const { eventConfig } = useEventConfig();
@@ -42,7 +43,8 @@ export function useRegistrationTargets(user) {
   const [formRead, setFormRead] = useState(0);
   const uid = user?.uid ?? null;
 
-  useEffect(() => subscribeRegistrationForm(setForm, () => setForm(null)), [formRead]);
+  const [unanswered, setUnanswered] = useState(false);
+  useEffect(() => subscribeRegistrationForm(setForm, () => setForm(null), () => setUnanswered(true)), [formRead]);
 
   // Tickets and saved answers are read only when the form asks something,
   // so a dashboard visit at an event with no questions costs nothing.
@@ -93,5 +95,6 @@ export function useRegistrationTargets(user) {
     setSaved,
     retry,
     error: load.error,
+    unanswered: form === undefined && unanswered,
   };
 }

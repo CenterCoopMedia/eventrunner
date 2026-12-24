@@ -32,12 +32,12 @@ function mergeNotifications(first, second) {
 // keep the shared feed open after the attendee's own grant has been revoked.
 /** `onWaitingChange` says whether the inbox still waits for the reader's access or its first page. */
 export default function NotificationInbox({ onWaitingChange }) {
-  const { access, resolving, grantKnown, compose, uid, user } = useSocialAccess();
+  const { access, resolving, compose, uid, user } = useSocialAccess();
   const shown = Boolean(compose && uid && user?.uid === uid);
   const [answered, setAnswered] = useState(false);
-  // The inbox needs the account's own grant. The staff check cannot open it,
-  // so only the account document is waited for.
-  const waiting = shown ? !answered : access === 'closed' ? resolving : !grantKnown;
+  // The dashboard draws its cards after the account document has come, and
+  // that document decides the grant. The staff check cannot open the inbox.
+  const waiting = shown ? !answered : access === 'closed' && resolving;
   useLayoutEffect(() => {
     onWaitingChange?.(waiting);
   }, [onWaitingChange, waiting]);
