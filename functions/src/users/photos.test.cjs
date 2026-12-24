@@ -133,6 +133,22 @@ test('a save racing cleanup forces its transaction to retry and keep the photo',
   assert.ok(f.files.has(path));
 });
 
+test('a photo whose first write was kept but not answered is stored', async () => {
+  const f = fixture();
+  const file = f.bucket.file.bind(f.bucket);
+  f.bucket.file = (path) => {
+    const stored = file(path);
+    return { ...stored, async save(...args) {
+      await stored.save(...args);
+      // The Storage client sent the write again after the connection broke.
+      throw Object.assign(new Error('conditionNotMet'), { code: 412 });
+    } };
+  };
+  const res = await f.upload();
+  assert.equal(res.code, 200);
+  assert.ok(f.files.has(res.body.path));
+});
+
 test('account deletion during storage write cannot leave a new public object', async () => {
   const f = fixture();
   const file = f.bucket.file.bind(f.bucket);
