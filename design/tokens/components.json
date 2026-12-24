@@ -323,7 +323,7 @@
     "--figure-sentence-figure-font": "var(--font-mono)",
     "--figure-sentence-figure-weight": "var(--weight-semibold)"
   },
-  "$legend-note": "Names what a marker or a count means on a page (record §3.2): one line at the head of the list, in the data face. Zine rules it above at the strong width, the way its folios are struck; Broadsheet sets it in small capitals.",
+  "$legend-note": "Names what a marker or a count means on a page (record §3.2): one line at the head of the list, in the data face. Zine rules it above at the strong width, the way its folios are struck;",
   "legend": {
     "--legend-font": "var(--font-data)",
     "--legend-size": "var(--text-caption)",
