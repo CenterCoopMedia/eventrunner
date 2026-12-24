@@ -1,18 +1,27 @@
 // The hook reads tickets and saved answers only when the form asks
 // something, and reports loading until that read is done.
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
 let pushForm;
+let catalogRead;
 vi.mock('./registrationFormSource.js', () => ({ subscribeRegistrationForm: (onNext) => { pushForm = onNext; return () => {}; } }));
 const ticketingRequestMock = vi.fn(async () => ({ tickets: [{ id: 't-1', status: 'valid', ticketClass: 'General' }], nextCursor: null }));
 vi.mock('./ticketingCommerce.js', () => ({ ticketingRequest: (...args) => ticketingRequestMock(...args) }));
-vi.mock('./useRegistrationLink.js', () => ({ readTicketingCatalog: async () => ({ provider: 'manual' }) }));
+vi.mock('./useRegistrationLink.js', () => ({ readTicketingCatalog: () => catalogRead }));
+let accountLinks;
+vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ accountLinks }) }));
 vi.mock('./registrationAnswersApi.js', async (importOriginal) => ({ ...(await importOriginal()), readOwnAnswers: async () => null }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { id: 'event' } }) }));
 
 const { useRegistrationTargets } = await import('./useRegistrationTargets.js');
 const user = { uid: 'ada', emailVerified: true, getIdToken: async () => 't' };
+
+beforeEach(() => {
+  ticketingRequestMock.mockClear();
+  accountLinks = { pending: false };
+  catalogRead = Promise.resolve({ provider: 'manual' });
+});
 
 describe('useRegistrationTargets', () => {
   it('reads no tickets when the form asks nothing', async () => {
@@ -31,5 +40,31 @@ describe('useRegistrationTargets', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current.targets.map((target) => target.id)).toEqual(['t-1']);
     expect(result.current.saved).toEqual({ 't-1': null });
+  });
+
+  it('asks for the tickets beside the catalog, not after it', async () => {
+    let answerCatalog;
+    catalogRead = new Promise((resolve) => { answerCatalog = resolve; });
+    const { result } = renderHook(() => useRegistrationTargets(user));
+    act(() => pushForm({ revision: 1, standard: { organization: { enabled: true } }, custom: [] }));
+    expect(ticketingRequestMock).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('loading');
+    await act(async () => answerCatalog({ provider: 'manual' }));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(ticketingRequestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the tickets that the sign-in still claims, and never shows none before that', async () => {
+    accountLinks = { pending: true };
+    ticketingRequestMock.mockResolvedValueOnce({ tickets: [], nextCursor: null });
+    const { result, rerender } = renderHook(() => useRegistrationTargets(user));
+    await act(async () => pushForm({ revision: 1, standard: { organization: { enabled: true } }, custom: [] }));
+    expect(ticketingRequestMock).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('loading');
+    accountLinks = { pending: false };
+    rerender();
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.targets.map((target) => target.id)).toEqual(['t-1']);
+    expect(ticketingRequestMock).toHaveBeenCalledTimes(2);
   });
 });

@@ -4,6 +4,8 @@
 // each already has saved.
 import { useCallback, useEffect, useState } from 'react';
 import { activeQuestions } from 'shared/registrationForm';
+import { ticketing } from '@generated/eventConfig.js';
+import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { answerTargets, readOwnAnswers } from './registrationAnswersApi.js';
 import { subscribeRegistrationForm } from './registrationFormSource.js';
@@ -36,9 +38,12 @@ async function readAllTickets(user) {
  */
 export function useRegistrationTargets(user) {
   const { eventConfig } = useEventConfig();
+  const claiming = useAuth().accountLinks?.pending === true;
   const [form, setForm] = useState(undefined);
-  // `asked` says whether this load ran for a form that asks something.
+  // `asked` says whether this load ran for a form that asks something, and
+  // `claiming` whether it ran while the sign-in still claimed the tickets.
   const [load, setLoad] = useState({ status: 'loading', targets: [], saved: {}, error: null, asked: false });
+  const [claimRead, setClaimRead] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [formRead, setFormRead] = useState(0);
   const uid = user?.uid ?? null;
@@ -58,23 +63,33 @@ export function useRegistrationTargets(user) {
     let active = true;
     setLoad({ status: 'loading', targets: [], saved: {}, error: null, asked: true });
     (async () => {
+      // The tickets are read beside the catalog, not after it.
+      const ticketRead = ticketing?.provider === 'none' ? null : readAllTickets(user);
+      ticketRead?.catch(() => {}); // Awaited below, unless the catalog read fails first.
       const catalog = await (attempt ? ticketingRequest('ticketingCatalog') : readTicketingCatalog(eventConfig?.id));
       const provider = catalog?.provider;
-      const tickets = provider === 'none' ? [] : await readAllTickets(user);
+      const tickets = provider === 'none' ? [] : await (ticketRead ?? readAllTickets(user));
       const targets = answerTargets({ provider, tickets, uid: user.uid });
       const records = await Promise.all(targets.map((target) => (target.account
         ? readOwnAnswers({ uid: user.uid })
         : readOwnAnswers({ ticketId: target.ticketId }))));
       return { targets, saved: Object.fromEntries(targets.map((target, i) => [target.id, records[i]])) };
     })().then(({ targets, saved }) => {
-      if (active) setLoad({ status: 'ready', targets, saved, error: null, asked: true });
+      if (active) setLoad({ status: 'ready', targets, saved, error: null, asked: true, claiming });
     }).catch((error) => {
       if (active) setLoad({ status: 'error', targets: [], saved: {}, error: error?.message || 'Your registration could not be loaded.', asked: true });
     });
     return () => { active = false; };
     // The uid, not the user object: a token refresh must not reload the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uid, eventConfig?.id, attempt, asks]);
+  }, [uid, eventConfig?.id, attempt, asks, claimRead]);
+
+  // A first sign-in claims the tickets sent to that address. No ticket read
+  // before the claim ended is not an answer yet, so they are read once more.
+  const beforeClaim = load.status === 'ready' && load.claiming === true && load.targets.length === 0;
+  useEffect(() => {
+    if (beforeClaim && !claiming) setClaimRead((value) => value + 1);
+  }, [beforeClaim, claiming]);
 
   const setSaved = useCallback((id, record) => {
     setLoad((previous) => ({ ...previous, saved: { ...previous.saved, [id]: record } }));
@@ -87,7 +102,7 @@ export function useRegistrationTargets(user) {
   return {
     // Loading until the form is read, and, when it asks something, until the
     // tickets and answers for it are read: no "you need a ticket" flash.
-    status: (form === undefined || (asks && !load.asked)) && load.status !== 'error' ? 'loading' : load.status,
+    status: (form === undefined || beforeClaim || (asks && !load.asked)) && load.status !== 'error' ? 'loading' : load.status,
     form,
     questionCount: form ? activeQuestions(form).length : 0,
     targets: load.targets,
