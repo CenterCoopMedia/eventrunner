@@ -227,7 +227,7 @@ test('approve refuses when no reminder is left before the due date', async () =>
   const preview = (await call(db, { action: 'preview' })).body;
   const res = await call(db, { action: 'approve', wordingVersion: preview.wordingVersion, settingsVersion: preview.settingsVersion }, { now: NOW + 2 * 24 * HOUR });
   assert.equal(res.statusCode, 409);
-  assert.match(res.body.error.message, /No reminder is left/);
+  assert.equal(res.body.error.message, 'offsetsDays: No reminder is left before the due date. Choose a later due date or fewer days.');
 });
 
 test('a settings change while on pauses the schedule; turning it off clears the pause', async () => {

@@ -723,6 +723,21 @@ describe('speaker editor', () => {
     expect(bodyOf(1)).toMatchObject({ speaker: { status: 'removed' }, expectedStatus: 'draft', expected: { status: 'draft' } });
   });
 
+  it('marks the status when someone else changed it first (issue 2622)', async () => {
+    speakerDocs = [{ ...RAE, status: 'draft' }];
+    // profile.cjs updateSpeaker's words; profile.test.cjs pins them.
+    const words = 'Someone changed this speaker’s status to Invited. Reload the speaker before you change the status.';
+    api.mockResolvedValueOnce(errorResponse(409, 'status-conflict', `status: ${words}`));
+    await renderAt('/admin/speakers/rae-okonkwo');
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'approved' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); });
+    const link = await screen.findByRole('button', { name: `Status: ${words}` });
+    const field = screen.getByLabelText('Status');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(link);
+    expect(field).toHaveFocus();
+  });
+
   it('sends an unsaved status pick against the status it was made from', async () => {
     speakerDocs = [{ ...RAE, status: 'draft' }];
     api.mockResolvedValueOnce(errorResponse(409, 'status-conflict', 'Someone changed this speaker’s status.'));

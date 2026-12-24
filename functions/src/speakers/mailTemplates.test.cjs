@@ -152,6 +152,13 @@ test('save refuses an unknown token, a dropped invite link and a locked key, and
   assert.equal(huge.statusCode, 400);
   assert.match(huge.body.error.message, /^html: Must be at most 100 KB\./);
 
+  // The form of plain fields has no html box, so the refusal names its longest field.
+  const long = await call(db, {
+    action: 'saveTemplate', templateId: 'speaker.invite', fields: { ...NEW_INVITE_FIELDS, invitation: 'x'.repeat(internals.MAX_WORDING_FIELD_LENGTH) },
+  });
+  assert.equal(long.statusCode, 400);
+  assert.equal(long.body.error.message, 'invitation: Shorten this text. The whole email must be at most 100 KB.');
+
   assert.equal(db.read('email_templates', 'speaker.invite'), undefined);
   assert.equal(db.read('email_templates', 'speaker.accepted'), undefined);
   assert.equal(adminLogs(db).length, 0);

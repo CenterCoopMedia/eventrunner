@@ -168,6 +168,15 @@ test('preview: one sample per reminder day, with the days, the facts, the ticket
   assert.equal(db.ids('announcement_sends').length, 0);
 });
 
+test('approve names the days when no reminder is left before the event (issue 2622)', async () => {
+  const db = seed();
+  await call(db, { action: 'save', ...SETTINGS });
+  const { wordingVersion, settingsVersion, factsVersion } = (await call(db, { action: 'preview' })).body;
+  const res = await call(db, { action: 'approve', wordingVersion, settingsVersion, factsVersion }, { now: NOW + 30 * 24 * 60 * 60 * 1000 });
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.message, 'offsetsDays: No reminder is left before the event starts. Choose fewer days.');
+});
+
 test('approve turns the schedule on for the previewed wording, settings and facts only', async () => {
   const db = seed();
   await call(db, { action: 'save', ...SETTINGS });

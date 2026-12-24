@@ -47,6 +47,7 @@ import {
 import {
   CheckboxField,
   DestructiveConfirm,
+  FieldError,
   Notice,
   Panel,
   SelectField,
@@ -60,6 +61,8 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
+import { reasonOf } from '../userMessage.js';
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
@@ -443,6 +446,11 @@ export default function AdminSpeakerReminders() {
   const [preview, setPreview] = useState(null); // { batchId, topics, recipients, skipped, usedFallback, wordingVersion, receipt }
   const [busy, setBusy] = useState(null); // 'preview' | 'send' | 'export'
   const [notice, setNotice] = useState(null);
+  // What a preview refused, by group; the summary at the top of the panel links each.
+  const [problems, setProblems] = useState({ speakers: null, topics: null });
+  const [attempt, setAttempt] = useState(0);
+  const chooseRef = useRef(null);
+  const speakersId = useId();
   const [confirming, setConfirming] = useState(false);
   const [sendError, setSendError] = useState(null);
 
@@ -458,7 +466,7 @@ export default function AdminSpeakerReminders() {
       const result = await call('speakerReminders', { action: 'list' });
       if (attempt < reads.landed) return;
       reads.landed = attempt;
-      setList({ status: 'ready', rows: result.speakers ?? [], error: null, readAt: stamp });
+      setList({ status: 'ready', rows: result.speakers ?? [], maxRecipients: result.maxRecipients, error: null, readAt: stamp });
     } catch (err) {
       if (attempt < reads.landed) return;
       // A failure is the latest word too: an older answer after it is stale.
@@ -484,6 +492,7 @@ export default function AdminSpeakerReminders() {
   function changeSelection(next) {
     setSelected(next);
     setPreview(null);
+    setProblems((current) => ({ ...current, speakers: null }));
   }
 
   function toggle(id) {
@@ -509,18 +518,23 @@ export default function AdminSpeakerReminders() {
     else next.add(item);
     setTopics(next);
     setPreview(null);
+    setProblems((current) => ({ ...current, topics: null }));
   }
 
   async function runPreview() {
     setNotice(null);
-    if (selectedShown.length === 0) {
-      setNotice({ tone: 'error', message: 'Select at least one speaker to preview.' });
+    const most = list.maxRecipients;
+    const found = {
+      speakers: selectedShown.length === 0 ? 'Select at least one speaker to preview.'
+        : selectedShown.length > most ? `Choose at most ${speakerCount(most)} at a time. You selected ${selectedShown.length}.` : null,
+      topics: topics.size === 0 ? 'Choose at least one item to include.' : null,
+    };
+    setProblems(found);
+    if (found.speakers || found.topics) {
+      setAttempt((count) => count + 1);
       return;
     }
-    if (topics.size === 0) {
-      setNotice({ tone: 'error', message: 'Choose at least one item to include.' });
-      return;
-    }
+    setAttempt(0);
     setBusy('preview');
     try {
       const chosenTopics = READINESS_ITEMS.filter((item) => topics.has(item));
@@ -531,7 +545,11 @@ export default function AdminSpeakerReminders() {
       });
       setPreview({ ...result, topics: chosenTopics, batchId: newBatchId() });
     } catch (err) {
-      setNotice({ tone: 'error', message: err.message });
+      const refusedSpeakers = err.fieldErrors?.find((segment) => segment.field === 'speakerIds');
+      if (refusedSpeakers) {
+        setProblems({ speakers: reasonOf(refusedSpeakers), topics: null });
+        setAttempt((count) => count + 1);
+      } else setNotice({ tone: 'error', message: err.message });
     } finally {
       setBusy(null);
     }
@@ -621,7 +639,8 @@ export default function AdminSpeakerReminders() {
         ) : list.status === 'error' ? (
           <Notice tone="error" message={list.error} />
         ) : (
-          <div className="flex flex-col gap-md">
+          <div ref={chooseRef} className="flex flex-col gap-md">
+            <FormErrorSummary formRef={chooseRef} attempt={attempt} active={attempt > 0} action="previewing" />
             <SelectField
               label="Show"
               value={group}
@@ -669,13 +688,16 @@ export default function AdminSpeakerReminders() {
                 <p id={emptyReasonId} className="text-admin-sm text-admin-ink-secondary">{emptyReason}</p>
               </>
             ) : (
-              <ul aria-label="Accepted speakers" className="rounded-admin border-admin-hairline border-admin-rule-hairline">
-                {shown.map((row) => (
-                  <SpeakerRow key={row.id} row={row} checked={selected.has(row.id)} onToggle={toggle} timeZone={timeZone} />
-                ))}
-              </ul>
+              <fieldset aria-label="Speakers to remind" aria-describedby={problems.speakers ? `${speakersId}-error` : undefined} className="flex min-w-0 flex-col gap-xs">
+                <FieldError id={`${speakersId}-error`} message={problems.speakers} />
+                <ul aria-label="Accepted speakers" className="rounded-admin border-admin-hairline border-admin-rule-hairline">
+                  {shown.map((row) => (
+                    <SpeakerRow key={row.id} row={row} checked={selected.has(row.id)} onToggle={toggle} timeZone={timeZone} />
+                  ))}
+                </ul>
+              </fieldset>
             )}
-            <fieldset aria-label="Items to include" aria-describedby={`${topicsId}-hint`} className="flex flex-col gap-xs">
+            <fieldset aria-label="Items to include" aria-describedby={problems.topics ? `${topicsId}-hint ${topicsId}-error` : `${topicsId}-hint`} className="flex flex-col gap-xs">
               <legend className="text-admin-base font-semibold text-admin-ink">Items to include</legend>
               <p id={`${topicsId}-hint`} className="text-admin-sm text-admin-ink-secondary">
                 Each speaker’s message names only the chosen items that speaker still owes.
@@ -688,6 +710,7 @@ export default function AdminSpeakerReminders() {
                   onChange={() => toggleTopic(item)}
                 />
               ))}
+              <FieldError id={`${topicsId}-error`} message={problems.topics} />
             </fieldset>
             <div>
               <button

@@ -152,7 +152,12 @@ function readDraft(id, body, { required = true } = {}) {
   if (!required && Object.keys(payload).length === 0) return null;
   for (const key of Object.keys(payload)) {
     if (typeof payload[key] === 'string' && payload[key].length > MAX_WORDING_FIELD_LENGTH) {
-      fail(400, 'bad-request', `${key}: Must be at most ${MAX_WORDING_FIELD_LENGTH / 1024} KB.`);
+      const limit = `${MAX_WORDING_FIELD_LENGTH / 1024} KB`;
+      // A form of plain fields has no html box, so its longest field is named.
+      const longest = hasFields && Object.keys(body.fields).sort((a, b) => body.fields[b].length - body.fields[a].length)[0];
+      fail(400, 'bad-request', longest
+        ? `${longest}: Shorten this text. The whole email must be at most ${limit}.`
+        : `${key}: Must be at most ${limit}.`);
     }
   }
   const check = validateOverridePayload(id, payload);
