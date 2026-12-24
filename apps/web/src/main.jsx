@@ -24,7 +24,8 @@ import { eventAppPath } from './lib/eventPath.js';
 import { loadPageFrames } from './lib/pageFrames.js';
 import { preloadPublicTools } from './components/Layout.jsx';
 import { ADMIN_SPECIMEN_PATH, loadAdminSpecimenPage } from './pages/specimen/specimenRoute.js';
-import { LIVE_RELOAD_PARAM } from './lib/savedPublicBuild.js';
+import { LIVE_RELOAD_PARAM, readSavedPublicBuild } from './lib/savedPublicBuild.js';
+import { loadSpeakerSnapshot } from './lib/speakerSnapshot.js';
 
 canonicalizeEventHome();
 if (!IS_DEMO) {
@@ -96,5 +97,9 @@ if (matchesSnapshot()) {
 } else {
   // This page's first render is its own wait, inside its frame. Except in
   // the demo, index.html already asked for the frames (vite.config.js).
-  loadPageFrames().then(mount);
+  // A speaker page from the saved copy carries no record of its speaker, as the
+  // served page does, so its frame would hold room for a photo that may not be
+  // there. The record is in the copy too, so it comes first.
+  const speaker = readSavedPublicBuild() && openingPath.startsWith('/speakers/') ? loadSpeakerSnapshot().catch(() => {}) : null;
+  Promise.all([loadPageFrames(), speaker]).then(mount);
 }

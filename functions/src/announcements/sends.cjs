@@ -11,7 +11,7 @@
  *   listAnnouncementSends     { limit?, cursor? }         → one page of history, audiences, channel state
  *   getAnnouncementSend       { id }                      → one send's frozen content and failures
  *   previewAnnouncementEmail  { draft, audience }         → rendered email, count, sendId, receipt
- *   sendAnnouncementTest      { draft }                   → one copy to the caller's own address
+ *   sendAnnouncementTest      { draft, to? }              → one copy to the caller, or to `to` when it is on the site team
  *   sendAnnouncementEmail     { sendId, receipt, draft, audience, sendAgain? } to start,
  *                             { sendId } to continue      → the send record after one chunk
  *
