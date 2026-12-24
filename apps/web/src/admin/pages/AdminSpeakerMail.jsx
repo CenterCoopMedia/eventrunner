@@ -22,13 +22,13 @@ import {
   DestructiveConfirm,
   Notice,
   Panel,
+  ServerErrorSummary,
   TextAreaField,
   TextField,
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
-import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
@@ -177,6 +177,8 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
   const [result, setResult] = useState(null);
   const [preview, setPreview] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
+  // A refusal that names fields: ServerErrorSummary alone announces it.
+  const [refused, setRefused] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
   const formRef = useRef(null);
   const conflict = useEditConflict();
@@ -199,6 +201,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
     setBusy(kind);
     setResult(null);
     setFieldErrors({});
+    setRefused(null);
     try {
       await onDone(await call(ENDPOINT, { templateId: id, ...body }));
     } catch (err) {
@@ -208,10 +211,12 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
           .then((data) => data.templates?.find((template) => template.id === id) ?? null));
         return;
       }
-      setResult({ tone: 'error', message: err.message });
       const map = fieldErrorMap(err, fields);
       setFieldErrors(map);
-      if (Object.keys(map).length > 0) setFocusRequest((n) => n + 1);
+      const marked = Object.keys(map).length > 0;
+      if (kind === 'save' && marked) setRefused(err);
+      else setResult({ tone: 'error', message: err.message });
+      if (marked) setFocusRequest((n) => n + 1);
     } finally {
       setBusy(null);
     }
@@ -265,7 +270,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
       <form ref={formRef} className="flex min-w-0 flex-col gap-md" onSubmit={save} noValidate aria-label={`${title} wording`}>
         <fieldset  disabled={Boolean(busy)} className="flex min-w-0 flex-col gap-md">
         <legend className="sr-only">{title} wording </legend>
-        <FormErrorSummary formRef={formRef} active={Object.values(fieldErrors).some(Boolean)} />
+        <ServerErrorSummary error={refused} formRef={formRef} />
         <p className="text-admin-sm text-admin-ink">
           {savedLine}
           {changed ? ' The form has changes that are not saved.' : ''}

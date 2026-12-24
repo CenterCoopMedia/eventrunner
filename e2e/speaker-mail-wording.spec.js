@@ -52,8 +52,13 @@ test.describe.serial('Speaker email wording', () => {
     const shippedInvitation = await invitation.inputValue();
     await invitation.fill(`${shippedInvitation}\n{{not_a_token}}`);
     await form.getByRole('button', { name: 'Save wording' }).click();
-    await expect(form.getByRole('alert')).toContainText('invitation: unknown token {{not_a_token}}');
+    // One alert announces it, with a link to the field (#2551).
+    const refusal = form.getByRole('alert');
+    await expect(refusal).toContainText('This was not saved');
     await expect(invitation).toHaveAttribute('aria-invalid', 'true');
+    await expect(invitation).toBeFocused();
+    await form.getByRole('button', { name: 'Save wording' }).focus();
+    await refusal.getByRole('button', { name: 'Invitation: unknown token {{not_a_token}}' }).click();
     await expect(invitation).toBeFocused();
     expect((await adminDb().collection('email_templates').doc('speaker.invite').get()).exists).toBe(false);
 

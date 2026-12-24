@@ -434,9 +434,12 @@ describe('reminder wording', () => {
     const item = await screen.findByLabelText('Materials item');
     fireEvent.change(item, { target: { value: 'Send {{nope}}' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save wording' }));
-    const summary = (await screen.findByText(/^Fix \d+ things? before saving\.$/)).closest('[role="alert"]');
+    const link = await screen.findByRole('button', { name: /^Materials item: unknown token \{\{nope\}\}$/i });
+    // One alert announces the refusal; the notice beside the buttons stays quiet.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('This was not saved');
     screen.getByRole('button', { name: 'Save wording' }).focus();
-    fireEvent.click(within(summary).getByRole('button'));
+    fireEvent.click(link);
     expect(item).toHaveFocus();
   });
 
@@ -458,7 +461,7 @@ describe('reminder wording', () => {
     expect(screen.getByText('The shipped wording is in use.')).toBeInTheDocument();
     fireEvent.change(item, { target: { value: 'Send {{materials_sessions}} {{nope}}' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save wording' }));
-    expect(await screen.findByText('materialsItem: unknown token {{nope}}')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/unknown token \{\{nope\}\}/);
     expect(item).toHaveAttribute('aria-invalid', 'true');
     await waitFor(() => expect(item).toHaveFocus());
 

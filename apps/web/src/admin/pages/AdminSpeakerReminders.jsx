@@ -50,6 +50,7 @@ import {
   Notice,
   Panel,
   SelectField,
+  ServerErrorSummary,
   TextAreaField,
   TextField,
   linkButtonClass,
@@ -59,7 +60,6 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
-import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
@@ -230,6 +230,8 @@ function WordingEditor({ call, timeZone, hold = false }) {
   const [busy, setBusy] = useState(null);
   const [result, setResult] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
+  // A refusal that names fields: ServerErrorSummary alone announces it.
+  const [refused, setRefused] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
   const formRef = useRef(null);
   const conflict = useEditConflict();
@@ -249,6 +251,7 @@ function WordingEditor({ call, timeZone, hold = false }) {
       setState({ status: 'ready', data, error: null });
       setDraft(data.editor?.kind === 'plain' ? data.editor.fields : null);
       setFieldErrors({});
+      setRefused(null);
     } catch (err) {
       setState({ status: 'error', data: null, error: err.message });
     }
@@ -262,6 +265,7 @@ function WordingEditor({ call, timeZone, hold = false }) {
     setBusy('save');
     setResult(null);
     setFieldErrors({});
+    setRefused(null);
     try {
       const openedFields = conflict.expectedWhole(draft);
       const data = await call('speakerReminders', { action: 'saveTemplate', fields: draft, expected: openedFields && { fields: openedFields } });
@@ -275,10 +279,14 @@ function WordingEditor({ call, timeZone, hold = false }) {
         conflict.readLatest(() => call('speakerReminders', { action: 'template' }));
         return;
       }
-      setResult({ tone: 'error', message: err.message });
       const errors = wordingFieldErrors(err);
       setFieldErrors(errors);
-      if (Object.keys(errors).length > 0) setFocusRequest((value) => value + 1);
+      if (Object.keys(errors).length > 0) {
+        setRefused(err);
+        setFocusRequest((value) => value + 1);
+      } else {
+        setResult({ tone: 'error', message: err.message });
+      }
     } finally {
       setBusy(null);
     }
@@ -294,6 +302,7 @@ function WordingEditor({ call, timeZone, hold = false }) {
       setState({ status: 'ready', data, error: null });
       setDraft(data.editor.fields);
       setFieldErrors({});
+      setRefused(null);
       setResult({ tone: 'ok', message: 'The shipped wording applies again.' });
     } catch (err) {
       setResult({ tone: 'error', message: err.message });
@@ -313,7 +322,7 @@ function WordingEditor({ call, timeZone, hold = false }) {
       <form ref={formRef} className="flex flex-col gap-md" onSubmit={save} onChangeCapture={() => setResult(null)} noValidate>
         <fieldset  disabled={Boolean(busy)} className="flex min-w-0 flex-col gap-md">
         <legend className="sr-only">Reminder wording </legend>
-        <FormErrorSummary formRef={formRef} active={Object.values(fieldErrors).some(Boolean)} />
+        <ServerErrorSummary error={refused} formRef={formRef} />
         <p className="text-admin-sm text-admin-ink">
           {data.saved
             ? `Saved wording, last changed ${formatWhen(data.saved.updatedAt, timeZone)} by ${data.saved.updatedBy ?? 'an admin'}.`
@@ -371,6 +380,7 @@ function WordingEditor({ call, timeZone, hold = false }) {
             setState({ status: 'ready', data: latest, error: null });
             setDraft(latest.editor?.kind === 'plain' ? latest.editor.fields : null);
             setFieldErrors({});
+            setRefused(null);
           }}
         />
         <p className="text-admin-sm font-medium text-admin-state-caution">
