@@ -452,6 +452,7 @@ test('a sheet finds a speaker whose address is not their name, and keeps a 24-ho
   assert.deepEqual([draft.speakerIds, draft.startTime], [['spk-c', 'spk-b'], '09:15']);
   const early = await callImport(db, { ...sheetBody([{ ...SHEET[0], Time: '01:00 - 2:00 PM' }]), dryRun: true });
   assert.ok(!JSON.stringify(early.body.rows[0]).includes('01:00 PM'));
+  assert.match(early.body.rows[0].notes.join(' '), /"01:00" is before the day opens/);
 });
 
 test('a second session with the same title, and a room set up later, keep the session the first file made', async () => {
@@ -545,7 +546,10 @@ test('a room that is not in event settings does not cover the room staff chose',
   const db = makeDb();
   const row = { ...SHEET[1], Room: 'Hall 1' };
   const { docId } = (await previewAndCommit(db, sheetBody([row]))).commit.body.rows[0];
-  await db.collection('cmsSchedule_drafts').doc(docId).update({ placeId: 'room-2' });
+  const blank = (await previewAndCommit(db, sheetBody([{ ...row, Session: 'Tea', Room: '' }]))).commit.body.rows[0].docId;
+  for (const id of [docId, blank]) await db.collection('cmsSchedule_drafts').doc(id).update({ placeId: 'room-2' });
+  await previewAndCommit(db, sheetBody([{ ...row, Session: 'Tea', Room: 'Main Stage' }]), { now: () => T0 + 1 });
+  assert.equal(db.read('cmsSchedule_drafts', blank).location ?? null, null);
   const { commit } = await previewAndCommit(db, sheetBody([{ ...row, Room: 'Main Stage' }]), { now: () => T0 + 1 });
   assert.match(commit.body.rows[0].notes.join(' '), /placeId: kept the value in the admin panel/);
   const draft = db.read('cmsSchedule_drafts', docId);
@@ -569,6 +573,11 @@ test('a reference column added later finds the sessions a file without one made'
   const { docId } = (await previewAndCommit(db, sheetBody([keynote]))).commit.body.rows[0];
   const run = async (Ref) => (await previewAndCommit(db, { ...sheetBody([{ ...keynote, Ref }]), mapping: { ...SHEET_MAPPING, externalId: 'Ref' } })).commit.body.rows[0];
   assert.equal((await run('A')).docId, docId);
+  // Each of two sessions with one title is found again on its own day.
+  const lunches = [SHEET[1], SHEET[3]];
+  const ids = (await previewAndCommit(db, sheetBody(lunches))).commit.body.rows.map((r) => r.docId);
+  const named = await previewAndCommit(db, { ...sheetBody(lunches.map((row, i) => ({ ...row, Ref: `L${i}` }))), mapping: { ...SHEET_MAPPING, externalId: 'Ref' } });
+  assert.deepEqual(named.commit.body.rows.map((r) => r.docId), ids);
   // The record now belongs to that reference, so another one makes its own.
   assert.notEqual((await run('B')).docId, docId);
 });

@@ -266,6 +266,9 @@ function readTimes({ row, mapping, day, days }) {
   const ends = definite('endTime') || end + 720 > closes ? end : Infinity;
   shift('startTime', (at) => at < opens && at + 720 < ends, closes);
   const start = minutes(values.startTime);
+  if (start !== null && start < opens && /^0/.test(raw.startTime) && !HAS_HALF_RE.test(raw.startTime)) {
+    notes.push(`startTime: "${raw.startTime}" is before the day opens. Add AM or PM if it is not.`);
+  }
   if (start !== null) shift('endTime', (at) => at <= start, closes);
   return { values, notes };
 }
@@ -471,12 +474,12 @@ async function allocateId({ db, tx, input, derived, claimed }) {
     if (claimed.has(`session:${id}`)) continue;
     const existing = await storedSession({ db, tx, id });
     if (!existing) return { ok: true, id, matched: false, note };
+    const sameTitle = lower(existing.title) === lower(input.values.title);
+    const dayId = input.values.dayId;
+    const sameDay = dayId != null && dayId === existing.dayId;
+    const taken = (n === 1 || (sameTitle && sameDay)) && await linked(id);
+    if (sameTitle && sameDay && !taken) return { ok: true, id, matched: true };
     if (n === 1) {
-      const sameTitle = lower(existing.title) === lower(input.values.title);
-      const dayId = input.values.dayId;
-      const sameDay = dayId != null && dayId === existing.dayId;
-      const taken = await linked(id);
-      if (sameTitle && sameDay && !taken) return { ok: true, id, matched: true };
       note = `A session with the ID "${id}" already exists. This row makes a new session. If it is the same session, ${
         derived && taken ? 'leave this row out and change that session in the admin panel' : `map a session ID column with "${id}"`}.`;
     }
@@ -563,7 +566,7 @@ async function planUpdate({ db, tx, validationTx, incoming, roomText, key, actor
   const { patch, conflicts } = reconcileFields({ incoming, last: key.values, current });
   // The text of an unknown room is that same room, so it goes with it: the
   // site shows a location text in place of the room that staff chose.
-  if (roomText && conflicts.includes('placeId')) delete patch.location;
+  if (roomText && ('placeId' in patch ? patch.placeId : current.placeId)) delete patch.location;
   const notes = conflicts.map(conflictNote);
   if (matched) notes.unshift(matchNote('session', docId, 'session ID'));
   const changedFields = Object.keys(patch);
