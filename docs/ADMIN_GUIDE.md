@@ -39,7 +39,7 @@ An admin account holds one of two tiers. The rail shows the tier under your addr
 | Tier | Sections | For |
 |---|---|---|
 | Operator | Everything below, plus Features, Branding, Access, voiding an invoice, reopening a paid invoice, closing a flagged card payment, changes to the invoice settings, and on Data export the ticket order, admission and contact message spreadsheets and the event data package | The person who set the site up and answers for the deployment |
-| Staff | Overview, Pages, Sessions, Organizations, Updates, Timeline, Media, Materials, Version history, Unpublished changes, Speakers, Attendees, Badges, Announcements, Scheduled reminders, Live updates, Ticketing, Invoices (write, issue, download, email, make a card payment link, mark paid and duplicate), Import records, Feedback, Feed moderation, Email log, Change requests, Event settings, and Data export (spreadsheets of sessions, speakers, organizations, and invoices) | The people who run the event day to day |
+| Staff | Overview, Pages, Sessions, Organizations, Updates, Timeline, Media, Materials, Version history, Unpublished changes, Speakers, Attendees, Badges, Announcements, Scheduled reminders, Live updates, Ticketing, Invoices (write, issue, download, email, make a card payment link, mark paid and duplicate), Import records, Feedback, Feed moderation, Email log, Change requests, Event settings, and Data export (spreadsheets of sessions, speakers, organizations and their representatives, feedback, and invoices) | The people who run the event day to day |
 
 Event settings are staff work because dates, venue, places, tracks, the register link, and social handles are content. Operators can change the sender name, reply-to address, social sharing image, and the announce and archive dates. Staff can read those values. Staff can read those values. No admin can change the from address or the mailing address in the email footer. Our team manages those settings on request.
 
@@ -320,7 +320,7 @@ A sponsor or partner can keep its own profile current. You give one account acce
 
 **Add a representative.** Open the organization. Under **Representatives**, type the address the person signs in with and select **Add representative**. One account represents one organization at a time. A person who has already signed in to the site gets access at once: send them the link to `/profile/organization` on your site. Each addition writes an admin log entry.
 
-**Add a person who has not signed in yet.** Add their address the same way. The list shows **Waiting for sign-in since** and the date. Select **Copy sign-in link** and send the link to them: the site sends no email. Their access starts when they open that link and sign in with exactly this address. Until then the address gives nobody access. It waits with no end date, until the person signs in, you remove it, or the organization is deleted. The admin log records when you added the address and when the access started.
+**Add a person who has not signed in yet.** Add their address the same way. The list shows **Waiting for sign-in since** and the date. Select **Copy sign-in link** and send the link to them: the site sends no email. Their access starts when they open that link and sign in with exactly this address. Until then the address gives nobody access. It waits with no end date, until the person signs in, you remove it, or the organization or that person's account is deleted. The admin log records when you added the address and when the access started.
 
 **What a representative can change.** The short description, the longer text about the organization, and the website. Nothing else: the name, the logo, the tier, the order, visibility, the support text, and every other organization stay with staff. The server refuses any other field by name. The website must start with `http://` or `https://`.
 
@@ -712,7 +712,7 @@ The server refuses a delete in four cases, and says why:
 - Your own account.
 - An account with operator or staff access. An operator removes that access on the Access page first.
 - An account linked to a speaker. Delete the speaker record first, in Speakers.
-- An account that holds more than 494 claimed tickets. The refusal names the count, because one delete can release at most 494.
+- An account that holds more than 492 claimed tickets. The refusal names the count, because one delete can release at most 492.
 
 **If a delete stops part way.** When the account has left the directory but some of its data did not clear, the page keeps a notice with **Try the delete again**. The page does the same when the answer does not arrive, for example after a timeout or a dropped connection, because the delete may have started. Select it until the page says the account is deleted. Each retry clears only what is left, and records itself in the admin log. For up to an hour after the delete, the person's open session can still claim a ticket; a retry also releases a ticket claim made after the delete. A refusal made before anything was deleted, such as a speaker-linked account, shows in the record itself.
 
@@ -1204,6 +1204,7 @@ The event's records as spreadsheets, and the event data package for the handoff 
 | Speakers | Staff | Speaker ID, first and last name, email, organization, role, status, published sessions (live and not hidden), social handles, bio, headshot path in Storage |
 | Speaker logistics | Staff | Speaker ID, first and last name, email, travel, access needs, audio and video needs, last updated. Only speakers who answered. These answers are private and are not in the event data package, so share the file only with the people who arrange travel, access and the stage. |
 | Organizations and sponsors | Staff | Organization ID, name, state, hidden, tier, website, description, support description, logo path, order |
+| Organization representatives | Staff | Organization ID, organization, email, access (**Yes** or **Waiting for sign-in**), added. Not in the event data package. |
 | Ticket orders | Operator | Order ID, created, mode (live or test), source, status, payment status, purchaser email, currency, subtotal, discount, promo code, promo discount, tax, total, refund status, refunded, tickets, ticket IDs |
 | Admissions | Operator | Ticket ID, order ID, provider, ticket type, holder's first and last name, email, status, whether an account claimed it, checked in, purchased |
 | Contact messages | Operator | Message ID, sent, email, topic, message. Every message from the contact form. Not in the event data package. |

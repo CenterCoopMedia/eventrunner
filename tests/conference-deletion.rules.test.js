@@ -126,6 +126,9 @@ async function seed() {
     'record_imports/speakers__1': { docId: 'cy-park' },
     'speakers/cy-park': { name: 'Cy Park', email: 'cy@example.test' },
     'admin_logs/request': { action: 'submitChangeRequest', docPath: 'change_requests/1', uid: 'ada', email: ADA },
+    'admin_logs/start': { action: 'startOrganizationRepresentative', docPath: 'organization_representatives/ada', uid: 'ada', email: ADA },
+    // An address that waits for its first sign-in (#1780): no account names it.
+    'organization_representatives/waiting-0a1b': { waiting: true, email: 'bo@example.test', organizationId: 'org-a' },
     'admin_logs/comp': { action: 'ticketing.comp', orderId: 'settled', uid: 'desk', reason: `Free ticket for ${NAME}` },
     'admin_logs/staff': { action: 'approveUser', docPath: 'users/ada', uid: 'desk', email: 'desk@example.test' },
     'email_claims/old': { onceKey: `welcome:${ADA}`, createdAt: new Date(END) },
@@ -212,7 +215,7 @@ it('deletes the attendees, keeps the program, the team and the money, and lets a
   expect(rest).toMatchObject({
     'sessionBookmarks/s1': { count: 3 }, 'sessionReactions/s1': { counts: { clap: 2 } }, 'ticket_inventory/current': { sold: 4 },
     'record_imports/speakers__1': {}, 'speakers/cy-park': { email: 'cy@example.test' }, 'email_claims/new': {},
-    'admin_logs/request': { uid: 'ada', email: null }, 'admin_logs/comp': { uid: 'desk', reason: null }, 'admin_logs/staff': { email: 'desk@example.test' },
+    'admin_logs/request': { uid: 'ada', email: null }, 'admin_logs/start': { uid: 'ada', email: null }, 'admin_logs/comp': { uid: 'desk', reason: null }, 'admin_logs/staff': { email: 'desk@example.test' },
   });
   expect(await idsOf('ticket_inventory')).toEqual(['current']);
   expect(await idsOf('email_claims')).toEqual(['new', 'order', 'ticket']);
