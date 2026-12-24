@@ -13,7 +13,8 @@
  *   wait      ends when every declared index is READY. It has no time limit:
  *             a build takes as long as the collection is large. It fails when
  *             Google reports a build that failed, or when a declared index is
- *             not in the project.
+ *             not in the project. `wait console` waits for the indexes of the
+ *             Console (console/firestore.indexes.json, deploy-console.yml).
  */
 
 const { spawnSync } = require('node:child_process');
@@ -116,14 +117,16 @@ async function wait({ env = process.env, run = spawnSync, fetch = globalThis.fet
 }
 
 if (require.main === module) {
-  const command = { changed, wait }[process.argv[2]];
+  const command = {
+    changed, wait, 'wait console': () => wait({ declared: declaredIndexes(path.join(__dirname, '..', 'console')) }),
+  }[process.argv.slice(2).join(' ')];
   if (command) {
     command().then((code) => { process.exitCode = code; }, (error) => {
       console.error(error.message);
       process.exitCode = 1;
     });
   } else {
-    console.error('usage: firestore-indexes.cjs changed|wait');
+    console.error('usage: firestore-indexes.cjs changed|wait [console]');
     process.exitCode = 64;
   }
 }
