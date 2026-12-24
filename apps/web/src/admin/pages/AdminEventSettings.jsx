@@ -89,6 +89,18 @@ import EventTracksEditor, {
 import { EditHold } from '../editHold.jsx';
 import { timeRangeError } from '../timeRangeError.js';
 
+// The ids are REGISTER_PLACES (shared/registration).
+const REGISTER_PLACE_OPTIONS = [
+  { value: 'site', label: 'On this site' },
+  { value: 'link', label: 'On another site' },
+  { value: 'none', label: 'No button' },
+];
+const REGISTER_PLACE_HINTS = {
+  site: 'The button goes to the sign-in page. Each new account is a request to attend, and you approve it under Attendees. The button shows until registration closes or the event starts.',
+  link: 'The button opens the link below.',
+  none: 'The site shows no register button.',
+};
+
 /** The form's id, so the save bar's Save changes submits it and its checks run. */
 const FORM_ID = 'admin-event-settings';
 
@@ -327,6 +339,8 @@ function toForm(eventConfig) {
     registration: {
       opensAt: registration.opensAt ?? '',
       closesAt: registration.closesAt ?? '',
+      // A site from before the choice shows the place that its link gives.
+      registerAt: registration.registerAt ?? (registration.externalUrl ? 'link' : 'none'),
       externalUrl: registration.externalUrl ?? '',
       actionLabel: registration.actionLabel ?? '',
       goal: registration.goal == null ? '' : String(registration.goal),
@@ -447,6 +461,7 @@ function toPayload(form, { includeSender = true, includeLifecycle = true } = {})
     registration: {
       opensAt: orNull(form.registration.opensAt),
       closesAt: orNull(form.registration.closesAt),
+      registerAt: form.registration.registerAt,
       externalUrl: orNull(form.registration.externalUrl),
       actionLabel: orNull(form.registration.actionLabel),
       goal: goalPayload(form.registration.goal),
@@ -1126,26 +1141,41 @@ export default function AdminEventSettings() {
                       email the manual ticket provider sends, so the two can never
                       point at different places. Leaving the URL empty is a real
                       answer: no control is drawn anywhere. */}
-                  <div className="admin-settings-field--wide">
-                    <TextField
-                      label="Register button link"
-                      optional
-                      width="lg"
-                      type="url"
-                      hint="Starts with https://. Leave it empty and the site shows no register button."
-                      value={form.registration.externalUrl}
-                      onChange={(value) => setGroup('registration', { externalUrl: value })}
-                      error={errorFor('registration.externalUrl')}
+                  {ticketing?.provider === 'stripe' ? null : (
+                    <SelectField
+                      label="Where people register"
+                      width="md"
+                      hint={REGISTER_PLACE_HINTS[form.registration.registerAt]}
+                      value={form.registration.registerAt}
+                      onChange={(value) => setGroup('registration', { registerAt: value })}
+                      options={REGISTER_PLACE_OPTIONS}
+                      error={errorFor('registration.registerAt')}
                     />
-                  </div>
-                  <TextField
-                    label="Register button says"
-                    optional
-                    hint="Leave it empty for “Register”."
-                    value={form.registration.actionLabel}
-                    onChange={(value) => setGroup('registration', { actionLabel: value })}
-                    error={errorFor('registration.actionLabel')}
-                  />
+                  )}
+                  {ticketing?.provider === 'stripe' || form.registration.registerAt === 'link' ? (
+                    <div className="admin-settings-field--wide">
+                      <TextField
+                        label="Register button link"
+                        optional={ticketing?.provider === 'stripe'}
+                        width="lg"
+                        type="url"
+                        hint={ticketing?.provider === 'stripe' ? 'Starts with https://. Leave it empty and the site shows no register button.' : 'Starts with https://.'}
+                        value={form.registration.externalUrl}
+                        onChange={(value) => setGroup('registration', { externalUrl: value })}
+                        error={errorFor('registration.externalUrl')}
+                      />
+                    </div>
+                  ) : null}
+                  {ticketing?.provider !== 'stripe' && form.registration.registerAt === 'none' ? null : (
+                    <TextField
+                      label="Register button says"
+                      optional
+                      hint="Leave it empty for “Register”."
+                      value={form.registration.actionLabel}
+                      onChange={(value) => setGroup('registration', { actionLabel: value })}
+                      error={errorFor('registration.actionLabel')}
+                    />
+                  )}
                   {/* The goal (issue #180): the overview sets the approved count
                       against it. A text field with a numeric keyboard rather than
                       type="number", because a number field reads an entry it cannot

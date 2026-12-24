@@ -11,7 +11,7 @@ vi.mock('@generated/eventConfig.js', async (importOriginal) => ({
 vi.mock('../lib/ticketingCommerce.js', () => ({ ticketingRequest: vi.fn() }));
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
 import RegistrationAction from './RegistrationAction.jsx';
-import { CATALOG_WAIT_MS, CATALOG_HANG_BACKSTOP_MS } from '../lib/useRegistrationLink.js';
+import { CATALOG_WAIT_MS, CATALOG_HANG_BACKSTOP_MS, takesSiteRegistrations } from '../lib/useRegistrationLink.js';
 
 let endpoint = 0;
 function Navigator() {
@@ -47,6 +47,14 @@ describe('registration provider destination', () => {
     }
     expect(screen.queryByRole('link', { name: /Register externally/ })).not.toBeInTheDocument();
     expect(ticketingRequest).toHaveBeenCalledExactlyOnceWith('ticketingCatalog');
+  });
+
+  it('takes no registrations with an account while tickets are sold through Stripe', () => {
+    const config = { registration: { registerAt: 'site' } };
+    for (const [provider, takes] of [['none', true], ['stripe', false]]) {
+      state.ticketing = { provider };
+      expect(takesSiteRegistrations(config)).toBe(takes);
+    }
   });
 
   it('hides both placements before requesting a catalog for an ended event', () => {

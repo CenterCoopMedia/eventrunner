@@ -1,0 +1,132 @@
+// A free event takes registrations with an account (#2721): staff choose
+// "On this site", and the register button in the header, the home page and the
+// coming-soon page goes to the sign-in page, which says what an account does.
+// The button leaves when registration closes. A page load moves nothing.
+import fs from 'node:fs';
+import path from 'node:path';
+import { test, expect } from './fixtures.mjs';
+import { ADMIN_EMAIL, adminDb, endTourAt, setBuiltContent, signIn } from './helpers.mjs';
+
+test.use({ trace: 'off', screenshot: 'off' });
+
+const EVIDENCE = path.join('test-results', 'admin-visual-evidence');
+const event = () => adminDb().doc('config/event');
+const launch = () => adminDb().doc('config/launch');
+const day = { id: 'day-1', label: 'Day 1', date: '2099-05-01', startTime: '09:00', endTime: '17:00' };
+const REGISTRATION = { opensAt: null, closesAt: null, externalUrl: null, actionLabel: null, registerAt: 'site' };
+const LIVE = {
+  historicalDemo: false, archivedAt: null, days: [day],
+  contentLanguages: { default: 'en', available: ['en', 'es'] },
+};
+let saved;
+let savedLaunch;
+let putContentBack;
+
+test.beforeAll(async () => {
+  putContentBack = await setBuiltContent();
+  saved = (await event().get()).data();
+  savedLaunch = (await launch().get()).data();
+  fs.mkdirSync(EVIDENCE, { recursive: true });
+});
+test.afterAll(async () => {
+  await putContentBack?.();
+  await event().set(saved);
+  if (savedLaunch) await launch().set(savedLaunch);
+  else await launch().delete();
+});
+
+/** The stored settings, and the same settings in the code of the page. */
+async function show(page, registration) {
+  const live = { ...LIVE, registration };
+  await event().set({ ...saved, ...live });
+  await page.route('**/src/generated/eventConfig.js*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, ${JSON.stringify(live)});` });
+  });
+}
+
+const shot = (page, name, width) => page.screenshot({ path: path.join(EVIDENCE, `register-on-site-${name}-${width}.png`), animations: 'disabled' });
+
+for (const width of [390, 1280]) {
+  test(`${width}px: the button leads to a sign-in page that says what an account does`, async ({ page }) => {
+    await show(page, REGISTRATION);
+    await page.addInitScript(() => {
+      globalThis.__shift = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) if (!entry.hadRecentInput) globalThis.__shift += entry.value;
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    const settled = async (at) => {
+      await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
+      expect(await page.evaluate(() => globalThis.__shift), `load shift on ${at}`).toBeLessThan(0.005);
+    };
+    await page.setViewportSize({ width, height: 844 });
+    for (const [kind, words, sentence] of [
+      ['en', 'Register', 'To register, sign in below. This sends a request to attend, and the organizers approve it.'],
+      ['es', 'Inscribirse', 'Para inscribirte, inicia sesión abajo. Así envías una solicitud para asistir, y el equipo organizador la aprueba.'],
+    ]) {
+      const signinPage = new RegExp(`^/signin(\\?lang=${kind})?$`);
+      await page.goto(`/?lang=${kind}`);
+      const lead = page.locator('.event-hero').getByRole('link', { name: words, exact: true });
+      await expect(lead).toHaveAttribute('href', signinPage);
+      await expect(page.locator('#site-top').getByRole('link', { name: words, exact: true })).toHaveAttribute('href', signinPage);
+      await expect(page.locator('#site-top').getByRole('button', { name: 'Español' })).toBeVisible();
+      await settled(`${kind} home`);
+      await shot(page, `home-${kind}`, width);
+      await lead.click();
+      await expect(page.getByText(sentence)).toBeVisible();
+      await expect(page.locator('#site-top').getByRole('link', { name: words, exact: true })).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByText(sentence)).toBeVisible();
+      await expect(page.locator('#signin-email')).toBeVisible();
+      await settled(`${kind} sign-in`);
+      await shot(page, `signin-${kind}`, width);
+    }
+  });
+}
+
+test('the button leaves when registration closes, and with "No button"', async ({ page }) => {
+  for (const registration of [{ ...REGISTRATION, closesAt: '2026-02-01T00:00' }, { ...REGISTRATION, registerAt: 'none' }]) {
+    await show(page, registration);
+    await page.goto('/');
+    await expect(page.locator('.event-hero').getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('#site-top').getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Register', exact: true })).toHaveCount(0);
+    await page.goto('/signin');
+    await expect(page.locator('#signin-email')).toBeVisible();
+    await expect(page.getByText('This sends a request to attend')).toHaveCount(0);
+  }
+});
+
+test('the coming-soon page has the button', async ({ page }) => {
+  await show(page, REGISTRATION);
+  await launch().set({ comingSoon: true }, { merge: true });
+  try {
+    await page.goto('/');
+    await expect(page.locator('main').getByRole('link', { name: 'Register', exact: true })).toHaveAttribute('href', /^\/signin(\?|$)/);
+  } finally {
+    await launch().set(savedLaunch ?? { comingSoon: false });
+  }
+});
+
+test('staff choose where people register', async ({ page }) => {
+  test.setTimeout(120_000);
+  await show(page, { ...REGISTRATION, registerAt: null });
+  await signIn(page, ADMIN_EMAIL);
+  await endTourAt(page, '/admin/settings');
+  const place = page.getByLabel('Where people register', { exact: true });
+  await expect(place).toHaveValue('none');
+  await expect(page.getByLabel('Register button says', { exact: true })).toHaveCount(0);
+  await place.selectOption('link');
+  await expect(page.getByLabel(/^Register button link/)).toBeVisible();
+  await place.selectOption('site');
+  await expect(page.getByLabel(/^Register button link/)).toHaveCount(0);
+  await expect(page.getByText('Each new account is a request to attend')).toBeVisible();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await place.scrollIntoViewIfNeeded();
+    await shot(page, 'settings', width);
+  }
+  await page.getByRole('button', { name: /^Save/ }).first().click();
+  await expect.poll(async () => (await event().get()).data().registration.registerAt).toBe('site');
+});

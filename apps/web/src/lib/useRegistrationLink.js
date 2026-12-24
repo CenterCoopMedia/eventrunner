@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { resolveTicketButtonStyle } from 'shared/buttonStyle';
-import { DEFAULT_TICKET_BUTTON_LABEL, homeTicketPrice, resolveRegistrationAction } from 'shared/registration';
+import { getEventPhase } from 'shared/config/lifecycle';
+import { DEFAULT_TICKET_BUTTON_LABEL, homeTicketPrice, registersOnSite, resolveRegistrationAction } from 'shared/registration';
 import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useEventClock } from '../hooks/useEventClock.js';
@@ -12,8 +13,27 @@ import { registrationEnded } from './registrationAvailability.js';
 
 export const DEFAULT_REGISTRATION_LABEL = 'Register';
 
+/** Whether an account is how people register here. A site that sells tickets through Stripe registers by ticket. */
+export function takesSiteRegistrations(eventConfig) {
+  return registersOnSite(eventConfig) && !isReadOnlyDemo(eventConfig) && ticketing?.provider !== 'stripe';
+}
+
+/**
+ * Whether the site takes registrations with an account now: from the opening
+ * date to the closing date, and never after the event starts. The dates count
+ * on a site with no announced date too: visitors can see such a site.
+ */
+export function siteRegistrationOpen(eventConfig, now) {
+  return takesSiteRegistrations(eventConfig)
+    && getEventPhase({ ...eventConfig, announcedAt: '1970-01-01T00:00' }, now) === 'registration_open';
+}
+
 /** The external destination remains shared with registration emails. */
 export function resolveRegistrationLink(eventConfig, now) {
+  if (registersOnSite(eventConfig)) {
+    return siteRegistrationOpen(eventConfig, now)
+      ? { label: eventConfig.registration.actionLabel?.trim() || DEFAULT_REGISTRATION_LABEL, url: '/signin', native: true } : null;
+  }
   if (registrationEnded(eventConfig, now)) return null;
   const action = resolveRegistrationAction(eventConfig);
   return action ? { label: action.label ?? DEFAULT_REGISTRATION_LABEL, url: action.url } : null;

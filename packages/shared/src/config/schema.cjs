@@ -15,7 +15,7 @@ const { MAX_CAPTION_LENGTH, captionPlacementErrors } = require('../imageCaption.
 const { safeUrlHref } = require('../urlSafety.cjs');
 const { readClosesAt } = require('../pitchCall.cjs');
 const { internalRoutePath } = require('../languageUrls.cjs');
-const { MAX_TICKET_BUTTON_LABEL_LENGTH } = require('../registration.cjs');
+const { MAX_TICKET_BUTTON_LABEL_LENGTH, REGISTER_PLACES } = require('../registration.cjs');
 const { readCoOrganizers } = require('../smallEvent.cjs');
 const {
   BUTTON_CORNERS, BUTTON_SIZES, TICKET_BUTTON_ALIGNS, TICKET_BUTTON_STYLES,
@@ -715,6 +715,12 @@ function validateEventConfig(event) {
           'registration.externalUrl: must be null or an https:// URL, got ' +
           `${JSON.stringify(reg.externalUrl)}`,
         );
+      }
+      if (reg.registerAt != null && !REGISTER_PLACES.includes(reg.registerAt)) {
+        errors.push(`registration.registerAt: must be ${REGISTER_PLACES.join(', ')} or null`);
+      }
+      if (reg.registerAt === 'link' && reg.externalUrl == null) {
+        errors.push('registration.externalUrl: add the link where people register, or choose another place');
       }
       if (reg.actionLabel != null && !isNonEmptyString(reg.actionLabel)) {
         errors.push('registration.actionLabel: must be null or a nonempty string');

@@ -20,6 +20,8 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import SignInPanel from '../components/SignInPanel.jsx';
 import { primaryButtonClass, secondaryButtonClass } from '../components/controlClasses.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { useEventClock } from '../hooks/useEventClock.js';
+import { siteRegistrationOpen, takesSiteRegistrations } from '../lib/useRegistrationLink.js';
 import { adminReturnPath } from '../lib/adminReturnPath.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { teamSignsInWhenClosed } from 'shared/config/dataDeletion';
@@ -34,6 +36,9 @@ export default function Login() {
   const { eventConfig } = useEventConfig();
   const readOnlyDemo = isReadOnlyDemo(eventConfig);
   const returnPath = adminReturnPath(location.state?.from);
+  // Where people register with an account, the dashboard says how it stands.
+  const landing = returnPath || (takesSiteRegistrations(eventConfig) ? '/dashboard' : '/');
+  const takesRegistrations = siteRegistrationOpen(eventConfig, useEventClock());
   const deletedOn = accountsDeletedOn(eventConfig);
   const teamOnly = readOnlyDemo && teamSignsInWhenClosed(eventConfig);
   const [reauthenticateUid, setReauthenticateUid] = useState(null);
@@ -63,8 +68,8 @@ export default function Login() {
           <p className="text-text-primary">
             {user.email ? text(`You are signed in as ${user.email}.`, `Iniciaste sesión como ${user.email}.`) : text('You are signed in.', 'Iniciaste sesión.')}
           </p>
-          <Link to={returnPath || '/'} className={primaryButtonClass}>
-            {returnPath ? text('Go to the admin CMS', 'Ir al gestor de contenido') : text('Go to the home page', 'Ir a la página de inicio')}
+          <Link to={landing} className={primaryButtonClass}>
+            {returnPath ? text('Go to the admin CMS', 'Ir al gestor de contenido') : landing === '/dashboard' ? text('Go to your dashboard', 'Ir a tu panel') : text('Go to the home page', 'Ir a la página de inicio')}
           </Link>
           {returnPath && user.email && (!readOnlyDemo || teamOnly) ? (
             <button type="button" onClick={() => setReauthenticateUid(user.uid)} className={secondaryButtonClass}>
@@ -77,7 +82,7 @@ export default function Login() {
         </div>
         {reauthenticateUid === user.uid ? (
           <div className="mt-lg">
-            <SignInPanel keepCodeStepRoom initialEmail={user.email} onSignedIn={() => navigate(localize(returnPath || '/'), { replace: true })} />
+            <SignInPanel keepCodeStepRoom initialEmail={user.email} onSignedIn={() => navigate(localize(landing), { replace: true })} />
           </div>
         ) : null}
       </>
@@ -92,6 +97,11 @@ export default function Login() {
             </button>
           </div>
         ) : null}
+        {takesRegistrations ? (
+          <p className="mt-xs text-body text-text-primary text-pretty">
+            {text('To register, sign in below. This sends a request to attend, and the organizers approve it.', 'Para inscribirte, inicia sesión abajo. Así envías una solicitud para asistir, y el equipo organizador la aprueba.')}
+          </p>
+        ) : null}
         {/* Two lines of room: the live settings can bring the longer sentence after the first paint. */}
         <p className="mt-xs min-h-[2lh] text-body text-text-secondary text-pretty">
           {teamOnly
@@ -105,7 +115,7 @@ export default function Login() {
         </p>
 
         <div className="mt-lg">
-          <SignInPanel keepCodeStepRoom onSignedIn={() => navigate(localize(returnPath || '/'), { replace: true })} />
+          <SignInPanel keepCodeStepRoom onSignedIn={() => navigate(localize(landing), { replace: true })} />
         </div>
       </>
     );
