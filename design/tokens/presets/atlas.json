@@ -106,7 +106,24 @@
     "--legend-font": "var(--font-mono)",
     "--state-marker-font": "var(--font-mono)",
     "--standfirst-font": "var(--font-heading)",
-    "--byline-font": "var(--font-mono)"
+    "--byline-font": "var(--font-mono)",
+    "--home-grid-image": "none",
+    "--home-card-edge-width": "1px",
+    "--home-card-edge-color": "rgb(var(--color-border-control-rgb))",
+    "--home-card-radius": "0",
+    "--home-card-shadow": "none",
+    "--home-figure-font": "var(--font-mono)",
+    "--home-figure-weight": "var(--weight-bold)",
+    "--home-figure-tracking": "-.04em",
+    "--home-figure-color": "rgb(var(--color-text-primary-rgb))",
+    "--home-days-form": "stops",
+    "--home-figures-form": "sign",
+    "--home-timeline-line-width": "4px",
+    "--home-timeline-line-style": "solid",
+    "--home-timeline-line-color": "rgb(var(--color-accent-rgb))",
+    "--home-timeline-stop-size": "1.375rem",
+    "--home-timeline-stop-width": "4px",
+    "--home-timeline-stop-color": "rgb(var(--color-accent-rgb))"
   },
 
   "options": {

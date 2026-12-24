@@ -126,6 +126,15 @@
   border-radius: 12px;
   box-shadow: -4px 4px 0 var(--look-card-offset);
 }
+/* The home page's cards take the style's own edge where its preset states
+   one (the home-look contract, design/tokens/components.json). */
+[data-home-look] .site-card {
+  --site-card-edge: var(--home-card-edge-width, 2px);
+  border-color: var(--home-card-edge-color, var(--look-card-edge));
+  border-radius: var(--home-card-radius, 12px);
+  background-color: var(--home-card-ground, var(--look-card-surface));
+  box-shadow: var(--home-card-shadow, -4px 4px 0 var(--look-card-offset));
+}
 @media (forced-colors: none) {
   [data-cards='soft-shadow'] [data-home-look] .site-card { --site-card-edge: 0px; }
 }
@@ -203,6 +212,7 @@
 @media (forced-colors: active) {
   [data-home-look] .site-card,
   [data-cards] .site-card {
+    --site-card-edge: 1px;
     border: 1px solid CanvasText;
     box-shadow: none;
   }
@@ -239,8 +249,28 @@
    headings and timeline in the middle; "left" starts them at the text edge. Cards are drawn as Branding's Sketch cards, or
    Soft shadow where the site picked it. */
 [data-home-look] {
-  --home-line: rgb(var(--color-border-control-rgb));
-  --home-figure-ink: var(--look-accent-ink);
+  --home-line: var(--home-timeline-line-color, rgb(var(--color-border-control-rgb)));
+  --home-line-width: var(--home-timeline-line-width, 2px);
+  --home-stop: var(--home-timeline-stop-size, 1.125rem);
+  --home-figure-ink: var(--home-figure-color, var(--look-accent-ink));
+}
+/* A card picked in Branding wins over the style's own, and cards with an
+   offset or a shadow stand apart. */
+:is([data-cards='sketch'], [data-cards='soft-shadow']) [data-home-look] {
+  --home-card-edge-width: initial;
+  --home-card-edge-color: initial;
+  --home-card-radius: initial;
+  --home-card-shadow: initial;
+  --home-card-ground: initial;
+  --home-days-form: initial;
+}
+/* The figures stand beside a heading here, so they keep the look's size. */
+[data-home-look='left'] .home-figures { --home-figure-size: initial; }
+[data-home-look] .section-boundary h2:not(.folio) {
+  font-size: var(--home-heading-size, var(--text-h2));
+  line-height: var(--home-heading-leading, var(--text-h2-leading));
+  letter-spacing: var(--home-heading-tracking, var(--text-h2-tracking));
+  text-transform: var(--home-heading-transform, none);
 }
 /* The grounds run past the stage to the window's edges. */
 .page-surface:has([data-home-look]) { overflow-x: clip; }
@@ -250,7 +280,10 @@
   z-index: 0;
   margin-block-start: 0;
   padding-block: clamp(2.25rem, 4.4vw, 4rem);
+  border-block-start: var(--home-section-rule, 0);
 }
+/* A rule from window edge to window edge, between two sections. */
+[data-home-look] > .page-section ~ .page-section::before { border-block-start: var(--home-band-rule, 0); }
 [data-home-look] > #home-content ~ .page-section::before {
   content: '';
   position: absolute;
@@ -259,13 +292,13 @@
   inset-inline: -100vw;
 }
 [data-home-look] > :nth-child(odd of #home-content ~ .page-section)::before {
-  background-color: rgb(var(--color-surface-alt-rgb));
+  background-color: var(--home-band-ground, rgb(var(--color-surface-alt-rgb)));
 }
 /* The drafting lines stand behind cards only, never behind running text. */
 [data-home-look] > :nth-child(even of #home-content ~ .page-section):has(.site-card)::before {
-  background-image:
+  background-image: var(--home-grid-image,
     linear-gradient(var(--look-grid-line) 2px, transparent 2px),
-    linear-gradient(90deg, var(--look-grid-line) 2px, transparent 2px);
+    linear-gradient(90deg, var(--look-grid-line) 2px, transparent 2px));
   background-size: 9rem 9rem;
   background-position: center top;
 }
@@ -387,18 +420,24 @@
 .home-days[data-numbered] .home-day::before,
 .home-figure,
 .timeline__figure {
-  font-family: 'Caveat', 'script-casual fallback', 'Segoe Script', 'Bradley Hand', cursive;
-  font-weight: 400;
-  line-height: 1;
+  font-family: var(--home-figure-font, 'Caveat', 'script-casual fallback', 'Segoe Script', 'Bradley Hand', cursive);
+  font-weight: var(--home-figure-weight, 400);
+  line-height: var(--home-figure-leading, 1);
+  letter-spacing: var(--home-figure-tracking, normal);
   color: var(--home-figure-ink);
 }
-.home-days[data-numbered] .home-day::before { font-size: 3.6rem; }
+.home-days[data-numbered] .home-day::before {
+  font-size: var(--home-day-figure-size, 3.6rem);
+  line-height: var(--home-day-figure-leading, 1);
+}
+.home-day p { font-family: var(--home-day-detail-font, inherit); }
 .home-figure,
-.timeline__figure { font-size: clamp(3rem, 6vw, 5rem); white-space: nowrap; }
+.timeline__figure { font-size: var(--home-figure-size, clamp(3rem, 6vw, 5rem)); white-space: nowrap; }
 /* A whole date, such as a key date, is words: it reads as text and wraps. */
 .timeline__figure--date {
   font: inherit;
   font-weight: 600;
+  letter-spacing: inherit;
   white-space: normal;
 }
 
@@ -412,6 +451,149 @@
 .home-figures > div {
   display: flex;
   flex-direction: column-reverse;
+}
+.home-figures dt {
+  font-family: var(--home-label-font, inherit);
+  font-style: var(--home-label-style, inherit);
+  color: var(--home-label-color, rgb(var(--color-text-secondary-rgb)));
+}
+
+/* ---- The arrangements a style can pick for its dates and its figures. */
+.home-days { container: home-days / inline-size; }
+/* Stops on one line, in day order: every day but the last carries the line
+   on to the next, so it starts and ends at a stop. */
+@container style(--home-days-form: stops) {
+  .home-days[data-numbered] { overflow-x: clip; }
+  .home-days[data-numbered] .home-day {
+    grid-template-columns: minmax(0, 1fr);
+    margin-block-start: 2.75rem;
+  }
+  .home-days[data-numbered] .home-day::before {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: -2.75rem;
+    inset-inline-start: 1rem;
+    box-sizing: border-box;
+    inline-size: 2.375rem;
+    block-size: 2.375rem;
+    border: 4px solid var(--home-line);
+    border-radius: 50%;
+    background-color: rgb(var(--color-surface-rgb));
+    font: var(--weight-bold) 1.125rem/1.875rem var(--font-heading);
+    letter-spacing: normal;
+    text-align: center;
+  }
+  .home-days[data-numbered] .home-day::after {
+    content: '';
+    position: absolute;
+    inset-block-start: calc(-1.5625rem - 2px);
+    inset-inline: -1px calc(-1px - var(--space-md));
+    border-block-start: 4px solid var(--home-line);
+  }
+  .home-days[data-numbered] .home-day:first-child::after { inset-inline-start: 2rem; }
+  .home-days[data-numbered] .home-day:last-child::after { inset-inline-end: calc(100% - 2rem); }
+}
+@container style(--home-days-form: joined) {
+  .home-days {
+    gap: 0;
+    padding: 0 var(--home-card-edge-width, 2px) var(--home-card-edge-width, 2px) 0;
+  }
+  .home-days .home-day {
+    padding: var(--space-md) var(--space-lg);
+    margin: 0 calc(-1 * var(--site-card-edge)) calc(-1 * var(--site-card-edge)) 0;
+  }
+}
+/* Columns of a page: a rule between two days, and one above and below each
+   row. The clip hides the rule at the outer edges. */
+@container style(--home-days-form: ruled) {
+  .home-days {
+    gap: 0;
+    padding-block-end: 1px;
+    clip-path: inset(0 0 0 1px);
+  }
+  .home-days .home-day {
+    --site-card-edge: 1px;
+    padding: var(--space-md) var(--space-lg);
+    margin: 0 -1px -1px 0;
+    border-color: rgb(var(--color-text-primary-rgb));
+  }
+}
+@container style(--home-figures-form: ruled) {
+  .home-figures {
+    justify-content: center;
+    column-gap: 0;
+  }
+  .home-figures > div { padding-inline: clamp(1.1rem, 5vw, 4.5rem); }
+  .home-figures > div + div { border-inline-start: 1px solid rgb(var(--rule-hairline-rgb)); }
+}
+/* One dark sign, with the count before its word. */
+@container style(--home-figures-form: sign) {
+  .home-figures {
+    justify-content: center;
+    column-gap: 0;
+  }
+  .home-figures > div {
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 1.25rem;
+    background-color: rgb(var(--color-text-primary-rgb));
+  }
+  .home-figures > div + div { border-inline-start: 1px solid rgb(var(--color-surface-rgb) / 0.35); }
+  .home-figures dt { font-family: var(--font-heading); }
+  .home-figures :is(dt, dd) { color: rgb(var(--color-surface-rgb)); }
+  .home-figures .home-figure { font-size: 2.75rem; }
+}
+@container style(--home-figures-form: poster) {
+  .home-figures { justify-content: space-between; }
+  .home-figures > div {
+    flex-direction: row-reverse;
+    align-items: flex-end;
+    gap: 0.75rem;
+  }
+  .home-figures dt { padding-block-end: 0.7rem; }
+}
+@media (max-width: 44.99rem) {
+  @container style(--home-figures-form: sign) {
+    .home-figures > div {
+      flex: 1 1 auto;
+      flex-direction: column-reverse;
+      gap: 0;
+      padding: 0.5rem;
+    }
+  }
+  @container style(--home-figures-form: poster) {
+    .home-figures > div {
+      flex-direction: column-reverse;
+      align-items: flex-start;
+      gap: 0.3rem;
+    }
+    .home-figures dt {
+      padding: 0;
+      font-size: 0.875rem;
+    }
+  }
+}
+/* One day to a row: the line runs down beside the cards. */
+@container home-days (width < 35rem) {
+  @container style(--home-days-form: stops) {
+    .home-days[data-numbered] .home-day { margin: 0 0 0 3.25rem; }
+    .home-days[data-numbered] .home-day::before {
+      inset-block-start: 0.75rem;
+      inset-inline-start: -3.25rem;
+    }
+    .home-days[data-numbered] .home-day::after {
+      inset-block: -1px calc(-1px - var(--space-md));
+      inset-inline: calc(-2.0625rem - 2px) auto;
+      border-block-start: 0;
+      border-inline-start: 4px solid var(--home-line);
+    }
+    .home-days[data-numbered] .home-day:first-child::after { inset-block-start: 2rem; }
+    .home-days[data-numbered] .home-day:last-child::after { inset-block-end: calc(100% - 2rem); }
+  }
+  @container style(--home-days-form: ruled) {
+    .home-days .home-day { padding-inline: var(--space-3xs); }
+  }
 }
 
 /* Both timelines: the year in a large figure, a ring on a dashed line. */
@@ -427,9 +609,10 @@
 [data-home-look] .timeline__entry::before {
   box-sizing: border-box;
   inset-inline-start: 0;
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
-  border: 2px solid var(--home-figure-ink);
+  display: var(--home-timeline-stop-display, block);
+  inline-size: var(--home-stop);
+  block-size: var(--home-stop);
+  border: var(--home-timeline-stop-width, 2px) solid var(--home-timeline-stop-color, var(--home-figure-ink));
   border-radius: 50%;
   background-color: rgb(var(--color-surface-rgb));
 }
@@ -443,9 +626,9 @@
   align-items: center;
   gap: var(--space-xs) var(--space-md);
   padding-block-start: var(--space-md);
-  border-block-start: 2px dashed var(--home-line);
+  border-block-start: var(--home-line-width) var(--home-timeline-line-style, dashed) var(--home-line);
 }
-[data-home-look='left'] .timeline__entry::before { inset-block-start: -0.625rem; }
+[data-home-look='left'] .timeline__entry::before { inset-block-start: calc((var(--home-stop) + var(--home-line-width)) / -2); }
 [data-home-look='left'] .timeline__entry > .site-card { flex: 1 1 15rem; min-inline-size: 0; }
 
 /* "centered": the timeline runs down the middle: the year on one side of a dashed line,
@@ -456,7 +639,7 @@
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0.5rem;
-  border-inline-start: 2px dashed var(--home-line);
+  border-inline-start: var(--home-line-width) var(--home-timeline-line-style, dashed) var(--home-line);
 }
 [data-home-look='centered'] .timeline__entry {
   display: grid;
@@ -464,21 +647,32 @@
   gap: var(--space-xs);
   padding-inline-start: 2.25rem;
 }
-[data-home-look='centered'] .timeline__entry::before { inset-block-start: 1rem; }
+[data-home-look='centered'] .timeline__entry::before {
+  inset-block-start: 1rem;
+  inset-inline-start: calc(0.5rem + (var(--home-line-width) - var(--home-stop)) / 2);
+}
 @media (min-width: 45rem) {
-  [data-home-look='centered'] .timeline::before { inset-inline-start: calc(50% - 1px); }
+  [data-home-look='centered'] .timeline::before { inset-inline-start: calc(50% - var(--home-line-width) / 2); }
   [data-home-look='centered'] .timeline__entry {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 4.5rem;
+    column-gap: var(--home-timeline-gap, 4.5rem);
     align-items: center;
     padding-inline-start: 0;
   }
   [data-home-look='centered'] .timeline__entry::before {
-    inset-block-start: calc(50% - 0.5625rem);
-    inset-inline-start: calc(50% - 0.5625rem);
+    inset-block-start: calc(50% - var(--home-stop) / 2);
+    inset-inline-start: calc(50% - var(--home-stop) / 2);
   }
   [data-home-look='centered'] .timeline__figure { text-align: end; }
   [data-home-look='centered'] .timeline__entry:nth-child(even) .timeline__figure { order: 1; text-align: start; }
+}
+
+/* A line with no stops only divides two columns, so one column has none. */
+@media (max-width: 44.99rem) {
+  @container style(--home-timeline-stop-display: none) {
+    [data-home-look='centered'] .timeline::before { content: none; }
+    [data-home-look='centered'] .timeline__entry { padding-inline-start: 0; }
+  }
 }
 
 /* Sponsors: the mark at the card's start, the name and the link beside it.
