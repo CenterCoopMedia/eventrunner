@@ -729,7 +729,11 @@ describe('the organizer profile', () => {
     // The panel opens before its form: the profile arrives after the first render.
     fireEvent.change(await within(panel).findByLabelText('Name'), { target: { value: '' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Save and publish' }));
-    expect(await within(panel).findByText('Enter a name.')).toBeInTheDocument();
+    // The field says what is wrong, and the list at the top links to it (issue 2551).
+    const link = await within(panel).findByRole('button', { name: 'Enter a name.' });
+    expect(within(panel).getByLabelText('Name')).toHaveAccessibleDescription(/Enter a name\./);
+    fireEvent.click(link);
+    expect(within(panel).getByLabelText('Name')).toHaveFocus();
     expect(fetch).not.toHaveBeenCalled();
     fireEvent.change(within(panel).getByLabelText('Name'), { target: { value: 'Example Press Club' } });
     fetch.mockResolvedValueOnce(response({ docPath: 'config/organizer' }));
