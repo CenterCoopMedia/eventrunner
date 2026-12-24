@@ -282,7 +282,7 @@ async function planUpdate({ db, tx, payload, key, claimed, actor, now, matched =
   };
 }
 
-const ANOTHER_EMAIL = 'Another speaker has this name with a different email address. If it is the same person, change the email on their page first; if not, add a Reference column.';
+const ANOTHER_EMAIL = 'Another speaker has this name with a different email address. If it is the same person, change the email on their page first. If not, add this person on the Speakers page.';
 
 /**
  * Whether a row found by its name alone has an address that is neither the
