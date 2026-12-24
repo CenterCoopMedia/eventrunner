@@ -10,7 +10,7 @@ import AdminIcon from './components/AdminIcon.jsx';
 import { useFloatingBar } from './components/SaveBar.jsx';
 import './editHold.css';
 import {
-  accountName, askHold, claimAdopts, claimHold, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, predatesClaim, sendHoldExit,
+  accountName, answerCheck, askHold, claimAdopts, claimHold, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, predatesClaim, sendHoldExit,
   subscribeHold,
 } from './editHoldSource.js';
 
@@ -21,13 +21,19 @@ import {
 // hold bar, and what they typed stays in the form so it can be copied, but
 // nothing in the form saves until they hold it again.
 // The hold ends when its editor closes, the page is left or the person
-// signs out. A holder whose tab is hidden is shown as away. A dropped
-// connection leaves the hold until someone takes it over; no timer decides
-// anything. The outdated-save refusal
-// (editConflict.jsx) still guards every save.
+// signs out. A holder whose tab is hidden is shown as away.
+//
+// A browser that crashed or lost its connection cannot let go (#2582). So
+// the next person to open the record checks: their editor marks the hold,
+// and the holder's open tab, which listens to it, removes the mark. A hold
+// still marked after CHECK_WAIT_MS is over, and that person edits at once.
+// If the silent tab comes back before they change anything, their editor
+// gives the record back; after that the tab asks like anyone else. The
+// outdated-save refusal (editConflict.jsx) still guards every save.
 //
 // Cost: one write on open, one on close and one listener on the open
-// record's hold. Nothing runs while one person edits. A hold stored without
+// record's hold. Nothing runs while one person edits. Another person who
+// opens the record costs two writes: a check and its answer. A hold stored without
 // a name costs one read of the holder's account, once per page load.
 //
 // Two places show the hold (#1902). The hold line keeps one height above
@@ -41,6 +47,13 @@ import {
 
 const NO_HOLD = { key: null, hold: null, hadIt: false };
 const NO_NAME = 'Another organizer';
+
+// How long a check waits for the holder's tab. Measured with every byte to
+// and from that tab delayed: 0.1 s with no delay, 0.6 s on Slow 4G (562 ms
+// round trip) and 2.3 s after a minute idle there; on 3G (2 s round trip)
+// 2.4 s, and 8.1 s after a minute idle. A wrong guess loses nothing: the tab
+// is told, its save is refused and its text stays.
+export const CHECK_WAIT_MS = 10_000;
 
 /**
  * The hold on the record at `key` ('collection/recordId'), or none when
@@ -67,6 +80,15 @@ export function useEditHold(key) {
   // The open editor: its record and its id in the hold. A write that lands
   // after that editor closed is taken back.
   const opened = useRef(null);
+  // The editor this one is checking on: { instance } of the hold, or null.
+  const [checking, setChecking] = useState(null);
+  // The silent editor this one replaced, until something here is changed.
+  const replaced = useRef(null);
+  // Something here may have been changed since the editor opened, also while
+  // the first check or the wait for an answer was still out.
+  const touched = useRef(false);
+  // Whether this editor is giving the record back to that one, unchanged.
+  const gaveBack = useRef(false);
   // The hold line, where focus goes when the bar does.
   const lineId = useId();
 
@@ -81,6 +103,7 @@ export function useEditHold(key) {
           return;
         }
         if (claim && wrote === true) setConfirmedClaim(instance);
+        if (wrote === 'checking') setChecking(instance);
         setPending(false);
       },
       () => {
@@ -104,6 +127,10 @@ export function useEditHold(key) {
     setFailed(false);
     setTypedEarly(false);
     setSeen(NO_HOLD);
+    setChecking(null);
+    replaced.current = null;
+    touched.current = false;
+    gaveBack.current = false;
     const reads = !claimsOnOpen();
     readerRef.current = reads;
     setReader(reads);
@@ -119,8 +146,29 @@ export function useEditHold(key) {
       if (hidden && latest.away !== true) sendHoldExit(key, instance, 'away');
       else if (!hidden && latest.away === true) sendHoldExit(key, instance, 'back');
     };
+    // Whether a check is on the hold: its going is the holder's answer.
+    let checked = false;
+    let answering = false;
+    // The hold this editor already asked to have back.
     const unsubscribe = subscribeHold(key, (hold) => {
+      const lost = isMine(latest, instance) && hold && !isMine(hold, instance);
       latest = hold;
+      if (checked && !hold?.check) setChecking(null);
+      checked = Boolean(hold?.check);
+      if (isMine(hold, instance)) {
+        gaveBack.current = false;
+        if (hold.check && !answering) {
+          answering = true;
+          answerCheck(key).catch(() => {}).then(() => { answering = false; });
+        }
+        if (hold.ask && !hold.answer && hold.ask.instance === replaced.current) {
+          replaced.current = null;
+          gaveBack.current = true;
+          run(key, instance, () => giveHold(key, instance, hold.ask));
+        }
+      } else if (lost && hold.unanswered === true) {
+        run(key, instance, () => askHold(key, instance));
+      }
       // A hold given to this editor after its ask counts as Edit.
       if (isMine(hold, instance)) { readerRef.current = false; setReader(false); }
       matchVisibility();
@@ -129,8 +177,9 @@ export function useEditHold(key) {
       // this in another tab", with its fields locked, until the next delivery
       // (#1996, #2534).
       if (hold && !predatesClaim(hold)) setConfirmedClaim((confirmed) => (confirmed === instance ? null : confirmed));
+      const returned = gaveBack.current;
       setSeen((previous) => ({
-        key, instance, hold, hadIt: (previous.instance === instance && previous.hadIt) || isMine(hold, instance),
+        key, instance, hold, hadIt: !(returned && !isMine(hold, instance)) && ((previous.instance === instance && previous.hadIt) || isMine(hold, instance)),
       }));
     }, () => setFailed(true));
     // Reads the hold itself, so a hold or ask that landed after the last
@@ -157,6 +206,29 @@ export function useEditHold(key) {
       leave().catch(() => {});
     };
   }, [key, run]);
+
+  // No answer: that hold is over. The claim finds the check still there, or
+  // writes nothing.
+  const silent = checking && seen.instance === checking ? seen.hold?.instance : null;
+  useEffect(() => {
+    if (!checking || !silent) return undefined;
+    const timer = setTimeout(() => {
+      if (opened.current?.instance !== checking) return;
+      if (!touched.current) replaced.current = silent;
+      const over = () => {
+        // Nothing was replaced, so a later ask from that person is an ordinary one.
+        if (replaced.current === silent) replaced.current = null;
+        setChecking((current) => (current === checking ? null : current));
+      };
+      // After a claim that landed, the listener ends the check together with
+      // the bar. Ending it here would show the full bar again for a moment.
+      run(key, checking, () => claimHold(key, checking, { unanswered: silent }).then(
+        (wrote) => { if (wrote !== true) over(); return wrote; },
+        (error) => { over(); throw error; },
+      ));
+    }, CHECK_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [checking, silent, key, run]);
 
   const current = seen.key === key ? seen : NO_HOLD;
   const { hold, hadIt, instance } = current;
@@ -210,6 +282,7 @@ export function useEditHold(key) {
   // it does anyone; the outdated-save refusal still guards the save.
   const reading = reader && state === 'checking';
   const canSave = !reading && (state === 'off' || state === 'checking' || state === 'mine' || state === 'failed');
+  const locked = reading || ((state === 'held' || (state === 'free' && !hadIt)) && !typedEarly);
   return {
     state,
     lineId,
@@ -226,8 +299,17 @@ export function useEditHold(key) {
     barred: !canSave || Boolean(asker),
     // A reader's form is disabled. The person who lost the hold keeps
     // theirs enabled so the text can be selected and copied.
-    locked: reading || ((state === 'held' || (state === 'free' && !hadIt)) && !typedEarly),
+    locked,
+    // The holder's tab is being asked whether it is still there.
+    checking: state === 'held' && Boolean(checking),
     noteTyping: () => { if (state === 'checking') setTypedEarly(true); },
+    // Anything done among the fields that may have changed the record.
+    noteChange: () => {
+      if (locked) return;
+      touched.current = true;
+      replaced.current = null;
+      gaveBack.current = false;
+    },
     nudges,
     nudge: () => setNudges((count) => count + 1),
     claim: () => { edits(); act(claimHold, { claim: true }); },
@@ -304,7 +386,9 @@ function barFor(hold, confirming) {
   switch (hold.state) {
     case 'held': {
       let detail;
-      if (hold.asked === 'waiting') detail = `You asked to edit. Waiting for ${them} to answer.`;
+      // As long as the words it gives way to, so the bar keeps its height.
+      if (hold.checking) detail = 'You can read it but not change it. Checking if they are still here…';
+      else if (hold.asked === 'waiting') detail = `You asked to edit. Waiting for ${them} to answer.`;
       else if (hold.asked === 'kept') detail = `${Them} is still editing.`;
       else if (holder.away) detail = `${Them} is not on this page now. Take over to edit it; they will be told.`;
       else if (holder.you) detail = `This tab can only read it.${since ? ` That tab has had it open since ${since}.` : ''}`;
@@ -523,8 +607,9 @@ export function EditHoldFields({ hold, children }) {
   const outerCanSave = useContext(EditHoldSaveContext);
   const blocked = !hold.canSave;
   const stop = (event) => {
-    if (!blocked || !event.currentTarget.contains(event.target)) return;
     const button = event.target.closest?.('button, [role="button"]');
+    if (!blocked && button && !passes(button)) hold.noteChange();
+    if (!blocked || !event.currentTarget.contains(event.target)) return;
     if (event.type === 'submit' || (button && !passes(button))) {
       event.preventDefault();
       event.stopPropagation();
@@ -541,6 +626,9 @@ export function EditHoldFields({ hold, children }) {
   // A key that would change a locked control that can still take focus,
   // such as the rich text editor.
   const keyed = (event) => {
+    // The rich text editor handles keys and pastes itself, with no input event.
+    // Tab writes there, and moves on everywhere else.
+    if (keyName(event) !== 'Tab' || event.target.closest?.('[contenteditable]')) hold.noteChange();
     if (!hold.locked || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = keyName(event);
     const editing = key.length === 1 || key === 'Enter' || key === 'Backspace' || key === 'Delete';
@@ -558,7 +646,10 @@ export function EditHoldFields({ hold, children }) {
           onClickCapture={stop}
           onPointerUpCapture={pressed}
           onKeyDownCapture={keyed}
-          onInputCapture={hold.noteTyping}
+          onInputCapture={() => { hold.noteChange(); hold.noteTyping(); }}
+          onCutCapture={hold.noteChange}
+          onPasteCapture={hold.noteChange}
+          onDropCapture={hold.noteChange}
         >
           {children}
         </fieldset>

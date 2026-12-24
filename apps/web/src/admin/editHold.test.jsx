@@ -1,14 +1,14 @@
 import { StrictMode } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 import EditorDisclosure from './components/EditorDisclosure.jsx';
 import EditHoldAsks from './editHoldAsks.jsx';
 import { AGENT_EDIT_FLAG } from './agentBrowser.js';
-import { EditHold } from './editHold.jsx';
+import { CHECK_WAIT_MS, EditHold } from './editHold.jsx';
 import { useEditHoldCanSave, useEditHoldLocked } from './editHoldContext.js';
 import {
-  accountName, askHold, claimAdopts, claimHold, giveHold, keepHold, leaveHold, newInstance, sendHoldExit, subscribeHold,
+  accountName, answerCheck, askHold, claimAdopts, claimHold, giveHold, keepHold, leaveHold, newInstance, sendHoldExit, subscribeHold,
 } from './editHoldSource.js';
 
 // Made-up people: this tab's (Rowan) and another organizer (Quinn).
@@ -32,6 +32,7 @@ vi.mock('./editHoldSource.js', () => ({
   sendHoldExit: vi.fn(),
   subscribeHold: vi.fn(),
   accountName: vi.fn(),
+  answerCheck: vi.fn(),
 }));
 
 const at = (hours, minutes) => {
@@ -42,7 +43,7 @@ const at = (hours, minutes) => {
 
 let push;
 beforeEach(() => {
-  for (const write of [claimHold, askHold, keepHold, giveHold, leaveHold]) {
+  for (const write of [claimHold, askHold, keepHold, giveHold, leaveHold, answerCheck]) {
     vi.mocked(write).mockReset().mockResolvedValue(undefined);
   }
   vi.mocked(newInstance).mockReset().mockReturnValue('editor-1');
@@ -664,6 +665,184 @@ describe('one editor at a time', () => {
     await press('Take over');
     await press('Take over');
     expect(claimHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1', { takeOver: true });
+  });
+
+  describe('a holder whose tab may be gone (issue 2582)', () => {
+    const held = { ...QUINN, answers: true, since: at(9, 5) };
+    const checked = { ...held, check: at(9, 30) };
+    const wait = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.mocked(claimHold).mockResolvedValue('checking');
+    });
+    afterEach(() => vi.useRealTimers());
+
+    async function openChecking() {
+      const view = await open();
+      push(held);
+      push(checked);
+      return view;
+    }
+
+    it('says it is checking, readable at once, then replaces a holder who does not answer', async () => {
+      await openChecking();
+      expect(screen.getByRole('status')).toHaveTextContent('Quinn Ash is editing this. You can read it but not change it. Checking if they are still here…');
+      expect(screen.getByLabelText('Title')).toBeDisabled();
+      await wait(CHECK_WAIT_MS - 1);
+      expect(claimHold).toHaveBeenCalledTimes(1);
+      vi.mocked(claimHold).mockResolvedValue(true);
+      await wait(1);
+      expect(claimHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1', { unanswered: 'editor-9' });
+      // The bar keeps its words, and so its height, until it leaves.
+      expect(screen.getByRole('status')).toHaveTextContent('Checking if they are still here');
+      push({ ...ME, since: at(9, 31), unanswered: true, takenFromUid: 'quinn' });
+      expect(screen.getByLabelText('Title')).toBeEnabled();
+      expect(screen.queryByRole('region')).toBeNull();
+    });
+
+    it('stops checking when the holder answers, and keeps Take over', async () => {
+      await openChecking();
+      push(held);
+      expect(screen.getByRole('status')).toHaveTextContent('They have had it open since 9:05 AM.');
+      expect(screen.getByRole('button', { name: 'Take over' })).toBeEnabled();
+      await wait(CHECK_WAIT_MS * 2);
+      expect(claimHold).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the record read-only when the claim after the check cannot be written', async () => {
+      await openChecking();
+      vi.mocked(claimHold).mockRejectedValue(new Error('offline'));
+      await wait(CHECK_WAIT_MS);
+      expect(screen.getByLabelText('Title')).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Take over' })).toBeEnabled();
+    });
+
+    it('gives nothing away by itself when the holder answered just as the wait ended', async () => {
+      await openChecking();
+      vi.mocked(claimHold).mockResolvedValue(false);
+      await wait(CHECK_WAIT_MS);
+      push(held);
+      vi.mocked(claimHold).mockResolvedValue(true);
+      push({ ...ME, since: at(9, 31), takenFromUid: 'quinn' });
+      push({ ...ME, since: at(9, 31), takenFromUid: 'quinn', ask: { ...QUINN, at: at(9, 32) } });
+      await act(async () => {});
+      expect(giveHold).not.toHaveBeenCalled();
+      expect(screen.getByRole('region', { name: 'Quinn Ash wants to edit this.' })).toBeInTheDocument();
+    });
+
+    const comesBack = { ...ME, answers: true, since: at(9, 31), unanswered: true, takenFromUid: 'quinn', ask: { ...QUINN, answers: true, at: at(9, 32) } };
+    async function replaceQuinn() {
+      await openChecking();
+      vi.mocked(claimHold).mockResolvedValue(true);
+      await wait(CHECK_WAIT_MS);
+      push({ ...ME, since: at(9, 31), unanswered: true, takenFromUid: 'quinn' });
+    }
+
+    it('gives the record back when the silent holder returns before anything changed', async () => {
+      await replaceQuinn();
+      push(comesBack);
+      await act(async () => {});
+      expect(giveHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1', comesBack.ask);
+      push({ ...held, handedOver: true, takenFromUid: 'rowan' });
+      expect(screen.getByRole('region', { name: 'Quinn Ash is editing this.' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Title')).toBeDisabled();
+    });
+
+    it.each([
+      ['typing', () => fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'New title' } })],
+      ['a key the rich text editor handles', () => fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Enter' })],
+      ['a Tab in the rich text editor', () => {
+        screen.getByLabelText('Title').setAttribute('contenteditable', 'true');
+        fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Tab' });
+      }],
+      ['a cut', () => fireEvent.cut(screen.getByLabelText('Title'))],
+      ['a paste', () => fireEvent.paste(screen.getByLabelText('Title'))],
+      ['a drop', () => fireEvent.drop(screen.getByLabelText('Title'))],
+      ['a button press', () => fireEvent.click(screen.getByRole('button', { name: 'Save' }))],
+    ])('asks instead once %s may have changed the record', async (_name, change) => {
+      await replaceQuinn();
+      change();
+      push(comesBack);
+      await act(async () => {});
+      expect(giveHold).not.toHaveBeenCalled();
+      expect(screen.getByRole('region', { name: 'Quinn Ash wants to edit this.' })).toBeInTheDocument();
+    });
+
+    it('asks instead when something was typed before the first check came back', async () => {
+      await open();
+      fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'New title' } });
+      push(held);
+      push(checked);
+      vi.mocked(claimHold).mockResolvedValue(true);
+      await wait(CHECK_WAIT_MS);
+      push({ ...ME, since: at(9, 31), unanswered: true, takenFromUid: 'quinn' });
+      push(comesBack);
+      await act(async () => {});
+      expect(giveHold).not.toHaveBeenCalled();
+      expect(screen.getByRole('region', { name: 'Quinn Ash wants to edit this.' })).toBeInTheDocument();
+    });
+
+    it('keeps words typed while the record goes back on screen to copy', async () => {
+      await replaceQuinn();
+      vi.mocked(giveHold).mockReturnValue(new Promise(() => {}));
+      push(comesBack);
+      await act(async () => {});
+      expect(giveHold).toHaveBeenCalled();
+      fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'New title' } });
+      push({ ...held, handedOver: true, takenFromUid: 'rowan' });
+      expect(screen.getByLabelText('Title')).toBeEnabled();
+      expect(screen.getByRole('alert')).toHaveTextContent('Your changes here are not saved. Copy anything you need.');
+    });
+
+    it('keeps the check of the record opened next when the claim on the one before ends late', async () => {
+      vi.mocked(newInstance).mockReturnValueOnce('editor-1').mockReturnValue('editor-2');
+      const editor = (key) => <EditHold holdKey={key}><label>Title<input /></label></EditHold>;
+      const { rerender } = render(editor('cmsPages/a'));
+      await act(async () => {});
+      push(held);
+      push(checked);
+      let endFirst;
+      vi.mocked(claimHold).mockReturnValueOnce(new Promise((resolve) => { endFirst = resolve; }));
+      await wait(CHECK_WAIT_MS);
+      rerender(editor('cmsPages/b'));
+      await act(async () => {});
+      push(held);
+      push(checked);
+      await act(async () => endFirst(false));
+      vi.mocked(claimHold).mockClear();
+      await wait(CHECK_WAIT_MS);
+      expect(claimHold).toHaveBeenCalledExactlyOnceWith('cmsPages/b', 'editor-2', { unanswered: 'editor-9' });
+    });
+
+    it('answers a check as the holder, and asks once to have the record back after missing one', async () => {
+      vi.mocked(claimHold).mockResolvedValue(true);
+      await open();
+      push({ ...ME, answers: true, since: at(9, 0) });
+      expect(answerCheck).not.toHaveBeenCalled();
+      push({ ...ME, answers: true, since: at(9, 0), check: at(9, 30) });
+      expect(answerCheck).toHaveBeenCalledExactlyOnceWith('cmsUpdates/u1');
+      await act(async () => {});
+
+      const taken = { ...held, unanswered: true, takenFromUid: 'rowan' };
+      push(taken);
+      await act(async () => {});
+      push({ ...taken, away: true });
+      await act(async () => {});
+      expect(askHold).toHaveBeenCalledExactlyOnceWith('cmsUpdates/u1', 'editor-1');
+      // Given back, then lost to the same editor once more.
+      push({ ...ME, answers: true, handedOver: true, since: at(9, 40) });
+      push(taken);
+      await act(async () => {});
+      expect(askHold).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ask back after a take over the other person chose', async () => {
+      await open();
+      push({ ...ME, answers: true, since: at(9, 0) });
+      push({ ...held, takenFromUid: 'rowan' });
+      await act(async () => {});
+      expect(askHold).not.toHaveBeenCalled();
+    });
   });
 
   it('lets a disclosure open after the hold is lost', async () => {

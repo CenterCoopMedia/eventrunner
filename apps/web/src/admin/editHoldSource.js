@@ -1,8 +1,8 @@
 // Firestore seam of the one-editor hold (editHold.jsx); tests mock this module.
 // Each write is one firestore.rules case on edit_holds: open, take over,
-// ask, keep, give, withdraw and release.
+// ask, keep, give, withdraw, check, answer a check and release.
 import { onIdTokenChanged } from 'firebase/auth';
-import { deleteField, doc, getDoc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { deleteField, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase.js';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
 
@@ -74,12 +74,14 @@ export function predatesClaim(held) {
 }
 
 // The person's own display name from their sign-in token, which the rules
-// compare; no name is stored when the token has none.
+// compare; no name is stored when the token has none. `answers` says this
+// tab answers a check (#2582); a tab from before that change does not, and
+// its silence means nothing.
 async function me(instance) {
   const user = auth.currentUser;
   if (!user) throw new Error('Not signed in.');
   const { claims } = await user.getIdTokenResult();
-  return { uid: user.uid, tab: TAB, instance, ...(typeof claims.name === 'string' ? { name: claims.name } : {}) };
+  return { uid: user.uid, tab: TAB, instance, answers: true, ...(typeof claims.name === 'string' ? { name: claims.name } : {}) };
 }
 
 const previous = (held) => ({
@@ -103,17 +105,27 @@ function write(key, instance, change) {
 
 /**
  * Hold the record when no one does, or take it over from whoever does.
- * Resolves true when this editor holds it afterwards.
+ * Resolves true when this editor holds it afterwards. Someone else's hold
+ * whose tab answers is checked instead: this writes `check`, which that tab
+ * removes (answerCheck), and resolves 'checking'. `unanswered` names the
+ * editor whose check is still there: its hold is over and this one replaces it.
  */
-export async function claimHold(key, instance, { takeOver = false } = {}) {
+export async function claimHold(key, instance, { takeOver = false, unanswered = null } = {}) {
   const person = await me(instance);
   let found;
+  let checks = !unanswered;
   const claim = () => write(key, instance, (tx, ref, held) => {
     found = held;
     if (held && isMine(held, instance)) return true;
-    if (held && !takeOver && !claimAdopts(held)) return false;
+    const silent = Boolean(held && unanswered && held.instance === unanswered && held.check);
+    if (held && !takeOver && !silent && !claimAdopts(held)) {
+      // This person's own hold here is an editor open in this tab.
+      if (!checks || held.answers !== true || held.uid === person.uid) return false;
+      tx.update(ref, { check: serverTimestamp() });
+      return 'checking';
+    }
     if (held) claimedOver.set(held.instance, held.since);
-    tx.set(ref, { ...person, since: serverTimestamp(), ...(held ? previous(held) : {}) });
+    tx.set(ref, { ...person, since: serverTimestamp(), ...(held ? previous(held) : {}), ...(silent ? { unanswered: true } : {}) });
     return true;
   });
   // When the found hold ends before this write lands, the rules check the
@@ -125,8 +137,15 @@ export async function claimHold(key, instance, { takeOver = false } = {}) {
     } catch (error) {
       if (error?.code !== 'permission-denied' || !found || found.instance === refusedFor) throw error;
       refusedFor = found.instance;
+      // Reading goes on without a check that the rules refuse.
+      checks = false;
     }
   }
+}
+
+/** The holder's tab is here: remove the check another editor wrote. */
+export function answerCheck(key) {
+  return updateDoc(holdRef(key), { check: deleteField() });
 }
 
 /** Ask the holder for the record. */
@@ -153,9 +172,9 @@ export function giveHold(key, instance, to) {
   return write(key, instance, (tx, ref, held) => {
     const { ask } = held ?? {};
     if (!ask || !isMine(held, instance) || ask.uid !== to?.uid || ask.tab !== to?.tab || ask.instance !== to?.instance) return false;
-    const { uid, tab, name } = ask;
+    const { uid, tab, name, answers } = ask;
     tx.set(ref, {
-      uid, tab, instance: ask.instance, ...(typeof name === 'string' ? { name } : {}),
+      uid, tab, instance: ask.instance, ...(typeof name === 'string' ? { name } : {}), ...(answers === true ? { answers } : {}),
       since: serverTimestamp(), ...previous(held), handedOver: true,
     });
     return true;

@@ -28,7 +28,7 @@ vi.mock('firebase/auth', () => ({
   onIdTokenChanged: vi.fn((auth, callback) => { signIn.listener = callback; return () => {}; }),
 }));
 
-const { askHold, claimAdopts, claimHold, leaveHold, openInstance, predatesClaim, sendHoldExit } = await vi.importActual('./editHoldSource.js');
+const { askHold, claimAdopts, claimHold, giveHold, leaveHold, openInstance, predatesClaim, sendHoldExit } = await vi.importActual('./editHoldSource.js');
 
 beforeEach(() => {
   stored = null;
@@ -101,6 +101,60 @@ describe('edit hold claims in one tab', () => {
     await body({ get: async () => ({ exists: () => found !== null, data: () => found }), set: () => {} });
     if (ends) stored = null;
     throw Object.assign(new Error('refused'), { code: 'permission-denied' });
+  });
+
+  it('checks on someone else\'s hold whose tab answers, and replaces it only while the check is unanswered (issue 2582)', async () => {
+    const close = openInstance('checks');
+    const theirs = { uid: 'quinn', tab: 'other-tab', instance: 'theirs', since: 1 };
+    stored = theirs;
+    expect(await claimHold('cmsUpdates/u1', 'checks')).toBe(false);
+    expect(stored).toEqual(theirs);
+
+    stored = { ...theirs, answers: true };
+    expect(await claimHold('cmsUpdates/u1', 'checks')).toBe('checking');
+    expect(stored).toEqual({ ...theirs, answers: true, check: { server: true } });
+    // Another editor holds it by now, or this one answered.
+    expect(await claimHold('cmsUpdates/u1', 'checks', { unanswered: 'someone' })).toBe(false);
+    const unanswered = stored;
+    stored = { ...theirs, answers: true };
+    expect(await claimHold('cmsUpdates/u1', 'checks', { unanswered: 'theirs' })).toBe(false);
+    expect(stored).toEqual({ ...theirs, answers: true });
+
+    stored = unanswered;
+    expect(await claimHold('cmsUpdates/u1', 'checks', { unanswered: 'theirs' })).toBe(true);
+    expect(stored).toEqual({
+      uid: 'rowan', name: 'Rowan Field', tab: expect.any(String), instance: 'checks', answers: true,
+      since: { server: true }, takenFromUid: 'quinn', unanswered: true,
+    });
+    close();
+  });
+
+  it('hands the record over with what the asker said about answering', async () => {
+    const close = openInstance('gives');
+    await claimHold('cmsUpdates/u1', 'gives');
+    const ask = { uid: 'quinn', tab: 'other-tab', instance: 'theirs', at: 1 };
+    for (const [asked, given] of [[{ answers: true }, true], [{}, undefined]]) {
+      const mine = { ...stored, ask: { ...ask, ...asked } };
+      stored = mine;
+      expect(await giveHold('cmsUpdates/u1', 'gives', ask)).toBe(true);
+      expect(stored).toMatchObject({ uid: 'quinn', instance: 'theirs', handedOver: true, takenFromUid: 'rowan' });
+      expect(stored.answers).toBe(given);
+      stored = mine;
+    }
+    close();
+  });
+
+  it('reads on without a check the rules refuse', async () => {
+    const close = openInstance('refused');
+    stored = { uid: 'quinn', tab: 'other-tab', instance: 'theirs', since: 1, answers: true };
+    const before = stored;
+    vi.mocked(runTransaction).mockImplementationOnce(async (_db, body) => {
+      await body({ get: async () => ({ exists: () => true, data: () => before }), update: () => {}, set: () => {} });
+      throw Object.assign(new Error('refused'), { code: 'permission-denied' });
+    });
+    expect(await claimHold('cmsUpdates/u1', 'refused')).toBe(false);
+    expect(stored).toBe(before);
+    close();
   });
 
   it('claims again when the hold it found ended before its write landed', async () => {
