@@ -2703,6 +2703,7 @@ test('a key from a new Stripe connection reaches the running functions, and a ne
     { POSTMARK_SERVER_TOKEN: '1' },
   ]);
   assert.equal(fake.functionWrites(), 2, 'a function without the key is left alone');
+  assert.equal(fake.deps.clientSecrets().older.size, 0, 'the ended key is destroyed');
   assert.deepEqual(fake.state.functions[0].serviceConfig.environmentVariables, { EVENT_BUILD: 'live' });
   // A client site changes its version only by a release.
   assert.equal(fake.calls.some(({ url }) => url.includes('/dispatches')), false);
@@ -2862,6 +2863,8 @@ test('a run that fails leaves paid sales closed, and the last step tells the sit
   const fake = await reconnectedSite();
   fake.state.functionsRefused = true;
   assert.equal(await connect(fake), 1);
+  // The functions still read the old version, and cannot start without it.
+  assert.ok(fake.deps.clientSecrets().older.has('TICKETING_API_TOKEN'));
   assert.equal(await connectStripeStopped({ appId: 'a1', deps: fake.deps }), 0, fake.lines.join());
   const mark = await fake.mark();
   assert.equal(mark.ended, true);
@@ -2874,6 +2877,7 @@ test('a run that fails leaves paid sales closed, and the last step tells the sit
   // A later run works, because the key is already on the site.
   fake.state.functionsRefused = false;
   assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(fake.deps.clientSecrets().older.size, 0);
   // The site is open again, so a late failure note must not close it.
   await fake.client.collection('ticket_catalog').doc('connection').set({});
   assert.equal(await connectStripeStopped({ appId: 'a1', deps: fake.deps }), 0);

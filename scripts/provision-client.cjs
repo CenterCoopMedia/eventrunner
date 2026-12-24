@@ -536,7 +536,7 @@ async function putClientSecret(ctx, id, value) {
   const changed = (await secrets.readSecret(id)) !== value;
   if (changed) {
     await noteDeployInputChange(ctx);
-    await secrets.writeSecret(id, value);
+    await secrets.writeSecret(id, value, { keepOlder: ctx.keepOlderSecrets === true });
   }
   await grant(ctx, `secret ${id}`, `${SECRETS}/projects/${ctx.projectId}/secrets/${id}`, [
     { role: 'roles/secretmanager.secretAccessor', member: serviceAccount(computeAccount(ctx)) },
@@ -2795,6 +2795,8 @@ async function connectStripe({ appId, deps }) {
       region,
       settings: { environment },
       clientSecrets: deps.clientSecrets(projectId),
+      // The site is live: a function cannot start without the version it was given.
+      keepOlderSecrets: true,
       stripeRouteAccountId: record.stripeRouteAccountId || null,
       stripeEndpointId: record.stripeEndpointId || null,
       stripeEndpointOwner: record.stripeEndpointOwner || null,
@@ -2821,6 +2823,7 @@ async function connectStripe({ appId, deps }) {
       notes.push('left the newer connection for its own run');
     }
     notes.push(`gave ${await useNewSecrets(ctx)} functions the key`);
+    for (const id of [TOKEN_SECRET, WEBHOOK_SECRET]) await ctx.clientSecrets.destroyOlder(id);
     log.log(`${label}: request ${appId} ${summary(notes)}. The site has the new key. Paid sales stay closed until the ended mark is cleared (Deploy Runbook 12.5.1).`);
     return 0;
   } catch (err) {
