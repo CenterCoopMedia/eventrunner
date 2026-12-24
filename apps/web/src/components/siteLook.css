@@ -1460,7 +1460,7 @@
   border: 0;
   background: none;
 }
-[data-theme='gallery'] .event-hero--label .event-hero__copy { display: contents; }
+[data-theme='gallery'] .event-hero--label .event-hero__copy { display: contents; container-type: normal; }
 [data-theme='gallery'] .event-hero--label .event-hero__title {
   margin-block-start: var(--space-lg);
   font-size: min(max(clamp(3.25rem, 8cqi, 4.5rem), min(var(--hero-title-size), calc(100cqi / (var(--hero-title-chars) * .52)))), calc(100cqi / (var(--hero-title-word-chars) * .62)));
