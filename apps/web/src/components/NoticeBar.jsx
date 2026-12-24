@@ -3,9 +3,10 @@
 // A RULED BAND. The site draws its announcements at the end of the window
 // (AnnouncementBanners.jsx). `role="status"` for information and
 // `role="alert"` for something urgent, so the level is what assistive
-// technology announces as well as what the reader sees. The level is a
-// word and a rule weight — "Notice" on the hairline, "Urgent" on the strong
-// rule — and never a colour on its own (brief §2.4).
+// technology announces as well as what the reader sees. "Notice" is on the
+// quiet ground. "Urgent" fills the band with the style's action colour, the
+// strongest pair each style has, and adds an icon. The level is always a
+// word too, never a colour on its own (brief §2.4).
 //
 // DISMISSED, AND REMEMBERED PER BROWSER. A reader who has read a notice
 // should not meet it on every page. The dismissal is keyed by the notice's
@@ -115,7 +116,14 @@ export default function NoticeBar({
       ].filter(Boolean).join(' ')}
     >
       <div className="stage flex flex-wrap items-baseline gap-x-md gap-y-xs">
-        <span className="notice-bar__word text-folio font-semibold text-text-primary">{text(shape.word, shape.spanish)}</span>
+        <span className="notice-bar__word text-folio font-semibold text-text-primary">
+          {level === 'urgent' ? (
+            <svg className="notice-bar__icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M8 2 14.5 13.5h-13L8 2ZM8 6.5v3.25M8 11.6v.05" />
+            </svg>
+          ) : null}
+          {text(shape.word, shape.spanish)}
+        </span>
         {/* The message takes the whole line on a phone. Beside the word and
             the control it was a column of one or two words (#2416). There the
             paragraph has no box, so a link in it shares the control's line. */}

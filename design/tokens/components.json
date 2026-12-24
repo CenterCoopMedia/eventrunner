@@ -261,7 +261,7 @@
     "--progress-radius": "var(--radius-base)",
     "--progress-label-font": "var(--font-data)"
   },
-  "$notice-bar-note": "A site-wide message with a level (record §3.2): a ruled band under the header. role=status for information, role=alert for urgent. A dismiss control, remembered per browser. The level is a word and a rule weight, never a colour alone: information takes the hairline and the word \"Notice\", urgent takes the strong rule and the word \"Urgent\". The band sits on the alternate ground in most styles; Zine sets it on the page ground between strong rules and Atlas sets its word in the mono face.",
+  "$notice-bar-note": "A site-wide message with a level (record §3.2): a ruled band under the header. role=status for information, role=alert for urgent. A dismiss control, remembered per browser. The level is a word, never a colour alone: information takes the hairline and the word \"Notice\", urgent fills the band with the action colour, in the filled button's colour pair, with an icon and the word \"Urgent\". The band sits on the alternate ground in most styles; Zine sets it on the page ground between strong rules and Atlas sets its word in the mono face.",
   "notice-bar": {
     "--notice-bar-ground": "rgb(var(--color-surface-alt-rgb))",
     "--notice-bar-rule-rgb": "--rule-strong-rgb",
