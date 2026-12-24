@@ -80,7 +80,7 @@ Your site is ready to share only when every client task and hosting check is rea
 
 This is the whole visual setup, start to finish. It takes about twenty minutes and you do it once.
 
-1. **Pick a site style.** Settings → Branding, the first control. Nine site styles are available. Try your chosen style on your own content. Picking one replaces every value you have not changed yourself, so do this first.
+1. **Pick a site style.** Settings → Branding, the first control. Try your chosen style on your own content. Picking one replaces every value you have not changed yourself, so do this first.
 2. **Add the identity assets.** Five slots: The primary logo and the square icon, then the footer logo, the social sharing image, and the favicon behind **More image slots**. Same picker the Media tab uses. A slot you leave empty falls back to the event name in type, which is a finished look and not a placeholder.
 3. **Set the Main brand colour.** One colour. The darker and lighter steps, the rules, the control boundaries, and the whole dark palette are worked out from it. You do not set them, and there is no second colour to set anywhere.
 4. **Preview representative pages.** The **Page preview** beside the controls renders *your* pages with the draft applied. Look at three: The home page, the schedule on its longest day, and one session. Check each light and dark, and turn the **stress test** on once.

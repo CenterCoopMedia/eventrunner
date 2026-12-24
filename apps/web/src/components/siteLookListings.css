@@ -190,9 +190,9 @@
   @media (min-width: 64rem) {
     :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) section:has(> .logo-wall) { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--line-gap); }
     [data-home-form='lower-third'] .event-hero--third.event-hero--illustrated .event-hero__media { aspect-ratio: 16 / 7; }
-    [data-home-form='lower-third'] .event-hero__under:has(> .no-print) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-xl); align-items: start; }
+    [data-home-form='lower-third'] .event-hero__under:has(> div.no-print) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-xl); align-items: start; }
     [data-home-form='lower-third'] .event-hero__under > * { grid-column: 1; }
-    [data-home-form='lower-third'] .event-hero__under > .no-print { grid-column: 2; grid-row: 1 / span 9; margin: 0; }
+    [data-home-form='lower-third'] .event-hero__under > div.no-print { grid-column: 2; grid-row: 1 / span 9; margin: 0; }
   }
   @media (forced-colors: active) {
     [data-home-form='lower-third'] :is(.event-hero__title, .event-hero__dateline), .listings__line { border: 1px solid CanvasText; }
