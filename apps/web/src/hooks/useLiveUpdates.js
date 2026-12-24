@@ -23,7 +23,8 @@ import { useProfile } from '../contexts/ProfileContext.jsx';
 import { readableAudiences } from '../lib/liveUpdateAudiences.js';
 
 /**
- * @returns {{ updates: Array<object>, loading: boolean }}
+ * @returns {{ updates: Array<object>, loading: boolean, failed: boolean }} `failed`: there are
+ *   no rows to show because the server has not answered
  */
 export function useLiveUpdates() {
   const { user, isAdmin } = useAuth();
@@ -35,7 +36,7 @@ export function useLiveUpdates() {
   const key = `${uid ?? ''}|${audienceKey}`;
   // The rows are kept with the key they were read for, so rows from an
   // earlier account or list are never shown under a later one.
-  const [snapshot, setSnapshot] = useState({ key: null, docs: [] });
+  const [snapshot, setSnapshot] = useState({ key: null, docs: [], failed: false });
 
   // The listener's code and the feed's load with the first subscription,
   // outside the initial chunk (#1870). The feed's code is loaded before the
@@ -48,14 +49,14 @@ export function useLiveUpdates() {
       import('../lib/liveUpdatesSource.js'),
       import('../components/LiveUpdatesFeed.jsx'),
     ]).then(([{ subscribeLiveUpdates }]) => {
-      if (live) unsubscribe = subscribeLiveUpdates(audienceKey.split(','), (docs) => setSnapshot({ key, docs }));
+      if (live) unsubscribe = subscribeLiveUpdates(audienceKey.split(','), (docs, failed = false) => setSnapshot({ key, docs, failed }));
     }, (error) => {
       // With no signal the page goes without the feed, which starts when the
       // signal is back (#2433). Any other failure stays unhandled on purpose:
       // AsyncChunkRecovery loads the current build.
       if (navigator.onLine !== false) throw error;
       if (!live) return;
-      setSnapshot({ key, docs: [] });
+      setSnapshot({ key, docs: [], failed: true });
       globalThis.addEventListener('online', start, { once: true });
     });
     start();
@@ -67,5 +68,5 @@ export function useLiveUpdates() {
   }, [key, audienceKey]);
 
   const current = snapshot.key === key;
-  return { updates: current ? snapshot.docs : [], loading: !current };
+  return { updates: current ? snapshot.docs : [], loading: !current, failed: current && snapshot.failed };
 }

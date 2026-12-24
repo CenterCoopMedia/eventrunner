@@ -72,10 +72,29 @@ describe('subscribeLiveUpdates', () => {
     const [pinned, recent] = calls;
     recent.onSuccess({ docs: [doc('new', { message: 'Newer', postedAt: new Date(9000) })] });
     pinned.onError(new Error('down'));
-    expect(onNext.mock.calls).toEqual([[[]]]);
+    expect(onNext.mock.calls).toEqual([[[], true]]);
     pinned.onSuccess({ docs: [] });
     expect(onNext.mock.calls.at(-1)[0].map((d) => d.id)).toEqual(['new']);
     warn.mockRestore();
+  });
+
+  it('an empty answer from the cache is not "no updates", and the server\'s own empty answer is (issue 2643)', () => {
+    const onNext = vi.fn();
+    subscribeLiveUpdates(['everyone'], onNext);
+    const [pinned, recent] = calls;
+    // Without metadata changes the server's empty answer fires no event.
+    for (const { options } of calls) expect(options).toEqual({ includeMetadataChanges: true });
+    const empty = (fromCache) => ({ docs: [], metadata: { fromCache } });
+    pinned.onSuccess(empty(true));
+    recent.onSuccess(empty(true));
+    expect(onNext).toHaveBeenLastCalledWith([], true);
+    pinned.onSuccess(empty(false));
+    expect(onNext).toHaveBeenLastCalledWith([], true);
+    recent.onSuccess(empty(false));
+    expect(onNext).toHaveBeenLastCalledWith([], false);
+    // The connection is lost after the answer: there are still no updates.
+    recent.onSuccess(empty(true));
+    expect(onNext).toHaveBeenLastCalledWith([], false);
   });
 
   it('waits for both listeners to report before emitting', () => {

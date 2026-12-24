@@ -40,8 +40,9 @@ function postedAtMs(doc) {
 
 /**
  * @param {string[]} audiences from readableAudiences — the query's predicate
- * @param {(docs: Array<object>) => void} onNext receives `{ id, ...data }`,
- *   newest first, pinned or not — LiveUpdatesCard partitions pinned-first
+ * @param {(docs: Array<object>, failed: boolean) => void} onNext receives
+ *   `{ id, ...data }`, newest first, pinned or not — LiveUpdatesCard partitions
+ *   pinned-first. `failed`: there are no rows and the server has not said so.
  * @returns {() => void} unsubscribe
  */
 export function subscribeLiveUpdates(audiences, onNext) {
@@ -76,13 +77,19 @@ function listenLiveUpdates({ db, collection, limit, onSnapshot, orderBy, query, 
   // empty array is a legitimate answer, a still-null one is not.
   let pinnedDocs = null;
   let recentDocs = null;
+  // Without a connection the SDK gives an empty answer from its cache, which
+  // says nothing about what is posted.
+  const answered = { pinned: false, recent: false };
 
   function emit() {
     if (pinnedDocs === null || recentDocs === null) return;
     const merged = new Map();
     for (const d of recentDocs) merged.set(d.id, d);
     for (const d of pinnedDocs) merged.set(d.id, d); // pinned wins on id clash (same doc either way)
-    onNext([...merged.values()].sort((a, b) => postedAtMs(b) - postedAtMs(a)));
+    onNext(
+      [...merged.values()].sort((a, b) => postedAtMs(b) - postedAtMs(a)),
+      merged.size === 0 && !(answered.pinned && answered.recent),
+    );
   }
 
   // Both queries need a composite index (firestore.indexes.json): the
@@ -103,10 +110,11 @@ function listenLiveUpdates({ db, collection, limit, onSnapshot, orderBy, query, 
 
   // A list that a server-private grant decides waits for the server
   // (afterServerConfirms); the narrower and exempt lists do not. With no
-  // connection each list is empty until the server answers.
+  // connection each list is empty until the server answers, and only a
+  // metadata change says that it answered with nothing.
   const listen = (target, onRows, onError) => onRefused
     ? onSnapshot(target, SERVER_CONFIRMATION, afterServerConfirms(onRows, onRows), onError)
-    : onSnapshot(target, onRows, onError);
+    : onSnapshot(target, SERVER_CONFIRMATION, onRows, onError);
 
   const onListenerError = (label) => (error) => {
     if (onRefused && error?.code === 'permission-denied') {
@@ -118,12 +126,13 @@ function listenLiveUpdates({ db, collection, limit, onSnapshot, orderBy, query, 
     console.warn(`live_updates (${label}) subscription failed; keeping last-known rows and retrying.`, error);
     // Until both have answered there is no feed: half of one could miss a
     // pinned entry. The caller learns that it need not wait for the retry.
-    if (pinnedDocs === null || recentDocs === null) onNext([]);
+    if (pinnedDocs === null || recentDocs === null) onNext([], true);
   };
 
   const unsubPinned = subscribeWithRetry(
     (onError) =>
       listen(pinnedQuery, (snapshot) => {
+        answered.pinned ||= !snapshot.metadata?.fromCache;
         pinnedDocs = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
         emit();
       }, onError),
@@ -132,6 +141,7 @@ function listenLiveUpdates({ db, collection, limit, onSnapshot, orderBy, query, 
   const unsubRecent = subscribeWithRetry(
     (onError) =>
       listen(recentQuery, (snapshot) => {
+        answered.recent ||= !snapshot.metadata?.fromCache;
         recentDocs = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
         emit();
       }, onError),

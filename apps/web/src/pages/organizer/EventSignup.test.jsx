@@ -9,9 +9,9 @@ const fetchSignupState = vi.fn();
 vi.mock('../../lib/feedbackApi.js', () => ({ postPublicForm: (...args) => post(...args) }));
 vi.mock('../../lib/organizerEvents.js', () => ({ fetchSignupState: (...args) => fetchSignupState(...args) }));
 vi.mock('../../lib/firebaseLoader.js', () => ({ prepareAppCheck: () => {} }));
-const site = vi.hoisted(() => ({ privacyPage: null }));
+const site = vi.hoisted(() => ({ privacyPage: null, eventConfig: null }));
 vi.mock('../../contexts/ContentContext.jsx', () => ({ useContent: () => ({ getPublicPage: (path) => (path === '/privacy' ? site.privacyPage : null) }) }));
-vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features: {} }) }));
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features: {}, eventConfig: site.eventConfig }) }));
 import EventSignup from './EventSignup.jsx';
 
 const open = (event = {}) => render(<MemoryRouter><EventSignup id="clinic" event={{ format: 'online', ...event }} /></MemoryRouter>);
@@ -21,6 +21,7 @@ const keys = () => post.mock.calls.map(([, payload]) => payload.submissionKey);
 
 beforeEach(() => {
   site.privacyPage = { path: '/privacy' };
+  site.eventConfig = {};
   post.mockReset();
   fetchSignupState.mockReset().mockResolvedValue('open');
 });
@@ -120,4 +121,18 @@ it('says what the site stores and why, and links the privacy policy only while v
   open();
   expect(screen.getByText(/we store your name, email address and language/)).toBeInTheDocument();
   expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('says that the sign-up is deleted only on a site that turned the deletion on', () => {
+  const line = /We delete it 365 days after the event\./;
+  const { unmount } = open();
+  expect(screen.queryByText(line)).toBeNull();
+  unmount();
+  site.eventConfig = { conferenceDeletionSince: '2027-01-01T00:00:00.000Z' };
+  const other = open();
+  expect(screen.queryByText(line)).toBeNull();
+  other.unmount();
+  site.eventConfig = { signupDeletionSince: '2027-01-01T00:00:00.000Z' };
+  open();
+  expect(screen.getByText(/to email you about this event\. We delete it 365 days after the event\./)).toBeInTheDocument();
 });

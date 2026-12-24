@@ -3,6 +3,7 @@
 // pages through them all, and each event has a page with a sign-up form. Layout shift is measured
 // on Slow 4G with the cache off. The features and the organizer profile are
 // restored and the events deleted at the end, because later specs read them.
+import { FieldValue } from 'firebase-admin/firestore';
 import { test, expect } from './fixtures.mjs';
 import { FUNCTIONS_ORIGIN, adminDb, adminIdToken, callFunction } from './helpers.mjs';
 
@@ -207,12 +208,15 @@ test.describe.serial('an organization site', () => {
         };
         await put(id, event(12, { title: 'Budget clinic', description: '<p>Read a city budget.</p><h2>Before you come</h2><p>Bring a page of your own budget. We read it together and find the numbers that changed.</p>', signup: true, capacity: 1 }));
         if (state === 'full') await doc(`event_signup_totals/${id}`).set({ registered: 1 });
+        // The open form is on a site that deletes its sign-ups, and the full one is not.
+        await doc('config/event').update({ signupDeletionSince: state === 'open' ? new Date().toISOString() : FieldValue.delete() });
         await page.setViewportSize({ width, height });
         await page.addInitScript(watchShift);
         await slowNetwork(page);
         await page.goto(`/events/${id}`, { timeout: 150_000 });
         const name = page.getByLabel('Name');
         await expect(name).toBeVisible({ timeout: 150_000 });
+        await expect(page.getByText('We delete it 365 days after the event.')).toHaveCount(state === 'open' ? 1 : 0);
 
         if (state === 'full') {
           await expect(page.locator('.organizer-signup').getByRole('status')).toHaveText('This event is full.');
