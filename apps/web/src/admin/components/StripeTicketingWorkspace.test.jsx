@@ -385,6 +385,10 @@ describe('complimentary tickets and online check-in', () => {
         expect(await screen.findByText(/This ticket was already checked in at .* Two people may have used it\./)).toBeInTheDocument();
         expect(await screen.findByText(/This ticket was refunded\. This check-in is not recorded\./)).toBeInTheDocument();
         expect(await screen.findByText(/No ticket has this code\. This check-in is not recorded\./)).toBeInTheDocument();
+        // The names are on the page and not in the phone's storage.
+        expect(screen.getAllByText('Synthetic Attendee')).toHaveLength(2);
+        expect(JSON.stringify({ ...localStorage })).toContain('code-1');
+        expect(JSON.stringify({ ...localStorage })).not.toMatch(/Synthetic|Attendee/);
         // The refusal takes the place of the card that said it was saved.
         expect(screen.queryByText(/not checked yet|Sent\./)).not.toBeInTheDocument();
         for (const button of screen.getAllByRole('button', { name: /^Clear the notice about/ })) fireEvent.click(button);
@@ -427,6 +431,7 @@ describe('complimentary tickets and online check-in', () => {
         type('VIP-ANNA');
         fireEvent.click(await screen.findByRole('button', { name: 'Save “VIP-ANNA” as a ticket code' }));
         expect(await screen.findByText(CARD)).toBeInTheDocument();
+        expect(screen.getByLabelText('Name or ticket code')).toHaveFocus();
         expect(screen.queryByText(/^Finding a name/)).not.toBeInTheDocument();
         type('101');
         expect(await screen.findByText('2 check-ins are saved on this phone, waiting for network.')).toBeInTheDocument();
@@ -438,12 +443,28 @@ describe('complimentary tickets and online check-in', () => {
         door({ result: 'checked_in', ticket: TICKET }, { result: 'checked_in', ticket: TICKET });
         scan();
         await screen.findByText(CARD);
+        // After midnight the evening is still the same event day.
+        clock.mockReturnValue(Date.parse('2027-05-15T00:10:00Z'));
+        scan();
+        expect(await screen.findByText(/already saved this ticket/)).toBeInTheDocument();
         clock.mockReturnValue(Date.parse('2027-05-15T13:00:00Z'));
         scan();
         expect(await screen.findByText('2 check-ins are saved on this phone, waiting for network.')).toBeInTheDocument();
         expect(screen.queryByText(/already saved this ticket/)).not.toBeInTheDocument();
         await back();
         await waitFor(() => expect(sentScans().map(({ secondsAgo }) => secondsAgo)).toEqual([86400, 0]));
+        clock.mockRestore();
+      });
+
+      it('keeps two days apart on a phone whose clock is a day fast', async () => {
+        online.mockReturnValue(false);
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-05-15T13:00:00Z'));
+        door();
+        scan();
+        await screen.findByText(CARD);
+        clock.mockReturnValue(Date.parse('2027-05-16T13:00:00Z'));
+        scan();
+        expect(await screen.findByText('2 check-ins are saved on this phone, waiting for network.')).toBeInTheDocument();
         clock.mockRestore();
       });
 

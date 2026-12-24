@@ -1,5 +1,6 @@
 import { reasonOf } from '../userMessage.js';
 import { plannerMessage } from '../plannerErrors.js';
+import { nowInZone, openDayAt } from 'shared/zoneClock';
 import { useEffect, useRef, useState } from 'react';
 import { askInTime, isUnsent, useDoorQueue } from '../doorQueue.js';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
@@ -37,6 +38,9 @@ const UNDO_NO_ANSWER = 'No answer came back, so the check-in still counts until 
 // Without a network nobody can look up a name, so only a text that can be a code is saved.
 // Every code sold here has a digit; for an imported code without one, the volunteer says that it is a code.
 const LOOKS_LIKE_CODE = /\d/;
+
+/** Two scans of one event day are never further apart. */
+const SAME_DAY_MS = 20 * 60 * 60 * 1000;
 
 /** What the server said later about a check-in this phone had saved. */
 function problemText({ result, why, arrivedAt, message }, timezone) {
@@ -166,8 +170,11 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
 
   /** Send one check-in, or keep it on this phone when no answer comes. The same id makes a repeat safe. */
   async function send(body, { typed = false } = {}) {
-    // On another day the same ticket is a new check-in.
-    const saved = queue.waiting.find((entry) => entry.body.ticketId === body.ticketId && sameDate(entry.at, Date.now(), timezone));
+    // On another event day, by the server's rule, the same ticket is a new check-in.
+    // The time between the scans is right also on a phone whose clock is wrong.
+    const dated = days.filter((day) => day.date);
+    const eventDay = (at) => openDayAt(nowInZone(timezone, new Date(at)), dated).opens;
+    const saved = queue.waiting.find((entry) => entry.body.ticketId === body.ticketId && eventDay(entry.at) === eventDay(Date.now()) && Date.now() - entry.at < SAME_DAY_MS);
     if (saved) {
       queue.flush();
       return { result: 'saved', again: true, id: saved.id, at: saved.at, code: body.ticketId };
@@ -323,7 +330,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
     {error && !correction ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
     {maybeCode ? <div className="mt-sm space-y-sm">
       <Notice tone="error" message={NAME_NEEDS_NETWORK} />
-      <button type="button" className={`${secondaryButtonClass} wrap-anywhere`} aria-disabled={busy} onClick={() => { if (!busyRef.current) run(() => send({ ticketId: maybeCode })); }}>Save “{maybeCode}” as a ticket code</button>
+      <button type="button" className={`${secondaryButtonClass} wrap-anywhere`} aria-disabled={busy} onClick={async () => { if (!busyRef.current && await run(() => send({ ticketId: maybeCode }))) focusCode(); }}>Save “{maybeCode}” as a ticket code</button>
     </div> : null}
     {found ? <FoundPeople found={found} busy={busy} timezone={timezone} onCheckIn={checkPerson} /> : null}
     {result && !sentRefused ? <div className="mt-md space-y-sm">

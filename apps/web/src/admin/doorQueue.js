@@ -55,12 +55,14 @@ export function useDoorQueue({ call, uid }) {
   // Another tab can hold the same list, so each change starts from the stored one,
   // unless the last change could not be stored.
   const change = useCallback((edit) => {
-    const known = storedRef.current ? read(uid) : [];
+    const nameOf = (id) => listRef.current.find((entry) => entry.id === id)?.problem?.name;
+    const known = (storedRef.current ? read(uid) : []).map((entry) => (entry.problem ? { ...entry, problem: { ...entry.problem, name: nameOf(entry.id) } } : entry));
     const next = edit(known.length ? known : listRef.current);
     listRef.current = next;
     setEntries(next);
     try {
-      if (next.length) localStorage.setItem(keyOf(uid), JSON.stringify(next));
+      // The name on a refusal stays in memory: after a reload the notice shows the code.
+      if (next.length) localStorage.setItem(keyOf(uid), JSON.stringify(next, (key, value) => (key === 'name' ? undefined : value)));
       else localStorage.removeItem(keyOf(uid));
       storedRef.current = true;
     } catch { storedRef.current = false; }
