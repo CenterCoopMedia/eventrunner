@@ -55,7 +55,7 @@
   "shape": { "radius": "small", "texture": "flat", "density": "comfortable" },
   "motifSet": "none",
 
-  "$tokens-note": "Remaps existing tier 2 and tier 3 tokens. The schedule uses comfortable vertical padding and the data font for folio text. The definition list widens its term column for the long labels a public notice carries. The pull quote keeps the plain ruled form with a rule at its inline start, like a quoted minute. A table takes the full hairline grid, like a posted schedule. The timeline, the progress bar and the notice bar keep the contract defaults. The other wave 2 devices (the avatar, the dropzone, the repeater, the count, the legend, the state marker, the byline) keep the contract defaults: a public notice adds no treatment of its own.",
+  "$tokens-note": "Remaps existing tier 2 and tier 3 tokens. The schedule uses comfortable vertical padding and the data font for folio text. The definition list widens its term column for the long labels a public notice carries. The pull quote keeps the plain ruled form with a rule at its inline start, like a quoted minute. A table takes the full hairline grid, like a posted schedule. The timeline, the progress bar and the notice bar keep the contract defaults. The other wave 2 devices (the avatar, the dropzone, the repeater, the count, the legend, the state marker, the byline) keep the contract defaults: a public notice adds no treatment of its own. On a home page with cards the days are the rows of a posted agenda, the counts are in the value face, and the cards have a thin grey edge.",
   "tokens": {
     "--session-card-pad-block": "var(--space-md)",
     "--folio-font": "var(--font-data)",
@@ -68,7 +68,25 @@
     "--hero-art-position": "80% 50%",
     "--hero-title-size": "clamp(2.5rem, 5vw, 5rem)",
     "--hero-title-tracking": "-.035em",
-    "--standfirst-size": "var(--text-lead)"
+    "--standfirst-size": "var(--text-lead)",
+    "--home-grid-image": "none",
+    "--home-card-edge-width": "1px",
+    "--home-card-edge-color": "rgb(var(--color-border-control-rgb))",
+    "--home-card-radius": "4px",
+    "--home-card-shadow": "none",
+    "--home-figure-font": "var(--font-mono)",
+    "--home-figure-weight": "500",
+    "--home-figure-tracking": "-.04em",
+    "--home-figure-color": "rgb(var(--color-text-primary-rgb))",
+    "--home-figure-size": "clamp(2.75rem, 4.5vw, 4rem)",
+    "--home-label-color": "rgb(var(--color-text-primary-rgb))",
+    "--home-day-figure-size": "2.25rem",
+    "--home-days-form": "rows",
+    "--home-figures-form": "ruled",
+    "--home-timeline-line-width": "1px",
+    "--home-timeline-line-style": "solid",
+    "--home-timeline-stop-size": ".75rem",
+    "--home-timeline-stop-color": "rgb(var(--color-text-primary-rgb))"
   },
 
   "options": {

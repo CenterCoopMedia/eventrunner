@@ -30,6 +30,8 @@
     "--look-card-surface-rgb": { "look": "surface" },
     "--look-card-muted-rgb": { "look": "muted" },
     "--look-accent-ink-rgb": { "look": "accent" },
+    "--look-panel-rgb": { "look": "panel" },
+    "--look-card-link-rgb": { "look": "link" },
     "--color-ink-motif-rgb": { "alias": "--color-text-secondary-rgb" },
 
     "--rule-hairline-rgb": { "rule": "hairline" },

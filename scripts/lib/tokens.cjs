@@ -68,6 +68,7 @@ const {
   LOOK_PROPERTIES,
   isRgb,
 } = require('./shared-theme.cjs');
+const { siteLookInUse } = require('../../packages/shared/src/themeAppearance.cjs');
 const { FONT_SETS, RADIUS_SCALES } = require('./theme.cjs');
 const { appendFontFallbacks } = require('./font-fallbacks.cjs');
 
@@ -451,8 +452,12 @@ function inlineSvg(assetDir, file) {
  * [data-motif-set] blocks carry them, so no drawing is inlined twice: the
  * figure first shows a second into a wait, after the runtime has written the
  * attribute, and without one the CSS fallbacks show the ampersand.
+ *
+ * Only the site's own set is inline. A site that picks another set after its
+ * build reads that drawing from its file until the next build, so the first
+ * stylesheet does not hold three drawings that no reader of the site sees.
  */
-function waitFigureValues(set) {
+function waitFigureValues(set, inline) {
   const wait = set?.wait;
   if (!wait) {
     return [
@@ -460,11 +465,12 @@ function waitFigureValues(set) {
       ['--motif-wait-drawn', 'none'],
     ];
   }
+  const drawing = (file) => (inline ? inlineSvg(set.assetDir, file) : `url('/motifs/${set.assetDir}/${file}')`);
   return [
     ['--motif-wait-glyph', 'none'],
     ['--motif-wait-drawn', 'block'],
-    ['--motif-wait-body', inlineSvg(set.assetDir, wait.body)],
-    ['--motif-wait-part', inlineSvg(set.assetDir, wait.part)],
+    ['--motif-wait-body', drawing(wait.body)],
+    ['--motif-wait-part', drawing(wait.part)],
     ['--motif-wait-pivot', wait.pivot],
     ['--motif-wait-swing', wait.swing],
   ];
@@ -860,7 +866,14 @@ function printPaletteBlock(policy, names, light) {
  */
 function buildTokenCss(theme, { tokensDir } = {}) {
   const tokens = loadTokens(tokensDir);
-  const { names, values } = resolveColorTokens(theme, tokens);
+  const colors = resolveColorTokens(theme, tokens);
+  // Only the look stylesheet reads the look's measured colours, and a site
+  // that keeps the plain look never downloads it. A site that turns a look
+  // on before its next build gets them from the runtime stylesheet.
+  const names = siteLookInUse(theme)
+    ? colors.names
+    : colors.names.filter((name) => !tokens.semantic.color[name]?.look);
+  const { values } = colors;
   const policy = modePolicy(theme);
   const activePreset = themePresetId(theme);
 
@@ -1069,7 +1082,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     for (const setId of setIds) {
       const slots = [
         ...motifSlotValues(tokens.motifs, setId),
-        ...waitFigureValues(tokens.motifs.sets[setId]),
+        ...waitFigureValues(tokens.motifs.sets[setId], setId === resolveMotifSet(theme)),
         ...nameplateTailValues(tokens.motifs.sets[setId]),
       ];
       lines.push('');

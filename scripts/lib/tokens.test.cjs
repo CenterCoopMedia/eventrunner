@@ -771,9 +771,9 @@ test('the state shares resolve in both modes, and dark carries the higher share'
 });
 
 test('the held-up figure inlines its drawings and falls back to the ampersand', () => {
-  const css = buildTokenCss(THEME);
   const { motifs } = loadTokens();
   for (const [setId, set] of Object.entries(motifs.sets)) {
+    const css = buildTokenCss({ ...THEME, motifSet: setId });
     const block = css.match(new RegExp(`\\[data-motif-set='${setId}'\\] \\{([^}]*)\\}`))[1];
     if (!set.wait) {
       assert.match(block, /--motif-wait-glyph: inline-block;/, `${setId} shows the ampersand`);
@@ -785,6 +785,11 @@ test('the held-up figure inlines its drawings and falls back to the ampersand', 
     // A stalled load must not have to fetch the drawing that explains it.
     for (const layer of ['body', 'part']) {
       assert.match(block, new RegExp(`--motif-wait-${layer}: url\\("data:image/svg\\+xml,%3Csvg `), `${setId} inlines its ${layer}`);
+    }
+    // Another site's first stylesheet names the files instead.
+    const other = buildTokenCss({ ...THEME, motifSet: 'none' }).match(new RegExp(`\\[data-motif-set='${setId}'\\] \\{([^}]*)\\}`))[1];
+    for (const layer of ['body', 'part']) {
+      assert.ok(other.includes(`--motif-wait-${layer}: url('/motifs/${set.assetDir}/${set.wait[layer]}');`), `${setId} names its ${layer}`);
     }
     assert.match(block, new RegExp(`--motif-wait-pivot: ${set.wait.pivot};`));
     assert.match(block, new RegExp(`--motif-wait-swing: ${set.wait.swing};`));
@@ -862,7 +867,7 @@ test('a home look value a style does not state is written nowhere, and a style c
   const contract = Object.keys(JSON.parse(fs.readFileSync(path.join(TOKENS_DIR, 'components.json'), 'utf8'))['home-look']);
   for (const id of THEME_PRESET_IDS) {
     const own = Object.keys(PRESET_REMAPS.presets[id]?.tokens ?? {}).filter((name) => name.startsWith('--home-'));
-    assert.deepEqual(own.length > 0, ['broadsheet', 'atlas', 'zine'].includes(id), id);
+    assert.deepEqual(own.length > 0, id !== 'sketchbook', id);
     const css = buildTokenCss({ preset: id });
     for (const name of contract) assert.equal(css.includes(`${name}:`), own.includes(name), `${id} ${name}`);
   }
@@ -927,5 +932,16 @@ test('every style and every quote choice draws quotation marks, and never two se
       );
       assert.equal(large && inline, false, `${id} ${choice ?? '(recommended)'}: not both sets of marks`);
     }
+  }
+});
+
+test('only a site with a look writes the look colors', () => {
+  const plain = buildTokenCss({ preset: 'nclocal', homeLook: 'plain' });
+  const centered = buildTokenCss({ preset: 'nclocal', homeLook: 'centered' });
+  const looks = Object.entries(loadTokens().semantic.color).filter(([, spec]) => spec.look);
+  assert.equal(looks.length, 5);
+  for (const [name] of looks) {
+    assert.ok(!plain.includes(`${name}:`), `${name} is left out of a plain site`);
+    assert.ok(centered.includes(`${name}:`), `${name} is written for a site with a look`);
   }
 });

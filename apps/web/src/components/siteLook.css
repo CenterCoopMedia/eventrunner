@@ -133,7 +133,8 @@
 [data-home-look] .site-card,
 [data-page-look] .site-card {
   --site-card-edge: var(--home-card-edge-width, 2px);
-  --color-accent-rgb: var(--home-card-accent, var(--brand-primary-rgb));
+  --color-accent-rgb: var(--home-card-accent, var(--look-card-link-rgb, var(--brand-primary-rgb)));
+  --color-text-secondary-rgb: var(--home-card-muted, var(--look-card-muted-rgb, var(--brand-ink-muted-rgb)));
   border-color: var(--home-card-edge-color, var(--look-card-edge));
   border-radius: var(--home-card-radius, 12px);
   background-color: var(--home-card-ground, var(--look-card-surface));
@@ -141,6 +142,18 @@
 }
 @media (forced-colors: none) {
   [data-cards='soft-shadow'] :is([data-home-look], [data-page-look]) .site-card { --site-card-edge: 0px; }
+}
+/* Sponsor logos keep the look's own ground in a style that fills its cards.
+   So does the sign-in box on Tickets: its error text is not measured on a fill. */
+@container style(--home-logos-form: framed) {
+  [data-home-look] .logo-wall .site-card,
+  [data-page-look] .logo-wall.site-card,
+  [data-page-look] [aria-labelledby='ticket-signin-heading'] .site-card {
+    --site-card-edge: 1px;
+    --color-accent-rgb: var(--look-card-link-rgb, var(--brand-primary-rgb));
+    --color-text-secondary-rgb: var(--look-card-muted-rgb, var(--brand-ink-muted-rgb));
+    background-color: var(--look-card-surface);
+  }
 }
 /* index.css takes the top rule off the first row under a section boundary;
    a card there keeps its whole edge. */
@@ -243,6 +256,9 @@
 @media (prefers-contrast: more) {
   [data-home-look] .site-card,
   [data-page-look] .site-card,
+  [data-home-look] .logo-wall .site-card,
+  [data-page-look] .logo-wall.site-card,
+  [data-page-look] [aria-labelledby='ticket-signin-heading'] .site-card,
   [data-cards='sketch'] .site-card,
   [data-cards='soft-shadow'] .site-card {
     --color-text-secondary-rgb: var(--color-text-primary-rgb);
@@ -271,7 +287,9 @@
   --home-card-radius: initial;
   --home-card-shadow: initial;
   --home-card-ground: initial;
+  --home-card-muted: initial;
   --home-days-form: initial;
+  --home-logos-form: initial;
 }
 /* The figures stand beside a heading here, so they keep the look's size. */
 [data-home-look='left'] .home-figures { --home-figure-size: initial; }
@@ -281,11 +299,9 @@
   letter-spacing: var(--home-heading-tracking, var(--text-h2-tracking));
   text-transform: var(--home-heading-transform, none);
 }
-/* Large capitals: a long word breaks rather than running out of the window
-   when the text is at twice its size. */
-@container style(--home-heading-transform: uppercase) {
-  [data-home-look] .section-boundary h2 { overflow-wrap: anywhere; }
-}
+/* A long word breaks rather than running out of the window when the text is
+   at twice its size. */
+[data-home-look] .section-boundary h2 { overflow-wrap: anywhere; }
 /* The grounds run past the stage to the window's edges. */
 .page-surface:has([data-home-look]) { overflow-x: clip; }
 #main-content:has([data-home-look] > .page-section:last-child) { padding-block-end: 0; }
@@ -546,12 +562,52 @@
     --site-card-edge: 1px;
     padding: var(--space-md) var(--space-lg);
     margin: 0 -1px -1px 0;
-    border-color: rgb(var(--color-text-primary-rgb));
+    border-color: var(--home-line);
+  }
+}
+/* A posted agenda: one row to a day, its date and hours at the far end. */
+@container style(--home-days-form: rows) {
+  .home-days {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  [data-home-look='centered'] .home-days {
+    inline-size: 100%;
+    max-inline-size: 56rem;
+    margin-inline: auto;
+  }
+  .home-days .home-day {
+    padding: var(--space-md) var(--space-xs);
+    border-width: 0 0 1px;
+    border-radius: 0;
+    background-color: transparent;
+  }
+  .home-days .home-day:first-child { border-block-start-width: 1px; }
+}
+/* A specimen label: the day's number in roman numerals, then a thin rule. */
+@container style(--home-days-form: label) {
+  .home-days[data-numbered] .home-day { grid-template-columns: minmax(4.5rem, auto) minmax(0, 1fr); }
+  .home-days[data-numbered] .home-day::before {
+    content: counter(home-day, upper-roman);
+    content: counter(home-day, upper-roman) / '';
+    display: grid;
+    place-content: center;
+    align-self: stretch;
+    padding-inline-end: var(--space-md);
+    border-inline-end: 1px solid var(--home-line);
+  }
+}
+@container home-days (width >= 35rem) {
+  @container style(--home-days-form: rows) {
+    .home-days .home-day { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+    .home-days[data-numbered] .home-day { grid-template-columns: 4rem minmax(0, 1fr) auto; }
+    .home-days[data-numbered] .home-day::before { grid-row: 1; align-self: baseline; }
+    .home-day p { text-align: end; }
   }
 }
 @media (forced-colors: none) {
-  @container style(--home-card-edge-width: 0px) {
-    [data-home-look] .timeline .site-card { padding-inline: 0; }
+  @container style(--home-card-ground: transparent) {
+    [data-home-look] :is(.timeline, .logo-wall) .site-card { padding-inline: 0; }
   }
 }
 @container style(--home-figures-form: ruled) {
@@ -561,6 +617,14 @@
   }
   .home-figures > div { padding-inline: clamp(1.1rem, 5vw, 4.5rem); }
   .home-figures > div + div { border-inline-start: 1px solid rgb(var(--rule-hairline-rgb)); }
+}
+@container style(--home-figures-form: label) {
+  .home-figures > div { gap: 0.35rem; }
+  .home-figures dt {
+    padding-block-start: 0.35rem;
+    border-block-start: 1px solid var(--home-line);
+    font-size: 0.875rem;
+  }
 }
 /* In "left" the row of the heading spreads the figures. These two keep
    theirs together, so a rule stands in the middle and the sign is whole. */
@@ -645,19 +709,19 @@
 }
 /* Text at twice its size on a phone: the figure stands over its words. */
 @container home-days (width < 15rem) {
-  @container not style(--home-days-form: initial) {
-    .home-days[data-numbered] .home-day {
-      grid-template-columns: minmax(0, 1fr);
-      margin-inline-start: 0;
-      padding-inline: var(--space-2xs);
-    }
-    .home-days[data-numbered] .home-day::before {
-      position: static;
-      grid-row: auto;
-      justify-self: start;
-    }
-    .home-days[data-numbered] .home-day::after { content: none; }
+  .home-days[data-numbered] .home-day {
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline-start: 0;
+    padding-inline: var(--space-2xs);
   }
+  .home-days[data-numbered] .home-day::before {
+    position: static;
+    grid-row: auto;
+    justify-self: start;
+    padding-inline: 0;
+    border-inline-width: 0;
+  }
+  .home-days[data-numbered] .home-day::after { content: none; }
 }
 
 /* Both timelines: the year in a large figure, a ring on a dashed line. */
@@ -678,7 +742,7 @@
   block-size: var(--home-stop);
   border: var(--home-timeline-stop-width, 2px) solid var(--home-timeline-stop-color, var(--home-figure-ink));
   border-radius: 50%;
-  background-color: rgb(var(--color-surface-rgb));
+  background-color: var(--home-timeline-stop-fill, rgb(var(--color-surface-rgb)));
 }
 [data-home-look] .timeline__entry::after { content: none; }
 
@@ -855,9 +919,9 @@
   [data-page-look] .map-card > :first-child { grid-row: span 2; aspect-ratio: 16 / 9; }
 }
 
-/* A card with no edge starts at the text edge, as on the home page. */
+/* A card with no ground starts at the text edge, as on the home page. */
 @media (forced-colors: none) {
-  @container style(--home-card-edge-width: 0px) {
+  @container style(--home-card-ground: transparent) {
     [data-page-look] .site-card { padding-inline: 0; }
   }
 }
@@ -1381,4 +1445,10 @@
   .schedule-slot__clock { font-size: 2.25rem; }
   .schedule-slot__sessions { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
 
+}
+
+/* Spanish names are longer: with this gap they keep one line at 640px. A site
+   with no look option keeps the gap that it has. */
+@media (max-width: 679px) {
+  .site-header-nav[data-placement='top'] > ul:lang(es) { column-gap: var(--space-xs); }
 }

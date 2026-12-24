@@ -53,7 +53,7 @@ Use this style for universities, public agencies, and organizations with formal 
 
 **font-note.** Uses Merriweather for headings, Public Sans for body text and labels, and IBM Plex Mono for times, room codes, and identifiers.
 
-**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The schedule uses comfortable vertical padding and the data font for folio text. The definition list widens its term column for the long labels a public notice carries. The pull quote keeps the plain ruled form with a rule at its inline start, like a quoted minute. A table takes the full hairline grid, like a posted schedule. The timeline, the progress bar and the notice bar keep the contract defaults. The other wave 2 devices (the avatar, the dropzone, the repeater, the count, the legend, the state marker, the byline) keep the contract defaults: a public notice adds no treatment of its own.
+**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The schedule uses comfortable vertical padding and the data font for folio text. The definition list widens its term column for the long labels a public notice carries. The pull quote keeps the plain ruled form with a rule at its inline start, like a quoted minute. A table takes the full hairline grid, like a posted schedule. The timeline, the progress bar and the notice bar keep the contract defaults. The other wave 2 devices (the avatar, the dropzone, the repeater, the count, the legend, the state marker, the byline) keep the contract defaults: a public notice adds no treatment of its own. On a home page with cards the days are the rows of a posted agenda, the counts are in the value face, and the cards have a thin grey edge.
 
 ### Heading face: `headingFace`
 
@@ -149,7 +149,7 @@ Use this style for publications, media conferences, and newsroom events.
 
 **font-note.** Uses Fraunces for headings, Newsreader for body text, Plex Sans for labels and data, and Plex Mono for figures and identifiers.
 
-**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The style uses the data font for folio text and a strong rule below each section heading. The definition list keeps the data face for its terms in a wide column. The pull quote sits between strong rules with a large opening mark. An urgent notice takes the nameplate rule, and table heads are set in small capitals over a strong rule. The standfirst is set in the heading typeface at regular weight.
+**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The style uses the data font for folio text and a strong rule below each section heading. The definition list keeps the data face for its terms in a wide column. The pull quote sits between strong rules with a large opening mark. An urgent notice takes the nameplate rule, and table heads are set in small capitals over a strong rule. The standfirst is set in the heading typeface at regular weight. On a home page with cards one strong rule opens each section, there are no boxes, and the numbers are in the value face.
 
 ### Heading face: `headingFace`
 
@@ -448,7 +448,7 @@ Use this style for environmental events, science programs, and regional gatherin
 
 **motif-note.** Botanical line drawings are enabled by default. The site can show them in the masthead mark, masthead divider, and public empty state. A client logo replaces the masthead mark. Clients can select no illustrations or the fauna set.
 
-**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The style uses a hairline plate frame, visible specimen-label rules, visible field names, the data font for folio text, and no marginalia by default. The definition list sets its terms as label keys in the monospaced font. The pull quote takes a hairline at its inline start, like a field note, and no rules above or below. The timeline tick is longer, the progress fill is clay, the notice word and table heads are label keys in the monospaced font, and a table head is ruled at the hairline. The avatar takes square corners, the legend and the byline the monospaced font, and the standfirst is italic.
+**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The style uses a hairline plate frame, visible specimen-label rules, visible field names, the data font for folio text, and no marginalia by default. The definition list sets its terms as label keys in the monospaced font. The pull quote takes a hairline at its inline start, like a field note, and no rules above or below. The timeline tick is longer, the progress fill is clay, the notice word and table heads are label keys in the monospaced font, and a table head is ruled at the hairline. The avatar takes square corners, the legend and the byline the monospaced font, and the standfirst is italic. On a home page with cards a day is a specimen label with its number in roman numerals and a thin single edge; the double rule stays with plates.
 
 ### Heading face: `headingFace`
 
@@ -764,7 +764,7 @@ Built for the NC Local News & Information Summit.
 
 **font-note.** Uses Merriweather for headings and body text, Cabin for labels and data, and Plex Mono for figures and identifiers.
 
-**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The style uses the data font for folio text and a strong rule below each section heading. The definition list keeps the data face for its terms in a wide column. The pull quote sits between strong rules with a large opening mark. An urgent notice takes the nameplate rule, and table heads are set in small capitals over a strong rule. The standfirst is set in the heading typeface at regular weight.
+**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The style uses the data font for folio text and a strong rule below each section heading. The definition list keeps the data face for its terms in a wide column. The pull quote sits between strong rules with a large opening mark. An urgent notice takes the nameplate rule, and table heads are set in small capitals over a strong rule. The standfirst is set in the heading typeface at regular weight. On a home page with cards the cards are filled with the light brand color, sponsor logos stay on the plain card, and the numbers are in the headline face.
 
 ### Heading face: `headingFace`
 

@@ -8,6 +8,7 @@ import tokens from '../scripts/lib/tokens.cjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
 
+const UNSET = Object.keys(tokens.loadTokens().components['home-look']).map((name) => `${name}: initial;`).join(' ');
 const EVIDENCE = path.join('test-results', 'admin-visual-evidence');
 const event = () => adminDb().doc('config/event');
 const theme = () => adminDb().doc('config/theme');
@@ -28,14 +29,14 @@ test.afterAll(async () => {
   await theme().set(savedTheme);
 });
 
-// The card edges of the look itself, and of each style that states its own.
-const EDGES = { '': ['2px'], broadsheet: ['1px', '0px'], atlas: ['1px'], zine: ['3px'] };
+// The card edges of the look itself, which Sketchbook has, and of each style that states its own.
+const EDGES = { sketchbook: ['2px'], broadsheet: ['1px', '0px'], atlas: ['1px'], zine: ['3px'], civic: ['1px 0px', '0px 0px 1px', '1px'], newsroom: ['1px', '0px'], 'field-guide': ['1px'], nclocal: ['0px', '1px'] };
 const RUNS = [['centered', 1440, 3600], ['centered', 390, 5200], ['left', 1440, 3600], ['left', 390, 5200]].flatMap((run) => (
-  run[0] === 'centered' ? Object.keys(EDGES).map((style) => [...run, style]) : [[...run, '']]));
+  run[0] === 'centered' ? Object.keys(EDGES).map((style) => [...run, style]) : [[...run, 'sketchbook']]));
 for (const [look, width, height, style] of RUNS) {
-  test(`${look}${style && ` in ${style}`} stands still while it loads and fits at ${width}px`, async ({ page }) => {
+  test(`${look} in ${style} stands still while it loads and fits at ${width}px`, async ({ page }) => {
     await event().set({ ...saved, historicalDemo: false });
-    const styled = { ...(style && { preset: style, optionPicks: {}, cards: '' }) };
+    const styled = { preset: style, optionPicks: {}, cards: '' };
     await theme().set({ ...savedTheme, ...styled, homeLook: look, mode: 'light' });
     await page.addInitScript(() => {
       globalThis.__shift = 0;
@@ -49,16 +50,15 @@ for (const [look, width, height, style] of RUNS) {
       await route.fulfill({ response, body: `${await response.text()}\neventConfig.historicalDemo = false;\nObject.assign(theme, ${JSON.stringify({ ...styled, homeLook: look })});` });
     });
 
-    // The build writes the style's own values and fonts in its theme.css too.
-    if (style) {
-      await page.addInitScript((css) => {
-        new globalThis.MutationObserver((_, watcher) => {
-          if (!globalThis.document.head) return;
-          watcher.disconnect();
-          globalThis.document.head.append(Object.assign(globalThis.document.createElement('style'), { textContent: css }));
-        }).observe(globalThis.document, { childList: true, subtree: true });
-      }, tokens.buildTokenCss({ ...savedTheme, ...styled }).replaceAll(':root', ':root:root'));
-    }
+    // The build writes the style's own values and fonts in its theme.css, and
+    // none of the seeded style's.
+    await page.addInitScript((css) => {
+      new globalThis.MutationObserver((_, watcher) => {
+        if (!globalThis.document.head) return;
+        watcher.disconnect();
+        globalThis.document.head.append(Object.assign(globalThis.document.createElement('style'), { textContent: css }));
+      }).observe(globalThis.document, { childList: true, subtree: true });
+    }, `:root:root { ${UNSET} }\n${tokens.buildTokenCss({ ...savedTheme, ...styled }).replaceAll(':root', ':root:root')}`);
 
     // Tall enough that every section is on screen, so each one is measured.
     await page.setViewportSize({ width, height });
@@ -90,7 +90,7 @@ for (const [look, width, height, style] of RUNS) {
     // The grounds reach the window's edges and make no sideways scroll.
     expect(await page.evaluate(() => { globalThis.scrollTo(500, 0); return globalThis.scrollX; })).toBe(0);
     fs.mkdirSync(EVIDENCE, { recursive: true });
-    const shot = (state) => page.screenshot({ path: path.join(EVIDENCE, `home-look-${look}${style && `-${style}`}-${width}-${state}.png`), animations: 'disabled' });
+    const shot = (state) => page.screenshot({ path: path.join(EVIDENCE, `home-look-${look}-${style}-${width}-${state}.png`), animations: 'disabled' });
     await shot('light');
     await theme().set({ ...savedTheme, homeLook: look, mode: 'dark' });
     await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');

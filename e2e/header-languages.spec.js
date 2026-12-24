@@ -10,17 +10,21 @@ test.use({ trace: 'off', screenshot: 'off' });
 
 const EVIDENCE = path.join('test-results', 'admin-visual-evidence');
 const event = () => adminDb().doc('config/event');
+const theme = () => adminDb().doc('config/theme');
 const LIVE = { historicalDemo: false, contentLanguages: { default: 'en', available: ['en', 'es'] } };
 let saved;
+let savedTheme;
 let putContentBack;
 
 test.beforeAll(async () => {
   putContentBack = await setBuiltContent();
   saved = (await event().get()).data();
+  savedTheme = (await theme().get()).data();
 });
 test.afterAll(async () => {
   await putContentBack?.();
   await event().set(saved);
+  await theme().set(savedTheme);
 });
 
 const SHORT = 'Harbor';
@@ -88,3 +92,25 @@ for (const [width, name] of [[1440, SHORT], [1440, LONG], [1024, SHORT], [768, L
     await shot('es');
   });
 }
+
+test('the Spanish navigation keeps one row at 640px on a site with a look option', async ({ page }) => {
+  await event().set({ ...saved, ...LIVE });
+  await theme().set({ ...savedTheme, homeLook: 'left' });
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.goto('/?lang=es');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+  const items = page.locator('.site-header-nav > ul').first();
+  await expect(items).toBeVisible();
+  await expect(page.locator('link[data-site-look], link[href*="siteLook"]')).not.toHaveCount(0);
+  await expect(items).toHaveCSS('column-gap', '8px');
+  // The widths of a live site's five links and its menu button in Sketchbook's font.
+  const tops = await items.evaluate((list) => {
+    list.replaceChildren(...[44, 65, 61, 94, 77, 44].map((wide) => {
+      const item = globalThis.document.createElement('li');
+      item.style.cssText = `inline-size: ${wide}px; block-size: 44px`;
+      return item;
+    }));
+    return [...list.children].map((item) => Math.round(item.getBoundingClientRect().top));
+  });
+  expect(new Set(tops).size).toBe(1);
+});
