@@ -33,16 +33,17 @@ export default function DefaultAvatarPicker({ value, onChange, namePrefix, tone 
       <legend className={legendClass}>
         {text('Or pick a neutral avatar', 'O elige un avatar neutro')}
       </legend>
-      <div className="mt-xs grid grid-cols-[repeat(auto-fill,6rem)] items-center gap-xs">
-        <Radio
-          className="!items-center"
-          name={`${namePrefix}-default-avatar`}
-          value="none"
-          label={text('None', 'Ninguno')}
-          tone={tone}
-          checked={selected === 'none'}
-          onChange={() => onChange('')}
-        />
+      <div className="mt-xs grid grid-cols-[repeat(auto-fill,6rem)] gap-xs">
+        <div className="col-span-full">
+          <Radio
+            name={`${namePrefix}-default-avatar`}
+            value="none"
+            label={text('None', 'Ninguno')}
+            tone={tone}
+            checked={selected === 'none'}
+            onChange={() => onChange('')}
+          />
+        </div>
         {DEFAULT_AVATARS.map((avatar) => (
           <Radio
             key={avatar.path}
