@@ -154,7 +154,7 @@ export default function Header({
   // change weight when a reader goes from Home to an inner page. A name that
   // does not fit its line takes another one: it is never cut.
   const title = (
-    <span className={`site-header-title block min-w-0 max-w-full wrap-break-word sm:text-balance font-bold${titleClass}`}>
+    <span className={`site-header-title block min-w-0 max-w-full break-words sm:text-balance font-bold${titleClass}`}>
       {name}
     </span>
   );
