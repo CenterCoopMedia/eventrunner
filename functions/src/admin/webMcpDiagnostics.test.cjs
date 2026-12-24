@@ -36,7 +36,7 @@ function config() {
         webhookId: 'private-hook',
       },
     },
-    theme: { placeholderLogos: [] },
+    theme: { logos: { mark: 'branding/a1/mark.png', favicon: 'branding/a2/icon.png', ogDefault: 'branding/a3/card.png' } },
     bootstrap: { adminEmails: ['admin@example.org', 'backup@example.org'] },
   };
 }

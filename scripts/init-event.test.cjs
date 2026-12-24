@@ -661,7 +661,7 @@ test('--check passes once every row is satisfied', async () => {
   });
   await quietly(() => runAttestAuth({ db, store, dryRun: false, env: ENV, now: () => 0 }));
   const theme = (await db.collection('config').doc('theme').get()).data();
-  await db.collection('config').doc('theme').set({ ...theme, placeholderLogos: [] });
+  await db.collection('config').doc('theme').set({ ...theme, logos: { ...theme.logos, mark: 'branding/a1/mark.png', favicon: 'branding/a2/icon.png', ogDefault: 'branding/a3/card.png' } });
   const bootstrap = (await db.collection('config').doc('bootstrap').get()).data();
   await db.collection('config').doc('bootstrap').set({
     ...bootstrap,

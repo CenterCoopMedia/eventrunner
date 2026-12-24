@@ -62,6 +62,8 @@ Open **Set up your event**, under **Overview** on the rail. It is a stepper: one
 | Set up your event email | You and the Event Runner team | The Event Runner team tells you if anything is needed from you |
 | Connect ticket sales | You | The Event Runner console. Ticketing shows the result |
 
+**Upload your logos** is done when your site shows no starter picture: the square icon, the favicon and the social sharing image are your own files. The social sharing image must be a PNG, JPG, WebP or GIF, because link previews cannot show an SVG. The step opens again when you remove one of them. A primary logo is optional. Without one, the site shows your name.
+
 Each task shows **Done** or **To do**. The server decides the state. It uses the same check that the Event Runner team runs. Select **Check again** after you finish a task.
 
 **Hosting status** shows Google sign-in and any other hosting checks separately, as **Ready** or **Awaiting Event Runner setup**. The Event Runner team manages these checks. They are read-only, have no action for you, and do not count as numbered tasks.
