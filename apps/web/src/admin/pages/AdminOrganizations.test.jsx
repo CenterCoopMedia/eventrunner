@@ -790,9 +790,10 @@ const REQUESTS = [{
 
 async function pushRepresentatives(grants = GRANTS, requests = REQUESTS) {
   await waitForListener(adminSubscriptions, 'organization_representatives', 'organization_edit_requests');
+  const server = { fromCache: false, hasPendingWrites: false };
   act(() => {
-    adminSubscriptions.get('organization_representatives')(grants);
-    adminSubscriptions.get('organization_edit_requests')(requests);
+    adminSubscriptions.get('organization_representatives')(grants, server);
+    adminSubscriptions.get('organization_edit_requests')(requests, server);
   });
 }
 
