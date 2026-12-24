@@ -3,7 +3,10 @@
 /**
  * The Stripe connection's ended state (ticket_catalog/connection). Stripe
  * refusing the stored key and Stripe's deauthorization notice both end it.
- * docs/DEPLOY_RUNBOOK.md §12.5.1 reopens paid sales.
+ * After an Owner connected again (stripeReconnect.cjs), `reconnect` is on it:
+ * `moving` while the new key is on its way, `failed` when that run stopped
+ * (scripts/provision-client.cjs), and `waiting` when Stripe accepts the key
+ * but not payments yet. Only confirmStripeConnection takes the state away.
  */
 const { validateTicketCatalog, hasOpenPaidSales } = require('shared/ticketCommerce');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
@@ -47,7 +50,7 @@ async function alertEndedStripeConnection({ db, provider, notifyOperator, now = 
   const result = await notifyOperator({
     kind: 'stripe-connection-ended',
     title: 'Stripe refused the site\'s key while paid sales are open',
-    summary: 'Paid ticket sales are closed. Free tickets still work. Follow docs/DEPLOY_RUNBOOK.md §12.5.1 to reopen paid sales.',
+    summary: 'Paid ticket sales are closed. Free tickets still work. An Owner can connect Stripe again on the Ticketing page (docs/DEPLOY_RUNBOOK.md §12.5.1).',
     fields: { endedAt: endedAt instanceof Date ? endedAt.toISOString() : null },
     dedupeKey: 'stripe-connection-ended',
   });
@@ -55,4 +58,39 @@ async function alertEndedStripeConnection({ db, provider, notifyOperator, now = 
   return true;
 }
 
-module.exports = { endStripeConnection, alertEndedStripeConnection };
+/**
+ * After an Owner connected Stripe again: ask Stripe with the key that this
+ * function runs with. While the old key is still here, Stripe refuses it and
+ * nothing changes. When Stripe accepts it and allows payments, take the ended
+ * state away, which opens paid sales with the same catalog, and tell the
+ * Owners once.
+ * @returns {Promise<boolean>} true when this call opened paid sales
+ */
+async function confirmStripeConnection({ db, provider, notifyOperator, now = () => new Date(), log = console }) {
+  if (provider?.name !== 'stripe') return false;
+  const ref = db.collection(CATALOG).doc(CONNECTION);
+  const reconnecting = (snap) => snap.data()?.ended === true && Boolean(snap.data().reconnect);
+  if (!reconnecting(await ref.get())) return false;
+  const chargesEnabled = await provider.checkChargesEnabled();
+  if (chargesEnabled === null) return false;
+  const opened = await db.runTransaction(async (tx) => {
+    const policy = await checkDemoWrites({ db, transaction: tx });
+    throwIfDemoPolicyUnavailable(policy);
+    const snap = await tx.get(ref);
+    if (!policy.ok || !reconnecting(snap)) return false;
+    if (chargesEnabled) tx.delete(ref);
+    else if (snap.data().reconnect.state !== 'waiting') tx.set(ref, { reconnect: { state: 'waiting', at: now() } }, { merge: true });
+    return chargesEnabled;
+  });
+  if (!opened) return false;
+  const result = await notifyOperator({
+    kind: 'stripe-connection-open',
+    title: 'Stripe is connected again',
+    summary: 'Paid ticket sales are open again with the same tickets and dates. Sales that an organizer paused stay paused.',
+    dedupeKey: 'stripe-connection-open',
+  });
+  if (!result?.delivered) log.warn('ticketing: the Owners did not get the Stripe email', { sink: result?.sink || 'unknown' });
+  return true;
+}
+
+module.exports = { endStripeConnection, alertEndedStripeConnection, confirmStripeConnection };

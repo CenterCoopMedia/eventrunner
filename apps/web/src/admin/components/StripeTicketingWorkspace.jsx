@@ -1,6 +1,5 @@
 import TextDisclosure from './TextDisclosure.jsx';
 import { plannerMessage } from '../plannerErrors.js';
-import { CONSOLE_ORIGIN } from '../consoleOrigin.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { hasOpenPaidSales } from 'shared/ticketCommerce';
@@ -14,6 +13,7 @@ import StripeTicketList from './StripeTicketList.jsx';
 import StripeOrderDetail from './StripeOrderDetail.jsx';
 import StripeCompPanel from './StripeCompPanel.jsx';
 import StripeCheckInPanel from './StripeCheckInPanel.jsx';
+import StripeReconnect from './StripeReconnect.jsx';
 import StripePromoCodesPanel from './StripePromoCodesPanel.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
 
@@ -94,13 +94,9 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
         <span>Visitors cannot buy tickets. Off in Ticket settings:</span>
         {switchesOff.map(([name, label]) => isOperator ? <button key={name} type="button" className={linkButtonClass} onClick={() => showSwitch(name)}>{label}</button> : <span key={name}>{label}</span>)}
       </div> : null}
-      {connectionEnded ? <div className="mt-sm">
-        <Notice tone="caution" message="Paid ticket sales are closed because the Stripe connection ended. ">
-          Check the connection in <a href={CONSOLE_ORIGIN} className="font-semibold underline underline-offset-2">Event Runner Console</a>.
-        </Notice>
-      </div> : null}
+      <StripeReconnect call={call} data={data} isOperator={isOperator} onData={setData} onRefresh={bump} />
       {chargesDisabled ? <div className="mt-sm"><Notice tone="caution" message="Stripe has disabled payments on this account. Check your Stripe Dashboard, then refresh this page." /></div> : null}
-      {warnAboutDisconnect ? <div className="mt-sm"><Notice tone="caution" message="Disconnecting Stripe in the console stops open and scheduled paid ticket sales. Reconnecting is not guaranteed." /></div> : null}
+      {warnAboutDisconnect ? <div className="mt-sm"><Notice tone="caution" message="Disconnecting Stripe in the console stops open and scheduled paid ticket sales. An Owner can connect the same Stripe account again on this page." /></div> : null}
       {data.inventory ? <dl className="mt-sm grid gap-sm sm:grid-cols-3"><div><dt className="text-admin-base font-semibold">Event capacity</dt><dd className="font-admin-data">{data.catalog?.capacity ?? 'Not configured'}</dd></div><div><dt className="text-admin-base font-semibold">Seats reserved in checkout</dt><dd className="font-admin-data">{data.inventory.held || 0}</dd></div><div><dt className="text-admin-base font-semibold">Seats issued</dt><dd className="font-admin-data">{data.inventory.sold || 0}</dd></div></dl> : null}
       {error && pause === null ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
     </Panel>

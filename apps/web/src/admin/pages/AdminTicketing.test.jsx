@@ -313,7 +313,7 @@ describe('AdminTicketing', () => {
       throw new Error(`unexpected call: ${name}`);
     });
     renderTicketing();
-    expect(await screen.findByText('Disconnecting Stripe in the console stops open and scheduled paid ticket sales. Reconnecting is not guaranteed.')).toBeVisible();
+    expect(await screen.findByText('Disconnecting Stripe in the console stops open and scheduled paid ticket sales. An Owner can connect the same Stripe account again on this page.')).toBeVisible();
   });
 
   it('shows recorded Stripe closure and keeps check-in available', async () => {
@@ -329,9 +329,8 @@ describe('AdminTicketing', () => {
     });
     renderTicketing();
     expect(await screen.findByText('Paid sales closed')).toBeVisible();
-    const link = screen.getByRole('link', { name: 'Event Runner Console' });
-    expect(link).toHaveAttribute('href', 'https://console.eventrunner.org');
-    expect(link.closest('[role="status"]')).toHaveTextContent('Paid ticket sales are closed because the Stripe connection ended.');
+    expect(screen.getByText(/Paid ticket sales are closed because the Stripe connection ended\./)).toHaveTextContent('An Owner can connect Stripe again.');
+    expect(screen.queryByRole('button', { name: 'Connect Stripe again' })).not.toBeInTheDocument();
     expect(screen.queryByText('New sales enabled')).not.toBeInTheDocument();
     expect(screen.queryByText(/Disconnecting Stripe in the console/)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Ticket code for check-in')).toBeInTheDocument();
