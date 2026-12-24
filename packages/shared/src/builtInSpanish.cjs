@@ -2,7 +2,8 @@
 
 // The Spanish of the words a new site is set up with (scripts/lib/seed.cjs):
 // page names, section headings and a few labels (#2055). A record is read in
-// Spanish here only while its English is still the word it was set up with. An
+// Spanish here only while it is one that setup made, by its id, and its English
+// is still the word it was set up with. An
 // organizer's own Spanish comes first, and an organizer's own English stays as
 // typed. scripts/lib/builtInSpanish.test.cjs fails when a seeded name has no
 // Spanish here.
@@ -52,6 +53,7 @@ const NAMES = Object.freeze({
   Introduction: 'Introducción',
   'Questions and answers': 'Preguntas y respuestas',
   'What we expect': 'Qué esperamos',
+  Reporting: 'Cómo denunciar un problema',
   'Ways to reach us': 'Cómo contactarnos',
   'What we collect': 'Qué datos recopilamos',
   'Who we share it with': 'Con quién los compartimos',
@@ -74,8 +76,11 @@ const NAMES = Object.freeze({
   'Getting around': 'Cómo moverse',
 });
 
-// On any other section this word is about journalism.
-const CONDUCT_REPORTING = Object.freeze({ Reporting: 'Cómo denunciar un problema' });
+// The records setup makes. The same word on a page or section an organizer
+// added is their own: "Guidelines" there may be for attendees.
+const PAGE_IDS = new Set(['home', 'schedule', 'speakers', 'sponsors', 'travel', 'faq', 'conduct', 'contact', 'privacy', 'terms',
+  'attendees', 'updates', 'recap', 'guidelines', 'city_guide']);
+const SECTION_ID = /^(?:hero|info|details|highlights|stats|history|sponsors|footer|sponsor_packages|(?:travel|faq|conduct|contact|privacy|terms|recap|guidelines|city_guide)_[a-z]+)$/;
 
 // The seeded blocks whose label is finished text, not an instruction.
 const BLOCK_LABELS = Object.freeze({
@@ -93,8 +98,7 @@ function builtInNames(record, fields) {
   const spanish = {};
   for (const field of fields) {
     if (typeof record[field] !== 'string' || !record[field].trim()) continue;
-    const word = own(NAMES, record[field])
-      ?? (record.id === 'conduct_reporting' ? own(CONDUCT_REPORTING, record[field]) : null);
+    const word = own(NAMES, record[field]);
     // One coherent unit, as in resolveContentVariant.
     if (!word) return null;
     spanish[field] = word;
@@ -102,16 +106,13 @@ function builtInNames(record, fields) {
   return Object.keys(spanish).length ? spanish : null;
 }
 
-function builtInBlock(block) {
-  // A note is the organizer's own text, and a block has one language mark.
-  if (block.blockType === 'fact' && block.note && block.seeded !== true) return null;
-  const label = own(BLOCK_LABELS[`${block.section}.${block.field}`] ?? {}, block.label);
-  return label ? { label } : null;
-}
 
 /**
  * resolveContentVariant for text on the screen: where the organizer has no
- * Spanish, the words the site was set up with read in Spanish.
+ * Spanish, the words the site was set up with read in Spanish. A fact's value
+ * and note are the organizer's, so only its label changes: `labelLanguage`
+ * marks it. `groupLabel` is what a link group's name says; `group` stays the
+ * key, so two groups never become one.
  *
  * @returns {{ value: object, language: 'en'|'es' }}
  */
@@ -120,17 +121,18 @@ function resolveDisplayVariant(record, kind, requestedLanguage, event = {}) {
   if (!record || variant.requestedLanguage !== 'es' || !contentLanguages(event).available.includes('es')) return variant;
   let { value, language } = variant;
   if (language !== 'es') {
-    const spanish = kind === 'page' ? builtInNames(record, record.systemPage === true ? ['label'] : ['label', 'title'])
-      : kind === 'section' ? builtInNames(record, ['label'])
-        : kind === 'block' ? builtInBlock(record) : null;
-    if (spanish) {
-      value = { ...record, ...spanish };
+    const spanish = kind === 'page' && PAGE_IDS.has(record.id) ? builtInNames(record, record.systemPage === true ? ['label'] : ['label', 'title'])
+      : kind === 'section' && SECTION_ID.test(record.id) ? builtInNames(record, ['label']) : null;
+    const label = kind === 'block' ? own(BLOCK_LABELS[`${record.section}.${record.field}`] ?? {}, record.label) : null;
+    if (label && record.blockType === 'fact') {
+      value = { ...record, label, labelLanguage: 'es' };
+    } else if (spanish || label) {
+      value = { ...record, ...(spanish ?? { label }) };
       language = 'es';
     }
   }
-  // Links are grouped by this word, so every link under it changes together.
   const group = kind === 'block' && record.blockType === 'link_group' ? own(LINK_GROUPS, record.group) : null;
-  if (group) value = { ...value, group };
+  if (group) value = { ...value, groupLabel: group };
   return { ...variant, value, language, fallback: language !== 'es' };
 }
 

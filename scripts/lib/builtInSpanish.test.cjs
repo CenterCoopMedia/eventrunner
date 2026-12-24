@@ -33,8 +33,9 @@ test('an organizer’s own words stay as typed, and their own Spanish comes firs
   // A page whose title was changed is one unit, in English.
   const faq = defaultPages().find((page) => page.id === 'faq');
   assert.equal(spanish({ ...faq, title: 'Ask us' }, 'page').value.label, 'FAQ');
-  // The word means journalism on any section but the code of conduct's.
-  assert.equal(spanish({ id: 'custom', label: 'Reporting' }, 'section').value.label, 'Reporting');
+  // The same word on a page or section the organizer added is their own.
+  assert.equal(spanish({ id: 'newsroom-reporting', label: 'Reporting' }, 'section').value.label, 'Reporting');
+  assert.equal(spanish({ id: 'attendee-rules', label: 'Guidelines' }, 'page').value.label, 'Guidelines');
 });
 
 test('English readers, one-language sites and the approved-Spanish questions see no change', () => {
@@ -50,13 +51,17 @@ test('the seeded links and facts read in Spanish until they are rewritten', () =
   const blocks = buildSeedContent({ pages, docs: { event, providers: {}, features: {} } });
   const read = (id) => spanish(blocks.find((block) => block.id === id), 'block').value;
   assert.equal(read('footer__contact_link').label, 'Contactar con la organización');
-  assert.equal(read('footer__contact_link').group, 'Acerca del evento');
+  assert.equal(read('footer__contact_link').groupLabel, 'Acerca del evento');
+  assert.equal(read('footer__contact_link').group, 'About', 'the key stays, so two groups never become one');
   assert.equal(read('contact_channels__support').label, 'Escribir a la organización');
   assert.equal(read('info__where').label, 'Dónde');
   assert.equal(read('info__where').value, 'Harbor Hall');
+  // Only the label is marked Spanish: the value is the organizer's.
+  const who = spanish({ blockType: 'fact', section: 'info', field: 'who', label: 'Who', value: 'Local newsroom staff' }, 'block');
+  assert.deepEqual([who.value.label, who.value.labelLanguage, who.language], ['Para quién', 'es', 'en']);
   // Another link in the group keeps its own words and stays in the group.
   const mine = { blockType: 'link_group', section: 'footer', field: 'press', group: 'About', label: 'Press kit', url: '/press' };
-  assert.deepEqual([spanish(mine, 'block').value.group, spanish(mine, 'block').value.label, spanish(mine, 'block').language], ['Acerca del evento', 'Press kit', 'en']);
+  assert.deepEqual([spanish(mine, 'block').value.groupLabel, spanish(mine, 'block').value.label, spanish(mine, 'block').language], ['Acerca del evento', 'Press kit', 'en']);
 });
 
 test('a day set up as "Day 1" reads in Spanish, and a named day stays as typed', () => {

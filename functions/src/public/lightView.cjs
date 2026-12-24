@@ -240,7 +240,7 @@ function blockHtml(block, { resolveLink, venue }) {
     case 'stat': return paragraph([[text(block.value), text(block.label)].filter(Boolean).join(' '), text(block.takeaway),
       text(block.description), text(block.source)].filter(Boolean).join('\n'));
     case 'fact': return text(block.label) && text(block.value)
-      ? `<p><b>${escapeHtml(text(block.label))}:</b> ${escapeHtml(text(block.value))}${
+      ? `<p><b${block.labelLanguage ? ` lang="${block.labelLanguage}"` : ''}>${escapeHtml(text(block.label))}:</b> ${escapeHtml(text(block.value))}${
         text(block.note) ? `<br>${escapeHtml(text(block.note))}` : ''}</p>` : '';
     case 'quote': return text(block.text)
       ? `<blockquote>${paragraph(block.text)}${paragraph(block.attribution)}</blockquote>` : '';

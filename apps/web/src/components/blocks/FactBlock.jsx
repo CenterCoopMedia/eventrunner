@@ -32,7 +32,7 @@ export function factDraws(block) {
 export default function FactBlock({ block, more = null }) {
   if (!factDraws(block)) return null;
   return (
-    <DefinitionPair term={text(block.label)} note={text(block.note)} more={more} lang={block.publicLanguage}>
+    <DefinitionPair term={block.labelLanguage ? <span lang={block.labelLanguage}>{text(block.label)}</span> : text(block.label)} note={text(block.note)} more={more} lang={block.publicLanguage}>
       {text(block.value)}
     </DefinitionPair>
   );

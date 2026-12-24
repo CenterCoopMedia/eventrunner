@@ -85,7 +85,7 @@ function FooterGroup({ name, links, linkClass }) {
     <div>
       {name ? (
         <p id={labelId} className="font-semibold text-text-primary">
-          {name}
+          {links.find((block) => block.groupLabel)?.groupLabel ?? name}
         </p>
       ) : null}
       <ul {...(name ? { 'aria-labelledby': labelId } : null)}>
