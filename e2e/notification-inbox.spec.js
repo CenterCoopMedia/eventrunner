@@ -163,18 +163,21 @@ test.describe.serial('reply notification inbox', () => {
   });
 
   test('switching accounts on one page clears the owner inbox', async () => {
+    const signOut = async () => {
+      // Sign-out reloads the page, and the signed-out form shows before that.
+      // The sign-in's own goto competes with the reload and may never end.
+      const reloaded = ownerPage.waitForEvent('load');
+      await ownerPage.getByRole('button', { name: 'Sign out' }).click();
+      await reloaded;
+      await expect(ownerPage.getByLabel('Email address', { exact: true })).toBeVisible();
+    };
     await ownerPage.goto('/signin');
-    await ownerPage.getByRole('button', { name: 'Sign out' }).click();
-    await expect(ownerPage.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-    // The signed-in page shares this heading. The form marks completed sign-out.
-    await expect(ownerPage.getByLabel('Email address', { exact: true })).toBeVisible();
+    await signOut();
     await signIn(ownerPage, THIRD);
     await ownerPage.goto('/dashboard');
     await expect(panel(ownerPage)).toContainText('No reply notifications yet.');
     await ownerPage.goto('/signin');
-    await ownerPage.getByRole('button', { name: 'Sign out' }).click();
-    await expect(ownerPage.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-    await expect(ownerPage.getByLabel('Email address', { exact: true })).toBeVisible();
+    await signOut();
     await signIn(ownerPage, OWNER);
     await ownerPage.goto('/dashboard');
     await expect(rowForRoot(ownerPage, rootId)).toContainText('Read');
