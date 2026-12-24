@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AdminApiError } from './adminApi.js';
 import { contentError, isFieldRefusal } from './contentError.js';
 
-const fields = [{ field: 'title', message: 'Check title and try again.' }];
+const fields = [{ field: 'title', message: 'Title: enter a title.' }];
 
 describe('a refusal of fields', () => {
   it('is a 4xx that names fields', () => {
@@ -31,6 +31,14 @@ describe('the fields of a refusal', () => {
       { field: 'images.2.alt', message: 'Picture 2: every picture needs alt text.' },
       { field: 'people[0].links[1].url', message: 'Person 1: must start with http:// or https://' },
       { field: 'coOrganizers[1].name', message: 'Co-organizer 2: enter a name' },
+    ]);
+  });
+
+  it('keeps the server reason of a labelled field, by its whole key', () => {
+    const words = 'slug: this event is published, so its address cannot change; link.url: must start with http:// or https://';
+    expect(contentError(refusal(words), { labels: { slug: 'Page address', 'link.url': 'Link' } }).fieldErrors).toEqual([
+      { field: 'slug', message: 'Page address: this event is published, so its address cannot change' },
+      { field: 'link.url', message: 'Link: must start with http:// or https://' },
     ]);
   });
 

@@ -244,6 +244,9 @@ describe('AdminEventSettings: announce and archive', () => {
     save();
     await waitFor(() => expect(within(panel()).getAllByText(/needs an announce date/).length).toBe(1));
     expect(screen.getByRole('alert').textContent).toMatch(/needs an announce date/);
+    // The summary links to the field (issue 2622).
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: /needs an announce date/ }));
+    expect(archived.group).toContainElement(document.activeElement);
   });
 
   it('shows the server\'s refusal to remove a day that tickets use under the days (issue 2616)', async () => {

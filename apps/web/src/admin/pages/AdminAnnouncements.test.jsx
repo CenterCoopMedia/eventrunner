@@ -202,13 +202,13 @@ describe('AdminAnnouncements', () => {
   it('links each field a refused save names, in one alert (issue 2551)', async () => {
     call.mockRejectedValueOnce(Object.assign(new Error('link.url: must be an absolute http or https URL; message: must contain text'), {
       status: 400, code: 'invalid-argument',
-      fieldErrors: [{ field: 'link.url', message: 'Bad.' }, { field: 'message', message: 'Bad.' }],
+      fieldErrors: [{ field: 'link.url', message: 'Url: must be an absolute http or https URL' }, { field: 'message', message: 'Message: must contain text' }],
     }));
     renderPage();
     enterBanner();
     fireEvent.click(screen.getByRole('button', { name: /^(Save|Create|Post)/ }));
-    const link = await screen.findByRole('button', { name: 'Check link and try again.' });
-    expect(screen.getByRole('button', { name: 'Check message and try again.' })).toBeInTheDocument();
+    const link = await screen.findByRole('button', { name: 'Link: must be an absolute http or https URL' });
+    expect(screen.getByRole('button', { name: 'Message: must contain text' })).toBeInTheDocument();
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     fireEvent.click(link);
     expect(screen.getByRole('textbox', { name: /^Link \(optional\)/ })).toHaveFocus();

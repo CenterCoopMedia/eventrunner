@@ -1,5 +1,5 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import { isFieldRefusal } from '../contentError.js';
+import { isFieldRefusal, withFieldNames } from '../contentError.js';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
 import FormErrorSummary from '../components/FormErrorSummary.jsx';
@@ -324,7 +324,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       if (!isCurrentRecord()) return;
       if (editConflict.capture(err)) return;
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
-      setError(plannerError(err));
+      setError(plannerError(withFieldNames(err, CONFLICT_LABELS)));
     } finally {
       setAction(null);
     }
@@ -342,7 +342,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       if (!isCurrentRecord()) return;
       if (err?.code === 'stale-confirmation') version.refused();
       setErrorTitle('The organization was not deleted');
-      setError(plannerError(err));
+      setError(plannerError(withFieldNames(err, CONFLICT_LABELS)));
     } finally {
       setAction(null);
     }
@@ -423,7 +423,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
         onSubmit={(event) => { event.preventDefault(); save(); }}
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={creating ? '/admin/organizations' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={attempted} />
         <EditConflictNotice
           conflict={editConflict.conflict}

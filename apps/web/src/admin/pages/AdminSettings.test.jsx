@@ -1354,13 +1354,15 @@ describe('feature flags', () => {
     saveEventSettings();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Check public schedule and try again.',
+      'Public schedule: must be a boolean',
     );
     const schedule = screen.getByRole('switch', { name: 'Public schedule' });
     expect(schedule).toBeChecked();
     expect(schedule).toHaveAttribute('aria-invalid', 'true');
-    expect(schedule).toHaveAccessibleDescription(/Show the public schedule\..*Check public schedule/);
+    expect(schedule).toHaveAccessibleDescription(/Show the public schedule\..*Public schedule: must be a boolean/);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: /^Public schedule: must be a boolean/ }));
+    expect(schedule).toHaveFocus();
   });
 });
 

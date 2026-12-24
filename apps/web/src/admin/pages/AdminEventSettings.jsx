@@ -941,7 +941,7 @@ export default function AdminEventSettings() {
         <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
           <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
         </div>
-        <ServerErrorSummary error={error} errorRef={errorRef} />
+        <ServerErrorSummary error={error} errorRef={errorRef} formRef={formRef} />
         <FormErrorSummary formRef={formRef} attempt={refusedSave} active={refusedSave > 0} />
 
         <SettingsSection id="basics" label="Basics">
@@ -1183,12 +1183,12 @@ export default function AdminEventSettings() {
                           onChange={setStamp('announcedAt')}
                           onProblemChange={stampProblem('announcedAt')}
                           showError={showStampErrors || Boolean(errorFor('announcedAt'))}
+                          error={errorFor('announcedAt')}
                           hint="Before this date the site is in draft: no countdown, and registration answers stay open to change."
                           summaryPrefix="Announced"
                           emptySummary="Not set. The site stays in draft."
                           clearable
                         />
-                        <FieldError message={errorFor('announcedAt')} />
                       </div>
                       <div className="admin-settings-field--wide">
                         <EventDateTimeField
@@ -1198,12 +1198,12 @@ export default function AdminEventSettings() {
                           onChange={setStamp('archivedAt')}
                           onProblemChange={stampProblem('archivedAt')}
                           showError={showStampErrors || Boolean(errorFor('archivedAt'))}
+                          error={errorFor('archivedAt')}
                           hint="From this date the event reads as archived. Set the announce date first."
                           summaryPrefix="Archived"
                           emptySummary="Not set. The event is not archived."
                           clearable
                         />
-                        <FieldError message={errorFor('archivedAt')} />
                       </div>
                     </>
                   ) : (
@@ -1264,12 +1264,12 @@ export default function AdminEventSettings() {
                     onChange={(instant) => setForm((current) => ({ ...current, deadlineAt: instant ?? '' }))}
                     onProblemChange={stampProblem('deadlineAt')}
                     showError={showStampErrors || Boolean(errorFor('homePage.deadline.at'))}
+                    error={errorFor('homePage.deadline.at')}
                     hint="Use the same moment as the ticket sales end or registration close it names."
                     summaryPrefix={form.announcedAt ? 'Counts down to' : 'Set for'}
                     emptySummary={form.announcedAt ? 'Not set. The page counts down to the event.' : 'Not set.'}
                     clearable
                   />
-                  <FieldError message={errorFor('homePage.deadline.at')} />
                 </div>
               </div>
             </Panel>

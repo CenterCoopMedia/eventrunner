@@ -98,7 +98,7 @@ function readSendTime(value) {
 }
 
 const OFFSETS_ERROR = `offsetsDays: Give 1 to ${MAX_OFFSETS} offsets, each a whole number of days from 1 to ${MAX_OFFSET_DAYS}.`;
-const SEND_TIME_ERROR = 'sendTime: Give a time as HH:MM on the event clock.';
+const SEND_TIME_ERROR = 'sendTime: Choose a send time.';
 
 /**
  * The fields every stored schedule has, with defaults filled in. Off by

@@ -112,12 +112,12 @@ test('a gallery is written with a fixed layout and library pictures that each ha
   for (const layout of ['grid', 'carousel', 'slideshow']) assert.deepEqual(gallery({ layout }), []);
   assert.deepEqual(gallery({ layout: 'masonry' }), ['layout: must be one of grid, carousel, slideshow.']);
   assert.deepEqual(gallery({ layout: '' }), [
-    'layout: is required for block type "gallery".',
+    'layout: this cannot be empty.',
     'layout: must be one of grid, carousel, slideshow.',
   ]);
-  assert.deepEqual(gallery({ images: [] }), ['images: is required for block type "gallery".']);
+  assert.deepEqual(gallery({ images: [] }), ['images: this cannot be empty.']);
   assert.deepEqual(gallery({ images: 'cms-images/a1/crowd.webp' }), [
-    'images: is required for block type "gallery".',
+    'images: this cannot be empty.',
     'images: must be a list of pictures.',
   ]);
   assert.deepEqual(gallery({ images: [{ ...picture, alt: '  ' }] }), ['images.1.alt: every picture needs alt text.']);

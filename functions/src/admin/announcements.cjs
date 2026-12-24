@@ -125,7 +125,7 @@ function prepareAnnouncement(input) {
   if (!startsAt) errors.push('startsAt: must be a valid date and time');
   if (!endsAt) errors.push('endsAt: must be a valid date and time');
   if (startsAt && endsAt && startsAt >= endsAt) {
-    errors.push('endsAt: must be after startsAt');
+    errors.push('endsAt: choose a time after the start.');
   }
 
   let link = null;

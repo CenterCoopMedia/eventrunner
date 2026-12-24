@@ -331,7 +331,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
         onSubmit={(event) => { event.preventDefault(); save(); }}
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/timeline' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={attempted} />
         <EditConflictNotice
           conflict={editConflict.conflict}

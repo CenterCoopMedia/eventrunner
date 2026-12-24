@@ -271,6 +271,7 @@ test('a provider that cannot carry an attachment is refused before anything is r
   assert.equal(preview.statusCode, 200);
   assert.equal(preview.body.canSend, false);
   assert.match(preview.body.cannotSendReason, /cannot send attachments/);
+  assert.equal(preview.body.copyRefused, false);
   const sent = await call(db, { action: 'send', invoiceId: ID, sendId: SEND_ID, receipt: preview.body.receipt }, { mailer });
   assert.equal(sent.statusCode, 409);
   assert.equal(sent.body.error.code, 'attachments-unsupported');
@@ -285,6 +286,7 @@ test('a copy the provider cannot send is refused by the copy field (issue 2622)'
   const mailer = mailerFor(db, { provider });
   const cc = 'finance@example.org';
   const preview = await call(db, { action: 'previewSend', invoiceId: ID, cc }, { mailer });
+  assert.equal(preview.body.copyRefused, true);
   const sent = await call(db, { action: 'send', invoiceId: ID, sendId: SEND_ID, receipt: preview.body.receipt, cc }, { mailer });
   assert.equal(sent.statusCode, 409);
   assert.equal(sent.body.error.code, 'cc-unsupported');

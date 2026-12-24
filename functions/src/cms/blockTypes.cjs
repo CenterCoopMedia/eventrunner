@@ -198,7 +198,7 @@ function requiredBlockErrors(fields) {
         || fields[entry.id] === null
         || String(fields[entry.id]).trim().length === 0;
     })
-    .map((entry) => `${entry.id}: is required for block type "${blockType}".`);
+    .map((entry) => `${entry.id}: this cannot be empty.`);
   return [
     ...missingErrors, ...choiceErrors, ...galleryErrors(fields), ...buttonStyleErrors(fields), ...bannerErrors(fields),
   ];

@@ -218,18 +218,19 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
 
   async function save({ publish = false } = {}) {
     if (saving) return;
-    setAttempted(true);
     const dateField = formRef.current?.elements?.namedItem('date');
     const partialDate = dateField?.validity?.badInput === true;
     setDateIncomplete(partialDate);
     // The save controls stay enabled while a field is invalid: pressing one
     // moves the keyboard to the field that stopped it and sends nothing.
     if (validateUpdateForm(form, { dateIncomplete: partialDate }).size > 0) {
+      setAttempted(true);
       // The page's own list replaces the server's list of fields. A notice of what was stored stays.
       if (isFieldRefusal(error) && !errorTitle) setError(null);
       setFocusRequest((count) => count + 1);
       return;
     }
+    setAttempted(false);
     if (!beginSave(publish ? 'publish' : 'draft')) return;
     lastPublishRef.current = publish;
     setError(null);
@@ -365,7 +366,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
         }}
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/updates' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={attempted} />
         <EditConflictNotice
           conflict={editConflict.conflict}
