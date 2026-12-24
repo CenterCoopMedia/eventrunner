@@ -36,7 +36,8 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import { messageOf } from '../invoiceDoc.js';
+import { linkedRefusal, messageOf } from '../invoiceDoc.js';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import InvoiceEmailForm from './InvoiceEmailForm.jsx';
 import { PayByCard, PaymentReviews, openPayLink } from './InvoiceCardPayment.jsx';
@@ -69,6 +70,9 @@ function Row({ term, children }) {
   );
 }
 
+// The payment fields the form shows; the server names them the same way.
+const PAYMENT_FIELDS = ['paidOn', 'method', 'note'];
+
 /** Mark paid: the date it arrived, how, and an optional note. */
 function MarkPaidForm({ timeZone, busy, onSubmit, onCancel }) {
   const headingId = useId();
@@ -77,6 +81,9 @@ function MarkPaidForm({ timeZone, busy, onSubmit, onCancel }) {
   const [errors, setErrors] = useState(new Map());
   const [serverError, setServerError] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
+  // Refusals of the form's own checks, listed above the fields (#2616).
+  // A refusal of the server is listed by ServerErrorSummary alone.
+  const [attempt, setAttempt] = useState(0);
 
   useFocusFirstError(sectionRef, focusRequest);
 
@@ -90,16 +97,19 @@ function MarkPaidForm({ timeZone, busy, onSubmit, onCancel }) {
     const verdict = validatePayment(payment, { today: invoiceDateIn(new Date(), timeZone) });
     if (!verdict.ok) {
       setErrors(issuesByPath(verdict.issues));
-      setFocusRequest((count) => count + 1);
+      setServerError(null);
+      setAttempt((count) => count + 1);
       return;
     }
     setErrors(new Map());
     setServerError(null);
+    setAttempt(0);
     try {
       await onSubmit(verdict.value);
     } catch (err) {
-      setServerError(plannerError(err));
+      setServerError(linkedRefusal(plannerError(err), err, PAYMENT_FIELDS));
       setErrors(fieldErrorsOf(err));
+      if (err?.fieldErrors?.some((segment) => PAYMENT_FIELDS.includes(segment.field))) setFocusRequest((count) => count + 1);
     }
   }
 
@@ -107,7 +117,8 @@ function MarkPaidForm({ timeZone, busy, onSubmit, onCancel }) {
   return (
     <section ref={sectionRef} aria-labelledby={headingId} className="flex flex-col gap-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
       <h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Record a payment</h3>
-      <ServerErrorSummary error={serverError} refusedTitle="The payment was not recorded" />
+      <FormErrorSummary formRef={sectionRef} attempt={attempt} active={attempt > 0} />
+      <ServerErrorSummary error={serverError} refusedTitle="The payment was not recorded" formRef={sectionRef} />
       <div className="flex flex-wrap items-start gap-sm">
         <TextField
           label="Date paid"

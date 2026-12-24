@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import StripeCatalogPanel from './StripeCatalogPanel.jsx';
 
 const TYPE = { id: 'general', name: 'General admission', description: '', unitAmount: 2500, capacity: 100, active: true, visibility: 'public', minPerOrder: 1, maxPerOrder: 10, salesStartAt: null, salesEndAt: null };
@@ -203,8 +203,14 @@ describe('catalog validation messages', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Publish tickets' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
     const message = 'Tick “Commercial terms are approved for this event” before you publish tickets.';
-    expect(await screen.findByText(`Correct this field before saving. Commercial terms: ${message}`)).toBeInTheDocument();
-    expect(screen.getByText(message)).toBeInTheDocument();
+    // The checkbox is marked and named in the one alert at the top (#2616).
+    const summary = await screen.findByRole('alert');
+    expect(summary).toHaveTextContent('Fix 1 thing before saving.');
+    const terms = screen.getByRole('checkbox', { name: 'Commercial terms are approved for this event' });
+    expect(terms).toHaveAttribute('aria-invalid', 'true');
+    expect(terms).toHaveAccessibleDescription(message);
+    fireEvent.click(within(summary).getByRole('button', { name: message }));
+    expect(terms).toHaveFocus();
     expect(call).not.toHaveBeenCalled();
   });
 
@@ -218,8 +224,13 @@ describe('catalog validation messages', () => {
     });
     render(<CatalogSurface call={call} />);
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
-    expect(await screen.findByText('Correct this field before saving. General admission, Ticket-type capacity: Use a positive ticket capacity.')).toBeInTheDocument();
+    // The server's refusal links the field it names, in one alert (#2616).
+    const alert = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(alert).toHaveTextContent('This was not saved');
     expect(screen.getByLabelText('Ticket-type capacity')).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Use a positive ticket capacity.' }));
+    expect(screen.getByLabelText('Ticket-type capacity')).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Discard unsaved edits and reload catalog' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
     await screen.findByText('Catalog saved. Existing orders keep the prices they were issued with.');

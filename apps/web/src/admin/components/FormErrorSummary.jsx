@@ -46,9 +46,11 @@ function errorTextOf(control) {
  * synchronously, what hides that control: the edit pane on a phone, or a
  * closed section.
  *
- * @param {{ formRef: React.RefObject<HTMLFormElement>, attempt?: number, active: boolean, onReveal?: (control: Element) => void }} props
+ * `action` names what was refused when it is not a save: "previewing".
+ *
+ * @param {{ formRef: React.RefObject<HTMLElement>, attempt?: number, active: boolean, onReveal?: (control: Element) => void, action?: string }} props
  */
-export default function FormErrorSummary({ formRef, attempt, active, onReveal }) {
+export default function FormErrorSummary({ formRef, attempt, active, onReveal, action = 'saving' }) {
   const items = useMarkedFields(formRef, active, attempt);
   const summaryRef = useRef(null);
   const focusedAttempt = useRef(0);
@@ -67,7 +69,7 @@ export default function FormErrorSummary({ formRef, attempt, active, onReveal })
       <AdminIcon name="alert" />
       <div>
         <p className="admin-form-errors__title">
-          Fix {items.length === 1 ? '1 thing' : `${items.length} things`} before saving.
+          Fix {items.length === 1 ? '1 thing' : `${items.length} things`} before {action}.
         </p>
         <MarkedFieldLinks items={items} onReveal={onReveal} />
       </div>
