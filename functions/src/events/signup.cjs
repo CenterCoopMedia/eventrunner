@@ -52,6 +52,7 @@ const { internals: { extractClientIp, hashIp } } = require('../telemetry/clientE
 const { internals: { EMAIL_RE, SUBMISSION_KEY_RE, MAX_EMAIL_LEN, MAX_BODY_BYTES } } = require('../admin/feedback.cjs');
 const { rateBucketHash } = require('../auth/challenges.cjs');
 const { internals: { page, sendPage } } = require('../announcements/suppression.cjs');
+const { resolveEventText } = require('shared/contentLanguages');
 const { SMALL_EVENTS_COLLECTION, smallEventSlugError, smallEventSignupState } = require('shared/smallEvent');
 const { EVENT_PRIVATE } = require('./meeting.cjs');
 const { CANCEL_PATH, newsKey, sendEventEmail } = require('./eventEmail.cjs');
@@ -304,8 +305,8 @@ const CANCEL_WORDS = Object.freeze({
   },
 });
 
-/** @param {{ db, now?: () => number, log?: Console }} deps */
-function createCancelEventSignupHandler({ db, now = Date.now, log = console }) {
+/** @param {{ db, getConfig, now?: () => number, log?: Console }} deps */
+function createCancelEventSignupHandler({ db, getConfig, now = Date.now, log = console }) {
   return async function cancelEventSignup(req, res) {
     if (req.method === 'OPTIONS') {
       // The deploy smoke job preflights every export; no CORS is granted.
@@ -326,7 +327,9 @@ function createCancelEventSignupHandler({ db, now = Date.now, log = console }) {
       const snap = await db.collection(SIGNUPS).doc(signupId).get();
       if (!snap.exists || !tokenMatches(snap.data(), token)) return invalid();
       const event = await db.collection(SMALL_EVENTS_COLLECTION).doc(snap.data().eventId).get();
-      const title = event.exists ? event.data().title : words.thisEvent;
+      const title = !event.exists ? words.thisEvent
+        : language === 'en' ? event.data().title
+          : resolveEventText(event.data(), language, (await getConfig())?.event).value.title;
       const done = () => answer(200, words.done(title));
       if (snap.data().status !== 'registered') return done();
       if (req.method === 'GET') {
@@ -375,7 +378,9 @@ function buildHandlers() {
     }, ['GET'])),
     // Reached from a mail client through the site's rewrite, so no CORS.
     cancelEventSignup: onRequest({ region }, async (req, res) => {
-      await createCancelEventSignupHandler({ db: getDb() })(req, res);
+      const { getEventConfig } = require('../core/config.cjs');
+      const db = getDb();
+      await createCancelEventSignupHandler({ db, getConfig: () => getEventConfig({ db }) })(req, res);
     }),
   };
 }

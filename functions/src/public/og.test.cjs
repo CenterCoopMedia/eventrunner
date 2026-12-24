@@ -2499,6 +2499,9 @@ test('routeMeta: a small event with a Spanish title has a Spanish card and both 
   assert.equal(jsonLdOf(res).name, 'Solicitudes de registros');
   const plain = await getRoute(handler, '/events/records');
   assert.ok(plain.sent.includes('<title>Records requests · Example Press Club</title>'));
+  const list = fakeRes();
+  await handler({ method: 'GET', path: '/events', query: { lang: 'es' }, url: '/events?lang=es', originalUrl: '/events?lang=es' }, list);
+  assert.match(list.sent, /<title>Eventos · /, 'the event list has the title that the app draws');
 });
 
 test('routeMeta: hidden, external and unknown events have no page to index', async () => {
