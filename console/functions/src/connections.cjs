@@ -249,7 +249,7 @@ async function recordStripeDeauthorization(db, { account, livemode, created }, n
       if (leaseUntil > now) {
         // An outstanding Secret Manager write can still finish. Keep it fenced.
         if (!change.revoked) tx.update(app.ref, { connections: {
-          ...connections, stripe: { ...connection, change: { ...change, revoked: true } },
+          ...connections, stripe: { ...connection, connected: false, change: { ...change, revoked: true } },
         } });
         continue;
       }
@@ -682,7 +682,8 @@ async function deleteMovedConnection({ db, secrets, now }, { orgId, appId, provi
   const held = await db.runTransaction(async (tx) => {
     const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
     current = liveConnection(data.connections, provider);
-    if (!current || toMillis(current.connectedAt) !== toMillis(connection.connectedAt)) return false;
+    if (!current) throw new Error('Stripe ended the connection during the move');
+    if (toMillis(current.connectedAt) !== toMillis(connection.connectedAt)) return false;
     const { change } = changingState(data, provider, new Date(now()), changeId);
     tx.update(ref, { connections: { ...data.connections, [provider]: { ...current, change } } });
     return true;

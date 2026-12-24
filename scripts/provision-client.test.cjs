@@ -2767,6 +2767,29 @@ test('a connection that Stripe ends during the move stays ended', async () => {
   assert.equal(fake.state.runs.length, 0);
 });
 
+test('a connection that Stripe ended is never live again when the move stops half way', async () => {
+  const { recordStripeDeauthorization } = require('../console/functions/src/connections.cjs');
+  const ended = (fake) => recordStripeDeauthorization(fake.db, { account: 'acct_1', livemode: true, created: Math.floor(NOW / 1000) + 1 }, fake.deps.now());
+  // Before the move's own mark: the connection is gone, which is not a newer one.
+  const before = await reconnectedSite();
+  const { readSecret } = before.deps.consoleSecrets;
+  before.deps.consoleSecrets.readSecret = async function read(id) {
+    const value = await readSecret.call(this, id);
+    await ended(before);
+    return value;
+  };
+  assert.equal(await connect(before), 1);
+  assert.match(before.lines.join(), /Stripe ended the connection during the move/);
+  assert.equal(before.functionWrites(), 0);
+
+  // After a delete that failed, while the mark is still held.
+  const after = await reconnectedSite();
+  after.deps.consoleSecrets.deleteSecret = async () => { throw new Error('fixture delete failure'); };
+  assert.equal(await connect(after), 1);
+  await ended(after);
+  assert.equal(after.db.read('applications/a1').connections.stripe.connected, false);
+});
+
 test('a test connection reaches only a test-mode site', async () => {
   const token = 'rk_test_fixture';
   const fake = await reconnectedSite({ livemode: false, token, cloud: { stripeToken: token } });
