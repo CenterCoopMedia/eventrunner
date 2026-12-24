@@ -123,6 +123,22 @@ test('a long word in an address wraps inside the map card', async ({ page }) => 
   }
 });
 
+test('the box of a single sponsor with a short name keeps its width when the logo loads', async ({ page }) => {
+  await open(page, '/sponsors', 'centered', 390);
+  await expect(page.locator('.logo-wall').first()).toBeVisible({ timeout: 20_000 });
+  const [before, after] = await page.locator('.logo-wall').first().evaluate(async (wall) => {
+    // The seeded sponsors can be without logos: the box is drawn from the page's own classes.
+    wall.innerHTML = '<li><div class="logo-wall__mark"><img alt=""></div><h4>Ada</h4></li>';
+    const width = () => wall.querySelector('.logo-wall__mark').getBoundingClientRect().width;
+    const empty = width();
+    const logo = wall.querySelector('img');
+    logo.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"/>')}`;
+    await logo.decode();
+    return [empty, width()];
+  });
+  expect(before).toBe(after);
+});
+
 test('a plain site has no cards on these pages', async ({ page }) => {
   await open(page, '/speakers', 'plain', 1440);
   await expect(page.locator('.portrait-shelf__plate').first()).toBeVisible({ timeout: 20_000 });
