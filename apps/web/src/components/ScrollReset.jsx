@@ -23,12 +23,13 @@
 //
 // So a fragment that misses is HELD and retried over a bounded window: a
 // MutationObserver re-checks whenever the document changes, and the window
-// closes after FRAGMENT_LATE_MS or on the next navigation, whichever comes
-// first. After FRAGMENT_WINDOW_MS the reader is taken to the top — a page that
-// opens mid-document for a reason that no longer exists is worse than one that
-// opens at its beginning. The wait goes on from there: a slow phone can need
-// longer than that for the page's code and its data, and the link still names
-// the place. A reader who scrolls, taps or types ends the wait at any time.
+// closes after FRAGMENT_WINDOW_MS or on the next navigation, whichever comes
+// first. The reader is then taken to the top — a page that opens mid-document
+// for a reason that no longer exists is worse than one that opens at its
+// beginning. If the page is still loading at that time, which a slow phone's
+// can be, the link still names the place: the wait goes on, with no limit of
+// its own, until the page has its content. A reader who scrolls, taps or types
+// ends the wait at any time.
 //
 // FOCUS MOVES ONLY WHERE IT IS INVITED. A fragment target that carries a
 // tabindex, or that is a heading, is a place a reader is meant to land, and
@@ -97,11 +98,12 @@ import { observeSize } from '../lib/observeSize.js';
 export const FRAGMENT_WINDOW_MS = 3000;
 
 /**
- * How long a reader who has done nothing since is still taken to the fragment
- * when it appears: a code-split chunk plus a Firestore snapshot on a slow
- * phone. After this the fragment is treated as naming nothing.
+ * Whether the page still waits for its content: the live documents have not all
+ * answered (App.jsx LiveDataSignal), or a loading state stands in for the
+ * page (LoadingState `pageLoad`).
  */
-export const FRAGMENT_LATE_MS = 30_000;
+const pageLoads = () => document.documentElement.dataset.liveData !== 'ready'
+  || document.querySelector('[data-page-load]') !== null;
 
 /**
  * The element id a location's hash names, or '' for no usable fragment.
@@ -421,7 +423,6 @@ export default function ScrollReset() {
       closed = true;
       observer.disconnect();
       clearTimeout(timer);
-      clearTimeout(lateTimer);
       scrollWatch.stop();
       for (const type of waitEvents) document.removeEventListener(type, close, true);
     };
@@ -429,16 +430,20 @@ export default function ScrollReset() {
     const observer = new ObserverType(() => {
       if (closed) return;
       scrollWatch.record();
-      if (settle()) close();
+      if (settle() || (opened && !pageLoads())) close();
     });
+    let opened = false;
     const timer = setTimeout(() => {
       if (closed) return;
+      if (!pageLoads()) close();
       openAtTop();
       // This move is the page's own, not the reader's.
       scrollWatch.record();
+      opened = true;
     }, FRAGMENT_WINDOW_MS);
-    const lateTimer = setTimeout(close, FRAGMENT_LATE_MS);
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    observer.observe(document.documentElement, {
+      childList: true, subtree: true, attributeFilter: ['data-live-data', 'data-page-load'],
+    });
     for (const type of waitEvents) document.addEventListener(type, close, { capture: true, passive: true });
 
     // The next navigation cancels this one. A reader who has moved on is not
