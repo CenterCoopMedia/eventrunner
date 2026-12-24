@@ -980,17 +980,17 @@ If the file or the mapping changes after the preview, the import is refused. Pre
 - Event day: its date, its label, or a written day that fits one event day, such as `Thursday`, `May 13` or `5/13/2027`.
 - Times: `9:30 AM` or `09:30`. If the file has one time column, map it to **Start time**: `9:00 AM - 9:45 AM` gives both times. A time without AM or PM that fits the event day only in the afternoon is read as PM, and the preview says so.
 - Room: the name of a room in event settings. Any other room is saved as the location text, with a note, unless the row also has a location text of its own: then the preview asks you to correct one of them.
-- Speakers: their names, separated by a semicolon, a comma or `and`. References and page links work too.
+- Speakers: their names, separated by a semicolon, a comma or `and`. References and page links work too. If two speakers have the same name, write the page link.
 - Description: it can be empty, for example for lunch.
 
-**How a row finds its record.** A file from an event system can have an ID for each row, for example a registration number. Map it to **Reference** under **More columns**. A file without one needs no change: a speaker or an organization is found by its name, and a session by its title. The import uses this to find the record it made the last time:
+**How a row finds its record.** A file from an event system can have an ID for each row, for example a registration number. Map it to **Reference** under **More columns**. A file without one needs no change: a speaker or an organization is found by its name, and a session by its title and day. The import uses this to find the record it made the last time:
 
 - Import the same file again, and nothing changes.
 - Change a value in the file and import it again, and that field changes in the draft. Other fields do not change.
 - If you edited a field in the admin panel and the file also changes that field, the import keeps your edit. The row shows a note that names the field.
 - A field you map for the first time fills only an empty field. A value already in the record is kept, with a note.
 - If you deleted a record that an import made, the import does not make it again. To make it again, give the row a new reference. In a file without references, the row makes the record again, and the preview says so.
-- In a file without references, a corrected name or title is a new record. Correct the name in the admin panel instead. A name on two rows is an error on the second row; a session title can repeat on another day, at another time or in another room. If two sessions have the same title and you change everything that tells them apart (day, time and room), the import adds a new session.
+- In a file without references, a corrected name or title is a new record. Correct the name in the admin panel instead. A name on two rows is an error on the second row; a session title can repeat on another day, at another time or in another room. A session that moves to another day in the file is a new session, with a note. Move the old one in the admin panel instead. The same is true if two sessions have the same title on one day and you change the time or the room of one.
 - After the import keeps your edit, the file's value counts as imported. If you later undo your edit, importing the same file does not bring the file's value back. Type it in the editor, or change it in the file. The same is true if you discard a speaker change that an import queued.
 
 **Records you made before the import.** A row that no import has seen before is matched to a record that already exists, so the import does not make a second copy. The row shows **Matches existing** and names the record. The import links the row's reference, or its name or title in a file without references, to that record. It fills the record's empty fields and keeps every value the record has, with a note for each field where the file differs.

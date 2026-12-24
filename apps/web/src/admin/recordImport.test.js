@@ -56,6 +56,7 @@ describe('record import vocabulary', () => {
       email: 'E-mail',
       jobTitle: 'Job title',
     });
+    expect(guessMapping(['Nombre', 'Apellido', 'Correo'], type)).toEqual({ firstName: 'Nombre', lastName: 'Apellido', email: 'Correo' });
     expect(guessMapping(['Speaker Name', 'Title', 'Org', 'Short bio', 'Headshot?'], type)).toEqual({
       name: 'Speaker Name', jobTitle: 'Title', organization: 'Org', bio: 'Short bio',
     });

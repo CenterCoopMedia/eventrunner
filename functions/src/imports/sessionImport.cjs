@@ -108,7 +108,7 @@ const MAX_SESSION_ID_LENGTH = 100;
 const MAX_ID_SUFFIX = 50;
 const SPEAKER_SPLIT_RE = /[;|\n]/;
 // Between names in one cell, tried in this order: "Hopper, Grace and Ada Lovelace" is two people.
-const NAME_SEPARATORS = [/\s*(?:&|\band\b|\by\b)\s*/i, /\s*,\s*/];
+const NAME_SEPARATORS = [/\s*&\s*|\s+(?:and|y)\s+/i, /\s*,\s*/];
 
 function mappingError(mapping) {
   if (!mapping.title) return 'mapping.title: map a column to the session title';
@@ -272,9 +272,12 @@ function dayKey({ row, mapping, context }) {
   return day.ok ? day.value : textKey(raw);
 }
 
-/** A session is its title when the file has no IDs; a repeated title adds its day, then its time and room. */
+/**
+ * A session is its title and day when the file has no IDs; a repeated one
+ * adds its time and room. Never the title alone: a file for each day can
+ * hold one "Lunch" each.
+ */
 const references = [
-  (args) => titleKey(args) && `title:${titleKey(args)}`,
   (args) => titleKey(args) && `titleDay:${JSON.stringify([titleKey(args), dayKey(args)])}`,
   (args) => titleKey(args) && `titleSlot:${JSON.stringify([titleKey(args), dayKey(args), ...cellKeys(args, ['startTime', 'place', 'location'])])}`,
 ];
@@ -299,6 +302,7 @@ function mapRow({ row, mapping, context, reference = '' }) {
   const reasons = [];
   const notes = [];
   const values = {};
+  let roomText = null;
   for (const field of ['title', 'description', 'location', 'recordingUrl']) {
     if (mapping[field]) values[STORED_FIELD[field]] = cellOrNull(row[mapping[field]]);
   }
@@ -318,6 +322,7 @@ function mapRow({ row, mapping, context, reference = '' }) {
     else if (field === 'place' && !values.location) {
       values.placeId = null;
       values.location = raw;
+      roomText = raw;
       notes.push(`place: "${raw}" is not a room in event settings, so it is saved as the location text.`);
     } else reasons.push(resolved.reason);
   }
@@ -338,30 +343,42 @@ function mapRow({ row, mapping, context, reference = '' }) {
     reasons.push(`slug: "${slug}" is not a usable session ID. Use lowercase letters, digits and single hyphens.`);
   }
   if (reasons.length > 0) return { ok: false, externalId, reasons };
-  return { ok: true, externalId, input: { values, speakerTokens, slug }, notes };
+  return { ok: true, externalId, input: { values, speakerTokens, slug, roomText }, notes };
 }
 
-/** One token as a speaker: its external ID, its slug, then the name a person has. */
+/** More than one person has the written name, so the cell does not say who. */
+const SEVERAL = Object.freeze({ several: true });
+
+/** One token as a speaker: its external ID or slug, then the name a person has, then the name an import read. */
 async function findSpeaker({ db, tx, token }) {
-  const name = splitName(token);
-  for (const key of [token, derivedKey(nameReference(name))]) {
+  const imported = async (key) => {
     const keySnap = await tx.get(db.collection(RECORD_IMPORTS).doc(importKeyId('speakers', key)));
-    const keyed = keySnap.exists ? keySnap.data()?.docId : null;
-    const speaker = keyed ? await tx.get(db.collection('speakers').doc(keyed)) : null;
-    if (speaker?.exists) return speaker;
-  }
+    const docId = keySnap.exists ? keySnap.data()?.docId : null;
+    const speaker = docId ? await tx.get(db.collection('speakers').doc(docId)) : null;
+    return speaker?.exists ? speaker : null;
+  };
+  const withSlug = async (slug) => (slug
+    ? (await tx.get(db.collection('speakers').where('slug', '==', slug).limit(1))).docs[0] ?? null : null);
+  const named = async ({ firstName, lastName }) => {
+    if (!firstName) return null;
+    const { docs } = await tx.get(db.collection('speakers')
+      .where('firstName', '==', firstName).where('lastName', '==', lastName ?? ''));
+    const active = docs.filter((doc) => doc.data()?.status !== 'removed');
+    return active.length > 1 ? SEVERAL : active[0] ?? docs[0] ?? null;
+  };
+
+  const exact = await imported(token) ?? await withSlug(token);
+  if (exact) return exact;
+  const name = splitName(token);
   const names = [name, splitName(withoutTitle(token))];
-  for (const slug of new Set([token, ...names.map((one) => generateSpeakerSlug(one.firstName, one.lastName))])) {
-    const bySlug = slug ? await tx.get(db.collection('speakers').where('slug', '==', slug).limit(1)) : null;
-    if (bySlug?.docs[0]) return bySlug.docs[0];
+  for (const one of names) {
+    const speaker = await named(one);
+    if (speaker) return speaker;
   }
-  // An address can differ from the name: the staff chose it, or the name changed.
-  for (const { firstName, lastName } of names) {
-    const named = firstName ? await tx.get(db.collection('speakers')
-      .where('firstName', '==', firstName).where('lastName', '==', lastName).limit(2)) : null;
-    if (named?.docs.length === 1) return named.docs[0];
-  }
-  return null;
+  // Another spelling, or the name from before staff corrected it.
+  let near = await imported(derivedKey(nameReference(name)));
+  for (const one of names) near ??= await withSlug(generateSpeakerSlug(one.firstName, one.lastName));
+  return near && (await named(near.data())) === SEVERAL ? SEVERAL : near;
 }
 
 /** One written cell part as [name, speaker or null] pairs: one person whole, or a list of names. */
@@ -386,6 +403,8 @@ async function resolveSpeakers({ db, tx, tokens }) {
     for (const [token, speaker] of found.length ? found : [[written, null]]) {
       if (!speaker) {
         reasons.push(`speakers: "${token}" is not a speaker on this site. Add or import the speaker first, or correct the name.`);
+      } else if (speaker === SEVERAL) {
+        reasons.push(`speakers: more than one speaker is named "${token}". Write the page link of the right one, for example ada-lovelace-2.`);
       } else if (speaker.data()?.status === 'removed') {
         reasons.push(`speakers: "${token}" is a removed speaker. Restore the speaker on the Speakers page, or take them off this row.`);
       } else if (!ids.includes(speaker.id)) {
@@ -464,7 +483,14 @@ async function checkSession({ db, tx, validationTx, docId, fields }) {
   return { ok: true, fields: normalizeSessionRecordingUrl(checked) };
 }
 
-async function planRow({ db, tx, validationTx = tx, input, key, claimed, actor, now }) {
+/** The plan, with the room text the location came from kept beside the imported values. */
+async function planRow(args) {
+  const planned = await planSession(args);
+  if (planned.values && 'placeId' in planned.values) planned.values = { ...planned.values, roomText: args.input.roomText };
+  return planned;
+}
+
+async function planSession({ db, tx, validationTx = tx, input, key, claimed, actor, now }) {
   const incoming = { ...input.values };
   if (input.speakerTokens) {
     const speakers = await resolveSpeakers({ db, tx, tokens: input.speakerTokens });
@@ -473,8 +499,10 @@ async function planRow({ db, tx, validationTx = tx, input, key, claimed, actor, 
     }
     incoming.speakerIds = speakers.ids;
   }
-  // The location text an earlier file gave an unknown room goes when the room changes.
-  if ('placeId' in incoming && !('location' in incoming) && key?.values?.location !== undefined) incoming.location = null;
+  // The location text an unknown room left goes when the room is known. A
+  // text from a location column stays.
+  const last = key?.values;
+  if ('placeId' in incoming && !('location' in incoming) && last?.location && last.location === last.roomText) incoming.location = null;
   if (incoming.recordingUrl) incoming.recordingUrl = normalizeSessionRecordingUrl(incoming).recordingUrl;
 
   if (!key) {

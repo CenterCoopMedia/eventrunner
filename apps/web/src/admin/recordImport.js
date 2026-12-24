@@ -23,7 +23,7 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     fields: [
       { id: 'externalId', also: ['id'], label: 'Reference', more: true, header: 'external_id', example: 'SPK-001' },
       { id: 'firstName', label: 'First name', header: 'first_name', example: 'Ada' },
-      { id: 'lastName', label: 'Last name', header: 'last_name', example: 'Lovelace' },
+      { id: 'lastName', also: ['surname', 'apellido', 'apellidos'], label: 'Last name', header: 'last_name', example: 'Lovelace' },
       { id: 'name', also: ['speaker', 'speaker name', 'presenter', 'presenter name', 'nombre', 'nombre completo'], label: 'Full name', header: 'name', example: '', template: false },
       { id: 'slug', label: 'Page link', more: true, header: 'slug', example: '' },
       { id: 'email', also: ['e-mail address', 'contact email', 'speaker email', 'correo', 'correo electronico'], label: 'Email address', header: 'email', example: 'ada@example.com' },
@@ -160,6 +160,11 @@ export function guessMapping(headers, type) {
   for (const field of type.fields) match(field, [field.header, field.id, field.label]);
   // A split name leaves no use for a full name column.
   for (const field of type.fields) if (!(field.id === 'name' && mapping.firstName && mapping.lastName)) match(field, field.also ?? []);
+  // "Name, Surname": beside a last name, the name column is the first name.
+  if (mapping.name && mapping.lastName && !mapping.firstName) {
+    mapping.firstName = mapping.name;
+    delete mapping.name;
+  }
   return mapping;
 }
 

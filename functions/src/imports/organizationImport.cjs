@@ -131,7 +131,7 @@ async function planRow({ db, tx, input, key, claimed, actor, now }) {
         return {
           verdict: 'error',
           label,
-          reasons: [`${slugTakenMessage(docId)}. An earlier import made it with another reference. Map the same reference column as before, or map a slug column with a different address.`],
+          reasons: [`${slugTakenMessage(docId)}. An earlier import made it with another reference or another spelling of the name. Use the same one as before, or map a slug column with a different address.`],
         };
       }
       return planUpdate({

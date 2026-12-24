@@ -472,6 +472,30 @@ test('a second session with the same title, and a room set up later, keep the se
   assert.equal(same.commit.body.rows[0].verdict, 'unchanged');
 });
 
+test('a file for each day keeps both sessions, and a location column keeps its text', async () => {
+  const db = makeDb(speakerSeed());
+  const row = { ...SHEET[1], Room: 'Hall 1', Where: 'Second floor' };
+  const wide = sheetBody([row]);
+  await previewAndCommit(db, { ...wide, mapping: { ...wide.mapping, location: 'Where' } });
+  const other = await previewAndCommit(db, sheetBody([SHEET[3]]), { now: () => T0 + 1 });
+  assert.deepEqual([other.commit.body.rows[0].verdict, other.commit.body.rows[0].docId], ['create', 'lunch-2']);
+  await previewAndCommit(db, sheetBody([row]), { now: () => T0 + 2 });
+  assert.equal(db.read('cmsSchedule_drafts', 'lunch').location, 'Second floor');
+  // Two sessions later: the first keeps its own time.
+  await previewAndCommit(db, sheetBody([{ ...row, Time: '12:30pm - 1pm' }]), { now: () => T0 + 3 });
+  const two = await previewAndCommit(db, sheetBody([row, { ...row, Time: '3 – 3:15' }]), { now: () => T0 + 4 });
+  assert.deepEqual(two.commit.body.rows.map((r) => [r.verdict, r.docId]), [['update', 'lunch'], ['create', 'lunch-3']]);
+  assert.equal(db.read('cmsSchedule_drafts', 'lunch').startTime, '12:00');
+});
+
+test('a name two speakers share is a row error, and their page links still work', async () => {
+  const twin = { firstName: 'Maria', lastName: 'Garcia', status: 'draft' };
+  const db = makeDb({ 'speakers/m1': { ...twin, slug: 'maria-garcia' }, 'speakers/m2': { ...twin, slug: 'maria-garcia-2' } });
+  const preview = async (Speakers) => (await callImport(db, { ...sheetBody([{ ...SHEET[0], Speakers }]), dryRun: true })).body.rows[0];
+  for (const written of ['Maria Garcia', 'MARIA GARCIA']) assert.match((await preview(written)).reasons[0], /more than one speaker is named/);
+  assert.equal((await preview('maria-garcia-2')).verdict, 'create');
+});
+
 test('a repeated title stays with its own session when the file is sorted another way', async () => {
   const db = makeDb(speakerSeed());
   const rows = [...SHEET, { ...SHEET[1], Session: 'Break', Time: '10 – 10:15' }, { ...SHEET[1], Session: 'Break', Time: '3 – 3:15' }];
