@@ -251,7 +251,20 @@ describe('the invoice editor', () => {
     const price = screen.getByLabelText('Line 1 unit price');
     await waitFor(() => expect(price).toHaveFocus());
     expect(price).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Use at most 2 digits after the decimal point.')).toBeInTheDocument();
+    expect(screen.getByText('Use at most 2 digits after the decimal point.', { selector: 'p' })).toBeInTheDocument();
+    expect(invoiceCalls().some((body) => body.action === 'saveDraft')).toBe(false);
+  });
+
+  it('lists every refused field at the top, each linked to its field (issue 2551)', async () => {
+    await renderAt('/admin/invoices/new/invoice');
+    await screen.findByRole('heading', { level: 1, name: 'New invoice' }, { timeout: 5000 });
+    fireEvent.change(screen.getByLabelText('Line 1 description'), { target: { value: 'Booth' } });
+    fireEvent.change(screen.getByLabelText('Line 1 unit price'), { target: { value: '12.345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const summary = (await screen.findByText(/^Fix \d+ things? before saving\.$/)).closest('[role="alert"]');
+    const link = within(summary).getByRole('button', { name: 'Use at most 2 digits after the decimal point.' });
+    fireEvent.click(link);
+    expect(screen.getByLabelText('Line 1 unit price')).toHaveFocus();
     expect(invoiceCalls().some((body) => body.action === 'saveDraft')).toBe(false);
   });
 
@@ -448,6 +461,19 @@ describe('invoice settings', () => {
     expect(sent.settings).toMatchObject({ prefix: 'SPONSOR', paymentInstructions: 'Account 000000.' });
     expect(await screen.findByText('Next number SPONSOR-0001')).toBeInTheDocument();
     await act(async () => {});
+  });
+
+  it('lists a refused setting at the top and links it to its field (issue 2551)', async () => {
+    answers.settings = { ...SETTINGS, canEdit: true };
+    await renderAt('/admin/invoices/settings');
+    await screen.findByRole('heading', { level: 1, name: 'Invoice settings' }, { timeout: 5000 });
+    const prefix = screen.getByLabelText('Number prefix');
+    fireEvent.change(prefix, { target: { value: 'not a prefix!' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const summary = (await screen.findByText(/^Fix \d+ things? before saving\.$/)).closest('[role="alert"]');
+    fireEvent.click(within(summary).getAllByRole('button')[0]);
+    expect(prefix).toHaveFocus();
+    expect(invoiceCalls().some((body) => body.action === 'saveSettings')).toBe(false);
   });
 });
 
