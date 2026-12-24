@@ -39,6 +39,7 @@ import { downloadMySchedulePdf, SchedulePdfError } from '../lib/schedulePdf.js';
 import { sessionCancelled } from 'shared/sessionCancelled';
 import { sessionMovement } from 'shared/venue';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
+import { signedInHinted } from '../lib/signedInHint.js';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 import { useContentPending } from '../components/useContentWait.jsx';
 
@@ -74,8 +75,10 @@ export default function MySchedule() {
   const deviceOnly = !user || !attendeeAccess;
   const available = features.schedule && features.sessionBookmarks;
   const materialsSettled = useMaterialsSettled(Boolean(available && features.sessionMaterials));
-  const checkingAccount = authLoading || profileLoading;
   const offline = !useOnline();
+  // With no signal the account check cannot finish soon. A browser where nobody
+  // was signed in shows its own saves at once.
+  const checkingAccount = (authLoading && !(offline && !signedInHinted())) || profileLoading;
   const loadingSchedule = !deviceOnly && bookmarksLoading;
   // The schedule, or the empty state that says nothing is bookmarked, is the content.
   // A signed-out reader whose browser keeps no bookmarks sees a sign-in
