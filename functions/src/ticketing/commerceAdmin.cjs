@@ -8,7 +8,7 @@ const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError } = require('../core/errors.cjs');
 const { confirmationVersion, requireConfirmation, mergeOpenedFields, requireSeen, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { internals: { safeDocId, TICKETS } } = require('./index.cjs');
-const { arrivalsOf, arrivalPatch, arrivedOnDay, eventDayId } = require('./ticketArrivals.cjs');
+const { arrivalsOf, arrivalPatch, arrivedOnDay, dateOf, eventDayId } = require('./ticketArrivals.cjs');
 const { listPromoCodes, savePromoCode, deletePromoCode, promoRef, releasedPromoUse } = require('./promoCodes.cjs');
 const { HOLDS } = require('./ticketAnswers.cjs');
 const { ORDERS, CATALOG, CONNECTION, INVENTORY, CommerceError, normalizeInventory, inventoryTransitionPatch, addOnViews } = require('./stripeCommerce.cjs');
@@ -944,6 +944,23 @@ function undoRight(actor, ticket) {
   return actor.tier === 'operator' ? 'operator' : null;
 }
 
+// A phone without a network keeps its check-ins and sends them later (issue #2687).
+const SCAN_ID = /^[0-9a-f]{32}$/;
+const MAX_SCAN_AGE_S = 7 * 24 * 60 * 60;
+
+/**
+ * The phone's id for this check-in and the moment of the scan. The phone sends
+ * an age, not a time, so a phone with a wrong clock still records the right moment.
+ */
+function scanOf(body, now) {
+  const { scanId = null, secondsAgo = 0 } = body;
+  if (scanId !== null && !(typeof scanId === 'string' && SCAN_ID.test(scanId))) fail(400, 'bad-request', 'This check-in could not be read. Check the ticket again.');
+  if (!Number.isInteger(secondsAgo) || secondsAgo < 0 || secondsAgo > MAX_SCAN_AGE_S || (secondsAgo && !scanId)) {
+    fail(400, 'bad-request', 'This check-in is too old to record. Check the ticket again.');
+  }
+  return { scanId, at: new Date(now().getTime() - secondsAgo * 1000), late: secondsAgo > 0 };
+}
+
 function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = () => new Date(), log = console }) {
   return async function ticketingCheckIn(req, res) {
     res.set('Cache-Control', 'private, no-store');
@@ -964,7 +981,9 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
       const ticketId = safeDocId(body.ticketId);
       if (!ticketId) fail(400, 'bad-request', 'ticketId: This is not a ticket code. Scan or enter the code again.');
       if (undo) confirm(body);
-      const logRef = auditRef(db);
+      const { scanId, at, late } = undo ? {} : scanOf(body, now);
+      // The history entry carries the phone's id, so a repeat finds what the first one did.
+      const logRef = scanId ? db.collection(AUDIT).doc(`scan-${scanId}`) : auditRef(db);
       const result = await db.runTransaction(async (tx) => {
         await requireWrites(db, tx);
         const ref = db.collection(TICKETS).doc(ticketId);
@@ -997,10 +1016,17 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
           audit(tx, logRef, { action: 'check-in-corrected', actor, now, ...subject, reason, details: { arrival: iso(ticket.checkedInAt) } });
           return { result: 'corrected', ticket: reviewedTicket({ ...ticket, ...patch }) };
         }
+        if (scanId) {
+          const first = await tx.get(logRef);
+          if (first.exists) {
+            if (first.data().actorUid !== actor.uid || first.data().ticketIds?.[0] !== ticketId) fail(400, 'bad-request', 'This check-in could not be read. Check the ticket again.');
+            // Counted once. An undo after it stays an undo.
+            return { result: arrivalsOf(ticket).some((arrival) => arrival.scanId === scanId) ? 'checked_in' : 'corrected', ticket: dto };
+          }
+        }
         const why = ticket.status !== 'valid' ? ticket.status : !paid ? 'unpaid'
           : account?.exists && account.data().registrationStatus === 'revoked' ? 'revoked' : null;
         if (why) return { result: 'invalid', why, ticket: dto };
-        const at = now();
         const event = (await tx.get(db.collection('config').doc('event'))).data();
         const today = eventDayId(at, event);
         // First, so a repeat of any check-in, also one on the wrong day, adds no arrival.
@@ -1012,12 +1038,14 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         if (wrongDay && actor.tier === 'door') fail(403, 'forbidden', 'Ask a member of staff to admit this person on the wrong day.');
         if (wrongDay) requireConfirmation(body.expectedVersion, ref.path, ticket);
         const wrongDayReason = wrongDay ? reasonOf(body) : null;
-        const arrival = { at, byUid: actor.uid, ...(wrongDay ? { wrongDay: { day: today, reason: wrongDayReason } } : {}) };
-        const patch = { ...arrivalPatch([...arrivalsOf(ticket), arrival]), updatedAt: at };
+        const arrival = { at, byUid: actor.uid, ...(scanId ? { scanId } : {}), ...(wrongDay ? { wrongDay: { day: today, reason: wrongDayReason } } : {}) };
+        // A check-in from a phone that was offline can be older than the latest one.
+        const arrivals = [...arrivalsOf(ticket), arrival].sort((a, b) => dateOf(a.at) - dateOf(b.at));
+        const patch = { ...arrivalPatch(arrivals), updatedAt: now() };
         tx.update(ref, patch);
         audit(tx, logRef, {
           action: wrongDay ? 'admitted-wrong-day' : 'checked-in', actor, now, ...subject,
-          reason: wrongDayReason, details: wrongDay ? { dayIds: ticket.dayIds, day: today } : {},
+          reason: wrongDayReason, details: { ...(wrongDay ? { dayIds: ticket.dayIds, day: today } : {}), ...(late ? { arrival: iso(at), savedOnPhone: true } : {}) },
         });
         return { result: 'checked_in', today, ticket: reviewedTicket({ ...ticket, ...patch }) };
       });

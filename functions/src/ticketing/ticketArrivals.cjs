@@ -71,4 +71,4 @@ function arrivedOnDay(ticket, at, event) {
   return arrivalsOf(ticket).some((arrival) => arrivalDay(dateOf(arrival.at), event) === day);
 }
 
-module.exports = { arrivalsOf, arrivalPatch, arrivedOnDay, eventDayId, hasDayLeft, internals: { arrivalDay } };
+module.exports = { arrivalsOf, arrivalPatch, arrivedOnDay, dateOf, eventDayId, hasDayLeft, internals: { arrivalDay } };

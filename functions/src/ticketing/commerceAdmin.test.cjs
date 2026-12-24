@@ -1361,6 +1361,57 @@ test('the door reads every ticket of a large event', async () => {
   assert.deepEqual(scans, [{ readOnly: true }]);
 });
 
+const SCAN_ID = 'a1'.repeat(16);
+const OTHER_SCAN_ID = 'b2'.repeat(16);
+
+test('a phone sends a saved check-in again and again, and it counts once, at the time of the scan', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  const send = async (instant, secondsAgo, scanId = SCAN_ID) => (await call(checkInAt(db, instant), { ...SCAN, scanId, secondsAgo })).body;
+  // Scanned at 9:00 on day one, sent at 9:05, then again on day two: the answer to the first try was lost.
+  assert.equal((await send('2027-05-13T13:05:00Z', 300)).result, 'checked_in');
+  assert.equal((await send('2027-05-14T13:00:00Z', 86400)).result, 'checked_in');
+  assert.deepEqual(arrivalTimes(db), ['2027-05-13T13:00:00.000Z']);
+  assert.equal((await db.collection('admin_logs').get()).size, 1);
+  const entry = (await db.collection('admin_logs').get()).docs[0].data();
+  assert.deepEqual(entry.details, { arrival: '2027-05-13T13:00:00.000Z', savedOnPhone: true });
+  // Another phone with the same ticket learns that the person is in.
+  assert.equal((await send('2027-05-13T13:10:00Z', 60, OTHER_SCAN_ID)).result, 'already_checked_in');
+});
+
+test('two tries of one check-in at the same moment record one arrival', async () => {
+  const db = dbFor();
+  const answers = await Promise.all([1, 2, 3].map(() => call(checkIn(db), { ...SCAN, scanId: SCAN_ID })));
+  assert.deepEqual(answers.map((res) => res.body.result), ['checked_in', 'checked_in', 'checked_in']);
+  assert.equal(arrivalTimes(db).length, 1);
+});
+
+test('a repeat after an undo does not check the person in again', async () => {
+  const db = dbFor();
+  const { ticket: seen } = (await call(checkIn(db), { ...SCAN, scanId: SCAN_ID })).body;
+  await call(checkIn(db), { action: 'undo', ticketId: 'ticket-1', confirmed: true, expectedVersion: seen.confirmationVersion });
+  assert.equal((await call(checkIn(db), { ...SCAN, scanId: SCAN_ID, secondsAgo: 60 })).body.result, 'corrected');
+  assert.deepEqual(arrivalTimes(db), []);
+});
+
+test('a check-in from day one that arrives on day two goes before the check-in of day two', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  assert.equal((await call(checkInAt(db, '2027-05-14T13:00:00Z'), SCAN)).body.result, 'checked_in');
+  assert.equal((await call(checkInAt(db, '2027-05-14T13:30:00Z'), { ...SCAN, scanId: SCAN_ID, secondsAgo: 86400 })).body.result, 'checked_in');
+  assert.deepEqual(arrivalTimes(db), ['2027-05-13T13:30:00.000Z', '2027-05-14T13:00:00.000Z']);
+  assert.equal(new Date(db.read('tickets', 'ticket-1').checkedInAt).toISOString(), '2027-05-14T13:00:00.000Z');
+});
+
+test('an id or an age that no door phone sends is refused, and so is another ticket or person under one id', async () => {
+  const db = doorDb(undefined, { 'tickets/ticket-2': { ...ticket, externalId: 'ticket-2' }, 'ticket_orders/order-1': { ...order, ticketIds: ['ticket-1', 'ticket-2'] } });
+  for (const extra of [{ scanId: 'x' }, { scanId: 7 }, { secondsAgo: 5 }, { scanId: SCAN_ID, secondsAgo: -1 }, { scanId: SCAN_ID, secondsAgo: 1.5 }, { scanId: SCAN_ID, secondsAgo: 8 * 86400 }]) {
+    assert.equal((await call(checkIn(db), { ...SCAN, ...extra })).statusCode, 400, JSON.stringify(extra));
+  }
+  assert.deepEqual(arrivalTimes(db), []);
+  assert.equal((await call(checkIn(db), { ...SCAN, scanId: SCAN_ID })).body.result, 'checked_in');
+  assert.equal((await call(checkIn(db), { action: 'checkIn', ticketId: 'ticket-2', scanId: SCAN_ID })).statusCode, 400);
+  assert.equal((await call(checkIn(db), { ...SCAN, scanId: SCAN_ID }, VOLUNTEER)).statusCode, 400);
+});
+
 const VOLUNTEER = 'volunteer';
 const doorDb = (access = { 'volunteer@example.org': null }, extra = {}) => dbFor({
   'config/bootstrap': { adminEmails: ['operator@example.org'], staffEmails: ['staff@example.org'], doorAccess: access }, ...extra,
