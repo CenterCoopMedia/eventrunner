@@ -26,6 +26,15 @@ export function isUnsent(error) {
     || ['unconfirmed', 'unreachable', 'offline'].includes(error?.code) || error?.status === 429 || error?.status >= 500;
 }
 
+/** One call for a person who waits at the door. With no answer in time it fails as `unconfirmed`. */
+export function askInTime(call, body, options) {
+  return withTimeLimit((signal) => Promise.race([
+    call('ticketingCheckIn', body, { ...options, signal }),
+    // A sign-in token that is being renewed does not listen to the signal.
+    new Promise((_, reject) => { signal.addEventListener('abort', () => reject(Object.assign(new Error('no answer'), { code: 'unconfirmed' }))); }),
+  ]), undefined, DOOR_LIMIT_MS);
+}
+
 /**
  * @param {{ call: Function, uid: string }} options
  * `send` tries once and throws; `save` keeps an entry; `waiting` are the
@@ -37,32 +46,31 @@ export function useDoorQueue({ call, uid }) {
   const [stored, setStored] = useState(true);
   const [blocked, setBlocked] = useState('');
   const listRef = useRef(entries);
+  const storedRef = useRef(true);
   const sending = useRef(false);
   // The network came back while a try was failing: try once more now.
   const woken = useRef(false);
 
-  // Another tab can hold the same list, so each change starts from the stored one.
+  // Another tab can hold the same list, so each change starts from the stored one,
+  // unless the last change could not be stored.
   const change = useCallback((edit) => {
-    const known = read(uid);
+    const known = storedRef.current ? read(uid) : [];
     const next = edit(known.length ? known : listRef.current);
     listRef.current = next;
     setEntries(next);
     try {
       if (next.length) localStorage.setItem(keyOf(uid), JSON.stringify(next));
       else localStorage.removeItem(keyOf(uid));
-      setStored(true);
-    } catch { setStored(false); }
+      storedRef.current = true;
+    } catch { storedRef.current = false; }
+    setStored(storedRef.current);
   }, [uid]);
 
   const send = useCallback(({ id, at, body }) => {
     if (navigator.onLine === false) return Promise.reject(Object.assign(new Error('offline'), { code: 'offline' }));
-    return withTimeLimit((signal) => Promise.race([
-      call('ticketingCheckIn', {
-        ...body, action: 'checkIn', scanId: id, secondsAgo: Math.max(0, Math.round((Date.now() - at) / 1000)),
-      }, { alreadyDone: 'report', signal }),
-      // A sign-in token that is being renewed does not listen to the signal.
-      new Promise((_, reject) => { signal.addEventListener('abort', () => reject(Object.assign(new Error('no answer'), { code: 'unconfirmed' }))); }),
-    ]), undefined, DOOR_LIMIT_MS);
+    return askInTime(call, {
+      ...body, action: 'checkIn', scanId: id, secondsAgo: Math.max(0, Math.round((Date.now() - at) / 1000)),
+    }, { alreadyDone: 'report' });
   }, [call]);
 
   const flush = useCallback(async () => {

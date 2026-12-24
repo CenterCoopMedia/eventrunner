@@ -403,6 +403,34 @@ describe('complimentary tickets and online check-in', () => {
         expect(screen.getByText('1 check-in is saved on this phone, waiting for network.')).toBeInTheDocument();
       });
 
+      it('keeps every check-in on the page when the phone cannot store them', async () => {
+        online.mockReturnValue(false);
+        door({ result: 'checked_in', ticket: TICKET }, { result: 'checked_in', ticket: TICKET }, { result: 'checked_in', ticket: TICKET });
+        type('code-1');
+        await screen.findByText('code-1');
+        const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+        for (const code of ['code-2', 'code-3']) {
+          type(code);
+          expect(await screen.findByText(code)).toBeInTheDocument();
+        }
+        expect(screen.getByText('3 check-ins are saved on this phone, waiting for network.')).toBeInTheDocument();
+        expect(screen.getByText(/^This phone cannot store them/)).toBeInTheDocument();
+        await back();
+        await waitFor(() => expect(screen.queryByText(/waiting for network/)).not.toBeInTheDocument());
+        full.mockRestore();
+        expect(requests().map(({ ticketId }) => ticketId)).toEqual(['code-1', 'code-2', 'code-3']);
+      });
+
+      it('stops waiting for a search that never answers', async () => {
+        vi.useFakeTimers();
+        try {
+          door(new Promise(() => {}));
+          type('ana nunez');
+          await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+          expect(screen.getByText(/^Finding a name needs the network\./)).toBeInTheDocument();
+        } finally { vi.useRealTimers(); }
+      });
+
       it('does not save a name, because only the server can look one up', async () => {
         online.mockReturnValue(false);
         door(lost('unreachable'));

@@ -1,7 +1,7 @@
 import { reasonOf } from '../userMessage.js';
 import { plannerMessage } from '../plannerErrors.js';
 import { useEffect, useRef, useState } from 'react';
-import { isUnsent, useDoorQueue } from '../doorQueue.js';
+import { askInTime, isUnsent, useDoorQueue } from '../doorQueue.js';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { addOnLabel, formatTicketTime, ticketArrivals, ticketStatusLabel, validOnText } from '../../lib/ticketingDetails.js';
 import { StatusBadge } from './adminChrome.jsx';
@@ -193,7 +193,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
     setFound(null);
     clearWrongDay();
     try {
-      const answer = await call('ticketingCheckIn', { action: 'findAtDoor', search });
+      const answer = await askInTime(call, { action: 'findAtDoor', search });
       if (answer.people.length) setFound(answer);
       else refuseCode(404, NOBODY);
       return true;
