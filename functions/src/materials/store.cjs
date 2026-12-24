@@ -108,6 +108,16 @@ function storageErrorHasStatus(error, status) {
   return Number(error?.code) === status || Number(error?.response?.status) === status;
 }
 
+/** Whether the object at the path is the one this upload wrote. Unknown counts as no. */
+async function holdsUpload(file, uploadAttempt) {
+  try {
+    const [metadata] = await file.getMetadata();
+    return metadata?.metadata?.[UPLOAD_ATTEMPT_METADATA_KEY] === uploadAttempt;
+  } catch {
+    return false;
+  }
+}
+
 async function removeOwnedUpload({ file, uploadAttempt, log }) {
   try {
     const [metadata] = await file.getMetadata();
@@ -415,6 +425,11 @@ async function uploadSessionMaterialBytes({
           [UPLOAD_ATTEMPT_METADATA_KEY]: uploadAttempt,
         },
       },
+    }).catch(async (err) => {
+      // The Storage client sends a write again when the connection breaks. A
+      // 412 over this upload's own object means that the first write was kept
+      // and only its answer was lost (#2625).
+      if (!storageErrorHasStatus(err, 412) || !await holdsUpload(file, uploadAttempt)) throw err;
     });
     saveCompleted = true;
     const result = await uploadSessionMaterial({
@@ -435,9 +450,8 @@ async function uploadSessionMaterialBytes({
       bucket, id: result.id, stored: result.material, sessionId, filename: normalizedFilename, buffer, actor,
     });
   } catch (err) {
-    // A 412 may be another object's create collision, or this upload's retry
-    // after the first write succeeded and its response was lost. The attempt
-    // marker and generation precondition distinguish those cases safely.
+    // The object at the path may be another upload's. The attempt marker and
+    // the generation precondition keep that one.
     let canRemove = true;
     if (saveCompleted) {
       // The Firestore transaction can also commit before its response is lost.

@@ -715,7 +715,7 @@ test('uploadSessionMaterialBytes: the installed SDK sends the cleanup generation
   assert.equal(Object.hasOwn(deleteRequest.qs, 'preconditionOpts'), false);
 });
 
-test('uploadSessionMaterialBytes: an SDK retry 412 removes this attempt\'s persisted object', async () => {
+test('uploadSessionMaterialBytes: a lost answer after the write still registers the file', async () => {
   const db = fakeDb(seedSession('s1', { speakerIds: ['spk-1'] }));
   const file = new Storage({ projectId: 'demo-eventrunner' })
     .bucket('eventrunner-fixture')
@@ -756,13 +756,14 @@ test('uploadSessionMaterialBytes: an SDK retry 412 removes this attempt\'s persi
     generation: '13',
     metadata: storedMetadata,
   }];
+  file.exists = async () => [objectExists];
   let deleteOptions;
   file.delete = async (options) => {
     deleteOptions = options;
     objectExists = false;
   };
 
-  const error = await uploadSessionMaterialBytes({
+  const { id, material } = await uploadSessionMaterialBytes({
     db,
     bucket: { file() { return file; } },
     sessionId: 's1',
@@ -772,12 +773,13 @@ test('uploadSessionMaterialBytes: an SDK retry 412 removes this attempt\'s persi
     actor: speaker('spk-1'),
     now,
     log: { error() {} },
-  }).catch((caught) => caught);
+  });
 
-  assert.equal(error, preconditionError);
+  assert.equal(preconditionError.code, 412);
   assert.equal(attempts, 2);
-  assert.equal(objectExists, false);
-  assert.deepEqual(deleteOptions, { ignoreNotFound: true, ifGenerationMatch: '13' });
+  assert.equal(objectExists, true);
+  assert.equal(deleteOptions, undefined);
+  assert.equal(db.docs.get(`session_materials/${id}`).storagePath, material.storagePath);
 });
 
 test('uploadSessionMaterialBytes: a create precondition failure never deletes the existing object', async () => {
@@ -809,7 +811,8 @@ test('uploadSessionMaterialBytes: a create precondition failure never deletes th
 
   assert.equal(error, saveError);
   assert.equal(bucket.state.object, existingObject);
-  assert.equal(bucket.state.metadataCalls, 1);
+  // One read for whose object it is, and one before the cleanup.
+  assert.equal(bucket.state.metadataCalls, 2);
   assert.deepEqual(bucket.state.deletedPaths, []);
 });
 

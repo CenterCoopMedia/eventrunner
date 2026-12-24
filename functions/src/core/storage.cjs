@@ -17,6 +17,8 @@
  * hosting site does not serve.
  */
 
+const { createHash } = require('node:crypto');
+
 let cachedBucket = null;
 
 /**
@@ -41,4 +43,45 @@ function getBucket(env = process.env) {
   return cachedBucket;
 }
 
-module.exports = { getBucket };
+// A write that says which version of the object it replaces is one that the
+// Storage client sends again when its connection breaks. Without that it gives
+// up, because a second write could replace a newer object (#2625).
+const onlyOver = (generation, options) => ({
+  ...options, resumable: false, preconditionOpts: { ifGenerationMatch: generation },
+});
+
+/**
+ * Write an object whose path holds a new random id. Nobody else knows the
+ * path, so 412 means that the first write was kept and only its answer was lost.
+ */
+async function saveNewObject(file, buffer, options) {
+  try {
+    await file.save(buffer, onlyOver(0, options));
+  } catch (err) {
+    if (err?.code !== 412) throw err;
+  }
+}
+
+/**
+ * Write an object at a fixed path, over what is there: the last writer wins.
+ * After a 412 the object holds these bytes (the first write was kept and only
+ * its answer was lost), or another writer came between, and this write goes over it.
+ */
+async function replaceObject(file, buffer, options) {
+  const md5Hash = createHash('md5').update(buffer).digest('base64');
+  for (let refused = false; ; refused = true) {
+    const stored = await file.getMetadata().then(([metadata]) => metadata, (err) => {
+      if (err?.code === 404) return null;
+      throw err;
+    });
+    if (refused && stored?.md5Hash === md5Hash) return;
+    try {
+      await file.save(buffer, onlyOver(stored?.generation ?? 0, options));
+      return;
+    } catch (err) {
+      if (err?.code !== 412) throw err;
+    }
+  }
+}
+
+module.exports = { getBucket, saveNewObject, replaceObject };
