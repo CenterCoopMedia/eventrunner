@@ -27,7 +27,8 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { isReadOnlyDemo } from '../../lib/readOnlyDemo.js';
 import { fieldLabel, useAdminApi } from '../adminApi.js';
-import { contentError as describeContentError } from '../contentError.js';
+import { contentError as describeContentError, isFieldRefusal } from '../contentError.js';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
@@ -159,6 +160,20 @@ function addressError(path, systemPage) {
     return `/${segment} is used by the system. Choose another address, such as ${example}.`;
   }
   return null;
+}
+
+/**
+ * What the page itself refuses before a save: the label and the address,
+ * both at once (#2551). An address drawn from an empty label is not named
+ * twice: a label fixes it.
+ */
+function pageFormErrors(page, address) {
+  const errors = [];
+  const labelMissing = !String(page.label ?? '').trim();
+  if (labelMissing) errors.push({ field: 'label', message: 'Enter a navigation label.' });
+  const invalidAddress = labelMissing && page.path == null ? null : addressError(address, page.systemPage);
+  if (invalidAddress) errors.push({ field: 'path', message: invalidAddress });
+  return errors;
 }
 
 function pageSaveError(error, path, systemPage) {
@@ -563,13 +578,18 @@ function PageEditor({ mode, block, onCreated }) {
     return () => form.removeAttribute('inert');
   }, [leaveGuard.pending]);
 
+  // Refused saves since the last one sent. The label and the address are
+  // checked again as they change until then, and each refusal moves the
+  // focus to the first refused field.
+  const [attempt, setAttempt] = useState(0);
+  useFocusFirstError(formRef, attempt);
   const fieldErrors = useMemo(() => {
     const map = new Map();
-    for (const segment of error?.fieldErrors ?? []) {
+    for (const segment of [...(attempt > 0 ? pageFormErrors(page, address) : []), ...(error?.fieldErrors ?? [])]) {
       if (segment.field && !map.has(segment.field)) map.set(segment.field, segment.message);
     }
     return map;
-  }, [error]);
+  }, [attempt, page, address, error]);
   const errorFor = (field) => fieldErrors.get(field);
 
   // The outline (redesign slice A1). Which sections are open, which one is
@@ -585,6 +605,8 @@ function PageEditor({ mode, block, onCreated }) {
   const pageSettingsOpen = useShownWhenHeld(pageSettingsChosen);
   // Phones show one pane at a time: the outline or the preview.
   const [pane, setPane] = useState('edit');
+  // Synchronous, so a summary link can focus a field in the edit pane at once.
+  const showEditPane = () => flushSync(() => setPane('edit'));
   // Leaving a block for the outline (a section picked in the preview) shows
   // the outline, where that section opens.
   const [shownBlock, setShownBlock] = useState(block);
@@ -749,23 +771,20 @@ function PageEditor({ mode, block, onCreated }) {
 
   async function save({ publish }) {
     if (busy !== null || unconfirmedSave || localDraft.recovery || revisionConflict) return;
+    setStatus('');
+    // The page's own list replaces the server's list of fields. A notice of
+    // what was stored stays, with its Resume publish.
+    if (pageFormErrors(page, address).length > 0) {
+      if (isFieldRefusal(error) && !errorTitle) setError(null);
+      setPageSettingsOpen(true);
+      setPane('edit');
+      setAttempt((count) => count + 1);
+      return;
+    }
+    setAttempt(0);
     setError(null);
     setErrorTitle(undefined);
-    setStatus('');
     setResumeQueueId(null);
-    if (!String(page.label ?? '').trim()) {
-      setErrorTitle('Enter a navigation label');
-      setError({
-        message: 'Enter a navigation label.',
-        fieldErrors: [{ field: 'label', message: 'Enter a navigation label.' }],
-      });
-      return;
-    }
-    const invalidAddress = addressError(address, page.systemPage);
-    if (invalidAddress) {
-      setError({ fieldErrors: [{ field: 'path', message: invalidAddress }] });
-      return;
-    }
     const creating = mode === 'create' && savedId === null;
     if (creating && (!ready || !contentReady)) {
       setError({
@@ -943,7 +962,8 @@ function PageEditor({ mode, block, onCreated }) {
     ? 'This built-in page has a fixed web address.'
     : 'The page’s web address, such as /scholarships.';
   const pathError = errorFor('path');
-  const addressOnlyError = Boolean(pathError) && error.fieldErrors.length === 1;
+  // The server refused the address alone: the field says so by itself.
+  const addressOnlyError = Boolean(error?.fieldErrors?.length === 1 && error.fieldErrors[0].field === 'path');
   // "Existing" = a document the server has already written: an edited page,
   // or one this form just created.
   const isExisting = mode === 'edit' || savedId !== null;
@@ -1022,8 +1042,7 @@ function PageEditor({ mode, block, onCreated }) {
           <AdminContentBlockEditor
             key={block === 'create' ? key : state?.createdBlockKey ?? pathname}
             mode={block}
-            // Synchronous, so a summary link can focus a field in the edit pane at once.
-            workspace={{ paneSwitch, preview: previewPane, pane, onDraftChange: setOpenBlockDraft, onShowEdit: () => flushSync(() => setPane('edit')) }}
+            workspace={{ paneSwitch, preview: previewPane, pane, onDraftChange: setOpenBlockDraft, onShowEdit: showEditPane }}
           />
         </Suspense>
       </>
@@ -1077,7 +1096,8 @@ function PageEditor({ mode, block, onCreated }) {
       />
 
       <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? '/admin/pages' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-      {!addressOnlyError ? <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} /> : null}
+      {!addressOnlyError ? <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={attempt > 0 ? undefined : formRef} onReveal={showEditPane} /> : null}
+      <FormErrorSummary formRef={formRef} active={attempt > 0} onReveal={showEditPane} />
       {/* Beside the error that names it, above both panes, so a phone
           showing the preview still has the way to finish the publish. */}
       {resumeQueueId ? (

@@ -619,6 +619,31 @@ describe('page editor', () => {
     // Above both panes, not inside the hidden edit pane.
     expect(resume.closest('.admin-page-workspace')).toBeNull();
     expect(document.querySelector('.admin-page-workspace')).toHaveAttribute('data-pane', 'preview');
+
+    // A save the page then refuses keeps that notice and its way on (#2551),
+    // and shows the edit pane with the refused field.
+    fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText('Fix 1 thing before saving.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resume publish' })).toBeInTheDocument();
+    expect(screen.getByText('The draft was saved. Check the publish result')).toBeInTheDocument();
+    expect(document.querySelector('.admin-page-workspace')).toHaveAttribute('data-pane', 'edit');
+    expect(screen.getByLabelText('Navigation label')).toHaveFocus();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists a missing label and a bad address together, each linked to its field', async () => {
+    await renderAt('/admin/pages/new');
+    fireEvent.change(screen.getByLabelText('Path'), { target: { value: '/Bad Address' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    const summary = screen.getByText('Fix 2 things before saving.').closest('[role="alert"]');
+    expect(screen.getByLabelText('Navigation label')).toHaveFocus();
+    fireEvent.click(within(summary).getByRole('button', { name: /lowercase letters, numbers and hyphens/ }));
+    expect(screen.getByLabelText('Path')).toHaveFocus();
+    // A fixed field leaves the list.
+    fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: 'Parking' } });
+    expect(await screen.findByText('Fix 1 thing before saving.')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('frames each block with its type and one menu, and duplicates it as a draft', async () => {
@@ -1045,14 +1070,15 @@ describe('page editor', () => {
     fireEvent.change(label, { target: { value: 'Pitch a session' } });
     expect(path).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a web address that starts with /, such as /parking.');
-    expect(path.closest('.admin-field')).toContainElement(screen.getByRole('alert'));
+    // The summary at the top links the field, which says why (#2551).
+    expect(screen.getByRole('alert')).toHaveTextContent('Fix 1 thing before saving.Enter a web address that starts with /, such as /parking.');
+    expect(path).toHaveAccessibleDescription(/Enter a web address that starts with \//);
     expect(path).toHaveFocus();
 
     fireEvent.change(path, { target: { value: '/pitch' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('/pitch is used by the system. Choose another address, such as /pitch-a-session.');
-    expect(path.closest('.admin-field')).toContainElement(screen.getByRole('alert'));
+    expect(await screen.findByRole('button', { name: '/pitch is used by the system. Choose another address, such as /pitch-a-session.' })).toBeInTheDocument();
+    expect(path).toHaveAccessibleDescription(/\/pitch is used by the system/);
     expect(path).toHaveAttribute('aria-invalid', 'true');
     expect(path).toHaveValue('/pitch');
     expect(fetch).not.toHaveBeenCalled();
