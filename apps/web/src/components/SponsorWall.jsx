@@ -221,11 +221,12 @@ export default function SponsorWall({
                 the bucket must not announce that to a visitor, who cannot
                 act on it and was never asked to think about the file. The
                 mark box keeps its size either way. A name with no logo keeps
-                an empty box only beside logos, so the names line up: not on
-                a phone, not where nobody in the tier has a logo, and not on
-                a card, which has its own edge. */}
+                an empty box only beside logos, so the names line up: not
+                where nobody in the tier has a logo, not on a card, which
+                has its own edge, and not on a phone too narrow for two of
+                the tier's marks side by side (the two larger sizes). */}
             {org.logoPath || (!(IS_DEMO || cards) && group.members.some((member) => member.logoPath)) ? (
-              <div className={org.logoPath ? 'logo-wall__mark' : 'logo-wall__mark max-sm:hidden'}>
+              <div className={org.logoPath ? 'logo-wall__mark' : `logo-wall__mark${rank < 2 ? ' max-[416px]:hidden' : ''}`}>
                 {org.logoPath ? (
                   <AssetImage path={org.logoPath} alt="" className={IS_DEMO && org.logoPath === 'branding/nclocal-logo.png' ? 'demo-brand-artwork' : ''} decorative sizes={MARK_SIZE_HINTS[Math.min(rank, MARK_SIZE_HINTS.length - 1)]} priority={org.id === firstLogoId} />
                 ) : null}
