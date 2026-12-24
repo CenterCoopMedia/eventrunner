@@ -70,8 +70,6 @@ async function callImport(db, body, { email = STAFF_EMAIL, method = 'POST', now 
     importers: defaultImporters(),
     now,
     log: QUIET,
-    // One more than the speakers stored: unique, because each create
-    // stores one before the next row mints an id.
     newId: () => `speaker-${lastSpeaker += 1}`,
   });
   const res = makeRes();

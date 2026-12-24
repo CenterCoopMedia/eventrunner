@@ -979,7 +979,7 @@ If the file or the mapping changes after the preview, the import is refused. Pre
 
 - Event day: its date, its label, or a written day that fits one event day, such as `Thursday`, `May 13` or `5/13/2027`.
 - Times: `9:30 AM` or `09:30`. If the file has one time column, map it to **Start time**: `9:00 AM - 9:45 AM` gives both times. A time without AM or PM that fits the event day only in the afternoon is read as PM, and the preview says so.
-- Room: the name of a room in event settings. Any other room is saved as the location text, with a note.
+- Room: the name of a room in event settings. Any other room is saved as the location text, with a note, unless the row also has a location text of its own: then the preview asks you to correct one of them.
 - Speakers: their names, separated by a semicolon, a comma or `and`. References and page links work too.
 - Description: it can be empty, for example for lunch.
 
