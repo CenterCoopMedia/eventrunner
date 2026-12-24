@@ -757,16 +757,16 @@ test('a parent that changes neither day nor line keeps its children', async () =
 
 test('a child in the publish set needs its parent live or published with it', async () => {
   const db = makeFakeDb({
-    'cmsSchedule_drafts/parent': { dayId: 'day-2', status: 'dirty' },
+    'cmsSchedule_drafts/parent': { title: 'Clinics', dayId: 'day-2', status: 'dirty' },
     'cmsSchedule_drafts/child': { dayId: 'day-2', parentId: 'parent', status: 'dirty' },
   });
   const alone = await checkSchedulePublishSet({ db, docIds: ['child'] });
   assert.equal(alone.ok, false);
-  assert.match(alone.errors[0], /^child: this session runs inside "parent", which is not published/);
+  assert.equal(alone.refusals[0].error, 'parentId: this session is part of “Clinics”, which is not published. Publish “Clinics” first, or publish both together.');
 
   assert.deepEqual(
     await checkSchedulePublishSet({ db, docIds: ['child', 'parent'] }),
-    { ok: true, errors: [] },
+    { ok: true, refusals: [] },
   );
 });
 
@@ -779,7 +779,7 @@ test('a parent in the set but with no draft of its own does not count as publish
   });
   const verdict = await checkSchedulePublishSet({ db, docIds: ['child', 'parent'] });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.errors[0], /which is not published/);
+  assert.equal(verdict.refusals[0].error, 'parentId: the session that this one is part of no longer exists. Choose another session, or none.');
 });
 
 test('every stranded child is named, not just the first', async () => {
@@ -788,12 +788,12 @@ test('every stranded child is named, not just the first', async () => {
     'cmsSchedule_drafts/b': { dayId: 'day-2', parentId: 'parent', status: 'dirty' },
   });
   const verdict = await checkSchedulePublishSet({ db, docIds: ['a', 'b'] });
-  assert.equal(verdict.errors.length, 2);
+  assert.equal(verdict.refusals.length, 2);
 });
 
 test('an empty publish set reads nothing', async () => {
   const db = makeFakeDb();
-  assert.deepEqual(await checkSchedulePublishSet({ db, docIds: [] }), { ok: true, errors: [] });
+  assert.deepEqual(await checkSchedulePublishSet({ db, docIds: [] }), { ok: true, refusals: [] });
 });
 
 test('deleting a parent still honors a live child whose draft moved', async () => {
@@ -811,16 +811,16 @@ test('publishing a parent change leaves a moved live child behind unless its dra
   const db = makeFakeDb({
     'cmsSchedule/session-old': { dayId: 'day-2', title: 'Workshop' },
     'cmsSchedule/session-new': { dayId: 'day-2', title: 'Other' },
-    'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-old' },
+    'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-old', title: 'Clinic A' },
     'cmsSchedule_drafts/clinic-a': { dayId: 'day-2', parentId: 'session-new' },
     'cmsSchedule_drafts/session-old': { dayId: 'day-3', title: 'Workshop' },
   });
   const alone = await checkSchedulePublishSet({ db, docIds: ['session-old'] });
   assert.equal(alone.ok, false);
-  assert.match(alone.errors[0], /clinic-a/);
+  assert.deepEqual(alone.refusals, [{ title: 'Workshop', error: 'dayId: “Clinic A” is part of this session and is published on another day. Publish its change too, or keep this session on its day.' }]);
 
   const together = await checkSchedulePublishSet({ db, docIds: ['session-old', 'clinic-a'] });
-  assert.deepEqual(together, { ok: true, errors: [] });
+  assert.deepEqual(together, { ok: true, refusals: [] });
 });
 
 test('publishing a parent as a child leaves a live grandchild unless the child draft is in the set', async () => {
@@ -828,19 +828,19 @@ test('publishing a parent as a child leaves a live grandchild unless the child d
     'cmsSchedule/session-old': { dayId: 'day-2', title: 'Workshop' },
     'cmsSchedule/session-top': { dayId: 'day-2', title: 'Block' },
     'cmsSchedule/session-new': { dayId: 'day-2', title: 'Other' },
-    'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-old' },
+    'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-old', title: 'Clinic A' },
     'cmsSchedule_drafts/clinic-a': { dayId: 'day-2', parentId: 'session-new' },
     'cmsSchedule_drafts/session-old': { dayId: 'day-2', title: 'Workshop', parentId: 'session-top' },
   });
   const alone = await checkSchedulePublishSet({ db, docIds: ['session-old'] });
   assert.equal(alone.ok, false);
-  assert.match(alone.errors[0], /clinic-a/);
+  assert.match(alone.refusals[0].error, /^parentId: “Clinic A” is part of this session/);
 
   const together = await checkSchedulePublishSet({
     db,
     docIds: ['session-old', 'clinic-a'],
   });
-  assert.deepEqual(together, { ok: true, errors: [] });
+  assert.deepEqual(together, { ok: true, refusals: [] });
 });
 
 test('a title-only publish does not wait on a child draft that moved', async () => {
@@ -852,7 +852,7 @@ test('a title-only publish does not wait on a child draft that moved', async () 
   });
   assert.deepEqual(
     await checkSchedulePublishSet({ db, docIds: ['session-old'] }),
-    { ok: true, errors: [] },
+    { ok: true, refusals: [] },
   );
 });
 

@@ -53,6 +53,8 @@ const LABELS = {
   image: 'Picture', alt: 'Alt text', color: 'Color', people: 'People', cancelled: 'Cancelled', visible: 'Visibility',
   signup: 'Sign-up', capacity: 'Places', coOrganizers: 'Co-organizers',
 };
+// The server names a field of one person or organization by its place in the list.
+const ROW_NAMES = { people: 'Person', coOrganizers: 'Co-organizer' };
 
 /** The color input shows black for no color, so "none" is a control of its own. */
 function ColorField({ value, onChange, error }) {
@@ -284,7 +286,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       if (stage === 'publish' && mode === 'edit' && moving) navigate(`${LIST}/${slug}`, { replace: true, state: { keepScroll: true } });
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       if (stage === 'meeting') setErrorTitle(publish ? 'The draft is saved, and it is not published' : 'The draft is saved without its meeting link');
-      setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: LABELS }));
+      setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: LABELS, named: ROW_NAMES }));
     } finally {
       setAction(null);
     }
@@ -307,7 +309,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       }
       if (err?.code === 'stale-confirmation') version.refused();
       setErrorTitle('Could not delete. Try again.');
-      setError(contentError(err, { fallback: 'This event could not be deleted. Try again.', labels: LABELS }));
+      setError(contentError(err, { fallback: 'This event could not be deleted. Try again.', labels: LABELS, named: ROW_NAMES }));
     } finally {
       setAction(null);
     }
@@ -346,7 +348,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     >
       <form id={formId} ref={formRef} className="flex flex-col gap-md" noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={slug === eventId ? '.' : LIST} unconfirmed={unconfirmed} offline={offline} />
-        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={attempted !== null} />
         <EditConflictNotice conflict={editConflict.conflict} latest={row?.current} labels={LABELS} busy={saving}
           onSaveMine={() => { editConflict.overrule(row?.current); save({ publish: lastPublishRef.current }); }}

@@ -8,13 +8,14 @@ import { safeUrlHref } from 'shared/urlSafety';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminDoc } from '../adminSource.js';
-import { contentError } from '../contentError.js';
+import { contentError, isFieldRefusal } from '../contentError.js';
 import { ActionFeedback } from './ActionFeedback.jsx';
 import { panelSectionTitleClass } from './DraftRecordPanel.jsx';
-import { Notice, TextAreaField, TextField, fieldHintClass, secondaryButtonClass } from './formControls.jsx';
+import { Notice, ServerErrorSummary, TextAreaField, TextField, fieldHintClass, secondaryButtonClass } from './formControls.jsx';
 import { useSignupEmailChoice } from './signupEmailChoice.jsx';
 
 const textOf = (stored) => ({ joinUrl: stored?.joinUrl ?? '', joinNotes: stored?.joinNotes ?? '' });
+const FIELD_NAMES = { joinUrl: 'Link', joinNotes: 'How to join' };
 const same = (a, b) => a.joinUrl === b.joinUrl && a.joinNotes === b.joinNotes;
 
 /** `eventId` is null until the event is saved. `linkMissing` when people can sign up and no link is stored; `signupOff` when nobody can sign up. `actionsRef` gives the editor `check`, `save` and `take`. `disabled` while the event itself is being saved. `onState` tells the editor when to hold a person who leaves. */
@@ -26,6 +27,10 @@ export default function EventMeetingSection({ actionsRef, eventId, linkMissing, 
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState(null);
   const [urlError, setUrlError] = useState(null);
+  // A refused save that names the link or the notes: ServerErrorSummary says it.
+  const [refused, setRefused] = useState(null);
+  const formRef = useRef(null);
+  const refusedRef = useRef(null);
   const savingRef = useRef(false);
   const urlRef = useRef(null);
   const unsaved = !same(form, saved);
@@ -38,6 +43,7 @@ export default function EventMeetingSection({ actionsRef, eventId, linkMissing, 
     setEditor((current) => (current.ready && !same(current.form, current.saved) ? current
       : { form: textOf(stored), saved: textOf(stored), revision: stored?.revision ?? null, ready: true }));
   }, () => setFailed(true)) : undefined), [eventId]);
+  useEffect(() => { if (refused) refusedRef.current?.focus(); }, [refused]);
   useEffect(() => {
     onState({ unsaved, saving, hasLink, ready });
     return () => onState({ unsaved: false, saving: false, hasLink: false, ready: false });
@@ -46,9 +52,11 @@ export default function EventMeetingSection({ actionsRef, eventId, linkMissing, 
   const set = (key) => (value) => {
     setResult(null);
     if (key === 'joinUrl') setUrlError(null);
+    setRefused(null);
     setEditor((current) => ({ ...current, form: { ...current.form, [key]: value } }));
   };
 
+  const refusedField = (key) => refused?.fieldErrors.find((item) => item.field === key)?.message;
   const focusLink = () => urlRef.current?.querySelector('input')?.focus();
 
   /** False, with the focus on the link, when the link cannot be used. */
@@ -66,13 +74,16 @@ export default function EventMeetingSection({ actionsRef, eventId, linkMissing, 
     savingRef.current = true;
     setSaving(true);
     setResult(null);
+    setRefused(null);
     try {
       const stored = await call('saveEventMeeting', { eventId: id, ...form, expectedRevision: revision });
       setEditor((current) => ({ ...current, form: same(current.form, form) ? textOf(stored) : current.form, saved: textOf(stored), revision: stored.revision }));
       setResult({ tone: 'ok', message: 'Meeting details saved.' });
       return true;
     } catch (err) {
-      setResult({ tone: 'error', message: err?.code === 'meeting-changed' ? err.message : contentError(err, { fallback: 'The meeting details were not saved. Try again.' }).message });
+      const shown = contentError(err, { named: FIELD_NAMES, fallback: 'The meeting details were not saved. Try again.' });
+      if (isFieldRefusal(shown)) setRefused(shown);
+      else setResult({ tone: 'error', message: err?.code === 'meeting-changed' ? err.message : shown.message });
       return false;
     } finally {
       savingRef.current = false;
@@ -97,15 +108,16 @@ export default function EventMeetingSection({ actionsRef, eventId, linkMissing, 
 
   return (
     <section aria-labelledby={headingId} className="mt-md border-t-admin-hairline border-admin-rule-hairline pt-md">
-      <form className="flex flex-col gap-sm" noValidate onSubmit={submit}>
+      <form ref={formRef} className="flex flex-col gap-sm" noValidate onSubmit={submit}>
         <h3 id={headingId} className={panelSectionTitleClass}>Meeting link</h3>
         <p className={fieldHintClass}>Only people who sign up get these details, by email. They never show on the site. {eventId ? 'A save here takes effect at once.' : 'They are saved with the event.'}</p>
         {linkMissing ? <Notice tone="caution" message="No meeting link is stored. People who sign up get an email without one." /> : null}
         {signupOff && hasLink ? <Notice tone="caution" message="Nobody gets this link, because sign-up is off. Turn on “People can sign up on the event’s page” above." /> : null}
+        <ServerErrorSummary error={refused} errorRef={refusedRef} title="The meeting details were not saved" formRef={formRef} />
         <div ref={urlRef}>
-          <TextField label="Link" inputMode="url" autoComplete="off" maxLength={2000} value={form.joinUrl} onChange={set('joinUrl')} error={urlError} disabled={!ready} />
+          <TextField label="Link" inputMode="url" autoComplete="off" maxLength={2000} value={form.joinUrl} onChange={set('joinUrl')} error={urlError ?? refusedField('joinUrl')} disabled={!ready} />
         </div>
-        <TextAreaField label="How to join" rows={3} maxLength={1000} hint="For example, a passcode or a phone number." value={form.joinNotes} onChange={set('joinNotes')} disabled={!ready} />
+        <TextAreaField label="How to join" rows={3} maxLength={1000} hint="For example, a passcode or a phone number." value={form.joinNotes} onChange={set('joinNotes')} error={refusedField('joinNotes')} disabled={!ready} />
         <div className="flex flex-wrap items-center gap-sm">
           {eventId ? (
             <button type="submit" className={secondaryButtonClass} disabled={saving || disabled || !ready} aria-busy={saving || undefined}>

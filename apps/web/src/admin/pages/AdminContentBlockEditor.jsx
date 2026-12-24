@@ -439,6 +439,12 @@ function textDraftKey(form) {
  *   `workspace` comes from the page editor (redesign slice A2): the block's
  *   panels then sit in the outline pane beside the page preview.
  */
+/** How contentError names this block's fields. */
+const errorWords = (blockType) => ({
+  labels: Object.fromEntries(valueFieldsOf(blockType).map((field) => [field.id, editorialFieldLabel(blockType, field.id)])),
+  named: { blockType: 'Content type', images: 'Picture' },
+});
+
 export default function AdminContentBlockEditor({ mode, workspace = null }) {
   const { pageId, sectionId, field: fieldParam } = useParams();
   const { key, search } = useLocation();
@@ -869,7 +875,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       if (captureUnconfirmed(err)) return;
       if (editConflict.capture(err)) return;
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
-      setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)])) }));
+      setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, ...errorWords(content.blockType) }));
       if (err?.queueId) setResumeQueueId(err.queueId);
     } finally {
       if (mountedRef.current) setBusy(null);
@@ -894,7 +900,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       setResumeQueueId(null);
       reportPublish(response, [existingRow?.id ?? savedDocId ?? `${sectionId}__${currentFieldId}`]);
     } catch (err) {
-      setError(contentError(err, { labels: Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)])) }));
+      setError(contentError(err, { ...errorWords(content.blockType) }));
       if (err?.queueId) setResumeQueueId(err.queueId);
     } finally {
       setBusy(null);
@@ -911,7 +917,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     } catch (err) {
       if (err?.code === 'stale-confirmation') version.refused();
       setErrorTitle('Could not delete. Try again.');
-      setError(contentError(err, { fallback: 'This item could not be deleted. Try again.', labels: Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)])) }));
+      setError(contentError(err, { fallback: 'This item could not be deleted. Try again.', ...errorWords(content.blockType) }));
       setBusy(null);
     }
   }
@@ -1094,7 +1100,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       />
 
       <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? pageSectionPath(pageId, sectionId) : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-      <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+      <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} onReveal={workspace?.onShowEdit} />
       <FormErrorSummary formRef={formRef} attempt={attempt} active={attempt > 0} onReveal={workspace?.onShowEdit} />
       <EditConflictNotice
         conflict={editConflict.conflict}

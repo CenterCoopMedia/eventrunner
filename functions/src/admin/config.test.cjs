@@ -647,7 +647,7 @@ test('a contrast failure on a defined pair is a publish error, not a warning', a
   );
 
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /ink on surface in light mode is 1\.\d\d:1, below the 4\.5:1 bar/);
+  assert.match(res.body.error.message, /^theme\.tokens\.light\.ink: text on the page background in light mode measures 1\.\d\d:1\. Use at least 4\.5:1/);
   assert.equal(deps.db.docs.has('config/theme'), false, 'nothing was written');
 });
 

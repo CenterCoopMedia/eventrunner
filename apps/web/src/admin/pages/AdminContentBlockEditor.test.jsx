@@ -228,6 +228,16 @@ describe('AdminContentBlockEditor value fields', () => {
     expect(body.fields.url).toBe('cms-images/banner.jpg');
   });
 
+  it('shows and links the reason a content type is refused (issue 2622)', async () => {
+    contentLive = [{ id: 'hero__note', section: 'hero', field: 'note', blockType: 'cta', label: 'Go', url: '/tickets', order: 0, visible: true }];
+    await renderAt('/admin/pages/home/sections/hero/blocks/note');
+    // functions/src/cms/content.cjs writes these words.
+    fetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ error: { code: 'bad-request', message: 'blockType: the hero already has its maximum of 5 blocks.' } }) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save draft' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Content type: the hero already has its maximum of 5 blocks.' }));
+    expect(screen.getByRole('group', { name: 'Block type' })).toContainElement(document.activeElement);
+  });
+
   it('gives a different library picture its own alt text, even none', async () => {
     await renderAt('/admin/pages/home/sections/hero/blocks/_new');
     const picker = within(await screen.findByRole('group', { name: 'Block type' }));

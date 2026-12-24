@@ -719,7 +719,7 @@ test('a session saved during the publish stops its chunk, so no child goes live 
   }
 });
 
-test('publishing a child whose parent is unpublished is refused, naming both', async () => {
+test('publishing a child whose parent is unpublished is refused, naming the field (issue 2622)', async () => {
   const db = parentAndChildDb();
   const res = fakeRes();
   await createStampedPublishHandler(deps(db))(
@@ -727,11 +727,8 @@ test('publishing a child whose parent is unpublished is refused, naming both', a
     res,
   );
   assert.equal(res.statusCode, 400);
-  assert.match(
-    res.body.error.message,
-    /^session-clinic: this session runs inside "session-parent", which is not published/,
-  );
-  assert.match(res.body.error.message, /publish them together, or publish the parent first/);
+  assert.equal(res.body.error.message,
+    'parentId: this session is part of “Workshop”, which is not published. Publish “Workshop” first, or publish both together.');
   // Refused before any work: nothing live, and no queue row to resume.
   assert.deepEqual(db.ids('cmsSchedule'), []);
   assert.deepEqual(db.ids('cmsPublishQueue'), []);
@@ -877,7 +874,7 @@ test('a resume re-checks the parent rule against the world as it is now', async 
   const res = fakeRes();
   await createStampedPublishHandler(deps(db))(req({ body: { queueId: 'q1' } }), res);
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /which is not published/);
+  assert.match(res.body.error.message, /^parentId: .* is not published/);
   // The row is left failed, not flipped to running.
   assert.equal(db.read('cmsPublishQueue', 'q1').status, 'failed');
 });
@@ -895,7 +892,7 @@ test('a skipped schedule parent must be live before its pending child can resume
   const refused = fakeRes();
   await handler(req({ body: { queueId: 'q1' } }), refused);
   assert.equal(refused.statusCode, 400);
-  assert.match(refused.body.error.message, /session-parent.*which is not published/);
+  assert.match(refused.body.error.message, /^parentId: .* is not published/);
   assert.equal(db.read('cmsPublishQueue', 'q1').status, 'failed');
   assert.deepEqual(db.ids('cmsSchedule'), []);
 
@@ -981,10 +978,21 @@ test('a small event publishes only when a visitor could use its page', async () 
   };
   const refused = await publish();
   assert.equal(refused.statusCode, 400);
+  // One event keeps the field keys, so its editor marks each field (#2622).
   assert.equal(refused.body.error.message, [
-    'Records requests: startsAt: enter when the event starts',
-    'Records requests: endsAt: enter when the event ends',
-    'Records requests: venueName: enter where the event takes place',
+    'startsAt: enter when the event starts',
+    'endsAt: enter when the event ends',
+    'venueName: enter where the event takes place',
+  ].join('; '));
+  // A publish of several names the event in place of the key.
+  await db.collection('cmsEvents_drafts').doc('clinic').set({ ...draft, title: 'Clinic; part 2', startsAt: '2027-01-12T18:00:00.000Z', endsAt: '2027-01-12T19:00:00.000Z' });
+  const both = fakeRes();
+  await createStampedPublishHandler(deps(db))(req({ body: { collection: 'cmsEvents', docIds: ['records-requests', 'clinic'] } }), both);
+  assert.equal(both.body.error.message, [
+    'Records requests: enter when the event starts',
+    'Records requests: enter when the event ends',
+    'Records requests: enter where the event takes place',
+    'Clinic, part 2: enter where the event takes place',
   ].join('; '));
   assert.equal(db.read('cmsEvents', 'records-requests'), undefined);
   await db.collection('cmsEvents_drafts').doc('records-requests').update({

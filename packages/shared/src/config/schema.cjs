@@ -517,7 +517,7 @@ function validateEventConfig(event) {
             // and a reader told to transfer to the room they are in has
             // been sent somewhere by a page that knows better.
             if (typeof movement.from === 'string' && movement.from === movement.to) {
-              errors.push(`${at}: from and to name the same place ("${movement.from}")`);
+              errors.push(`${at}.to: choose a different destination`);
             }
             // ONE-WAY, so the pair is ordered: A→B and B→A are two records
             // and both are welcome. Two records of the SAME direction are
@@ -526,10 +526,7 @@ function validateEventConfig(event) {
             const pair = `${movement.from}\u0000${movement.to}`;
             if (typeof movement.from === 'string' && typeof movement.to === 'string') {
               if (seenPairs.has(pair)) {
-                errors.push(
-                  `${at}: a movement from "${movement.from}" to "${movement.to}" is already ` +
-                  'recorded — a movement is one-way, so each direction is stated once',
-                );
+                errors.push(`${at}.to: this one-way route is already recorded`);
               } else {
                 seenPairs.add(pair);
               }

@@ -3,7 +3,21 @@
 import { isUnconfirmedError } from '../lib/authedWrite.js';
 import { describeError } from './userMessage.js';
 
-export function contentError(error, { labels = {}, fallback } = {}) {
+/**
+ * The server's own reason for a field that `named` lists, after the name
+ * people know it by: "Content type: the hero already has its maximum of 5
+ * blocks.", or for a row of a list, "Person 2: enter a name". The key counts
+ * list rows from 0 in brackets (people[1].name), pictures from 1 (images.2.alt).
+ */
+function namedError({ field, message }, named) {
+  const [, root, bracket, dotted] = /^(\w+)(?:\[(\d+)\]|\.(\d+))?/.exec(field ?? '') ?? [];
+  if (!Object.hasOwn(named, root ?? '')) return null;
+  const row = bracket ? Number(bracket) + 1 : dotted;
+  return { field, message: `${named[root]}${row ? ` ${row}` : ''}: ${message.slice(message.indexOf(': ') + 2)}` };
+}
+
+/** `labels`: fields that show "Check <label>". `named`: fields and lists that show the server's reason. */
+export function contentError(error, { labels = {}, named = {}, fallback } = {}) {
   if (error?.clientValidation) return error;
   // A lost answer may have saved the change (#1525); say how to check.
   if (isUnconfirmedError(error)) {
@@ -14,10 +28,9 @@ export function contentError(error, { labels = {}, fallback } = {}) {
   // message keeps the form, and nothing was published.
   // A refused delete or publish of a record someone else changed says what is stored now (#2265).
   if (error?.code === 'already-done' || error?.code === 'stale-confirmation') return { code: error.code, message: error.message, fieldErrors: [] };
-  const fieldErrors = (error?.fieldErrors ?? []).filter((item) => labels[item.field]).map((item) => ({
-    field: item.field,
-    message: `Check ${labels[item.field].toLowerCase()} and try again.`,
-  }));
+  const fieldErrors = (error?.fieldErrors ?? []).map((item) => (labels[item.field]
+    ? { field: item.field, message: `Check ${labels[item.field].toLowerCase()} and try again.` }
+    : namedError(item, named))).filter(Boolean);
   const { message, report } = describeError(error, { serverText: false, fallback, action: 'saved', what: 'the change' });
   // The status stays so ServerErrorSummary can tell a refusal from a 5xx.
   const status = typeof error?.status === 'number' ? { status: error.status } : {};

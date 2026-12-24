@@ -144,7 +144,12 @@ export default function GalleryFields({ values, onChange, errorFor }) {
                 <span className="admin-gallery-images__frame">
                   {thumbnailSrc(image.url) ? <img src={thumbnailSrc(image.url)} alt="" /> : null}
                 </span>
-                <div className="admin-gallery-images__alt">
+                {/* A picture's own refusal has no control to mark, so its group names it. */}
+                <fieldset
+                  className="admin-gallery-images__alt"
+                  aria-label={`Picture ${index + 1}`}
+                  aria-describedby={errorFor(`images.${index + 1}.url`) ? `${id}-picture-${index + 1}-error` : undefined}
+                >
                   <TextField
                     hint={contentFieldHint('image', 'alt')}
                     label={`Alt text for picture ${index + 1}`}
@@ -154,7 +159,7 @@ export default function GalleryFields({ values, onChange, errorFor }) {
                     required
                   />
                   <FieldError id={`${id}-picture-${index + 1}-error`} message={errorFor(`images.${index + 1}.url`)} />
-                </div>
+                </fieldset>
                 <RemoveItemButton name={`Remove picture ${index + 1}`} onClick={() => remove(index)} />
               </li>
             ))}
