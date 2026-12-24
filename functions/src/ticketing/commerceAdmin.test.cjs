@@ -1347,6 +1347,14 @@ test('the door finds people by name with what tells them apart, and never a full
   assert.equal((await find('ana', 'stranger')).statusCode, 403);
 });
 
+test('the door finds the short form of a code that a ticket shows', async () => {
+  // TicketDocuments.jsx shows `3ab1c2_0_1` for this code, and staff type what they see.
+  const sold = `ord_${'9f3a'.repeat(9)}b1c2_0_1`;
+  const db = dbFor({ [`tickets/${sold}`]: { ...ticket, externalId: sold, eventId: provider.externalEventId, email: 'ana@example.org' } });
+  const { body } = await call(checkIn(db), { action: 'findAtDoor', search: '3ab1c2_0_1' });
+  assert.deepEqual(body.people.map((row) => row.id), [sold]);
+});
+
 test('the door reads every ticket of a large event', async () => {
   const crowd = Array.from({ length: 1100 }, (_, i) => String(i).padStart(4, '0'));
   const db = dbFor(Object.fromEntries(crowd.map((n) => [`tickets/seat-${n}`, { ...ticket, externalId: `seat-${n}`, eventId: provider.externalEventId, firstName: 'Guest', lastName: n === '1099' ? 'Last' : 'Crowd' }])));

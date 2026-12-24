@@ -118,6 +118,17 @@ describe('authoritative order status and attendee confirmation', () => {
     expect(ticketingRequest).toHaveBeenCalledTimes(1);
     expect(ticketingRequest).toHaveBeenCalledWith('ticketingOrderStatus', expect.objectContaining({ query: { orderId: 'order-synthetic' }, user: state.auth.user }));
   });
+  it('shows the short form of a sold code and keeps the full code one press away (issue 2684)', async () => {
+    const sold = `ord_${'9f3a'.repeat(9)}b1c2_0_1`;
+    ticketingRequest.mockResolvedValue({ ...ORDER, tickets: [{ ...TICKET, externalId: sold }] });
+    const { container } = render(surface());
+    expect(await screen.findByText('3ab1c2_0_1')).toBeInTheDocument();
+    const fold = screen.getByText('Show full code').closest('details');
+    expect(fold.open).toBe(false);
+    expect(fold).toHaveTextContent(sold);
+    // Paper has nothing to press, so it carries the full code.
+    expect(container.querySelector('dd .print\\:inline')).toHaveTextContent(sold);
+  });
   it('puts a valid ticket before a cancelled one', async () => {
     ticketingRequest.mockResolvedValue({ ...ORDER, tickets: [{ ...TICKET, externalId: 'a-cancelled', status: 'cancelled' }, { ...TICKET, externalId: 'b-valid' }] });
     render(surface());
