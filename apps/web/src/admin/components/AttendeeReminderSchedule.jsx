@@ -28,6 +28,7 @@ import {
 import { describeTimeZone } from '../../lib/eventDateTime.js';
 import { RemoveItemButton } from './listItemControls.jsx';
 import Switch from './Switch.jsx';
+import FormErrorSummary from './FormErrorSummary.jsx';
 import { UNSAVED_PREVIEW, communicationsError, scheduleError } from './communicationsErrors.js';
 import {
   FieldError,
@@ -174,6 +175,10 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
   const [form, setForm] = useState(null);
   const [offsetsProblem, setOffsetsProblem] = useState(null);
   const [wordingProblems, setWordingProblems] = useState({ subject: null, message: null });
+  // A save or preview the form's own checks refuse lists the marked fields
+  // at the top of the form (#2616); `action` names what was refused.
+  const formRef = useRef(null);
+  const [refusal, setRefusal] = useState({ attempt: 0, action: 'saving' });
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(null); // 'save' | 'preview' | 'approve' | 'disable'
   const [result, setResult] = useState(null); // { tone, message, seq }
@@ -291,11 +296,12 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
     setOffsetsProblem(offsets.problem);
     const readable = Object.fromEntries(Object.entries(problems).map(([key, problem]) => [key, problem?.includes('{{') ? `Use [Days until event] for the time left, then ${next} again.` : problem]));
     setWordingProblems(readable);
-    const first = offsets.problem ?? readable.subject ?? readable.message;
-    if (first) {
-      show('error', first);
+    if (offsets.problem || readable.subject || readable.message) {
+      setResult(null);
+      setRefusal((current) => ({ attempt: current.attempt + 1, action: next === 'preview' ? 'previewing' : 'saving' }));
       return null;
     }
+    setRefusal((current) => (current.attempt ? { ...current, attempt: 0 } : current));
     return {
       offsetsDays: offsets.days,
       sendTime: form.sendTime,
@@ -392,10 +398,11 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
         <Facts facts={data.facts} />
 
         {loadError ? <div className="flex flex-col gap-xs"><Notice tone="error" message={loadError} /><button type="button" className={secondaryButtonClass} onClick={load} disabled={loading}>{loading ? 'Trying again…' : 'Try again'}</button></div> : null}
-        <form className="flex flex-col gap-md" onSubmit={save} noValidate>
+        <form ref={formRef} className="flex flex-col gap-md" onSubmit={save} noValidate>
+          <FormErrorSummary formRef={formRef} attempt={refusal.attempt} active={refusal.attempt > 0} action={refusal.action} />
           <fieldset  disabled={Boolean(busy && busy !== 'preview')} className="flex min-w-0 flex-col gap-md">
           <legend className="sr-only">Attendee reminder settings </legend>
-          <fieldset aria-label={["Days before the event "].join('').trim()} aria-describedby={`${offsetsId}-hint`} className="flex flex-col gap-xs">
+          <fieldset aria-label={["Days before the event "].join('').trim()} aria-describedby={offsetsProblem ? `${offsetsId}-hint ${offsetsId}-error` : `${offsetsId}-hint`} className="flex flex-col gap-xs">
             <legend className="text-admin-base font-semibold text-admin-ink">Days before the event</legend>
             <p id={`${offsetsId}-hint`} className="text-admin-sm text-admin-ink-secondary">
               Choose how many days before the event to send each reminder.
@@ -423,7 +430,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
                 </button>
               </div>
             ) : null}
-            <FieldError message={offsetsProblem} />
+            <FieldError id={`${offsetsId}-error`} message={offsetsProblem} />
           </fieldset>
 
           <TextField width="sm"
