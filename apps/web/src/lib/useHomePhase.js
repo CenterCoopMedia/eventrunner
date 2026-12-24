@@ -15,9 +15,13 @@ const cta = (url, label) => (url ? { blockType: 'cta', url, label, external: tru
 
 export function useHomePhase() {
   const { eventConfig } = useEventConfig();
-  const { text } = usePublicLanguage();
+  const { language, text } = usePublicLanguage();
   const phase = getEventPhase(eventConfig, useEventClock());
-  const { liveUrl, recapUrl, recapLabel, nextDates } = eventConfig?.homePage ?? {};
+  const homePage = eventConfig?.homePage ?? {};
+  const { liveUrl, recapUrl } = homePage;
+  const own = (key) => (language === 'es' && homePage[`${key}Es`]) || homePage[key];
+  const recapLabel = own('recapLabel');
+  const nextDates = own('nextDates');
   if (phase === 'in_progress' && liveUrl) {
     return { started: true, running: true, line: text('Happening now', 'En curso ahora'), cta: cta(liveUrl, text('Watch live', 'Ver en vivo')) };
   }

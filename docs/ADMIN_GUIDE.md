@@ -1289,8 +1289,8 @@ The **Stripe** ticket button stays hidden until an operator publishes the catalo
 **The home page during and after the event.** The **During and after the event** panel, also under **Home page**, adds to the top of the home page, and each part appears by itself from the event dates. Every field starts empty, and an empty field changes nothing. These parts need an **Announced** date too. **Pitch a session** leaves the home page when the first day starts, also when the call has no deadline.
 
 - **Watch live link.** From the start of the first day to the end of the last day, the page says "Happening now" and shows a **Watch live** button.
-- **Recap or recordings link.** After the last day, the page says "Thank you for joining us" and shows this link where the register button was. **Recap button text** changes its words from "See the recap".
-- **Next event dates.** After the last day, these dates follow the thank-you, exactly as you write them.
+- **Recap or recordings link.** After the last day, the page says "Thank you for joining us" and shows this link where the register button was. **Recap button text** changes its words from "See the recap". On a site that offers Spanish, **Recap button text in Spanish** is the text on the Spanish page; leave it empty to show the same text on both.
+- **Next event dates.** After the last day, these dates follow the thank-you, exactly as you write them. On a site that offers Spanish, **Next event dates in Spanish** are the dates on the Spanish page; leave the field empty to show the same dates on both.
 
 Both links take a page on this site, such as `/recap`, or an `https://` address. A link to a page on this site shows only while that page is public.
 

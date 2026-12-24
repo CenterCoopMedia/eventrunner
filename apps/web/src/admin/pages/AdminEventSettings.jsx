@@ -336,7 +336,9 @@ function toForm(eventConfig) {
       liveUrl: homePage.liveUrl ?? '',
       recapUrl: homePage.recapUrl ?? '',
       recapLabel: homePage.recapLabel ?? '',
+      recapLabelEs: homePage.recapLabelEs ?? '',
       nextDates: homePage.nextDates ?? '',
+      nextDatesEs: homePage.nextDatesEs ?? '',
       deadlineLabel: homePage.deadline?.label ?? '',
       deadlineLabelEs: homePage.deadline?.labelEs ?? '',
     },
@@ -456,7 +458,9 @@ function toPayload(form, { includeSender = true, includeLifecycle = true } = {})
       liveUrl: orNull(form.homePage.liveUrl),
       recapUrl: orNull(form.homePage.recapUrl),
       recapLabel: orNull(form.homePage.recapLabel),
+      recapLabelEs: orNull(form.homePage.recapLabelEs),
       nextDates: orNull(form.homePage.nextDates),
+      nextDatesEs: orNull(form.homePage.nextDatesEs),
       deadline: [form.homePage.deadlineLabel, form.homePage.deadlineLabelEs, form.deadlineAt].every((value) => orNull(value) === null)
         ? null
         : { label: orNull(form.homePage.deadlineLabel), labelEs: orNull(form.homePage.deadlineLabelEs), at: orNull(form.deadlineAt) },
@@ -1299,6 +1303,17 @@ export default function AdminEventSettings() {
                   onChange={(value) => setGroup('homePage', { recapLabel: value })}
                   error={errorFor('homePage.recapLabel')}
                 />
+                {form.contentLanguages.available.includes('es') || form.homePage.recapLabelEs ? (
+                  <TextField
+                    label="Recap button text in Spanish"
+                    optional
+                    lang="es"
+                    hint="Leave it empty to show the text above on the Spanish page too."
+                    value={form.homePage.recapLabelEs}
+                    onChange={(value) => setGroup('homePage', { recapLabelEs: value })}
+                    error={errorFor('homePage.recapLabelEs')}
+                  />
+                ) : null}
                 <TextField
                   label="Next event dates"
                   hint="Shown with the thank-you after the event, as you write it. For example: October 14–16, 2027."
@@ -1306,6 +1321,17 @@ export default function AdminEventSettings() {
                   onChange={(value) => setGroup('homePage', { nextDates: value })}
                   error={errorFor('homePage.nextDates')}
                 />
+                {form.contentLanguages.available.includes('es') || form.homePage.nextDatesEs ? (
+                  <TextField
+                    label="Next event dates in Spanish"
+                    optional
+                    lang="es"
+                    hint="Leave it empty to show the dates above on the Spanish page too. For example: 14–16 de octubre de 2027."
+                    value={form.homePage.nextDatesEs}
+                    onChange={(value) => setGroup('homePage', { nextDatesEs: value })}
+                    error={errorFor('homePage.nextDatesEs')}
+                  />
+                ) : null}
               </div>
             </Panel>
           </SettingsSection>
