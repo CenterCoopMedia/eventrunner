@@ -18,7 +18,7 @@ import EventHero from '../components/EventHero.jsx';
 import { demoHero } from '../lib/demoHero.js';
 import { uploadedBrandingSrc } from '../lib/mediaSource.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
-import { THEME_HERO_LOGOS, resolveHeroLayout, resolveHomeLook, resolveWallLabel, resolveSiteStyle } from 'shared/themeAppearance';
+import { THEME_HERO_LOGOS, resolveHeroLayout, resolveHomeLook, resolveHomeForm, resolveSiteStyle } from 'shared/themeAppearance';
 import { buildNameplate } from '../components/editorial/Nameplate.jsx';
 import LiveUpdatesCard from '../components/LiveUpdatesCard.jsx';
 import {
@@ -344,7 +344,7 @@ export default function Home() {
   const heroSection = (page?.sections ?? []).find((section) => section?.id === 'hero');
   const plate = buildNameplate(eventConfig, { language });
   const homeLook = resolveHomeLook(theme);
-  const wallLabel = resolveWallLabel(theme);
+  const homeForm = resolveHomeForm(theme);
 
   // The content-specific signal distinguishes the cmsContent listener
   // from other live collections that may still show snapshot text.
@@ -367,7 +367,7 @@ export default function Home() {
       data-content-source={source}
       data-cms-content-source={contentSource}
       data-home-look={homeLook === 'plain' ? undefined : homeLook}
-      data-home-form={wallLabel ? 'wall-label' : undefined}
+      data-home-form={homeForm ?? undefined}
     >
       <section
         {...(leadTitle ? { 'aria-labelledby': 'hero-title' } : { 'aria-label': 'Introduction' })}
@@ -388,7 +388,7 @@ export default function Home() {
           siteStyle={resolveSiteStyle(theme)}
           accentWords={theme?.headlineAccentWords}
           accentOwnLine={theme?.headlineAccentOwnLine}
-          wallLabel={wallLabel}
+          form={homeForm}
           scrollCueTarget="home-content"
         >
           {homePhase.line ? <p className="mt-md text-body font-semibold text-text-primary text-pretty">{homePhase.line}</p> : null}

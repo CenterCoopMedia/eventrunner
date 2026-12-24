@@ -300,17 +300,20 @@ function resolveHomeLook(theme) {
   return look !== 'plain' && presetAppearance(themePresetId(theme))?.homeForm ? 'left' : look;
 }
 
-/** Whether the home page hangs a wall label beside its picture (Gallery). */
-function resolveWallLabel(theme) {
-  return resolveHomeLook(theme) !== 'plain' && presetAppearance(themePresetId(theme))?.homeForm === 'wall-label';
+/** The home arrangement a style has of its own, or null: only a card look draws it. */
+function resolveHomeForm(theme) {
+  return resolveHomeLook(theme) === 'plain' ? null : presetAppearance(themePresetId(theme))?.homeForm ?? null;
 }
 
+const ROOM_VIEWS = Object.freeze({ 'wall-label': 'floor-plan', 'lower-third': 'listings' });
+
 /**
- * Whether the schedule's room view is a floor plan: session cards in the
- * style with a home arrangement of its own (Gallery).
+ * How the schedule's room view is drawn where a style with a home arrangement
+ * of its own has session cards: Gallery's floor plan, Listings' grid with time
+ * across, or null for the table every other style has.
  */
-function resolveFloorPlan(theme) {
-  return resolveSiteStyle(theme).scheduleLayout === 'cards' && presetAppearance(themePresetId(theme))?.homeForm === 'wall-label';
+function resolveRoomView(theme) {
+  return resolveSiteStyle(theme).scheduleLayout === 'cards' ? ROOM_VIEWS[presetAppearance(themePresetId(theme))?.homeForm] ?? null : null;
 }
 
 /** The stored hero layout and fade, or the defaults for anything else. */
@@ -552,8 +555,9 @@ const LOOK_TEXTURES = Object.freeze(['parchment', 'grid']);
 /**
  * Whether a theme uses anything the look stylesheet draws (#2055): cards,
  * buttons, a headline accent, a schedule layout or a home look other than
- * today's, or a drawn page ground. Gallery marks the open page in the header
- * there, so it uses the stylesheet with plain sections too.
+ * today's, or a drawn page ground. A style with a home arrangement of its own
+ * marks the open page in the header there, so it uses the stylesheet with
+ * plain sections too.
  * A site that keeps today's look never downloads that stylesheet.
  *
  * @param {object} theme config/theme
@@ -564,7 +568,7 @@ function siteLookInUse(theme) {
   return ['cards', 'buttons', 'headlineAccent', 'scheduleLayout'].some((field) => style[field] !== THEME_SITE_STYLE_FIELDS[field][0])
     || resolveHomeLook(theme) !== THEME_HOME_LOOKS[0]
     || LOOK_TEXTURES.includes(theme?.texture)
-    || theme?.preset === 'gallery';
+    || Boolean(presetAppearance(themePresetId(theme))?.homeForm);
 }
 
 module.exports = {
@@ -591,8 +595,8 @@ module.exports = {
   resolvePhoneHeader,
   THEME_HOME_LOOKS,
   resolveHomeLook,
-  resolveWallLabel,
-  resolveFloorPlan,
+  resolveHomeForm,
+  resolveRoomView,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,

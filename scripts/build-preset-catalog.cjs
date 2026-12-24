@@ -90,7 +90,7 @@ const DOC_TARGET = path.join(ROOT, 'design', 'tokens', 'presets', 'README.md');
  * picker only.
  */
 const PRESET_ORDER = Object.freeze([
-  'civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'sketchbook', 'gallery', 'nclocal',
+  'civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'sketchbook', 'gallery', 'listings', 'nclocal',
 ]);
 
 /** Strip every `$`-prefixed note key, at every depth. */

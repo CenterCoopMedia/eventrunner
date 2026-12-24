@@ -1,0 +1,300 @@
+/* ---- Listings (#550): the event as a broadcast guide ----------------------
+   Only a site with this style links this sheet (siteLookSheet.js), after
+   siteLook.css. Every block is a line: a solid label cell, then its program,
+   with a thin gap between two cells. A label is ink on a light page and a
+   lifted panel on a dark one; the brand's color marks what is on. */
+:root[data-theme='listings'], [data-home-form='lower-third'] {
+  --line-gap: 4px;
+  --line-label: rgb(var(--color-text-primary-rgb));
+  --line-label-ink: rgb(var(--color-surface-rgb));
+  --line-label-edge: none;
+  --line-bar: var(--line-label);
+  --line-cell: var(--look-card-surface);
+  --line-empty: rgb(var(--color-surface-alt-rgb));
+}
+/* Dark has no white plates: a cell is one step up from the page, and a label is
+   one more step up with a thin line round it. */
+:root[data-mode='dark'][data-theme='listings'], :root[data-mode='dark'] [data-home-form='lower-third'] {
+  --line-label: color-mix(in srgb, rgb(var(--color-text-primary-rgb)) 9%, rgb(var(--color-surface-alt-rgb)));
+  --line-label-edge: inset 0 0 0 1px color-mix(in srgb, rgb(var(--color-text-primary-rgb)) 38%, rgb(var(--color-surface-alt-rgb)));
+  --line-bar: color-mix(in srgb, rgb(var(--color-text-primary-rgb)) 38%, rgb(var(--color-surface-alt-rgb)));
+  --line-label-ink: rgb(var(--color-text-primary-rgb));
+  --line-cell: rgb(var(--color-surface-alt-rgb));
+  --line-empty: color-mix(in srgb, rgb(var(--color-surface-alt-rgb)) 35%, rgb(var(--color-surface-rgb)));
+  --home-card-ground: rgb(var(--color-surface-alt-rgb));
+  --home-card-muted: var(--brand-ink-muted-rgb);
+  --home-card-accent: var(--color-accent-rgb);
+}
+@media screen {
+  [data-theme='listings'] .site-header-nav [aria-current='page'] { border-block-end-color: rgb(var(--color-accent-rgb)); }
+
+  /* The hero: the picture, the name on a plate at its foot, the dates on a
+     strip under the plate, then the words and the buttons. */
+  [data-home-form='lower-third'] .event-hero--third {
+    --hero-veil-background: none;
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-block-size: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+  }
+  [data-home-form='lower-third'] .event-hero--third .event-hero__copy { display: contents; container-type: normal; }
+  [data-home-form='lower-third'] .event-hero--third .event-hero__figure { display: contents; }
+  [data-home-form='lower-third'] .event-hero--third .event-hero__media {
+    position: relative;
+    grid-area: 1 / 1 / 3 / 2;
+    min-block-size: 0;
+    block-size: auto;
+    aspect-ratio: 16 / 9;
+  }
+  [data-home-form='lower-third'] .event-hero--third .event-hero__art { inset: 0; inline-size: 100%; block-size: 100%; z-index: 0; border: 0; }
+  :root [data-home-form='lower-third'] .event-hero--third.event-hero--night .event-hero__art { -webkit-mask-image: none; mask-image: none; }
+  [data-home-form='lower-third'] .event-hero--third .event-hero__logo { grid-column: 1; margin-block: var(--space-sm); }
+  [data-home-form='lower-third'] .event-hero--third .event-hero__title {
+    grid-area: 3 / 1;
+    z-index: 1;
+    justify-self: start;
+    margin: 0;
+    max-inline-size: 100%;
+    color: var(--line-label-ink);
+    font-size: clamp(min(2.5rem, 13cqi), 6cqi, 4.5rem);
+    line-height: 1.12;
+    text-wrap: wrap;
+  }
+  /* One plate for each line of the name, as wide as its words. */
+  [data-home-form='lower-third'] .event-hero--third .event-hero__title > span {
+    padding: .02em .3em .04em;
+    background-color: var(--line-label);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  [data-home-form='lower-third'] .event-hero--third .headline-accent { color: inherit; }
+  [data-home-form='lower-third'] .event-hero--third .event-hero__title:has(.headline-accent--line) { padding: .1em .3em .15em; background-color: var(--line-label); box-shadow: var(--line-label-edge); }
+  [data-home-form='lower-third'] .event-hero--third .event-hero__dateline {
+    grid-area: 4 / 1;
+    z-index: 1;
+    justify-self: start;
+    max-inline-size: 100%;
+    margin: 0;
+    padding: .45em .85em .5em;
+    background-color: rgb(var(--color-accent-rgb));
+    color: rgb(var(--color-surface-rgb));
+    font-family: var(--font-heading);
+    font-size: clamp(1.25rem, 2.2cqi, 1.75rem);
+    font-weight: var(--weight-bold);
+    line-height: 1.15;
+  }
+  [data-home-form='lower-third'] .event-hero--third .event-hero__caption {
+    position: static;
+    grid-area: 5 / 1;
+    max-inline-size: none;
+    margin: var(--space-2xs) 0 0;
+    padding: 0;
+    background: none;
+  }
+  [data-home-form='lower-third'] .event-hero__under { grid-area: 6 / 1; margin-block-start: var(--space-md); }
+  [data-home-form='lower-third'] .event-hero__under > :first-child { margin-block-start: 0; }
+  [data-home-form='lower-third'] .event-hero--third .event-hero__tagline { max-inline-size: none; font-size: var(--text-lead); color: rgb(var(--color-text-primary-rgb)); }
+  [data-home-form='lower-third'] .event-hero--third .event-hero__copy > :last-child:not(.event-hero__under) { grid-row: 7; }
+
+  /* Each section opens on a bar across the page. */
+  [data-home-form='lower-third'] > #home-content ~ .page-section { padding-block: var(--space-md) var(--space-xl); }
+  [data-home-form='lower-third'] > #home-content ~ .page-section:not(:empty)::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    border-block-start: var(--line-gap) solid var(--line-bar);
+  }
+
+  /* A day: its number on the label, its name, and its hours at the end. */
+  [data-home-form='lower-third'] .home-days { gap: var(--line-gap); grid-template-columns: minmax(0, 1fr); }
+  [data-home-form='lower-third'] .home-days .home-day { padding: var(--space-sm) var(--space-md); }
+  [data-home-form='lower-third'] .home-days[data-numbered] .home-day { grid-template-columns: 4.5rem minmax(0, 1fr); padding-inline-start: 0; padding-block: 0; column-gap: var(--space-md); }
+  [data-home-form='lower-third'] .home-days[data-numbered] .home-day > * { padding-block: var(--space-sm); }
+  [data-home-form='lower-third'] .home-days[data-numbered] .home-day > h3 + p { padding-block-start: 0; margin-block-start: calc(-1 * var(--space-xs)); }
+  [data-home-form='lower-third'] .home-days[data-numbered] .home-day::before {
+    align-self: stretch;
+    display: grid;
+    place-content: center;
+    background-color: var(--line-label);
+    box-shadow: var(--line-label-edge);
+    color: var(--line-label-ink);
+  }
+  /* The figures: the count and its word on one line. */
+  [data-home-form='lower-third'] .home-figures { justify-content: space-between; gap: var(--space-2xs) var(--space-md); }
+  [data-home-form='lower-third'] .home-figure { font-size: clamp(2.25rem, 4vw, 3.25rem); }
+  [data-home-form='lower-third'] .home-figures > div { flex-direction: row-reverse; align-items: baseline; gap: .5rem; }
+  [data-home-form='lower-third'] .home-figures dt { font-family: var(--font-heading); font-size: clamp(1.125rem, 2vw, 1.375rem); color: rgb(var(--color-text-primary-rgb)); }
+
+  /* The key facts: cells side by side, each with its label on a plate. */
+  [data-home-form='lower-third'] .info-cards { gap: var(--line-gap); }
+  [data-home-form='lower-third'] .info-cards .definition-list__pair > dt {
+    justify-self: start;
+    padding: .2rem .6rem .25rem;
+    background-color: var(--line-label);
+    box-shadow: var(--line-label-edge);
+    color: var(--line-label-ink);
+    font-family: var(--font-heading);
+    font-size: 1.125rem;
+    font-weight: var(--weight-bold);
+  }
+
+  /* Past editions: the year on the label. */
+  [data-home-form='lower-third'][data-home-look='left'] .timeline { grid-template-columns: minmax(0, 1fr); gap: var(--line-gap); }
+  [data-home-form='lower-third'][data-home-look='left'] .timeline__entry { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; border: 0; align-items: stretch; }
+  [data-home-form='lower-third'] .timeline__figure { display: grid; align-content: center; justify-items: start; padding: .3rem .85rem; background-color: var(--line-label); box-shadow: var(--line-label-edge); color: var(--line-label-ink); font-size: 2rem; }
+  [data-home-form='lower-third'] .timeline__figure--date { font-family: var(--font-heading); font-size: 1.375rem; }
+
+  /* Sponsors: the level is the line's label, its sponsors are the cells. */
+  :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) section:has(> .logo-wall) { margin-block-start: var(--line-gap); }
+  :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) :not(section:has(> .logo-wall)) + section:has(> .logo-wall) { margin-block-start: var(--space-md); }
+  :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) section:has(> .logo-wall) > .section-boundary { padding: var(--space-sm); background-color: var(--line-label); box-shadow: var(--line-label-edge); }
+  :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) section:has(> .logo-wall) > .section-boundary > :first-child { display: none; }
+  :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) section:has(> .logo-wall) .section-head { margin: 0; }
+  :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) section:has(> .logo-wall) .section-head > .folio:not(.section-head__folio) {
+    color: var(--line-label-ink);
+    font-family: var(--font-heading);
+    font-size: 1.375rem;
+    font-weight: var(--weight-bold);
+    line-height: 1.15;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) .logo-wall { margin-block-start: 0; }
+  [data-home-form='lower-third'] .logo-wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--line-gap); }
+  [data-home-form='lower-third'] .logo-wall > li:where(:only-child) { max-inline-size: 100%; }
+  [data-theme='listings'] [data-page-look] .logo-wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-lg); inline-size: auto; padding: var(--space-md); }
+  [data-theme='listings'] [data-page-look] .logo-wall > li { inline-size: auto; max-inline-size: 100%; }
+
+  @media (max-width: 39.99rem) {
+    [data-theme='listings'] [data-page-look] .logo-wall__mark { aspect-ratio: 5 / 2; }
+  }
+
+  /* A logo is drawn for a light ground, so it keeps one in the dark. */
+  [data-mode='dark'] :is([data-home-form='lower-third'], [data-page-look]) .logo-wall__mark { padding: var(--space-2xs); background-color: rgb(255 255 255); }
+
+  @media (min-width: 40rem) {
+    [data-home-form='lower-third'] .event-hero--third.event-hero--illustrated .event-hero__media { aspect-ratio: 2 / 1; }
+    /* The plate stands on the picture's foot: the picture takes the row it is in. */
+    [data-home-form='lower-third'] .event-hero--third.event-hero--illustrated .event-hero__media { grid-row: 1 / 4; }
+    [data-home-form='lower-third'] .event-hero--third.event-hero--illustrated .event-hero__title { align-self: end; max-inline-size: 92%; }
+    [data-home-form='lower-third'] .home-days .home-day { grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); column-gap: var(--space-md); align-items: center; }
+    [data-home-form='lower-third'] .home-days[data-numbered] .home-day { grid-template-columns: 6rem minmax(0, 12rem) minmax(0, 1fr); }
+    [data-home-form='lower-third'] .home-days[data-numbered] .home-day::before { grid-row: 1; }
+    [data-home-form='lower-third'] .home-days[data-numbered] .home-day > h3 + p { padding-block: var(--space-sm); margin: 0; padding-inline-end: var(--space-md); }
+    [data-home-form='lower-third'][data-home-look='left'] .timeline__entry { grid-template-columns: 9rem minmax(0, 1fr); }
+    [data-home-form='lower-third'][data-home-look='left'] .timeline__entry:has(.timeline__figure--date) { grid-template-columns: 14rem minmax(0, 1fr); }
+  }
+  @media (min-width: 64rem) {
+    :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) section:has(> .logo-wall) { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--line-gap); }
+    [data-home-form='lower-third'] .event-hero--third.event-hero--illustrated .event-hero__media { aspect-ratio: 16 / 7; }
+    [data-home-form='lower-third'] .event-hero__under:has(> .no-print) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-xl); align-items: start; }
+    [data-home-form='lower-third'] .event-hero__under > * { grid-column: 1; }
+    [data-home-form='lower-third'] .event-hero__under > .no-print { grid-column: 2; grid-row: 1 / span 9; margin: 0; }
+  }
+  @media (forced-colors: active) {
+    [data-home-form='lower-third'] :is(.event-hero__title, .event-hero__dateline, .timeline__figure, .info-cards dt), .listings__line, .listings__plate { border: 1px solid CanvasText; }
+  }
+
+  /* Speakers, Sponsors, Travel and Tickets. */
+  [data-theme='listings'] [data-page-look] .portrait-shelf { gap: var(--line-gap); }
+  [data-theme='listings'] [data-page-look] .portrait-shelf__plate > .portrait-shelf__frame { border-width: 0; }
+
+  /* A session's own page: its title on the plate, its time and room on the strip. */
+  [data-theme='listings'] .session-head { display: flex; flex-wrap: wrap; align-items: center; }
+  [data-theme='listings'] .session-head > * { flex: 0 0 100%; order: 3; }
+  [data-theme='listings'] .session-head > :first-child { display: contents; }
+  [data-theme='listings'] .session-head h1 { flex: 0 0 100%; padding: .16em .3em .2em; background-color: var(--line-label); box-shadow: var(--line-label-edge); color: var(--line-label-ink); font-size: clamp(2.25rem, 4.4vw, 3.5rem); line-height: 1.05; }
+  [data-theme='listings'] .session-head > :first-child > :not(h1) { order: 2; margin: var(--space-2xs) var(--space-sm); }
+  [data-theme='listings'] .session-head > .session-head__when {
+    flex: 0 1 auto;
+    order: 1;
+    margin: 0;
+    padding: .45em .85em .5em;
+    background-color: rgb(var(--color-accent-rgb));
+    color: rgb(var(--color-surface-rgb));
+    font-family: var(--font-heading);
+    font-size: 1.25rem;
+    font-weight: var(--weight-bold);
+  }
+  [data-theme='listings'] .session-head__when .font-mono { font-family: inherit; }
+
+  /* ---- The schedule: time across, a line for each room (ListingsGrid.jsx) */
+  [data-theme='listings'] .schedule-screen--cards .schedule-days button[aria-pressed='true'] { background-color: var(--line-label); box-shadow: var(--line-label-edge); color: var(--line-label-ink); }
+  [data-theme='listings'] .schedule-screen--cards .schedule-days button { padding-inline: var(--space-sm); }
+  [data-theme='listings'] .schedule-screen--cards .schedule-days button[aria-pressed='true'] .schedule-day-count { color: inherit; }
+  [data-theme='listings'] .schedule-day-mark { border-radius: 0; background-color: var(--line-label); box-shadow: var(--line-label-edge); color: var(--line-label-ink); }
+  /* The list: each start time is the line's label. */
+  [data-theme='listings'] .schedule-cards { gap: var(--line-gap); }
+  [data-theme='listings'] .schedule-cards :is(.schedule-slot, .schedule-slot__sessions) { gap: var(--line-gap); }
+  [data-theme='listings'] .schedule-cards .schedule-slot__time { position: static; align-self: stretch; padding: var(--space-xs) var(--space-sm); background-color: var(--line-label); box-shadow: var(--line-label-edge); color: var(--line-label-ink); }
+  .schedule-day--cards:has(.listings) .schedule-day-mark { display: none; }
+  .schedule-day--cards:has(.listings) > :nth-child(2) { grid-column: 1 / -1; }
+  .listings { margin-block-start: var(--space-md); }
+  .listings ol { display: grid; gap: var(--space-md); }
+  .listings__band + .listings__band { margin-block-start: var(--space-md); }
+  .listings__line { display: none; }
+  .listings .schedule-slot { gap: var(--line-gap); }
+  .listings .schedule-slot__sessions { gap: var(--line-gap); }
+  .listings .schedule-slot__time { color: rgb(var(--color-text-primary-rgb)); }
+  [data-theme='listings'] .schedule-screen--cards .session-tile { border: 0; padding: var(--space-sm); background-color: var(--line-cell); --color-text-secondary-rgb: var(--home-card-muted, var(--look-card-muted-rgb, var(--brand-ink-muted-rgb))); }
+  [data-theme='listings'] .session-tile__meta { flex-basis: 0; }
+  .listings__plate {
+    align-self: start;
+    max-inline-size: 100%;
+    margin: calc(-1 * var(--space-sm)) 0 0 calc(-1 * var(--space-sm));
+    padding: .2rem .75rem .25rem var(--space-sm);
+    background-color: var(--line-label);
+    box-shadow: var(--line-label-edge);
+    color: var(--line-label-ink);
+    font-size: 1.125rem;
+    font-weight: var(--weight-bold);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+}
+@media screen and (min-width: 64rem) {
+  .listings__band {
+    display: grid;
+    grid-template-columns: 11rem repeat(var(--listings-starts), minmax(0, 1fr));
+    gap: var(--line-gap);
+  }
+  [data-theme='listings'] .schedule-cards .schedule-slot { grid-template-columns: 9rem minmax(0, 1fr); }
+  .listings ol, .listings .schedule-slot, .listings .schedule-slot__sessions { display: contents; }
+  .listings__line {
+    display: flex;
+    grid-column: 1 / -1;
+    background-color: var(--line-empty);
+  }
+  .listings__line > span {
+    inline-size: 11rem;
+    padding: var(--space-sm);
+    background-color: var(--line-label);
+    box-shadow: var(--line-label-edge);
+    color: var(--line-label-ink);
+    font-family: var(--font-heading);
+    font-size: 1.25rem;
+    font-weight: var(--weight-bold);
+    line-height: 1.15;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+  .listings .schedule-slot__time {
+    grid-row: 1;
+    grid-column: var(--listings-column);
+    position: static;
+    flex-direction: row;
+    align-items: baseline;
+    align-self: end;
+    padding: 0 0 var(--space-2xs) var(--space-sm);
+  }
+  .listings .schedule-slot__clock { font-size: 1.75rem; }
+  .listings .session-tile { grid-row: var(--listings-row); grid-column: var(--listings-column) / var(--listings-end); }
+  .listings__plate { position: absolute; inline-size: 1px; block-size: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+}
+/* The card a session is on now has the lower-third marker at its head. */
+@media screen {
+  .listings .session-tile:has(.state-marker--live) { box-shadow: inset 0 4px 0 rgb(var(--color-accent-rgb)); }
+}

@@ -660,6 +660,7 @@ describe('the staff workflow', () => {
       'Zine',
       'Sketchbook',
       'Gallery',
+      'Listings',
       'NC Local',
     ]);
     // Nothing carries a warning label.

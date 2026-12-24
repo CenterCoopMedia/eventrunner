@@ -2445,4 +2445,13 @@ describe('the look stylesheet (issue 2055)', () => {
     // Its address is the built file's; the test environment stubs CSS.
     expect(links).toHaveLength(1);
   });
+
+  it('brings the sheet of a style that has one, after its own, and of no other style (issue 550)', () => {
+    renderShell({}, { themeDoc: { preset: 'listings' } });
+    const sheets = () => [...document.head.querySelectorAll('link[data-site-look]')].map((link) => link.dataset.siteLook);
+    expect(sheets()).toEqual(['', 'listings']);
+    document.head.querySelectorAll('link[data-site-look]').forEach((link) => link.remove());
+    renderShell({}, { themeDoc: { preset: 'gallery' } });
+    expect(sheets()).toEqual(['']);
+  });
 });

@@ -61,7 +61,8 @@ export default function ComingSoon() {
   const headlineRef = useRef(null);
   useEffect(() => watchSiteMotion(headlineRef.current), []);
   const lookInUse = siteLookInUse(theme);
-  useLayoutEffect(() => { if (lookInUse) linkSiteLook(); }, [lookInUse]);
+  const preset = theme?.preset;
+  useLayoutEffect(() => { if (lookInUse) linkSiteLook(preset); }, [lookInUse, preset]);
   const { movement, headlineAccent } = resolveSiteStyle(theme);
   const accent = headlineAccent === 'handwritten';
   const name = text(eventConfig?.name) || 'Event site';

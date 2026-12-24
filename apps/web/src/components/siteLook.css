@@ -1461,7 +1461,7 @@
    look, so the first paint has it; data-theme comes after that. */
 @media screen {
   [data-theme='gallery'] .site-header-nav [aria-current='page'] { border-block-end-color: rgb(var(--color-accent-soft-rgb)); }
-  [data-home-form] .event-hero--label {
+  [data-home-form='wall-label'] .event-hero--label {
     --gallery-label: 18.5rem;
     --hero-veil-background: none;
     container-type: inline-size;
@@ -1473,64 +1473,64 @@
     border: 0;
     background: none;
   }
-  [data-home-form] .event-hero--label .event-hero__copy { display: contents; container-type: normal; }
-  [data-home-form] .event-hero--label .event-hero__title {
+  [data-home-form='wall-label'] .event-hero--label .event-hero__copy { display: contents; container-type: normal; }
+  [data-home-form='wall-label'] .event-hero--label .event-hero__title {
     margin-block-start: var(--space-lg);
     font-size: min(max(clamp(3.25rem, 8cqi, 4.5rem), min(var(--hero-title-size), calc(100cqi / (var(--hero-title-chars) * .52)))), max(2rem, calc(100cqi / (var(--hero-title-word-chars) * .62))));
     line-height: 1.02;
     text-wrap: wrap;
     overflow-wrap: anywhere;
   }
-  [data-home-form] .event-hero--label .event-hero__dateline {
+  [data-home-form='wall-label'] .event-hero--label .event-hero__dateline {
     margin-block: 0 var(--space-lg);
     font-family: var(--font-heading);
     font-size: clamp(min(1.75rem, 8.5cqi), 6cqi, 4.25rem);
     line-height: 1.1;
     letter-spacing: -.03em;
   }
-  [data-home-form] .event-hero--label .event-hero__dateline { column-gap: .6em; }
-  [data-home-form] .event-hero--label .event-hero__dateline > [aria-hidden] { display: none; }
+  [data-home-form='wall-label'] .event-hero--label .event-hero__dateline { column-gap: .6em; }
+  [data-home-form='wall-label'] .event-hero--label .event-hero__dateline > [aria-hidden] { display: none; }
   /* A picture on a wall has an edge in the dark too (eventHeroNight.js). */
-  :root [data-home-form] .event-hero--label.event-hero--night .event-hero__figure .event-hero__art { -webkit-mask-image: none; mask-image: none; }
-  [data-home-form] .event-hero--label .event-hero__figure:not(.image-figure--overlay) { display: block; }
-  [data-home-form] .event-hero--label .event-hero__figure {
+  :root [data-home-form='wall-label'] .event-hero--label.event-hero--night .event-hero__figure .event-hero__art { -webkit-mask-image: none; mask-image: none; }
+  [data-home-form='wall-label'] .event-hero--label .event-hero__figure:not(.image-figure--overlay) { display: block; }
+  [data-home-form='wall-label'] .event-hero--label .event-hero__figure {
     position: relative;
     order: 1;
     inline-size: auto;
   }
-  [data-home-form] .event-hero.event-hero--label .event-hero__media {
+  [data-home-form='wall-label'] .event-hero.event-hero--label .event-hero__media {
     position: relative;
     min-block-size: 0;
     block-size: auto;
     aspect-ratio: 16 / 9;
   }
-  [data-home-form] .event-hero--label .event-hero__art {
+  [data-home-form='wall-label'] .event-hero--label .event-hero__art {
     inset: 0;
     inline-size: 100%;
     z-index: 0;
     border: 0;
   }
-  [data-home-form] .event-hero--label .event-hero__caption {
+  [data-home-form='wall-label'] .event-hero--label .event-hero__caption {
     position: static;
     max-inline-size: none;
     margin: var(--space-2xs) 0 0;
     padding: 0;
     background: none;
   }
-  [data-home-form] .event-hero--label .event-hero__label {
+  [data-home-form='wall-label'] .event-hero--label .event-hero__label {
     order: 2;
     margin-block-start: var(--space-sm);
     padding: 1.25rem 1.375rem 1.375rem;
     background-color: var(--look-card-surface);
     --color-text-secondary-rgb: var(--look-card-muted-rgb, var(--brand-ink-muted-rgb));
   }
-  [data-home-form] .event-hero__label .event-hero__tagline {
+  [data-home-form='wall-label'] .event-hero__label .event-hero__tagline {
     margin-block-start: var(--space-sm);
     font-size: var(--text-body);
     color: inherit;
   }
-  [data-home-form] .event-hero__label > .no-print { flex-direction: column; align-items: stretch; margin-block-start: var(--space-sm); }
-  [data-home-form] .event-hero--label .event-hero__copy > :last-child:not(.event-hero__label) { order: 3; }
+  [data-home-form='wall-label'] .event-hero__label > .no-print { flex-direction: column; align-items: stretch; margin-block-start: var(--space-sm); }
+  [data-home-form='wall-label'] .event-hero--label .event-hero__copy > :last-child:not(.event-hero__label) { order: 3; }
 
   [data-home-form='wall-label'][data-home-look] .home-days[data-numbered] .home-day { grid-template-columns: minmax(0, 1fr); }
   [data-home-form='wall-label'][data-home-look] .home-days[data-numbered] .home-day::before { content: none; }
@@ -1549,13 +1549,13 @@
     letter-spacing: -.02em;
     text-align: start;
   }
-  [data-home-form] .home-figures > div { flex-direction: row-reverse; justify-content: flex-end; gap: .24em; }
-  [data-home-form] .home-figures :is(dt, dd) { font: inherit; letter-spacing: inherit; color: rgb(var(--color-text-primary-rgb)); }
-  [data-home-form] .home-figures dt { text-transform: lowercase; }
-  [data-home-form] .home-figures dd { font-weight: var(--weight-bold); }
-  [data-home-form] .home-figures > div:nth-last-child(n + 3) dt::after { content: ','; }
-  [data-home-form] .home-figures > div + div:last-child dd::before { content: 'and\00a0'; font-weight: 400; }
-  [data-home-form] .home-figures:lang(es) > div + div:last-child dd::before { content: 'y\00a0'; }
+  [data-home-form='wall-label'] .home-figures > div { flex-direction: row-reverse; justify-content: flex-end; gap: .24em; }
+  [data-home-form='wall-label'] .home-figures :is(dt, dd) { font: inherit; letter-spacing: inherit; color: rgb(var(--color-text-primary-rgb)); }
+  [data-home-form='wall-label'] .home-figures dt { text-transform: lowercase; }
+  [data-home-form='wall-label'] .home-figures dd { font-weight: var(--weight-bold); }
+  [data-home-form='wall-label'] .home-figures > div:nth-last-child(n + 3) dt::after { content: ','; }
+  [data-home-form='wall-label'] .home-figures > div + div:last-child dd::before { content: 'and\00a0'; font-weight: 400; }
+  [data-home-form='wall-label'] .home-figures:lang(es) > div + div:last-child dd::before { content: 'y\00a0'; }
 
   [data-home-form='wall-label'][data-home-look='left'] .timeline { grid-template-columns: minmax(0, 1fr); }
   [data-home-form='wall-label'][data-home-look='left'] .timeline__entry { align-items: flex-end; gap: var(--space-md) 2rem; padding: 0; border: 0; }
@@ -1603,10 +1603,10 @@
   [data-home-form='wall-label'][data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > a { grid-row: 3; margin-block-end: .5rem; }
 
   @media (min-width: 64rem) {
-    [data-home-form] .event-hero--label { grid-template-columns: minmax(0, 1fr) var(--gallery-label); column-gap: 2rem; align-items: end; }
-    [data-home-form] .event-hero--label .event-hero__copy > :not(.event-hero__label) { grid-column: 1 / -1; }
-    [data-home-form] .event-hero--label .event-hero__label { margin: 0; }
-    [data-home-form] .event-hero--label:not(.event-hero--illustrated) .event-hero__label { grid-column: 1; justify-self: start; inline-size: calc(var(--gallery-label) + 4rem); }
+    [data-home-form='wall-label'] .event-hero--label { grid-template-columns: minmax(0, 1fr) var(--gallery-label); column-gap: 2rem; align-items: end; }
+    [data-home-form='wall-label'] .event-hero--label .event-hero__copy > :not(.event-hero__label) { grid-column: 1 / -1; }
+    [data-home-form='wall-label'] .event-hero--label .event-hero__label { margin: 0; }
+    [data-home-form='wall-label'] .event-hero--label:not(.event-hero--illustrated) .event-hero__label { grid-column: 1; justify-self: start; inline-size: calc(var(--gallery-label) + 4rem); }
 
     /* Every section, and every cell of the dates' row, is a name and its room. */
     [data-home-form='wall-label'][data-home-look='left'] .page-section:not(.stage-row),
@@ -1635,19 +1635,19 @@
   }
   /* Text at twice its size on a phone: a label has more room for its words. */
   @container (max-width: 17rem) {
-    [data-home-form] .event-hero--label .event-hero__label { padding-inline: var(--space-2xs); }
+    [data-home-form='wall-label'] .event-hero--label .event-hero__label { padding-inline: var(--space-2xs); }
     [data-home-form='wall-label'][data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > :not(.logo-wall__mark) { padding-inline: var(--space-2xs); }
     [data-home-form='wall-label'][data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > .logo-wall__mark { padding: var(--space-2xs); }
   }
   @media (forced-colors: active) {
-    [data-home-form] .event-hero__label { border: 1px solid CanvasText; }
+    [data-home-form='wall-label'] .event-hero__label { border: 1px solid CanvasText; }
   }
   @media (prefers-contrast: more) {
-    [data-home-form] .event-hero--label .event-hero__label { --color-text-secondary-rgb: var(--color-text-primary-rgb); }
+    [data-home-form='wall-label'] .event-hero--label .event-hero__label { --color-text-secondary-rgb: var(--color-text-primary-rgb); }
   }
 }
 @media print {
-  [data-home-form] .event-hero__label > [aria-hidden] { display: none; }
+  [data-home-form='wall-label'] .event-hero__label > [aria-hidden] { display: none; }
 }
 
 /* Spanish names are longer: with this gap they keep one line at 640px. A site

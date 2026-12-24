@@ -1275,6 +1275,161 @@ const PRESETS = Object.freeze({
       },
     },
   },
+  listings: {
+    id: 'listings',
+    palette: {
+      light: {
+        surface: [241, 244, 248],
+        surfaceAlt: [225, 231, 240],
+        ink: [14, 22, 46],
+        inkMuted: [63, 74, 101],
+        primary: [168, 58, 0],
+        primaryDark: [128, 42, 0],
+        primaryLight: [255, 190, 120],
+        accent: [128, 42, 0],
+        success: [10, 84, 54],
+        warning: [112, 62, 0],
+        danger: [158, 18, 44],
+        highlight: [92, 58, 0],
+        keynote: [72, 44, 140],
+      },
+      dark: {
+        surface: [11, 17, 36],
+        surfaceAlt: [20, 29, 56],
+        ink: [238, 242, 250],
+        inkMuted: [172, 184, 210],
+        primary: [255, 168, 92],
+        primaryDark: [255, 190, 130],
+        primaryLight: [112, 58, 16],
+        accent: [255, 190, 130],
+        success: [126, 218, 168],
+        warning: [244, 196, 104],
+        danger: [255, 150, 160],
+        highlight: [250, 206, 120],
+        keynote: [200, 184, 255],
+      },
+    },
+    fonts: {
+      heading: 'archivo-condensed',
+      body: 'plex-sans',
+      data: 'plex-sans',
+      mono: 'plex-mono',
+    },
+    shape: {
+      radius: 'sharp',
+      texture: 'flat',
+      density: 'tight',
+    },
+    motifSet: 'none',
+    options: {
+      headingFace: {
+        default: 'archivo-condensed',
+        choices: [
+          {
+            id: 'archivo-condensed',
+          },
+          {
+            id: 'plex-sans',
+          },
+          {
+            id: 'overpass',
+          },
+        ],
+      },
+      nameplate: {
+        default: 'rule-bounded-bar',
+        choices: [
+          {
+            id: 'rule-bounded-bar',
+          },
+          {
+            id: 'open-bar',
+          },
+          {
+            id: 'stacked-with-deck',
+          },
+        ],
+      },
+      component: {
+        default: 'hairline-row',
+        choices: [
+          {
+            id: 'hairline-row',
+          },
+          {
+            id: 'lead-and-rest',
+          },
+        ],
+      },
+      longReadOpening: {
+        default: 'standfirst',
+        choices: [
+          {
+            id: 'drop-cap',
+          },
+          {
+            id: 'standfirst',
+          },
+          {
+            id: 'plain',
+          },
+        ],
+      },
+      quote: {
+        default: 'side-rule',
+        choices: [
+          {
+            id: 'ruled-with-mark',
+          },
+          {
+            id: 'side-rule',
+          },
+          {
+            id: 'mark-only',
+          },
+        ],
+      },
+      directory: {
+        default: 'portrait-shelf',
+        choices: [
+          {
+            id: 'portrait-shelf',
+          },
+          {
+            id: 'tall-portraits',
+          },
+        ],
+      },
+      sectionBoundary: {
+        default: 'rule-only',
+        choices: [
+          {
+            id: 'rule-and-folio',
+          },
+          {
+            id: 'rule-only',
+          },
+          {
+            id: 'folio-in-margin',
+          },
+        ],
+      },
+      tableRules: {
+        default: 'ruled-head',
+        choices: [
+          {
+            id: 'hairline-rows',
+          },
+          {
+            id: 'ruled-head',
+          },
+          {
+            id: 'full-grid',
+          },
+        ],
+      },
+    },
+  },
   nclocal: {
     id: 'nclocal',
     palette: {

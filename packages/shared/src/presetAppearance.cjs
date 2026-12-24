@@ -186,6 +186,29 @@ const PRESET_APPEARANCE = Object.freeze({
     },
     homeForm: 'wall-label',
   },
+  listings: {
+    id: 'listings',
+    shape: {
+      radius: 'sharp',
+      texture: 'flat',
+      density: 'tight',
+    },
+    motifSet: 'none',
+    optionDefaults: {
+      headingFace: 'archivo-condensed',
+      nameplate: 'rule-bounded-bar',
+      component: 'hairline-row',
+      longReadOpening: 'standfirst',
+      quote: 'side-rule',
+      directory: 'portrait-shelf',
+      sectionBoundary: 'rule-only',
+      tableRules: 'ruled-head',
+    },
+    siteStyle: {
+      scheduleLayout: 'cards',
+    },
+    homeForm: 'lower-third',
+  },
   nclocal: {
     id: 'nclocal',
     shape: {

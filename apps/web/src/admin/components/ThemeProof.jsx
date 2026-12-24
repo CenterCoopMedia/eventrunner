@@ -537,7 +537,8 @@ function playIntro(root, html) {
 export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeChange, replay = 0 }) {
   // Any look option may be picked here, so the proof always has the look
   // stylesheet; the style sync copies it into the frames.
-  useLayoutEffect(() => { linkSiteLook(); }, []);
+  const preset = themeDoc?.preset;
+  useLayoutEffect(() => { linkSiteLook(preset); }, [preset]);
   const [frameRoot, setFrameRoot] = useState(null);
   const [compareRoot, setCompareRoot] = useState(null);
   const columnRef = useRef(null);

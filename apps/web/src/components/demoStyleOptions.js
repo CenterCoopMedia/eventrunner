@@ -43,6 +43,11 @@ const STYLE_COPY = Object.freeze({
     summary:
       'Museum-wall layout with one sans-serif at two weights, large pictures, and pale wall labels.',
   }),
+  listings: Object.freeze({
+    label: 'Listings',
+    summary:
+      'Broadcast-guide layout with a condensed sans-serif, solid label cells, and a schedule with time across and rooms down.',
+  }),
 });
 
 export const DEMO_STYLE_OPTIONS = Object.freeze(
