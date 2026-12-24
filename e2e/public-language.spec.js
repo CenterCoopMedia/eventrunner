@@ -98,7 +98,7 @@ test.afterAll(async () => {
 test('the browser preference yields to explicit URLs and history, with and without storage', async ({ page, browser, baseURL }) => {
   await page.goto(route);
   const root = page.locator('html');
-  const english = page.getByRole('button', { name: 'English', exact: true });
+  const english = page.getByRole('button', { name: 'EN, English', exact: true });
   await expect(root).toHaveAttribute('lang', 'es');
   await expect(page).toHaveURL(/language-test\?lang=es$/);
   await page.goto(`${route}?lang=en`);
@@ -118,7 +118,7 @@ test('the browser preference yields to explicit URLs and history, with and witho
     });
     const visitor = await context.newPage();
     await visitor.goto(`${route}?topic=data&lang=es#section-language-links`);
-    const chooseEnglish = visitor.getByRole('button', { name: 'English', exact: true });
+    const chooseEnglish = visitor.getByRole('button', { name: 'EN, English', exact: true });
     await chooseEnglish.focus();
     await visitor.keyboard.press('Enter');
     await expect(chooseEnglish).toBeFocused();
@@ -139,9 +139,9 @@ test('the hosted phone and desktop reader marks mixed language and retains keybo
   for (const [size, width] of [['phone', 390], ['desktop', 1440]]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${route}?lang=en`);
-    const spanish = page.getByRole('button', { name: 'Español', exact: true });
+    const spanish = page.getByRole('button', { name: 'ES, español', exact: true });
     await expect(spanish).toBeVisible();
-    await page.getByRole('button', { name: 'English', exact: true }).focus();
+    await page.getByRole('button', { name: 'EN, English', exact: true }).focus();
     await page.keyboard.press('Tab');
     await expect(spanish).toBeFocused();
     await page.keyboard.press('Space');
@@ -342,7 +342,7 @@ test('session units fall back together and live removal takes effect while the p
     await event.set({ ...englishEvent, name: 'Example Language Event', historicalDemo: false });
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('heading', { name: 'Map clinic', level: 1 })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Español', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'ES, español', exact: true })).toHaveCount(0);
   } finally {
     await event.set(bilingualEvent, { merge: true });
     await completeRef.set(completeSession);
@@ -380,7 +380,7 @@ test('calendar exports and document descriptions use the language of each publis
     expect(ics).toContain('LOCATION:Cedar Room');
 
     if (actualLanguage === 'es') {
-      await page.getByRole('button', { name: 'English', exact: true }).click();
+      await page.getByRole('button', { name: 'EN, English', exact: true }).click();
       await expect(page).toHaveTitle('Map clinic · Example Language Event');
       await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Bring a map.');
     }
