@@ -17,7 +17,8 @@ const path = require('node:path');
 const measured = require('./e2e-durations.json');
 
 // How many runners the full e2e run uses. CI reads it here, for the matrix
-// and the job names, so it stands in one place. Six cut the merge-group path
+// and the job names, so it stands in one place. CONTRIBUTING.md names it in
+// the local command that repeats a shard. Six cut the merge-group path
 // from about 25 to about 18 minutes (Dec. 24, 2026, five green runs).
 const SHARD_COUNT = 6;
 
