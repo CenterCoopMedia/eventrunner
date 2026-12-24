@@ -54,6 +54,7 @@ import {
   THEME_HEADERS,
   THEME_HEADER_LOGOS,
   THEME_HERO_LAYOUTS,
+  THEME_HOME_LOOKS,
   THEME_PHONE_HEADERS,
   THEME_IMAGE_TREATMENTS,
   THEME_AVATAR_STYLES,
@@ -76,6 +77,7 @@ import '../components/settingsLayout.css';
 import { useAdminPages } from '../useAdminPages.js';
 import { useAdminContent } from '../useAdminContent.js';
 import HomeHeroImageEditor from '../components/HomeHeroImageEditor.jsx';
+import { useRegistrationLink } from '../../lib/useRegistrationLink.js';
 import PictureChoice from '../components/PictureChoice.jsx';
 import PercentField from '../components/PercentField.jsx';
 import { THEME_SITE_STYLE_FIELDS, accentOwnLine, findAccentWords, resolveHeroLayout, resolveSiteStyle } from 'shared/themeAppearance';
@@ -199,6 +201,12 @@ const PHONE_HEADER_CHOICES = Object.freeze([
   { value: 'row', name: 'One row', summary: 'The logo, the name and the menu. Tickets and languages are in the menu.', shapes: [[14, 3, 36, 34, 'outline'], [17, 6, 16], [42, 6, 5]] },
   { value: 'row-tickets', name: 'One row with tickets', summary: 'A small ticket button beside the menu. Languages are in the menu.', shapes: [[14, 3, 36, 34, 'outline'], [17, 6, 11], [31, 5, 9, 5], [43, 6, 4]] },
   { value: 'two-rows', name: 'Two rows', summary: 'Tickets and a short language switch under the logo and the menu.', shapes: [[14, 3, 36, 34, 'outline'], [17, 6, 16], [42, 6, 5], [17, 13, 18, 4], [37, 13, 10, 4, 'faint']] },
+]);
+
+/** The home page below the hero (#2055). */
+const HOME_LOOK_CHOICES = Object.freeze([
+  { value: 'plain', name: 'Plain', summary: 'Lists on one background, with headings at the left.', shapes: [[6, 5, 16], [6, 11, 52, 1], [6, 14, 12], [44, 14, 14], [6, 20, 52, 1], [6, 23, 12], [44, 23, 14], [6, 31, 16]] },
+  { value: 'centered', name: 'Centered cards', summary: 'Dates, history and sponsors on drawn cards under centered headings. Large numbers count the days, sessions and speakers once the schedule is public.', shapes: [[1, 1, 62, 18, 'faint'], [24, 3, 16], [8, 8, 23, 8, 'round'], [34, 8, 23, 8, 'round'], [24, 21, 16], [31.5, 26, 1, 13], [14, 29, 13, 5], [36, 27, 22, 9, 'round']] },
 ]);
 
 const HERO_LAYOUT_CHOICES = Object.freeze([
@@ -333,6 +341,8 @@ export function toForm(theme) {
     heroLogo: ['off', 'above', 'instead'].includes(theme?.heroLogo) ? theme.heroLogo : '',
     // Blank means "not chosen", which draws the header the site has.
     phoneHeader: pick(theme?.phoneHeader, THEME_PHONE_HEADERS),
+    // Blank means "not chosen", which draws the plain home page.
+    homeLook: pick(theme?.homeLook, THEME_HOME_LOOKS),
     // Blank means "not chosen", which draws the split hero.
     heroLayout: THEME_HERO_LAYOUTS.includes(theme?.heroLayout) ? theme.heroLayout : '',
     heroFade: resolveHeroLayout(theme).fade,
@@ -439,6 +449,7 @@ export function toThemeDoc(form) {
   if (form.heroLogo) doc.heroLogo = form.heroLogo;
   if (form.heroLayout) doc.heroLayout = form.heroLayout;
   if (form.phoneHeader) doc.phoneHeader = form.phoneHeader;
+  if (form.homeLook) doc.homeLook = form.homeLook;
   if (form.heroLayout === 'image') doc.heroFade = form.heroFade;
   if (form.navPlacement) doc.navPlacement = form.navPlacement;
   // Written every time, off included: the live document overlays the built
@@ -597,6 +608,7 @@ const CONFLICT_LABELS = {
   heroLogo: 'Homepage hero shows',
   heroLayout: 'Homepage hero layout',
   phoneHeader: 'Phone header',
+  homeLook: 'Homepage sections',
   heroFade: 'Fade',
   logoAlt: 'Logo description',
   headlineAccentWords: 'Highlighted words',
@@ -635,7 +647,7 @@ function brandingTaskForField(field) {
     || ['theme.headerLogo', 'theme.footerLogo', 'theme.logoAlt', 'theme.heroLogo', 'theme.heroLayout', 'theme.heroFade', 'theme.phoneHeader'].includes(field)) return 'identity';
   if (field === 'theme.brandColor' || /^theme\.tokens\.(light|dark)\.(surfaceAlt|accent)$/.test(field)) return 'page-style';
   if (field === 'theme.adminScheme') return 'workspace';
-  if (['theme.texture', 'theme.headlineAccentWords', 'theme.headlineAccentOwnLine', ...Object.keys(THEME_SITE_STYLE_FIELDS).map((key) => `theme.${key}`)].includes(field)) return 'look';
+  if (['theme.texture', 'theme.homeLook', 'theme.headlineAccentWords', 'theme.headlineAccentOwnLine', ...Object.keys(THEME_SITE_STYLE_FIELDS).map((key) => `theme.${key}`)].includes(field)) return 'look';
   if (['theme.preset', 'theme.mode', 'theme.header', 'theme.navPlacement', 'theme.optionPicks.nameplate',
     'theme.optionPicks.component'].includes(field)) return 'page-style';
   return 'advanced';
@@ -646,6 +658,8 @@ const UNDONE = 'Undone. The earlier style is live again.';
 
 export default function AdminBranding() {
   const { theme, publicTheme, sources, eventConfig, features } = useEventConfig();
+  // What the public header has to show: null while no tickets are on sale.
+  const ticketAction = useRegistrationLink();
   // On a site that runs only small events (ADR 0012) the name is the organization's.
   const own = (words) => (features?.events === true ? words?.replaceAll('event name', 'organization name') : words);
   // The stored config/theme alone, not merged with the build snapshot: what
@@ -1108,6 +1122,9 @@ export default function AdminBranding() {
                       value={form.phoneHeader || 'classic'}
                       onChange={(value) => setForm((c) => ({ ...c, phoneHeader: value }))}
                     />
+                    {['auto', 'row-tickets', 'two-rows'].includes(form.phoneHeader) && !ticketAction ? (
+                      <p className="text-admin-sm text-admin-ink-secondary">The ticket button shows when tickets are on sale.</p>
+                    ) : null}
                     {fieldErrors.get('theme.phoneHeader') ? (
                       <FieldError id="admin-theme-phoneHeader-error" message={fieldErrors.get('theme.phoneHeader')} />
                     ) : null}
@@ -1333,6 +1350,21 @@ export default function AdminBranding() {
               description="How the public site looks and moves. Each one starts as your site is today. The preview shows your choice before you publish."
             >
               <div className="grid gap-md">
+                {/* These are the sections of a conference's home page. */}
+                {features?.events === true ? null : (
+                  <div>
+                    <PictureChoice
+                      legend="Homepage sections"
+                      choices={HOME_LOOK_CHOICES}
+                      columns={HOME_LOOK_CHOICES.length}
+                      value={form.homeLook || 'plain'}
+                      onChange={(value) => setForm((c) => ({ ...c, homeLook: value }))}
+                    />
+                    {fieldErrors.get('theme.homeLook') ? (
+                      <FieldError id="admin-theme-homeLook-error" message={fieldErrors.get('theme.homeLook')} />
+                    ) : null}
+                  </div>
+                )}
                 {Object.entries(SITE_STYLE_LEGENDS).map(([field, legend]) => (
                   <div key={field}>
                     <PictureChoice

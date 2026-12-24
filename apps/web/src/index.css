@@ -2689,10 +2689,10 @@
 
 /* One separator per section boundary. A SectionHead that opens on a rule or
    a divider carries .section-boundary, so the first ruled row right under
-   it draws no second rule. Unlayered so it outranks the row's border
-   utility. */
-.section-boundary + ul > li:first-child,
-.section-boundary + div > ul:first-child > li:first-child {
+   it draws no second rule. A card keeps its whole edge. Unlayered so it
+   outranks the row's border utility. */
+.section-boundary + ul > li:first-child:not(.site-card),
+.section-boundary + div > ul:first-child > li:first-child:not(.site-card) {
   border-block-start-width: 0;
 }
 /* A grid of cards, stats, facts or link groups may run several cards to a

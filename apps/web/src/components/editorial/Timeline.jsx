@@ -12,6 +12,7 @@
 // BESIDE the entry's title on the same line — never above it, because
 // nothing sits directly above a heading.
 import { PublicLink as Link } from '../PublicLink.jsx';
+import { useHomeLook } from '../homeLook.js';
 import { useBlockHeading } from '../blocks/blockHeading.js';
 
 /**
@@ -35,6 +36,9 @@ export default function Timeline({ entries, timeline, renderTitle, renderMedia, 
   // A timeline inside a section takes the section's block heading level (issue #2018).
   const inherited = useBlockHeading().level;
   const level = stated ?? inherited;
+  // On a home page drawn in cards, the date is a large figure beside a card
+  // that holds the rest (#2055).
+  const cards = useHomeLook();
   const source = entries ?? timeline;
   const rows = (Array.isArray(source) ? source : []).filter(
     (entry) => entry && typeof entry.title === 'string' && entry.title.trim(),
@@ -50,20 +54,33 @@ export default function Timeline({ entries, timeline, renderTitle, renderMedia, 
         let title = entry.title;
         if (renderTitle) title = renderTitle(entry);
         else if (entries && entry.href) title = <Link to={entry.href}>{title}</Link>;
-        return (
-          <li key={entry.id ?? entry.title} className="timeline__entry">
-            <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
-              <Heading className="min-w-0 break-words font-heading text-h3 font-semibold text-text-primary">{title}</Heading>
-              {dateLabel ? (
-                <p className="timeline__date text-caption text-text-secondary">
-                  {date ? <time dateTime={date}>{dateLabel}</time> : dateLabel}
-                </p>
-              ) : null}
-            </div>
+        const heading = <Heading className="min-w-0 break-words font-heading text-h3 font-semibold text-text-primary">{title}</Heading>;
+        const when = dateLabel ? (
+          <p className={cards ? 'timeline__figure' : 'timeline__date text-caption text-text-secondary'}>
+            {date ? <time dateTime={date}>{dateLabel}</time> : dateLabel}
+          </p>
+        ) : null;
+        const rest = (
+          <>
             {body ? (
               <p className="mt-xs break-words text-body text-text-secondary text-pretty">{body}</p>
             ) : null}
             {renderMedia?.(entry)}
+          </>
+        );
+        return (
+          <li key={entry.id ?? entry.title} className="timeline__entry">
+            {cards ? (
+              <>
+                {when}
+                <div className="site-card">{heading}{rest}</div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">{heading}{when}</div>
+                {rest}
+              </>
+            )}
           </li>
         );
       })}

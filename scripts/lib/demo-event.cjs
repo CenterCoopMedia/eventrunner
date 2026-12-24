@@ -29,8 +29,8 @@ const DEMO_ANSWERS = Object.freeze({
     legal: { operatorName: 'EventRunner historical demo', postalAddressHtml: '<p>Historical NC Local summit mock-up. No registration, email delivery or staffed event service.</p>', supportEmail: 'support@example.org', conductEmail: 'conduct@example.org' },
     seo: { description: 'Past-event demo of the 2026 NC News & Information Summit in Raleigh: Selected historical sessions, speakers and documented partners.', organizerName: 'NC Local and NC Open Government Coalition', organizerUrl: 'https://nclocal.org/' },
   },
-  // The demo keeps the header it has: it is a site that exists (#2055).
-  theme: { ...DEMO_THEME, colors: resolveLegacyColors(DEMO_THEME), phoneHeader: 'classic' },
+  // The demo keeps the header and home page it has: it is a site that exists (#2055).
+  theme: { ...DEMO_THEME, colors: resolveLegacyColors(DEMO_THEME), phoneHeader: 'classic', homeLook: 'plain' },
 });
 
 // Titles, rooms, times and affiliations come from the supplied published

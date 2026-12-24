@@ -269,6 +269,8 @@ function defaultTheme() {
     // New sites start on the header that follows their languages (#2055). A
     // site without the field keeps the one it has.
     phoneHeader: 'auto',
+    // The same for the home page below the hero (#2055).
+    homeLook: 'centered',
     logos: { ...PLACEHOLDER_LOGOS },
     placeholderLogos: Object.keys(PLACEHOLDER_LOGOS),
   };

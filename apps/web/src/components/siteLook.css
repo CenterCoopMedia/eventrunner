@@ -94,6 +94,7 @@
 /* A drawn or shadowed card is its own edge, so the clip that keeps a ruled
    first row from doubling the section rule (index.css .info-cards) would
    cut its top edge and its shadow. */
+[data-home-look] .section-boundary + div > .info-cards,
 [data-cards='sketch'] .section-boundary + div > .info-cards,
 [data-cards='soft-shadow'] .section-boundary + div > .info-cards {
   clip-path: none;
@@ -102,6 +103,7 @@
 /* ---- Cards. Ruled is today's look and draws nothing here. A drawn or
    shadowed card is its own edge, so the rule a fact draws above its term
    goes inside one. */
+[data-home-look] .site-card,
 [data-cards='sketch'] .site-card,
 [data-cards='soft-shadow'] .site-card {
   --definition-list-rule-width: 0;
@@ -111,16 +113,21 @@
   padding: var(--space-md);
   background-color: var(--look-card-surface);
 }
+[data-home-look] .site-card,
 [data-cards='sketch'] .site-card {
   position: relative;
   border: 2px solid var(--look-card-edge);
   border-radius: 12px;
   box-shadow: -4px 4px 0 var(--look-card-offset);
 }
+@media (forced-colors: none) {
+  [data-cards='soft-shadow'] [data-home-look] .site-card { border: 0; }
+}
 [data-cards='soft-shadow'] .site-card {
   border-radius: var(--radius-large);
   box-shadow: var(--look-card-shadow);
 }
+[data-home-look] .site-card > :first-child,
 [data-cards='sketch'] .site-card > :first-child,
 [data-cards='soft-shadow'] .site-card > :first-child {
   border-block-start-width: 0;
@@ -182,6 +189,7 @@
 }
 
 @media (forced-colors: active) {
+  [data-home-look] .site-card,
   [data-cards] .site-card {
     border: 1px solid CanvasText;
     box-shadow: none;
@@ -205,10 +213,236 @@
    full ink, measured on the card, rather than the page's boosted muted
    ink. */
 @media (prefers-contrast: more) {
+  [data-home-look] .site-card,
   [data-cards='sketch'] .site-card,
   [data-cards='soft-shadow'] .site-card {
     --color-text-secondary-rgb: var(--color-text-primary-rgb);
   }
+}
+
+/* ---- The home page below the hero (#2055) ---------------------------------
+   Home writes data-home-look on its article only for a look other than the
+   plain one. The sections stand on two grounds in turn, each with its heading
+   in the middle and no rule or divider drawing: the change of
+   ground is the boundary. Cards are drawn as Branding's Sketch cards, or
+   Soft shadow where the site picked it. */
+[data-home-look='centered'] {
+  --home-line: rgb(var(--color-border-control-rgb));
+  --home-figure-ink: var(--look-accent-ink);
+}
+/* The grounds run past the stage to the window's edges. */
+.page-surface:has([data-home-look]) { overflow-x: clip; }
+#main-content:has([data-home-look] > .page-section:last-child) { padding-block-end: 0; }
+[data-home-look='centered'] > #home-content ~ .page-section {
+  position: relative;
+  z-index: 0;
+  margin-block-start: 0;
+  padding-block: clamp(2.25rem, 4.4vw, 4rem);
+}
+[data-home-look='centered'] > #home-content ~ .page-section::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline: -100vw;
+}
+[data-home-look='centered'] > :nth-child(odd of #home-content ~ .page-section)::before {
+  background-color: rgb(var(--color-surface-alt-rgb));
+}
+/* The drafting lines stand behind cards only, never behind running text. */
+[data-home-look='centered'] > :nth-child(even of #home-content ~ .page-section):has(.site-card)::before {
+  background-image:
+    linear-gradient(var(--look-grid-line) 2px, transparent 2px),
+    linear-gradient(90deg, var(--look-grid-line) 2px, transparent 2px);
+  background-size: 9rem 9rem;
+  background-position: center top;
+}
+/* Beside a side navigation the ground starts at the navigation's rule. */
+@media (min-width: 64rem) {
+  #main-content:not(.stage) > [data-home-look='centered'] > #home-content ~ .page-section::before {
+    inset-inline-start: calc(-1 * var(--space-xl));
+  }
+}
+/* The hero keeps its distance from the first ground. */
+[data-home-look='centered'] > #home-content {
+  display: block;
+  block-size: var(--space-xl);
+}
+/* No divider drawing, no rule: they would mark a boundary the ground
+   already shows. */
+[data-home-look='centered'] > [data-opening][data-opening]::after,
+[data-home-look='centered'] .page-section .section-boundary > :first-child,
+[data-home-look='centered'] .page-section .section-head > [aria-hidden],
+[data-home-look='centered'] .page-section .section-head__folio {
+  display: none;
+}
+[data-home-look='centered'] .page-section .section-head {
+  margin-block-start: 0;
+  justify-content: center;
+  text-align: center;
+  text-wrap: balance;
+}
+/* A line under the heading, such as the sponsors' introduction. */
+[data-home-look='centered'] > .page-section > p {
+  text-align: center;
+  text-wrap: balance;
+}
+/* The dates, the figures, the key facts and the clock each take the full
+   width, one under the other. */
+[data-home-look='centered'] .stage-row {
+  display: grid;
+  grid-auto-flow: row;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-xl);
+}
+[data-home-look='centered'] .stage-row > * {
+  padding-inline: 0;
+  border-inline-start: 0;
+}
+[data-home-look='centered'] .stage-row > section > dl {
+  justify-content: center;
+  gap: var(--space-md);
+  text-align: center;
+}
+
+.home-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-md);
+  margin-block-start: var(--space-md);
+  counter-reset: home-day;
+}
+.home-day {
+  display: grid;
+  align-content: center;
+  counter-increment: home-day;
+}
+.home-days[data-numbered] .home-day {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-md);
+}
+/* The day's place in the event. The label beside it says the day, so the
+   figure is for the eye alone. */
+.home-days[data-numbered] .home-day::before {
+  content: counter(home-day);
+  content: counter(home-day) / '';
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.home-days[data-numbered] .home-day::before,
+.home-figure,
+.timeline__figure {
+  font-family: 'Caveat', 'script-casual fallback', 'Segoe Script', 'Bradley Hand', cursive;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--home-figure-ink);
+}
+.home-days[data-numbered] .home-day::before { font-size: 3.6rem; }
+.home-figure,
+.timeline__figure { font-size: clamp(3rem, 6vw, 5rem); white-space: nowrap; }
+
+.home-figures {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  gap: var(--space-sm) var(--space-md);
+  text-align: center;
+}
+.home-figures > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+/* The timeline runs down the middle: the year on one side of a dashed line,
+   its card on the other, turn about. On a phone the line is at the edge and
+   the year stands over its card. */
+[data-home-look='centered'] .timeline {
+  position: relative;
+  display: grid;
+  gap: var(--space-lg);
+}
+[data-home-look='centered'] .timeline::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0.5rem;
+  border-inline-start: 2px dashed var(--home-line);
+}
+[data-home-look='centered'] .timeline__entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+  padding: 0;
+  padding-inline-start: 2.25rem;
+  border: 0;
+}
+[data-home-look='centered'] .timeline__entry::before {
+  box-sizing: border-box;
+  inset-block-start: 1rem;
+  inset-inline-start: 0;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  border: 2px solid var(--home-figure-ink);
+  border-radius: 50%;
+  background-color: rgb(var(--color-surface-rgb));
+}
+[data-home-look='centered'] .timeline__entry::after { content: none; }
+@media (min-width: 45rem) {
+  [data-home-look='centered'] .timeline::before { inset-inline-start: calc(50% - 1px); }
+  [data-home-look='centered'] .timeline__entry {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 4.5rem;
+    align-items: center;
+    padding-inline-start: 0;
+  }
+  [data-home-look='centered'] .timeline__entry::before {
+    inset-block-start: calc(50% - 0.5625rem);
+    inset-inline-start: calc(50% - 0.5625rem);
+  }
+  [data-home-look='centered'] .timeline__figure { text-align: end; }
+  [data-home-look='centered'] .timeline__entry:nth-child(even) .timeline__figure { order: 1; text-align: start; }
+}
+
+/* Sponsors: the mark at the card's start, the name and the link beside it.
+   The tier still sets the mark's size. */
+[data-home-look='centered'] .logo-wall {
+  justify-content: center;
+}
+[data-home-look='centered'] .logo-wall > li {
+  display: grid;
+  align-content: center;
+  flex: 0 1 25rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+[data-home-look='centered'] .logo-wall > li:has(> .logo-wall__mark) {
+  grid-template-columns: min(calc(var(--logo-wall-mark-size) * 0.6), 42%) minmax(0, 1fr);
+  column-gap: var(--space-md);
+}
+[data-home-look='centered'] .logo-wall__mark {
+  grid-row: 1 / span 2;
+  align-self: center;
+  inline-size: 100%;
+  padding: 0;
+}
+[data-home-look='centered'] .logo-wall__mark + * { align-self: end; margin-block-start: 0; }
+[data-home-look='centered'] .logo-wall > li > a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-block-size: 2.75rem;
+  margin-block-start: 0;
+}
+/* Text at twice its size on a phone: the words take the full width, with no
+   line or picture beside them. */
+[data-home-look='centered'] :is(.timeline, .logo-wall) { container: home-list / inline-size; }
+@container home-list (max-width: 15rem) {
+  [data-home-look='centered'] .timeline::before,
+  [data-home-look='centered'] .timeline__entry::before { content: none; }
+  [data-home-look='centered'] .timeline__entry { padding-inline-start: 0; }
+  [data-home-look='centered'] .logo-wall > li:has(> .logo-wall__mark) { grid-template-columns: minmax(0, 1fr); }
+  [data-home-look='centered'] .logo-wall__mark { grid-row: auto; }
+  [data-home-look] :is(.timeline, .logo-wall) .site-card { padding: var(--space-sm); }
 }
 
 /* ---- The session-card schedule (#2055) ------------------------------------

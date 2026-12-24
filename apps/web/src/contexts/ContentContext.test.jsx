@@ -154,6 +154,25 @@ describe('ContentProvider', () => {
     expect(subscriptions.has('cmsSchedule')).toBe(false);
   });
 
+  it('reads the schedule and speakers for the home figures, and an old copy waits for the schedule only (issue 2055)', () => {
+    streamAnswers.mockImplementation(() => true);
+    function Ready() {
+      return <span data-testid="ready">{String(useContent().liveDataReady)}</span>;
+    }
+    const view = (pathname) => <ContentProvider pathname={pathname} publicTools={false} homeFigures><Ready /></ContentProvider>;
+    const other = render(view('/sponsors'));
+    expect(subscriptions.has('speakers_public')).toBe(false);
+    other.unmount();
+    render(view('/'));
+    act(() => subscriptions.get('cmsPages').onNext([{ id: 'home', path: '/', visible: true, sections: [] }]));
+    expect(subscriptions.has('cmsSchedule')).toBe(true);
+    expect(subscriptions.has('speakers_public')).toBe(true);
+    for (const name of ['cmsContent', 'cmsPages', 'cmsOrganizations', 'cmsTimeline']) act(() => subscriptions.get(name).onSettled?.());
+    expect(screen.getByTestId('ready')).toHaveTextContent('false');
+    act(() => subscriptions.get('cmsSchedule').onSettled?.());
+    expect(screen.getByTestId('ready')).toHaveTextContent('true');
+  });
+
   it('adds new route streams once, keeps them on return, and receives a publish without a reload', () => {
     const view = (pathname) => <ContentProvider pathname={pathname} publicTools={false}><Probe /></ContentProvider>;
     const { rerender, unmount } = render(view('/'));

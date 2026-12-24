@@ -52,6 +52,10 @@ test('a new site starts on the phone header that follows its languages (issue 20
   assert.equal(defaultTheme().phoneHeader, 'auto');
 });
 
+test('a new site starts on the centered home page (issue 2055)', () => {
+  assert.equal(defaultTheme().homeLook, 'centered');
+});
+
 test('the seed starts on the default preset, with its palette materialized', () => {
   const theme = defaultTheme();
   // Owner review 2026-08-27: Institutional is the style a new deployment

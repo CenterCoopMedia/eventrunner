@@ -34,6 +34,7 @@ import { PublicLink as Link } from './PublicLink.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useContent } from '../contexts/ContentContext.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
+import { useHomeLook } from './homeLook.js';
 import { sectionNaming } from './sectionNaming.jsx';
 import AssetImage from './media/AssetImage.jsx';
 import { isSafeHref } from '../lib/sanitizeHtml.js';
@@ -170,6 +171,7 @@ export default function SponsorWall({
 }) {
   const { search } = useLocation();
   const { text } = usePublicLanguage();
+  const cards = useHomeLook();
   const groups = groupByTier(organizations);
   if (groups.length === 0) return null;
   // On /sponsors the first logo is often the page's largest paint (#1938).
@@ -182,7 +184,7 @@ export default function SponsorWall({
   const NameTag = `h${Math.min(level + 1, 6)}`;
 
   return groups.map((group, rank) => (
-    <section key={group.tier} className="mt-xl" aria-labelledby={`${idPrefix}-${rank}`}>
+    <section key={group.tier} className="mt-xl" aria-labelledby={`${idPrefix}-${rank}`} data-reveal={cards ? '' : undefined}>
       {/* The tier as a standing head: a folio on a rule, beside it and
           never stacked above the marks (brief §2.4). */}
       <SectionHead
@@ -203,7 +205,7 @@ export default function SponsorWall({
         }}
       >
         {group.members.map((org) => (
-          <li key={org.id}>
+          <li key={org.id} className={cards ? 'site-card' : undefined}>
             {/* Decorative: the organization's name is directly under the
                 mark and links to the same place, so alt text here would
                 say it twice — and a logo file that has gone missing from
@@ -270,12 +272,13 @@ export default function SponsorWall({
 export function SponsorStrip({ id, title, lang, titleHidden = false, level = 2, lede = null, action = null }) {
   const { organizationsData } = useContent();
   const uid = useId();
+  const ground = useHomeLook();
   const visible = visibleOrganizations(organizationsData);
   if (visible.length === 0) return null;
   const naming = sectionNaming({ id, title, lang, hidden: titleHidden }, uid);
 
   return (
-    <section {...naming.section} className="page-section" data-reveal="">
+    <section {...naming.section} className="page-section" data-reveal={ground ? undefined : ''}>
       {naming.name}
       {titleHidden ? null : <SectionHead level={level} id={id} title={title} action={action} />}
       {lede ? (

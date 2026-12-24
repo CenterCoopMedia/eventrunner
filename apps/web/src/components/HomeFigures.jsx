@@ -1,0 +1,41 @@
+// The event in large figures: days, sessions and speakers (#2055). Only for a
+// home look that asks for them, and only once the schedule is public. A figure
+// under two says nothing, so it is left out.
+import { listedSessions } from 'shared/nowNext';
+import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { isSessionType } from '../lib/sessionTypes.js';
+
+export default function HomeFigures({ days }) {
+  const { features } = useEventConfig();
+  const { getPublicPage, isPending, scheduleData, speakers } = usePublicContent();
+  const { text } = usePublicLanguage();
+  if (!getPublicPage('schedule', features)) return null;
+  const visible = scheduleData.filter((session) => session.visible);
+  if (visible.length === 0) return null;
+  // The speakers are not in the page's build, so their place is held until
+  // they arrive and the other figures do not move.
+  const speakersPublic = Boolean(getPublicPage('speakers', features));
+  const speakersPending = speakersPublic && speakers.length === 0 && isPending('speakers_public');
+  // Breaks, meals and check-in are on the schedule but are no sessions.
+  const sessions = listedSessions(visible).filter((session) => isSessionType(session.type)).length;
+  // The speakers alone make no row: they arrive after the page is drawn, and
+  // a row that came or went with them would move everything below it.
+  if (days < 2 && sessions < 2) return null;
+  const figures = [
+    [text('Days', 'Días'), days],
+    [text('Sessions', 'Sesiones'), sessions],
+    [text('Speakers', 'Ponentes'), speakersPublic ? speakers.length : 0, speakersPending],
+  ].filter(([, count, pending]) => count >= 2 || pending);
+  return (
+    <dl className="home-figures" data-reveal="">
+      {figures.map(([label, count, pending]) => (
+        <div key={label} className={pending ? 'invisible' : undefined}>
+          <dt className="text-body text-text-secondary">{label}</dt>
+          <dd className="home-figure">{count}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

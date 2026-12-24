@@ -1165,6 +1165,30 @@ describe('publishing the theme', () => {
     expect(queryByLabelText('Three rows')).toBeNull();
   });
 
+  it('says when the ticket button of the chosen phone header is not on show', async () => {
+    const line = 'The ticket button shows when tickets are on sale.';
+    const { getByLabelText, queryByText } = await renderBranding({ ...PRESET_THEME, phoneHeader: 'classic' });
+    expect(queryByText(line)).toBeNull();
+    for (const [choice, shown] of [['Automatic', true], ['One row', false], ['One row with tickets', true], ['Two rows', true]]) {
+      fireEvent.click(getByLabelText(choice));
+      expect(Boolean(queryByText(line)), choice).toBe(shown);
+    }
+  });
+
+  it('stores the homepage look only once it is chosen, and a site without one is plain', async () => {
+    const { getByLabelText } = await renderBranding({ ...PRESET_THEME, homeLook: undefined });
+    expect(getByLabelText('Plain')).toBeChecked();
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).theme).not.toHaveProperty('homeLook');
+    fireEvent.click(getByLabelText('Centered cards'));
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetch.mock.calls[1][1].body).theme.homeLook).toBe('centered');
+  });
+
   it('stores the hero layout only once it is chosen, and the fade only behind the text', async () => {
     const { getByLabelText, queryByLabelText } = await renderBranding(PRESET_THEME);
     expect(getByLabelText('Beside')).toBeChecked();

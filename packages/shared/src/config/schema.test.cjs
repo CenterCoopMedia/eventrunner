@@ -1140,6 +1140,18 @@ test('a site draws the phone header it has until its theme names another (issue 
   assert.ok(validateTheme({ colors: {}, phoneHeader: 'four-rows' }).errors.some((e) => e.startsWith('theme.phoneHeader:')));
 });
 
+test('a site draws the plain home page until its theme names another look (issue 2055)', () => {
+  const { THEME_HOME_LOOKS, resolveHomeLook, siteLookInUse } = require('../themeAppearance.cjs');
+  for (const theme of [undefined, {}, { homeLook: 'plain' }, { homeLook: 'sideways' }]) {
+    assert.equal(resolveHomeLook(theme), 'plain');
+    assert.equal(siteLookInUse(theme), false, 'a plain site does not download the look stylesheet');
+  }
+  assert.equal(resolveHomeLook({ homeLook: 'centered' }), 'centered');
+  assert.equal(siteLookInUse({ homeLook: 'centered' }), true);
+  for (const homeLook of THEME_HOME_LOOKS) assert.equal(validateTheme({ colors: {}, homeLook }).ok, true);
+  assert.ok(validateTheme({ colors: {}, homeLook: 'sideways' }).errors.some((e) => e.startsWith('theme.homeLook:')));
+});
+
 test('the person stand-in is the initial unless a site picks a known drawn style', () => {
   const { resolveAvatarStyle } = require('../themeAppearance.cjs');
   assert.equal(resolveAvatarStyle({}), 'none');

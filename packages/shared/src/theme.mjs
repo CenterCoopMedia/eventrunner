@@ -27,6 +27,7 @@ export {
   THEME_HERO_LOGOS,
   THEME_HERO_LAYOUTS,
   THEME_PHONE_HEADERS,
+  THEME_HOME_LOOKS,
   THEME_LOGO_ALT_MAX,
   resolveHeaderLogo,
   resolveFooterLogo,

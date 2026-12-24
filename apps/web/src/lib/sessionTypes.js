@@ -34,6 +34,11 @@ export function sessionTypeIcon(format) {
   return 'session';
 }
 
+/** False for a break, a meal and check-in: on the schedule, but no session. */
+export function isSessionType(format) {
+  return sessionTypeIcon(format) !== 'break' && !/\b(dinner|brunch|supper)\b/i.test(format ?? '');
+}
+
 /**
  * Format → color slot (1 to SESSION_TYPE_SLOTS), in the order of `formats`.
  *

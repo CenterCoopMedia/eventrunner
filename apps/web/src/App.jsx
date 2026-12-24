@@ -21,6 +21,7 @@ import MyTicketsRoute from './components/MyTicketsRoute.jsx';
 import { BlockRecoveryContext } from './components/blocks/registry.jsx';
 import { adminRoute, organizerSite, publicRoutes, prefetchRoutes } from './routes.jsx';
 import { getEventPhase } from 'shared/config/lifecycle';
+import { resolveHomeLook } from 'shared/themeAppearance';
 import { siteHasRoute } from 'shared/routing';
 import { useEventClock } from './hooks/useEventClock.js';
 import { installDeferredRoutePrefetch } from './lib/deferredRoutePrefetch.js';
@@ -99,7 +100,7 @@ function ContentGate({ children }) {
   const { pathname, search } = useLocation();
   const [searchParams] = useSearchParams();
   const { isAdmin } = useAuth();
-  const { eventConfig, features } = useEventConfig();
+  const { eventConfig, features, theme } = useEventConfig();
   const now = useEventClock();
   const readSource =
     searchParams.get('preview') === '1' && isAdmin ? 'draft' : 'published';
@@ -107,7 +108,8 @@ function ContentGate({ children }) {
   return (
     <ContentProvider readSource={readSource} pathname={pathname} search={search} publicTools={IS_DEMO || features.webmcpPublic === true}
       languageNeedsSchedule={features.schedule && mayHaveSpanish(eventConfig)}
-      eventRunning={features.schedule && getEventPhase(eventConfig, now) === 'in_progress'}>
+      eventRunning={features.schedule && getEventPhase(eventConfig, now) === 'in_progress'}
+      homeFigures={features.schedule && resolveHomeLook(theme) !== 'plain'}>
       <LiveDataSignal />
       {/* The demo sends no measurements (lib/fieldVitals.js). */}
       {IS_DEMO ? null : <FieldVitals />}

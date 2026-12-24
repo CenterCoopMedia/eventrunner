@@ -17,7 +17,7 @@ import EventHero from '../components/EventHero.jsx';
 import { demoHero } from '../lib/demoHero.js';
 import { uploadedBrandingSrc } from '../lib/mediaSource.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
-import { THEME_HERO_LOGOS, resolveHeroLayout, resolveSiteStyle } from 'shared/themeAppearance';
+import { THEME_HERO_LOGOS, resolveHeroLayout, resolveHomeLook, resolveSiteStyle } from 'shared/themeAppearance';
 import { buildNameplate } from '../components/editorial/Nameplate.jsx';
 import LiveUpdatesCard from '../components/LiveUpdatesCard.jsx';
 import {
@@ -29,6 +29,8 @@ import { sectionNaming } from '../components/sectionNaming.jsx';
 import SectionEditLink from '../components/SectionEditLink.jsx';
 import { SponsorStrip } from '../components/SponsorWall.jsx';
 import HistorySection from '../components/HistorySection.jsx';
+import HomeFigures from '../components/HomeFigures.jsx';
+import { HomeLookContext, useHomeLook } from '../components/homeLook.js';
 import { sectionLayoutOf } from '../lib/pageLayout.js';
 import { withoutSwitchedOffLinks } from '../lib/linkTargets.js';
 import { eventDateRangeLabel, formatDayDate, formatDayHours } from '../lib/eventTime.js';
@@ -37,6 +39,18 @@ import { SEED_WHEN_PLACEHOLDER, isStarterContent } from 'shared/seed';
 // Its code stays out of the first script. The page is complete without it, so
 // a chunk that does not load draws nothing.
 const OnNow = lazy(() => import('../components/OnNow.jsx').catch(() => ({ default: () => null })));
+
+/**
+ * Whether each day can carry its place in the event as a large figure. Not
+ * where a label has another number of its own ("Day 1" after a preconference
+ * day, "March 15"): two numbers on one card would disagree.
+ */
+function daysAreNumbered(days) {
+  return days.length > 1 && days.every((day, index) => {
+    const own = /\d+/.exec(day.label ?? '');
+    return !own || Number(own[0]) === index + 1;
+  });
+}
 
 /**
  * The one composed moment on the first screen: three equal cells across the
@@ -70,6 +84,7 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
   const { language, text } = usePublicLanguage();
   const uid = useId();
   const clock = countdownDraws(eventConfig);
+  const cards = useHomeLook();
   if (days.length === 0 && !facts && !clock) return null;
   const factsNaming = facts ? sectionNaming({ id: facts.id, title: facts.title, lang: facts.language, hidden: facts.titleHidden }, uid) : null;
   const row = (
@@ -80,19 +95,20 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
       {days.length === 0 ? null : (
         <section aria-labelledby="event-days" data-reveal="">
           <SectionHead level={2} id="event-days" title={text('Dates', 'Fechas')} />
-          <ul className="mt-sm">
+          <ul className={cards ? 'home-days' : 'mt-sm'} data-numbered={(cards && daysAreNumbered(days)) || undefined}>
             {days.map((day) => (
               <li
                 key={day.id}
-                className="flex flex-wrap items-baseline justify-between gap-x-md gap-y-3xs border-t-hairline border-t-rule-hairline py-sm"
+                className={cards ? 'site-card home-day' : 'flex flex-wrap items-baseline justify-between gap-x-md gap-y-3xs border-t-hairline border-t-rule-hairline py-sm'}
               >
                 <h3 className="font-heading text-h3 font-semibold text-text-primary">
                   {day.label}
                 </h3>
-                <p className="font-mono text-caption text-text-secondary">
+                <p className={cards ? 'text-body text-text-secondary' : 'font-mono text-caption text-text-secondary'}>
                   <time dateTime={day.date}>{formatDayDate(day, timezone, language) ?? day.date}</time>
+                  {cards ? <br /> : null}
                   {day.startTime && day.endTime
-                    ? ` · ${formatDayHours(day.startTime, day.endTime, language) ?? `${day.startTime}–${day.endTime}`}`
+                    ? `${cards ? '' : ' · '}${formatDayHours(day.startTime, day.endTime, language) ?? `${day.startTime}–${day.endTime}`}`
                     : null}
                 </p>
               </li>
@@ -100,6 +116,7 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
           </ul>
         </section>
       )}
+      {cards ? <HomeFigures days={days.length} /> : null}
       {facts ? (
         <section {...factsNaming.section} data-reveal="">
           {factsNaming.name}
@@ -107,7 +124,7 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
           <div className="mt-sm">
             {/* One cell wide, so the cards run down it rather than across
                 a track that cannot hold three of them. */}
-            <InfoCards cards={facts.cards} columns="single" />
+            <InfoCards cards={facts.cards} columns={cards ? 'auto' : 'single'} />
           </div>
           {facts.titleHidden && facts.action ? <div className="mt-sm">{facts.action}</div> : null}
         </section>
@@ -324,26 +341,29 @@ export default function Home() {
   // the lead, and only where the page states a hero section to open.
   const heroSection = (page?.sections ?? []).find((section) => section?.id === 'hero');
   const plate = buildNameplate(eventConfig, { language });
+  const homeLook = resolveHomeLook(theme);
 
+  // The content-specific signal distinguishes the cmsContent listener
+  // from other live collections that may still show snapshot text.
+  //
+  // The lead is the core (brief §6.2), so the `hero` section is the core's
+  // own and never renders again as a slot section. Every other section
+  // this page draws itself is drawn through `renderSection`, in its own
+  // place in the operator's order.
+  //
+  // The `footer` section is not this page's to draw at all: it holds the
+  // grouped links the site footer renders on every page (Layout.jsx,
+  // FooterLinkGroups). Drawn here too, it printed a "Footer links"
+  // heading in the home body (launch rehearsal, v1280-home.png).
   return (
-    // The content-specific signal distinguishes the cmsContent listener
-    // from other live collections that may still show snapshot text.
-    //
-    // The lead is the core (brief §6.2), so the `hero` section is the core's
-    // own and never renders again as a slot section. Every other section
-    // this page draws itself is drawn through `renderSection`, in its own
-    // place in the operator's order.
-    //
-    // The `footer` section is not this page's to draw at all: it holds the
-    // grouped links the site footer renders on every page (Layout.jsx,
-    // FooterLinkGroups). Drawn here too, it printed a "Footer links"
-    // heading in the home body (launch rehearsal, v1280-home.png).
+    <HomeLookContext.Provider value={homeLook}>
     <SystemPage
       pageId={['home', '/']}
       exclude={['hero', 'footer']}
       renderSection={renderHomeSection}
       data-content-source={source}
       data-cms-content-source={contentSource}
+      data-home-look={homeLook === 'plain' ? undefined : homeLook}
     >
       <section
         {...(leadTitle ? { 'aria-labelledby': 'hero-title' } : { 'aria-label': 'Introduction' })}
@@ -404,5 +424,6 @@ export default function Home() {
         />
       )}
     </SystemPage>
+    </HomeLookContext.Provider>
   );
 }
