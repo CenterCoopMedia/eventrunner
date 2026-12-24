@@ -1535,6 +1535,44 @@ describe('the session-card layout', () => {
     expect(container.querySelector('.session-block')).not.toBeNull();
   });
 
+  describe('as a floor plan, in Gallery (issue 550)', () => {
+    const plan = (extra = {}) => cards({ theme: { preset: 'gallery', scheduleLayout: 'cards' }, ...extra });
+
+    it('opens on the rooms, each a heading with its sessions under it', () => {
+      const { container } = plan();
+      expect(screen.getByRole('button', { name: 'By room' })).toHaveAttribute('aria-pressed', 'true');
+      const rooms = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+      expect(rooms).toEqual(['Hall', 'Room 1', 'Room 2'].sort((a, b) => rooms.indexOf(a) - rooms.indexOf(b)));
+      const room = screen.getByRole('region', { name: 'Room 1' });
+      expect(within(room).getByRole('heading', { level: 4, name: '[Fixture] Shared reporter' })).toBeInTheDocument();
+      expect(room).toHaveTextContent('1 session');
+      // The room is the heading, so the card does not say it again.
+      expect(within(room).getAllByText('Room 1')).toHaveLength(1);
+      expect(within(room).getByText('10:00', { selector: 'time' })).toBeInTheDocument();
+      expect(container.querySelectorAll('.session-tile')).toHaveLength(3);
+      expect(screen.getByRole('link', { name: 'Room 1' })).toHaveAttribute('href', expect.stringContaining(`#${screen.getByRole('heading', { name: 'Room 1' }).id}`));
+    });
+
+    it('gives the list back on request', () => {
+      const { container } = plan();
+      fireEvent.click(screen.getByRole('button', { name: 'List' }));
+      expect(container.querySelector('.floor-plan')).toBeNull();
+      expect(container.querySelectorAll('.schedule-slot')).toHaveLength(2);
+    });
+
+    it('is only for a day with two rooms or more', () => {
+      const { container } = plan({ scheduleData: sessions.map((session) => ({ ...session, location: 'Hall' })) });
+      expect(container.querySelector('.floor-plan')).toBeNull();
+      expect(container.querySelector('.schedule-slot')).not.toBeNull();
+    });
+
+    it('leaves the room view of every other style as a table', () => {
+      cards();
+      fireEvent.click(screen.getByRole('button', { name: 'By room' }));
+      expect(screen.getByRole('table', { name: /sessions by room/i })).toBeInTheDocument();
+    });
+  });
+
   it('groups the day by start time, with the time printed once per group', () => {
     const { container } = cards();
     const slots = container.querySelectorAll('.schedule-slot');
