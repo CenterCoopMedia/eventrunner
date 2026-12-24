@@ -4,24 +4,24 @@
 // answers). So the card is drawn as soon as the form is known, and every
 // later state fills the same lines: a late answer moves no other card (#2504).
 import { useLayoutEffect } from 'react';
-import { registrationAnswersClosed } from 'shared/config/lifecycle';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useEventClock } from '../hooks/useEventClock.js';
+import { answersClosed } from '../lib/registrationAvailability.js';
 import { useRegistrationTargets } from '../lib/useRegistrationTargets.js';
 
 const cardClass = 'rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md';
 
 /** `onWaitingChange` says whether the card still waits to know if the form asks something. */
 export default function RegistrationReminderCard({ onWaitingChange }) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { text } = usePublicLanguage();
   const { status, questionCount, targets, saved, unanswered } = useRegistrationTargets(user);
   const { eventConfig } = useEventConfig();
   // Once registration has closed the server takes no answers, so the card asks for none.
-  const closed = registrationAnswersClosed(eventConfig, useEventClock());
+  const closed = answersClosed(eventConfig, useEventClock(), { isAdmin, targets });
   const waiting = status === 'loading' && !questionCount && !unanswered;
   useLayoutEffect(() => {
     onWaitingChange?.(waiting);

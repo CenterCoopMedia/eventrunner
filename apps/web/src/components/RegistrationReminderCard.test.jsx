@@ -5,8 +5,9 @@ import { MemoryRouter } from 'react-router';
 
 let state;
 let event;
+let isAdmin;
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: event }) }));
-vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ user: { uid: 'u1' } }) }));
+vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ user: { uid: 'u1' }, isAdmin }) }));
 vi.mock('../lib/useRegistrationTargets.js', () => ({ useRegistrationTargets: () => state }));
 const { default: RegistrationReminderCard } = await import('./RegistrationReminderCard.jsx');
 
@@ -15,6 +16,7 @@ const renderCard = () => render(<MemoryRouter><RegistrationReminderCard /></Memo
 
 beforeEach(() => {
   event = { id: 'ev' };
+  isAdmin = false;
   state = { status: 'ready', questionCount: 3, targets: TARGETS, saved: { t1: { answers: {} }, t2: null } };
 });
 
@@ -33,6 +35,17 @@ describe('RegistrationReminderCard', () => {
     expect(screen.getByText('Registration has closed.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Answer the questions' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Open your registration' })).toHaveAttribute('href', '/registration');
+  });
+
+  it('still asks staff for the answers of their ticket, because the server takes them, but not of their account', () => {
+    isAdmin = true;
+    event = { id: 'ev', timezone: 'UTC', announcedAt: '2020-01-01T00:00', registration: { closesAt: '2020-02-01T00:00' } };
+    const { unmount } = renderCard();
+    expect(screen.getByRole('link', { name: 'Answer the questions' })).toBeInTheDocument();
+    unmount();
+    state = { ...state, targets: [{ id: 'account-u1', account: true, label: 'Your registration' }], saved: {} };
+    renderCard();
+    expect(screen.getByText('Registration has closed.')).toBeInTheDocument();
   });
 
   it('words a single registration plainly', () => {
