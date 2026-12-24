@@ -423,6 +423,24 @@ describe('MySchedule', () => {
     clockHolder.now = new Date('2099-10-15T16:00:00Z');
   });
 
+  it('folds the finished sessions of a day that has one left, and unfolds them by a press (issue 2685)', () => {
+    clockHolder.now = new Date('2099-10-15T18:30:00Z');
+    const options = { bookmarkedIds: new Set(['fx-early', 'fx-late']) };
+    const view = renderMySchedule(options);
+    const line = screen.getByText('1 finished session');
+    const fold = line.closest('details');
+    expect(fold.open).toBe(false);
+    expect(fold).toHaveTextContent('[Fixture] Morning kickoff');
+    expect(fold).not.toHaveTextContent('[Fixture] Afternoon editing lab');
+    fireEvent.click(line);
+    expect(fold.open).toBe(true);
+    // A session that ends while the page is open stays where the reader left it.
+    clockHolder.now = new Date('2099-10-16T05:30:00Z');
+    view.rerender(myScheduleElement(options));
+    expect(screen.getByText('1 finished session')).toBeInTheDocument();
+    clockHolder.now = new Date('2099-10-15T16:00:00Z');
+  });
+
   it('drops row controls when the open page clock passes the day end', () => {
     const options = {
       bookmarkedIds: new Set(['fx-early']),

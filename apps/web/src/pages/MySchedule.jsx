@@ -254,6 +254,48 @@ export default function MySchedule() {
     && (answered !== undefined || (accountBookmarkedIds.size > 0 && readSavedPublicBuild() && !keepStopped)));
   const keptMissing = kept ? kept.ids.filter((id) => !scheduleData.some((session) => session.id === id)).length : 0;
 
+  /** One row of a day's list, with the walk into it from the session before it. */
+  const sessionRow = (day, list, session) => {
+    // The move INTO this session, from the one the reader
+    // attends before it. `null` for the first of the day —
+    // arriving is not transferring — and null wherever the
+    // pair has no recorded route, which is most pairs in most
+    // venues and renders as nothing at all.
+    // Nobody walks to or from a cancelled session (#2274).
+    const before = list.slice(0, list.indexOf(session)).reverse().find((earlier) => !sessionCancelled(earlier));
+    const movement =
+      before && !sessionCancelled(session) ? sessionMovement(eventConfig, before, session) : null;
+    return (
+      <Fragment key={session.id}>
+        {/* Its own item in the itinerary, because that is
+            what it is: the step between two sessions, not a
+            property of either. SessionCard renders the <li>
+            for the session itself. */}
+        {movement ? (
+          <li>
+            <TransferLine movement={movement} />
+          </li>
+        ) : null}
+        <SessionCard
+          session={session}
+          eventConfig={timeConfig}
+          features={features}
+          readOnly={Boolean(kept)}
+          bookmarked
+          state={sessionStateOf(eventConfig, session, now)}
+          backIssue={isBackIssue(day, eventConfig, now)}
+          // The attendee's private note on this session
+          // (issue #170): the row is theirs, and so is the
+          // text under it. The public page passes nothing.
+          noteSlot={kept?.ids.includes(session.id) || (!deviceOnly && accountBookmarkedIds.has(session.id))
+            ? <SessionNote uid={kept ? undefined : user.uid} sessionId={session.id} />
+            : !deviceOnly && device.ids.includes(session.id)
+              ? <p className="mt-xs font-data text-caption text-text-secondary">{text('Saved in this browser; not yet in your account.', 'Guardada en este navegador, pero todavía no en tu cuenta.')}</p> : null}
+        />
+      </Fragment>
+    );
+  };
+
   // The page of the list on this device has the rows, controls and note fields
   // of the account's page, and the footer stays below the window, so the
   // account's answer moves nothing that the reader sees.
@@ -358,7 +400,13 @@ export default function MySchedule() {
         <>
         <ZoneSwitch zoneSwitch={zoneSwitch} />
         <div className="no-print my-schedule-days">
-        {screenDays.map((day) => (
+        {screenDays.map((day) => {
+          const list = myByDay.get(day.id) ?? [];
+          // While a day has sessions left, the ones that were over when the page
+          // opened are one line, so what is running is on top. Their notes stay inside.
+          const over = list.filter((session) => sessionOver(eventConfig, session, openedAt));
+          const finished = over.length < list.length ? over : [];
+          return (
             // The Atlas sheet, on the one surface that holds a programme
             // (owner review, 2026-08-27). See Schedule.jsx for the rule.
             <section key={day.id} aria-labelledby={`my-day-${day.id}`} className="map-grid mt-xl">
@@ -378,50 +426,22 @@ export default function MySchedule() {
               />
               {/* No gap between rows: each SessionCard opens with its own
                   hairline, so the rules ARE the separation (brief §2.1). */}
+              {finished.length > 0 ? (
+                <details className="motion-disclosure mt-sm">
+                  <summary className="touch-target inline-flex cursor-pointer items-center font-data text-caption font-semibold text-text-primary">
+                    {finished.length === 1
+                      ? text('1 finished session', '1 sesión finalizada')
+                      : text(`${finished.length} finished sessions`, `${finished.length} sesiones finalizadas`)}
+                  </summary>
+                  <ul>{finished.map((session) => sessionRow(day, list, session))}</ul>
+                </details>
+              ) : null}
               <ul className="mt-sm">
-                {(myByDay.get(day.id) ?? []).map((session, index, list) => {
-                  // The move INTO this session, from the one the reader
-                  // attends before it. `null` for the first of the day —
-                  // arriving is not transferring — and null wherever the
-                  // pair has no recorded route, which is most pairs in most
-                  // venues and renders as nothing at all.
-                  // Nobody walks to or from a cancelled session (#2274).
-                  const before = list.slice(0, index).reverse().find((earlier) => !sessionCancelled(earlier));
-                  const movement =
-                    before && !sessionCancelled(session) ? sessionMovement(eventConfig, before, session) : null;
-                  return (
-                    <Fragment key={session.id}>
-                      {/* Its own item in the itinerary, because that is
-                          what it is: the step between two sessions, not a
-                          property of either. SessionCard renders the <li>
-                          for the session itself. */}
-                      {movement ? (
-                        <li>
-                          <TransferLine movement={movement} />
-                        </li>
-                      ) : null}
-                      <SessionCard
-                        session={session}
-                        eventConfig={timeConfig}
-                        features={features}
-                        readOnly={Boolean(kept)}
-                        bookmarked
-                        state={sessionStateOf(eventConfig, session, now)}
-                        backIssue={isBackIssue(day, eventConfig, now)}
-                        // The attendee's private note on this session
-                        // (issue #170): the row is theirs, and so is the
-                        // text under it. The public page passes nothing.
-                        noteSlot={kept?.ids.includes(session.id) || (!deviceOnly && accountBookmarkedIds.has(session.id))
-                          ? <SessionNote uid={kept ? undefined : user.uid} sessionId={session.id} />
-                          : !deviceOnly && device.ids.includes(session.id)
-                            ? <p className="mt-xs font-data text-caption text-text-secondary">{text('Saved in this browser; not yet in your account.', 'Guardada en este navegador, pero todavía no en tu cuenta.')}</p> : null}
-                      />
-                    </Fragment>
-                  );
-                })}
+                {list.filter((session) => !finished.includes(session)).map((session) => sessionRow(day, list, session))}
               </ul>
             </section>
-          ))}
+          );
+        })}
         </div>
         <SchedulePrint days={myDays} sessionsByDay={myByDay} columns={columns} eventConfig={eventConfig}
           zoneNote={eventZone ? text(`All times are event time (${eventZone}).`, `Todas las horas son del evento (${eventZone}).`) : null} />
