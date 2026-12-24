@@ -97,7 +97,7 @@ export default function ComingSoon() {
 
   const details = (
     <>
-      {logo ? <img src={logo} width={logoSize?.width} height={logoSize?.height} alt={organizer || name} className="mb-xl h-12 w-auto max-w-[12rem] object-contain" /> : null}
+      {logo ? <img src={logo} width={logoSize?.width} height={logoSize?.height} alt={organizer || name} className="mb-xl h-12 w-auto max-w-[min(12rem,100%)] object-contain" /> : null}
       {page.labelStyle === 'hidden' ? null : (
         <p className={`font-data ${LABEL_SIZES[page.labelSize]} font-semibold uppercase tracking-wide ${page.labelStyle === 'tag' ? '' : 'text-text-secondary'}`.trimEnd()}>
           {page.labelStyle === 'tag' ? (
