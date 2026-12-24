@@ -16,7 +16,7 @@ import { useDeletedRecord } from '../deletionUndo.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { summarizePublish } from '../publishResult.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
-import { changedSmallEventFields, copiedEventForm, meetingLinkIn, needsMeetingLink, slugFor, smallEventFields, smallEventForm, smallEventFormErrors, withStart, withoutMeetingLinks } from '../smallEventDoc.js';
+import { changedSmallEventFields, copiedEventForm, meetingLinkIn, needsMeetingLink, slugFor, smallEventFields, smallEventForm, smallEventFormErrors, withStart, withoutMeetingLink } from '../smallEventDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
@@ -99,7 +99,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const [errorTitle, setErrorTitle] = useState(undefined);
   const [status, setStatus] = useState('');
   // The meeting link saves apart from the event. Each opened event starts it afresh.
-  const [meeting, setMeeting] = useState({ unsaved: false, saving: false, hasLink: false });
+  const [meeting, setMeeting] = useState({ unsaved: false, saving: false, hasLink: false, ready: false });
   const meetingRef = useRef(null);
   const [opening, setOpening] = useState(0);
   const errorRef = useRef(null);
@@ -194,6 +194,11 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const field = (key) => ({ label: LABELS[key], value: form[key], onChange: set(key), error: errorFor(key) });
   const timeProblem = (key) => (problem) => setTimeProblems((current) => (current[key] === problem ? current : { ...current, [key]: problem }));
 
+  async function storeMeeting(id) {
+    if (await (meetingRef.current?.save(id) ?? true)) return;
+    throw Object.assign(new Error('The meeting details were not saved. Read the message under Meeting link, then try again.'), { contentPublishResult: true });
+  }
+
   async function save({ publish = false } = {}) {
     if (saving) return;
     if (errorsFor(publish).size > 0) {
@@ -203,8 +208,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       setFocusRequest((count) => count + 1);
       return;
     }
-    // A new event stores its meeting link with its first save.
-    if (creating && meetingRef.current?.check() === false) return;
+    if (meetingRef.current?.check() === false) return;
     if (!beginSave(publish ? 'publish' : 'draft')) return;
     setAttempted(null);
     lastPublishRef.current = publish;
@@ -221,16 +225,16 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       body.moveTo = slug;
     }
     let stage = 'save';
-    let meetingStored = true;
     try {
       let saved;
       if (creating) {
         saved = await call('cmsCreateContent', body);
         if (isCurrentRecord()) {
           observedRef.current = form;
-          meetingStored = await (meetingRef.current?.save(slug) ?? true);
         }
       } else {
+        // A link that left the description must be stored before the event is.
+        await storeMeeting(docId);
         editConflict.refuseReverts(fields, row?.current);
         const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
         saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}),
@@ -254,10 +258,13 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         version.saved(saved?.savedAt);
         setEditor((current) => ({ ...current, savedForm: form }));
       }
+      if (creating && isCurrentRecord()) {
+        stage = 'meeting';
+        await storeMeeting(slug);
+      }
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
-        if (!meetingStored) throw Object.assign(new Error('The meeting details were not saved. Save them below, then publish.'), { contentPublishResult: true });
         const response = await call('cmsPublish', { collection: COLLECTION, docIds: [slug], reviewedAt: savedStamp(COLLECTION, slug, saved) });
         const verdict = summarizePublish(response, COLLECTION, [slug], 'events');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
@@ -276,6 +283,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       if (editConflict.capture(err)) return;
       if (stage === 'publish' && mode === 'edit' && moving) navigate(`${LIST}/${slug}`, { replace: true, state: { keepScroll: true } });
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
+      if (stage === 'meeting') setErrorTitle(publish ? 'The draft is saved, and it is not published' : 'The draft is saved without its meeting link');
       setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: LABELS }));
     } finally {
       setAction(null);
@@ -380,12 +388,12 @@ export default function AdminEventEditor({ mode, eventId, events }) {
             : 'The description is public, and it holds a meeting link that anyone can join with.'}>
             {takesMeeting && !meeting.hasLink ? (
               <span className="mt-xs block">
-                <button type="button" className={secondaryButtonClass} disabled={saving} onClick={() => {
+                <button type="button" className={secondaryButtonClass} disabled={saving || !meeting.ready} onClick={() => {
                   meetingRef.current?.take(publicLink);
                   patch('description', (current) => ({
-                    ...current, description: withoutMeetingLinks(current.description),
-                    ...(meetingLinkIn(current.translations?.es?.description) ? { translations: {
-                      ...current.translations, es: { ...current.translations.es, description: withoutMeetingLinks(current.translations.es.description) },
+                    ...current, description: withoutMeetingLink(current.description, publicLink),
+                    ...(current.translations?.es?.description ? { translations: {
+                      ...current.translations, es: { ...current.translations.es, description: withoutMeetingLink(current.translations.es.description, publicLink) },
                     } } : {}),
                   }));
                 }}>Move it to Meeting link</button>

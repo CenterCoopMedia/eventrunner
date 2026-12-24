@@ -536,6 +536,12 @@ describe('sign-ups in the admin', () => {
     expect(await screen.findByText('The draft is saved, and it is not published')).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(within(screen.getByRole('region', { name: 'Meeting link' })).getByLabelText('Link')).toHaveValue('https://meet.example.org/a');
+    // The next press stores the link first, and only then publishes.
+    fetch.mockResolvedValueOnce(response({ joinUrl: 'https://meet.example.org/a', joinNotes: null, revision: 'aaaaaaaaaaaaaaaa' }))
+      .mockResolvedValueOnce(response({ status: 'dirty' })).mockResolvedValueOnce(published(['clinic']));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(5));
+    expect([2, 3, 4].map(endpointOf)).toEqual(['saveEventMeeting', 'cmsUpdateContent', 'cmsPublish']);
   });
 
   it('warns about a meeting link in the public description, and moves it in one press', async () => {
@@ -546,10 +552,17 @@ describe('sign-ups in the admin', () => {
     const section = screen.getByRole('region', { name: 'Meeting link' });
     await waitFor(() => expect(within(section).getByLabelText('Link')).toHaveValue(zoom));
     expect(screen.queryByText(/^The description is public/)).toBeNull();
-    fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(bodyOf(0).fields).toEqual({ description: '<p>Bring a laptop.</p>' });
+    // A link that cannot be stored keeps the public text as it is.
+    fetch.mockResolvedValueOnce(refused(500, { code: 'internal', message: 'No.' }));
+    const save = screen.getByRole('button', { name: 'Save', exact: true });
+    fireEvent.click(save);
+    expect(await screen.findByText(/^The meeting details were not saved\. Read/)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fetch.mockResolvedValueOnce(response({ joinUrl: zoom, joinNotes: null, revision: 'aaaaaaaaaaaaaaaa' })).mockResolvedValueOnce(response({ status: 'dirty' }));
+    fireEvent.click(save);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect([1, 2].map(endpointOf)).toEqual(['saveEventMeeting', 'cmsUpdateContent']);
+    expect(bodyOf(2).fields).toEqual({ description: '<p>Bring a laptop.</p>' });
   });
 
   it('drops a wrong number of places when sign-up is turned off', async () => {

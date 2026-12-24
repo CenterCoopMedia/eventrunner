@@ -150,29 +150,50 @@ export function smallEventFormErrors(form, { slug = null, taken = () => false, p
   return errorMap(errors);
 }
 
-// Links that let anyone in. A Zoom registration link is meant to be public, so it is not one.
-const JOIN_LINK = /(?:https?:\/\/)?(?:[\w-]+\.)*(?:zoom\.us\/(?:j|my|s|w)\/|meet\.google\.com\/|teams\.microsoft\.com\/(?:l\/meetup-join|meet)\/|teams\.live\.com\/meet\/)[^\s<>"']+/i;
+// Pages that let anyone in. A Zoom registration page is meant to be public, so it is not one.
+const JOIN_PAGES = [
+  ['zoom.us', /^\/(?:j|my|s|w)\/./],
+  ['meet.google.com', /^\/./],
+  ['teams.microsoft.com', /^\/(?:l\/meetup-join|meet)\/./],
+  ['teams.live.com', /^\/meet\/./],
+];
 const parsed = (html) => new DOMParser().parseFromString(html || '', 'text/html').body;
-const joinLinkOf = (text) => text?.match(JOIN_LINK)?.[0].replace(/[.,;:!?)\]]+$/, '') ?? null;
+
+const withScheme = (text) => (/^https?:\/\//i.test(text) ? text : `https://${text}`);
+
+/** The address in one word when it joins a meeting, as it is written, or null. */
+function joinLink(word) {
+  const start = word.search(/https?:\/\//i);
+  const text = word.slice(Math.max(start, 0)).replace(/[.,;:!?\]]+$/, '');
+  try {
+    const { hostname, pathname } = new URL(withScheme(text));
+    return JOIN_PAGES.some(([host, path]) => (hostname === host || hostname.endsWith(`.${host}`)) && path.test(pathname)) ? text : null;
+  } catch {
+    return null;
+  }
+}
+const joinLinksIn = (text) => (text.match(/[^\s<>"'()]+/g) ?? []).map(joinLink).filter(Boolean);
+const isLink = (link) => (text) => withScheme(text) === link;
 
 /** The first Zoom, Google Meet or Teams meeting link in a public text, or null. */
 export function meetingLinkIn(html) {
-  if (!html || !JOIN_LINK.test(html)) return null;
+  if (!html || !JOIN_PAGES.some(([host]) => html.includes(host))) return null;
   const body = parsed(html);
-  const link = [...body.querySelectorAll('a')].map((anchor) => joinLinkOf(anchor.getAttribute('href'))).find(Boolean) ?? joinLinkOf(body.textContent);
-  if (!link) return null;
-  return /^https?:/i.test(link) ? link : `https://${link}`;
+  const [link] = [...[...body.querySelectorAll('a[href]')].flatMap((anchor) => joinLinksIn(anchor.getAttribute('href'))), ...joinLinksIn(body.textContent)];
+  return link ? withScheme(link) : null;
 }
 
-/** The text without its meeting links. The words of a link stay; an address shown as text goes. */
-export function withoutMeetingLinks(html) {
+/** The text without that one meeting link. The words of a link stay; an address shown as text goes. */
+export function withoutMeetingLink(html, link) {
   const body = parsed(html);
-  for (const anchor of body.querySelectorAll('a')) if (joinLinkOf(anchor.getAttribute('href'))) anchor.replaceWith(...anchor.childNodes);
+  for (const anchor of body.querySelectorAll('a[href]')) {
+    if (joinLinksIn(anchor.getAttribute('href')).some(isLink(link))) anchor.replaceWith(...anchor.childNodes);
+  }
   body.normalize();
   const texts = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) {
     const node = texts.currentNode;
-    for (let link = joinLinkOf(node.data); link; link = joinLinkOf(node.data)) node.data = node.data.replace(link, '');
+    for (const text of joinLinksIn(node.data).filter(isLink(link))) node.data = node.data.replace(text, '');
   }
   for (const block of body.querySelectorAll('p, li')) if (!block.textContent.trim() && !block.querySelector('img, br')) block.remove();
   return body.innerHTML;

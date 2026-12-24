@@ -39,9 +39,9 @@ export default function EventMeetingSection({ actionsRef, eventId, linkMissing, 
       : { form: textOf(stored), saved: textOf(stored), revision: stored?.revision ?? null, ready: true }));
   }, () => setFailed(true)) : undefined), [eventId]);
   useEffect(() => {
-    onState({ unsaved, saving, hasLink });
-    return () => onState({ unsaved: false, saving: false, hasLink: false });
-  }, [unsaved, saving, hasLink, onState]);
+    onState({ unsaved, saving, hasLink, ready });
+    return () => onState({ unsaved: false, saving: false, hasLink: false, ready: false });
+  }, [unsaved, saving, hasLink, ready, onState]);
 
   const set = (key) => (value) => {
     setResult(null);

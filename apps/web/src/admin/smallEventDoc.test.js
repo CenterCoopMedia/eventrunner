@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  changedSmallEventFields, meetingLinkIn, mergeSmallEventRevisions, smallEventFields, smallEventForm, smallEventFormErrors, withStart, withoutMeetingLinks,
+  changedSmallEventFields, meetingLinkIn, mergeSmallEventRevisions, smallEventFields, smallEventForm, smallEventFormErrors, withStart, withoutMeetingLink,
 } from './smallEventDoc.js';
 
 const at = (iso) => new Date(iso).toISOString();
@@ -84,14 +84,17 @@ describe('a meeting link in a public text', () => {
       ['<p>https://teams.live.com/meet/123</p>', 'https://teams.live.com/meet/123'],
       ['<p>https://zoom.us/webinar/register/123 or https://zoom.us/meeting/register/123</p>', null],
       ['<p>We meet on Zoom. See https://example.org/zoom</p>', null],
+      ['<p>https://notzoom.us/j/123 https://example.org/zoom.us/j/123 https://zoom.us.example.org/j/123</p>', null],
+      ['<p>Link:https://zoom.us/j/9 (or https://zoom.us/j/8)</p>', 'https://zoom.us/j/9'],
       ['', null],
       [null, null],
     ]) expect(meetingLinkIn(html)).toBe(link);
   });
 
   it('goes, and the rest of the text stays', () => {
-    expect(withoutMeetingLinks('<p>Learn.</p><p>https://zoom.us/j/1</p>')).toBe('<p>Learn.</p>');
-    expect(withoutMeetingLinks('<p>Bring a laptop. <a href="https://zoom.us/j/1">Join here</a></p>')).toBe('<p>Bring a laptop. Join here</p>');
-    expect(withoutMeetingLinks('<p><a href="https://zoom.us/j/1">https://zoom.us/j/1</a></p><p>See <a href="https://example.org/">us</a>.</p>')).toBe('<p>See <a href="https://example.org/">us</a>.</p>');
+    expect(withoutMeetingLink('<p>Learn.</p><p>https://zoom.us/j/1</p>', 'https://zoom.us/j/1')).toBe('<p>Learn.</p>');
+    expect(withoutMeetingLink('<p>One zoom.us/j/1 two https://zoom.us/j/2</p>', 'https://zoom.us/j/1')).toBe('<p>One  two https://zoom.us/j/2</p>');
+    expect(withoutMeetingLink('<p>Bring a laptop. <a href="https://zoom.us/j/1">Join here</a></p>', 'https://zoom.us/j/1')).toBe('<p>Bring a laptop. Join here</p>');
+    expect(withoutMeetingLink('<p><a href="https://zoom.us/j/1">https://zoom.us/j/1</a></p><p>See <a href="https://example.org/">us</a>.</p>', 'https://zoom.us/j/1')).toBe('<p>See <a href="https://example.org/">us</a>.</p>');
   });
 });
