@@ -1647,11 +1647,12 @@
   .schedule-day--cards:has(.floor-plan) .schedule-day-mark { display: none; }
   .schedule-day--cards:has(.floor-plan) > :nth-child(2) { grid-column: 1 / -1; }
   .floor-plan__links ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-sm); }
+  .floor-plan__links { margin-block-end: var(--space-sm); }
   .floor-plan__links a { display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: .3em; }
   .floor-plan__floor + .floor-plan__floor { margin-block-start: var(--space-xl); }
   .floor-plan h3 { font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.15; letter-spacing: -.02em; }
   .floor-plan .schedule-slot__clock { font-weight: 400; letter-spacing: -.02em; }
-  .floor-plan__sessions { display: grid; gap: var(--space-sm); }
+  .floor-plan__sessions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
   .floor-plan__room {
     position: relative;
     border: var(--floor-wall) solid var(--floor-ink);
@@ -1676,6 +1677,15 @@
     padding: var(--space-sm);
     background-color: var(--look-card-surface);
     --color-text-secondary-rgb: var(--look-card-muted-rgb, var(--brand-ink-muted-rgb));
+  }
+  .floor-plan .session-tile { container-type: inline-size; }
+  /* Large text or a narrow room: the bookmark goes under the title, so the
+     title has the card's width. */
+  @container (max-width: 13rem) {
+    .floor-plan .session-tile > article { padding-inline: 0; }
+    .floor-plan .session-tile__lead { flex-wrap: wrap; }
+    .floor-plan .session-tile__lead .session-tile__title { flex-basis: 100%; }
+    .floor-plan .session-tile__keep { margin-inline-start: auto; margin-block: 0; }
   }
   /* The large time on a phone's card says when; the small one stays for a
      screen reader. */
@@ -1734,4 +1744,7 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
+@media (forced-colors: active) {
+  .floor-plan .session-tile { border: 1px solid CanvasText; }
 }
