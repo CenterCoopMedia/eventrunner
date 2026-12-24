@@ -969,7 +969,7 @@ Add speakers, sessions, organizations (sponsors and partners) and registrations 
 2. Choose the CSV file. In Excel or Google Sheets, save or download the sheet as CSV. The first row names the columns; a title above the column names is skipped. A file can have up to 500 rows and 5 MB. A cell can have up to 5000 characters. Split a larger file.
 3. Under **Columns**, point each field at a column of the file. A column with the template's header, the field's name or a common word for it (such as **Speaker name**, **Org** or **Room**) is selected for you. **More columns** holds the fields that most files do not have. A field set to **Not in this file** is never read or changed. Only the columns you map leave your browser.
 4. Select **Preview import**. The preview lists each row with its result: **New**, **Update**, **Matches existing**, **No change** or **Error**, and the reason for each error. Nothing is saved yet.
-5. Select **Import N speakers as drafts** (the words name the type and count). Rows with an error are skipped. The import checks each record again as it saves it, so a field someone edited after your preview keeps their edit, and a record deleted after your preview is not made again. The result lists what happened to each row, and the import writes one row to the audit log.
+5. Select **Import N speakers as drafts** (the words name the type and count). Rows with an error are skipped. The import checks each record again as it saves it, so a field someone edited after your preview keeps their edit. If the file has references, a record deleted after your preview is not made again. The result lists what happened to each row, and the import writes one row to the audit log.
 
 If the file or the mapping changes after the preview, the import is refused. Preview again.
 
@@ -1019,14 +1019,14 @@ If the file or the mapping changes after the preview, the import is refused. Pre
 
 **Speaker columns.** `first_name` and `last_name` are required. If the file has one name column, map it to **Full name** instead. The first word becomes the first name. `slug` is the speaker's page address. Leave it empty and the import makes it from the name. A name change does not change the slug; change the `slug` cell to change it. A new slug that another speaker uses is an error. The import does not change the email address of a speaker who has an open invitation. Change it in the speaker editor.
 
-**Session columns.** `title` is required, and a session also needs a day, a start time and an end time before it can be saved. Write each value the way your event settings name it:
+**Session columns.** `title` is required, and a session also needs a day, a start time and an end time before it can be saved. **How sessions can be written** above names the other forms:
 
-- `day`: the day's ID, its date (`2026-11-12`), or its label.
+- `day`: the day's ID, its date (`2026-11-12`), its label, or a written day.
 - `start_time`, `end_time`: 24-hour (`13:30`) or 12-hour (`1:30 PM`).
 - `track`: the track letter or the track name.
-- `place`: the place ID or the place name.
+- `place`: the place ID or the place name. Another name is saved as the location text.
 - `materials_not_needed`: `yes` when the session needs no slides or other materials. `no` or an empty cell means the session needs them. `y`, `n`, `true`, `false`, `1` and `0` also work. Any other value is an error.
-- `speakers`: speaker external IDs from a speaker import, or speaker slugs, separated by `;`. A speaker that does not exist, or that was removed, is an error.
+- `speakers`: speaker names, references from a speaker import, or speaker slugs, separated by `;`. A speaker that does not exist, or that was removed, is an error.
 - `session_id`: the session's address on the site, for new sessions only. Leave it empty and the import makes it from the title. A `session_id` that an existing session uses matches that session.
 
 The import does not set a parent session. Set it in the session editor.

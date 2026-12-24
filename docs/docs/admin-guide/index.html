@@ -815,7 +815,7 @@
           <li>Choose the CSV file. In Excel or Google Sheets, save or download the sheet as CSV. The first row names the columns; a title above the column names is skipped. A file can have up to 500 rows and 5 MB. A cell can have up to 5000 characters. Split a larger file.</li>
           <li>Under <strong>Columns</strong>, point each field at a column of the file. A column with the template&#39;s header, the field&#39;s name or a common word for it (such as <strong>Speaker name</strong>, <strong>Org</strong> or <strong>Room</strong>) is selected for you. <strong>More columns</strong> holds the fields that most files do not have. A field set to <strong>Not in this file</strong> is never read or changed. Only the columns you map leave your browser.</li>
           <li>Select <strong>Preview import</strong>. The preview lists each row with its result: <strong>New</strong>, <strong>Update</strong>, <strong>Matches existing</strong>, <strong>No change</strong> or <strong>Error</strong>, and the reason for each error. Nothing is saved yet.</li>
-          <li>Select <strong>Import N speakers as drafts</strong> (the words name the type and count). Rows with an error are skipped. The import checks each record again as it saves it, so a field someone edited after your preview keeps their edit, and a record deleted after your preview is not made again. The result lists what happened to each row, and the import writes one row to the audit log.</li>
+          <li>Select <strong>Import N speakers as drafts</strong> (the words name the type and count). Rows with an error are skipped. The import checks each record again as it saves it, so a field someone edited after your preview keeps their edit. If the file has references, a record deleted after your preview is not made again. The result lists what happened to each row, and the import writes one row to the audit log.</li>
           </ol>
           <p>If the file or the mapping changes after the preview, the import is refused. Preview again.</p>
           <p><strong>CSV quotes.</strong> Enclose a cell with a comma, quote or line break in double quotes. Double each quote inside that cell: <code>&quot;John &quot;&quot;JJ&quot;&quot; Smith&quot;</code>. The import refuses an unclosed quote, a quote in an unquoted cell, or text after a closing quote, and shows the CSV syntax error. These rules also apply to ticket and proposal CSV imports. A file-read failure has a separate message.</p>
@@ -866,14 +866,14 @@
           </table>
           </div>
           <p><strong>Speaker columns.</strong> <code>first_name</code> and <code>last_name</code> are required. If the file has one name column, map it to <strong>Full name</strong> instead. The first word becomes the first name. <code>slug</code> is the speaker&#39;s page address. Leave it empty and the import makes it from the name. A name change does not change the slug; change the <code>slug</code> cell to change it. A new slug that another speaker uses is an error. The import does not change the email address of a speaker who has an open invitation. Change it in the speaker editor.</p>
-          <p><strong>Session columns.</strong> <code>title</code> is required, and a session also needs a day, a start time and an end time before it can be saved. Write each value the way your event settings name it:</p>
+          <p><strong>Session columns.</strong> <code>title</code> is required, and a session also needs a day, a start time and an end time before it can be saved. <strong>How sessions can be written</strong> above names the other forms:</p>
           <ul>
-          <li><code>day</code>: the day&#39;s ID, its date (<code>2026-11-12</code>), or its label.</li>
+          <li><code>day</code>: the day&#39;s ID, its date (<code>2026-11-12</code>), its label, or a written day.</li>
           <li><code>start_time</code>, <code>end_time</code>: 24-hour (<code>13:30</code>) or 12-hour (<code>1:30 PM</code>).</li>
           <li><code>track</code>: the track letter or the track name.</li>
-          <li><code>place</code>: the place ID or the place name.</li>
+          <li><code>place</code>: the place ID or the place name. Another name is saved as the location text.</li>
           <li><code>materials_not_needed</code>: <code>yes</code> when the session needs no slides or other materials. <code>no</code> or an empty cell means the session needs them. <code>y</code>, <code>n</code>, <code>true</code>, <code>false</code>, <code>1</code> and <code>0</code> also work. Any other value is an error.</li>
-          <li><code>speakers</code>: speaker external IDs from a speaker import, or speaker slugs, separated by <code>;</code>. A speaker that does not exist, or that was removed, is an error.</li>
+          <li><code>speakers</code>: speaker names, references from a speaker import, or speaker slugs, separated by <code>;</code>. A speaker that does not exist, or that was removed, is an error.</li>
           <li><code>session_id</code>: the session&#39;s address on the site, for new sessions only. Leave it empty and the import makes it from the title. A <code>session_id</code> that an existing session uses matches that session.</li>
           </ul>
           <p>The import does not set a parent session. Set it in the session editor.</p>

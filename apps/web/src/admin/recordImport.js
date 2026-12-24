@@ -47,7 +47,7 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
       { id: 'startTime', also: ['time', 'start', 'starts', 'begins', 'times', 'hora', 'inicio'], label: 'Start time', header: 'start_time', example: '09:00' },
       { id: 'endTime', also: ['end', 'ends', 'finish', 'fin'], label: 'End time', header: 'end_time', example: '09:45' },
       { id: 'track', label: 'Track', header: 'track', example: '' },
-      { id: 'place', also: ['hall', 'stage', 'venue', 'location', 'sala', 'lugar'], label: 'Room', header: 'place', example: '' },
+      { id: 'place', also: ['hall', 'stage', 'venue', 'sala', 'lugar'], label: 'Room', header: 'place', example: '' },
       { id: 'location', more: true, label: 'Public location text', header: 'location', example: '' },
       { id: 'recordingUrl', more: true, label: 'Recording link', header: 'recording_url', example: '' },
       { id: 'materialsNotNeeded', more: true, label: 'Needs no slides or other materials (yes or no)', header: 'materials_not_needed', example: 'no' },
