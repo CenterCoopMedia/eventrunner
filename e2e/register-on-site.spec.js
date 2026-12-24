@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
-import { ADMIN_EMAIL, adminDb, endTourAt, setBuiltContent, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminDb, endTourAt, ensureUser, setBuiltContent, signIn } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
 
@@ -84,6 +84,33 @@ for (const width of [390, 1280]) {
     }
   });
 }
+
+test('the button tells a signed-in person where the registration stands', async ({ page }) => {
+  await show(page, REGISTRATION);
+  const email = 'register-on-site@example.test';
+  const uid = await ensureUser(email);
+  const status = (registrationStatus) => adminDb().doc(`users/${uid}`).set({ displayName: 'Rosa Registrant', registrationStatus, profileVisibility: 'attendees_only' }, { merge: true });
+  await status('pending');
+  await signIn(page, email);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await status('pending');
+    await page.goto('/?lang=en');
+    // The language of the address is in each link once the choice shows.
+    await expect(page.locator('#site-top').getByRole('button', { name: 'English' })).toBeVisible();
+    await page.locator('.event-hero').getByRole('link', { name: 'Register', exact: true }).click();
+    await expect(page.getByText('Registration under review', { exact: true })).toBeVisible();
+    const button = page.getByRole('link', { name: 'Go to your dashboard' });
+    const place = await button.boundingBox();
+    await status('approved');
+    await expect(page.getByText('Registration approved', { exact: true })).toBeVisible();
+    expect(await button.boundingBox(), 'the button keeps its place').toEqual(place);
+    await shot(page, 'registered-en', width);
+    await page.goto('/signin?lang=es');
+    await expect(page.getByText('Inscripción aprobada', { exact: true })).toBeVisible();
+    await shot(page, 'registered-es', width);
+  }
+});
 
 test('the button leaves when registration closes, and with "No button"', async ({ page }) => {
   for (const registration of [{ ...REGISTRATION, closesAt: '2026-02-01T00:00' }, { ...REGISTRATION, registerAt: 'none' }]) {
