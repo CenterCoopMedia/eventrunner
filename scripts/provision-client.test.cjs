@@ -40,7 +40,9 @@ const STRIPE_TOKEN = 'rk_live_fixture';
 const TEST_TOKEN = 'rk_test_fixture';
 const EVENTBRITE_TOKEN = 'eventbrite-fixture';
 const ENV = {
-  EVENT_SUPPORT_ADMIN_EMAILS: 'jamditis@gmail.com,amditisjunk@gmail.com',
+  EVENT_SUPPORT_ADMIN_EMAILS: 'support-one@example.org,support-two@example.org',
+  EVENT_PROJECT_OWNER_EMAILS: 'owner@example.org',
+  EVENT_ALERT_EMAIL: 'alerts@example.org',
   CONSOLE_MAIL_FROM: 'console@example.org',
   CONSOLE_POSTMARK_TOKEN: 'console-mail',
   CONSOLE_PROJECT_ID: 'console-project',
@@ -959,7 +961,7 @@ test('a new project loses the automatic compute Editor grant and keeps support E
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const project = bindingsOf(fake, `cloudresourcemanager.googleapis.com/v3/projects/${PROJECT}`);
   assert.equal(holds(project, 'roles/editor', `serviceAccount:${COMPUTE}`), false);
-  assert.ok(holds(project, 'roles/editor', 'user:jamditis@gmail.com'));
+  assert.ok(holds(project, 'roles/editor', 'user:support-one@example.org'));
 });
 
 test('a retry removes the compute Editor grant that an earlier run left', async () => {
@@ -971,7 +973,7 @@ test('a retry removes the compute Editor grant that an earlier run left', async 
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const project = bindingsOf(fake, key);
   assert.equal(holds(project, 'roles/editor', `serviceAccount:${COMPUTE}`), false);
-  assert.ok(holds(project, 'roles/editor', 'user:jamditis@gmail.com'), 'support keeps Editor');
+  assert.ok(holds(project, 'roles/editor', 'user:support-one@example.org'), 'support keeps Editor');
 });
 
 test('a build that failed right after it made the project removes Editor in the next run', async () => {
@@ -1347,13 +1349,13 @@ test('fresh provisioning grants CCM support operator, Editor and compute signer 
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const bootstrap = fake.clientFirestore.read('config/bootstrap');
-  for (const email of ['jamditis@gmail.com', 'amditisjunk@gmail.com', 'ana@example.org', 'bo@example.org']) {
+  for (const email of ['support-one@example.org', 'support-two@example.org', 'ana@example.org', 'bo@example.org']) {
     assert.equal(resolveAdminTier(bootstrap, email), 'operator', email);
   }
-  assert.deepEqual(bootstrap.supportAdminEmails, ['jamditis@gmail.com', 'amditisjunk@gmail.com']);
+  assert.deepEqual(bootstrap.supportAdminEmails, ['support-one@example.org', 'support-two@example.org']);
   const project = bindingsOf(fake, `cloudresourcemanager.googleapis.com/v3/projects/${PROJECT}`);
   const signer = bindingsOf(fake, `iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${COMPUTE}`);
-  for (const email of ['jamditis@gmail.com', 'amditisjunk@gmail.com']) {
+  for (const email of ['support-one@example.org', 'support-two@example.org']) {
     assert.ok(holds(project, 'roles/editor', `user:${email}`), email);
     assert.ok(holds(signer, 'roles/iam.serviceAccountTokenCreator', `user:${email}`), email);
     assert.equal(holds(project, 'roles/iam.serviceAccountTokenCreator', `user:${email}`), false, 'signer grant stays scoped to the compute account');
@@ -1369,33 +1371,33 @@ test('a provisioning retry preserves client operators and configured support acc
   const ref = fake.clientFirestore.doc('config/bootstrap');
   const bootstrap = (await ref.get()).data();
   await ref.update({
-    adminEmails: [...bootstrap.adminEmails.filter((email) => email !== 'amditisjunk@gmail.com'), 'Added-by-client@Example.org'],
-    supportAdminEmails: ['Jamditis@Gmail.com', 'jamditis@gmail.com'],
+    adminEmails: [...bootstrap.adminEmails.filter((email) => email !== 'support-two@example.org'), 'Added-by-client@Example.org'],
+    supportAdminEmails: ['Support-One@Example.org', 'support-one@example.org'],
     staffExpiry: { 'temp@example.org': 'preserved' },
   });
   const project = bindingsOf(fake, `cloudresourcemanager.googleapis.com/v3/projects/${PROJECT}`);
   const editor = project.find((binding) => binding.role === 'roles/editor');
-  editor.members = editor.members.filter((member) => member !== 'user:amditisjunk@gmail.com');
+  editor.members = editor.members.filter((member) => member !== 'user:support-two@example.org');
   editor.members.push('user:existing-operator@example.org');
   const signerKey = `iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${COMPUTE}`;
   const signer = bindingsOf(fake, signerKey).find((binding) => binding.role === 'roles/iam.serviceAccountTokenCreator');
-  signer.members = signer.members.filter((member) => member !== 'user:amditisjunk@gmail.com');
+  signer.members = signer.members.filter((member) => member !== 'user:support-two@example.org');
   signer.members.push('user:existing-helper@example.org');
   await fake.db.doc('applications/a1').update({ status: 'building' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const after = (await ref.get()).data();
-  for (const email of ['jamditis@gmail.com', 'amditisjunk@gmail.com', 'ana@example.org', 'added-by-client@example.org']) {
+  for (const email of ['support-one@example.org', 'support-two@example.org', 'ana@example.org', 'added-by-client@example.org']) {
     assert.equal(resolveAdminTier(after, email), 'operator', email);
   }
-  assert.deepEqual(after.supportAdminEmails, ['jamditis@gmail.com', 'amditisjunk@gmail.com']);
+  assert.deepEqual(after.supportAdminEmails, ['support-one@example.org', 'support-two@example.org']);
   assert.equal(after.adminEmails.includes('Added-by-client@Example.org'), false);
   assert.deepEqual(after.staffExpiry, { 'temp@example.org': 'preserved' });
   const afterPolicy = bindingsOf(fake, `cloudresourcemanager.googleapis.com/v3/projects/${PROJECT}`);
-  for (const email of ['jamditis@gmail.com', 'amditisjunk@gmail.com', 'existing-operator@example.org']) {
+  for (const email of ['support-one@example.org', 'support-two@example.org', 'existing-operator@example.org']) {
     assert.ok(holds(afterPolicy, 'roles/editor', `user:${email}`), email);
   }
   const afterSigner = bindingsOf(fake, signerKey);
-  for (const email of ['jamditis@gmail.com', 'amditisjunk@gmail.com', 'existing-helper@example.org']) {
+  for (const email of ['support-one@example.org', 'support-two@example.org', 'existing-helper@example.org']) {
     assert.ok(holds(afterSigner, 'roles/iam.serviceAccountTokenCreator', `user:${email}`), email);
   }
   assert.ok(holds(afterSigner, 'roles/iam.serviceAccountTokenCreator', `serviceAccount:${COMPUTE}`));
@@ -1407,7 +1409,7 @@ test('existing-site access sync repairs only support signer members, preserves t
   const originalViewer = { role: 'roles/viewer', members: ['user:viewer@example.org'] };
   const conditional = {
     role: 'roles/iam.serviceAccountTokenCreator',
-    members: ['user:jamditis@gmail.com'],
+    members: ['user:support-one@example.org'],
     condition: { title: 'limited', expression: 'request.time < timestamp("2030-01-01T00:00:00Z")' },
   };
   fake.state.policies[SIGNER_KEY] = [
@@ -1421,7 +1423,7 @@ test('existing-site access sync repairs only support signer members, preserves t
   assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 0);
   const policy = bindingsOf(fake, SIGNER_KEY);
   const signer = policy.find((binding) => binding.role === 'roles/iam.serviceAccountTokenCreator' && !binding.condition);
-  for (const member of [`serviceAccount:${COMPUTE}`, 'user:existing-helper@example.org', 'user:jamditis@gmail.com', 'user:amditisjunk@gmail.com']) {
+  for (const member of [`serviceAccount:${COMPUTE}`, 'user:existing-helper@example.org', 'user:support-one@example.org', 'user:support-two@example.org']) {
     assert.ok(signer.members.includes(member), member);
   }
   assert.deepEqual(policy.find((binding) => binding.role === 'roles/viewer'), originalViewer);
@@ -1941,7 +1943,7 @@ test('owner sync makes the operator an owner of a built client project, reads it
   assert.equal(await syncOwners({ deps: fake.deps }), 0);
   assert.ok(holds(bindingsOf(fake, PROJECT_KEY), 'roles/owner', 'user:operator@example.org'));
   assert.ok(holds(bindingsOf(fake, PROJECT_KEY), 'roles/editor', 'user:operator@example.org'), 'other bindings stay');
-  assert.ok(lines.includes('owner sync: a1 operator@example.org holds roles/owner, read back'), lines.join('\n'));
+  assert.ok(lines.includes('owner sync: a1 an operator holds roles/owner, read back'), lines.join('\n'));
   assert.ok(lines.includes('owner sync: 1 client project, 0 failed'));
   const before = fake.calls.length;
   assert.equal(await syncOwners({ deps: fake.deps }), 0);
@@ -1956,7 +1958,7 @@ test('owner sync falls back to Project IAM Admin when Google refuses Owner for a
   const project = bindingsOf(fake, PROJECT_KEY);
   assert.ok(!holds(project, 'roles/owner', 'user:operator@example.org'));
   assert.ok(holds(project, 'roles/resourcemanager.projectIamAdmin', 'user:operator@example.org'));
-  assert.ok(lines.includes('owner sync: a1 operator@example.org holds roles/resourcemanager.projectIamAdmin, read back'), lines.join('\n'));
+  assert.ok(lines.includes('owner sync: a1 an operator holds roles/resourcemanager.projectIamAdmin, read back'), lines.join('\n'));
   const writes = fake.calls.filter((call) => policyCall(call, 'set'));
   assert.equal(writes.length, 2, 'one refused Owner write, one Project IAM Admin write, no retries');
 
@@ -1972,10 +1974,11 @@ test('owner sync fails the run for a project it may not touch, and needs a named
   assert.equal(await syncOwners({ deps: fake.deps }), 1);
   assert.equal(fake.calls.some((call) => policyCall(call, 'get') || policyCall(call, 'set')), false);
 
-  const nobody = setup();
+  const nobody = setup({ env: { EVENT_PROJECT_OWNER_EMAILS: '' } });
   await existingSite(nobody);
-  capture(nobody);
+  const lines = capture(nobody);
   assert.equal(await syncOwners({ deps: nobody.deps }), 2);
+  assert.match(lines.join('\n'), /no value for EVENT_PROJECT_OWNER_EMAILS/);
   assert.equal(parseArgs(['--sync-owners']).syncOwners, true);
   assert.equal(parseArgs(['--sync-owners', '--application', 'a1']), null);
 });
@@ -2044,7 +2047,7 @@ test('console team changes after the build reach the site without a rebuild', as
   assert.equal(await syncTeams({ deps: fake.deps }), 0);
   assert.equal(tierOn(fake, 'cara@example.org'), null);
   assert.equal(tierOn(fake, 'ben@example.org'), null);
-  for (const email of ['ana@example.org', 'local@example.org', 'jamditis@gmail.com', 'amditisjunk@gmail.com']) {
+  for (const email of ['ana@example.org', 'local@example.org', 'support-one@example.org', 'support-two@example.org']) {
     assert.equal(tierOn(fake, email), 'operator', email);
   }
 });
@@ -2145,6 +2148,23 @@ test('a provisioning retry names new staff that a staffExpiry which is not a pla
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.deepEqual(warnings, ['team sync: a1 review: staffExpiry is not a map; new staff *** are refused']);
   assert.match(fake.db.read('console_builds/a1').steps.find((step) => step.id === 'seed').detail, /updated the site team/);
+});
+
+test('a build, an access sync and a team sync refuse a missing operator address and name the secret', async () => {
+  for (const name of ['EVENT_SUPPORT_ADMIN_EMAILS', 'EVENT_PROJECT_OWNER_EMAILS', 'EVENT_ALERT_EMAIL']) {
+    const fake = setup({ env: { [name]: ' ' } });
+    assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+    assert.match(fake.db.read('console_builds/a1').error, new RegExp(`no value for ${name}`));
+    assert.equal(fake.state.project, null, 'nothing is created');
+  }
+  const fake = setup({ env: { EVENT_SUPPORT_ADMIN_EMAILS: '' } });
+  await existingSite(fake);
+  const lines = capture(fake);
+  assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 1);
+  const before = fake.calls.length;
+  assert.equal(await syncTeams({ deps: fake.deps }), 2);
+  assert.equal(fake.calls.length, before);
+  assert.match(lines.join('\n'), /team sync: the run has no value for EVENT_SUPPORT_ADMIN_EMAILS/);
 });
 
 test('a team sync skips a site with no project and still succeeds', async () => {
@@ -2414,7 +2434,7 @@ test('it deploys in the bootstrap order, and seeds between the two deploys', asy
   ]);
   assert.equal(fake.answersWritten[0].providers.email.announcementStream, 'announcements');
   assert.deepEqual(fake.answersWritten[0].providers.notifier, {
-    operatorEmail: 'amditisjunk@gmail.com',
+    operatorEmail: 'alerts@example.org',
   });
   assert.equal(fake.answersWritten[0].event.sender.email.endsWith(`@${DOMAIN}`), true);
 });

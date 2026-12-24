@@ -40,7 +40,7 @@
       "postcss-selector-parser"
     ],
     "rationale": "tailwindcss 3 is a devDependency of apps/web and runs only at build time, over this repository's own source and CSS; none of it ships in the built site. Every 3.x release, 3.4.19 included, depends on chokidar ^3, fast-glob ^3 and micromatch ^4, and all of them reach braces 3.0.3, the newest braces release; the advisory has no patched version. The only exit is tailwindcss 4, a different engine and config format, which is a migration, not a security patch. The postcss-selector-parser advisory (GHSA-rj75-hqrm-r3gf) is already fixed in the installed 6.1.5: its changelog says it backports the 7.1.6 fix to the 6.x line for Tailwind CSS 3, and a 40,000-class flat selector parses in 86 ms on 6.1.5 against 2,084 ms on 6.1.2. The advisory still lists every version below 7.1.6, so npm audit flags 6.1.5 until GitHub updates the range; drop this advisory from the entry once it stops being reported. Review again when braces publishes a fix or apps/web moves to tailwindcss 4.",
-    "reviewedBy": "amditisj@montclair.edu",
+    "reviewedBy": "jamditis",
     "reviewDate": "2026-10-20"
   },
   {
@@ -54,7 +54,7 @@
       "quill"
     ],
     "rationale": "quill 2.0.3 is the newest release and the advisory (XSS through the HTML export) has no patched version. 2.0.2 is not listed but is older code, not a fix. The admin rich-text editor imports Quill core only, never registers the formula, video or image blots the export path abuses, sanitizes every paste, load and export with the shared allowlist, and cmsCreateContent and cmsUpdateContent sanitize again before storage (ADR 0001). The editor loads only on the admin richtext field, not in the public bundle. Review again when Quill publishes a fixed release.",
-    "reviewedBy": "amditisj@montclair.edu",
+    "reviewedBy": "jamditis",
     "reviewDate": "2026-10-20"
   }
 ]
