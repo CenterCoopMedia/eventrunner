@@ -1706,7 +1706,8 @@
   }
   /* The large time on a phone's card says when; the small one stays for a
      screen reader. */
-  .floor-plan .session-tile .schedule-slot__time { align-items: baseline; }
+  .floor-plan .session-tile .schedule-slot__time { align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
+  .floor-plan .session-tile .schedule-slot__clock { min-inline-size: 0; }
 }
 @media screen and (max-width: 63.99rem) {
   .floor-plan__time { display: none; }
