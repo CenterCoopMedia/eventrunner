@@ -1,0 +1,20 @@
+/* The inverse band (shared/themeAppearance THEME_SECTION_BANDS). Its colours
+   are the other mode's (scripts/lib/tokens.cjs modeSelector); this rule
+   lays the ground. The ground bleeds to the viewport edges as a one-colour
+   border image with a sideways outset: ink overflow, so the band adds no
+   scroll width and moves nothing inside it. */
+.tone-band {
+  background-color: rgb(var(--color-surface-rgb));
+  color: rgb(var(--color-text-primary-rgb));
+  border-image: linear-gradient(rgb(var(--color-surface-rgb)) 0 0) fill 0 / / 0 100vmax;
+  padding-block: var(--space-lg);
+}
+
+/* Beside a side navigation rail the band stays in the page column: a
+   bleed would run under the rail, whose links keep the page palette. */
+@media (min-width: 1024px) {
+  .site-header-nav[data-placement='side'] ~ main .tone-band {
+    border-image-outset: 0;
+    padding-inline: var(--space-md);
+  }
+}

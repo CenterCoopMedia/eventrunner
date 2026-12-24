@@ -148,3 +148,48 @@ for (const { choice, bilingual, selling, order } of LAYOUTS) {
     await shot('dark');
   });
 }
+
+for (const buttons of ['offset', 'flat']) {
+  test(`the language switch is one control with ${buttons} buttons`, async ({ page }) => {
+    const live = { historicalDemo: false, contentLanguages: BILINGUAL };
+    const look = { preset: 'sketchbook', buttons, phoneHeader: 'auto' };
+    await event().set({ ...saved, ...live });
+    await page.route('**/src/generated/eventConfig.js*', async (route) => {
+      const response = await route.fetch();
+      const built = { provider: 'stripe', catalogPublished: true, homePrice: null };
+      await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, ${JSON.stringify(live)});\nObject.assign(ticketing, ${JSON.stringify(built)});\nObject.assign(theme, ${JSON.stringify(look)});` });
+    });
+    await page.route('**/ticketingCatalog**', (route) => route.fulfill({
+      status: 200, headers: { 'access-control-allow-origin': APP_BASE_URL, 'access-control-allow-headers': 'authorization, content-type, x-firebase-appcheck' }, json: CATALOG,
+    }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    fs.mkdirSync(EVIDENCE, { recursive: true });
+    for (const mode of ['light', 'dark']) {
+      await theme().set({ ...savedTheme, ...look, mode });
+      await page.goto('/');
+      await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
+      const control = page.locator('#site-top').getByRole('group', { name: 'Site language' });
+      await expect(control.getByRole('button')).toHaveCount(2);
+      const ticket = page.locator('#site-top').getByRole('link', { name: 'Get tickets' });
+      await expect(ticket).toHaveCSS('box-shadow', buttons === 'offset' ? /3px 3px/ : 'none');
+      // One shadow, the ticket button's, and none inside the switch.
+      expect(await control.evaluate((node) => globalThis.getComputedStyle(node).boxShadow))
+        .toBe(await ticket.evaluate((node) => globalThis.getComputedStyle(node).boxShadow));
+      const halves = await control.getByRole('button').evaluateAll((nodes) => nodes.map((node) => {
+        const { boxShadow, borderTopLeftRadius, borderBottomRightRadius } = globalThis.getComputedStyle(node);
+        const { left, right, height } = node.getBoundingClientRect();
+        return { boxShadow, outer: node.previousElementSibling ? borderBottomRightRadius : borderTopLeftRadius, left, right, height };
+      }));
+      const outline = await control.evaluate((node) => parseFloat(globalThis.getComputedStyle(node).borderTopLeftRadius));
+      for (const half of halves) {
+        expect(half.boxShadow).toBe('none');
+        expect(half.height).toBeGreaterThanOrEqual(44);
+        // Each outer corner follows the outline it sits in.
+        expect(parseFloat(half.outer)).toBe(Math.max(0, outline - 1));
+      }
+      expect(Math.abs(halves[1].left - halves[0].right)).toBeLessThanOrEqual(1);
+      await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
+      await page.locator('#site-top').screenshot({ path: path.join(EVIDENCE, `language-switch-${buttons}-${mode}.png`), animations: 'disabled' });
+    }
+  });
+}

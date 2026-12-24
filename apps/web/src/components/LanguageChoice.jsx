@@ -3,14 +3,15 @@ import { controlStateClass, quietActionClass } from './controlClasses.js';
 
 export const languageLabels = { en: 'English', es: 'Español' };
 
-// `short` is the phone header's second row (#2055): EN and ES in one box. The
+// `short` is the phone header's second row (#2055): EN and ES in one
+// segmented control, so the pair is one outline with a hairline inside. The
 // name read aloud stays the language's own, and starts with the letters shown.
 export default function LanguageChoice({ short = false }) {
   const { language, available, select, text } = usePublicLanguage();
   if (available.length < 2) return null;
   return (
     <div className={short ? undefined : 'flex flex-wrap items-center gap-x-sm'}>
-      <div role="group" aria-label={text('Site language', 'Idioma del sitio')} className={short ? 'flex rounded-brand border-hairline border-control' : 'flex flex-wrap gap-x-2xs'}>
+      <div role="group" aria-label={text('Site language', 'Idioma del sitio')} className={short ? 'segmented w-full' : 'flex flex-wrap gap-x-2xs'}>
         {available.map((option) => (
           <button
             key={option}
@@ -18,7 +19,7 @@ export default function LanguageChoice({ short = false }) {
             lang={option}
             aria-pressed={language === option}
             aria-label={short ? languageLabels[option] : undefined}
-            className={short ? `${controlStateClass} touch-target flex-1 font-data text-caption aria-pressed:font-semibold aria-pressed:underline` : `${quietActionClass} aria-pressed:font-semibold aria-pressed:underline`}
+            className={short ? `${controlStateClass} segmented__option touch-target font-data text-caption aria-pressed:font-semibold aria-pressed:underline` : `${quietActionClass} aria-pressed:font-semibold aria-pressed:underline`}
             onClick={() => select(option)}
           >
             {short ? option.toUpperCase() : languageLabels[option]}

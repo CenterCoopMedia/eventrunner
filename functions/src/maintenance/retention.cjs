@@ -47,7 +47,7 @@ const COLLECTIONS = Object.freeze({
   custom_badge_blocks: covered('attendee', 'Badge removals, by account. Those of an account that stays also stay.'),
   custom_badge_decisions: covered('attendee', 'Badge removal decisions, by account. Those of an account that stays also stay.'),
   custom_badge_reports: covered('attendee', 'Badge reports, by account.'),
-  organization_representatives: covered('attendee', 'Accounts that may edit an organization, with an address.'),
+  organization_representatives: covered('attendee', 'Accounts and waiting addresses that may edit an organization.'),
   profile_photo_uploads: covered('attendee', 'Photo upload records, by account.'),
   request_replays: covered('attendee', 'Repeat-request claims, by account.'),
   auth_challenges: covered('attendee', 'Sign-in codes, with an address. A daily sweep removes old ones.'),

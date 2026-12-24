@@ -86,6 +86,11 @@
   --offset-shadow-y: 3px;
   box-shadow: var(--offset-shadow-x) var(--offset-shadow-y) 0 var(--offset-shadow-color);
 }
+/* The phone header's language switch is one button to the eye, so it has one
+   shadow, like the ticket button beside it. */
+[data-buttons='offset'] .site-header-language > div > .segmented {
+  box-shadow: 3px 3px 0 var(--offset-shadow-color);
+}
 [data-buttons='offset'] .public-action:disabled,
 [data-buttons='offset'] .public-action[aria-disabled='true'] {
   box-shadow: none;
@@ -115,13 +120,20 @@
 }
 [data-home-look] .site-card,
 [data-cards='sketch'] .site-card {
+  --site-card-edge: 2px;
   position: relative;
-  border: 2px solid var(--look-card-edge);
+  border: var(--site-card-edge) solid var(--look-card-edge);
   border-radius: 12px;
   box-shadow: -4px 4px 0 var(--look-card-offset);
 }
 @media (forced-colors: none) {
-  [data-cards='soft-shadow'] [data-home-look] .site-card { border: 0; }
+  [data-cards='soft-shadow'] [data-home-look] .site-card { --site-card-edge: 0px; }
+}
+/* index.css takes the top rule off the first row under a section boundary;
+   a card there keeps its whole edge. */
+:is([data-home-look], [data-cards='sketch']) .section-boundary + ul > .site-card:first-child,
+:is([data-home-look], [data-cards='sketch']) .section-boundary + div > ul:first-child > .site-card:first-child {
+  border-block-start-width: var(--site-card-edge);
 }
 [data-cards='soft-shadow'] .site-card {
   border-radius: var(--radius-large);

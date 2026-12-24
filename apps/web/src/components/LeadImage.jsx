@@ -6,6 +6,7 @@
 import { isSafeHref } from '../lib/sanitizeHtml.js';
 import { focalPosition, useSizedImageSources } from '../lib/useImageSizeSrcSet.js';
 import ImageFigure from './media/ImageFigure.jsx';
+import './leadImage.css';
 
 /** The lead image is the full column on a phone and a fixed token width beside the copy. */
 const LEAD_IMAGE_SIZES = '(min-width: 64rem) 22rem, 100vw';

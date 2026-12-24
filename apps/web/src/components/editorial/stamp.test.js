@@ -22,6 +22,7 @@ const choicesOf = (id) => Object.values(remapsOf(id).options || {}).flatMap((gro
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const indexCss = fs.readFileSync(path.resolve(here, '..', '..', 'index.css'), 'utf8');
+const calloutCss = fs.readFileSync(path.resolve(here, 'Callout.css'), 'utf8');
 const themeCss = fs.readFileSync(
   path.resolve(here, '..', '..', 'generated', 'theme.css'),
   'utf8',
@@ -207,8 +208,8 @@ describe('the Zine stamp', () => {
 
 describe('the handwritten callout', () => {
   it('runs on the component token, not a fifth font role', () => {
-    expect(indexCss).toMatch(/\.callout \{[^}]*font-family: var\(--callout-font\);/);
-    expect(indexCss).toMatch(/\.callout \{[^}]*transform: rotate\(var\(--callout-angle\)\);/);
+    expect(calloutCss).toMatch(/\.callout \{[^}]*font-family: var\(--callout-font\);/);
+    expect(calloutCss).toMatch(/\.callout \{[^}]*transform: rotate\(var\(--callout-angle\)\);/);
     expect(themeCss).toContain('--callout-font: var(--font-heading);');
     expect(themeCss).toContain('--callout-angle: 0deg;');
   });

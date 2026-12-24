@@ -11,7 +11,7 @@
  *   listAnnouncementSends     { limit?, cursor? }         → one page of history, audiences, channel state
  *   getAnnouncementSend       { id }                      → one send's frozen content and failures
  *   previewAnnouncementEmail  { draft, audience }         → rendered email, count, sendId, receipt
- *   sendAnnouncementTest      { draft }                   → one copy to the caller's own address
+ *   sendAnnouncementTest      { draft, to? }              → one copy to the caller, or to `to` when it is on the site team
  *   sendAnnouncementEmail     { sendId, receipt, draft, audience, sendAgain? } to start,
  *                             { sendId } to continue      → the send record after one chunk
  *
@@ -77,6 +77,8 @@
 
 const crypto = require('node:crypto');
 const { requireAdmin } = require('../core/auth.cjs');
+const { NOT_ON_TEAM, testRecipient } = require('../admin/testRecipients.cjs');
+const { withTestNote } = require('../email/templates/testNote.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
@@ -442,7 +444,7 @@ function createPreviewAnnouncementEmailHandler(deps) {
 
 /** @param {Deps} deps */
 function createSendAnnouncementTestHandler(deps) {
-  const { db, getConfig, provider, emailCore, now = Date.now, log = console } = deps;
+  const { db, auth, getConfig, provider, emailCore, now = Date.now, log = console } = deps;
   return async function sendAnnouncementTest(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const gate = await requireAdmin(gateDeps(deps), req, { tier: 'staff' });
@@ -453,18 +455,21 @@ function createSendAnnouncementTestHandler(deps) {
     const policy = await checkDemoWrites({ db });
     if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
     let result;
+    let recipient;
     try {
       const config = await getConfig();
       const channel = await resolveChannel({ provider, config });
       if (!channel.ok) return sendError(res, 409, channel.code, channel.message);
+      recipient = await testRecipient({ db, auth, now }, gate, req.body?.to);
+      if (!recipient) return sendError(res, 409, 'not-on-team', NOT_ON_TEAM);
       const rendered = renderAnnouncement({ config, draft: draft.value, mode: channel.mode });
       const spanish = renderSpanishAnnouncement({ config, draft: draft.value, mode: channel.mode });
       // A draft with a Spanish version sends one test of each, English first.
-      for (const [version, prefix] of [[rendered, 'Test'], [spanish, 'Prueba']]) {
+      for (const [version, prefix, language] of [[rendered, 'Test', 'en'], [spanish, 'Prueba', 'es']]) {
         if (!version) continue;
-        const bodies = personalize(version, testUnsubscribeUrl(config));
+        const bodies = withTestNote(personalize(version, testUnsubscribeUrl(config)), recipient.sentBy, language);
         result = await emailCore.send({
-          to: gate.email,
+          to: recipient.email,
           from: announcementFrom(config),
           subject: `${prefix}: ${version.subject}`,
           html: bodies.html,
@@ -488,11 +493,12 @@ function createSendAnnouncementTestHandler(deps) {
       actor: { uid: gate.uid, email: gate.email },
       now,
       log,
+      details: { sentTo: recipient.email },
     });
     if (result.status !== 'sent') {
       return sendError(res, 502, 'send-failed', `The test email was not sent: ${result.error || 'the provider refused it'}.`);
     }
-    return res.status(200).json({ sentTo: gate.email });
+    return res.status(200).json({ sentTo: recipient.email });
   };
 }
 

@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+const { waitingIdOf } = require('../cms/representativeGrants.cjs');
 const { makeFakeDb: makeBareFakeDb } = require('../cms/firestoreFake.cjs');
 const {
   ORGANIZER_OWNED_FIELDS,
@@ -422,8 +423,23 @@ test('the per-account store list is one named constant the delete reads', () => 
     ],
   );
   assert.ok(Object.isFrozen(PER_ACCOUNT_STORES));
-  // The account itself, the audit row, and the four directory documents.
-  assert.equal(MAX_RELEASED_CLAIMS, 494);
+  // The account itself, the audit row, two waiting grants, and the four directory documents.
+  assert.equal(MAX_RELEASED_CLAIMS, 492);
+});
+
+// Issue #1780: in the first step, because after it nothing holds the address.
+test('a delete removes the access that waits for either address of the account, also when the sweep fails', async () => {
+  const d = deps(await fullySeeded());
+  const { db, auth } = d;
+  const grants = db.collection('organization_representatives');
+  const signInEmail = 'ada.new@example.com';
+  auth.users.set('uid-ada', signInEmail);
+  auth.deleteUser = async () => { throw new Error('the sign-in service is down'); };
+  for (const email of ['ada@example.com', signInEmail, 'cy@example.com']) {
+    await grants.doc(waitingIdOf(email)).set({ waiting: true, email, organizationId: 'beacon-fund' });
+  }
+  assert.equal((await remove(d)).statusCode, 500);
+  assert.deepEqual(db.ids('organization_representatives').sort(), ['uid-bo', waitingIdOf('cy@example.com')]);
 });
 
 test('a delete removes every per-account store, lowers counts to no less than 0, and releases tickets', async () => {
@@ -638,19 +654,19 @@ test('refuses more claimed tickets than one transaction can release, naming the 
   for (let i = 0; i < MAX_RELEASED_CLAIMS; i += 1) {
     await db.collection('tickets').doc(`bulk-${i}`).set({ claimedByUid: 'uid-ada', claimedAt: T0 });
   }
-  // 1 seeded + 494 = 495 claims.
+  // 1 seeded + 492 = 493 claims.
   const d = deps(db);
   const res = await remove(d);
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.error.code, 'too-many-claims');
-  assert.equal(res.body.error.message, 'This account holds 495 claimed tickets. One delete can release at most 494.');
+  assert.equal(res.body.error.message, 'This account holds 493 claimed tickets. One delete can release at most 492.');
   assertUntouched(d);
 
   // At the limit, it goes through.
   await db.collection('tickets').doc('bulk-0').delete();
   const ok = await remove(d);
   assert.equal(ok.statusCode, 200, JSON.stringify(ok.body));
-  assert.equal(ok.body.removed.tickets, 494);
+  assert.equal(ok.body.removed.tickets, 492);
 });
 
 test('a sign-in that is already gone counts as removed', async () => {
@@ -1040,6 +1056,23 @@ test('the auth onDelete trigger releases the account\'s tickets and clears its s
   assert.deepEqual(db.read('session_pitch_rate_limits', rateLimitIdFor('uid-ada')), { accountDeletedAt: T0 });
   assert.deepEqual([...bucket.files].filter((path) => path.includes('uid-ada')), []);
   assert.ok(bucket.files.has('profile-photos/uid-bo/photo.jpg'));
+});
+
+test('the deployed trigger passes on the sign-in address and the time of the deletion', async (t) => {
+  const { waitingIdOf } = require('../cms/representativeGrants.cjs');
+  const db = await fullySeeded();
+  const { getBucket } = deps(db);
+  t.mock.method(require('../core/firestore.cjs'), 'getDb', () => db);
+  t.mock.method(require('../core/storage.cjs'), 'getBucket', getBucket);
+  // Neither account document exists, so only the event holds the address.
+  const deleted = T0.getTime();
+  for (const [email, grantedAt] of [['before@example.org', deleted - 1000], ['after@example.org', deleted + 1000]]) {
+    await db.collection('organization_representatives').doc(waitingIdOf(email))
+      .set({ waiting: true, email, organizationId: 'tide-media', grantedAt: new Date(grantedAt) });
+    await require('./lifecycle.cjs').handlers.onUserDeleted.run({ uid: `uid-${email.split('@')[0]}`, email }, { timestamp: T0.toISOString() });
+  }
+  assert.equal(db.read('organization_representatives', waitingIdOf('before@example.org')), undefined);
+  assert.ok(db.read('organization_representatives', waitingIdOf('after@example.org')));
 });
 
 // Review finding: a pitch request can pass the ID-token check before the

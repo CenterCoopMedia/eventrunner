@@ -1,0 +1,12 @@
+/* THE FIGURE SENTENCE (record §3.4): a line of body copy whose figures
+   are set in the mono face, in place of a tile. */
+.figure-sentence {
+  font-family: var(--figure-sentence-font);
+  font-size: var(--figure-sentence-size);
+  line-height: var(--text-body-leading);
+}
+.figure-sentence__figure {
+  font-family: var(--figure-sentence-figure-font);
+  font-weight: var(--figure-sentence-figure-weight);
+  font-variant-numeric: tabular-nums;
+}

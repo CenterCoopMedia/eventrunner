@@ -4,7 +4,9 @@
 
 - A service worker saves one complete public build (neutral shell, public route chunks, CSS,
   fonts) and serves it immediately on a repeat visit to a published public route, checking for a
-  new build in the background. First visits use the network.
+  new build in the background. First visits use the network. After a design change, a returning reader
+  sees the old look for a moment, once: the browser learns of the change only from the network,
+  and a page that waits for it would not open immediately.
 - Admin, ticket, profile, speaker, attendee, pitch, registration, sign-in, dashboard and the
   light-view routes are network only. The worker caches no runtime responses, personal pages,
   function calls or non-GET requests.

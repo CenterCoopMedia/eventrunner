@@ -224,8 +224,9 @@ A client site can point at another console with `VITE_CONSOLE_ORIGIN`.
 Console → Review → Site errors shows, for every client site, how many errors
 are open, how many are new in 24 hours, and the kinds of error with the page
 they came from. It holds counts only: no message, name, email address or
-error ID. To read or resolve an error, open System errors in that site's
-admin panel.
+error ID. Client sites have no page for their errors (#1657). The operator
+alert for a new error has its details, and an operator sign-in reads the rows
+through `listSystemErrors`.
 
 The second step of `email-reconcile.yml` calls the Console function
 `siteErrors` with the job's GitHub OIDC token (audience
@@ -240,6 +241,16 @@ same sites as the order check, about every 30 minutes, and keeps each answer in
   stay, with the time they were read.
 - **The check has not run since** means no run has read the site for more than
   an hour. Look at the last `email-reconcile.yml` runs.
+
+**Resolve** closes every open page error (`client-error`) of one page pattern
+that the page showed; one that came later stays open, and the page says that it
+is new. The Console keeps the request in `site_error_resolves` and who asked in
+`console_audit`, starts a run, and sends the request with the next call to that
+site. The site closes the errors in the name of "Event Runner team" and writes
+one row to its admin log. When the site does not answer, the next run asks
+again. Any other kind is about one thing on the site, such as a payment or a
+deletion that waits, so it has no button: read its alert, act on it, then close
+it with `resolveSystemErrors` and an operator sign-in.
 
 The repository's run logs are public. The step logs one line,
 `site-errors attention=yes checked=<time>`, and never a site or a count. It is

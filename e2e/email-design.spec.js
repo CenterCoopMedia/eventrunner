@@ -29,11 +29,12 @@ test.describe.serial('Email design', () => {
     await expect(email.getByRole('heading', { level: 1, name: 'Thank you for your order' })).toBeVisible();
 
     const since = mailFileSize();
-    await page.getByRole('button', { name: 'Send a test to yourself' }).dblclick();
+    await page.getByRole('button', { name: 'Send a test' }).dblclick();
     await expect(page.getByText(`Test sent to ${ADMIN_EMAIL}.`)).toBeVisible();
     const mail = await waitForTaggedMail(since, ADMIN_EMAIL, 'email.design_test', 30_000);
     expect(mail.subject).toMatch(/^Test: /);
     expect(mail.html).toContain('Thank you for your order');
+    expect(mail.text).toMatch(/^Test sent by \S/);
     expect((await choice().get()).exists).toBe(false);
 
     await page.getByRole('button', { name: 'Save changes' }).click();
@@ -86,7 +87,7 @@ test.describe.serial('Email design', () => {
     await expect(email.getByText(/^Hello from the team of (?!\{)/)).toBeVisible();
     await expect(email.getByText('SAMPLE')).toBeVisible();
     const since = mailFileSize();
-    await page.getByRole('button', { name: 'Send a test to yourself' }).click();
+    await page.getByRole('button', { name: 'Send a test' }).click();
     const mail = await waitForTaggedMail(since, ADMIN_EMAIL, 'email.design_test', 30_000);
     expect(mail.text).toContain('Hello from the team of');
     await page.getByRole('button', { name: 'Save changes' }).click();
@@ -95,4 +96,45 @@ test.describe.serial('Email design', () => {
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect.poll(async () => (await choice().get()).data()?.order_en_opening).toBe(undefined);
   });
+
+  // The saved design adds a field above others. Tall windows, so the browser
+  // counts a move of every field (#2560).
+  for (const [width, height] of [[390, 4000], [1440, 1800]]) {
+    test(`the page opens with no move when the saved design comes late at ${width} px`, async ({ browser }) => {
+      await choice().set({ design: 'picture' });
+      const context = await browser.newContext({ viewport: { width, height } });
+      try {
+        const page = await context.newPage();
+        await signIn(page, ADMIN_EMAIL);
+        await page.addInitScript(() => {
+          globalThis.__shift = 0;
+          globalThis.__moved = [];
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              globalThis.__shift += entry.value;
+              for (const { node, previousRect, currentRect } of entry.sources) {
+                globalThis.__moved.push(`${entry.value.toFixed(4)} "${(node?.textContent ?? '').trim().slice(0, 60)}" y ${Math.round(previousRect.y)} to ${Math.round(currentRect.y)}`);
+              }
+            }
+          }).observe({ type: 'layout-shift', buffered: true });
+        });
+        await page.route(/Firestore\/Listen/, async (route) => {
+          await new Promise((resolve) => { setTimeout(resolve, 500); });
+          await route.continue().catch(() => {}); // A listener that ended meanwhile.
+        });
+        for (const visit of ['first', 'second']) {
+          await page.goto('/admin/email-design');
+          await expect(page.getByText('Loading the saved design…')).toBeVisible();
+          await expect(page.getByText('Your emails use this design: Picture header.')).toBeVisible();
+          await expect(page.getByLabel('Main color', { exact: true })).toBeInViewport();
+          await expect(page.locator('iframe[title="Email preview"]')).toBeInViewport();
+          await page.evaluate(() => new Promise((resolve) => { globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve)); }));
+          const { shift, moved } = await page.evaluate(() => ({ shift: globalThis.__shift, moved: globalThis.__moved }));
+          expect(shift, `${visit} visit\n${moved.join('\n')}`).toBeLessThan(0.005);
+        }
+      } finally {
+        await context.close();
+      }
+    });
+  }
 });

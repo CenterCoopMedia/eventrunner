@@ -298,6 +298,7 @@ Leave the variable unset for clients that do not need it.
 
 The same step writes `offline-policy.json`. `EVENT_OFFLINE_COPY=true` turns on the saved copies of the
 public pages; an empty value or `false` turns them off, and any other word stops the deploy.
+A build that phones cannot save, over the size limit or without open public pages, also turns them off.
 
 ### `write-site-files.cjs`
 

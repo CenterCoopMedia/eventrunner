@@ -385,10 +385,10 @@ test('form kit, record list, side panel and feedback examples keep their real co
   await openSpecimen(page, '/specimen/admin');
   const form = page.locator('[data-admin-specimen="form-kit"]');
   await form.getByRole('button', { name: 'Save changes', exact: true }).click();
-  const summary = form.getByRole('alert');
-  await expect(summary).toBeFocused();
-  await summary.getByRole('button', { name: 'Enter the event name.' }).click();
+  await expect(form.getByRole('alert').filter({ hasText: 'Fix 1 thing before saving.' })).toBeFocused();
+  await form.getByRole('button', { name: 'Enter the event name.' }).click();
   await expect(form.getByLabel('Event name', { exact: true })).toBeFocused();
+  await expect(form.getByLabel('Event name', { exact: true })).toHaveAccessibleDescription(/Enter the event name\./);
   await form.getByLabel('Event name', { exact: true }).fill('Example summit');
   await form.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(form.getByRole('status')).toHaveText('Example saved. Nothing was stored.');

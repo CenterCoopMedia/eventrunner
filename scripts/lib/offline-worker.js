@@ -106,15 +106,15 @@ async function install() {
 }
 
 function revalidate() {
-  if (!policyCheck) {
-    policyCheck = readPolicy().then(async (enabled) => {
-      if (!enabled || savesData()) await turnOff();
-      else await self.registration.update();
-    }).catch(() => {
-      // An unavailable policy or an interrupted update leaves the active set.
-    }).finally(() => { policyCheck = undefined; });
-  }
-  return policyCheck;
+  // Only the read is shared. An update can take long, and a page that opens
+  // meanwhile must still hear that the copies were turned off.
+  policyCheck ??= readPolicy().finally(() => { policyCheck = undefined; });
+  return policyCheck.then(async (enabled) => {
+    if (!enabled || savesData()) await turnOff();
+    else await self.registration.update();
+  }).catch(() => {
+    // An unavailable policy or an interrupted update leaves the active set.
+  });
 }
 
 async function cleanOlder() {
