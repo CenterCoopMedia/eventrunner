@@ -2717,10 +2717,12 @@ test('a key from a newer connection survives the run before it', async () => {
 test('a connection that Stripe ends during the move stays ended', async () => {
   const { recordStripeDeauthorization } = require('../console/functions/src/connections.cjs');
   const fake = await reconnectedSite();
+  fake.state.clock = NOW + 60_000;
   const { consoleSecrets, db } = fake.deps;
   const { deleteSecret } = consoleSecrets;
   consoleSecrets.deleteSecret = async function remove(id) {
-    await recordStripeDeauthorization(db, { account: 'acct_1', livemode: true, created: Math.ceil(NOW / 1000) + 3600 }, fake.deps.now());
+    // Stripe ended it one second after the connection. The notice arrives late.
+    await recordStripeDeauthorization(db, { account: 'acct_1', livemode: true, created: Math.floor(NOW / 1000) + 1 }, fake.deps.now());
     return deleteSecret.call(this, id);
   };
   assert.equal(await connect(fake), 1);

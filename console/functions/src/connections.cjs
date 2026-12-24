@@ -242,7 +242,8 @@ async function recordStripeDeauthorization(db, { account, livemode, created }, n
       if (!connection) continue;
       const change = connection.change;
       const leaseUntil = toMillis(change?.until);
-      const changedAt = change ? leaseUntil - CHANGE_MS : toMillis(connection.connectedAt);
+      // deleteMovedConnection holds a mark on a live connection, which is older than the mark.
+      const changedAt = change && connection.connected !== true ? leaseUntil - CHANGE_MS : toMillis(connection.connectedAt);
       // Stripe retries out of order and reports event times in whole seconds.
       if (Math.floor(changedAt / 1000) > created) continue;
       if (leaseUntil > now) {
