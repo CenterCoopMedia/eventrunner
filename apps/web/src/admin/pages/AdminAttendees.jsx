@@ -240,7 +240,13 @@ export default function AdminAttendees() {
   const [registrationRun, setRegistrationRun] = useState(0);
   const [registrationLoading, setRegistrationLoading] = useState(!organization);
   useEffect(() => {
-    if (organization) return undefined;
+    // The live settings can turn a conference copy of the page into this one.
+    if (organization) {
+      setRegistration(null);
+      setRegistrationError(null);
+      setRegistrationLoading(false);
+      return undefined;
+    }
     let cancelled = false;
     setRegistrationLoading(true);
     (async () => {

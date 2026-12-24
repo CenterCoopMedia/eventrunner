@@ -737,6 +737,29 @@ describe('AdminAttendees record and delete', () => {
     expect(registrationMock).not.toHaveBeenCalled();
   });
 
+  it('drops the conference registration when the live settings name an organization site', async () => {
+    const unclaimed = [{ id: 't1', email: 'holder@example.com', name: 'Hal Holder', label: 'Ticket not yet claimed', uid: null, paid: false }];
+    registrationMock.mockResolvedValue({ names: {}, records: [], form: null, unclaimed });
+    const loaded = render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row()]);
+    expect(table().getByText('Hal Holder')).toBeVisible();
+    features = { events: true };
+    loaded.rerender(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    expect(table().queryByText('Hal Holder')).toBeNull();
+    expect(table().getByText('Ada Lovelace')).toBeVisible();
+    loaded.unmount();
+
+    // The settings arrive while the registration read is still open.
+    features = {};
+    registrationMock.mockReturnValue(new Promise(() => {}));
+    const pending = render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row()]);
+    expect(screen.queryByRole('table')).toBeNull();
+    features = { events: true };
+    pending.rerender(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    expect(table().getByText('Ada Lovelace')).toBeVisible();
+  });
+
   it('states a completed delete at page level and moves focus to it once the row has left', async () => {
     callMock.mockReset();
     callMock.mockResolvedValueOnce({ ok: true, uid: 'uid-ada', removed: {} });
