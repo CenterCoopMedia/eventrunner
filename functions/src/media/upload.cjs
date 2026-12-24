@@ -275,6 +275,21 @@ function validateUpload(body, newId) {
 }
 
 /**
+ * Write an object whose path holds a new random id. The precondition lets the
+ * Storage client send the write again when its connection breaks: without it
+ * the client gives up, because a second write could replace a newer object.
+ * Nobody else knows the path, so 412 means that the first write was kept and
+ * only its answer was lost.
+ */
+async function saveNewObject(file, buffer, options) {
+  try {
+    await file.save(buffer, { ...options, resumable: false, preconditionOpts: { ifGenerationMatch: 0 } });
+  } catch (err) {
+    if (err?.code !== 412) throw err;
+  }
+}
+
+/**
  * Write the object, then index it. In that order on purpose: an object with
  * no row is invisible in the library and costs storage, while a row with no
  * object renders as a broken image on a live page. If the row fails, the
@@ -288,8 +303,7 @@ function validateUpload(body, newId) {
 async function storeAsset({ db, bucket, asset, buffer, actor, now = Date.now, log = console }) {
   const at = new Date(now());
   const file = bucket.file(asset.path);
-  await file.save(buffer, {
-    resumable: false,
+  await saveNewObject(file, buffer, {
     contentType: asset.contentType,
     metadata: {
       contentType: asset.contentType,
@@ -559,8 +573,7 @@ async function storeSpeakerPhoto({
   // speaker-photos allows public get, and a public get returns custom
   // metadata. Do not stamp the uploader email (or any account identifier)
   // on the object. Issue #362.
-  await bucket.file(path).save(buffer, {
-    resumable: false,
+  await saveNewObject(bucket.file(path), buffer, {
     contentType,
     metadata: {
       contentType,
