@@ -444,6 +444,15 @@ test('a plain sheet with no IDs imports: written days, one time column, rooms no
   assert.equal(db.read('cmsSchedule_drafts', 'lunch-2').startTime, '12:30');
 });
 
+test('a sheet finds a speaker whose address is not their name, and keeps a 24-hour start before a marked end', async () => {
+  const db = makeDb({ ...speakerSeed(), 'speakers/spk-c': { firstName: 'Ada', lastName: 'King', slug: 'countess', status: 'draft' } });
+  const { commit } = await previewAndCommit(db, sheetBody([{ ...SHEET[0], Time: '09:15 - 10:00 AM', Speakers: 'Ada King' }]));
+  const draft = db.read('cmsSchedule_drafts', commit.body.rows[0].docId);
+  assert.deepEqual([draft.speakerIds, draft.startTime], [['spk-c'], '09:15']);
+  const early = await callImport(db, { ...sheetBody([{ ...SHEET[0], Time: '01:00 - 2:00 PM' }]), dryRun: true });
+  assert.ok(!JSON.stringify(early.body.rows[0]).includes('01:00 PM'));
+});
+
 test('a repeated title stays with its own session when the file is sorted another way', async () => {
   const db = makeDb(speakerSeed());
   const rows = [...SHEET, { ...SHEET[1], Session: 'Break', Time: '10 – 10:15' }, { ...SHEET[1], Session: 'Break', Time: '3 – 3:15' }];

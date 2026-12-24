@@ -354,6 +354,10 @@ async function findSpeaker({ db, tx, token }) {
     const bySlug = slug ? await tx.get(db.collection('speakers').where('slug', '==', slug).limit(1)) : null;
     if (bySlug?.docs[0]) return bySlug.docs[0];
   }
+  // An address can differ from the name: the staff chose it, or the name changed.
+  const named = name.firstName ? await tx.get(db.collection('speakers')
+    .where('firstName', '==', name.firstName).where('lastName', '==', name.lastName).limit(2)) : null;
+  if (named?.docs.length === 1) return named.docs[0];
   return null;
 }
 

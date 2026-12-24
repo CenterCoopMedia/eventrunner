@@ -82,11 +82,12 @@ function splitTimeRange(raw) {
   const [start, end] = ends.map((text) => text.trim().replace(/^\d{1,2}$/, '$&:00'));
   const half = end.match(/[ap]\.?\s*m\.?$/i);
   // "9 - 9:45 AM" and "11 - 1 PM": one mark for both, unless the start would then come after the end.
-  if (half && !/[ap]\.?\s*m\.?$/i.test(start)) {
+  // A leading zero or an hour past 12 is a 24-hour time, which takes no mark.
+  if (half && !/^0|^1[3-9]|^2\d|[ap]\.?\s*m\.?$/i.test(start)) {
     const hour = (text) => Number(text.match(/^\d{1,2}/)[0]) % 12;
     const later = hour(start) > hour(end);
     const mark = later ? (/^p/i.test(half[0]) ? 'AM' : 'PM') : half[0];
-    return { start: Number(start.match(/^\d{1,2}/)[0]) > 12 ? start : `${start} ${mark}`, end };
+    return { start: `${start} ${mark}`, end };
   }
   return { start, end };
 }
