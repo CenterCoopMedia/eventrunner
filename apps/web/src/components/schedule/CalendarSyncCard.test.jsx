@@ -58,10 +58,11 @@ it('serializes content edits during a pass, removes the final bookmark and retai
   await act(async () => release());
   await screen.findByText(/Your calendar is up to date/);
   await waitFor(() => expect(provider.live()[0].summary).toBe('Changed title'));
+  await screen.findByText(/ 1 event written, 0 removed\./);
   expect(provider.live()[0].start.dateTime).toBe('2026-10-15T15:00:00.000Z');
   rerender(card([]));
   await waitFor(() => expect(provider.live()).toHaveLength(0));
-  await screen.findByText(/1 removed/);
+  await screen.findByText(/ 0 events written, 1 removed\./);
   expect(localStorage.length).toBe(1);
   expect(localStorage.getItem(localStorage.key(0))).toBe('c1');
 });

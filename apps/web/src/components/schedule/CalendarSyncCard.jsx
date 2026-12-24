@@ -114,11 +114,12 @@ export default function CalendarSyncCard({ sessions, eventConfig }) {
       if (controller.signal.aborted) return;
       previousRef.current = { calendarId: result.calendarId, ownershipMigrated: result.ownershipMigrated };
       completedKeyRef.current = input.key;
+      const written = result.created + result.updated;
       setSummary([
-        `${result.created + result.updated} events written, ${result.deleted} removed${
+        `${written} ${written === 1 ? 'event' : 'events'} written, ${result.deleted} removed${
           result.failed > 0 ? `, ${result.failed} could not be written this pass` : ''
         }.`,
-        `Eventos escritos: ${result.created + result.updated}. Eventos quitados: ${result.deleted}.${
+        `Eventos escritos: ${written}. Eventos quitados: ${result.deleted}.${
           result.failed > 0 ? ` Eventos que no se pudieron escribir esta vez: ${result.failed}.` : ''
         }`,
       ]);
