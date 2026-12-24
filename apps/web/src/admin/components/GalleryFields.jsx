@@ -93,6 +93,8 @@ export default function GalleryFields({ values, onChange, errorFor }) {
 
   const layoutError = errorFor('layout');
   const imagesError = errorFor('images');
+  // A picture's own refusal has no control to mark, so the group names it.
+  const pictureErrorIds = images.flatMap((_, index) => (errorFor(`images.${index + 1}.url`) ? [`${id}-picture-${index + 1}-error`] : []));
 
   return (
     <div className="admin-gallery-fields sm:col-span-2">
@@ -121,7 +123,7 @@ export default function GalleryFields({ values, onChange, errorFor }) {
         <FieldError id={`${id}-layout-error`} message={layoutError} />
       </fieldset>
 
-      <fieldset className="admin-gallery-images" aria-describedby={imagesError ? `${id}-images-error` : undefined}>
+      <fieldset className="admin-gallery-images" aria-describedby={[...(imagesError ? [`${id}-images-error`] : []), ...pictureErrorIds].join(' ') || undefined}>
         <legend className={fieldLabelClass}>Pictures</legend>
         <p className={fieldHintClass}>{contentFieldHint('gallery', 'images')}</p>
         {images.length ? (

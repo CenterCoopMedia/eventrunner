@@ -460,6 +460,19 @@ describe('admin Sessions workspace', () => {
     expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
 
+  it('marks and links the field that stops a publish (issue 2622)', async () => {
+    await renderAt('/admin/sessions/keynote');
+    await pushSessions([{ id: 'keynote', dayId: 'day-1', startTime: '09:00', endTime: '10:00', title: 'Keynote', description: 'About.', visible: true }], []);
+    fireEvent.change(await screen.findByLabelText('Public title'), { target: { value: 'New title' } });
+    // checkSchedulePublishSet's words (functions/src/schedule/sessions.cjs).
+    fetch.mockResolvedValueOnce(response({ docId: 'keynote', status: 'dirty' }))
+      .mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ error: { code: 'bad-request',
+        message: 'dayId: “Clinic A” is part of this session and is published on another day. Publish its change too, or keep this session on its day.' } }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Day: “Clinic A” is part of this session/ }));
+    expect(screen.getByLabelText('Day')).toHaveFocus();
+  });
+
   it('keeps the form closed when the drafts listener fails before it reports', async () => {
     reportAdminCollectionsAtOnce = false;
     await renderAt('/admin/sessions/keynote');

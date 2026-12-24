@@ -979,12 +979,18 @@ const THEME_CONTRAST_PAIRS = Object.freeze([
   Object.freeze({ foreground: 'control', background: 'surfaceAlt', min: 3 }),
 ]);
 
+/** The words for each side of a contrast pair. */
+const CONTRAST_WORDS = Object.freeze({
+  ink: 'text', inkMuted: 'muted text', primary: 'the primary color', primaryDark: 'the dark primary color',
+  control: 'control borders', surface: 'the page background', surfaceAlt: 'the alternate background',
+});
+
 /**
  * Every contrast failure in a `config/theme` document, in both modes.
  *
  * A contrast failure is an ERROR at publish, not a warning (brief §5.2). The
- * message names the pair, the mode, and the measured ratio, because those
- * three facts are what an operator needs to fix it. `updateTheme` rejects
+ * message starts with the token to change (`theme.tokens.light.ink: …`), so
+ * the form marks it, and names the pair, the mode, and the measured ratio. `updateTheme` rejects
  * the write; the theme editor shows the same failure inline in the control
  * that caused it, and keeps rendering the preview.
  *
@@ -992,7 +998,7 @@ const THEME_CONTRAST_PAIRS = Object.freeze([
  *
  * @param {object} theme config/theme
  * @returns {Array<{ foreground: string, background: string, mode: string,
- *                   min: number, ratio: number, message: string }>}
+ *                   min: number, ratio: number, field: string, message: string }>}
  */
 function findThemeContrastFailures(theme) {
   const palettes = resolveThemePalettes(theme);
@@ -1002,21 +1008,30 @@ function findThemeContrastFailures(theme) {
     if (!isRgb(palette.ink) || !isRgb(palette.surface)) continue;
     const rules = deriveRuleColors({ ink: palette.ink, surface: palette.surface });
     const read = (role) => (role === 'control' ? rules.control : palette[role]);
+    const failing = new Set();
     for (const pair of THEME_CONTRAST_PAIRS) {
       const fg = read(pair.foreground);
       const bg = read(pair.background);
       if (!isRgb(fg) || !isRgb(bg)) continue;
       const ratio = contrastRatio(fg, bg);
       if (ratio >= pair.min) continue;
+      // The pairs on the page background come first. A color that is readable
+      // there and not on the alternate background makes that background the
+      // one to change. Control borders have no token of their own.
+      const role = pair.foreground === 'control' || (pair.background === 'surfaceAlt' && !failing.has(pair.foreground))
+        ? pair.background : pair.foreground;
+      if (pair.background === 'surface') failing.add(pair.foreground);
+      const field = `theme.tokens.${mode}.${role}`;
       failures.push({
         foreground: pair.foreground,
         background: pair.background,
         mode,
         min: pair.min,
         ratio,
+        field,
         message:
-          `theme contrast: ${pair.foreground} on ${pair.background} in ${mode} mode is ` +
-          `${ratio.toFixed(2)}:1, below the ${pair.min}:1 bar`,
+          `${field}: ${CONTRAST_WORDS[pair.foreground]} on ${CONTRAST_WORDS[pair.background]} in ${mode} mode ` +
+          `measures ${ratio.toFixed(2)}:1. Use at least ${pair.min}:1`,
       });
     }
   }

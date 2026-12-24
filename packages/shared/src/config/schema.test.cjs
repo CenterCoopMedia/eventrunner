@@ -378,10 +378,10 @@ test('validateEventConfig names every problem with a movement', () => {
     },
   });
   assert.equal(result.ok, false);
-  assert.ok(result.errors.some((e) => e.includes('from and to name the same place')));
+  assert.ok(result.errors.some((e) => e === 'venue.movements[0].to: choose a different destination'));
   assert.ok(result.errors.some((e) => e.startsWith('venue.movements[1].walkingMinutes:')));
   // One direction stated twice is two answers to one question.
-  assert.ok(result.errors.some((e) => e.startsWith('venue.movements[2]: a movement from')));
+  assert.ok(result.errors.some((e) => e === 'venue.movements[2].to: this one-way route is already recorded'));
   assert.ok(result.errors.some((e) => e.startsWith('venue.movements[3].walkingMinutes:')));
   assert.ok(
     result.errors.some(

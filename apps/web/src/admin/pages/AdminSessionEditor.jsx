@@ -732,7 +732,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
         onSubmit={(event) => { event.preventDefault(); save(); }}
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? SESSIONS_LIST : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={saveAttempted} />
         <EditConflictNotice
           conflict={editConflict.conflict}

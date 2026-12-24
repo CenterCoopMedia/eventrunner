@@ -495,6 +495,39 @@ describe('sign-ups in the admin', () => {
     expect(screen.queryByText('Unsaved changes')).toBeNull();
   });
 
+  it('marks and links the meeting field that the server refuses (issue 2622)', async () => {
+    meeting.stored = { joinUrl: null, joinNotes: null, revision: null };
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], []);
+    const section = await screen.findByRole('region', { name: 'Meeting link' });
+    const notes = within(section).getByLabelText('How to join');
+    await waitFor(() => expect(notes).toBeEnabled());
+    fireEvent.change(notes, { target: { value: 'Passcode 1' } });
+    // functions/src/events/meeting.cjs writes these words.
+    fetch.mockResolvedValueOnce(refused(400, { code: 'bad-request', message: 'joinNotes: use 1,000 characters or fewer' }));
+    fireEvent.click(within(section).getByRole('button', { name: 'Save meeting details' }));
+    const alert = await within(section).findByRole('alert');
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(notes).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(within(alert).getByRole('button', { name: 'How to join: use 1,000 characters or fewer' }));
+    expect(notes).toHaveFocus();
+    fireEvent.change(notes, { target: { value: 'Passcode 2' } });
+    expect(within(section).queryByRole('alert')).toBeNull();
+  });
+
+  it('marks and links the row of a person or organization that the server refuses (issue 2622)', async () => {
+    const person = { name: 'Ada', role: null, organization: null, bio: null, photo: null, links: [] };
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic', { people: [person, { ...person, name: 'Bo' }] })], []);
+    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Clinic two' } });
+    // readPeople's words (shared/smallEvent).
+    fetch.mockResolvedValueOnce(refused(400, { code: 'bad-request', message: 'people[1].photo: choose an image from the media library; people[1].name: use plain text on one line' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Person 2: use plain text on one line' }));
+    expect(screen.getAllByLabelText('Name')[1]).toHaveFocus();
+    expect(screen.getAllByLabelText('Name')[0]).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('takes the meeting link of a new event before the first save, and stores it with the event', async () => {
     await renderAt('/admin/events/new/event');
     await screen.findByRole('heading', { level: 2, name: 'New event' });

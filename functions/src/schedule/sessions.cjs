@@ -679,30 +679,25 @@ async function sessionsWhereParentIn(db, parentIds) {
   return docs;
 }
 
-function liveChildPublishErrors(parentId, parentDraft, childId, childFields) {
+/** A title inside a refusal. "; " divides the reasons of one answer, so a title may not hold it. */
+function oneSegment(title) {
+  const text = typeof title === 'string' ? title.trim().replace(/;/g, ',') : '';
+  return text || 'Untitled';
+}
+
+function liveChildPublishErrors(parentDraft, childFields) {
   const errors = [];
+  const child = `“${oneSegment(childFields?.title)}”`;
   if (childFields?.dayId !== parentDraft?.dayId) {
-    errors.push(
-      `${parentId}: publishing this session on day ${JSON.stringify(parentDraft?.dayId)} would leave ` +
-      `live child "${childId}" on day ${JSON.stringify(childFields?.dayId)} — publish that child's ` +
-      'draft in this set, or keep this session on its day',
-    );
+    errors.push(`dayId: ${child} is part of this session and is published on another day. Publish its change too, or keep this session on its day.`);
   }
   const parentTrack = statedTrack(parentDraft?.track);
   const childTrack = statedTrack(childFields?.track);
   if (childTrack !== null && childTrack !== parentTrack) {
-    errors.push(
-      `${parentId}: publishing this session on ${parentTrack === null ? 'no track' : JSON.stringify(parentTrack)} ` +
-      `would leave live child "${childId}" on ${JSON.stringify(childTrack)} — publish that child's ` +
-      'draft in this set, or keep this session on its line',
-    );
+    errors.push(`track: ${child} is part of this session and is published in another track. Publish its change too, or keep this session in its track.`);
   }
-  const nextParent = parentLink(parentDraft);
-  if (nextParent !== '') {
-    errors.push(
-      `${parentId}: publishing this session as a child of "${nextParent}" would leave ` +
-      `live child "${childId}" inside it — publish that child's draft in this set`,
-    );
+  if (parentLink(parentDraft) !== '') {
+    errors.push(`parentId: ${child} is part of this session, so this session cannot be part of another one. Publish the change to ${child} too.`);
   }
   return errors;
 }
@@ -733,11 +728,11 @@ function liveChildPublishErrors(parentId, parentDraft, childId, childFields) {
  * include the child draft in the same set. A title-only publish does not.
  *
  * @param {{ db: object, docIds: string[] }} args
- * @returns {Promise<{ ok: boolean, errors: string[] }>}
+ * @returns {Promise<{ ok: boolean, refusals: { title: string, error: string }[] }>}
  */
 async function checkSchedulePublishSet({ db, docIds }) {
   const ids = [...new Set((docIds || []).filter((id) => typeof id === 'string' && id.length > 0))];
-  if (ids.length === 0) return { ok: true, errors: [] };
+  if (ids.length === 0) return { ok: true, refusals: [] };
 
   const draftSnaps = await getAllChunked(db, ids.map((id) => db.collection(SESSIONS_DRAFTS).doc(id)));
   const publishing = new Set();
@@ -752,16 +747,17 @@ async function checkSchedulePublishSet({ db, docIds }) {
     if (typeof parentId === 'string' && parentId.trim().length > 0) parentOf.set(id, parentId);
   });
 
-  const errors = [];
+  const refusals = [];
   const elsewhere = [...new Set([...parentOf.values()].filter((id) => !publishing.has(id)))];
   if (elsewhere.length > 0) {
     const liveSnaps = await getAllChunked(db, elsewhere.map((id) => db.collection(SESSIONS).doc(id)));
     const unpublished = new Set(elsewhere.filter((_, i) => !liveSnaps[i].exists));
-    errors.push(...[...parentOf.entries()]
+    refusals.push(...[...parentOf.entries()]
       .filter(([, parentId]) => unpublished.has(parentId))
-      .map(([childId, parentId]) =>
-        `${childId}: this session runs inside "${parentId}", which is not published — ` +
-        'publish them together, or publish the parent first'));
+      .map(([childId]) => ({
+        title: draftById.get(childId).title,
+        error: 'parentId: the session that this one is part of is not published. Publish that session first, or publish both together.',
+      })));
   }
 
   const parentIds = [...publishing];
@@ -780,11 +776,12 @@ async function checkSchedulePublishSet({ db, docIds }) {
       const leaves = publishing.has(kid.id) && parentLink(draft) !== parentId;
       if (leaves) continue;
       const fields = publishing.has(kid.id) ? draft : kid.data();
-      errors.push(...liveChildPublishErrors(parentId, draftById.get(parentId), kid.id, fields));
+      const parent = draftById.get(parentId);
+      refusals.push(...liveChildPublishErrors(parent, fields).map((error) => ({ title: parent.title, error })));
     }
   }
 
-  return { ok: errors.length === 0, errors };
+  return { ok: refusals.length === 0, refusals };
 }
 
 /**
@@ -859,6 +856,7 @@ module.exports = {
   checkSessionChildren,
   checkSessionDeletable,
   checkSchedulePublishSet,
+  oneSegment,
   validateSessionStructure,
   internals: {
     SESSIONS,

@@ -10,6 +10,8 @@ function fieldWords(text) {
     .replace(/must be (?:a )?string/gi, 'Enter text.')
     .replace(/must be (?:an? )?(?:integer|number)/gi, 'Enter a number.')
     .replace(/\bSlug:/g, 'Page link:')
+    .replace(/\bDay id:/g, 'Day:')
+    .replace(/\bParent id:/g, 'Part of:')
     .replace(/\b(?:storagePath|headshotPath|logoPath)\b/g, 'File')
     .replace(/\b(?:firstName|lastName|jobTitle|startTime|endTime|lengthMinutes|materialsNotNeeded|audienceLevel|accessNeeds)\b/g,
       (key) => key.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase());

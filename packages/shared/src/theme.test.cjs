@@ -299,7 +299,8 @@ test('a primaryDark that cannot be read on the surface fails the publish gate', 
   assert.equal(named.length, 1, 'the pair fails once, in the mode that fails');
   assert.equal(named[0].mode, 'light');
   assert.equal(named[0].background, 'surface');
-  assert.match(named[0].message, /primaryDark on surface in light mode is \d+\.\d\d:1/);
+  // The message starts with the token the branding form marks (#2622).
+  assert.match(named[0].message, /^theme\.tokens\.light\.primaryDark: the dark primary color on the page background in light mode measures \d\.\d\d:1\. Use at least 4\.5:1$/);
   assert.ok(named[0].ratio < 4.5);
 
   // The same document with its real emphasis step publishes clean.
@@ -309,6 +310,16 @@ test('a primaryDark that cannot be read on the surface fails the publish gate', 
     ),
   };
   assert.deepEqual(findThemeContrastFailures(passing), []);
+});
+
+test('a contrast failure names the token to change (issue 2622)', () => {
+  const light = Object.fromEntries(Object.entries(LIGHT).map(([role, rgb]) => [role, rgbToHex(rgb)]));
+  const fields = (colors) => [...new Set(findThemeContrastFailures({ colors: { ...light, ...colors } })
+    .filter((failure) => failure.mode === 'light').map((failure) => failure.field))];
+  // Text that is unreadable on both backgrounds is the text's own fault.
+  assert.deepEqual(fields({ inkMuted: light.surface }), ['theme.tokens.light.inkMuted']);
+  // Text that is unreadable only on the alternate background is that background's.
+  assert.deepEqual(fields({ surfaceAlt: light.ink }), ['theme.tokens.light.surfaceAlt']);
 });
 
 test('every preset passes the whole contract, primaryDark included', () => {

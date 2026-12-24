@@ -80,6 +80,7 @@ vi.mock('firebase/firestore', () => ({
   onSnapshot: vi.fn(() => () => {}),
 }));
 
+import { findThemeContrastFailures } from 'shared/theme';
 import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
 import { PREVIEW_COMPARE_SCOPE_ID, PREVIEW_SCOPE_ID, PREVIEW_STYLE_ID } from '../themePreview.js';
@@ -863,7 +864,7 @@ describe('advanced colour settings', () => {
       // Twice, and on purpose: under the control that caused it, and in the
       // stated line at the top of the bench.
       expect(
-        screen.getAllByText(/ink on surface in light mode is 1\.\d+:1, below the 4.5:1 bar/),
+        screen.getAllByText(/Text on the page background in light mode measures 1\.\d+:1\. Use at least 4\.5:1/),
       ).toHaveLength(2),
     );
     // A draft may hold a failing value, and the frame keeps rendering it.
@@ -1309,6 +1310,20 @@ describe('publishing the theme', () => {
     expect(getByLabelText('Ink — dark')).toHaveAttribute('aria-invalid', 'true');
     expect(getButton('Advanced')).toHaveAccessibleDescription(/1 to fix/);
     expect(previewIframe()).not.toBeNull();
+  });
+
+  it('marks and links the color that a contrast refusal names (issue 2622)', async () => {
+    await renderBranding(PRESET_THEME);
+    // The server's words: findThemeContrastFailures, which updateTheme joins with "; ".
+    const [failure] = findThemeContrastFailures({ ...PRESET_THEME, tokens: { dark: { inkMuted: hex('000000') } } });
+    fetch.mockResolvedValueOnce(errorResponse(400, 'bad-request', failure.message));
+    fireEvent.click(getButton('Publish the theme'));
+
+    const alert = await screen.findByRole('alert');
+    fireEvent.click(await within(alert).findByRole('button', { name: /muted text on the page background in dark mode measures/ }));
+    const field = getByLabelText('Ink (muted) — dark');
+    expect(field).toHaveFocus();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('opens the task of a refused field in another task before a summary link focuses it (issue 2551)', async () => {

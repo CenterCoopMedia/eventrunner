@@ -38,7 +38,7 @@ const { syncSectionContent } = require('./sectionVisibility.cjs');
 const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, draftStamp, isAlreadyLive, DRAFTS_CHANGED, internals } = require('./store.cjs');
 const { publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier } = require('./publisher.cjs');
 const { runMediaReplacement } = require('../media/replace.cjs');
-const { checkSchedulePublishSet } = require('../schedule/sessions.cjs');
+const { checkSchedulePublishSet, oneSegment } = require('../schedule/sessions.cjs');
 const { publishMenuOrder } = require('./menuOrder.cjs');
 
 const MAX_DOC_IDS = 2000;
@@ -141,22 +141,29 @@ async function resolveRequest({ db }, body) {
  * for editing and wrong the moment only the child is published: the live
  * schedule then carries a calling point whose service does not exist.
  *
+ * Each check answers `{ title, error }` with `error` as `field: reason`. A
+ * publish of one record keeps the field key, so its editor marks the field.
+ * A publish of several says the record's title in place of the key.
+ *
  * @param {{ db }} deps @param {Record<string, string[]>} request
  * @returns {Promise<string|null>} the refusal message, or null
  */
 async function structuralRefusal({ db }, request) {
+  const several = Object.values(request ?? {}).flat().length > 1;
+  const words = (refusals) => refusals.map(({ title, error }) => (several
+    ? `${oneSegment(title)}: ${error.slice(error.indexOf(': ') + 2)}` : error)).join('; ');
   const events = request?.[SMALL_EVENTS_COLLECTION];
   if (Array.isArray(events) && events.length > 0) {
     const drafts = db.collection(draftCollectionFor(SMALL_EVENTS_COLLECTION));
     const snaps = await db.getAll(...events.map((id) => drafts.doc(id)));
-    const errors = snaps.filter((snap) => snap.exists).flatMap((snap) =>
-      smallEventPublishErrors(snap.data()).map((error) => `${snap.data().title}: ${error}`));
-    if (errors.length > 0) return errors.join('; ');
+    const refusals = snaps.filter((snap) => snap.exists).flatMap((snap) =>
+      smallEventPublishErrors(snap.data()).map((error) => ({ title: snap.data().title, error })));
+    if (refusals.length > 0) return words(refusals);
   }
   const sessions = request?.cmsSchedule;
   if (!Array.isArray(sessions) || sessions.length === 0) return null;
   const verdict = await checkSchedulePublishSet({ db, docIds: sessions });
-  return verdict.ok ? null : verdict.errors.join('; ');
+  return verdict.ok ? null : words(verdict.refusals);
 }
 
 /**

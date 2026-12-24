@@ -1005,8 +1005,8 @@ export default function AdminBranding() {
           message={`${contrastFailures.length === 1 ? 'One color pair is' : `${contrastFailures.length} color pairs are`} too hard to read, so Publish will refuse this style until ${
             contrastFailures.length === 1 ? 'it is' : 'they are'
           } fixed. You can keep editing. ${contrastFailures
-            .map((failure) => failure.message.replace('theme contrast: ', ''))
-            .join('; ')}.`}
+            .map((failure) => failure.message.slice(failure.field.length + 2).replace(/^./, (letter) => letter.toUpperCase()))
+            .join('. ')}.`}
         />
       ) : null}
 
@@ -1740,7 +1740,7 @@ export default function AdminBranding() {
                         onChange={(value) => setColourOverride(key, value)}
                         hint={
                           failure
-                            ? `${failure.foreground} on ${failure.background} in ${failure.mode} mode is ${failure.ratio.toFixed(2)}:1, below the ${failure.min}:1 bar.`
+                            ? `${failure.message.slice(failure.field.length + 2).replace(/^./, (letter) => letter.toUpperCase())}.`
                             : derived
                               ? 'Blank uses the shade worked out from the main brand color.'
                               : undefined
