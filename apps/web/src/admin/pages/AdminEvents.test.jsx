@@ -384,6 +384,7 @@ describe('the event editor', () => {
     await pushEvents([event('Clinic')], []);
     fireEvent.click(await screen.findByRole('button', { name: 'Add a person' }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Name')));
+    expect(screen.getByLabelText('Role')).toHaveAccessibleDescription(/For example, Instructor or Data editor/);
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Ada Lin' } });
     fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
