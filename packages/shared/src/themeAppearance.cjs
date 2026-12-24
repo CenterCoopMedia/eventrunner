@@ -313,6 +313,15 @@ function resolveFloorPlan(theme) {
   return resolveSiteStyle(theme).scheduleLayout === 'cards' && presetAppearance(themePresetId(theme))?.homeForm === 'wall-label';
 }
 
+/**
+ * Whether a session's page puts Save at the top: a style drawn for session
+ * cards does. The style's own record says it, not the site's schedule
+ * layout, so a site in another style keeps the page it has (issue 2745).
+ */
+function resolveSaveFirst(theme) {
+  return presetAppearance(themePresetId(theme))?.siteStyle.scheduleLayout === 'cards';
+}
+
 /** The stored hero layout and fade, or the defaults for anything else. */
 function resolveHeroLayout(theme) {
   const layout = THEME_HERO_LAYOUTS.includes(theme?.heroLayout) ? theme.heroLayout : DEFAULT_HERO_LAYOUT;
@@ -593,6 +602,7 @@ module.exports = {
   resolveHomeLook,
   resolveWallLabel,
   resolveFloorPlan,
+  resolveSaveFirst,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,
