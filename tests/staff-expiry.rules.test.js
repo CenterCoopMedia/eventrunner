@@ -79,6 +79,23 @@ afterAll(async () => {
   if (adminApp) await deleteApp(adminApp);
 });
 
+describe('firestore.rules: a door volunteer (issue 2700)', () => {
+  it('reads nothing an admin reads, with or without an end time', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      for (const path of ['tickets/t1', 'ticket_orders/o1', 'users/someone', 'sent_emails/e1', 'config/email', 'config/providers']) await setDoc(doc(db, path), { seeded: true });
+    });
+    for (const ends of [null, at(Date.now() + 60_000)]) {
+      await bootstrap({ adminEmails: [OPERATOR], staffEmails: [PERMANENT], doorAccess: { [DEMO]: ends } });
+      const db = client(DEMO);
+      await assertFails(probeAdmin(db));
+      await assertFails(probeOperator(db));
+      for (const path of ['tickets/t1', 'ticket_orders/o1', 'users/someone', 'sent_emails/e1', 'config/email', 'config/providers', 'config/bootstrap']) await assertFails(getDoc(doc(db, path)));
+      await assertFails(setDoc(doc(db, 'tickets/t1'), { status: 'valid' }));
+    }
+  });
+});
+
 describe('firestore.rules: a staff grant with an end time', () => {
   it('works just before its end and stops just after it, for the same account and token claims', async () => {
     const ends = Date.now() + MARGIN_MS;

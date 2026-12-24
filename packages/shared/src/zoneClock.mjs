@@ -1,1 +1,1 @@
-export { nowInZone, wallClockAsUtcMs, zonedDateTime } from './zoneClock.cjs';
+export { nowInZone, openDayAt, wallClockAsUtcMs, zonedDateTime } from './zoneClock.cjs';

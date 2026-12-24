@@ -178,6 +178,12 @@ describe('the attendee dashboard shell', () => {
     );
   });
 
+  it.each([['attendees_only', 'Not in the directory yet'], ['private', 'Hidden from the directory']])('an incomplete %s profile reads "%s" (issue 2709)', (profileVisibility, words) => {
+    renderDashboard({ profile: { profile: { displayName: '', registrationStatus: 'approved', profileVisibility }, status: 'ready', needsProfileSetup: true } });
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.queryByText('Visible to attendees')).toBeNull();
+  });
+
   it('a signed-out visitor gets a sign-in prompt, not an empty shell', () => {
     renderDashboard({ auth: { user: null, isAdmin: false, loading: false } });
     expect(

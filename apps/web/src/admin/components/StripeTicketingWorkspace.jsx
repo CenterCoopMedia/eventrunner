@@ -1,6 +1,7 @@
 import TextDisclosure from './TextDisclosure.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { hasOpenPaidSales } from 'shared/ticketCommerce';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -13,7 +14,6 @@ import StripeTicketList from './StripeTicketList.jsx';
 import StripeOrderDetail from './StripeOrderDetail.jsx';
 import ImportedTicketDetail from './ImportedTicketDetail.jsx';
 import StripeCompPanel from './StripeCompPanel.jsx';
-import StripeCheckInPanel from './StripeCheckInPanel.jsx';
 import StripeReconnect from './StripeReconnect.jsx';
 import StripePromoCodesPanel from './StripePromoCodesPanel.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
@@ -106,7 +106,9 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
     </Panel>
     {isOperator ? <details ref={settingsRef} className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md"><summary className="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink">Ticket settings</summary><div className="mt-md"><StripeCatalogPanel call={call} data={data} timezone={eventConfig.timezone} days={eventConfig.days} isOperator={isOperator} onSaved={(result) => { setData(result); bump(); }} /></div></details> : null}
     <TextDisclosure title="Promo codes" className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md" titleClassName="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink"><div className="mt-md"><StripePromoCodesPanel call={call} catalog={data.catalog} timezone={eventConfig.timezone} onOpenOrder={setOrderId} /></div></TextDisclosure>
-    <StripeCheckInPanel call={call} timezone={eventConfig.timezone} days={eventConfig.days} isOperator={isOperator} onChanged={bump} />
+    <Panel title="Check-in at the door" description="Volunteers check in people by ticket code or name on their own page. It works on a phone.">
+      <Link to="/admin/door" className={secondaryButtonClass}>Open door check-in</Link>
+    </Panel>
     {orderId ? <div ref={detailRef} className="scroll-mt-lg"><StripeOrderDetail key={orderId} call={call} orderId={orderId} isOperator={isOperator} timezone={eventConfig.timezone} days={eventConfig.days} onChanged={bump} onClose={() => setOrderId(null)} /></div> : null}
     {ticketId ? <div ref={detailRef} className="scroll-mt-lg"><ImportedTicketDetail key={ticketId} call={call} ticketId={ticketId} isOperator={isOperator} timezone={eventConfig.timezone} days={eventConfig.days} onChanged={bump} onClose={() => setOpen(null)} /></div> : null}
     <StripeTicketList call={call} kind="orders" catalog={data.catalog} timezone={eventConfig.timezone} days={eventConfig.days} refreshToken={refresh} onOpenOrder={setOrderId} />

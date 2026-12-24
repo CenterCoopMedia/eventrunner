@@ -824,7 +824,7 @@ describe('admin route gating', () => {
     currentUser = { uid: 'staff-1', email: 'staff@example.org', getIdToken: async () => 'id-token' };
     await renderAt('/admin/features');
     const refusal = screen.getByRole('heading', { name: 'This section needs operator access' }).parentElement;
-    expect(refusal.textContent).toContain('Overview, Set up your event, What’s new, Pages, Coming-soon page, Updates, Timeline, Media, Materials, Version history, Unpublished changes, Sessions, Session pitches, Speakers, Organizations, Attendees, Ticketing, Invoices, Badges, Announcements, Scheduled reminders, Live updates, Email log, Import records, Feedback, Feed moderation, Change requests, Data export, Event and Email design');
+    expect(refusal.textContent).toContain('Overview, Set up your event, What’s new, Pages, Coming-soon page, Updates, Timeline, Media, Materials, Version history, Unpublished changes, Sessions, Session pitches, Speakers, Organizations, Attendees, Ticketing, Door check-in, Invoices, Badges, Announcements, Scheduled reminders, Live updates, Email log, Import records, Feedback, Feed moderation, Change requests, Data export, Event and Email design');
     expect(refusal.textContent).not.toMatch(/deployment settings/);
   });
 });

@@ -32,6 +32,19 @@
   .not-found__hanging[data-dragging='true'] { animation: none; transform: rotate(var(--ticket-angle)); }
   @keyframes ticket-swing { 0% { transform: rotate(12deg); } 28% { transform: rotate(-11deg); } 53% { transform: rotate(1deg); } 76% { transform: rotate(-8deg); } 100% { transform: rotate(-6deg); } }
 }
-@media (max-width: 48rem) { .not-found { grid-template-columns: minmax(0, 1fr); } .not-found__scene { padding-inline: 1rem; } .not-found__ticket-control { min-height: 23rem; } .not-found__number { font-size: clamp(5rem, 22vw, 8rem); } }
+/* The ticket is a drawing, so it keeps its size when a reader enlarges the text: at the usual text size every value below is the rem value. */
+@media (max-width: 48rem) {
+  .not-found { grid-template-columns: minmax(0, 1fr); }
+  .not-found__scene { --unit: min(1rem, 5vw); --side: clamp(.25rem, 10vw - 1rem, 1rem); padding-inline: var(--side); }
+  .not-found__ticket-control { min-height: calc(23 * var(--unit)); padding: 0 var(--side) calc(2 * var(--unit)); }
+  .not-found__cord { height: calc(4 * var(--unit)); }
+  .not-found__ticket { padding: calc(2 * var(--unit)) calc(1.25 * var(--unit)) 0; }
+  .not-found__eyelet { top: calc(.6 * var(--unit)); width: calc(.6 * var(--unit)); height: calc(.6 * var(--unit)); }
+  .not-found__event, .not-found__stub { font-size: min(var(--text-caption), 4.25vw); }
+  .not-found__number { font-size: clamp(min(5rem, 25vw), 22vw, 8rem); }
+  .not-found__ticket-caption { font-size: min(var(--text-body), 5.5vw); padding-bottom: calc(1.5 * var(--unit)); }
+  .not-found__stub { gap: var(--unit); width: calc(100% + 2.5 * var(--unit)); padding: var(--unit) calc(1.25 * var(--unit)); }
+  .not-found__barcode { height: calc(2.5 * var(--unit)); }
+}
 @media (prefers-reduced-motion: reduce) { .not-found__hanging, .not-found__hanging[data-dragging='true'] { transform: none; } .not-found__hint { display: none; } }
 @media (forced-colors: active) { .not-found__ticket, .not-found__destination { border-color: CanvasText; } .not-found__cord, .not-found__barcode { background: CanvasText; } }

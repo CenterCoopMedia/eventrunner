@@ -96,4 +96,37 @@ function zonedDateTime(dateStr, timeStr, timeZone) {
   }
 }
 
-module.exports = { nowInZone, wallClockAsUtcMs, zonedDateTime };
+// An evening that runs past midnight counts as the day it started (#2454), so
+// a new date opens at 4:00 AM on the event's clock: after the latest party and
+// before the earliest doors.
+const DAY_OPENS = '04:00';
+
+/**
+ * The event day a moment belongs to: the latest day that has opened, or the
+ * first day before the event. So a one-day event admits a ticket once, also
+ * after midnight or when a badge is collected the evening before.
+ *
+ * A day opens at DAY_OPENS, not at its start time, because people arrive
+ * before the start; a day that starts earlier opens at its start. A second
+ * day on one date (a main day and an evening event, #1994) opens when the day
+ * before it ends. An event without days uses the calendar date.
+ *
+ * @param {string} local the moment on the event's clock, YYYY-MM-DDTHH:MM, with or without seconds
+ * @param {Array<{ id?: string, date?: string, startTime?: string, endTime?: string }>} days in time order, each with a date
+ * @returns {{ opens: string, id: string|null, current: boolean }} `opens`: when it opens, YYYY-MM-DDTHH:MM, or the date for an event without days. `current`: whether that day is under way, so no later date has opened
+ */
+function openDayAt(local, days) {
+  const opened = days.map((day, i) => {
+    const time = days[i - 1]?.date === day.date ? days[i - 1].endTime : day.startTime < DAY_OPENS ? day.startTime : DAY_OPENS;
+    return { opens: `${day.date}T${time}`, id: day.id ?? null, date: day.date };
+  });
+  const day = opened.filter(({ opens }) => opens <= local).at(-1);
+  if (!day) return { opens: opened[0]?.opens ?? local.slice(0, 10), id: opened[0]?.id ?? null, current: false };
+  // Before DAY_OPENS the clock still belongs to the date before.
+  const date = local.slice(0, 10);
+  const running = local.slice(11, 16) < DAY_OPENS
+    ? new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) : date;
+  return { opens: day.opens, id: day.id, current: running <= day.date };
+}
+
+module.exports = { nowInZone, openDayAt, wallClockAsUtcMs, zonedDateTime };

@@ -597,6 +597,13 @@ describe('AdminAccess', () => {
       const words = describeChange({ email: 'a@example.org', ...change });
       expect(words.consequence.includes(tierScope().staff) || words.consequence.includes(tierScope().operatorOnly)).toBe(true);
     }
+    // Door access (issue 2700) says what the person can do, and what they lose.
+    expect(describeChange({ email: 'a@example.org', tier: 'door', previousTier: null }).consequence)
+      .toBe('a@example.org can only find people and check them in on the Door check-in page. Access has no end time. Remove it after the event.');
+    expect(describeChange({ email: 'a@example.org', tier: 'door', previousTier: 'staff' }).consequence).toMatch(/^a@example\.org loses every other admin page/);
+    expect(describeChange({ email: 'a@example.org', tier: 'staff', previousTier: 'door' }).consequence).not.toMatch(/loses/);
+    expect(describeResult({ email: 'a@example.org', tier: 'door', previousTier: null })).toBe('Door access granted to a@example.org.');
+    expect(describeResult({ email: 'a@example.org', tier: 'door', previousTier: 'staff' })).toBe('a@example.org now has door access only.');
     expect(describeResult({ email: 'a@example.org', tier: null, previousTier: 'staff' })).toBe('Access removed for a@example.org.');
     expect(describeResult({ email: 'a@example.org', tier: 'operator', previousTier: null })).toBe('Operator access granted to a@example.org.');
     expect(describeResult({ email: 'a@example.org', tier: 'staff', previousTier: 'operator' })).toBe('a@example.org is now staff.');

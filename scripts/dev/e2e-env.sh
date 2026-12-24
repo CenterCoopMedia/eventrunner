@@ -14,6 +14,13 @@ export FUNCTIONS_EMULATOR=true
 # Bounds the Functions emulator's idle workers (#1436); see the file.
 export NODE_OPTIONS="--require \"$PWD/scripts/dev/emulator-worker-cap.cjs\"${NODE_OPTIONS:+ $NODE_OPTIONS}"
 
+# The emulator starts one node process for each function that is called, and that
+# process first loads the Firebase CLI's own code, which a deployed function does
+# not. On a busy machine this held a first call for 3 to 9 seconds, so a page
+# still waited when its spec gave up (#2625). With the compiled code kept, the
+# same calls took about 2 seconds.
+export NODE_COMPILE_CACHE="$PWD/node_modules/.cache/node-compile"
+
 # Runs one command inside the e2e emulators. The built bundle is served on a
 # second origin (e2e/bundle.mjs), so the functions accept it too.
 e2e_emulators() {

@@ -28,9 +28,8 @@ import {
 import { describeTimeZone } from '../../lib/eventDateTime.js';
 import { RemoveItemButton } from './listItemControls.jsx';
 import Switch from './Switch.jsx';
-import { reasonOf } from '../userMessage.js';
 import FormErrorSummary from './FormErrorSummary.jsx';
-import { UNSAVED_PREVIEW, communicationsError, scheduleError } from './communicationsErrors.js';
+import { SCHEDULE_ACTIONS, UNSAVED_PREVIEW, communicationsError, scheduleError, scheduleProblems } from './communicationsErrors.js';
 import {
   FieldError,
   Notice,
@@ -176,6 +175,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
   const [form, setForm] = useState(null);
   const [offsetsProblem, setOffsetsProblem] = useState(null);
   const [wordingProblems, setWordingProblems] = useState({ subject: null, message: null });
+  const [sendTimeProblem, setSendTimeProblem] = useState(null);
   // A save or preview the form's own checks refuse lists the marked fields
   // at the top of the form (#2616); `action` names what was refused.
   const formRef = useRef(null);
@@ -196,6 +196,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
     setForm(formFrom(next));
     setOffsetsProblem(null);
     setWordingProblems({ subject: null, message: null });
+    setSendTimeProblem(null);
     setPreview(null);
     formRevision.current += 1;
     previewRevision.current = null;
@@ -252,6 +253,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
     if (busyRef.current && busy !== 'preview') return;
     formRevision.current += 1;
     setForm({ ...form, ...patch });
+    if ('sendTime' in patch) setSendTimeProblem(null);
     setPreview(null);
     setResult(null);
   }
@@ -283,11 +285,13 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
         edit.readLatest(() => call('reminderSchedules', { action: 'get', schedule: 'attendees' }));
         return;
       }
-      const days = err?.code === 'not-ready' && err.fieldErrors?.find((segment) => segment.field === 'offsetsDays');
-      if (days) {
-        setOffsetsProblem(reasonOf(days));
+      const problems = scheduleProblems(err, ['offsetsDays', 'sendTime', 'subject', 'message']);
+      if (problems) {
+        setOffsetsProblem(problems.offsetsDays ?? null);
+        setSendTimeProblem(problems.sendTime ?? null);
+        setWordingProblems({ subject: problems.subject ?? null, message: problems.message ?? null });
         setResult(null);
-        setRefusal((current) => ({ attempt: current.attempt + 1, action: 'approving' }));
+        setRefusal((current) => ({ attempt: current.attempt + 1, action: SCHEDULE_ACTIONS[kind] }));
         return;
       }
       show('error', scheduleError(err, kind));
@@ -446,6 +450,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
             type="time"
             value={form.sendTime}
             onChange={(value) => update({ sendTime: value })}
+            error={sendTimeProblem}
             hint={`On the event clock, ${zone}. Nothing sends from 8:00 PM to 8:00 AM; a reminder due then waits for 8:00 AM.`}
           />
 

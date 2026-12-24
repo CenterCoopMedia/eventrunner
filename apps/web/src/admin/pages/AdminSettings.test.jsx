@@ -1354,13 +1354,15 @@ describe('feature flags', () => {
     saveEventSettings();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Check public schedule and try again.',
+      'Public schedule: must be a boolean',
     );
     const schedule = screen.getByRole('switch', { name: 'Public schedule' });
     expect(schedule).toBeChecked();
     expect(schedule).toHaveAttribute('aria-invalid', 'true');
-    expect(schedule).toHaveAccessibleDescription(/Show the public schedule\..*Check public schedule/);
+    expect(schedule).toHaveAccessibleDescription(/Show the public schedule\..*Public schedule: must be a boolean/);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: /^Public schedule: must be a boolean/ }));
+    expect(schedule).toHaveFocus();
   });
 });
 
@@ -1557,6 +1559,27 @@ describe('during and after the event', () => {
     saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(bodyOf(1).event.changes).toEqual({ homePage: { deadline: null } });
+  }, 20000);
+
+  it('asks for the Spanish texts after the event only on a site that offers Spanish, and clears one alone (issue 2710)', async () => {
+    operatorProbeShouldSucceed = false;
+    await renderAt('/admin/settings');
+    const homePage = { recapUrl: '/recap', recapLabel: 'Watch the recordings', nextDates: 'October 13–15, 2027' };
+    await pushConfig('event', { ...LIVE_EVENT, homePage });
+    expect(screen.queryByLabelText(/Recap button text in Spanish/)).toBeNull();
+    expect(screen.queryByLabelText(/Next event dates in Spanish/)).toBeNull();
+    await pushConfig('event', { ...LIVE_EVENT, homePage, contentLanguages: { default: 'en', available: ['en', 'es'] } });
+    const send = async (index, changes) => {
+      fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+      saveEventSettings();
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(index + 1));
+      expect(bodyOf(index).event.changes).toEqual({ homePage: changes });
+    };
+    fireEvent.change(screen.getByLabelText(/Recap button text in Spanish/), { target: { value: 'Ver las grabaciones' } });
+    fireEvent.change(screen.getByLabelText(/Next event dates in Spanish/), { target: { value: '13–15 de octubre de 2027' } });
+    await send(0, { recapLabelEs: 'Ver las grabaciones', nextDatesEs: '13–15 de octubre de 2027' });
+    fireEvent.change(screen.getByLabelText(/Next event dates in Spanish/), { target: { value: '' } });
+    await send(1, { nextDatesEs: null });
   }, 20000);
 
   it('asks for a Spanish deadline name only on a site that offers Spanish, and clears it alone', async () => {

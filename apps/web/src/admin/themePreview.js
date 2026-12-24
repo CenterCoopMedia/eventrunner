@@ -148,6 +148,7 @@ export function applyThemePreview(themeDoc, { scope = null, mode = null, scopes 
       element.dataset.motifSet = motifSet;
       element.toggleAttribute('data-no-hyphenation', noHyphenation);
       writeOptionalAttributes(element);
+      element.toggleAttribute('data-mode-follows', themeDoc?.mode === 'system');
       // Each frame states its own mode. Nothing is written to the document,
       // so the room around them keeps the mode the operator is working in.
       element.dataset.mode =

@@ -114,7 +114,7 @@ const SPEAKER_RESOURCE_KEYS = Object.freeze(['slideTemplate']);
 const SPEAKER_RESOURCE_LINK_KEYS = Object.freeze(['label', 'url']);
 const MAX_SPEAKER_RESOURCE_LABEL_LENGTH = 80;
 /** Keys `config/event.homePage` may carry (issue #1731). */
-const HOME_PAGE_KEYS = Object.freeze(['liveUrl', 'recapUrl', 'recapLabel', 'nextDates', 'deadline']);
+const HOME_PAGE_KEYS = Object.freeze(['liveUrl', 'recapUrl', 'recapLabel', 'recapLabelEs', 'nextDates', 'nextDatesEs', 'deadline']);
 const HOME_DEADLINE_KEYS = Object.freeze(['label', 'labelEs', 'at']);
 const MAX_HOME_PAGE_TEXT_LENGTH = 80;
 // A hashtag is one word. A space would end it wherever it is posted.
@@ -251,7 +251,8 @@ function validateHomePage(homePage, errors) {
       errors.push(`homePage.${key}: must be a page on this site, such as /recap, or an https:// link`);
     }
   }
-  for (const key of ['recapLabel', 'nextDates']) {
+  // The Spanish texts are optional: without one, the Spanish page shows the other.
+  for (const key of ['recapLabel', 'recapLabelEs', 'nextDates', 'nextDatesEs']) {
     const text = homePage[key];
     if (text != null && (!isNonEmptyString(text) || text.length > MAX_HOME_PAGE_TEXT_LENGTH || /[\r\n]/u.test(text))) {
       errors.push(`homePage.${key}: must be a single line of 1 to ${MAX_HOME_PAGE_TEXT_LENGTH} characters`);

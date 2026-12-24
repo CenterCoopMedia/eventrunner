@@ -366,13 +366,13 @@ async function checkContentCreateSection({ db, tx, collection, pageId, sectionId
   if (unsupported !== -1) {
     return {
       ok: false,
-      message: `allowedBlocks: section "${sectionId}" does not allow block type "${String(blockTypes[unsupported])}".`,
+      message: 'blockType: this section cannot show that type. Choose another type.',
     };
   }
   if (!Number.isInteger(section.maxBlocks) || section.maxBlocks < 1) {
     return {
       ok: false,
-      message: `maxBlocks: section "${sectionId}" has no valid block limit.`,
+      message: 'blockType: this section has no block limit. Set its most blocks on the page, then try again.',
     };
   }
 
@@ -385,8 +385,8 @@ async function checkContentCreateSection({ db, tx, collection, pageId, sectionId
     return {
       ok: false,
       message: secondLeadImage
-        ? 'maxBlocks: the home hero shows one picture. Edit or replace its image block.'
-        : `maxBlocks: section "${sectionId}" already has its maximum of ${section.maxBlocks} blocks.`,
+        ? 'blockType: the home hero shows one picture. Edit or replace its image block.'
+        : `blockType: this section already has its maximum of ${section.maxBlocks} blocks. Remove one first.`,
     };
   }
 

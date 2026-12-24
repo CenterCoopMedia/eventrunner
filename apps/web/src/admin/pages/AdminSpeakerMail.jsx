@@ -214,7 +214,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
       const map = fieldErrorMap(err, fields);
       setFieldErrors(map);
       const marked = Object.keys(map).length > 0;
-      if (kind === 'save' && marked) setRefused(err);
+      if (marked) setRefused({ error: err, title: kind === 'preview' ? 'The preview was not prepared' : undefined });
       else setResult({ tone: 'error', message: err.message });
       if (marked) setFocusRequest((n) => n + 1);
     } finally {
@@ -270,7 +270,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
       <form ref={formRef} className="flex min-w-0 flex-col gap-md" onSubmit={save} noValidate aria-label={`${title} wording`}>
         <fieldset  disabled={Boolean(busy)} className="flex min-w-0 flex-col gap-md">
         <legend className="sr-only">{title} wording </legend>
-        <ServerErrorSummary error={refused} formRef={formRef} />
+        <ServerErrorSummary error={refused?.error} title={refused?.title} formRef={formRef} />
         <p className="text-admin-sm text-admin-ink">
           {savedLine}
           {changed ? ' The form has changes that are not saved.' : ''}

@@ -79,14 +79,19 @@ import AdminPageHeader, {
   IDENTIFIERS_PENDING,
 } from '../components/adminChrome.jsx';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
-import AdminAccessList, { TIER_WORDS, formatEndTime, isTemporary } from '../components/AdminAccessList.jsx';
+import { ticketing } from '@generated/eventConfig.js';
+import AdminAccessList, { TIER_WORDS, canEnd, formatEndTime, isTemporary } from '../components/AdminAccessList.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
 const GRANT_TIERS = [
   { value: 'staff', label: 'Staff' },
   { value: 'operator', label: 'Operator' },
+  // The door screen works on Stripe ticketing only.
+  ...(ticketing.provider === 'stripe' ? [{ value: 'door', label: 'Door' }] : []),
 ];
+
+const DOOR_SCOPE = 'can only find people and check them in on the Door check-in page';
 
 /**
  * The server's refusal of the grant form's fields as `{ email, expiresAt }`
@@ -149,8 +154,8 @@ export function nextEndReloadDelay(accounts, nowMs) {
  * `expiresAt` is the end time a staff grant will have (an ISO string), or
  * null for none. `previousTemporary` says the account has an end time now.
  *
- * @param {{ email: string, tier: 'operator'|'staff'|'none',
- *           previousTier: 'operator'|'staff'|null|undefined,
+ * @param {{ email: string, tier: 'operator'|'staff'|'door'|'none',
+ *           previousTier: 'operator'|'staff'|'door'|null|undefined,
  *           expiresAt?: string|null, previousTemporary?: boolean }} change
  */
 export function describeChange({ email, tier, previousTier, expiresAt = null, previousTemporary = false, action }, timeZone, scope = tierScope()) {
@@ -171,7 +176,19 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
     };
   }
   const word = TIER_WORDS[tier].label.toLowerCase();
-  const ends = tier === 'staff' && expiresAt ? formatEndTime(expiresAt, timeZone) : null;
+  const ends = canEnd(tier) && expiresAt ? formatEndTime(expiresAt, timeZone) : null;
+  if (tier === 'door') {
+    const until = ends ? ` Access ends ${ends}.` : ' Access has no end time. Remove it after the event.';
+    return {
+      title: previousTier === 'door' ? `Change when access ends for ${email}`
+        : previousTier ? `Change ${email} to door` : `Give door access to ${email}`,
+      consequence: previousTier === 'operator' || previousTier === 'staff'
+        ? `${email} loses every other admin page and ${DOOR_SCOPE}.${until}`
+        : `${email} ${DOOR_SCOPE}.${until}`,
+      confirmLabel: previousTier === 'door' ? (ends ? 'Set the end time' : 'Remove the end time') : previousTier ? 'Change to door' : 'Give door access',
+      destructive: false,
+    };
+  }
   // Said whenever a grant will end: when, and what it does not mean.
   const endSentence = ends
     ? ` Access ends ${ends}. Until then, staff can edit and publish content.`
@@ -227,7 +244,8 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
     }
     : {
       title: `Change ${email} to staff`,
-      consequence: `${email} loses ${scope.operatorOnly} and keeps ${scope.staff}.${endSentence}`,
+      consequence: previousTier === 'door' ? `${email} can run ${scope.staff}.${endSentence}`
+        : `${email} loses ${scope.operatorOnly} and keeps ${scope.staff}.${endSentence}`,
       confirmLabel: 'Change to staff',
       destructive: false,
     };
@@ -236,12 +254,12 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
 /** The sentence a completed change is reported in. */
 export function describeResult({ email, tier, previousTier, expiresAt = null }, timeZone) {
   if (tier === null || tier === 'none') return `Access removed for ${email}.`;
-  const until = tier === 'staff' && expiresAt ? ` until ${formatEndTime(expiresAt, timeZone)}` : '';
-  if (tier === 'staff' && previousTier === 'staff') {
-    return until ? `${email} keeps staff access${until}.` : `${email} keeps staff access with no end time.`;
+  const until = canEnd(tier) && expiresAt ? ` until ${formatEndTime(expiresAt, timeZone)}` : '';
+  if (canEnd(tier) && previousTier === tier) {
+    return until ? `${email} keeps ${tier} access${until}.` : `${email} keeps ${tier} access with no end time.`;
   }
   if (previousTier === null) return `${TIER_WORDS[tier].label} access granted to ${email}${until}.`;
-  return `${email} is now ${TIER_WORDS[tier].label.toLowerCase()}${until}.`;
+  return tier === 'door' ? `${email} now has door access only${until}.` : `${email} is now ${TIER_WORDS[tier].label.toLowerCase()}${until}.`;
 }
 
 function emailNotice(outcome, saved = false) {
@@ -453,12 +471,12 @@ export default function AdminAccess() {
 
   /**
    * The end time in the field as an ISO instant, null when the field is
-   * empty or the tier is not staff, or an error sentence. The field reads
+   * empty or the tier has no end, or an error sentence. The field reads
    * the date and time on the event's clock (issue #1636). Comparing with
    * now only gives an early, friendly refusal; the server checks again.
    */
   function readEndsAt() {
-    if (form.tier !== 'staff') return { expiresAt: null };
+    if (!canEnd(form.tier)) return { expiresAt: null };
     if (endsProblem) return { error: endsProblem };
     if (form.endsAt === '') return { expiresAt: null };
     const ms = Date.parse(form.endsAt);
@@ -488,7 +506,7 @@ export default function AdminAccess() {
     const { expiresAt } = ends;
     const existing = accounts ? accounts.find((account) => account.email === email) : undefined;
     if (existing && existing.tier === form.tier) {
-      const sameEnd = form.tier !== 'staff'
+      const sameEnd = !canEnd(form.tier)
         || (expiresAt === null
           ? !isTemporary(existing)
           : isTemporary(existing) && Date.parse(existing.expiresAt) === Date.parse(expiresAt));
@@ -497,7 +515,7 @@ export default function AdminAccess() {
         setResult({
           tone: 'info',
           message: expiresAt
-            ? `${email} already has staff access until ${formatEndTime(expiresAt, timeZone)}.`
+            ? `${email} already has ${form.tier} access until ${formatEndTime(expiresAt, timeZone)}.`
             : `${email} already has ${TIER_WORDS[form.tier].label.toLowerCase()} access.`,
         });
         return;
@@ -641,11 +659,11 @@ export default function AdminAccess() {
 
       <Panel
         title="Grant access"
-        description={`Add a team member by email. Staff access can end within ${MAX_STAFF_ACCESS_DAYS} days. Leave the end time empty for ongoing access.`}
+        description={`Add a team member by email. Staff and door access can end within ${MAX_STAFF_ACCESS_DAYS} days. Leave the end time empty for ongoing access.`}
       >
         <details className="admin-access-roles mb-sm text-admin-sm text-admin-ink-secondary">
           <summary className="cursor-pointer font-semibold text-admin-ink">What each role can open</summary>
-          <p className="mt-2xs">Operators can manage {scope.operatorOnly}. Staff can manage {scope.staff}.</p>
+          <p className="mt-2xs">Operators can manage {scope.operatorOnly}. Staff can manage {scope.staff}.{ticketing.provider === 'stripe' ? ' A person with Door access can only find people and check them in. Give it to volunteers.' : ''}</p>
         </details>
         <form ref={formRef} onSubmit={submitGrant} className="flex flex-col gap-sm" noValidate>
           <FormErrorSummary formRef={formRef} attempt={attempt} active={attempt > 0} action="granting access" />
@@ -671,7 +689,7 @@ export default function AdminAccess() {
                 options={GRANT_TIERS}
               />
             </div>
-            {form.tier === 'staff' ? (
+            {canEnd(form.tier) ? (
               <div className="w-full min-w-0">
                 {/* Its own row, at a width that fits a date and a time. */}
                 <div className="sm:max-w-[36rem]">

@@ -19,11 +19,12 @@ describe('NoticeBar', () => {
     expect(bar.textContent).toContain('Doors open at nine.');
   });
 
-  it('is an alert on the strong rule when urgent', () => {
+  it('is an alert with an icon and the word when urgent', () => {
     render(<NoticeBar id="fire" level="urgent">The hall is closed this morning.</NoticeBar>);
     const bar = screen.getByRole('alert');
     expect(bar).toHaveClass('notice-bar--urgent');
     expect(bar.textContent).toContain('Urgent');
+    expect(bar.querySelector('.notice-bar__word svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('says its own words in Spanish on a Spanish page', () => {

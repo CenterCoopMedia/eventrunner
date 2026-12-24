@@ -12,6 +12,11 @@
   background: var(--notice-bar-ground);
 }
 
+/* The safe area under the last notice continues its band. */
+.window-notices:has(> .notice-bar--urgent:last-child) {
+  background: rgb(var(--color-accent-rgb));
+}
+
 /* Closed notices leave no strip, not even the safe area of a phone. */
 .window-notices:empty {
   display: none;

@@ -38,4 +38,12 @@ describe('framed theme previews', () => {
     releaseThemePreviewTarget(gallery);
     expect(previewCss()).not.toContain('#admin-gallery-preview');
   });
+
+  it('marks a frame whose theme follows the reader, as the public page is marked', () => {
+    const element = frame();
+    applyThemePreview({ ...THEME, mode: 'system' }, { scopes: [{ element, id: 'proof', mode: 'dark' }] });
+    expect(element).toHaveAttribute('data-mode-follows');
+    applyThemePreview({ ...THEME, mode: 'dark' }, { scopes: [{ element, id: 'proof', mode: 'dark' }] });
+    expect(element).not.toHaveAttribute('data-mode-follows');
+  });
 });

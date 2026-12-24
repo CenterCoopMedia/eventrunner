@@ -43,7 +43,7 @@ function navWraps(bar) {
 // identity, the navigation and the actions share it, and a name too long
 // for its share pushed the navigation onto a second line, which made the
 // bar taller. Where that happens the name steps down to the lead size, and
-// if the navigation still wraps, takes two lines at that size (index.css,
+// if the navigation still wraps, takes a narrow column at that size (index.css,
 // .site-header-title[data-fit]). A name that fits is not touched, and nor is
 // one whose size is not what wraps the navigation. In the compact bar the
 // date line sits beside the name, so where the name's steps are not enough
@@ -139,8 +139,8 @@ export default function Header({
   // overlay), so an unrecognized value renders the base header.
   const treatment = THEME_HEADERS.includes(variant) ? variant : DEFAULT_HEADER;
 
-  // The repeated title uses one line. Beside an icon on phones, it remains
-  // available to screen readers without taking layout space. A logo shown
+  // The repeated title is one line, or more for a long name. Beside an icon
+  // on phones, it remains available to screen readers without taking space. A logo shown
   // instead of the name keeps the name as the link's accessible name; a
   // logo shown with the name keeps it visible at every width (#1167).
   const logoOnly = Boolean(mark) && identity === 'logo';
@@ -151,11 +151,10 @@ export default function Header({
     ? ' sr-only'
     : mark && !nameShown ? ' site-header-title--with-mark' : '';
   // One weight in every treatment, the masthead's, so the name does not
-  // change weight when a reader goes from Home to an inner page. On a phone
-  // the name may take two lines beside Menu rather than end in an ellipsis
-  // after a few words; past two lines it still ends in one.
+  // change weight when a reader goes from Home to an inner page. A name that
+  // does not fit its line takes another one: it is never cut.
   const title = (
-    <span className={`site-header-title block min-w-0 max-w-full truncate max-sm:whitespace-normal max-sm:line-clamp-2 font-bold${titleClass}`}>
+    <span className={`site-header-title block min-w-0 max-w-full break-words sm:text-balance font-bold${titleClass}`}>
       {name}
     </span>
   );
@@ -170,7 +169,7 @@ export default function Header({
   const named = motifNode
     ? <span className="site-header-named inline-flex min-w-0 max-w-full items-center gap-xs">{motifNode}{title}</span>
     : title;
-  // The title is always one line (truncate), so the icon is centred on it.
+  // The icon is centred on the title, however many lines it takes.
   // An uploaded logo keeps the start alignment it always had, so a launched
   // site with a logo draws its header as before.
   const centred = markKind === 'icon';

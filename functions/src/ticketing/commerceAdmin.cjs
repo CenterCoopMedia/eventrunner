@@ -98,6 +98,11 @@ function staffTicket(ticket, id) {
       .map(({ at, wrongDay }) => ({ at: iso(at), day: wrongDay.day, reason: wrongDay.reason })),
   };
 }
+/** The ticket for a door volunteer: what the door screen shows, without the address, the order or the account. */
+function doorTicket(ticket, id) {
+  const { externalId, firstName, lastName, ticketClass, status, addOns, checkedInAt, arrivals, dayIds } = publicTicket(ticket, id);
+  return { id, externalId, firstName, lastName, ticketClass, status, addOns, checkedInAt, arrivals, dayIds };
+}
 /**
  * The order as a staff view confirms it. The resend round is left out: a
  * resend changes no admission, so it must not make another open view of the
@@ -872,13 +877,80 @@ async function ticketForDay(db, tx, ticket, today, arrived) {
   return other ? { id: other.id, ticketClass: other.ticketClass || '' } : null;
 }
 
+const DOOR_PAGE = 500;
+const DOOR_SHOWN = 20;
+
+/**
+ * People whose name, email or code holds the typed words, for staff at the
+ * door. Every ticket is read, so an empty answer means nobody has that name.
+ * The door sees the first letters of an address, enough to tell two people
+ * with one name apart.
+ */
+async function findAtDoor({ db, provider, search, volunteer, now }) {
+  if (!foldName(textOf(search, 150))) fail(400, 'bad-request', 'ticketId: Enter a name or a ticket code.');
+  const event = (await db.collection('config').doc('event').get()).data();
+  const at = now();
+  const today = eventDayId(at, event);
+  // A match on a part of an address or an order number tells a volunteer what the answer
+  // hides, so only the whole address finds a person for them.
+  const typed = normalizeEmail(textOf(search, 150));
+  const searched = (row) => (volunteer
+    ? { ...row, orderId: null, purchaserEmail: null, email: normalizeEmail(row.email) === typed ? row.email : null } : row);
+  // One transaction reads one moment, so a ticket sold between two pages cannot slip past the search.
+  const found = await db.runTransaction(async (tx) => {
+    const rows = [];
+    let last = null;
+    do {
+      let query = db.collection(TICKETS).where('provider', 'in', ['stripe', 'manual']).orderBy('externalId');
+      if (last) query = query.startAfter(last);
+      const { docs } = await tx.get(query.limit(DOOR_PAGE));
+      for (const doc of docs) {
+        const row = { ...doc.data(), id: doc.id };
+        if ((isImported(row) || row.eventId === provider.externalEventId) && matchesFilters(searched(row), { search }, 'tickets')) rows.push(row);
+      }
+      last = docs.length === DOOR_PAGE ? docs.at(-1).data().externalId : null;
+    } while (last);
+    // The order says whose sale it is: a test sale or another Stripe account's ticket cannot be admitted here.
+    const orderIds = [...new Set(rows.filter((row) => !isImported(row) && safeDocId(row.orderId)).map((row) => row.orderId))];
+    const parents = orderIds.length ? await tx.getAll(...orderIds.map((id) => db.collection(ORDERS).doc(id))) : [];
+    const ours = new Set(parents.filter((parent) => parent.exists && scopeMatches(parent.data(), provider)).map((parent) => parent.id));
+    return rows.filter((row) => isImported(row) || ours.has(row.orderId));
+  }, { readOnly: true });
+  const nameOf = (row) => `${row.lastName || ''} ${row.firstName || ''}`;
+  found.sort((a, b) => (a.status !== 'valid') - (b.status !== 'valid') || nameOf(a).localeCompare(nameOf(b)));
+  return {
+    today, more: found.length > DOOR_SHOWN,
+    people: found.slice(0, DOOR_SHOWN).map((row) => {
+      const mailbox = String(row.email || '').split('@')[0];
+      return {
+        id: row.id, firstName: row.firstName || '', lastName: row.lastName || '', ticketClass: row.ticketClass || '', status: row.status,
+        emailStart: mailbox.slice(0, Math.max(1, Math.min(3, mailbox.length - 1))),
+        arrivedAt: arrivedOnDay(row, at, event) ? iso(row.checkedInAt) : null,
+        validToday: !row.dayIds || row.dayIds.includes(today),
+      };
+    }),
+  };
+}
+
+/**
+ * Who may take back the latest arrival: the person who recorded it, while the
+ * ticket is valid and nobody checked it in again since, or an operator, who
+ * gives a reason.
+ */
+function undoRight(actor, ticket) {
+  const latest = arrivalsOf(ticket).at(-1);
+  if (!latest) return null;
+  if (latest.byUid === actor.uid && ticket.status === 'valid') return 'own';
+  return actor.tier === 'operator' ? 'operator' : null;
+}
+
 function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = () => new Date(), log = console }) {
   return async function ticketingCheckIn(req, res) {
     res.set('Cache-Control', 'private, no-store');
     if (req.method !== 'POST') { res.set('Allow', 'POST'); return sendError(res, 405, 'method-not-allowed', 'Use POST.'); }
     const body = req.body || {};
     const undo = body.action === 'undo';
-    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: undo ? 'operator' : 'staff' });
+    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: 'staff', door: true });
     if (!actor.ok) return sendError(res, actor.status, actor.code, actor.message);
     if (provider?.name !== 'stripe') return sendError(res, 409, 'provider-unavailable', 'Native check-in is not configured for this event.');
     const policy = await checkDemoWrites({ db });
@@ -887,10 +959,10 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
       if (body.action === 'today') {
         return res.status(200).json({ today: eventDayId(now(), (await db.collection('config').doc('event').get()).data()) });
       }
+      if (body.action === 'findAtDoor') return res.status(200).json(await findAtDoor({ db, provider, search: body.search, volunteer: actor.tier === 'door', now }));
       if (body.action !== 'checkIn' && !undo) fail(400, 'bad-request', 'Choose check-in or correction.');
       const ticketId = safeDocId(body.ticketId);
       if (!ticketId) fail(400, 'bad-request', 'ticketId: This is not a ticket code. Scan or enter the code again.');
-      const reason = undo ? reasonOf(body) : null;
       if (undo) confirm(body);
       const logRef = auditRef(db);
       const result = await db.runTransaction(async (tx) => {
@@ -911,10 +983,12 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         const subject = { ticketIds: [ticketId], ...(imported ? { docPath: ref.path } : { orderId: ticket.orderId }) };
         const account = ticket.claimedByUid ? await tx.get(db.collection('users').doc(ticket.claimedByUid)) : null;
         const reviewedTicket = (value) => ({
-          ...staffTicket(value, ticketId), confirmationVersion: confirmationVersion(ref.path, value),
+          ...(actor.tier === 'door' ? doorTicket : staffTicket)(value, ticketId), confirmationVersion: confirmationVersion(ref.path, value), undo: undoRight(actor, value),
         });
         const dto = reviewedTicket(ticket);
         if (undo) {
+          if (ticket.checkedInAt && !dto.undo) fail(403, 'forbidden', 'Someone else checked in this ticket. Ask an operator to undo it.');
+          const reason = dto.undo === 'operator' ? reasonOf(body) : textOf(body.reason, 500) || null;
           requireConfirmation(body.expectedVersion, ref.path, ticket);
           if (!ticket.checkedInAt) return { result: 'corrected', unchanged: true, ticket: dto };
           // Only the latest arrival: an earlier day's arrival is a separate fact.
@@ -934,6 +1008,7 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         if (wrongDay && body.reason === undefined) {
           return { result: 'wrong_day', ticket: dto, today, otherTicket: await ticketForDay(db, tx, ticket, today, (row) => arrivedOnDay(row, at, event)) };
         }
+        if (wrongDay && actor.tier === 'door') fail(403, 'forbidden', 'Ask a member of staff to admit this person on the wrong day.');
         if (wrongDay) requireConfirmation(body.expectedVersion, ref.path, ticket);
         const wrongDayReason = wrongDay ? reasonOf(body) : null;
         const arrival = { at, byUid: actor.uid, ...(wrongDay ? { wrongDay: { day: today, reason: wrongDayReason } } : {}) };
