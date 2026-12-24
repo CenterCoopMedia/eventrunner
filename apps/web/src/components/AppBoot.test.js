@@ -78,6 +78,28 @@ describe('the static boot fallback', () => {
     expect(link.parentElement.hidden).toBe(false);
   });
 
+  it.each([
+    ['es', undefined, true], ['en', 'es', true], ['es', 'en', false], ['en', undefined, false],
+  ])('speaks the language of the page: lang %s, page language %s', (lang, pageLanguage, spanish) => {
+    const root = document.documentElement;
+    root.lang = lang;
+    if (pageLanguage) root.dataset.pageLanguage = pageLanguage;
+    try {
+      const { boot, status } = mountBoot();
+      const [copy] = boot.querySelectorAll('p');
+      expect(boot.lang).toBe(spanish ? 'es' : 'en');
+      vi.advanceTimersByTime(1050);
+      expect(status.textContent).toBe(spanish ? 'Abriendo este sitio…' : 'Opening this site…');
+      vi.advanceTimersByTime(9000);
+      expect(copy.textContent).toMatch(spanish ? /^Este sitio está tardando/ : /^This site is taking/);
+      expect(boot.querySelector('button').textContent).toBe(spanish ? 'Recargar esta página' : 'Reload this page');
+      expect(boot.querySelector('a').textContent).toBe(spanish ? 'Abrir la versión ligera' : 'Open the light version');
+    } finally {
+      root.removeAttribute('lang');
+      delete root.dataset.pageLanguage;
+    }
+  });
+
   it('cancels both boot announcements when the app replaces the shell at 300 ms', async () => {
     const { boot, status } = mountBoot();
     vi.advanceTimersByTime(300);
