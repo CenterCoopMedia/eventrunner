@@ -86,6 +86,12 @@ function Talk({ talk, parent, eventConfig, features, search, language, text }) {
   );
 }
 
+/** "hasta" before an end time: "hasta la 1:00", "hasta las 9:30", and "hasta sáb 1:00" for an end on another day. */
+function untilWord(label) {
+  if (!/^\d/.test(label)) return 'hasta';
+  return /^0?1\D/.test(label) ? 'hasta la' : 'hasta las';
+}
+
 /**
  * @param {{ session: object, eventConfig: object, features?: object,
  *           bookmarked?: boolean, backIssue?: boolean, talks?: object[],
@@ -205,7 +211,7 @@ export default function SessionTile({
                 {underStart && range.endLabel ? (
                   <span>
                     <span className="sr-only"><time dateTime={range.startIso}>{range.startLabel}</time> </span>
-                    {text('to', /^0?1\D/.test(range.endLabel) ? 'hasta la' : 'hasta las')} <time dateTime={range.endIso}>{range.endLabel}</time>
+                    {text('to', untilWord(range.endLabel))} <time dateTime={range.endIso}>{range.endLabel}</time>
                   </span>
                 ) : <span>
                   <time dateTime={range.startIso}>{range.startLabel}</time>

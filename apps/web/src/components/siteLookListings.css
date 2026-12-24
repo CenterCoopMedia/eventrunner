@@ -133,6 +133,7 @@
 
   /* The key facts: cells side by side, each with its label on a plate. */
   [data-home-form='lower-third'] .info-cards { gap: var(--line-gap); }
+  [data-home-form='lower-third'] .info-cards > .site-card { padding-inline: var(--space-sm); }
   [data-home-form='lower-third'] .info-cards .definition-list__pair > dt {
     justify-self: start;
     padding: .2rem .6rem .25rem;

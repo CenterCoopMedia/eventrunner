@@ -1621,6 +1621,15 @@ describe('the session-card layout', () => {
       for (const line of lines) expect(line).toHaveAttribute('aria-hidden', 'true');
     });
 
+    it.each([
+      ['English', undefined, ['11:00 PM to Fri 12:00 AM', '2:00 to 2:45 AM']],
+      ['Spanish', { ...englishLanguage, language: 'es', text: (_en, es) => es }, ['23:00 hasta vie 0:00', '2:00 hasta las 2:45']],
+    ])('names the day of an end after midnight in the reader’s zone, in %s', (_name, language, lines) => {
+      const { container } = guide({ language, eventConfig: { ...tracked, displayTimezone: 'Asia/Singapore' } });
+      const facts = [...container.querySelectorAll('.session-tile')].map((tile) => tile.querySelector('.session-tile__fact').textContent);
+      expect(facts).toEqual([lines[0], lines[0], expect.stringContaining(lines[1])]);
+    });
+
     it('is only for a day with two rooms or more', () => {
       const { container } = guide({ scheduleData: sessions.map((session) => ({ ...session, location: 'Hall' })) });
       expect(container.querySelector('.listings')).toBeNull();
