@@ -11,6 +11,7 @@ import { linkButtonClass, Notice, Panel, secondaryButtonClass, TextAreaField } f
 import StripeCatalogPanel from './StripeCatalogPanel.jsx';
 import StripeTicketList from './StripeTicketList.jsx';
 import StripeOrderDetail from './StripeOrderDetail.jsx';
+import ImportedTicketDetail from './ImportedTicketDetail.jsx';
 import StripeCompPanel from './StripeCompPanel.jsx';
 import StripeCheckInPanel from './StripeCheckInPanel.jsx';
 import StripeReconnect from './StripeReconnect.jsx';
@@ -24,7 +25,10 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
-  const [orderId, setOrderId] = useState(null);
+  // The open record: one order, or one imported ticket.
+  const [open, setOpen] = useState(null);
+  const setOrderId = useCallback((id) => setOpen(id ? { orderId: id } : null), []);
+  const { orderId, ticketId } = open ?? {};
   const [pause, setPause] = useState(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,7 +42,7 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
     call('ticketingCommerceAdmin', { action: 'catalog' }).then((result) => { if (active) setData(result); }).catch((err) => { if (active) setError(plannerMessage(err.message)); });
     return () => { active = false; };
   }, [call, demo, refresh]);
-  useEffect(() => { if (orderId) detailRef.current?.scrollIntoView?.({ block: 'start' }); }, [orderId]);
+  useEffect(() => { if (open) detailRef.current?.scrollIntoView?.({ block: 'start' }); }, [open]);
 
   async function changeSales() {
     if (busyRef.current) return;
@@ -104,8 +108,9 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
     <TextDisclosure title="Promo codes" className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md" titleClassName="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink"><div className="mt-md"><StripePromoCodesPanel call={call} catalog={data.catalog} timezone={eventConfig.timezone} onOpenOrder={setOrderId} /></div></TextDisclosure>
     <StripeCheckInPanel call={call} timezone={eventConfig.timezone} days={eventConfig.days} isOperator={isOperator} onChanged={bump} />
     {orderId ? <div ref={detailRef} className="scroll-mt-lg"><StripeOrderDetail key={orderId} call={call} orderId={orderId} isOperator={isOperator} timezone={eventConfig.timezone} days={eventConfig.days} onChanged={bump} onClose={() => setOrderId(null)} /></div> : null}
+    {ticketId ? <div ref={detailRef} className="scroll-mt-lg"><ImportedTicketDetail key={ticketId} call={call} ticketId={ticketId} isOperator={isOperator} timezone={eventConfig.timezone} days={eventConfig.days} onChanged={bump} onClose={() => setOpen(null)} /></div> : null}
     <StripeTicketList call={call} kind="orders" catalog={data.catalog} timezone={eventConfig.timezone} days={eventConfig.days} refreshToken={refresh} onOpenOrder={setOrderId} />
-    <StripeTicketList call={call} kind="tickets" catalog={data.catalog} timezone={eventConfig.timezone} days={eventConfig.days} refreshToken={refresh} onOpenOrder={setOrderId} />
+    <StripeTicketList call={call} kind="tickets" catalog={data.catalog} timezone={eventConfig.timezone} days={eventConfig.days} refreshToken={refresh} onOpenOrder={setOrderId} onOpenTicket={(id) => setOpen({ ticketId: id })} />
     {isOperator ? <details className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md"><summary className="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink">Issue complimentary admission</summary><div className="mt-md"><StripeCompPanel call={call} catalog={data.catalog} days={eventConfig.days} onComplete={(id) => { if (id) setOrderId(id); bump(); }} /></div></details> : null}
     {pause !== null ? <TicketingConfirmation title={pause.paused ? 'Pause new ticket sales?' : 'Reopen new ticket sales?'} confirmLabel={pause.paused ? 'Pause new sales' : 'Reopen new sales'} busyLabel={pause.paused ? 'Pausing new sales…' : 'Reopening new sales…'} busy={busy} error={error} onClose={() => { setPause(null); setError(''); }} onConfirm={changeSales}>
       <p>{pause.paused ? 'Attendees will not be able to start new purchases. Purchases already in progress can finish. Refunds and check-in remain available.' : 'Available ticket types will be offered for sale.'}</p>

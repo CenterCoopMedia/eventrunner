@@ -824,6 +824,77 @@ test('every reader of a ticket takes an imported one beside a sold one', async (
   assert.equal(db.read('tickets', 'SHEET-7').checkedInAt, null);
 });
 
+test('every read action is a read for the retry and replay code too', () => {
+  const { isSiteReadCall } = require('shared/siteReadCalls');
+  const { internals: { READ_ACTIONS } } = require('./commerceAdmin.cjs');
+  assert.deepEqual([...READ_ACTIONS].filter((action) => !isSiteReadCall('ticketingCommerceAdmin', { action })), []);
+});
+
+const sheetTicket = {
+  externalId: 'SHEET-7', orderId: 'LIST/7', provider: 'manual', eventId: null, ticketClass: 'Member', email: 'ida@example.org',
+  firstName: 'Ida', lastName: null, status: 'valid', claimedByUid: null, checkedInAt: null, createdAt: NOW, updatedAt: NOW,
+};
+
+test('staff cancel an imported ticket as they saw it, and the door refuses it', async () => {
+  const db = dbFor({ 'tickets/SHEET-7': sheetTicket });
+  const open = () => call(admin(db), { action: 'importedTicket', ticketId: 'SHEET-7' });
+  const cancel = (patch, user) => call(admin(db), { action: 'cancelImportedTicket', ticketId: 'SHEET-7', reason: 'Sold on.', confirmed: true, ...patch }, user);
+  const seen = (await open()).body;
+  assert.deepEqual([seen.ticket.imported, seen.ticket.email, seen.audit], [true, 'ida@example.org', []]);
+  const expectedVersion = seen.confirmationVersion;
+
+  assert.equal((await cancel({ expectedVersion }, 'stranger')).statusCode, 403);
+  assert.equal((await cancel({ expectedVersion, confirmed: false })).body.error.code, 'confirmation-required');
+  assert.equal((await cancel({ expectedVersion, reason: ' ' })).statusCode, 400);
+  assert.equal((await cancel({})).body.error.code, 'stale-confirmation');
+  await db.collection('tickets').doc('SHEET-7').update({ ticketClass: 'Guest' });
+  assert.equal((await cancel({ expectedVersion })).body.error.code, 'stale-confirmation');
+  assert.equal(db.read('tickets', 'SHEET-7').status, 'valid');
+
+  const done = await cancel({ expectedVersion: (await open()).body.confirmationVersion });
+  assert.equal(done.statusCode, 200, JSON.stringify(done.body));
+  assert.equal(done.body.ticket.status, 'cancelled');
+  assert.deepEqual(done.body.audit.map((row) => [row.action, row.reason, row.actorEmail]), [['ticketing.tickets-cancelled', 'Sold on.', 'staff@example.org']]);
+  const stored = db.read('tickets', 'SHEET-7');
+  assert.deepEqual([stored.status, stored.cancelledByUid, stored.cancellationReason], ['cancelled', 'staff', 'Sold on.']);
+  assert.equal((await call(checkIn(db), { action: 'checkIn', ticketId: 'SHEET-7' })).body.result, 'invalid');
+  assert.equal((await cancel({ expectedVersion: done.body.confirmationVersion })).statusCode, 409, 'a cancelled ticket is not cancelled again');
+});
+
+test('only an operator cancels a checked-in imported ticket, and a sold ticket is not one', async () => {
+  const db = dbFor({ 'tickets/SHEET-7': { ...sheetTicket, checkedInAt: NOW } });
+  const { confirmationVersion: expectedVersion } = (await call(admin(db), { action: 'importedTicket', ticketId: 'SHEET-7' })).body;
+  const body = { action: 'cancelImportedTicket', ticketId: 'SHEET-7', reason: 'Wrong person.', confirmed: true, expectedVersion };
+  assert.equal((await call(admin(db), body)).statusCode, 403);
+  assert.equal((await call(admin(db), body, 'operator')).body.ticket.status, 'cancelled');
+  assert.equal((await call(admin(db), { action: 'importedTicket', ticketId: 'ticket-1' })).statusCode, 404);
+  assert.equal((await call(admin(db), { ...body, ticketId: 'ticket-1' }, 'operator')).statusCode, 404);
+  assert.equal(db.read('tickets', 'ticket-1').status, 'valid');
+});
+
+test('staff correct the holder of an imported ticket, and an empty name can stay empty', async () => {
+  const db = dbFor({ 'tickets/SHEET-7': sheetTicket });
+  const correct = (patch) => call(admin(db), {
+    action: 'updateAttendee', ticketId: 'SHEET-7', firstName: 'Ida', lastName: '', email: 'ida@example.org', reason: 'Wrong address.',
+    expected: { firstName: 'Ida', lastName: '', email: 'ida@example.org' }, ...patch,
+  });
+  assert.equal((await correct({ firstName: '' })).statusCode, 400, 'a name that the ticket has is not removed');
+  const moved = await correct({ email: 'New@example.org' });
+  assert.equal(moved.statusCode, 200, JSON.stringify(moved.body));
+  assert.deepEqual([moved.body.ticket.email, moved.body.audit[0].action, moved.body.audit[0].reason], ['new@example.org', 'ticketing.attendee-corrected', 'Wrong address.']);
+  const stored = db.read('tickets', 'SHEET-7');
+  assert.deepEqual([stored.email, stored.firstName, stored.lastName, stored.orderId], ['new@example.org', 'Ida', null, 'LIST/7']);
+  assert.equal((await correct({ email: 'third@example.org' })).body.error.code, 'edit-conflict');
+  await db.collection('tickets').doc('SHEET-7').update({ lastName: 'Other' });
+  const kept = await correct({ email: 'fourth@example.org', expected: { firstName: 'Ida', lastName: '', email: 'new@example.org' } });
+  assert.deepEqual([kept.body.ticket.email, kept.body.ticket.lastName], ['fourth@example.org', 'Other'], 'a name that someone else filled in stays');
+  await db.collection('tickets').doc('SHEET-7').update({ email: 'new@example.org', lastName: null });
+  const named = await correct({ email: 'new@example.org', lastName: 'Import', expected: { firstName: 'Ida', lastName: '', email: 'new@example.org' } });
+  assert.equal(named.body.ticket.lastName, 'Import');
+  await db.collection('tickets').doc('SHEET-7').update({ claimedByUid: 'ida' });
+  assert.equal((await correct({ email: 'third@example.org', expected: undefined, lastName: 'Import' })).statusCode, 409, 'a claimed ticket keeps its address');
+});
+
 test('an imported ticket of a revoked account is refused, and another source stays invalid', async () => {
   const db = dbFor({
     'tickets/ticket-1': { ...ticket, provider: 'manual', claimedByUid: 'revoked' }, 'users/revoked': { registrationStatus: 'revoked' },

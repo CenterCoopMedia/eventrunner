@@ -336,6 +336,8 @@ async function sendCancellationNotice({ db, getConfig, ticketId, before, round =
   throwIfDemoPolicyUnavailable(policy);
   if (!policy.ok) return { sent: false, skipped: 'read-only-demo' };
   const ticket = (await db.collection('tickets').doc(ticketId).get()).data();
+  // An imported ticket keeps the order number of the system that sold it.
+  if (ticket?.provider === 'manual') return { sent: false, skipped: 'not-ours' };
   if (!ticket || !ENDED.includes(ticket.status) || !normalizeEmail(ticket.email) || !ticket.orderId) {
     return { sent: false, skipped: 'no-change' };
   }

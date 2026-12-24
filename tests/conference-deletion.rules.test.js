@@ -130,6 +130,7 @@ async function seed() {
     // An address that waits for its first sign-in (#1780): no account names it.
     'organization_representatives/waiting-0a1b': { waiting: true, email: 'bo@example.test', organizationId: 'org-a' },
     'admin_logs/comp': { action: 'ticketing.comp', orderId: 'settled', uid: 'desk', reason: `Free ticket for ${NAME}` },
+    'admin_logs/imported': { action: 'ticketing.tickets-cancelled', docPath: 'tickets/SHEET-7', orderId: null, uid: 'desk', reason: `Sold on by ${NAME}` },
     'admin_logs/staff': { action: 'approveUser', docPath: 'users/ada', uid: 'desk', email: 'desk@example.test' },
     'email_claims/old': { onceKey: `welcome:${ADA}`, createdAt: new Date(END) },
     // The dispute can still change, and the order would send its emails again.
@@ -215,7 +216,7 @@ it('deletes the attendees, keeps the program, the team and the money, and lets a
   expect(rest).toMatchObject({
     'sessionBookmarks/s1': { count: 3 }, 'sessionReactions/s1': { counts: { clap: 2 } }, 'ticket_inventory/current': { sold: 4 },
     'record_imports/speakers__1': {}, 'speakers/cy-park': { email: 'cy@example.test' }, 'email_claims/new': {},
-    'admin_logs/request': { uid: 'ada', email: null }, 'admin_logs/start': { uid: 'ada', email: null }, 'admin_logs/comp': { uid: 'desk', reason: null }, 'admin_logs/staff': { email: 'desk@example.test' },
+    'admin_logs/request': { uid: 'ada', email: null }, 'admin_logs/start': { uid: 'ada', email: null }, 'admin_logs/comp': { uid: 'desk', reason: null }, 'admin_logs/imported': { uid: 'desk', reason: null }, 'admin_logs/staff': { email: 'desk@example.test' },
   });
   expect(await idsOf('ticket_inventory')).toEqual(['current']);
   expect(await idsOf('email_claims')).toEqual(['new', 'order', 'ticket']);

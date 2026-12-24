@@ -537,6 +537,8 @@ test('no cancellation email without the move from admitting to ended, or for ano
     'ticket_orders/order-2': { ...order, id: 'order-2', provider: 'eventbrite' },
     'tickets/ticket-3': { externalId: 'ticket-3', orderId: 'order-2', status: 'cancelled', email: 'attendee@example.org' },
   });
+  // An imported ticket whose own order number is also the id of an order here.
+  await db.collection('tickets').doc('ticket-4').set({ externalId: 'ticket-4', provider: 'manual', orderId: 'order-1', status: 'cancelled', email: 'attendee@example.org' });
   const sent = [];
   const sendEmail = async (message) => { sent.push(message); return { status: 'sent' }; };
   const run = (ticketId, before) => sendCancellationNotice({ db, getConfig, ticketId, before, env, sendEmail });
@@ -544,6 +546,7 @@ test('no cancellation email without the move from admitting to ended, or for ano
   assert.equal((await run('ticket-1', null)).skipped, 'no-change');
   assert.equal((await run('ticket-2', { status: 'valid' })).skipped, 'no-change');
   assert.equal((await run('ticket-3', { status: 'valid' })).skipped, 'not-ours');
+  assert.equal((await run('ticket-4', { status: 'valid' })).skipped, 'not-ours');
   const manualSite = await sendCancellationNotice({ db, getConfig, ticketId: 'ticket-1', before: { status: 'valid' }, env: { ...env, EVENT_TICKETING_PROVIDER: 'manual' }, sendEmail });
   assert.equal(manualSite.skipped, 'not-ours');
   assert.equal(sent.length, 0);

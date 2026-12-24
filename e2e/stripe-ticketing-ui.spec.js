@@ -920,4 +920,53 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
       await (before ? theme.set(before) : theme.delete());
     }
   });
+
+  // Refs #1804: a site that sells its own tickets can still change the ones it imported.
+  test('staff correct and cancel an imported ticket', async ({ page }) => {
+    let imported = { ...TICKET, externalId: 'SHEET-7', id: 'SHEET-7', orderId: 'SHEET-7', imported: true, ticketClass: 'Member', email: 'ida@example.test', firstName: 'Ida', lastName: 'Import', createdAt: '2026-01-01T12:00:00Z' };
+    const audit = [];
+    const change = (action, reason) => audit.unshift({ id: `audit-${audit.length}`, action: `ticketing.${action}`, at: '2026-01-02T12:00:00Z', actorEmail: 'staff@example.test', reason, ticketIds: ['SHEET-7'] });
+    await mockEndpoint(page, 'getTicketingStatus', async () => ({ provider: 'stripe', webhookSupported: true, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } }));
+    await mockEndpoint(page, 'ticketingCommerceAdmin', async (body) => {
+      if (body.action === 'catalog') return { provider: 'stripe', mode: 'test', catalog: CATALOG, inventory: { held: 0, sold: 1 } };
+      if (body.action === 'orders') return { orders: [ORDER], nextCursor: null };
+      if (body.action === 'tickets') return { tickets: [imported, TICKET], nextCursor: null };
+      if (body.action === 'updateAttendee') { imported = { ...imported, email: body.email }; change('attendee-corrected', body.reason); }
+      if (body.action === 'cancelImportedTicket') { imported = { ...imported, status: 'cancelled' }; change('tickets-cancelled', body.reason); }
+      return { confirmationVersion: `v${audit.length}`, ticket: imported, audit };
+    });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/ticketing');
+    const open = page.getByRole('button', { name: 'View imported ticket SHEET-7' });
+    await expect(open).toBeVisible();
+    const endTour = page.getByRole('button', { name: 'End tour', exact: true });
+    if (await endTour.isVisible()) await endTour.click();
+    const sizes = [[390, 844], [1440, 900]];
+    const shoot = async (name, target) => {
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await assertPageFits(page, `${name} at ${width}px`);
+        await target.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+        await page.screenshot({ path: `${EVIDENCE}/imported-ticket-${name}-${width}.png`, animations: 'disabled' });
+      }
+    };
+    await fs.mkdir(EVIDENCE, { recursive: true });
+    await shoot('list', open);
+    await open.click();
+    await page.getByRole('button', { name: 'Correct attendee' }).click();
+    await page.getByLabel('Corrected attendee email').fill('new@example.test');
+    await page.getByLabel('Reason for this action').fill('Ticket sold on.');
+    await shoot('correct', page.getByRole('dialog'));
+    await page.getByRole('button', { name: 'Save attendee correction' }).click();
+    await expect(page.getByText('Attendee details corrected.')).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel ticket', exact: true }).click();
+    await page.getByLabel('Reason for this action').fill('Refunded by the old shop.');
+    await shoot('cancel', page.getByRole('dialog'));
+    await page.getByRole('button', { name: 'Cancel this ticket' }).click();
+    const heading = page.getByRole('heading', { name: 'SHEET-7' });
+    await expect(page.getByText('Ticket cancelled. Check-in now refuses it.')).toBeVisible();
+    await expect(heading).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Cancel ticket', exact: true })).toHaveCount(0);
+    await shoot('cancelled', heading);
+  });
 });
