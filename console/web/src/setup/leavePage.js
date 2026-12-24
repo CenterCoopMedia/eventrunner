@@ -2,3 +2,8 @@
 export function leavePage(url) {
   window.location.assign(url);
 }
+
+// Go to another site without keeping this page in the browser's history.
+export function replacePage(url) {
+  window.location.replace(url);
+}

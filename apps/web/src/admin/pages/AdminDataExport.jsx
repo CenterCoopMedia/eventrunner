@@ -86,6 +86,13 @@ export const SPREADSHEETS = Object.freeze([
     description: 'Name, status, visibility, sponsorship level, website, and description of every organization.',
   },
   {
+    dataset: 'organizationRepresentatives',
+    label: 'Organization representatives',
+    tier: 'staff',
+    noun: ['representative', 'representatives'],
+    description: 'Email address and organization of every person who may edit an organization. It says who has not signed in yet.',
+  },
+  {
     dataset: 'orders',
     label: 'Ticket orders',
     tier: 'operator',
@@ -234,7 +241,7 @@ function DeletionPanel({ call, timeZone, began }) {
           </p>
         ) : answer.deleteAfter ? (
           <p>
-            <strong>On {day(answer.deleteAfter)}</strong>, this site deletes its attendee accounts, tickets, answers, session pitches, feedback, contact messages, and speaker logistics. Download what you need before that day.
+            <strong>On {day(answer.deleteAfter)}</strong>, this site deletes its attendee accounts, tickets, answers, session pitches, feedback, contact messages, speaker logistics, and organization representatives. Download what you need before that day.
           </p>
         ) : null}
       </div>

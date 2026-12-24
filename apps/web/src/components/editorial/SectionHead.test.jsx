@@ -148,8 +148,8 @@ describe('SectionHead', () => {
     expect(bare.querySelector('.folio__rule')).not.toBeNull();
   });
 
-  it('drops the top rule of the first row right under a boundary, but not of a card, outside any layer', () => {
-    const rule = indexCss.match(/\n(\.section-boundary \+ ul > li:first-child:not\(\.site-card\),\n\.section-boundary \+ div > ul:first-child > li:first-child:not\(\.site-card\)) \{\n {2}border-block-start-width: 0;\n\}/);
+  it('drops the top rule of the first row right under a boundary, outside any layer', () => {
+    const rule = indexCss.match(/\n(\.section-boundary \+ ul > li:first-child,\n\.section-boundary \+ div > ul:first-child > li:first-child) \{\n {2}border-block-start-width: 0;\n\}/);
     expect(rule).not.toBeNull();
     // Top level, outside every @layer, so it outranks the row's border
     // utility and the layered .session-block rule.

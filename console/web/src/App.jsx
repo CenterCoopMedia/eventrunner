@@ -1,6 +1,6 @@
 import PageHeading from './PageHeading.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, matchPath, useLocation } from 'react-router';
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, matchPath, useLocation, useSearchParams } from 'react-router';
 import { AuthProvider, forgetReturn, rememberReturn, signInErrorMessage, useAuth } from './auth.jsx';
 import SignIn from './pages/SignIn.jsx';
 import SignInFinish from './pages/SignInFinish.jsx';
@@ -24,6 +24,7 @@ const ConsoleSettings = lazyPage(() => import('./pages/review/ConsoleSettings.js
 const ReviewApplication = lazyPage(() => import('./pages/review/ReviewApplication.jsx'));
 const ReviewQueue = lazyPage(() => import('./pages/review/ReviewQueue.jsx'));
 const ProblemReportReceipts = lazyPage(() => import('./pages/review/ProblemReportReceipts.jsx'));
+const SiteConnectReturn = lazyPage(() => import('./pages/SiteConnectReturn.jsx'));
 const SignupLinks = lazyPage(() => import('./pages/review/SignupLinks.jsx'));
 const SiteErrors = lazyPage(() => import('./pages/review/SiteErrors.jsx'));
 const Deployments = lazyPage(() => import('./pages/review/Deployments.jsx'));
@@ -168,6 +169,17 @@ function RequireAuth() {
   return <Outlet />;
 }
 
+/**
+ * Decides once, from the address Stripe opened, who the return is for. A state
+ * that a client site started has the prefix `site_`
+ * (console/functions/src/siteStripe.cjs), and that Owner has no sign-in here.
+ */
+function ConnectReturnGate() {
+  const [search] = useSearchParams();
+  const [forSite] = useState(() => (search.get('state') || '').startsWith('site_'));
+  return forSite ? <SiteConnectReturn /> : <RequireAuth />;
+}
+
 function NotFound() {
   return (
     <section className="panel" aria-labelledby="missing-title">
@@ -183,6 +195,9 @@ export function AppRoutes() {
       <Route element={<Layout />}>
         <Route path="/signin" element={<SignIn />} />
         <Route path="/signin/finish" element={<SignInFinish />} />
+        <Route element={<ConnectReturnGate />}>
+          <Route path="/connect/:provider/return" element={<ConnectReturn />} />
+        </Route>
         <Route element={<RequireAuth />}>
           <Route path="/" element={<Organizations />} />
           <Route path="/organizations/:orgId" element={<OrganizationHome />} />
@@ -190,7 +205,6 @@ export function AppRoutes() {
           <Route path="/organizations/:orgId/applications/:appId" element={<ApplicationStatus />} />
           <Route path="/organizations/:orgId/applications/:appId/accepted-agreement" element={<AcceptedAgreement />} />
           <Route path="/organizations/:orgId/applications/:appId/:step" element={<Setup />} />
-          <Route path="/connect/:provider/return" element={<ConnectReturn />} />
           <Route path="/invite/:inviteId" element={<AcceptInvite />} />
           <Route path="/start/:linkId" element={<StartEvent />} />
           <Route path="/review" element={<ReviewQueue />} />

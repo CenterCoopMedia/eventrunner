@@ -765,3 +765,100 @@ describe('AdminEventSettings: an event day with day tickets moves', () => {
     expect(await screen.findByText(/^Every day ticket for this day will move/)).toBeTruthy();
   });
 });
+
+describe('languages', () => {
+  const offer = () => screen.getByRole('checkbox', { name: 'Offer the site in Spanish too' });
+  const newVisitor = () => screen.queryByLabelText('Language for a new visitor');
+  const sent = () => callMock.mock.calls.find(([name]) => name === 'updateEventConfig')?.[1].event;
+  const both = (language) => ({ default: language, available: ['en', 'es'] });
+
+  beforeEach(() => {
+    vi.useRealTimers();
+    features = {};
+    tier = 'admin';
+    source = 'live';
+    eventConfig = storedEvent();
+    callMock.mockReset().mockResolvedValue({});
+  });
+  afterEach(() => { features = {}; });
+
+  it('is off on a site with no setting, and an unrelated save leaves it out', async () => {
+    render(page());
+    expect(offer()).not.toBeChecked();
+    expect(newVisitor()).toBeNull();
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'New name' } });
+    save();
+    await waitFor(() => expect(sent()).toEqual({ changes: { name: 'New name' }, expected: { name: 'Example Summit' } }));
+  });
+
+  it('turns Spanish on with the whole setting, on a conference and on an organization site', async () => {
+    for (const events of [false, true]) {
+      features = { events };
+      callMock.mockClear();
+      const view = render(page());
+      fireEvent.click(offer());
+      expect(newVisitor()).toHaveValue('en');
+      expect(within(saveBar()).getByText('1 unsaved change')).toBeInTheDocument();
+      save();
+      await waitFor(() => expect(sent()).toEqual({ changes: { contentLanguages: both('en') }, expected: { contentLanguages: null } }));
+      view.unmount();
+    }
+  });
+
+  it('sends both parts, and expects both, when only the first language changes', async () => {
+    eventConfig = storedEvent({ contentLanguages: both('en') });
+    render(page());
+    fireEvent.change(newVisitor(), { target: { value: 'es' } });
+    save();
+    await waitFor(() => expect(sent()).toEqual({
+      changes: { contentLanguages: both('es') },
+      expected: { contentLanguages: { ...both('en'), $present: true } },
+    }));
+  });
+
+  it('goes back to English when Spanish is turned off, and changes nothing else', async () => {
+    eventConfig = storedEvent({ contentLanguages: both('es') });
+    render(page());
+    fireEvent.click(offer());
+    expect(newVisitor()).toBeNull();
+    save();
+    await waitFor(() => expect(sent().changes).toEqual({ contentLanguages: { default: 'en', available: ['en'] } }));
+  });
+
+  it('ties a refused language setting to its checkbox', async () => {
+    callMock.mockRejectedValue(new AdminApiError({
+      code: 'settings-conflict', status: 409,
+      message: 'contentLanguages.available: changed since you opened these settings.',
+    }));
+    render(page());
+    fireEvent.click(offer());
+    save();
+    await waitFor(() => expect(offer()).toHaveAccessibleDescription(/changed since you opened these settings/));
+    expect(offer()).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('marks the checkbox when a change to the first language stops turning Spanish off', async () => {
+    eventConfig = storedEvent({ contentLanguages: both('en') });
+    callMock.mockRejectedValue(new AdminApiError({
+      code: 'settings-conflict', status: 409,
+      message: 'contentLanguages.default: changed since you opened these settings.',
+    }));
+    render(page());
+    fireEvent.click(offer());
+    save();
+    await waitFor(() => expect(offer()).toHaveAccessibleDescription(/Language for a new visitor: changed since you opened these settings/));
+    // With Spanish on again, the error is at its own field, once.
+    fireEvent.click(offer());
+    expect(offer()).not.toHaveAttribute('aria-invalid');
+    expect(newVisitor()).toHaveAccessibleDescription(/Language for a new visitor: changed since/);
+  });
+
+  it('takes a live change to the setting whole when it is not edited here', () => {
+    const view = render(page());
+    eventConfig = storedEvent({ contentLanguages: both('es') });
+    view.rerender(page());
+    expect(offer()).toBeChecked();
+    expect(newVisitor()).toHaveValue('es');
+    expect(saveBar()).toBeNull();
+  });
+});

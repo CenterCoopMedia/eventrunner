@@ -197,7 +197,10 @@ const TOKENS = {
   operator: { uid: 'u-op', email: OPERATOR, email_verified: true },
   outsider: { uid: 'u-out', email: OUTSIDER, email_verified: true },
 };
-const auth = { async verifyIdToken(token) { if (TOKENS[token]) return TOKENS[token]; throw new Error('bad token'); } };
+const auth = {
+  async verifyIdToken(token) { if (TOKENS[token]) return TOKENS[token]; throw new Error('bad token'); },
+  async getUsers(ids) { return { users: ids.map(({ email }) => ({ uid: `uid-${email}`, email, emailVerified: true, disabled: false })) }; },
+};
 
 const PEOPLE = [
   { uid: 'a', email: 'Ada@Example.org', registrationStatus: 'approved', speakerId: null },
@@ -939,6 +942,20 @@ for (const backend of backends) {
     const page = await call(h.unsubscribe, { method: 'POST', token: null, query: { test: '1' } });
     assert.match(page.body, /Nothing changed/);
     assert.equal((await docsOf(h.db, 'email_suppressions')).length, 0);
+  });
+
+  t('a test send goes to a chosen team member in each language, and to nobody off the team', async () => {
+    const h = await harness({ backend, seedOptions: BILINGUAL });
+    const draft = SPANISH_DRAFT;
+    const refused = await call(h.testSend, { body: { draft, to: 'ada@example.org' } });
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error.code, 'not-on-team');
+    assert.equal(h.mail.length, 0);
+    const res = await call(h.testSend, { body: { draft, to: OPERATOR } });
+    assert.deepEqual(res.body, { sentTo: OPERATOR });
+    assert.deepEqual(h.mail.map((mail) => mail.to), [OPERATOR, OPERATOR]);
+    assert.ok(h.mail[0].text.startsWith(`Test sent by ${STAFF}\n\n`));
+    assert.ok(h.mail[1].text.startsWith(`Prueba enviada por ${STAFF}\n\n`));
   });
 
   // --- Unsubscribe -------------------------------------------------------------

@@ -165,6 +165,17 @@ test('an alert closes when a failed pass works again, when staff empty the list,
   assert.deepEqual(await alerts(off), [['first', true]]);
 });
 
+test('an event with a new date keeps one open alert, for that date', async () => {
+  const site = setup({ accept: () => false });
+  const alerts = async () => (await site.db.collection('system_errors').get()).docs.map((doc) => [doc.data().endsAt, doc.data().resolved]).sort();
+  await site.run(due(-30));
+  const event = site.db.read('cmsEvents', 'clinic');
+  const moved = new Date(Date.parse(event.endsAt) - DAY).toISOString();
+  await site.db.collection('cmsEvents').doc('clinic').set({ ...event, endsAt: moved });
+  await site.run(due(-29));
+  assert.deepEqual(await alerts(), [[moved, false], [event.endsAt, true]]);
+});
+
 test('a site closed as read-only still gets its emails and its deletion', async () => {
   const site = setup({ docs: { 'config/event': { name: 'Example site', historicalDemo: true } } });
   for (const day of [-30, -7, 0]) await site.run(due(day));

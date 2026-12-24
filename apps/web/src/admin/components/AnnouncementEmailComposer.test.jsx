@@ -79,7 +79,9 @@ const PREVIEW = {
 function respond(given) {
   // Every composer lists its saved messages; a test that is not about them
   // gets an empty store.
-  const handlers = { announcementMessages: { messages: [], max: 100 }, ...given };
+  const handlers = {
+    announcementMessages: { messages: [], max: 100 }, emailDesignSample: { people: [{ email: 'dana@example.org', name: '' }] }, ...given,
+  };
   call.mockImplementation(async (name, body) => {
     const handler = handlers[name];
     if (!handler) throw new Error(`unexpected call ${name}`);
@@ -420,6 +422,29 @@ describe('AnnouncementEmailComposer', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send test' })); });
     expect(call).toHaveBeenCalledWith('sendAnnouncementTest', { draft: { subject: 'Doors open at nine', message: 'Doors open at nine.' } });
     expect(showToast).toHaveBeenCalledWith('Test email sent to staff@example.org.');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Send the test to' }), { target: { value: 'dana@example.org' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send test' })); });
+    expect(call).toHaveBeenLastCalledWith('sendAnnouncementTest', { draft: { subject: 'Doors open at nine', message: 'Doors open at nine.' }, to: 'dana@example.org' });
+    // Back from the confirmation, the field shows the person the test goes to, also when the list does not load.
+    call.mockImplementation(async () => { throw new Error('offline'); });
+    fireEvent.click(screen.getByRole('button', { name: /^Send to \d+ recipients?$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(screen.getByRole('combobox', { name: 'Send the test to' })).toHaveDisplayValue('dana@example.org');
+    await screen.findByRole('option', { name: 'The other people did not load' });
+    expect(screen.getByRole('combobox', { name: 'Send the test to' })).toHaveDisplayValue('dana@example.org');
+  });
+
+  it('still sends a test to the organizer when the other people do not load', async () => {
+    respond({
+      listAnnouncementSends: listResponse([]),
+      previewAnnouncementEmail: PREVIEW,
+      emailDesignSample: () => { throw new Error('offline'); },
+    });
+    await renderLoaded();
+    fillDraft();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByRole('option', { name: 'The other people did not load' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Send the test to' })).toHaveValue('');
   });
 
   it('shows the blocker and offers no send when the channel cannot send', async () => {

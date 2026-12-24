@@ -53,40 +53,48 @@ declares.
 
 | File | Family | Weights | Set id | Size | Licence |
 | --- | --- | --- | --- | --- | --- |
-| `source-serif-4-latin.woff2` | Source Serif 4 | 400–700 var | `serif-editorial` | 50 KB | SIL OFL 1.1 |
-| `source-sans-3-latin.woff2` | Source Sans 3 | 400–700 var | `sans-humanist` | 29 KB | SIL OFL 1.1 |
-| `caveat-latin.woff2` | Caveat | 400 | `script-casual` | 48 KB | SIL OFL 1.1 |
-| `libre-caslon-display-latin.woff2` | Libre Caslon Display | 400 | `caslon-display` | 24 KB | SIL OFL 1.1 |
-| `libre-caslon-text-400-latin.woff2`, `libre-caslon-text-700-latin.woff2` | Libre Caslon Text | 400, 700 | `caslon-text` | 25 KB + 25 KB | SIL OFL 1.1 |
-| `libre-baskerville-latin.woff2` | Libre Baskerville | 400–700 var | `baskerville` | 33 KB | SIL OFL 1.1 |
+| `source-serif-4-latin.woff2` | Source Serif 4 | 400–700 var | `serif-editorial` | 34 KB | SIL OFL 1.1 |
+| `source-sans-3-latin.woff2` | Source Sans 3 | 400–700 var | `sans-humanist` | 27 KB | SIL OFL 1.1 |
+| `caveat-latin.woff2` | Caveat | 400 | `script-casual` | 47 KB | SIL OFL 1.1 |
+| `libre-caslon-display-latin.woff2` | Libre Caslon Display | 400 | `caslon-display` | 23 KB | SIL OFL 1.1 |
+| `libre-caslon-text-400-latin.woff2`, `libre-caslon-text-700-latin.woff2` | Libre Caslon Text | 400, 700 | `caslon-text` | 23 KB + 24 KB | SIL OFL 1.1 |
+| `libre-baskerville-latin.woff2` | Libre Baskerville | 400–700 var | `baskerville` | 30 KB | SIL OFL 1.1 |
 | `spectral-600-latin.woff2` | Spectral | 600 | `spectral` | 22 KB | SIL OFL 1.1 |
 | `fraunces-latin.woff2` | Fraunces | 400–700 var | `fraunces` | 32 KB | SIL OFL 1.1 |
-| `newsreader-latin.woff2` | Newsreader | 400–700 var | `newsreader` | 40 KB | SIL OFL 1.1 |
-| `ibm-plex-sans-latin.woff2` | IBM Plex Sans | 400–700 var | `plex-sans` | 35 KB | SIL OFL 1.1 |
+| `newsreader-latin.woff2` | Newsreader | 400–700 var | `newsreader` | 35 KB | SIL OFL 1.1 |
+| `ibm-plex-sans-latin.woff2` | IBM Plex Sans | 400–700 var | `plex-sans` | 32 KB | SIL OFL 1.1 |
 | `ibm-plex-mono-400-latin.woff2`, `ibm-plex-mono-600-latin.woff2` | IBM Plex Mono | 400, 600 | `plex-mono` | 14 KB + 15 KB | SIL OFL 1.1 |
 | `archivo-condensed-latin.woff2` | Archivo (width 75) | 400–700 var | `archivo-condensed` | 33 KB | SIL OFL 1.1 |
-| `merriweather-400-latin.woff2`, `merriweather-700-latin.woff2` | Merriweather | 400, 700 | `merriweather` | 47 KB + 46 KB | SIL OFL 1.1 |
-| `public-sans-latin.woff2` | Public Sans | 400–700 var | `public-sans` | 24 KB | SIL OFL 1.1 |
-| `cabin-latin.woff2` | Cabin | 400–700 var | `cabin` | 28 KB | SIL OFL 1.1; `OFL-cabin.txt` |
-| `karrik-latin.woff2` | Karrik | 400 | `karrik` | 16 KB | SIL OFL 1.1 |
+| `merriweather-400-latin.woff2`, `merriweather-700-latin.woff2` | Merriweather | 400, 700 | `merriweather` | 34 KB + 34 KB | SIL OFL 1.1 |
+| `public-sans-latin.woff2` | Public Sans | 400–700 var | `public-sans` | 23 KB | SIL OFL 1.1 |
+| `cabin-latin.woff2` | Cabin | 400–700 var | `cabin` | 24 KB | SIL OFL 1.1; `OFL-cabin.txt` |
+| `karrik-latin.woff2` | Karrik | 400 | `karrik` | 15 KB | SIL OFL 1.1 |
 | `bagnard-latin.woff2` | Bagnard | 400 | `bagnard` | 7 KB | SIL OFL 1.1 |
 | `avara-latin.woff2` | Avara | 700 | `avara` | 6 KB | SIL OFL 1.1 |
 | `fragment-mono-latin.woff2` | Fragment Mono | 400 | `fragment-mono` | 17 KB | SIL OFL 1.1 |
 | `besley-latin.woff2` | Besley | 400–700 var | `besley` | 33 KB | SIL OFL 1.1 |
-| `vollkorn-latin.woff2` | Vollkorn | 400–700 var | `vollkorn` | 42 KB | SIL OFL 1.1 |
-| `overpass-latin.woff2` | Overpass | 400–700 var | `overpass` | 28 KB | SIL OFL 1.1 |
+| `vollkorn-latin.woff2` | Vollkorn | 400–700 var | `vollkorn` | 40 KB | SIL OFL 1.1 |
+| `overpass-latin.woff2` | Overpass | 400–700 var | `overpass` | 27 KB | SIL OFL 1.1 |
 | `overpass-mono-latin.woff2` | Overpass Mono | 400–700 var | `overpass-mono` | 21 KB | SIL OFL 1.1 |
 | `libre-franklin-latin.woff2` | Libre Franklin | 400–700 var | `libre-franklin` | 27 KB | SIL OFL 1.1 |
 | `young-serif-latin.woff2` | Young Serif | 400 700 (one 400 file) | `young-serif` | 18 KB | SIL OFL 1.1 |
-| `playfair-display-600-latin.woff2` | Playfair Display | 600 | `playfair` | 23 KB | SIL OFL 1.1 |
+| `playfair-display-600-latin.woff2` | Playfair Display | 600 | `playfair` | 21 KB | SIL OFL 1.1 |
 
 ## Who drew them, and where they came from
 
 Every face is licensed under the **SIL Open Font License, Version 1.1**
-(<https://openfontlicense.org>). Four of them are not on Google Fonts, so their
-licence text travels with the binary in `licenses/`. Young Serif was subset
-from its upstream TTF, so its licence text travels in `licenses/` too. The rest
-carry the same OFL 1.1 text in their upstream Google Fonts repository.
+(<https://openfontlicense.org>). Every file here is a Modified Version under
+the licence (see "How a face was prepared"), so every family's licence text
+travels with the binary: `licenses/<family>-OFL.txt`, and `OFL-cabin.txt` for
+Cabin. Each text starts with the copyright line of the family's own source.
+
+Four families carry a Reserved Font Name: Merriweather, Source Serif 4 and
+Source Sans 3 (Adobe's "Source") and Playfair Display. The licence keeps that
+name off a modified font, so the name table inside each of those files says
+"Event Runner Serif M", "Event Runner Serif S", "Event Runner Sans S" and
+"Event Runner Display P". The copyright notice inside the file still names the
+Reserved Font Name, as the licence asks. The CSS family names the theme uses
+are the stylesheet's own labels and do not change.
 
 | Family | Designer / foundry | Upstream |
 | --- | --- | --- |
@@ -109,28 +117,59 @@ carry the same OFL 1.1 text in their upstream Google Fonts repository.
 | Avara | Raphaël Bastide (Velvetyne) | `licenses/avara-OFL.txt` |
 | Fragment Mono | Wei Huang | `licenses/fragment-mono-OFL.txt` |
 | Young Serif | The Young Serif Project Authors (noirblancrouge) | <https://github.com/noirblancrouge/YoungSerif>; `licenses/young-serif-OFL.txt` |
-| Playfair Display | The Playfair Display Project Authors (Claus Eggers Sørensen) | Google Fonts latin file, unmodified; `licenses/playfair-display-OFL.txt` |
+| Playfair Display | The Playfair Display Project Authors (Claus Eggers Sørensen) | Google Fonts latin file; `licenses/playfair-display-OFL.txt` |
 
 ## How a face was prepared
 
-- **From Google Fonts.** Each file is the `latin` slice Google itself serves —
+Every file is made by `scripts/fonts/build-fonts.py` from the source recorded
+for it in `scripts/fonts/fonts.json`: the source's git blob or URL, its
+SHA-256, its upstream and its version. A build refuses a source that does not
+match its SHA-256, and `--check` fails when a bundled file differs from a
+fresh build. A new face gets a row there and the same steps (#1877):
+
+1. Every character and every OpenType feature of the source stays. The build
+   fails if one character is lost.
+2. Kerning stays between every glyph English and Spanish text can draw: the
+   glyphs of ASCII, the Spanish letters and signs and the quotes, dashes and
+   ellipsis both languages set, and every glyph the font's substitutions reach
+   from them (ligatures such as fi, contextual alternates such as Caveat's). A
+   glyph-pair kerning pair with any other glyph is dropped; the letter itself
+   stays, unkerned. Class kerning stays whole. Merriweather kerned 24,262 glyph
+   pairs, which was most of its 47 KB. The build shapes every pair of those
+   characters and running English and Spanish text with HarfBuzz, in the
+   source and in the result (at 400 and 700 for a variable face), and fails
+   unless every position is the same.
+3. Hinting stays. Windows at 100% scale uses it, and the hinted files looked
+   a little crisper there than unhinted ones (headless Chrome on Windows,
+   December 2026).
+4. A family with a Reserved Font Name is renamed inside the file (above).
+5. A cut that is no smaller than its source, with nothing to rename or clip,
+   ships the source bytes. Fragment Mono has no kerning to drop, and its
+   rewritten tables compressed 0.6 KB worse.
+
+The sources are the files first committed here:
+
+- **From Google Fonts.** Each source is the `latin` slice Google itself serves —
   fetched from the `fonts.googleapis.com/css2` stylesheet with a modern
   browser user agent, and taken from the block whose `unicode-range` is the
-  Latin one. No re-subsetting was needed.
+  Latin one.
 - **Cabin.** The NC Local addition uses Google Fonts v35's normal Latin
   slice for weights 400–700, with width fixed at 100%. Source:
   <https://fonts.gstatic.com/s/cabin/v35/u-4i0qWljRw-PfU81xCKCpdpbgZJl6Xvqdns.woff2>.
   It is 28,320 bytes, below the existing 60 KB limit.
 - **Weight range.** A variable face has its `wght` axis clipped to 400–700 with
   `fonttools varLib.instancer`, so the emitted `font-weight: 400 700` is the
-  truth and the file carries no weights the system can reach. Any second axis
+  truth and the file carries no weights the system can reach. Source Serif 4
+  is clipped by the build (`clip` in `fonts.json`; 50 KB to 34 KB). Source
+  Sans 3 keeps its 200–900 axis: clipping it moves its default instance, and
+  its lines drew up to 1 px narrower, for 1 KB. Any second axis
   (optical size, width) is instanced to one value: Archivo is pinned to
   `wdth=75`, the condensed cut the map-label option asks for.
 - **Static families.** Where the family has no `wght` axis, each weight the
   system uses ships as its own file, and `@font-face` declares that exact
   weight. Merriweather ships as two statics rather than one variable: Its
-  variable Latin subset is 94 KB, over the 60 KB bar, and two 47 KB statics
-  clear it.
+  variable Latin subset is 94 KB, over the 60 KB bar. Two statics clear it
+  (34 KB each after the build).
 - **Not on Google Fonts.** Karrik, Bagnard, Avara, and Fragment Mono were
   subset from the foundry's own `woff2` with
   `pyftsubset --flavor=woff2 --layout-features='*' --no-hinting --desubroutinize`

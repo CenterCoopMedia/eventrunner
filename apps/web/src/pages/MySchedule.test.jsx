@@ -17,6 +17,7 @@ import { getDeviceBookmarks } from '../lib/deviceBookmarks.js';
 import { removeDeviceBookmarks, setDeviceBookmarked } from '../lib/deviceBookmarkChanges.js';
 import { createRouteAttempt, RouteLoadingContext } from '../lib/routeLoading.jsx';
 import * as schedulePdf from '../lib/schedulePdf.js';
+import { rememberSignedIn } from '../lib/signedInHint.js';
 
 // As index.css: the handout is out of the page and of the reading order.
 document.head.append(Object.assign(document.createElement('style'), { textContent: '.schedule-print { display: none; }' }));
@@ -197,6 +198,21 @@ describe('MySchedule', () => {
       expect(attempt.result).toBeNull();
     } finally {
       refuse.mockRestore();
+    }
+  });
+
+  it('shows the saves of this browser at once with no signal, where nobody was signed in', () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      const { unmount } = renderMySchedule({ auth: { user: null, loading: true } });
+      expect(screen.getByRole('heading', { name: 'My schedule' })).toBeInTheDocument();
+      unmount();
+      rememberSignedIn(true);
+      renderMySchedule({ auth: { user: null, loading: true } });
+      expect(screen.getByRole('heading', { name: 'Your schedule needs a connection' })).toBeInTheDocument();
+    } finally {
+      rememberSignedIn(false);
+      onLine.mockRestore();
     }
   });
 

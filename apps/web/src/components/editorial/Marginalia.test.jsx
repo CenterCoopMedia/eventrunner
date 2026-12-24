@@ -13,7 +13,7 @@ import { render } from '@testing-library/react';
 import Marginalia from './Marginalia.jsx';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const indexCss = fs.readFileSync(path.resolve(here, '..', '..', 'index.css'), 'utf8');
+const marginaliaCss = fs.readFileSync(path.resolve(here, 'Marginalia.css'), 'utf8');
 const themeCss = fs.readFileSync(
   path.resolve(here, '..', '..', 'generated', 'theme.css'),
   'utf8',
@@ -35,21 +35,21 @@ describe('Marginalia', () => {
     const { container } = render(<Marginalia mark="pencil" />);
     expect(container.firstChild).toHaveAttribute('aria-hidden', 'true');
     expect(container.firstChild.textContent).toBe('');
-    expect(indexCss).toMatch(/\.marginalia \{[^}]*pointer-events: none;/);
+    expect(marginaliaCss).toMatch(/\.marginalia \{[^}]*pointer-events: none;/);
   });
 
   it('inherits ink from the marginalia contract rather than carrying a color', () => {
-    expect(indexCss).toMatch(/\.marginalia \{[^}]*color: rgb\(var\(--marginalia-rgb\)\);/);
+    expect(marginaliaCss).toMatch(/\.marginalia \{[^}]*color: rgb\(var\(--marginalia-rgb\)\);/);
     expect(themeCss).toContain('--marginalia-rgb: var(--color-ink-motif-rgb);');
   });
 
   it('is off until a client turns marginalia on', () => {
-    expect(indexCss).toMatch(/\.marginalia \{[^}]*display: var\(--marginalia-display\);/);
+    expect(marginaliaCss).toMatch(/\.marginalia \{[^}]*display: var\(--marginalia-display\);/);
     expect(themeCss).toContain('--marginalia-display: none;');
   });
 
   it('is static: no animation, no transition, no draw-on', () => {
-    const block = indexCss.match(/\.marginalia \{[^}]*\}|\.marginalia svg \{[^}]*\}/g).join('\n');
+    const block = marginaliaCss.match(/\.marginalia \{[^}]*\}|\.marginalia svg \{[^}]*\}/g).join('\n');
     expect(block).not.toMatch(/animation|transition|@keyframes/);
   });
 
@@ -71,8 +71,8 @@ describe('Marginalia', () => {
     // Brief §2.4 bans the underlined word inside a headline. The ring is
     // absolutely positioned inside .marginalia-ring, which wraps a WHOLE
     // label — so it cannot land on part of one.
-    expect(indexCss).toMatch(/\.marginalia--circle \{\s*position: absolute;/);
-    expect(indexCss).toMatch(/\.marginalia-ring \{\s*position: relative;/);
+    expect(marginaliaCss).toMatch(/\.marginalia--circle \{\s*position: absolute;/);
+    expect(marginaliaCss).toMatch(/\.marginalia-ring \{\s*position: relative;/);
   });
 
   it('renders nothing for a mark it does not draw', () => {

@@ -46,8 +46,9 @@ function prepareHostingShell(directory, {
   } catch (error) {
     if (error.code !== 'ENOENT' || !statSync(shell, { throwIfNoEntry: false })?.isFile()) throw error;
   }
-  const bytes = writeOfflinePublic(directory, offlineEnabled);
-  if (bytes !== undefined) console.log(`Public offline assets: ${bytes} decoded bytes, saved copies ${offlineEnabled ? 'on' : 'off'}`);
+  const copy = writeOfflinePublic(directory, offlineEnabled);
+  if (copy) console.log(`Public offline assets: ${copy.bytes} decoded bytes, saved copies ${copy.enabled ? 'on' : 'off'}`);
+  if (offlineEnabled && copy?.refused) console.warn(`Saved copies stay off although EVENT_OFFLINE_COPY is true: ${copy.refused}.`);
   for (const file of verificationFiles) {
     writeFileSync(path.join(directory, file), `google-site-verification: ${file}`);
   }

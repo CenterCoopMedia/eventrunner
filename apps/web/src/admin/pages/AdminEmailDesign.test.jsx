@@ -1,7 +1,7 @@
 // The Email design screen. The server renders every preview and test
 // (functions/src/admin/emailDesign.test.cjs), so adminApi is mocked here.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { AdminApiError } from '../adminApi.js';
 
@@ -41,11 +41,21 @@ beforeEach(() => {
   site = { eventConfig: { contentLanguages: { available: ['en', 'es'], default: 'en' } }, features: { events: true } };
   showToast.mockReset();
   call.mockReset();
-  call.mockImplementation(async (name, body) => (name === 'updateEmailDesign' ? { saved: body.email, updatedAt: '2026-10-09T12:00:00.000Z' } : body.action === 'test' ? { sentTo: 'me@example.org' } : { subject: `${body.sample} ${body.email?.design}`, html: '<p>Hi</p>',
+  call.mockImplementation(async (name, body) => (name === 'updateEmailDesign' ? { saved: body.email, updatedAt: '2026-10-09T12:00:00.000Z' } : body.action === 'list' ? { people: [{ email: 'dana@example.org', name: 'Dana Lee' }] } : body.action === 'test' ? { sentTo: body.to ?? 'me@example.org' } : { subject: `${body.sample} ${body.email?.design}`, html: '<p>Hi</p>',
     words: ['signup', 'order'].includes(body.sample) ? { en: { subject: 'Shipped subject', opening: 'Shipped opening', closing: '' }, es: { subject: 'Asunto', opening: 'Apertura', closing: '' }, earlier: false } : null }));
 });
 
 describe('Email design', () => {
+  it('shows the fields under the designs only when the saved design is read', async () => {
+    const router = createMemoryRouter([{ path: '*', element: <AdminEmailDesign /> }], { initialEntries: ['/admin/email-design'] });
+    render(<RouterProvider router={router} />);
+    const room = screen.getByText('Adjust for email only').closest('.invisible');
+    expect(room).toContainElement(screen.getByText('Save changes'));
+    expect(screen.getByRole('radio', { name: 'Detail card' }).closest('.invisible')).toBeNull();
+    await act(async () => pushDoc({ design: 'picture' }));
+    expect(room).not.toHaveClass('invisible');
+  });
+
   it('shows the present look until a design is saved, and saves the picked one', async () => {
     await open(null);
     expect(screen.getByText('Your emails keep their present look until you save a design.')).toBeInTheDocument();
@@ -65,12 +75,15 @@ describe('Email design', () => {
 
   it('previews the chosen email in the chosen language, and ignores a late answer', async () => {
     let answerFirst;
+    // The list of people is asked for first, then the first preview.
+    call.mockImplementationOnce(async () => ({ people: [] }));
     call.mockImplementationOnce(() => new Promise((resolve) => { answerFirst = resolve; }));
     await open({ design: 'color' });
     fireEvent.click(screen.getByRole('button', { name: 'Español' }));
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'announcement' } });
     expect(await screen.findByText('announcement color')).toBeInTheDocument();
     expect(previews().at(-1)).toEqual({ action: 'preview', email: { design: 'color' }, sample: 'announcement', language: 'es' });
+    expect(call.mock.calls.slice(0, 2).map(([, body]) => body.action)).toEqual(['list', 'preview']);
     await act(async () => answerFirst({ subject: 'late answer', html: '<p>Late</p>' }));
     expect(screen.queryByText('late answer')).toBeNull();
   });
@@ -83,7 +96,7 @@ describe('Email design', () => {
 
   it('sends one test for repeated clicks, and keeps its key only when the reply was lost', async () => {
     await open({ design: 'color' });
-    const button = screen.getByRole('button', { name: 'Send a test to yourself' });
+    const button = screen.getByRole('button', { name: 'Send a test' });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(await screen.findByText('Test sent to me@example.org.')).toBeInTheDocument();
@@ -105,9 +118,24 @@ describe('Email design', () => {
     expect(keys[3]).not.toBe(keys[2]);
   });
 
+  it('sends a test to the chosen person, with a key of its own', async () => {
+    await open({ design: 'color' });
+    const button = screen.getByRole('button', { name: 'Send a test' });
+    const select = screen.getByRole('combobox', { name: 'Send the test to' });
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['You', 'Dana Lee (dana@example.org)']);
+    call.mockRejectedValueOnce(new AdminApiError({ code: 'unconfirmed', status: 0, message: 'No answer.' }));
+    fireEvent.click(button);
+    await screen.findByText('No answer.');
+    fireEvent.change(select, { target: { value: 'dana@example.org' } });
+    fireEvent.click(button);
+    expect(await screen.findByText('Test sent to dana@example.org.')).toBeInTheDocument();
+    expect(tests().map((body) => body.to)).toEqual([undefined, 'dana@example.org']);
+    expect(tests()[1].submissionKey).not.toBe(tests()[0].submissionKey);
+  });
+
   it('gives another email its own key after a lost reply', async () => {
     await open({ design: 'color' });
-    const button = screen.getByRole('button', { name: 'Send a test to yourself' });
+    const button = screen.getByRole('button', { name: 'Send a test' });
     call.mockRejectedValueOnce(new AdminApiError({ code: 'unconfirmed', status: 0, message: 'No answer.' }));
     fireEvent.click(button);
     await screen.findByText('No answer.');
@@ -232,7 +260,7 @@ describe('Email design', () => {
   });
 
   it('says why an email shows no picture', async () => {
-    call.mockImplementation(async () => ({ subject: 's', html: '<p>Hi</p>', found: { logo: true, picture: false } }));
+    call.mockImplementation(async () => ({ subject: 's', html: '<p>Hi</p>', found: { logo: true, picture: false }, people: [] }));
     await open({ design: 'picture' });
     expect(await screen.findByText(/Your home page has no picture that an email can show/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Look again' }));

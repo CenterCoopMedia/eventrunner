@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { prepareHostingShell } = require('./prepare-hosting-shell.cjs');
-const { OFFLINE_INPUTS_FILE } = require('./lib/offline-public.cjs');
+const { MAX_BYTES, OFFLINE_INPUTS_FILE } = require('./lib/offline-public.cjs');
 
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'firebase.json'), 'utf8'));
 
@@ -124,6 +124,19 @@ test('Hosting builds the worker and disable endpoint from an artifact without hi
       enabled, routes: ['/'],
     });
   }
+  // A phone cannot save these builds, so it must drop the copy it has.
+  const inputs = path.join(dist, 'offline-public-build.json');
+  const good = JSON.parse(fs.readFileSync(inputs, 'utf8'));
+  const enabledFor = (change) => {
+    fs.writeFileSync(inputs, JSON.stringify({ ...good, ...change }));
+    prepareHostingShell(dist, { offline: 'true' });
+    return JSON.parse(fs.readFileSync(path.join(dist, 'offline-policy.json'), 'utf8')).enabled;
+  };
+  fs.mkdirSync(path.join(dist, 'assets'));
+  fs.writeFileSync(path.join(dist, 'assets/large.js'), 'x'.repeat(MAX_BYTES));
+  assert.equal(enabledFor({ files: ['app-shell.html', 'assets/large.js'] }), false);
+  assert.equal(enabledFor({ routes: [] }), false);
+  assert.equal(enabledFor({}), true);
   assert.throws(() => prepareHostingShell(dist, { offline: 'on' }), /EVENT_OFFLINE_COPY must be true, false or empty/);
   assert.ok(config.hosting.ignore.includes(OFFLINE_INPUTS_FILE));
 });

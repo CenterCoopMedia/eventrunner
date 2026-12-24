@@ -65,6 +65,7 @@ const {
   requireSeenStatus,
   internals: { readUid },
 } = require('./approval.cjs');
+const { waitingGrantRefs } = require('../cms/representativeGrants.cjs');
 const {
   internals: { rateLimitIdFor: pitchRateLimitIdFor, ACCOUNT_FENCE_FIELD: pitchFenceField },
 } = require('../sessions/pitches.cjs');
@@ -245,9 +246,11 @@ const SWEEP_STORES = PER_ACCOUNT_STORES.filter((store) => store.phase === 'sweep
 
 /**
  * The writes phase 1 spends before any claim: the account, the audit row,
- * and one per directory document. What is left is the claim budget.
+ * a waiting grant for each of its two addresses (the profile's and the
+ * sign-in's), and one per directory document. What is left is the claim
+ * budget.
  */
-const FIXED_DIRECTORY_WRITES = 2 + DIRECTORY_STORES.filter((store) => store.kind === 'doc').length;
+const FIXED_DIRECTORY_WRITES = 4 + DIRECTORY_STORES.filter((store) => store.kind === 'doc').length;
 const MAX_RELEASED_CLAIMS = MAX_TRANSACTION_WRITES - FIXED_DIRECTORY_WRITES;
 
 const DELETE_INCOMPLETE_MESSAGE =
@@ -478,6 +481,9 @@ async function removeFromDirectory({ db, uid, signInEmail, seen, actor, now }) {
     for (const store of DIRECTORY_STORES) {
       if (store.kind === 'doc') tx.delete(db.collection(store.collection).doc(docIdOf(store, uid)));
     }
+    // Organization access that waits for this person's sign-in (issue #1780).
+    // In this commit: after it, nothing on the site holds the address.
+    for (const ref of waitingGrantRefs(db, [normalizedEmail(user.email), signInEmail])) tx.delete(ref);
     tx.delete(userRef);
     tx.set(db.collection(ADMIN_LOGS).doc(), {
       action: 'deleteAttendee',

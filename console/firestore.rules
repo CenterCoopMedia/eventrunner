@@ -149,6 +149,9 @@ service cloud.firestore {
     match /site_error_checks/{project} {
       allow read, write: if false;
     }
+    match /site_error_resolves/{id} {
+      allow read, write: if false;
+    }
     match /site_error_state/{id} {
       allow read, write: if false;
     }

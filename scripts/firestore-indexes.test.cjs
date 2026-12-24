@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { changed, wait, indexName, declaredIndexes } = require('./firestore-indexes.cjs');
@@ -120,4 +121,19 @@ test('the names tell the declared indexes apart, and no field override declares 
   assert.equal(new Set(declaredIndexes()).size, file.indexes.length);
   assert.notEqual(indexName(ONE), indexName({ ...ONE, queryScope: 'COLLECTION_GROUP' }));
   for (const field of file.fieldOverrides) assert.deepEqual(field.indexes, [], `${field.collectionGroup}.${field.fieldPath}`);
+});
+
+test('a Console deploy waits for the Console indexes between the indexes and the functions', () => {
+  const root = path.join(__dirname, '..');
+  const file = JSON.parse(fs.readFileSync(path.join(root, 'console/firestore.indexes.json'), 'utf8'));
+  assert.equal(new Set(declaredIndexes(path.join(root, 'console'))).size, file.indexes.length);
+  // The wait does not see these. This one is live since before the wait; a new one needs a wait of its own.
+  const unseen = file.fieldOverrides.filter(({ indexes }) => indexes.length).map(({ collectionGroup, fieldPath }) => `${collectionGroup}.${fieldPath}`);
+  assert.deepEqual(unseen, ['members.uid']);
+  const text = fs.readFileSync(path.join(root, '.github/workflows/deploy-console.yml'), 'utf8');
+  const order = ['--only firestore --project', 'uses: google-github-actions/setup-gcloud@', 'run: node scripts/firestore-indexes.cjs wait console', 'run: node ../scripts/deploy-functions.cjs'].map((part) => text.indexOf(part));
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), order.join(' '));
+  // The command exists, and with no project it stops before any request.
+  const { status, stderr } = spawnSync(process.execPath, [path.join(__dirname, 'firestore-indexes.cjs'), 'wait', 'console'], { encoding: 'utf8', env: { PATH: process.env.PATH } });
+  assert.deepEqual([status, /a valid project id is missing/.test(stderr)], [1, true]);
 });

@@ -149,6 +149,16 @@ jobs:
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
         run: node ../scripts/firebase-deploy.cjs --only firestore --project "$CONSOLE_PROJECT_ID"
 
+      # A query whose index is still building fails, so new functions wait, as
+      # on a client site (#2480). A rollback needs no index that is not there.
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        if: ${{ !inputs.allow_older_sha }}
+      - name: Wait until every index is ready
+        if: ${{ !inputs.allow_older_sha }}
+        env:
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
+        run: node scripts/firestore-indexes.cjs wait console
+
       # The same batches of 10 as a client site (#2294): one full deploy
       # started every changed function at once and used up the CPU quota.
       # This step keeps the name "Deploy": a retry of an older run reads it

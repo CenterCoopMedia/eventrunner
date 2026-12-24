@@ -12,6 +12,7 @@
 // `SentenceFigure` marks a figure inside the sentence. It is exported so a
 // caller composes the sentence in its own words, with as many figures as
 // the fact has.
+import './FigureSentence.css';
 
 /** One figure inside the sentence. */
 export function SentenceFigure({ children }) {
