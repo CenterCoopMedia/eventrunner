@@ -55,8 +55,9 @@ const SLOW_LOAD = { timeout: 90_000 };
 
 // The bar's words and buttons are whole and on screen.
 async function expectUnclipped(page) {
-  // Measured where the bar comes to rest, after it slides in.
-  await bar(page).evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+  // Measured where the bar comes to rest, after it and the panel around it slide in.
+  await page.evaluate(() => Promise.allSettled(globalThis.document.getAnimations()
+    .filter((animation) => animation.effect.getComputedTiming().endTime !== Infinity).map((animation) => animation.finished)));
   const box = await bar(page).evaluate((element) => {
     const text = element.querySelector('.admin-hold-bar__text');
     const rect = element.getBoundingClientRect();
@@ -214,6 +215,48 @@ test.describe.serial('one editor at a time', () => {
 
     await phone.getByRole('button', { name: 'Close' }).click();
     await expect.poll(async () => (await holdRef.get()).exists).toBe(false);
+  });
+
+  test('a hold whose browser is gone passes on by itself, goes back if that tab returns, and an open tab keeps its own (issue 2582)', async () => {
+    test.setTimeout(240_000);
+    // An open tab answers the check.
+    await holdRef.delete();
+    const first = await operator.newPage();
+    await first.goto(updatePath);
+    await expect(line(first, EDITING)).toBeVisible(SLOW_LOAD);
+    let checks = 0;
+    const stop = holdRef.onSnapshot((snapshot) => { if (snapshot.data()?.check) checks += 1; });
+    const phone = await staff.newPage();
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await phone.goto(updatePath);
+    await expect(phone.getByRole('region', { name: `${ADMIN_EMAIL} is editing this.` })).toBeVisible(SLOW_LOAD);
+    await expect.poll(() => checks, SLOW_LOAD).toBe(1);
+    await expect.poll(async () => 'check' in (await holdRef.get()).data()).toBe(false);
+    stop();
+    await expect(line(first, EDITING)).toBeVisible();
+    await phone.goto('/admin');
+
+    // The operator's tab loses its connection, so it cannot answer.
+    await operator.setOffline(true);
+    await phone.addInitScript(watchShift);
+    await phone.goto(updatePath);
+    await expect(phone.getByRole('region', { name: `${ADMIN_EMAIL} is editing this.` })).toContainText('Checking if they are still here', SLOW_LOAD);
+    await expectUnclipped(phone);
+    await expect(phone.getByRole('textbox', { name: 'Title' })).toBeDisabled();
+    await expect(line(phone, EDITING)).toBeVisible({ timeout: 40_000 });
+    expect((await holdRef.get()).data()).toMatchObject({ uid: staffUid, takenFromUid: operatorUid, unanswered: true });
+    const passed = await shift(phone);
+    console.log(`edit hold phone CLS from load to a passed hold ${passed.load.toFixed(4)}`);
+    expect(shown(passed.load)).toBe(0);
+
+    // It returns before the staff member changed anything, and has the record again.
+    await operator.setOffline(false);
+    await expect.poll(async () => (await holdRef.get()).data().uid, SLOW_LOAD).toBe(operatorUid);
+    await expect(line(first, EDITING)).toBeVisible();
+    await expect(phone.getByRole('region', { name: `${ADMIN_EMAIL} is editing this.` })).toBeVisible();
+    await first.close();
+    await phone.close();
+    await holdRef.delete();
   });
 
   test('on a full page, the bar floats clear of the page, and the holder keeps the record when asked', async () => {

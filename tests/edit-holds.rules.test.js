@@ -173,4 +173,43 @@ describe('edit holds', () => {
       ...self(QUINN), since: serverTimestamp(), ...previous(ROWAN), handedOver: true,
     }));
   });
+
+  it('lets a reader check a hold whose tab answers, and only its holder answer (issue 2582)', async () => {
+    const rowan = client(ROWAN);
+    const quinn = client(QUINN);
+    const ref = (db) => doc(db, HOLD);
+    const check = (db) => updateDoc(ref(db), { check: serverTimestamp() });
+    const answer = (db) => updateDoc(ref(db), { check: deleteField() });
+    const replace = (db, person, extra) => setDoc(ref(db), { ...self(person), answers: true, since: serverTimestamp(), ...previous(ROWAN), ...extra });
+
+    // A tab from before the check does not answer, so it cannot be checked.
+    await claim(rowan, ROWAN);
+    await assertFails(check(quinn));
+    await assertSucceeds(deleteDoc(ref(rowan)));
+
+    await assertFails(setDoc(ref(rowan), { ...self(ROWAN), answers: false, since: serverTimestamp() }));
+    await assertFails(setDoc(ref(rowan), { ...self(ROWAN), answers: true, unanswered: true, since: serverTimestamp() }));
+    await assertSucceeds(setDoc(ref(rowan), { ...self(ROWAN), answers: true, since: serverTimestamp() }));
+    await assertFails(replace(quinn, QUINN, { unanswered: true }));
+    await assertFails(updateDoc(ref(quinn), { check: Timestamp.fromMillis(0) }));
+    await assertFails(updateDoc(ref(quinn), { check: serverTimestamp(), away: true }));
+    await assertFails(check(client(OUTSIDER)));
+    await assertSucceeds(check(quinn));
+    await assertFails(answer(quinn));
+    await assertSucceeds(answer(rowan));
+    expect(await read(quinn)).not.toHaveProperty('check');
+
+    await assertSucceeds(check(quinn));
+    await assertFails(replace(quinn, QUINN, { unanswered: 'yes' }));
+    await assertSucceeds(replace(quinn, QUINN, { unanswered: true }));
+
+    // The silent holder returns, asks and is given the record.
+    await assertSucceeds(updateDoc(ref(rowan), { ask: { ...self(ROWAN), answers: true, at: serverTimestamp() } }));
+    const handed = { ...self(ROWAN), since: serverTimestamp(), ...previous(QUINN), handedOver: true };
+    await assertFails(setDoc(ref(quinn), { ...handed, answers: true, unanswered: true }));
+    await assertSucceeds(setDoc(ref(quinn), { ...handed, answers: true }));
+    // Nor does a hand over say an asker's tab answers when it did not say so.
+    await assertSucceeds(ask(quinn, QUINN));
+    await assertFails(setDoc(ref(rowan), { ...self(QUINN), answers: true, since: serverTimestamp(), ...previous(ROWAN), handedOver: true }));
+  });
 });
