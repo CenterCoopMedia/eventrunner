@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
-import { ADMIN_EMAIL, APP_BASE_URL, adminDb, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, APP_BASE_URL, adminAuth, adminDb, signIn } from './helpers.mjs';
 
 const TYPE = { id: 'general', name: 'General admission', description: 'Full-event admission.', unitAmount: 2500, capacity: 20, active: true, available: true, visibility: 'public', remaining: 20, minPerOrder: 1, maxPerOrder: 4, salesStartAt: null, salesEndAt: null };
 const CATALOG = { schemaVersion: 1, revision: 1, published: true, salesPaused: false, currency: 'usd', capacity: 20, maxPerOrder: 4, refundPolicy: 'Contact the organizer before the event to request a refund.', taxTreatment: 'inclusive', commercialTermsConfirmed: true, salesStartAt: null, salesEndAt: null, ticketTypes: [TYPE] };
@@ -246,6 +246,40 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await expect(page.getByRole('button', { name: 'Print tickets' })).toBeHidden();
     await expect(page.getByText(TICKET.externalId, { exact: true })).toBeVisible();
     await screenshot(page, 'stripe-ticket-print', page.locator('.ticket-document'));
+  });
+
+  // Refs #2667: a saved order held the page until the buyer opened it, also
+  // after the order had ended.
+  for (const width of [390, 1280]) test(`a saved order that ended gives way to a new one at ${width}px`, async ({ page }) => {
+    let answer = { status: 'pending', paymentStatus: 'unpaid' };
+    await mockEndpoint(page, 'ticketingCatalog', async () => PUBLIC);
+    await mockEndpoint(page, 'ticketingOrderStatus', async () => ({ ...ORDER, tickets: [], ...answer }));
+    await page.setViewportSize({ width, height: 844 });
+    await signIn(page, ADMIN_EMAIL);
+    const uid = (await adminAuth().getUserByEmail(ADMIN_EMAIL)).uid;
+    await page.evaluate(([key, orderId]) => sessionStorage.setItem(key, JSON.stringify({ orderId })), [`eventrunner.ticket-checkout.${uid}`, ORDER.orderId]);
+
+    await page.goto('/tickets');
+    await expect(page.getByRole('button', { name: 'Resume existing checkout' })).toBeVisible();
+
+    answer = { status: 'paid', paymentStatus: 'succeeded' };
+    await page.reload();
+    await expect(page.getByText('Your earlier order is confirmed and its tickets are issued.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resume existing checkout' })).toHaveCount(0);
+    await assertPageFits(page, 'A finished earlier order');
+    await screenshot(page, `stripe-earlier-order-paid-${width}`);
+
+    answer = { status: 'expired', paymentStatus: 'expired' };
+    await page.reload();
+    await expect(page.getByText('Your earlier order expired. Nothing was charged.')).toBeVisible();
+    const add = page.getByRole('button', { name: 'Add 1 General admission ticket' });
+    await expect(add).toBeVisible();
+    await assertPageFits(page, 'A new order after an expired one');
+    await screenshot(page, `stripe-earlier-order-expired-${width}`);
+    // Nothing is left of the old order after a reload.
+    await page.reload();
+    await expect(add).toBeVisible();
+    await expect(page.getByText('Your earlier order expired. Nothing was charged.')).toHaveCount(0);
   });
 
   // Refs #676. The console and Stripe are stand-ins: Stripe's page sends the
