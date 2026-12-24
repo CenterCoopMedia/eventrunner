@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { createPath, useLocation, useNavigate } from 'react-router';
+import { resolveDisplayVariant } from 'shared/builtInSpanish';
 import { contentLanguages, resolveContentVariant } from 'shared/contentLanguages';
 import { homepageMetadata } from 'shared/homepageMetadata';
 import { languageFromSearch, withContentLanguage } from 'shared/languageUrls';
@@ -157,7 +158,7 @@ export default function PublicLanguageRuntime({ onChange }) {
 
 function translatedRecord(record, kind, event) {
   if (!record) return record;
-  const { value, language } = resolveContentVariant(record, kind, 'es', event);
+  const { value, language } = resolveDisplayVariant(record, kind, 'es', event);
   return { ...value, publicLanguage: language };
 }
 

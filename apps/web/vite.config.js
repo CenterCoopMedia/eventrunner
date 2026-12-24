@@ -255,6 +255,8 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/recentMessages',
       'shared/webVitals',
       'shared/contentLanguages',
+      'shared/builtInSpanish',
+      'shared/dayLabel',
       'shared/languageUrls',
     ],
   },

@@ -4,6 +4,7 @@
 // Editorial base restyle (design brief §2.1, §5.1): the day head is the same
 // folio-on-a-rule SectionHead device Schedule.jsx uses, and the page actions
 // are ruled rectangles rather than filled pill buttons.
+import { dayLabel } from 'shared/dayLabel';
 import { Fragment, useMemo, useState } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -314,7 +315,7 @@ export default function MySchedule() {
                 variant="folio"
                 level={2}
                 id={`my-day-${day.id}`}
-                title={day.label}
+                title={dayLabel(day.label, language)}
                 folio={
                   formatDayDate(day, eventConfig.timezone, language) ? (
                     <time dateTime={day.date}>{formatDayDate(day, eventConfig.timezone, language)}</time>

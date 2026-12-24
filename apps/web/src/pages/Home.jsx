@@ -1,5 +1,6 @@
 // Home owns the visible hero heading, CMS actions, and optional artwork.
 // Other CMS sections stay in their authored order through SystemPage.
+import { dayLabel } from 'shared/dayLabel';
 import { lazy, Suspense, useId, useState } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { usePublicContent as useContent } from '../contexts/PublicLanguageProvider.jsx';
@@ -103,7 +104,7 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
                 className={cards ? 'site-card home-day' : 'flex flex-wrap items-baseline justify-between gap-x-md gap-y-3xs border-t-hairline border-t-rule-hairline py-sm'}
               >
                 <h3 className="font-heading text-h3 font-semibold text-text-primary">
-                  {day.label}
+                  {dayLabel(day.label, language)}
                 </h3>
                 <p className={cards ? 'text-body text-text-secondary' : 'font-mono text-caption text-text-secondary'}>
                   <time dateTime={day.date}>{formatDayDate(day, timezone, language) ?? day.date}</time>

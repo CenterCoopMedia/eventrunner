@@ -5,6 +5,7 @@
 // volunteers, or a paste into any tool needs. It mirrors the printed
 // handout's completeness: every day, every session, every calling point,
 // the line and the room — and it adds nothing the page does not state.
+import { dayLabel } from 'shared/dayLabel';
 import { formatDayDate } from './eventTime.js';
 import { formatSessionStart, formatSessionTimeRange } from './sessionTime.js';
 import { withCallingPoints } from './scheduleGrid.js';
@@ -58,7 +59,7 @@ export function schedulePlainText({
   for (const day of safeDays) {
     const date = formatDayDate(day, eventConfig?.timezone, language);
     out.push('');
-    out.push(date ? `${day.label} · ${date}` : String(day.label ?? ''));
+    out.push(date ? `${dayLabel(day.label, language)} · ${date}` : dayLabel(day.label, language));
 
     const entries = withCallingPoints(sessionsByDay?.get(day.id) ?? []);
     if (entries.length === 0) {

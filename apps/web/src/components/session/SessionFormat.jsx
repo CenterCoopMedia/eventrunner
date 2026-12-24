@@ -12,14 +12,17 @@
 // guidelines, User interface). Keynote emphasis is a flat tint plus the word
 // itself — never a colored edge, and never color alone (§8.1).
 import Tag from '../editorial/Tag.jsx';
+import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
+import { sessionFormatWord } from '../../lib/sessionTypes.js';
 
 /**
  * @param {{ format?: unknown }} props the session's stored `type` value
  */
 export default function SessionFormat({ format }) {
+  const { language } = usePublicLanguage();
   if (typeof format !== 'string' || !format) return null;
   // Session formats are CMS vocabulary — presented, never interpreted,
   // except the platform-level keynote emphasis token from config/theme
   // (ADR 0001, decision 10).
-  return <Tag tone={format === 'keynote' ? 'keynote' : 'default'}>{format}</Tag>;
+  return <Tag tone={format === 'keynote' ? 'keynote' : 'default'}>{sessionFormatWord(format, language)}</Tag>;
 }

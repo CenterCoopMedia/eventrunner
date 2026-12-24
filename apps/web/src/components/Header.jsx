@@ -66,6 +66,14 @@ function useNameFit(barRef, name) {
           else delete node.dataset.fit;
         }
       };
+      // The navigation moves under the name, with the languages at its end,
+      // before the name gets smaller to make room for them.
+      if (bar.querySelector(':scope > .site-header-languages')) {
+        mark(titles, null);
+        mark(datelines, null);
+        delete bar.dataset.languages;
+        if (wide.matches && navWraps(bar)) bar.dataset.languages = 'below';
+      }
       for (const dateStep of wide.matches && datelines.length ? [null, 'two'] : [null]) {
         mark(datelines, dateStep);
         for (const step of wide.matches ? [null, 'step', 'two'] : [null]) {
@@ -109,6 +117,7 @@ function useNameFit(barRef, name) {
  *   mobileControl?: import('react').ReactNode, // small-screen navigation disclosure
  *   phoneLayout?: string | null, // the phone header drawn (#2055), null for the classic one
  *   actions?: import('react').ReactNode, // the account control and the ticket button
+ *   languages?: import('react').ReactNode, // from 640px, the language choice at the end of the bar (#2055)
  *   children?: import('react').ReactNode,  // the navigation
  * }} props
  */
@@ -126,6 +135,7 @@ export default function Header({
   mobileControl = null,
   phoneLayout = null,
   actions = null,
+  languages = null,
 }) {
   const markArt = useMotifArt('nameplate-mark');
   const barRef = useRef(null);
@@ -256,6 +266,7 @@ export default function Header({
         {mobileControl}
         {children}
         {actions}
+        {languages ? <div className="site-header-languages no-print">{languages}</div> : null}
       </div>
     </div>
   );

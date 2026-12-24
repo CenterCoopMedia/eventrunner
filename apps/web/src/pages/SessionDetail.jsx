@@ -3,6 +3,7 @@
 // navigation bypasses the nav, so the route itself must gate too, matching
 // the Speakers.jsx pattern). A session id that does not resolve to a
 // visible cmsSchedule doc 404s here rather than rendering a blank page.
+import { dayLabel } from 'shared/dayLabel';
 import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
@@ -146,7 +147,7 @@ export default function SessionDetail() {
           </p>
         ) : null}
         <p className="mt-2xs font-data text-caption text-text-secondary">
-          {day ? <span>{day.label}</span> : null}
+          {day ? <span>{dayLabel(day.label, language)}</span> : null}
           {day && range ? ' · ' : null}
           {range ? (
             <span className="font-mono">

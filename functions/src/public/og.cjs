@@ -308,6 +308,7 @@ const { homepageMetadata } = require('shared/homepageMetadata');
 const {
   contentLanguages, resolveContentVariant, resolveEventText, selectContentLanguage, publicRouteUrls, publishedSpanishSections,
 } = require('shared/contentLanguages');
+const { resolveDisplayVariant } = require('shared/builtInSpanish');
 const { withContentLanguage } = require('shared/languageUrls');
 const { isValidDocId } = require('../cms/store.cjs');
 const { readComingSoon } = require('../cms/launch.cjs');
@@ -1434,7 +1435,7 @@ function resolveRouteMeta({
   // one page. shared/page pageHeading is the same read the app's own tab
   // title makes (apps/web/src/lib/useDocumentTitle.js), which is what keeps
   // the served title from changing on the first in-app navigation.
-  const { value: page } = resolveContentVariant(subject.doc, 'page', language, event);
+  const { value: page } = resolveDisplayVariant(subject.doc, 'page', language, event);
   return { ...described, title: titled(pageHeading(page)) };
 }
 

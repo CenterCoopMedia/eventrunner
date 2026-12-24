@@ -36,6 +36,7 @@ import { useContent } from '../contexts/ContentContext.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
 import { useHomeLook } from './homeLook.js';
 import { sectionNaming } from './sectionNaming.jsx';
+import { storedImageSize } from '../lib/storedImageSize.js';
 import AssetImage from './media/AssetImage.jsx';
 import { isSafeHref } from '../lib/sanitizeHtml.js';
 import ExternalLink from './ExternalLink.jsx';
@@ -69,6 +70,12 @@ const MARK_SIZES = Object.freeze([
  * width from the srcset, and the mark is always drawn to its box.
  */
 const MARK_SIZE_HINTS = Object.freeze(['15rem', '12rem', '9rem']);
+
+/** A logo's proportions, which close a lone sponsor's card up round it (siteLook.css). */
+function logoShape(path) {
+  const size = storedImageSize(path);
+  return size ? { '--logo-ratio': size.width / size.height } : undefined;
+}
 
 /** A tier's label, or the one heading an untiered group gets. */
 function tierLabel(tier, text = (english) => english) {
@@ -205,7 +212,7 @@ export default function SponsorWall({
         }}
       >
         {group.members.map((org) => (
-          <li key={org.id} className={cards ? 'site-card' : undefined}>
+          <li key={org.id} className={cards ? 'site-card' : undefined} style={cards ? logoShape(org.logoPath) : undefined}>
             {/* Decorative: the organization's name is directly under the
                 mark and links to the same place, so alt text here would
                 say it twice — and a logo file that has gone missing from

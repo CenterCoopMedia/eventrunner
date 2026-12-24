@@ -8,6 +8,7 @@
 //
 // The session titles and times are the event's own data. An event with the
 // bookmarking feature off draws nothing at all — there is nothing to list.
+import { dayLabel } from 'shared/dayLabel';
 import { useLayoutEffect, useMemo } from 'react';
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { usePublicContent as useContent } from '../../contexts/PublicLanguageProvider.jsx';
@@ -44,7 +45,7 @@ export default function MySessionsCard({ onWaitingChange }) {
     [eventConfig.days],
   );
   const dayIndex = useMemo(() => new Map(days.map((day, index) => [day.id, index])), [days]);
-  const dayLabel = useMemo(() => new Map(days.map((day) => [day.id, day.label])), [days]);
+  const dayNames = useMemo(() => new Map(days.map((day) => [day.id, dayLabel(day.label, language)])), [days, language]);
 
   // Programme order: the day's place in config/event.days, then the day's
   // own time order — the same two keys the schedule page sorts by, so the
@@ -101,7 +102,7 @@ export default function MySessionsCard({ onWaitingChange }) {
                   </Link>
                   <CancelledWord session={session} />{' '}
                   <span className="font-mono text-caption text-text-secondary">
-                    {[dayLabel.get(session.dayId), range ? [range.startLabel, range.endLabel].filter(Boolean).join('–') : null]
+                    {[dayNames.get(session.dayId), range ? [range.startLabel, range.endLabel].filter(Boolean).join('–') : null]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>

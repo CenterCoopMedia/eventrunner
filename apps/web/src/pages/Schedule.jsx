@@ -38,7 +38,7 @@ import SegmentedControl from '../components/forms/SegmentedControl.jsx';
 import ScheduleGrid from '../components/ScheduleGrid.jsx';
 import ScheduleCards from '../components/schedule/ScheduleCards.jsx';
 import { SessionTypeIcon } from '../components/schedule/SessionTypeChip.jsx';
-import { sessionTypeLabel, sessionTypeSlots } from '../lib/sessionTypes.js';
+import { sessionFormatWord, sessionTypeLabel, sessionTypeSlots } from '../lib/sessionTypes.js';
 import ActionIcon, { iconActionClass } from '../components/session/ActionIcon.jsx';
 import { resolveSiteStyle } from 'shared/themeAppearance';
 import SchedulePrint from '../components/SchedulePrint.jsx';
@@ -65,6 +65,7 @@ import {
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { formatDayDate, zonedDateTime, zoneLabel, zoneLine } from '../lib/eventTime.js';
+import { dayLabel } from 'shared/dayLabel';
 import { publicDayName } from '../lib/sessionTime.js';
 import { schedulePlainText } from '../lib/scheduleText.js';
 import { copyTextToClipboard } from '../lib/clipboard.js';
@@ -548,7 +549,7 @@ export default function Schedule() {
   // own times it says whose they are.
   const dayName = (day) => {
     const name = publicDayName(day, days, language);
-    return timeConfig.displayTimezone && name !== day.label?.trim() ? `${name} ${zoneSwitch.names.event}` : name;
+    return timeConfig.displayTimezone && name !== dayLabel(day.label, language).trim() ? `${name} ${zoneSwitch.names.event}` : name;
   };
   const activeDayName = activeDay ? dayName(activeDay) : '';
   const cardDateIsHead = Boolean(cardLayout && activeDayDate && activeDayName
@@ -667,10 +668,10 @@ export default function Schedule() {
       label: (
         <span className="session-type" data-type-slot={typeSlots.get(value)}>
           <SessionTypeIcon format={value} />
-          {sessionTypeLabel(value)} ({facetCounts.formats.get(value)})
+          {sessionTypeLabel(value, language)} ({facetCounts.formats.get(value)})
         </span>
       ),
-    } : { label: value, count: facetCounts.formats.get(value) }),
+    } : { label: sessionFormatWord(value, language), count: facetCounts.formats.get(value) }),
   }));
   const trackChoices = trackOptions.map((option) => ({ ...option, count: facetCounts.tracks.get(option.value) }));
   const formatGroup = formatOptions.length > 0 ? (
@@ -697,7 +698,7 @@ export default function Schedule() {
   // filters are narrowing the day. A removed chip leaves the document, so
   // focus moves to a neighbor first, or to the search when none is left.
   const activeFilters = [
-    ...formats.map((value) => ({ facet: 'formats', value, label: cardLayout ? sessionTypeLabel(value) : value })),
+    ...formats.map((value) => ({ facet: 'formats', value, label: cardLayout ? sessionTypeLabel(value, language) : sessionFormatWord(value, language) })),
     ...trackOptions.filter((option) => tracks.includes(option.value))
       .map((option) => ({ facet: 'tracks', value: option.value, label: option.label })),
   ];

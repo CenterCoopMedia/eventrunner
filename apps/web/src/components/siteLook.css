@@ -502,6 +502,16 @@
   inline-size: 100%;
   padding: 0;
 }
+/* One sponsor has no neighbour to line up with, so its card is as wide as its
+   words and its logo's own shape. A logo with no stored size keeps the box. */
+[data-home-look] .logo-wall > li:only-child {
+  flex-basis: auto;
+  max-inline-size: min(100%, 25rem);
+}
+[data-home-look] .logo-wall > li:only-child:has(> .logo-wall__mark) {
+  grid-template-columns: calc(min(var(--logo-wall-mark-size) * 0.6, 28vw) * min(1, var(--logo-ratio, 1.667) * 0.6)) minmax(0, auto);
+}
+[data-home-look] .logo-wall > li:only-child > .logo-wall__mark { aspect-ratio: var(--logo-ratio, 5 / 3); }
 [data-home-look='centered'] .logo-wall > li:not(:has(> .logo-wall__mark)) {
   justify-items: center;
   text-align: center;

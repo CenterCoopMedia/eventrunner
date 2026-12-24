@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sessionTypeIcon, sessionTypeLabel, sessionTypeSlots } from './sessionTypes.js';
+import { sessionTypeIcon, sessionFormatWord, sessionTypeLabel, sessionTypeSlots } from './sessionTypes.js';
 
 describe('sessionTypeLabel', () => {
   it('raises the first letter of an all-lowercase format', () => {
@@ -9,6 +9,15 @@ describe('sessionTypeLabel', () => {
   it('keeps a format the organizer cased themselves', () => {
     expect(sessionTypeLabel('iOS workshop')).toBe('iOS workshop');
     expect(sessionTypeLabel('Panel')).toBe('Panel');
+  });
+
+  it('says the everyday words in Spanish, and no other', () => {
+    expect(sessionTypeLabel('break', 'es')).toBe('Pausa');
+    expect(sessionTypeLabel('Workshop', 'es')).toBe('Taller');
+    expect(sessionTypeLabel('data workshop', 'es')).toBe('Data workshop');
+    expect(sessionFormatWord('break', 'es')).toBe('Pausa');
+    expect(sessionFormatWord('iOS workshop', 'es')).toBe('iOS workshop');
+    expect(sessionFormatWord('break', 'en')).toBe('break');
   });
 
   it('says nothing for a missing format', () => {
