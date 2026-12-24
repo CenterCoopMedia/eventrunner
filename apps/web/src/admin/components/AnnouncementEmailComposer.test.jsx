@@ -194,6 +194,30 @@ describe('AnnouncementEmailComposer', () => {
     expect(screen.queryByRole('button', { name: 'Show older sends' })).toBeNull();
   });
 
+  it('marks the audience for the server\'s refusal of an audience too large for one send (issue 2616)', async () => {
+    // resolveAudience's words (functions/src/announcements/audience.cjs) behind sends.cjs's prefix,
+    // parsed as the real AdminApiError does.
+    const { fieldErrorsOf } = await vi.importActual('../adminApi.js');
+    const message = 'Invalid announcement: audience: This audience holds 5200 addresses, and one send may reach at most 5000. Choose a smaller audience.';
+    respond({
+      listAnnouncementSends: listResponse([]),
+      previewAnnouncementEmail: () => {
+        throw Object.assign(new Error(message), { status: 400, code: 'bad-request', fieldErrors: fieldErrorsOf(message) });
+      },
+    });
+    await renderLoaded();
+    fillDraft();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    const alert = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    const words = 'This audience holds 5200 addresses, and one send may reach at most 5000. Choose a smaller audience.';
+    const audience = screen.getByLabelText('Audience');
+    expect(audience).toHaveAttribute('aria-invalid', 'true');
+    expect(audience).toHaveAccessibleDescription(expect.stringContaining(words));
+    fireEvent.click(within(alert).getByRole('button', { name: words }));
+    expect(audience).toHaveFocus();
+  });
+
   it('previews without sending, then confirms the count before the send, and sends in chunks', async () => {
     let sendCalls = 0;
     respond({
