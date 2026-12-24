@@ -36,7 +36,7 @@ const UNKNOWN_CODE = Symbol('unknown code');
 const NOBODY = 'No ticket has this name or code. Check the spelling, or type only the last name.';
 const NOT_A_TICKET = 'This QR code is not a ticket for this event. Nobody is checked in.';
 const NAME_NEEDS_NETWORK = 'Finding a name needs the network. This phone can save a ticket code.';
-const UNDO_NO_ANSWER = 'No answer came back, so the check-in still counts until the server says otherwise. Check the ticket again to see it.';
+const UNDO_NO_ANSWER = 'No answer came back. Close this and find the person by name to see if the check-in is undone. Do not scan the ticket: that checks the person in again.';
 // Without a network nobody can look up a name, so only a text that can be a code is saved.
 // Every code sold here has a digit; for an imported code without one, the volunteer says that it is a code.
 const LOOKS_LIKE_CODE = /\d/;
@@ -140,7 +140,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
   // Why the camera did not open.
   const [cameraNote, setCameraNote] = useState('');
   // A word typed without a network that can be a name or a code.
-  const [maybeCode, setMaybeCode] = useState('');
+  const [maybeCode, setMaybeCode] = useState(null);
   const busyRef = useRef(false);
   const formRef = useRef(null);
   const wrongDayRef = useRef(null);
@@ -177,7 +177,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
   const focusCode = () => { codeField()?.focus(); codeField()?.select(); };
 
   /** Send one check-in, or keep it on this phone when no answer comes. The same id makes a repeat safe. */
-  async function send(body, { typed = false } = {}) {
+  async function send(body, { typed = false, entry = queue.start(body) } = {}) {
     // On another event day, by the server's rule, the same ticket is a new check-in.
     // The time between the scans is right also on a phone whose clock is wrong.
     const dated = days.filter((day) => day.date);
@@ -187,7 +187,6 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
       queue.flush();
       return { result: 'saved', again: true, id: saved.id, at: saved.at, code: body.ticketId };
     }
-    const entry = queue.start(body);
     try {
       return await queue.send(entry).catch((err) => {
         if (err.code === ALREADY_RAN) return queue.send(entry);
@@ -195,7 +194,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
       });
     } catch (err) {
       if (!isUnsent(err)) throw err;
-      if (typed && !LOOKS_LIKE_CODE.test(body.ticketId)) throw Object.assign(new Error(NAME_NEEDS_NETWORK), { code: 'name-offline', ticketId: body.ticketId });
+      if (typed && !LOOKS_LIKE_CODE.test(body.ticketId)) throw Object.assign(new Error(NAME_NEEDS_NETWORK), { code: 'name-offline', entry });
       queue.save(entry);
       return { result: 'saved', id: entry.id, at: entry.at, code: body.ticketId };
     }
@@ -234,7 +233,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
     setBusy(true);
     setError('');
     setCodeRefusal(null);
-    setMaybeCode('');
+    setMaybeCode(null);
     try {
       const response = await request();
       if (lookup && response.result === 'invalid' && !response.ticket) return UNKNOWN_CODE;
@@ -256,7 +255,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
         setResult(null);
         clearWrongDay();
         setError('This ticket changed after you checked it. Check it again.');
-      } else if (err.code === 'name-offline') setMaybeCode(err.ticketId);
+      } else if (err.code === 'name-offline') setMaybeCode(err.entry);
       else setError(isUnsent(err) && correction ? UNDO_NO_ANSWER : plannerMessage(err.message));
       return false;
     } finally { busyRef.current = false; setBusy(false); }
@@ -342,10 +341,12 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
 
   const wrongDay = result?.result === 'wrong_day';
   // The saved check-in on the card was sent since: the card says so, or the refusal takes its place.
+  // A second scan of a saved ticket stays a warning.
+  const again = Boolean(result?.again);
   const sent = result?.result === 'saved' && !queue.waiting.some((entry) => entry.id === result.id);
   const sentRefused = sent && queue.problems.some((entry) => entry.id === result.id);
   const tone = result?.result === 'invalid' ? 'error' : result?.result === 'corrected' ? 'neutral'
-    : wrongDay || result?.result === 'already_checked_in' || (result?.result === 'saved' && !sent) ? 'caution' : 'ok';
+    : wrongDay || result?.result === 'already_checked_in' || (result?.result === 'saved' && (again || !sent)) ? 'caution' : 'ok';
   const todayText = today ? validOnText([today], days) : null;
   return <Panel title="Check in a person" description="Scan a ticket, or type a name. The camera picture stays on this phone and is never saved.">
     {severalDays ? <p className="mb-sm text-admin-sm text-admin-ink-secondary">{today === null
@@ -354,10 +355,10 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
     <WaitingCheckIns queue={queue} />
     {camera ? <DoorCamera busy={busy} paused={busy || Boolean(correction) || Boolean(wrongDayReason)} onCode={checkSeen} onClose={() => closeCamera()} onRefused={closeCamera} />
     : <form ref={formRef} className="space-y-sm" onSubmit={(event) => { event.preventDefault(); check(); }}>
-      <TextField label="Name or ticket code" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={codeRefusal?.message ?? (error && !correction && !ticketId.trim() ? error : undefined)} onChange={(value) => { setTicketId(value); setResult(null); setFound(null); setCodeRefusal(null); setMaybeCode(''); setCameraNote(''); clearWrongDay(); }} />
+      <TextField label="Name or ticket code" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={codeRefusal?.message ?? (error && !correction && !ticketId.trim() ? error : undefined)} onChange={(value) => { setTicketId(value); setResult(null); setFound(null); setCodeRefusal(null); setMaybeCode(null); setCameraNote(''); clearWrongDay(); }} />
       <div className="flex flex-wrap gap-sm">
         <button type="submit" className={primaryButtonClass} aria-busy={busy} aria-disabled={busy}>{busy ? 'Checking the ticket…' : 'Check in or find'}</button>
-        <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => { setCamera(true); setCameraNote(''); setResult(null); setFound(null); setError(''); setCodeRefusal(null); setMaybeCode(''); clearWrongDay(); }}>Scan with the camera</button>
+        <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => { setCamera(true); setCameraNote(''); setResult(null); setFound(null); setError(''); setCodeRefusal(null); setMaybeCode(null); clearWrongDay(); }}>Scan with the camera</button>
       </div>
     </form>}
     {cameraNote ? <div className="mt-sm"><Notice tone="error" message={cameraNote} /></div> : null}
@@ -365,14 +366,14 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
     {error && !correction ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
     {maybeCode ? <div className="mt-sm space-y-sm">
       <Notice tone="error" message={NAME_NEEDS_NETWORK} />
-      <button type="button" className={`${secondaryButtonClass} wrap-anywhere`} aria-disabled={busy} onClick={async () => { if (!busyRef.current && await run(() => send({ ticketId: maybeCode }))) focusCode(); }}>Save “{maybeCode}” as a ticket code</button>
+      <button type="button" className={`${secondaryButtonClass} wrap-anywhere`} aria-disabled={busy} onClick={async () => { if (!busyRef.current && await run(() => send(maybeCode.body, { entry: maybeCode }))) focusCode(); }}>Save “{maybeCode.body.ticketId}” as a ticket code</button>
     </div> : null}
     {found ? <FoundPeople found={found} busy={busy} timezone={timezone} onCheckIn={checkPerson} /> : null}
     {result && !sentRefused ? <div className="mt-md space-y-sm">
       <div className={`space-y-xs rounded-admin border-admin-strong p-md ${CARD_TONES[tone]}`}>
-        <p role={tone === 'error' ? 'alert' : 'status'} className="text-admin-base font-bold">{(sent && 'Sent. The check-in is recorded.') || (result.result === 'invalid' && REFUSED[result.why] && `Do not admit. ${REFUSED[result.why]}`) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'}</p>
+        <p role={tone === 'error' ? 'alert' : 'status'} className="text-admin-base font-bold">{(sent && (again ? RESULT_MESSAGES.already_checked_in : 'Sent. The check-in is recorded.')) || (result.result === 'invalid' && REFUSED[result.why] && `Do not admit. ${REFUSED[result.why]}`) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'}</p>
         {result.result === 'saved' ? <>
-          {result.again && !sent ? <p className="text-admin-lg">This phone already saved this ticket at {arrivalTime(result.at, timezone)}. Do not admit a second person with it.</p> : null}
+          {again ? <p className="text-admin-lg">This phone already saved this ticket at {arrivalTime(result.at, timezone)}. Do not admit a second person with it.</p> : null}
           <p className="wrap-anywhere font-admin-data text-admin-sm">{result.code}</p>
         </> : null}
         {result.ticket ? <>
