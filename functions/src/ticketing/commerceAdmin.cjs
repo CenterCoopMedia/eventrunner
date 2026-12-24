@@ -98,6 +98,11 @@ function staffTicket(ticket, id) {
       .map(({ at, wrongDay }) => ({ at: iso(at), day: wrongDay.day, reason: wrongDay.reason })),
   };
 }
+/** The ticket for a door volunteer: what the door screen shows, without the address, the order or the account. */
+function doorTicket(ticket, id) {
+  const { externalId, firstName, lastName, ticketClass, status, addOns, checkedInAt, arrivals, dayIds } = publicTicket(ticket, id);
+  return { id, externalId, firstName, lastName, ticketClass, status, addOns, checkedInAt, arrivals, dayIds };
+}
 /**
  * The order as a staff view confirms it. The resend round is left out: a
  * resend changes no admission, so it must not make another open view of the
@@ -940,7 +945,7 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
     if (req.method !== 'POST') { res.set('Allow', 'POST'); return sendError(res, 405, 'method-not-allowed', 'Use POST.'); }
     const body = req.body || {};
     const undo = body.action === 'undo';
-    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: 'staff' });
+    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: 'staff', door: true });
     if (!actor.ok) return sendError(res, actor.status, actor.code, actor.message);
     if (provider?.name !== 'stripe') return sendError(res, 409, 'provider-unavailable', 'Native check-in is not configured for this event.');
     const policy = await checkDemoWrites({ db });
@@ -973,7 +978,7 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         const subject = { ticketIds: [ticketId], ...(imported ? { docPath: ref.path } : { orderId: ticket.orderId }) };
         const account = ticket.claimedByUid ? await tx.get(db.collection('users').doc(ticket.claimedByUid)) : null;
         const reviewedTicket = (value) => ({
-          ...staffTicket(value, ticketId), confirmationVersion: confirmationVersion(ref.path, value), undo: undoRight(actor, value),
+          ...(actor.tier === 'door' ? doorTicket : staffTicket)(value, ticketId), confirmationVersion: confirmationVersion(ref.path, value), undo: undoRight(actor, value),
         });
         const dto = reviewedTicket(ticket);
         if (undo) {
@@ -998,6 +1003,7 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         if (wrongDay && body.reason === undefined) {
           return { result: 'wrong_day', ticket: dto, today, otherTicket: await ticketForDay(db, tx, ticket, today, (row) => arrivedOnDay(row, at, event)) };
         }
+        if (wrongDay && actor.tier === 'door') fail(403, 'forbidden', 'Ask a member of staff to admit this person on the wrong day.');
         if (wrongDay) requireConfirmation(body.expectedVersion, ref.path, ticket);
         const wrongDayReason = wrongDay ? reasonOf(body) : null;
         const arrival = { at, byUid: actor.uid, ...(wrongDay ? { wrongDay: { day: today, reason: wrongDayReason } } : {}) };
