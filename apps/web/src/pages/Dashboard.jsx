@@ -8,6 +8,7 @@
 // says so or draws nothing, and holds back none after it.
 import { Fragment, useState } from 'react';
 import { useOutletContext } from 'react-router';
+import { siteHasRoute } from 'shared/routing';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import AdminEntryLink from '../components/AdminEntryLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -85,6 +86,8 @@ export default function Dashboard() {
           {text('Welcome back', 'Hola de nuevo')}{profile?.displayName ? `, ${profile.displayName}` : ''}.
           {features.events === true ? null : text(' This is your place at the event.', ' Aquí tienes todo lo tuyo en el evento.')}
         </p>
+        {/* At the door this is the page a person opens to reach the ticket code. */}
+        {siteHasRoute('tickets/mine', features) ? <Link to="/tickets/mine" className={`${primaryActionClass} mt-md`}>{text('Your tickets', 'Tus entradas')}</Link> : null}
         <AdminEntryLink account={accountViews} />
       </header>
 

@@ -95,7 +95,6 @@ export default function MyTickets() {
   if (!user.emailVerified) return <article className="space-y-md">{heading}<p>{text('Sign in with an emailed code to verify your ticket email.', 'Inicia sesión con un código enviado por correo para verificar el correo de tu entrada.')}</p><Link to="/signin" className={secondaryActionClass}>{text('Open sign-in', 'Ir a iniciar sesión')}</Link></article>;
   return <article className="ticket-print-page min-w-0 space-y-lg text-body text-text-primary">
     {heading}
-    <div className="space-y-sm no-print"><p>{text('These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Tu cuenta verificada reclamó estas entradas. Para agregar otra entrada asignada a ti, reclámala con su número de pedido. Los datos de pago de quien compró son privados.')}</p><button type="button" className={secondaryActionClass} aria-busy={updating} aria-disabled={updating} onClick={() => { if (!updating) setRefresh((value) => value + 1); }}>{updating ? text('Refreshing tickets…', 'Actualizando entradas…') : text('Refresh tickets', 'Actualizar entradas')}</button></div>
     {error ? <p role="alert" className="text-danger">{error}</p> : null}
     <LoadingState
       active={loadingTickets || updating}
@@ -107,9 +106,14 @@ export default function MyTickets() {
       onRetry={retryTickets}
     />
     <section aria-label={text('Tickets', 'Tus entradas')} aria-busy={busy || loadingTickets} className="space-y-lg">
-    {tickets?.length ? <p role={noAnswer ? 'alert' : undefined} className="no-print text-text-secondary">{text(`Saved at ${savedTime(loaded.at, language)}.`, `Guardado: ${savedTime(loaded.at, language)}.`)}{noAnswer ? text(' No connection.', ' Sin conexión.') : null}</p> : null}
-    {tickets?.length ? <TicketDocuments tickets={tickets} eventName={eventConfig.name} timezone={eventConfig.timezone} days={eventConfig.days} /> : tickets ? <section className="space-y-sm"><h2 className="font-heading text-h2">{text('No tickets found for this account', 'No encontramos entradas en esta cuenta')}</h2><p>{text('Use the email assigned by the purchaser. If you have an order reference, you can check it through the ticket claim form.', 'Usa el correo que indicó la persona que compró la entrada. Si tienes un número de pedido, puedes comprobarlo en el formulario para reclamar entradas.')}</p><Link to="/ticket/claim" className={secondaryActionClass}>{text('Claim an existing ticket', 'Reclamar una entrada')}</Link></section> : null}
+    {tickets?.length ? <TicketDocuments tickets={tickets} eventName={eventConfig.name} timezone={eventConfig.timezone} days={eventConfig.days} underPageTitle /> : tickets ? <section className="space-y-sm"><h2 className="font-heading text-h2">{text('No tickets found for this account', 'No encontramos entradas en esta cuenta')}</h2><p>{text('Use the email assigned by the purchaser. If you have an order reference, you can check it through the ticket claim form.', 'Usa el correo que indicó la persona que compró la entrada. Si tienes un número de pedido, puedes comprobarlo en el formulario para reclamar entradas.')}</p><Link to="/ticket/claim" className={secondaryActionClass}>{text('Claim an existing ticket', 'Reclamar una entrada')}</Link></section> : null}
     {loaded && user && loaded.uid === user.uid && loaded.nextCursor ? <button type="button" className={`${secondaryActionClass} no-print`} aria-busy={busy} aria-disabled={busy} onClick={() => loadMore()}>{busy ? text('Loading tickets…', 'Cargando entradas…') : text('Load more tickets', 'Cargar más entradas')}</button> : null}
+    {tickets?.length ? <p role={noAnswer ? 'alert' : undefined} className="no-print text-text-secondary">{text(`Saved at ${savedTime(loaded.at, language)}.`, `Guardado: ${savedTime(loaded.at, language)}.`)}{noAnswer ? text(' No connection.', ' Sin conexión.') : null}</p> : null}
     </section>
+    {/* Not under the first wait: the tickets would push it down the page. */}
+    {loadingTickets ? null : <div className="space-y-sm no-print">
+      {tickets?.length ? <p>{text('These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Tu cuenta verificada reclamó estas entradas. Para agregar otra entrada asignada a ti, reclámala con su número de pedido. Los datos de pago de quien compró son privados.')}</p> : null}
+      <button type="button" className={secondaryActionClass} aria-busy={updating} aria-disabled={updating} onClick={() => { if (!updating) setRefresh((value) => value + 1); }}>{updating ? text('Refreshing tickets…', 'Actualizando entradas…') : text('Refresh tickets', 'Actualizar entradas')}</button>
+    </div>}
   </article>;
 }

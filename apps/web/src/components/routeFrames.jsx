@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { pageHeading } from 'shared/page';
+import { siteHasRoute } from 'shared/routing';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { useContent } from '../contexts/ContentContext.jsx';
@@ -15,7 +16,7 @@ import SystemPage from './SystemPage.jsx';
 import { Bar, Control, Label } from './PageShape.jsx';
 
 export { default as PageShape, PAGE_SHAPES } from './PageShape.jsx';
-import { secondaryActionClass } from './controlClasses.js';
+import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
 import { backToSponsors, updatesTitle } from '../lib/pageTitles.js';
 
 // A page whose first wait sits under its own heading, or in its own column,
@@ -210,8 +211,9 @@ function MyScheduleFrame({ children }) {
 }
 
 function DashboardFrame({ children }) {
+  const { features } = useEventConfig();
   const { text } = usePublicLanguage();
-  return <article><header><h1 className={H1}>{text('Dashboard', 'Panel personal')}</h1><Line className="mt-xs text-body" /></header><Below gap="mt-xl">{children}</Below></article>;
+  return <article><header><h1 className={H1}>{text('Dashboard', 'Panel personal')}</h1><Line className="mt-xs text-body" />{siteHasRoute('tickets/mine', features) ? <Control className={`${primaryActionClass} mt-md`} text={text('Your tickets', 'Tus entradas')} /> : null}</header><Below gap="mt-xl">{children}</Below></article>;
 }
 
 function ThreadFrame({ children }) {
@@ -245,7 +247,7 @@ export const ROUTE_FRAMES = {
   content: { Frame: ContentFrame },
   tickets: { Frame: TicketsFrame, rows: 0 },
   order: { Frame: AccountFrame(['Order status', 'Estado del pedido']), rows: 0 },
-  myTickets: { Frame: AccountFrame(['Your tickets', 'Tus entradas'], ['These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Tu cuenta verificada reclamó estas entradas. Para agregar otra entrada asignada a ti, reclámala con su número de pedido. Los datos de pago de quien compró son privados.'], ['Refresh tickets', 'Actualizar entradas']), rows: 0 },
+  myTickets: { Frame: AccountFrame(['Your tickets', 'Tus entradas']), rows: 0 },
   changeRequests: { Frame: AccountFrame(['Your change requests', 'Tus solicitudes de cambio'], ['Only you and the event team can see these requests.', 'Solo tú y el equipo del evento pueden ver estas solicitudes.'], ['Refresh', 'Actualizar']), rows: 0 },
   speakerProfile: { Frame: StepsFrame('Your speaker profile', 'This is what appears on the public programme once an organizer approves it. Each step saves when you move on.', 'Tu perfil de ponente', 'Esto es lo que aparece en el programa público cuando el equipo del evento lo aprueba. Cada paso se guarda cuando avanzas.') },
   registration: { Frame: StepsFrame('Complete your registration', 'The organizers ask everyone attending a few questions. Each step saves when you move on.', 'Completa tu inscripción', 'Los organizadores hacen algunas preguntas a cada asistente. Cada paso se guarda cuando avanzas.') },

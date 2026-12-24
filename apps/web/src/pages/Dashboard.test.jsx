@@ -137,6 +137,14 @@ describe('the attendee dashboard shell', () => {
     expect(link).toHaveAttribute('href', '/profile');
   });
 
+  it('leads to the ticket code, except on a site with no conference', () => {
+    const { unmount } = renderDashboard();
+    expect(screen.getByRole('link', { name: 'Your tickets' })).toHaveAttribute('href', '/tickets/mine');
+    unmount();
+    renderDashboard({ features: { events: true } });
+    expect(screen.queryByRole('link', { name: 'Your tickets' })).not.toBeInTheDocument();
+  });
+
   it('carries the live updates card where the event runs one', () => {
     renderDashboard();
     expect(screen.getByText('Live updates')).toBeInTheDocument();
