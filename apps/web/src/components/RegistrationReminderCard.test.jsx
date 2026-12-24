@@ -43,6 +43,12 @@ describe('RegistrationReminderCard', () => {
     const { unmount } = renderCard();
     expect(screen.getByRole('link', { name: 'Answer the questions' })).toBeInTheDocument();
     unmount();
+    const ready = state;
+    state = { ...ready, status: 'loading', targets: [], saved: {} };
+    const loading = renderCard();
+    expect(screen.getByText('Checking your answers…')).toBeInTheDocument();
+    loading.unmount();
+    state = ready;
     state = { ...state, targets: [{ id: 'account-u1', account: true, label: 'Your registration' }], saved: {} };
     renderCard();
     expect(screen.getByText('Registration has closed.')).toBeInTheDocument();

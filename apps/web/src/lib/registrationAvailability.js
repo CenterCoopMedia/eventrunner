@@ -11,6 +11,7 @@ export function registrationEnded(eventConfig, now) {
  * for a ticket, but not for an account at an event that sells no tickets.
  */
 export function answersClosed(eventConfig, now, { isAdmin, targets }) {
-  const staffCanSave = isAdmin && targets.length > 0 && !targets[0].account;
+  // With no targets yet, staff read that their answers are being checked.
+  const staffCanSave = isAdmin && !targets[0]?.account;
   return registrationAnswersClosed(eventConfig, now) && !staffCanSave;
 }
