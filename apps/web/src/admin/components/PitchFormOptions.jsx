@@ -165,6 +165,15 @@ export default function PitchFormOptions({ settings, call, control }) {
     };
     const checked = validatePitchFormOptions(formOptions);
     if (!checked.ok) {
+      // The checked text joins its list now and the boxes empty, so the box
+      // left when the summary takes the focus adds nothing, and its edit
+      // does not clear the marks (#2616).
+      const lists = Object.keys(typed).filter((field) => typed[field].length > 0);
+      if (lists.length > 0) {
+        for (const field of lists) edits.current[field] = (edits.current[field] ?? 0) + 1;
+        setForm((current) => ({ ...current, ...Object.fromEntries(lists.map((field) => [field, [...new Set([...current[field], ...typed[field]])]])) }));
+        setListsKey((key) => key + 1);
+      }
       setErrors(refusalsOf(checked.errors));
       setAttempt((count) => count + 1);
       return false;

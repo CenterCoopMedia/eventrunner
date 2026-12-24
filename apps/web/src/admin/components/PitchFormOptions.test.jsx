@@ -230,6 +230,22 @@ describe('PitchFormOptions', () => {
     expect(call).not.toHaveBeenCalled();
   });
 
+  it('keeps the marks when the summary takes the focus from a box with refused text (issue 2616)', async () => {
+    const call = vi.fn();
+    render(<OnPage settings={SETTINGS} call={call} />);
+    const box = screen.getByLabelText('Lengths in minutes');
+    box.focus();
+    fireEvent.input(box, { target: { value: 'an hour' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const summary = await screen.findByRole('alert');
+    await waitFor(() => expect(summary).toHaveFocus());
+    await act(async () => {});
+    expect(screen.getByRole('alert')).toHaveTextContent(/Each length is a whole number of minutes/);
+    expect(screen.getByLabelText('Lengths in minutes')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(screen.getByRole('list', { name: 'Lengths in minutes list' })).getByText('an hour')).toBeInTheDocument();
+    expect(call).not.toHaveBeenCalled();
+  });
+
   it('marks a wording box that is too long', async () => {
     const call = vi.fn();
     render(<OnPage settings={SETTINGS} call={call} />);
