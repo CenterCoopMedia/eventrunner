@@ -28,8 +28,8 @@ test.afterAll(async () => {
   await theme().set(savedTheme);
 });
 
-async function open(page, route, look, width) {
-  await theme().set({ ...savedTheme, homeLook: look, mode: 'light' });
+async function open(page, route, look, width, mode = 'light') {
+  await theme().set({ ...savedTheme, homeLook: look, mode });
   await page.addInitScript(() => {
     globalThis.__shift = 0;
     new PerformanceObserver((list) => {
@@ -92,6 +92,19 @@ for (const look of ['centered', 'left']) for (const width of [1440, 390]) {
     }
   });
 }
+
+for (const [mode, ground] of [['system', 'rgb(255, 255, 255)'], ['dark', 'rgba(0, 0, 0, 0)']]) test(`a sponsor logo has ${mode === 'system' ? 'a white ground' : 'its own ground'} on a dark page of a ${mode} site`, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page, '/sponsors', 'centered', 390, mode);
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+  await expect(page.locator('.logo-wall').first()).toBeVisible({ timeout: 20_000 });
+  // The seeded sponsors can be without logos: the box is drawn from the page's own classes.
+  const drawn = await page.locator('.logo-wall').first().evaluate((wall) => {
+    wall.insertAdjacentHTML('beforeend', '<li><div class="logo-wall__mark"><img alt=""></div></li>');
+    return globalThis.getComputedStyle(wall.lastElementChild.querySelector('img')).backgroundColor;
+  });
+  expect(drawn).toBe(ground);
+});
 
 test('a photo on a speaker card has the corner of the card and shows the upper middle', async ({ page }) => {
   await open(page, '/speakers', 'centered', 390);
