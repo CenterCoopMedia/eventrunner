@@ -321,7 +321,10 @@ async function sendInvoice({ db, actor, body, now, getConfig, getMailer, log }) 
     fail(503, 'email-unavailable', 'Email is not set up for this site, so the invoice was not emailed. Download the PDF instead.');
   }
   const problem = providerProblem(mailer.provider, { cc });
-  if (problem) fail(409, cc && mailer.provider?.capabilities?.attachments === true ? 'cc-unsupported' : 'attachments-unsupported', problem);
+  if (problem) {
+    if (cc && mailer.provider?.capabilities?.attachments === true) fail(409, 'cc-unsupported', `cc: ${problem}`);
+    fail(409, 'attachments-unsupported', problem);
+  }
 
   // Reserve in one transaction: check the status and the preview against the
   // stored invoice, settle a stale send, apply the window, and mark this one

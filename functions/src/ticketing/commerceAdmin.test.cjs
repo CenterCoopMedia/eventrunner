@@ -377,6 +377,14 @@ test('a seat given to another person loses the first person\'s registration answ
   assert.equal(Object.hasOwn(await seatOf(), 'answers'), false, 'answers never pass to a new holder');
 });
 
+test('a scan that is not a ticket code names the code field (issue 2622)', async () => {
+  for (const ticketId of ['https://example.test/tickets/1', 'x'.repeat(201)]) {
+    const refused = await call(checkIn(dbFor()), { action: 'checkIn', ticketId });
+    assert.equal(refused.statusCode, 400);
+    assert.equal(refused.body.error.message, 'ticketId: This is not a ticket code. Scan or enter the code again.');
+  }
+});
+
 test('check-in is atomic under concurrent scans and only writes one admission audit', async () => {
   const db = dbFor();
   const handler = checkIn(db);

@@ -50,7 +50,7 @@ vi.mock('firebase/firestore', () => ({
 
 import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
-import { INVOICE_LIMITS, validateInvoiceSend, validatePayment } from 'shared/invoice';
+import { INVOICE_LIMITS, validateInvoiceSend, validatePayment, validateVoidReason } from 'shared/invoice';
 
 // A refusal in the server's own words: functions/src/admin/invoices.cjs and
 // invoiceEmail.cjs join the shared validator's issues this way.
@@ -692,6 +692,23 @@ describe('an issued invoice', () => {
     expect(history).toHaveTextContent('Check 1042');
     expect(history).toHaveTextContent('Reopened: Check bounced');
     expect(screen.getByRole('button', { name: 'Mark paid' })).toBeInTheDocument();
+  });
+
+  it('marks the reason and links to it when the server refuses the reason (issue 2622)', async () => {
+    answers.get = { invoice: ISSUED, canVoid: true };
+    const words = validateVoidReason('').issues[0].message;
+    answers.void = () => serverRefusal('void', validateVoidReason(''));
+    await renderAt(`/admin/invoices/${ISSUED.id}`);
+    await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Void this invoice' }));
+    const reason = await screen.findByRole('textbox', { name: /^Reason/ });
+    fireEvent.change(reason, { target: { value: 'Wrong amount' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Void INV-0004' }));
+    const link = await screen.findByRole('button', { name: words });
+    expect(reason).toHaveAttribute('aria-invalid', 'true');
+    reason.blur();
+    fireEvent.click(link);
+    expect(reason).toHaveFocus();
   });
 
   it('does not offer Reopen to staff', async () => {

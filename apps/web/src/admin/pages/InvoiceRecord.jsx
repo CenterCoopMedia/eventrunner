@@ -188,7 +188,12 @@ function ReasonForm({ title, explanation, label, hint, maxLength, validate, conf
     try {
       await onSubmit(verdict.value);
     } catch (err) {
-      setServerError(plannerError(err));
+      setServerError(linkedRefusal(plannerError(err), err, ['reason']));
+      const refused = err?.fieldErrors?.find((segment) => segment.field === 'reason');
+      if (refused) {
+        setError(messageOf(refused.message));
+        setFocusRequest((count) => count + 1);
+      }
     }
   }
 
@@ -202,7 +207,7 @@ function ReasonForm({ title, explanation, label, hint, maxLength, validate, conf
     >
       <h3 id={headingId} className={`text-admin-base font-bold ${alarm ? 'text-admin-state-error' : 'text-admin-ink'}`}>{title}</h3>
       <p className="text-admin-sm text-admin-ink">{explanation}</p>
-      <ServerErrorSummary error={serverError} title={errorTitle} />
+      <ServerErrorSummary error={serverError} title={errorTitle} formRef={sectionRef} />
       <TextField
         label={label}
         hint={hint}

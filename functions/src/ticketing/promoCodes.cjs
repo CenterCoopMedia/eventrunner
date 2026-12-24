@@ -76,6 +76,9 @@ function promoView(data) {
   return { ...data, ticketTypeIds: data.ticketTypeIds || [], addOnIds: data.addOnIds || [] };
 }
 
+/** One `key: message` per refused field, joined as the admin forms read them. */
+const refusedFields = (errors) => Object.entries(errors).map(([field, message]) => `${field}: ${message}`).join('; ');
+
 async function listPromoCodes({ db }) {
   const snap = await db.collection(PROMO_CODES).limit(MAX_LISTED).get();
   const codes = snap.docs.map((doc) => {
@@ -100,7 +103,7 @@ async function listPromoCodes({ db }) {
  */
 async function savePromoCode({ db, actor, body, now }) {
   const verdict = validatePromoCode(body.promo);
-  if (!verdict.ok) throw new CommerceError('bad-request', Object.values(verdict.errors)[0], 400);
+  if (!verdict.ok) throw new CommerceError('bad-request', refusedFields(verdict.errors), 400);
   // The code as the editor opened it. Omitted: last save wins.
   let opened;
   if (body.expected !== undefined) {
@@ -119,16 +122,19 @@ async function savePromoCode({ db, actor, body, now }) {
       // updatedBy holds a uid, which a message must not show.
       next = mergeOpenedFields({ sent: next, expected: opened, stored: { ...snap.data(), updatedBy: null }, view: promoView });
       const merged = validatePromoCode(next);
-      if (!merged.ok) throw new CommerceError('bad-request', `Another editor changed this code: ${Object.values(merged.errors)[0]}`, 400);
+      if (!merged.ok) {
+        const errors = Object.entries(merged.errors).map(([field, message]) => [field, `Another editor changed this code. ${message}`]);
+        throw new CommerceError('bad-request', refusedFields(Object.fromEntries(errors)), 400);
+      }
       next = merged.value;
     }
     const typeIds = new Set((catalogSnap.data()?.ticketTypes || []).map((type) => type.id));
     if (next.ticketTypeIds.some((id) => !typeIds.has(id))) {
-      throw new CommerceError('bad-request', 'Choose each ticket type from the current catalog.', 400);
+      throw new CommerceError('bad-request', 'ticketTypeIds: Choose each ticket type from the current catalog.', 400);
     }
     const addOnIds = new Set((catalogSnap.data()?.addOns || []).map((addOn) => addOn.id));
     if (next.addOnIds.some((id) => !addOnIds.has(id))) {
-      throw new CommerceError('bad-request', 'Choose each add-on from the current catalog.', 400);
+      throw new CommerceError('bad-request', 'addOnIds: Choose each add-on from the current catalog.', 400);
     }
     if (body.create === true && snap.exists) throw new CommerceError('conflict', 'code: A code with this name already exists.', 409);
     if (body.create !== true && !snap.exists) throw new CommerceError('not-found', 'This code no longer exists. Reload the list.', 404);

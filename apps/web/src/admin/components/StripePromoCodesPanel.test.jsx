@@ -143,6 +143,21 @@ describe('promo codes panel', () => {
     expect(field).toHaveFocus();
   });
 
+  it('marks every field the server names in one refusal (issue 2622)', async () => {
+    const { AdminApiError } = await import('../adminApi.js');
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'promoCodes') return { codes: [EARLY] };
+      throw new AdminApiError({ code: 'bad-request', status: 400, message: 'value: Another editor changed this code. Enter a whole percent from 1 to 100.; ticketTypeIds: Choose each ticket type from the current catalog.' });
+    });
+    render(<StripePromoCodesPanel call={call} catalog={CATALOG} timezone="America/New_York" onOpenOrder={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit EARLY' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save promo code' }));
+    const summary = await screen.findByRole('alert');
+    expect(within(summary).getByRole('button', { name: 'Another editor changed this code. Enter a whole percent from 1 to 100.' })).toBeInTheDocument();
+    fireEvent.click(within(summary).getByRole('button', { name: 'Choose each ticket type from the current catalog.' }));
+    expect(screen.getByRole('group', { name: 'Tickets it applies to' })).toContainElement(document.activeElement);
+  });
+
   it('says a taken code in the notice when another editor opened while the save was pending (issue 2616)', async () => {
     const { AdminApiError } = await import('../adminApi.js');
     let refuse;

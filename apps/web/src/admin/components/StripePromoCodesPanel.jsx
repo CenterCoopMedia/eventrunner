@@ -1,5 +1,5 @@
-import { plannerMessage } from '../plannerErrors.js';
-import { messageOf } from '../invoiceDoc.js';
+import { plannerMessage, refusalWords } from '../plannerErrors.js';
+import { reasonOf } from '../userMessage.js';
 // Promo codes for Stripe ticket sales (ADR 0004,
 // ADR 0008 §6). Staff and operators list, add, change and delete codes. A
 // used code cannot be deleted: its orders name it, so it is made inactive.
@@ -111,11 +111,11 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
       if (fields.length && fields.every((segment) => PROMO_KEYS.includes(segment.field) && (segment.field !== 'code' || sender.creating))) {
         setRefusal((previous) => ({
           round: (previous?.round || 0) + 1,
-          errors: Object.fromEntries(fields.map((segment) => [segment.field, messageOf(segment.message)])),
+          errors: Object.fromEntries(fields.map((segment) => [segment.field, reasonOf(segment)])),
         }));
         return;
       }
-      setNotice({ tone: 'error', message: plannerMessage(err.message) });
+      setNotice({ tone: 'error', message: refusalWords(err) });
     } finally {
       busyRef.current = false;
       setBusy(false);
