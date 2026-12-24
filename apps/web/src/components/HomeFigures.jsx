@@ -19,10 +19,10 @@ export default function HomeFigures({ days }) {
   const speakersPublic = Boolean(getPublicPage('speakers', features));
   const speakersPending = speakersPublic && speakers.length === 0 && isPending('speakers_public');
   // Breaks, meals and check-in are on the schedule but are no sessions.
-  // A block counts as the talks inside it, not as one more.
-  const held = visible.filter((session) => isSessionType(session.type) && !sessionCancelled(session));
-  const blocks = new Set(held.map((session) => session.parentId));
-  const sessions = held.filter((session) => !blocks.has(session.id)).length;
+  // A block counts as the talks inside it, not as one more, so a block whose
+  // talks are all cancelled counts as none.
+  const blocks = new Set(visible.map((session) => session.parentId));
+  const sessions = visible.filter((session) => isSessionType(session.type) && !sessionCancelled(session) && !blocks.has(session.id)).length;
   // The speakers alone make no row: they arrive after the page is drawn, and
   // a row that came or went with them would move everything below it.
   if (days < 2 && sessions < 2) return null;

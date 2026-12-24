@@ -38,6 +38,15 @@ test('refreshing an existing site keeps its ticket approval choices', () => {
   assert.deepEqual(decideConfigWrite({ docId: 'features', existing: null, next }).value, next);
 });
 
+test('refreshing an existing site keeps its phone header and home look, also when it never chose', () => {
+  const next = { mode: 'light', phoneHeader: 'auto', homeLook: 'centered' };
+  for (const existing of [{ phoneHeader: 'language', homeLook: 'plain' }, {}]) {
+    const { value } = decideConfigWrite({ docId: 'theme', existing, next, force: true });
+    assert.deepEqual(value, { ...existing, mode: 'light' });
+  }
+  assert.deepEqual(decideConfigWrite({ docId: 'theme', existing: null, next }).value, next);
+});
+
 test('a --force refresh never takes back what another writer owns', () => {
   const existing = {
     name: 'Client edited',

@@ -150,6 +150,8 @@ export default function SavedPublicNotice() {
   const datasets = [
     'config/event', 'config/features', 'config/theme',
     ...publicSubscriptionsForRoute(pathname, search).filter((name) => name !== 'badges'),
+    // A home page with figures also shows these two (HomeFigures.jsx).
+    ...(document.querySelector('[data-home-look]') ? ['cmsSchedule', 'speakers_public'] : []),
   ];
   if (!hasStalePublicReads(datasets)) staleSince.current = null;
   else staleSince.current ??= Date.now();
