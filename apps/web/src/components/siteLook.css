@@ -274,7 +274,11 @@
   line-height: var(--home-heading-leading, var(--text-h2-leading));
   letter-spacing: var(--home-heading-tracking, var(--text-h2-tracking));
   text-transform: var(--home-heading-transform, none);
-  overflow-wrap: anywhere;
+}
+/* Large capitals: a long word breaks rather than running out of the window
+   when the text is at twice its size. */
+@container style(--home-heading-transform: uppercase) {
+  [data-home-look] .section-boundary h2 { overflow-wrap: anywhere; }
 }
 /* The grounds run past the stage to the window's edges. */
 .page-surface:has([data-home-look]) { overflow-x: clip; }
