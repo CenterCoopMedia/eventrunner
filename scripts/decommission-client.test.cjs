@@ -53,8 +53,9 @@ function peopleDb(records = {}) {
       ...query(name),
       doc: (id) => ({ get: async () => ({ data: () => read(`${name}/${id}`) }) }),
       where: (field, operator, value) => {
-        assert.deepEqual([name, field, operator, value], ['users', 'role', '==', 'site_team']);
-        return query('siteTeam');
+        const filtered = { 'users role == site_team': 'siteTeam', 'event_signups status == deleted': 'deletedSignups' }[[name, field, operator, value].join(' ')];
+        assert.ok(filtered, `unexpected filter on ${name}`);
+        return query(filtered);
       },
     }),
     runTransaction: async (run, options) => {
@@ -597,8 +598,9 @@ test('manual and scheduled purges refuse protected databases before any irrevers
 });
 
 test('purge-now turns delete protection off for a confirmed site with no people, and deletes it', async () => {
-  // Two accounts, both of the site team: they do not attend.
-  const s = setup({ protectedDatabase: true, clientDb: peopleDb({ users: 2, siteTeam: 2 }) });
+  // Two accounts, both of the site team: they do not attend. One sign-up that
+  // staff deleted: its record no longer holds the person.
+  const s = setup({ protectedDatabase: true, clientDb: peopleDb({ users: 2, siteTeam: 2, event_signups: 1, deletedSignups: 1 }) });
   assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
   const steps = s.calls.map((c) => {
     if (c.p === 'count' || c.p === 'wait') return c.p;
@@ -622,6 +624,7 @@ test('purge-now keeps a protected site that holds people, or that it cannot coun
     [{ users: 3, siteTeam: 2 }, 'the site is not empty (attendees: 1)'],
     [{ tickets: 1 }, 'the site is not empty (attendees: 1)'],
     [{ event_signups: 1 }, 'the site is not empty (sign-ups: 1)'],
+    [{ event_signups: 3, deletedSignups: 2 }, 'the site is not empty (sign-ups: 1)'],
     [{ event_email_subscribers: 2 }, 'the site is not empty (sign-ups: 2)'],
     [{ event_email_requests: 1 }, 'the site is not empty (sign-ups: 1)'],
     [{ ticket_sync_queue: 1 }, 'the site is not empty (orders: 1)'],
@@ -629,7 +632,7 @@ test('purge-now keeps a protected site that holds people, or that it cannot coun
     [{ ticket_payment_attempts: 1 }, 'the site is not empty (orders: 1)'],
     ...['session_pitches', 'change_requests', 'contact_messages', 'feedback'].map((name) => [{ [name]: 1 }, 'the site is not empty (messages: 1)']),
     [{ invoices: 1, tickets: 4 }, 'the site is not empty (orders: 1, attendees: 4)'],
-    ...['users', 'siteTeam', 'tickets', 'event_signups', 'event_email_subscribers', 'event_email_requests',
+    ...['users', 'siteTeam', 'tickets', 'event_signups', 'deletedSignups', 'event_email_subscribers', 'event_email_requests',
       'ticket_sync_queue', 'ticket_orders', 'ticket_payment_attempts', 'invoices',
       'session_pitches', 'change_requests', 'contact_messages', 'feedback'].map((name) => [{ [name]: failed }, 'cannot count']),
     [{ ticket_orders: () => undefined }, 'cannot count ticket_orders'],
