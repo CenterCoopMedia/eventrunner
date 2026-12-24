@@ -57,14 +57,14 @@ function readReturnUrl(value) {
 }
 
 /**
- * The hosts that the Console knows for this site: its domain, its Hosting name
+ * The hosts that the Console knows for this site: its domain, its Hosting names
  * and its address on a client's own host. Nobody can use a site to send an
  * Owner, with a code in the address, to another place.
  */
 async function siteHosts(db, appId, { domain, site } = {}) {
   const mount = (await eventMountRef(db, appId).get()).data() || {};
   const mounted = [mount.publicBase, mount.standalonePublicBase].filter(Boolean).map((base) => new URL(base).host);
-  return [domain, site && `${site}.web.app`, ...mounted].filter(Boolean);
+  return [domain, ...(site ? [`${site}.web.app`, `${site}.firebaseapp.com`] : []), ...mounted].filter(Boolean);
 }
 
 async function startSiteStripe(deps, { body, token }) {

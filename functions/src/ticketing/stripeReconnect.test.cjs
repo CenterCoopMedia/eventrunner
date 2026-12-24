@@ -110,8 +110,9 @@ test('the page gets the console\'s own sentence, and a failure keeps paid sales 
 });
 
 test('only Stripe\'s yes to the new key opens paid sales, and the Owners hear it once', async () => {
-  const connection = { ended: true, at: NOW, alertedAt: NOW, reconnect: { state: 'moving', at: NOW } };
-  const { db, mark } = setup({ connection });
+  const connection = { ended: true, at: NOW, alertedAt: NOW, reconnect: { state: 'ready', at: NOW } };
+  const { call, db, mark } = setup({ connection });
+  assert.equal((await call({ action: 'catalog' }, 'editor')).body.reconnect, 'moving');
   const sent = [];
   let charges = null;
   const confirm = (over = {}) => confirmStripeConnection({
@@ -119,7 +120,7 @@ test('only Stripe\'s yes to the new key opens paid sales, and the Owners hear it
     notifyOperator: async (event) => { sent.push(event.kind); return { delivered: true }; }, ...over,
   });
   assert.equal(await confirm(), false);
-  assert.deepEqual(mark(), connection, 'Stripe refuses the old key: nothing changes');
+  assert.deepEqual(mark(), connection, 'no yes from Stripe: nothing changes');
   charges = false;
   assert.equal(await confirm(), false);
   assert.equal(mark().reconnect.state, 'waiting');
@@ -130,15 +131,16 @@ test('only Stripe\'s yes to the new key opens paid sales, and the Owners hear it
   assert.equal(mark(), undefined);
 });
 
-test('a key check never opens paid sales that nobody connected again', async () => {
-  for (const connection of [null, { ended: true, at: NOW }]) {
+test('a key check waits until every function has the new key', async () => {
+  // `moving` too: this job can have the key before checkout has it.
+  for (const connection of [null, { ended: true, at: NOW }, { ended: true, reconnect: { state: 'moving' } }, { ended: true, reconnect: { state: 'failed' } }]) {
     const { db } = setup({ connection });
     const checked = [];
     const provides = { ...provider, checkChargesEnabled: async () => { checked.push(1); return true; } };
     assert.equal(await confirmStripeConnection({ db, provider: provides, notifyOperator: async () => assert.fail('no email') }), false);
     assert.equal(checked.length, 0, 'Stripe is not asked');
   }
-  const { db, mark } = setup({ event: { historicalDemo: true }, connection: { ended: true, reconnect: { state: 'failed' } } });
+  const { db, mark } = setup({ event: { historicalDemo: true }, connection: { ended: true, reconnect: { state: 'ready' } } });
   await confirmStripeConnection({ db, provider: { ...provider, checkChargesEnabled: async () => true }, notifyOperator: async () => assert.fail('no email') }).catch(() => {});
   assert.equal(mark().ended, true);
 });

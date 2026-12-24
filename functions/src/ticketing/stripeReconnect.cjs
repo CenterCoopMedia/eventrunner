@@ -7,8 +7,8 @@
  * siteStripe.cjs). The browser keeps a secret verifier and the site sends
  * only its hash, so another browser cannot finish what this one started.
  *
- * Paid sales stay closed here. The console starts a deploy with the new key,
- * and confirmStripeConnection (stripeConnection.cjs) opens them after Stripe
+ * Paid sales stay closed here. The console starts a run that gives every
+ * function the new key, and confirmStripeConnection (stripeConnection.cjs) opens them after Stripe
  * accepts it.
  */
 const { CATALOG, CONNECTION, CommerceError } = require('./stripeCommerce.cjs');

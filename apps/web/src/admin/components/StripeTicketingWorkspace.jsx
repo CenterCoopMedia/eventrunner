@@ -18,7 +18,7 @@ import StripePromoCodesPanel from './StripePromoCodesPanel.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
 
 export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
-  const { isOperator, user } = useAuth();
+  const { isOperator, adminTier, user } = useAuth();
   const { eventConfig } = useEventConfig();
   const demo = isReadOnlyDemo(eventConfig);
   const [data, setData] = useState(null);
@@ -94,7 +94,7 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
         <span>Visitors cannot buy tickets. Off in Ticket settings:</span>
         {switchesOff.map(([name, label]) => isOperator ? <button key={name} type="button" className={linkButtonClass} onClick={() => showSwitch(name)}>{label}</button> : <span key={name}>{label}</span>)}
       </div> : null}
-      <StripeReconnect call={call} data={data} isOperator={isOperator} onData={setData} onRefresh={bump} />
+      <StripeReconnect call={call} data={data} isOperator={isOperator} tierKnown={adminTier !== 'unknown'} onData={setData} onRefresh={bump} />
       {chargesDisabled ? <div className="mt-sm"><Notice tone="caution" message="Stripe has disabled payments on this account. Check your Stripe Dashboard, then refresh this page." /></div> : null}
       {warnAboutDisconnect ? <div className="mt-sm"><Notice tone="caution" message="Disconnecting Stripe in the console stops open and scheduled paid ticket sales. An Owner can connect the same Stripe account again on this page." /></div> : null}
       {data.inventory ? <dl className="mt-sm grid gap-sm sm:grid-cols-3"><div><dt className="text-admin-base font-semibold">Event capacity</dt><dd className="font-admin-data">{data.catalog?.capacity ?? 'Not configured'}</dd></div><div><dt className="text-admin-base font-semibold">Seats reserved in checkout</dt><dd className="font-admin-data">{data.inventory.held || 0}</dd></div><div><dt className="text-admin-base font-semibold">Seats issued</dt><dd className="font-admin-data">{data.inventory.sold || 0}</dd></div></dl> : null}

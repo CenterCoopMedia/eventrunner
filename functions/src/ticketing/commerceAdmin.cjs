@@ -189,7 +189,8 @@ async function readCatalog({ db, provider }) {
   return {
     provider: provider.name, mode: provider.livemode ? 'live' : 'test',
     connectionEnded: connectionSnap.data()?.ended === true,
-    reconnect: connectionSnap.data()?.reconnect?.state || null,
+    // `ready` waits for the next two-minute check, which is still the same step for an organizer.
+    reconnect: { ready: 'moving' }[connectionSnap.data()?.reconnect?.state] || connectionSnap.data()?.reconnect?.state || null,
     catalog: catalogSnap.exists ? catalogSnap.data() : null,
     inventory: inventorySnap.exists ? inventorySnap.data() : { eventId: provider.externalEventId, held: 0, sold: 0, types: {} },
   };

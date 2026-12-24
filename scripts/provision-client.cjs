@@ -2776,8 +2776,9 @@ async function useNewSecrets(ctx) {
  * docs/DEPLOY_RUNBOOK.md §12.5.1). The console checked the account and mode
  * at the exchange, and this checks them again against the site's own settings.
  * It never deploys: a client site changes its version only by a release. It
- * never opens paid sales: the ended mark on the site stays. No line here may
- * name an account or a key, because the run's log is public.
+ * never opens paid sales: it tells the site that every function has the key,
+ * and the site asks Stripe (confirmStripeConnection). No line here may name an
+ * account or a key, because the run's log is public.
  * @returns {Promise<number>} the exit code
  */
 async function connectStripe({ appId, deps }) {
@@ -2824,12 +2825,24 @@ async function connectStripe({ appId, deps }) {
     }
     notes.push(`gave ${await useNewSecrets(ctx)} functions the key`);
     for (const id of [TOKEN_SECRET, WEBHOOK_SECRET]) await ctx.clientSecrets.destroyOlder(id);
-    log.log(`${label}: request ${appId} ${summary(notes)}. The site has the new key. Paid sales stay closed until the ended mark is cleared (Deploy Runbook 12.5.1).`);
+    // The scheduled jobs can have the key before checkout, so only now may the site check it.
+    await noteReconnect(ctx, 'ready');
+    log.log(`${label}: request ${appId} ${summary(notes)}. The site has the new key. It opens paid sales when Stripe accepts it.`);
     return 0;
   } catch (err) {
     log.error(`${label}: request ${appId} failed:`, err.message);
     return 1;
   }
+}
+
+/** Say on the site's ended mark how the move went. A site that is already open again is left alone. */
+function noteReconnect({ projectId, deps: { clientDb, now } }, state) {
+  const client = clientDb(projectId);
+  return client.runTransaction(async (tx) => {
+    const ref = client.collection('ticket_catalog').doc('connection');
+    if ((await tx.get(ref)).data()?.ended === true) tx.set(ref, { reconnect: { state, at: new Date(now()) } }, { merge: true });
+    return true;
+  });
 }
 
 /**
@@ -2839,16 +2852,11 @@ async function connectStripe({ appId, deps }) {
  * @returns {Promise<number>} the exit code
  */
 async function connectStripeStopped({ appId, deps }) {
-  const { log, now } = deps;
+  const { log } = deps;
   const label = 'connect Stripe';
   const { code, ctx } = await builtClient(label, appId, deps);
   if (!ctx) return code;
-  const client = deps.clientDb(ctx.projectId);
-  const told = await quietly(ctx, 'the note on the site', () => client.runTransaction(async (tx) => {
-    const ref = client.collection('ticket_catalog').doc('connection');
-    if ((await tx.get(ref)).data()?.ended === true) tx.set(ref, { reconnect: { state: 'failed', at: new Date(now()) } }, { merge: true });
-    return true;
-  }));
+  const told = await quietly(ctx, 'the note on the site', () => noteReconnect(ctx, 'failed'));
   const sent = await quietly(ctx, 'the operator alert', () => notifyOperators(consoleDeps(ctx), {
     orgId: ctx.app.orgId, appId, eventName: requestTitle(reviewedAnswers(ctx.app)), site: siteNameOf(ctx.app), kind: 'site-unavailable',
     problem: 'An Owner connected Stripe again, but the site did not get the new key. Paid sales are still closed. Read the workflow run, then follow Deploy Runbook 12.5.1.',

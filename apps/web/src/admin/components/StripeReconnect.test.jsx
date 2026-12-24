@@ -66,6 +66,16 @@ describe('StripeReconnect', () => {
     expect(button()).toBeEnabled();
   });
 
+  it('keeps the answer while the access check failed, and finishes after it', async () => {
+    sessionStorage.setItem('stripe-connect-verifier', 'v1');
+    window.history.replaceState(null, '', '/admin/ticketing#state=site_x&code=ac_1');
+    const { call, update } = show({ isOperator: false, tierKnown: false, call: vi.fn().mockResolvedValue({ ...ENDED, reconnect: 'moving', connected: true }) });
+    expect(window.location.hash).toBe('#state=site_x&code=ac_1');
+    update({ isOperator: true, tierKnown: true });
+    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', { action: 'finishStripe', verifier: 'v1', state: 'site_x', code: 'ac_1' }));
+    expect(window.location.hash).toBe('');
+  });
+
   it('sends nothing for an Editor, another tab or another page fragment', async () => {
     window.history.replaceState(null, '', '/admin/ticketing#state=site_x&code=ac_1');
     const other = show();

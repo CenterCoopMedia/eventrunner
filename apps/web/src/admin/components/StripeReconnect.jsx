@@ -29,7 +29,7 @@ async function makeVerifier() {
  * Owner's way to connect the same account again (#676). The site opens paid
  * sales itself when Stripe accepts the new key, so this only shows the state.
  */
-export default function StripeReconnect({ call, data, isOperator, onData, onRefresh, goTo = (url) => window.location.assign(url) }) {
+export default function StripeReconnect({ call, data, isOperator, tierKnown = true, onData, onRefresh, goTo = (url) => window.location.assign(url) }) {
   const { connectionEnded, reconnect } = data;
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -39,7 +39,8 @@ export default function StripeReconnect({ call, data, isOperator, onData, onRefr
   useEffect(() => { if (connectionEnded) setWasClosed(true); }, [connectionEnded]);
 
   useEffect(() => {
-    const answer = returned.current ? null : readReturn();
+    // While the access check has no answer, the code must wait: it works once.
+    const answer = returned.current || !tierKnown ? null : readReturn();
     if (!answer) return;
     returned.current = true;
     // The code works once. It must not stay in the address or the history.
@@ -56,7 +57,7 @@ export default function StripeReconnect({ call, data, isOperator, onData, onRefr
       .then((result) => { onData(result); if (!result.connected) setError('Stripe was not connected. Paid ticket sales are still closed.'); })
       .catch((err) => setError(plannerMessage(err.message)))
       .finally(() => setBusy(''));
-  }, [call, connectionEnded, isOperator, onData]);
+  }, [call, connectionEnded, isOperator, tierKnown, onData]);
 
   useEffect(() => {
     if (!connectionEnded || !['moving', 'waiting'].includes(reconnect)) return undefined;

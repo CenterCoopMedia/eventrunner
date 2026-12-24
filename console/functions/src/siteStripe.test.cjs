@@ -206,7 +206,7 @@ test('a site that is archived during the exchange stores nothing', async () => {
 
 test('Stripe sends an Owner back only to an address of that site', async () => {
   const { deps } = setup({ 'console_event_mounts/a1': { publicBase: 'https://client.example/events/summit/', standalonePublicBase: 'https://old.example' } });
-  for (const returnUrl of [RETURN_URL, 'https://er-one.web.app/admin/ticketing', 'https://client.example/events/summit/admin/ticketing', 'https://old.example/admin/ticketing']) {
+  for (const returnUrl of [RETURN_URL, 'https://er-one.web.app/admin/ticketing', 'https://er-one.firebaseapp.com/admin/ticketing', 'https://client.example/events/summit/admin/ticketing', 'https://old.example/admin/ticketing']) {
     assert.ok(await start(deps, { returnUrl }), returnUrl);
   }
   for (const returnUrl of ['https://evil.example/', 'https://summit.example.evil.example/', 'https://er-two.web.app/', 'https://summit.example:8443/']) {

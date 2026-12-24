@@ -4,9 +4,10 @@
  * The Stripe connection's ended state (ticket_catalog/connection). Stripe
  * refusing the stored key and Stripe's deauthorization notice both end it.
  * After an Owner connected again (stripeReconnect.cjs), `reconnect` is on it:
- * `moving` while the new key is on its way, `failed` when that run stopped
- * (scripts/provision-client.cjs), and `waiting` when Stripe accepts the key
- * but not payments yet. Only confirmStripeConnection takes the state away.
+ * `moving` while the new key is on its way, `ready` when every function has it
+ * or `failed` when that run stopped (scripts/provision-client.cjs), and
+ * `waiting` when Stripe accepts the key but not payments yet. Only
+ * confirmStripeConnection takes the state away.
  */
 const { validateTicketCatalog, hasOpenPaidSales } = require('shared/ticketCommerce');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
@@ -59,17 +60,17 @@ async function alertEndedStripeConnection({ db, provider, notifyOperator, now = 
 }
 
 /**
- * After an Owner connected Stripe again: ask Stripe with the key that this
- * function runs with. While the old key is still here, Stripe refuses it and
- * nothing changes. When Stripe accepts it and allows payments, take the ended
- * state away, which opens paid sales with the same catalog, and tell the
- * Owners once.
+ * After an Owner connected Stripe again and every function has the new key: ask
+ * Stripe with it. This scheduled job can have the key before checkout, so an
+ * earlier yes would open sales that checkout then closes again. When Stripe
+ * accepts the key and allows payments, take the ended state away, which opens
+ * paid sales with the same catalog, and tell the Owners once.
  * @returns {Promise<boolean>} true when this call opened paid sales
  */
 async function confirmStripeConnection({ db, provider, notifyOperator, now = () => new Date(), log = console }) {
   if (provider?.name !== 'stripe') return false;
   const ref = db.collection(CATALOG).doc(CONNECTION);
-  const reconnecting = (snap) => snap.data()?.ended === true && Boolean(snap.data().reconnect);
+  const reconnecting = (snap) => snap.data()?.ended === true && ['ready', 'waiting'].includes(snap.data().reconnect?.state);
   if (!reconnecting(await ref.get())) return false;
   const chargesEnabled = await provider.checkChargesEnabled();
   if (chargesEnabled === null) return false;

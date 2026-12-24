@@ -2708,7 +2708,8 @@ test('a key from a new Stripe connection reaches the running functions, and a ne
   // A client site changes its version only by a release.
   assert.equal(fake.calls.some(({ url }) => url.includes('/dispatches')), false);
   assert.equal(fake.state.runs.length, 0);
-  assert.equal((await fake.mark()).ended, true, 'only the site opens paid sales');
+  const { ended, reconnect } = await fake.mark();
+  assert.deepEqual([ended, reconnect.state], [true, 'ready'], 'only the site opens paid sales');
   assert.equal(fake.db.read('applications/a1').status, 'ready');
 
   // A rerun after the move finds the key on the site and every function in order.
@@ -2865,6 +2866,7 @@ test('a run that fails leaves paid sales closed, and the last step tells the sit
   assert.equal(await connect(fake), 1);
   // The functions still read the old version, and cannot start without it.
   assert.ok(fake.deps.clientSecrets().older.has('TICKETING_API_TOKEN'));
+  assert.equal((await fake.mark()).reconnect, undefined, 'the site must not check a key that is not everywhere');
   assert.equal(await connectStripeStopped({ appId: 'a1', deps: fake.deps }), 0, fake.lines.join());
   const mark = await fake.mark();
   assert.equal(mark.ended, true);
