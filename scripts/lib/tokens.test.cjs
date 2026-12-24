@@ -397,9 +397,12 @@ test('a style may retune the stage from its own preset file', () => {
 test('every option a preset offers remaps a token the contracts already declare', () => {
   // Brief §3.4: an option remaps existing tier 2 and tier 3 tokens. It never
   // adds a property name, never adds a class, never adds a component type.
-  const declared = new Set(
-    [...buildTokenCss(THEME).matchAll(/(--[\w-]+):/g)].map((m) => m[1]),
-  );
+  // A contract whose default is `initial` is declared and written nowhere.
+  const contracts = JSON.parse(fs.readFileSync(path.join(TOKENS_DIR, 'components.json'), 'utf8'));
+  const declared = new Set([
+    ...[...buildTokenCss(THEME).matchAll(/(--[\w-]+):/g)].map((m) => m[1]),
+    ...Object.values(contracts).flatMap((contract) => Object.keys(contract)),
+  ]);
   for (const id of THEME_PRESET_IDS) {
     const preset = PRESET_REMAPS.presets[id] || {};
     const remaps = [
@@ -853,6 +856,18 @@ test('every component token has a rule that draws it', () => {
     const read = stylesheet.includes(`var(${name}`) || stylesheet.includes(`style(${name}`);
     assert.ok(read, `${name} is declared in components.json but no rule draws it`);
   }
+});
+
+test('a home look value a style does not state is written nowhere, and a style change clears it', () => {
+  const contract = Object.keys(JSON.parse(fs.readFileSync(path.join(TOKENS_DIR, 'components.json'), 'utf8'))['home-look']);
+  for (const id of THEME_PRESET_IDS) {
+    const own = Object.keys(PRESET_REMAPS.presets[id]?.tokens ?? {}).filter((name) => name.startsWith('--home-'));
+    assert.deepEqual(own.length > 0, ['broadsheet', 'atlas', 'zine'].includes(id), id);
+    const css = buildTokenCss({ preset: id });
+    for (const name of contract) assert.equal(css.includes(`${name}:`), own.includes(name), `${id} ${name}`);
+  }
+  const sketchbook = resolvePresetTokens({ preset: 'sketchbook' }, { resetComponents: true });
+  for (const name of contract) assert.equal(sketchbook[name], 'initial', name);
 });
 
 test('every style shows an urgent notice and a held-over dropzone by more than colour', () => {

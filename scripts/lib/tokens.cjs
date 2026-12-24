@@ -599,7 +599,8 @@ function rootBlock(theme, tokens) {
   for (const [name, value] of motifSlotValues(tokens.motifs, activeSet)) push(name, value);
 
   for (const [component, contract] of tokenEntries(tokens.components)) {
-    const nonColor = tokenEntries(contract).filter(([name]) => !name.endsWith('-rgb'));
+    // `initial` is a property nobody set, so there is nothing to write.
+    const nonColor = tokenEntries(contract).filter(([name, value]) => !name.endsWith('-rgb') && value !== 'initial');
     if (nonColor.length === 0) continue;
     group(`Tier 3 — ${component} contract (brief §3.1).`);
     for (const [name, value] of nonColor) push(name, value);

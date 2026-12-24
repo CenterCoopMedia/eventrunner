@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
 import { adminDb, setBuiltContent } from './helpers.mjs';
+import tokens from '../scripts/lib/tokens.cjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
 
@@ -27,10 +28,15 @@ test.afterAll(async () => {
   await theme().set(savedTheme);
 });
 
-for (const [look, width, height] of [['centered', 1440, 3600], ['centered', 390, 5200], ['left', 1440, 3600], ['left', 390, 5200]]) {
-  test(`${look} stands still while it loads and fits at ${width}px`, async ({ page }) => {
+// The card edges of the look itself, and of each style that states its own.
+const EDGES = { '': ['2px'], broadsheet: ['1px', '0px'], atlas: ['1px'], zine: ['3px'] };
+const RUNS = [['centered', 1440, 3600], ['centered', 390, 5200], ['left', 1440, 3600], ['left', 390, 5200]].flatMap((run) => (
+  run[0] === 'centered' ? Object.keys(EDGES).map((style) => [...run, style]) : [[...run, '']]));
+for (const [look, width, height, style] of RUNS) {
+  test(`${look}${style && ` in ${style}`} stands still while it loads and fits at ${width}px`, async ({ page }) => {
     await event().set({ ...saved, historicalDemo: false });
-    await theme().set({ ...savedTheme, homeLook: look, mode: 'light' });
+    const styled = { ...(style && { preset: style, optionPicks: {}, cards: '' }) };
+    await theme().set({ ...savedTheme, ...styled, homeLook: look, mode: 'light' });
     await page.addInitScript(() => {
       globalThis.__shift = 0;
       new PerformanceObserver((list) => {
@@ -41,7 +47,7 @@ for (const [look, width, height] of [['centered', 1440, 3600], ['centered', 390,
     // first HTML (siteLookTags.js); the development server does neither.
     await page.route('**/src/generated/eventConfig.js*', async (route) => {
       const response = await route.fetch();
-      await route.fulfill({ response, body: `${await response.text()}\neventConfig.historicalDemo = false;\ntheme.homeLook = '${look}';` });
+      await route.fulfill({ response, body: `${await response.text()}\neventConfig.historicalDemo = false;\nObject.assign(theme, ${JSON.stringify({ ...styled, homeLook: look })});` });
     });
     // Not a routed document: Chromium blocks the emulators from a page whose
     // own HTML a test answered.
@@ -54,6 +60,17 @@ for (const [look, width, height] of [['centered', 1440, 3600], ['centered', 390,
         globalThis.document.head.append(link);
       }).observe(globalThis.document, { childList: true, subtree: true });
     });
+
+    // The build writes the style's own values and fonts in its theme.css too.
+    if (style) {
+      await page.addInitScript((css) => {
+        new globalThis.MutationObserver((_, watcher) => {
+          if (!globalThis.document.head) return;
+          watcher.disconnect();
+          globalThis.document.head.append(Object.assign(globalThis.document.createElement('style'), { textContent: css }));
+        }).observe(globalThis.document, { childList: true, subtree: true });
+      }, tokens.buildTokenCss({ ...savedTheme, ...styled }).replaceAll(':root', ':root:root'));
+    }
 
     // Tall enough that every section is on screen, so each one is measured.
     await page.setViewportSize({ width, height });
@@ -79,13 +96,13 @@ for (const [look, width, height] of [['centered', 1440, 3600], ['centered', 390,
     if (look === 'left' && width === 390) expect(figures).toBeGreaterThan(heading);
     // Each card has its whole edge, the first of a list too.
     const edges = await home.locator('.site-card').evaluateAll((cards) => cards.map((card) => globalThis.getComputedStyle(card).borderWidth));
-    expect([...new Set(edges)]).toEqual(['2px']);
+    expect([...new Set(edges)]).toEqual(EDGES[style]);
     const more = home.getByRole('link', { name: /^Read more/ }).first();
     expect((await more.boundingBox()).height).toBeGreaterThanOrEqual(44);
     // The grounds reach the window's edges and make no sideways scroll.
     expect(await page.evaluate(() => { globalThis.scrollTo(500, 0); return globalThis.scrollX; })).toBe(0);
     fs.mkdirSync(EVIDENCE, { recursive: true });
-    const shot = (state) => page.screenshot({ path: path.join(EVIDENCE, `home-look-${look}-${width}-${state}.png`), animations: 'disabled' });
+    const shot = (state) => page.screenshot({ path: path.join(EVIDENCE, `home-look-${look}${style && `-${style}`}-${width}-${state}.png`), animations: 'disabled' });
     await shot('light');
     await theme().set({ ...savedTheme, homeLook: look, mode: 'dark' });
     await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
