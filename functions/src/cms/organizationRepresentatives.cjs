@@ -80,11 +80,6 @@ const {
 const DRAFTS = `${ORGANIZATIONS_COLLECTION}_drafts`;
 const ADMIN_LOGS = 'admin_logs';
 
-// Firebase Auth makes no account id with this prefix, so a waiting grant
-// is never read as an account's own.
-const WAITING_PREFIX = 'waiting-';
-const waitingIdOf = (email) => `${WAITING_PREFIX}${emailHash(email)}`;
-
 const MAX_UID_LENGTH = 128;
 const MAX_EMAIL_LENGTH = 254;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+$/;
