@@ -273,7 +273,9 @@
 [data-home-look='centered'] > [data-opening][data-opening]::after,
 [data-home-look='centered'] .page-section .section-boundary > :first-child,
 [data-home-look='centered'] .page-section .section-head > [aria-hidden],
-[data-home-look='centered'] .page-section .section-head__folio {
+/* The count of partners in a tier: its cards say it. Another section's note,
+   such as "3 of 4" beside Next, says what is left out and stays. */
+[data-home-look='centered'] .page-section :has(+ .logo-wall) .section-head__folio {
   display: none;
 }
 [data-home-look='centered'] .page-section .section-head {
@@ -299,11 +301,25 @@
   padding-inline: 0;
   border-inline-start: 0;
 }
+/* On now and Next are two short lists, so they stand side by side. */
+@media (min-width: 64rem) {
+  [data-home-look='centered'] > .page-section > .stage-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-xl);
+  }
+}
+/* Live updates with nothing to say leave no gap between two grounds. */
+[data-home-look='centered'] > .page-section + div:empty { display: none; }
+[data-home-look='centered'] .stage-row > section > p { text-align: center; }
 [data-home-look='centered'] .stage-row > section > dl {
   justify-content: center;
   gap: var(--space-md);
   text-align: center;
 }
+
+/* A key fact's label stands above its text at every width. */
+[data-home-look] .site-card .definition-list__pair { grid-template-columns: minmax(0, 1fr); }
+[data-home-look] .site-card .definition-list__pair > dd { grid-column: auto; }
 
 .home-days {
   display: grid;
@@ -410,6 +426,7 @@
 }
 [data-home-look='centered'] .logo-wall > li {
   display: grid;
+  justify-items: start;
   align-content: center;
   flex: 0 1 25rem;
   min-inline-size: 0;
@@ -425,11 +442,14 @@
   inline-size: 100%;
   padding: 0;
 }
+[data-home-look='centered'] .logo-wall > li:not(:has(> .logo-wall__mark)) {
+  justify-items: center;
+  text-align: center;
+}
 [data-home-look='centered'] .logo-wall__mark + * { align-self: end; margin-block-start: 0; }
 [data-home-look='centered'] .logo-wall > li > a {
   display: inline-flex;
   align-items: center;
-  justify-self: start;
   min-block-size: 2.75rem;
   margin-block-start: 0;
 }

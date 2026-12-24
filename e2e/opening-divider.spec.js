@@ -34,10 +34,12 @@ function ruleFacts(page) {
 }
 
 test.describe('the set’s divider', () => {
+  // The plain home page draws the divider. The card looks do not: the change
+  // of ground is their boundary (e2e/home-look.spec.js).
   let saved;
   test.beforeAll(async () => {
     saved = (await adminDb().doc('config/theme').get()).data();
-    await adminDb().doc('config/theme').set({ ...saved, setDividers: true, motifSet: 'botanical' });
+    await adminDb().doc('config/theme').set({ ...saved, homeLook: 'plain', setDividers: true, motifSet: 'botanical' });
   });
   test.afterAll(async () => {
     await adminDb().doc('config/theme').set(saved);
@@ -84,7 +86,7 @@ test.describe('the set’s divider', () => {
   });
 
   test('leaves Atlas’s coordinate sheet on the schedule block it opens', async ({ page }) => {
-    await adminDb().doc('config/theme').set({ ...saved, setDividers: true, motifSet: 'botanical', preset: 'atlas' });
+    await adminDb().doc('config/theme').set({ ...saved, homeLook: 'plain', setDividers: true, motifSet: 'botanical', preset: 'atlas' });
     try {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.goto('/schedule');
@@ -112,7 +114,7 @@ test.describe('the set’s divider', () => {
       expect(moved.sheet).toContain('linear-gradient');
       expect(moved.ornament).toBeGreaterThan(0);
     } finally {
-      await adminDb().doc('config/theme').set({ ...saved, setDividers: true, motifSet: 'botanical' });
+      await adminDb().doc('config/theme').set({ ...saved, homeLook: 'plain', setDividers: true, motifSet: 'botanical' });
     }
   });
 });

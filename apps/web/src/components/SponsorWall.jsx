@@ -212,8 +212,9 @@ export default function SponsorWall({
                 the bucket must not announce that to a visitor, who cannot
                 act on it and was never asked to think about the file. The
                 mark box keeps its size either way, so a missing logo is an
-                empty frame in the wall rather than a hole in it. */}
-            {org.logoPath || !IS_DEMO ? (
+                empty frame in the wall rather than a hole in it. A card has
+                its own edge, so one with no logo at all has no frame. */}
+            {org.logoPath || !(IS_DEMO || cards) ? (
               <div className="logo-wall__mark">
                 {org.logoPath ? (
                   <AssetImage path={org.logoPath} alt="" className={IS_DEMO && org.logoPath === 'branding/nclocal-logo.png' ? 'demo-brand-artwork' : ''} decorative sizes={MARK_SIZE_HINTS[Math.min(rank, MARK_SIZE_HINTS.length - 1)]} priority={org.id === firstLogoId} />

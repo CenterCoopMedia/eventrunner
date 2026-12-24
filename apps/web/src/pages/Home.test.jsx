@@ -1257,6 +1257,20 @@ describe('Home in the centered look (issue 2055)', () => {
     }
   });
 
+  it('keeps no empty room for a logo in a card, and the plain wall keeps its frame', () => {
+    organizationsData = [
+      { id: 'one', name: 'First Supporter', tier: 'Gold', visible: true, logoPath: 'cms-images/a1/one.png' },
+      { id: 'two', name: 'Second Supporter', tier: 'Gold', visible: true },
+    ];
+    const marks = () => [...document.querySelectorAll('.logo-wall > li')].map((li) => li.querySelectorAll('.logo-wall__mark').length);
+    const cards = render(<Home />);
+    expect(marks()).toEqual([1, 0]);
+    cards.unmount();
+    theme = {};
+    render(<Home />);
+    expect(marks()).toEqual([1, 1]);
+  });
+
   it('numbers the days only where no label has another number', () => {
     const numbered = () => {
       const view = render(<Home />);

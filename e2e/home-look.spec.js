@@ -67,6 +67,9 @@ for (const [width, height] of [[1440, 3600], [390, 5200]]) {
     test.info().annotations.push({ type: 'load shift', description: String(shift) });
     expect(shift, 'load shift').toBeLessThan(0.005);
 
+    // A fact's label is above its text.
+    const [term, value] = await Promise.all(['dt', 'dd'].map((tag) => home.locator(`.info-cards ${tag}`).first().boundingBox()));
+    expect(value.y).toBeGreaterThanOrEqual(term.y + term.height);
     // Each card has its whole edge, the first of a list too.
     const edges = await home.locator('.site-card').evaluateAll((cards) => cards.map((card) => globalThis.getComputedStyle(card).borderWidth));
     expect([...new Set(edges)]).toEqual(['2px']);
