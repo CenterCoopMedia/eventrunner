@@ -31,10 +31,7 @@ test('hex and RGB round-trip, so the stored doc and the stylesheet cannot disagr
 
 test('every logo slot starts as a placeholder the readiness branding row can see', () => {
   const theme = defaultTheme();
-  assert.deepEqual(theme.placeholderLogos.sort(), Object.keys(PLACEHOLDER_LOGOS).sort());
-  for (const slot of theme.placeholderLogos) {
-    assert.match(theme.logos[slot], /^branding\//);
-  }
+  assert.deepEqual(theme.logos, PLACEHOLDER_LOGOS);
 });
 
 test('a fresh deployment paints a flat surface: a texture is a style\u2019s to state', () => {
@@ -100,8 +97,8 @@ test('the seed supplies a style, never a client’s own identity', () => {
   assert.equal(theme.brandColor, undefined, 'the brand colour is the client’s to set');
   assert.deepEqual(theme.fonts, {}, 'the type map is the style’s to name');
   assert.deepEqual(
-    theme.placeholderLogos.sort(),
-    Object.keys(theme.logos).sort(),
+    theme.logos,
+    PLACEHOLDER_LOGOS,
     'every logo slot is still a placeholder, so no mark is shipped as the client’s',
   );
 });

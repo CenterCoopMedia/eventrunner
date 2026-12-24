@@ -62,6 +62,8 @@ Open **Set up your event**, under **Overview** on the rail. It is a stepper: one
 | Set up your event email | You and the Event Runner team | The Event Runner team tells you if anything is needed from you |
 | Connect ticket sales | You | The Event Runner console. Ticketing shows the result |
 
+**Upload your logos** is done when your site shows no starter picture: the square icon, the favicon and the social sharing image are your own files. The social sharing image must be a PNG, JPG, WebP or GIF, because link previews cannot show an SVG. The step opens again when you remove one of them. A primary logo is optional. Without one, the site shows your name.
+
 Each task shows **Done** or **To do**. The server decides the state. It uses the same check that the Event Runner team runs. Select **Check again** after you finish a task.
 
 **Hosting status** shows Google sign-in and any other hosting checks separately, as **Ready** or **Awaiting Event Runner setup**. The Event Runner team manages these checks. They are read-only, have no action for you, and do not count as numbered tasks.
@@ -433,6 +435,8 @@ Events is on the rail only while **Small events** is on in Features, which is fo
 **The same event twice.** The site does not save a new event when another one, a draft or on the site, has the same title and start. The editor says so. Open the first one in the list to change or publish it. Events with no date yet are not compared.
 
 **Co-organizers.** If other organizations run the event with you, add up to six of them under **Co-organizers**. Each needs a name and can have a website and a logo. The event page then has an **Organized by** section with your organization first, and the calendar entry that a visitor adds from the page names all of you. The emails to people who sign up, and their calendar file, have a line such as “Organized by Example Press Club and Example Library”, with no logos. A change to the co-organizers sends no email. Your organization still sends the emails and holds the sign-ups, and a co-organizer gets no access to the admin.
+
+**How many signed up.** The **Sign-ups** column of the event list shows the number of people signed up. An event with a limit also shows its places, such as “12 of 40”. The column is empty when sign-up is off and nobody is registered.
 
 **Duplicate an event.** Press **Duplicate** on an event's row to start a new event from it, such as the next session of a monthly workshop. The copy keeps the text, the picture, the co-organizers, the people, the place and the sign-up settings. It has no date, and the meeting link and the people who signed up are not copied. Nothing is saved until you press **Save** or **Publish**.
 

@@ -81,7 +81,10 @@ export default function AttendeeProfile() {
         checkAgain &&= !profile || profile.profileVisibility === 'attendees_only';
       } catch {
         if (cancelled) return;
-        setState((current) => current.uid !== uid || current.status === 'loading' ? { uid, status: 'unavailable', profile: null } : current);
+        // No answer is not a refusal: a refused read answers null. Read again
+        // until an answer comes.
+        setState((current) => current.uid !== uid || current.status === 'loading' ? { uid, status: 'failed', profile: null } : current);
+        checkAgain = true;
       }
       if (checkAgain) retry = setTimeout(read, RETRY_DELAY_MS);
     };
@@ -92,7 +95,7 @@ export default function AttendeeProfile() {
     };
   }, [uid, attendeeAccess, accountStatus]);
 
-  useRouteResult(features.attendeeDirectory && !['loading', 'unavailable'].includes(state.status));
+  useRouteResult(features.attendeeDirectory && state.status === 'found');
 
   if (!features.attendeeDirectory) {
     return (
@@ -110,6 +113,21 @@ export default function AttendeeProfile() {
   }
 
   if (state.status === 'loading') return <PageWait label={text('Loading profile…', 'Cargando perfil…')} phase={uid} recover onRetry={reloadPage} />;
+
+  if (state.status === 'failed') {
+    return (
+      <EmptyState
+        page
+        title={text('This profile could not be loaded', 'No se pudo cargar este perfil')}
+        description={text('It shows here when the connection is back.', 'Aparecerá aquí cuando vuelva la conexión.')}
+        action={
+          <Link to="/attendees" className={primaryActionClass}>
+            {text('Back to the directory', 'Volver al directorio')}
+          </Link>
+        }
+      />
+    );
+  }
 
   if (state.status === 'unavailable') {
     return (

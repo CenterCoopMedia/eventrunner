@@ -228,6 +228,24 @@ describe('AttendeeProfile', () => {
     expect(screen.queryByText(/permission/i)).toBeNull();
   });
 
+  it('says that a profile did not load, not that it is private, and shows it when an answer comes', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchPublicProfileMock.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
+      fetchPublicProfileMock.mockResolvedValueOnce({ id: 'u1', displayName: 'Amara Diallo' });
+      renderPage();
+      await act(async () => {});
+      expect(screen.getByRole('heading', { level: 1, name: 'This profile could not be loaded' })).toBeInTheDocument();
+      expect(screen.queryByText(/private/i)).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      expect(screen.getByRole('heading', { level: 1, name: 'Amara Diallo' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('rechecks a protected profile, keeping it through a network failure and clearing it on denial', async () => {
     vi.useFakeTimers();
     try {
