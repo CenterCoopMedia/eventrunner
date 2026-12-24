@@ -17,6 +17,7 @@ import { useContent } from '../../contexts/ContentContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { postPublicForm } from '../../lib/feedbackApi.js';
+import { SECURITY_CHECK, SECURITY_CHECK_WORDS } from '../../lib/securityCheck.js';
 import { prepareAppCheck } from '../../lib/firebaseLoader.js';
 import { fetchSignupState } from '../../lib/organizerEvents.js';
 import { createSubmissionKey } from '../../lib/submissionKey.js';
@@ -68,8 +69,7 @@ export default function EventSignup({ id: eventId, event }) {
     'rate-limited': text('Too many sign-ups came from this address or network. Try again later.', 'Llegaron demasiadas inscripciones desde esta dirección o red. Inténtalo más tarde.'),
     // Five for one event (ADDRESS_LIMIT in functions/src/events/signup.cjs).
     'address-limited': text('This address reached its limit of 5 requests in 24 hours, so we sent no email. Look for an earlier one, or try again tomorrow.', 'Esta dirección llegó a su límite de 5 solicitudes en 24 horas y no enviamos ningún correo. Busca uno anterior o inténtalo mañana.'),
-    // The bot check refused this browser (withAppCheckGate in functions/src/auth/otp.cjs).
-    unauthorized: text('We could not check that a person sent this form. Reload the page, or use another browser.', 'No pudimos comprobar que una persona envió este formulario. Vuelve a cargar la página o usa otro navegador.'),
+    [SECURITY_CHECK]: text(...SECURITY_CHECK_WORDS),
     unconfirmed: text('We could not confirm your sign-up. Check your connection and try again. You will not be signed up twice.', 'No pudimos confirmar tu inscripción. Comprueba tu conexión e inténtalo de nuevo. No quedarás inscrito dos veces.'),
   };
   const fullNotice = text('This event is full.', 'Este evento está completo.');

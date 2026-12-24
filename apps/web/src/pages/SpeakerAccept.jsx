@@ -38,6 +38,7 @@ import {
   validateSpeakerInvite,
 } from '../lib/speakerInvites.js';
 import { IS_DEMO } from '../lib/demoMode.js';
+import { SECURITY_CHECK, SECURITY_CHECK_WORDS } from '../lib/securityCheck.js';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import BusyLabel from '../components/BusyLabel.jsx';
 import { useRouteResult } from '../lib/routeResult.js';
@@ -52,6 +53,7 @@ const INVITED_TO = Object.freeze({
 // The Spanish for a refused answer, by the server's code.
 const REFUSALS = Object.freeze({
   unconfirmed: 'El servidor no confirmó tu respuesta. Es posible que se haya guardado. Selecciona «Aceptar la invitación» otra vez para comprobarlo. Puedes repetirlo desde esta cuenta sin problema.',
+  [SECURITY_CHECK]: SECURITY_CHECK_WORDS[1],
   unauthorized: 'Inicia sesión primero y abre de nuevo el enlace de la invitación.',
   'email-mismatch': 'Esta invitación se envió a una dirección de correo distinta de la de tu cuenta.',
   'link-occupied': 'La cuenta con la que iniciaste sesión ya está vinculada a otro registro de ponente. Inicia sesión con la cuenta que usas para este evento o pide al equipo del evento que desvincule el otro registro.',
@@ -215,7 +217,7 @@ export default function SpeakerAccept() {
         <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Your invitation', 'Tu invitación')}</h1>
         <EmptyState
           title={text('We could not check your invitation', 'No pudimos comprobar tu invitación')}
-          description={text(
+          description={check.reason === SECURITY_CHECK ? text(...SECURITY_CHECK_WORDS) : text(
             'This looks like a connection problem rather than a problem with your link. Check your connection and reload this page.',
             'Parece un problema de conexión y no de tu enlace. Comprueba tu conexión y vuelve a cargar esta página.',
           )}

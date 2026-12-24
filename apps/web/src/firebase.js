@@ -92,20 +92,22 @@ if (useEmulators) {
 let appCheckReady = null;
 export function startAppCheck() {
   if (!appCheckSiteKey) return null;
-  appCheckReady ??= import('firebase/app-check')
-    .then(({ initializeAppCheck, ReCaptchaEnterpriseProvider }) => {
+  appCheckReady ??= Promise.all([import('firebase/app-check'), import('./lib/appCheckProvider.js')])
+    .then(([{ initializeAppCheck, ReCaptchaEnterpriseProvider }, { recaptchaProvider }]) => {
       // Must be set before initializeAppCheck. Dev-only: a debug token in
       // a production bundle is a published bypass of the whole control.
       if (import.meta.env.DEV && import.meta.env.VITE_APP_CHECK_DEBUG_TOKEN) {
         self.FIREBASE_APPCHECK_DEBUG_TOKEN = import.meta.env.VITE_APP_CHECK_DEBUG_TOKEN;
       }
       return initializeAppCheck(app, {
-        provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
+        provider: recaptchaProvider(ReCaptchaEnterpriseProvider, appCheckSiteKey),
         isTokenAutoRefreshEnabled: true,
       });
     })
     .catch((error) => {
       console.error('App Check initialization failed; requests go out unattested.', error);
+      // A chunk that was lost with the signal: the next request tries again.
+      appCheckReady = null;
       return null;
     });
   return appCheckReady;

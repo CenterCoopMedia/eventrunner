@@ -271,8 +271,9 @@ browser gets the new bundle.
 
 Enforcement covers the sign-in code request, its verification and public ticket
 checkout (`ticketingCheckout`, paid and free). Staff comp orders and the ticket
-catalog are not gated. A refused request gets one 401 answer: "This request
-could not be verified. Reload the page and try again."
+catalog are not gated. A refused request gets one 401 answer: "A blocker
+or the network stopped a security check. Allow the check for this site, or try another
+browser."
 
 Full list, with descriptions: `.env.example`.
 

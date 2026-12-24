@@ -3,6 +3,7 @@
 // chunk (#1870), and AuthContext imports them when an action runs.
 import { appCheckHeaders, loadFirebase } from './firebaseLoader.js';
 import { functionsOrigin } from './firebaseSettings.js';
+import { SECURITY_CHECK, SECURITY_CHECK_WORDS } from './securityCheck.js';
 import { withTimeLimit } from './timeLimit.js';
 import { SIGN_IN_WAIT_MS } from '../contexts/AuthContext.jsx';
 
@@ -94,6 +95,7 @@ export async function postJson(name, body) {
         typeof error.retryAfterSeconds === 'number'
           ? error.retryAfterSeconds
           : null,
+      spanish: error.code === SECURITY_CHECK ? SECURITY_CHECK_WORDS[1] : null,
     });
   }
   return payload;
