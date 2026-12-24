@@ -35,7 +35,8 @@ test.afterAll(async () => {
   if (features) await adminDb().doc('config/features').set(features);
 });
 
-for (const width of [390, 1440]) for (const [name, { rows, failed = false, says, more }] of Object.entries(ANSWERS)) {
+// At 320 the sentence about the connection takes more than the two lines of an update.
+for (const width of [320, 390, 1440]) for (const [name, { rows, failed = false, says, more }] of Object.entries(ANSWERS)) {
   test(`a late answer (${name}) moves nothing at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.route('**/src/lib/liveUpdatesSource.js*', (route) => route.fulfill({

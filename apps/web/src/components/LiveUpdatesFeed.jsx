@@ -81,6 +81,7 @@ function Facts({ update, timeClass = '' }) {
  * @param {{ updates: Array<object>, onCut: (cut: boolean) => void }} props
  */
 export function LatestUpdate({ updates, onCut }) {
+  const { language } = usePublicLanguage();
   const [update] = pinnedFirst(updates);
   const facts = useRef(null);
   const message = useRef(null);
@@ -90,7 +91,8 @@ export function LatestUpdate({ updates, onCut }) {
     measure();
     const observer = observeSize(nodes, measure);
     return () => observer.disconnect();
-  }, [update, onCut]);
+    // The tags are longer or shorter in the other language, in the same box.
+  }, [update, language, onCut]);
   return (
     <ul className="mt-sm">
       <li className="py-sm">

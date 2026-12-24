@@ -10,11 +10,14 @@ import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 const LiveUpdatesFeed = lazy(() => import('./LiveUpdatesFeed.jsx'));
 const LatestUpdate = lazy(() => import('./LiveUpdatesFeed.jsx').then((feed) => ({ default: feed.LatestUpdate })));
 
-/** A sentence in the room of an update: its two lines, then its line of tags. */
+/**
+ * A sentence in the room of an update: its two lines, then its line of tags.
+ * A longer sentence runs on into the empty room under it.
+ */
 function Sentence({ children }) {
   return (
     <div className="mt-sm py-sm">
-      <p className="min-h-[2lh] text-body text-text-secondary">{children}</p>
+      <p className="h-[2lh] text-body text-text-secondary">{children}</p>
       <div className="mt-2xs h-7" />
     </div>
   );

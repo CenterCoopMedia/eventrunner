@@ -57,4 +57,16 @@ describe('BriefLiveUpdates', () => {
     expect(more()).toHaveTextContent('Show the full update');
     expect(more()).not.toHaveClass('invisible');
   });
+
+  it('measures again when the language changes', async () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(0);
+    const { rerender } = draw({ updates: [NEW] });
+    await screen.findByRole('listitem');
+    expect(more()).toHaveClass('invisible');
+    height.mockReturnValue(90);
+    language = 'es';
+    rerender(<BriefLiveUpdates updates={[NEW]} loading={false} failed={false} />);
+    expect(more()).toHaveTextContent('Mostrar la novedad completa');
+    expect(more()).not.toHaveClass('invisible');
+  });
 });
