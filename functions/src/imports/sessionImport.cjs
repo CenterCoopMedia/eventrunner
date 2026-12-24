@@ -381,7 +381,9 @@ async function resolveSpeakers({ db, tx, tokens }) {
   const ids = [];
   const reasons = [];
   for (const written of tokens) {
-    for (const [token, speaker] of await findSpeakers({ db, tx, written })) {
+    const found = await findSpeakers({ db, tx, written });
+    // A cell of separators alone names nobody. It must not empty the list.
+    for (const [token, speaker] of found.length ? found : [[written, null]]) {
       if (!speaker) {
         reasons.push(`speakers: "${token}" is not a speaker on this site. Add or import the speaker first, or correct the name.`);
       } else if (speaker.data()?.status === 'removed') {
