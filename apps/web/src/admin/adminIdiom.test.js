@@ -80,6 +80,17 @@ describe('the room runs on admin-* tokens only', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('explains a field in its label or its hint, never behind a "?" button', () => {
+    // docs/interface-guidelines.md: labels carry the meaning; no help icon.
+    // The help icon has one use, the guided tour control in the shell.
+    const offenders = [];
+    for (const file of files) {
+      const source = readFileSync(join(ADMIN_DIR, file), 'utf8');
+      if (/\shelp=["{]/.test(source) || (file !== 'AdminLayout.jsx' && /icon=(?:"help"|\{'help'\})/.test(source))) offenders.push(file);
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it('reads the rail marker token in the shell alone', () => {
     // The rail's current-item marker has a component token of its own that
     // resolves to the rail ink, and only the shell reads it.

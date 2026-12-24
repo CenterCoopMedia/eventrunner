@@ -7,14 +7,14 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  EMAIL_RECONCILE_FUNCTION, ENDPOINTS, REPORT_CHECK_FUNCTION, REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, SCHEDULED, buildHandlers,
+  EMAIL_RECONCILE_FUNCTION, ENDPOINTS, REPORT_CHECK_FUNCTION, REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, SCHEDULED, SITE_ERRORS_FUNCTION, buildHandlers,
 } = require('./handlers.cjs');
 const { STRIPE_WEBHOOK_FUNCTION } = require('./stripeWebhooks.cjs');
 
 const firebaseJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'firebase.json'), 'utf8'));
 const REPORT_ALERT = 'onProblemReportOperatorAlert';
-const ALL_FUNCTIONS = [...Object.keys(ENDPOINTS), REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, EMAIL_RECONCILE_FUNCTION, REPORT_CHECK_FUNCTION, STRIPE_WEBHOOK_FUNCTION, REPORT_ALERT, ...Object.keys(SCHEDULED)].sort();
-const HTTP_FUNCTIONS = [...Object.keys(ENDPOINTS), REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, EMAIL_RECONCILE_FUNCTION, REPORT_CHECK_FUNCTION];
+const ALL_FUNCTIONS = [...Object.keys(ENDPOINTS), REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, EMAIL_RECONCILE_FUNCTION, REPORT_CHECK_FUNCTION, SITE_ERRORS_FUNCTION, STRIPE_WEBHOOK_FUNCTION, REPORT_ALERT, ...Object.keys(SCHEDULED)].sort();
+const HTTP_FUNCTIONS = [...Object.keys(ENDPOINTS), REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, EMAIL_RECONCILE_FUNCTION, REPORT_CHECK_FUNCTION, SITE_ERRORS_FUNCTION];
 
 test('every endpoint is an onRequest function with a Hosting rewrite at /api/<name>', () => {
   const handlers = buildHandlers();

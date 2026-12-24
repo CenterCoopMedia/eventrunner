@@ -1,4 +1,4 @@
-import HelpDisclosure from './HelpDisclosure.jsx';
+import TextDisclosure from './TextDisclosure.jsx';
 // The reviewed CSV import of session pitches. Moved from the pitch page to
 // its own page (/admin/pitches/import) so the queue holds the queue alone.
 import { useEffect, useRef, useState } from 'react';
@@ -99,9 +99,9 @@ export default function ImportPitches({ call }) {
           <p className="break-words text-admin-sm">{file.name} · {file.count} {file.count === 1 ? 'proposal' : 'proposals'}</p>
           <p className="text-admin-sm text-admin-ink-secondary">Check each match. A file column can be used once. Organization and format can be left out.</p>
           <ColumnMatches fields={MAIN_FIELDS} headers={file.headers} mapping={mapping} onChange={changeMapping} />
-          <HelpDisclosure title="Other proposal answers" className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold">
+          <TextDisclosure title="Other proposal answers" className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold">
             <div className="pt-sm"><ColumnMatches fields={EXTRA_FIELDS} headers={file.headers} mapping={mapping} onChange={changeMapping} /></div>
-          </HelpDisclosure>
+          </TextDisclosure>
         </section> : null}
         {preview ? <>
           {readyToImport ? <p>{preview.length} {preview.length === 1 ? 'proposal' : 'proposals'} ready for review.</p>

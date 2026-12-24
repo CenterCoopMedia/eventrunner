@@ -2,7 +2,7 @@ import { Fragment, useId, useMemo } from 'react';
 import { zoneLabel } from '../../lib/eventTime.js';
 import { buildPreviewDoc } from '../emailPreview.js';
 import { communicationsError } from './communicationsErrors.js';
-import HelpDisclosure from './HelpDisclosure.jsx';
+import TextDisclosure from './TextDisclosure.jsx';
 import { Notice, linkButtonClass, secondaryButtonClass } from './formControls.jsx';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import AdminTableScroll from './AdminTableScroll.jsx';
@@ -205,11 +205,11 @@ function StoredBody({ message }) {
         </p>
       ) : null}
       {text ? (
-        <HelpDisclosure title="Text preview" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+        <TextDisclosure title="Text preview" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
           <pre className="mt-2xs max-h-[24rem] overflow-auto whitespace-pre-wrap break-words font-admin-ui text-admin-sm text-admin-ink">
             {text}
           </pre>
-        </HelpDisclosure>
+        </TextDisclosure>
       ) : null}
       {!html && !text ? <p className="text-admin-sm text-admin-ink">This message has no preview available.</p> : null}
       {bodyTruncated ? (

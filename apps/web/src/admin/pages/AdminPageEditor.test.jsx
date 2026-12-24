@@ -1614,7 +1614,6 @@ describe('page editor', () => {
       // Only this label says all there is to say.
       if (label === 'Most blocks in this section') expect(input).not.toHaveAttribute('aria-describedby');
       else expect(input).toHaveAccessibleDescription(/\S/);
-      expect(field.querySelector('.admin-help-trigger')).toBeNull();
     }
     expect(sectionField(1, 'Staff can reorder its blocks').closest('.admin-field-toggle')).toBeInTheDocument();
   });

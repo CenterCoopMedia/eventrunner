@@ -54,7 +54,9 @@ test('publish a linked and illustrated timeline on a page other than Home', asyn
     await page.getByRole('dialog', { name: 'Choose an image' }).getByRole('button', { name: /^Table gathering/ }).click();
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
     await expect(page.getByLabel('Alt text', { exact: true })).toBeFocused();
-    await expect(page.getByText('Describe the image in 240 characters or fewer.')).toBeVisible();
+    // The message is beside the field and, as a link to it, at the top of the form.
+    await expect(page.getByLabel('Alt text', { exact: true })).toHaveAccessibleDescription(/Describe the image in 240 characters or fewer\./);
+    await expect(page.getByRole('button', { name: 'Describe the image in 240 characters or fewer.' })).toBeVisible();
     await page.getByLabel('Alt text', { exact: true }).fill(alt);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/timeline\/[0-9a-f-]+$/);

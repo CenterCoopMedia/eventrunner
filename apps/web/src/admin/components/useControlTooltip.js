@@ -95,14 +95,6 @@ function coversAnotherControl(place, hint, anchor, control, tooltip) {
   return coversOne(areas.bridge) ? 'bridge' : false;
 }
 
-/** The control's box grown by its pointer target's outset (--admin-hit-outset). */
-function hitTarget(control) {
-  const box = control.getBoundingClientRect();
-  const outset = parseFloat(getComputedStyle(control).getPropertyValue('--admin-hit-outset')) || 0;
-  return { left: box.left - outset, top: box.top - outset, right: box.right + outset, bottom: box.bottom + outset,
-    width: box.width + 2 * outset, height: box.height + 2 * outset };
-}
-
 /**
  * The gap between the control and the tooltip, in the tooltip's own
  * coordinates: across the gap, and along it over both the control and the
@@ -172,11 +164,8 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
       const box = tooltip.getBoundingClientRect();
       const text = tooltip.firstElementChild ?? tooltip;
       const hint = { width: box.width, height: box.height + Math.max(0, text.scrollHeight - text.clientHeight) };
-      // The bridge starts at the control's pointer target, so a press there
-      // reaches the control.
-      const reach = hitTarget(control);
       const placed = placeTooltip(anchor, hint, document.documentElement.clientWidth, window.innerHeight, placement,
-        (place, shown = hint) => coversAnotherControl(place, shown, reach, control, tooltip));
+        (place, shown = hint) => coversAnotherControl(place, shown, anchor, control, tooltip));
       // Help must stay hoverable (WCAG 1.4.13), so it never lets the pointer
       // through. Where it covers another control, a click on its text closes
       // it, and the next press reaches that control. Coordinator ruling on
@@ -187,7 +176,7 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
         delete placed.passThrough;
         placed.covering = true;
       }
-      setPosition({ ...placed, bridge: bridgeOver(reach, placed, { ...hint, height: placed.maxHeight ?? hint.height }) });
+      setPosition({ ...placed, bridge: bridgeOver(anchor, placed, { ...hint, height: placed.maxHeight ?? hint.height }) });
     };
     // After a scroll or resize, follow the control, or close once it has
     // left the window or the region that scrolled. On opening, the control

@@ -293,7 +293,7 @@ describe('the event editor', () => {
     const save = screen.getByRole('button', { name: 'Save', exact: true });
     fireEvent.change(address, { target: { value: 'taken' } });
     fireEvent.click(save);
-    expect(await screen.findByText('Another event already uses this address.')).toBeInTheDocument();
+    expect(await screen.findByText('Another event already uses this address.', { selector: 'p' })).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
     fireEvent.change(address, { target: { value: 'clinic-day' } });
     let answer;
@@ -335,14 +335,32 @@ describe('the event editor', () => {
     await waitFor(() => expect(currentPath).toBe('/admin/events/clinic-day'));
   });
 
+  it('makes one link for a repeated clock time with no choice made', async () => {
+    await renderAt('/admin/events/new/event');
+    await screen.findByRole('heading', { level: 2, name: 'New event' });
+    await pushEvents([], []);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic' } });
+    const starts = screen.getByRole('group', { name: 'Start' });
+    fireEvent.change(within(starts).getByLabelText(/Date$/), { target: { value: '2027-11-07' } });
+    fireEvent.change(within(starts).getByLabelText(/Time$/), { target: { value: '01:30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    const summary = (await screen.findByText('Fix 1 thing before saving.')).closest('[role="alert"]');
+    expect(within(starts).getAllByRole('radio')).toHaveLength(2);
+    expect(within(summary).getByRole('button')).toHaveTextContent(/Choose which one you mean/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('refuses to publish without a date, and still saves the draft', async () => {
     await renderAt('/admin/events/new/event');
     await screen.findByRole('heading', { level: 2, name: 'New event' });
     await pushEvents([], []);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
-    expect(await screen.findByText('Enter when the event starts.')).toBeInTheDocument();
+    expect(await screen.findByText('Enter when the event starts.', { selector: 'p' })).toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toHaveAttribute('type', 'date'));
+    // The date and the time share one message, so each pair has one link.
+    const summary = screen.getByText('Fix 2 things before saving.').closest('[role="alert"]');
+    expect(within(summary).getAllByRole('button').map((link) => link.textContent)).toEqual(['Enter when the event starts.', 'Enter when the event ends.']);
     expect(fetch).not.toHaveBeenCalled();
     fetch.mockResolvedValueOnce(response({ status: 'dirty' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
@@ -403,7 +421,7 @@ describe('sign-ups in the admin', () => {
     fireEvent.change(screen.getByLabelText('Places'), { target: { value: 'ten' } });
     const save = screen.getByRole('button', { name: 'Save', exact: true });
     fireEvent.click(save);
-    expect(await screen.findByText(/Enter a whole number of 1 or more/)).toBeInTheDocument();
+    expect(await screen.findByText(/Enter a whole number of 1 or more/, { selector: 'p' })).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('Places'), { target: { value: '30' } });
     fetch.mockResolvedValueOnce(response({ status: 'dirty' }));

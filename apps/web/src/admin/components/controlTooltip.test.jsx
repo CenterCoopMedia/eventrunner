@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import HelpTooltip from './HelpTooltip.jsx';
 import AdminIconControl from './AdminIconControl.jsx';
-import EventDateTimeField from './EventDateTimeField.jsx';
-import { Panel, TextField } from './formControls.jsx';
 
 // jsdom has no layout: give the named elements boxes, and the window a width.
 function layout(boxOf) {
@@ -16,26 +13,7 @@ function layout(boxOf) {
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-describe('staff help tooltips', () => {
-  it('shows a field or panel help text once, as its hint, with no help button', () => {
-    render(<Panel title="Overview" description="Review event totals." help="Review event totals."><TextField label="Address" value="" onChange={() => {}} help="Use the public page address." /></Panel>);
-    expect(screen.getAllByText('Review event totals.')).toHaveLength(1);
-    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveAccessibleDescription('Use the public page address.');
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  });
-
-  it('keeps distinct help beside the hint', () => {
-    render(<TextField label="Page address" value="" onChange={() => {}} hint="Choose the link." help="It stays fixed after save." />);
-    expect(screen.getByRole('textbox', { name: 'Page address' })).toHaveAccessibleDescription('Choose the link. It stays fixed after save.');
-  });
-
-  it('keeps date and time names separate from their help', () => {
-    render(<EventDateTimeField label="Deadline" value="" timeZone="UTC" onChange={() => {}} help="Choose when proposals close." />);
-    expect(screen.getByRole('group', { name: 'Deadline' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Deadline Date')).toHaveAccessibleDescription(expect.stringContaining('Choose when proposals close.'));
-    expect(screen.getByLabelText('Deadline Time')).toBeInTheDocument();
-  });
-
+describe('icon control tooltips', () => {
   it('keeps a label tooltip while the pointer crosses onto it, and closes it after the pointer leaves both', () => {
     vi.useFakeTimers();
     try {
@@ -66,23 +44,21 @@ describe('staff help tooltips', () => {
     fireEvent.pointerLeave(screen.getByRole('tooltip'));
   });
 
-  it('describes the help button while closed, then opens on focus and dismisses with Escape', () => {
-    render(<HelpTooltip label="Track">Choose a program topic.</HelpTooltip>);
-    const help = screen.getByRole('button', { name: 'Help with Track' });
-    expect(help).toHaveAccessibleDescription('Choose a program topic.');
+  it('opens a longer text on focus and dismisses with Escape', () => {
+    render(<AdminIconControl label="Track" icon="globe" tooltip="Choose a program topic." />);
+    const help = screen.getByRole('button', { name: 'Track' });
     expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
     fireEvent.focus(help);
     expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent('Choose a program topic.');
     fireEvent.keyDown(help, { key: 'Escape' });
     expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
-    expect(help).toHaveAccessibleDescription('Choose a program topic.');
   });
 
   it('keeps hovered help readable across the trigger gap and accepts Escape without focus', () => {
     vi.useFakeTimers();
     try {
-      render(<HelpTooltip label="Schedule">Use the event’s local clock.</HelpTooltip>);
-      const help = screen.getByRole('button', { name: 'Help with Schedule' });
+      render(<AdminIconControl label="Schedule" icon="globe" tooltip="Use the event’s local clock." />);
+      const help = screen.getByRole('button', { name: 'Schedule' });
       fireEvent.pointerEnter(help);
       const tooltip = screen.getByRole('tooltip', { hidden: true });
       fireEvent.pointerLeave(help);
@@ -107,9 +83,9 @@ describe('staff help tooltips', () => {
   });
 
   it('closes help when its region scrolls the control out of view, inside the window', () => {
-    render(<div data-testid="region"><HelpTooltip label="Seats">Count every row.</HelpTooltip></div>);
+    render(<div data-testid="region"><AdminIconControl label="Seats" icon="globe" tooltip="Count every row." /></div>);
     const region = screen.getByTestId('region');
-    const help = screen.getByRole('button', { name: 'Help with Seats' });
+    const help = screen.getByRole('button', { name: 'Seats' });
     let controlTop = 40;
     layout((element) => (element === region ? [0, 0, 300, 100] : element === help ? [20, controlTop, 16, 16] : null));
     fireEvent.focus(help);
@@ -127,8 +103,8 @@ describe('staff help tooltips', () => {
   });
 
   it('keeps a tooltip off a small control between its corners and centre', () => {
-    render(<><HelpTooltip label="Seats">Count every row.</HelpTooltip><button type="button">Other</button></>);
-    const help = screen.getByRole('button', { name: 'Help with Seats' });
+    render(<><AdminIconControl label="Seats" icon="globe" tooltip="Count every row." /><button type="button">Other</button></>);
+    const help = screen.getByRole('button', { name: 'Seats' });
     const other = screen.getByRole('button', { name: 'Other' });
     // Beside, the tooltip would span 124-324 by 58-158; Other sits inside it, off the five old sample points.
     layout((element) => (element === help ? [100, 100, 16, 16] : element === other ? [200, 100, 16, 16]
@@ -140,8 +116,8 @@ describe('staff help tooltips', () => {
   });
 
   it('keeps help over other controls hoverable and closes it on a click, while a name lets the pointer through', () => {
-    render(<><HelpTooltip label="Seats">Count every row.</HelpTooltip><AdminIconControl label="Refresh" icon="refresh" /><button type="button">Other</button></>);
-    const help = screen.getByRole('button', { name: 'Help with Seats' });
+    render(<><AdminIconControl label="Seats" icon="globe" tooltip="Count every row." /><AdminIconControl label="Refresh" icon="refresh" /><button type="button">Other</button></>);
+    const help = screen.getByRole('button', { name: 'Seats' });
     const refresh = screen.getByRole('button', { name: 'Refresh' });
     const other = screen.getByRole('button', { name: 'Other' });
     layout((element) => (element === help || element === refresh ? [100, 100, 16, 16] : element === other ? [0, 0, 1024, 768]
@@ -174,16 +150,16 @@ describe('staff help tooltips', () => {
   });
 
   it('keeps help that covers no control open on a click in its text', () => {
-    render(<HelpTooltip label="Seats">Count every row.</HelpTooltip>);
-    const help = screen.getByRole('button', { name: 'Help with Seats' });
+    render(<AdminIconControl label="Seats" icon="globe" tooltip="Count every row." />);
+    const help = screen.getByRole('button', { name: 'Seats' });
     fireEvent.focus(help);
     fireEvent.click(screen.getByRole('tooltip', { hidden: true }));
     expect(screen.getByRole('tooltip', { hidden: true })).toBeInTheDocument();
   });
 
   it('scrolls capped help text with the arrow and Page keys from its control', () => {
-    render(<HelpTooltip label="Seats">Count every row.</HelpTooltip>);
-    const help = screen.getByRole('button', { name: 'Help with Seats' });
+    render(<AdminIconControl label="Seats" icon="globe" tooltip="Count every row." />);
+    const help = screen.getByRole('button', { name: 'Seats' });
     fireEvent.focus(help);
     const text = screen.getByRole('tooltip', { hidden: true }).firstElementChild;
     Object.defineProperty(text, 'scrollHeight', { configurable: true, value: 300 });
@@ -195,22 +171,9 @@ describe('staff help tooltips', () => {
     expect(fireEvent.keyDown(help, { key: 'Tab' })).toBe(true);
   });
 
-  it('starts the bridge at the help trigger\'s extended pointer target', () => {
-    render(<HelpTooltip label="Seats">Count every row.</HelpTooltip>);
-    const help = screen.getByRole('button', { name: 'Help with Seats' });
-    help.style.setProperty('--admin-hit-outset', '4px');
-    layout((element) => (element === help ? [100, 100, 16, 16] : element.getAttribute('role') === 'tooltip' ? [0, 0, 200, 28] : null));
-    fireEvent.focus(help);
-    const { style } = screen.getByRole('tooltip', { hidden: true });
-    // Beside at 124, 8px past the border box: the bridge covers only the 4px past the target.
-    expect(style.left).toBe('124px');
-    expect(style.getPropertyValue('--bridge-x')).toBe('-4px');
-    expect(style.getPropertyValue('--bridge-w')).toBe('4px');
-  });
-
   it('keeps help inside a native modal and closes on an outside press', () => {
-    render(<dialog open><HelpTooltip label="Refund">Review the affected tickets.</HelpTooltip></dialog>);
-    fireEvent.focus(screen.getByRole('button', { name: 'Help with Refund' }));
+    render(<dialog open><AdminIconControl label="Refund" icon="globe" tooltip="Review the affected tickets." /></dialog>);
+    fireEvent.focus(screen.getByRole('button', { name: 'Refund' }));
     const tooltip = screen.getByRole('tooltip', { hidden: true });
     expect(tooltip.closest('dialog')).toBe(screen.getByRole('dialog'));
     fireEvent.pointerDown(document.body);

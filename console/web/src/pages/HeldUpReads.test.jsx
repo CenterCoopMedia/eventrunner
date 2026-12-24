@@ -7,6 +7,7 @@ import AcceptedAgreement from './AcceptedAgreement.jsx';
 import ApplicationStatus from './ApplicationStatus.jsx';
 import Deployments from './review/Deployments.jsx';
 import ReviewApplication from './review/ReviewApplication.jsx';
+import SiteErrors from './review/SiteErrors.jsx';
 import SignupLinks from './review/SignupLinks.jsx';
 
 vi.mock('../api.js', () => ({ callApi: vi.fn() }));
@@ -24,6 +25,7 @@ it.each([
   ['accepted agreement', <AcceptedAgreement />, requestPage, 'getAgreement', { accepted: null }, /Open your request to read and accept/],
   ['signup links', <SignupLinks />, { path: '/review/links' }, 'listSignupLinks', { links: [] }, /Create a signup link to invite your first client/],
   ['deployments', <Deployments />, { path: '/review/deployments' }, 'listDeployments', { sites: [] }, /No client sites have started building/],
+  ['site errors', <SiteErrors />, { path: '/review/site-errors' }, 'listSiteErrors', { sites: [], waiting: false }, /No client site has been checked yet/],
   ['request under review', <ReviewApplication />, { path: '/review/a1', route: '/review/:appId' }, 'getApplicationForReview',
     { ...draft, organization: reviewTeam.organization, team: reviewTeam, connection: { label: 'Connected' } }, /Decision/],
   ['application status', <ApplicationStatus />, requestPage, 'getApplication', draft, /Continue the setup/],

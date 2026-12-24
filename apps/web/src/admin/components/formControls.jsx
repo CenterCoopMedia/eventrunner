@@ -174,16 +174,6 @@ function useFieldError(name, error) {
   return error || form.errors.find((item) => item.name === name)?.message;
 }
 
-/**
- * Label help no longer opens a tooltip: its text joins the hint until each
- * area rewrites its labels, so no guidance is lost meanwhile.
- */
-export function withHelp(hint, help) {
-  if (!help || help === hint) return hint;
-  if (!hint) return help;
-  return <>{hint} {help}</>;
-}
-
 /** Field widths sized to the answer; no width fills the column. */
 const FIELD_WIDTHS = Object.freeze({ xs: 'max-w-[7rem]', sm: 'max-w-[12rem]', md: 'max-w-[22rem]', lg: 'max-w-[36rem]' });
 
@@ -224,7 +214,7 @@ function FieldFeedback({ warning, warningId, error, errorId, errorRole }) {
   );
 }
 
-/** A labelled input. Help can provide tooltip text and a value-specific warning. */
+/** A labelled input. */
 export function TextField({
   label,
   value,
@@ -232,7 +222,6 @@ export function TextField({
   error,
   errorRole,
   hint,
-  help,
   warning,
   optional,
   width,
@@ -246,11 +235,9 @@ export function TextField({
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const warningId = `${id}-warning`;
-  hint = withHelp(hint, help?.text ?? help);
-  const fieldWarning = warning || (help?.warningForValue?.(value) ?? warning);
   // A note that several fields share (one line under a row) joins the
   // field's own hint, warning and error.
-  const describedBy = [hint ? hintId : null, sharedNoteId, fieldWarning ? warningId : null, error ? errorId : null]
+  const describedBy = [hint ? hintId : null, sharedNoteId, warning ? warningId : null, error ? errorId : null]
     .filter(Boolean)
     .join(' ');
   return (
@@ -271,7 +258,7 @@ export function TextField({
         aria-describedby={describedBy || undefined}
         {...rest}
       />
-      <FieldFeedback warning={fieldWarning} warningId={warningId} error={error} errorId={errorId} errorRole={errorRole} />
+      <FieldFeedback warning={warning} warningId={warningId} error={error} errorId={errorId} errorRole={errorRole} />
     </div>
   );
 }
@@ -283,7 +270,6 @@ export function TextAreaField({
   onChange,
   error,
   hint,
-  help,
   optional,
   rows = 3,
   className = '',
@@ -293,7 +279,6 @@ export function TextAreaField({
   error = useFieldError(rest.name, error);
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  hint = withHelp(hint, help);
   const describedBy = [hint ? hintId : null, error ? errorId : null]
     .filter(Boolean)
     .join(' ');
@@ -328,7 +313,6 @@ export function SelectField({
   options,
   error,
   hint,
-  help,
   warning,
   optional,
   width,
@@ -340,7 +324,6 @@ export function SelectField({
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const warningId = `${id}-warning`;
-  hint = withHelp(hint, help);
   const describedBy = [hint ? hintId : null, warning ? warningId : null, error ? errorId : null]
     .filter(Boolean)
     .join(' ');
@@ -382,7 +365,7 @@ export function SelectField({
  *           itemName: string, hint?: string, error?: string }} props
  *   Other props go to the input, for example `inputMode`.
  */
-export function AddOneListField({ label, items, onChange, itemName, hint, help, error, optional, ...rest }) {
+export function AddOneListField({ label, items, onChange, itemName, hint, error, optional, ...rest }) {
   const id = useId();
   error = useFieldError(rest.name, error);
   const hintId = `${id}-hint`;
@@ -390,7 +373,6 @@ export function AddOneListField({ label, items, onChange, itemName, hint, help, 
   const [draft, setDraft] = useState('');
   const [heldRows, setHeldRows] = useState(null);
   const mouseIsDown = useRef(false);
-  hint = withHelp(hint, help);
   const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
 
   // A click on Save blurs this input first. A new row drawn at that moment
@@ -472,9 +454,8 @@ export function AddOneListField({ label, items, onChange, itemName, hint, help, 
 }
 
 /** A labelled checkbox. */
-export function CheckboxField({ label, checked, onChange, hint, help, ...rest }) {
+export function CheckboxField({ label, checked, onChange, hint, ...rest }) {
   const id = useId();
-  hint = withHelp(hint, help);
   const hintId = `${id}-hint`;
   return (
     <div className="admin-field-toggle">
@@ -779,14 +760,12 @@ export function DestructiveConfirm({
 export function Panel({
   title,
   description,
-  help,
   children,
   actions,
   className = '',
   flush = false,
 }) {
   const descriptionId = useId();
-  description = withHelp(description, help);
   return (
     <section
       className={`admin-panel min-w-0 rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised ${

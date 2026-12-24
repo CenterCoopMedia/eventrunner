@@ -1,4 +1,4 @@
-import HelpDisclosure from '../components/HelpDisclosure.jsx';
+import TextDisclosure from '../components/TextDisclosure.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 // Speaker reminders: email accepted speakers about the items they still owe
 // (functions/src/speakers/reminders.cjs, one staff endpoint with actions).
@@ -126,14 +126,14 @@ function RecipientMessage({ message }) {
       {srcDoc ? <PreviewFrame srcDoc={srcDoc} to={message.to} /> : (
         <p className="text-admin-sm text-admin-ink">This message’s HTML cannot be shown safely. The plain text version is below.</p>
       )}
-      <HelpDisclosure title="Plain text version" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+      <TextDisclosure title="Plain text version" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
         <pre
           data-testid="reminder-preview-text"
           className="mt-2xs max-h-[24rem] overflow-auto whitespace-pre-wrap break-words font-admin-data text-admin-sm text-admin-ink-data"
         >
           {message.text}
         </pre>
-      </HelpDisclosure>
+      </TextDisclosure>
     </div>
   );
 }

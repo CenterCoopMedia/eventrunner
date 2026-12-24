@@ -11,7 +11,7 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
-import { contentError } from '../contentError.js';
+import { contentError, isFieldRefusal } from '../contentError.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { summarizePublish } from '../publishResult.js';
@@ -24,6 +24,7 @@ import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import EventMeetingSection from '../components/EventMeetingSection.jsx';
 import EventCoOrganizerFields from '../components/EventCoOrganizerFields.jsx';
 import EventPeopleFields from '../components/EventPeopleFields.jsx';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import RichTextField from '../components/RichTextField.jsx';
 import SidePanel from '../components/SidePanel.jsx';
@@ -196,6 +197,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     if (saving) return;
     if (errorsFor(publish).size > 0) {
       setAttempted(publish ? 'publish' : 'draft');
+      // The page's own list replaces the server's list of fields. A notice of what was stored stays.
+      if (isFieldRefusal(error) && !errorTitle) setError(null);
       setFocusRequest((count) => count + 1);
       return;
     }
@@ -328,6 +331,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       <form id={formId} ref={formRef} className="flex flex-col gap-md" noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={slug === eventId ? '.' : LIST} unconfirmed={unconfirmed} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <FormErrorSummary formRef={formRef} active={attempted !== null} />
         <EditConflictNotice conflict={editConflict.conflict} latest={row?.current} labels={LABELS} busy={saving}
           onSaveMine={() => { editConflict.overrule(row?.current); save({ publish: lastPublishRef.current }); }}
           onDiscardMine={() => {
@@ -387,8 +391,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         {form.signup || !form.linkUrl ? (
           <div className="flex flex-col gap-3xs">
             <CheckboxField label="People can sign up on the event’s page" hint="Sign-up is free. Each person gets the details by email, then a reminder before the event."
-              checked={form.signup} onChange={setSignup} aria-invalid={errorFor('signup') ? 'true' : undefined} aria-describedby={errorFor('signup') ? `${formId}-signup` : undefined} />
-            <FieldError id={`${formId}-signup`} message={errorFor('signup')} />
+              checked={form.signup} onChange={setSignup} aria-invalid={errorFor('signup') ? 'true' : undefined} aria-describedby={errorFor('signup') ? `${formId}-signup-error` : undefined} />
+            <FieldError id={`${formId}-signup-error`} message={errorFor('signup')} />
           </div>
         ) : null}
         {form.signup ? <TextField {...field('capacity')} width="sm" inputMode="numeric" autoComplete="off" hint="How many people can sign up. Leave it blank for no limit." /> : null}

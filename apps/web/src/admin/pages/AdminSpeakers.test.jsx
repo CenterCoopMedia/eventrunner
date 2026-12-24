@@ -260,8 +260,6 @@ describe('speaker editor', () => {
       .closest('.admin-object-row');
     expect(account).toHaveTextContent('This speaker has an attendee account.');
     expect(account.querySelector('input, select, textarea, a, button')).toBeNull();
-    // Help reads as the field hint now; no field keeps a help button.
-    expect(screen.queryByRole('button', { name: /^Help with/ })).toBeNull();
     expect(form).not.toHaveTextContent('linked-attendee');
     expect(api).not.toHaveBeenCalled();
   });

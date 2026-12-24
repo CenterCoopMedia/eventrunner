@@ -30,7 +30,6 @@
 import { useId, useRef, useState } from 'react';
 import {
   FieldError,
-  withHelp,
   fieldHintClass,
   fieldLabelClass,
   linkButtonClass,
@@ -84,11 +83,9 @@ export default function ImagePicker({
   onSelectionChange,
   folder = 'cms-images',
   hint = null,
-  help,
   error = null,
 }) {
   const id = useId();
-  hint = withHelp(hint, help);
   // Without onSelectionChange a pick is an ordinary change of the path.
   const select = onSelectionChange ?? ((path) => onChange(path));
   const src = slotSrc(folder, value);

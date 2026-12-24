@@ -218,8 +218,7 @@ describe('the admin overview', () => {
     // No invoice waits for review, so the line is not there.
     expect(screen.queryByRole('link', { name: /need(s)? review/ })).toBeNull();
     // No decorative rings: every figure remains labeled in words.
-    expect([...screen.getByRole('main').querySelectorAll('svg circle')]
-      .filter((circle) => !circle.closest('.admin-help-trigger'))).toEqual([]);
+    expect([...screen.getByRole('main').querySelectorAll('svg circle')]).toEqual([]);
   });
 
   it('links to the invoice payments that need review, only when there are some', async () => {

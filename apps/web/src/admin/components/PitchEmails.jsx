@@ -1,4 +1,4 @@
-import HelpDisclosure from './HelpDisclosure.jsx';
+import TextDisclosure from './TextDisclosure.jsx';
 // Session pitch emails (issue #324): the operator's receipt mode and
 // wording, and the delivery state and send controls on one pitch.
 //
@@ -250,12 +250,12 @@ export function PitchEmailDelivery({ pitch, notices, disabled, call, onUnsaved, 
     <h3 className="font-semibold">Emails to the submitter</h3>
     {records.length ? <ul className="space-y-xs">{records.map(([slot, record]) => <DeliveryState key={slot} slot={slot} record={record} />)}</ul>
       : <p className="text-admin-sm text-admin-ink-secondary">No email was sent for this pitch.</p>}
-    {canSendDecision ? <HelpDisclosure title={`Prepare the ${slotNames[decisionSlot].toLowerCase()}`} titleClassName="min-h-admin-control cursor-pointer font-semibold">
+    {canSendDecision ? <TextDisclosure title={`Prepare the ${slotNames[decisionSlot].toLowerCase()}`} titleClassName="min-h-admin-control cursor-pointer font-semibold">
       <SendEmail key={`${decisionSlot}-${pitch.reviewRevision ?? 0}`} pitch={pitch} kind="decision" slot={decisionSlot} disabled={disabled} call={call} onSent={setResult} onUnsaved={onUnsaved} onBusy={onBusy} />
-    </HelpDisclosure> : null}
-    {canSendReceipt ? <HelpDisclosure title={notices?.receipt ? 'Retry the receipt' : 'Prepare a receipt'} titleClassName="min-h-admin-control cursor-pointer font-semibold">
+    </TextDisclosure> : null}
+    {canSendReceipt ? <TextDisclosure title={notices?.receipt ? 'Retry the receipt' : 'Prepare a receipt'} titleClassName="min-h-admin-control cursor-pointer font-semibold">
       <SendEmail key={`receipt-${pitch.reviewRevision ?? 0}`} pitch={pitch} kind="receipt" slot="receipt" disabled={disabled} call={call} onSent={setResult} onUnsaved={onUnsaved} onBusy={onBusy} />
-    </HelpDisclosure> : null}
+    </TextDisclosure> : null}
     {result ? <SaveStatus message={result} /> : null}
   </section>;
 }

@@ -1,4 +1,4 @@
-import HelpDisclosure from './HelpDisclosure.jsx';
+import TextDisclosure from './TextDisclosure.jsx';
 // Announcement email (issues #202, #203, #490, #496, #497): write, preview,
 // test, confirm, send, saved messages, and the send history, on the
 // Announcements page.
@@ -198,11 +198,11 @@ function PreviewFrame({ html, text, title = 'Email preview' }) {
       ) : (
         <p className="text-admin-sm text-admin-ink">The formatted preview is unavailable. The text preview is shown below.</p>
       )}
-      <HelpDisclosure title="Text preview" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+      <TextDisclosure title="Text preview" defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
         <pre className="mt-2xs max-h-[24rem] overflow-auto whitespace-pre-wrap break-words font-admin-ui text-admin-sm text-admin-ink">
           {text}
         </pre>
-      </HelpDisclosure>
+      </TextDisclosure>
     </div>
   );
 }
@@ -249,7 +249,7 @@ function SendDetail({ send, state, regionId }) {
         </dl>
         <PreviewFrame html={detail.html} text={detail.text} />
         {detail.failures.length > 0 ? (
-          <HelpDisclosure title={failures.cut
+          <TextDisclosure title={failures.cut
             ? `Failed addresses (first ${failures.shown} of ${failures.all.toLocaleString('en-US')})`
             : `Failed addresses (${failures.shown})`} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
             {failures.cut ? (
@@ -265,7 +265,7 @@ function SendDetail({ send, state, regionId }) {
                 </li>
               ))}
             </ul>
-          </HelpDisclosure>
+          </TextDisclosure>
         ) : null}
       </>
     );

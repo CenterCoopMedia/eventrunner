@@ -211,6 +211,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/speaker',
       'shared/theme',
       'shared/themeAppearance',
+      'shared/loadingScreen',
       'shared/presetRemapState',
       'shared/presetRemaps',
       'shared/urlSafety',

@@ -1,7 +1,6 @@
 import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import ActionMenu from './ActionMenu.jsx';
 import AdminIconControl from './AdminIconControl.jsx';
-import HelpTooltip from './HelpTooltip.jsx';
 import { BELOW } from './useControlTooltip.js';
 import { useEditHoldLocked } from '../editHoldContext.js';
 import Quill, { Delta } from 'quill/core.js';
@@ -212,11 +211,12 @@ function active(format, value, formats) {
  * A controlled editor for the registry's richtext fields. The parent still
  * owns the draft value and the ordinary content-block save flow.
  */
-export default function RichTextEditor({ label, value, onChange, onNormalize, error, help, required = false, newMapBlockHref }) {
+export default function RichTextEditor({ label, value, onChange, onNormalize, error, hint, required = false, newMapBlockHref }) {
   const generatedId = useId();
   const editorId = `richtext-${generatedId}`;
   const labelId = `${editorId}-label`;
   const hintId = `${editorId}-hint`;
+  const toolbarHintId = `${editorId}-toolbar-hint`;
   const countId = `${editorId}-count`;
   const errorId = `${editorId}-error`;
   const noticeId = `${editorId}-notice`;
@@ -373,13 +373,13 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
   useLayoutEffect(() => {
     const quill = quillRef.current;
     if (!quill) return;
-    const describedBy = [help ? `${editorId}-help` : null, hintId, countId, message ? noticeId : null, error ? errorId : null]
+    const describedBy = [hint ? hintId : null, toolbarHintId, countId, message ? noticeId : null, error ? errorId : null]
       .filter(Boolean)
       .join(' ');
     quill.root.setAttribute('aria-describedby', describedBy);
     if (error) quill.root.setAttribute('aria-invalid', 'true');
     else quill.root.removeAttribute('aria-invalid');
-  }, [countId, editorId, error, errorId, help, hintId, message, noticeId, required]);
+  }, [countId, editorId, error, errorId, hint, hintId, message, noticeId, required, toolbarHintId]);
 
   useEffect(() => {
     if (linkOpen) linkInputRef.current?.focus();
@@ -483,8 +483,9 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
     <div className="flex flex-col gap-3xs">
       <div className="flex items-center gap-2xs"><label id={labelId} htmlFor={editorId} className={fieldLabelClass}>
         {label}
-      </label><HelpTooltip label={label} id={`${editorId}-help`}>{help}</HelpTooltip></div>
-      <p id={hintId} className={fieldHintClass}>
+      </label></div>
+      {hint ? <p id={hintId} className={fieldHintClass}>{hint}</p> : null}
+      <p id={toolbarHintId} className={fieldHintClass}>
         Format selected text with the toolbar. Standard undo, redo, and text-formatting shortcuts also work.
       </p>
       <div
@@ -577,7 +578,8 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
         {linkOpen ? (
           <div className="flex flex-wrap items-end gap-xs border-b-admin-hairline border-admin-rule-control bg-admin-ground-raised p-xs">
             <div className="min-w-64 flex-1">
-              <div className="flex items-center gap-2xs"><label htmlFor={`${editorId}-link`} className={fieldLabelClass}>Link address</label><HelpTooltip label="Link address" id={`${editorId}-link-help`}>Enter the full web address or a page address such as /travel.</HelpTooltip></div>
+              <label htmlFor={`${editorId}-link`} className={fieldLabelClass}>Link address</label>
+              <p id={`${editorId}-link-hint`} className={fieldHintClass}>Enter the full web address or a page address such as /travel.</p>
               <input
                 ref={linkInputRef}
                 id={`${editorId}-link`}
@@ -585,7 +587,7 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
                 className={inputClass}
                 value={linkValue}
                 aria-invalid={linkError ? 'true' : undefined}
-                aria-describedby={[`${editorId}-link-help`, linkError ? `${editorId}-link-error` : null].filter(Boolean).join(' ')}
+                aria-describedby={[`${editorId}-link-hint`, linkError ? `${editorId}-link-error` : null].filter(Boolean).join(' ')}
                 onChange={(event) => {
                   setLinkValue(event.target.value);
                   setLinkError('');

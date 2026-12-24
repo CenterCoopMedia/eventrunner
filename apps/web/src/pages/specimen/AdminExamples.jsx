@@ -272,7 +272,7 @@ function RichTextExample() {
     <Example id="rich-text" title="Limited rich-text toolbar" files={['admin/components/RichTextEditor.jsx']}>
       <StateChoice name="Rich text" value={state} choices={['ready', 'empty', 'error']} onChange={(next) => { setState(next); setValue(next === 'empty' ? '' : RICH_TEXT); }} />
       <RichTextEditor label="Example introduction" value={value} onChange={setValue}
-        error={state === 'error' ? 'Add an introduction before saving.' : null} help="Write a short introduction. Formatting stays within the example." />
+        error={state === 'error' ? 'Add an introduction before saving.' : null} hint="Write a short introduction. Formatting stays within the example." />
     </Example>
   );
 }

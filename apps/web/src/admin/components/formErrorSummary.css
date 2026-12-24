@@ -1,0 +1,32 @@
+/* The linked summary of a refused save (FormErrorSummary). */
+.admin-form-errors {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--admin-rule-alarm-width, 1px) solid rgb(var(--admin-rule-alarm-rgb));
+  border-radius: var(--admin-radius);
+  background: rgb(var(--admin-ground-alarm-rgb));
+  color: rgb(var(--admin-state-error-rgb));
+  font-size: var(--admin-text-sm);
+}
+.admin-form-errors:focus { outline: none; }
+.admin-form-errors:focus-visible { outline: var(--admin-focus-width, 2px) solid rgb(var(--admin-action-rgb)); outline-offset: 2px; }
+.admin-form-errors__title { margin: 0; font-weight: 700; }
+.admin-form-errors ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-md); margin: var(--space-3xs) 0 0; padding: 0; list-style: none; }
+.admin-form-errors button {
+  min-block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(var(--admin-ink-link-rgb));
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .admin-form-errors button { min-block-size: 2.75rem; }
+}

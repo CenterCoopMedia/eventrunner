@@ -143,7 +143,7 @@ export function smallEventFormErrors(form, { slug = null, taken = () => false, p
   const verdict = validateSmallEventFields(fields);
   const errors = [...(verdict.ok ? [] : verdict.errors), ...(publish ? smallEventPublishErrors(fields) : [])];
   if (slug !== null) {
-    const refusal = smallEventSlugError(slug);
+    const refusal = slug ? smallEventSlugError(slug) : 'slug: enter a page address';
     if (refusal) errors.push(refusal);
     else if (taken(slug)) errors.push('slug: another event already uses this address');
   }

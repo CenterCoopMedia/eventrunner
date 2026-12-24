@@ -17,6 +17,7 @@ const { makeFakeSecrets } = require('../functions/src/fakes.cjs');
 const { deleteOrganization } = require('../functions/src/organizationDelete.cjs');
 const { removeMember } = require('../functions/src/members.cjs');
 const { closeApplication, declineApplication, launchApplication } = require('../functions/src/reviewDecisions.cjs');
+const { checkSiteErrors, listSiteErrors, readSiteErrors } = require('../functions/src/siteErrors.cjs');
 const { createSignupLink, revokeSignupLink } = require('../functions/src/signupLinks.cjs');
 const { saveAgreement, saveConsoleSettings } = require('../functions/src/consoleSettings.cjs');
 const { NOW, ana, applicationDoc, fakeMailer, ops, quietLog, seededDb, signupTerms, validAnswers } = require('../functions/src/testData.cjs');
@@ -239,4 +240,25 @@ describe('a deploy', () => {
     expect(dispatched).toEqual(['nclocal']);
     expect(await audit()).toEqual(['site-redeploy-requested']);
   });
+});
+
+it('Check now pressed by two people starts one run, and each site is read once more', async () => {
+  await seed({ 'applications/site1': { status: 'launched' }, 'console_builds/site1': { state: 'done', resources: { projectId: 'event-one', region: 'us-central1' } } });
+  const asked = [];
+  const fetch = async (url) => { asked.push(url); return { ok: true, status: 200, json: async () => ({ open: 2, newInLastDay: 1, rows: [] }) }; };
+  const runs = [];
+  const check = (user, at) => checkSiteErrors({ ...deps(), now: () => at, dispatchWorkflow: async (name) => { runs.push(name); } }, { user });
+  const read = (at) => readSiteErrors({ ...deps(), fetch, now: () => at }, 'site-token');
+  const first = await read(NOW);
+  expect(first).toEqual({ attention: true, checkedAt: new Date(NOW).toISOString() });
+  const sites = asked.length;
+  await Promise.all([check(ops, NOW + 1000), check(two, NOW + 1000)]);
+  await check(ops, NOW + 2000);
+  expect(runs).toEqual(['emailReconcile']);
+  await read(NOW + 60_000);
+  await read(NOW + 120_000);
+  expect(asked).toHaveLength(sites * 2);
+  const { body } = await listSiteErrors({ ...deps(), now: () => NOW + 120_000 }, { user: ops });
+  expect(body.waiting).toBe(false);
+  expect(body.sites.find((site) => site.id === 'event-one')).toMatchObject({ open: 2, newInLastDay: 1, state: 'ok', late: false });
 });

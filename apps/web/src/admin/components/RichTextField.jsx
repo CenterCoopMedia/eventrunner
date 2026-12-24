@@ -3,7 +3,6 @@
 // frame stands there with the stored text, at the editor's own height, so the
 // fields under it do not move when it arrives (#2318).
 import { Suspense, lazy, useMemo } from 'react';
-import HelpTooltip from './HelpTooltip.jsx';
 import { fieldHintClass, fieldLabelClass } from './formControls.jsx';
 import { sanitizeHtml } from '../../lib/sanitizeHtml.js';
 import './adminInteraction.css';
@@ -15,14 +14,14 @@ const RichTextEditor = lazy(() => import('./RichTextEditor.jsx'));
 // room wraps as the toolbar does, so keep it equal to the groups in the editor.
 const GROUPS = [2, 0, 3, 1, 2, 1];
 
-function EditorRoom({ label, value, help }) {
+function EditorRoom({ label, value, hint }) {
   const html = useMemo(() => sanitizeHtml(value ?? ''), [value]);
   return (
     <div className="flex flex-col gap-3xs">
       <div className="flex items-center gap-2xs">
         <span className={fieldLabelClass}>{label}</span>
-        <span className="invisible contents"><HelpTooltip label={label}>{help}</HelpTooltip></span>
       </div>
+      {hint ? <p className={fieldHintClass}>{hint}</p> : null}
       <p className={fieldHintClass}>
         Format selected text with the toolbar. Standard undo, redo, and text-formatting shortcuts also work.
       </p>

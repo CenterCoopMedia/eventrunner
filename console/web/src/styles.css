@@ -252,6 +252,10 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
   border-radius: var(--radius);
   min-width: 0;
 }
+.site-errors { margin-block-start: var(--space-md); }
+.site-errors .card { display: grid; justify-items: start; }
+.site-errors .card :is(h2, p, ul) { margin: 0; }
+.site-errors details[open] { display: grid; gap: var(--space-xs); }
 .card-title { font-weight: 600; flex: 1 1 14rem; min-width: 0; }
 .row-actions, .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
 .tag { font-size: 0.85rem; font-weight: 600; padding-block-end: 0.1rem; border-block-end: 1px solid rgb(var(--control-border)); }

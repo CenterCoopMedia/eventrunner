@@ -115,7 +115,7 @@ function bodyOf(callIndex) {
  * the top; its first link (document order) puts the keyboard on the field.
  */
 async function expectRefusalLeadsTo(control) {
-  await waitFor(() => expect(document.activeElement).toHaveClass('admin-settings-errors'));
+  await waitFor(() => expect(document.activeElement).toHaveClass('admin-form-errors'));
   fireEvent.click(within(document.activeElement).getAllByRole('button')[0]);
   expect(document.activeElement).toBe(control);
 }
