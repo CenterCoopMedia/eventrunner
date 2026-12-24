@@ -41,7 +41,7 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     doneNote: 'The new and changed sessions are drafts. Check them, then publish them all from Unpublished changes.',
     fields: [
       { id: 'externalId', also: ['id'], label: 'Reference', more: true, header: 'external_id', example: 'SES-001' },
-      { id: 'title', also: ['session', 'session title', 'session name', 'name', 'talk', 'titulo', 'sesion'], label: 'Title', required: true, header: 'title', example: 'Opening keynote' },
+      { id: 'title', also: ['session', 'session title', 'session name', 'talk', 'titulo', 'sesion', 'name'], label: 'Title', required: true, header: 'title', example: 'Opening keynote' },
       { id: 'description', also: ['abstract', 'summary', 'details', 'session description', 'descripcion'], label: 'Description', header: 'description', example: 'The year in local news.' },
       { id: 'day', also: ['date', 'session date', 'dia', 'fecha'], label: 'Event day', header: 'day', example: 'Day one' },
       { id: 'startTime', also: ['time', 'start', 'starts', 'begins', 'times', 'hora', 'inicio'], label: 'Start time', header: 'start_time', example: '09:00' },
@@ -158,13 +158,13 @@ export function guessMapping(headers, type) {
     used.add(hit);
   };
   for (const field of type.fields) match(field, [field.header, field.id, field.label]);
-  // A split name leaves no use for a full name column.
+  // A split name leaves no use for a full name column, and a full name none for a last name.
   for (const field of type.fields) if (!(field.id === 'name' && mapping.firstName && mapping.lastName)) match(field, field.also ?? []);
   // "Name, Surname": beside a last name, the name column is the first name.
-  if (mapping.name && mapping.lastName && !mapping.firstName) {
+  if (/^(name|nombre)$/.test(squash(mapping.name ?? '')) && mapping.lastName && !mapping.firstName) {
     mapping.firstName = mapping.name;
     delete mapping.name;
-  }
+  } else if (mapping.name && !mapping.firstName) delete mapping.lastName;
   return mapping;
 }
 

@@ -491,7 +491,9 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
           const values = { ...(key?.values ?? {}), ...digestValues(planned.values) };
           keySnaps.forEach((snap, i) => {
             if (snap.data()?.docId !== planned.docId || staleKey(snap.data(), values)) {
-              tx.set(keyRefs[i], { type, docId: planned.docId, values, importedAt: at, importedBy: actor.email }, { merge: true });
+              // A key that moves to another record keeps nothing of the old one.
+              const kept = snap.data()?.docId === planned.docId;
+              tx.set(keyRefs[i], { type, docId: planned.docId, values, importedAt: at, importedBy: actor.email }, { merge: kept });
             }
           });
         }

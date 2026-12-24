@@ -488,6 +488,16 @@ test('a file for each day keeps both sessions, and a location column keeps its t
   assert.equal(db.read('cmsSchedule_drafts', 'lunch').startTime, '12:00');
 });
 
+test('a start before opening stays a morning when the end says so, and a row with no day never finds a session of an unlabelled day', async () => {
+  const db = makeDb(speakerSeed());
+  const rows = [{ ...SHEET[1], Time: '4:30', End: '8:00 AM' }, { ...SHEET[3], End: '' }];
+  const { commit } = await previewAndCommit(db, { ...sheetBody(rows), mapping: { ...SHEET_MAPPING, endTime: 'End' } });
+  assert.deepEqual(commit.body.rows.map((r) => r.verdict), ['create', 'create']);
+  assert.equal(db.read('cmsSchedule_drafts', 'lunch').startTime, '04:30');
+  const base = sheetBody([{ ...SHEET[3], Day: '' }]);
+  assert.equal((await callImport(db, { ...base, dryRun: true })).body.rows[0].verdict, 'error');
+});
+
 test('a name two speakers share is a row error, and their page links still work', async () => {
   const twin = { firstName: 'Maria', lastName: 'Garcia', status: 'draft' };
   const db = makeDb({ 'speakers/m1': { ...twin, slug: 'maria-garcia' }, 'speakers/m2': { ...twin, slug: 'maria-garcia-2' } });

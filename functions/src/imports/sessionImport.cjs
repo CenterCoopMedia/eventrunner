@@ -249,14 +249,20 @@ function readTimes({ row, mapping, day, days }) {
   const opens = Math.min(...window.map((d) => minutes(d.startTime) ?? 0));
   const closes = Math.max(...window.map((d) => minutes(d.endTime) ?? 0));
   const notes = [];
+  const definite = (field) => {
+    const at = minutes(values[field]);
+    return at === null || at >= 720 || /^0/.test(raw[field]) || HAS_HALF_RE.test(raw[field]);
+  };
   const shift = (field, tooEarly, latest) => {
     const at = minutes(values[field]);
-    if (at === null || at >= 720 || /^0/.test(raw[field]) || HAS_HALF_RE.test(raw[field])) return;
+    if (definite(field)) return;
     if (!tooEarly(at) || at + 720 > latest) return;
     values[field] = afternoon(values[field]);
     notes.push(`${field}: "${raw[field]}" is read as ${raw[field]} PM.`);
   };
-  shift('startTime', (at) => at < opens, closes);
+  // "7:30" to "9:00 AM" is a morning, before the day opens or not.
+  const ends = definite('endTime') ? minutes(values.endTime) ?? Infinity : Infinity;
+  shift('startTime', (at) => at < opens && at + 720 < ends, closes);
   const start = minutes(values.startTime);
   if (start !== null) shift('endTime', (at) => at <= start, closes);
   return { values, notes };
@@ -268,6 +274,7 @@ const cellKeys = ({ row, mapping }, fields) => fields.map((field) => (mapping[fi
 /** The day a row names, however it writes it. */
 function dayKey({ row, mapping, context }) {
   const raw = mapping.day ? cell(row[mapping.day]) : '';
+  if (!raw) return '';
   const day = resolveDay(raw, context.days);
   return day.ok ? day.value : textKey(raw);
 }
