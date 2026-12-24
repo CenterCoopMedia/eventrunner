@@ -914,13 +914,25 @@ async function findAtDoor({ db, provider, search, now }) {
   };
 }
 
+/**
+ * Who may take back the latest arrival: the person who recorded it, while the
+ * ticket is valid and nobody checked it in again since, or an operator, who
+ * gives a reason.
+ */
+function undoRight(actor, ticket) {
+  const latest = arrivalsOf(ticket).at(-1);
+  if (!latest) return null;
+  if (latest.byUid === actor.uid && ticket.status === 'valid') return 'own';
+  return actor.tier === 'operator' ? 'operator' : null;
+}
+
 function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = () => new Date(), log = console }) {
   return async function ticketingCheckIn(req, res) {
     res.set('Cache-Control', 'private, no-store');
     if (req.method !== 'POST') { res.set('Allow', 'POST'); return sendError(res, 405, 'method-not-allowed', 'Use POST.'); }
     const body = req.body || {};
     const undo = body.action === 'undo';
-    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: undo ? 'operator' : 'staff' });
+    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: 'staff' });
     if (!actor.ok) return sendError(res, actor.status, actor.code, actor.message);
     if (provider?.name !== 'stripe') return sendError(res, 409, 'provider-unavailable', 'Native check-in is not configured for this event.');
     const policy = await checkDemoWrites({ db });
@@ -933,7 +945,6 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
       if (body.action !== 'checkIn' && !undo) fail(400, 'bad-request', 'Choose check-in or correction.');
       const ticketId = safeDocId(body.ticketId);
       if (!ticketId) fail(400, 'bad-request', 'ticketId: This is not a ticket code. Scan or enter the code again.');
-      const reason = undo ? reasonOf(body) : null;
       if (undo) confirm(body);
       const logRef = auditRef(db);
       const result = await db.runTransaction(async (tx) => {
@@ -954,10 +965,12 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         const subject = { ticketIds: [ticketId], ...(imported ? { docPath: ref.path } : { orderId: ticket.orderId }) };
         const account = ticket.claimedByUid ? await tx.get(db.collection('users').doc(ticket.claimedByUid)) : null;
         const reviewedTicket = (value) => ({
-          ...staffTicket(value, ticketId), confirmationVersion: confirmationVersion(ref.path, value),
+          ...staffTicket(value, ticketId), confirmationVersion: confirmationVersion(ref.path, value), undo: undoRight(actor, value),
         });
         const dto = reviewedTicket(ticket);
         if (undo) {
+          if (ticket.checkedInAt && !dto.undo) fail(403, 'forbidden', 'Someone else checked in this ticket. Ask an operator to undo it.');
+          const reason = dto.undo === 'operator' ? reasonOf(body) : textOf(body.reason, 500) || null;
           requireConfirmation(body.expectedVersion, ref.path, ticket);
           if (!ticket.checkedInAt) return { result: 'corrected', unchanged: true, ticket: dto };
           // Only the latest arrival: an earlier day's arrival is a separate fact.

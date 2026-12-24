@@ -47,7 +47,7 @@ function FoundPeople({ found, busy, timezone, onCheckIn }) {
   </div>;
 }
 
-export default function StripeCheckInPanel({ call, isOperator, timezone, days = [] }) {
+export default function StripeCheckInPanel({ call, timezone, days = [] }) {
   const [ticketId, setTicketId] = useState('');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -210,8 +210,11 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
 
   async function undo() {
     if (busyRef.current) return;
-    if (!reason.trim()) { setError('Enter a reason for the check-in correction.'); return; }
-    await run(() => call('ticketingCheckIn', { ticketId: correction.externalId || correction.id, action: 'undo', reason: reason.trim(), confirmed: true, expectedVersion: correction.confirmationVersion }));
+    const own = correction.undo === 'own';
+    if (!own && !reason.trim()) { setError('Enter a reason for the check-in correction.'); return; }
+    await run(() => call('ticketingCheckIn', {
+      ticketId: correction.externalId || correction.id, action: 'undo', ...(own ? {} : { reason: reason.trim() }), confirmed: true, expectedVersion: correction.confirmationVersion,
+    }));
   }
 
   const wrongDay = result?.result === 'wrong_day';
@@ -249,7 +252,7 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
             {wrong ? <p className="wrap-anywhere text-admin-ink-secondary">Wrong day. Reason: {wrong.reason}</p> : null}
           </div>;
         })}
-        {isOperator && result.ticket.checkedInAt ? <button type="button" className={secondaryButtonClass} onClick={() => { setCorrection({ ...result.ticket }); setReason(''); setError(''); }}>Undo check-in</button> : null}
+        {result.ticket.undo ? <button type="button" className={secondaryButtonClass} onClick={() => { setCorrection({ ...result.ticket }); setReason(''); setError(''); }}>Undo check-in</button> : null}
       </div> : null}
       {wrongDay ? <div ref={wrongDayRef} className="space-y-md">
         {result.otherTicket ? <div className="space-y-sm">
@@ -267,7 +270,7 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
       <p>{correction.firstName} {correction.lastName} — {correction.ticketClass}.</p>
       <p className="wrap-anywhere font-admin-data text-admin-sm">Ticket: {correction.externalId || correction.id}</p>
       <p>This removes only the check-in recorded at {formatTicketTime(correction.checkedInAt, timezone)}. A valid ticket can then be admitted again. It does not refund or change ticket ownership.</p>
-      <TextAreaField hint="The reason stays in the ticket history." label="Reason for check-in correction" value={reason} onChange={setReason} required maxLength={500} />
+      {correction.undo === 'own' ? null : <TextAreaField hint="The reason stays in the ticket history." label="Reason for check-in correction" value={reason} onChange={setReason} required maxLength={500} />}
     </TicketingConfirmation> : null}
   </Panel>;
 }

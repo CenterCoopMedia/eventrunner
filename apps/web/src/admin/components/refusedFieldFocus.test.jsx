@@ -11,7 +11,7 @@ afterEach(cleanup);
 describe('refused field focus', () => {
   it('check-in focuses the empty ticket code and sends nothing', () => {
     const call = vi.fn();
-    render(<StripeCheckInPanel call={call} isOperator={false} timezone="America/New_York" />);
+    render(<StripeCheckInPanel call={call} timezone="America/New_York" />);
     const button = screen.getByRole('button', { name: 'Check in or find' });
     button.focus();
     fireEvent.click(button);

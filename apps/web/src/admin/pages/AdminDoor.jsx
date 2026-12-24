@@ -12,14 +12,14 @@ import StripeCheckInPanel from '../components/StripeCheckInPanel.jsx';
 
 export default function AdminDoor() {
   const call = useAdminApi();
-  const { isOperator, user } = useAuth();
+  const { user } = useAuth();
   const { eventConfig } = useEventConfig();
   const closed = isReadOnlyDemo(eventConfig) ? 'This event demo does not check in tickets.'
     : ticketing.provider !== 'stripe' ? 'Door check-in works on a site that sells its tickets with Stripe.' : null;
   return <div className="space-y-md">
     <AdminPageHeader title="Door check-in" />
     {closed ? <Notice message={closed} />
-      : <StripeCheckInPanel key={user?.uid} call={call} timezone={eventConfig.timezone} days={eventConfig.days} isOperator={isOperator} />}
+      : <StripeCheckInPanel key={user?.uid} call={call} timezone={eventConfig.timezone} days={eventConfig.days} />}
     <p><Link to="/admin/ticketing" className={linkButtonClass}>Look up, change or cancel a ticket</Link></p>
   </div>;
 }

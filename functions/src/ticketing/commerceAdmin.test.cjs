@@ -406,7 +406,7 @@ test('invalid, unpaid, refunded, and explicitly revoked admission is refused', a
   }
 });
 
-test('check-in correction is operator-only, explicit, and audited', async () => {
+test('a correction of another person’s check-in is operator-only, explicit, and audited', async () => {
   const db = dbFor({ 'tickets/ticket-1': { ...ticket, checkedInAt: NOW } });
   const body = { action: 'undo', ticketId: 'ticket-1', reason: 'Scanned the wrong ticket.', confirmed: true };
   assert.equal((await call(checkIn(db), body)).statusCode, 403);
@@ -419,6 +419,33 @@ test('check-in correction is operator-only, explicit, and audited', async () => 
   assert.equal((await call(checkIn(db), { ...body, expectedVersion: await ticketVersionOf(db) }, 'operator')).body.result, 'corrected');
   assert.equal((await db.collection('tickets').doc('ticket-1').get()).data().checkedInAt, null);
   assert.equal((await db.collection('admin_logs').get()).docs[0].data().action, 'ticketing.check-in-corrected');
+});
+
+test('a volunteer takes back only their own latest check-in, and the history keeps both steps', async () => {
+  const boot = { 'config/bootstrap': { adminEmails: ['operator@example.org'], staffEmails: ['staff@example.org', 'other@example.org'] }, 'config/event': EVENT_DAYS };
+  const db = dbFor(boot);
+  const scan = async (user, at = NOW) => (await call(checkInAt(db, at), SCAN, user)).body;
+  const undo = (user, expectedVersion, over) => call(checkIn(db), { ...SCAN, action: 'undo', confirmed: true, expectedVersion, ...over }, user);
+  const mine = (await scan('staff')).ticket;
+  assert.equal(mine.undo, 'own');
+  const theirs = (await scan('other')).ticket;
+  assert.equal(theirs.undo, null);
+  assert.equal((await scan('operator')).ticket.undo, 'operator');
+  assert.equal((await undo('other', theirs.confirmationVersion)).statusCode, 403);
+  assert.equal((await undo('staff', mine.confirmationVersion, { confirmed: false })).statusCode, 400);
+  const answers = await Promise.all([undo('staff', mine.confirmationVersion), undo('staff', mine.confirmationVersion)]);
+  assert.deepEqual(answers.map((answer) => answer.statusCode).sort(), [200, 409]);
+  assert.equal(db.read('tickets', 'ticket-1').checkedInAt, null);
+  const log = (await db.collection('admin_logs').get()).docs.map((doc) => doc.data());
+  assert.deepEqual(log.map((row) => [row.action, row.actorUid, Boolean(row.at)]).sort(), [['ticketing.check-in-corrected', 'staff', true], ['ticketing.checked-in', 'staff', true]]);
+
+  // Once another person checks the ticket in on a later day, the first person's arrival is not the latest.
+  await scan('staff', '2027-05-13T14:00:00Z');
+  await scan('other', '2027-05-14T14:00:00Z');
+  const later = (await scan('staff', '2027-05-14T14:05:00Z')).ticket;
+  assert.equal(later.undo, null);
+  assert.equal((await undo('staff', later.confirmationVersion)).statusCode, 403);
+  assert.equal(db.read('tickets', 'ticket-1').arrivals.length, 2);
 });
 
 test('check-in correction refuses a new scan under the confirmed ticket ID', async () => {

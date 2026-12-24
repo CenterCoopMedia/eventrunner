@@ -715,7 +715,6 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await expect(code).toBeVisible();
     const endTour = page.getByRole('button', { name: 'End tour', exact: true });
     if (await endTour.isVisible()) await endTour.click();
-    await expect(page.getByRole('region', { name: 'Admission tickets', exact: true })).toBeVisible();
     const before = await code.boundingBox();
     answerToday();
     await expect(page.getByText('Today counts as Saturday, May 15.')).toBeVisible();
@@ -740,6 +739,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
       { action: 'checkIn', ticketId: TICKET.externalId },
       { action: 'checkIn', ticketId: TICKET.externalId, reason, expectedVersion: 'seen' },
     ]);
+    await page.getByRole('link', { name: 'Look up, change or cancel a ticket' }).click();
     await expect(page.getByRole('region', { name: 'Admission tickets', exact: true }).getByText('May 15 (wrong day)')).toBeAttached();
     await page.getByRole('region', { name: 'Orders', exact: true }).getByRole('button', { name: /^View order / }).first().click();
     const entry = page.getByText('Valid on Friday, May 14. Admitted for Saturday, May 15.');
@@ -747,6 +747,43 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await expect(entry).toBeVisible();
     await assertPageFits(page, `Order with a wrong day at ${viewport.width}px`);
     await screenshot(page, `day-ticket-order-${viewport.width}`);
+  });
+
+  // #2687: a person without a ticket, on the phone of a volunteer.
+  for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }]) test(`the door finds a person by name and checks in only the chosen one, at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const requests = [];
+    const row = { ticketClass: 'General admission', status: 'valid', arrivedAt: null, validToday: true };
+    await page.route('**/ticketingCommerceAdmin**', () => { throw new Error('the door page reads no lists'); });
+    await mockEndpoint(page, 'ticketingCheckIn', async (body) => {
+      if (body.action === 'today') return { today: 'day-1' };
+      requests.push(body);
+      if (body.action === 'findAtDoor') return { today: 'day-1', more: false, people: [
+        { ...row, id: 'seat-a', firstName: 'Ana', lastName: 'Núñez', emailStart: 'ana' },
+        { ...row, id: 'seat-b', firstName: 'Ana', lastName: 'Núñez de la Fuente-Montgomery', emailStart: 'nun' },
+        { ...row, id: 'seat-c', firstName: 'Ana', lastName: 'Núñez', emailStart: 'an', arrivedAt: '2027-05-13T13:05:00Z' },
+      ] };
+      return { result: 'checked_in', today: 'day-1', ticket: { ...TICKET, externalId: 'seat-b', firstName: 'Ana', lastName: 'Núñez de la Fuente-Montgomery', checkedInAt: '2027-05-13T13:12:00Z', arrivals: ['2027-05-13T13:12:00Z'], wrongDays: [] } };
+    });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/door');
+    const field = page.getByLabel('Name or ticket code');
+    await expect(field).toBeVisible();
+    const endTour = page.getByRole('button', { name: 'End tour', exact: true });
+    if (await endTour.isVisible()) await endTour.click();
+    expect((await field.boundingBox()).y, 'the field is on the first screen').toBeLessThan(viewport.height / 2);
+    await field.fill('nunez ana');
+    await field.press('Enter');
+    await expect(page.getByText('3 people found.')).toBeVisible();
+    await assertPageFits(page, `People at the door at ${viewport.width}px`);
+    const button = page.getByRole('button', { name: /^Check in Ana Núñez de la Fuente/ });
+    if (viewport.width === 390) expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await screenshot(page, `door-people-${viewport.width}`);
+    await button.click();
+    await expect(page.getByText('Checked in. Admit this attendee.')).toBeVisible();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('');
+    expect(requests).toEqual([{ action: 'findAtDoor', search: 'nunez ana' }, { ticketId: 'seat-b', action: 'checkIn' }]);
   });
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }, { width: 1920, height: 1080 }]) test(`an operator chooses the days of a ticket type, at ${viewport.width}px`, async ({ page }) => {
