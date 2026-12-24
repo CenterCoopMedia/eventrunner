@@ -102,8 +102,11 @@ test('a photo on a speaker card has the corner of the card and shows the upper m
     shelf.firstElementChild.insertAdjacentHTML('afterbegin', '<div class="portrait-shelf__frame"><img alt="" class="speaker-photo h-full w-full object-cover"></div>');
     const drawn = shelf.querySelector('.portrait-shelf__frame');
     const box = drawn.getBoundingClientRect();
-    return { top: globalThis.getComputedStyle(drawn).borderTopWidth, ratio: box.width / box.height, radius: globalThis.getComputedStyle(drawn).borderRadius, position: globalThis.getComputedStyle(drawn.querySelector('img')).objectPosition };
+    return { top: globalThis.getComputedStyle(drawn).borderTopWidth, ratio: box.width / box.height, radius: globalThis.getComputedStyle(drawn).borderRadius, position: globalThis.getComputedStyle(drawn.querySelector('img')).objectPosition,
+      // A style that states no card corner, such as Sketchbook, keeps a round photo.
+      plain: (drawn.style.setProperty('--home-card-radius', 'initial'), globalThis.getComputedStyle(drawn).borderRadius) };
   });
+  expect(frame.plain).toBe('50%');
   expect(frame.top).toBe('1px');
   expect(frame.ratio).toBeCloseTo(1, 1);
   expect(frame.radius).toBe('4px');
