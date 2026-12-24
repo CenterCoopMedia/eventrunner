@@ -17,6 +17,7 @@
 // page takes the newer live form, keeps every answer whose question is still
 // asked, and returns the buyer to the Questions step.
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { resolveRegistrationAction } from 'shared/registration';
@@ -54,8 +55,9 @@ import {
 } from '../lib/ticketingDetails.js';
 import { WHOLE_WITHOUT_CENTS, formatTicketMoney } from '../lib/ticketMoney.js';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
+import { withTimeLimit } from '../lib/timeLimit.js';
 import { orderLimit, pressedQuantity } from '../lib/ticketQuantity.js';
-import { emailEndingsText, emailMatchesEndings } from 'shared/ticketCommerce';
+import { ORDER_COMPLETE_STATUSES, emailEndingsText, emailMatchesEndings } from 'shared/ticketCommerce';
 import { ticketDaysSentence } from 'shared/ticketDays';
 import './toneBand.css';
 
@@ -117,6 +119,20 @@ function chosenAddOns(attendee, typeId, offered) {
     .map((addOn) => ({ addOn, acknowledged: Boolean(addOn.acknowledgement) && attendee.addOns[addOn.id].acknowledged === addOn.acknowledgement }));
 }
 
+/** Why an earlier order no longer stands in the way of a new one, or null while it does. */
+function closedOrderWords({ status, paymentStatus }) {
+  if (status === 'expired' && paymentStatus === 'expired') return ['Your earlier order expired. Nothing was charged.', 'Tu pedido anterior venció. No se cobró nada.'];
+  if (status === 'failed' && paymentStatus === 'failed') return ['Your bank did not complete the payment for your earlier order. No tickets were issued.', 'Tu banco no completó el pago de tu pedido anterior. No se emitieron entradas.'];
+  return null;
+}
+
+/** What a finished order says in place of the offer to continue it, or null while it is open or in review. */
+function finishedOrderWords({ status, paymentStatus }) {
+  if (ORDER_COMPLETE_STATUSES.includes(status) && paymentStatus === 'succeeded') return ['Your earlier order is confirmed and its tickets are issued.', 'Tu pedido anterior está confirmado y sus entradas ya se emitieron.'];
+  if (status === 'refunded') return ['Your earlier order was refunded.', 'Tu pedido anterior fue reembolsado.'];
+  return null;
+}
+
 const fullName = (attendee) => [attendee.firstName, attendee.lastName].map((part) => (part || '').trim()).filter(Boolean).join(' ');
 
 export default function Tickets() {
@@ -169,7 +185,14 @@ export default function Tickets() {
   const [promoUnconfirmed, setPromoUnconfirmed] = useState(false);
   const [checkoutCheck, setCheckoutCheck] = useState(null);
   const [checkoutUnconfirmed, setCheckoutUnconfirmed] = useState(false);
+  // `checking` holds the page for the first read of a saved order. `finished`
+  // is that order's own sentence once nothing is left to continue.
   const [saved, setSaved] = useState(null);
+  // Why this account's earlier order gave way to a new one.
+  const [closed, setClosed] = useState(null);
+  const closedOrder = closed?.uid === user?.uid ? closed?.words : null;
+  // Each new round starts a purchase with nothing left of the one before.
+  const [purchaseRound, setPurchaseRound] = useState(0);
   const [passed, setPassed] = useState([]);
   // undefined until the first read; null when no form is stored.
   const [liveForm, setLiveForm] = useState(undefined);
@@ -235,7 +258,8 @@ export default function Tickets() {
   }, [formStale, liveForm, pinnedForm]);
 
   useEffect(() => {
-    setSaved(user?.uid ? { uid: user.uid, attempt: readCheckoutAttempt(user.uid) } : null);
+    const stored = readCheckoutAttempt(user?.uid);
+    setSaved(user?.uid ? { uid: user.uid, attempt: stored, checking: Boolean(stored && user.emailVerified && !demo) } : null);
     requestRef.current = null;
     setCheckoutCheck(null);
     setCheckoutUnconfirmed(false);
@@ -260,7 +284,49 @@ export default function Tickets() {
       promoCheckRef.current?.abort();
       promoCheckRef.current = null;
     };
-  }, [user?.uid]);
+  }, [user?.uid, user?.emailVerified, demo, purchaseRound]);
+
+  // The saved attempt is only a reference. The order can expire while this tab
+  // is closed, hidden or at Stripe, so its state is read when the page opens
+  // and each time the tab is shown again. A failed read changes nothing.
+  const attempt = saved && user && saved.uid === user.uid ? saved.attempt : null;
+  const checkingSaved = Boolean(attempt && saved.checking);
+  const savedOrderId = attempt?.orderId;
+  const savedRequestId = attempt?.requestId;
+  useEffect(() => {
+    if (demo || !user?.emailVerified || !(savedOrderId || savedRequestId)) return undefined;
+    const controller = new AbortController();
+    let reading = false;
+    const read = async () => {
+      if (reading || submittingRef.current) return;
+      reading = true;
+      let order = null;
+      try {
+        order = await withTimeLimit((signal) => ticketingRequest('ticketingOrderStatus', {
+          user, query: savedOrderId ? { orderId: savedOrderId } : { requestId: savedRequestId }, signal,
+        }), controller.signal);
+      } catch { /* The saved order keeps its own way out. */ }
+      reading = false;
+      // A checkout that started meanwhile brings its own answer.
+      if (controller.signal.aborted || submittingRef.current) return;
+      const words = order && closedOrderWords(order);
+      if (words) {
+        forgetCheckoutAttempt(user.uid);
+        setSaved({ uid: user.uid, attempt: null });
+        setClosed({ uid: user.uid, words });
+        setPurchaseRound((value) => value + 1);
+        // Its seats are free again, so the counts are read again.
+        setLoadVersion((value) => value + 1);
+      } else setSaved((current) => ({ ...current, checking: false, finished: order ? finishedOrderWords(order) : current.finished }));
+    };
+    const readWhenShown = () => { if (document.visibilityState === 'visible') read(); };
+    if (checkingSaved) read();
+    document.addEventListener('visibilitychange', readWhenShown);
+    return () => {
+      controller.abort();
+      document.removeEventListener('visibilitychange', readWhenShown);
+    };
+  }, [demo, user, savedOrderId, savedRequestId, checkingSaved]);
 
   useEffect(() => {
     const moved = seenSlug.current !== stepSlug;
@@ -310,7 +376,6 @@ export default function Tickets() {
   const applied = promo?.owner === promoOwner && promo?.cartKey === cartKey ? promo.preview : null;
   // The preview prices tickets and add-ons, with any discount the code gives each.
   const payable = applied ? applied.totalAmount : total;
-  const attempt = saved && user && saved.uid === user.uid ? saved.attempt : null;
   // Every attendee in order, numbered across ticket types.
   const seats = lines.flatMap((line) => line.attendees.map((attendee, index) => ({
     type: types.find((candidate) => candidate.id === line.ticketTypeId), index, attendee,
@@ -461,6 +526,7 @@ export default function Tickets() {
     setCheckoutCheck(controller);
     setCheckoutUnconfirmed(false);
     setRequestFailure(null);
+    setClosed(null);
     rememberCheckoutAttempt(uid, { requestId: body.requestId, orderId: body.orderId });
     setSaved({ uid, attempt: { requestId: body.requestId, orderId: body.orderId } });
     try {
@@ -545,6 +611,8 @@ export default function Tickets() {
 
   const heading = <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Get tickets', 'Obtén entradas')}</h1>;
   const retryCatalog = () => setLoadVersion((value) => value + 1);
+  // Without an answer the buyer gets the saved order with its own way out.
+  const showSavedOrder = () => setSaved((current) => ({ ...current, checking: false }));
   const retryForm = () => setFormRead((value) => value + 1);
   if (demo) return (
     <article className="space-y-md" data-page-look={look}>
@@ -567,6 +635,7 @@ export default function Tickets() {
           </p>
         ) : null}
         {renderSavedCheckout()}
+        {closedOrder ? <p role="status">{say(closedOrder)}</p> : null}
         <p>
           <Link to="/tickets/mine" className="underline">{text('View your tickets', 'Ver tus entradas')}</Link>
           {' · '}
@@ -586,6 +655,7 @@ export default function Tickets() {
   let waitLabel;
   if (catalogPending) waitLabel = text('Loading ticket information…', 'Cargando la información de las entradas…');
   else if (stripeCatalog && catalog.salesEnabled && authLoading) waitLabel = text('Checking your sign-in…', 'Comprobando tu sesión…');
+  else if (stripeCatalog && checkingSaved) waitLabel = text('Checking your earlier order…', 'Consultando tu pedido anterior…');
   else if (canShowPurchase && form === undefined) waitLabel = text('Loading registration questions…', 'Cargando las preguntas de inscripción…');
   else if (canShowPurchase && formStale) waitLabel = text('Loading the updated questions…', 'Cargando las preguntas actualizadas…');
   // The catalog answers before the sign-in and the questions do. What it brings
@@ -847,8 +917,29 @@ export default function Tickets() {
     );
   }
 
+  function chooseAgain() {
+    forgetCheckoutAttempt(user.uid);
+    // The pressed button goes away, so its focus moves to the choice it opened.
+    flushSync(() => setSaved({ uid: user.uid, attempt: null }));
+    headingRef.current?.focus();
+    // The finished order can be the one this tab filled in. Its tickets, names
+    // and accepted policy must not become a second order. An
+    // empty order has only its first step open.
+    setPurchaseRound((value) => value + 1);
+  }
+
   function renderSavedCheckout() {
     if (!attempt) return null;
+    if (saved.finished) return (
+      <section className={`space-y-sm ${savedCheckoutClass}`} aria-labelledby="saved-checkout-heading">
+        <h2 id="saved-checkout-heading" className="font-heading text-h2">{text('Your earlier order', 'Tu pedido anterior')}</h2>
+        <p>{say(saved.finished)}</p>
+        <div className="flex flex-wrap gap-sm">
+          <Link to={`/tickets/status?${attempt.orderId ? `orderId=${encodeURIComponent(attempt.orderId)}` : `requestId=${encodeURIComponent(attempt.requestId)}`}`} className={secondaryActionClass}>{text('View order status', 'Ver el estado del pedido')}</Link>
+          {ended ? null : <button type="button" className={secondaryActionClass} onClick={chooseAgain}>{text('Choose tickets for a new order', 'Elegir entradas para un pedido nuevo')}</button>}
+        </div>
+      </section>
+    );
     // A promo checkout spends a code check before looking for a matching
     // order. Use the status read first so recovery never repeats that check.
     const checkOrderOnly = checkoutUnknown && Boolean(requestRef.current?.promoCode);
@@ -881,6 +972,7 @@ export default function Tickets() {
   }
 
   function renderStripeTickets() {
+    if (checkingSaved) return null;
     // The server sends only public, active types (stripeCheckout.cjs
     // readTicketingCatalog); the organizer decides whether a signed-out
     // visitor sees them, whether or not sales are open now.
@@ -894,6 +986,7 @@ export default function Tickets() {
     return <>
       {!attempt && requestError ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{requestError}</p> : null}
       {renderSavedCheckout()}
+      {closedOrder ? <p role="status" className={noteClass}>{say(closedOrder)}</p> : null}
 
       {!catalog.salesEnabled ? (
         <>
@@ -939,7 +1032,7 @@ export default function Tickets() {
         completion={loadError ? '' : canShowPurchase ? text('The ticket registration form is ready.', 'El formulario de entradas está listo.') : text('Ticket information is ready.', 'La información de las entradas está lista.')}
         rows={0}
         recover
-        onRetry={catalogPending ? retryCatalog : formPending ? retryForm : undefined}
+        onRetry={catalogPending ? retryCatalog : checkingSaved ? showSavedOrder : formPending ? retryForm : undefined}
       />
       <div role="region" aria-label={text('Ticket information', 'Información de las entradas')} aria-busy={Boolean(waitLabel)} className={`${stripeCatalog ? 'space-y-lg' : 'space-y-md'}${waitLabel ? '' : ticketBand}`}>
         {loadError ? (

@@ -465,9 +465,143 @@ describe('attendee ticket selection', () => {
     expect(await screen.findByRole('link', { name: 'View order status' })).toHaveAttribute('href', `/tickets/status?orderId=${orderId}`);
     fireEvent.click(screen.getByRole('button', { name: 'Resume existing checkout' }));
     await screen.findByText(`Location: /tickets/status?orderId=${orderId}`);
-    expect(ticketingRequest).toHaveBeenCalledExactlyOnceWith('ticketingCheckout', expect.objectContaining({
-      body: { orderId, resume: true },
-    }));
+    expect(checkoutCalls()).toEqual([['ticketingCheckout', expect.objectContaining({ body: { orderId, resume: true } })]]);
+    expect(ticketingRequest).not.toHaveBeenCalledWith('ticketingCatalog', expect.anything());
+  });
+
+  describe('a saved order that ended elsewhere', () => {
+    const orderId = 'ord_1234567890abcdef1234567890abcdef12345678';
+    const storageKey = 'eventrunner.ticket-checkout.purchaser-a';
+    const EXPIRED = { orderId, status: 'expired', paymentStatus: 'expired' };
+    let order;
+    const statusReads = () => ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingOrderStatus');
+    const showTab = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); };
+    beforeEach(() => {
+      sessionStorage.setItem(storageKey, JSON.stringify({ orderId }));
+      ticketingRequest.mockImplementation(async (name) => {
+        if (name === 'ticketingCatalog') return CATALOG;
+        if (order instanceof Error) throw order;
+        return order;
+      });
+    });
+
+    it.each([
+      ['an expired order', EXPIRED, 'Your earlier order expired. Nothing was charged.'],
+      ['a refused bank payment', { orderId, status: 'failed', paymentStatus: 'failed' }, 'Your bank did not complete the payment for your earlier order. No tickets were issued.'],
+    ])('opens a clean order after %s and says why', async (_label, answer, words) => {
+      order = answer;
+      mount();
+      expect(await screen.findByLabelText('Quantity — General admission')).toHaveTextContent('0');
+      expect(screen.getByText(words)).toHaveAttribute('role', 'status');
+      expect(screen.queryByText('Continue your existing order')).not.toBeInTheDocument();
+      expect(sessionStorage.getItem(storageKey)).toBeNull();
+      expect(statusReads()).toEqual([['ticketingOrderStatus', expect.objectContaining({ query: { orderId } })]]);
+      expect(checkoutCalls()).toHaveLength(0);
+    });
+
+    it('reads a request that has no order number yet by its request', async () => {
+      sessionStorage.setItem(storageKey, JSON.stringify({ requestId: 'saved-request-123456789' }));
+      order = EXPIRED;
+      mount();
+      await screen.findByText('Your earlier order expired. Nothing was charged.');
+      expect(statusReads()[0][1].query).toEqual({ requestId: 'saved-request-123456789' });
+    });
+
+    it.each([
+      ['an open order', { orderId, status: 'pending', paymentStatus: 'unpaid' }],
+      ['a bank payment in process', { orderId, status: 'pending', paymentStatus: 'pending', paymentSettling: true }],
+      ['an order in review', { orderId, status: 'exception', paymentStatus: 'pending' }],
+      ['an expired order with a payment', { orderId, status: 'expired', paymentStatus: 'succeeded' }],
+      ['a read that fails', new TicketingRequestError('network', 'Connection interrupted')],
+      ['a request without an order', new TicketingRequestError('not-found', 'Not available.', 404)],
+    ])('keeps the way to continue for %s', async (_label, answer) => {
+      order = answer;
+      mount();
+      expect(await screen.findByRole('button', { name: 'Resume existing checkout' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'View order status' })).toBeInTheDocument();
+      expect(screen.queryByLabelText('Quantity — General admission')).not.toBeInTheDocument();
+      expect(JSON.parse(sessionStorage.getItem(storageKey))).toMatchObject({ orderId });
+    });
+
+    it.each([
+      ['paid', { orderId, status: 'paid', paymentStatus: 'succeeded' }, 'Your earlier order is confirmed and its tickets are issued.'],
+      ['refunded', { orderId, status: 'refunded', paymentStatus: 'succeeded' }, 'Your earlier order was refunded.'],
+    ])('says that an order is %s and lets the buyer start another', async (_label, answer, words) => {
+      order = answer;
+      mount();
+      await screen.findByText(words);
+      expect(screen.queryByRole('button', { name: 'Resume existing checkout' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'View order status' })).toHaveAttribute('href', `/tickets/status?orderId=${orderId}`);
+      fireEvent.click(screen.getByRole('button', { name: 'Choose tickets for a new order' }));
+      expect(screen.getByLabelText('Quantity — General admission')).toHaveTextContent('0');
+      expect(screen.getByRole('heading', { name: 'Choose your tickets' })).toHaveFocus();
+      expect(sessionStorage.getItem(storageKey)).toBeNull();
+    });
+
+    it('shows neither the old order nor the ticket choice until the read ends', async () => {
+      let answer;
+      ticketingRequest.mockImplementation((name) => (name === 'ticketingCatalog' ? Promise.resolve(CATALOG) : new Promise((resolve) => { answer = resolve; })));
+      mount();
+      expect(await screen.findByText('Checking your earlier order…')).toBeInTheDocument();
+      expect(screen.queryByText('Continue your existing order')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Quantity — General admission')).not.toBeInTheDocument();
+      await act(async () => answer(EXPIRED));
+      expect(screen.getByLabelText('Quantity — General admission')).toBeInTheDocument();
+    });
+
+    it('reads the order again when the buyer comes back to the tab', async () => {
+      order = { orderId, status: 'pending', paymentStatus: 'unpaid' };
+      mount();
+      await screen.findByRole('button', { name: 'Resume existing checkout' });
+      order = EXPIRED;
+      await showTab();
+      expect(screen.getByText('Your earlier order expired. Nothing was charged.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Quantity — General admission')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['paid', { orderId, status: 'paid', paymentStatus: 'succeeded' }],
+      ['expired', EXPIRED],
+      ['failed', { orderId, status: 'failed', paymentStatus: 'failed' }],
+    ])('starts empty after an order that this tab filled in reads %s', async (status, answer) => {
+      sessionStorage.clear();
+      order = new TicketingRequestError('network', 'Connection interrupted');
+      render(<MemoryRouter initialEntries={['/tickets']}><Location /><Tickets /></MemoryRouter>);
+      await fill();
+      fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
+      await screen.findByText('Connection interrupted');
+      order = answer;
+      await showTab();
+      if (status === 'paid') fireEvent.click(screen.getByRole('button', { name: 'Choose tickets for a new order' }));
+      else expect(screen.getByText(/^(Your earlier order expired|Your bank did not)/)).toBeInTheDocument();
+      expect(await screen.findByText('Location: /tickets?step=tickets')).toBeInTheDocument();
+      expect(screen.getByLabelText('Quantity — General admission')).toHaveTextContent('0');
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Choose your tickets' })).toHaveFocus());
+      await choose();
+      next('Attendees');
+      expect(screen.getByLabelText('First name')).toHaveValue('');
+      expect(checkoutCalls()).toHaveLength(1);
+    });
+
+    it('leaves the answer to a resume that is running', async () => {
+      order = { orderId, status: 'pending', paymentStatus: 'unpaid' };
+      mount();
+      const resume = await screen.findByRole('button', { name: 'Resume existing checkout' });
+      ticketingRequest.mockImplementation((name) => (name === 'ticketingCheckout' ? new Promise(() => {}) : Promise.resolve(EXPIRED)));
+      fireEvent.click(resume);
+      await showTab();
+      expect(statusReads()).toHaveLength(1);
+      expect(sessionStorage.getItem(storageKey)).not.toBeNull();
+    });
+
+    it('says it on the page of an ended event too', async () => {
+      Object.assign(state.event, { announcedAt: '2025-01-01T00:00', days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }] });
+      order = EXPIRED;
+      mount();
+      expect(await screen.findByText('Your earlier order expired. Nothing was charged.')).toBeInTheDocument();
+      expect(screen.getByText('Registration has ended.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Resume existing checkout' })).not.toBeInTheDocument();
+    });
   });
 
   it.each(['manual', 'eventbrite', 'none'])('uses the shared canonical external registration action for %s', async (provider) => {
@@ -733,7 +867,10 @@ describe('attendee ticket selection', () => {
       sessionStorage.setItem(storageKey, JSON.stringify({ orderId: 'ord_1234567890abcdef1234567890abcdef12345678' }));
       let refuseResume;
       const resume = new Promise((_, reject) => { refuseResume = reject; });
-      ticketingRequest.mockImplementation((name) => name === 'ticketingCatalog' ? Promise.resolve(CATALOG) : resume);
+      ticketingRequest.mockImplementation((name) => {
+        if (name === 'ticketingCatalog') return Promise.resolve(CATALOG);
+        return name === 'ticketingCheckout' ? resume : Promise.reject(new TicketingRequestError('network', 'No answer.'));
+      });
       render(<MemoryRouter initialEntries={['/tickets']}><Location /><Tickets /></MemoryRouter>);
       fireEvent.click(await screen.findByRole('button', { name: 'Resume existing checkout' }));
       if (closesDuringResume) act(() => vi.advanceTimersByTime(60_000));
@@ -1335,6 +1472,18 @@ describe('the ticket page in Spanish', () => {
       if (name === 'ticketingCatalog') return { ...CATALOG, salesEndAt: '2030-06-03T20:00:00.000Z' };
       throw new TicketingRequestError('promo-invalid', 'This code is not valid.', 400);
     });
+  });
+
+  it.each([
+    [{ status: 'expired', paymentStatus: 'expired' }, 'Tu pedido anterior venció. No se cobró nada.'],
+    [{ status: 'failed', paymentStatus: 'failed' }, 'Tu banco no completó el pago de tu pedido anterior. No se emitieron entradas.'],
+    [{ status: 'free', paymentStatus: 'succeeded' }, 'Tu pedido anterior está confirmado y sus entradas ya se emitieron.'],
+    [{ status: 'refunded', paymentStatus: 'succeeded' }, 'Tu pedido anterior fue reembolsado.'],
+  ])('says what became of an earlier order: %j', async (order, words) => {
+    sessionStorage.setItem('eventrunner.ticket-checkout.purchaser-a', JSON.stringify({ orderId: 'order-synthetic' }));
+    ticketingRequest.mockImplementation(async (name) => (name === 'ticketingCatalog' ? CATALOG : order));
+    render(page(spanish));
+    expect(await screen.findByText(words)).toBeInTheDocument();
   });
 
   it('shows no English of its own on any step, in errors or in a refusal', async () => {
