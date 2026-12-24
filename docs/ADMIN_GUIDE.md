@@ -993,7 +993,7 @@ If the file or the mapping changes after the preview, the import is refused. Pre
 - In a file without references, a corrected name or title is a new record. Correct the name in the admin panel instead. A name on two rows is an error on the second row; a session title can repeat on another day, at another time or in another room. If two sessions have the same title and you change everything that tells them apart (day, time and room), the import adds a new session.
 - After the import keeps your edit, the file's value counts as imported. If you later undo your edit, importing the same file does not bring the file's value back. Type it in the editor, or change it in the file. The same is true if you discard a speaker change that an import queued.
 
-**Records you made before the import.** A row that no import has seen before is matched to a record that already exists, so the import does not make a second copy. The row shows **Matches existing** and names the record. The import links the row's external ID to that record. It fills the record's empty fields and keeps every value the record has, with a note for each field where the file differs.
+**Records you made before the import.** A row that no import has seen before is matched to a record that already exists, so the import does not make a second copy. The row shows **Matches existing** and names the record. The import links the row's reference, or its name or title in a file without references, to that record. It fills the record's empty fields and keeps every value the record has, with a note for each field where the file differs.
 
 - A speaker matches by slug: the `slug` cell, or the slug the name makes. If the row has an email address and the speaker has a different one, they are different people, and the row is an error. Give one of them another slug.
 - A session matches by `session_id`. With no `session_id` cell, it matches the session whose ID the title makes, if that session has the same title and is on the same day. A session with the same title on another day is a different session: the row makes a new one, with a note.
@@ -1002,12 +1002,12 @@ If the file or the mapping changes after the preview, the import is refused. Pre
 
 **Registrations.** With the manual ticketing provider, the **Registrations** type makes one ticket per row, for attendees who registered somewhere else. With any other provider every row is refused, because that provider owns its tickets.
 
-- Map **Ticket ID** (the external ID, which becomes the ticket's ID) and **Email address**. First name, last name and ticket type are optional.
+- Map **Ticket reference** (it becomes the ticket's ID) and **Email address**. First name, last name and ticket type are optional.
 - Each question on the registration form has an **Answer:** field. Write yes or no for a yes-or-no question, the choice's words for a choice, and separate several choices with `;`. For diet, write `Other: ` before a need that is not listed. The attendee directory question is not offered: each attendee chooses their own listing on their profile. A required question the file leaves blank is not an error: the attendee answers it later on **Complete your registration**.
 - A new row makes a valid ticket. Its answers wait with the ticket and belong to nobody until the ticket joins the account with the same verified email. They then move to the attendee's account. If the attendee already answered, their own answers are kept.
 - Import the file again to change names, ticket types or answers. An answer the attendee changed is kept, with a note. The email of a claimed ticket never changes by import, because it links the ticket to the account. Change it on the attendee record. A new email on an unclaimed ticket is a new person: the answers held for the old address are removed, and only the row's own answers are kept.
 
-**Checks.** Each row goes through the same checks as the editor: a speaker's names, email and slug; a session's title, description, day and times; an organization's name, website and order. A row that fails shows the editor's own message.
+**Checks.** Each row goes through the same checks as the editor: a speaker's names, email and slug; a session's title, day and times; an organization's name, website and order. A row that fails shows the editor's own message.
 
 **Download a template** with **Download speaker template** (or the session or organization template). Each template has the header row below and one example row. You can use other column names and map them by hand.
 
@@ -1033,7 +1033,7 @@ The import does not set a parent session. Set it in the session editor.
 
 **Organization columns.** `name` is required. `slug` is the page address, for new organizations only. Leave it empty and the import makes it from the name. An address that another organization uses matches that organization (see **Records you made before the import**). `website` must start with `http://` or `https://`. `order` is a number. The import does not set a logo. Choose it in the organization editor.
 
-**Remove an imported record** the same way as any other record: **Delete** in its editor or list. The import keeps no copy of the file. For each external ID it keeps only the record it links to and a fingerprint (a digest) of each value it imported, not the values, so a deleted speaker's email address or bio does not stay behind.
+**Remove an imported record** the same way as any other record: **Delete** in its editor or list. The import keeps no copy of the file. For each reference, name or title it keeps only the record it links to and a fingerprint (a digest) of each value it imported, not the values, so a deleted speaker's email address or bio does not stay behind.
 
 ## Announcements
 

@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const sessionImport = require('./sessionImport.cjs');
 const { internals: { importKeyId } } = require('./recordImport.cjs');
 const {
+  T0,
   EVENT_CONFIG,
   FORBIDDEN_COLLECTIONS,
   makeDb,
@@ -462,8 +463,13 @@ test('a second session with the same title, and a room set up later, keep the se
   assert.deepEqual(commit.body.rows.slice(0, 3).map((r) => r.docId), ids);
   assert.equal(db.read('cmsSchedule_drafts', ids[2]).location ?? null, null);
   // Back to one lunch, at another time: still the first one.
-  const last = await previewAndCommit(db, sheetBody([{ ...SHEET[1], Time: '12:15 – 1' }]));
+  const last = await previewAndCommit(db, sheetBody([{ ...SHEET[1], Time: '12:15 – 1' }]), { now: () => T0 + 1 });
   assert.deepEqual([last.commit.body.rows[0].verdict, last.commit.body.rows[0].docId], ['update', ids[1]]);
+  // And the first time again: the old key does not say that nothing changed.
+  const back = await previewAndCommit(db, sheetBody([SHEET[1]]), { now: () => T0 + 2 });
+  assert.deepEqual([back.commit.body.rows[0].verdict, back.commit.body.rows[0].docId], ['update', ids[1]]);
+  const same = await previewAndCommit(db, sheetBody([SHEET[1]]), { now: () => T0 + 2 });
+  assert.equal(same.commit.body.rows[0].verdict, 'unchanged');
 });
 
 test('a repeated title stays with its own session when the file is sorted another way', async () => {

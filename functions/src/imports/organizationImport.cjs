@@ -74,8 +74,8 @@ function orderValue(raw) {
 /** An organization is its name when the file has no IDs. */
 function reference({ row, mapping }) {
   const name = cell(row[mapping.name]);
-  // The address drops punctuation, so "Acme, Inc." is still "Acme Inc".
-  const key = slugFromName(name) || textKey(name);
+  // "Acme, Inc." is still "Acme Inc", and "C++ Alliance" is not "C Alliance".
+  const key = textKey(name.replace(/[.,'’"]/g, '')) || textKey(name);
   return key && `name:${key}`;
 }
 

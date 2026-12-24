@@ -196,6 +196,11 @@ function digestValues(values) {
   return Object.fromEntries(Object.entries(values ?? {}).map(([field, v]) => [field, valueDigest(v)]));
 }
 
+const importedMillis = ({ importedAt }) => Number(importedAt?.toMillis?.() ?? importedAt ?? 0);
+
+/** Whether a key says less than, or other than, the last import. */
+const staleKey = (key, values) => Object.entries(values).some(([field, digest]) => key.values?.[field] !== digest);
+
 /**
  * The mapped columns of a row whose cell is longer than the import reads,
  * as row errors that name the field.
@@ -444,7 +449,11 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
         const keySnaps = await reader.getAll(...keyRefs);
         // The narrowest key first: it says the most. A record an earlier row
         // of this file took is not this row's too.
-        const key = keySnaps.findLast((snap) => snap.exists && !taken.has(snap.data().docId))?.data() ?? null;
+        const own = keySnaps.findLast((snap) => snap.exists && !taken.has(snap.data().docId))?.data();
+        // The last import is on its newest key: a time that changed and
+        // changed back finds a narrow key an older file wrote.
+        const key = keySnaps.map((snap) => snap.data()).filter((one) => own && one?.docId === own.docId)
+          .reduce((newest, one) => (importedMillis(one) >= importedMillis(newest) ? one : newest), own) ?? null;
         const planArgs = { db, tx: reader, validationTx: tx, input: mapped.input, claimed, context, actor, now, newId };
         let planned = await importer.planRow({ ...planArgs, key });
         if (derived && planned.deleted) {
@@ -479,9 +488,8 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
           // staff edit alone instead of reporting it again. Written only
           // when something moved, so a repeat run writes nothing at all.
           const values = { ...(key?.values ?? {}), ...digestValues(planned.values) };
-          const moved = !sameValue(key?.values ?? {}, values);
           keySnaps.forEach((snap, i) => {
-            if (moved || !snap.exists || snap.data().docId !== planned.docId) {
+            if (snap.data()?.docId !== planned.docId || staleKey(snap.data(), values)) {
               tx.set(keyRefs[i], { type, docId: planned.docId, values, importedAt: at, importedBy: actor.email }, { merge: true });
             }
           });
