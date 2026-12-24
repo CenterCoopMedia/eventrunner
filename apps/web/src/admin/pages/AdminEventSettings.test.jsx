@@ -863,6 +863,7 @@ describe('languages', () => {
     fireEvent.click(offer());
     save();
     await waitFor(() => expect(offer()).toHaveAccessibleDescription(/Language for a new visitor: changed since you opened these settings/));
+    expect(screen.queryByText(/^Default:/)).toBeNull();
     // With Spanish on again, the error is at its own field, once.
     fireEvent.click(offer());
     expect(offer()).not.toHaveAttribute('aria-invalid');

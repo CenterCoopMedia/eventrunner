@@ -195,7 +195,7 @@ function refuseSameBanner(docSnaps, value) {
 /** Another editor's start or end time leaves the merged announcement with no time to show. */
 class MergedTimesError extends Error {
   constructor() {
-    super('endsAt: must be after startsAt. Another editor changed the other time; review both and save again.');
+    super('endsAt: choose a time after the start. Another editor changed the other time; review both and save again.');
   }
 }
 

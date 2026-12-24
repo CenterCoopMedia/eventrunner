@@ -31,6 +31,7 @@ import { VENUE_MAP_RESETTABLE_KEYS } from 'shared/venue';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { withFieldNames } from '../contentError.js';
 import { useSnapshotOrder } from '../adminWriteClock.js';
 import { applySettingsChanges, settingsChanges } from '../settingsChanges.js';
 import { useSavedMessage } from '../useSavedMessage.js';
@@ -864,7 +865,8 @@ export default function AdminEventSettings() {
       showToast(organization ? 'Site settings saved.' : 'Event settings saved.', { announce: false });
     } catch (err) {
       if (captureUnconfirmed(err)) return;
-      setError(err);
+      // The server's path ends in "default", which no organizer can find on this page.
+      setError(withFieldNames(err, { 'contentLanguages.default': 'Language for a new visitor' }));
     } finally {
       setSaving(false);
     }
@@ -910,8 +912,7 @@ export default function AdminEventSettings() {
   const zoneWords = isKnownTimeZone(form.timezone) ? `On the event’s clock (${form.timezone}).` : 'On the event’s clock.';
   const changedSections = new Set(Object.keys(unsaved.changes).map((key) => SECTION_OF_KEY[key]));
   const sections = SECTIONS.filter((section) => !organization || ORGANIZATION_SECTIONS.has(section.id)).map((section) => ({ ...section, changed: changedSections.has(section.id) }));
-  // The server's path ends in "default", which no organizer can find on this page.
-  const firstLanguageError = errorFor('contentLanguages.default')?.replace(/^Default:/, 'Language for a new visitor:');
+  const firstLanguageError = errorFor('contentLanguages.default');
   // That field leaves with Spanish, so its error moves to the checkbox.
   const languagesError = errorFor('contentLanguages') ?? errorFor('contentLanguages.available')
     ?? (form.contentLanguages.available.includes('es') ? null : firstLanguageError);
