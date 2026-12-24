@@ -167,6 +167,16 @@ describe('SponsorWall', () => {
     expect(screen.getByRole('link', { name: /^First Supporter\b/ })).toBeInTheDocument();
   });
 
+  it('keeps an empty box for a name with no logo only beside logos, and not on a phone', () => {
+    const { container } = render(<SponsorWall organizations={[
+      org('one', 'First', 'Presenting'),
+      org('two', 'Second', 'Partner', { logoPath: 'branding/two.png' }),
+      org('three', 'Third', 'Partner'),
+    ]} />);
+    const marks = [...container.querySelectorAll('.logo-wall > li')].map((item) => item.querySelector('.logo-wall__mark')?.className ?? null);
+    expect(marks).toEqual([null, 'logo-wall__mark', 'logo-wall__mark max-sm:hidden']);
+  });
+
   // Issue #333: a mark offers the display sizes at its tier's width, so a
   // wall of logos does not download every original upload.
   it('offers each mark the display sizes at its tier width', async () => {
