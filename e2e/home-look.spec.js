@@ -6,10 +6,7 @@ import { test, expect } from './fixtures.mjs';
 import { adminDb, setBuiltContent } from './helpers.mjs';
 import tokens from '../scripts/lib/tokens.cjs';
 
-// Chromium on Linux rounds each letter to whole pixels, which makes a stand-in
-// font up to 7% wider than its real font, so text wraps a line more until the
-// real font arrives. Phones do not round, and the flag stops it here.
-test.use({ trace: 'off', screenshot: 'off', launchOptions: { args: ['--font-render-hinting=none'] } });
+test.use({ trace: 'off', screenshot: 'off' });
 
 const UNSET = Object.keys(tokens.loadTokens().components['home-look']).map((name) => `${name}: initial;`).join(' ');
 const EVIDENCE = path.join('test-results', 'admin-visual-evidence');
