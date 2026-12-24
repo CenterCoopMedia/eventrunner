@@ -111,7 +111,7 @@ for (const [phase, offsets] of Object.entries(PHASES)) {
       await expect(hero.getByRole('link', { name: 'Ver las grabaciones' })).toBeVisible();
       await page.goto('/?lang=en');
       await recap.click();
-      await expect(page).toHaveURL(/\/schedule$/);
+      await expect(page).toHaveURL(/\/schedule(\?lang=en)?$/);
     }
   });
 }
