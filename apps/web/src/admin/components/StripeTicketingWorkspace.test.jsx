@@ -405,6 +405,10 @@ describe('complimentary tickets and online check-in', () => {
         expect(await screen.findByText(/This ticket was already checked in at .* Two people may have used it\./)).toBeInTheDocument();
         expect(await screen.findByText(/This ticket was refunded\. This check-in is not recorded\./)).toBeInTheDocument();
         expect(await screen.findByText(/No ticket has this code\. This check-in is not recorded\./)).toBeInTheDocument();
+        // The names are on the page and not in the phone's storage.
+        expect(screen.getAllByText('Synthetic Attendee')).toHaveLength(2);
+        expect(JSON.stringify({ ...localStorage })).toContain('code-1');
+        expect(JSON.stringify({ ...localStorage })).not.toMatch(/Synthetic|Attendee/);
         // The refusal takes the place of the card that said it was saved.
         expect(screen.queryByText(/not checked yet|Sent\./)).not.toBeInTheDocument();
         for (const button of screen.getAllByRole('button', { name: /^Clear the notice about/ })) fireEvent.click(button);

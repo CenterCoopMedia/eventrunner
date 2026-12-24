@@ -44,7 +44,8 @@ const LOOKS_LIKE_CODE = /\d/;
 /** Two scans of one event day are never further apart. */
 const SAME_DAY_MS = 20 * 60 * 60 * 1000;
 // What a ticket code can be: the server's rule (ticketing/index.cjs isSafeDocId).
-const CAN_BE_CODE = /^[^/\p{Cc}]{1,200}$/u;
+// eslint-disable-next-line no-control-regex
+const CAN_BE_CODE = /^[^/\u0000-\u001f\u007f]{1,200}$/;
 
 /** What the server said later about a check-in this phone had saved. */
 function problemText({ result, why, arrivedAt, message }, timezone) {

@@ -1024,7 +1024,7 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
             return { result: arrivalsOf(ticket).some((arrival) => arrival.scanId === scanId) ? 'checked_in' : 'corrected', ticket: dto };
           }
         }
-        const why = ticket.status !== 'valid' ? ticket.status : !paid ? 'unpaid'
+        const why = ticket.status !== 'valid' ? ticket.status || 'unknown' : !paid ? 'unpaid'
           : account?.exists && account.data().registrationStatus === 'revoked' ? 'revoked' : null;
         if (why) return { result: 'invalid', why, ticket: dto };
         const event = (await tx.get(db.collection('config').doc('event'))).data();
