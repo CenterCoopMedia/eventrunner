@@ -591,11 +591,12 @@
   }
   /* One row: the days, the search with sort and Filters, the tools at its
      end. The format chips take the row under it; Filters opens below the
-     search. */
+     search. All start at one line, so a search's result or the opened
+     Filters moves nothing beside it. */
   .schedule-screen--cards .schedule-bar {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-xs) var(--space-md);
   }
   /* The days take their own width but give way to the bar's, so many or
@@ -609,7 +610,7 @@
   .schedule-screen--cards .schedule-bar__find {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-xs);
     flex: 1 1 24rem;
     min-inline-size: 0;

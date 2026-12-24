@@ -2677,6 +2677,10 @@
   position: relative;
   padding-block-start: 2rem;
 }
+/* The two pages whose title block ends right at the content. */
+[data-opening-divider] :is(.schedule-screen, .my-schedule-days)[data-opening] {
+  margin-block-start: var(--space-md);
+}
 [data-opening-divider] [data-opening]::after {
   content: '';
   position: absolute;

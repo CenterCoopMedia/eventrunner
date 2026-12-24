@@ -1059,22 +1059,22 @@ export default function Schedule() {
               <Marginalia mark="squiggle" className="mt-3xs" />
               {activeSessions.length === 0 ? (
                 <p data-schedule-results="" className="mt-md text-body text-text-secondary">
-                  {text(`No sessions are announced for ${activeDay.label} yet.`, `Todavía no se han anunciado sesiones para ${activeDay.label}.`)}
+                  {text(`No sessions are announced for ${activeDayName} yet.`, `Todavía no se han anunciado sesiones para ${activeDayName}.`)}
                 </p>
               ) : entries.length === 0 ? (
                 // An empty result states what was searched (issue #162), so
                 // an empty page is never mistaken for an empty day.
                 <p data-schedule-results="" className="mt-md text-body text-text-secondary">
                   {query.trim()
-                    ? text(`No sessions on ${activeDay.label} match “${query.trim()}”. Clear the search or a filter to see more sessions.`, `Ninguna sesión de ${activeDay.label} coincide con «${query.trim()}». Borra la búsqueda o quita un filtro para ver más sesiones.`)
-                    : text(`No sessions on ${activeDay.label} match the selected filters. Clear a filter to see more sessions.`, `Ninguna sesión de ${activeDay.label} coincide con los filtros seleccionados. Quita un filtro para ver más sesiones.`)}
+                    ? text(`No sessions on ${activeDayName} match “${query.trim()}”. Clear the search or a filter to see more sessions.`, `Ninguna sesión de ${activeDayName} coincide con «${query.trim()}». Borra la búsqueda o quita un filtro para ver más sesiones.`)
+                    : text(`No sessions on ${activeDayName} match the selected filters. Clear a filter to see more sessions.`, `Ninguna sesión de ${activeDayName} coincide con los filtros seleccionados. Quita un filtro para ver más sesiones.`)}
                 </p>
               ) : showGrid ? (
                 // The programme page: time down, tracks or rooms across (brief
                 // §2.1). It scrolls inside its own box rather than pushing
                 // the page sideways.
                 <HorizontalScrollRegion
-                  label={text(`${activeDay.label} schedule grid`, `Cuadrícula del programa, ${activeDay.label}`)}
+                  label={text(`${activeDayName} schedule grid`, `Cuadrícula del programa, ${activeDayName}`)}
                   data-schedule-results=""
                   className="mt-sm overflow-x-auto"
                 >

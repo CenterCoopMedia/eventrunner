@@ -348,7 +348,7 @@ export default function MySchedule() {
       ) : (
         <>
         <ZoneSwitch zoneSwitch={zoneSwitch} />
-        <div className="no-print">
+        <div className="no-print my-schedule-days">
         {myDays.map((day) => (
             // The Atlas sheet, on the one surface that holds a programme
             // (owner review, 2026-08-27). See Schedule.jsx for the rule.
