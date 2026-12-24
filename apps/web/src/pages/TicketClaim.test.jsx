@@ -412,8 +412,9 @@ describe('signed in', () => {
     await act(async () => setAuthUser(null));
     await act(async () => resolveToken('old-account-token'));
     // The claim form is gone, and no sign-in form stands in before the reload (#2658).
-    expect(screen.getByRole('region', { name: 'Ticket claim' })).toHaveAttribute('aria-busy', 'true');
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    const claim = screen.getByRole('region', { name: 'Ticket claim' });
+    expect(claim).toHaveAttribute('aria-busy', 'true');
+    expect(claim).toBeEmptyDOMElement();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
