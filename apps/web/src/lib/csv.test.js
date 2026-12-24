@@ -63,5 +63,6 @@ describe('parseCsvFile', () => {
     expect(parseCsvFile('Name;Org\nAda;Press, Inc\n').rows).toEqual(rows);
     expect(parseCsvFile('Name\tOrg\nAda\tPress, Inc\n').rows).toEqual(rows);
     expect(parseCsvFile('Email\na@example.com\n').headers).toEqual(['Email']);
+    expect(parseCsvFile('Name,Bio\nAda,"a;b\nc;d\ne;f\ng;h"\n').rows).toEqual([{ Name: 'Ada', Bio: 'a;b\nc;d\ne;f\ng;h' }]);
   });
 });

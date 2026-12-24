@@ -263,15 +263,22 @@ function writtenLabel(row, mapping) {
 
 const MADE_AGAIN_NOTE = 'The record from this row was deleted in the admin panel. The import makes it again.';
 
-/** Each row's own reference. Every row counts, so a row fixed later keeps the key it would have had. */
-function rowReferences({ importer, rows, mapping }) {
-  const seen = new Map();
-  return rows.map((row) => {
-    const reference = importer.reference?.({ row, mapping }) ?? '';
-    if (!reference || !importer.referenceRepeats) return reference;
-    const count = (seen.get(reference) ?? 0) + 1;
-    seen.set(reference, count);
-    return count === 1 ? reference : `${reference}#${count}`;
+/**
+ * Each row's own reference: the first of the importer's references that no
+ * other row in the file has. Rows that share one are told apart by what they
+ * say, never by their order, so a sorted file cannot move one record's values
+ * into another. Every row counts, also one with an error.
+ */
+function rowReferences({ importer, rows, mapping, context }) {
+  const levels = (importer.references ?? []).map((reference) => {
+    const written = rows.map((row) => reference({ row, mapping, context }));
+    const times = new Map();
+    for (const one of written) times.set(one, (times.get(one) ?? 0) + 1);
+    return { written, times };
+  });
+  return rows.map((_, i) => {
+    const level = levels.find(({ written, times }) => times.get(written[i]) === 1) ?? levels.at(-1);
+    return level?.written[i] ?? '';
   });
 }
 
@@ -356,9 +363,8 @@ function requestDigest({ type, mapping, rows }) {
  *   mappingPrefix?         also take `<prefix><id>` mapping keys
  *   mappingError(mapping)  a refusal or null
  *   loadContext({ db })    read once per request (event config, say)
- *   reference?({ row, mapping })
- *                          the row's key when no external ID is mapped
- *   referenceRepeats?      two rows may have one reference
+ *   references?            [({ row, mapping, context }) => string], the row's
+ *                          key when no external ID is mapped, widest first
  *   mapRow({ row, mapping, context, reference })
  *                          { ok: true, externalId, input, notes? } or { ok: false, reasons }
  *   planRow({ db, tx, validationTx, input, key, claimed, context, actor, now, newId })
@@ -377,7 +383,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
   const plan = Array(rows.length).fill(null);
   const trackVersions = dryRun || expectedPlan !== undefined;
   const derived = !mapping.externalId;
-  const references = derived ? rowReferences({ importer, rows, mapping }) : [];
+  const references = derived ? rowReferences({ importer, rows, mapping, context }) : [];
 
   for (let index = 0; index < rows.length; index += 1) {
     const label = writtenLabel(rows[index], mapping);
@@ -401,7 +407,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
         externalId: shownId,
         label,
         reasons: [derived
-          ? `name: this name is on row ${seenAt.get(externalId) + 1} too. Keep one of the rows. If they are not the same, add a column with a different reference for each row.`
+          ? `${mapping.title ? 'title: this session' : 'name: this name'} is on row ${seenAt.get(externalId) + 1} too. Keep one of the rows. If they are not the same, add a column with a different reference for each row.`
           : `externalId: the same ID is on row ${seenAt.get(externalId) + 1}`],
       });
       continue;

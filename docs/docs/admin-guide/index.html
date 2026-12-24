@@ -834,7 +834,7 @@
           <li>If you edited a field in the admin panel and the file also changes that field, the import keeps your edit. The row shows a note that names the field.</li>
           <li>A field you map for the first time fills only an empty field. A value already in the record is kept, with a note.</li>
           <li>If you deleted a record that an import made, the import does not make it again. To make it again, give the row a new reference. In a file without references, the row makes the record again, and the preview says so.</li>
-          <li>In a file without references, a corrected name or title is a new record. Correct the name in the admin panel instead. A name on two rows is an error on the second row; a session title can repeat.</li>
+          <li>In a file without references, a corrected name or title is a new record. Correct the name in the admin panel instead. A name on two rows is an error on the second row; a session title can repeat on another day, at another time or in another room. If you change what tells two sessions with the same title apart, the import adds a new session.</li>
           <li>After the import keeps your edit, the file&#39;s value counts as imported. If you later undo your edit, importing the same file does not bring the file&#39;s value back. Type it in the editor, or change it in the file. The same is true if you discard a speaker change that an import queued.</li>
           </ul>
           <p><strong>Records you made before the import.</strong> A row that no import has seen before is matched to a record that already exists, so the import does not make a second copy. The row shows <strong>Matches existing</strong> and names the record. The import links the row&#39;s external ID to that record. It fills the record&#39;s empty fields and keeps every value the record has, with a note for each field where the file differs.</p>
@@ -866,7 +866,7 @@
           </table>
           </div>
           <p><strong>Speaker columns.</strong> <code>first_name</code> and <code>last_name</code> are required. If the file has one name column, map it to <strong>Full name</strong> instead. The first word becomes the first name. <code>slug</code> is the speaker&#39;s page address. Leave it empty and the import makes it from the name. A name change does not change the slug; change the <code>slug</code> cell to change it. A new slug that another speaker uses is an error. The import does not change the email address of a speaker who has an open invitation. Change it in the speaker editor.</p>
-          <p><strong>Session columns.</strong> <code>title</code> is required, and a session also needs a description, a day, a start time and an end time before it can be saved. Write each value the way your event settings name it:</p>
+          <p><strong>Session columns.</strong> <code>title</code> is required, and a session also needs a day, a start time and an end time before it can be saved. Write each value the way your event settings name it:</p>
           <ul>
           <li><code>day</code>: the day&#39;s ID, its date (<code>2026-11-12</code>), or its label.</li>
           <li><code>start_time</code>, <code>end_time</code>: 24-hour (<code>13:30</code>) or 12-hour (<code>1:30 PM</code>).</li>

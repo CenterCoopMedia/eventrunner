@@ -207,7 +207,7 @@ module.exports = {
   docPath: DRAFTS,
   fields: FIELDS,
   mappingError,
-  reference,
+  references: [reference],
   mapRow,
   planRow,
   internals: { RECORD_FIELDS, slugFromName, orderValue },

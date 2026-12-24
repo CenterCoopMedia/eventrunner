@@ -71,7 +71,8 @@ export function parseCsv(text, delimiter = ',') {
 
 /** The mark between cells: a spreadsheet set to Spanish or German writes ";", and some exports write tabs. */
 function delimiterOf(text) {
-  const lines = String(text ?? '').split(/\r?\n/, 10);
+  // A mark or a line break inside quotes belongs to the cell.
+  const lines = String(text ?? '').replace(/"[^"]*"/g, '').split(/\r?\n/, 10);
   const linesWith = (mark) => lines.filter((line) => line.includes(mark)).length;
   return [',', ';', '\t'].reduce((best, mark) => (linesWith(mark) > linesWith(best) ? mark : best));
 }

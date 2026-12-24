@@ -262,11 +262,22 @@ function readTimes({ row, mapping, day, days }) {
   return { values, notes };
 }
 
-/** A session is its title when the file has no IDs. */
-function reference({ row, mapping }) {
-  const key = textKey(cell(row[mapping.title]));
-  return key && `title:${key}`;
+const titleKey = ({ row, mapping }) => textKey(cell(row[mapping.title]));
+const cellKeys = ({ row, mapping }, fields) => fields.map((field) => (mapping[field] ? textKey(cell(row[mapping[field]])) : ''));
+
+/** The day a row names, however it writes it. */
+function dayKey({ row, mapping, context }) {
+  const raw = mapping.day ? cell(row[mapping.day]) : '';
+  const day = resolveDay(raw, context.days);
+  return day.ok ? day.value : textKey(raw);
 }
+
+/** A session is its title when the file has no IDs; a repeated title adds its day, then its time and room. */
+const references = [
+  (args) => titleKey(args) && `title:${titleKey(args)}`,
+  (args) => titleKey(args) && `titleDay:${JSON.stringify([titleKey(args), dayKey(args)])}`,
+  (args) => titleKey(args) && `titleSlot:${JSON.stringify([titleKey(args), dayKey(args), ...cellKeys(args, ['startTime', 'place', 'location'])])}`,
+];
 
 /** The session id a title suggests. */
 function sessionIdFromTitle(title) {
@@ -528,8 +539,7 @@ module.exports = {
   fields: FIELDS,
   mappingError,
   loadContext,
-  reference,
-  referenceRepeats: true,
+  references,
   mapRow,
   planRow,
   internals: { STORED_FIELD, normalizeClock, sessionIdFromTitle, resolveDay, resolveTrack, resolvePlace, resolveYesNo },

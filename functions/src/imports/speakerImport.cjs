@@ -291,7 +291,7 @@ module.exports = {
   docPath: SPEAKERS,
   fields: FIELDS,
   mappingError,
-  reference,
+  references: [reference],
   mapRow,
   planRow,
   internals: { RECORD_FIELDS, incomingValues, nameReference },

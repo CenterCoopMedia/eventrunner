@@ -444,6 +444,17 @@ test('a plain sheet with no IDs imports: written days, one time column, rooms no
   assert.equal(db.read('cmsSchedule_drafts', 'lunch-2').startTime, '12:30');
 });
 
+test('a repeated title stays with its own session when the file is sorted another way', async () => {
+  const db = makeDb(speakerSeed());
+  const rows = [...SHEET, { ...SHEET[1], Session: 'Break', Time: '10 – 10:15' }, { ...SHEET[1], Session: 'Break', Time: '3 – 3:15' }];
+  await previewAndCommit(db, sheetBody(rows));
+  const sorted = await previewAndCommit(db, sheetBody([...rows].reverse()));
+  assert.deepEqual(sorted.commit.body.rows.map((r) => r.verdict), rows.map(() => 'unchanged'));
+  // The same session written twice is one row too many.
+  const twice = await callImport(db, { ...sheetBody([SHEET[1], SHEET[1]]), dryRun: true });
+  assert.equal(twice.body.rows[1].verdict, 'error');
+});
+
 test('a repeated title keeps its own session when an earlier row with that title had an error', async () => {
   const db = makeDb();
   const rows = [{ ...SHEET[1], Day: 'someday' }, SHEET[3]];
