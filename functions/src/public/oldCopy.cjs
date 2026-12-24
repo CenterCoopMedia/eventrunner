@@ -87,6 +87,24 @@ async function readTicketButton({ db, config, now = Date.now, log = console }) {
   }
 }
 
+/**
+ * Whether anyone may read a live update now (#2643). The home page keeps a
+ * place for the updates only then, so a late answer moves nothing and a site
+ * with no updates has no empty part.
+ *
+ * @param {{ db: object, config: object|null, log?: { error: Function } }} deps
+ */
+async function readHasLiveUpdates({ db, config, log = console }) {
+  // A site that opens on the event list has no home page to keep a place on.
+  if (config?.features?.liveUpdates !== true || config.features.events === true) return false;
+  try {
+    return !(await db.collection('live_updates').where('audience', '==', 'everyone').limit(1).get()).empty;
+  } catch (err) {
+    log.error('could not look for live updates', err);
+    return false;
+  }
+}
+
 /** The mark for the served head, or '' for none. */
 const oldCopyTag = (oldCopy) => (oldCopy ? `<meta name="eventrunner-old-copy" content="${oldCopy}">` : '');
 
@@ -98,4 +116,9 @@ const pitchCallTag = (call, escape) => (call
 const ticketButtonTag = (button, escape) => (button
   ? `<meta name="eventrunner-tickets" content="${escape(JSON.stringify(button))}">` : '');
 
-module.exports = { readOldCopy, oldCopyTag, readNewerPitchCall, pitchCallTag, readTicketButton, ticketButtonTag };
+/** The live updates mark for the served head, or '' for none. */
+const liveUpdatesTag = (has) => (has ? '<meta name="eventrunner-live-updates" content="yes">' : '');
+
+module.exports = {
+  readOldCopy, oldCopyTag, readNewerPitchCall, pitchCallTag, readTicketButton, ticketButtonTag, readHasLiveUpdates, liveUpdatesTag,
+};

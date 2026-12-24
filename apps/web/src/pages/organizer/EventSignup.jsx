@@ -10,6 +10,7 @@
 // so a retry after a lost answer cannot take two places. `website` is a
 // honeypot, out of sight and out of the tab order.
 import { useEffect, useId, useRef, useState } from 'react';
+import { RETENTION_DAYS, signupDeletionSince } from 'shared/config/dataDeletion';
 import { focusFirstError, TextField } from '../../components/forms/publicForm.jsx';
 import { primaryActionClass, secondaryActionClass } from '../../components/controlClasses.js';
 import { PublicLink } from '../../components/PublicLink.jsx';
@@ -33,7 +34,7 @@ const ALERT_CLASS = `${MESSAGE_CLASS} border-danger/40 bg-danger/10 text-danger`
 /** @param {{ id: string, event: object }} props a published event that takes sign-ups */
 export default function EventSignup({ id: eventId, event }) {
   const { language, text } = usePublicLanguage();
-  const { features } = useEventConfig();
+  const { features, eventConfig } = useEventConfig();
   // No link to a page that visitors cannot open.
   const privacyPage = useContent().getPublicPage('/privacy', features);
   const id = useId();
@@ -151,10 +152,11 @@ export default function EventSignup({ id: eventId, event }) {
           <TextField label={text('Email', 'Correo electrónico')} type="email" autoComplete="email" required
             value={email} onChange={setEmail} readOnly={sending} error={errors.email} reserveError={emailError} />
         </div>
-        {/* What functions/src/events/signup.cjs keeps, and why. It names no end date: deletion after an event is off
-            until an operator sets it (maintenance/signupRetention.cjs). */}
+        {/* What functions/src/events/signup.cjs keeps, and why. It names the deletion only on a site where an operator
+            turned it on (functions/src/maintenance/signupRetention.cjs). */}
         <p className="organizer-quiet">
           {text('When you sign up, we store your name, email address and language to hold your place and to email you about this event.', 'Cuando te inscribes, guardamos tu nombre, tu correo electrónico y tu idioma para reservar tu lugar y escribirte sobre este evento.')}
+          {signupDeletionSince(eventConfig) !== null ? ` ${text(`We delete it ${RETENTION_DAYS} days after the event.`, `Lo borramos ${RETENTION_DAYS} días después del evento.`)}` : null}
           {privacyPage ? <>{' '}<PublicLink to="/privacy" className="underline underline-offset-2">{text('Privacy policy', 'Política de privacidad')}</PublicLink></> : null}
         </p>
         <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, overflow: 'hidden' }}>

@@ -415,7 +415,7 @@ export default function Home() {
 
       {features?.liveUpdates ? (
         <div className="my-xl">
-          <LiveUpdatesCard />
+          <LiveUpdatesCard brief />
         </div>
       ) : null}
 

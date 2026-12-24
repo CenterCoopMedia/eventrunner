@@ -3,7 +3,7 @@
 /**
  * When the attendee data of an event is deleted (issue #675). Apart from
  * lifecycle.cjs, which is in the first download of every public page, because
- * only the admin panel and the server need these dates.
+ * only the admin panel, the server and the sign-up form need these dates.
  */
 
 const { isCalendarDate, resolveEventDateTime, splitEventDateTime } = require('../eventDateTime.cjs');
@@ -39,6 +39,12 @@ function conferenceEnd(eventConfig) {
   return { lastDay, endsAt: instant.toISOString() };
 }
 
+/** A stored switch: the time it was turned on, in milliseconds, or null while it is off or cannot be read. */
+function switchedOnAt(value) {
+  const since = Date.parse(value);
+  return Number.isFinite(since) ? since : null;
+}
+
 /**
  * When the deletion a year after a conference was turned on for this site
  * (`config/event.conferenceDeletionSince`), or null while it is off. The admin
@@ -47,8 +53,18 @@ function conferenceEnd(eventConfig) {
  * @returns {number|null} milliseconds
  */
 function conferenceDeletionSince(eventConfig) {
-  const since = Date.parse(eventConfig?.conferenceDeletionSince);
-  return Number.isFinite(since) ? since : null;
+  return switchedOnAt(eventConfig?.conferenceDeletionSince);
+}
+
+/**
+ * The same for the sign-ups of small events
+ * (`config/event.signupDeletionSince`). The public sign-up form reads it too,
+ * so the form names the deletion only on a site that does it.
+ *
+ * @returns {number|null} milliseconds
+ */
+function signupDeletionSince(eventConfig) {
+  return switchedOnAt(eventConfig?.signupDeletionSince);
 }
 
 /**
@@ -61,4 +77,4 @@ function teamSignsInWhenClosed(eventConfig) {
   return conferenceDeletionSince(eventConfig) !== null || accountsDeletedOn(eventConfig) !== null;
 }
 
-module.exports = { teamSignsInWhenClosed, RETENTION_DAYS, conferenceEnd, conferenceDeletionSince, deletionDue };
+module.exports = { teamSignsInWhenClosed, RETENTION_DAYS, conferenceEnd, conferenceDeletionSince, signupDeletionSince, deletionDue };

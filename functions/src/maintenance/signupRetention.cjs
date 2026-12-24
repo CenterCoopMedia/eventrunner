@@ -4,10 +4,11 @@
  * Deletes the sign-ups of a small event 365 days after the event ended
  * (issue #675). It cannot be undone.
  *
- * OFF UNTIL SET. `config/retention` holds `since`, the time it was turned on.
- * Only scripts/set-data-retention.cjs writes it. With no such record nothing
- * is read, sent or deleted here. An event that ended before `since` is never
- * touched: those need a decision of their own.
+ * OFF UNTIL SET. `config/event.signupDeletionSince` is the time it was turned
+ * on, and only scripts/set-data-retention.cjs writes it. While it is absent,
+ * nothing is sent or deleted here. An event that ended before that time is
+ * never touched: those need a decision of their own. The public sign-up form
+ * reads the same field, so it names the deletion only where it happens.
  *
  * The two emails to the Owners, the date, and what happens when an email is
  * refused are in deletionNotices.cjs.
@@ -27,6 +28,7 @@
  * and go after two.
  */
 
+const { signupDeletionSince } = require('shared/config/dataDeletion');
 const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { SIGNUPS, RATE_LIMITS } = require('../events/signup.cjs');
 const { TOTALS } = require('../events/noticeChoice.cjs');
@@ -37,14 +39,8 @@ const {
 const CLAIM = 'signup-deletion';
 const BATCH = 200;
 
-const retentionRef = (db) => db.collection('config').doc('retention');
+const siteRef = (db) => db.collection('config').doc('event');
 const bootstrapRef = (db) => db.collection('config').doc('bootstrap');
-
-/** When deletion was turned on, or null when it is off. A record that cannot be read is off. */
-function readSince(data) {
-  const sinceMs = Date.parse(data?.since);
-  return Number.isFinite(sinceMs) ? sinceMs : null;
-}
 
 /** What deletionNotices.cjs needs to know about one event. */
 const subjectOf = (eventId, event) => ({
@@ -63,10 +59,10 @@ async function deleteSignups({ db, now, deadlineMs }, eventId) {
   const signups = db.collection(SIGNUPS).where('eventId', '==', eventId).limit(BATCH);
   while (now() < deadlineMs) {
     const more = await db.runTransaction(async (tx) => {
-      const [setting, event, record, total, batch, bootstrap] = await Promise.all([
-        tx.get(retentionRef(db)), tx.get(eventRef), tx.get(recordRef), tx.get(totalRef), tx.get(signups), tx.get(bootstrapRef(db)),
+      const [site, event, record, total, batch, bootstrap] = await Promise.all([
+        tx.get(siteRef(db)), tx.get(eventRef), tx.get(recordRef), tx.get(totalRef), tx.get(signups), tx.get(bootstrapRef(db)),
       ]);
-      const next = nextStep({ sinceMs: readSince(setting.data()), endsAt: event.data()?.endsAt, record: record.data(), nowMs: now(), owners: ownersOf(bootstrap.data()) });
+      const next = nextStep({ sinceMs: signupDeletionSince(site.data()), endsAt: event.data()?.endsAt, record: record.data(), nowMs: now(), owners: ownersOf(bootstrap.data()) });
       if (next?.step !== 'delete') return false;
       for (const { ref } of batch.docs) tx.delete(ref);
       const people = batch.docs.filter((doc) => doc.data().status === 'registered').length;
@@ -109,7 +105,7 @@ async function deleteAll({ db, now, deadlineMs }, query) {
  * @param {{ db, getConfig, sendEmail: Function, deadlineMs: number, now?: () => number, log?: Console }} deps
  */
 async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = Date.now, log = console }) {
-  const sinceMs = readSince((await retentionRef(db).get()).data());
+  const sinceMs = signupDeletionSince((await siteRef(db).get()).data());
   const nowMs = now();
   const alerts = {
     db, nowMs, claim: CLAIM, sinceMs,
@@ -168,10 +164,10 @@ async function runSignupRetention({ db, getConfig, sendEmail, deadlineMs, now = 
 
 /** Why the deletion of one event's sign-ups waits (deletionNotices.cjs waitingOf), for the sign-ups page. */
 async function readWaiting({ db, eventId, bootstrap }) {
-  const [setting, event, record] = (await db.getAll(
-    retentionRef(db), db.collection(SMALL_EVENTS_COLLECTION).doc(eventId), db.collection(NOTICES).doc(eventId),
+  const [site, event, record] = (await db.getAll(
+    siteRef(db), db.collection(SMALL_EVENTS_COLLECTION).doc(eventId), db.collection(NOTICES).doc(eventId),
   )).map((snap) => snap.data());
-  return waitingOf({ sinceMs: readSince(setting), endsAt: event?.endsAt, record, bootstrap });
+  return waitingOf({ sinceMs: signupDeletionSince(site), endsAt: event?.endsAt, record, bootstrap });
 }
 
 module.exports = { runSignupRetention, readWaiting, NOTICES };

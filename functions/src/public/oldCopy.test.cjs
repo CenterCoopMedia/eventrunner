@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { createRouteMetaHandler, createUpdatesMetaHandler } = require('./og.cjs');
-const { readOldCopy, readNewerPitchCall, readTicketButton } = require('./oldCopy.cjs');
+const { readOldCopy, readNewerPitchCall, readTicketButton, readHasLiveUpdates } = require('./oldCopy.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
 const BUILT = '2026-12-20T12:00:00.000Z';
@@ -150,5 +150,32 @@ test('both page functions serve the ticket button in the head, once', async () =
     const tags = [...html.slice(0, html.indexOf('</head>')).matchAll(/<meta name="eventrunner-tickets" content="([^"]*)">/g)];
     assert.equal(tags.length, 1, path);
     assert.deepEqual(JSON.parse(tags[0][1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')), await readButton(CATALOG));
+  }
+});
+
+// #2643: the home page keeps a place for the live updates only when there are some.
+test('the live updates mark needs the switch on and an update for everyone', async () => {
+  const has = (audiences, features = { liveUpdates: true }) => readHasLiveUpdates({
+    db: makeFakeDb(Object.fromEntries(audiences.map((audience, i) => [`live_updates/${i}`, { audience, message: 'PRIVATE' }]))), config: { features }, log,
+  });
+  assert.equal(await has(['speakers', 'everyone']), true);
+  assert.equal(await has([]), false);
+  assert.equal(await has(['speakers', 'attendees']), false);
+  assert.equal(await has(['everyone'], { liveUpdates: false }), false);
+  assert.equal(await has(['everyone'], { liveUpdates: true, events: true }), false);
+  assert.equal(await readHasLiveUpdates({ db: { collection() { throw new Error('unavailable'); } }, config: { features: { liveUpdates: true } }, log }), false);
+});
+
+test('both page functions serve the live updates mark in the head, once, and no text of an update', async () => {
+  const config = { ...stripeConfig, features: { updates: true, liveUpdates: true } };
+  for (const [create, path] of [[createRouteMetaHandler, '/'], [createUpdatesMetaHandler, '/updates/news']]) for (const expected of [0, 1]) {
+    let html;
+    const res = { status() { return this; }, set() { return this; }, send(body) { html = body; }, json(body) { throw new Error(JSON.stringify(body)); } };
+    const db = site();
+    if (expected) await db.collection('live_updates').doc('one').set({ audience: 'everyone', message: 'PRIVATE' });
+    await create({ db, getConfig: async () => config, fetchTemplateFn: async () => shell(), log })(
+      { method: 'GET', path, query: {}, headers: {}, get: () => undefined }, res);
+    assert.equal(html.slice(0, html.indexOf('</head>')).split('<meta name="eventrunner-live-updates" content="yes">').length - 1, expected, path);
+    assert.equal(html.includes('PRIVATE'), false, path);
   }
 });

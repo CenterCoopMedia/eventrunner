@@ -13,10 +13,12 @@ const END = Date.parse(ENDED);
 const due = (days) => END + (365 + days) * DAY;
 const signup = (eventId, over = {}) => ({ eventId, name: 'Ada', email: 'ada@example.org', status: 'registered', submissions: ['k'], ...over });
 
-function setup({ setting = { since: '2027-01-01T00:00:00.000Z' }, docs = {}, bootstrap = { adminEmails: ['Owner@example.org', 'help@example.net'], supportAdminEmails: ['help@example.net'] }, accept = () => true } = {}) {
+/** Turn the deletion on from a time, or off with null. */
+const turn = (site, since) => site.db.collection('config').doc('event').set({ name: 'Example site', signupDeletionSince: since });
+
+function setup({ since = '2027-01-01T00:00:00.000Z', docs = {}, bootstrap = { adminEmails: ['Owner@example.org', 'help@example.net'], supportAdminEmails: ['help@example.net'] }, accept = () => true } = {}) {
   const db = makeFakeDb({
-    ...(setting ? { 'config/retention': setting } : {}),
-    'config/event': { name: 'Example site' },
+    'config/event': { name: 'Example site', ...(since === null ? {} : { signupDeletionSince: since }) },
     'cmsEvents/clinic': { title: 'Records clinic', endsAt: ENDED, timezone: 'America/New_York' },
     'event_signups/a': signup('clinic'),
     'event_signups/b': signup('clinic', { status: 'cancelled' }),
@@ -44,8 +46,8 @@ function setup({ setting = { since: '2027-01-01T00:00:00.000Z' }, docs = {}, boo
 }
 
 test('nothing happens on a site without the setting, or with one that is not whole', async () => {
-  for (const setting of [null, {}, { since: null }, { since: 'soon' }]) {
-    const site = setup({ setting });
+  for (const since of [null, '', 'soon']) {
+    const site = setup({ since });
     assert.deepEqual(await site.run(due(400)), { outcome: 'off' });
     assert.deepEqual([site.people(), site.sent.length, site.record()], [['a', 'b'], 0, undefined]);
   }
@@ -160,7 +162,7 @@ test('an alert closes when a failed pass works again, when staff empty the list,
 
   const off = setup({ accept: () => false });
   await off.run(due(-30));
-  await off.db.collection('config').doc('retention').set({ since: null });
+  await turn(off, null);
   await off.run(due(-29));
   assert.deepEqual(await alerts(off), [['first', true]]);
 });
@@ -177,7 +179,8 @@ test('an event with a new date keeps one open alert, for that date', async () =>
 });
 
 test('a site closed as read-only still gets its emails and its deletion', async () => {
-  const site = setup({ docs: { 'config/event': { name: 'Example site', historicalDemo: true } } });
+  const site = setup();
+  await site.db.collection('config').doc('event').set({ historicalDemo: true }, { merge: true });
   for (const day of [-30, -7, 0]) await site.run(due(day));
   assert.deepEqual([site.sent.length, site.people()], [2, []]);
 });
@@ -203,7 +206,7 @@ test('turning it off and on leaves an event that ended before alone, and nothing
   await site.run(due(-30));
   const waiting = () => readWaiting({ db: site.db, eventId: 'clinic', bootstrap });
   assert.ok(await waiting());
-  await site.db.collection('config').doc('retention').set({ since: new Date(due(-29)).toISOString() });
+  await turn(site, new Date(due(-29)).toISOString());
   assert.equal(await waiting(), null);
   await site.run(due(-29));
   assert.deepEqual((await site.db.collection('system_errors').get()).docs.map((doc) => doc.data().resolved), [true]);
@@ -253,7 +256,7 @@ test('one Owner without an accepted email holds the delete, and the others are n
 });
 
 test('an event that ended before the setting is left alone, and one whose end moved starts again', async () => {
-  const old = setup({ setting: { since: '2027-01-15T00:00:00.000Z' } });
+  const old = setup({ since: '2027-01-15T00:00:00.000Z' });
   await old.run(due(400));
   assert.deepEqual([old.sent.length, old.people().length], [0, 2]);
 
@@ -279,14 +282,14 @@ test('turning it off stops a delete between two batches', async () => {
   site.db.runTransaction = async (...args) => {
     const result = await runTransaction.apply(site.db, args);
     batches += 1;
-    if (batches === 1) await site.db.collection('config').doc('retention').delete();
+    if (batches === 1) await turn(site, null);
     return result;
   };
   await site.run(due(0));
   assert.deepEqual([await left(), site.record().deletedAt, await logged()], [252, undefined, [200]]);
   const total = () => site.db.read('event_signup_totals', 'clinic').registered;
   assert.equal(total() + site.record().people, 451);
-  await site.db.collection('config').doc('retention').set({ since: '2027-01-01T00:00:00.000Z' });
+  await turn(site, '2027-01-01T00:00:00.000Z');
   await site.run(due(1));
   assert.deepEqual([await left(), await logged()], [0, [200, 200, 52]]);
   assert.deepEqual([total(), site.record().people], [0, 451]);
