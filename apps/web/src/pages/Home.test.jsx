@@ -1223,6 +1223,12 @@ describe('Home in the centered look (issue 2055)', () => {
     expect(figures(container)).toEqual(['Days 2', 'Sessions 2', 'Speakers 3']);
   });
 
+  it('tells a break by its short title where the entry has no type', () => {
+    scheduleData = ['Lunch', 'Coffee break', 'Check-in', 'Almuerzo', 'Budget basics', 'How to break news about breakfast programs']
+      .map((title, index) => session(`t${index}`, { title, type: undefined }));
+    expect(figures(render(<Home />).container)).toEqual(['Days 2', 'Sessions 2', 'Speakers 3']);
+  });
+
   it('counts the talks inside a block, and not the block as one more', () => {
     scheduleData = [session('block'), session('t1', { parentId: 'block' }), session('t2', { parentId: 'block' }), session('t3', { parentId: 'block' })];
     const talks = render(<Home />);

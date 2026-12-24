@@ -10,6 +10,15 @@ import { readSavedPublicBuild } from '../lib/savedPublicBuild.js';
 import { isSessionType } from '../lib/sessionTypes.js';
 import { loadSpeakerSnapshot } from '../lib/speakerSnapshot.js';
 
+// The session editor stores no type, so there a short title such as "Lunch" or
+// "Coffee break" is what tells a break. A longer title is a talk's.
+const BREAK_ES = /\b(almuerzo|desayuno|cena|comida|receso|descanso|pausa|registro)\b/i;
+function isSession({ type, title }) {
+  if (type && type !== 'session') return isSessionType(type);
+  const name = String(title ?? '').trim();
+  return name.split(/\s+/).length > 3 || (isSessionType(name) && !BREAK_ES.test(name));
+}
+
 export default function HomeFigures({ days }) {
   const { features } = useEventConfig();
   const { getPublicPage, isPending, scheduleData, speakers } = usePublicContent();
@@ -30,7 +39,7 @@ export default function HomeFigures({ days }) {
   // A block counts as the talks inside it, not as one more, so a block whose
   // talks are all cancelled counts as none.
   const blocks = new Set(visible.map((session) => session.parentId));
-  const sessions = visible.filter((session) => isSessionType(session.type) && !sessionCancelled(session) && !blocks.has(session.id)).length;
+  const sessions = visible.filter((session) => isSession(session) && !sessionCancelled(session) && !blocks.has(session.id)).length;
   // The speakers alone make no row: they arrive after the page is drawn, and
   // a row that came or went with them would move everything below it.
   if (days < 2 && sessions < 2) return null;
