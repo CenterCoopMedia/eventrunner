@@ -25,6 +25,16 @@ const NO_ANSWER = 'No answer came back, so this check-in may or may not be recor
 
 const RECOVERED_MESSAGE = 'The connection dropped, but this ticket is checked in for this event day. Compare the time below before you admit this attendee.';
 
+// The whole card has one color, so a person two steps away can read the result.
+const CARD_TONES = { ok: 'bg-admin-state-ok', caution: 'bg-admin-state-caution', error: 'bg-admin-state-error' };
+
+/** The time alone for a check-in today, with the date for any other day. */
+function arrivalTime(at, timezone) {
+  const day = (value) => new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone: timezone }).format(value);
+  const when = new Date(at);
+  return day(when) === day(new Date()) ? new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: timezone }).format(when) : formatTicketTime(at, timezone);
+}
+
 /** One row for each person, with everything staff need to tell two people with one name apart. */
 function FoundPeople({ found, busy, timezone, onCheckIn }) {
   const clock = (at) => new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: timezone }).format(new Date(at));
@@ -219,7 +229,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [] }) {
 
   const wrongDay = result?.result === 'wrong_day';
   const recovered = result?.recovered && result.result === 'already_checked_in';
-  const tone = result?.result === 'invalid' ? 'error' : wrongDay || result?.result === 'already_checked_in' ? 'caution' : 'ok';
+  const tone = result?.result === 'invalid' ? 'error' : ['wrong_day', 'already_checked_in', 'corrected'].includes(result?.result) ? 'caution' : 'ok';
   const todayText = today ? validOnText([today], days) : null;
   return <Panel title="Check in a person" description="Scan a ticket, or type a name.">
     {severalDays ? <p className="mb-sm text-admin-sm text-admin-ink-secondary">{today === null
@@ -233,27 +243,30 @@ export default function StripeCheckInPanel({ call, timezone, days = [] }) {
     {error && !correction ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
     {found ? <FoundPeople found={found} busy={busy} timezone={timezone} onCheckIn={checkPerson} /> : null}
     {result ? <div className="mt-md space-y-sm">
-      <Notice tone={tone} message={(recovered && RECOVERED_MESSAGE) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'} />
-      {result.ticket ? <div className="space-y-xs">
-        <p className="wrap-anywhere text-admin-lg font-bold">{result.ticket.firstName} {result.ticket.lastName} · {result.ticket.ticketClass}</p>
-        <p className="wrap-anywhere font-admin-data text-admin-sm">{result.ticket.externalId || result.ticket.id}</p>
-        {wrongDay || result.ticket.dayIds ? <dl className="grid gap-xs text-admin-sm sm:grid-cols-2">
-          <div><dt className="font-semibold">Valid on</dt><dd>{validOnText(result.ticket.dayIds, days)}</dd></div>
-          {wrongDay ? <div><dt className="font-semibold">Today</dt><dd>{validOnText([result.today], days)}</dd></div> : null}
-        </dl> : null}
-        {result.ticket.addOns?.length ? <div className="flex flex-wrap items-center gap-xs">
-          <span className="text-admin-sm font-semibold">Add-ons</span>
-          <ul className="flex flex-wrap gap-xs">{result.ticket.addOns.map((addOn) => <li key={addOn.id}><StatusBadge tone={addOn.status === 'valid' ? 'ok' : 'caution'}>{addOnLabel(addOn)}</StatusBadge></li>)}</ul>
-        </div> : null}
-        {ticketArrivals(result.ticket).map((at) => {
-          const wrong = result.ticket.wrongDays?.find((entry) => entry.at === at);
-          return <div key={at} className="space-y-3xs text-admin-sm">
-            <p className="font-admin-data">Checked in {formatTicketTime(at, timezone)}.</p>
-            {wrong ? <p className="wrap-anywhere text-admin-ink-secondary">Wrong day. Reason: {wrong.reason}</p> : null}
-          </div>;
-        })}
-        {result.ticket.undo ? <button type="button" className={secondaryButtonClass} onClick={() => { setCorrection({ ...result.ticket }); setReason(''); setError(''); }}>Undo check-in</button> : null}
-      </div> : null}
+      <div className={`space-y-xs rounded-admin p-md text-admin-ink-inverse ${CARD_TONES[tone]}`}>
+        <p role={tone === 'error' ? 'alert' : 'status'} className="text-admin-base font-bold">{(recovered && RECOVERED_MESSAGE) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'}</p>
+        {result.ticket ? <>
+          <p className="wrap-anywhere text-admin-title font-bold">{result.ticket.firstName} {result.ticket.lastName}</p>
+          <p className="wrap-anywhere text-admin-lg font-semibold">{result.ticket.ticketClass}</p>
+          {ticketArrivals(result.ticket).map((at) => {
+            const wrong = result.ticket.wrongDays?.find((entry) => entry.at === at);
+            return <div key={at}>
+              <p className="text-admin-lg">Checked in {arrivalTime(at, timezone)}</p>
+              {wrong ? <p className="wrap-anywhere text-admin-sm">Wrong day. Reason: {wrong.reason}</p> : null}
+            </div>;
+          })}
+          {wrongDay || result.ticket.dayIds ? <dl className="grid gap-xs text-admin-sm sm:grid-cols-2">
+            <div><dt className="font-semibold">Valid on</dt><dd>{validOnText(result.ticket.dayIds, days)}</dd></div>
+            {wrongDay ? <div><dt className="font-semibold">Today</dt><dd>{validOnText([result.today], days)}</dd></div> : null}
+          </dl> : null}
+          {result.ticket.addOns?.length ? <div className="flex flex-wrap items-center gap-xs">
+            <span className="text-admin-sm font-semibold">Add-ons</span>
+            <ul className="flex flex-wrap gap-xs">{result.ticket.addOns.map((addOn) => <li key={addOn.id}><StatusBadge tone={addOn.status === 'valid' ? 'ok' : 'caution'}>{addOnLabel(addOn)}</StatusBadge></li>)}</ul>
+          </div> : null}
+          <p className="wrap-anywhere font-admin-data text-admin-sm">{result.ticket.externalId || result.ticket.id}</p>
+        </> : null}
+      </div>
+      {result.ticket?.undo ? <button type="button" className={secondaryButtonClass} onClick={() => { setCorrection({ ...result.ticket }); setReason(''); setError(''); }}>Undo check-in</button> : null}
       {wrongDay ? <div ref={wrongDayRef} className="space-y-md">
         {result.otherTicket ? <div className="space-y-sm">
           <Notice message={`This person also has a ticket that is valid today: ${result.otherTicket.ticketClass}.`} />

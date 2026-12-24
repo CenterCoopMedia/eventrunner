@@ -197,7 +197,9 @@ describe('complimentary tickets and online check-in', () => {
     render(<StripeCheckInPanel call={call} timezone="UTC" />);
     fireEvent.change(screen.getByLabelText('Name or ticket code'), { target: { value: TICKET.externalId } });
     fireEvent.click(screen.getByRole('button', { name: 'Check in or find' }));
-    await screen.findByText('Checked in. Admit this attendee.');
+    const message = await screen.findByText('Checked in. Admit this attendee.');
+    expect(message.parentElement).toHaveClass('bg-admin-state-ok');
+    expect(message.parentElement).toHaveTextContent('Synthetic Attendee');
     expect(screen.getAllByText(/^Checked in Jan/).map((line) => line.textContent)).toEqual([expect.stringContaining('Jan 3'), expect.stringContaining('Jan 4')]);
     fireEvent.click(screen.getByRole('button', { name: 'Undo check-in' }));
     expect(screen.getByText(/This removes only the check-in recorded at Jan 4/)).toBeInTheDocument();
