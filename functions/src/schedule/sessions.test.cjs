@@ -72,6 +72,15 @@ test('a session requires its title, day, and times in order; a lunch has no desc
   ]);
 });
 
+test('a session description may be absent or empty, but a supplied one must be text', () => {
+  for (const description of [undefined, null, '', 'A talk.']) {
+    assert.equal(validateSessionShape(session({ description }), 'session-1').ok, true);
+  }
+  for (const description of [{ text: 'Abstract' }, ['Abstract'], 5]) {
+    assert.deepEqual(validateSessionShape(session({ description }), 'session-1').errors, ['description: must be text']);
+  }
+});
+
 test('legacy 12-hour session clocks compare by time instead of by string', () => {
   assert.equal(validateSessionShape(session({
     startTime: '9:00 AM',

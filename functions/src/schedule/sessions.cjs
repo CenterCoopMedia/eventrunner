@@ -149,6 +149,10 @@ function validateSessionShape(fields, docId) {
       errors.push(`${field}: ${message}`);
     }
   }
+  // A lunch needs no description, but a page renders the value as text.
+  if (fields?.description != null && typeof fields.description !== 'string') {
+    errors.push('description: must be text');
+  }
   const hasStart = typeof fields?.startTime === 'string' && fields.startTime.trim().length > 0;
   const hasEnd = typeof fields?.endTime === 'string' && fields.endTime.trim().length > 0;
   const startMinutes = hasStart ? sessionClockMinutes(fields.startTime) : null;

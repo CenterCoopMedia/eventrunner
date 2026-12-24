@@ -380,7 +380,7 @@ function requestDigest({ type, mapping, rows }) {
  *                          key when no external ID is mapped, widest first
  *   mapRow({ row, mapping, context, reference })
  *                          { ok: true, externalId, input, notes? } or { ok: false, reasons }
- *   planRow({ db, tx, validationTx, input, key, claimed, context, actor, now, newId })
+ *   planRow({ db, tx, validationTx, input, key, derived, claimed, context, actor, now, newId })
  *                          reads only; returns the verdict and, for a write,
  *                          `write(tx)` that applies it after the reads
  *                          `validationTx` checks dependencies in the same
@@ -455,7 +455,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
         const all = derived && own ? (await reader.get(db.collection(RECORD_IMPORTS).where('docId', '==', own.docId))).docs : [];
         const key = all.map((doc) => doc.data()).filter((one) => one.type === type)
           .reduce((newest, one) => (importedMillis(one) >= importedMillis(newest) ? one : newest), own) ?? null;
-        const planArgs = { db, tx: reader, validationTx: tx, input: mapped.input, claimed, context, actor, now, newId };
+        const planArgs = { db, tx: reader, validationTx: tx, input: mapped.input, derived, claimed, context, actor, now, newId };
         let planned = await importer.planRow({ ...planArgs, key });
         if (derived && planned.deleted) {
           planned = await importer.planRow({ ...planArgs, key: null });

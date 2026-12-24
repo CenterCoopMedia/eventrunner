@@ -347,6 +347,26 @@ test('a re-import keeps the slug of a published speaker, and a pending edit by t
   assert.match(notes, /slug: kept the page address/);
 });
 
+test('a file with no IDs never gives a speaker the address of another person with the same name', async () => {
+  const db = makeDb();
+  const row = (Email, Job = 'Editor') => ({ type: 'speakers', mapping: { name: 'Speaker', email: 'Email', jobTitle: 'Job' }, rows: [{ Speaker: 'Maria Garcia', Email, Job }] });
+  const run = async (...args) => (await previewAndCommit(db, row(...args))).commit.body.rows[0];
+  const { docId } = await run('Maria1@example.com');
+  const speaker = () => db.read('speakers', docId);
+
+  const other = await run('maria2@example.com', 'Reporter');
+  assert.equal(other.verdict, 'error');
+  assert.match(other.reasons[0], /^Another speaker has this name with a different email address\./);
+  assert.deepEqual([speaker().email, speaker().jobTitle], ['maria1@example.com', 'Editor']);
+  // No address on the row, or the same one, is an update as before.
+  assert.equal((await run('', 'Reporter')).verdict, 'update');
+  assert.equal((await run('maria1@example.com', 'Producer')).verdict, 'update');
+  // Staff changed the address: the file that still has the old one is the same person.
+  await db.collection('speakers').doc(docId).set({ email: 'maria@example.com' }, { merge: true });
+  assert.notEqual((await run('maria1@example.com', 'Producer')).verdict, 'error');
+  assert.equal(speaker().email, 'maria@example.com');
+});
+
 test('a file with no IDs keeps each speaker by name, refuses a repeated person, and makes a deleted one again', async () => {
   const db = makeDb();
   const input = {

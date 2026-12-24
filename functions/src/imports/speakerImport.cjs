@@ -31,7 +31,8 @@
  * A row with no key whose slug belongs to a speaker no import has linked
  * is matched to that speaker (recordImport.cjs), unless the row maps an
  * email address and the speaker has a different one: that is another
- * person with the same name, and the row is an error.
+ * person with the same name, and the row is an error. The same holds for a
+ * row found by its name in a file without references.
  */
 
 const { validateSpeaker, isPubliclyVisibleSpeaker } = require('shared/speaker');
@@ -41,8 +42,9 @@ const {
 } = require('../speakers/profile.cjs');
 const {
   reconcileFields,
-  internals: { cell, externalIdError, conflictNote, isPlainObject, linkedByImport, matchNote, DELETED_NOTE },
+  internals: { cell, externalIdError, conflictNote, isPlainObject, linkedByImport, matchNote, valueDigest, DELETED_NOTE },
 } = require('./recordImport.cjs');
+const { normalizeEmail } = require('shared/email');
 const { splitName, textKey, withoutTitle } = require('./writtenValues.cjs');
 
 const TYPE = 'speakers';
@@ -280,8 +282,26 @@ async function planUpdate({ db, tx, payload, key, claimed, actor, now, matched =
   };
 }
 
+const ANOTHER_EMAIL = 'Another speaker has this name with a different email address. If it is the same person, change the email on their page first; if not, add a Reference column.';
+
+/**
+ * Whether a row found by its name alone has an address that is neither the
+ * speaker's nor the one the last import read. The last one is still the same
+ * person, whose address staff changed since.
+ */
+async function isSomebodyElse({ db, tx, payload, key }) {
+  const email = normalizeEmail(payload.email);
+  if (!email || valueDigest(email) === key.values?.email) return false;
+  const stored = (await tx.get(db.collection(SPEAKERS).doc(key.docId))).data();
+  const known = [stored?.email, stored?.pendingEdits?.email].map(normalizeEmail).filter(Boolean);
+  return known.length > 0 && !known.includes(email);
+}
+
 /** Reads only; the returned `write` applies the row after every read. */
-async function planRow({ db, tx, input, key, claimed, actor, now, newId }) {
+async function planRow({ db, tx, input, key, derived, claimed, actor, now, newId }) {
+  if (key && derived && await isSomebodyElse({ db, tx, payload: input, key })) {
+    return { verdict: 'error', docId: key.docId, label: labelOf(input), reasons: [ANOTHER_EMAIL] };
+  }
   if (!key) return planCreate({ db, tx, payload: input, claimed, actor, now, newId });
   return planUpdate({ db, tx, payload: input, key, claimed, actor, now });
 }
