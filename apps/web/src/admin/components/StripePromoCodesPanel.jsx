@@ -105,10 +105,11 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
       // The list has no live source, so it is read again to show their version.
       if (edit.capture(err)) { readLatest(body.promo?.code); return; }
       // Only the editor that sent the save, still open, marks its fields; a
-      // code is an input only while creating. Otherwise the notice says it.
+      // code is an input only while creating, and the active switch has no
+      // place for an error. Otherwise the notice says it.
       const sender = editingRef.current === opened ? opened : null;
       const fields = sender && body.action === 'savePromoCode' && err?.status < 500 ? (err.fieldErrors || []) : [];
-      if (fields.length && fields.every((segment) => PROMO_KEYS.includes(segment.field) && (segment.field !== 'code' || sender.creating))) {
+      if (fields.length && fields.every((segment) => PROMO_KEYS.includes(segment.field) && segment.field !== 'active' && (segment.field !== 'code' || sender.creating))) {
         setRefusal((previous) => ({
           round: (previous?.round || 0) + 1,
           errors: Object.fromEntries(fields.map((segment) => [segment.field, reasonOf(segment)])),

@@ -158,6 +158,54 @@ describe('promo codes panel', () => {
     expect(screen.getByRole('group', { name: 'Tickets it applies to' })).toContainElement(document.activeElement);
   });
 
+  it('lists a removed add-on, so its refusal is marked and can be cleared (issue 2622)', async () => {
+    const { AdminApiError } = await import('../adminApi.js');
+    const code = { ...EARLY, addOnIds: ['gone'] };
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'promoCodes') return { codes: [code] };
+      // promoCodes.cjs savePromoCode's words.
+      if (body.promo.addOnIds.length) throw new AdminApiError({ code: 'bad-request', status: 400, message: 'addOnIds: Choose each add-on from the current catalog.' });
+      return { codes: [{ ...code, addOnIds: [] }] };
+    });
+    render(<StripePromoCodesPanel call={call} catalog={{ ...CATALOG, addOns: [] }} timezone="America/New_York" onOpenOrder={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit EARLY' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save promo code' }));
+    const summary = await screen.findByRole('alert');
+    await waitFor(() => expect(summary).toHaveFocus());
+    fireEvent.click(within(summary).getByRole('button', { name: 'Choose each add-on from the current catalog.' }));
+    const removed = screen.getByRole('checkbox', { name: 'Removed add-on' });
+    expect(removed).toHaveFocus();
+    fireEvent.click(removed);
+    expect(removed).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save promo code' }));
+    expect(await screen.findByText('Promo code saved.')).toBeInTheDocument();
+  });
+
+  it('lists each removed ticket type, so it can be cleared (issue 2622)', async () => {
+    const { call } = setup([{ ...EARLY, ticketTypeIds: ['general', 'old-a', 'old-b'] }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit EARLY' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Removed ticket type 1' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Removed ticket type 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save promo code' }));
+    await screen.findByText('Promo code saved.');
+    expect(call.mock.calls.find(([, body]) => body.action === 'savePromoCode')[1].promo.ticketTypeIds).toEqual(['general']);
+  });
+
+  it.each([
+    ['startsAt', 'Enter a valid start time.'],
+    ['active', 'Choose active or inactive.'],
+  ])('shows a refusal of %s (issue 2622)', async (field, words) => {
+    const { AdminApiError } = await import('../adminApi.js');
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'promoCodes') return { codes: [EARLY] };
+      throw new AdminApiError({ code: 'bad-request', status: 400, message: `${field}: ${words}` });
+    });
+    render(<StripePromoCodesPanel call={call} catalog={CATALOG} timezone="America/New_York" onOpenOrder={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit EARLY' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save promo code' }));
+    expect((await screen.findAllByText(words)).length).toBeGreaterThan(0);
+  });
+
   it('says a taken code in the notice when another editor opened while the save was pending (issue 2616)', async () => {
     const { AdminApiError } = await import('../adminApi.js');
     let refuse;

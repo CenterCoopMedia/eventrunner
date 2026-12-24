@@ -18,6 +18,9 @@ export const EMPTY_PROMO = {
 const countText = (value) => (value === null || value === undefined ? '' : String(value));
 const countValue = (text) => (text.trim() === '' ? null : Number(text));
 
+// The catalog no longer has the name, and an id says nothing to a person.
+const removedLabel = (words, index, all) => (all.length > 1 ? `${words} ${index + 1}` : words);
+
 /** The amount field in major units, or the percent as typed. */
 function valueText(promo, currency) {
   if (promo.kind === 'amount') return String(promo.value / (10 ** currencyDigits(currency)));
@@ -64,6 +67,13 @@ export default function StripePromoCodeEditor({ formRef: givenRef, promo, creati
   const paidTypes = (catalog?.ticketTypes || []).filter((type) => type.unitAmount > 0);
   // A code keeps an add-on it already lists, so a later price change does not drop it on save.
   const paidAddOns = (catalog?.addOns || []).filter((addOn) => addOn.unitAmount > 0 || draft.addOnIds.includes(addOn.id));
+  // A choice the catalog no longer has stays listed, or a refused save would
+  // have no box to clear.
+  const removedIds = (key, items) => (catalog
+    ? [...new Set([...(promo[key] || []), ...draft[key]])].filter((id) => !(items || []).some((item) => item.id === id))
+    : []);
+  const removedTypes = removedIds('ticketTypeIds', catalog?.ticketTypes);
+  const removedAddOns = removedIds('addOnIds', catalog?.addOns);
   const change = (key, value) => setDraft((previous) => ({ ...previous, [key]: value }));
   const changeText = (key, value) => setTexts((previous) => ({ ...previous, [key]: value }));
   const timeProblem = (key) => (problem) => setTimeProblems((previous) => (previous[key] ?? null) === problem ? previous : { ...previous, [key]: problem });
@@ -103,7 +113,7 @@ export default function StripePromoCodeEditor({ formRef: givenRef, promo, creati
         <TextField label={valueLabel} inputMode={draft.kind === 'percent' ? 'numeric' : 'decimal'} value={texts.value} onChange={(value) => changeText('value', value)} error={errors.value} />
         <TextField label="Use limit (tickets)" inputMode="numeric" value={texts.maxUses} onChange={(value) => changeText('maxUses', value)} error={errors.maxUses} hint="Discounted tickets over all orders. Empty for no limit." />
         <TextField label="Limit per order" inputMode="numeric" value={texts.maxPerOrder} onChange={(value) => changeText('maxPerOrder', value)} error={errors.maxPerOrder} hint="An order with more discounted tickets, or more of one discounted add-on, is refused. Empty for no limit." />
-        <EventDateTimeField label="Code starts" value={draft.startsAt} timeZone={timezone} clearable showError={showTimeErrors} summaryPrefix="Starts" emptySummary="Works as soon as it is saved." onProblemChange={timeProblem('startsAt')} onChange={(value) => change('startsAt', value)} />
+        <EventDateTimeField label="Code starts" value={draft.startsAt} timeZone={timezone} clearable showError={showTimeErrors} error={errors.startsAt} summaryPrefix="Starts" emptySummary="Works as soon as it is saved." onProblemChange={timeProblem('startsAt')} onChange={(value) => change('startsAt', value)} />
         <EventDateTimeField label="Code ends" value={draft.endsAt} timeZone={timezone} clearable showError={showTimeErrors} error={errors.endsAt} summaryPrefix="Ends" emptySummary="No end." onProblemChange={timeProblem('endsAt')} onChange={(value) => change('endsAt', value)} />
       </div>
       <fieldset aria-label="Tickets it applies to" aria-describedby={errors.ticketTypeIds ? `${listId}-tickets-error` : undefined} className="min-w-0 space-y-xs">
@@ -112,14 +122,20 @@ export default function StripePromoCodeEditor({ formRef: givenRef, promo, creati
         {paidTypes.map((type) => (
           <CheckboxField key={type.id} label={type.name} checked={draft.ticketTypeIds.includes(type.id)} onChange={() => toggle('ticketTypeIds', type.id)} />
         ))}
+        {removedTypes.map((id, index) => (
+          <CheckboxField key={id} label={removedLabel('Removed ticket type', index, removedTypes)} checked={draft.ticketTypeIds.includes(id)} onChange={() => toggle('ticketTypeIds', id)} />
+        ))}
         <FieldError id={`${listId}-tickets-error`} message={errors.ticketTypeIds} />
       </fieldset>
-      {paidAddOns.length ? (
+      {paidAddOns.length || removedAddOns.length ? (
         <fieldset aria-label="Add-ons it applies to" aria-describedby={errors.addOnIds ? `${listId}-add-ons-error` : undefined} className="min-w-0 space-y-xs">
           <legend className="text-admin-base font-semibold text-admin-ink">Add-ons it applies to</legend>
           <p className="text-admin-sm text-admin-ink-secondary">The chosen add-ons get the same discount when the order has a discounted ticket. Choose none to keep add-ons at full price. The limit per order also applies to each add-on.</p>
           {paidAddOns.map((addOn) => (
             <CheckboxField key={addOn.id} label={addOn.name} checked={draft.addOnIds.includes(addOn.id)} onChange={() => toggle('addOnIds', addOn.id)} />
+          ))}
+          {removedAddOns.map((id, index) => (
+            <CheckboxField key={id} label={removedLabel('Removed add-on', index, removedAddOns)} checked={draft.addOnIds.includes(id)} onChange={() => toggle('addOnIds', id)} />
           ))}
           <FieldError id={`${listId}-add-ons-error`} message={errors.addOnIds} />
         </fieldset>
