@@ -154,4 +154,11 @@ function accountsDeletedSentence(on, language = 'en') {
     : `This event is over, and the accounts were deleted on ${day}.`;
 }
 
-module.exports = { getEventPhase, accountsDeletedOn, accountsDeletedSentence };
+const ANSWERS_CLOSED_PHASES = Object.freeze(['registration_closed', 'in_progress', 'ended', 'archived']);
+
+/** Whether attendees can no longer save answers to the registration questions (ADR 0008). */
+function registrationAnswersClosed(eventConfig, now = new Date()) {
+  return ANSWERS_CLOSED_PHASES.includes(getEventPhase(eventConfig, now));
+}
+
+module.exports = { getEventPhase, registrationAnswersClosed, accountsDeletedOn, accountsDeletedSentence };

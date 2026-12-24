@@ -17,6 +17,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { activeQuestions, askedWording, checkAnswers, readRegistrationForm, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { PageWait } from '../components/routeFrames.jsx';
@@ -31,6 +32,7 @@ import { answerWords, notSavedWords, questionWords } from '../lib/ticketingSpani
 import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
+import { answersClosed } from '../lib/registrationAvailability.js';
 import { useRegistrationTargets } from '../lib/useRegistrationTargets.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { isUnconfirmedError } from '../lib/authedWrite.js';
@@ -111,7 +113,7 @@ export default function CompleteRegistration() {
   const { language, text } = usePublicLanguage();
   const say = (words) => (words ? text(...words) : null);
   useDocumentTitle(text('Complete your registration', 'Completa tu inscripción'));
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const navigate = useNavigate();
   const { stepSlug } = useParams();
   const wide = useMediaQuery(WIDE_VIEWPORT);
@@ -123,7 +125,12 @@ export default function CompleteRegistration() {
   const [errors, setErrors] = useState({});
   const [notice, setNotice] = useState(null);
   const [failure, setFailure] = useState(null);
-  const [closed, setClosed] = useState(false);
+  // A page that opens after registration has closed asks nothing. On a page that is
+  // already open the server decides, so entries do not go away while somebody types.
+  const { eventConfig } = useEventConfig();
+  const [openedAt] = useState(() => new Date());
+  const [refused, setClosed] = useState(false);
+  const closed = refused || answersClosed(eventConfig, openedAt, { isAdmin, targets: data.targets });
   const [saving, setSaving] = useState(null);
   const [saveUnconfirmed, setSaveUnconfirmed] = useState(null);
   const [errorTick, setErrorTick] = useState(0);
