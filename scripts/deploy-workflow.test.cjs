@@ -69,8 +69,21 @@ test('a client deploy waits for its rehearsal run before any other job starts', 
   assert.match(dispatch, /after_run: \$\{\{ inputs\.after_run \}\}/);
 });
 
+test('every job after the guard checks out the requested commit, and nothing else reads the head of main', () => {
+  const dispatch = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'deploy.yml'), 'utf8');
+  assert.match(dispatch, /inputs\.sha && format\(' \{0\}', inputs\.sha\) \|\| ''\) \}\}\n/);
+  assert.match(dispatch, /\n {6}sha: \$\{\{ inputs\.sha \}\}\n/);
+  assert.match(workflow, /\n {2}EVENT_DEPLOY_SHA: \$\{\{ inputs\.sha \|\| github\.sha \}\}\n/);
+  assert.equal(workflow.match(/github\.sha|GITHUB_SHA/g).length, 1);
+  // The guard's own code comes from the head of main.
+  assert.doesNotMatch(job('guard'), / ref: /);
+  const checkouts = workflow.replace(job('guard'), '').split('uses: actions/checkout@').slice(1);
+  assert.ok(checkouts.length > 5);
+  for (const checkout of checkouts) assert.match(checkout, /^\S+ # \S+\n {8}with:\n {10}ref: \$\{\{ env\.EVENT_DEPLOY_SHA \}\}\n/);
+});
+
 test('the smoke job checks that the site serves the commit of this run', () => {
-  assert.match(job('smoke'), /google-github-actions\/auth@[\s\S]*node scripts\/smoke-test\.cjs[\s\S]*--commit "\$GITHUB_SHA"/);
+  assert.match(job('smoke'), /google-github-actions\/auth@[\s\S]*node scripts\/smoke-test\.cjs[\s\S]*--commit "\$EVENT_DEPLOY_SHA"/);
 });
 
 test('deploy validation receives the OTP abuse-control variables', () => {
@@ -247,9 +260,9 @@ test('every client VITE_ variable the web build reads also reaches the publisher
 
 test('the code deploy and publisher image both carry the checkout commit into the build', () => {
   const directBuild = step('Build the web app against the generated snapshot');
-  assert.match(directBuild, /EVENT_BUILD_COMMIT: \$\{\{ github\.sha \}\}/);
+  assert.match(directBuild, /EVENT_BUILD_COMMIT: \$\{\{ env\.EVENT_DEPLOY_SHA \}\}/);
   const imageBuild = step('Build and push the site-publisher image');
-  assert.match(imageBuild, /--build-arg EVENT_BUILD_COMMIT="\$GITHUB_SHA"/);
+  assert.match(imageBuild, /--build-arg EVENT_BUILD_COMMIT="\$EVENT_DEPLOY_SHA"/);
   const dockerfile = fs.readFileSync(path.join(__dirname, '../publisher/Dockerfile'), 'utf8');
   assert.match(dockerfile, /^ARG EVENT_BUILD_COMMIT\r?\nENV EVENT_BUILD_COMMIT=\$\{EVENT_BUILD_COMMIT\}$/m);
 });
@@ -326,7 +339,7 @@ test('the publisher job is opt-in per client and skipped on a bootstrap run', ()
 
 test('the publisher image is built into the client\'s own Artifact Registry, tagged by commit', () => {
   const build = step('Build and push the site-publisher image');
-  assert.match(build, /\$\{region\}-docker\.pkg\.dev\/\$\{EVENT_FIREBASE_PROJECT_ID\}\/run-of-show\/site-publisher:\$\{GITHUB_SHA\}/);
+  assert.match(build, /\$\{region\}-docker\.pkg\.dev\/\$\{EVENT_FIREBASE_PROJECT_ID\}\/run-of-show\/site-publisher:\$\{EVENT_DEPLOY_SHA\}/);
   assert.match(build, /docker build --provenance=false --sbom=false -f publisher\/Dockerfile/);
   // A floating tag would make "what is this client running" unanswerable.
   assert.doesNotMatch(build, /site-publisher:latest/);
