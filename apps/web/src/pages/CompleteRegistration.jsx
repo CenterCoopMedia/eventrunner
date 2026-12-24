@@ -266,7 +266,17 @@ export default function CompleteRegistration() {
       return question && marks[id] !== wordingOf(question);
     });
   };
-  const allSaved = targets.every((target) => saved[target.id]);
+  const allSaved = !data.error && targets.every((target) => saved[target.id]);
+  const missingTickets = data.error ? (
+    <div role="alert" className="space-y-xs">
+      <p className={noteClass}>{text('Some of your tickets could not be loaded, so one may be missing here.', 'No se pudieron cargar todas tus entradas, así que puede faltar alguna aquí.')}</p>
+      <button type="button" className={secondaryActionClass} onClick={() => {
+        // The button goes away while the tickets are read.
+        headingRef.current?.focus();
+        data.retry();
+      }}>{text('Try again', 'Inténtalo de nuevo')}</button>
+    </div>
+  ) : null;
 
   if (closed) {
     return (
@@ -278,6 +288,7 @@ export default function CompleteRegistration() {
             {saved[target.id] ? <AnswerList form={form} record={saved[target.id]} /> : <p className="text-body text-text-secondary">{text('No answers were saved.', 'No se guardaron respuestas.')}</p>}
           </section>
         ))}
+        {missingTickets}
       </Shell>
     );
   }
@@ -475,6 +486,7 @@ export default function CompleteRegistration() {
           />
         </section>
       </div>
+      {missingTickets}
     </Shell>
   );
 }

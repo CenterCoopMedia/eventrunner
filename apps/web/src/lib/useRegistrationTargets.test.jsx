@@ -85,4 +85,23 @@ describe('useRegistrationTargets', () => {
     expect(result.current.saved).toEqual({ 't-1': { answers: { organization: 'Example' } }, 't-2': null });
     expect(ticketingRequestMock).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps the tickets it shows when the read after the claim fails, says so, and reads them again on request', async () => {
+    accountLinks = { pending: true };
+    const { result, rerender } = renderHook(() => useRegistrationTargets(user));
+    await act(async () => pushForm({ revision: 1, standard: { organization: { enabled: true } }, custom: [] }));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    ticketingRequestMock.mockRejectedValueOnce(new Error('The connection dropped.'));
+    accountLinks = { pending: false };
+    rerender();
+    await waitFor(() => expect(result.current.error).toBe('The connection dropped.'));
+    expect(result.current.status).toBe('ready');
+    expect(result.current.targets.map((target) => target.id)).toEqual(['t-1']);
+    ticketingRequestMock.mockImplementation(async (name) => (name === 'ticketingCatalog' ? { provider: 'manual' }
+      : { tickets: ['t-1', 't-2'].map((id) => ({ id, status: 'valid', ticketClass: 'General' })), nextCursor: null }));
+    act(() => result.current.retry());
+    expect(result.current.status).toBe('ready');
+    expect(result.current.error).toBeNull();
+    await waitFor(() => expect(result.current.targets.map((target) => target.id)).toEqual(['t-1', 't-2']));
+  });
 });
