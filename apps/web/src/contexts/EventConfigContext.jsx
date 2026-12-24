@@ -167,10 +167,10 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
       theme: effectiveDemoTheme
         ? effectiveDemoTheme
         : overlay.theme
-          // A live theme with no phoneHeader has the classic header, also
-          // when the build carries another one: undoing the first choice
+          // A live theme with no phoneHeader or homeLook has the first one,
+          // also when the build carries another: undoing the first choice
           // stores the theme without the field (#2055).
-          ? { ...snapshotTheme, phoneHeader: undefined, ...overlay.theme }
+          ? { ...snapshotTheme, phoneHeader: undefined, homeLook: undefined, ...overlay.theme }
           : snapshotTheme,
       // config/badges has no synthetic snapshot counterpart (badges are a
       // live-only feature, gated off by features.badges in M2) — overlay-only

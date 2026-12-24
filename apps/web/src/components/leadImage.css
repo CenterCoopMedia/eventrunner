@@ -1,0 +1,18 @@
+/* Lead image: beside the opening copy at wide viewports, below it at
+   narrow ones. The crop is fixed by token so swapping the picture never
+   reflows the page. */
+.lead-image {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: var(--lead-image-aspect);
+  object-fit: cover;
+}
+.lead-image-slot {
+  inline-size: 100%;
+}
+@media (min-width: 64rem) {
+  .lead-image-slot {
+    flex: 0 0 var(--lead-image-width);
+    max-inline-size: var(--lead-image-width);
+  }
+}

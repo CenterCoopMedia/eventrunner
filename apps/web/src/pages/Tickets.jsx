@@ -55,6 +55,7 @@ import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
 import { orderLimit, pressedQuantity } from '../lib/ticketQuantity.js';
 import { emailEndingsText, emailMatchesEndings } from 'shared/ticketCommerce';
 import { ticketDaysSentence } from 'shared/ticketDays';
+import './toneBand.css';
 
 // Kept as [English, Spanish] so a message on screen follows the language choice.
 const EMPTY_CART = ['Choose at least one ticket.', 'Elige al menos una entrada.'];

@@ -373,13 +373,11 @@
        update a closed slot's children, so a rule on them runs on the first
        open only. Fill `backwards` leaves no transform once it ends, so an
        absolutely placed panel keeps the details as its containing block. */
-    .motion-disclosure[open]::details-content,
-    .stepper-fold:not(.stepper--admin)[open]::details-content {
+    .motion-disclosure[open]::details-content {
       animation: motion-enter var(--motion-base) var(--motion-ease) backwards;
     }
     @supports not selector(::details-content) {
-      .motion-disclosure[open] > :not(summary),
-      .stepper-fold:not(.stepper--admin)[open] > .stepper-list {
+      .motion-disclosure[open] > :not(summary) {
         animation: motion-enter var(--motion-base) var(--motion-ease) both;
       }
     }
@@ -658,25 +656,6 @@
   @container style(--nameplate-align: center) {
     .nameplate__lockup {
       justify-content: center;
-    }
-  }
-
-  /* Lead image: beside the opening copy at wide viewports, below it at
-     narrow ones. The crop is fixed by token so swapping the picture never
-     reflows the page. */
-  .lead-image {
-    display: block;
-    inline-size: 100%;
-    aspect-ratio: var(--lead-image-aspect);
-    object-fit: cover;
-  }
-  .lead-image-slot {
-    inline-size: 100%;
-  }
-  @media (min-width: 64rem) {
-    .lead-image-slot {
-      flex: 0 0 var(--lead-image-width);
-      max-inline-size: var(--lead-image-width);
     }
   }
 
@@ -1330,19 +1309,6 @@
     --session-card-stamp-rgb: var(--back-issue-rule-rgb);
   }
 
-  /* The handwritten callout (brief §4.3): real copy, one per page, at one
-     fixed angle. Every preset but Zine holds a zero angle and the heading
-     face, so the same element is simply a lead line there. */
-  .callout {
-    display: inline-block;
-    max-inline-size: 34ch;
-    font-family: var(--callout-font);
-    font-size: var(--callout-size);
-    color: rgb(var(--callout-rgb));
-    transform: rotate(var(--callout-angle));
-    transform-origin: left center;
-  }
-
   /* Map grid: the faint coordinate grid a section is drawn on (brief §4.6).
      Held BELOW hairline contrast — it is felt rather than seen — and inert
      to the pointer. The grid is the sheet, so it never moves and never
@@ -1677,27 +1643,6 @@
     inline-size: 1.5rem;
   }
 
-  /* The inverse band (shared/themeAppearance THEME_SECTION_BANDS). Its colours
-     are the other mode's (scripts/lib/tokens.cjs modeSelector); this rule
-     lays the ground. The ground bleeds to the viewport edges as a one-colour
-     border image with a sideways outset: ink overflow, so the band adds no
-     scroll width and moves nothing inside it. */
-  .tone-band {
-    background-color: rgb(var(--color-surface-rgb));
-    color: rgb(var(--color-text-primary-rgb));
-    border-image: linear-gradient(rgb(var(--color-surface-rgb)) 0 0) fill 0 / / 0 100vmax;
-    padding-block: var(--space-lg);
-  }
-
-  /* Beside a side navigation rail the band stays in the page column: a
-     bleed would run under the rail, whose links keep the page palette. */
-  @media (min-width: 1024px) {
-    .site-header-nav[data-placement='side'] ~ main .tone-band {
-      border-image-outset: 0;
-      padding-inline: var(--space-md);
-    }
-  }
-
   /* The halftone treatment (THEME_IMAGE_TREATMENTS). The photograph turns to
      warm monochrome and shows through a dot screen: a mask, so the dots need
      no colour of their own and the image keeps its box, position and focal
@@ -1835,14 +1780,6 @@
       grid-column: 2;
     }
   }
-  /* A run of sponsorship packages, as many columns as the list's own width
-     holds, up to three (#1419). Breakpoints on the window gave a package in
-     a reading-width section a third of that narrow column. */
-  .sponsor-packages {
-    display: grid;
-    gap: var(--space-lg);
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(15rem, (100% - 2 * var(--space-lg)) / 3)), 1fr));
-  }
   .definition-list__term {
     font-family: var(--definition-list-term-font);
     font-size: var(--definition-list-term-size);
@@ -1958,19 +1895,6 @@
   }
   .count__label {
     font-family: var(--count-label-font);
-  }
-
-  /* THE FIGURE SENTENCE (record §3.4): a line of body copy whose figures
-     are set in the mono face, in place of a tile. */
-  .figure-sentence {
-    font-family: var(--figure-sentence-font);
-    font-size: var(--figure-sentence-size);
-    line-height: var(--text-body-leading);
-  }
-  .figure-sentence__figure {
-    font-family: var(--figure-sentence-figure-font);
-    font-weight: var(--figure-sentence-figure-weight);
-    font-variant-numeric: tabular-nums;
   }
 
   /* THE LEGEND (record §3.2): one line at the head of a list, naming what a

@@ -47,12 +47,22 @@ let pitchCall;
 vi.mock('../lib/pitchSource.js', () => ({
   subscribePitchCall: (onNext) => { if (pitchCall) onNext(pitchCall); return () => {}; },
 }));
+const loadSpeakerSnapshot = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../lib/speakerSnapshot.js', () => ({ loadSpeakerSnapshot }));
 vi.mock('../components/OnNow.jsx', () => ({ default: () => <p>What is on now</p> }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig, theme, features }),
 }));
+let scheduleData;
+let speakers;
+let speakersPending;
+let publicPages;
 vi.mock('../contexts/ContentContext.jsx', () => ({
   useContent: () => ({
+    scheduleData,
+    speakers,
+    isPending: (name) => name === 'speakers_public' && speakersPending,
+    getPublicPage: (id) => (publicPages.includes(id) ? { id } : null),
     organizationsData,
     timeline,
     getPage: () => pageDoc,
@@ -1165,5 +1175,139 @@ describe('Home footer section', () => {
     expect(screen.getByRole('heading', { name: 'Details' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Footer links' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Contact the organizers' })).toBeNull();
+  });
+});
+
+describe('Home in the centered look (issue 2055)', () => {
+  const session = (id, extra) => ({ id, visible: true, dayId: 'd1', title: id, type: 'panel', ...extra });
+  beforeEach(() => {
+    heroBlocks = [];
+    infoBlocks = [];
+    sectionBlocks = {};
+    eventConfig = { name: 'Demo Event', days: [
+      { id: 'd1', label: 'Day 1', date: '2099-03-15', startTime: '09:00', endTime: '17:00' },
+      { id: 'd2', label: 'Day 2', date: '2099-03-16' },
+    ] };
+    features = { schedule: true, speakers: true, sponsors: true };
+    theme = { homeLook: 'centered' };
+    pageDoc = { id: 'home', sections: [{ id: 'history', label: 'History' }, { id: 'sponsors', label: 'Sponsors' }] };
+    timeline = [{ id: 't1', title: 'First summit', year: 2020, description: 'It began.' }];
+    organizationsData = [{ id: 'one', name: 'First Supporter', tier: 'Gold', visible: true }];
+    scheduleData = [session('a'), session('b')];
+    speakers = [{ id: 's1' }, { id: 's2' }, { id: 's3' }];
+    speakersPending = false;
+    publicPages = ['schedule', 'speakers'];
+  });
+  afterEach(() => { theme = undefined; });
+  const figures = (container) => [...container.querySelectorAll('.home-figures > div')]
+    .map((figure) => `${figure.querySelector('dt').textContent} ${figure.querySelector('dd').textContent}`);
+
+  it('draws the same words, in the same order, as the plain look', () => {
+    publicPages = [];
+    const centered = render(<Home />);
+    expect(centered.container.querySelector('article')).toHaveAttribute('data-home-look', 'centered');
+    const names = () => screen.getAllByRole('heading').map((heading) => `${heading.tagName} ${heading.textContent}`);
+    const drawn = names();
+    expect(centered.container.querySelectorAll('.site-card')).toHaveLength(4);
+    centered.unmount();
+    theme = {};
+    const plain = render(<Home />);
+    expect(plain.container.querySelector('article')).not.toHaveAttribute('data-home-look');
+    expect(plain.container.querySelectorAll('.site-card, .home-day, .home-figures')).toHaveLength(0);
+    expect(names()).toEqual(drawn);
+  });
+
+  it('counts days, public sessions and speakers, without breaks and cancelled sessions', () => {
+    scheduleData.push(session('lunch', { type: 'Lunch' }), session('dinner', { type: 'Dinner' }), session('off', { cancelled: true }), session('hidden', { visible: false }));
+    const { container } = render(<Home />);
+    expect(figures(container)).toEqual(['Days 2', 'Sessions 2', 'Speakers 3']);
+  });
+
+  it('tells a break by its short title where the entry has no type', () => {
+    scheduleData = ['Lunch', 'Coffee break', 'Check-in', 'Almuerzo', 'Budget basics', 'How to break news about breakfast programs']
+      .map((title, index) => session(`t${index}`, { title, type: undefined }));
+    expect(figures(render(<Home />).container)).toEqual(['Days 2', 'Sessions 2', 'Speakers 3']);
+  });
+
+  it('counts the talks inside a block, and not the block as one more', () => {
+    scheduleData = [session('block'), session('t1', { parentId: 'block' }), session('t2', { parentId: 'block' }), session('t3', { parentId: 'block' })];
+    const talks = render(<Home />);
+    expect(figures(talks.container)).toEqual(['Days 2', 'Sessions 3', 'Speakers 3']);
+    talks.unmount();
+    scheduleData = scheduleData.map((one) => (one.parentId ? { ...one, cancelled: true } : one)).concat(session('a'), session('b'));
+    expect(figures(render(<Home />).container)).toEqual(['Days 2', 'Sessions 2', 'Speakers 3']);
+  });
+
+  it('leaves out a figure under two, and every figure until the schedule is public', () => {
+    scheduleData = [session('a')];
+    publicPages = ['schedule'];
+    const one = render(<Home />);
+    expect(figures(one.container)).toEqual(['Days 2']);
+    one.unmount();
+    publicPages = ['speakers'];
+    const none = render(<Home />);
+    expect(none.container.querySelector('.home-figures')).toBeNull();
+    none.unmount();
+    publicPages = ['schedule', 'speakers'];
+    scheduleData = [session('hidden', { visible: false })];
+    expect(render(<Home />).container.querySelector('.home-figures')).toBeNull();
+  });
+
+  it('loads the built speakers only on a saved copy of the page', () => {
+    render(<Home />).unmount();
+    expect(loadSpeakerSnapshot).not.toHaveBeenCalled();
+    document.head.insertAdjacentHTML('beforeend', '<meta name="eventrunner-saved-build" content="a|b|c">');
+    render(<Home />);
+    expect(loadSpeakerSnapshot).toHaveBeenCalledOnce();
+    document.querySelector('meta[name="eventrunner-saved-build"]').remove();
+  });
+
+  it('holds the place of the speakers until they arrive', () => {
+    speakers = [];
+    speakersPending = true;
+    const { container } = render(<Home />);
+    const places = container.querySelectorAll('.home-figures > div');
+    expect(places).toHaveLength(3);
+    expect(places[2]).toHaveClass('invisible');
+  });
+
+  it('draws no row for the speakers alone, so their arrival moves nothing', () => {
+    eventConfig.days = eventConfig.days.slice(0, 1);
+    scheduleData = [session('a')];
+    for (const [arrived, pending] of [[[], true], [[], false], [[{ id: 's1' }], false], [[{ id: 's1' }, { id: 's2' }], false]]) {
+      speakers = arrived;
+      speakersPending = pending;
+      const view = render(<Home />);
+      expect(view.container.querySelector('.home-figures')).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('keeps no empty room for a logo in a card, and the plain wall keeps its frame', () => {
+    organizationsData = [
+      { id: 'one', name: 'First Supporter', tier: 'Gold', visible: true, logoPath: 'cms-images/a1/one.png' },
+      { id: 'two', name: 'Second Supporter', tier: 'Gold', visible: true },
+    ];
+    const marks = () => [...document.querySelectorAll('.logo-wall > li')].map((li) => li.querySelectorAll('.logo-wall__mark').length);
+    const cards = render(<Home />);
+    expect(marks()).toEqual([1, 0]);
+    cards.unmount();
+    theme = {};
+    render(<Home />);
+    expect(marks()).toEqual([1, 1]);
+  });
+
+  it('numbers the days only where no label has another number', () => {
+    const numbered = () => {
+      const view = render(<Home />);
+      const answer = view.container.querySelector('.home-days').hasAttribute('data-numbered');
+      view.unmount();
+      return answer;
+    };
+    expect(numbered()).toBe(true);
+    eventConfig.days = eventConfig.days.map((day, index) => ({ ...day, label: ['Friday', 'Saturday'][index] }));
+    expect(numbered()).toBe(true);
+    eventConfig.days = eventConfig.days.map((day, index) => ({ ...day, label: ['Preconference', 'Day 1'][index] }));
+    expect(numbered()).toBe(false);
   });
 });

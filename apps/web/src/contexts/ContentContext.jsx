@@ -156,7 +156,7 @@ export function prepareTimelineDocs(docs) {
     );
 }
 
-export function ContentProvider({ readSource = 'published', pathname, search = '', publicTools = IS_DEMO, languageNeedsSchedule = false, eventRunning = false, children }) {
+export function ContentProvider({ readSource = 'published', pathname, search = '', publicTools = IS_DEMO, languageNeedsSchedule = false, eventRunning = false, homeFigures = false, children }) {
   // One overlay slot per collection; null = no runtime result yet, so the
   // committed snapshot stands (fail-soft first paint).
   const [storedOverlay, setOverlay] = useState({ readSource, ...EMPTY_OVERLAY });
@@ -315,15 +315,22 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   // of the filtering in getSectionBlocks.
   const page = value.getPage(pathname?.replace(/\/+$/, '') || '/');
   const pageNeedsTimeline = value.pageHasTimelineBlock(page);
-  // The home page lists what is on now only while the event runs (#2379).
-  const homeNeedsSchedule = eventRunning && page?.id === 'home' && page.showNow === true;
-  const neededCollections = useMemo(() => {
+  // The home page lists what is on now only while the event runs (#2379), and
+  // its figures count the sessions and speakers (HomeFigures.jsx, #2055).
+  const homeNeedsCounts = homeFigures && page?.id === 'home';
+  const homeNeedsSchedule = homeNeedsCounts || (eventRunning && page?.id === 'home' && page.showNow === true);
+  const pageCollections = useMemo(() => {
     const streams = publicSubscriptionsForRoute(pathname, search, publicTools);
     // The session's requested set keeps each stream once.
     if (languageNeedsSchedule || homeNeedsSchedule) streams.push('cmsSchedule');
     if (pageNeedsTimeline) streams.push('cmsTimeline');
     return streams.filter((name) => RUNTIME_COLLECTIONS.includes(name));
   }, [pathname, search, publicTools, languageNeedsSchedule, homeNeedsSchedule, pageNeedsTimeline]);
+  // An old copy of the page waits for the schedule, which decides if the
+  // figures are there. It does not wait for the speakers: their place is held,
+  // so `liveDataReady` leaves them out.
+  const neededCollections = useMemo(() => (homeNeedsCounts
+    ? [...new Set([...pageCollections, 'speakers_public'])] : pageCollections), [pageCollections, homeNeedsCounts]);
 
   useEffect(() => {
     const session = sessionRef.current;
@@ -369,12 +376,12 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
   const contextValue = useMemo(() => ({
     ...value,
     liveDataReady: !latestUpdatesPending
-      && neededCollections.every((name) => !streamAnswers(name) || overlay.settled.includes(name)),
+      && pageCollections.every((name) => !streamAnswers(name) || overlay.settled.includes(name)),
     setLatestUpdatesPending,
     isPending: (name) => neededCollections.includes(name) && streamAnswers(name)
       && overlay[overlayKey(name)] == null,
     retry: (name) => sessionRef.current.retry(name),
-  }), [value, neededCollections, overlay, latestUpdatesPending]);
+  }), [value, pageCollections, neededCollections, overlay, latestUpdatesPending]);
 
   return <ContentContext.Provider value={contextValue}>{children}</ContentContext.Provider>;
 }

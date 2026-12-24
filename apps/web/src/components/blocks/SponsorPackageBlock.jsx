@@ -7,9 +7,10 @@
 // through the same sanitizer as every richtext value. No box, no card, no
 // shadow: SponsorPackages sets a run of packages in a grid of entries ruled
 // on top, the way every list in the system is ruled. The grid's columns
-// follow the list's own width (index.css .sponsor-packages).
+// follow the list's own width (sponsorPackages.css).
 import { DefinitionPair } from '../editorial/DefinitionList.jsx';
 import PublicRichText from '../PublicRichText.jsx';
+import './sponsorPackages.css';
 import { useBlockHeading } from './blockHeading.js';
 
 function text(value) {

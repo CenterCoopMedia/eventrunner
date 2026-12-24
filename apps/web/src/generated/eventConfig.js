@@ -189,6 +189,7 @@ export const theme = {
     favicon: 'branding/nclocal-favicon.svg',
   },
   phoneHeader: 'classic',
+  homeLook: 'plain',
 };
 
 export const launch = {

@@ -1,0 +1,102 @@
+// The centered home page of #2055: a load that moves nothing below the hero,
+// nothing off the side, whole words at 200% text, and controls to tap.
+import fs from 'node:fs';
+import path from 'node:path';
+import { test, expect } from './fixtures.mjs';
+import { adminDb, setBuiltContent } from './helpers.mjs';
+
+test.use({ trace: 'off', screenshot: 'off' });
+
+const EVIDENCE = path.join('test-results', 'admin-visual-evidence');
+const event = () => adminDb().doc('config/event');
+const theme = () => adminDb().doc('config/theme');
+let saved;
+let savedTheme;
+let putContentBack;
+
+test.beforeAll(async () => {
+  putContentBack = await setBuiltContent();
+  saved = (await event().get()).data();
+  // The seeded event is a past demo, which does not read the live theme.
+  await event().set({ ...saved, historicalDemo: false });
+  savedTheme = (await theme().get()).data();
+});
+test.afterAll(async () => {
+  await putContentBack?.();
+  await event().set(saved);
+  await theme().set(savedTheme);
+});
+
+for (const [width, height] of [[1440, 3600], [390, 5200]]) {
+  test(`stands still while it loads and fits at ${width}px`, async ({ page }) => {
+    await event().set({ ...saved, historicalDemo: false });
+    await theme().set({ ...savedTheme, homeLook: 'centered', mode: 'light' });
+    await page.addInitScript(() => {
+      globalThis.__shift = 0;
+      new PerformanceObserver((list) => {
+        for (const change of list.getEntries()) if (!change.hadRecentInput) globalThis.__shift += change.value;
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    // The build puts the choice in the page and links its stylesheet in the
+    // first HTML (siteLookTags.js); the development server does neither.
+    await page.route('**/src/generated/eventConfig.js*', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: `${await response.text()}\neventConfig.historicalDemo = false;\ntheme.homeLook = 'centered';` });
+    });
+    // Not a routed document: Chromium blocks the emulators from a page whose
+    // own HTML a test answered.
+    await page.addInitScript(() => {
+      new globalThis.MutationObserver((_, watcher) => {
+        if (!globalThis.document.head) return;
+        watcher.disconnect();
+        const link = Object.assign(globalThis.document.createElement('link'), { rel: 'stylesheet', href: '/src/components/siteLook.css?direct' });
+        link.dataset.siteLook = '';
+        globalThis.document.head.append(link);
+      }).observe(globalThis.document, { childList: true, subtree: true });
+    });
+
+    // Tall enough that every section is on screen, so each one is measured.
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    const home = page.locator('article[data-home-look="centered"]');
+    await expect(home.locator('.home-day').first()).toBeVisible();
+    await expect(home.locator('.logo-wall .site-card').first()).toBeVisible();
+    await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
+    await expect(page.locator('html')).toHaveAttribute('data-live-data', 'ready');
+    await page.waitForTimeout(1000);
+    const shift = await page.evaluate(() => globalThis.__shift);
+    test.info().annotations.push({ type: 'load shift', description: String(shift) });
+    expect(shift, 'load shift').toBeLessThan(0.005);
+
+    // A fact's label is above its text.
+    const [term, value] = await Promise.all(['dt', 'dd'].map((tag) => home.locator(`.info-cards ${tag}`).first().boundingBox()));
+    expect(value.y).toBeGreaterThanOrEqual(term.y + term.height);
+    // Each card has its whole edge, the first of a list too.
+    const edges = await home.locator('.site-card').evaluateAll((cards) => cards.map((card) => globalThis.getComputedStyle(card).borderWidth));
+    expect([...new Set(edges)]).toEqual(['2px']);
+    const more = home.getByRole('link', { name: /^Read more/ }).first();
+    expect((await more.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    // The grounds reach the window's edges and make no sideways scroll.
+    expect(await page.evaluate(() => { globalThis.scrollTo(500, 0); return globalThis.scrollX; })).toBe(0);
+    fs.mkdirSync(EVIDENCE, { recursive: true });
+    const shot = (state) => page.screenshot({ path: path.join(EVIDENCE, `home-look-${width}-${state}.png`), animations: 'disabled' });
+    await shot('light');
+    await theme().set({ ...savedTheme, homeLook: 'centered', mode: 'dark' });
+    await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+    await shot('dark');
+
+    // A key date is a whole date: it wraps, and nothing cuts it off.
+    await event().update({ milestones: [{ date: '2026-09-23', label: 'Registration closes' }, { date: '2026-12-01', label: 'Program published' }] });
+    await expect(home.locator('.timeline time').first()).toHaveText('Wednesday, September 23, 2026');
+    await shot('key-dates');
+
+    if (width > 390) return;
+    for (const [narrow, text] of [[320, '100%'], [390, '200%']]) {
+      await page.setViewportSize({ width: narrow, height });
+      await page.evaluate((size) => { globalThis.document.documentElement.style.fontSize = size; }, text);
+      const beyond = await home.evaluate((root) => [...root.querySelectorAll('.page-section *, .timeline *')]
+        .filter((node) => node.getBoundingClientRect().right > globalThis.innerWidth + 1 && !node.closest('.sr-only')).map((node) => node.className));
+      expect(beyond, `${narrow}px at ${text}`).toEqual([]);
+    }
+  });
+}

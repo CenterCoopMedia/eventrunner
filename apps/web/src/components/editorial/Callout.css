@@ -1,0 +1,12 @@
+/* The handwritten callout (brief §4.3): real copy, one per page, at one
+   fixed angle. Every preset but Zine holds a zero angle and the heading
+   face, so the same element is simply a lead line there. */
+.callout {
+  display: inline-block;
+  max-inline-size: 34ch;
+  font-family: var(--callout-font);
+  font-size: var(--callout-size);
+  color: rgb(var(--callout-rgb));
+  transform: rotate(var(--callout-angle));
+  transform-origin: left center;
+}

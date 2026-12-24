@@ -284,6 +284,17 @@ function resolvePhoneHeader(theme, bilingual = false) {
   return bilingual ? 'two-rows' : 'row-tickets';
 }
 
+/**
+ * What `config/theme.homeLook` may say (#2055): the home page below the hero.
+ * `plain` is first because it is what a site that never chose draws.
+ */
+const THEME_HOME_LOOKS = Object.freeze(['plain', 'centered']);
+
+/** The home look a site draws. */
+function resolveHomeLook(theme) {
+  return THEME_HOME_LOOKS.includes(theme?.homeLook) ? theme.homeLook : THEME_HOME_LOOKS[0];
+}
+
 /** The stored hero layout and fade, or the defaults for anything else. */
 function resolveHeroLayout(theme) {
   const layout = THEME_HERO_LAYOUTS.includes(theme?.heroLayout) ? theme.heroLayout : DEFAULT_HERO_LAYOUT;
@@ -522,8 +533,8 @@ const LOOK_TEXTURES = Object.freeze(['parchment', 'grid']);
 
 /**
  * Whether a theme uses anything the look stylesheet draws (#2055): cards,
- * buttons, a headline accent or a schedule layout other than today's, or a
- * drawn page ground.
+ * buttons, a headline accent, a schedule layout or a home look other than
+ * today's, or a drawn page ground.
  * A site that keeps today's look never downloads that stylesheet.
  *
  * @param {object} theme config/theme
@@ -532,6 +543,7 @@ const LOOK_TEXTURES = Object.freeze(['parchment', 'grid']);
 function siteLookInUse(theme) {
   const style = resolveSiteStyle(theme);
   return ['cards', 'buttons', 'headlineAccent', 'scheduleLayout'].some((field) => style[field] !== THEME_SITE_STYLE_FIELDS[field][0])
+    || resolveHomeLook(theme) !== THEME_HOME_LOOKS[0]
     || LOOK_TEXTURES.includes(theme?.texture);
 }
 
@@ -557,6 +569,8 @@ module.exports = {
   THEME_HERO_LAYOUTS,
   THEME_PHONE_HEADERS,
   resolvePhoneHeader,
+  THEME_HOME_LOOKS,
+  resolveHomeLook,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,

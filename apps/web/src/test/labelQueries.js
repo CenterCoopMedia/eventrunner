@@ -12,10 +12,9 @@
 // and the control that label names. Testing Library also matches each part
 // of a control's labels and of its aria-labelledby, and those parts joined.
 // So whenever another label, or an aria-labelledby part, is part of the text,
-// or that section cannot be shown (no such label, two of them, an aria-label
-// with the same text, a regex, extra options, a control outside the section),
-// they run the screen-wide query instead, so a result never differs from
-// screen's.
+// or that section cannot be shown (no such name, two of them, a regex, extra
+// options, a control outside the section), they run the screen-wide query
+// instead, so a result never differs from screen's.
 import { screen, within } from '@testing-library/react';
 
 const CONTROL_NAMES = new Set(['BUTTON', 'METER', 'OUTPUT', 'PROGRESS', 'SELECT', 'TEXTAREA', 'INPUT']);
@@ -46,20 +45,22 @@ function sectionFor(text, options) {
   if (options && Object.keys(options).some((key) => key !== 'selector')) return null;
   const labels = Array.from(document.querySelectorAll('label'));
   const matching = labels.filter((label) => normalize(labelText(label)) === text);
-  if (matching.length !== 1) return null;
+  const ariaLabelled = Array.from(document.querySelectorAll('[aria-label]'))
+    .filter((element) => normalize(element.getAttribute('aria-label')) === text);
+  if (matching.length + ariaLabelled.length !== 1) return null;
   const [label] = matching;
   if (labels.some((other) => other !== label && partOf(labelText(other), text))) return null;
-  for (const element of document.querySelectorAll('[aria-label]')) {
-    if (normalize(element.getAttribute('aria-label')) === text) return null;
-  }
   for (const element of document.querySelectorAll('[aria-labelledby]')) {
     for (const id of element.getAttribute('aria-labelledby').split(/[\t\n\f\r ]+/)) {
       const named = document.getElementById(id);
       if (named && partOf(referencedText(named), text)) return null;
     }
   }
-  const section = label.closest('section');
+  if (!label) return ariaLabelled[0].parentElement;
   const control = label.control;
+  let section = label.closest('section');
+  // A label outside any section: the nearest element that holds its control.
+  if (!section && control) for (section = label; !section.contains(control);) section = section.parentElement;
   if (!section || (control && !section.contains(control))) return null;
   return section;
 }
@@ -71,3 +72,25 @@ const scope = (text, options) => {
 
 export const getByLabelText = (text, options) => scope(text, options).getByLabelText(text, options);
 export const queryByLabelText = (text, options) => scope(text, options).queryByLabelText(text, options);
+
+// getByRole has the same cost: it works out the name of every element with
+// that role, and on the branding page one button query took longer than the
+// click it was for. These find the elements whose own text holds the name,
+// then ask Testing Library inside each one's parent, so its lookup still
+// decides and a hidden element still does not match. Anything but one result
+// asks the whole screen, with screen's result or error.
+const referenced = (ids) => ids.split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean).map(referencedText).join(' ');
+const nameText = (element) => normalize(element.hasAttribute('aria-labelledby')
+  ? referenced(element.getAttribute('aria-labelledby'))
+  : element.getAttribute('aria-label')
+    ?? (element.nodeName === 'FIELDSET' ? element.querySelector(':scope > legend') : element)?.textContent
+    ?? '');
+const named = (role, selector) => (name) => {
+  const parents = new Set(Array.from(document.querySelectorAll(selector))
+    .filter((element) => nameText(element).includes(name)).map((element) => element.parentElement));
+  const found = new Set([...parents].flatMap((parent) => within(parent).queryAllByRole(role, { name })));
+  return found.size === 1 ? [...found][0] : screen.getByRole(role, { name });
+};
+export const getButton = named('button', 'button');
+export const getGroup = named('group', 'fieldset, [role="group"]');
+export const getRadio = named('radio', 'input[type="radio"]');

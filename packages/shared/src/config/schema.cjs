@@ -47,6 +47,7 @@ const {
   THEME_HERO_LOGOS,
   THEME_HERO_LAYOUTS,
   THEME_PHONE_HEADERS,
+  THEME_HOME_LOOKS,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
   THEME_AVATAR_STYLES,
@@ -1111,6 +1112,8 @@ function validateTheme(theme) {
     ['heroLayout', THEME_HERO_LAYOUTS],
     // The header below 640px (#2055).
     ['phoneHeader', THEME_PHONE_HEADERS],
+    // The home page below the hero (#2055).
+    ['homeLook', THEME_HOME_LOOKS],
     // The admin's colours: the brand colour, or one house scheme by id.
     // Optional: a document that says nothing follows the brand colour.
     ['adminScheme', ADMIN_SCHEME_IDS],

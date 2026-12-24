@@ -15,6 +15,7 @@ import { useId } from 'react';
 import { useContent } from '../contexts/ContentContext.jsx';
 import SectionBlocks from './blocks/SectionBlocks.jsx';
 import SectionHead from './editorial/SectionHead.jsx';
+import { useHomeLook } from './homeLook.js';
 import { sectionNaming } from './sectionNaming.jsx';
 import { BlockHeadingContext, useAboveTitle } from './blocks/blockHeading.js';
 import PublishedTimeline from './timeline/PublishedTimeline.jsx';
@@ -34,15 +35,18 @@ import PublishedTimeline from './timeline/PublishedTimeline.jsx';
 export default function HistorySection({ id, title, lang, blocks, layout = 'reading', action = null, titleHidden = false, showTimeline = true }) {
   const { timeline } = useContent();
   const uid = useId();
+  // In a look with a ground of its own, the content moves in and the ground
+  // stays (#2055).
+  const ground = useHomeLook();
   // Above the page title a banner is plain text, so it is no h2 (#2018).
   const aboveTitle = useAboveTitle();
   if (blocks.length === 0 && (!showTimeline || !timeline?.length)) return null;
   const naming = sectionNaming({ id, title, lang, hidden: titleHidden, blocks, aboveTitle }, uid);
   return (
-    <section {...naming.section} className="page-section" data-reveal="">
+    <section {...naming.section} className="page-section" data-reveal={ground ? undefined : ''}>
       {naming.name}
       {naming.head ? <SectionHead level={2} id={id} title={title} action={action} /> : null}
-      <div className="mt-md">
+      <div className="mt-md" data-reveal={ground ? '' : undefined}>
         {blocks.length > 0 ? <SectionBlocks blocks={blocks} layout={layout} {...naming.blocks} /> : null}
         {showTimeline ? (
           <BlockHeadingContext.Provider value={{ level: naming.headingLevel }}>
