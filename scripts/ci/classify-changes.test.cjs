@@ -3,9 +3,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
-const { changedPaths, classifyEvent, classifyPaths, JOB_NAMES } = require('./classify-changes.cjs');
+const { changedPaths, classifyEvent, classifyPaths, JOB_NAMES, leaveE2eToQueue } = require('./classify-changes.cjs');
 
 function selected(result) {
   return JOB_NAMES.filter((name) => result.jobs[name]);
@@ -227,6 +229,56 @@ test('merge groups select hosted tiers from the queue candidate range', () => {
   });
   assert.deepEqual(result, classifyPaths(['apps/web/src/App.jsx', 'firestore.rules']));
   assert.throws(() => classifyEvent({ eventName: 'merge_group', base }), /base and head must be commit ids/);
+});
+
+test('a pull request leaves the browser tests to the merge queue and keeps every other tier', () => {
+  for (const path of ['apps/web/src/App.jsx', 'console/web/src/App.jsx', 'package-lock.json']) {
+    const full = classifyPaths([path]);
+    const result = leaveE2eToQueue(full);
+    assert.equal(full.jobs.e2e, true, path);
+    assert.deepEqual(selected(result), selected(full).filter((name) => name !== 'e2e'), path);
+    assert.equal(result.e2eConsoleOnly, false, path);
+  }
+});
+
+test('a pull request that changes the browser tests or their CI job runs them', () => {
+  for (const path of [
+    'e2e/app-boot.spec.js',
+    'playwright.config.js',
+    'scripts/ci/e2e-shards.cjs',
+    'scripts/dev/run-e2e.sh',
+    'scripts/dev/build-e2e-bundle.sh',
+    '.github/workflows/ci.yml',
+  ]) {
+    assert.equal(leaveE2eToQueue(classifyPaths(['apps/web/src/App.jsx', path])).jobs.e2e, true, path);
+  }
+  assert.equal(leaveE2eToQueue(classifyPaths([])).jobs.e2e, true);
+});
+
+test('only a pull request with a read label list can leave out the browser tests', (t) => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'classify-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.org', ...args], { cwd: repo, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'base');
+  const base = git('rev-parse', 'HEAD');
+  fs.mkdirSync(path.join(repo, 'apps/web/src'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'apps/web/src/App.jsx'), '');
+  git('add', '.');
+  git('commit', '-q', '-m', 'head');
+  const e2e = (event, runE2e) => {
+    const output = path.join(repo, 'output');
+    fs.writeFileSync(output, '');
+    const env = { ...process.env, GITHUB_EVENT_NAME: event, GITHUB_BASE_SHA: base, GITHUB_HEAD_SHA: git('rev-parse', 'HEAD'), GITHUB_OUTPUT: output };
+    delete env.RUN_E2E;
+    if (runE2e !== undefined) env.RUN_E2E = runE2e;
+    execFileSync(process.execPath, [require.resolve('./classify-changes.cjs')], { cwd: repo, env });
+    return /^e2e=(.*)$/m.exec(fs.readFileSync(output, 'utf8'))[1];
+  };
+  assert.equal(e2e('pull_request', 'false'), 'false');
+  assert.equal(e2e('pull_request', 'true'), 'true');
+  assert.equal(e2e('pull_request'), 'true');
+  for (const event of ['merge_group', 'push', 'workflow_dispatch']) assert.equal(e2e(event, 'false'), 'true', event);
 });
 
 test('the required check receives the queue event and scans its commit range', () => {

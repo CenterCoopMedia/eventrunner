@@ -66,6 +66,10 @@ const ALWAYS_FULL_PATHS = new Set([
   'playwright.config.js',
 ]);
 
+// A pull request that changes the browser tests, or how CI runs them, runs them
+// before the merge queue does.
+const E2E_PATH_RE = /^(?:e2e\/|scripts\/ci\/e2e-|scripts\/dev\/(?:e2e-|run-e2e|build-e2e)|playwright\.config\.js$|\.github\/workflows\/ci\.yml$)/;
+
 const TOOL_CONFIGURATION_PATH_RE = /(?:^|\/)[^/]+\.config\.(?:[cm]?[jt]s|json|ya?ml|toml)$/;
 
 function normalizePath(value) {
@@ -301,6 +305,12 @@ function classifyEvent({ eventName, base, head, runGit = execFileSync } = {}) {
   return classifyPaths(changedPaths(base, head, runGit));
 }
 
+/** The merge queue runs the browser tests, so a pull request leaves them to it. */
+function leaveE2eToQueue(result) {
+  if (result.paths.length === 0 || result.paths.some((path) => E2E_PATH_RE.test(path))) return result;
+  return { ...result, jobs: { ...result.jobs, e2e: false }, e2eConsoleOnly: false };
+}
+
 function writeOutputs(result, outputPath) {
   if (!outputPath) return;
   const lines = [
@@ -313,11 +323,16 @@ function writeOutputs(result, outputPath) {
 }
 
 function main(env = process.env) {
-  const result = classifyEvent({
+  const classified = classifyEvent({
     eventName: env.GITHUB_EVENT_NAME,
     base: env.GITHUB_BASE_SHA,
     head: env.GITHUB_HEAD_SHA,
   });
+  // The workflow sets RUN_E2E to false only when it read the labels and found
+  // no run-e2e, so a failed read runs the browser tests.
+  const result = env.GITHUB_EVENT_NAME === 'pull_request' && env.RUN_E2E === 'false'
+    ? leaveE2eToQueue(classified)
+    : classified;
   writeOutputs(result, env.GITHUB_OUTPUT);
   const selected = JOB_NAMES.filter((name) => result.jobs[name]);
   const scope = result.e2eConsoleOnly ? '; E2E scope: console' : '';
@@ -339,5 +354,6 @@ module.exports = {
   changedPaths,
   classifyEvent,
   classifyPaths,
+  leaveE2eToQueue,
   main,
 };
