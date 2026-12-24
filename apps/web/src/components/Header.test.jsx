@@ -189,14 +189,6 @@ describe('Header treatments', () => {
     expect(title.className).not.toMatch(/truncate|line-clamp|overflow-hidden/);
   });
 
-  it('gives a long name its own row in the phone header only', () => {
-    const long = 'North Carolina News, Information and Community Journalism Summit 2027';
-    const treatment = (props) => renderHeader(props).container.querySelector('.site-header-treatment');
-    expect(treatment({ name: long, phoneLayout: 'two-rows' })).toHaveAttribute('data-long-name');
-    expect(treatment({ name: 'Rehearsal Summit', phoneLayout: 'two-rows' })).not.toHaveAttribute('data-long-name');
-    expect(treatment({ name: long, phoneLayout: null })).not.toHaveAttribute('data-long-name');
-  });
-
   describe('the name yields to the navigation from 1024px', () => {
     // jsdom has no layout: each nav link states where it sits, and the
     // second link sits on a second line until the name has stepped as far

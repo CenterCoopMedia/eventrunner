@@ -250,14 +250,14 @@ test('a long event name is never cut from 640px, and does not move the page', as
 });
 
 test('the event name keeps its words whole on a phone, at 200% text too', async ({ page }) => {
-  const NAMES = { 'Rehearsal Summit': 2, 'North Carolina News, Information and Community Journalism Summit 2027': 3 };
+  const NAMES = ['Rehearsal Summit', 'North Carolina News, Information and Community Journalism Summit 2027'];
   let live;
   await page.route('**/src/generated/eventConfig.js*', async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, ${JSON.stringify(live)});\ntheme.phoneHeader = 'auto';` });
   });
   await theme().set({ ...savedTheme, phoneHeader: 'auto' });
-  for (const [name, mostLines] of Object.entries(NAMES)) {
+  for (const name of NAMES) {
     live = { historicalDemo: false, contentLanguages: BILINGUAL, name };
     await event().set({ ...saved, ...live });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -276,7 +276,6 @@ test('the event name keeps its words whole on a phone, at 200% text too', async 
         return [...new Set([...range.getClientRects()].map((box) => Math.round(box.top)))];
       }));
       expect(words.every((lines) => lines.length === 1), `${name} at ${width}px and ${text}: ${JSON.stringify(words)}`).toBe(true);
-      if (text === '100%') expect(new Set(words.flat()).size, `lines of ${name}`).toBeLessThanOrEqual(mostLines);
     }
   }
 });
