@@ -65,7 +65,7 @@ import {
 } from '../lib/scheduleView.js';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
-import { formatDayDate, zonedDateTime, zoneLabel, zoneLine } from '../lib/eventTime.js';
+import { formatDayDate, openingDayId, zonedDateTime, zoneLabel, zoneLine } from '../lib/eventTime.js';
 import { dayLabel } from 'shared/dayLabel';
 import { publicDayName } from '../lib/sessionTime.js';
 import { schedulePlainText } from '../lib/scheduleText.js';
@@ -384,14 +384,17 @@ export default function Schedule() {
   const tracks = view.tracks;
   const activeFilterCount = formats.length + tracks.length;
   const hasFilters = formatOptions.length > 0 || trackOptions.length > 0;
-  // The URL's day, or the first configured day. An id the event no longer
-  // carries already fell back at read time.
+  // The URL's day, or the day the schedule opens on. An id the event no longer
+  // carries already fell back at read time. The opening day is that of the
+  // moment the page opened, so midnight does not change the page under a reader.
+  const [openedAt] = useState(() => now ?? new Date());
+  const openingDay = openingDayId(days, eventConfig.timezone, openedAt);
   const targetSessionId = fragmentId(location.hash);
   const targetDayId = targetSessionId
     ? visibleSessions.find((session) => session.id === targetSessionId)?.dayId
     : null;
   const fragmentDay = knownView.dayIds.has(targetDayId) ? targetDayId : null;
-  const activeDayId = view.day ?? fragmentDay ?? days[0]?.id ?? null;
+  const activeDayId = view.day ?? fragmentDay ?? openingDay;
   const viewOptions = useMemo(
     () => scheduleViewOptions(sessionsByDay.get(activeDayId) ?? NO_SESSIONS, eventConfig, text, { floorPlan: plansRooms }),
     [sessionsByDay, activeDayId, eventConfig, text, plansRooms],
@@ -456,7 +459,6 @@ export default function Schedule() {
     const day = previousView.day ?? (pendingParams.current ? null : fragmentDay);
     const params = writeScheduleView(
       { ...previousView, day, ...change },
-      { firstDayId: days[0]?.id ?? null },
       previous,
     );
     pendingParams.current = params;

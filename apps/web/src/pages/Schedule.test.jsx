@@ -1370,6 +1370,28 @@ describe('running and finished marks', () => {
     expect(onScreen().getByText('Running now')).toBeInTheDocument();
   });
 
+  it('opens on today during the event, and keeps the first day one press away (issue 2685)', () => {
+    clockHolder.now = new Date('2026-10-16T14:00:00Z');
+    renderSchedule();
+    const day = (name) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+    expect(day('Day two')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(day('Day one'));
+    expect(day('Day one')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(day('Day two'));
+    expect(day('Day two')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('stays on an evening past midnight until 4:00 AM on the event clock (issue 2685)', () => {
+    const pressed = () => screen.getAllByRole('button', { name: /^Day (one|two)/ }).find((day) => day.getAttribute('aria-pressed') === 'true').textContent;
+    clockHolder.now = new Date('2026-10-16T05:30:00Z');
+    const { unmount } = renderSchedule();
+    expect(pressed()).toMatch(/^Day one/);
+    unmount();
+    clockHolder.now = new Date('2026-10-16T09:00:00Z');
+    renderSchedule();
+    expect(pressed()).toMatch(/^Day two/);
+  });
+
   it('marks nothing before the day starts', () => {
     clockHolder.now = new Date('2026-10-15T13:00:00Z');
     renderSchedule();
