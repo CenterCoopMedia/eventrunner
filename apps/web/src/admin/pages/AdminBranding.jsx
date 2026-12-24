@@ -948,6 +948,16 @@ export default function AdminBranding() {
     siteStylePicker.current?.querySelector('select')?.focus();
   }
 
+  // A summary link opens the task and image slots that hold its field before
+  // it focuses the field (#2551).
+  function revealField(control) {
+    const task = control.closest('section[id^="admin-theme-"]')?.id.slice('admin-theme-'.length);
+    flushSync(() => {
+      if (BRANDING_TASKS.some((item) => item.id === task)) setActiveTask(task);
+      if (control.closest('#admin-theme-more-logos')) setMoreLogosOpen(true);
+    });
+  }
+
   return (
     <EditHold holdKey="config/theme">
     <form ref={formRef} className="flex flex-col gap-md" onSubmit={submit} inert={leaveGuard.pending ? '' : undefined}>
@@ -981,7 +991,7 @@ export default function AdminBranding() {
         onSaveMine={() => { edit.overrule(storedTheme); publish(); }}
         onDiscardMine={() => { reseedFromTheme(theme); adoptTheme(storedTheme); }}
       />
-      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The theme was not published" formRef={formRef} />
+      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The theme was not published" formRef={formRef} onReveal={revealField} />
       {/* One sentence from the first frame, so a result never moves the page. */}
       <p className="admin-settings-status admin-settings-status--undo" role="status">
         {outcome && (outcome.pressed || outcome.form === form) ? (
