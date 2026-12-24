@@ -1,0 +1,60 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+
+let language = 'en';
+vi.mock('../contexts/PublicLanguageContext.jsx', () => ({
+  usePublicLanguage: () => ({ language, text: (en, es) => (language === 'es' ? es : en) }),
+}));
+
+import BriefLiveUpdates from './BriefLiveUpdates.jsx';
+
+const NEW = { id: 'new', message: 'Lunch is served.', postedAt: new Date(9000) };
+const PINNED = { id: 'pinned', message: 'The doors open at nine.', pinned: true, category: 'Venue', postedAt: new Date(1000) };
+const draw = (props) => render(<BriefLiveUpdates updates={[]} loading={false} failed={false} {...props} />);
+const more = () => screen.getByText(/^(Show|Mostrar)/);
+
+afterEach(() => {
+  language = 'en';
+  vi.restoreAllMocks();
+});
+
+describe('BriefLiveUpdates', () => {
+  it.each([
+    ['while it waits', { loading: true }, 'Loading the updates…', 'Cargando las novedades…'],
+    ['with no updates', {}, 'No updates yet.', 'Aún no hay novedades.'],
+    ['with no answer', { failed: true }, /could not be loaded/, /No se pudieron cargar/],
+  ])('says what it knows %s, in both languages, with no button', (_name, props, en, es) => {
+    const { unmount } = draw(props);
+    expect(within(screen.getByRole('region', { name: 'Live updates' })).getByText(en)).toBeVisible();
+    expect(more()).toHaveClass('invisible');
+    unmount();
+    language = 'es';
+    draw(props);
+    expect(within(screen.getByRole('region', { name: 'Novedades en vivo' })).getByText(es)).toBeVisible();
+  });
+
+  it('shows the pinned update first, and opens the rest with the focus on the list', async () => {
+    draw({ updates: [NEW, PINNED] });
+    const row = await screen.findByRole('listitem');
+    expect(row).toHaveTextContent('The doors open at nine.');
+    expect(row).toHaveTextContent('Venue');
+    expect(screen.queryByText('Lunch is served.')).not.toBeInTheDocument();
+    expect(more()).toHaveTextContent('Show all 2 updates');
+    expect(more()).not.toHaveClass('invisible');
+    fireEvent.click(more());
+    expect((await screen.findAllByRole('listitem')).map((item) => item.querySelector('p').textContent)).toEqual([PINNED.message, NEW.message]);
+    expect(screen.getByRole('list', { name: 'Live updates' })).toHaveFocus();
+  });
+
+  it('offers the full text of one update only when it is cut', async () => {
+    const { unmount } = draw({ updates: [NEW] });
+    await screen.findByRole('listitem');
+    expect(more()).toHaveClass('invisible');
+    unmount();
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(90);
+    draw({ updates: [NEW] });
+    await screen.findByRole('listitem');
+    expect(more()).toHaveTextContent('Show the full update');
+    expect(more()).not.toHaveClass('invisible');
+  });
+});

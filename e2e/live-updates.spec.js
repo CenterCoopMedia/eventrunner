@@ -156,7 +156,7 @@ test.describe.serial('live update audiences and key dates', () => {
     await home.goto('/');
     const keyDates = home.getByRole('region', { name: 'Key dates' });
     await expect(keyDates.getByRole('heading', { level: 3 })).toHaveText(KEY_DATE_ORDER);
-    await expect(home.getByRole('region', { name: 'Live updates' })).toHaveCount(0);
+    await expect(home.getByRole('region', { name: 'Live updates' }).getByText('No updates yet.')).toBeVisible();
     const overflow = await home.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     await visitor.close();
