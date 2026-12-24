@@ -15,7 +15,8 @@
  *      from and sends the browser back there. It uses nothing up.
  *   3. finishSiteStripe: the site's server sends the code with the Owner's id
  *      and the verifier. Only the same Stripe account and mode are kept: old
- *      orders and refunds belong to that account.
+ *      orders and refunds belong to that account. Then it starts the workflow
+ *      that moves the key to the site (provision-client.yml).
  *
  * These rows use `siteUid`, never `uid`, so completeConnection refuses them,
  * and the site functions refuse the Console's own.
@@ -113,6 +114,13 @@ async function finishSiteStripe(deps, { body, token }) {
   // The connection is live. A lost audit row must not tell the Owner that it failed.
   await db.collection('console_audit').doc().create({ action: 'site-stripe-connected', appId, by, at: new Date(now()) })
     .catch((err) => log.error('console could not audit a site connection', appId, err.message));
+  // The site gets its key only from this run. If it does not start, the Owner must know and can connect again.
+  try {
+    await deps.dispatchWorkflow('connectStripe', appId);
+  } catch (err) {
+    log.error('console could not start the Stripe move', appId, err.message);
+    throw new ConsoleError(502, 'not-started', 'Stripe is connected, but we could not finish. Try again.');
+  }
   return { body: { connected: true } };
 }
 

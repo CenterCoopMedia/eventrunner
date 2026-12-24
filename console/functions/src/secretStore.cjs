@@ -4,7 +4,9 @@
  * The console's Secret Manager, through its REST API, so no new package is
  * needed. `fetch` and `getAccessToken` are injected; tests use a fake.
  *
- * A store has writeSecret(id, value), readSecret(id) -> value or null,
+ * A store has writeSecret(id, value), which destroys the older versions, or
+ * keeps them with { keepOlder: true } until destroyOlder(id), for a secret that
+ * running functions still read by version. It has readSecret(id) -> value or null,
  * versionStamp(id) -> a string that changes with each write, or null, and
  * deleteSecret(id), which does nothing when the secret is gone. Errors name
  * the step and the HTTP status only, never the value or a response body.
@@ -51,14 +53,19 @@ function createSecretStore({ projectId, getAccessToken, fetch, log = console, sl
   }
 
   return {
-    async writeSecret(id, value) {
+    async writeSecret(id, value, { keepOlder = false } = {}) {
       await call('create', `projects/${projectId}/secrets?secretId=${encodeURIComponent(id)}`, {
         method: 'POST', body: { replication: { automatic: {} } }, allow: [409],
       });
       const version = await call('add', `${secretPath(id)}:addVersion`, {
         method: 'POST', body: { payload: { data: Buffer.from(value, 'utf8').toString('base64') } },
       });
-      await destroyOlderVersions(id, version?.name);
+      if (!keepOlder) await destroyOlderVersions(id, version?.name);
+    },
+
+    async destroyOlder(id) {
+      const version = await call('stamp', `${secretPath(id)}/versions/latest`, { allow: [404] });
+      if (version) await destroyOlderVersions(id, version.name);
     },
 
     async readSecret(id) {

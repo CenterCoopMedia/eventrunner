@@ -16,7 +16,7 @@ test('a team_sync dispatch runs only the team sync, in its own concurrency group
   assert.doesNotMatch(workflow, /\n {2}schedule:/);
   const workflowSettings = workflow.slice(0, workflow.indexOf('jobs:'));
   assert.ok(workflowSettings.includes("group: provision-${{ inputs.team_sync && 'team-sync' || inputs.sync_owners && 'owner-sync' || inputs.application_id }}"));
-  assert.match(workflow, /name: Guard the run\n\s+if: github\.event_name == 'workflow_dispatch' && !inputs\.team_sync && !inputs\.sync_owners\n/);
+  assert.match(workflow, /name: Guard the run\n\s+if: github\.event_name == 'workflow_dispatch' && !inputs\.team_sync && !inputs\.sync_owners && !inputs\.connect_stripe\n/);
   assert.match(workflow, /name: Sync console teams to sites\n\s+if: inputs\.team_sync && !github\.event\.repository\.fork\n/);
   assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
 });
@@ -96,6 +96,17 @@ test('an owner sync runs alone on main as the provisioner, with no application i
   assert.match(job, /environment: provisioning/);
   assert.match(job, /run: node scripts\/provision-client\.cjs --sync-owners/);
   assert.doesNotMatch(job, /secrets\./);
+});
+
+test('connecting Stripe again runs alone on main, and a run that stops tells the site', () => {
+  assert.match(workflow, /connect_stripe:\s+description: [^\n]+\s+required: false\s+type: boolean\s+default: false/);
+  const job = workflow.match(/\n {2}connect-stripe:\n([\s\S]*?)(?=\n {2}[a-z0-9-]+:\n)/)?.[1] || '';
+  assert.match(job, /if: github\.event_name == 'workflow_dispatch' && inputs\.connect_stripe && !inputs\.team_sync && !inputs\.sync_owners && !github\.event\.repository\.fork && github\.ref == 'refs\/heads\/main'/);
+  assert.match(job, /environment: provisioning/);
+  assert.match(job, /run: node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --connect-stripe\n/);
+  assert.match(job, /\n {6}actions: read /, 'it cannot start a deploy');
+  assert.match(job, /if: \$\{\{ \(failure\(\) \|\| cancelled\(\)\) && steps\.auth\.outcome == 'success' \}\}[\s\S]*--connect-stripe-stopped\n/);
+  assert.doesNotMatch(job, /run:[^\n]*\$\{\{/, 'no input goes straight into a script');
 });
 
 test('decommission holds the per-application lock through deletion', () => {

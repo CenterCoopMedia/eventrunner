@@ -141,7 +141,7 @@ const ENDPOINTS = Object.freeze({
 const SITE_ENDPOINTS = Object.freeze({
   startSiteStripe: { action: startSiteStripe, connect: true },
   siteStripeReturn: { action: siteStripeReturn },
-  finishSiteStripe: { action: finishSiteStripe, connect: true },
+  finishSiteStripe: { action: finishSiteStripe, connect: true, github: true },
 });
 
 /** Scheduled jobs: not HTTP, so no Hosting rewrite. */
@@ -285,12 +285,14 @@ function buildHandlers({ startBuild } = {}) {
   }
   let verifySiteToken = null;
   for (const [name, spec] of Object.entries(SITE_ENDPOINTS)) {
-    handlers[name] = onRequest({ region, ...(spec.connect ? { secrets: connectSecrets } : {}) }, async (req, res) => {
+    const secrets = [...(spec.connect ? connectSecrets : []), ...(spec.github ? [githubAppKey] : [])];
+    handlers[name] = onRequest({ region, ...(secrets.length > 0 ? { secrets } : {}) }, async (req, res) => {
       if (applyCors(req, res, parseAllowedOrigins(process.env.CONSOLE_ALLOWED_ORIGINS))) return;
       // One client per instance, so Google's public keys are read once.
       verifySiteToken ||= googleTokenVerifier();
       const deps = {
         db: adminServices().db, now: Date.now, log: console, publicUrl: publicUrl(), verifySiteToken, ...(spec.connect ? connectDeps() : {}),
+        ...(spec.github ? { dispatchWorkflow: workflowDispatcher() } : {}),
       };
       await openEndpoint(deps, (input) => spec.action(deps, input))(req, res);
     });

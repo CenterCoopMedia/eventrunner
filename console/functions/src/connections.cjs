@@ -242,13 +242,14 @@ async function recordStripeDeauthorization(db, { account, livemode, created }, n
       if (!connection) continue;
       const change = connection.change;
       const leaseUntil = toMillis(change?.until);
-      const changedAt = change ? leaseUntil - CHANGE_MS : toMillis(connection.connectedAt);
+      // deleteMovedConnection holds a mark on a live connection, which is older than the mark.
+      const changedAt = change && connection.connected !== true ? leaseUntil - CHANGE_MS : toMillis(connection.connectedAt);
       // Stripe retries out of order and reports event times in whole seconds.
       if (Math.floor(changedAt / 1000) > created) continue;
       if (leaseUntil > now) {
         // An outstanding Secret Manager write can still finish. Keep it fenced.
         if (!change.revoked) tx.update(app.ref, { connections: {
-          ...connections, stripe: { ...connection, change: { ...change, revoked: true } },
+          ...connections, stripe: { ...connection, connected: false, change: { ...change, revoked: true } },
         } });
         continue;
       }
@@ -668,6 +669,35 @@ async function deleteStoredConnection({ secrets }, appId, provider) {
 }
 
 /**
+ * For a built site's new key: delete the console's copy after the move. An
+ * Owner can connect again while the move runs, and the newer key goes to the
+ * same secret. So this deletes only for the `connection` that the move read,
+ * and it holds the change mark, so storeAnswer refuses until it is done. A
+ * delete that fails may yet finish, so its mark stays for the full lease.
+ * @returns {Promise<boolean>} false when a newer connection owns the copy
+ */
+async function deleteMovedConnection({ db, secrets, now }, { orgId, appId, provider, connection }) {
+  const changeId = randomBytes(8).toString('hex');
+  let current = null;
+  const held = await db.runTransaction(async (tx) => {
+    const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
+    current = liveConnection(data.connections, provider);
+    if (!current) throw new Error('Stripe ended the connection during the move');
+    if (toMillis(current.connectedAt) !== toMillis(connection.connectedAt)) return false;
+    const { change } = changingState(data, provider, new Date(now()), changeId);
+    tx.update(ref, { connections: { ...data.connections, [provider]: { ...current, change } } });
+    return true;
+  });
+  if (!held) return false;
+  await deleteStoredConnection({ secrets }, appId, provider);
+  const { change, ...settled } = current;
+  if (!(await finishChange({ db }, { orgId, appId, provider, changeId, connection: settled }))) {
+    throw new Error('Stripe ended the connection during the move');
+  }
+  return true;
+}
+
+/**
  * Inside the transaction that deletes a request: read its private row. The
  * caller then calls recordTokenDeletion with the result, after its other reads.
  */
@@ -738,6 +768,7 @@ module.exports = {
   connectionSecretId,
   consumeState,
   deleteRecordedTokens,
+  deleteMovedConnection,
   deleteStoredConnection,
   disconnectAccount,
   exchange,

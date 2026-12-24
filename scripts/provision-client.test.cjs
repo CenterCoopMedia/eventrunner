@@ -20,7 +20,7 @@ const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
 const { getTeam } = require('../console/functions/src/organizations.cjs');
-const { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
+const { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, connectStripe, connectStripeStopped, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
 const { PUBLISHER_POLICIES } = require('./lib/release-retention.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
@@ -146,6 +146,18 @@ function fakeCloud(options = {}) {
 
   function googleRoute(url, method, body, headers) {
     const { pathname: p } = url;
+    if (url.host === 'cloudfunctions.googleapis.com') {
+      if (method === 'GET') return answer({ functions: state.functions });
+      assert.equal(url.searchParams.get('updateMask'), 'serviceConfig.secretEnvironmentVariables');
+      if (state.functionsRefused) return answer({ error: { message: 'refused' } }, 403);
+      const fn = state.functions.find(({ name }) => p === `/v2/${name}`);
+      fn.serviceConfig = { ...fn.serviceConfig, ...body.serviceConfig };
+      return done(fn);
+    }
+    if (url.host === 'secretmanager.googleapis.com' && p.endsWith('/versions/latest')) {
+      const version = state.secretVersions?.[p.split('/').at(-3)];
+      return version ? answer({ name: p.replace(/latest$/, version) }) : answer({}, 404);
+    }
     if (p.endsWith(':getIamPolicy')) {
       if (url.host === 'iam.googleapis.com' && body?.options) {
         return answer({ error: { message: 'options belongs in the query' } }, 400);
@@ -2634,6 +2646,251 @@ test('provision retries keep the root while staged and preserve the published ba
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.state.runs.length, previousRuns + 2);
   assert.equal(fake.db.read('applications/a1').status, 'ready');
+});
+
+/** A built site whose Owner just connected Stripe again in the console. */
+async function reconnectedSite({ livemode = true, token = STRIPE_TOKEN, record = {}, variables = {}, ...options } = {}) {
+  const fake = setup({
+    app: { connections: { stripe: { connected: true, livemode, connectedAt: new Date(NOW) } } },
+    accounts: { stripe: { accountId: 'acct_1', connectedBy: 'site:owner', livemode } },
+    secrets: { CONSOLE_STRIPE_WEBHOOK_SECRET: 'whsec_shared_fixture', ...(token ? { 'connection-stripe-a1': token } : {}) },
+    ...options,
+  });
+  await existingSite(fake, { record: { resources: { environment: 'nclocal' }, ...record } });
+  fake.state.stripeToken = token;
+  fake.state.environment = { name: 'nclocal' };
+  fake.state.variables = {
+    EVENTRUNNER_REQUEST_ID: 'a1', EVENT_FIREBASE_PROJECT_ID: PROJECT,
+    EVENT_TICKETING_PROVIDER: 'stripe', EVENT_STRIPE_MODE: livemode ? 'live' : 'test', ...variables,
+  };
+  fake.client = fake.deps.clientDb();
+  await fake.client.collection('config').doc('providers').set({ ticketing: { stripeAccountId: 'acct_1' } });
+  await fake.client.collection('ticket_catalog').doc('connection').set({ ended: true, at: new Date(NOW) });
+  await fake.deps.clientSecrets().writeSecret('TICKETING_API_TOKEN', 'rk_live_ended');
+  const bound = (secret, version) => ({ key: secret, projectId: PROJECT, secret, version });
+  const named = (name, ...secrets) => ({
+    name: `projects/${PROJECT}/locations/us-central1/functions/${name}`, state: 'ACTIVE',
+    serviceConfig: { environmentVariables: { EVENT_BUILD: 'live' }, secretEnvironmentVariables: secrets },
+  });
+  fake.state.secretVersions = { TICKETING_API_TOKEN: '2', TICKETING_WEBHOOK_SECRET: '5' };
+  fake.state.functions = [
+    named('ticketingCheckout', bound('TICKETING_API_TOKEN', '1'), bound('TICKETING_WEBHOOK_SECRET', '5')),
+    named('processTicketSyncQueue', bound('POSTMARK_SERVER_TOKEN', '1'), bound('TICKETING_API_TOKEN', '1')),
+    named('sendAnnouncement', bound('POSTMARK_SERVER_TOKEN', '1')),
+  ];
+  fake.versions = () => fake.state.functions.map(({ serviceConfig }) => (
+    Object.fromEntries(serviceConfig.secretEnvironmentVariables.map(({ secret, version }) => [secret, version]))
+  ));
+  fake.functionWrites = () => fake.calls.filter(({ method, url }) => method === 'PATCH' && url.includes('cloudfunctions')).length;
+  fake.lines = [];
+  const line = (...args) => fake.lines.push(args.join(' '));
+  fake.deps.log = { log: line, warn: line, error: line };
+  fake.mark = async () => (await fake.client.collection('ticket_catalog').doc('connection').get()).data();
+  fake.siteToken = () => fake.deps.clientSecrets().readSecret('TICKETING_API_TOKEN');
+  return fake;
+}
+const connect = (fake) => connectStripe({ appId: 'a1', deps: fake.deps });
+
+test('a key from a new Stripe connection reaches the running functions, and a newer main is not deployed', async () => {
+  const fake = await reconnectedSite();
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(await fake.siteToken(), STRIPE_TOKEN);
+  assert.equal(await fake.deps.consoleSecrets.readSecret('connection-stripe-a1'), null, 'the console keeps no copy');
+  assert.equal(fake.db.read('console_stripe_routes/acct_1').appId, 'a1');
+  assert.deepEqual(fake.versions(), [
+    { TICKETING_API_TOKEN: '2', TICKETING_WEBHOOK_SECRET: '5' },
+    { POSTMARK_SERVER_TOKEN: '1', TICKETING_API_TOKEN: '2' },
+    { POSTMARK_SERVER_TOKEN: '1' },
+  ]);
+  assert.equal(fake.functionWrites(), 2, 'a function without the key is left alone');
+  assert.equal(fake.deps.clientSecrets().older.size, 0, 'the ended key is destroyed');
+  assert.deepEqual(fake.state.functions[0].serviceConfig.environmentVariables, { EVENT_BUILD: 'live' });
+  // A client site changes its version only by a release.
+  assert.equal(fake.calls.some(({ url }) => url.includes('/dispatches')), false);
+  assert.equal(fake.state.runs.length, 0);
+  assert.equal((await fake.mark()).ended, true, 'only the site opens paid sales');
+  assert.equal(fake.db.read('applications/a1').status, 'ready');
+
+  // A rerun after the move finds the key on the site and every function in order.
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(fake.functionWrites(), 2);
+  assert.doesNotMatch(fake.lines.join(), /acct_|rk_|whsec_/, 'the public log names no account and no key');
+});
+
+test('a key from a newer connection survives the run before it', async () => {
+  const fake = await reconnectedSite();
+  const { consoleSecrets, db } = fake.deps;
+  const app = db.collection('applications').doc('a1');
+  const { readSecret, deleteSecret } = consoleSecrets;
+  const stripe = () => fake.db.read('applications/a1').connections.stripe;
+  // The Owner connects again after this run read the first key.
+  consoleSecrets.readSecret = async function read(id) {
+    const value = await readSecret.call(this, id);
+    if (id === 'connection-stripe-a1') {
+      consoleSecrets.readSecret = readSecret;
+      await consoleSecrets.writeSecret(id, 'rk_live_newer');
+      await app.update({ connections: { stripe: { ...stripe(), connectedAt: new Date(NOW + 1) } } });
+    }
+    return value;
+  };
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(await consoleSecrets.readSecret('connection-stripe-a1'), 'rk_live_newer');
+
+  // Its own run moves it, and no other connection can start during the delete.
+  fake.state.stripeToken = 'rk_live_newer';
+  let until = null;
+  consoleSecrets.deleteSecret = async function remove(id) {
+    until = stripe().change.until;
+    return deleteSecret.call(this, id);
+  };
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.ok(until > new Date(NOW));
+  assert.equal(await fake.siteToken(), 'rk_live_newer');
+  assert.equal(await consoleSecrets.readSecret('connection-stripe-a1'), null);
+  assert.deepEqual([stripe().connected, stripe().change], [true, undefined], 'the mark is gone');
+});
+
+test('a connection that Stripe ends during the move stays ended', async () => {
+  const { recordStripeDeauthorization } = require('../console/functions/src/connections.cjs');
+  const fake = await reconnectedSite();
+  fake.state.clock = NOW + 60_000;
+  const { consoleSecrets, db } = fake.deps;
+  const { deleteSecret } = consoleSecrets;
+  consoleSecrets.deleteSecret = async function remove(id) {
+    // Stripe ended it one second after the connection. The notice arrives late.
+    await recordStripeDeauthorization(db, { account: 'acct_1', livemode: true, created: Math.floor(NOW / 1000) + 1 }, fake.deps.now());
+    return deleteSecret.call(this, id);
+  };
+  assert.equal(await connect(fake), 1);
+  assert.match(fake.lines.join(), /Stripe ended the connection during the move/);
+  assert.equal(fake.db.read('applications/a1').connections.stripe, undefined);
+  assert.equal(fake.db.read('console_connections/a1').stripe, undefined);
+  assert.equal(fake.state.runs.length, 0);
+});
+
+test('a connection that Stripe ended is never live again when the move stops half way', async () => {
+  const { recordStripeDeauthorization } = require('../console/functions/src/connections.cjs');
+  const ended = (fake) => recordStripeDeauthorization(fake.db, { account: 'acct_1', livemode: true, created: Math.floor(NOW / 1000) + 1 }, fake.deps.now());
+  // Before the move's own mark: the connection is gone, which is not a newer one.
+  const before = await reconnectedSite();
+  const { readSecret } = before.deps.consoleSecrets;
+  before.deps.consoleSecrets.readSecret = async function read(id) {
+    const value = await readSecret.call(this, id);
+    await ended(before);
+    return value;
+  };
+  assert.equal(await connect(before), 1);
+  assert.match(before.lines.join(), /Stripe ended the connection during the move/);
+  assert.equal(before.functionWrites(), 0);
+
+  // After a delete that failed, while the mark is still held.
+  const after = await reconnectedSite();
+  after.deps.consoleSecrets.deleteSecret = async () => { throw new Error('fixture delete failure'); };
+  assert.equal(await connect(after), 1);
+  await ended(after);
+  assert.equal(after.db.read('applications/a1').connections.stripe.connected, false);
+});
+
+test('a test connection reaches only a test-mode site', async () => {
+  const token = 'rk_test_fixture';
+  const fake = await reconnectedSite({ livemode: false, token, cloud: { stripeToken: token } });
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(await fake.siteToken(), token);
+  assert.equal(fake.state.endpoints.length, 1);
+  assert.equal(fake.db.read('console_stripe_routes/acct_1'), undefined);
+});
+
+test('a connection that does not fit the site changes nothing', async () => {
+  const cases = {
+    'a test key on a live site': { livemode: false, variables: { EVENT_STRIPE_MODE: 'live' } },
+    'a key in test mode with a live record': { token: 'rk_test_fixture' },
+    'a live key on a test site': { variables: { EVENT_STRIPE_MODE: 'test' } },
+    'no Stripe on the site': { variables: { EVENT_TICKETING_PROVIDER: 'manual' } },
+    'the Environment of another request': { variables: { EVENTRUNNER_REQUEST_ID: 'a2' } },
+    'another account on the site': { site: 'acct_2' },
+    'another account in the build record': { record: { stripeRouteAccountId: 'acct_2' } },
+    'a key for another account': { answers: 'acct_2' },
+    'a key that Stripe refuses': { refused: true },
+    'no connection': { app: { connections: {} } },
+  };
+  for (const [label, { site, answers, refused, ...options }] of Object.entries(cases)) {
+    const fake = await reconnectedSite(options);
+    if (site) await fake.client.collection('config').doc('providers').set({ ticketing: { stripeAccountId: site } });
+    if (answers) fake.state.stripeAccountId = answers;
+    if (refused) fake.state.stripeToken = 'other';
+    assert.equal(await connect(fake), 1, label);
+    assert.equal(await fake.siteToken(), 'rk_live_ended', label);
+    assert.equal(fake.state.runs.length, 0, label);
+    assert.equal(fake.db.read('console_stripe_routes/acct_1'), undefined, label);
+    assert.doesNotMatch(fake.lines.join(), /acct_|rk_|whsec_/, label);
+  }
+});
+
+test('a deploy that is running cannot leave the old key on a function', async () => {
+  const fake = await reconnectedSite();
+  const run = { id: 9, display_title: 'Deploy nclocal', status: 'in_progress', created_at: new Date(NOW).toISOString() };
+  const waiting = { ...run, id: 8, status: 'waiting' };
+  const other = { ...run, id: 7, display_title: 'Deploy other' };
+  fake.state.runs = [other, waiting, run];
+  const { sleep } = fake.deps;
+  let writesBefore = null;
+  fake.deps.sleep = async (ms) => {
+    if (run.status !== 'completed') {
+      writesBefore = fake.functionWrites();
+      // The deploy read the old version when it began, and writes it last.
+      run.status = 'completed';
+      fake.state.functions[2].serviceConfig.secretEnvironmentVariables.push({ key: 'TICKETING_API_TOKEN', projectId: PROJECT, secret: 'TICKETING_API_TOKEN', version: '1' });
+    }
+    return sleep(ms);
+  };
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(writesBefore, 0, 'it waits for the deploy');
+  assert.deepEqual(fake.versions().map((held) => held.TICKETING_API_TOKEN), ['2', '2', '2']);
+});
+
+test('a site whose functions cannot take the key does not count as connected', async () => {
+  const none = await reconnectedSite();
+  none.state.functions.splice(0, 2);
+  assert.equal(await connect(none), 1);
+  assert.match(none.lines.join(), /no function reads the Stripe key/);
+  const broken = await reconnectedSite();
+  broken.state.functions[1].state = 'FAILED';
+  assert.equal(await connect(broken), 1);
+  assert.match(broken.lines.join(), /is not active/);
+});
+
+test('a run that fails leaves paid sales closed, and the last step tells the site and the operators', async () => {
+  const fake = await reconnectedSite();
+  fake.state.functionsRefused = true;
+  assert.equal(await connect(fake), 1);
+  // The functions still read the old version, and cannot start without it.
+  assert.ok(fake.deps.clientSecrets().older.has('TICKETING_API_TOKEN'));
+  assert.equal(await connectStripeStopped({ appId: 'a1', deps: fake.deps }), 0, fake.lines.join());
+  const mark = await fake.mark();
+  assert.equal(mark.ended, true);
+  assert.equal(mark.reconnect.state, 'failed');
+  const notices = fake.mailer.sent.filter(({ kind }) => kind !== 'status');
+  assert.ok(notices.length > 0);
+  assert.match(JSON.stringify(notices), /connected Stripe again/);
+  assert.doesNotMatch(JSON.stringify([notices, fake.lines]), /acct_|rk_|whsec_/);
+
+  // A later run works, because the key is already on the site.
+  fake.state.functionsRefused = false;
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(fake.deps.clientSecrets().older.size, 0);
+  // The site is open again, so a late failure note must not close it.
+  await fake.client.collection('ticket_catalog').doc('connection').set({});
+  assert.equal(await connectStripeStopped({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(await fake.mark(), {});
+});
+
+test('connecting Stripe is one operation of its own', () => {
+  const app = ['--application', 'a1'];
+  assert.equal(parseArgs([...app, '--connect-stripe']).connectStripe, true);
+  assert.equal(parseArgs([...app, '--connect-stripe-stopped']).connectStripeStopped, true);
+  for (const other of ['--test-mode', '--mark-stopped', '--sync-access', '--connect-stripe-stopped']) {
+    assert.equal(parseArgs([...app, '--connect-stripe', other]), null, other);
+  }
 });
 
 test('sync preserves a custom standalone address through mounted publication and rollback', async () => {
