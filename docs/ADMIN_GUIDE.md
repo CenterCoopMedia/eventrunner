@@ -434,6 +434,8 @@ Events is on the rail only while **Small events** is on in Features, which is fo
 
 **Co-organizers.** If other organizations run the event with you, add up to six of them under **Co-organizers**. Each needs a name and can have a website and a logo. The event page then has an **Organized by** section with your organization first, and the calendar entry that a visitor adds from the page names all of you. The emails to people who sign up, and their calendar file, have a line such as “Organized by Example Press Club and Example Library”, with no logos. A change to the co-organizers sends no email. Your organization still sends the emails and holds the sign-ups, and a co-organizer gets no access to the admin.
 
+**How many signed up.** The **Sign-ups** column of the event list shows the number of people signed up. An event with a limit also shows its places, such as “12 of 40”. The column is empty for an event that takes no sign-ups.
+
 **Duplicate an event.** Press **Duplicate** on an event's row to start a new event from it, such as the next session of a monthly workshop. The copy keeps the text, the picture, the co-organizers, the people, the place and the sign-up settings. It has no date, and the meeting link and the people who signed up are not copied. Nothing is saved until you press **Save** or **Publish**.
 
 **Preview a draft.** Save the event, then select **Preview draft** at the top of its panel. The event's page opens in a new tab with your saved changes. Only your team can open it. Sign-up, calendar and share do not work in a preview. An event with a site of its own has no page here, so it has no preview.

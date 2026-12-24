@@ -201,8 +201,39 @@ describe('an online event with no meeting link', () => {
     // The rows wait for the links, so no mark moves them later.
     expect(screen.queryByRole('button', { name: 'Flagship: Clinic' })).toBeNull();
     act(() => adminErrors.get('event_private')(new Error('offline')));
+    act(() => adminSubscriptions.get('event_signup_totals')([]));
     expect((await screen.findAllByRole('button', { name: 'Flagship: Clinic' })).length).toBeGreaterThan(0);
     expect(screen.queryByText('No meeting link')).toBeNull();
+  });
+});
+
+describe('the sign-up count in the list', () => {
+  const rowText = (title) => [...new Set(screen.getAllByText(title, { selector: 'b' }).map((name) => (name.closest('tr') ? name.closest('tr').cells[3].textContent : null)))].find((text) => text !== null);
+  const events = [
+    event('Clinic', { signup: true, capacity: 1200 }), event('Open', { signup: true }), event('New', { signup: true }),
+    event('Closed', { signup: false }), event('No sign-up'),
+  ];
+
+  it('shows the people signed up, with the places, and nothing for an event that takes none', async () => {
+    await renderAt('/admin/events');
+    await pushEvents(events, []);
+    act(() => adminSubscriptions.get('event_signup_totals')([{ id: 'Clinic', registered: 1012 }, { id: 'Open', registered: 7 }, { id: 'Closed', registered: 4 }]));
+    await screen.findAllByText('1,012 of 1,200');
+    expect(['Clinic', 'Open', 'New', 'Closed', 'No sign-up'].map(rowText)).toEqual(['1,012 of 1,200', '7', '0', '4', '']);
+    // The phone's card says the same in words.
+    expect(screen.getByText(/ · 7 signed up$/)).toBeInTheDocument();
+  });
+
+  it('shows no number when the counts could not be read, and the list still opens', async () => {
+    holdAdminCollections = true;
+    await renderAt('/admin/events');
+    await waitForListener(adminSubscriptions, 'event_signup_totals');
+    await pushEvents(events, []);
+    act(() => adminSubscriptions.get('event_private')([]));
+    expect(screen.queryByText('Clinic', { selector: 'b' })).toBeNull();
+    act(() => adminErrors.get('event_signup_totals')(new Error('offline')));
+    expect((await screen.findAllByText('Clinic', { selector: 'b' })).length).toBeGreaterThan(0);
+    expect(rowText('Clinic')).toBe('');
   });
 });
 

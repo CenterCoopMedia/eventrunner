@@ -15,11 +15,23 @@ export function useAdminEvents() {
  * so the list still opens; then no event is said to lack one.
  */
 export function useMeetingLinks() {
-  const [linked, setLinked] = useState(null);
+  const { docs, ready } = useServerDocs('event_private');
+  const linked = useMemo(() => docs && new Set(docs.filter((doc) => doc.joinUrl).map((doc) => doc.id)), [docs]);
+  return { ready, lacksLink: (id) => linked !== null && !linked.has(id) };
+}
+
+/** How many people signed up for each event. After a failed read, `countOf` answers null and not 0. */
+export function useSignupCounts() {
+  const { docs, ready } = useServerDocs('event_signup_totals');
+  const counts = useMemo(() => docs && new Map(docs.map((doc) => [doc.id, doc.registered])), [docs]);
+  return { ready, countOf: (id) => (counts ? counts.get(id) ?? 0 : null) };
+}
+
+function useServerDocs(name) {
+  const [docs, setDocs] = useState(null);
   const [failed, setFailed] = useState(false);
-  useEffect(() => subscribeAdminCollection('event_private', (docs, metadata) => {
-    if (metadata?.fromCache) return;
-    setLinked(new Set(docs.filter((doc) => doc.joinUrl).map((doc) => doc.id)));
-  }, () => setFailed(true)), []);
-  return { ready: linked !== null || failed, lacksLink: (id) => linked !== null && !linked.has(id) };
+  useEffect(() => subscribeAdminCollection(name, (next, metadata) => {
+    if (!metadata?.fromCache) setDocs(next);
+  }, () => setFailed(true)), [name]);
+  return { docs, ready: docs !== null || failed };
 }
