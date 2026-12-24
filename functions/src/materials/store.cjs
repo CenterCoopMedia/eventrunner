@@ -485,7 +485,7 @@ function assertMaterialAuthor({ sessionSnap, sessionId, actor }) {
   }
 }
 
-function assertMaterialRoom({ sessionSnap, sessionId }) {
+function assertMaterialRoom({ sessionSnap }) {
   const { materialCount } = sessionSnap.data() || {};
   const currentCount = typeof materialCount === 'number' ? materialCount : 0;
   if (currentCount >= MAX_MATERIALS_PER_SESSION) {

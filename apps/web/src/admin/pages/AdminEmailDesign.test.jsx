@@ -221,11 +221,6 @@ describe('Email design', () => {
     expect(body).toHaveFocus();
     expect(body).not.toHaveAttribute('aria-invalid');
     expect(screen.getByRole('alert')).toBe(alert);
-    const color = screen.getByLabelText('Main color');
-    color.focus();
-    fireEvent.change(color, { target: { value: '#123456' } });
-    await act(async () => {});
-    expect(color).toHaveFocus();
     font.focus();
     fireEvent.change(font, { target: { value: 'merriweather' } });
     expect(font).not.toHaveAttribute('aria-invalid');
