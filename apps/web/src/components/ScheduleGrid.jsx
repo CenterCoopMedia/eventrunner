@@ -34,6 +34,7 @@
 // forward after focus moves on, and `aria-pressed` is the record of that
 // choice. The traced line is the same interaction with Atlas's tokens on
 // (--schedule-trace-width): the column's cells connect down the sheet.
+import { dayLabel } from 'shared/dayLabel';
 import { useState } from 'react';
 import { useLocation } from 'react-router';
 import { sessionMovement, sessionRoom } from 'shared/venue';
@@ -164,8 +165,8 @@ export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, 
   return (
     <table className={by === 'room' ? 'schedule-grid schedule-grid--rooms' : 'schedule-grid'} style={{ '--schedule-columns': columns.length }}>
       <caption className="sr-only">{by === 'room'
-        ? text(`${day.label}, sessions by room`, `${day.label}, sesiones por sala`)
-        : text(`${day.label}, sessions by track`, `${day.label}, sesiones por tema`)}</caption>
+        ? text(`${day.label}, sessions by room`, `${dayLabel(day.label, 'es')}, sesiones por sala`)
+        : text(`${day.label}, sessions by track`, `${dayLabel(day.label, 'es')}, sesiones por tema`)}</caption>
       <thead>
         <tr>
           <th scope="col" className="schedule-grid__corner">

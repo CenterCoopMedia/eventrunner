@@ -2053,6 +2053,19 @@
      running over the identity. Labels that fit wrap as whole links. */
   .site-header-bar > .site-header-nav[data-placement='top'] > ul:first-child { justify-content: flex-end; overflow-wrap: anywhere; }
   .site-header-cta { display: flex; justify-content: flex-end; min-inline-size: 0; }
+  /* The language choice ends the navigation's row, under the identity and
+     the actions, at every width from 640px. The rows do not depend on what
+     fits: the account's controls arrive after the first paint, and a bar
+     that went from one row to two for them moved the page. Its box is held
+     before its code loads. With the navigation at the side it ends the
+     identity's row. */
+  .site-header-languages { grid-area: languages; inline-size: 6.25rem; min-block-size: calc(2.75rem + 2px); }
+  .site-header-bar:has(> .site-header-languages) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "identity cta cta" "nav nav languages";
+  }
+  .site-header-bar:has(> .site-header-languages):not(:has(> .site-header-nav)) { grid-template-areas: "identity cta languages"; }
+  .site-header-bar:has(> .site-header-languages) > .site-header-nav[data-placement='top'] > ul:first-child { justify-content: flex-start; }
   .site-header-dateline { margin-block-start: var(--space-3xs); }
   /* The compact nameplate keeps its lockup but not its own rules (borders,
      the double rule drawn as a background, the title-page frame): the
@@ -2068,10 +2081,10 @@
   @media (min-width: 1024px) {
     /* The empty track supplies spacing in a compact desktop header. Keep
        the gaps before the nav and actions without a second spacer gap. */
-    .site-header--compact > .site-header-bar:has(> .site-header-nav[data-placement='top']) {
+    .site-header--compact > .site-header-bar:not(:has(> .site-header-languages)):has(> .site-header-nav[data-placement='top']) {
       column-gap: 0;
     }
-    .site-header--compact > .site-header-bar:has(> .site-header-nav[data-placement='top']) > :is(.site-header-nav, .site-header-actions) {
+    .site-header--compact > .site-header-bar:not(:has(> .site-header-languages)):has(> .site-header-nav[data-placement='top']) > :is(.site-header-nav, .site-header-actions) {
       margin-inline-start: var(--space-sm);
     }
   }

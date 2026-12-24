@@ -761,6 +761,7 @@ export default function Layout() {
                 <RegistrationAction placement="header" />
               </div>
             )}
+            languages={bilingual && !compactHeader ? languages(true) ?? <span /> : null}
             name={historicalDemo && markSrc && !markFailed ? '' : plate.name}
             dates={plate.dates}
             place={plate.edition}
@@ -808,8 +809,9 @@ export default function Layout() {
           </Header>
           {/* The row's height is held from the first paint, before the
               language code has loaded (#2225), and the space round it keeps the
-              buttons off the rule above and the header's edge below. */}
-          {bilingual && !phoneHeader ? (
+              buttons off the rule above and the header's edge below. The
+              classic phone header only: from 640px the choice is in the bar. */}
+          {bilingual && compactHeader && !phoneHeader ? (
             <div className="no-print py-xs">
               <div className="touch-target">{languages(false)}</div>
             </div>
@@ -857,6 +859,9 @@ export default function Layout() {
             <p className="font-heading text-body font-semibold text-text-primary">
               {eventConfig?.name}
             </p>
+            {/* The classic phone header has this note beside the languages, and
+                the phone layouts have it in their menu. */}
+            {language === 'es' && !compactHeader ? <p className="mt-2xs">Puede haber textos en inglés.</p> : null}
             <FooterCoOrganizers coOrganizers={siteCoOrganizers({ event: eventConfig, features })} text={text} linkClass={FOOTER_LINK_CLASS} />
             <FooterContent blocks={footerContent} />
             <div className="grid gap-sm lg:grid-cols-2 lg:gap-lg">

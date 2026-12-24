@@ -403,11 +403,14 @@ export default function ContentPage() {
         <LoadingState pageLoad label={text('Loading this page…', 'Cargando…')} recover onRetry={retryContent} />
       ) : baseSections.length === 0 && !trailingMap && !contactFormInbox && missingPerformanceClauses.length === 0 ? (
         <EmptyState
-          title="Nothing here yet"
-          description="This page is published but has no visible content. Check back soon."
+          title={text('Nothing here yet', 'Todavía no hay nada aquí')}
+          description={text(
+            'This page is published but has no visible content. Check back soon.',
+            'Esta página está publicada, pero todavía no tiene contenido visible. Vuelve pronto.',
+          )}
           action={
             <Link to="/" className={primaryActionClass}>
-              Go to the home page
+              {text('Go to the home page', 'Ir a la página de inicio')}
             </Link>
           }
         />

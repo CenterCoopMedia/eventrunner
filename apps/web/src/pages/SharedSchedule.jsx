@@ -16,6 +16,7 @@
 // listener's refusal (the rules deny a read the projection withholds)
 // lands on the same denial path as a private schedule: the reason, never
 // the sessions.
+import { dayLabel } from 'shared/dayLabel';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
@@ -219,7 +220,7 @@ export default function SharedSchedule() {
               variant="folio"
               level={2}
               id={`shared-day-${day.id}`}
-              title={day.label}
+              title={dayLabel(day.label, language)}
               folio={
                 formatDayDate(day, eventConfig.timezone, language) ? (
                   <time dateTime={day.date}>{formatDayDate(day, eventConfig.timezone, language)}</time>

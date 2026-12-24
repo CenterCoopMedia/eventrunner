@@ -302,6 +302,17 @@ test('a session with an untranslated description stays in one language', async (
   assert.match(await htmlOf(clinic({ title: 'Clínica', description: 'Sobre archivos.' }), { url: '/low-bandwidth?lang=es' }), /Clínica/);
 });
 
+test('a fact label that setup wrote is in Spanish on the Spanish page', async () => {
+  const event = { ...seed()['config/event'], contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const data = seed({
+    'config/event': event,
+    'cmsPages/safety': page({ label: 'Safety', path: '/safety', sections: [{ id: 'info', label: 'Info' }] }),
+    'cmsContent/where': block({ section: 'info', field: 'where', blockType: 'fact', label: 'Where', value: 'Pier 4' }),
+  });
+  assert.match(await htmlOf(data, { url: '/low-bandwidth?lang=es' }), /<b lang="es">Dónde:<\/b> Pier 4/);
+  assert.match(await htmlOf(data), /<b>Where:<\/b> Pier 4/);
+});
+
 test('words with no translation are marked with the language they are in', async () => {
   const event = { ...seed()['config/event'], contentLanguages: { default: 'en', available: ['en', 'es'] } };
   const data = seed({

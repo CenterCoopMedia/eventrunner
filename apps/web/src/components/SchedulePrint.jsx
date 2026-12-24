@@ -19,6 +19,7 @@
 // IT IS NOT A SECOND COPY OF THE PAGE ON SCREEN. `display: none` outside
 // print media keeps it out of the layout AND out of the accessibility
 // tree, so a screen reader never meets a session twice (index.css).
+import { dayLabel } from 'shared/dayLabel';
 import { memo } from 'react';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { formatDayDate } from '../lib/eventTime.js';
@@ -59,7 +60,7 @@ export default memo(function SchedulePrint({ days, sessionsByDay, columns, event
         return (
           <section key={day.id} className="schedule-print__day">
             <h2 className="schedule-print__day-head">
-              {day.label}
+              {dayLabel(day.label, language)}
               {date ? <span className="schedule-print__date">{date}</span> : null}
             </h2>
             {entries.length === 0 ? (

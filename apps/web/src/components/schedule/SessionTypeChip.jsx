@@ -31,13 +31,13 @@ export function SessionTypeIcon({ format, className = 'session-type__icon' }) {
  * @param {{ format?: unknown, slot?: number, named?: boolean }} props
  */
 export default function SessionTypeChip({ format, slot = 1, named = false }) {
-  const { text } = usePublicLanguage();
+  const { text, language } = usePublicLanguage();
   if (typeof format !== 'string' || !format) return null;
   return (
     <span className="session-type" data-type-slot={slot}>
       {named ? <span className="sr-only">{text('Format: ', 'Formato: ')}</span> : null}
       <SessionTypeIcon format={format} />
-      {sessionTypeLabel(format)}
+      {sessionTypeLabel(format, language)}
     </span>
   );
 }

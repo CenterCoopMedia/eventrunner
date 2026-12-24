@@ -3,7 +3,7 @@ import { controlStateClass, quietActionClass } from './controlClasses.js';
 
 export const languageLabels = { en: 'English', es: 'Español' };
 
-// `short` is the phone header's second row (#2055): EN and ES in one
+// `short` is the header's own (#2055), beside or under the ticket button: EN and ES in one
 // segmented control, so the pair is one outline with a hairline inside. The
 // name read aloud stays the language's own, and starts with the letters shown.
 export default function LanguageChoice({ short = false }) {

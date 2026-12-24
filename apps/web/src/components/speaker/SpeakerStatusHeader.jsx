@@ -1,6 +1,7 @@
 // The speaker dashboard's event status (M12 issue #211): the public event
 // countdown beside the next session assigned to this signed-in speaker.
 // Session identity comes only from the canonical speaker id on cmsSchedule.
+import { dayLabel } from 'shared/dayLabel';
 import { getEventPhase } from 'shared/config/lifecycle';
 import { sessionRoom } from 'shared/venue';
 import EventCountdown from '../EventCountdown.jsx';
@@ -40,7 +41,7 @@ export default function SpeakerStatusHeader({ eventConfig, scheduleData, speaker
           {nextSession ? (
             <>
               <p className="mt-sm font-data text-caption text-text-secondary">
-                {day?.label ? <span>{day.label}</span> : null}
+                {day?.label ? <span>{dayLabel(day.label, language)}</span> : null}
                 {day?.label && range ? ' · ' : null}
                 {range ? (
                   <span className="font-mono">

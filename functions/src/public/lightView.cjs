@@ -29,6 +29,8 @@ const { internalRoutePath, withContentLanguage } = require('shared/languageUrls'
 const {
   contentLanguages, resolveContentVariant, selectContentLanguage,
 } = require('shared/contentLanguages');
+const { resolveDisplayVariant } = require('shared/builtInSpanish');
+const { dayLabel } = require('shared/dayLabel');
 const { isStarterContent, isStarterText, publicContentDoc } = require('shared/seed');
 const { RICH_TEXT_ALLOWED_TAGS, RICH_TEXT_DROP_WITH_CONTENT_TAGS } = require('shared/richText');
 const { partsIn, isCalendarDate, isKnownTimeZone, resolveEventDateTime } = require('shared/eventDateTime');
@@ -72,7 +74,7 @@ const PAGE_FIELDS = ['label', 'title', 'path', 'url', 'systemPage', 'visible', '
 // organizer's, then removes them.
 const BLOCK_FIELDS = [
   'publishedBy', 'publishedByUid', 'updatedBy',
-  'blockType', 'section', 'order', 'seeded', 'translations', 'publishedAt',
+  'blockType', 'section', 'field', 'order', 'seeded', 'translations', 'publishedAt',
   'value', 'label', 'note', 'text', 'heading', 'alt', 'caption', 'address', 'useEventVenue', 'url', 'buttonLabel',
   'buttonUrl', 'takeaway', 'description', 'source', 'attribution', 'question', 'answer', 'group', 'name', 'price',
   'benefits',
@@ -238,7 +240,7 @@ function blockHtml(block, { resolveLink, venue }) {
     case 'stat': return paragraph([[text(block.value), text(block.label)].filter(Boolean).join(' '), text(block.takeaway),
       text(block.description), text(block.source)].filter(Boolean).join('\n'));
     case 'fact': return text(block.label) && text(block.value)
-      ? `<p><b>${escapeHtml(text(block.label))}:</b> ${escapeHtml(text(block.value))}${
+      ? `<p><b${block.labelLanguage ? ` lang="${block.labelLanguage}"` : ''}>${escapeHtml(text(block.label))}:</b> ${escapeHtml(text(block.value))}${
         text(block.note) ? `<br>${escapeHtml(text(block.note))}` : ''}</p>` : '';
     case 'quote': return text(block.text)
       ? `<blockquote>${paragraph(block.text)}${paragraph(block.attribution)}</blockquote>` : '';
@@ -367,7 +369,7 @@ function scheduleHtml({ event, sessions, speakers, language, locale, t }) {
     };
     const date = dayDate(day, locale);
     // A day labelled "Friday" is already named by "Friday, March 27, 2026".
-    const label = date.toLowerCase().startsWith(text(day.label).toLowerCase()) ? '' : text(day.label);
+    const label = date.toLowerCase().startsWith(text(day.label).toLowerCase()) ? '' : dayLabel(text(day.label), language);
     const heading = [label, date].filter(Boolean).join(' · ') || day.id;
     const entries = daySessions.filter((session) => !parentOf(session))
       .map((session) => item(day, session, daySessions.filter((child) => parentOf(child) === session)));
@@ -417,9 +419,9 @@ function pageHtml(page, { blocks, event, language, ...context }) {
   return page.sections.map((section) => {
     const body = blocksHtml(blocks.filter((block) => block.section === section.id)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-      .map((block) => resolveContentVariant(block, 'block', language, event)), { ...context, language });
+      .map((block) => resolveDisplayVariant(block, 'block', language, event)), { ...context, language });
     if (!body) return '';
-    const variant = resolveContentVariant(section, 'section', language, event);
+    const variant = resolveDisplayVariant(section, 'section', language, event);
     const label = text(variant.value.label);
     return `${label && !isStarterText(label) && !hasHiddenHeading(section, page) ? `<h3${langAttr(variant.language, language)}>${escapeHtml(label)}</h3>` : ''}${body}`;
   }).join('');
@@ -478,7 +480,7 @@ function renderLightView({ event, features, content, publicBase, language, readA
   const context = { resolveLink, venue: event.venue ?? {}, t };
   /** A page's name as HTML. */
   const nameOf = (page) => {
-    const variant = resolveContentVariant(page, 'page', language, event);
+    const variant = resolveDisplayVariant(page, 'page', language, event);
     const heading = pageHeading(variant.value);
     return heading ? words(heading, langAttr(variant.language, language)) : escapeHtml(page.id);
   };

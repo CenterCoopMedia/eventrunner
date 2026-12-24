@@ -44,7 +44,8 @@ import { pagePreviewContent } from '../pagePreviewContent.js';
 import { withoutSwitchedOffLinks } from '../../lib/linkTargets.js';
 import ContentContext, { prepareTimelineDocs } from '../../contexts/ContentContext.jsx';
 import { readAdminPage, subscribeAdminCollection } from '../adminSource.js';
-import { contentLanguages, resolveContentVariant } from 'shared/contentLanguages';
+import { resolveDisplayVariant } from 'shared/builtInSpanish';
+import { contentLanguages } from 'shared/contentLanguages';
 import { buildNavItems } from '../../lib/siteNavigation.js';
 import { pageSectionPath } from '../../lib/adminPaths.js';
 import { VENUE_MAP_PAGE_ID, VENUE_MAP_SECTION_ID, resolveVenueMap } from 'shared/venue';
@@ -315,7 +316,7 @@ function PageEditor({ mode, block, onCreated }) {
   // its approved Spanish copy (PublicLanguageRuntime), so the preview does.
   const opensInSpanish = contentLanguages(eventConfig).default === 'es';
   const inPublicLanguage = (record, kind) => (opensInSpanish && record
-    ? resolveContentVariant(record, kind, 'es', eventConfig).value
+    ? resolveDisplayVariant(record, kind, 'es', eventConfig).value
     : record);
   // The published timeline entries, from the timeline collection itself:
   // the page's content provider may be showing drafts (?preview=1).

@@ -1,5 +1,7 @@
 'use strict';
 
+const { dayLabel } = require('./dayLabel.cjs');
+
 // The event days a ticket is valid on, in words (#2454): the door, the order,
 // the export, checkout, the ticket and its email all say them the same way.
 
@@ -17,7 +19,7 @@ function eventDayName(day, days, language = 'en') {
     .format(new Date(`${day.date}T12:00:00Z`));
   const name = language === 'es' ? date.replace(',', '') : date;
   const shared = days.some((other) => other.id !== day.id && other.date === day.date);
-  return shared && day.label ? `${name} (${day.label})` : name;
+  return shared && day.label ? `${name} (${dayLabel(day.label, language)})` : name;
 }
 
 /** The names of these days, in event order. */

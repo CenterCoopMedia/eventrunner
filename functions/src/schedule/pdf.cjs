@@ -32,6 +32,7 @@
  */
 
 const { speakerDisplayName, isPubliclyVisibleSpeaker } = require('shared/speaker');
+const { dayLabel } = require('shared/dayLabel');
 const { contentLanguages, resolveContentVariant, selectContentLanguage } = require('shared/contentLanguages');
 const { sessionPlainTitle } = require('shared/sessionCancelled');
 const { sessionRoom } = require('shared/venue');
@@ -311,7 +312,7 @@ async function buildSchedulePdf({
     return { page, y: y - 28 };
   }
 
-  const dayLabelOf = (day) => (isNonEmptyString(day?.label) ? day.label : day?.date || day?.id || '');
+  const dayLabelOf = (day) => (isNonEmptyString(day?.label) ? dayLabel(day.label, language) : day?.date || day?.id || '');
 
   if (grouped.length === 0) {
     // No configured days at all — still emit a valid single-page PDF with

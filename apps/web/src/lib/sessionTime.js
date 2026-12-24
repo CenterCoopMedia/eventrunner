@@ -3,6 +3,7 @@
 // stays out of the public first paint. The zone and date rules it builds on
 // are in lib/eventTime.js. The stored clock grammar and the instants are the
 // shared package's, which the save checks and the calendar address use too.
+import { dayLabel } from 'shared/dayLabel';
 import { clock24, compareStartTimes, resolveSessionInstants } from 'shared/time';
 import { DISPLAY_LOCALE, dateTimeFields, formatDayHours, formatterForZone, zoneLabel } from './eventTime.js';
 
@@ -136,7 +137,7 @@ export function formatSessionStart(eventConfig, session, language) {
  * called by its hours.
  */
 export function publicDayName(day, days, language) {
-  const label = typeof day?.label === 'string' ? day.label.trim() : '';
+  const label = dayLabel(day?.label, language).trim();
   const shared = days.some((other) => other !== day && other?.date === day?.date);
   const hours = shared || !label ? formatDayHours(day?.startTime, day?.endTime, language) : null;
   return [label, hours].filter(Boolean).join(' · ');

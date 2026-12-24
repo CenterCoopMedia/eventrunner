@@ -53,6 +53,22 @@ export function sessionTypeSlots(formats) {
   return slots;
 }
 
+// The everyday format words, in Spanish. Only a format that is one of these
+// words and nothing more: "Workshop" reads "Taller", and "Data workshop" is
+// the organizer's own name for it and stays as typed.
+const SPANISH = new Map(Object.entries({
+  keynote: 'Conferencia principal', plenary: 'Plenaria', workshop: 'Taller', training: 'Capacitación', panel: 'Panel',
+  discussion: 'Conversación', roundtable: 'Mesa redonda', session: 'Sesión', talk: 'Charla', presentation: 'Presentación',
+  'lightning talk': 'Charla relámpago', 'lightning talks': 'Charlas relámpago', break: 'Pausa', lunch: 'Almuerzo',
+  breakfast: 'Desayuno', dinner: 'Cena', reception: 'Recepción', social: 'Encuentro social', 'check-in': 'Registro', registration: 'Registro',
+}));
+const sessionTypeSpanish = (format) => SPANISH.get(format.trim().toLowerCase()) ?? null;
+
+/** A format as the plain tag says it: as stored, or its Spanish. */
+export function sessionFormatWord(format, language) {
+  return (language === 'es' && sessionTypeSpanish(format)) || format;
+}
+
 /**
  * A format as a chip says it, in sentence case ("Break", "Lightning talk"):
  * an all-lowercase format has its first letter raised; a format the
@@ -60,6 +76,8 @@ export function sessionTypeSlots(formats) {
  */
 export function sessionTypeLabel(format, language = 'en') {
   if (typeof format !== 'string' || !format) return '';
+  const spanish = language === 'es' ? sessionTypeSpanish(format) : null;
+  if (spanish) return spanish;
   if (format !== format.toLocaleLowerCase(language)) return format;
   return format.charAt(0).toLocaleUpperCase(language) + format.slice(1);
 }

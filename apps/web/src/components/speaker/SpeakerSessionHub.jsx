@@ -3,6 +3,7 @@
 // The session list comes from the public schedule projection and is joined to
 // the account only by its canonical speaker id. Co-speakers resolve through
 // speakers_public, never through another speaker's canonical profile.
+import { dayLabel } from 'shared/dayLabel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import SectionHead from '../editorial/SectionHead.jsx';
 import { SelectField } from '../forms/publicForm.jsx';
@@ -38,7 +39,7 @@ function SessionDetails({ eventConfig, session }) {
     <dl className="grid gap-md sm:grid-cols-2">
       {sessionCancelled(session) ? <Detail term={text('Status', 'Estado')} className="sm:col-span-2">{text('Cancelled. This session will not take place.', 'Cancelada. Esta sesión no se realizará.')}</Detail> : null}
       <Detail term={text('Time', 'Hora')}>
-        {day?.label ? <span>{day.label}</span> : null}
+        {day?.label ? <span>{dayLabel(day.label, language)}</span> : null}
         {day?.label ? ' · ' : null}
         {range ? (
           <span className="font-mono">

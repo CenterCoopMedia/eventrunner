@@ -7,6 +7,7 @@
 // boxes are plain divs, so the status keeps its live region and the title
 // is the one heading. Facets beside a wide toolbar and the track grid are
 // not drawn: they exist only where an event has formats or tracks.
+import { dayLabel } from 'shared/dayLabel';
 import { getEventPhase } from 'shared/config/lifecycle';
 import { resolveAvatarStyle } from 'shared/themeAppearance';
 import { useParams } from 'react-router';
@@ -211,7 +212,7 @@ function ScheduleShape({ status }) {
           ) : null}
           <div className="map-grid mt-md">
             <div aria-hidden="true">
-              <SectionHead variant="folio" level={2} title={<Label text={day.label} />}
+              <SectionHead variant="folio" level={2} title={<Label text={dayLabel(day.label, language)} />}
                 folio={<><PlateNumber position={days.indexOf(day) + 1} />{date ? <Label text={date} /> : null}</>} />
               <Marginalia mark="squiggle" className="mt-3xs" />
               {grid ? (

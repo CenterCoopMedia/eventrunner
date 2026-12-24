@@ -61,7 +61,7 @@ function LinkGroups({ blocks }) {
         <div key={name || 'ungrouped'}>
           {name ? (
             <Folio as={`h${level}`} className="border-t-hairline border-t-rule-hairline pt-2xs">
-              {name}
+              {links.find((block) => block.groupLabel)?.groupLabel ?? name}
             </Folio>
           ) : null}
           <ul className="mt-xs space-y-3xs">
