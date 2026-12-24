@@ -137,10 +137,16 @@ export default function TicketStatus() {
     navigate('/tickets');
   }
 
-  const checkoutUrl = safeCheckoutUrl(order?.checkoutUrl);
+  // Stripe returns a buyer with this flag only after a finished checkout. An
+  // order that still reads open or unpaid is then an old read: say that the
+  // payment is being confirmed, and do not offer the same checkout again.
+  const confirming = search.get('completed') === '1' && order?.status === 'pending' &&
+    (Boolean(order.checkoutUrl) || order.paymentStatus === 'unpaid');
+  const paymentStatus = confirming ? 'pending' : order?.paymentStatus;
+  const checkoutUrl = confirming ? null : safeCheckoutUrl(order?.checkoutUrl);
   const canRecoverCheckout = order?.canRecoverCheckout === true;
   const hasCheckoutAction = Boolean(checkoutUrl) || canRecoverCheckout;
-  const failedClosedCheckout = order?.paymentStatus === 'failed' && !hasCheckoutAction;
+  const failedClosedCheckout = paymentStatus === 'failed' && !hasCheckoutAction;
   return (
     <article className="ticket-print-page min-w-0 space-y-lg text-body text-text-primary">
       {heading}
@@ -155,13 +161,13 @@ export default function TicketStatus() {
           <p role="status">{complete ? text('Your admission records have been issued. Each attendee can claim their own ticket with their verified email.', 'Tus entradas ya se emitieron. Cada asistente puede reclamar su entrada con su correo verificado.') : needsReview ? text('The organizers are reviewing a payment or admission exception. Contact them before attempting another payment.', 'Los organizadores están revisando un problema con el pago o con las entradas. Comunícate con ellos antes de intentar otro pago.') : paymentFailed ? text('Your bank did not complete the payment, so no tickets were issued and the seats held for this order were released. Place a new order to pay again.', 'Tu banco no completó el pago, así que no se emitieron entradas y se liberaron los lugares reservados para este pedido. Haz un pedido nuevo para volver a pagar.') : settling ? text('A bank payment can take up to four business days to clear. Your seats are held, and we email you when your tickets are issued.', 'Un pago bancario puede tardar hasta cuatro días hábiles en completarse. Tus lugares están reservados y te enviaremos un correo cuando se emitan tus entradas.') : refunded || terminal ? text('Check each ticket below for its current admission status. A cancelled ticket does not by itself mean money was refunded.', 'Consulta abajo el estado actual de cada entrada. Una entrada cancelada no significa por sí sola que se haya devuelto el dinero.') : text('Payment is not yet confirmed. You do not have new admission from this order until confirmation finishes.', 'El pago todavía no está confirmado. Este pedido no te da entradas nuevas hasta que termine la confirmación.')}</p>
           <dl className="grid min-w-0 gap-sm sm:grid-cols-2">
             <div><dt className="font-semibold">{text('Order reference', 'Número de pedido')}</dt><dd className="wrap-anywhere font-data">{order.orderId}</dd></div>
-            <div><dt className="font-semibold">{text('Payment', 'Pago')}</dt><dd>{order.status === 'free' ? text('No payment required', 'No requiere pago') : paymentStateWords(order.paymentStatus, text)}</dd></div>
+            <div><dt className="font-semibold">{text('Payment', 'Pago')}</dt><dd>{order.status === 'free' ? text('No payment required', 'No requiere pago') : paymentStateWords(paymentStatus, text)}</dd></div>
             <div><dt className="font-semibold">{text('Order total', 'Total del pedido')}</dt><dd className="font-data tabular-nums">{formatTicketMoney(order.totalAmount, order.currency)}</dd></div>
             <div><dt className="font-semibold">{text('Refund', 'Reembolso')}</dt><dd>{refundStateWords(order.refundStatus || 'none', text)}{order.refundedAmount > 0 ? ` — ${formatTicketMoney(order.refundedAmount, order.currency)}` : ''}</dd></div>
           </dl>
           {order.refundStatus && order.refundStatus !== 'none' ? <p>{text('A refund status describes the payment. Each ticket below shows whether it still grants admission.', 'El estado del reembolso se refiere al pago. Cada entrada de abajo muestra si todavía permite entrar al evento.')}</p> : null}
           {!complete && !terminal && !needsReview && !refunded ? <div className="space-y-sm no-print">
-            {order.paymentStatus === 'failed' && checkoutUrl ? <p>{text('Your latest payment attempt failed. The existing checkout can still accept a new payment attempt. Use the same checkout to try again.', 'Tu último intento de pago falló. La página de pago actual todavía acepta otro intento. Usa la misma página para intentarlo de nuevo.')}</p> : null}
+            {paymentStatus === 'failed' && checkoutUrl ? <p>{text('Your latest payment attempt failed. The existing checkout can still accept a new payment attempt. Use the same checkout to try again.', 'Tu último intento de pago falló. La página de pago actual todavía acepta otro intento. Usa la misma página para intentarlo de nuevo.')}</p> : null}
             {failedClosedCheckout ? <p>{text('Your latest payment attempt failed. Contact the organizers before trying to pay again.', 'Tu último intento de pago falló. Comunícate con los organizadores antes de volver a pagar.')}</p> : null}
             {settling ? null : <p>{text('Closing Stripe or returning here does not cancel its payment session. If you have already paid, allow confirmation to finish. Do not submit another payment to speed it up.', 'Cerrar Stripe o volver aquí no cancela la sesión de pago. Si ya pagaste, espera a que termine la confirmación. No hagas otro pago para acelerarla.')}</p>}
             {hasCheckoutAction && order.expiresAt ? <p>{text('Checkout expires', 'La página de pago vence:')} {formatTicketTime(order.expiresAt, eventConfig.timezone, language)}.</p> : null}

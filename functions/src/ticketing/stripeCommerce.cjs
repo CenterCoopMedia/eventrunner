@@ -405,7 +405,9 @@ function checkoutRequestFor(order, publicBase, { stripeDescription = '', eventNa
     metadata,
     payment_intent_data: { ...(description ? { description } : {}), metadata: { ...metadata } },
     expires_at: Math.floor(Date.parse(order.expiresAt) / 1000),
-    success_url: returnUrl,
+    // Stripe sends the buyer here only after a finished checkout. The order
+    // page reads the flag for its words only, never as proof of payment.
+    success_url: `${returnUrl}&completed=1`,
     cancel_url: `${returnUrl}&cancelled=1`,
   };
 }

@@ -729,6 +729,26 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     }
   });
 
+  for (const [width, language, payment, heading] of [
+    [390, 'es', 'Confirmando el pago', 'Estamos confirmando tu pedido'], [1280, 'en', 'Confirming payment', 'We are confirming your order'],
+  ]) test(`a buyer back from Stripe reads that the payment is being confirmed, ${language} at ${width}px`, async ({ page }) => {
+    await adminDb().doc('config/event').set({ contentLanguages: BILINGUAL }, { merge: true });
+    try {
+      await useStripeDeploy(page, { spanish: true });
+      await page.setViewportSize({ width, height: 900 });
+      await mockEndpoint(page, 'ticketingOrderStatus', async () => ({ ...ORDER, status: 'pending', paymentStatus: 'unpaid', checkoutUrl: 'https://checkout.stripe.com/c/pay/synthetic', tickets: [] }));
+      await signIn(page, ADMIN_EMAIL);
+      await page.goto(`/tickets/status?orderId=${ORDER.orderId}&completed=1&lang=${language}`);
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+      await expect(page.getByText(payment, { exact: true })).toBeVisible();
+      await expect(page.locator('a[href^="https://checkout.stripe.com"]')).toHaveCount(0);
+      await assertPageFits(page, `Return from Stripe at ${width}px`);
+      await screenshot(page, `stripe-return-confirming-${language}-${width}`);
+    } finally {
+      await adminDb().doc('config/event').set({ ...originalEvent, historicalDemo: false });
+    }
+  });
+
   test('staff read an order whose names were deleted a year after the event', async ({ page }) => {
     const deleted = { ...ORDER, purchaserEmail: '', purchaser: { email: '' }, namesDeletedAt: '2028-03-12T05:00:00.000Z' };
     const orders = [deleted, ...[1, 2, 3].map((n) => ({ ...deleted, id: `${ORDER.orderId}-${n}`, orderId: `${ORDER.orderId}-${n}` }))];
