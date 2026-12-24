@@ -1844,8 +1844,8 @@
   }
 
   /* THE NOTICE BAR (record §3.2): a site-wide message with a level, as a
-     ruled band. The level is a word and a rule weight:
-     information takes the hairline, urgent takes the strong rule. Nothing
+     ruled band. The level is a word: information is on the quiet ground,
+     urgent fills the band with the action colour and adds an icon. Nothing
      here is a colour on its own. */
   .notice-bar {
     padding-block: var(--notice-bar-pad-block);
@@ -1857,6 +1857,23 @@
   .notice-bar--urgent {
     border-block-start-width: var(--notice-bar-urgent-rule-width);
     border-block-end-width: var(--notice-bar-urgent-rule-width);
+    background-color: rgb(var(--color-accent-rgb));
+    border-color: rgb(var(--color-accent-rgb));
+  }
+  /* The page's text, control and focus colours, set for the filled band: the
+     pair is the filled button's, which every style and mode checks. */
+  .notice-bar--urgent > .stage {
+    --color-text-primary-rgb: var(--color-surface-rgb);
+    --color-border-control-rgb: var(--color-surface-rgb);
+  }
+  .notice-bar--urgent :focus-visible { outline-color: rgb(var(--color-surface-rgb)); }
+  .notice-bar--urgent .notice-bar__word { font-size: var(--text-body); font-weight: 700; }
+  .notice-bar__icon {
+    display: inline-block;
+    inline-size: 1.25em;
+    block-size: 1.25em;
+    margin-inline-end: .35em;
+    vertical-align: -.25em;
   }
   .notice-bar__word {
     font-family: var(--notice-bar-word-font);
