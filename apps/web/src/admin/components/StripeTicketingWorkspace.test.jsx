@@ -163,10 +163,10 @@ describe('complimentary tickets and online check-in', () => {
     const { AdminApiError } = await import('../adminApi.js');
     // commerceAdmin.cjs ticketingCheckIn's words; commerceAdmin.test.cjs pins them.
     call.mockRejectedValue(new AdminApiError({ code: 'bad-request', status: 400, message: 'ticketId: This is not a ticket code. Scan or enter the code again.' }));
-    render(<StripeCheckInPanel call={call} isOperator timezone="UTC" onChanged={vi.fn()} />);
-    const box = screen.getByLabelText('Ticket code for check-in');
+    render(<StripeCheckInPanel call={call} timezone="UTC" />);
+    const box = screen.getByLabelText('Name or ticket code');
     fireEvent.change(box, { target: { value: 'https://example.test/tickets/1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Check in attendee' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check in or find' }));
     const words = 'This is not a ticket code. Scan or enter the code again.';
     const summary = await screen.findByRole('alert');
     expect(box).toHaveAttribute('aria-invalid', 'true');
@@ -180,10 +180,10 @@ describe('complimentary tickets and online check-in', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
   it('states duplicate scans and requires operator confirmation before undoing a check-in', async () => {
-    call.mockResolvedValue({ result: 'already_checked_in', ticket: { ...TICKET, checkedInAt: '2026-01-03T10:00:00Z' } });
-    render(<StripeCheckInPanel call={call} isOperator timezone="UTC" onChanged={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Ticket code for check-in'), { target: { value: TICKET.externalId } });
-    fireEvent.click(screen.getByRole('button', { name: 'Check in attendee' }));
+    call.mockResolvedValue({ result: 'already_checked_in', ticket: { ...TICKET, checkedInAt: '2026-01-03T10:00:00Z', undo: 'operator' } });
+    render(<StripeCheckInPanel call={call} timezone="UTC" />);
+    fireEvent.change(screen.getByLabelText('Name or ticket code'), { target: { value: TICKET.externalId } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check in or find' }));
     expect(await screen.findByText(/This attendee is already checked in/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Undo check-in' }));
     expect(call).toHaveBeenCalledTimes(1);
@@ -193,11 +193,13 @@ describe('complimentary tickets and online check-in', () => {
   });
   it('shows each day a returning attendee came, and undoes only the latest', async () => {
     const arrivals = ['2026-01-03T10:00:00Z', '2026-01-04T09:00:00Z'];
-    call.mockResolvedValue({ result: 'checked_in', ticket: { ...TICKET, arrivals, checkedInAt: arrivals[1] } });
-    render(<StripeCheckInPanel call={call} isOperator timezone="UTC" onChanged={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Ticket code for check-in'), { target: { value: TICKET.externalId } });
-    fireEvent.click(screen.getByRole('button', { name: 'Check in attendee' }));
-    await screen.findByText('Checked in. Admit this attendee.');
+    call.mockResolvedValue({ result: 'checked_in', ticket: { ...TICKET, arrivals, checkedInAt: arrivals[1], undo: 'operator' } });
+    render(<StripeCheckInPanel call={call} timezone="UTC" />);
+    fireEvent.change(screen.getByLabelText('Name or ticket code'), { target: { value: TICKET.externalId } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check in or find' }));
+    const message = await screen.findByText('Checked in. Admit this attendee.');
+    expect(message.parentElement).toHaveClass('bg-admin-state-ok');
+    expect(message.parentElement).toHaveTextContent('Synthetic Attendee');
     expect(screen.getAllByText(/^Checked in Jan/).map((line) => line.textContent)).toEqual([expect.stringContaining('Jan 3'), expect.stringContaining('Jan 4')]);
     fireEvent.click(screen.getByRole('button', { name: 'Undo check-in' }));
     expect(screen.getByText(/This removes only the check-in recorded at Jan 4/)).toBeInTheDocument();
@@ -214,11 +216,11 @@ describe('complimentary tickets and online check-in', () => {
         if (answer instanceof Error) throw answer;
         return answer;
       });
-      render(<StripeCheckInPanel call={call} isOperator={false} timezone="UTC" days={DAYS} onChanged={vi.fn()} />);
+      render(<StripeCheckInPanel call={call} timezone="UTC" days={DAYS} />);
     }
     const scan = () => {
-      fireEvent.change(screen.getByLabelText('Ticket code for check-in'), { target: { value: FRIDAY.externalId } });
-      fireEvent.click(screen.getByRole('button', { name: 'Check in attendee' }));
+      fireEvent.change(screen.getByLabelText('Name or ticket code'), { target: { value: FRIDAY.externalId } });
+      fireEvent.click(screen.getByRole('button', { name: 'Check in or find' }));
     };
     const requests = () => call.mock.calls.map(([, body]) => body).filter((body) => body.action === 'checkIn');
 
@@ -241,6 +243,45 @@ describe('complimentary tickets and online check-in', () => {
       expect(requests()[1]).toEqual({ ticketId: FRIDAY.externalId, action: 'checkIn', reason: 'Workshop was full.', expectedVersion: 'v1' });
     });
 
+    const person = (over) => ({ id: 'seat-a', firstName: 'Ana', lastName: 'Núñez', ticketClass: 'General admission', emailStart: 'ana', status: 'valid', arrivedAt: null, validToday: true, ...over });
+    const type = (value) => {
+      fireEvent.change(screen.getByLabelText('Name or ticket code'), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: 'Check in or find' }));
+    };
+
+    it('finds people by name and checks in the one staff choose, and only that one', async () => {
+      door({ today: 'sat', more: false, people: [
+        person(), person({ id: 'seat-b', emailStart: 'nun' }), person({ id: 'seat-c', status: 'cancelled' }), person({ id: 'seat-d', arrivedAt: '2027-05-15T13:05:00Z' }),
+      ] }, { result: 'checked_in', today: 'sat', ticket: { ...FRIDAY, id: 'seat-b', firstName: 'Ana', lastName: 'Núñez', dayIds: undefined } });
+      type('ana nunez');
+      expect(await screen.findByText('4 people found.')).toBeInTheDocument();
+      expect(screen.getByText('General admission · nun…')).toBeInTheDocument();
+      expect(screen.getByText('In at 1:05 PM')).toBeInTheDocument();
+      expect(requests()).toEqual([]);
+      // Rows that would read the same show the ticket code, and their buttons say it.
+      expect(screen.getAllByText(/^seat-/).map((line) => line.textContent)).toEqual(['seat-a', 'seat-c', 'seat-d']);
+      const buttons = screen.getAllByRole('button', { name: /^Check in Ana Núñez/ });
+      expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Check in Ana Núñez, General admission, seat-a', 'Check in Ana Núñez, General admission']);
+      fireEvent.click(buttons[1]);
+      fireEvent.click(buttons[0]);
+      expect(await screen.findByText('Checked in. Admit this attendee.')).toBeInTheDocument();
+      expect(requests()).toEqual([{ ticketId: 'seat-b', action: 'checkIn' }]);
+      expect(screen.queryByText('4 people found.')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Name or ticket code')).toHaveValue('');
+      expect(screen.getByLabelText('Name or ticket code')).toHaveFocus();
+    });
+
+    it('takes one word as a code first and then as a name', async () => {
+      door({ result: 'invalid', ticket: null }, { today: 'sat', more: true, people: [person()] }, { result: 'invalid', ticket: null }, { today: 'sat', more: false, people: [] });
+      type('nunez');
+      expect(await screen.findByText(/^The first 1 people\. Type more of the name/)).toBeInTheDocument();
+      type('nobody');
+      const summary = await screen.findByRole('alert');
+      expect(within(summary).getByRole('button', { name: /^No ticket has this name or code/ })).toBeInTheDocument();
+      expect(screen.queryByText(/Do not admit/)).not.toBeInTheDocument();
+      expect(call.mock.calls.map(([, body]) => body.action).filter((action) => action !== 'today')).toEqual(['checkIn', 'findAtDoor', 'checkIn', 'findAtDoor']);
+    });
+
     it('checks in the ticket this person has for today', async () => {
       door({ result: 'wrong_day', today: 'sat', ticket: FRIDAY, otherTicket: { id: 'saturday-seat', ticketClass: 'Saturday pass' } },
         { result: 'checked_in', today: 'sat', ticket: { ...FRIDAY, externalId: 'saturday-seat', ticketClass: 'Saturday pass', dayIds: ['sat'] } });
@@ -255,7 +296,7 @@ describe('complimentary tickets and online check-in', () => {
       scan();
       fireEvent.click(await screen.findByRole('button', { name: 'Do not admit' }));
       expect(screen.queryByText(/Wrong day/)).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Ticket code for check-in')).toHaveFocus();
+      expect(screen.getByLabelText('Name or ticket code')).toHaveFocus();
       expect(requests()).toHaveLength(1);
     });
 
@@ -271,11 +312,11 @@ describe('complimentary tickets and online check-in', () => {
       door(lost('unconfirmed'));
       scan();
       expect(await screen.findByText(/may or may not be recorded. Check the same ticket again/)).toBeInTheDocument();
-      expect(screen.getByLabelText('Ticket code for check-in')).toHaveValue(FRIDAY.externalId);
+      expect(screen.getByLabelText('Name or ticket code')).toHaveValue(FRIDAY.externalId);
     });
 
     it('keeps an event with one day as it was', () => {
-      render(<StripeCheckInPanel call={call} isOperator={false} timezone="UTC" days={DAYS.slice(0, 1)} onChanged={vi.fn()} />);
+      render(<StripeCheckInPanel call={call} timezone="UTC" days={DAYS.slice(0, 1)} />);
       expect(screen.queryByText(/Today counts as/)).not.toBeInTheDocument();
       expect(call).not.toHaveBeenCalled();
     });
@@ -292,11 +333,24 @@ describe('complimentary tickets and online check-in', () => {
       expect(screen.getByText('Valid on Friday, May 14. Admitted for Saturday, May 15.')).toBeInTheDocument();
     });
   });
-  it('does not show staff an operator-only check-in correction', async () => {
-    call.mockResolvedValue({ result: 'checked_in', ticket: { ...TICKET, checkedInAt: '2026-01-03T10:00:00Z' } });
-    render(<StripeCheckInPanel call={call} isOperator={false} timezone="UTC" onChanged={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Ticket code for check-in'), { target: { value: TICKET.externalId } });
-    fireEvent.click(screen.getByRole('button', { name: 'Check in attendee' }));
+  it('lets a volunteer take back their own check-in without a reason', async () => {
+    call.mockResolvedValueOnce({ result: 'checked_in', ticket: { ...TICKET, checkedInAt: '2026-01-03T10:00:00Z', undo: 'own', confirmationVersion: 'v1' } });
+    render(<StripeCheckInPanel call={call} timezone="UTC" />);
+    fireEvent.change(screen.getByLabelText('Name or ticket code'), { target: { value: TICKET.externalId } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check in or find' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo check-in' }));
+    expect(screen.queryByLabelText('Reason for check-in correction')).not.toBeInTheDocument();
+    call.mockResolvedValueOnce({ result: 'corrected', ticket: { ...TICKET, undo: null } });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo recorded check-in' }));
+    expect(await screen.findByText(/^Check-in undone/)).toBeInTheDocument();
+    expect(call).toHaveBeenLastCalledWith('ticketingCheckIn', { ticketId: 'opaque-seat-1', action: 'undo', confirmed: true, expectedVersion: 'v1' });
+    expect(screen.queryByRole('button', { name: 'Undo check-in' })).not.toBeInTheDocument();
+  });
+  it('shows no undo when the server allows none', async () => {
+    call.mockResolvedValue({ result: 'checked_in', ticket: { ...TICKET, checkedInAt: '2026-01-03T10:00:00Z', undo: null } });
+    render(<StripeCheckInPanel call={call} timezone="UTC" />);
+    fireEvent.change(screen.getByLabelText('Name or ticket code'), { target: { value: TICKET.externalId } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check in or find' }));
     await screen.findByText('Checked in. Admit this attendee.');
     expect(screen.queryByRole('button', { name: 'Undo check-in' })).not.toBeInTheDocument();
   });

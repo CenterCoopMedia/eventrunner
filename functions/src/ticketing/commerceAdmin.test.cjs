@@ -406,7 +406,7 @@ test('invalid, unpaid, refunded, and explicitly revoked admission is refused', a
   }
 });
 
-test('check-in correction is operator-only, explicit, and audited', async () => {
+test('a correction of another person’s check-in is operator-only, explicit, and audited', async () => {
   const db = dbFor({ 'tickets/ticket-1': { ...ticket, checkedInAt: NOW } });
   const body = { action: 'undo', ticketId: 'ticket-1', reason: 'Scanned the wrong ticket.', confirmed: true };
   assert.equal((await call(checkIn(db), body)).statusCode, 403);
@@ -419,6 +419,33 @@ test('check-in correction is operator-only, explicit, and audited', async () => 
   assert.equal((await call(checkIn(db), { ...body, expectedVersion: await ticketVersionOf(db) }, 'operator')).body.result, 'corrected');
   assert.equal((await db.collection('tickets').doc('ticket-1').get()).data().checkedInAt, null);
   assert.equal((await db.collection('admin_logs').get()).docs[0].data().action, 'ticketing.check-in-corrected');
+});
+
+test('a volunteer takes back only their own latest check-in, and the history keeps both steps', async () => {
+  const boot = { 'config/bootstrap': { adminEmails: ['operator@example.org'], staffEmails: ['staff@example.org', 'other@example.org'] }, 'config/event': EVENT_DAYS };
+  const db = dbFor(boot);
+  const scan = async (user, at = NOW) => (await call(checkInAt(db, at), SCAN, user)).body;
+  const undo = (user, expectedVersion, over) => call(checkIn(db), { ...SCAN, action: 'undo', confirmed: true, expectedVersion, ...over }, user);
+  const mine = (await scan('staff')).ticket;
+  assert.equal(mine.undo, 'own');
+  const theirs = (await scan('other')).ticket;
+  assert.equal(theirs.undo, null);
+  assert.equal((await scan('operator')).ticket.undo, 'operator');
+  assert.equal((await undo('other', theirs.confirmationVersion)).statusCode, 403);
+  assert.equal((await undo('staff', mine.confirmationVersion, { confirmed: false })).statusCode, 400);
+  const answers = await Promise.all([undo('staff', mine.confirmationVersion), undo('staff', mine.confirmationVersion)]);
+  assert.deepEqual(answers.map((answer) => answer.statusCode).sort(), [200, 409]);
+  assert.equal(db.read('tickets', 'ticket-1').checkedInAt, null);
+  const log = (await db.collection('admin_logs').get()).docs.map((doc) => doc.data());
+  assert.deepEqual(log.map((row) => [row.action, row.actorUid, Boolean(row.at)]).sort(), [['ticketing.check-in-corrected', 'staff', true], ['ticketing.checked-in', 'staff', true]]);
+
+  // Once another person checks the ticket in on a later day, the first person's arrival is not the latest.
+  await scan('staff', '2027-05-13T14:00:00Z');
+  await scan('other', '2027-05-14T14:00:00Z');
+  const later = (await scan('staff', '2027-05-14T14:05:00Z')).ticket;
+  assert.equal(later.undo, null);
+  assert.equal((await undo('staff', later.confirmationVersion)).statusCode, 403);
+  assert.equal(db.read('tickets', 'ticket-1').arrivals.length, 2);
 });
 
 test('check-in correction refuses a new scan under the confirmed ticket ID', async () => {
@@ -1293,4 +1320,42 @@ test('staff find a ticket by the full name, in any order and without accents', a
   for (const search of ['Łukasz Núñez-García', 'lukasz nunez', 'Garcia, Lukasz', 'NUNEZ GARCIA', 'Nu\u0301n\u0303ez', 'ticket-1']) assert.deepEqual(await find(search), ['ticket-1'], search);
   for (const search of ["O'Brien", 'obrien siobhan', 'Siobhán O’Brien']) assert.deepEqual(await find(search), ['ticket-2'], search);
   for (const search of ['Lukasz OBrien', '-', "'"]) assert.deepEqual(await find(search), search === '-' ? ['ticket-1', 'ticket-2'] : [], search);
+});
+
+test('the door finds people by name with what tells them apart, and never a full address', async () => {
+  const seat = (id, over) => [`tickets/${id}`, { ...ticket, externalId: id, eventId: provider.externalEventId, firstName: 'Ana', lastName: 'Núñez', email: `${id}@example.org`, ...over }];
+  const db = dbFor(Object.fromEntries([
+    seat('seat-1'), seat('seat-2', { status: 'cancelled' }), seat('seat-3', { checkedInAt: NOW }),
+    seat('SHEET-9', { provider: 'manual', email: 'a@example.org' }), seat('seat-5', { eventId: 'another-event' }), seat('seat-6', { firstName: 'Bo', lastName: 'Lee' }),
+    // Same event, but a sale in the other Stripe mode, from another account, and without an order.
+    seat('seat-7', { orderId: 'live-order' }), seat('seat-8', { orderId: 'other-account' }), seat('seat-9', { orderId: 'no-order' }),
+  ].concat([
+    ['ticket_orders/live-order', { ...order, id: 'live-order', livemode: true }],
+    ['ticket_orders/other-account', { ...order, id: 'other-account', stripeAccountId: 'acct_other' }],
+  ])));
+  const find = (search, user) => call(checkIn(db), { action: 'findAtDoor', search }, user);
+  const { statusCode, body } = await find('nunez ana');
+  assert.equal(statusCode, 200);
+  assert.deepEqual(body.people.map((row) => [row.id, row.emailStart, row.status, row.arrivedAt]).sort(), [
+    ['SHEET-9', 'a', 'valid', null], ['seat-1', 'sea', 'valid', null], ['seat-2', 'sea', 'cancelled', null], ['seat-3', 'sea', 'valid', NOW.toISOString()],
+  ]);
+  assert.equal(body.people.at(-1).id, 'seat-2');
+  assert.equal(body.more, false);
+  assert.doesNotMatch(JSON.stringify(body), /example\.org/);
+  assert.equal((await find('nobody')).body.people.length, 0);
+  assert.equal((await find(' - ')).statusCode, 400);
+  assert.equal((await find('ana', 'stranger')).statusCode, 403);
+});
+
+test('the door reads every ticket of a large event', async () => {
+  const crowd = Array.from({ length: 1100 }, (_, i) => String(i).padStart(4, '0'));
+  const db = dbFor(Object.fromEntries(crowd.map((n) => [`tickets/seat-${n}`, { ...ticket, externalId: `seat-${n}`, eventId: provider.externalEventId, firstName: 'Guest', lastName: n === '1099' ? 'Last' : 'Crowd' }])));
+  assert.deepEqual((await call(checkIn(db), { action: 'findAtDoor', search: 'last guest' })).body.people.map((row) => row.id), ['seat-1099']);
+  // Every page comes from one read-only transaction, so a ticket sold during the search cannot be skipped.
+  const scans = [];
+  const runTransaction = db.runTransaction.bind(db);
+  db.runTransaction = (work, options) => { scans.push(options); return runTransaction(work, options); };
+  const all = (await call(checkIn(db), { action: 'findAtDoor', search: 'crowd' })).body;
+  assert.deepEqual([all.people.length, all.more], [20, true]);
+  assert.deepEqual(scans, [{ readOnly: true }]);
 });

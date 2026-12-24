@@ -246,8 +246,9 @@ succeeded partial refund. A claimed or checked-in ticket cannot change its email
 An operator must cancel an already used ticket. All admission changes retain the
 historical paid amount and sold capacity. There is no API that sends a money refund.
 
-`ticketingCheckIn` admits staff for atomic online check-in. Undo requires an operator,
-confirmation, and reason. Invalid/refunded/cancelled tickets and explicit account
+`ticketingCheckIn` admits staff for atomic online check-in. Staff can undo their
+own check-in with confirmation while it is the latest one on a valid ticket. Undo of
+another person's check-in requires an operator, confirmation, and reason. Invalid/refunded/cancelled tickets and explicit account
 revocations fail closed; duplicate scans make only one audit entry.
 `ticketingMyTickets` lists only the verified caller's claimed tickets, with a cursor,
 for Stripe, Eventbrite, and manual deployments. It exposes no purchaser finances.

@@ -67,6 +67,7 @@ const AdminComingSoon = lazy(() => import('./pages/AdminComingSoon.jsx'), 'Admin
 const AdminFeatureSettings = lazy(() => import('./pages/AdminFeatureSettings.jsx'), 'AdminFeatureSettings');
 // Lazy, as the other large pages: with its sync and account actions the page
 // put the admin entry chunk over the lazy-chunk budget.
+const AdminDoor = lazy(() => import('./pages/AdminDoor.jsx'), 'AdminDoor');
 const AdminTicketing = lazy(() => import('./pages/AdminTicketing.jsx'), 'AdminTicketing');
 const AdminMedia = lazy(() => import('./pages/AdminMedia.jsx'), 'AdminMedia');
 // The block editor carries a form for every block type, and each new type
@@ -411,6 +412,7 @@ export default function AdminApp() {
             path="ticketing"
             element={<DeferredAdminPage label="ticketing"><AdminTicketing /></DeferredAdminPage>}
           />
+          <Route path="door" element={<DeferredAdminPage label="door check-in"><AdminDoor /></DeferredAdminPage>} />
           <Route
             path="invoices"
             element={<DeferredAdminPage label="invoices"><AdminInvoicesList /></DeferredAdminPage>}
