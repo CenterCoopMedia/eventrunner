@@ -434,6 +434,12 @@ describe('speaker editor', () => {
       screen.getAllByText('Page link: must be lowercase letters, digits, and single hyphens').length,
     ).toBeGreaterThan(0);
     expect(screen.queryByLabelText('Page link')).toBeNull();
+    // The summary links the shown field (#2551). The page link is not on
+    // this form, so its words stay a plain line.
+    const alert = screen.getByRole('alert');
+    fireEvent.click(within(alert).getByRole('button', { name: 'First name: Enter a value.' }));
+    expect(screen.getByLabelText('First name')).toHaveFocus();
+    expect(within(alert).getByText('Page link: must be lowercase letters, digits, and single hyphens').tagName).toBe('LI');
   });
 
   it('deletes through the atomic unlink endpoint', async () => {

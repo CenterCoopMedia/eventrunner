@@ -21,6 +21,10 @@ import AdminIconControl from './AdminIconControl.jsx';
 import './adminControls.css';
 import { UNCONFIRMED_TITLE, isUnconfirmedError } from '../../lib/authedWrite.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { MarkedFieldLinks, useMarkedFields } from './FormErrorSummary.jsx';
+
+/** No form: a ServerErrorSummary without one lists its words only. */
+const NO_FORM = Object.freeze({ current: null });
 
 // Loaded on press: the dialog imports this file, and a static import back
 // would make a cycle.
@@ -462,20 +466,40 @@ export function FieldError({ id, message, role }) {
  * case the guidelines reserve it for, and `tabIndex -1` so a submit handler
  * can move focus here. The failed value is never discarded.
  */
-export function ServerErrorSummary({ error, errorRef, title, refusedTitle, report = false }) {
-  if (!error) return null;
+export function ServerErrorSummary({ error, errorRef, title, refusedTitle, report = false, formRef, onReveal }) {
   // A write whose answer was lost may be stored (#1525), so its title never
   // says "not saved"; the message says how to check.
-  const unconfirmed = isUnconfirmedError(error);
+  const unconfirmed = Boolean(error) && isUnconfirmedError(error);
   // A 5xx failed without refusing and may have stored the change. A title
   // that says a write did not happen (refusedTitle, "The email was not sent")
   // is true only for a refusal, so over a 5xx it gives way to "This did not
   // finish". A title that stays true either way ("The materials did not
   // load") is `title`.
-  const unknownOutcome = error.status >= 500;
+  const unknownOutcome = error?.status >= 500;
+  const segments = !error || unconfirmed ? [] : (error.fieldErrors ?? []);
+  // With the form (#2551), a refusal links each field the page marked. A
+  // refused field the page does not show stays a plain line, so the only
+  // words that say what is wrong are never dropped. A 5xx keeps its words.
+  const marked = useMarkedFields(formRef ?? NO_FORM, Boolean(formRef) && !unknownOutcome && segments.length > 0, error);
+  if (!error) return null;
   const heading = unconfirmed ? UNCONFIRMED_TITLE
     : title ?? (unknownOutcome ? 'This did not finish' : refusedTitle ?? 'This was not saved');
-  const segments = unconfirmed ? [] : (error.fieldErrors ?? []);
+  if (marked.length > 0) {
+    const linked = new Set(marked.map((item) => item.message));
+    const plain = [...new Set(segments.map((segment) => segment.message.trim()))].filter((message) => !linked.has(message));
+    return (
+      <div
+        role="alert"
+        ref={errorRef}
+        tabIndex={-1}
+        className="rounded-admin border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm text-admin-state-error"
+      >
+        <p className="text-admin-base font-bold">{heading}</p>
+        <div className="text-admin-sm"><MarkedFieldLinks items={marked} plain={plain} onReveal={onReveal} /></div>
+        {report || error.report ? <div className="mt-xs"><ReportProblemButton /></div> : null}
+      </div>
+    );
+  }
   return (
     <div
       role="alert"

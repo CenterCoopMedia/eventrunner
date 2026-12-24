@@ -47,10 +47,39 @@ function errorTextOf(control) {
  * @param {{ formRef: React.RefObject<HTMLFormElement>, attempt?: number, active: boolean, onReveal?: () => void }} props
  */
 export default function FormErrorSummary({ formRef, attempt, active, onReveal }) {
-  const [items, setItems] = useState([]);
+  const items = useMarkedFields(formRef, active, attempt);
   const summaryRef = useRef(null);
   const focusedAttempt = useRef(0);
 
+  useEffect(() => {
+    // The page counts again from 1 after a save or a discard.
+    if (!attempt) focusedAttempt.current = 0;
+    if (!active || !attempt || focusedAttempt.current === attempt || items.length === 0) return;
+    focusedAttempt.current = attempt;
+    summaryRef.current?.focus();
+  }, [active, attempt, items.length]);
+
+  if (!active || items.length === 0) return null;
+  return (
+    <div ref={summaryRef} tabIndex={-1} role="alert" className="admin-form-errors">
+      <AdminIcon name="alert" />
+      <div>
+        <p className="admin-form-errors__title">
+          Fix {items.length === 1 ? '1 thing' : `${items.length} things`} before saving.
+        </p>
+        <MarkedFieldLinks items={items} onReveal={onReveal} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The fields a form marked, read from the page and followed as they change:
+ * one `{ control, message }` per shown error. `refresh` reads them again
+ * when it changes, for example on each refused save.
+ */
+export function useMarkedFields(formRef, active, refresh) {
+  const [items, setItems] = useState([]);
   useLayoutEffect(() => {
     const form = formRef.current;
     if (!form || !active) {
@@ -79,42 +108,33 @@ export default function FormErrorSummary({ formRef, attempt, active, onReveal })
     const observer = new MutationObserver(read);
     observer.observe(form, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-invalid', 'aria-describedby'] });
     return () => observer.disconnect();
-  }, [formRef, active, attempt]);
+  }, [formRef, active, refresh]);
+  return active ? items : [];
+}
 
-  useEffect(() => {
-    // The page counts again from 1 after a save or a discard.
-    if (!attempt) focusedAttempt.current = 0;
-    if (!active || !attempt || focusedAttempt.current === attempt || items.length === 0) return;
-    focusedAttempt.current = attempt;
-    summaryRef.current?.focus();
-  }, [active, attempt, items.length]);
-
-  if (!active || items.length === 0) return null;
+/**
+ * One link per marked field; each moves the focus to its field. `plain`
+ * lines follow as text: what was refused that no field on the page shows.
+ */
+export function MarkedFieldLinks({ items, plain = [], onReveal }) {
   return (
-    <div ref={summaryRef} tabIndex={-1} role="alert" className="admin-form-errors">
-      <AdminIcon name="alert" />
-      <div>
-        <p className="admin-form-errors__title">
-          Fix {items.length === 1 ? '1 thing' : `${items.length} things`} before saving.
-        </p>
-        <ul>
-          {items.map(({ control, message }, index) => (
-            <li key={`${index}-${message}`}>
-              <button
-                type="button"
-                onClick={() => {
-                  onReveal?.();
-                  const target = focusTargetOf(control);
-                  target.scrollIntoView?.({ block: 'center' });
-                  target.focus();
-                }}
-              >
-                {message}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+    <ul className="admin-form-errors__links">
+      {items.map(({ control, message }, index) => (
+        <li key={`${index}-${message}`}>
+          <button
+            type="button"
+            onClick={() => {
+              onReveal?.();
+              const target = focusTargetOf(control);
+              target.scrollIntoView?.({ block: 'center' });
+              target.focus();
+            }}
+          >
+            {message}
+          </button>
+        </li>
+      ))}
+      {plain.map((message, index) => <li key={`plain-${index}-${message}`}>{message}</li>)}
+    </ul>
   );
 }
