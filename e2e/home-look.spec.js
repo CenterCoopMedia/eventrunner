@@ -91,6 +91,16 @@ for (const [look, width, height, style] of RUNS) {
     expect((await more.boundingBox()).height).toBeGreaterThanOrEqual(44);
     // The grounds reach the window's edges and make no sideways scroll.
     expect(await page.evaluate(() => { globalThis.scrollTo(500, 0); return globalThis.scrollX; })).toBe(0);
+    if (width === 390) {
+      // On a phone every card ends at the column's edge.
+      const short = await page.evaluate(() => {
+        const edge = globalThis.document.querySelector('.site-header-bar').getBoundingClientRect().right;
+        return [...globalThis.document.querySelectorAll('[data-home-look] .site-card, .event-hero__label')]
+          .filter((card) => card.checkVisibility() && card.getBoundingClientRect().right < edge - 2)
+          .map((card) => card.textContent.slice(0, 40));
+      });
+      expect(short).toEqual([]);
+    }
     fs.mkdirSync(EVIDENCE, { recursive: true });
     const shot = (state) => page.screenshot({ path: path.join(EVIDENCE, `home-look-${look}-${style}-${width}-${state}.png`), animations: 'disabled' });
     await shot('light');

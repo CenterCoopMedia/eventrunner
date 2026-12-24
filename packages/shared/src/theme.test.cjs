@@ -898,6 +898,8 @@ test('the look stylesheet is in use only when a look option differs from today\'
   const { siteLookInUse } = require('./themeAppearance.cjs');
   assert.equal(siteLookInUse({}), false);
   assert.equal(siteLookInUse(undefined), false);
+  assert.equal(siteLookInUse({ preset: 'gallery' }), true, 'its header mark is in the look stylesheet');
+  assert.equal(siteLookInUse({ preset: 'civic' }), false);
   assert.equal(siteLookInUse({ movement: 'lively', loadingScreen: 'logo', texture: 'paper' }), false);
   for (const theme of [{ cards: 'sketch' }, { cards: 'soft-shadow' }, { buttons: 'offset' }, { headlineAccent: 'handwritten' }, { scheduleLayout: 'cards' }, { texture: 'parchment' }, { texture: 'grid' }]) {
     assert.equal(siteLookInUse(theme), true, JSON.stringify(theme));

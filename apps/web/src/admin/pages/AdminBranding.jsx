@@ -1214,7 +1214,7 @@ export default function AdminBranding() {
             {/* 1 ------------------------------------------------ site style */}
             <Panel
               title="Site style"
-              description="Six complete styles. Each one arrives set up and ready — you can publish it as it stands. Picking a style replaces every value you have not set yourself."
+              description="Each style arrives set up and ready — you can publish it as it stands. Picking a style replaces every value you have not set yourself."
             >
               <div ref={siteStylePicker} className="flex flex-col gap-sm">
                 <SelectField

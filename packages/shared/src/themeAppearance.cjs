@@ -552,7 +552,8 @@ const LOOK_TEXTURES = Object.freeze(['parchment', 'grid']);
 /**
  * Whether a theme uses anything the look stylesheet draws (#2055): cards,
  * buttons, a headline accent, a schedule layout or a home look other than
- * today's, or a drawn page ground.
+ * today's, or a drawn page ground. Gallery marks the open page in the header
+ * there, so it uses the stylesheet with plain sections too.
  * A site that keeps today's look never downloads that stylesheet.
  *
  * @param {object} theme config/theme
@@ -562,7 +563,8 @@ function siteLookInUse(theme) {
   const style = resolveSiteStyle(theme);
   return ['cards', 'buttons', 'headlineAccent', 'scheduleLayout'].some((field) => style[field] !== THEME_SITE_STYLE_FIELDS[field][0])
     || resolveHomeLook(theme) !== THEME_HOME_LOOKS[0]
-    || LOOK_TEXTURES.includes(theme?.texture);
+    || LOOK_TEXTURES.includes(theme?.texture)
+    || theme?.preset === 'gallery';
 }
 
 module.exports = {
