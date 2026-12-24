@@ -21,6 +21,7 @@ import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingS
 import EmailLookFields from '../components/EmailLookFields.jsx';
 import EmailWordsFields from '../components/EmailWordsFields.jsx';
 import PictureChoice from '../components/PictureChoice.jsx';
+import TestRecipientField from '../components/TestRecipientField.jsx';
 import { ControlGroup, PreviewLanguageControl, usePreviewLanguage } from '../components/ThemeProof.jsx';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import AdminPageHeader from '../components/adminChrome.jsx';
@@ -178,6 +179,7 @@ export default function AdminEmailDesign() {
   const [blankWords, setBlankWords] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [test, setTest] = useState({ busy: false, note: null, error: null });
+  const [testTo, setTestTo] = useState('');
   const testKey = useRef(null);
   const edit = useEditConflict();
   const { adopt } = edit;
@@ -252,7 +254,7 @@ export default function AdminEmailDesign() {
     if (test.busy) return;
     // A lost reply keeps its key, so a second press for the same email cannot
     // send it twice. Another email gets a key of its own.
-    const request = { email, sample, language };
+    const request = { email, sample, language, ...(testTo ? { to: testTo } : {}) };
     const about = JSON.stringify(request);
     if (testKey.current?.about !== about) testKey.current = { about, key: crypto.randomUUID() };
     setTest({ busy: true, note: null, error: null });
@@ -327,12 +329,13 @@ export default function AdminEmailDesign() {
                 {' '}<button type="button" className="underline" onClick={() => setAttempt((count) => count + 1)}>Try again</button>
               </Notice>
             ) : null}
-            <div className="flex flex-wrap items-center gap-sm">
+            <div className="flex flex-wrap items-end gap-sm">
+              <TestRecipientField value={testTo} onChange={setTestTo} />
               <button type="button" className={secondaryButtonClass} onClick={sendTest} disabled={!loaded || !valid} aria-busy={test.busy || undefined}>
-                <BusyLabel busy={test.busy} pending="Sending the test…">Send a test to yourself</BusyLabel>
+                <BusyLabel busy={test.busy} pending="Sending the test…">Send a test</BusyLabel>
               </button>
-              <p role="status" className="min-w-0 text-admin-sm text-admin-ink-secondary wrap-anywhere">
-                {test.error ?? test.note ?? 'The test goes only to the address you signed in with.'}
+              <p role="status" className="w-full text-admin-sm text-admin-ink-secondary wrap-anywhere">
+                {test.error ?? test.note ?? 'The test email says who sent it.'}
               </p>
             </div>
             {missing ? (

@@ -29,11 +29,12 @@ test.describe.serial('Email design', () => {
     await expect(email.getByRole('heading', { level: 1, name: 'Thank you for your order' })).toBeVisible();
 
     const since = mailFileSize();
-    await page.getByRole('button', { name: 'Send a test to yourself' }).dblclick();
+    await page.getByRole('button', { name: 'Send a test' }).dblclick();
     await expect(page.getByText(`Test sent to ${ADMIN_EMAIL}.`)).toBeVisible();
     const mail = await waitForTaggedMail(since, ADMIN_EMAIL, 'email.design_test', 30_000);
     expect(mail.subject).toMatch(/^Test: /);
     expect(mail.html).toContain('Thank you for your order');
+    expect(mail.text).toMatch(/^Test sent by \S/);
     expect((await choice().get()).exists).toBe(false);
 
     await page.getByRole('button', { name: 'Save changes' }).click();
@@ -86,7 +87,7 @@ test.describe.serial('Email design', () => {
     await expect(email.getByText(/^Hello from the team of (?!\{)/)).toBeVisible();
     await expect(email.getByText('SAMPLE')).toBeVisible();
     const since = mailFileSize();
-    await page.getByRole('button', { name: 'Send a test to yourself' }).click();
+    await page.getByRole('button', { name: 'Send a test' }).click();
     const mail = await waitForTaggedMail(since, ADMIN_EMAIL, 'email.design_test', 30_000);
     expect(mail.text).toContain('Hello from the team of');
     await page.getByRole('button', { name: 'Save changes' }).click();

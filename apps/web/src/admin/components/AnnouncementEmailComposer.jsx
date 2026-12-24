@@ -7,7 +7,7 @@ import TextDisclosure from './TextDisclosure.jsx';
 // pick an audience. "Preview email" asks the server to resolve the audience
 // and render the email; nothing is stored and nothing is sent. The preview
 // names the recipient count, the sender, and where the unsubscribe link
-// goes. "Send a test to me" mails one copy to the signed-in address.
+// goes. "Send test" mails one copy to the person in "Send the test to".
 // "Send to N recipients" opens a confirmation that repeats the count; only
 // its own button sends. Any edit after the preview drops the preview, so a
 // confirmation always matches what was shown. The server checks that too
@@ -65,6 +65,7 @@ import {
 } from './formControls.jsx';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import AnnouncementSavedMessages from './AnnouncementSavedMessages.jsx';
+import TestRecipientField from './TestRecipientField.jsx';
 import BusyLabel, { COUNT_STALLED_WORDS } from '../../components/BusyLabel.jsx';
 
 const EMPTY_DRAFT = {
@@ -404,6 +405,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
   const [preview, setPreview] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(null); // 'preview' | 'test' | 'send' | null
+  const [testTo, setTestTo] = useState('');
   const [error, setError] = useState(null);
   const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
@@ -583,7 +585,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
     setBusy('test');
     setError(null);
     try {
-      const response = await call('sendAnnouncementTest', { draft: draftBody(preview.draft) });
+      const response = await call('sendAnnouncementTest', { draft: draftBody(preview.draft), ...(testTo ? { to: testTo } : {}) });
       showToast(`Test email sent to ${response.sentTo}.`);
     } catch (err) {
       setError(err);
@@ -934,25 +936,30 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
               {preview.canSend ? null : <Notice tone="caution" message={preview.blocker} />}
               {preview.canSend && copies ? <Notice tone="caution" message={alreadySentSentence(copies, count, timeZone)} /> : null}
               {preview.canSend && !confirming ? (
-                <div className="flex flex-wrap gap-xs">
-                  <button
-                    type="button"
-                    ref={sendButtonRef}
-                    className={primaryButtonClass}
-                    onClick={() => setConfirming(true)}
-                  >
-                    {sendLabel}
-                  </button>
-                  <button
-                    type="button"
-                    className={secondaryButtonClass}
-                    aria-busy={busy === 'test' ? 'true' : undefined}
-                    aria-disabled={busy ? 'true' : undefined}
-                    onClick={sendTest}
-                  >
-                    <BusyLabel busy={busy === 'test'} pending="Sending the test email…">Send test</BusyLabel>
-                  </button>
-                </div>
+                <>
+                  <div className="flex flex-wrap items-end gap-sm">
+                    <TestRecipientField value={testTo} onChange={setTestTo} />
+                    <button
+                      type="button"
+                      className={secondaryButtonClass}
+                      aria-busy={busy === 'test' ? 'true' : undefined}
+                      aria-disabled={busy ? 'true' : undefined}
+                      onClick={sendTest}
+                    >
+                      <BusyLabel busy={busy === 'test'} pending="Sending the test email…">Send test</BusyLabel>
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-xs">
+                    <button
+                      type="button"
+                      ref={sendButtonRef}
+                      className={primaryButtonClass}
+                      onClick={() => setConfirming(true)}
+                    >
+                      {sendLabel}
+                    </button>
+                  </div>
+                </>
               ) : null}
               {preview.canSend && confirming ? (
                 <section

@@ -187,7 +187,7 @@ The sign-in code email has fixed words. You write the words of other emails wher
 
 **Preview.** Choose an email, then **Phone** or **Laptop**. On a site in English and Spanish, choose the language too. The people, the order and the event in the preview are made up.
 
-**Send a test to yourself.** The email in the preview goes to the address you signed in with, and to nobody else. You can test your changes before you save them.
+**Send a test.** Choose yourself or a coworker in **Send the test to**, then select **Send a test**. The list has the people who can sign in to the admin of your site, after each has signed in once. The test starts with a line that says who sent it. You can test your changes before you save them.
 
 **Save changes.** Every email uses them within five minutes. A new site starts with **Picture header**. A site that is older than these designs keeps its present emails until somebody saves a design.
 
@@ -1030,7 +1030,7 @@ Staff and operators can email one announcement to an audience. A banner and an e
 
    On a bilingual site, **Spanish version (optional)** has a **Spanish subject** and a **Spanish message**, and a **Spanish button label** when the email has a button. Fill in all of them or none. People who use the site in Spanish get the Spanish version, and everyone else gets the English one. Leave them empty to send the English email to everyone. The Spanish button opens the same web address as the English one.
 3. Select **Preview email**. With a Spanish version, the preview shows both versions and how many recipients get the Spanish one. The preview states the recipient count, how many addresses are left out because they unsubscribed, the sender, and where the unsubscribe link goes. It shows the email with links and remote images turned off, and the plain text version. A preview sends nothing.
-4. Select **Send a test to me** to get one copy at your own address. The subject starts with "Test:". With a Spanish version you get a second copy in Spanish, and its subject starts with "Prueba:". Its unsubscribe link changes nothing.
+4. Choose yourself or a coworker in **Send the test to**, then select **Send test** to send one copy there. The list has the people who can sign in to the admin of your site, after each has signed in once. The copy starts with a line that says who sent it, and the subject starts with "Test:". With a Spanish version you get a second copy in Spanish, and its subject starts with "Prueba:". Its unsubscribe link changes nothing.
 5. Select **Send to N recipients**. A confirmation repeats the count. Select **Send to N recipients** in the confirmation to send, or **Go back**. A sent email cannot be recalled.
 
 Any edit after the preview removes the preview, so you confirm only what you saw. If someone registers or unsubscribes between the preview and the confirmation, the server refuses the send and asks you to preview again.
