@@ -138,7 +138,11 @@ export default function ReactionGroup({ session, removeOnly = false, onWaitingCh
     );
   }
   const hasAnyCount = REACTION_KINDS.some((emoji) => (displayCounts[emoji] || 0) > 0);
-  if (!interactive && !hasAnyCount) return null;
+  if (!interactive && !hasAnyCount) {
+    // The row keeps its height until the account answers, so the end of the
+    // page does not move when a signed-in reader's reactions arrive.
+    return waiting && (user || restoringSession) ? <span className="touch-target" /> : null;
+  }
 
   const group = (
     <span
