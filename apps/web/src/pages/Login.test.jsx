@@ -22,7 +22,7 @@ vi.mock('../lib/configSource.js', () => ({
 let profile;
 vi.mock('../lib/ownAccount.js', () => ({
   watchOwnAccount: (uid, onUpdate) => {
-    onUpdate({ uid, seeded: Boolean(profile), profile });
+    onUpdate({ uid, seeded: Boolean(profile), complete: Boolean(profile), profile });
     return () => {};
   },
 }));
