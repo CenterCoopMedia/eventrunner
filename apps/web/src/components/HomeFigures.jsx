@@ -1,7 +1,7 @@
 // The event in large figures: days, sessions and speakers (#2055). Only for a
 // home look that asks for them, and only once the schedule is public. A figure
 // under two says nothing, so it is left out.
-import { listedSessions } from 'shared/nowNext';
+import { sessionCancelled } from 'shared/sessionCancelled';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
@@ -19,7 +19,10 @@ export default function HomeFigures({ days }) {
   const speakersPublic = Boolean(getPublicPage('speakers', features));
   const speakersPending = speakersPublic && speakers.length === 0 && isPending('speakers_public');
   // Breaks, meals and check-in are on the schedule but are no sessions.
-  const sessions = listedSessions(visible).filter((session) => isSessionType(session.type)).length;
+  // A block counts as the talks inside it, not as one more.
+  const held = visible.filter((session) => isSessionType(session.type) && !sessionCancelled(session));
+  const blocks = new Set(held.map((session) => session.parentId));
+  const sessions = held.filter((session) => !blocks.has(session.id)).length;
   // The speakers alone make no row: they arrive after the page is drawn, and
   // a row that came or went with them would move everything below it.
   if (days < 2 && sessions < 2) return null;

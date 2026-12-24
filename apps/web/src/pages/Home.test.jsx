@@ -1221,6 +1221,11 @@ describe('Home in the centered look (issue 2055)', () => {
     expect(figures(container)).toEqual(['Days 2', 'Sessions 2', 'Speakers 3']);
   });
 
+  it('counts the talks inside a block, and not the block as one more', () => {
+    scheduleData = [session('block'), session('t1', { parentId: 'block' }), session('t2', { parentId: 'block' }), session('t3', { parentId: 'block' })];
+    expect(figures(render(<Home />).container)).toEqual(['Days 2', 'Sessions 3', 'Speakers 3']);
+  });
+
   it('leaves out a figure under two, and every figure until the schedule is public', () => {
     scheduleData = [session('a')];
     publicPages = ['schedule'];

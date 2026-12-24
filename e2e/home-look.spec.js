@@ -29,6 +29,7 @@ test.afterAll(async () => {
 
 for (const [width, height] of [[1440, 3600], [390, 5200]]) {
   test(`stands still while it loads and fits at ${width}px`, async ({ page }) => {
+    await event().set({ ...saved, historicalDemo: false });
     await theme().set({ ...savedTheme, homeLook: 'centered', mode: 'light' });
     await page.addInitScript(() => {
       globalThis.__shift = 0;
@@ -84,11 +85,16 @@ for (const [width, height] of [[1440, 3600], [390, 5200]]) {
     await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
     await shot('dark');
 
+    // A key date is a whole date: it wraps, and nothing cuts it off.
+    await event().update({ milestones: [{ date: '2026-09-23', label: 'Registration closes' }, { date: '2026-12-01', label: 'Program published' }] });
+    await expect(home.locator('.timeline time').first()).toHaveText('Wednesday, September 23, 2026');
+    await shot('key-dates');
+
     if (width > 390) return;
     for (const [narrow, text] of [[320, '100%'], [390, '200%']]) {
       await page.setViewportSize({ width: narrow, height });
       await page.evaluate((size) => { globalThis.document.documentElement.style.fontSize = size; }, text);
-      const beyond = await home.evaluate((root) => [...root.querySelectorAll('.page-section *')]
+      const beyond = await home.evaluate((root) => [...root.querySelectorAll('.page-section *, .timeline *')]
         .filter((node) => node.getBoundingClientRect().right > globalThis.innerWidth + 1 && !node.closest('.sr-only')).map((node) => node.className));
       expect(beyond, `${narrow}px at ${text}`).toEqual([]);
     }

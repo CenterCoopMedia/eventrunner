@@ -268,17 +268,17 @@
   display: block;
   block-size: var(--space-xl);
 }
-/* No divider drawing, no rule: they would mark a boundary the ground
+/* No divider drawing, no rule, in the live updates (.my-xl) either: they would mark a boundary the ground
    already shows. */
 [data-home-look='centered'] > [data-opening][data-opening]::after,
-[data-home-look='centered'] .page-section .section-boundary > :first-child,
-[data-home-look='centered'] .page-section .section-head > [aria-hidden],
+[data-home-look='centered'] :is(.page-section, .my-xl) .section-boundary > :first-child,
+[data-home-look='centered'] :is(.page-section, .my-xl) .section-head > [aria-hidden],
 /* The count of partners in a tier: its cards say it. Another section's note,
    such as "3 of 4" beside Next, says what is left out and stays. */
 [data-home-look='centered'] .page-section :has(+ .logo-wall) .section-head__folio {
   display: none;
 }
-[data-home-look='centered'] .page-section .section-head {
+[data-home-look='centered'] :is(.page-section, .my-xl) .section-head {
   margin-block-start: 0;
   justify-content: center;
   text-align: center;
@@ -356,6 +356,12 @@
 .home-days[data-numbered] .home-day::before { font-size: 3.6rem; }
 .home-figure,
 .timeline__figure { font-size: clamp(3rem, 6vw, 5rem); white-space: nowrap; }
+/* A whole date, such as a key date, is words: it reads as text and wraps. */
+.timeline__figure--date {
+  font: inherit;
+  font-weight: 600;
+  white-space: normal;
+}
 
 .home-figures {
   display: flex;

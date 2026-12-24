@@ -15,6 +15,9 @@ import { PublicLink as Link } from '../PublicLink.jsx';
 import { useHomeLook } from '../homeLook.js';
 import { useBlockHeading } from '../blocks/blockHeading.js';
 
+// Only a year is short enough to draw as a large figure.
+const YEAR = /^\d{4}$/;
+
 /**
  * @param {{
  *   entries?: Array<{
@@ -56,7 +59,7 @@ export default function Timeline({ entries, timeline, renderTitle, renderMedia, 
         else if (entries && entry.href) title = <Link to={entry.href}>{title}</Link>;
         const heading = <Heading className="min-w-0 break-words font-heading text-h3 font-semibold text-text-primary">{title}</Heading>;
         const when = dateLabel ? (
-          <p className={cards ? 'timeline__figure' : 'timeline__date text-caption text-text-secondary'}>
+          <p className={cards ? `timeline__figure${YEAR.test(dateLabel) ? '' : ' timeline__figure--date'}` : 'timeline__date text-caption text-text-secondary'}>
             {date ? <time dateTime={date}>{dateLabel}</time> : dateLabel}
           </p>
         ) : null;
