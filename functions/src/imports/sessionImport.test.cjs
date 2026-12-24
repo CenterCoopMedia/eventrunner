@@ -546,6 +546,15 @@ test('two sessions with one title are found again after their room is renamed', 
   await db.collection('config').doc('event').update({ venue: { places } });
   const { commit } = await previewAndCommit(db, sheetBody([...rows, { ...rows[0], Time: '15:00 - 15:45' }]));
   assert.deepEqual(commit.body.rows.map((r) => r.verdict), ['unchanged', 'unchanged', 'unchanged']);
+  // The file can also keep the old name.
+  await db.collection('config').doc('event').update({ venue: { places: [places[0], { id: 'room-2', name: 'Studio' }] } });
+  const old = await previewAndCommit(db, sheetBody([{ ...rows[1], Session: 'Breakout' }]));
+  const again = await previewAndCommit(db, sheetBody([{ ...rows[1], Session: 'Breakout' }]));
+  for (const { body: result } of [old.commit, again.commit]) {
+    assert.equal(result.rows[0].verdict, 'unchanged');
+    const draft = db.read('cmsSchedule_drafts', result.rows[0].docId);
+    assert.deepEqual([draft.placeId, draft.location ?? null], ['room-2', null]);
+  }
 });
 
 test('a file with references finds its sessions again without them, and merges with the last import of either', async () => {

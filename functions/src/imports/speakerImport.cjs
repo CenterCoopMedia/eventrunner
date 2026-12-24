@@ -155,7 +155,9 @@ async function planCreate({ db, tx, payload, derived, claimed, actor, now, newId
       return {
         verdict: 'error',
         label: labelOf(fields),
-        reasons: [`slug: "${fields.slug}" belongs to a speaker that an earlier import made with another reference. Map the same reference column as before. For a different person with the same name, map a slug column with a different value.`],
+        reasons: [derived
+          ? `slug: "${fields.slug}" belongs to a speaker that an earlier import made with a reference or with another spelling of the name. Use the same spelling or map the same reference column as before. For a different person with the same name, map a slug column with a different value.`
+          : `slug: "${fields.slug}" belongs to a speaker that an earlier import made with another reference. Map the same reference column as before. For a different person with the same name, map a slug column with a different value.`],
       };
     }
     if (fields.email && ownerEmail && fields.email !== ownerEmail) {

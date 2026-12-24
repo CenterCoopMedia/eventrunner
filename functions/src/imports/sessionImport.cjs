@@ -62,7 +62,7 @@ const {
 const {
   reconcileFields,
   internals: {
-    cell, cellOrNull, externalIdError, importKeyId, derivedKey, conflictNote, linkedByImport, matchNote, DELETED_NOTE, RECORD_IMPORTS,
+    cell, cellOrNull, valueDigest, externalIdError, importKeyId, derivedKey, conflictNote, linkedByImport, matchNote, DELETED_NOTE, RECORD_IMPORTS,
   },
 } = require('./recordImport.cjs');
 
@@ -374,7 +374,8 @@ function mapRow({ row, mapping, context, reference = '' }) {
     reasons.push(`slug: "${slug}" is not a usable session ID. Use lowercase letters, digits and single hyphens.`);
   }
   if (reasons.length > 0) return { ok: false, externalId, reasons };
-  return { ok: true, externalId, input: { values, speakerTokens, slug, roomText }, notes };
+  const roomCell = mapping.place ? textKey(cell(row[mapping.place])) : null;
+  return { ok: true, externalId, input: { values, speakerTokens, slug, roomText, roomCell }, notes };
 }
 
 /** More than one person has the written name, so the cell does not say who. */
@@ -477,7 +478,9 @@ async function allocateId({ db, tx, input, derived, claimed }) {
     if (await linked(input.slug)) {
       return {
         ok: false,
-        reason: `slug: the session "${input.slug}" belongs to another external ID from an earlier import. Check the external ID, or map a different session ID.`,
+        reason: derived
+          ? `slug: an earlier import made the session "${input.slug}" from another title or day. Change that session in the admin panel, or map a different session ID.`
+          : `slug: the session "${input.slug}" belongs to another external ID from an earlier import. Check the external ID, or map a different session ID.`,
       };
     }
     return { ok: true, id: input.slug, matched: true };
@@ -528,10 +531,12 @@ async function checkSession({ db, tx, validationTx, docId, fields }) {
   return { ok: true, fields: normalizeSessionRecordingUrl(checked) };
 }
 
-/** The plan, with the room text the location came from kept beside the imported values. */
+/** The plan, with the room as the file writes it kept beside the imported values. */
 async function planRow(args) {
   const planned = await planSession(args);
-  if (planned.values && 'placeId' in planned.values) planned.values = { ...planned.values, roomText: args.input.roomText };
+  if (planned.values && args.input.roomCell !== null) {
+    planned.values = { ...planned.values, roomText: args.input.roomText, roomCell: args.input.roomCell };
+  }
   return planned;
 }
 
@@ -544,9 +549,15 @@ async function planSession({ db, tx, validationTx = tx, input, key, derived, cla
     }
     incoming.speakerIds = speakers.ids;
   }
+  const last = key?.values;
+  // The room was renamed in event settings and the file still has the old
+  // name: the file did not change, so the session keeps its room.
+  if (input.roomText && last?.roomCell === valueDigest(input.roomCell) && last.placeId !== valueDigest(null)) {
+    delete incoming.placeId;
+    delete incoming.location;
+  }
   // The location text an unknown room left goes when the room is known. A
   // text from a location column stays.
-  const last = key?.values;
   if ('placeId' in incoming && !('location' in incoming) && last?.location && last.location === last.roomText) incoming.location = null;
   if (incoming.recordingUrl) incoming.recordingUrl = normalizeSessionRecordingUrl(incoming).recordingUrl;
 
