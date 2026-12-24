@@ -7,7 +7,8 @@
 // ONE BAR FOR EVERY TREATMENT. The treatments differ only in how the
 // identity is drawn. Each one puts the identity, the navigation and the
 // header actions in the same `.site-header-bar` grid (index.css): one row
-// from 1024px, the navigation on a second row below that, and one hairline
+// from 1024px, the navigation on a second row below that and on a site with
+// two languages (the choice of language ends that row), and one hairline
 // under the whole header. The ticket button sat in its own band between two
 // rules before, which read as three stacked strips (Dec. 3, 2026).
 import { useLayoutEffect, useRef } from 'react';
@@ -66,17 +67,11 @@ function useNameFit(barRef, name) {
           else delete node.dataset.fit;
         }
       };
-      // The navigation moves under the name, with the languages at its end,
-      // before the name gets smaller to make room for them.
-      if (bar.querySelector(':scope > .site-header-languages')) {
-        mark(titles, null);
-        mark(datelines, null);
-        delete bar.dataset.languages;
-        if (wide.matches && navWraps(bar)) bar.dataset.languages = 'below';
-      }
-      for (const dateStep of wide.matches && datelines.length ? [null, 'two'] : [null]) {
+      // With a language choice the navigation has a row of its own.
+      const shared = wide.matches && !bar.querySelector(':scope > .site-header-languages');
+      for (const dateStep of shared && datelines.length ? [null, 'two'] : [null]) {
         mark(datelines, dateStep);
-        for (const step of wide.matches ? [null, 'step', 'two'] : [null]) {
+        for (const step of shared ? [null, 'step', 'two'] : [null]) {
           mark(titles, step);
           if (!navWraps(bar)) return;
         }
@@ -117,7 +112,7 @@ function useNameFit(barRef, name) {
  *   mobileControl?: import('react').ReactNode, // small-screen navigation disclosure
  *   phoneLayout?: string | null, // the phone header drawn (#2055), null for the classic one
  *   actions?: import('react').ReactNode, // the account control and the ticket button
- *   languages?: import('react').ReactNode, // from 640px, the language choice at the end of the bar (#2055)
+ *   languages?: import('react').ReactNode, // from 640px, the language choice at the end of the navigation's row (#2055)
  *   children?: import('react').ReactNode,  // the navigation
  * }} props
  */
