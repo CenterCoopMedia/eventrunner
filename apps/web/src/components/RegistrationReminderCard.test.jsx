@@ -4,6 +4,8 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 let state;
+let event;
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: event }) }));
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ user: { uid: 'u1' } }) }));
 vi.mock('../lib/useRegistrationTargets.js', () => ({ useRegistrationTargets: () => state }));
 const { default: RegistrationReminderCard } = await import('./RegistrationReminderCard.jsx');
@@ -12,6 +14,7 @@ const TARGETS = [{ id: 't1', label: 'Ticket: General for Ada' }, { id: 't2', lab
 const renderCard = () => render(<MemoryRouter><RegistrationReminderCard /></MemoryRouter>);
 
 beforeEach(() => {
+  event = { id: 'ev' };
   state = { status: 'ready', questionCount: 3, targets: TARGETS, saved: { t1: { answers: {} }, t2: null } };
 });
 
@@ -21,6 +24,15 @@ describe('RegistrationReminderCard', () => {
     expect(screen.getByRole('heading', { name: 'Complete your registration' })).toBeInTheDocument();
     expect(screen.getByText('1 of 2 tickets still needs answers.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Answer the questions' })).toHaveAttribute('href', '/registration');
+  });
+
+  it('asks for nothing once registration has closed (issue 2705)', () => {
+    event = { id: 'ev', timezone: 'UTC', announcedAt: '2020-01-01T00:00', registration: { closesAt: '2020-02-01T00:00' } };
+    renderCard();
+    expect(screen.getByRole('heading', { name: 'Your registration' })).toBeInTheDocument();
+    expect(screen.getByText('Registration has closed.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Answer the questions' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open your registration' })).toHaveAttribute('href', '/registration');
   });
 
   it('words a single registration plainly', () => {

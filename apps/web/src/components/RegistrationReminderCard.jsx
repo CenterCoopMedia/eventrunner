@@ -4,9 +4,12 @@
 // answers). So the card is drawn as soon as the form is known, and every
 // later state fills the same lines: a late answer moves no other card (#2504).
 import { useLayoutEffect } from 'react';
+import { registrationAnswersClosed } from 'shared/config/lifecycle';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { useEventClock } from '../hooks/useEventClock.js';
 import { useRegistrationTargets } from '../lib/useRegistrationTargets.js';
 
 const cardClass = 'rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md';
@@ -16,14 +19,19 @@ export default function RegistrationReminderCard({ onWaitingChange }) {
   const { user } = useAuth();
   const { text } = usePublicLanguage();
   const { status, questionCount, targets, saved, unanswered } = useRegistrationTargets(user);
+  const { eventConfig } = useEventConfig();
+  // Once registration has closed the server takes no answers, so the card asks for none.
+  const closed = registrationAnswersClosed(eventConfig, useEventClock());
   const waiting = status === 'loading' && !questionCount && !unanswered;
   useLayoutEffect(() => {
     onWaitingChange?.(waiting);
   }, [onWaitingChange, waiting]);
   if (!questionCount) return null;
-  const left = targets.filter((target) => !saved[target.id]).length;
+  const left = closed ? 0 : targets.filter((target) => !saved[target.id]).length;
   let summary;
-  if (status === 'loading') {
+  if (closed) {
+    summary = text('Registration has closed.', 'La inscripción cerró.');
+  } else if (status === 'loading') {
     summary = text('Checking your answers…', 'Comprobando tus respuestas…');
   } else if (status === 'error') {
     summary = text('Your answers could not be checked.', 'No se pudieron comprobar tus respuestas.');

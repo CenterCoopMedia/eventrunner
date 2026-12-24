@@ -9,7 +9,8 @@ import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageCont
 
 let authValue;
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => authValue }));
-vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { id: 'ev' } }) }));
+let event = { id: 'ev' };
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: event }) }));
 vi.mock('../lib/useDocumentTitle.js', () => ({ useDocumentTitle: () => {} }));
 vi.mock('../lib/viewport.js', () => ({ useMediaQuery: () => true, WIDE_VIEWPORT: '' }));
 vi.mock('../components/SignInPanel.jsx', () => ({ default: () => <div data-testid="sign-in-panel" /> }));
@@ -487,6 +488,16 @@ describe('CompleteRegistration', () => {
       expect(link).toHaveAttribute('target', '_blank');
     }
     expect(screen.queryByText(/\[Code of Conduct\]/)).toBeNull();
+  });
+
+  it('asks nothing when it opens after registration has closed (issue 2705)', async () => {
+    provider = 'none';
+    event = { id: 'ev', timezone: 'UTC', announcedAt: '2020-01-01T00:00', registration: { closesAt: '2020-02-01T00:00' } };
+    renderAt();
+    expect(await screen.findByText(/Registration has closed/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Organization (required)')).toBeNull();
+    expect(screen.getByText('No answers were saved.')).toBeInTheDocument();
+    event = { id: 'ev' };
   });
 
   it('turns read-only once registration has closed', async () => {
