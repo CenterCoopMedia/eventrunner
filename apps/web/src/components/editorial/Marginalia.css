@@ -1,0 +1,33 @@
+/* Marginalia: the pen that went over the page afterwards. Off until a
+   client turns it on (--marginalia-display), decorative, inert to the
+   pointer, and STATIC — no draw-on animation in any preset. */
+.marginalia {
+  display: var(--marginalia-display);
+  pointer-events: none;
+  color: rgb(var(--marginalia-rgb));
+}
+.marginalia svg {
+  display: block;
+  inline-size: 100%;
+}
+.marginalia--pencil svg {
+  block-size: 0.375rem;
+}
+.marginalia--squiggle svg {
+  block-size: 0.5rem;
+}
+/* The ring goes AROUND a label, so it is laid over its own wrapper rather
+   than stacked under it. It never lands on a word inside a headline —
+   that is the banned headline-underline trick (brief §2.4) — which is
+   held by where it is wired: a whole label, never part of one. */
+.marginalia-ring {
+  position: relative;
+  display: inline-flex;
+}
+.marginalia--circle {
+  position: absolute;
+  inset: -0.3em -0.55em;
+}
+.marginalia--circle svg {
+  block-size: 100%;
+}

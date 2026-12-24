@@ -57,3 +57,16 @@
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-xs);
   margin-top: var(--space-sm); padding-top: var(--space-sm); border-top: 1px solid rgb(var(--stepper-rule));
 }
+
+/* The fold's list enters as a disclosure's content does (.motion-disclosure,
+   index.css). The admin's steppers do not take the public entrance. */
+@media (prefers-reduced-motion: no-preference) {
+  .stepper-fold:not(.stepper--admin)[open]::details-content {
+    animation: motion-enter var(--motion-base) var(--motion-ease) backwards;
+  }
+  @supports not selector(::details-content) {
+    .stepper-fold:not(.stepper--admin)[open] > .stepper-list {
+      animation: motion-enter var(--motion-base) var(--motion-ease) both;
+    }
+  }
+}

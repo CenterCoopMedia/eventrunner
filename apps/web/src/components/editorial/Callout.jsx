@@ -24,6 +24,7 @@
 // no handwriting in it. So the device ships with its contract, its
 // stylesheet, and its tests, and it is wired when a content slot for it
 // exists (see the PR3 handoff).
+import './Callout.css';
 
 /**
  * @param {{ children: import('react').ReactNode, className?: string }} props

@@ -1,0 +1,8 @@
+/* A run of sponsorship packages, as many columns as the list's own width
+   holds, up to three (#1419). Breakpoints on the window gave a package in
+   a reading-width section a third of that narrow column. */
+.sponsor-packages {
+  display: grid;
+  gap: var(--space-lg);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(15rem, (100% - 2 * var(--space-lg)) / 3)), 1fr));
+}
