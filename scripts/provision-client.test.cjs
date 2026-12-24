@@ -2639,7 +2639,7 @@ test('provision retries keep the root while staged and preserve the published ba
 /** A built site whose Owner just connected Stripe again in the console. */
 async function reconnectedSite({ livemode = true, token = STRIPE_TOKEN, record = {}, variables = {}, ...options } = {}) {
   const fake = setup({
-    app: { connections: { stripe: { connected: true, livemode } } },
+    app: { connections: { stripe: { connected: true, livemode, connectedAt: new Date(NOW) } } },
     accounts: { stripe: { accountId: 'acct_1', connectedBy: 'site:owner' } },
     secrets: { CONSOLE_STRIPE_WEBHOOK_SECRET: 'whsec_shared_fixture', ...(token ? { 'connection-stripe-a1': token } : {}) },
     ...options,
@@ -2679,6 +2679,39 @@ test('a key from a new Stripe connection reaches the built site, and the site is
   assert.equal(await connect(fake), 0, fake.lines.join());
   assert.equal(fake.state.runs.length, 2);
   assert.doesNotMatch(fake.lines.join(), /acct_|rk_|whsec_/, 'the public log names no account and no key');
+});
+
+test('a key from a newer connection survives the run before it', async () => {
+  const fake = await reconnectedSite();
+  const { consoleSecrets, db } = fake.deps;
+  const app = db.collection('applications').doc('a1');
+  const { readSecret, deleteSecret } = consoleSecrets;
+  const stripe = () => fake.db.read('applications/a1').connections.stripe;
+  // The Owner connects again after this run read the first key.
+  consoleSecrets.readSecret = async function read(id) {
+    const value = await readSecret.call(this, id);
+    if (id === 'connection-stripe-a1') {
+      consoleSecrets.readSecret = readSecret;
+      await consoleSecrets.writeSecret(id, 'rk_live_newer');
+      await app.update({ connections: { stripe: { ...stripe(), connectedAt: new Date(NOW + 1) } } });
+    }
+    return value;
+  };
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(await consoleSecrets.readSecret('connection-stripe-a1'), 'rk_live_newer');
+
+  // Its own run moves it, and no other connection can start during the delete.
+  fake.state.stripeToken = 'rk_live_newer';
+  let until = null;
+  consoleSecrets.deleteSecret = async function remove(id) {
+    until = stripe().change.until;
+    return deleteSecret.call(this, id);
+  };
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.ok(until > new Date(NOW));
+  assert.equal(await fake.siteToken(), 'rk_live_newer');
+  assert.equal(await consoleSecrets.readSecret('connection-stripe-a1'), null);
+  assert.deepEqual([stripe().connected, stripe().change], [true, undefined], 'the mark is gone');
 });
 
 test('a test connection reaches only a test-mode site', async () => {

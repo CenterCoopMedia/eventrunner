@@ -55,7 +55,7 @@ const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const { BUILD_COLLECTION } = require('../console/functions/src/buildRetry.cjs');
 const { GITHUB_HEADERS, installationToken } = require('../console/functions/src/buildDispatch.cjs');
 const { retryHttp, transientStatus, transportError } = require('../console/functions/src/retryHttp.cjs');
-const { ACCOUNT_COLLECTION, connectionSecretId, deleteStoredConnection } = require('../console/functions/src/connections.cjs');
+const { ACCOUNT_COLLECTION, connectionSecretId, deleteMovedConnection, deleteStoredConnection } = require('../console/functions/src/connections.cjs');
 const { PROVIDERS, PROVIDER_NAMES, liveConnection } = require('../console/functions/src/connectionState.cjs');
 const { requestTitle } = require('../console/functions/src/answers.cjs');
 const { senderAddress, toInitAnswers } = require('../console/functions/src/checks.cjs');
@@ -2756,7 +2756,9 @@ async function connectStripe({ appId, deps }) {
     if (live) await stripeRoute(ctx, connection, notes);
     else await stripeEndpoint(ctx, token, notes);
     if (await putClientSecret(ctx, TOKEN_SECRET, token)) notes.push('moved the token');
-    if (consoleCopy) await deleteStoredConnection({ secrets: deps.consoleSecrets }, appId, 'stripe');
+    if (consoleCopy && !(await deleteMovedConnection({ db: deps.db, secrets: deps.consoleSecrets, now: deps.now }, appId, 'stripe', connection))) {
+      notes.push('left the newer connection for its own run');
+    }
     await deploy(ctx, { bootstrap: false, after: deps.now(), fresh: true });
     log.log(`${label}: request ${appId} ${summary(notes)}. The site has the new key and checks it before it opens paid sales.`);
     return 0;
