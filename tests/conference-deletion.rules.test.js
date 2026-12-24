@@ -445,6 +445,7 @@ it.each([
   ['has only closed the site', (state) => Boolean(state.startedAt)],
   ['has saved the counts', (state) => Boolean(state.counts)],
   ['is halfway through the steps', (state) => state.done?.length >= 12],
+  ['is about to delete the screenshots', (state) => state.done?.includes('feedback')],
   ['has deleted the first accounts', (state) => Boolean(state.accountsPass)],
 ])('two runs end the same way when the second one comes while the first %s', async (_name, reached) => {
   await toTheDate();
@@ -461,6 +462,8 @@ it.each([
   });
   await run(due(0), { store });
   expect(second).not.toBe(null);
+  // The run that comes behind says nothing about a failure (#2501).
+  expect((await alerts()).filter(({ step }) => step === 'failed')).toEqual([]);
   await run(due(0) + HOUR);
   expect((await record()).deletedAt).toBeTruthy();
   expect((await record()).counts.accounts.go).toBe(2);
