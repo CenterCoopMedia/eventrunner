@@ -329,7 +329,7 @@ async function approveAction({ db, getConfig, now, log, actor, body }) {
     const plan = planFor(current, timeZone, nowMs);
     if (!plan.ok) fail(409, 'not-ready', plan.error);
     if (!plan.windows.some((window) => window.state === 'open' || window.state === 'upcoming')) {
-      fail(409, 'not-ready', 'No reminder is left before the due date. Choose a later due date or shorter offsets.');
+      fail(409, 'not-ready', 'offsetsDays: No reminder is left before the due date. Choose a later due date or fewer days.');
     }
     tx.set(ref, {
       enabled: true,

@@ -39,7 +39,7 @@
 // that will never arrive.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { plannerMessage } from '../plannerErrors.js';
+import { refusalWords } from '../plannerErrors.js';
 import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
 import { useAdminSessions } from '../useAdminSessions.js';
@@ -174,7 +174,7 @@ export default function AdminSpeakersList({ creating = false }) {
       // Verbatim: the server's message is the actionable part — which
       // transition it refused, or that the invitation was recorded but not
       // delivered.
-      setResult(speaker.id, { tone: 'error', message: plannerMessage(err?.message ?? 'The speaker action could not be confirmed. Check the speaker status before trying again.') });
+      setResult(speaker.id, { tone: 'error', message: err?.message ? refusalWords(err) : 'The speaker action could not be confirmed. Check the speaker status before trying again.' });
       await refreshInvites();
     } finally {
       requestPending.current = false;

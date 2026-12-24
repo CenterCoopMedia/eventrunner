@@ -467,6 +467,21 @@ describe('AdminReminderSchedules', () => {
     expect(screen.queryByText(/anchor:/)).not.toBeInTheDocument();
   });
 
+  it('marks the days and links to them when no reminder is left at approval (issue 2622)', async () => {
+    const words = 'No reminder is left before the due date. Choose a later due date or fewer days.';
+    route({ speakers: [state(), PREVIEW, Object.assign(refusal(`offsetsDays: ${words}`, { code: 'not-ready', status: 409 }), {
+      fieldErrors: [{ field: 'offsetsDays', message: `Offsets days: ${words}` }],
+    })] });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve and turn on' }));
+    const summary = await screen.findByRole('alert');
+    expect(summary).toHaveTextContent('Fix 1 thing before approving.');
+    await waitFor(() => expect(summary).toHaveFocus());
+    fireEvent.click(within(summary).getByRole('button', { name: words }));
+    expect(screen.getByRole('spinbutton', { name: 'Reminder 1, days before' })).toHaveFocus();
+  });
+
   it('states a server refusal in the result', async () => {
     route({ speakers: [state(), PREVIEW, new Error('The reminder wording changed after the preview. Preview again, then approve.')] });
     renderPage();

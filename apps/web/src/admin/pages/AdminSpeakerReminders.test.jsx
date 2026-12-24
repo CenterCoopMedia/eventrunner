@@ -198,8 +198,35 @@ describe('speaker reminders list', () => {
     renderPage();
     await screen.findByRole('list', { name: 'Accepted speakers' });
     fireEvent.click(screen.getByRole('button', { name: 'Preview reminders' }));
-    expect(await screen.findByText('Select at least one speaker to preview.')).toBeInTheDocument();
+    const summary = await screen.findByRole('alert');
+    expect(summary).toHaveTextContent('Fix 1 thing before previewing.');
+    await waitFor(() => expect(summary).toHaveFocus());
+    fireEvent.click(within(summary).getByRole('button', { name: 'Select at least one speaker to preview.' }));
+    expect(screen.getByRole('checkbox', { name: 'Ada Lee' })).toHaveFocus();
     expect(callsFor('preview')).toHaveLength(0);
+  });
+
+  it('marks the speaker list when more are selected than one send takes (issue 2622)', async () => {
+    serve({ list: { speakers: ROWS, maxRecipients: 1 } });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Select all shown' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview reminders' }));
+    const summary = await screen.findByRole('alert');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Choose at most 1 speaker at a time. You selected 2.' }));
+    expect(screen.getByRole('checkbox', { name: 'Ada Lee' })).toHaveFocus();
+    expect(callsFor('preview')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ada Lee' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('marks the speaker list for the server\'s refusal of it (issue 2622)', async () => {
+    serve({ preview: new AdminApiError({ code: 'bad-request', status: 400, message: 'speakerIds: Choose at most 200 speakers at a time.' }) });
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Ada Lee' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview reminders' }));
+    const link = await screen.findByRole('button', { name: 'Choose at most 200 speakers at a time.' });
+    fireEvent.click(link);
+    expect(screen.getByRole('checkbox', { name: 'Ada Lee' })).toHaveFocus();
   });
 
   it('with no accepted speakers, says so, links to Speakers, and turns off selection and preview with the reason (issue 2009)', async () => {

@@ -38,6 +38,8 @@ import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import AttendeeReminderSchedule from '../components/AttendeeReminderSchedule.jsx';
 import { RemoveItemButton } from '../components/listItemControls.jsx';
 import Switch from '../components/Switch.jsx';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
+import { reasonOf } from '../userMessage.js';
 import { UNSAVED_PREVIEW, communicationsError, scheduleError } from '../components/communicationsErrors.js';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import {
@@ -197,6 +199,8 @@ function SpeakerSchedule({ call, onSettled }) {
   // A refused preview marks the blank due date until one is set (issue #2012).
   const [previewChecked, setPreviewChecked] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
+  // Refused days are listed at the top of the form; `action` names what was refused.
+  const [refusal, setRefusal] = useState({ attempt: 0, action: 'saving' });
   const formRef = useRef(null);
   useFocusFirstError(formRef, focusRequest);
   const edit = useEditConflict();
@@ -301,6 +305,13 @@ function SpeakerSchedule({ call, onSettled }) {
         edit.readLatest(() => call('reminderSchedules', { action: 'get', schedule: 'speakers' }));
         return;
       }
+      const days = err?.code === 'not-ready' && err.fieldErrors?.find((segment) => segment.field === 'offsetsDays');
+      if (days) {
+        setOffsetsProblem(reasonOf(days));
+        setResult(null);
+        setRefusal((current) => ({ attempt: current.attempt + 1, action: 'approving' }));
+        return;
+      }
       show('error', scheduleError(err, kind));
     } finally {
       busyRef.current = false;
@@ -314,7 +325,8 @@ function SpeakerSchedule({ call, onSettled }) {
     const offsets = readOffsetInputs(form.offsets, data.limits);
     setOffsetsProblem(offsets.problem);
     if (offsets.problem || dueProblem) {
-      show('error', offsets.problem ?? dueProblem);
+      setResult(null);
+      setRefusal((current) => ({ attempt: current.attempt + 1, action: 'saving' }));
       return;
     }
     run('save', {
@@ -342,7 +354,8 @@ function SpeakerSchedule({ call, onSettled }) {
     const offsets = readOffsetInputs(form.offsets, data.limits);
     setOffsetsProblem(offsets.problem);
     if (offsets.problem) {
-      show('error', offsets.problem);
+      setResult(null);
+      setRefusal((current) => ({ attempt: current.attempt + 1, action: 'previewing' }));
       return;
     }
     const revision = formRevision.current;
@@ -404,9 +417,10 @@ function SpeakerSchedule({ call, onSettled }) {
         {loadError ? <div className="flex flex-col gap-xs"><Notice tone="error" message={loadError} /><button type="button" className={secondaryButtonClass} onClick={load} disabled={loading}>{loading ? 'Trying again…' : 'Try again'}</button></div> : null}
 
         <form ref={formRef} className="flex flex-col gap-md" onSubmit={save} noValidate>
+          <FormErrorSummary formRef={formRef} attempt={refusal.attempt} active={refusal.attempt > 0} action={refusal.action} />
           <fieldset  disabled={Boolean(busy && busy !== 'preview')} className="flex min-w-0 flex-col gap-md">
           <legend className="sr-only">Speaker reminder settings </legend>
-          <fieldset aria-label={["Days before the due date "].join('').trim()} aria-describedby={`${offsetsId}-hint`} className="flex flex-col gap-xs">
+          <fieldset aria-label={["Days before the due date "].join('').trim()} aria-describedby={offsetsProblem ? `${offsetsId}-hint ${offsetsId}-error` : `${offsetsId}-hint`} className="flex flex-col gap-xs">
             <legend className="text-admin-base font-semibold text-admin-ink">Days before the due date</legend>
             <p id={`${offsetsId}-hint`} className="text-admin-sm text-admin-ink-secondary">
               Choose how many days before the due date to send each reminder.
@@ -434,7 +448,7 @@ function SpeakerSchedule({ call, onSettled }) {
                 </button>
               </div>
             ) : null}
-            <FieldError message={offsetsProblem} />
+            <FieldError id={`${offsetsId}-error`} message={offsetsProblem} />
           </fieldset>
 
           <EventDateTimeField key={form.loadedVersion}

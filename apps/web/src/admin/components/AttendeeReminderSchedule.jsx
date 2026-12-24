@@ -28,6 +28,7 @@ import {
 import { describeTimeZone } from '../../lib/eventDateTime.js';
 import { RemoveItemButton } from './listItemControls.jsx';
 import Switch from './Switch.jsx';
+import { reasonOf } from '../userMessage.js';
 import FormErrorSummary from './FormErrorSummary.jsx';
 import { UNSAVED_PREVIEW, communicationsError, scheduleError } from './communicationsErrors.js';
 import {
@@ -280,6 +281,13 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
         // No listener here, so their version is read again for the notice.
         setResult(null);
         edit.readLatest(() => call('reminderSchedules', { action: 'get', schedule: 'attendees' }));
+        return;
+      }
+      const days = err?.code === 'not-ready' && err.fieldErrors?.find((segment) => segment.field === 'offsetsDays');
+      if (days) {
+        setOffsetsProblem(reasonOf(days));
+        setResult(null);
+        setRefusal((current) => ({ attempt: current.attempt + 1, action: 'approving' }));
         return;
       }
       show('error', scheduleError(err, kind));
