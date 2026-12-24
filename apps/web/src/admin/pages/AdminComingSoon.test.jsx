@@ -91,6 +91,18 @@ describe('AdminComingSoon', () => {
     expect(within(saveBar()).getByText('Saving updates the live site.')).toBeVisible();
   });
 
+  it('links a field the server refused to the field (issue 2551)', async () => {
+    callMock.mockRejectedValue(Object.assign(new Error('refused'), {
+      status: 400, code: 'invalid-argument', fieldErrors: [{ field: 'comingSoonPage.headline', message: 'Too long.' }],
+    }));
+    page();
+    fireEvent.change(screen.getByLabelText(/^Headline/), { target: { value: 'See you in May' } });
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
+    const link = await screen.findByRole('button', { name: 'Check headline and try again.' });
+    fireEvent.click(link);
+    expect(screen.getByLabelText(/^Headline/)).toHaveFocus();
+  });
+
   it('saves a cleared field as null, so the page shows its built-in text again', async () => {
     eventConfig = { name: 'Example Summit', comingSoonPage: { headline: 'See you in May', showRegistration: false } };
     page();

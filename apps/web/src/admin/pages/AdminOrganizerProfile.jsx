@@ -9,12 +9,13 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminDoc } from '../adminSource.js';
-import { contentError } from '../contentError.js';
+import { contentError, isFieldRefusal } from '../contentError.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { errorMap } from '../smallEventDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { EditorActionFeedback } from '../components/ActionFeedback.jsx';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import LinkRows from '../components/LinkRows.jsx';
 import SidePanel from '../components/SidePanel.jsx';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
@@ -77,10 +78,15 @@ export default function AdminOrganizerProfile() {
   async function save() {
     if (saving) return;
     if (localErrors.size > 0) {
+      // The page's own list replaces the server's list of fields.
+      if (isFieldRefusal(error)) setError(null);
       setAttempted(true);
       setFocusRequest((count) => count + 1);
       return;
     }
+    // A refusal from here on is the server's, and ServerErrorSummary alone
+    // announces it, so the save is announced once.
+    setAttempted(false);
     if (!begin('save')) return;
     setError(null);
     setStatus('');
@@ -121,7 +127,8 @@ export default function AdminOrganizerProfile() {
       {form ? (
         <form id={formId} ref={formRef} className="flex flex-col gap-md" noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
           <AdminPendingSave busy={action !== null} to="." unconfirmed={unconfirmed} offline={offline} />
-          <ServerErrorSummary error={error} errorRef={errorRef} />
+          <ServerErrorSummary error={error} errorRef={errorRef} formRef={attempted ? undefined : formRef} />
+          <FormErrorSummary formRef={formRef} active={attempted} />
           <EditConflictNotice conflict={edit.conflict} latest={stored} labels={LABELS} busy={saving}
             onSaveMine={() => { edit.overrule(stored); save(); }}
             onDiscardMine={() => { adopt(stored); setEditor({ form: toForm(stored), saved: toForm(stored) }); }} />

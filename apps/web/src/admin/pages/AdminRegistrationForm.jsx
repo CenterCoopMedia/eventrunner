@@ -132,6 +132,7 @@ export default function AdminRegistrationForm() {
   const [previewKey, setPreviewKey] = useState(0);
   const [announcement, setAnnouncement] = useState('');
   const errorRef = useRef(null);
+  const formRef = useRef(null);
   const conflictRef = useRef(null);
   const pendingRef = useRef(null);
   const { showToast } = useToast();
@@ -266,10 +267,10 @@ export default function AdminRegistrationForm() {
       <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
         <AdminPendingSave busy={busy} unconfirmed={unconfirmedSave} offline={offline} />
       </div>
-      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The form could not be saved" />
+      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The form could not be saved" formRef={formRef} />
 
       <div className="grid items-start gap-md xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <form id={FORM_ID} onSubmit={save} noValidate className="min-w-0">
+        <form id={FORM_ID} ref={formRef} onSubmit={save} noValidate className="min-w-0">
         <fieldset disabled={busy} className="flex min-w-0 flex-col gap-md">
           <Panel title="Standard questions" description="Choose which questions to ask and which answers are required. You can change the wording attendees read; exports keep the name.">
             <ul className="flex flex-col gap-sm">

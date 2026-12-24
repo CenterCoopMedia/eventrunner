@@ -191,6 +191,7 @@ export default function AdminComingSoon() {
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   const [status, setStatus] = useSavedMessage(form);
   const errorRef = useRef(null);
+  const formRef = useRef(null);
   const pendingRef = useRef(null);
   const adoptedRef = useRef(sources.event === 'live');
   // What this form last loaded or saved: the save bar's count, Discard's
@@ -286,7 +287,7 @@ export default function AdminComingSoon() {
 
   return (
     <EditHold holdKey="config/event">
-      <form id={FORM_ID} className="flex flex-col gap-md" onSubmit={submit}>
+      <form id={FORM_ID} ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
         <AdminPageHeader
           title="Coming-soon page"
           description="What visitors see before you open the site. Leave a field blank to show the built-in text."
@@ -298,7 +299,7 @@ export default function AdminComingSoon() {
         <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
           <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
         </div>
-        <ServerErrorSummary error={error} errorRef={errorRef} />
+        <ServerErrorSummary error={error} errorRef={errorRef} formRef={formRef} />
 
         <div className="grid items-start gap-md xl:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-md">

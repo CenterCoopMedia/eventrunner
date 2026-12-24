@@ -1311,6 +1311,24 @@ describe('publishing the theme', () => {
     expect(previewIframe()).not.toBeNull();
   });
 
+  it('opens the task of a refused field in another task before a summary link focuses it (issue 2551)', async () => {
+    await renderBranding(PRESET_THEME);
+    fetch.mockResolvedValueOnce(errorResponse(400, 'bad-request',
+      'theme.tokens.light.surfaceAlt: must be a hex color; theme.tokens.light.ink: must be a hex color'));
+    fireEvent.click(getButton('Publish the theme'));
+
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => expect(getButton('Page style')).toHaveAttribute('aria-pressed', 'true'));
+    const links = within(alert).getAllByRole('button');
+    expect(links).toHaveLength(2);
+    fireEvent.click(links[1]);
+    expect(getButton('Advanced')).toHaveAttribute('aria-pressed', 'true');
+    const focused = document.activeElement;
+    expect(focused.closest('#admin-theme-advanced')).not.toBeNull();
+    expect(focused).toHaveAttribute('aria-invalid', 'true');
+    expect(focused).toBeVisible();
+  });
+
   it('reveals an extra image slot when the server rejects it from another task', async () => {
     await renderBranding(PRESET_THEME);
     fireEvent.click(getButton('Workspace'));

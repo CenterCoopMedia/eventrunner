@@ -75,6 +75,7 @@ export default function AdminBadgeSettings() {
   const [outcome, setOutcome] = useState(null);
   const saveCount = useRef(0);
   const errorRef = useRef(null);
+  const formRef = useRef(null);
   const listRef = useRef(null);
   const addCategoryRef = useRef(null);
   const pendingRef = useRef(null);
@@ -234,7 +235,7 @@ export default function AdminBadgeSettings() {
 
   return (
     <EditHold holdKey="config/badges">
-    <form id={FORM_ID} className="flex flex-col gap-md" onSubmit={submit}>
+    <form id={FORM_ID} ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
       <AdminPageHeader
         title="Badges"
         description="The badges attendees pick for their profiles, in categories, with a limit on how many each person may choose in each."
@@ -267,7 +268,7 @@ export default function AdminBadgeSettings() {
           edit.adopt(badges);
         }}
       />
-      <ServerErrorSummary error={error} errorRef={errorRef} />
+      <ServerErrorSummary error={error} errorRef={errorRef} formRef={formRef} />
 
       <Panel
         title="Categories"
