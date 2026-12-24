@@ -1041,7 +1041,8 @@ service cloud.firestore {
     // A sign-up holds its cancel token, so staff read the list through a
     // function that leaves the token out.
     match /event_signups/{docId} { allow read, write: if false; }
-    match /event_signup_totals/{docId} { allow read, write: if false; }
+    // Only the number of people signed up. The staff events list shows it.
+    match /event_signup_totals/{docId} { allow read: if isAdmin(); allow write: if false; }
     match /event_signup_rate_limits/{docId} { allow read, write: if false; }
     // The event email list and its confirm tokens. Staff read the list
     // through a function that leaves the tokens out.

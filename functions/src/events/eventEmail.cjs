@@ -138,6 +138,9 @@ function pageUrl(config, eventId, language) {
   return url && contentLanguages(config?.event).available.length > 1 ? `${url}?lang=${language}` : url;
 }
 
+/** The joining details that people may get: none in person, where stored ones are left from before (the editor hides them). */
+const joining = (event, meeting) => (event.format === 'in_person' ? null : meeting);
+
 /**
  * One event as a calendar file. The UID comes from the event's whole address,
  * because two sites can share a host, so a calendar app replaces its entry
@@ -147,9 +150,9 @@ function pageUrl(config, eventId, language) {
 function eventIcs({ config, eventId, event, meeting, language = 'en', now }) {
   const url = eventPageUrl(config, `/events/${eventId}`);
   const page = pageUrl(config, eventId, language);
-  const joinUrl = event.format === 'in_person' ? null : meeting?.joinUrl;
+  const { joinUrl, joinNotes } = joining(event, meeting) ?? {};
   const organizers = organizedByLine(config, event, language);
-  const details = event.cancelled ? [organizers, page] : [event.subtitle, organizers, joinUrl && `${WORDS[language].join}: ${joinUrl}`, meeting?.joinNotes, page];
+  const details = event.cancelled ? [organizers, page] : [event.subtitle, organizers, joinUrl && `${WORDS[language].join}: ${joinUrl}`, joinNotes, page];
   return icsDocument(event.title, [
     'BEGIN:VEVENT',
     `UID:event-${crypto.createHash('sha256').update(url, 'utf8').digest('hex').slice(0, 32)}@${new URL(url).host}`,
@@ -216,8 +219,8 @@ function eventTokens({ config, eventId, event, meeting, language = 'en', nowMs }
     event_organizers: organizedByLine(config, event, language),
     ...eventDateParts(event, language),
     event_url: pageUrl(config, eventId, language),
-    join_url: (event.format !== 'in_person' && meeting?.joinUrl) || '',
-    join_notes: meeting?.joinNotes || '',
+    join_url: joining(event, meeting)?.joinUrl || '',
+    join_notes: joining(event, meeting)?.joinNotes || '',
   };
 }
 
