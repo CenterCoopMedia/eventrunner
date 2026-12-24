@@ -59,6 +59,9 @@ import { plannerMessage } from '../plannerErrors.js';
 // endpoints. This screen is not behind any feature flag, so staff reach the
 // reports with customBadges, attendeeDirectory, socialFeed or
 // feedbackInbox off.
+//
+// On an organization site (ADR 0012) the page is Accounts: who has an account,
+// and the delete for a person who asks for it. The conference parts stay out.
 import { Link } from 'react-router';
 import AdminIcon from '../components/AdminIcon.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
@@ -66,6 +69,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATCH_UP_MESSAGE, useListMayBeStale, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminCollection } from '../adminSource.js';
@@ -175,8 +179,8 @@ function missedEmailNotice(people) {
 }
 
 /** "1 attendee", "42 attendees". */
-function attendeeCount(count) {
-  return `${count} attendee${count === 1 ? '' : 's'}`;
+function attendeeCount(count, noun = 'attendee') {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 const nameOf = (row) => row.displayName?.trim() || row.ticketHolderName || 'No name yet';
@@ -187,6 +191,7 @@ const badgesOf = (row) => (Array.isArray(row.customBadges)
 export default function AdminAttendees() {
   const call = useAdminApi();
   const { adminTier } = useAuth();
+  const organization = useEventConfig().features.events === true;
   const { showToast } = useToast();
 
   const [rows, setRows] = useState(null);
@@ -233,8 +238,15 @@ export default function AdminAttendees() {
   const [registration, setRegistration] = useState(null);
   const [registrationError, setRegistrationError] = useState(null);
   const [registrationRun, setRegistrationRun] = useState(0);
-  const [registrationLoading, setRegistrationLoading] = useState(true);
+  const [registrationLoading, setRegistrationLoading] = useState(!organization);
   useEffect(() => {
+    // The live settings can turn a conference copy of the page into this one.
+    if (organization) {
+      setRegistration(null);
+      setRegistrationError(null);
+      setRegistrationLoading(false);
+      return undefined;
+    }
     let cancelled = false;
     setRegistrationLoading(true);
     (async () => {
@@ -251,7 +263,7 @@ export default function AdminAttendees() {
       }
     })();
     return () => { cancelled = true; };
-  }, [call, registrationRun]);
+  }, [call, organization, registrationRun]);
   useEffect(() => {
     let loaded = false;
     return subscribeAdminCollection('ticket_answers', (_docs, metadata) => {
@@ -546,10 +558,12 @@ export default function AdminAttendees() {
   return (
     <div className="flex flex-col gap-md">
       <AdminPageHeader
-        title="Attendees"
-        identifiers={attendeesLoaded ? attendeeCount(sorted.length) : 'Counting attendees…'}
-        description="Approve access, revoke it, and download the list. Organizer approvals stay in place after refunds. Downloads include private registration answers; keep these files secure."
-        actions={(<>
+        title={organization ? 'Accounts' : 'Attendees'}
+        identifiers={attendeesLoaded ? attendeeCount(sorted.length, organization ? 'account' : 'attendee') : organization ? 'Counting accounts…' : 'Counting attendees…'}
+        description={organization
+          ? 'People who signed in to your site, without your team. Open an account to delete it when the person asks.'
+          : 'Approve access, revoke it, and download the list. Organizer approvals stay in place after refunds. Downloads include private registration answers; keep these files secure.'}
+        actions={organization ? null : (<>
           <button type="button" className={secondaryButtonClass} disabled={registrationLoading}
             onClick={() => setRegistrationRun((run) => run + 1)}>
             Refresh registration
@@ -572,10 +586,10 @@ export default function AdminAttendees() {
       {registrationError ? <Notice tone="error" message={registrationError} /> : null}
 
       {attendeesLoaded && asksQuestions ? <RegistrationSummary form={registrationForm} records={registration.records} /> : null}
-      {attendeesLoaded ? <CustomBadgeReports rows={rows} call={call} isOperator={adminTier === 'operator'} /> : null}
+      {attendeesLoaded && !organization ? <CustomBadgeReports rows={rows} call={call} isOperator={adminTier === 'operator'} /> : null}
 
       <div ref={emailResultRef} tabIndex={-1}><ActionFeedback message={emailResult?.message} tone={emailResult?.tone} /></div>
-      {missedEmails.length ? <Notice tone="caution" message={missedEmailNotice(missedEmails)} /> : null}
+      {missedEmails.length && !organization ? <Notice tone="caution" message={missedEmailNotice(missedEmails)} /> : null}
 
       {exportResult?.tone === 'ok' ? <SaveStatus message={exportResult.message} /> : null}
       {exportResult?.tone === 'error' ? <Notice tone="error" message={exportResult.message} /> : null}
@@ -601,7 +615,7 @@ export default function AdminAttendees() {
             disabled={retrying}
             aria-busy={retrying ? 'true' : undefined}
           >
-            <BusyLabel busy={retrying} pending="Deleting the attendee…">Try the delete again</BusyLabel>
+            <BusyLabel busy={retrying} pending="Deleting the account…">Try the delete again</BusyLabel>
           </button>
         </div>
       ) : null}
@@ -614,11 +628,11 @@ export default function AdminAttendees() {
       ) : null}
 
       {!attendeesLoaded ? (
-        <AdminLoadingState label="Loading attendees…" rows={6} />
+        <AdminLoadingState label={organization ? 'Loading accounts…' : 'Loading attendees…'} rows={6} />
       ) : (
         <RecordList
-          name="Attendees"
-          noun={{ one: 'attendee', other: 'attendees' }}
+          name={organization ? 'Accounts' : 'Attendees'}
+          noun={organization ? { one: 'account', other: 'accounts' } : { one: 'attendee', other: 'attendees' }}
           items={sorted}
           getKey={(row) => row.id}
           itemName={attendeeName}
@@ -630,28 +644,32 @@ export default function AdminAttendees() {
               blank: (row) => !row.organization,
               cell: (row) => row.organization || <span className="text-admin-ink-secondary">Not given</span>,
             },
-            { id: 'access', header: 'Access', cell: accessCell },
-            { id: 'notes', header: 'Notes', cell: notesCell },
+            ...(organization ? [] : [
+              { id: 'access', header: 'Access', cell: accessCell },
+              { id: 'notes', header: 'Notes', cell: notesCell },
+            ]),
           ]}
           search={{
             placeholder: 'Search by name, email or organization',
             text: (row) => [row.displayName, row.ticketHolderName, row.email, row.organization, row.id].filter((value) => typeof value === 'string').join(' '),
           }}
-          filters={STATUS_FILTERS}
+          filters={organization ? undefined : STATUS_FILTERS}
           sortedBy={{ column: 'name', direction: 'ascending' }}
           onShownChange={(shown, { filter, searched }) => setView({ shown, filter, searched })}
           onOpen={open}
           openKey={openUid}
-          rowActions={rowActions}
+          rowActions={organization ? undefined : rowActions}
           card={(row) => (
             <span className="flex min-w-0 flex-col gap-3xs">
               {nameCell(row)}
               {row.organization ? <span className="text-admin-sm">{row.organization}</span> : null}
-              {accessCell(row)}
-              {notesCell(row)}
+              {organization ? null : accessCell(row)}
+              {organization ? null : notesCell(row)}
             </span>
           )}
-          empty={(
+          empty={organization ? (
+            <AdminEmptyState title="No accounts yet" description="A person gets an account when they sign in to your site." />
+          ) : (
             <AdminEmptyState
               title="No attendees yet"
               description="Import a registration list to add attendees."
@@ -665,7 +683,7 @@ export default function AdminAttendees() {
         <SidePanel
           key={openRow.id}
           title={attendeeName(openRow)}
-          status={(
+          status={organization ? null : (
             <span className="flex flex-wrap items-center gap-xs">
               {accessState(openRow) ? <RecordState state={accessState(openRow)} /> : null}
               {openRow.ticketClaim ? <StatusBadge tone="info">{openRow.ticketClaim}</StatusBadge> : null}
@@ -687,6 +705,7 @@ export default function AdminAttendees() {
             </section>
           ) : <AttendeeRecordPanel
             row={openRow}
+            organization={organization}
             blockedBadges={blockedBadges.get(openRow.id)}
             blockedBadgesFailed={blockedBadgesFailed}
             isOperator={adminTier === 'operator'}

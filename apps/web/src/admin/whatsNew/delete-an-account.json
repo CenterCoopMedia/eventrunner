@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-24",
+  "title": "Delete an account when a person asks",
+  "summary": "Find the person in the list of accounts, open the record and select Delete account. A site that runs small events now has this list too.",
+  "to": "attendees"
+}

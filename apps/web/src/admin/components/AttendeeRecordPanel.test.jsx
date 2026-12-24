@@ -134,7 +134,7 @@ describe('AttendeeRecordPanel', () => {
       .toHaveTextContent('The ticket record, sent email records, feedback, session reactions, and the admin log stay. This cannot be undone.');
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete this account' }));
-    expect(screen.getByRole('button', { name: 'Deleting the attendee…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Deleting the account…' })).toBeDisabled();
     await flush();
 
     expect(callMock).toHaveBeenCalledWith('deleteAttendee', { uid: 'uid-ada', expected: { registrationStatus: 'approved', approvalSource: null } });
