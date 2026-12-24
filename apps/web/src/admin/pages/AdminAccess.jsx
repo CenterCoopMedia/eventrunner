@@ -88,6 +88,19 @@ const GRANT_TIERS = [
   { value: 'operator', label: 'Operator' },
 ];
 
+/**
+ * The server's refusal of the grant form's fields as `{ email, expiresAt }`
+ * sentences, or null when it names anything else. "expiresAt: must be later
+ * than now." → "Must be later than now."
+ */
+function grantFieldErrors(fieldErrors = []) {
+  if (fieldErrors.length === 0 || !fieldErrors.every((segment) => segment.field === 'email' || segment.field === 'expiresAt')) return null;
+  return Object.fromEntries(fieldErrors.map((segment) => {
+    const words = segment.message.replace(/^[^:]*:\s*/, '');
+    return [segment.field, words.charAt(0).toUpperCase() + words.slice(1)];
+  }));
+}
+
 /** The longest a staff grant may run. The server holds the same limit. */
 const MAX_STAFF_ACCESS_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -570,6 +583,17 @@ export default function AdminAccess() {
       // or an unknown proxy response cannot establish whether it happened.
       const refused = err?.status >= 400 && typeof err?.code === 'string'
         && err.code !== 'unknown' && !isUnconfirmedError(err);
+      // A refused grant field (an end time that passed while the question
+      // was open) goes back to the grant form, marked there (#2616).
+      const marks = refused && err.status < 500 && pending.grantForm ? grantFieldErrors(err.fieldErrors) : null;
+      if (marks) {
+        setFormError(marks.email ?? null);
+        setEndsError(marks.expiresAt ?? null);
+        setChangeError(null);
+        setPending(null);
+        setAttempt((count) => count + 1);
+        return;
+      }
       const message = pending.action === 'resend'
         ? err?.code === 'inactive-access'
           ? 'This account no longer has active access. No instructions were sent.'

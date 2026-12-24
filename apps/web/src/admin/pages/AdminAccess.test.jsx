@@ -723,6 +723,25 @@ describe('staff access with an end time', () => {
     expect(setCalls()).toHaveLength(0);
   });
 
+  it('marks the end time for the server\'s refusal of an end that passed while the question was open (issue 2616)', async () => {
+    // access.cjs readExpiresAt's words, parsed as the real AdminApiError does.
+    const { fieldErrorsOf } = await vi.importActual('../adminApi.js');
+    const refusal = serverError(400, 'bad-request', 'expiresAt: must be later than now.');
+    refusal.fieldErrors = fieldErrorsOf(refusal.message);
+    await renderPage({ set: refusal });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'new.desk@example.org' } });
+    enterEnd(new Date(Date.now() + 3_600_000).toISOString());
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    fireEvent.click(within(screen.getByRole('region', CONFIRMATION_REGION)).getByRole('button', { name: /^Grant staff access/ }));
+    const summary = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: /Grant staff access to/ })).toBeNull();
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(endTime()).toHaveAccessibleDescription(expect.stringContaining('Must be later than now.'));
+    fireEvent.click(within(summary).getByRole('button', { name: 'Must be later than now.' }));
+    expect(endTime()).toHaveFocus();
+  });
+
   it('a new end time for an account that is already staff is a change, stated as one', async () => {
     await renderPage({ list: TEMP_LIST });
     const ends = new Date(Date.now() + 5 * 24 * 3_600_000);
