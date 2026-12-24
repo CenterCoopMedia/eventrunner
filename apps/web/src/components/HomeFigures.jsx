@@ -20,8 +20,8 @@ function isSession({ type, title }) {
 }
 
 // `row` is the class of a row of their own, for a home page with nothing else
-// to put beside them.
-export default function HomeFigures({ days, row }) {
+// to put beside them, and `action` its section's control after that row.
+export default function HomeFigures({ days, row, action = null }) {
   const { features } = useEventConfig();
   const { getPublicPage, isPending, scheduleData, speakers } = usePublicContent();
   const { text } = usePublicLanguage();
@@ -61,5 +61,5 @@ export default function HomeFigures({ days, row }) {
       ))}
     </dl>
   );
-  return row ? <div className={row}>{list}</div> : list;
+  return row ? <><div className={row}>{list}</div>{action}</> : list;
 }

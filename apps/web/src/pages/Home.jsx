@@ -86,7 +86,7 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
   const clock = countdownDraws(eventConfig);
   const cards = useHomeLook();
   const rowClass = ['stage-row', className].filter(Boolean).join(' ');
-  if (days.length === 0 && !facts && !clock) return cards ? <HomeFigures days={0} row={rowClass} /> : null;
+  if (days.length === 0 && !facts && !clock) return cards ? <HomeFigures days={0} row={rowClass} action={action} /> : null;
   const factsNaming = facts ? sectionNaming({ id: facts.id, title: facts.title, lang: facts.language, hidden: facts.titleHidden }, uid) : null;
   const row = (
     <div className={rowClass}>
