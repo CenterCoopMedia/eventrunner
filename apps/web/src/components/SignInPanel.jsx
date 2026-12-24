@@ -103,9 +103,12 @@ const linkButtonClass =
 /**
  * Room for the code step, the taller one, from the start (#2606). The code
  * step comes with the server's answer, which can be long after the press, and
- * must not push down what stands under the panel. The room is outside the
- * panel's own border, so the email step does not look empty. Measured in
- * both languages, with a line to spare; sign-in-slow.spec.js pins it.
+ * must not push down the footer. Only the sign-in page asks for it
+ * (keepCodeStepRoom), where nothing but the footer follows the panel. On a
+ * page with text after the panel the room is an empty gap. The room is
+ * outside the panel's own border, so the email step does not look empty.
+ * Measured in both languages, with a line to spare; sign-in-slow.spec.js
+ * pins it.
  */
 const CODE_STEP_ROOM = {
   code: 'min-h-[29rem] sm:min-h-[24rem]',
@@ -143,7 +146,7 @@ export function FormError({ id, message, errorRef }) {
  *   hosting setup, with the historical demo's admin exception. `deletedOn` is
  *   the day the site deleted its attendee accounts (#675), or null.
  */
-function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allowGoogle = false, deletedOn = null }) {
+function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allowGoogle = false, deletedOn = null, keepCodeStepRoom = false }) {
   const { text, language } = usePublicLanguage();
   const { signInWithGoogle, sendOtpCode, verifyOtpCode } = useAuth();
   const { showToast } = useToast();
@@ -318,7 +321,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
   }, [step]);
 
   return (
-    <div className={allowEmailCode ? CODE_STEP_ROOM[allowGoogle ? 'google' : 'code'] : undefined}>
+    <div className={keepCodeStepRoom && allowEmailCode ? CODE_STEP_ROOM[allowGoogle ? 'google' : 'code'] : undefined}>
     <div className="space-y-lg border-hairline border-rule-hairline bg-surface-alt p-lg">
       {error?.field === null && (
         <FormError id="signin-error" message={text(error.message, error.spanish)} errorRef={errorRef} />
@@ -513,7 +516,7 @@ function DemoSignInNotice({ deletedOn }) {
 }
 
 /**
- * @param {{ onSignedIn?: () => void, initialEmail?: string }} props
+ * @param {{ onSignedIn?: () => void, initialEmail?: string, keepCodeStepRoom?: boolean }} props
  */
 export default function SignInPanel(props) {
   // A plain branch rather than an early return inside SignInForm: the form

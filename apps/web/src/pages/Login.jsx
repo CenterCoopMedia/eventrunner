@@ -55,7 +55,7 @@ export default function Login() {
   );
 
   function renderSignInContent() {
-    if (panelOnly) return <div className="mt-lg"><SignInPanel /></div>;
+    if (panelOnly) return <div className="mt-lg"><SignInPanel keepCodeStepRoom /></div>;
     if (checkingSignIn) return null;
     if (user) return (
       <>
@@ -77,7 +77,7 @@ export default function Login() {
         </div>
         {reauthenticateUid === user.uid ? (
           <div className="mt-lg">
-            <SignInPanel initialEmail={user.email} onSignedIn={() => navigate(localize(returnPath || '/'), { replace: true })} />
+            <SignInPanel keepCodeStepRoom initialEmail={user.email} onSignedIn={() => navigate(localize(returnPath || '/'), { replace: true })} />
           </div>
         ) : null}
       </>
@@ -105,7 +105,7 @@ export default function Login() {
         </p>
 
         <div className="mt-lg">
-          <SignInPanel onSignedIn={() => navigate(localize(returnPath || '/'), { replace: true })} />
+          <SignInPanel keepCodeStepRoom onSignedIn={() => navigate(localize(returnPath || '/'), { replace: true })} />
         </div>
       </>
     );
