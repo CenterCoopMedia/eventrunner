@@ -284,11 +284,13 @@ function dayKey({ row, mapping, context }) {
   return day.ok ? day.value : textKey(raw);
 }
 
-/** The room's name, also when the row gives its ID. A room set up later under that name keeps the key. */
+/** The room a row names: its ID when event settings have it, and its name or the text of the cell. */
 function slotRoom({ row, mapping, context }) {
   const raw = mapping.place ? cell(row[mapping.place]) : '';
   const room = raw ? resolvePlace(raw, context.places) : { ok: false };
-  return textKey(room.ok ? context.places.find((place) => place.id === room.value).name : raw);
+  return room.ok
+    ? { id: room.value, name: textKey(context.places.find((place) => place.id === room.value).name) }
+    : { id: null, name: textKey(raw) };
 }
 
 function slotStart({ row, mapping, context }) {
@@ -298,13 +300,17 @@ function slotStart({ row, mapping, context }) {
 
 /**
  * A session is its title and day when the file has no IDs; a repeated one
- * adds its time and room. Never the title alone: a file for each day can
+ * adds its time, then its room. Never the title alone: a file for each day can
  * hold one "Lunch" each. The time and room are the ones the import reads, so
- * "9:00 AM" and "09:00", or a room's name and its ID, are one session.
+ * "9:00 AM" and "09:00" are one session. The room counts by its ID and by its
+ * name, so a renamed room, or one set up later, still finds its session.
  */
+const slot = (kind, args, ...parts) => titleKey(args) && `${kind}:${JSON.stringify([titleKey(args), dayKey(args), ...parts])}`;
 const references = [
-  (args) => titleKey(args) && `titleDay:${JSON.stringify([titleKey(args), dayKey(args)])}`,
-  (args) => titleKey(args) && `titleSlot:${JSON.stringify([titleKey(args), dayKey(args), slotStart(args), slotRoom(args), ...cellKeys(args, ['location'])])}`,
+  (args) => slot('titleDay', args),
+  (args) => slot('titleTime', args, slotStart(args)),
+  (args) => slotRoom(args).id && slot('titleRoom', args, slotStart(args), slotRoom(args).id, ...cellKeys(args, ['location'])),
+  (args) => slot('titleSlot', args, slotStart(args), slotRoom(args).name, ...cellKeys(args, ['location'])),
 ];
 
 /** The session id a title suggests. */
@@ -388,7 +394,11 @@ async function findSpeaker({ db, tx, token }) {
     if (!firstName) return null;
     const { docs } = await tx.get(db.collection('speakers')
       .where('firstName', '==', firstName).where('lastName', '==', lastName ?? ''));
-    const active = docs.filter((doc) => doc.data()?.status !== 'removed');
+    // "MARIA GARCIA" is a second Maria Garcia: her page link is the same with a number.
+    const slug = generateSpeakerSlug(firstName, lastName ?? '');
+    const alike = slug ? (await tx.get(db.collection('speakers').where('slug', '>=', slug).where('slug', '<=', `${slug}-\uf8ff`))).docs
+      .filter((doc) => textKey(`${doc.data().firstName} ${doc.data().lastName}`) === textKey(`${firstName} ${lastName ?? ''}`)) : [];
+    const active = [...new Map([...docs, ...alike].map((doc) => [doc.id, doc])).values()].filter((doc) => doc.data()?.status !== 'removed');
     return active.length > 1 ? SEVERAL : active[0] ?? docs[0] ?? null;
   };
 
@@ -474,18 +484,26 @@ async function allocateId({ db, tx, input, derived, claimed }) {
   }
   const base = sessionIdFromTitle(input.values.title) || 'session';
   let note;
+  // Sessions of this title and day that no reference has: the one at this
+  // time, or the only one there is.
+  const free = [];
+  const only = () => (free.length === 1 ? { ok: true, id: free[0], matched: true } : null);
   for (let n = 1; n <= MAX_ID_SUFFIX; n += 1) {
     const suffix = n === 1 ? '' : `-${n}`;
     const id = `${base.slice(0, MAX_SESSION_ID_LENGTH - suffix.length).replace(/-+$/, '')}${suffix}`;
     if (RESERVED_SESSION_IDS.has(id) || !isValidDocId(id)) continue;
     if (claimed.has(`session:${id}`)) continue;
     const existing = await storedSession({ db, tx, id });
-    if (!existing) return { ok: true, id, matched: false, note };
+    if (!existing) return only() ?? { ok: true, id, matched: false, note };
     const sameTitle = lower(existing.title) === lower(input.values.title);
     const dayId = input.values.dayId;
     const sameDay = dayId != null && dayId === existing.dayId;
     const taken = (n === 1 || (sameTitle && sameDay)) && await linked(id);
-    if (sameTitle && sameDay && !taken) return { ok: true, id, matched: true };
+    if (sameTitle && sameDay && !taken) {
+      if (!input.values.startTime || input.values.startTime === existing.startTime) return { ok: true, id, matched: true };
+      free.push(id);
+      continue;
+    }
     if (n === 1) {
       note = `A session with the ID "${id}" already exists. This row makes a new session. If it is the same session, ${
         derived && taken ? 'leave this row out and change that session in the admin panel' : `map a session ID column with "${id}"`}.`;

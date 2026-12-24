@@ -502,6 +502,9 @@ test('a start before opening stays a morning when the end says so, and a row wit
 test('a name two speakers share is a row error, and their page links still work', async () => {
   const twin = { firstName: 'Maria', lastName: 'Garcia', status: 'draft' };
   const db = makeDb({ 'speakers/m1': { ...twin, slug: 'maria-garcia' }, 'speakers/m2': { ...twin, slug: 'maria-garcia-2' } });
+  const loud = makeDb({ 'speakers/m1': { ...twin, slug: 'maria-garcia' }, 'speakers/m2': { ...twin, firstName: 'MARIA', lastName: 'GARCIA', slug: 'maria-garcia-2' } });
+  const heard = await callImport(loud, { ...sheetBody([{ ...SHEET[0], Speakers: 'Maria Garcia' }]), dryRun: true });
+  assert.match(heard.body.rows[0].reasons[0], /more than one speaker is named/);
   const preview = async (Speakers) => (await callImport(db, { ...sheetBody([{ ...SHEET[0], Speakers }]), dryRun: true })).body.rows[0];
   for (const written of ['Maria Garcia', 'MARIA GARCIA']) assert.match((await preview(written)).reasons[0], /more than one speaker is named/);
   assert.equal((await preview('maria-garcia-2')).verdict, 'create');
@@ -533,6 +536,24 @@ test('two sessions with one title keep their own records when the file writes th
   await previewAndCommit(db, sheetBody([at('09:00 - 09:15'), at('15:00 - 15:15')]));
   const { commit } = await previewAndCommit(db, sheetBody([at('9:00 AM - 9:15 AM', 'hall-1'), at('3:00 PM - 3:15 PM', 'HALL 1')]));
   assert.deepEqual(commit.body.rows.map((r) => r.verdict), ['unchanged', 'unchanged']);
+});
+
+test('two sessions with one title are found again after their room is renamed', async () => {
+  const db = makeDb();
+  const rows = ['hall-1', 'Room 2'].map((Room) => ({ ...SHEET[1], Session: 'Breakout', Time: '9:00 - 9:45', Room }));
+  await previewAndCommit(db, sheetBody([...rows, { ...rows[0], Time: '15:00 - 15:45' }]));
+  const places = [{ id: 'hall-1', name: 'Grand Hall' }, { id: 'room-2', name: 'Room 2' }];
+  await db.collection('config').doc('event').update({ venue: { places } });
+  const { commit } = await previewAndCommit(db, sheetBody([...rows, { ...rows[0], Time: '15:00 - 15:45' }]));
+  assert.deepEqual(commit.body.rows.map((r) => r.verdict), ['unchanged', 'unchanged', 'unchanged']);
+});
+
+test('references added to sessions with one title and day go by the time, in any order', async () => {
+  const db = makeDb();
+  const rows = ['9:00 - 9:15', '15:00 - 15:15'].map((Time, i) => ({ ...SHEET[1], Session: 'Break', Time, Ref: `B${i}` }));
+  const ids = (await previewAndCommit(db, sheetBody(rows))).commit.body.rows.map((r) => r.docId);
+  const { commit } = await previewAndCommit(db, { ...sheetBody([...rows].reverse()), mapping: { ...SHEET_MAPPING, externalId: 'Ref' } });
+  assert.deepEqual(commit.body.rows.map((r) => r.docId), [...ids].reverse());
 });
 
 test('an early session stays a morning when its end cannot be in the afternoon', async () => {

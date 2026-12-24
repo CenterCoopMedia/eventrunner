@@ -14,7 +14,7 @@ const textKey = (text) => plain(text).replace(/\s+/g, ' ');
 // "Rivera, PhD" is one person with a degree, not "PhD Rivera".
 const NAME_SUFFIX_RE = /^(?:jr|sr|ii|iii|iv|ph\.?d|m\.?d|ed\.?d|j\.?d|esq|m\.?b\.?a|m\.?f\.?a|m\.?a|m\.?s|m\.?s\.?w|r\.?n|c\.?p\.?a)\.?$/i;
 // Other degrees after a full name: "Jane Doe, MPH", "Jane Doe, PharmD". In a sheet all in capitals that says nothing.
-const DEGREE_RE = /^(?:[A-Z]{2,6}|[A-Z][A-Za-z]*D|[BM](?:Sc|Ed|Phil|Div|Arch|Eng|Tech|Res|Litt|Stat)|(?:Ed|Th|St)M|DrPH)$/;
+const DEGREE_RE = /^(?:[A-Z]{2,6}|[A-Z][A-Za-z]*D|[BM](?:Sc|Ed|Phil|Div|Arch|Eng|Tech|Res|Litt|Stat)|(?:Ed|Th|St)M|DrPH|D(?:Phil|Sc|Eng|Min))$/;
 // After a surname alone, "J.D." and "Ma" are a person: "Salinger, J.D.", "Chen, Ma". Two dotted
 // letters are initials after a longer surname too, unless they are a degree people write.
 const DOTTED_DEGREE_RE = /^(?:B\.\s*[AS]|M\.\s*[ADS]|[JE]\.\s*D|R\.\s*N|D\.\s*O)\.?$/;
