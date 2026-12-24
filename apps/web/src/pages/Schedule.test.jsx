@@ -1637,6 +1637,24 @@ describe('the session-card layout', () => {
     });
   });
 
+  describe('as a running order, in Playbill (issue 550)', () => {
+    const program = (extra = {}) => cards({ theme: { preset: 'playbill', scheduleLayout: 'cards' }, ...extra });
+
+    it('sets the end and the room beside each title, and no second time under it', () => {
+      const { container } = program();
+      const [first] = container.querySelectorAll('.schedule-cards--program .session-tile');
+      const credit = first.querySelector('.session-tile__lead .session-tile__credit');
+      expect([...credit.querySelectorAll('.session-tile__fact')].map((fact) => fact.textContent)).toEqual(['10:00 to 11:00 AM', 'Room 1']);
+      expect(first.querySelector('.session-tile__foot time')).toBeNull();
+      expect(first.querySelector('.session-tile__foot')).toHaveTextContent('Partnerships');
+    });
+
+    it('is only for session cards, and for no other style', () => {
+      expect(cards().container.querySelector('.schedule-cards--program')).toBeNull();
+      expect(program({ theme: { preset: 'playbill', scheduleLayout: 'list' } }).container.querySelector('.schedule-cards--program')).toBeNull();
+    });
+  });
+
   it('groups the day by start time, with the time printed once per group', () => {
     const { container } = cards();
     const slots = container.querySelectorAll('.schedule-slot');

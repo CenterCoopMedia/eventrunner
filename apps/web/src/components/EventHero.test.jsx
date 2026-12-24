@@ -70,6 +70,16 @@ describe('EventHero artwork', () => {
     expect(hero({ layout: 'banner' }).querySelector('.event-hero--third')).toBeNull();
   });
 
+  it('sets all the words on a title page beside the picture (issue 550)', () => {
+    const hero = (props) => render(<EventHero name="River Summit" dates="March 15–16" tagline="Come along" image={IMAGE} form="title-page" {...props}><button>Get tickets</button></EventHero>).container;
+    const page = hero().querySelector('.event-hero--page .event-hero__copy');
+    expect(page).toHaveTextContent('River SummitMarch 15–16Come along');
+    expect(page).toContainElement(screen.getByRole('button', { name: 'Get tickets' }));
+    expect(hero({ image: null }).querySelector('.event-hero--page')).not.toBeNull();
+    // A picture placed elsewhere in Branding keeps that layout.
+    expect(hero({ layout: 'banner' }).querySelector('.event-hero--page')).toBeNull();
+  });
+
   describe('a picture made for dark (issue 2055)', () => {
     const NIGHT = 'cms-images/d4e5f6/hall-night.jpg';
     beforeEach(() => {

@@ -48,6 +48,11 @@ const STYLE_COPY = Object.freeze({
     summary:
       'Broadcast-guide layout with a condensed sans-serif, solid label cells, and a schedule with time across and rooms down.',
   }),
+  playbill: Object.freeze({
+    label: 'Playbill',
+    summary:
+      'Theater-program layout with a warm serif, a centered title page, and a schedule set as a running order with dotted lines.',
+  }),
 });
 
 export const DEMO_STYLE_OPTIONS = Object.freeze(

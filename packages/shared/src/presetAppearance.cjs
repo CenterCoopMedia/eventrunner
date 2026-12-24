@@ -209,6 +209,29 @@ const PRESET_APPEARANCE = Object.freeze({
     },
     homeForm: 'lower-third',
   },
+  playbill: {
+    id: 'playbill',
+    shape: {
+      radius: 'sharp',
+      texture: 'flat',
+      density: 'airy',
+    },
+    motifSet: 'none',
+    optionDefaults: {
+      headingFace: 'young-serif',
+      nameplate: 'centered-title',
+      component: 'hairline-row',
+      longReadOpening: 'standfirst',
+      quote: 'side-rule',
+      directory: 'portrait-shelf',
+      sectionBoundary: 'rule-only',
+      tableRules: 'ruled-head',
+    },
+    siteStyle: {
+      scheduleLayout: 'cards',
+    },
+    homeForm: 'title-page',
+  },
   nclocal: {
     id: 'nclocal',
     shape: {

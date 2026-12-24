@@ -24,6 +24,7 @@ export {
   resolveHomeLook,
   resolveHomeForm,
   resolveRoomView,
+  isRunningOrder,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,
