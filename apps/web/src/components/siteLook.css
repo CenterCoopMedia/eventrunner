@@ -1446,3 +1446,9 @@
   .schedule-slot__sessions { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
 
 }
+
+/* Spanish names are longer: with this gap they keep one line at 640px. A site
+   with no look option keeps the gap that it has. */
+@media (max-width: 679px) {
+  .site-header-nav[data-placement='top'] > ul:lang(es) { column-gap: var(--space-xs); }
+}
