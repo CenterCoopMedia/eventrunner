@@ -86,7 +86,7 @@ import { PREVIEW_COMPARE_SCOPE_ID, PREVIEW_SCOPE_ID, PREVIEW_STYLE_ID } from '..
 import { BRANDING_SPLIT_KEY, COMPARE_SPLIT_KEY, forgetLayoutMemory } from '../layoutPreference.js';
 import { BRANDING_SPLIT, brandColourCommitted } from './AdminBranding.jsx';
 import { waitForListener } from '../testListeners.js';
-import { getByLabelText, queryByLabelText } from '../../test/labelQueries.js';
+import { getButton, getByLabelText, getGroup, getRadio } from '../../test/labelQueries.js';
 
 // Hex values are DATA here, never literals in source (the lint rule forbids hex
 // literals outside the allowlist — including in tests).
@@ -193,9 +193,12 @@ async function renderBranding(themeDoc = LEGACY_THEME) {
   return result;
 }
 
+/** The colour well beside a colour field. Its name holds the field's own label, so a label query scans the page. */
+const colorPicker = (field) => document.querySelector(`input[type="color"][aria-label="${field} picker"]`);
+
 /** Open Advanced. Nothing behind it is needed for a finished site. */
 function openAdvanced() {
-  fireEvent.click(screen.getByRole('button', { name: 'Advanced', exact: true }));
+  fireEvent.click(getButton('Advanced'));
 }
 
 /** The panel titles the bench shows, in the order a staff member meets them. */
@@ -247,7 +250,7 @@ describe('the Homepage hero image field', () => {
     expect(getByLabelText('Homepage hero image')).toHaveAttribute('placeholder', 'Choose an image');
     expect(screen.getByText(/The picture at the top of your home page\./)).toBeInTheDocument();
     fireEvent.change(getByLabelText('Alt text'), { target: { value: '   ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(getButton('Publish'));
     expect(getByLabelText('Alt text')).toHaveAttribute('aria-required', 'true');
     expect(getByLabelText('Alt text')).toHaveAttribute('aria-invalid', 'true');
     expect(fetch).not.toHaveBeenCalled();
@@ -258,7 +261,7 @@ describe('the Homepage hero image field', () => {
     await renderBranding();
     fireEvent.change(getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
     fireEvent.change(getByLabelText('Alt text'), { target: { value: 'People at the event' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    fireEvent.click(getButton('Save draft'));
     await screen.findByText('Draft saved. Publish to show it on your site.');
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/cmsCreateContent$/);
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
@@ -266,7 +269,7 @@ describe('the Homepage hero image field', () => {
       fields: { blockType: 'image', url: 'cms-images/new.jpg', alt: 'People at the event', order: 0 },
     });
     fireEvent.change(getByLabelText('Alt text'), { target: { value: 'Guests at the event' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    fireEvent.click(getButton('Save draft'));
     await screen.findByText('Draft saved. Publish to show it on your site.');
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(String(fetch.mock.calls[1][0])).toMatch(/\/cmsUpdateContent$/);
@@ -290,7 +293,7 @@ describe('the Homepage hero image field', () => {
     expect(getByLabelText('Homepage hero image')).toHaveValue(photo.url);
     fireEvent.change(getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
     fireEvent.change(getByLabelText('Alt text'), { target: { value: 'Guests in the hall' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(getButton('Publish'));
     await screen.findByText('Published. The public site picks it up live.');
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/cmsUpdateContent$/);
@@ -310,18 +313,18 @@ describe('the Homepage hero image field', () => {
     adminSources.cmsContent = [night];
     fetch.mockResolvedValueOnce(okResponse({ docId: photo.id }));
     await renderBranding();
-    const darkPicker = () => screen.getByLabelText(/Image for dark mode/);
+    const darkPicker = () => getByLabelText('Image for dark mode (optional)');
     expect(darkPicker()).toHaveValue(night.darkUrl);
     fireEvent.change(getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
     expect(screen.getByText(/The picture for dark mode was removed with the old picture/)).toBeInTheDocument();
     expect(darkPicker()).toHaveValue('');
-    fireEvent.click(screen.getByRole('button', { name: 'Put the old picture back' }));
+    fireEvent.click(getButton('Put the old picture back'));
     expect(getByLabelText('Homepage hero image')).toHaveValue(photo.url);
     expect(darkPicker()).toHaveValue(night.darkUrl);
     expect(screen.queryByText(/removed with the old picture/)).not.toBeInTheDocument();
     fireEvent.change(getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
     fireEvent.change(getByLabelText('Alt text'), { target: { value: 'Guests in the hall' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    fireEvent.click(getButton('Save draft'));
     await screen.findByText('Draft saved. Publish to show it on your site.');
     expect(JSON.parse(fetch.mock.calls[0][1].body).fields).toEqual({
       url: 'cms-images/new.jpg', alt: 'Guests in the hall', caption: '__cms_delete_field__', darkUrl: '__cms_delete_field__',
@@ -354,7 +357,7 @@ describe('the Homepage hero image field', () => {
     fetch.mockResolvedValueOnce(okResponse({ docId: photo.id }))
       .mockResolvedValueOnce(okResponse({ results: { cmsContent: { published: [], skipped: [{ docId: photo.id, reason: 'conflict' }] } } }));
     await renderBranding();
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(getButton('Publish'));
     await screen.findByText(/The image draft is saved, but it was not published\./);
     expect(screen.queryByText('Published. The public site picks it up live.')).not.toBeInTheDocument();
   });
@@ -377,7 +380,7 @@ describe('the Homepage hero image field', () => {
     fetch.mockResolvedValueOnce(okResponse({ docId: photo.id, status: 'dirty' }));
     await renderBranding();
     fireEvent.change(getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    fireEvent.click(getButton('Save draft'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/cmsUpdateContent$/);
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ field: 'photo', visible: true, fields: { url: 'cms-images/new.jpg' } });
@@ -500,12 +503,12 @@ describe('the proof', () => {
 
   it('renders a phone at a phone’s real width, so its own breakpoints fire', async () => {
     await renderBranding();
-    fireEvent.click(screen.getByRole('button', { name: 'Phone', exact: true }));
-    const phone = screen.getByRole('button', { name: 'Phone', exact: true });
+    fireEvent.click(getButton('Phone'));
+    const phone = getButton('Phone');
     expect(phone).toHaveAttribute('aria-pressed', 'true');
     expect(phone.className).toContain('bg-admin-action-soft');
     expect(phone.className).not.toContain('bg-admin-action ');
-    expect(screen.getByRole('button', { name: 'Publish the theme' }).className).toContain('bg-admin-action ');
+    expect(getButton('Publish the theme').className).toContain('bg-admin-action ');
     const preview = screen.getByTitle('Home preview, light mode, 390px wide');
     expect(preview).toHaveAttribute('width', '390');
     expect(frame().ownerDocument).toBe(preview.contentDocument);
@@ -543,7 +546,7 @@ describe('the proof', () => {
     expect(within(await site(PREVIEW_SCOPE_ID)).getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
     await site(PREVIEW_COMPARE_SCOPE_ID);
 
-    fireEvent.click(within(screen.getByRole('group', { name: 'Language' })).getByRole('button', { name: 'Español' }));
+    fireEvent.click(within(getGroup('Language')).getByRole('button', { name: 'Español' }));
     for (const scopeId of [PREVIEW_SCOPE_ID, PREVIEW_COMPARE_SCOPE_ID]) {
       const spanish = within(frame(scopeId)).getByRole('group', { name: 'Idioma del sitio' });
       expect(within(spanish).getByRole('button', { name: 'Español' })).toHaveAttribute('aria-pressed', 'true');
@@ -602,16 +605,16 @@ describe('the proof', () => {
 describe('the staff workflow', () => {
   it('groups the work into five tasks and keeps the real preview mounted', async () => {
     await renderBranding(PRESET_THEME);
-    const taskNav = screen.getByRole('group', { name: 'Branding tasks' });
+    const taskNav = getGroup('Branding tasks');
     expect(within(taskNav).getAllByRole('button').map((button) => button.getAttribute('aria-label')))
       .toEqual(['Identity', 'Page style', 'Look and movement', 'Workspace', 'Advanced']);
     const proof = previewIframe();
-    expect(screen.getByRole('button', { name: 'Identity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(getButton('Identity')).toHaveAttribute('aria-pressed', 'true');
     expect(panelTitles()).toEqual(['Logo and icon', 'Homepage hero image', 'Page preview']);
 
     fireEvent.change(getByLabelText('Primary logo'), { target: { value: 'branding/draft.svg' } });
     expect(screen.getByText('Active site style').parentElement).toHaveTextContent('Broadsheet');
-    fireEvent.click(screen.getByRole('button', { name: 'Change site style', exact: true }));
+    fireEvent.click(getButton('Change site style'));
     expect(panelTitles()).toEqual(['Site style', 'Main brand color', 'Header and schedule', 'Navigation', 'Light or dark', 'Page preview']);
     expect(getByLabelText('Where the navigation sits')).toBeVisible();
     expect(getByLabelText('Primary logo')).not.toBeVisible();
@@ -622,20 +625,20 @@ describe('the staff workflow', () => {
     expect(screen.getByRole('heading', { name: 'Page preview' }).parentElement).toHaveTextContent('Zine');
     expect(screen.getByText('Active site style').parentElement).toHaveTextContent('Broadsheet');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Workspace', exact: true }));
+    fireEvent.click(getButton('Workspace'));
     expect(panelTitles()).toEqual(['Admin colors', 'Page preview']);
     expect(getByLabelText('Admin colors')).toBeVisible();
     expect(previewIframe()).toBe(proof);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    fireEvent.click(getButton('Look and movement'));
     expect(panelTitles()).toEqual(['Look and movement', 'Page preview']);
-    expect(screen.getByRole('group', { name: 'Movement' })).toBeVisible();
+    expect(getGroup('Movement')).toBeVisible();
     expect(previewIframe()).toBe(proof);
 
     openAdvanced();
     expect(panelTitles()).toEqual(['Advanced', 'Page preview']);
     expect(getByLabelText('Corners')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Identity', exact: true }));
+    fireEvent.click(getButton('Identity'));
     expect(getByLabelText('Primary logo')).toHaveValue('branding/draft.svg');
     expect(screen.getByText('Primary logo', { selector: 'label' })).toBeVisible();
     expect(previewIframe()).toBe(proof);
@@ -697,7 +700,7 @@ describe('the staff workflow', () => {
 
   it('keeps typography, illustrations, shape, and raw colours behind Advanced', async () => {
     await renderBranding(PRESET_THEME);
-    expect(screen.getByRole('button', { name: 'Advanced', exact: true })).toHaveAttribute(
+    expect(getButton('Advanced')).toHaveAttribute(
       'aria-pressed',
       'false',
     );
@@ -707,7 +710,7 @@ describe('the staff workflow', () => {
     expect(getByLabelText('Surface — light').closest('[hidden]')).not.toBeNull();
 
     openAdvanced();
-    expect(screen.getByRole('button', { name: 'Advanced', exact: true })).toHaveAttribute(
+    expect(getButton('Advanced')).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -732,14 +735,14 @@ describe('the staff workflow', () => {
       radius: null,
       density: null,
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
-    expect(within(screen.getByRole('group', { name: 'Page background' })).getByRole('radio', { name: 'Your style’s own' })).toBeChecked();
+    fireEvent.click(getButton('Look and movement'));
+    expect(within(getGroup('Page background')).getByRole('radio', { name: 'Your style’s own' })).toBeChecked();
     openAdvanced();
     expect(getByLabelText('Corners')).toHaveValue('');
     expect(getByLabelText('Spacing')).toHaveValue('');
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
     expect(theme.texture).toBeUndefined();
@@ -749,19 +752,19 @@ describe('the staff workflow', () => {
 
   it('starts every look and movement choice on today\'s look, and saves the one picked', async () => {
     await renderBranding(PRESET_THEME);
-    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
-    const checked = (legend) => within(screen.getByRole('group', { name: legend })).getAllByRole('radio').find((radio) => radio.checked);
+    fireEvent.click(getButton('Look and movement'));
+    const checked = (legend) => within(getGroup(legend)).getAllByRole('radio').find((radio) => radio.checked);
     expect(['Movement', 'Loading screen', 'Cards', 'Buttons', 'Headline accent'].map((legend) => checked(legend).value))
       .toEqual(['off', 'off', 'ruled', 'flat', 'none']);
 
-    fireEvent.click(within(screen.getByRole('group', { name: 'Movement' })).getByRole('radio', { name: 'Lively' }));
-    fireEvent.click(within(screen.getByRole('group', { name: 'Buttons' })).getByRole('radio', { name: 'Offset' }));
-    fireEvent.click(within(screen.getByRole('group', { name: 'Page background' })).getByRole('radio', { name: 'Grid' }));
+    fireEvent.click(within(getGroup('Movement')).getByRole('radio', { name: 'Lively' }));
+    fireEvent.click(within(getGroup('Buttons')).getByRole('radio', { name: 'Offset' }));
+    fireEvent.click(within(getGroup('Page background')).getByRole('radio', { name: 'Grid' }));
     await waitFor(() => expect(previewIframe().contentDocument.documentElement.dataset.movement).toBe('lively'));
     expect(previewIframe().contentDocument.documentElement.dataset.buttons).toBe('offset');
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
     expect(theme).toMatchObject({ movement: 'lively', loadingScreen: 'off', cards: 'ruled', buttons: 'offset', headlineAccent: 'none', texture: 'grid' });
@@ -769,13 +772,13 @@ describe('the staff workflow', () => {
 
   it('replays the movement on the preview page and mode already chosen', async () => {
     await renderBranding(PRESET_THEME);
-    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    fireEvent.click(getButton('Look and movement'));
     const page = getByLabelText('Page');
     const other = [...page.querySelectorAll('option')].map((option) => option.value).find((value) => value !== page.value);
     fireEvent.change(page, { target: { value: other } });
     fireEvent.change(getByLabelText('Mode'), { target: { value: 'dark' } });
     const before = previewIframe();
-    fireEvent.click(screen.getByRole('button', { name: 'Play the movement again' }));
+    fireEvent.click(getButton('Play the movement again'));
     await waitFor(() => expect(previewIframe()).not.toBe(before));
     expect(getByLabelText('Page')).toHaveValue(other);
     expect(getByLabelText('Mode')).toHaveValue('dark');
@@ -783,11 +786,11 @@ describe('the staff workflow', () => {
 
   it('plays the loading screen in the preview when it is picked', async () => {
     await renderBranding(PRESET_THEME);
-    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    fireEvent.click(getButton('Look and movement'));
     expect(previewDocument()?.getElementById('site-intro') ?? null).toBeNull();
     // jsdom runs no animations: an entrance that never ends keeps the screen up.
     previewIframe().contentWindow.Element.prototype.getAnimations = () => [{ finished: new Promise(() => {}) }];
-    fireEvent.click(within(screen.getByRole('group', { name: 'Loading screen' })).getByRole('radio', { name: 'Your logo' }));
+    fireEvent.click(within(getGroup('Loading screen')).getByRole('radio', { name: 'Your logo' }));
     await waitFor(() => expect(previewDocument().getElementById('site-intro')).not.toBeNull());
     const intro = previewDocument().getElementById('site-intro');
     expect(intro.querySelector('.site-intro__name')?.textContent).toBeTruthy();
@@ -800,18 +803,18 @@ describe('the staff workflow', () => {
 
   it('asks which words to highlight only while the accent is on, and saves them', async () => {
     await renderBranding(PRESET_THEME);
-    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
-    expect(screen.queryByLabelText('Highlighted words')).toBeNull();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Headline accent' })).getByRole('radio', { name: 'Handwritten' }));
-    fireEvent.change(screen.getByLabelText('Highlighted words'), { target: { value: 'Brooklyn' } });
+    fireEvent.click(getButton('Look and movement'));
+    expect(screen.queryByText('Highlighted words', { selector: 'label' })).toBeNull();
+    fireEvent.click(within(getGroup('Headline accent')).getByRole('radio', { name: 'Handwritten' }));
+    fireEvent.change(getByLabelText('Highlighted words'), { target: { value: 'Brooklyn' } });
     expect(await screen.findByText(/does not have these words, so its last word is highlighted/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Highlighted words'), { target: { value: '  Harbor Valley ' } });
+    fireEvent.change(getByLabelText('Highlighted words'), { target: { value: '  Harbor Valley ' } });
     const ownLine = screen.getByRole('checkbox', { name: 'Put them on their own line' });
     const shown = ownLine.checked;
     fireEvent.click(ownLine);
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
     expect(theme).toMatchObject({ headlineAccent: 'handwritten', headlineAccentWords: 'Harbor Valley', headlineAccentOwnLine: !shown });
@@ -821,7 +824,7 @@ describe('the staff workflow', () => {
     adminSources.cmsContent = [{ id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Harbor Valley Summit' }];
     adminSources.cmsContent_drafts = [{ id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Annual Harbor Valley Summit' }];
     await renderBranding({ ...PRESET_THEME, headlineAccent: 'handwritten', headlineAccentWords: 'Harbor Valley' });
-    fireEvent.click(screen.getByRole('button', { name: 'Look and movement', exact: true }));
+    fireEvent.click(getButton('Look and movement'));
     // The published title starts with the words, so they take their own line.
     expect(screen.getByRole('checkbox', { name: 'Put them on their own line' })).toBeChecked();
   });
@@ -844,7 +847,7 @@ describe('advanced colour settings', () => {
     openAdvanced();
     expect(getByLabelText('Surface — light')).toHaveValue(hex('f7f4ee'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Dark mode' }));
+    fireEvent.click(getButton('Dark mode'));
     expect(getByLabelText('Surface — dark')).toHaveValue('');
     fireEvent.change(getByLabelText('Surface — dark'), { target: { value: RUST } });
     await waitFor(() => expect(previewCss()).toContain('--brand-surface-rgb: 200 75 49;'));
@@ -874,10 +877,10 @@ describe('advanced colour settings', () => {
     openAdvanced();
     expect(getByLabelText('Surface — light')).toHaveValue(hex('f7f4ee'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset the light colors' }));
+    fireEvent.click(getButton('Reset the light colors'));
     expect(screen.getByText(/background and accent choices stay in your draft/))
       .toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Reset these colors' }));
+    fireEvent.click(getButton('Reset these colors'));
 
     expect(getByLabelText('Surface — light')).toHaveValue('');
     expect(getByLabelText('Background color')).toHaveValue(hex('fffff0'));
@@ -887,9 +890,9 @@ describe('advanced colour settings', () => {
 it('previews readable background and accent controls and publishes the existing theme roles', async () => {
   const light = { surface: hex('f7f4ee'), ink: hex('112233'), inkMuted: hex('223344') };
   await renderBranding({ ...PRESET_THEME, tokens: { light } });
-  fireEvent.click(screen.getByRole('button', { name: 'Page style', exact: true }));
+  fireEvent.click(getButton('Page style'));
   const background = getByLabelText('Background color');
-  const picker = getByLabelText('Background color picker');
+  const picker = colorPicker('Background color');
   const accent = getByLabelText('Accent / secondary color');
   fireEvent.change(accent, { target: { value: hex('f7f4ee') } });
   expect(screen.getByText(/This accent is hard to see on the page background \(1.00:1\)/)).toBeVisible();
@@ -906,13 +909,13 @@ it('previews readable background and accent controls and publishes the existing 
 
   fireEvent.change(picker, { target: { value: hex('fffff0') } });
   expect(background).toHaveValue(hex('fffff0'));
-  fireEvent.click(screen.getByRole('button', { name: 'Dark mode' }));
+  fireEvent.click(getButton('Dark mode'));
   fireEvent.change(getByLabelText('Accent / secondary color'), { target: { value: RUST } });
-  expect(getByLabelText('Accent / secondary color picker')).toHaveValue(RUST);
-  fireEvent.click(screen.getByRole('button', { name: 'Page style', exact: true }));
+  expect(colorPicker('Accent / secondary color')).toHaveValue(RUST);
+  fireEvent.click(getButton('Page style'));
   fireEvent.change(getByLabelText('Where the navigation sits'), { target: { value: 'side' } });
   fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+  fireEvent.click(getButton('Publish the theme'));
 
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
@@ -932,7 +935,7 @@ describe('publishing the theme', () => {
     expect(checkbox).not.toBeChecked();
     await waitFor(() => expect(frame()).toHaveAttribute('data-no-hyphenation'));
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetch.mock.calls[0][1].body).theme.hyphenateWords).toBe(false);
@@ -953,7 +956,7 @@ describe('publishing the theme', () => {
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
     commitBrand(PRESET_THEME.brandColor.toUpperCase());
     fireEvent.change(getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual(tokens);
   });
@@ -969,7 +972,7 @@ describe('publishing the theme', () => {
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
     commitBrand(hex('7a1f5c'));
     expect(getByLabelText('Primary — light')).toHaveValue('');
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
@@ -993,7 +996,7 @@ describe('publishing the theme', () => {
 
   it('clears the brand shade overrides when the picker closes on a different colour', async () => {
     await renderBranding({ ...PRESET_THEME, tokens: { light: { primary: hex('093a46') } } });
-    const picker = getByLabelText('Main brand color picker');
+    const picker = colorPicker('Main brand color');
     fireEvent.focus(picker);
     fireEvent.change(picker, { target: { value: hex('7a1f5c') } });
     expect(getByLabelText('Primary — light')).toHaveValue('');
@@ -1003,13 +1006,13 @@ describe('publishing the theme', () => {
     const tokens = { light: { primary: hex('093a46') } };
     await renderBranding({ ...PRESET_THEME, tokens });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    const picker = getByLabelText('Main brand color picker');
+    const picker = colorPicker('Main brand color');
     fireEvent.focus(picker);
     fireEvent.change(picker, { target: { value: hex('7a1f5c') } });
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(getButton('More actions'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Discard theme changes' }));
     fireEvent.change(getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual(tokens);
@@ -1022,7 +1025,7 @@ describe('publishing the theme', () => {
     commitBrand(hex('1a'));
     commitBrand(PRESET_THEME.brandColor);
     fireEvent.change(getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual(tokens);
@@ -1033,7 +1036,7 @@ describe('publishing the theme', () => {
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
     commitBrand(hex('7a1f5c'));
     fireEvent.change(getByLabelText('Primary — light'), { target: { value: hex('101010') } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual({ light: { primary: hex('101010') } });
@@ -1048,10 +1051,10 @@ describe('publishing the theme', () => {
     const sent = () => JSON.parse(fetch.mock.calls.at(-1)[1].body).theme;
     const publish = async (count) => {
       fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+      fireEvent.click(getButton('Publish the theme'));
       await waitFor(() => expect(fetch).toHaveBeenCalledTimes(count));
     };
-    fireEvent.click(screen.getByRole('button', { name: 'Page style', exact: true }));
+    fireEvent.click(getButton('Page style'));
     fireEvent.change(getByLabelText('Site style'), { target: { value: 'sketchbook' } });
     await publish(1);
     expect(sent()).toMatchObject({
@@ -1059,14 +1062,14 @@ describe('publishing the theme', () => {
       sectionBand: 'tickets', texture: 'flat', fonts: { heading: 'young-serif' }, brandColor: hex('2f5a43'), mode: 'dark',
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Use this style’s look' }));
+    fireEvent.click(getButton('Use this style’s look'));
     const list = within(document.getElementById('style-look-changes')).getByRole('list');
     expect(within(list).getByText('Movement: Gentle')).toBeInTheDocument();
     expect(within(list).getByText('Illustration set: The style’s own')).toBeInTheDocument();
     expect(within(list).getByText('Heading font: The style’s own')).toBeInTheDocument();
     // Shown, not yet in the draft.
     expect(fetch).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Put these in the draft' }));
+    fireEvent.click(getButton('Put these in the draft'));
     await publish(2);
     const look = sent();
     expect(look).toMatchObject({
@@ -1077,7 +1080,7 @@ describe('publishing the theme', () => {
     expect(look).not.toHaveProperty('motifSet');
     expect(look).not.toHaveProperty('texture');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(getButton('Undo'));
     await publish(3);
     expect(sent()).toMatchObject({ movement: 'off', motifSet: 'windowsill', nameplateMark: true, texture: 'flat', fonts: { heading: 'young-serif' } });
   });
@@ -1092,7 +1095,7 @@ describe('publishing the theme', () => {
     fireEvent.change(getByLabelText('Primary logo'), {
       target: { value: 'branding/new.svg' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/updateTheme$/);
@@ -1123,7 +1126,7 @@ describe('publishing the theme', () => {
     expect(within(getByLabelText('Header shows')).getAllByRole('option')).toHaveLength(4);
     expect(getByLabelText('Show the logo in the footer')).toBeChecked();
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     let { theme } = JSON.parse(fetch.mock.calls[0][1].body);
     expect(theme).not.toHaveProperty('headerLogo');
@@ -1136,7 +1139,7 @@ describe('publishing the theme', () => {
     fireEvent.click(getByLabelText('Show the logo in the footer'));
     fireEvent.change(getByLabelText('Logo description'), { target: { value: ' Summit logo ' } });
     fireEvent.change(getByLabelText('Homepage hero shows'), { target: { value: 'instead' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     ({ theme } = JSON.parse(fetch.mock.calls[1][1].body));
     expect(theme.headerLogo).toBe('logo');
@@ -1145,65 +1148,68 @@ describe('publishing the theme', () => {
     expect(theme.heroLogo).toBe('instead');
   });
 
-  it('stores the phone header only once it is chosen, and offers three rows only to a site that has them', async () => {
+  it('stores the phone header only once it is chosen', async () => {
     // The demo snapshot under every test theme names the header it has.
-    const { getByLabelText, unmount } = await renderBranding({ ...PRESET_THEME, phoneHeader: undefined });
-    expect(getByLabelText('Three rows')).toBeChecked();
+    await renderBranding({ ...PRESET_THEME, phoneHeader: undefined });
+    expect(getRadio('Three rows')).toBeChecked();
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetch.mock.calls[0][1].body).theme).not.toHaveProperty('phoneHeader');
-    fireEvent.click(getByLabelText('Two rows'));
+    fireEvent.click(getRadio('Two rows'));
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(JSON.parse(fetch.mock.calls[1][1].body).theme.phoneHeader).toBe('two-rows');
-    unmount();
+  });
 
-    const { getByLabelText: fresh, queryByLabelText } = await renderBranding({ ...PRESET_THEME, phoneHeader: 'auto' });
-    expect(fresh('Automatic')).toBeChecked();
-    expect(queryByLabelText('Three rows')).toBeNull();
+  it('offers three rows only to a site that has them', async () => {
+    await renderBranding({ ...PRESET_THEME, phoneHeader: 'auto' });
+    expect(getRadio('Automatic')).toBeChecked();
+    expect(within(getGroup('Phone header')).queryByRole('radio', { name: 'Three rows' })).toBeNull();
   });
 
   it('says when the ticket button of the chosen phone header is not on show', async () => {
     const line = 'The ticket button shows when tickets are on sale.';
-    const { getByLabelText, queryByText } = await renderBranding({ ...PRESET_THEME, phoneHeader: 'classic' });
-    expect(queryByText(line)).toBeNull();
+    await renderBranding({ ...PRESET_THEME, phoneHeader: 'classic' });
+    expect(screen.queryByText(line)).toBeNull();
     for (const [choice, shown] of [['Automatic', true], ['One row', false], ['One row with tickets', true], ['Two rows', true]]) {
-      fireEvent.click(getByLabelText(choice));
-      expect(Boolean(queryByText(line)), choice).toBe(shown);
+      fireEvent.click(getRadio(choice));
+      expect(Boolean(screen.queryByText(line)), choice).toBe(shown);
     }
   });
 
   it('stores the homepage look only once it is chosen, and a site without one is plain', async () => {
-    const { getByLabelText } = await renderBranding({ ...PRESET_THEME, homeLook: undefined });
-    expect(getByLabelText('Plain')).toBeChecked();
+    await renderBranding({ ...PRESET_THEME, homeLook: undefined });
+    fireEvent.click(getButton('Look and movement'));
+    expect(getRadio('Plain')).toBeChecked();
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetch.mock.calls[0][1].body).theme).not.toHaveProperty('homeLook');
-    fireEvent.click(getByLabelText('Centered cards'));
+    fireEvent.click(getRadio('Centered cards'));
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(JSON.parse(fetch.mock.calls[1][1].body).theme.homeLook).toBe('centered');
   });
 
   it('stores the hero layout only once it is chosen, and the fade only behind the text', async () => {
-    const { getByLabelText, queryByLabelText } = await renderBranding(PRESET_THEME);
-    expect(getByLabelText('Beside')).toBeChecked();
-    expect(queryByLabelText(/^Fade/)).toBeNull();
+    await renderBranding(PRESET_THEME);
+    expect(getRadio('Beside')).toBeChecked();
+    const fadeLabel = () => screen.queryByText(/^Fade/, { selector: 'label' });
+    expect(fadeLabel()).toBeNull();
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     let { theme } = JSON.parse(fetch.mock.calls[0][1].body);
     expect(theme).not.toHaveProperty('heroLayout');
     expect(theme).not.toHaveProperty('heroFade');
 
-    fireEvent.click(getByLabelText('Behind'));
-    fireEvent.change(getByLabelText(/^Fade/), { target: { value: '20' } });
+    fireEvent.click(getRadio('Behind'));
+    fireEvent.change(fadeLabel().control, { target: { value: '20' } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     ({ theme } = JSON.parse(fetch.mock.calls[1][1].body));
     expect(theme.heroLayout).toBe('image');
@@ -1218,7 +1224,7 @@ describe('publishing the theme', () => {
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
 
     fireEvent.change(getByLabelText('Admin colors'), { target: { value: 'brand' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
@@ -1231,7 +1237,7 @@ describe('publishing the theme', () => {
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
 
     fireEvent.change(getByLabelText('Admin colors'), { target: { value: 'forest' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
@@ -1243,7 +1249,7 @@ describe('publishing the theme', () => {
 
   it('offers the brand colour first and every house scheme by name', async () => {
     await renderBranding(PRESET_THEME);
-    fireEvent.click(screen.getByRole('button', { name: 'Workspace', exact: true }));
+    fireEvent.click(getButton('Workspace'));
     const options = within(getByLabelText('Admin colors'))
       .getAllByRole('option')
       .map((option) => option.textContent);
@@ -1258,7 +1264,7 @@ describe('publishing the theme', () => {
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
     openAdvanced();
     fireEvent.change(getByLabelText('Primary'), { target: { value: RUST } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
@@ -1280,7 +1286,7 @@ describe('publishing the theme', () => {
     );
     openAdvanced();
     fireEvent.change(getByLabelText('Primary'), { target: { value: 'teal' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Primary: must be a hex color');
@@ -1290,31 +1296,31 @@ describe('publishing the theme', () => {
   it('reveals the rejected task and the dark-mode override automatically', async () => {
     await renderBranding(PRESET_THEME);
     fetch.mockResolvedValueOnce(errorResponse(400, 'bad-request', 'theme.tokens.dark.ink: must be a hex color'));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     // The alert is in the document before the effect moves focus to it.
     // The publish button is disabled while the request runs, so focus is on
     // the document until that effect.
     const alert = await screen.findByRole('alert');
     await waitFor(() => expect(alert).toHaveFocus());
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Advanced', exact: true }))
+    await waitFor(() => expect(getButton('Advanced'))
       .toHaveAttribute('aria-pressed', 'true'));
     expect(getByLabelText('Ink — dark')).toBeVisible();
     expect(getByLabelText('Ink — dark')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('button', { name: 'Advanced', exact: true })).toHaveAccessibleDescription(/1 to fix/);
+    expect(getButton('Advanced')).toHaveAccessibleDescription(/1 to fix/);
     expect(previewIframe()).not.toBeNull();
   });
 
   it('reveals an extra image slot when the server rejects it from another task', async () => {
     await renderBranding(PRESET_THEME);
-    fireEvent.click(screen.getByRole('button', { name: 'Workspace', exact: true }));
+    fireEvent.click(getButton('Workspace'));
     fetch.mockResolvedValueOnce(errorResponse(400, 'bad-request', 'theme.logos.favicon: must name an image'));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
 
     await screen.findByRole('alert');
     await waitFor(() => expect(getByLabelText('Favicon')).toBeVisible());
-    expect(screen.getByRole('button', { name: 'Identity', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Hide the other image slots' })).toHaveAttribute('aria-expanded', 'true');
+    expect(getButton('Identity')).toHaveAttribute('aria-pressed', 'true');
+    expect(getButton('Hide the other image slots')).toHaveAttribute('aria-expanded', 'true');
     expect(getByLabelText('Favicon')).toHaveAttribute('aria-invalid', 'true');
   });
 
@@ -1325,9 +1331,9 @@ describe('publishing the theme', () => {
     await waitFor(() => expect(previewCss()).toContain('200 75 49'));
 
     fetch.mockResolvedValueOnce(errorResponse(400, 'bad-request', 'The draft theme could not be published.'));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     expect(await screen.findByText('The draft theme could not be published.')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(getButton('More actions'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Discard theme changes' }));
     await waitFor(() => expect(previewCss()).toContain('42 157 143'));
     expect(getByLabelText('Primary')).toHaveValue(TEAL);
@@ -1339,9 +1345,9 @@ describe('publishing the theme', () => {
     let finish;
     fetch.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     fireEvent.change(getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(getButton('More actions'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Discard theme changes' }));
     expect(screen.getByText('The theme is still publishing. Discard your theme changes once it finishes.')).toBeInTheDocument();
     expect(getByLabelText('Primary logo')).toHaveValue('branding/new.svg');
@@ -1353,9 +1359,9 @@ describe('publishing the theme', () => {
     let fail;
     fetch.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
     fireEvent.change(getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(getButton('More actions'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Discard theme changes' }));
     expect(screen.getByText(/The theme is still publishing/)).toBeInTheDocument();
     await act(async () => fail(new TypeError('Failed to fetch')));
@@ -1369,12 +1375,12 @@ describe('publishing the theme', () => {
       code: 'edit-conflict', message: 'Someone else changed this.', fields: ['logoAlt'], updatedBy: null, updatedAt: null,
     } }) });
     fireEvent.change(getByLabelText('Logo description'), { target: { value: 'My description' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetch.mock.calls[0][1].body).expected).toEqual(PRESET_THEME);
     expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
     expect(getByLabelText('Logo description')).toHaveValue('My description');
-    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    fireEvent.click(getButton('Discard mine and load theirs'));
     expect(getByLabelText('Logo description')).toHaveValue('Their description');
   });
 
@@ -1391,7 +1397,7 @@ describe('publishing the theme', () => {
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
     fireEvent.change(getByLabelText('Main brand color'), { target: { value: hex('00aa55') } });
     expect(screen.getByText('Live with unpublished changes')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await screen.findByText('Published. The new style is live.');
     expect(screen.getByText('Live')).toBeInTheDocument();
 
@@ -1408,7 +1414,7 @@ describe('publishing the theme', () => {
     // Someone else changed the logo description after the publish.
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme', saved: { ...PRESET_THEME, logoAlt: 'Theirs' } }));
     fireEvent.change(getByLabelText('Main brand color'), { target: { value: hex('00aa55') } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     const undo = await screen.findByRole('button', { name: 'Undo publish' });
     fireEvent.click(undo);
     fireEvent.click(undo);
@@ -1424,7 +1430,7 @@ describe('publishing the theme', () => {
   it('takes Undo away once the form is edited again', async () => {
     await renderBranding(PRESET_THEME);
     fetch.mockResolvedValue(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     await screen.findByRole('button', { name: 'Undo publish' });
     fireEvent.change(getByLabelText('Logo description'), { target: { value: 'My description' } });
     expect(screen.queryByRole('button', { name: 'Undo publish' })).toBeNull();
@@ -1434,14 +1440,14 @@ describe('publishing the theme', () => {
   it('says an Undo was refused, also when the form was edited while it ran', async () => {
     await renderBranding(PRESET_THEME);
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    fireEvent.click(getButton('Publish the theme'));
     const undo = await screen.findByRole('button', { name: 'Undo publish' });
     let refuse;
     fetch.mockReturnValueOnce(new Promise((resolve) => { refuse = () => resolve(errorResponse(409, 'edit-conflict', 'Someone else changed this.')); }));
     fireEvent.click(undo);
     fireEvent.change(getByLabelText('Logo description'), { target: { value: 'My description' } });
     expect(screen.getByText('Undoing your change…')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Publish the theme' })).toBeDisabled();
+    expect(getButton('Publish the theme')).toBeDisabled();
     await act(async () => refuse());
     expect(await screen.findByText('Someone else changed this after your save, so Undo changed nothing.')).toBeInTheDocument();
     expect(getByLabelText('Logo description')).toHaveValue('My description');
@@ -1456,7 +1462,7 @@ describe('publishing the theme', () => {
     expect(getByLabelText('Square icon')).toHaveValue('branding/mark.svg');
     // The other three are still here, one disclosure away.
     expect(screen.getByText('Favicon', { selector: 'label' }).closest('[hidden]')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'More image slots' }));
+    fireEvent.click(getButton('More image slots'));
     expect(screen.getByText('Favicon', { selector: 'label' }).closest('[hidden]')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Choose or upload…' }).length).toBe(6);
   });
@@ -1480,14 +1486,14 @@ describe('color picker input', () => {
     await renderBranding({ ...LEGACY_THEME, colors: { primary: hex('fff') } });
     openAdvanced();
     expect(getByLabelText('Primary')).toHaveValue(hex('fff'));
-    expect(getByLabelText('Primary color picker')).toHaveValue(hex('ffffff'));
+    expect(colorPicker('Primary color')).toHaveValue(hex('ffffff'));
   });
 
   it('hides the picker for a value it cannot represent, rather than showing black', async () => {
     await renderBranding();
     openAdvanced();
     fireEvent.change(getByLabelText('Ink'), { target: { value: 'not-a-color' } });
-    await waitFor(() => expect(queryByLabelText('Ink color picker')).toBeNull());
+    await waitFor(() => expect(colorPicker('Ink color')).toBeNull());
     expect(getByLabelText('Ink')).toHaveValue('not-a-color');
   });
 });
@@ -1530,7 +1536,7 @@ describe('room for the preview, issue 477', () => {
         getByLabelText('Main brand color'),
       );
       expect(workspace).toHaveAttribute('data-split', '50');
-      const reset = screen.getByRole('button', { name: 'Reset widths' });
+      const reset = getButton('Reset widths');
       expect(reset).toBeDisabled();
       const iframe = previewIframe();
 
@@ -1608,14 +1614,14 @@ describe('room for the preview, issue 477', () => {
       expect(frame(PREVIEW_COMPARE_SCOPE_ID).dataset.mode).toBe('dark');
 
       // Actual size keeps its meaning: true scale, whatever the panes.
-      fireEvent.click(screen.getByRole('button', { name: 'Actual size' }));
+      fireEvent.click(getButton('Actual size'));
       expect(screen.getAllByText(/Home · light · 1440px · published theme/).length).toBeGreaterThan(0);
-      fireEvent.click(screen.getByRole('button', { name: 'Fit' }));
+      fireEvent.click(getButton('Fit'));
 
-      fireEvent.click(screen.getByRole('button', { name: 'Reset frame widths' }));
+      fireEvent.click(getButton('Reset frame widths'));
       expect(bar).toHaveAttribute('aria-valuenow', '50');
       expect(bar).toHaveFocus();
-      expect(screen.getByRole('button', { name: 'Reset frame widths' })).toBeDisabled();
+      expect(getButton('Reset frame widths')).toBeDisabled();
     } finally {
       width.mockRestore();
     }
