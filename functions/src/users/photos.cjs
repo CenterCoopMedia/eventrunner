@@ -6,6 +6,7 @@
 const { randomUUID } = require('node:crypto');
 const { verifyAuthToken } = require('../core/auth.cjs');
 const { sendError, badRequest, internal, methodNotAllowed } = require('../core/errors.cjs');
+const { saveNewObject } = require('../core/storage.cjs');
 
 const LEDGERS = 'profile_photo_uploads';
 const MAX_OBJECTS = 4;
@@ -110,11 +111,9 @@ function createProfilePhotoUploadHandler({ db, bucket, auth, render,
         tx.set(ledgerRef, { ...stored, slots });
         return expiresAtMs;
       });
-      await bucket.file(path).save(output, {
-        resumable: false,
+      await saveNewObject(bucket.file(path), output, {
         metadata: { contentType: 'image/webp', cacheControl: 'public, max-age=3600',
           metadata: { profilePhotoValidated: 'v1' } },
-        preconditionOpts: { ifGenerationMatch: 0 },
       });
       const active = await db.runTransaction(async (tx) => {
         const user = await tx.get(userRef);

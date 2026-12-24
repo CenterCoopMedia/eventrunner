@@ -221,17 +221,24 @@ async function saveCatalog({ db, provider, actor, body, now }) {
       }
     });
     if (old && old.currency !== next.currency) fail(409, 'conflict', 'Keep the event currency unchanged. Use a separate deployment for another currency.');
-    if (next.capacity < inventory.held + inventory.sold) fail(409, 'conflict', 'Event capacity cannot be lower than held and sold seats.');
+    // Each refusal names its field path so the catalog form can mark it (#2616).
+    const taken = inventory.held + inventory.sold;
+    if (next.capacity < taken) fail(400, 'bad-request', `Invalid catalog: capacity: Use at least ${taken}, the seats already held or sold.`);
     for (const [id, used] of Object.entries(inventory.types || {})) {
-      const type = next.ticketTypes.find((candidate) => candidate.id === id);
-      if ((used.held || 0) + (used.sold || 0) > 0 && (!type || type.capacity < used.held + used.sold)) {
-        fail(409, 'conflict', 'Keep ticket types and enough capacity for every held and sold seat.');
+      const index = next.ticketTypes.findIndex((candidate) => candidate.id === id);
+      const typeTaken = (used.held || 0) + (used.sold || 0);
+      if (typeTaken > 0 && index < 0) fail(400, 'bad-request', 'Invalid catalog: ticketTypes: Keep every ticket type that has held or sold seats.');
+      if (typeTaken > 0 && next.ticketTypes[index].capacity < typeTaken) {
+        fail(400, 'bad-request', `Invalid catalog: ticketTypes.${index}.capacity: Use at least ${typeTaken}, the seats of this type already held or sold.`);
       }
     }
     for (const [id, used] of Object.entries(inventory.addOns || {})) {
-      const addOn = next.addOns.find((candidate) => candidate.id === id);
-      if (used.held + used.sold > 0 && (!addOn || (addOn.capacity !== null && addOn.capacity < used.held + used.sold))) {
-        fail(409, 'conflict', 'Keep add-ons and enough add-on capacity for every held and sold add-on. Turn an add-on off instead of removing it.');
+      const index = next.addOns.findIndex((candidate) => candidate.id === id);
+      const addOnTaken = used.held + used.sold;
+      if (addOnTaken > 0 && index < 0) fail(400, 'bad-request', 'Invalid catalog: addOns: Keep every add-on that has held or sold units. Turn an add-on off instead of removing it.');
+      const capacity = addOnTaken > 0 ? next.addOns[index].capacity : null;
+      if (capacity !== null && capacity < addOnTaken) {
+        fail(400, 'bad-request', `Invalid catalog: addOns.${index}.capacity: Use at least ${addOnTaken}, the units of this add-on already held or sold.`);
       }
     }
     tx.set(ref, { ...next, revision: body.expectedRevision + 1, updatedAt: now(), updatedBy: actor.uid });

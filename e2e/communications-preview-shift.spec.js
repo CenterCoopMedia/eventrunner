@@ -50,7 +50,9 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['pho
     expect(shown(loaded.load)).toBe(0);
 
     await page.getByRole('button', { name: 'Preview', exact: true }).click();
-    await expect(subject).toBeFocused();
+    // The linked summary takes the focus and names the fields (issue 2616).
+    await expect(page.getByRole('alert').filter({ hasText: 'before previewing' })).toBeFocused();
+    await expect(subject).toHaveAttribute('aria-invalid', 'true');
     const after = await shift(page);
     console.log(`announcement email ${name} CLS after Preview: load ${after.load.toFixed(4)}, input ${after.input.toFixed(4)}`);
     expect(shown(after.load)).toBe(0);

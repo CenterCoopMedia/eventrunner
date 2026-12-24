@@ -4,19 +4,41 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { once } = require('node:events');
-const { buildSmokeUrls, main, probe, runChecks } = require('./smoke-test.cjs');
+const { CALLED, buildSmokeUrls, main, probe, runChecks } = require('./smoke-test.cjs');
 const { MAX_ATTEMPTS } = require('./lib/google-fetch.cjs');
 const { endpoints } = require('../.github/smoke-endpoints.json');
 const { createDeliveryWebhookHandler } = require('../functions/src/email/send.cjs');
-const { createTicketingWebhookHandler } = require('../functions/src/ticketing/webhook.cjs');
 
 // Run the real method guards. Null dependencies make an accidental POST fail
 // before it can authenticate a delivery or write data.
 const webhooks = {
   emailDeliveryWebhook: createDeliveryWebhookHandler({ db: null, provider: null }),
-  ticketingWebhook: createTicketingWebhookHandler({ db: null, provider: null }),
 };
 const PUBLIC_URL = 'https://summit.example.org';
+const SIGNED_IN = { readToken: () => 'token', now: () => 0, wait: async () => { throw new Error('a ready site needs no wait'); } };
+
+// Google's answers for a site where every reviewed function is ready.
+function googleAnswer(address, { broken } = {}) {
+  const url = new URL(address);
+  if (!url.hostname.endsWith('.googleapis.com')) return null;
+  if (url.pathname.endsWith(':getIamPolicy')) {
+    return Response.json({ bindings: [{ role: 'roles/run.invoker', members: ['allUsers'] }] });
+  }
+  if (url.pathname.endsWith('/functions')) {
+    return Response.json({
+      functions: endpoints.map((name) => ({
+        name: `f/${name}`, state: name === broken ? 'FAILED' : 'ACTIVE', serviceConfig: { service: `s/${name}` },
+      })),
+    });
+  }
+  return Response.json({
+    services: endpoints.map((name) => ({
+      name: `s/${name}`, terminalCondition: { state: 'CONDITION_SUCCEEDED' },
+      latestReadyRevision: 'r', latestCreatedRevision: 'r',
+      trafficStatuses: [{ type: 'TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST', percent: 100 }],
+    })),
+  });
+}
 
 async function runSmoke(t, { failedEndpoint, status, networkError, publicStatus = 200 } = {}) {
   const requests = [];
@@ -24,6 +46,8 @@ async function runSmoke(t, { failedEndpoint, status, networkError, publicStatus 
   t.mock.method(console, 'log', () => {});
   t.mock.method(console, 'error', () => {});
   t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const google = googleAnswer(url);
+    if (google) return google;
     requests.push({ url, ...options });
     if (url === PUBLIC_URL) return new Response(null, { status: publicStatus });
     const name = new URL(url).pathname.slice(1);
@@ -52,7 +76,7 @@ async function runSmoke(t, { failedEndpoint, status, networkError, publicStatus 
   const exitCode = await main([
     '--region', 'us-central1', '--project-id', 'demo-run-of-show',
     '--public-url', PUBLIC_URL,
-  ]);
+  ], SIGNED_IN);
   const failedUrls = console.log.mock.calls
     .map(({ arguments: [line] }) => line)
     .filter((line) => line.startsWith('FAIL'))
@@ -61,7 +85,7 @@ async function runSmoke(t, { failedEndpoint, status, networkError, publicStatus 
     ? [`https://us-central1-demo-run-of-show.cloudfunctions.net/${failedEndpoint}`]
     : publicStatus >= 400 ? [PUBLIC_URL] : [];
   assert.deepEqual(failedUrls, expectedFailures);
-  const preflights = endpoints.map((name) => ({
+  const preflights = [...CALLED.keys()].map((name) => ({
     url: `https://us-central1-demo-run-of-show.cloudfunctions.net/${name}`,
     method: 'OPTIONS',
     redirect: 'manual',
@@ -74,8 +98,29 @@ async function runSmoke(t, { failedEndpoint, status, networkError, publicStatus 
   return exitCode;
 }
 
-test('smoke accepts the real POST-only webhook guards without submitting deliveries', async (t) => {
+test('smoke calls only the short list, and accepts the real POST-only guard', async (t) => {
   assert.equal(await runSmoke(t), 0);
+});
+
+test('the called functions are few, and all on the reviewed list', () => {
+  // 216 calls held 198 of a site's 200 CPUs (#2294).
+  assert.ok(CALLED.size <= 5);
+  for (const name of CALLED.keys()) assert.ok(endpoints.includes(name), name);
+});
+
+test('a function that Google reports as failed stops the check before any call', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const google = googleAnswer(url, { broken: 'cmsPublish' });
+    assert.ok(google, `no call may go to ${url}`);
+    return google;
+  });
+  let clock = 0;
+  const code = await main(['--region', 'us-central1', '--project-id', 'demo-run-of-show', '--public-url', PUBLIC_URL],
+    { readToken: () => 'token', now: () => clock, wait: async (ms) => { clock += ms; } });
+  assert.equal(code, 1);
+  assert.deepEqual(console.log.mock.calls.map(({ arguments: [line] }) => line), ['FAIL state  cmsPublish: its state is FAILED']);
 });
 
 for (const failure of ['transport', 'unavailable']) {
@@ -317,10 +362,12 @@ test('with --commit, a site that serves another build fails the smoke test', asy
   const commit = 'a'.repeat(40);
   const page = '<link href="/assets/index-a.js" data-app-entry><div id="root"></div>';
   t.mock.method(globalThis, 'fetch', async (url) => {
+    const google = googleAnswer(url);
+    if (google) return google;
     if (url.endsWith('/version.json')) return Response.json({ commit });
     return new Response(url.endsWith('.js') ? 'export {}' : page);
   });
-  const run = (sha) => main(['--region', 'us-central1', '--project-id', 'demo-run-of-show', '--public-url', PUBLIC_URL, '--commit', sha]);
+  const run = (sha) => main(['--region', 'us-central1', '--project-id', 'demo-run-of-show', '--public-url', PUBLIC_URL, '--commit', sha], SIGNED_IN);
   assert.equal(await run(commit), 0);
   assert.equal(await run('main'), 2);
 });

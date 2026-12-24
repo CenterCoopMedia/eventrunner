@@ -217,19 +217,24 @@ describe('AdminAccess', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByText('ops@example.org').closest('table')));
   });
 
-  it('refuses an address that is not one, marks the field, and puts the keyboard on it', async () => {
+  it('refuses an address that is not one, marks the field, and links it from the alert that takes the keyboard', async () => {
     await renderPage();
     const email = screen.getByLabelText('Email address');
     fireEvent.change(email, { target: { value: 'not-an-address' } });
     const submit = screen.getByRole('button', { name: 'Grant access' });
     submit.focus();
     fireEvent.click(submit);
-    expect(screen.getByText('Enter an email address.')).toBeInTheDocument();
+    expect(email).toHaveAccessibleDescription('Enter an email address.');
     expect(email).toHaveAttribute('aria-invalid', 'true');
-    await waitFor(() => expect(document.activeElement).toBe(email));
+    const summary = screen.getByRole('alert');
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(summary).toHaveTextContent('Fix 1 thing before granting access.');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Enter an email address.' }));
+    expect(email).toHaveFocus();
     expect(screen.queryByRole('region', CONFIRMATION_REGION)).toBeNull();
     expect(setCalls()).toHaveLength(0);
   });
+
 
   it('locks the grant form during a write and preserves a newer draft behind its confirmation', async () => {
     await renderPage();
@@ -666,12 +671,12 @@ describe('staff access with an end time', () => {
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'demo@example.org' } });
     enterEnd(new Date(Date.now() - 3_600_000).toISOString());
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
-    expect(screen.getByText('Pick a time later than now.')).toBeInTheDocument();
+    expect(endTime()).toHaveAccessibleDescription(expect.stringContaining('Pick a time later than now.'));
     expect(endTime()).toHaveAttribute('aria-invalid', 'true');
 
     enterEnd(new Date(Date.now() + 91 * 24 * 3_600_000).toISOString());
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
-    expect(screen.getByText('Pick a time at most 90 days from now.')).toBeInTheDocument();
+    expect(endTime()).toHaveAccessibleDescription(expect.stringContaining('Pick a time at most 90 days from now.'));
     expect(screen.queryByRole('region', CONFIRMATION_REGION)).toBeNull();
     expect(setCalls()).toHaveLength(0);
   });
@@ -700,9 +705,56 @@ describe('staff access with an end time', () => {
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'demo@example.org' } });
     fireEvent.change(endDate(), { target: { value: '2026-10-23' } });
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
-    expect(screen.getByText('Enter a time.')).toBeInTheDocument();
+    expect(endTime()).toHaveAccessibleDescription(expect.stringContaining('Enter a time.'));
     expect(screen.queryByRole('region', CONFIRMATION_REGION)).toBeNull();
     expect(setCalls()).toHaveLength(0);
+  });
+
+  it('lists a bad address and a bad end time in one alert (issue 2616)', async () => {
+    await renderPage();
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'not-an-address' } });
+    enterEnd(new Date(Date.now() - 3_600_000).toISOString());
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    const summary = screen.getByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(summary).toHaveTextContent('Fix 2 things before granting access.');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Pick a time later than now.' }));
+    expect(endTime()).toHaveFocus();
+    expect(setCalls()).toHaveLength(0);
+  });
+
+  it('marks the end time for the server\'s refusal of an end that passed while the question was open (issue 2616)', async () => {
+    // access.cjs readExpiresAt's words, parsed as the real AdminApiError does.
+    const { fieldErrorsOf } = await vi.importActual('../adminApi.js');
+    const refusal = serverError(400, 'bad-request', 'expiresAt: must be later than now.');
+    refusal.fieldErrors = fieldErrorsOf(refusal.message);
+    await renderPage({ set: refusal });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'new.desk@example.org' } });
+    enterEnd(new Date(Date.now() + 3_600_000).toISOString());
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    fireEvent.click(within(screen.getByRole('region', CONFIRMATION_REGION)).getByRole('button', { name: /^Grant staff access/ }));
+    const summary = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: /Grant staff access to/ })).toBeNull();
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(endTime()).toHaveAccessibleDescription(expect.stringContaining('Must be later than now.'));
+    fireEvent.click(within(summary).getByRole('button', { name: 'Must be later than now.' }));
+    expect(endTime()).toHaveFocus();
+  });
+
+  it('says a refused end time in the question when the form no longer shows it (issue 2616)', async () => {
+    const { fieldErrorsOf } = await vi.importActual('../adminApi.js');
+    const refusal = serverError(400, 'bad-request', 'expiresAt: must be later than now.');
+    refusal.fieldErrors = fieldErrorsOf(refusal.message);
+    await renderPage({ set: refusal });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'new.desk@example.org' } });
+    enterEnd(new Date(Date.now() + 3_600_000).toISOString());
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    // The role changes while the question is open, so the end time is hidden.
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'operator' } });
+    fireEvent.click(within(screen.getByRole('region', CONFIRMATION_REGION)).getByRole('button', { name: /^Grant staff access/ }));
+    expect(await screen.findByText('Access could not be changed. Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('region', CONFIRMATION_REGION)).toBeInTheDocument();
   });
 
   it('a new end time for an account that is already staff is a change, stated as one', async () => {

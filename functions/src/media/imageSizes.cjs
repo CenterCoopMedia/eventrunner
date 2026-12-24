@@ -75,6 +75,7 @@ const {
   isImageSizePath,
 } = require('shared/imageSizes');
 const { relativeLuminance } = require('shared/theme');
+const { replaceObject } = require('../core/storage.cjs');
 
 /** The media library's own upload cap (upload.cjs MAX_UPLOAD_BYTES). */
 const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
@@ -282,8 +283,7 @@ async function renderImageSizes(buffer, { sharp = require('sharp'), email = fals
 
 /** Write one copy beside its original. */
 async function saveCopy(bucket, { source, path, type, buffer }) {
-  await bucket.file(path).save(buffer, {
-    resumable: false,
+  await replaceObject(bucket.file(path), buffer, {
     contentType: type,
     metadata: { contentType: type, cacheControl: SIZE_CACHE_CONTROL, metadata: { imageSizeOf: source } },
   });
@@ -355,8 +355,7 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
       ...fields,
       createdAt: new Date(now()).toISOString(),
     };
-    await bucket.file(paths.manifest).save(Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`), {
-      resumable: false,
+    await replaceObject(bucket.file(paths.manifest), Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`), {
       contentType: 'application/json',
       metadata: {
         contentType: 'application/json',

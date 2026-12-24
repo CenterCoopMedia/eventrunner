@@ -66,9 +66,12 @@ describe('catalog sales windows', () => {
     fireEvent.change(screen.getByLabelText('Event sales end Date'), { target: { value: '2027-03-14' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
     expect(call).not.toHaveBeenCalled();
-    expect(screen.getByText('Correct the marked sales times before saving.')).toBeInTheDocument();
-    expect(screen.getByText('Enter a time.')).toBeInTheDocument();
+    // One alert at the top lists the marked field and links to it (#2616).
+    const summary = screen.getByRole('alert');
+    expect(summary).toHaveTextContent('Fix 1 thing before saving.');
     expect(screen.getByLabelText('Event sales end Time')).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Enter a time.' }));
+    expect(screen.getByLabelText('Event sales end Time')).toHaveFocus();
     fireEvent.change(screen.getByLabelText('Event sales end Time'), { target: { value: '02:15' } });
     expect(screen.getByText(/2:15 AM does not exist on March 14, 2027/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
@@ -117,9 +120,11 @@ describe('catalog sales windows', () => {
     fireEvent.change(within(typeFieldset()).getByLabelText(/^Price/), { target: { value: '-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
     expect(call).not.toHaveBeenCalled();
-    expect(screen.getByText('Correct the marked sales times and ticket prices before saving.')).toBeInTheDocument();
-    expect(screen.getByText('Enter a time.')).toBeInTheDocument();
-    expect(screen.getByText(/Enter a non-negative price/)).toBeInTheDocument();
+    const summary = screen.getByRole('alert');
+    expect(summary).toHaveTextContent('Fix 2 things before saving.');
+    expect(within(summary).getByRole('button', { name: 'Enter a time.' })).toBeInTheDocument();
+    fireEvent.click(within(summary).getByRole('button', { name: /Enter a non-negative price/ }));
+    expect(within(typeFieldset()).getByLabelText(/^Price/)).toHaveFocus();
   });
 
   it('drops the hold of a ticket type removed before it was saved', async () => {

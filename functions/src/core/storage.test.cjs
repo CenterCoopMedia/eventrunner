@@ -70,3 +70,43 @@ test('getBucket answers the same handle on a second call', (t) => {
   assert.equal(calls.initializeApp, 1);
   assert.deepEqual(calls.bucket, ['event-bucket']);
 });
+
+const { saveNewObject, replaceObject } = require('./storage.cjs');
+const { breakingStorage } = require('./breakingStorage.cjs');
+
+const PATH = 'media-sizes/one/manifest.json';
+const mine = Buffer.from('{"sizes":[1]}');
+const older = Buffer.from('{"sizes":[]}');
+
+for (const keptFirst of [false, true]) {
+  const when = keptFirst ? 'after Storage kept the bytes' : 'before Storage kept the bytes';
+
+  test(`a new object is stored when the connection breaks ${when}`, async (t) => {
+    const { bucket, state } = await breakingStorage(t, { keptFirst });
+    await saveNewObject(bucket.file(PATH), mine, { contentType: 'application/json' });
+    assert.deepEqual(state.bytes, mine);
+    assert.equal(state.generation, 1);
+  });
+
+  for (const before of [undefined, older]) {
+    test(`${before ? 'an older object is replaced' : 'an object at a fixed path is stored'} when the connection breaks ${when}`, async (t) => {
+      const { bucket, state } = await breakingStorage(t, { keptFirst, before });
+      await replaceObject(bucket.file(PATH), mine, { contentType: 'application/json' });
+      assert.deepEqual(state.bytes, mine);
+      assert.equal(state.generation, before ? 2 : 1, 'written one time');
+    });
+  }
+
+  test(`the last writer wins when another one writes while the connection is broken, ${when}`, async (t) => {
+    const { bucket, state } = await breakingStorage(t, { keptFirst, before: older, afterBreak: Buffer.from('{"sizes":[2]}') });
+    await replaceObject(bucket.file(PATH), mine, { contentType: 'application/json' });
+    assert.deepEqual(state.bytes, mine);
+  });
+}
+
+test('an upload that Storage refuses for another reason still fails', async () => {
+  const refused = Object.assign(new Error('forbidden'), { code: 403 });
+  const file = { getMetadata: async () => [{ generation: '4' }], save: async () => { throw refused; } };
+  await assert.rejects(saveNewObject(file, mine, {}), refused);
+  await assert.rejects(replaceObject(file, mine, {}), refused);
+});

@@ -31,6 +31,7 @@ import { copyStamp } from './copyStamp.js';
 import loadingScreen from './loadingScreen.js';
 import { signInDomain } from './signInDomain.js';
 import { whatsNewId } from './whatsNewId.js';
+import { keepConnections } from './keepConnections.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // react-router's package exports name only its development build, whose
@@ -143,7 +144,7 @@ ${!frames ? '' : `if (!/^(admin(\\/|$)|$)/.test(location.pathname.slice(${base.l
 export default defineConfig(({ command, isSsrBuild, mode }) => ({
   base: eventAssetBase(mode),
   define: { __WHATS_NEW_ID__: JSON.stringify(whatsNewId()) },
-  plugins: [treeShaking(), react(), {
+  plugins: [treeShaking(), react(), keepConnections(), {
     name: 'snapshot-font-preloads',
     transformIndexHtml: {
       order: 'pre',

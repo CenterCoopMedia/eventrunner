@@ -215,6 +215,9 @@ export default function EventDaysEditor({ days, onChange, errorFor, dayUsage, us
           })}
         </ol>
       )}
+      {/* The server refuses removing a day that tickets use; that day is no
+          longer in the list, so the refusal is shown under it (#2616). */}
+      {errorFor('days') ? <div className="mt-sm"><FieldError message={errorFor('days')} /></div> : null}
     </Panel>
   );
 }

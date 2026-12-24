@@ -15,6 +15,7 @@ import {
 import {
   AddOneListField, Notice, Panel, SaveStatus, SelectField, TextAreaField, TextField,
 } from './formControls.jsx';
+import FormErrorSummary from './FormErrorSummary.jsx';
 import { usePitchSettingsForm } from '../pitchSettingsForms.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useSnapshotOrder } from '../adminWriteClock.js';
@@ -48,7 +49,28 @@ function formOf(options) {
   };
 }
 
-const CO_PRESENTER_CHOICES = Array.from({ length: MAX_CO_PRESENTERS + 1 }, (_, n) => ({
+const capital = (text) => text.replace(/^./, (letter) => letter.toUpperCase());
+
+/**
+ * The shared check's refusals by field: "lengths: a length is listed
+ * twice." marks Lengths with "A length is listed twice.", and a wording
+ * refusal marks its own box. `line` is the refusal with the list's name,
+ * for the notice; one that no field shows has `field: null`.
+ */
+function refusalsOf(messages) {
+  return messages.map((message) => {
+    const at = message.indexOf(':');
+    const key = message.slice(0, at);
+    const reason = message.slice(at + 1).trim();
+    const line = `${OPTION_LABELS[key] || 'Choices'}: ${capital(reason)}`;
+    const long = key === 'wording' && reason.match(/^(\w+) is longer than (\d+) characters\.$/);
+    if (long && WORDING_DEFAULTS[long[1]]) return { field: `wording.${long[1]}`, message: `Use ${long[2]} characters or fewer.`, line };
+    if (key !== 'wording' && OPTION_KEYS.includes(key)) return { field: key, message: capital(reason), line };
+    return { field: null, message: line, line };
+  });
+}
+
+const CO_PRESENTER_CHOICES =Array.from({ length: MAX_CO_PRESENTERS + 1 }, (_, n) => ({
   value: String(n),
   label: n === 0 ? 'None: one presenter per pitch' : `Up to ${n}`,
 }));
@@ -68,7 +90,13 @@ export default function PitchFormOptions({ settings, call, control }) {
   const adoptOpened = opened.adopt;
   useEffect(() => { adoptOpened(JSON.parse(savedKey)); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the values first shown
   const [baseline, setBaseline] = useState(savedKey);
+  // The shared check's refusals, `{ field, message }` (refusalsOf).
   const [errors, setErrors] = useState([]);
+  // Refusals that each mark a field are listed at the top (#2616); one that
+  // marks none keeps the notice, with every refusal in it.
+  const [attempt, setAttempt] = useState(0);
+  const errorOf = (field) => errors.find((entry) => entry.field === field)?.message;
+  const unplaced = errors.some((entry) => !entry.field);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
   const [serverError, setServerError] = useState(null);
@@ -137,14 +165,20 @@ export default function PitchFormOptions({ settings, call, control }) {
     };
     const checked = validatePitchFormOptions(formOptions);
     if (!checked.ok) {
-      const labels = { formats: 'Formats', lengths: 'Lengths in minutes', tracks: 'Tracks', maxCoPresenters: 'Co-presenters', wording: 'Wording' };
-      setErrors(checked.errors.map((message) => {
-        const at = message.indexOf(':');
-        const reason = message.slice(at + 1).trim();
-        return `${labels[message.slice(0, at)] || 'Choices'}: ${reason.replace(/^./, (letter) => letter.toUpperCase())}`;
-      }));
+      // The checked text joins its list now and the boxes empty, so the box
+      // left when the summary takes the focus adds nothing, and its edit
+      // does not clear the marks (#2616).
+      const lists = Object.keys(typed).filter((field) => typed[field].length > 0);
+      if (lists.length > 0) {
+        for (const field of lists) edits.current[field] = (edits.current[field] ?? 0) + 1;
+        setForm((current) => ({ ...current, ...Object.fromEntries(lists.map((field) => [field, [...new Set([...current[field], ...typed[field]])]])) }));
+        setListsKey((key) => key + 1);
+      }
+      setErrors(refusalsOf(checked.errors));
+      setAttempt((count) => count + 1);
       return false;
     }
+    setAttempt(0);
     const sentEdits = { ...edits.current };
     setBusy(true);
     setServerError(null);
@@ -200,7 +234,8 @@ export default function PitchFormOptions({ settings, call, control }) {
   return (
     <Panel title="Pitch form options" description={`The choices people pick from on the pitch form, up to ${MAX_OPTIONS} per list, and the form's wording. A list with no choices hides its question.`}>
       <form ref={formRef} tabIndex={-1} aria-label="Pitch form options" onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm" noValidate>
-        {errors.length ? <Notice tone="error" message={errors.join(' ')} /> : null}
+        <FormErrorSummary formRef={formRef} attempt={attempt} active={attempt > 0 && !unplaced} />
+        {unplaced ? <Notice tone="error" message={errors.map((entry) => entry.line).join(' ')} /> : null}
         {serverError ? <Notice tone="error" message={serverError.message} /> : null}
         <EditConflictNotice
           conflict={opened.conflict}
@@ -215,23 +250,23 @@ export default function PitchFormOptions({ settings, call, control }) {
             repeat it does not add, so the boxes are read again after that. */}
         <fieldset key={listsKey} ref={listsRef} onInput={measurePending}
           onKeyUp={() => setTimeout(measurePending, 0)} onBlur={() => setTimeout(measurePending, 0)} disabled={busy} className="planner-fields grid gap-sm md:grid-cols-3">
-          <AddOneListField label="Formats" itemName="format" data-list="formats" items={form.formats} onChange={edit('formats')} hint="For example: Panel, Workshop, Lightning talk." />
-          <AddOneListField label="Lengths in minutes" itemName="length" data-list="lengths" inputMode="numeric" items={form.lengths} onChange={edit('lengths')} hint="Whole minutes, for example 30 or 60." />
-          <AddOneListField label="Tracks" itemName="track" data-list="tracks" items={form.tracks} onChange={edit('tracks')} hint="Add none if the event has no tracks." />
+          <AddOneListField label="Formats" itemName="format" data-list="formats" items={form.formats} onChange={edit('formats')} error={errorOf('formats')} hint="For example: Panel, Workshop, Lightning talk." />
+          <AddOneListField label="Lengths in minutes" itemName="length" data-list="lengths" inputMode="numeric" items={form.lengths} onChange={edit('lengths')} error={errorOf('lengths')} hint="Whole minutes, for example 30 or 60." />
+          <AddOneListField label="Tracks" itemName="track" data-list="tracks" items={form.tracks} onChange={edit('tracks')} error={errorOf('tracks')} hint="Add none if the event has no tracks." />
         </fieldset>
         {/* Held during a save, as the lists are, so the saved values cannot
             replace a choice made while the request runs. */}
-        <SelectField label="Co-presenters per pitch" value={form.maxCoPresenters} onChange={edit('maxCoPresenters')} options={CO_PRESENTER_CHOICES} disabled={busy} hint="The person who pitches is always the lead presenter." />
+        <SelectField label="Co-presenters per pitch" value={form.maxCoPresenters} onChange={edit('maxCoPresenters')} error={errorOf('maxCoPresenters')} options={CO_PRESENTER_CHOICES} disabled={busy} hint="The person who pitches is always the lead presenter." />
         <fieldset disabled={busy} className="space-y-sm">
           <legend className="text-admin-base font-semibold text-admin-ink">Wording</legend>
           <p className="admin-prose text-admin-sm text-admin-ink-secondary">The step titles, field labels and help text people see on the pitch form. Leave a box empty to keep the default.</p>
           {PITCH_WORDING.map((group) => (
             <div key={group.step} className="planner-fields grid gap-sm md:grid-cols-2">
-              <TextField label={`Step title: ${group.title}`} optional maxLength={WORDING_DEFAULTS[`${group.step}Step`].max} value={form.wording[`${group.step}Step`] ?? ''} onChange={editWording(`${group.step}Step`)} hint={defaultNote(`${group.step}Step`)} className="md:col-span-2" />
+              <TextField label={`Step title: ${group.title}`} optional maxLength={WORDING_DEFAULTS[`${group.step}Step`].max} value={form.wording[`${group.step}Step`] ?? ''} onChange={editWording(`${group.step}Step`)} error={errorOf(`wording.${group.step}Step`)} hint={defaultNote(`${group.step}Step`)} className="md:col-span-2" />
               {group.fields.map((entry) => (
                 <div key={entry.field} className="contents">
-                  <TextField label={`Label: ${entry.label}`} optional maxLength={WORDING_DEFAULTS[`${entry.field}Label`].max} value={form.wording[`${entry.field}Label`] ?? ''} onChange={editWording(`${entry.field}Label`)} hint={defaultNote(`${entry.field}Label`)} />
-                  <TextAreaField label={`Help text: ${entry.label}`} optional rows={2} maxLength={WORDING_DEFAULTS[`${entry.field}Help`].max} value={form.wording[`${entry.field}Help`] ?? ''} onChange={editWording(`${entry.field}Help`)} hint={defaultNote(`${entry.field}Help`)} />
+                  <TextField label={`Label: ${entry.label}`} optional maxLength={WORDING_DEFAULTS[`${entry.field}Label`].max} value={form.wording[`${entry.field}Label`] ?? ''} onChange={editWording(`${entry.field}Label`)} error={errorOf(`wording.${entry.field}Label`)} hint={defaultNote(`${entry.field}Label`)} />
+                  <TextAreaField label={`Help text: ${entry.label}`} optional rows={2} maxLength={WORDING_DEFAULTS[`${entry.field}Help`].max} value={form.wording[`${entry.field}Help`] ?? ''} onChange={editWording(`${entry.field}Help`)} error={errorOf(`wording.${entry.field}Help`)} hint={defaultNote(`${entry.field}Help`)} />
                 </div>
               ))}
             </div>

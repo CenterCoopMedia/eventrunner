@@ -2,7 +2,7 @@
 // with the field and the field scrolls into view (issue #2020).
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import StripeCheckInPanel from './StripeCheckInPanel.jsx';
 import StripePromoCodeEditor from './StripePromoCodeEditor.jsx';
 
@@ -21,7 +21,7 @@ describe('refused field focus', () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  it('a promo code save with an empty code focuses the code field and saves nothing', () => {
+  it('a promo code save with an empty code focuses the summary, which links the code field, and saves nothing', async () => {
     const onSave = vi.fn();
     const formRef = createRef();
     render(
@@ -31,6 +31,10 @@ describe('refused field focus', () => {
     fireEvent.submit(formRef.current);
     const code = screen.getByRole('textbox', { name: /^Code/ });
     expect(code).toHaveAttribute('aria-invalid', 'true');
+    // The linked summary takes the focus first (issue 2616); its link moves it to the field.
+    const summary = await screen.findByRole('alert');
+    await waitFor(() => expect(summary).toHaveFocus());
+    fireEvent.click(within(summary).getAllByRole('button')[0]);
     expect(code).toHaveFocus();
     expect(onSave).not.toHaveBeenCalled();
   });

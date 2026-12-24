@@ -45,6 +45,8 @@ test('staff create a code, stored under its capitals with no uses, and audited',
   // A second create with the same code in any case is refused.
   const again = await call(db, { action: 'savePromoCode', create: true, promo: { ...PROMO, code: 'Early' } });
   assert.equal(again.statusCode, 409);
+  // It names the code field, which the editor marks (issue 2616).
+  assert.equal(again.body.error.message, 'code: A code with this name already exists.');
 });
 
 test('a save keeps the use count and needs an existing code', async () => {

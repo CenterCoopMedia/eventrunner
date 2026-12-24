@@ -292,4 +292,20 @@ export function messageOf(segment) {
   return segment.replace(/^[A-Za-z0-9_.]+:\s*/, '');
 }
 
+/**
+ * A refusal (`shown`: plannerError of `raw`) for ServerErrorSummary with its
+ * form. A segment of a field in `fields` reads as that field's own error, so
+ * the summary links the field; any other segment keeps its field's name and
+ * stays a plain line.
+ */
+export function linkedRefusal(shown, raw, fields) {
+  if (!shown?.fieldErrors || !raw?.fieldErrors) return shown;
+  return {
+    ...shown,
+    fieldErrors: raw.fieldErrors.map((segment, index) => (fields.includes(segment.field)
+      ? { field: segment.field, message: messageOf(segment.message) }
+      : shown.fieldErrors[index])),
+  };
+}
+
 export { INVOICE_LIMITS };

@@ -108,6 +108,16 @@ function storageErrorHasStatus(error, status) {
   return Number(error?.code) === status || Number(error?.response?.status) === status;
 }
 
+/** Whether the object at the path is the one this upload wrote. Unknown counts as no. */
+async function holdsUpload(file, uploadAttempt) {
+  try {
+    const [metadata] = await file.getMetadata();
+    return metadata?.metadata?.[UPLOAD_ATTEMPT_METADATA_KEY] === uploadAttempt;
+  } catch {
+    return false;
+  }
+}
+
 async function removeOwnedUpload({ file, uploadAttempt, log }) {
   try {
     const [metadata] = await file.getMetadata();
@@ -161,9 +171,13 @@ class NotAuthorizedError extends Error {
   }
 }
 
-/** Thrown when a link material's `url` is not a safe http(s) target. */
+/**
+ * Thrown when a link material's `url` is not a safe http(s) target. The
+ * `url:` prefix names the field, so the admin form marks and links it
+ * (adminApi fieldErrorsOf, #2616).
+ */
 class InvalidUrlError extends Error {
-  constructor(message = 'url must be an http:// or https:// address.') {
+  constructor(message = 'url: must be an http:// or https:// address.') {
     super(message);
     this.name = 'InvalidUrlError';
   }
@@ -171,8 +185,9 @@ class InvalidUrlError extends Error {
 
 /** Thrown when a session is already at MAX_MATERIALS_PER_SESSION. */
 class MaterialCapExceededError extends Error {
-  constructor(sessionId) {
-    super(`Session ${sessionId} already has the maximum of ${MAX_MATERIALS_PER_SESSION} materials.`);
+  // The words name no internal id; people read them on the form (#2616).
+  constructor() {
+    super(`This session already has the maximum of ${MAX_MATERIALS_PER_SESSION} materials. Remove one to add another.`);
     this.name = 'MaterialCapExceededError';
   }
 }
@@ -410,6 +425,11 @@ async function uploadSessionMaterialBytes({
           [UPLOAD_ATTEMPT_METADATA_KEY]: uploadAttempt,
         },
       },
+    }).catch(async (err) => {
+      // The Storage client sends a write again when the connection breaks. A
+      // 412 over this upload's own object means that the first write was kept
+      // and only its answer was lost (#2625).
+      if (!storageErrorHasStatus(err, 412) || !await holdsUpload(file, uploadAttempt)) throw err;
     });
     saveCompleted = true;
     const result = await uploadSessionMaterial({
@@ -430,9 +450,8 @@ async function uploadSessionMaterialBytes({
       bucket, id: result.id, stored: result.material, sessionId, filename: normalizedFilename, buffer, actor,
     });
   } catch (err) {
-    // A 412 may be another object's create collision, or this upload's retry
-    // after the first write succeeded and its response was lost. The attempt
-    // marker and generation precondition distinguish those cases safely.
+    // The object at the path may be another upload's. The attempt marker and
+    // the generation precondition keep that one.
     let canRemove = true;
     if (saveCompleted) {
       // The Firestore transaction can also commit before its response is lost.
@@ -480,11 +499,11 @@ function assertMaterialAuthor({ sessionSnap, sessionId, actor }) {
   }
 }
 
-function assertMaterialRoom({ sessionSnap, sessionId }) {
+function assertMaterialRoom({ sessionSnap }) {
   const { materialCount } = sessionSnap.data() || {};
   const currentCount = typeof materialCount === 'number' ? materialCount : 0;
   if (currentCount >= MAX_MATERIALS_PER_SESSION) {
-    throw new MaterialCapExceededError(sessionId);
+    throw new MaterialCapExceededError();
   }
   return currentCount;
 }
