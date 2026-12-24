@@ -20,7 +20,7 @@ name: Provision client
 # operator and staff lists. It lives in this workflow because the provisioner's
 # Workload Identity condition names it.
 
-run-name: ${{ inputs.team_sync && 'Sync client teams' || inputs.sync_owners && 'Sync client project owners' || inputs.sync_access && format('Sync access {0}', inputs.application_id) || inputs.sync_event_mount && format('Sync event mount {0}', inputs.application_id) || inputs.sync_publisher && format('Set up the site publisher {0}', inputs.application_id) || inputs.publisher_cleanup && format('Publisher image cleanup {0} ({1})', inputs.application_id, inputs.publisher_cleanup) || inputs.editor_removal && format('Editor role removal {0} ({1})', inputs.application_id, inputs.editor_removal) || inputs.address_log_rule && format('Address log rule {0} ({1})', inputs.application_id, inputs.address_log_rule) || inputs.attempt_id && format('Provision {0} [attempt {1}]', inputs.application_id, inputs.attempt_id) || inputs.application_id && format('Provision {0}', inputs.application_id) || 'Sync client teams' }}
+run-name: ${{ inputs.team_sync && 'Sync client teams' || inputs.sync_owners && 'Sync client project owners' || inputs.connect_stripe && format('Connect Stripe {0}', inputs.application_id) || inputs.sync_access && format('Sync access {0}', inputs.application_id) || inputs.sync_event_mount && format('Sync event mount {0}', inputs.application_id) || inputs.sync_publisher && format('Set up the site publisher {0}', inputs.application_id) || inputs.publisher_cleanup && format('Publisher image cleanup {0} ({1})', inputs.application_id, inputs.publisher_cleanup) || inputs.editor_removal && format('Editor role removal {0} ({1})', inputs.application_id, inputs.editor_removal) || inputs.address_log_rule && format('Address log rule {0} ({1})', inputs.application_id, inputs.address_log_rule) || inputs.attempt_id && format('Provision {0} [attempt {1}]', inputs.application_id, inputs.attempt_id) || inputs.application_id && format('Provision {0}', inputs.application_id) || 'Sync client teams' }}
 
 on:
   workflow_dispatch:
@@ -65,6 +65,11 @@ on:
         description: Keep addresses with a private code out of one completed client's request log (Deploy Runbook §12.3). Enter check or apply. Leave empty for a build.
         required: false
         type: string
+      connect_stripe:
+        description: Give one built site the Stripe key that its Owner connected again, with no deploy (Deploy Runbook §12.5.1). The console starts this.
+        required: false
+        type: boolean
+        default: false
       sync_owners:
         description: Make the operators in EVENT_PROJECT_OWNER_EMAILS owners of every built client project (Project IAM Admin where Google refuses Owner). Needs no application id.
         required: false
@@ -91,7 +96,7 @@ env:
 jobs:
   guard:
     name: Guard the run
-    if: github.event_name == 'workflow_dispatch' && !inputs.team_sync && !inputs.sync_owners
+    if: github.event_name == 'workflow_dispatch' && !inputs.team_sync && !inputs.sync_owners && !inputs.connect_stripe
     runs-on: ubuntu-latest
     environment: provisioning
     permissions:
@@ -319,6 +324,57 @@ jobs:
           CONSOLE_MAIL_FROM: ${{ vars.CONSOLE_MAIL_FROM }}
           CONSOLE_POSTMARK_TOKEN: ${{ secrets.CONSOLE_POSTMARK_TOKEN }}
         run: node scripts/provision-client.cjs --application "$APPLICATION_ID" --mark-stopped
+
+  connect-stripe:
+    name: Connect Stripe again
+    if: github.event_name == 'workflow_dispatch' && inputs.connect_stripe && !inputs.team_sync && !inputs.sync_owners && !github.event.repository.fork && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: provisioning
+    # Under GitHub's 360-minute limit, so the last step below gets to run.
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      id-token: write # google-github-actions/auth (WIF)
+      actions: read # wait for a deploy of the site that is running
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Pack packages/shared and copy it to every functions vendor folder
+        run: |
+          npm run prepare:functions
+          node scripts/prepare-functions.cjs --copy
+      - run: npm ci
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+      - name: Move the Stripe key to the site
+        # The application id goes through env, so a crafted id stays data. The
+        # script checks it before it reads anything.
+        env:
+          APPLICATION_ID: ${{ inputs.application_id }}
+          CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
+          PROVISIONER_APP_ID: ${{ vars.PROVISIONER_APP_ID }}
+          PROVISIONER_INSTALLATION_ID: ${{ vars.PROVISIONER_INSTALLATION_ID }}
+          PROVISIONER_APP_PRIVATE_KEY: ${{ secrets.PROVISIONER_APP_PRIVATE_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/provision-client.cjs --application "$APPLICATION_ID" --connect-stripe
+      - name: Record a run that stopped
+        if: ${{ (failure() || cancelled()) && steps.auth.outcome == 'success' }}
+        env:
+          APPLICATION_ID: ${{ inputs.application_id }}
+          CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
+          CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
+          CONSOLE_MAIL_FROM: ${{ vars.CONSOLE_MAIL_FROM }}
+          CONSOLE_POSTMARK_TOKEN: ${{ secrets.CONSOLE_POSTMARK_TOKEN }}
+        run: node scripts/provision-client.cjs --application "$APPLICATION_ID" --connect-stripe-stopped
 
   sync-owners:
     name: Sync client project owners

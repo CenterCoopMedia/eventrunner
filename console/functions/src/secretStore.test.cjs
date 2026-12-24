@@ -49,6 +49,16 @@ test('writing to a secret that already exists adds a version', async () => {
   assert.equal(fetch.calls.length, 3);
 });
 
+test('a version that running functions read stays until the caller says so', async () => {
+  const versions = { versions: [{ name: 'projects/1/secrets/s1/versions/2' }, { name: 'projects/1/secrets/s1/versions/1' }] };
+  const { secrets, fetch } = store(json(409), json(200, { name: 'projects/1/secrets/s1/versions/2' }),
+    json(200, { name: 'projects/1/secrets/s1/versions/2' }), json(200, versions), json(200));
+  await secrets.writeSecret('s1', 'x', { keepOlder: true });
+  assert.equal(fetch.calls.length, 2);
+  await secrets.destroyOlder('s1');
+  assert.deepEqual(fetch.calls.filter(({ url }) => url.endsWith(':destroy')).map(({ url }) => url.split('/').at(-1)), ['1:destroy']);
+});
+
 test('a failed clean-up of older versions does not fail the write, and is logged', async () => {
   const { secrets, logged } = store(json(200), json(200, { name: 'v2' }), json(500));
   await secrets.writeSecret('s1', 'the value');

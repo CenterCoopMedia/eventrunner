@@ -13,13 +13,15 @@ const { listPromoCodes, savePromoCode, deletePromoCode, promoRef, releasedPromoU
 const { HOLDS } = require('./ticketAnswers.cjs');
 const { ORDERS, CATALOG, CONNECTION, INVENTORY, CommerceError, normalizeInventory, inventoryTransitionPatch, addOnViews } = require('./stripeCommerce.cjs');
 const { internals: { scopeMatches } } = require('./providers/stripe.cjs');
+const { startReconnect, finishReconnect } = require('./stripeReconnect.cjs');
+const { eventAllowedOrigins } = require('../core/http.cjs');
 
 const AUDIT = 'admin_logs';
 const MAX_PAGE = 50;
 const MAX_SCAN = 250;
 const COMP_CSV_BATCH = 50;
 const ADMITTING = ['valid', 'pending_info'];
-const OPERATOR_ACTIONS = new Set(['saveCatalog', 'pauseSales', 'issueComp', 'issueCompCsv', 'allocateRefund', 'releaseHold']);
+const OPERATOR_ACTIONS = new Set(['saveCatalog', 'pauseSales', 'issueComp', 'issueCompCsv', 'allocateRefund', 'releaseHold', 'startStripe', 'finishStripe']);
 const READ_ACTIONS = new Set(['catalog', 'orders', 'order', 'tickets', 'promoCodes', 'promoRedemptions', 'dayTickets']);
 // Promo codes are staff-editable (ADR 0008 §6); they live in promoCodes.cjs.
 const ACTIONS = new Set([...READ_ACTIONS, ...OPERATOR_ACTIONS, 'updateAttendee', 'cancelTickets', 'resend', 'resendNotice', 'reconcile', 'savePromoCode', 'deletePromoCode']);
@@ -187,6 +189,8 @@ async function readCatalog({ db, provider }) {
   return {
     provider: provider.name, mode: provider.livemode ? 'live' : 'test',
     connectionEnded: connectionSnap.data()?.ended === true,
+    // `ready` waits for the next two-minute check, which is still the same step for an organizer.
+    reconnect: { ready: 'moving' }[connectionSnap.data()?.reconnect?.state] || connectionSnap.data()?.reconnect?.state || null,
     catalog: catalogSnap.exists ? catalogSnap.data() : null,
     inventory: inventorySnap.exists ? inventorySnap.data() : { eventId: provider.externalEventId, held: 0, sold: 0, types: {} },
   };
@@ -685,7 +689,7 @@ async function countDayTickets({ db, body }) {
   return { count: tickets.docs.filter((doc) => doc.data().status === 'valid').length };
 }
 
-function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, now = () => new Date(), sendConfirmations, sendEmail, env = process.env, log = console }) {
+function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, now = () => new Date(), sendConfirmations, sendEmail, env = process.env, log = console, fetchImpl, consoleOrigin }) {
   return async function ticketingCommerceAdmin(req, res) {
     res.set('Cache-Control', 'private, no-store');
     if (req.method !== 'POST') { res.set('Allow', 'POST'); return sendError(res, 405, 'method-not-allowed', 'Use POST.'); }
@@ -705,7 +709,15 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
       if (action === 'catalog') result = await readCatalog(deps);
       else if (action === 'saveCatalog') result = await saveCatalog(deps);
       else if (action === 'pauseSales') result = await pauseSales(deps);
-      else if (action === 'dayTickets') result = await countDayTickets(deps);
+      else if (action === 'startStripe') {
+        result = await startReconnect({ ...deps, allowedOrigins: eventAllowedOrigins(env), consoleDeps: { fetchImpl, consoleOrigin, log } });
+      } else if (action === 'finishStripe') {
+        const logRef = auditRef(db);
+        const connected = await finishReconnect({
+          ...deps, consoleDeps: { fetchImpl, consoleOrigin, log }, audit: (tx) => audit(tx, logRef, { action: 'stripe-connected-again', actor, now }),
+        });
+        result = { ...await readCatalog(deps), connected };
+      } else if (action === 'dayTickets') result = await countDayTickets(deps);
       else if (action === 'promoCodes') result = await listPromoCodes(deps);
       else if (action === 'promoRedemptions') result = await listPromoRedemptions(deps);
       else if (action === 'savePromoCode') result = await savePromoCode(deps);

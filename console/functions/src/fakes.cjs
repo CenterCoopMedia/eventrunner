@@ -275,17 +275,25 @@ function makeRes() {
 function makeFakeSecrets(seed = {}) {
   const store = new Map(Object.entries(seed));
   const stamps = new Map();
+  // The secrets that still have an older version.
+  const older = new Set();
   let writes = 0;
   return {
     store,
+    older,
     failWrite: false,
     failRead: false,
     failDelete: false,
-    async writeSecret(id, value) {
+    async writeSecret(id, value, { keepOlder = false } = {}) {
       if (this.failWrite) throw new Error('secret add: HTTP 500');
+      if (keepOlder && store.has(id)) older.add(id);
+      else older.delete(id);
       store.set(id, value);
       writes += 1;
       stamps.set(id, `${id}@${writes}`);
+    },
+    async destroyOlder(id) {
+      older.delete(id);
     },
     async versionStamp(id) {
       if (this.failRead) throw new Error('secret stamp: HTTP 500');

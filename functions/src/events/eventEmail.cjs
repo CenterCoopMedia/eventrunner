@@ -132,6 +132,12 @@ function cancelUrl(config, signupId, cancelToken, language = 'en') {
   return url && `${url}?${new URLSearchParams({ s: signupId, t: cancelToken, ...(language === 'es' ? { lang: 'es' } : {}) })}`;
 }
 
+/** The event's page. With no language in the link, the browser's saved choice decides. */
+function pageUrl(config, eventId, language) {
+  const url = eventPageUrl(config, `/events/${eventId}`);
+  return url && contentLanguages(config?.event).available.length > 1 ? `${url}?lang=${language}` : url;
+}
+
 /**
  * One event as a calendar file. The UID comes from the event's whole address,
  * because two sites can share a host, so a calendar app replaces its entry
@@ -140,9 +146,10 @@ function cancelUrl(config, signupId, cancelToken, language = 'en') {
  */
 function eventIcs({ config, eventId, event, meeting, language = 'en', now }) {
   const url = eventPageUrl(config, `/events/${eventId}`);
+  const page = pageUrl(config, eventId, language);
   const joinUrl = event.format === 'in_person' ? null : meeting?.joinUrl;
   const organizers = organizedByLine(config, event, language);
-  const details = event.cancelled ? [organizers, url] : [event.subtitle, organizers, joinUrl && `${WORDS[language].join}: ${joinUrl}`, meeting?.joinNotes, url];
+  const details = event.cancelled ? [organizers, page] : [event.subtitle, organizers, joinUrl && `${WORDS[language].join}: ${joinUrl}`, meeting?.joinNotes, page];
   return icsDocument(event.title, [
     'BEGIN:VEVENT',
     `UID:event-${crypto.createHash('sha256').update(url, 'utf8').digest('hex').slice(0, 32)}@${new URL(url).host}`,
@@ -154,7 +161,7 @@ function eventIcs({ config, eventId, event, meeting, language = 'en', now }) {
     `SUMMARY:${escapeIcsText(event.title)}`,
     `LOCATION:${escapeIcsText(eventWhere(event, language))}`,
     `DESCRIPTION:${escapeIcsText(details.filter(Boolean).join('\n'))}`,
-    `URL:${url}`,
+    `URL:${page}`,
     'END:VEVENT',
   ]);
 }
@@ -200,7 +207,6 @@ async function frameTokens(config, event, getBucket = () => require('../core/sto
 
 /** The template values that describe the event. */
 function eventTokens({ config, eventId, event, meeting, language = 'en', nowMs }) {
-  const url = eventPageUrl(config, `/events/${eventId}`);
   return {
     event_title: event.title,
     event_when: eventWhen(event, language),
@@ -209,8 +215,7 @@ function eventTokens({ config, eventId, event, meeting, language = 'en', nowMs }
     // Blank unless other organizations run the event too.
     event_organizers: organizedByLine(config, event, language),
     ...eventDateParts(event, language),
-    // With no language in the link, the browser's saved choice decides.
-    event_url: contentLanguages(config?.event).available.length > 1 ? `${url}?lang=${language}` : url,
+    event_url: pageUrl(config, eventId, language),
     join_url: (event.format !== 'in_person' && meeting?.joinUrl) || '',
     join_notes: meeting?.joinNotes || '',
   };

@@ -344,6 +344,12 @@ describe('the update editor', () => {
     expect(await screen.findByText('The draft is saved, and it is not published')).toBeInTheDocument();
     const id = bodyOf(callsTo('cmsSaveUpdate')[0]).id;
     await waitFor(() => expect(currentPath).toBe(`/admin/updates/${id}`));
+    // A save that the page refuses keeps the notice of what was stored.
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    expect(await screen.findByText('Fix 1 thing before saving.')).toBeInTheDocument();
+    expect(screen.getByText('The draft is saved, and it is not published')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Retry me' } });
 
     fetch.mockImplementation(async (url, init) => {
       const body = JSON.parse(init.body);
@@ -369,11 +375,18 @@ describe('the update editor', () => {
     // Nothing is marked before the first attempt.
     expect(screen.queryByText('Enter a title.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
-    expect(await screen.findByText('Enter a title.')).toBeInTheDocument();
-    expect(screen.getByText('Enter the text of the update.')).toBeInTheDocument();
+    expect(await screen.findByText('Enter a title.', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('Enter the text of the update.', { selector: 'p' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Title')).toHaveFocus());
     expect(screen.getByLabelText('Title')).toHaveAttribute('aria-invalid', 'true');
     expect(fetch).not.toHaveBeenCalled();
+    // The summary at the top lists both, and each line leads to its field.
+    const summary = screen.getByText('Fix 2 things before saving.').closest('[role="alert"]');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Enter the text of the update.' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Text'));
+    // A fixed field leaves the summary.
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Body.' } });
+    expect(await screen.findByText('Fix 1 thing before saving.')).toBeInTheDocument();
   });
 
   // Review round, finding 3: a date control with only some of its parts
@@ -392,7 +405,7 @@ describe('the update editor', () => {
 
     const save = screen.getByRole('button', { name: 'Save', exact: true });
     fireEvent.click(save);
-    expect(await screen.findByText('Enter the full date, or clear the field.')).toBeInTheDocument();
+    expect(await screen.findByText('Enter the full date, or clear the field.', { selector: 'p' })).toBeInTheDocument();
     expect(date).toHaveAttribute('aria-invalid', 'true');
     await waitFor(() => expect(date).toHaveFocus());
     expect(save).toBeEnabled();
@@ -401,7 +414,9 @@ describe('the update editor', () => {
 
     Object.defineProperty(date, 'validity', { configurable: true, get: () => ({ badInput: false, valid: true }) });
     fireEvent.input(date, { target: { value: '2026-10-15' } });
-    expect(screen.queryByText('Enter the full date, or clear the field.')).toBeNull();
+    expect(screen.queryByText('Enter the full date, or clear the field.', { selector: 'p' })).toBeNull();
+    // The summary follows the field once it is whole.
+    await waitFor(() => expect(screen.queryByText('Enter the full date, or clear the field.')).toBeNull());
     fetch.mockImplementation(async (_url, init) => response({ id: JSON.parse(init.body).id, status: 'dirty' }));
     fireEvent.click(save);
     await waitFor(() => expect(callsTo('cmsSaveUpdate')).toHaveLength(1));
@@ -418,7 +433,7 @@ describe('the update editor', () => {
       get: () => ({ badInput: true, valid: false }),
     });
     fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
-    expect(await screen.findByText('Enter the full date, or clear the field.')).toBeInTheDocument();
+    expect(await screen.findByText('Enter the full date, or clear the field.', { selector: 'p' })).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -834,7 +849,7 @@ describe('the category and the featured flag (issue 191)', () => {
     // maxLength stops typing; a value set another way is still checked.
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'x'.repeat(25) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
-    expect(await screen.findByText('Use 24 characters or fewer.')).toBeInTheDocument();
+    expect(await screen.findByText('Use 24 characters or fewer.', { selector: 'p' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Category')).toHaveFocus());
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -847,9 +862,14 @@ describe('the category and the featured flag (issue 191)', () => {
       error: { code: 'invalid-argument', message: 'Invalid update: category: must be null or 1 to 24 characters on one line' },
     }, 400));
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('This was not saved');
+    expect(await screen.findByText('This was not saved')).toBeInTheDocument();
     expect(screen.getByLabelText('Category')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Category')).toHaveAccessibleDescription(/Check category and try again/);
+    // The page's own list replaces the server's.
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Fix 1 thing before saving.');
+    expect(screen.queryByText('This was not saved')).toBeNull();
+    expect(screen.getByLabelText('Category')).not.toHaveAttribute('aria-invalid');
   });
 });

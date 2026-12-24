@@ -55,7 +55,7 @@ const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const { BUILD_COLLECTION } = require('../console/functions/src/buildRetry.cjs');
 const { GITHUB_HEADERS, installationToken } = require('../console/functions/src/buildDispatch.cjs');
 const { retryHttp, transientStatus, transportError } = require('../console/functions/src/retryHttp.cjs');
-const { ACCOUNT_COLLECTION, connectionSecretId, deleteStoredConnection } = require('../console/functions/src/connections.cjs');
+const { ACCOUNT_COLLECTION, connectionSecretId, deleteMovedConnection, deleteStoredConnection } = require('../console/functions/src/connections.cjs');
 const { PROVIDERS, PROVIDER_NAMES, liveConnection } = require('../console/functions/src/connectionState.cjs');
 const { requestTitle } = require('../console/functions/src/answers.cjs');
 const { senderAddress, toInitAnswers } = require('../console/functions/src/checks.cjs');
@@ -86,6 +86,8 @@ const IDENTITY = 'https://identitytoolkit.googleapis.com';
 const IAM = 'https://iam.googleapis.com/v1';
 const ARTIFACTS = 'https://artifactregistry.googleapis.com/v1';
 const RUN = 'https://run.googleapis.com/v2';
+const FUNCTIONS = 'https://cloudfunctions.googleapis.com/v2';
+const SECRETS = 'https://secretmanager.googleapis.com/v1';
 const LOGGING = 'https://logging.googleapis.com/v2';
 const CLOUDFLARE = 'https://api.cloudflare.com/client/v4';
 const POSTMARK = 'https://api.postmarkapp.com';
@@ -534,9 +536,9 @@ async function putClientSecret(ctx, id, value) {
   const changed = (await secrets.readSecret(id)) !== value;
   if (changed) {
     await noteDeployInputChange(ctx);
-    await secrets.writeSecret(id, value);
+    await secrets.writeSecret(id, value, { keepOlder: ctx.keepOlderSecrets === true });
   }
-  await grant(ctx, `secret ${id}`, `https://secretmanager.googleapis.com/v1/projects/${ctx.projectId}/secrets/${id}`, [
+  await grant(ctx, `secret ${id}`, `${SECRETS}/projects/${ctx.projectId}/secrets/${id}`, [
     { role: 'roles/secretmanager.secretAccessor', member: serviceAccount(computeAccount(ctx)) },
   ], { readVia: 'GET' });
   return changed;
@@ -2545,7 +2547,7 @@ async function builtClient(label, appId, deps) {
     log.error(`${label}: request ${appId} has no valid saved project`);
     return { code: 2 };
   }
-  return { ctx: { appId, projectId, deps, resources: record.resources } };
+  return { ctx: { appId, projectId, deps, app: appSnap.data(), record, recordRef: recordSnap.ref, resources: record.resources } };
 }
 
 /** Read the client project and check it was made for this request. */
@@ -2709,6 +2711,158 @@ async function syncPublisher({ appId, deps }) {
     log.error(`publisher setup: request ${appId} failed:`, err.message);
     return 1;
   }
+}
+
+/**
+ * Move the running functions to the newest ticketing secrets and nothing else.
+ * A function keeps the secret version it was deployed with. This changes only
+ * that version, as `firebase functions:secrets:set` does, so the code stays at
+ * the commit that the site has. A deploy that began earlier can put the old
+ * version back, so this waits for it and then reads every function again.
+ * @returns {Promise<number>} how many functions it changed
+ */
+async function useNewSecrets(ctx) {
+  const { projectId, deps: { env, sleep }, settings: { environment } } = ctx;
+  const parent = `projects/${projectId}`;
+  const latest = new Map();
+  for (const id of [TOKEN_SECRET, WEBHOOK_SECRET]) {
+    const version = await google(ctx, `read the version of ${id}`, `${SECRETS}/${parent}/secrets/${id}/versions/latest`, { allow: [404] });
+    if (version) latest.set(id, version.name.split('/').pop());
+  }
+  const runs = `${GITHUB}/repos/${env.GITHUB_REPOSITORY}/actions/workflows/deploy.yml/runs?event=workflow_dispatch&branch=main&per_page=50`;
+  const headers = { ...GITHUB_HEADERS, Authorization: `Bearer ${env.GITHUB_TOKEN}` };
+  const old = ({ secret, version }) => latest.has(secret) && String(version) !== latest.get(secret);
+  const changed = new Set();
+  let rounds = 0;
+  for (let poll = 0; poll < DEPLOY_POLLS; poll += 1) {
+    const { workflow_runs: listed = [] } = await call(ctx, 'read the deploy runs', runs, { headers });
+    // A run that waits for approval has not read any secret yet.
+    if (listed.some(({ display_title: name, status }) => !['completed', 'waiting'].includes(status)
+        && (matchesDeployment(name, `Deploy ${environment}`) || matchesDeployment(name, `Deploy ${environment} (bootstrap)`)))) {
+      await sleep(DEPLOY_WAIT_MS);
+      continue;
+    }
+    const functions = [];
+    let pageToken = '';
+    do {
+      const page = await google(ctx, 'read the functions', `${FUNCTIONS}/${parent}/locations/-/functions?pageSize=500${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`);
+      if (page.unreachable?.length) throw new Error('some function locations did not answer');
+      functions.push(...(page.functions || []));
+      pageToken = page.nextPageToken || '';
+    } while (pageToken);
+    const secretsOf = (fn) => fn.serviceConfig?.secretEnvironmentVariables || [];
+    const readers = functions.filter((fn) => secretsOf(fn).some(({ secret }) => secret === TOKEN_SECRET));
+    if (!readers.length) throw new Error('no function reads the Stripe key');
+    const stale = functions.filter((fn) => secretsOf(fn).some(old));
+    if (!stale.length) {
+      if (readers.some(({ state }) => state !== 'ACTIVE')) throw new Error('a function that reads the Stripe key is not active');
+      return changed.size;
+    }
+    if (rounds >= DEPLOY_ATTEMPTS) throw new Error('some functions kept the old key');
+    rounds += 1;
+    await Promise.all(stale.map(async (fn) => {
+      await finish(ctx, 'give a function the new key', FUNCTIONS, await google(
+        ctx, 'give a function the new key', `${FUNCTIONS}/${fn.name}?updateMask=serviceConfig.secretEnvironmentVariables`,
+        { method: 'PATCH', json: { name: fn.name, serviceConfig: { secretEnvironmentVariables: secretsOf(fn).map((item) => (old(item) ? { ...item, version: latest.get(item.secret) } : item)) } } },
+      ));
+      changed.add(fn.name);
+    }));
+  }
+  throw new Error('a deploy of the site did not finish');
+}
+
+/**
+ * Give one built site the Stripe key that its Owner connected again (#676,
+ * docs/DEPLOY_RUNBOOK.md §12.5.1). The console checked the account and mode
+ * at the exchange, and this checks them again against the site's own settings.
+ * It never deploys: a client site changes its version only by a release. It
+ * never opens paid sales: it tells the site that every function has the key,
+ * and the site asks Stripe (confirmStripeConnection). No line here may name an
+ * account or a key, because the run's log is public.
+ * @returns {Promise<number>} the exit code
+ */
+async function connectStripe({ appId, deps }) {
+  const { log } = deps;
+  const label = 'connect Stripe';
+  const { code, ctx } = await builtClient(label, appId, deps);
+  if (!ctx) return code;
+  const { projectId, record } = ctx;
+  try {
+    const { environment, stored, region } = await publisherTarget(ctx, label);
+    if (stored.get('EVENT_TICKETING_PROVIDER') !== 'stripe') throw new Error('the site does not sell with Stripe');
+    const connection = await readConnectionDetails(ctx, 'stripe');
+    if (!connection) throw new Error('the console has no Stripe connection for this site');
+    Object.assign(ctx, {
+      region,
+      settings: { environment },
+      clientSecrets: deps.clientSecrets(projectId),
+      // The site is live: a function cannot start without the version it was given.
+      keepOlderSecrets: true,
+      stripeRouteAccountId: record.stripeRouteAccountId || null,
+      stripeEndpointId: record.stripeEndpointId || null,
+      stripeEndpointOwner: record.stripeEndpointOwner || null,
+    });
+    const secretId = connectionSecretId(appId, 'stripe');
+    const consoleCopy = await deps.consoleSecrets.readSecret(secretId);
+    // A rerun after the move finds the key in the client project.
+    const token = consoleCopy || await ctx.clientSecrets.readSecret(TOKEN_SECRET);
+    if (!token) throw new Error('the Stripe key is gone');
+    const live = connection.livemode !== false && !/^(?:sk|rk)_test_/.test(token);
+    if (stored.get('EVENT_STRIPE_MODE') !== (live ? 'live' : 'test')) throw new Error('the connection and the site use different Stripe modes');
+    const site = (await deps.clientDb(projectId).collection('config').doc('providers').get()).data()?.ticketing?.stripeAccountId;
+    if ([site, live && ctx.stripeRouteAccountId].some((id) => id && id !== connection.accountId)) {
+      throw new Error('the connection is for another Stripe account than the site uses');
+    }
+    await testToken(ctx, 'stripe', token, connection);
+    const notes = [];
+    if (live) await stripeRoute(ctx, connection, notes);
+    else await stripeEndpoint(ctx, token, notes);
+    if (await putClientSecret(ctx, TOKEN_SECRET, token)) notes.push('moved the token');
+    if (consoleCopy && !(await deleteMovedConnection({ db: deps.db, secrets: deps.consoleSecrets, now: deps.now }, {
+      orgId: ctx.app.orgId, appId, provider: 'stripe', connection,
+    }))) {
+      notes.push('left the newer connection for its own run');
+    }
+    notes.push(`gave ${await useNewSecrets(ctx)} functions the key`);
+    for (const id of [TOKEN_SECRET, WEBHOOK_SECRET]) await ctx.clientSecrets.destroyOlder(id);
+    // The scheduled jobs can have the key before checkout, so only now may the site check it.
+    await noteReconnect(ctx, 'ready');
+    log.log(`${label}: request ${appId} ${summary(notes)}. The site has the new key. It opens paid sales when Stripe accepts it.`);
+    return 0;
+  } catch (err) {
+    log.error(`${label}: request ${appId} failed:`, err.message);
+    return 1;
+  }
+}
+
+/** Say on the site's ended mark how the move went. A site that is already open again is left alone. */
+function noteReconnect({ projectId, deps: { clientDb, now } }, state) {
+  const client = clientDb(projectId);
+  return client.runTransaction(async (tx) => {
+    const ref = client.collection('ticket_catalog').doc('connection');
+    if ((await tx.get(ref)).data()?.ended === true) tx.set(ref, { reconnect: { state, at: new Date(now()) } }, { merge: true });
+    return true;
+  });
+}
+
+/**
+ * The workflow's last step after a failed or cancelled run: tell the site, so
+ * its Ticketing page can say so, and tell the operators. The ended mark stays,
+ * so paid sales stay closed. A site that is already open again is left alone.
+ * @returns {Promise<number>} the exit code
+ */
+async function connectStripeStopped({ appId, deps }) {
+  const { log } = deps;
+  const label = 'connect Stripe';
+  const { code, ctx } = await builtClient(label, appId, deps);
+  if (!ctx) return code;
+  const told = await quietly(ctx, 'the note on the site', () => noteReconnect(ctx, 'failed'));
+  const sent = await quietly(ctx, 'the operator alert', () => notifyOperators(consoleDeps(ctx), {
+    orgId: ctx.app.orgId, appId, eventName: requestTitle(reviewedAnswers(ctx.app)), site: siteNameOf(ctx.app), kind: 'site-unavailable',
+    problem: 'An Owner connected Stripe again, but the site did not get the new key. Paid sales are still closed. Read the workflow run, then follow Deploy Runbook 12.5.1.',
+  }));
+  log.log(`${label}: request ${appId} stopped. Paid sales stay closed.`);
+  return told && sent !== false ? 0 : 1;
 }
 
 const cleanupLogOn = (policy) => (policy.auditConfigs || []).some(({ service, auditLogConfigs = [] }) => (
@@ -3001,6 +3155,8 @@ function parseArgs(argv) {
     else if (argv[i] === '--sync-access') args.syncAccess = true;
     else if (argv[i] === '--sync-event-mount') args.syncEventMount = true;
     else if (argv[i] === '--sync-publisher') args.syncPublisher = true;
+    else if (argv[i] === '--connect-stripe') args.connectStripe = true;
+    else if (argv[i] === '--connect-stripe-stopped') args.connectStripeStopped = true;
     else if (argv[i] === '--publisher-cleanup') {
       args.publisherCleanup = argv[i + 1] || '';
       if (!PUBLISHER_CLEANUP_ACTIONS.includes(args.publisherCleanup)) return null;
@@ -3018,7 +3174,7 @@ function parseArgs(argv) {
     }
     else return null;
   }
-  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher, args.publisherCleanup, args.editorRemoval, args.addressLogRule].filter(Boolean).length;
+  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher, args.connectStripe, args.connectStripeStopped, args.publisherCleanup, args.editorRemoval, args.addressLogRule].filter(Boolean).length;
   return APP_ID_RE.test(args.appId)
     && !(args.guardAttempt && (args.testMode || args.markStopped || syncs > 0))
     && !(args.checkCapacity && (args.guardAttempt || args.testMode || args.markStopped || syncs > 0))
@@ -3077,7 +3233,7 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher | --publisher-cleanup check|prepare|apply | --editor-removal check|apply | --address-log-rule [check|apply]] | --sync-teams | --sync-owners');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher | --connect-stripe | --connect-stripe-stopped | --publisher-cleanup check|prepare|apply | --editor-removal check|apply | --address-log-rule [check|apply]] | --sync-teams | --sync-owners');
     return 2;
   }
   const deps = makeDeps(env);
@@ -3093,6 +3249,8 @@ async function main(argv = process.argv.slice(2), env = process.env, makeDeps = 
   if (args.syncAccess) return syncAccess({ appId: args.appId, deps });
   if (args.syncEventMount) return syncEventMount({ appId: args.appId, deps });
   if (args.syncPublisher) return syncPublisher({ appId: args.appId, deps });
+  if (args.connectStripe) return connectStripe({ appId: args.appId, deps });
+  if (args.connectStripeStopped) return connectStripeStopped({ appId: args.appId, deps });
   if (args.publisherCleanup) return publisherCleanup({ appId: args.appId, action: args.publisherCleanup, deps });
   if (args.editorRemoval) return editorRemoval({ appId: args.appId, action: args.editorRemoval, deps });
   if (args.addressLogRule) return addressLogRule({ appId: args.appId, action: args.addressLogRule, deps });
@@ -3109,4 +3267,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };
+module.exports = { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, connectStripe, connectStripeStopped, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };

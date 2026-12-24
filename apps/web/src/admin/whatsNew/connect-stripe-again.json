@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-23",
+  "title": "Connect Stripe again yourself",
+  "summary": "If the Stripe connection ends, an Owner can connect the same account again on the Ticketing page. Paid sales open again when Stripe accepts it.",
+  "to": "ticketing"
+}

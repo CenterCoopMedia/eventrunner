@@ -243,6 +243,49 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await screenshot(page, 'stripe-ticket-print', page.locator('.ticket-document'));
   });
 
+  // Refs #676. The console and Stripe are stand-ins: Stripe's page sends the
+  // browser back as the console's return page does.
+  for (const width of [390, 1280]) test(`an Owner connects Stripe again and sees each state at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    let connection = { connectionEnded: true, reconnect: null };
+    const calls = [];
+    await mockEndpoint(page, 'getTicketingStatus', async () => ({ provider: 'stripe', webhookSupported: true, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } }));
+    await mockEndpoint(page, 'ticketingCommerceAdmin', async (body) => {
+      if (body.action === 'orders') return { orders: [], nextCursor: null };
+      if (body.action === 'tickets') return { tickets: [], nextCursor: null };
+      if (body.action === 'startStripe') { calls.push(body); return { url: 'https://connect.stripe.com/oauth/authorize?state=site_x' }; }
+      if (body.action === 'finishStripe') { calls.push(body); connection = { connectionEnded: true, reconnect: 'moving' }; }
+      return { provider: 'stripe', mode: 'test', catalog: CATALOG, inventory: { held: 0, sold: 0 }, connected: true, ...connection };
+    });
+    await page.route('https://connect.stripe.com/**', (route) => route.fulfill({
+      contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(`${APP_BASE_URL}/admin/ticketing#state=site_x&code=ac_browser`)})</script>`,
+    }));
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/ticketing');
+    const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Stripe sales', exact: true }) });
+    const again = page.getByRole('button', { name: 'Connect Stripe again' });
+    await expect(again).toBeVisible();
+    const endTour = page.getByRole('button', { name: 'End tour', exact: true });
+    if (await endTour.isVisible()) await endTour.click();
+    await assertPageFits(page, 'the ended state');
+    await screenshot(page, `stripe-reconnect-ended-${width}`, panel);
+    await again.click();
+    await expect(page.getByText(/Paid ticket sales stay closed while we check the account/)).toBeVisible();
+    await expect(page).toHaveURL(`${APP_BASE_URL}/admin/ticketing`);
+    expect(calls[1]).toMatchObject({ action: 'finishStripe', state: 'site_x', code: 'ac_browser' });
+    const hash = await page.evaluate(async (text) => [...new Uint8Array(await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))]
+      .map((byte) => byte.toString(16).padStart(2, '0')).join(''), calls[1].verifier);
+    expect(calls[0]).toEqual({ action: 'startStripe', verifierHash: hash, returnUrl: `${APP_BASE_URL}/admin/ticketing` });
+    await screenshot(page, `stripe-reconnect-moving-${width}`, panel);
+    for (const [reconnect, text] of [['waiting', /does not allow payments on this account yet/], ['failed', /we could not finish/]]) {
+      connection = { connectionEnded: true, reconnect };
+      await page.reload();
+      await expect(page.getByText(text)).toBeVisible();
+      await assertPageFits(page, reconnect);
+      await screenshot(page, `stripe-reconnect-${reconnect}-${width}`, panel);
+    }
+  });
+
   test('reopening sales updates an unedited catalog editor without an unsaved-edits warning', async ({ page }) => {
     test.setTimeout(120_000);
     let saved = { ...CATALOG, salesPaused: true };

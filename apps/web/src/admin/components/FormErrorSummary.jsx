@@ -9,6 +9,18 @@ function errorElementOf(control) {
   return ids.map((id) => control.ownerDocument.getElementById(id)).find((element) => element?.textContent.trim()) ?? null;
 }
 
+/**
+ * Where a link leads: the control itself, or for a group (a set of choices,
+ * a list of pictures) its marked control, its chosen one, or its first.
+ */
+function focusTargetOf(control) {
+  if (control.tagName !== 'FIELDSET') return control;
+  return control.querySelector('[aria-invalid="true"]')
+    ?? control.querySelector('input:checked:not(:disabled)')
+    ?? control.querySelector('input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), [contenteditable="true"]')
+    ?? control;
+}
+
 /** That error's text without its "!" mark. */
 function errorTextOf(control) {
   const element = errorElementOf(control);
@@ -20,7 +32,8 @@ function errorTextOf(control) {
 /**
  * The linked summary at the top of an admin form after a save attempt:
  * "Fix 2 things before saving." and one link per marked field. It reads the
- * fields the form marked (aria-invalid) rather than a list of its own, so
+ * fields the form marked (aria-invalid, or a group whose aria-describedby
+ * names a shown error) rather than a list of its own, so
  * any field that marks itself is listed, and it follows them as they are
  * fixed. Controls that share one error, such as a date
  * and its time, make one link.
@@ -28,9 +41,12 @@ function errorTextOf(control) {
  * `attempt` counts refused saves, and each one moves focus here. A form that
  * moves the focus to its first refused field leaves it out.
  *
- * @param {{ formRef: React.RefObject<HTMLFormElement>, attempt?: number, active: boolean }} props
+ * `onReveal` runs before a link moves the focus. It must show, synchronously,
+ * a part of the form that is hidden, such as the edit pane on a phone.
+ *
+ * @param {{ formRef: React.RefObject<HTMLFormElement>, attempt?: number, active: boolean, onReveal?: () => void }} props
  */
-export default function FormErrorSummary({ formRef, attempt, active }) {
+export default function FormErrorSummary({ formRef, attempt, active, onReveal }) {
   const [items, setItems] = useState([]);
   const summaryRef = useRef(null);
   const focusedAttempt = useRef(0);
@@ -43,9 +59,11 @@ export default function FormErrorSummary({ formRef, attempt, active }) {
     }
     const read = () => {
       const seen = new Set();
-      const controls = [...form.querySelectorAll('[aria-invalid="true"]')].filter((control) => {
+      // A group with an error names it in aria-describedby: the block type
+      // choice and a gallery's pictures mark no single control.
+      const controls = [...form.querySelectorAll('[aria-invalid="true"], fieldset[aria-describedby]')].filter((control) => {
         const error = errorElementOf(control);
-        if (!error) return true;
+        if (!error) return control.matches('[aria-invalid="true"]');
         return !seen.has(error) && seen.add(error);
       });
       const next = controls.map((control) => ({ control, message: errorTextOf(control) }));
@@ -85,8 +103,10 @@ export default function FormErrorSummary({ formRef, attempt, active }) {
               <button
                 type="button"
                 onClick={() => {
-                  control.scrollIntoView?.({ block: 'center' });
-                  control.focus();
+                  onReveal?.();
+                  const target = focusTargetOf(control);
+                  target.scrollIntoView?.({ block: 'center' });
+                  target.focus();
                 }}
               >
                 {message}

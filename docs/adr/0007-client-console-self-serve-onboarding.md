@@ -51,6 +51,8 @@ workflow that runs as a separately bound identity.
 
 Stripe finishes a sign-in only for the console's key and returns people only to the console's
 address, so a site cannot connect Stripe again alone. Its Owners often have no console account.
+The provisioner moves the new key, because only it owns the client project. It does not open paid
+sales, because only the site can show that Stripe accepts the key that the site itself uses.
 
 Keeping the console in its own project keeps client projects free of shared intake data and
 keeps one client's deploy from shipping the console.

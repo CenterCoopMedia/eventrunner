@@ -44,6 +44,16 @@ test('the team sync job dispatches provision-client with team_sync and no applic
   assert.deepEqual(calls[1].body, { ref: 'main', inputs: { team_sync: 'true' } });
 });
 
+test('connecting Stripe again dispatches one application, and never without its id', async () => {
+  const { fetch, calls } = fakeGithub();
+  const dispatchWorkflow = createWorkflowDispatcher({ env: ENV, privateKey, fetch, now: () => NOW });
+  await assert.rejects(dispatchWorkflow('connectStripe'), /connectStripe needs an application/);
+  assert.equal(calls.length, 0);
+  await dispatchWorkflow('connectStripe', 'a1');
+  assert.equal(calls[1].url, 'https://api.github.com/repos/owner/repo/actions/workflows/provision-client.yml/dispatches');
+  assert.deepEqual(calls[1].body, { ref: 'main', inputs: { connect_stripe: 'true', application_id: 'a1' } });
+});
+
 test('a refused dispatch or a missing App setting fails the job, naming only the step and status', async () => {
   const refused = fakeGithub({ dispatchStatus: 403 });
   await assert.rejects(

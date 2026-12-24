@@ -15,7 +15,8 @@
  *      from and sends the browser back there. It uses nothing up.
  *   3. finishSiteStripe: the site's server sends the code with the Owner's id
  *      and the verifier. Only the same Stripe account and mode are kept: old
- *      orders and refunds belong to that account.
+ *      orders and refunds belong to that account. Then it starts the workflow
+ *      that moves the key to the site (provision-client.yml).
  *
  * These rows use `siteUid`, never `uid`, so completeConnection refuses them,
  * and the site functions refuse the Console's own.
@@ -27,6 +28,7 @@ const { toMillis } = require('./access.cjs');
 const { BUILT_STATUSES } = require('./connectionState.cjs');
 const { takeSlot } = require('./rateLimit.cjs');
 const { requireSite } = require('./siteIdentity.cjs');
+const { eventMountRef } = require('./clientHostRecords.cjs');
 const {
   MISMATCH, STARTS_PER_DAY, STATE_TTL_MS, consumeState, exchange, redirectUri, requireCode, requireConnector, revokeIfUnused, stateRef, storeAnswer, validState,
 } = require('./connections.cjs');
@@ -54,6 +56,17 @@ function readReturnUrl(value) {
   return null;
 }
 
+/**
+ * The hosts that the Console knows for this site: its domain, its Hosting names
+ * and its address on a client's own host. Nobody can use a site to send an
+ * Owner, with a code in the address, to another place.
+ */
+async function siteHosts(db, appId, { domain, site } = {}) {
+  const mount = (await eventMountRef(db, appId).get()).data() || {};
+  const mounted = [mount.publicBase, mount.standalonePublicBase].filter(Boolean).map((base) => new URL(base).host);
+  return [domain, ...(site ? [`${site}.web.app`, `${site}.firebaseapp.com`] : []), ...mounted].filter(Boolean);
+}
+
 async function startSiteStripe(deps, { body, token }) {
   const { db, now = Date.now, publicUrl } = deps;
   const { appId, orgId, build } = await requireSite(deps, token);
@@ -61,6 +74,9 @@ async function startSiteStripe(deps, { body, token }) {
   const returnUrl = readReturnUrl(body.returnUrl);
   if (!validUid(uid) || !SHA256.test(verifierHash || '') || !ACCOUNT_ID.test(accountId || '') || typeof livemode !== 'boolean' || !returnUrl) {
     throw new ConsoleError(400, 'bad-request', 'The request is not valid.');
+  }
+  if (!(await siteHosts(db, appId, build.resources)).includes(new URL(returnUrl).host)) {
+    throw new ConsoleError(400, 'wrong-address', 'Open the Ticketing page at the main address of your site, then try again.');
   }
   const connector = requireConnector(deps, PROVIDER);
   // Stripe gives a code only in the mode of the Console's own key.
@@ -113,6 +129,13 @@ async function finishSiteStripe(deps, { body, token }) {
   // The connection is live. A lost audit row must not tell the Owner that it failed.
   await db.collection('console_audit').doc().create({ action: 'site-stripe-connected', appId, by, at: new Date(now()) })
     .catch((err) => log.error('console could not audit a site connection', appId, err.message));
+  // The site gets its key only from this run. If it does not start, the Owner must know and can connect again.
+  try {
+    await deps.dispatchWorkflow('connectStripe', appId);
+  } catch (err) {
+    log.error('console could not start the Stripe move', appId, err.message);
+    throw new ConsoleError(502, 'not-started', 'Stripe is connected, but we could not finish. Try again.');
+  }
   return { body: { connected: true } };
 }
 

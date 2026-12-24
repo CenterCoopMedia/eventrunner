@@ -149,3 +149,58 @@ export function smallEventFormErrors(form, { slug = null, taken = () => false, p
   }
   return errorMap(errors);
 }
+
+// Pages that let anyone in. A Zoom registration page is meant to be public, so it is not one.
+const JOIN_PAGES = [
+  ['zoom.us', /^\/(?:j|my|s|w)\/./i],
+  ['meet.google.com', /^\/./],
+  ['teams.microsoft.com', /^\/(?:l\/meetup-join|meet)\/./],
+  ['teams.live.com', /^\/meet\/./],
+];
+const parsed = (html) => new DOMParser().parseFromString(html || '', 'text/html').body;
+
+const withScheme = (text) => (/^https?:\/\//i.test(text) ? text : `https://${text}`);
+
+/** The address in one word when it joins a meeting, as it is written, or null. */
+function joinLink(word) {
+  const start = word.search(/https?:\/\//i);
+  const text = word.slice(Math.max(start, 0)).replace(/[.,;:!?\]]+$/, '');
+  try {
+    const { hostname, pathname } = new URL(withScheme(text));
+    return JOIN_PAGES.some(([host, path]) => (hostname === host || hostname.endsWith(`.${host}`)) && path.test(pathname)) ? text : null;
+  } catch {
+    return null;
+  }
+}
+const joinLinksIn = (text) => (text.match(/[^\s<>"'()]+/g) ?? []).map(joinLink).filter(Boolean);
+const isLink = (link) => (text) => withScheme(text) === link;
+
+/** Each run of text by itself, so the end of one paragraph never joins the start of the next. */
+function textNodesOf(body) {
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  return nodes;
+}
+
+/** The first Zoom, Google Meet or Teams meeting link in a public text, or null. */
+export function meetingLinkIn(html) {
+  if (!html) return null;
+  const body = parsed(html);
+  const [link] = [...[...body.querySelectorAll('a[href]')].flatMap((anchor) => joinLinksIn(anchor.getAttribute('href'))), ...textNodesOf(body).flatMap((node) => joinLinksIn(node.data))];
+  return link ? withScheme(link) : null;
+}
+
+/** The text without that one meeting link. The words of a link stay; an address shown as text goes. */
+export function withoutMeetingLink(html, link) {
+  const body = parsed(html);
+  for (const anchor of body.querySelectorAll('a[href]')) {
+    if (joinLinksIn(anchor.getAttribute('href')).some(isLink(link))) anchor.replaceWith(...anchor.childNodes);
+  }
+  body.normalize();
+  for (const node of textNodesOf(body)) {
+    for (const text of joinLinksIn(node.data).filter(isLink(link))) node.data = node.data.replace(text, '');
+  }
+  for (const block of body.querySelectorAll('p, li')) if (!block.textContent.trim() && !block.querySelector('img, br')) block.remove();
+  return body.innerHTML;
+}

@@ -24,8 +24,9 @@ import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
-import { contentError } from '../contentError.js';
+import { contentError, isFieldRefusal } from '../contentError.js';
 import { summarizePublish } from '../publishResult.js';
 import { nowhereNote } from '../siteVisibility.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
@@ -224,6 +225,8 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     // The save controls stay enabled while a field is invalid: pressing one
     // moves the keyboard to the field that stopped it and sends nothing.
     if (validateUpdateForm(form, { dateIncomplete: partialDate }).size > 0) {
+      // The page's own list replaces the server's list of fields. A notice of what was stored stays.
+      if (isFieldRefusal(error) && !errorTitle) setError(null);
       setFocusRequest((count) => count + 1);
       return;
     }
@@ -363,6 +366,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/updates' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <FormErrorSummary formRef={formRef} active={attempted} />
         <EditConflictNotice
           conflict={editConflict.conflict}
           // The date as the form shows it, not a stored timestamp.

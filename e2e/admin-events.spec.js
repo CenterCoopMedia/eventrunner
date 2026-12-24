@@ -87,6 +87,39 @@ test.describe.serial('the events admin', () => {
     await visitor.close();
   });
 
+  test('a new event takes its meeting link at once, and a link in the description moves there', async ({ page, context }) => {
+    await editAsAgent(context);
+    await signIn(page, ADMIN_EMAIL);
+    for (const width of [390, 1280]) {
+      const id = `e2e-online-class-${width}`;
+      const join = `https://us02web.zoom.us/j/${width}?pwd=e2e`;
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/admin/events/new/event');
+      const panel = page.getByRole('dialog', { name: 'New event' });
+      await panel.getByLabel('Title', { exact: true }).fill(`E2E online class ${width}`);
+      const description = panel.getByRole('textbox', { name: 'Description' });
+      await description.click();
+      await page.keyboard.type(`Bring a laptop. ${join}`);
+      const move = panel.getByRole('button', { name: 'Move it to Meeting link' });
+      await move.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${EVIDENCE}/events-public-link-${width}.png` });
+      await move.press('Enter');
+      const meeting = panel.getByRole('region', { name: 'Meeting link' });
+      await expect(meeting.getByLabel('Link', { exact: true })).toHaveValue(join);
+      await expect(meeting.getByLabel('Link', { exact: true })).toBeFocused();
+      await expect(description).toHaveText(/^Bring a laptop\.\s*$/);
+      await expect(move).toHaveCount(0);
+      await meeting.getByText(/^Nobody gets this link/).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${EVIDENCE}/events-new-meeting-${width}.png` });
+      await panel.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/admin/events/${id}$`));
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+      expect((await doc(`event_private/${id}`).get()).data()).toMatchObject({ joinUrl: join });
+      expect(JSON.stringify((await doc(`cmsEvents_drafts/${id}`).get()).data())).not.toContain('zoom.us');
+      for (const name of ['cmsEvents_drafts', 'event_private']) await doc(`${name}/${id}`).delete();
+    }
+  });
+
   test('an event type keeps its words whole in the list', async ({ page }) => {
     // A full row, so the columns compete for the width.
     const { status: _status, ...live } = (await doc(`cmsEvents/${ID}`).get()).data();

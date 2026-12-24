@@ -397,6 +397,12 @@ test('a Spanish email names the event in Spanish, and keeps an English field tha
   await site.signUp({ language: 'es' });
   assert.equal(site.sent[0].subject, 'Tienes tu lugar: Registros y respuestas');
   assert.match(site.sent[0].logSubject, /Records, requests & replies$/);
+  const file = Buffer.from(site.sent[0].attachments[0].content, 'base64').toString('utf8');
+  assert.match(file, /^URL:https:\/\/events\.example\.org\/events\/webinar\?lang=es\r$/m, 'the calendar entry opens the page in the same language');
+  const query = { ...site.link(), lang: 'es' };
+  assert.match((await site.cancel('GET', query)).body, /¿Quieres dejar tu lugar en Registros y respuestas\?/);
+  assert.match((await site.cancel('POST', query)).body, /Ya no tienes un lugar en Registros y respuestas\./);
+  assert.match((await site.cancel('GET', site.link())).body, /Records, requests &amp; replies/);
 });
 
 test('every email uses the language of the first sign-up page, and a repeat by anybody does not change it', async () => {

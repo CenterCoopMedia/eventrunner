@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { changedSmallEventFields, mergeSmallEventRevisions, smallEventFields, smallEventForm, smallEventFormErrors, withStart } from './smallEventDoc.js';
+import {
+  changedSmallEventFields, meetingLinkIn, mergeSmallEventRevisions, smallEventFields, smallEventForm, smallEventFormErrors, withStart, withoutMeetingLink,
+} from './smallEventDoc.js';
 
 const at = (iso) => new Date(iso).toISOString();
 const EVENT = {
@@ -69,5 +71,39 @@ describe('small event Spanish text', () => {
     const sent = smallEventFields({ ...form, translations: { es: { title: 'Taller', subtitle: '  ', eventType: '' } } });
     expect(sent.translations).toEqual({ es: { title: 'Taller' } });
     expect(smallEventFields(smallEventForm({ title: 'Budget clinic' })).translations).toEqual({ es: {} });
+  });
+});
+
+describe('a meeting link in a public text', () => {
+  it('is a link that anyone can join with, and not a registration page', () => {
+    for (const [html, link] of [
+      ['<p>Join at https://us02web.zoom.us/j/123?pwd=a&amp;b=c.</p>', 'https://us02web.zoom.us/j/123?pwd=a&b=c'],
+      ['<p>Join at zoom.us/j/123</p>', 'https://zoom.us/j/123'],
+      ['<p><a href="https://meet.google.com/abc-defg-hij">Join us</a></p>', 'https://meet.google.com/abc-defg-hij'],
+      ['<p>https://teams.microsoft.com/l/meetup-join/19%3ameeting</p>', 'https://teams.microsoft.com/l/meetup-join/19%3ameeting'],
+      ['<p>https://teams.live.com/meet/123</p>', 'https://teams.live.com/meet/123'],
+      ['<p>https://zoom.us/webinar/register/123 or https://zoom.us/meeting/register/123</p>', null],
+      ['<p>We meet on Zoom. See https://example.org/zoom</p>', null],
+      ['<p>https://notzoom.us/j/123 https://example.org/zoom.us/j/123 https://zoom.us.example.org/j/123</p>', null],
+      ['<p>HTTPS://ZOOM.US/J/123</p>', 'HTTPS://ZOOM.US/J/123'],
+      ['<p>Link:https://zoom.us/j/9 (or https://zoom.us/j/8)</p>', 'https://zoom.us/j/9'],
+      ['', null],
+      [null, null],
+    ]) expect(meetingLinkIn(html)).toBe(link);
+  });
+
+  it('ends where its paragraph ends', () => {
+    const html = '<p>https://zoom.us/j/1</p><p>Bring a laptop.</p><ul><li>meet.google.com/abc</li><li>Paper</li></ul>';
+    expect(meetingLinkIn(html)).toBe('https://zoom.us/j/1');
+    const rest = withoutMeetingLink(html, 'https://zoom.us/j/1');
+    expect(rest).toBe('<p>Bring a laptop.</p><ul><li>meet.google.com/abc</li><li>Paper</li></ul>');
+    expect(withoutMeetingLink(rest, meetingLinkIn(rest))).toBe('<p>Bring a laptop.</p><ul><li>Paper</li></ul>');
+  });
+
+  it('goes, and the rest of the text stays', () => {
+    expect(withoutMeetingLink('<p>Learn.</p><p>https://zoom.us/j/1</p>', 'https://zoom.us/j/1')).toBe('<p>Learn.</p>');
+    expect(withoutMeetingLink('<p>One zoom.us/j/1 two https://zoom.us/j/2</p>', 'https://zoom.us/j/1')).toBe('<p>One  two https://zoom.us/j/2</p>');
+    expect(withoutMeetingLink('<p>Bring a laptop. <a href="https://zoom.us/j/1">Join here</a></p>', 'https://zoom.us/j/1')).toBe('<p>Bring a laptop. Join here</p>');
+    expect(withoutMeetingLink('<p><a href="https://zoom.us/j/1">https://zoom.us/j/1</a></p><p>See <a href="https://example.org/">us</a>.</p>', 'https://zoom.us/j/1')).toBe('<p>See <a href="https://example.org/">us</a>.</p>');
   });
 });

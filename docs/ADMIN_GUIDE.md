@@ -438,7 +438,7 @@ Events is on the rail only while **Small events** is on in Features, which is fo
 
 **The flagship event.** Press **Flagship** on an event's row to put it at the top of the home page, in the **Color** you set on the event. If several events are marked, the one that ends first is shown, and the next one follows it. After its last day it moves to the past events by itself. If the event has unpublished changes, the mark waits with them until you publish.
 
-**The meeting link.** For an event that is online, or online and in person, save the link under **Meeting link** in the event's panel. Only the people who sign up get it, by email. While such an event takes sign-ups and has no link, the list marks it **No meeting link** and the panel says so. Sign-up stays open, and those emails go out without a link. When you add the link later, the site asks if you want to email the people who signed up.
+**The meeting link.** For an event that is online, or online and in person, save the link under **Meeting link** in the event's panel. A new event has the field from the start, and its first save stores the link. Later, **Save** and **Publish** store a changed link too. Only the people who sign up get it, by email, so the panel tells you when sign-up is off. The description is public: if it holds a Zoom, Google Meet or Teams meeting link, the editor warns you, and **Move it to Meeting link** moves it. While such an event takes sign-ups and has no link, the list marks it **No meeting link** and the panel says so. Sign-up stays open, and those emails go out without a link. When you add the link later, the site asks if you want to email the people who signed up.
 
 **Full events.** When every place at an event is taken, the public list says **Full** within about a minute. The event's page stays open, and a person who has a place can ask for the email again.
 
@@ -758,6 +758,8 @@ Keep **Ticket sales** off while configuring. Check **Commercial terms are approv
 **Ticket group** puts ticket types under a heading on the ticket page, for example by kind of attendee. A group or a name such as “Friday” does not limit the days that a person can attend. Choose the days in **Valid on** for that. Give each type in the group the same text; the field suggests the groups you already use. Types without a group come first, with no heading. When no type has a group, the page shows one plain list. Groups follow the order of the ticket types, and they never change a price or a limit.
 
 On the ticket page a buyer chooses a quantity with minus and plus buttons. The buttons stop at the type's limit, the limit per order and the tickets left. A type with no tickets left says **Sold out**. The total and the button for the next step stay at the bottom of the screen while the list is longer than the screen.
+
+**When the Stripe connection ends.** The site closes paid ticket sales, and the **Stripe sales** panel says so. Free tickets still work. An Owner selects **Connect Stripe again**, signs in to Stripe and approves. It must be the same Stripe account, because old orders and refunds belong to it. The panel then says that Stripe is connected and that the site checks the account. When Stripe accepts it, paid sales open again with the same tickets and dates, and each Owner gets one email. If Stripe does not allow payments on the account yet, complete the open items in the Stripe Dashboard. If the panel says that we could not finish, connect Stripe again. An Editor sees the same messages without the button.
 
 ### Orders, admission, and support
 
