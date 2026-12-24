@@ -41,6 +41,10 @@ on:
         description: Required explanation for an intentional rollback; recorded in the run summary.
         type: string
         default: ''
+      same_version:
+        description: Refuse to deploy unless the site already runs this commit. The site builder sets it when only the public address changes.
+        type: boolean
+        default: false
       retire_functions:
         description: Exact names of deployed functions to delete, after an operator has checked the last request of each. Empty deletes nothing.
         type: string
@@ -70,5 +74,6 @@ jobs:
       after_run: ${{ inputs.after_run }}
       allow_older_sha: ${{ inputs.allow_older_sha }}
       rollback_reason: ${{ inputs.rollback_reason }}
+      same_version: ${{ inputs.same_version }}
       retire_functions: ${{ inputs.retire_functions }}
     secrets: inherit

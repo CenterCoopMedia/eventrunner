@@ -42,6 +42,10 @@ on:
         description: Required explanation when allow_older_sha is true.
         type: string
         default: ''
+      same_version:
+        description: Refuse to deploy unless the site already runs this commit.
+        type: boolean
+        default: false
       retire_functions:
         description: Exact names of deployed functions to delete. Each must have left the code.
         type: string
@@ -123,6 +127,7 @@ jobs:
           EVENT_DEPLOY_ENVIRONMENT: ${{ inputs.client }}
           EVENT_ALLOW_OLDER_SHA: ${{ inputs.allow_older_sha }}
           EVENT_ROLLBACK_REASON: ${{ inputs.rollback_reason }}
+          EVENT_SAME_VERSION: ${{ inputs.same_version }}
         run: node scripts/guard-deploy.cjs
 
   changes:

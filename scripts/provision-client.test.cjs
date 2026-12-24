@@ -2895,6 +2895,14 @@ test('connecting Stripe is one operation of its own', () => {
   }
 });
 
+/** The site's last release, from before the address changed. */
+function releasedAt(fake, sha) {
+  fake.state.runs.push({
+    id: 1, head_sha: sha, display_title: 'Deploy nclocal', status: 'completed', conclusion: 'success',
+    created_at: new Date(NOW - 60_000).toISOString(),
+  });
+}
+
 test('sync preserves a custom standalone address through mounted publication and rollback', async () => {
   const fake = setup();
   const { routeMaps, controls } = fakeRouteMap();
@@ -2913,6 +2921,7 @@ test('sync preserves a custom standalone address through mounted publication and
     VITE_EVENT_PUBLIC_URL: standalone,
     VITE_FIREBASE_AUTH_DOMAIN: `${PROJECT}.firebaseapp.com`,
   };
+  releasedAt(fake, fake.state.sourceRevision);
   const sync = () => syncEventMount({ appId: 'a1', deps: fake.deps });
   assert.equal(await sync(), 0);
   assert.equal(fake.calls.length, 0);
@@ -2939,7 +2948,8 @@ test('sync preserves a custom standalone address through mounted publication and
   const writes = fake.calls.filter(({ method, url }) => method === 'PATCH' && url.includes('/environments/')).length;
   assert.equal(await sync(), 0);
   assert.equal(fake.calls.filter(({ method, url }) => method === 'PATCH' && url.includes('/environments/')).length, writes);
-  assert.equal(fake.state.runs.length, 1);
+  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.state.runs[1].inputs.same_version, 'true');
   assert.equal(fake.mailer.sent.length, 0);
   await manageEventMount({ db: fake.db, routeMaps }, { body: { action: 'remove', appId: 'a1', confirm: true, expectedVersion: await mountVersion(fake.db, routeMaps) }, user: ops });
   assert.equal(await sync(), 0);
@@ -2948,10 +2958,10 @@ test('sync preserves a custom standalone address through mounted publication and
   assert.equal(fake.state.variables.VITE_FIREBASE_AUTH_DOMAIN, old.VITE_FIREBASE_AUTH_DOMAIN);
   assert.equal(fake.db.read('console_event_mounts/a1').publicBase, publicBase);
   assert.equal(fake.db.read('console_event_mounts/a1').appliedPublicBase, standalone);
-  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.state.runs.length, 3);
 });
 
-test('a failed full deploy keeps the previously applied address', async () => {
+test('a newer main is not deployed for a new address, and a failed deploy keeps the applied one', async () => {
   const fake = setup({ cloud: { deployFailures: 3 } });
   const { routeMaps } = fakeRouteMap();
   fake.deps.routeMaps = routeMaps;
@@ -2965,6 +2975,12 @@ test('a failed full deploy keeps the previously applied address', async () => {
     EVENTRUNNER_REQUEST_ID: 'a1', EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_HOSTING_SITE: PROJECT,
     EVENT_PUBLIC_URL: `https://${DOMAIN}`, VITE_EVENT_PUBLIC_URL: `https://${DOMAIN}`,
   };
+  releasedAt(fake, 'e'.repeat(40));
+  const before = { ...fake.state.variables };
+  await assert.rejects(syncEventMount({ appId: 'a1', deps: fake.deps }), /is not the version of this site \(e{40}\).*Nothing was changed/);
+  assert.deepEqual([fake.state.runs.length, fake.state.variables], [1, before], 'a newer main reaches no site through a new address');
+  fake.state.runs = [];
+  releasedAt(fake, fake.state.sourceRevision);
   await assert.rejects(syncEventMount({ appId: 'a1', deps: fake.deps }), /the deploy failed/);
   assert.equal(fake.db.read('console_event_mounts/a1').appliedPublicBase, undefined);
   assert.equal((await routeMaps.read('client.example.test')).routes[0].publicTitle, null);
