@@ -807,10 +807,11 @@ export default function Layout() {
             {navPlacement === 'side' ? null : nav}
           </Header>
           {/* The row's height is held from the first paint, before the
-              language code has loaded (#2225). */}
+              language code has loaded (#2225), and the space round it keeps the
+              buttons off the rule above and the header's edge below. */}
           {bilingual && !phoneHeader ? (
-            <div className="no-print touch-target">
-              {languages(false)}
+            <div className="no-print py-xs">
+              <div className="touch-target">{languages(false)}</div>
             </div>
           ) : null}
         </div>
