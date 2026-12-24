@@ -543,8 +543,10 @@
     border-color: rgb(var(--color-text-primary-rgb));
   }
 }
-@container style(--home-card-edge-width: 0px) {
-  [data-home-look] .timeline .site-card { padding-inline: 0; }
+@media (forced-colors: none) {
+  @container style(--home-card-edge-width: 0px) {
+    [data-home-look] .timeline .site-card { padding-inline: 0; }
+  }
 }
 @container style(--home-figures-form: ruled) {
   .home-figures {
