@@ -2095,6 +2095,10 @@
     }
     .site-header-bar > .site-header-nav[data-placement='top'] > ul:first-child { justify-content: flex-start; }
   }
+  /* Spanish names are longer: with this gap they keep one line at 640px. */
+  @media (min-width: 640px) and (max-width: 679px) {
+    .site-header-bar:has(> .site-header-languages) > .site-header-nav[data-placement='top'] > ul:lang(es) { column-gap: var(--space-xs); }
+  }
   .site-masthead__identity {
     flex: 0 0 auto;
     max-inline-size: 28rem;
