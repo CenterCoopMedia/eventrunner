@@ -6,6 +6,7 @@ import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { addOnLabel, formatTicketTime, ticketArrivals, ticketStatusLabel, validOnText } from '../../lib/ticketingDetails.js';
 import { StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, primaryButtonClass, secondaryButtonClass, ServerErrorSummary, TextAreaField, TextField } from './formControls.jsx';
+import DoorCamera from './DoorCamera.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
 
 const RESULT_MESSAGES = {
@@ -32,6 +33,7 @@ const ALREADY_RAN = 'already-done';
 // No ticket has the typed text as its code, so it can be a name.
 const UNKNOWN_CODE = Symbol('unknown code');
 const NOBODY = 'No ticket has this name or code. Check the spelling, or type only the last name.';
+const NOT_A_TICKET = 'This QR code is not a ticket for this event. Nobody is checked in.';
 const NAME_NEEDS_NETWORK = 'Finding a name needs the network. Scan the ticket, or type its whole code: this phone can save that.';
 const UNDO_NO_ANSWER = 'No answer came back, so the check-in still counts until the server says otherwise. Check the ticket again to see it.';
 // Without a network nobody can look up a name, so only a text that can be a code is saved.
@@ -121,6 +123,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
   const [wrongDayError, setWrongDayError] = useState('');
   // The event day the server counts now: undefined while it is read, null when it could not be read.
   const [today, setToday] = useState(undefined);
+  const [camera, setCamera] = useState(false);
   const busyRef = useRef(false);
   const formRef = useRef(null);
   const wrongDayRef = useRef(null);
@@ -252,6 +255,27 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
     return answered;
   }
 
+  /** A code from the camera is never a name, and the picture stays open for the next person. */
+  async function checkSeen(code) {
+    if (busyRef.current) return;
+    setTicketId('');
+    setFound(null);
+    clearWrongDay();
+    const answered = /^[^\s/]{1,150}$/.test(code) ? await run(() => send({ ticketId: code }), { lookup: true }) : UNKNOWN_CODE;
+    if (answered === true) return;
+    setResult(null);
+    if (answered === UNKNOWN_CODE) setError(NOT_A_TICKET);
+  }
+
+  // The field comes back on the next paint, and takes the focus then.
+  const [typing, setTyping] = useState(0);
+  useEffect(() => { if (typing) codeField()?.focus(); }, [typing]);
+  function closeCamera(message = '') {
+    setCamera(false);
+    setError(message);
+    setTyping((count) => count + 1);
+  }
+
   async function checkPerson(id) {
     if (busyRef.current) return;
     if (await run(() => send({ ticketId: id }))) { setTicketId(''); focusCode(); }
@@ -299,15 +323,19 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
   const tone = result?.result === 'invalid' ? 'error' : result?.result === 'corrected' ? 'neutral'
     : wrongDay || result?.result === 'already_checked_in' || (result?.result === 'saved' && !sent) ? 'caution' : 'ok';
   const todayText = today ? validOnText([today], days) : null;
-  return <Panel title="Check in a person" description="Scan a ticket, or type a name.">
+  return <Panel title="Check in a person" description="Scan a ticket, or type a name. The camera picture stays on this phone and is never saved.">
     {severalDays ? <p className="mb-sm text-admin-sm text-admin-ink-secondary">{today === null
       ? 'Today’s event day could not be loaded. Check-in still uses the event’s own clock.'
       : <>Today counts as <span className="font-semibold text-admin-ink">{todayText || '…'}</span>.</>}</p> : null}
     <WaitingCheckIns queue={queue} />
-    <form ref={formRef} className="space-y-sm" onSubmit={(event) => { event.preventDefault(); check(); }}>
+    {camera ? <DoorCamera paused={busy || Boolean(correction) || Boolean(wrongDayReason)} onCode={checkSeen} onClose={() => closeCamera()} onRefused={closeCamera} />
+    : <form ref={formRef} className="space-y-sm" onSubmit={(event) => { event.preventDefault(); check(); }}>
       <TextField label="Name or ticket code" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={codeRefusal?.message ?? (error && !correction && !ticketId.trim() ? error : undefined)} onChange={(value) => { setTicketId(value); setResult(null); setFound(null); setCodeRefusal(null); clearWrongDay(); }} />
-      <button type="submit" className={primaryButtonClass} aria-busy={busy} aria-disabled={busy}>{busy ? 'Checking the ticket…' : 'Check in or find'}</button>
-    </form>
+      <div className="flex flex-wrap gap-sm">
+        <button type="submit" className={primaryButtonClass} aria-busy={busy} aria-disabled={busy}>{busy ? 'Checking the ticket…' : 'Check in or find'}</button>
+        <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => { setCamera(true); setResult(null); setFound(null); setError(''); setCodeRefusal(null); clearWrongDay(); }}>Scan with the camera</button>
+      </div>
+    </form>}
     {codeRefusal ? <div className="mt-sm"><ServerErrorSummary error={codeRefusal} title="The ticket was not checked in" formRef={formRef} /></div> : null}
     {error && !correction ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
     {found ? <FoundPeople found={found} busy={busy} timezone={timezone} onCheckIn={checkPerson} /> : null}
