@@ -36,6 +36,11 @@ test('an organizer’s own words stay as typed, and their own Spanish comes firs
   // The same word on a page or section the organizer added is their own.
   assert.equal(spanish({ id: 'newsroom-reporting', label: 'Reporting' }, 'section').value.label, 'Reporting');
   assert.equal(spanish({ id: 'attendee-rules', label: 'Guidelines' }, 'page').value.label, 'Guidelines');
+  // So is a seeded record's name after a rename to another record's word.
+  const travel = defaultPages().find((page) => page.id === 'travel');
+  assert.equal(spanish({ ...travel, label: 'Guidelines' }, 'page').value.label, 'Guidelines');
+  assert.equal(spanish({ ...travel.sections[1], label: 'Lodging' }, 'section').value.label, 'Lodging');
+  assert.equal(spanish({ blockType: 'link_group', section: 'press-links', group: 'About', label: 'Fact sheet', url: '/f' }, 'block').value.groupLabel, undefined);
 });
 
 test('English readers, one-language sites and the approved-Spanish questions see no change', () => {
