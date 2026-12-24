@@ -38,7 +38,7 @@ function Group({ site, group, disabled, onResolve }) {
     {asking ? <div className="confirm" role="group" aria-label={`Resolve ${group.kind} on ${page}`}>
       <p>Mark every open {group.kind} on {page} up to {formatDateTime(site.checkedAt)} as resolved on {site.name}? Later ones stay open.</p>
       <button type="button" className="button primary" ref={CONFIRM_FOCUS} disabled={disabled}
-        onClick={async () => { if (await onResolve({ site: site.id, route: group.route, seenAt: site.checkedAt })) setAsking(false); }}>{disabled ? 'Working…' : 'Resolve'}</button>
+        onClick={async () => { if (await onResolve({ site: site.id, route: group.route, seenAt: site.checkedAt })) setAsking(false); }}>{disabled ? 'Resolving errors…' : 'Resolve'}</button>
       <button type="button" className="button quiet" disabled={disabled} onClick={keep}>Keep open</button>
     </div> : null}
   </li>;

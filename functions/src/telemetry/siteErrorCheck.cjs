@@ -4,15 +4,16 @@
  * `siteErrorCheck` (issue #1658): how many errors are open on this site, for
  * the Event Runner team's page in the Console.
  *
- *   POST { resolve?: [{ route, through }] }
- *     → { open, newInLastDay, rows: [{ kind, route, firstSeenAt, lastSeenAt }], resolved: [{ count, done }] }
+ *   POST { resolve?: [{ route, through, from? }] }
+ *     → { open, newInLastDay, rows: [{ kind, route, firstSeenAt, lastSeenAt }], resolved: [{ count, done, next? }] }
  *
  * `resolve` closes page errors (RESOLVABLE_KIND) the team asked to resolve in
  * the Console, before the counts are read: every open one with that page
  * pattern, last seen at `through` or earlier. A later one stays open, so an
  * error that happens again is never closed by a request made before it.
- * `resolved` answers each request in order; `done: false` means some are left
- * for the next call. The Console keeps who asked.
+ * `resolved` answers each request in order. `done: false` means older errors
+ * are left to look at: the next call sends the time in `next` as `from` and
+ * goes on there, so each call gets further. The Console keeps who asked.
  *
  * Only the email-reconcile workflow on main may call it, with a token made for
  * this check (GitHub OIDC); the order check's token is refused. A workflow
@@ -63,37 +64,48 @@ async function readOpenErrors({ db, now }) {
 function readRequests(resolve) {
   if (resolve === undefined) return [];
   const valid = Array.isArray(resolve) && resolve.length <= MAX_REQUESTS && resolve.every((request) => (
-    (request?.route === null || (typeof request?.route === 'string' && request.route.length <= 200)) && Number.isFinite(request.through)));
-  return valid ? resolve.map(({ route, through }) => ({ route, through })) : null;
+    (request?.route === null || (typeof request?.route === 'string' && request.route.length <= 200))
+    && Number.isFinite(request.through) && (request.from === undefined || Number.isFinite(request.from))));
+  return valid ? resolve.map(({ route, through, from = through }) => ({ route, through, from })) : null;
 }
 
-/** Close the errors each request names. @returns {Promise<Array<{ count: number, done: boolean }>>} */
+/**
+ * Close the errors each request names, newest first.
+ * @returns {Promise<Array<{ count: number, done: boolean, next?: number }>>}
+ */
 async function resolveErrors({ db, now, log }, requests) {
   if (!requests.length) return [];
   const started = now();
   const counts = requests.map(() => 0);
+  // Every error created after this time was looked at, for the requests that start there or later.
+  let reached = Math.max(...requests.map(({ from }) => from));
   let done = false;
   try {
-    const source = db.collection('system_errors').where('kind', '==', RESOLVABLE_KIND).where('resolved', '==', false).orderBy('__name__');
+    // An error is created before it is last seen, so none of a request is newer than its `through`.
+    const source = db.collection('system_errors').where('resolved', '==', false).where('createdAt', '<', new Date(reached + 1))
+      .orderBy('createdAt', 'desc').orderBy('__name__', 'desc');
     for (let last; !done && now() - started < RESOLVE_BUDGET_MS;) {
-      const { docs } = await (last ? source.startAfter(last) : source).limit(RESOLVE_PAGE).get();
+      const { docs } = await (last ? source.startAfter(last.data().createdAt, last.id) : source).limit(RESOLVE_PAGE).get();
       const matches = docs.flatMap((doc) => {
-        const { route, lastSeenAt } = toSummary(doc);
-        const index = requests.findIndex((request) => request.route === route && lastSeenAt !== null && lastSeenAt <= request.through);
+        const { kind, route, lastSeenAt } = toSummary(doc);
+        const index = kind !== RESOLVABLE_KIND ? -1 : requests.findIndex((request) => request.route === route && lastSeenAt <= request.through);
         return index < 0 ? [] : [{ id: doc.id, index }];
       });
       for (let i = 0; i < matches.length; i += RESOLVE_AT_ONCE) {
-        await Promise.all(matches.slice(i, i + RESOLVE_AT_ONCE).map(async ({ id, index }) => {
+        // Each write that started must end before the counts go to the admin log.
+        const writes = await Promise.allSettled(matches.slice(i, i + RESOLVE_AT_ONCE).map(async ({ id, index }) => {
           const result = await resolveOne({ db, id, actor: ACTOR, now });
           if (result.resolved && !result.alreadyResolved) counts[index] += 1;
         }));
+        const refused = writes.find(({ status }) => status === 'rejected');
+        if (refused) throw refused.reason;
       }
       done = docs.length < RESOLVE_PAGE;
-      last = docs.at(-1)?.id;
+      last = docs.at(-1);
+      if (last) reached = toSummary(last).firstSeenAt;
     }
   } catch (err) {
     log.error('siteErrorCheck resolve failed', { code: err?.code ?? null });
-    done = false;
   }
   for (const [index, { route }] of requests.entries()) {
     if (counts[index]) {
@@ -103,7 +115,7 @@ async function resolveErrors({ db, now, log }, requests) {
       });
     }
   }
-  return counts.map((count) => ({ count, done }));
+  return counts.map((count, i) => ({ count, done, ...(done ? {} : { next: Math.min(reached, requests[i].from) }) }));
 }
 
 /** @param {{ db: () => FirebaseFirestore.Firestore, env?: object, fetch?: typeof globalThis.fetch, now?: () => number, log?: Console }} deps */
@@ -130,7 +142,7 @@ function siteErrorCheckHandler({ db, env = process.env, fetch = globalThis.fetch
     }
     const requests = readRequests(req.body?.resolve);
     if (!requests) {
-      res.status(400).json({ error: { code: 'bad-request', message: 'resolve must be a list of { route, through }.' } });
+      res.status(400).json({ error: { code: 'bad-request', message: 'resolve must be a list of { route, through, from? }.' } });
       return;
     }
     let body;

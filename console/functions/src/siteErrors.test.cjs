@@ -188,13 +188,14 @@ test('Resolve asks the site once for what the page showed, and says when the err
 test('a resolve waits for a site that does not answer, and goes on when the site needs a second call', async () => {
   const kit = await resolveKit();
   await kit.press();
-  for (const [answer, state] of [[503, 'waiting'], [404, 'waiting'], [{ ...kit.open, resolved: [{ count: 300, done: false }] }, 'waiting'], [{ ...kit.open, resolved: [{ count: 5, done: true }] }, 'open']]) {
+  for (const [answer, state] of [[503, 'waiting'], [404, 'waiting'], [{ ...kit.open, resolved: [{ count: 300, done: false, next: NOW - 9 * MIN }] }, 'waiting'], [{ ...kit.open, resolved: [{ count: 5, done: true }] }, 'open']]) {
     kit.clock.at += 10 * MIN;
     kit.answers['event-one'] = answer;
     await readSiteErrors(kit.deps, 't');
     assert.equal((await kit.group()).resolve.state, state, JSON.stringify(answer));
   }
   assert.equal(kit.db.read(kit.db.paths('site_error_resolves/')[0]).count, 305);
+  assert.deepEqual(kit.sent().at(-1), [{ route: '/schedule', through: NOW, from: NOW - 9 * MIN }], 'the second call goes on where the first stopped');
 });
 
 test('a site from before Resolve says so, and can be asked again after a deploy', async () => {

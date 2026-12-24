@@ -71,7 +71,7 @@ async function askSite({ fetch }, { projectId, region }, token, resolves) {
   try {
     const response = await fetch(`https://${region}-${projectId}.cloudfunctions.net/siteErrorCheck`, {
       method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(SITE_TIMEOUT_MS),
-      body: JSON.stringify({ resolve: resolves.map(({ route, through }) => ({ route, through: toMillis(through) })) }),
+      body: JSON.stringify({ resolve: resolves.map(({ route, through, from }) => ({ route, through: toMillis(through), ...(from ? { from } : {}) })) }),
     });
     // A site deployed before the check existed has no such function.
     if (response.status === 404) return { check: { state: 'too-old' } };
@@ -97,7 +97,11 @@ async function recordResolve({ db }, { ref, through }, answer, at) {
     if (current?.state !== 'waiting' || toMillis(current.through) !== toMillis(through)) return;
     // A site from before Resolve answers with counts only. Nothing changed there, and asking again would not help.
     if (!count(answer?.count)) tx.update(ref, { state: 'refused' });
-    else tx.update(ref, { count: current.count + answer.count, ...(answer.done === true ? { state: 'done', resolvedAt: new Date(at) } : {}) });
+    else {
+      // A site with many errors stops after a few seconds and says where the next call goes on.
+      const next = answer.done === true ? { state: 'done', resolvedAt: new Date(at) } : { from: time(answer.next) };
+      tx.update(ref, { count: current.count + answer.count, ...next });
+    }
   });
 }
 

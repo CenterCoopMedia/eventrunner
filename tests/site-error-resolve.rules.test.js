@@ -35,7 +35,7 @@ it('two calls at once close each error once and leave later errors, other pages 
   add('other-page', { url: '/speakers' });
   add('payment-review', { kind: 'warning' });
   await batch.commit();
-  const run = () => resolveErrors({ db, now: () => NOW, log: console }, [{ route: '/schedule', through: NOW - HOUR }]);
+  const run = () => resolveErrors({ db, now: () => NOW, log: console }, [{ route: '/schedule', through: NOW - HOUR, from: NOW - HOUR }]);
   const answers = (await Promise.all([run(), run()])).flat();
   expect(answers.map(({ done }) => done)).toEqual([true, true]);
   expect(answers[0].count + answers[1].count).toBe(230);
