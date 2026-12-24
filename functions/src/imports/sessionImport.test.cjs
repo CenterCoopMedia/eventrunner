@@ -527,11 +527,11 @@ test('a repeated title keeps its own session when an earlier row with that title
   assert.deepEqual(fixed.commit.body.rows.map((r) => r.verdict), ['create', 'unchanged']);
 });
 
-test('two sessions with one title keep their own records when the file writes the times another way', async () => {
+test('two sessions with one title keep their own records when the file writes the times and rooms another way', async () => {
   const db = makeDb();
-  const at = (Time) => ({ ...SHEET[1], Session: 'Break', Time });
+  const at = (Time, Room = 'Hall 1') => ({ ...SHEET[1], Session: 'Break', Time, Room });
   await previewAndCommit(db, sheetBody([at('09:00 - 09:15'), at('15:00 - 15:15')]));
-  const { commit } = await previewAndCommit(db, sheetBody([at('9:00 AM - 9:15 AM'), at('3:00 PM - 3:15 PM')]));
+  const { commit } = await previewAndCommit(db, sheetBody([at('9:00 AM - 9:15 AM', 'hall-1'), at('3:00 PM - 3:15 PM', 'HALL 1')]));
   assert.deepEqual(commit.body.rows.map((r) => r.verdict), ['unchanged', 'unchanged']);
 });
 

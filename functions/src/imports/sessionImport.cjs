@@ -284,6 +284,13 @@ function dayKey({ row, mapping, context }) {
   return day.ok ? day.value : textKey(raw);
 }
 
+/** The room's name, also when the row gives its ID. A room set up later under that name keeps the key. */
+function slotRoom({ row, mapping, context }) {
+  const raw = mapping.place ? cell(row[mapping.place]) : '';
+  const room = raw ? resolvePlace(raw, context.places) : { ok: false };
+  return textKey(room.ok ? context.places.find((place) => place.id === room.value).name : raw);
+}
+
 function slotStart({ row, mapping, context }) {
   const day = dayKey({ row, mapping, context });
   return textKey(readTimes({ row, mapping, day: context.days.find((one) => one.id === day), days: context.days }).values.startTime);
@@ -292,12 +299,12 @@ function slotStart({ row, mapping, context }) {
 /**
  * A session is its title and day when the file has no IDs; a repeated one
  * adds its time and room. Never the title alone: a file for each day can
- * hold one "Lunch" each. The time is the one the import reads, so "9:00 AM"
- * and "09:00" are one session.
+ * hold one "Lunch" each. The time and room are the ones the import reads, so
+ * "9:00 AM" and "09:00", or a room's name and its ID, are one session.
  */
 const references = [
   (args) => titleKey(args) && `titleDay:${JSON.stringify([titleKey(args), dayKey(args)])}`,
-  (args) => titleKey(args) && `titleSlot:${JSON.stringify([titleKey(args), dayKey(args), slotStart(args), ...cellKeys(args, ['place', 'location'])])}`,
+  (args) => titleKey(args) && `titleSlot:${JSON.stringify([titleKey(args), dayKey(args), slotStart(args), slotRoom(args), ...cellKeys(args, ['location'])])}`,
 ];
 
 /** The session id a title suggests. */
