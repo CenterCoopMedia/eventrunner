@@ -118,6 +118,12 @@ describe('authoritative order status and attendee confirmation', () => {
     expect(ticketingRequest).toHaveBeenCalledTimes(1);
     expect(ticketingRequest).toHaveBeenCalledWith('ticketingOrderStatus', expect.objectContaining({ query: { orderId: 'order-synthetic' }, user: state.auth.user }));
   });
+  it('puts a valid ticket before a cancelled one', async () => {
+    ticketingRequest.mockResolvedValue({ ...ORDER, tickets: [{ ...TICKET, externalId: 'a-cancelled', status: 'cancelled' }, { ...TICKET, externalId: 'b-valid' }] });
+    render(surface());
+    const valid = await screen.findByText('b-valid');
+    expect(valid.compareDocumentPosition(screen.getByText('a-cancelled'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
   it('leaves out the words about the door once the event has ended (issue 2684)', async () => {
     const event = state.event;
     const { unmount } = render(surface());
