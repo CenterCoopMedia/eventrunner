@@ -17,28 +17,37 @@ import { useLocation, useNavigate } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { useProfile } from '../contexts/ProfileContext.jsx';
 import SignInPanel from '../components/SignInPanel.jsx';
 import { primaryButtonClass, secondaryButtonClass } from '../components/controlClasses.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useEventClock } from '../hooks/useEventClock.js';
 import { siteRegistrationOpen, takesSiteRegistrations } from '../lib/useRegistrationLink.js';
+import { REGISTRATION_STATUS_LABELS } from '../lib/registrationStatusLabels.js';
 import { adminReturnPath } from '../lib/adminReturnPath.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { teamSignsInWhenClosed } from 'shared/config/dataDeletion';
 import { accountsDeletedOn, accountsDeletedSentence } from 'shared/config/lifecycle';
 import LoadingState from '../components/LoadingState.jsx';
 
+/** The register button leads here too, so say where the registration stands. The line waits for the account. */
+function RegistrationState() {
+  const { text } = usePublicLanguage();
+  const label = REGISTRATION_STATUS_LABELS[useProfile().profile?.registrationStatus];
+  return <p className="min-h-[1lh] font-semibold text-text-primary">{label ? text(...label) : null}</p>;
+}
+
 export default function Login() {
   const { text, localize, language } = usePublicLanguage();
   const { user, loading, authStalled, signOut, authError, retryAuth } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   const readOnlyDemo = isReadOnlyDemo(eventConfig);
   const returnPath = adminReturnPath(location.state?.from);
   // Where people register with an account, the dashboard says how it stands.
-  const landing = returnPath || (takesSiteRegistrations(eventConfig) ? '/dashboard' : '/');
-  const takesRegistrations = siteRegistrationOpen(eventConfig, useEventClock());
+  const landing = returnPath || (takesSiteRegistrations(eventConfig, features) ? '/dashboard' : '/');
+  const takesRegistrations = siteRegistrationOpen(eventConfig, useEventClock(), features);
   const deletedOn = accountsDeletedOn(eventConfig);
   const teamOnly = readOnlyDemo && teamSignsInWhenClosed(eventConfig);
   const [reauthenticateUid, setReauthenticateUid] = useState(null);
@@ -68,6 +77,7 @@ export default function Login() {
           <p className="text-text-primary">
             {user.email ? text(`You are signed in as ${user.email}.`, `Iniciaste sesión como ${user.email}.`) : text('You are signed in.', 'Iniciaste sesión.')}
           </p>
+          {landing === '/dashboard' ? <RegistrationState /> : null}
           <Link to={landing} className={primaryButtonClass}>
             {returnPath ? text('Go to the admin CMS', 'Ir al gestor de contenido') : landing === '/dashboard' ? text('Go to your dashboard', 'Ir a tu panel') : text('Go to the home page', 'Ir a la página de inicio')}
           </Link>

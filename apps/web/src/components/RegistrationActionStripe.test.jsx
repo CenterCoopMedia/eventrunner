@@ -49,12 +49,14 @@ describe('registration provider destination', () => {
     expect(ticketingRequest).toHaveBeenCalledExactlyOnceWith('ticketingCatalog');
   });
 
-  it('takes no registrations with an account while tickets are sold through Stripe', () => {
+  it('takes no registrations with an account while tickets are sold through Stripe, or on an organization site', () => {
     const config = { registration: { registerAt: 'site' } };
     for (const [provider, takes] of [['none', true], ['stripe', false]]) {
       state.ticketing = { provider };
       expect(takesSiteRegistrations(config)).toBe(takes);
     }
+    state.ticketing = { provider: 'none' };
+    expect(takesSiteRegistrations(config, { events: true }), 'an organization site').toBe(false);
   });
 
   it('hides both placements before requesting a catalog for an ended event', () => {

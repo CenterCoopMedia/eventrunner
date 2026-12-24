@@ -19,6 +19,13 @@ vi.mock('../lib/configSource.js', () => ({
     return () => {};
   },
 }));
+let profile;
+vi.mock('../lib/ownAccount.js', () => ({
+  watchOwnAccount: (uid, onUpdate) => {
+    onUpdate({ uid, seeded: Boolean(profile), complete: Boolean(profile), profile });
+    return () => {};
+  },
+}));
 
 function jsonResponse(status, body) {
   return {
@@ -48,6 +55,7 @@ async function requestCode(email = 'attendee@example.org') {
 
 beforeEach(() => {
   registration = undefined;
+  profile = null;
   vi.clearAllMocks();
   globalThis.fetch = vi.fn();
   // Test env runs credential-free (no VITE_FIREBASE_PROJECT_ID),
@@ -228,6 +236,26 @@ describe('emailed-code sign-in', () => {
     fireEvent.change(await requestCode(), { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await screen.findByRole('heading', { name: /dashboard/i });
+  });
+
+  it.each([
+    ['pending', 'Registration under review'],
+    ['approved', 'Registration approved'],
+  ])('tells a signed-in person that the registration is %s', async (registrationStatus, words) => {
+    registration = { registerAt: 'site', opensAt: null, closesAt: null };
+    profile = { registrationStatus };
+    vi.mocked(onAuthStateChanged).mockImplementationOnce((_auth, next) => { next({ uid: 'one', email: 'person@example.org' }); return () => {}; });
+    renderSignIn();
+    expect(await screen.findByText(words)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Go to your dashboard' })).toHaveAttribute('href', '/dashboard');
+  });
+
+  it('keeps the registration state off the sign-in page of other sites', async () => {
+    profile = { registrationStatus: 'approved' };
+    vi.mocked(onAuthStateChanged).mockImplementationOnce((_auth, next) => { next({ uid: 'one', email: 'person@example.org' }); return () => {}; });
+    renderSignIn();
+    expect(await screen.findByRole('link', { name: 'Go to the home page' })).toBeVisible();
+    expect(screen.queryByText('Registration approved')).toBeNull();
   });
 
   it('says nothing about registration on other sites', async () => {

@@ -136,7 +136,7 @@ function finishedOrderWords({ status, paymentStatus }) {
 const fullName = (attendee) => [attendee.firstName, attendee.lastName].map((part) => (part || '').trim()).filter(Boolean).join(' ');
 
 export default function Tickets() {
-  const { eventConfig, theme } = useEventConfig();
+  const { eventConfig, features, theme } = useEventConfig();
   const ticketBand = resolveSectionBand(theme) === 'tickets' ? ' tone-band' : '';
   // The early demo and ended pages wrap their body in the band only when it
   // is chosen, so a page without it keeps its markup.
@@ -686,7 +686,7 @@ export default function Tickets() {
 
   function renderRegistrationDetails() {
     const registrationAction = resolveRegistrationAction(eventConfig);
-    if (siteRegistrationOpen(eventConfig, now)) {
+    if (siteRegistrationOpen(eventConfig, now, features)) {
       return (
         <>
           <p>{text('This event sells no tickets. Register with an account on this site.', 'Este evento no vende entradas. Inscríbete con una cuenta en este sitio.')}</p>
