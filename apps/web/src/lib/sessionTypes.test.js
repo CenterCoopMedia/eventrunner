@@ -15,6 +15,8 @@ describe('sessionTypeLabel', () => {
     expect(sessionTypeLabel('break', 'es')).toBe('Pausa');
     expect(sessionTypeLabel('Workshop', 'es')).toBe('Taller');
     expect(sessionTypeLabel('data workshop', 'es')).toBe('Data workshop');
+    // Two choices in the schedule's filter never read the same.
+    expect(sessionTypeLabel('check-in', 'es')).not.toBe(sessionTypeLabel('registration', 'es'));
     expect(sessionFormatWord('break', 'es')).toBe('Pausa');
     expect(sessionFormatWord('iOS workshop', 'es')).toBe('iOS workshop');
     expect(sessionFormatWord('break', 'en')).toBe('break');

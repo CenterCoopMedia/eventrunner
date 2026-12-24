@@ -141,6 +141,17 @@ test('the cancelled state in both modes at phone and computer width', async ({ p
       await desk.goto('/schedule');
       await expect(desk.locator('.session-tile').getByText('Cancelled', { exact: true })).toBeVisible();
       await shoot('cards', mode, width, desk);
+      // The bookmark is a 44px target level with the title's first line.
+      const card = await desk.locator('.session-tile:has(.session-tile__keep button)').first().evaluate((tile) => {
+        const range = globalThis.document.createRange();
+        range.selectNodeContents(tile.querySelector('.session-tile__title'));
+        const line = range.getClientRects()[0];
+        const box = tile.querySelector('.session-tile__keep button').getBoundingClientRect();
+        return { size: Math.min(box.width, box.height), level: Math.abs((line.top + line.bottom - box.top - box.bottom) / 2), beside: line.right <= box.left };
+      });
+      expect(card.size).toBeGreaterThanOrEqual(44);
+      expect(card.level).toBeLessThan(4);
+      expect(card.beside).toBe(true);
     }
     await desk.goto(`/admin/sessions/${id}`);
     await expect(desk.getByRole('link', { name: 'Open a draft email' })).toBeVisible();

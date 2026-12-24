@@ -60,7 +60,7 @@ const SPANISH = new Map(Object.entries({
   keynote: 'Conferencia principal', plenary: 'Plenaria', workshop: 'Taller', training: 'Capacitación', panel: 'Panel',
   discussion: 'Conversación', roundtable: 'Mesa redonda', session: 'Sesión', talk: 'Charla', presentation: 'Presentación',
   'lightning talk': 'Charla relámpago', 'lightning talks': 'Charlas relámpago', break: 'Pausa', lunch: 'Almuerzo',
-  breakfast: 'Desayuno', dinner: 'Cena', reception: 'Recepción', social: 'Encuentro social', 'check-in': 'Registro', registration: 'Registro',
+  breakfast: 'Desayuno', dinner: 'Cena', reception: 'Recepción', social: 'Encuentro social', 'check-in': 'Acreditación', registration: 'Registro',
 }));
 const sessionTypeSpanish = (format) => SPANISH.get(format.trim().toLowerCase()) ?? null;
 

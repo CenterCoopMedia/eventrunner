@@ -1,5 +1,6 @@
 // One session as a card on the session-card schedule (#2055), as the
-// approved design sets it: the format chip, the title, the speakers' faces,
+// approved design sets it: the format chip, the title with the bookmark
+// at its right, the speakers' faces,
 // the session's own words with "Show more", when and where, and the same
 // actions the ruled row has. The card surface is the site's card style
 // (`.site-card`, components/siteStyle.css), so sketch, soft shadow or ruled
@@ -117,28 +118,26 @@ export default function SessionTile({
   return (
     <li className="session-tile site-card" data-type-slot={typeSlot}>
       <article>
-        {/* The top row, as the approved design sets it: the format chip
-            at the left, the saved figure and the bookmark at the right. The
-            chip is data, named as the format, not an eyebrow label; the
-            title under it is the card's heading. */}
-        <div className="session-tile__head">
-          <SessionTypeChip format={session.type} slot={typeSlot} named />
-          <SessionState state={state} />
-          <span className="session-tile__keep">
-            <SavedCount
-              count={savedCount}
-              title={text('How many attendees bookmarked this session', 'Cuántas personas guardaron esta sesión')}
-            />
-            {!backIssue && features.sessionBookmarks ? (
-              <BookmarkAction session={session} bookmarked={bookmarked} iconOnly />
-            ) : null}
-          </span>
+        {/* The format chip is data, named as the format, not an eyebrow
+            label; the title under it is the card's heading. A session with
+            neither a format nor a state has no such row, so its card
+            starts with the title. */}
+        {session.type || state ? (
+          <div className="session-tile__head">
+            <SessionTypeChip format={session.type} slot={typeSlot} named />
+            <SessionState state={state} />
+          </div>
+        ) : null}
+        <div className="session-tile__lead">
+          <h3 id={session.id} lang={session.publicLanguage} className="session-tile__title wrap-anywhere font-heading font-semibold text-text-primary">
+            <Link to={{ pathname: `/schedule/${session.id}`, search }} className="hover:underline">
+              <SessionTitle session={session} />
+            </Link>
+          </h3>
+          {!backIssue && features.sessionBookmarks ? (
+            <span className="session-tile__keep"><BookmarkAction session={session} bookmarked={bookmarked} iconOnly /></span>
+          ) : null}
         </div>
-        <h3 id={session.id} lang={session.publicLanguage} className="session-tile__title wrap-anywhere font-heading font-semibold text-text-primary">
-          <Link to={{ pathname: `/schedule/${session.id}`, search }} className="hover:underline">
-            <SessionTitle session={session} />
-          </Link>
-        </h3>
         {speakers.length > 0 ? (
           <div className="session-tile__people">
             <Faces speakers={speakers} />
@@ -178,7 +177,7 @@ export default function SessionTile({
             one line, and the quiet icon actions at its end. It sits at the
             card's foot, so cards side by side end on one line. */}
         <div className="session-tile__foot">
-          <p className="session-tile__meta font-data text-caption text-text-secondary">
+          <div className="session-tile__meta font-data text-caption text-text-secondary">
             {range ? (
               <span className="session-tile__fact">
                 <ActionIcon name="clock" />
@@ -200,7 +199,11 @@ export default function SessionTile({
             {track ? (
               <span className="session-tile__fact"><ActionIcon name="track" /><span>{text('Track', 'Tema')} {track.letter} · {track.name}</span></span>
             ) : null}
-          </p>
+            <SavedCount
+              count={savedCount}
+              title={text('How many attendees bookmarked this session', 'Cuántas personas guardaron esta sesión')}
+            />
+          </div>
           <SessionActions
             surface="row"
             session={session}
