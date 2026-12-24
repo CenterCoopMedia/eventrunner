@@ -155,7 +155,7 @@ test('the hosted phone and desktop reader marks mixed language and retains keybo
     await expect(page.getByRole('blockquote').filter({ hasText: 'Every street has a story.' })).toHaveAttribute('lang', 'en');
     await expect(page.getByText(/Orientación para editar enlaces|Editor guidance for placing links/)).toHaveCount(0);
     const header = await page.getByRole('banner').ariaSnapshot();
-    expect(header).toContain('button "Español" [pressed]');
+    expect(header).toContain('button "ES, español" [pressed]');
     expect(header).toContain('group "Idioma del sitio"');
     if (size === 'desktop') {
       // The choice stands in the header's bar, clear of both its edges.
