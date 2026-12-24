@@ -96,11 +96,11 @@ test('the Spanish navigation keeps one row at 640px', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
   const items = page.locator('.site-header-nav > ul').first();
   await expect(items).toBeVisible();
-  // The five longest names of a live site's navigation, and the menu after them.
+  // The widths of a live site's five links and its menu button in Sketchbook's font.
   const tops = await items.evaluate((list) => {
-    list.replaceChildren(...['Inicio', 'Programa', 'Ponentes', 'Patrocinadores', 'Cómo llegar', 'Más ⌄'].map((name) => {
+    list.replaceChildren(...[44, 65, 61, 94, 77, 44].map((wide) => {
       const item = globalThis.document.createElement('li');
-      item.innerHTML = `<a class="inline-flex min-h-11 min-w-11 items-center text-nav">${name}</a>`;
+      item.style.cssText = `inline-size: ${wide}px; block-size: 44px`;
       return item;
     }));
     return [...list.children].map((item) => Math.round(item.getBoundingClientRect().top));

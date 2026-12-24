@@ -565,7 +565,6 @@
   .home-days {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-    border-block-start: 1px solid var(--home-line);
   }
   [data-home-look='centered'] .home-days {
     inline-size: 100%;
@@ -578,6 +577,7 @@
     border-radius: 0;
     background-color: transparent;
   }
+  .home-days .home-day:first-child { border-block-start-width: 1px; }
 }
 /* A specimen label: the day's number in roman numerals, then a thin rule. */
 @container style(--home-days-form: label) {

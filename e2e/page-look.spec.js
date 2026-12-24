@@ -65,7 +65,8 @@ for (const look of ['centered', 'left']) for (const width of [1440, 390]) {
     }));
     expect(fits.over).toBeLessThanOrEqual(0);
     expect(fits.title).toBe(look === 'centered' ? 'center' : 'start');
-    expect(fits.edge).toBe(2);
+    // The seeded style is Institutional, which states a thin edge and a small corner.
+    expect(fits.edge).toBe(1);
     fs.mkdirSync(EVIDENCE, { recursive: true });
     await page.screenshot({ path: path.join(EVIDENCE, `page-look-${route.slice(1)}-${look}-${width}.png`), fullPage: true });
 
@@ -92,7 +93,7 @@ for (const look of ['centered', 'left']) for (const width of [1440, 390]) {
   });
 }
 
-test('a photo on a speaker card is round and shows the upper middle', async ({ page }) => {
+test('a photo on a speaker card has the corner of the card and shows the upper middle', async ({ page }) => {
   await open(page, '/speakers', 'centered', 390);
   await expect(page.locator('li.portrait-shelf__plate').first()).toBeVisible({ timeout: 20_000 });
   const frame = await page.locator('ul.portrait-shelf').evaluate((shelf) => {
@@ -103,9 +104,9 @@ test('a photo on a speaker card is round and shows the upper middle', async ({ p
     const box = drawn.getBoundingClientRect();
     return { top: globalThis.getComputedStyle(drawn).borderTopWidth, ratio: box.width / box.height, radius: globalThis.getComputedStyle(drawn).borderRadius, position: globalThis.getComputedStyle(drawn.querySelector('img')).objectPosition };
   });
-  expect(frame.top).toBe('2px');
+  expect(frame.top).toBe('1px');
   expect(frame.ratio).toBeCloseTo(1, 1);
-  expect(frame.radius).toBe('50%');
+  expect(frame.radius).toBe('4px');
   expect(frame.position).toBe('50% 25%');
 });
 

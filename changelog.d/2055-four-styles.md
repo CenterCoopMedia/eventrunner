@@ -9,4 +9,4 @@
 
 - A link on a card keeps enough contrast in dark mode when a site has its own
   brand color, and a long section heading wraps at double text size.
-- The Spanish navigation keeps one row on a window 640px wide.
+- The Spanish navigation keeps one row on a window 640px wide, in a style with a narrow text font.
