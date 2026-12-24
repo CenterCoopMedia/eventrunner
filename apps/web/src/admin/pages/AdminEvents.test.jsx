@@ -494,6 +494,77 @@ describe('sign-ups in the admin', () => {
     expect(screen.queryByText('Unsaved changes')).toBeNull();
   });
 
+  it('takes the meeting link of a new event before the first save, and stores it with the event', async () => {
+    await renderAt('/admin/events/new/event');
+    await screen.findByRole('heading', { level: 2, name: 'New event' });
+    await pushEvents([], []);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic' } });
+    const section = screen.getByRole('region', { name: 'Meeting link' });
+    expect(within(section).queryByRole('button')).toBeNull();
+    const link = within(section).getByLabelText('Link');
+    fireEvent.change(link, { target: { value: 'meet' } });
+    const save = screen.getByRole('button', { name: 'Save', exact: true });
+    fireEvent.click(save);
+    expect(link).toHaveFocus();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(link, { target: { value: 'https://meet.example.org/a' } });
+    // Sign-up is off, so the link would reach nobody.
+    expect(within(section).getByText(/^Nobody gets this link/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('People can sign up on the event’s page'));
+    expect(within(section).queryByText(/^Nobody gets this link/)).toBeNull();
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' }))
+      .mockResolvedValueOnce(response({ joinUrl: 'https://meet.example.org/a', joinNotes: null, revision: 'aaaaaaaaaaaaaaaa' }));
+    fireEvent.click(save);
+    await waitFor(() => expect(currentPath).toBe('/admin/events/clinic'));
+    expect([endpointOf(0), endpointOf(1)]).toEqual(['cmsCreateContent', 'saveEventMeeting']);
+    expect(JSON.stringify(bodyOf(0))).not.toContain('meet.example.org');
+    expect(bodyOf(1)).toMatchObject({ eventId: 'clinic', joinUrl: 'https://meet.example.org/a', expectedRevision: null });
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('does not publish a new event whose meeting link was not stored, and keeps the typed link', async () => {
+    await renderAt('/admin/events/new/event');
+    await screen.findByRole('heading', { level: 2, name: 'New event' });
+    await pushEvents([], []);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic' } });
+    const dates = { 'Start Date': `${NEXT_YEAR}-03-01`, 'Start Time': '13:00' };
+    for (const [label, value] of Object.entries(dates)) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.change(within(screen.getByRole('region', { name: 'Meeting link' })).getByLabelText('Link'), { target: { value: 'https://meet.example.org/a' } });
+    fetch.mockResolvedValueOnce(response({ status: 'dirty' })).mockResolvedValueOnce(refused(500, { code: 'internal', message: 'No.' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
+    expect(await screen.findByText('The draft is saved, and it is not published')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(within(screen.getByRole('region', { name: 'Meeting link' })).getByLabelText('Link')).toHaveValue('https://meet.example.org/a');
+    // The next press stores the link first, and only then publishes.
+    fetch.mockResolvedValueOnce(response({ joinUrl: 'https://meet.example.org/a', joinNotes: null, revision: 'aaaaaaaaaaaaaaaa' }))
+      .mockResolvedValueOnce(response({ status: 'dirty' })).mockResolvedValueOnce(published(['clinic']));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(5));
+    expect([2, 3, 4].map(endpointOf)).toEqual(['saveEventMeeting', 'cmsUpdateContent', 'cmsPublish']);
+  });
+
+  it('warns about a meeting link in the public description, and moves it in one press', async () => {
+    const zoom = 'https://us02web.zoom.us/j/123?pwd=ab';
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic', { signup: true, description: `<p>Bring a laptop.</p><p>${zoom}</p>` })], []);
+    fireEvent.click(await screen.findByRole('button', { name: 'Move it to Meeting link' }));
+    const section = screen.getByRole('region', { name: 'Meeting link' });
+    await waitFor(() => expect(within(section).getByLabelText('Link')).toHaveValue(zoom));
+    expect(screen.queryByText(/^The description is public/)).toBeNull();
+    // A link that cannot be stored keeps the public text as it is.
+    fetch.mockResolvedValueOnce(refused(500, { code: 'internal', message: 'No.' }));
+    const save = screen.getByRole('button', { name: 'Save', exact: true });
+    fireEvent.click(save);
+    expect(await screen.findByText(/^The meeting details were not saved\. Read/)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fetch.mockResolvedValueOnce(response({ joinUrl: zoom, joinNotes: null, revision: 'aaaaaaaaaaaaaaaa' })).mockResolvedValueOnce(response({ status: 'dirty' }));
+    fireEvent.click(save);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect([1, 2].map(endpointOf)).toEqual(['saveEventMeeting', 'cmsUpdateContent']);
+    expect(bodyOf(2).fields).toEqual({ description: '<p>Bring a laptop.</p>' });
+  });
+
   it('drops a wrong number of places when sign-up is turned off', async () => {
     await renderAt('/admin/events/Clinic');
     await pushEvents([event('Clinic', { signup: true, capacity: 30 })], []);
