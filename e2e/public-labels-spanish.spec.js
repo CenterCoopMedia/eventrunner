@@ -39,10 +39,16 @@ for (const width of [390, 1440]) test(`the public pages have Spanish labels at $
   // A published site is built with its languages and records, so its first
   // paint has them. The seeded build has neither.
   const built = (collection) => JSON.stringify(Object.entries(RECORDS).filter(([doc]) => doc.startsWith(`${collection}/`)).map(([doc, data]) => ({ id: doc.split('/')[1], ...data })));
+  // The site lists each visible update, so the build holds them all: one that
+  // only the database has comes in late and moves the footer (#2625).
+  const updates = (await adminDb().collection('cmsUpdates').where('visible', '==', true).get()).docs.map((doc) => {
+    const { publishAt = null, ...data } = doc.data();
+    return { id: doc.id, ...data, publishAt: publishAt?.toDate?.() ?? publishAt };
+  });
   for (const [file, addition] of Object.entries({
     eventConfig: `Object.assign(eventConfig, { contentLanguages: ${JSON.stringify(BILINGUAL)} }); Object.assign(features, ${JSON.stringify(FEATURES)});`,
     speakersData: `speakers.push(...${built('speakers_public')});`,
-    updatesData: `updatesData.push(...${built('cmsUpdates')});`,
+    updatesData: `updatesData.splice(0, Infinity, ...${JSON.stringify(updates)});`,
     organizationsData: `organizationsData.push(...${built('cmsOrganizations')});`,
   })) await page.route(`**/src/generated/${file}.js*`, async (route) => {
     const response = await route.fetch();

@@ -104,7 +104,9 @@ async function measurePhoto(image, pending = false) {
   // The live block and caption chunk can replace the snapshot's image.
   await expect.poll(async () => {
     geometry = await image.evaluateAll(([node, ...others], pending) => {
-      if (!node) return null;
+      // Finding the photo and reading it are two steps. Between them the page
+      // can replace the element, and the old one has no column (#2625).
+      if (!node?.isConnected) return null;
       if (pending) {
         if (globalThis.getComputedStyle(node).visibility !== 'hidden') return null;
       } else if (!node.complete || node.naturalWidth === 0) {
