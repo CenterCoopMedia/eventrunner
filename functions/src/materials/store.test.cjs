@@ -1151,6 +1151,11 @@ test(`addSessionMaterialLink: rejects the ${MAX_MATERIALS_PER_SESSION + 1}th mat
     addSessionMaterialLink({ db, sessionId: 's1', url: 'https://x.org', label: 'One too many', actor: ADMIN, now }),
     MaterialCapExceededError,
   );
+  // People read these words on the form, so they name no session id (issue 2616).
+  assert.equal(
+    new MaterialCapExceededError().message,
+    `This session already has the maximum of ${MAX_MATERIALS_PER_SESSION} materials. Remove one to add another.`,
+  );
 });
 
 test('addSessionMaterialLink: the exact cap boundary is still accepted', async () => {

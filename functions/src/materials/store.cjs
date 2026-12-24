@@ -175,8 +175,9 @@ class InvalidUrlError extends Error {
 
 /** Thrown when a session is already at MAX_MATERIALS_PER_SESSION. */
 class MaterialCapExceededError extends Error {
-  constructor(sessionId) {
-    super(`Session ${sessionId} already has the maximum of ${MAX_MATERIALS_PER_SESSION} materials.`);
+  // The words name no internal id; people read them on the form (#2616).
+  constructor() {
+    super(`This session already has the maximum of ${MAX_MATERIALS_PER_SESSION} materials. Remove one to add another.`);
     this.name = 'MaterialCapExceededError';
   }
 }
@@ -488,7 +489,7 @@ function assertMaterialRoom({ sessionSnap, sessionId }) {
   const { materialCount } = sessionSnap.data() || {};
   const currentCount = typeof materialCount === 'number' ? materialCount : 0;
   if (currentCount >= MAX_MATERIALS_PER_SESSION) {
-    throw new MaterialCapExceededError(sessionId);
+    throw new MaterialCapExceededError();
   }
   return currentCount;
 }
