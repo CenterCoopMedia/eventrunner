@@ -1,5 +1,6 @@
 import { ticketDaysText } from 'shared/ticketDays';
 import { PublicLink as Link } from './PublicLink.jsx';
+import TicketQr from './TicketQr.jsx';
 import { secondaryActionClass } from './controlClasses.js';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { addOnsText, formatTicketTime, ticketArrivals } from '../lib/ticketingDetails.js';
@@ -22,8 +23,9 @@ export default function TicketDocuments({ tickets, eventName, timezone, days, un
         return (
           <article key={id} className="ticket-document min-w-0 space-y-sm border-hairline border-rule-hairline bg-surface p-md">
             <h3 className="wrap-anywhere text-body font-semibold">{eventName}</h3>
+            {ticket.status === 'valid' ? <TicketQr code={id} /> : null}
             <dl className="min-w-0 space-y-sm">
-              <div><dt className="font-semibold">{text('Ticket code', 'Código de la entrada')}</dt><dd className="wrap-anywhere font-data text-h2 font-semibold">{id}</dd></div>
+              <div><dt className="font-semibold">{text('Ticket code', 'Código de la entrada')}</dt><dd className="wrap-anywhere font-data text-h3 font-semibold">{id}</dd></div>
               <div><dt className="font-semibold">{text('Attendee', 'Asistente')}</dt><dd className="wrap-anywhere text-h3">{[ticket.firstName, ticket.lastName].filter(Boolean).join(' ') || text('Not provided', 'Sin nombre')}</dd></div>
             </dl>
             {ticket.status === 'valid' ? <p className="no-print">{text('Show this code at check-in.', 'Muestra este código al llegar.')}</p> : null}

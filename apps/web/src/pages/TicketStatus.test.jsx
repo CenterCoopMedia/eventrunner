@@ -107,9 +107,10 @@ describe('authoritative order status and attendee confirmation', () => {
     expect(screen.getByRole('heading', { name: 'Your order is confirmed' })).toBeVisible();
   });
   it('shows authoritative paid tickets with opaque printable codes and an explicit verified claim path', async () => {
-    render(surface());
+    const { container } = render(surface());
     expect(await screen.findByRole('heading', { name: 'Your order is confirmed' })).toBeInTheDocument();
     expect(screen.getByText(TICKET.externalId)).toBeInTheDocument();
+    expect(container.querySelector('.ticket-qr')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Print tickets' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Claim this ticket with the attendee’s account' })).toHaveAttribute('href', '/ticket/claim?order=order-synthetic');
     expect(ticketingRequest).toHaveBeenCalledTimes(1);
@@ -124,8 +125,9 @@ describe('authoritative order status and attendee confirmation', () => {
   });
   it('keeps refunded tickets visible as invalid rather than showing a paid pass', async () => {
     ticketingRequest.mockResolvedValue({ ...ORDER, status: 'refunded', refundStatus: 'full', refundedAmount: 2500, tickets: [{ ...TICKET, status: 'refunded' }] });
-    render(surface());
+    const { container } = render(surface());
     await screen.findByRole('heading', { name: 'Your order has been refunded' });
+    expect(container.querySelector('.ticket-qr')).toBeNull();
     expect(screen.getByText('This ticket does not currently grant admission.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Claim this ticket with the attendee’s account' })).not.toBeInTheDocument();
   });
