@@ -221,6 +221,12 @@ describe('Email design', () => {
     expect(body).toHaveFocus();
     expect(body).not.toHaveAttribute('aria-invalid');
     expect(screen.getByRole('alert')).toBe(alert);
+    const [opening] = screen.getAllByLabelText('Opening words');
+    opening.focus();
+    fireEvent.change(opening, { target: { value: 'Welcome to the summit.' } });
+    await act(async () => {});
+    expect(opening).toHaveFocus();
+    expect(screen.getByRole('alert')).toBe(alert);
     font.focus();
     fireEvent.change(font, { target: { value: 'merriweather' } });
     expect(font).not.toHaveAttribute('aria-invalid');
