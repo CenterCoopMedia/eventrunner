@@ -99,7 +99,7 @@ export default function SectionIndexNav({ sections }) {
   if (sections.length === 0) return null;
 
   return (
-    <nav aria-label={text('Sections on this page', 'Secciones de esta página')} className="mb-lg">
+    <nav aria-label={text('Sections on this page', 'Secciones de esta página')} className="section-index mb-lg">
       <ul className="flex flex-col gap-3xs border-s-hairline border-s-rule-hairline">
         {sections.map((section) => {
           const current = section.id === activeId;

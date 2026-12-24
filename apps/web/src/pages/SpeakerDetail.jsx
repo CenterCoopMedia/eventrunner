@@ -129,7 +129,7 @@ export default function SpeakerDetail() {
   const hasSocials = speaker.socialHandles && Object.keys(speaker.socialHandles).length > 0;
 
   return (
-    <article>
+    <article className="reading-page">
       <p className="mb-md">
         <Link
           to="/speakers"
@@ -146,7 +146,7 @@ export default function SpeakerDetail() {
           headshot, where present, sits inline with the name at directory
           scale, never boxed or shadowed on its own. */}
       <Rule weight="hairline" />
-      <header className="py-sm">
+      <header className="person-head py-sm">
         <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
           {speaker.headshotPath ? (
             <AssetImage

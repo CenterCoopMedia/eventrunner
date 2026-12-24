@@ -132,7 +132,7 @@ export default function Updates() {
   const visible = sortUpdates(updates.filter((u) => u?.visible !== false));
 
   return (
-    <SystemPage pageId="updates">
+    <SystemPage pageId="updates" className="reading-page">
       <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">
         {updatesTitle(page, text)}
       </h1>

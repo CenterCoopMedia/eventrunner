@@ -26,9 +26,12 @@
 :root[data-mode='dark'][data-theme='listings'], :root[data-mode='dark'] [data-home-form='lower-third']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) {
   --home-card-ground: rgb(var(--color-surface-alt-rgb));
   --home-card-muted: var(--brand-ink-muted-rgb);
-  --home-card-accent: var(--color-accent-rgb);
+  --home-card-accent: var(--color-accent-strong-rgb);
 }
 @media screen {
+  /* The condensed letters leave a narrow space between two words. */
+  [data-theme='listings'] :is(h1, h2, h3, h4, dt, .font-heading, .event-hero__dateline, .session-head__when, .listings__line > span) { word-spacing: .07em; }
+  [data-theme='listings'] :is(.not-found__intro h1, .not-found__number, .not-found__destinations h2) { font-weight: var(--weight-bold); letter-spacing: 0; }
   [data-theme='listings'] .site-header-nav [aria-current='page'] { border-block-end-color: rgb(var(--color-accent-rgb)); }
 
   /* The hero: the picture, the name on a plate at its foot, the dates on a
@@ -176,8 +179,8 @@
     [data-theme='listings'] [data-page-look] .logo-wall__mark { aspect-ratio: 5 / 2; }
   }
 
-  /* A logo is drawn for a light ground, so it keeps one in the dark. */
-  [data-mode='dark'] :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) .logo-wall__mark { padding: var(--space-2xs); background-color: rgb(255 255 255); }
+  /* A level with no logo at all is a list of names. */
+  :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) .logo-wall:not(:has(img)) .logo-wall__mark { display: none; }
 
   @media (min-width: 40rem) {
     [data-home-form='lower-third'] .event-hero--third.event-hero--illustrated .event-hero__media { aspect-ratio: 2 / 1; }
@@ -186,6 +189,9 @@
     [data-home-form='lower-third'] .event-hero--third.event-hero--illustrated .event-hero__title { align-self: end; max-inline-size: 92%; }
     [data-home-form='lower-third'] .home-days .home-day { grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); column-gap: var(--space-md); align-items: center; }
     [data-home-form='lower-third'] .home-days[data-numbered] .home-day { grid-template-columns: 6rem minmax(0, 12rem) minmax(0, 1fr); }
+    /* The date after the name, and the hours at the end of the line. */
+    [data-home-form='lower-third'] .home-days .home-day > p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-md); }
+    [data-home-form='lower-third'] .home-days .home-day br { display: none; }
     [data-home-form='lower-third'] .home-days[data-numbered] .home-day::before { grid-row: 1; }
     [data-home-form='lower-third'] .home-days[data-numbered] .home-day > h3 + p { padding-block: var(--space-sm); margin: 0; padding-inline-end: var(--space-md); }
     [data-home-form='lower-third'][data-home-look='left'] .timeline__entry { grid-template-columns: 9rem minmax(0, 1fr); }
@@ -211,7 +217,9 @@
   [data-theme='listings'] .session-head > * { flex: 0 0 100%; order: 3; }
   [data-theme='listings'] .session-head > :first-child { display: contents; }
   [data-theme='listings'] .session-head h1 { flex: 0 0 100%; padding: .16em .3em .2em; background-color: var(--line-label); border: var(--line-label-edge); color: var(--line-label-ink); font-size: min(clamp(2.25rem, 4.4vw, 3.5rem), max(1.25rem, 100cqi / (var(--title-word-chars, 1) * .6))); line-height: 1.05; }
-  [data-theme='listings'] .session-head > :first-child > :not(h1) { order: 2; margin: var(--space-2xs) var(--space-sm); }
+  /* A tag stands clear of the strip, and at the text's edge on a line of its own. */
+  [data-theme='listings'] .session-head > :first-child > :not(h1) { order: 2; margin: var(--space-2xs) var(--space-sm) var(--space-2xs) 0; }
+  [data-theme='listings'] .session-head > .session-head__when:not(:has(~ .session-head__when)) { margin-inline-end: var(--space-sm); }
   [data-theme='listings'] .session-head > .session-head__when {
     flex: 0 1 auto;
     order: 1;
@@ -225,7 +233,26 @@
   }
   [data-theme='listings'] .session-head__when .font-mono { font-family: inherit; }
 
-  /* ---- The schedule: time across, a line for each room (ListingsGrid.jsx) */
+  /* A speaker's own page: the photo and the name on the plate, the role on the strip. */
+  [data-theme='listings'] .reading-page > :has(+ .person-head) { display: none; }
+  [data-theme='listings'] .person-head { display: flex; flex-direction: column; padding-block-start: 0; }
+  [data-theme='listings'] .person-head > :not(:first-child, .font-data) { order: 1; }
+  [data-theme='listings'] .person-head > :first-child { align-items: center; gap: 0; background-color: var(--line-label); border: var(--line-label-edge); }
+  [data-theme='listings'] .person-head > :first-child > :last-child { flex: 1 1 min-content; padding: .16em .3em .2em; color: var(--line-label-ink); font-size: clamp(2rem, 4.4vw, 3.5rem); line-height: 1.05; overflow-wrap: break-word; }
+  [data-theme='listings'] .person-head > :first-child > :first-child:not(:only-child) { align-self: stretch; inline-size: clamp(5.5rem, 12vw, 9rem); block-size: auto; min-block-size: clamp(5.5rem, 12vw, 9rem); border-radius: 0; object-position: 50% 25%; }
+  [data-theme='listings'] .person-head > .font-data { align-self: flex-start; inline-size: fit-content; max-inline-size: 100%; margin: 0; padding: .45em .85em .5em; background-color: rgb(var(--color-accent-rgb)); color: rgb(var(--color-surface-rgb)); font-family: var(--font-heading); font-size: 1.25rem; font-weight: var(--weight-bold); line-height: 1.2; }
+
+  /* The parts of a long page: one line of names under its title. */
+  [data-theme='listings'] .section-index:has(li:only-child) { display: none; }
+  [data-theme='listings'] .section-index ul { flex-flow: row wrap; gap: 0 var(--space-md); border: 0; }
+  [data-theme='listings'] .section-index a { padding-inline: 0; border-inline-start: 0; border-block-end: 2px solid transparent; }
+  [data-theme='listings'] .section-index a[aria-current] { border-block-end-color: rgb(var(--color-accent-rgb)); }
+
+  /* ---- The schedule: time across, a line for each room (ListingsGrid.jsx).
+     The bar ends at the text's edges: only a drawn card needs it wider. Four
+     days or more have a line of their own over the search. */
+  [data-theme='listings'] .schedule-screen--cards .schedule-bar .schedule-days:has(> :nth-child(4)) { flex: 1 0 100%; }
+  [data-theme='listings'] .schedule-screen--cards:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) :is(.schedule-bar, .schedule-bar__find) { margin-inline: 0; padding-inline: 0; }
   [data-theme='listings'] .schedule-screen--cards .schedule-days button[aria-pressed='true'] { background-color: var(--line-label); color: var(--line-label-ink); }
   [data-theme='listings'] .schedule-screen--cards .schedule-days button { padding-inline: var(--space-sm); }
   [data-theme='listings'] .schedule-screen--cards .schedule-days button[aria-pressed='true'] .schedule-day-count { color: inherit; }
