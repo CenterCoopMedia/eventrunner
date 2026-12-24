@@ -64,6 +64,7 @@ describe('record import vocabulary', () => {
     expect(guessMapping(['Título', 'Día', 'Hora', 'Sala', 'Ponentes'], importTypeById('sessions'))).toEqual({
       title: 'Título', day: 'Día', startTime: 'Hora', place: 'Sala', speakers: 'Ponentes',
     });
+    expect(guessMapping(['Session', 'Session title'], importTypeById('sessions'))).toEqual({ title: 'Session title' });
     const orgs = importTypeById('organizations');
     expect(guessMapping(['name', 'Website'], orgs)).toEqual({ name: 'name', url: 'Website' });
   });

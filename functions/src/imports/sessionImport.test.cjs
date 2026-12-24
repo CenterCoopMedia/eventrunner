@@ -558,6 +558,15 @@ test('a file with references finds its sessions again without them, and merges w
   await previewAndCommit(db, sheetBody([{ ...rows[0], Time: '12:30 - 13:00' }]), { now: () => T0 + 2 });
   await previewAndCommit(db, withRef([{ ...rows[0], Time: '12:45 - 13:00' }]), { now: () => T0 + 3 });
   assert.equal(db.read('cmsSchedule_drafts', ids[0]).startTime, '12:45');
+  // A new link keeps what the first import read, so a later change is the file's, not staff's.
+  const about = (Abstract) => {
+    const file = withRef([{ ...SHEET[0], Speakers: '', Ref: 'K', Abstract }]);
+    return { ...file, mapping: { ...file.mapping, description: 'Abstract' } };
+  };
+  const { docId } = (await previewAndCommit(db, about('One'), { now: () => T0 + 4 })).commit.body.rows[0];
+  await previewAndCommit(db, sheetBody([{ ...SHEET[0], Speakers: '' }]), { now: () => T0 + 5 });
+  await previewAndCommit(db, about('Two'), { now: () => T0 + 6 });
+  assert.equal(db.read('cmsSchedule_drafts', docId).description, 'Two');
 });
 
 test('references added to sessions with one title and day go by the time, in any order', async () => {

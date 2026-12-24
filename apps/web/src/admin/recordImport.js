@@ -24,7 +24,7 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
       { id: 'externalId', also: ['id'], label: 'Reference', more: true, header: 'external_id', example: 'SPK-001' },
       { id: 'firstName', label: 'First name', header: 'first_name', example: 'Ada' },
       { id: 'lastName', also: ['surname', 'apellido', 'apellidos'], label: 'Last name', header: 'last_name', example: 'Lovelace' },
-      { id: 'name', also: ['speaker', 'speaker name', 'presenter', 'presenter name', 'nombre', 'nombre completo'], label: 'Full name', header: 'name', example: '', template: false },
+      { id: 'name', also: ['speaker name', 'presenter name', 'speaker', 'presenter', 'nombre completo', 'nombre'], label: 'Full name', header: 'name', example: '', template: false },
       { id: 'slug', label: 'Page link', more: true, header: 'slug', example: '' },
       { id: 'email', also: ['e-mail address', 'contact email', 'speaker email', 'correo', 'correo electronico'], label: 'Email address', header: 'email', example: 'ada@example.com' },
       { id: 'organization', also: ['org', 'company', 'affiliation', 'employer', 'outlet', 'newsroom', 'organizacion'], label: 'Organization', header: 'organization', example: 'Example Newsroom' },
@@ -41,7 +41,7 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     doneNote: 'The new and changed sessions are drafts. Check them, then publish them all from Unpublished changes.',
     fields: [
       { id: 'externalId', also: ['id'], label: 'Reference', more: true, header: 'external_id', example: 'SES-001' },
-      { id: 'title', also: ['session', 'session title', 'session name', 'talk', 'titulo', 'sesion', 'name'], label: 'Title', required: true, header: 'title', example: 'Opening keynote' },
+      { id: 'title', also: ['session title', 'session name', 'session', 'talk', 'titulo', 'sesion', 'name'], label: 'Title', required: true, header: 'title', example: 'Opening keynote' },
       { id: 'description', also: ['abstract', 'summary', 'details', 'session description', 'descripcion'], label: 'Description', header: 'description', example: 'The year in local news.' },
       { id: 'day', also: ['date', 'session date', 'dia', 'fecha'], label: 'Event day', header: 'day', example: 'Day one' },
       { id: 'startTime', also: ['time', 'start', 'starts', 'begins', 'times', 'hora', 'inicio'], label: 'Start time', header: 'start_time', example: '09:00' },
@@ -64,7 +64,7 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     doneNote: 'The new and changed organizations are drafts. Check them, then publish them all from Unpublished changes.',
     fields: [
       { id: 'externalId', also: ['id'], label: 'Reference', more: true, header: 'external_id', example: 'ORG-001' },
-      { id: 'name', also: ['organization', 'organisation', 'sponsor', 'sponsor name', 'organization name', 'company', 'partner', 'nombre'], label: 'Name', required: true, header: 'name', example: 'Example Foundation' },
+      { id: 'name', also: ['organization name', 'sponsor name', 'organization', 'organisation', 'sponsor', 'company', 'partner', 'nombre'], label: 'Name', required: true, header: 'name', example: 'Example Foundation' },
       { id: 'slug', label: 'Page address (new organizations only)', more: true, header: 'slug', example: '' },
       { id: 'tier', also: ['level', 'sponsor level', 'category', 'package', 'nivel'], label: 'Tier', header: 'tier', example: 'Presenting' },
       { id: 'url', also: ['url', 'link', 'web site', 'homepage', 'sitio web'], label: 'Website', header: 'website', example: 'https://foundation.example.org' },

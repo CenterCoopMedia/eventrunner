@@ -454,12 +454,13 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
         const keySnaps = await reader.getAll(...keyRefs);
         // The narrowest key first: it says the most. A record an earlier row
         // of this file took is not this row's too.
+        const newestKey = async (docId, first) => (await reader.get(db.collection(RECORD_IMPORTS).where('docId', '==', docId))).docs
+          .map((doc) => doc.data()).filter((one) => one.type === type)
+          .reduce((newest, one) => (!newest || importedMillis(one) >= importedMillis(newest) ? one : newest), first);
         const own = keySnaps.findLast((snap) => snap.exists && !taken.has(snap.data().docId))?.data();
         // The last import is on the record's newest key: a time that changed
         // and changed back finds a narrow key an older file wrote.
-        const all = own ? (await reader.get(db.collection(RECORD_IMPORTS).where('docId', '==', own.docId))).docs : [];
-        const key = all.map((doc) => doc.data()).filter((one) => one.type === type)
-          .reduce((newest, one) => (importedMillis(one) >= importedMillis(newest) ? one : newest), own) ?? null;
+        const key = own ? await newestKey(own.docId, own) : null;
         const planArgs = { db, tx: reader, validationTx: tx, input: mapped.input, derived, claimed, context, actor, now, newId };
         let planned = await importer.planRow({ ...planArgs, key });
         if (derived && planned.deleted) {
@@ -474,6 +475,8 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
           plan[index] = version;
         }
         if (dryRun || planned.verdict === 'error') return planned;
+        // A new link keeps what earlier imports of the record read.
+        const before = planned.matched ? (await newestKey(planned.docId, null))?.values : null;
         if (planned.write) await planned.write(tx);
         const at = new Date(now());
         if (planned.verdict === 'create' || planned.matched) {
@@ -483,7 +486,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
               type,
               docId: planned.docId,
               ...(derived ? { derived } : {}),
-              values: digestValues(planned.values),
+              values: { ...before, ...digestValues(planned.values) },
               createdAt: at,
               importedAt: at,
               importedBy: actor.email,
