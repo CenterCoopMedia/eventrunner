@@ -193,6 +193,8 @@ export default function Tickets() {
   const closedOrder = closed?.uid === user?.uid ? closed?.words : null;
   // Each new round starts a purchase with nothing left of the one before.
   const [purchaseRound, setPurchaseRound] = useState(0);
+  // Stripe's page, from the moment this one starts to leave for it.
+  const [paymentPage, setPaymentPage] = useState(null);
   const [passed, setPassed] = useState([]);
   // undefined until the first read; null when no form is stored.
   const [liveForm, setLiveForm] = useState(undefined);
@@ -260,6 +262,7 @@ export default function Tickets() {
   useEffect(() => {
     const stored = readCheckoutAttempt(user?.uid);
     setSaved(user?.uid ? { uid: user.uid, attempt: stored, checking: Boolean(stored && user.emailVerified && !demo) } : null);
+    setPaymentPage(null);
     requestRef.current = null;
     setCheckoutCheck(null);
     setCheckoutUnconfirmed(false);
@@ -327,6 +330,20 @@ export default function Tickets() {
       document.removeEventListener('visibilitychange', readWhenShown);
     };
   }, [demo, user, savedOrderId, savedRequestId, checkingSaved]);
+
+  // The browser can bring this page back as it was left, with Stripe behind it.
+  useEffect(() => {
+    const back = () => setPaymentPage(null);
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, []);
+
+  // The review and its pressed button go away while the order is made.
+  const makingOrder = busy && !checkoutStalled && Boolean(requestRef.current) && !savedOrderId;
+  const progressRef = useRef(null);
+  useEffect(() => {
+    if (makingOrder || paymentPage) progressRef.current?.focus();
+  }, [makingOrder, paymentPage]);
 
   useEffect(() => {
     const moved = seenSlug.current !== stepSlug;
@@ -527,6 +544,7 @@ export default function Tickets() {
     setCheckoutUnconfirmed(false);
     setRequestFailure(null);
     setClosed(null);
+    setPaymentPage(null);
     rememberCheckoutAttempt(uid, { requestId: body.requestId, orderId: body.orderId });
     setSaved({ uid, attempt: { requestId: body.requestId, orderId: body.orderId } });
     try {
@@ -537,6 +555,7 @@ export default function Tickets() {
       if (result.checkoutUrl) {
         const url = safeCheckoutUrl(result.checkoutUrl);
         if (!url) throw new TicketingRequestError('payment-link', 'The payment link could not be verified. View your order status or contact the organizers.');
+        setPaymentPage(url);
         window.location.assign(url);
       } else {
         navigate(`/tickets/status?orderId=${encodeURIComponent(result.orderId)}`);
@@ -926,6 +945,8 @@ export default function Tickets() {
     // and accepted policy must not become a second order. An
     // empty order has only its first step open.
     setPurchaseRound((value) => value + 1);
+    // That order took seats, so the counts are read again.
+    setLoadVersion((value) => value + 1);
   }
 
   function renderSavedCheckout() {
@@ -940,6 +961,15 @@ export default function Tickets() {
         </div>
       </section>
     );
+    if (paymentPage) return (
+      <section className={`space-y-sm ${savedCheckoutClass}`} aria-labelledby="saved-checkout-heading">
+        <h2 id="saved-checkout-heading" ref={progressRef} tabIndex={-1} className="font-heading text-h2">{text('Opening Stripe’s payment page', 'Abriendo la página de pago de Stripe')}</h2>
+        <p>{text('Your order is saved. If the page does not open, use this link.', 'Tu pedido está guardado. Si la página no se abre, usa este enlace.')}</p>
+        <a href={paymentPage} rel="noreferrer" className={primaryActionClass}>{text('Open the payment page', 'Abrir la página de pago')}</a>
+      </section>
+    );
+    // This tab sent the order and has no answer yet, so it is not an earlier one.
+    const sentHere = Boolean(requestRef.current) && !attempt.orderId;
     // A promo checkout spends a code check before looking for a matching
     // order. Use the status read first so recovery never repeats that check.
     const checkOrderOnly = checkoutUnknown && Boolean(requestRef.current?.promoCode);
@@ -950,8 +980,10 @@ export default function Tickets() {
     const resume = attempt.orderId ? { orderId: attempt.orderId, resume: true } : { requestId: attempt.requestId, resume: true };
     return (
         <section className={`space-y-sm ${savedCheckoutClass}`} aria-labelledby="saved-checkout-heading">
-          <h2 id="saved-checkout-heading" className="font-heading text-h2">{text('Continue your existing order', 'Continúa con tu pedido')}</h2>
-          <p>{text('A checkout request is already saved for this account. Check or resume that order. Going back from Stripe does not cancel a payment or release its seats.', 'Esta cuenta ya tiene una compra guardada. Consulta o reanuda ese pedido. Volver desde Stripe no cancela un pago ni libera sus lugares.')}</p>
+          <h2 id="saved-checkout-heading" ref={progressRef} tabIndex={-1} className="font-heading text-h2">{makingOrder ? text('Making your order', 'Creando tu pedido') : sentHere ? text('Check your order', 'Consulta tu pedido') : text('Continue your existing order', 'Continúa con tu pedido')}</h2>
+          <p>{makingOrder ? (payable > 0 ? text('Stripe’s payment page opens next. Keep this page open.', 'Después se abre la página de pago de Stripe. No cierres esta página.') : text('Your order status opens next. Keep this page open.', 'Después se abre el estado de tu pedido. No cierres esta página.'))
+            : sentHere ? text('Your order may already hold seats. Check or resume it before you start another.', 'Es posible que tu pedido ya tenga lugares reservados. Consúltalo o reanúdalo antes de empezar otro.')
+              : text('A checkout request is already saved for this account. Check or resume that order. Going back from Stripe does not cancel a payment or release its seats.', 'Esta cuenta ya tiene una compra guardada. Consulta o reanuda ese pedido. Volver desde Stripe no cancela un pago ni libera sus lugares.')}</p>
           {requestError ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{requestError}</p> : null}
           {checkoutUnknown ? <p role="status">{text('We don’t know whether checkout was completed. Your ticket details are still here.', 'No sabemos si la compra se completó. Los datos de tus entradas siguen aquí.')}</p> : null}
           <div className="flex flex-wrap gap-sm">
@@ -961,11 +993,11 @@ export default function Tickets() {
                 {showCheckoutBusy ? text('Opening your order…', 'Abriendo tu pedido…') : text('Resume existing checkout', 'Reanudar la compra')}
               </button>
             ) : null}
-            <Link to={`/tickets/status?${attempt.orderId ? `orderId=${encodeURIComponent(attempt.orderId)}` : `requestId=${encodeURIComponent(attempt.requestId)}`}`}
+            {makingOrder ? null : <Link to={`/tickets/status?${attempt.orderId ? `orderId=${encodeURIComponent(attempt.orderId)}` : `requestId=${encodeURIComponent(attempt.requestId)}`}`}
               state={checkOrderOnly ? { checkoutRequestId: attempt.requestId, checkoutUid: user.uid } : undefined}
               target={openStatusInNewTab ? '_blank' : undefined} rel={openStatusInNewTab ? 'noopener' : undefined} className={secondaryActionClass}>
               {openStatusInNewTab ? text('Check my order (opens in a new tab)', 'Consultar mi pedido (se abre en una pestaña nueva)') : checkOrderOnly ? text('Check my order', 'Consultar mi pedido') : text('View order status', 'Ver el estado del pedido')}
-            </Link>
+            </Link>}
           </div>
         </section>
     );

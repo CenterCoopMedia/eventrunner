@@ -282,6 +282,52 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await expect(page.getByText('Your earlier order expired. Nothing was charged.')).toHaveCount(0);
   });
 
+  // Refs #2673: a first purchase read "Continue your existing order" while its
+  // order was made and while Stripe's page loaded.
+  for (const width of [390, 1280]) test(`a first purchase says what it waits for until Stripe opens at ${width}px`, async ({ page }) => {
+    const payment = 'https://checkout.stripe.com/c/pay/synthetic';
+    let answerCheckout;
+    let stripeOpens = false;
+    const checkoutHeld = new Promise((resolve) => { answerCheckout = resolve; });
+    await mockEndpoint(page, 'ticketingCatalog', async () => PUBLIC);
+    await mockEndpoint(page, 'ticketingOrderStatus', async () => ({ ...ORDER, status: 'pending', paymentStatus: 'unpaid', checkoutUrl: payment, tickets: [] }));
+    await mockEndpoint(page, 'ticketingCheckout', async () => { await checkoutHeld; return { orderId: ORDER.orderId, status: 'pending', paymentStatus: 'unpaid', checkoutUrl: payment }; });
+    await page.route(`${payment}**`, (route) => route.fulfill(stripeOpens ? { contentType: 'text/html', body: '<h1>Stripe stand-in</h1>' } : { status: 204 }));
+    await page.setViewportSize({ width, height: 844 });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/tickets');
+    await page.getByRole('button', { name: 'Add 1 General admission ticket' }).click();
+    await page.getByRole('button', { name: 'Next: Attendees' }).click();
+    await page.getByLabel('First name', { exact: true }).fill(TICKET.firstName);
+    await page.getByLabel('Last name', { exact: true }).fill(TICKET.lastName);
+    await page.getByLabel('Attendee email', { exact: true }).fill(TICKET.email);
+    await page.getByRole('button', { name: 'Next: Questions' }).click();
+    await page.getByLabel('Organization (required)').fill(ORGANIZATION);
+    await page.getByRole('button', { name: 'Next: Review' }).click();
+    await page.getByRole('checkbox', { name: 'I have read and accept the refund policy' }).check();
+    await page.getByRole('button', { name: 'Continue to Stripe — $25' }).click();
+
+    const making = page.getByRole('heading', { name: 'Making your order' });
+    await expect(making).toBeFocused();
+    await expect(making).toBeInViewport();
+    await assertPageFits(page, 'While the order is made');
+    await screenshot(page, `stripe-making-order-${width}`);
+
+    // An empty answer leaves the browser here, as a page that does not open does.
+    answerCheckout();
+    await expect(page.getByRole('heading', { name: 'Opening Stripe’s payment page' })).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Open the payment page' })).toHaveAttribute('href', payment);
+    await expect(page.getByRole('button', { name: 'Resume existing checkout' })).toHaveCount(0);
+    await assertPageFits(page, 'While Stripe opens');
+    await screenshot(page, `stripe-opening-payment-${width}`);
+
+    stripeOpens = true;
+    await page.getByRole('link', { name: 'Open the payment page' }).click();
+    await expect(page.getByRole('heading', { name: 'Stripe stand-in' })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Continue your existing order' })).toBeVisible();
+  });
+
   // Refs #676. The console and Stripe are stand-ins: Stripe's page sends the
   // browser back as the console's return page does.
   for (const width of [390, 1280]) test(`an Owner connects Stripe again and sees each state at ${width}px`, async ({ page }) => {

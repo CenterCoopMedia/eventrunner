@@ -581,6 +581,7 @@ describe('attendee ticket selection', () => {
       next('Attendees');
       expect(screen.getByLabelText('First name')).toHaveValue('');
       expect(checkoutCalls()).toHaveLength(1);
+      expect(ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCatalog')).toHaveLength(2);
     });
 
     it('leaves the answer to a resume that is running', async () => {
@@ -962,6 +963,22 @@ describe('attendee ticket selection', () => {
     fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
     await screen.findByText(`Location: /tickets/status?orderId=${error.existingOrderId}`);
     expect(JSON.parse(sessionStorage.getItem('eventrunner.ticket-checkout.purchaser-a'))).toEqual({ requestId: null, orderId: error.existingOrderId });
+  });
+  it('says that a new order is being made, and never calls it an existing one', async () => {
+    let refuse;
+    ticketingRequest.mockImplementation((name) => (name === 'ticketingCatalog' ? Promise.resolve(CATALOG) : new Promise((_, reject) => { refuse = reject; })));
+    mount(); await fill();
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
+    expect(screen.getByRole('heading', { name: 'Making your order' })).toHaveFocus();
+    expect(screen.getByText('Stripe’s payment page opens next. Keep this page open.')).toBeInTheDocument();
+    expect(screen.queryByText(/Continue your existing order|already saved/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'View order status' })).not.toBeInTheDocument();
+    await act(async () => refuse(new TicketingRequestError('network', 'Connection interrupted')));
+    expect(screen.getByRole('heading', { name: 'Check your order' })).toBeInTheDocument();
+    expect(screen.getByText('Your order may already hold seats. Check or resume it before you start another.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Resume existing checkout' })).toBeInTheDocument();
+    expect(screen.queryByText(/Continue your existing order|already saved/)).not.toBeInTheDocument();
   });
   it('repeats a held checkout with its original request ID and attendee details', async () => {
     let finishFirst;
