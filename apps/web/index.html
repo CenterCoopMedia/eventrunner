@@ -33,8 +33,8 @@
         </style>
         <p aria-hidden="true"></p>
         <span role="status" aria-live="polite" aria-atomic="true"></span>
-        <p hidden><a>Open the light version</a></p>
-        <button type="button" hidden>Reload this page</button>
+        <p hidden><a></a></p>
+        <button type="button" hidden></button>
         <script>
           (() => {
             const boot = document.getElementById('app-boot');
@@ -43,14 +43,20 @@
             const reload = boot.querySelector('button');
             // routeMeta names the light event view only where the event offers one.
             const light = boot.querySelector('a');
+            // The language the server chose for this page's own words (og.cjs).
+            const { lang, dataset } = document.documentElement;
+            const spanish = (dataset.pageLanguage || lang) === 'es';
+            const text = (en, es) => spanish ? es : en;
+            light.textContent = text('Open the light version', 'Abrir la versión ligera');
+            reload.textContent = text('Reload this page', 'Recargar esta página');
             const lightUrl = document.querySelector('meta[name="light-view"]')?.content;
             if (lightUrl) light.href = lightUrl;
             let frame;
             const wordsAt = (elapsed) => elapsed >= 10000
               ? boot.dataset.snapshot
-                ? 'The page controls have not loaded yet. Keep waiting or reload this page.'
-                : 'This site is taking longer than usual to open. You can keep waiting or reload this page.'
-              : elapsed >= 1000 && !boot.dataset.snapshot ? 'Opening this site…' : '';
+                ? text('The page controls have not loaded yet. Keep waiting or reload this page.', 'Los controles de la página aún no se han cargado. Sigue esperando o recarga esta página.')
+                : text('This site is taking longer than usual to open. You can keep waiting or reload this page.', 'Este sitio está tardando más de lo habitual en abrirse. Puedes seguir esperando o recargar esta página.')
+              : elapsed >= 1000 && !boot.dataset.snapshot ? text('Opening this site…', 'Abriendo este sitio…') : '';
             const update = () => {
               const elapsed = performance.now();
               const late = elapsed >= 10000;
