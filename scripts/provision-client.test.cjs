@@ -2906,6 +2906,91 @@ test('a run that fails leaves paid sales closed, and the last step tells the sit
   assert.deepEqual(await fake.mark(), {});
 });
 
+/** A built site that imports its tickets, whose Owner just connected a first Stripe account. */
+async function firstStripe({ live = true, state = 'moving', ...options } = {}) {
+  const fake = await reconnectedSite({ variables: { EVENT_TICKETING_PROVIDER: 'manual' }, ...options });
+  delete fake.state.variables.EVENT_STRIPE_MODE;
+  const app = fake.db.collection('applications').doc('a1');
+  await app.update({ stripeStart: { state, at: new Date(NOW) } });
+  await fake.client.collection('config').doc('providers').set({ ticketing: { provider: 'manual' } });
+  await fake.client.collection('ticket_catalog').doc('connection').delete();
+  await fake.client.collection('ticket_catalog').doc('start').set({ state, displayName: 'NC Local', at: new Date(NOW) });
+  releasedAt(fake, live ? fake.state.sourceRevision : 'b'.repeat(40));
+  fake.start = async () => [fake.db.read('applications/a1').stripeStart.state, (await fake.client.collection('ticket_catalog').doc('start').get()).data()?.state];
+  fake.dispatched = () => fake.state.runs.filter(({ inputs }) => inputs).map(({ inputs }) => inputs);
+  return fake;
+}
+
+test('a first Stripe account: the site is deployed at once at its own version, with sales closed', async () => {
+  const fake = await firstStripe();
+  await fake.client.collection('ticket_catalog').doc('current').set({ published: true, salesPaused: false, revision: 4 });
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(await fake.siteToken(), STRIPE_TOKEN);
+  assert.equal(await fake.deps.consoleSecrets.readSecret('connection-stripe-a1'), null, 'the console keeps no copy');
+  const { EVENT_TICKETING_PROVIDER, EVENT_TICKETING_EVENT_ID, EVENT_STRIPE_MODE, EVENT_STRIPE_ACCOUNT_ID } = fake.state.variables;
+  assert.deepEqual([EVENT_TICKETING_PROVIDER, EVENT_TICKETING_EVENT_ID, EVENT_STRIPE_MODE, EVENT_STRIPE_ACCOUNT_ID], ['stripe', 'nclocal', 'live', undefined], 'the account is no public variable');
+  assert.equal(fake.db.read('console_builds/a1').stripeEnvironmentBinding, 'nclocal:acct_1');
+  assert.equal(fake.db.read('console_builds/a1').resources.ticketProvider, 'stripe');
+  assert.deepEqual(fake.db.read('console_stripe_routes/acct_1'), { appId: 'a1', projectId: PROJECT, region: 'us-central1', waiting: true });
+  const catalog = (await fake.client.collection('ticket_catalog').doc('current').get()).data();
+  assert.deepEqual([catalog.salesPaused, catalog.revision], [true, 5]);
+  const { ticketing } = (await fake.client.collection('config').doc('providers').get()).data();
+  assert.deepEqual([ticketing.stripeAccountId, ticketing.externalEventId, ticketing.livemode, ticketing.webhookId], ['acct_1', 'nclocal', true, 'route:acct_1']);
+  assert.equal(fake.functionWrites(), 0, 'the deploy gives the functions the key');
+  assert.deepEqual(fake.dispatched().map(({ client, same_version: same }) => [client, same]), [['nclocal', 'true']]);
+  assert.deepEqual(await fake.start(), ['changing', 'changing'], 'only the site says that it is done');
+  assert.doesNotMatch(fake.lines.join(), /acct_|rk_|whsec_/, 'the public log names no account and no key');
+});
+
+test('a first Stripe account on a site behind main is saved for its next release', async () => {
+  const fake = await firstStripe({ live: false });
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(fake.state.variables.EVENT_TICKETING_PROVIDER, 'stripe');
+  assert.deepEqual(fake.dispatched(), [], 'a version that nobody released to the site is not deployed');
+  assert.deepEqual(await fake.start(), ['saved', 'saved']);
+  assert.match(fake.lines.join(), /with its next release/);
+});
+
+test('a first Stripe account that does not fit leaves the site on imported tickets', async () => {
+  for (const [label, { answers, refused, ...options }] of Object.entries({
+    'a site with other tickets': { variables: { EVENT_TICKETING_PROVIDER: 'eventbrite' } },
+    'a key for another account': { answers: 'acct_2' },
+    'a key that Stripe refuses': { refused: true },
+    'no connection': { app: { connections: {} } },
+  })) {
+    const fake = await firstStripe(options);
+    const before = { ...fake.state.variables };
+    if (options.app) await fake.db.collection('applications').doc('a1').update({ connections: {} });
+    if (answers) fake.state.stripeAccountId = answers;
+    if (refused) fake.state.stripeToken = 'other';
+    assert.equal(await connect(fake), 1, label);
+    assert.deepEqual(fake.state.variables, before, label);
+    assert.deepEqual(fake.dispatched(), [], label);
+    assert.equal(fake.db.read('console_stripe_routes/acct_1'), undefined, label);
+    assert.equal(await connectStripeStopped({ appId: 'a1', deps: fake.deps }), 0, label);
+    assert.deepEqual(await fake.start(), ['failed', 'failed'], label);
+  }
+});
+
+test('a deploy that fails after a first connection stays saved, and nothing goes back on the site\'s own word', async () => {
+  const fake = await firstStripe({ cloud: { deployFailures: 3 } });
+  assert.equal(await connect(fake), 1);
+  assert.equal(await connectStripeStopped({ appId: 'a1', deps: fake.deps }), 0, fake.lines.join());
+  assert.deepEqual(await fake.start(), ['saved', 'saved']);
+  const notices = JSON.stringify(fake.mailer.sent.filter(({ kind }) => kind !== 'status'));
+  assert.match(notices, /deploy that changes the site over did not finish/);
+  assert.doesNotMatch(notices, /acct_|rk_|whsec_/);
+
+  // A later run works: the key and the settings are on the site.
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.deepEqual(await fake.start(), ['changing', 'changing']);
+  // The site reports during the deploy, so the end of the run finds it done.
+  await fake.db.collection('applications').doc('a1').update({ stripeStart: { state: 'done', at: new Date(NOW) } });
+  await fake.client.collection('ticket_catalog').doc('start').delete();
+  assert.equal(await connectStripeStopped({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(await fake.start(), ['done', undefined]);
+});
+
 test('connecting Stripe is one operation of its own', () => {
   const app = ['--application', 'a1'];
   assert.equal(parseArgs([...app, '--connect-stripe']).connectStripe, true);

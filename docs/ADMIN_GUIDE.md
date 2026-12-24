@@ -735,6 +735,8 @@ The workspace follows the deployment's configured provider ([`CLIENT_ONBOARDING.
 - **Manual / CSV import**: Upload a spreadsheet, map its columns to attendee fields, preview the import as a dry run, then commit it. A malformed quoted field shows the CSV syntax error; choose a corrected file before previewing.
 - **None**: Nothing to configure.
 
+**Change from spreadsheet tickets to Stripe.** On a site that uses CSV import, an Owner can select **Connect Stripe** under **Sell tickets with Stripe** at the end of the page, and approve on Stripe's page. Import your last file first, because you cannot import a spreadsheet after the change, and you cannot change back on this page. The panel names the connected account and says where the change is. The site can change at once, which takes up to an hour, or with its next update. Until then, spreadsheet tickets work as before. After the change, imported tickets stay valid at check-in. Ticket sales stay closed until you add ticket types, publish them and turn on **Ticket sales**. If the panel says that we could not finish, connect Stripe again. If the account is disconnected before the change, the panel says **Stripe is not connected** and shows **Connect Stripe again**. An Editor sees the same messages without the button.
+
 Ticket records are server-only in Firestore. Every list, search, import, and commerce action goes through an authenticated endpoint; even an admin browser cannot read the commerce collections directly.
 
 ### Sync all tickets and create an account

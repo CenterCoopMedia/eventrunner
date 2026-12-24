@@ -291,6 +291,56 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     }
   });
 
+  // Refs #1804. The same stand-ins, on a site that imports its tickets.
+  for (const width of [390, 1440]) test(`an Owner connects a first Stripe account and sees each state at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.unroute(/\/generated\/eventConfig\.js/);
+    let provider = 'manual';
+    let start = null;
+    await mockEndpoint(page, 'getTicketingStatus', async () => ({ provider, webhookSupported: false, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } }));
+    await mockEndpoint(page, 'ticketingListTickets', async () => ({ tickets: [], nextCursor: null }));
+    await mockEndpoint(page, 'ticketingCommerceAdmin', async (body) => {
+      if (body.action === 'startStripe') return { url: 'https://connect.stripe.com/oauth/authorize?state=site_x' };
+      if (body.action === 'finishStripe') start = { state: 'moving', displayName: 'Synthetic Newsroom' };
+      if (body.action === 'orders') return { orders: [], nextCursor: null };
+      if (body.action === 'tickets') return { tickets: [], nextCursor: null };
+      if (body.action === 'catalog') return { provider: 'stripe', mode: 'test', catalog: null, inventory: { held: 0, sold: 0 }, connectionEnded: false, reconnect: null };
+      return { provider, start, ...(body.action === 'finishStripe' ? { connected: true } : {}) };
+    });
+    await page.route('https://connect.stripe.com/**', (route) => route.fulfill({
+      contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(`${APP_BASE_URL}/admin/ticketing#state=site_x&code=ac_browser`)})</script>`,
+    }));
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/ticketing');
+    const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Sell tickets with Stripe', exact: true }) });
+    const connect = panel.getByRole('button', { name: 'Connect Stripe', exact: true });
+    await expect(connect).toBeVisible();
+    const endTour = page.getByRole('button', { name: 'End tour', exact: true });
+    if (await endTour.isVisible()) await endTour.click();
+    await assertPageFits(page, 'before the connection');
+    await screenshot(page, `stripe-first-before-${width}`, panel);
+    await connect.click();
+    const question = page.getByRole('dialog', { name: 'Change to Stripe ticket sales?' });
+    await expect(question).toBeVisible();
+    await screenshot(page, `stripe-first-question-${width}`);
+    await question.getByRole('button', { name: 'Continue to Stripe' }).click();
+    await expect(panel.getByText(/The Stripe account Synthetic Newsroom is connected\. The site is changing/)).toBeVisible();
+    await expect(page).toHaveURL(`${APP_BASE_URL}/admin/ticketing`);
+    await screenshot(page, `stripe-first-moving-${width}`, panel);
+    for (const [state, text] of [['saved', /with its next update/], ['ended', /^Stripe is not connected\. Paid ticket sales are closed\./], ['failed', /We could not finish/]]) {
+      start = { state, changes: true, displayName: 'Synthetic Newsroom' };
+      await page.reload();
+      await expect(panel.getByText(text)).toBeVisible();
+      await assertPageFits(page, state);
+      await screenshot(page, `stripe-first-${state}-${width}`, panel);
+    }
+    provider = 'stripe';
+    start = null;
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Stripe sales', exact: true })).toBeVisible();
+    await expect(panel).toHaveCount(0);
+  });
+
   test('reopening sales updates an unedited catalog editor without an unsaved-edits warning', async ({ page }) => {
     test.setTimeout(120_000);
     let saved = { ...CATALOG, salesPaused: true };

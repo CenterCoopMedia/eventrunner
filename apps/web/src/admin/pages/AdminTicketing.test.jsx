@@ -15,6 +15,9 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig: { name: 'Synthetic event', timezone: 'UTC' } }),
 }));
 
+// It has its own tests, and its own calls.
+vi.mock('../components/StripeFirstConnection.jsx', () => ({ default: () => <p>First Stripe account</p> }));
+
 import { MemoryRouter } from 'react-router';
 import AdminTicketing from './AdminTicketing.jsx';
 
@@ -252,6 +255,7 @@ describe('AdminTicketing', () => {
     expect(screen.getByRole('heading', { name: 'Tickets', exact: true })).toBeInTheDocument();
     expect(callMock.mock.calls.filter(([name]) => name === 'ticketingListTickets')).toHaveLength(1);
     expect(callMock).not.toHaveBeenCalledWith('ticketingCommerceAdmin', expect.anything());
+    expect(screen.queryAllByText('First Stripe account')).toHaveLength(provider === 'manual' ? 1 : 0);
   });
 
   it('does not keep an earlier manual workspace open while refreshing or after refresh fails', async () => {
@@ -329,7 +333,7 @@ describe('AdminTicketing', () => {
     });
     renderTicketing();
     expect(await screen.findByText('Paid sales closed')).toBeVisible();
-    expect(screen.getByText(/Paid ticket sales are closed because the Stripe connection ended\./)).toHaveTextContent('An Owner can connect Stripe again.');
+    expect(screen.getByText(/Stripe is not connected\. Paid ticket sales are closed\./)).toHaveTextContent('An Owner can connect Stripe again.');
     expect(screen.queryByRole('button', { name: 'Connect Stripe again' })).not.toBeInTheDocument();
     expect(screen.queryByText('New sales enabled')).not.toBeInTheDocument();
     expect(screen.queryByText(/Disconnecting Stripe in the console/)).not.toBeInTheDocument();

@@ -47,6 +47,7 @@ import AdminPageHeader, {
 import AdminTableScroll from '../components/AdminTableScroll.jsx';
 import { ticketStatusLabel } from '../../lib/ticketingDetails.js';
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
+import StripeFirstConnection from '../components/StripeFirstConnection.jsx';
 import TicketButtonSettings from '../components/TicketButtonSettings.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import CreateAccountFromTicket, { canCreateAccountFromTicket } from '../components/CreateAccountFromTicket.jsx';
@@ -802,6 +803,7 @@ export default function AdminTicketing() {
       </> : ['eventbrite', 'manual', 'none'].includes(confirmedProvider) ? <>
         <ImportPanel call={call} onImported={onImported} />
         <TicketList call={call} refreshToken={refreshToken} />
+        {confirmedProvider === 'manual' ? <StripeFirstConnection call={call} onOpen={refreshStatus} /> : null}
       </> : null}
     </div>
   );

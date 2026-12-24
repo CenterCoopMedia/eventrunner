@@ -607,6 +607,8 @@ function buildHandlers() {
         const { db, provider, notifyOperator } = buildTicketingDeps();
         // The Stripe key checks run every drain, so a drain failure cannot skip them.
         const { alertEndedStripeConnection, confirmStripeConnection } = require('./stripeConnection.cjs');
+        await require('./stripeReconnect.cjs').reportStripeStart({ db, provider })
+          .catch((err) => console.error('ticketing: the console does not know yet that this site sells with Stripe', { code: err?.code || 'internal' }));
         await confirmStripeConnection({ db, provider, notifyOperator })
           .catch((err) => console.error('ticketing: the new Stripe key could not be checked', { code: err?.code || 'internal' }));
         await alertEndedStripeConnection({ db, provider, notifyOperator })

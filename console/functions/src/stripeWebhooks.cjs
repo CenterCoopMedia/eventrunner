@@ -19,8 +19,12 @@ function ticketWebhookUrl({ appId, projectId, region }) {
   return `https://${region}-${projectId}.cloudfunctions.net/ticketingWebhook`;
 }
 
-/** One live connected account belongs to one site. Secrets never go in Firestore. */
-async function registerStripeRoute({ db, secrets, appId, accountId, projectId, region, secret, recordRef }) {
+/**
+ * One live connected account belongs to one site. Secrets never go in Firestore.
+ * `waiting` claims the account for a site that still imports its tickets
+ * (siteStripe.cjs): nothing is sent there until it sells with Stripe.
+ */
+async function registerStripeRoute({ db, secrets, appId, accountId, projectId, region, secret, recordRef, waiting = false }) {
   ticketWebhookUrl({ appId, projectId, region });
   if (!accountIdValid(accountId) || typeof secret !== 'string' || !secret) throw new Error('the Stripe route is incomplete');
   // Publish only after the destination's secret is available to the receiver.
@@ -39,8 +43,10 @@ async function registerStripeRoute({ db, secrets, appId, accountId, projectId, r
     for (const doc of previous.docs) {
       if (doc.data().projectId !== projectId) throw new Error('the Stripe route belongs to another project');
     }
+    // The site can say that it sells with Stripe while this run is under way. Then nothing may wait any more.
+    const waits = waiting && (await tx.get(db.collection('applications').doc(appId))).data()?.stripeStart?.state !== 'done';
     for (const doc of previous.docs) if (doc.id !== accountId) tx.delete(doc.ref);
-    tx.set(ref, { appId, projectId, region });
+    tx.set(ref, { appId, projectId, region, ...(waits ? { waiting } : {}) });
     tx.update(recordRef, { stripeRouteAccountId: accountId });
   });
 }
@@ -115,6 +121,8 @@ function stripeConnectWebhook({ db, secrets, endpointSecret, fetch, now = Date.n
         });
         return res.status(200).send('Ignored');
       }
+      // The site has no Stripe code running yet, so it sold nothing. A refusal can disable the shared endpoint.
+      if (route.waiting === true) return res.status(200).send('Ignored');
       stage = 'route-identity';
       const url = ticketWebhookUrl(route);
       stage = 'site-secret';

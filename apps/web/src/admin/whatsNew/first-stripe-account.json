@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "title": "Change to Stripe ticket sales yourself",
+  "summary": "If your site uses spreadsheet tickets, an Owner can connect a Stripe account on the Ticketing page. Imported tickets stay valid.",
+  "to": "ticketing",
+  "conference": true
+}

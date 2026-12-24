@@ -439,6 +439,21 @@ describe('ApplicationStatus', () => {
       expect(screen.queryByRole('button', { name: 'Connect with Eventbrite' })).not.toBeInTheDocument();
     });
 
+    it.each([
+      ['moving', /moving the site from spreadsheet tickets to Stripe/],
+      ['changing', /is changing from spreadsheet tickets to Stripe now/],
+      ['saved', /with its next update/],
+      ['failed', /An Owner can try again on the Ticketing page of the site/],
+      ['done', null],
+    ])('says where a first Stripe account from the site is: %s', async (stripeStart, words) => {
+      const answers = { ...application().answers, tickets: { choice: 'spreadsheet' } };
+      serveStatus({ status: 'launched', canEdit: false, answers, stripeStart, connections: connections({ canChange: false, canDisconnect: true }) });
+      page();
+      expect(await screen.findByText('Connected: NC Local')).toBeInTheDocument();
+      if (words) expect(screen.getByText(words)).toBeInTheDocument();
+      else expect(screen.queryByText(/spreadsheet tickets/)).not.toBeInTheDocument();
+    });
+
     it('asks nothing of a request that needs no account', async () => {
       const answers = { ...application().answers, tickets: { choice: 'spreadsheet' } };
       serveStatus({ status: 'approved', canEdit: false, answers, connections: connections({ canChange: false, canDisconnect: false, stripe: notConnected }) });

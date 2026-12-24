@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const { createTicketingCommerceAdminHandler } = require('./commerceAdmin.cjs');
 const { confirmStripeConnection } = require('./stripeConnection.cjs');
+const { reportStripeStart } = require('./stripeReconnect.cjs');
 
 const NOW = new Date('2026-10-13T12:00:00Z');
 const PAGE = 'https://summit.example/admin/ticketing';
@@ -13,33 +14,38 @@ const provider = { name: 'stripe', externalEventId: 'e1', stripeAccountId: 'acct
 const auth = { verifyIdToken: async (uid) => ({ uid, email: `${uid}@example.org`, email_verified: true }) };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
-function setup({ connection = { ended: true, at: NOW }, answer = () => json({ connected: true }), event = {} } = {}) {
+function setup({ connection = { ended: true, at: NOW }, answer = () => json({ connected: true }), event = {}, sells = provider, docs = {} } = {}) {
   const db = makeFakeDb({
     'config/bootstrap': { adminEmails: ['owner@example.org'], staffEmails: ['editor@example.org'] },
     'config/event': { historicalDemo: false, ...event },
     ...(connection ? { 'ticket_catalog/connection': connection } : {}),
+    ...docs,
   });
   const calls = [];
   const errors = [];
+  const fetchImpl = async (url, init) => {
+    if (url.startsWith('http://metadata.google.internal/')) {
+      assert.match(url, /audience=eventrunner-console-site&format=full$/);
+      assert.equal(init.headers['Metadata-Flavor'], 'Google');
+      return new Response('site-identity');
+    }
+    calls.push({ url, body: JSON.parse(init.body), authorization: init.headers.Authorization });
+    return answer();
+  };
   const handler = createTicketingCommerceAdminHandler({
-    db, provider, auth, getConfig: async () => ({}), now: () => NOW, log: { error: (...args) => errors.push(args) },
+    db, provider: sells, auth, getConfig: async () => ({}), now: () => NOW, log: { error: (...args) => errors.push(args) },
     env: { EVENT_ALLOWED_ORIGINS: 'https://summit.example' }, consoleOrigin: 'https://console.example',
-    fetchImpl: async (url, init) => {
-      if (url.startsWith('http://metadata.google.internal/')) {
-        assert.match(url, /audience=eventrunner-console-site&format=full$/);
-        assert.equal(init.headers['Metadata-Flavor'], 'Google');
-        return new Response('site-identity');
-      }
-      calls.push({ url, body: JSON.parse(init.body), authorization: init.headers.Authorization });
-      return answer();
-    },
+    fetchImpl,
   });
   const call = async (body, user = 'owner') => {
     const res = { set() { return this; }, status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
     await handler({ method: 'POST', body, headers: { authorization: `Bearer ${user}` } }, res);
     return res;
   };
-  return { call, calls, db, errors, mark: () => db.read('ticket_catalog', 'connection') };
+  return {
+    call, calls, db, errors, mark: () => db.read('ticket_catalog', 'connection'), begun: () => db.read('ticket_catalog', 'start'),
+    consoleDeps: { fetchImpl, consoleOrigin: 'https://console.example', log: { error: (...args) => errors.push(args) } },
+  };
 }
 const START = { action: 'startStripe', verifierHash: 'a'.repeat(64), returnUrl: `${PAGE}?tab=1#old` };
 const FINISH = { action: 'finishStripe', state: 'site_x', verifier: 'v'.repeat(43), code: 'ac_code' };
@@ -143,4 +149,94 @@ test('a key check waits until every function has the new key', async () => {
   const { db, mark } = setup({ event: { historicalDemo: true }, connection: { ended: true, reconnect: { state: 'ready' } } });
   await confirmStripeConnection({ db, provider: { ...provider, checkChargesEnabled: async () => true }, notifyOperator: async () => assert.fail('no email') }).catch(() => {});
   assert.equal(mark().ended, true);
+});
+
+const manual = { name: 'manual' };
+const spreadsheet = (over = {}) => setup({ sells: manual, connection: null, ...over });
+
+test('an Owner of a site with spreadsheet tickets connects a first Stripe account', async () => {
+  const { call, calls, db, begun } = spreadsheet({ answer: () => json({ url: STRIPE_PAGE }) });
+  assert.deepEqual((await call({ action: 'stripeStart' }, 'editor')).body, { provider: 'manual', start: null });
+  assert.deepEqual((await call(START)).body, { url: STRIPE_PAGE });
+  assert.deepEqual(calls[0].body, { uid: 'owner', verifierHash: START.verifierHash, first: true, returnUrl: PAGE });
+  assert.equal(begun(), undefined);
+
+  const done = spreadsheet({ answer: () => json({ connected: true, displayName: 'NC Local' }) });
+  assert.deepEqual((await done.call(FINISH)).body, { provider: 'manual', start: { state: 'moving', displayName: 'NC Local' }, connected: true });
+  assert.deepEqual(done.begun(), { state: 'moving', displayName: 'NC Local', at: NOW });
+  const [log] = (await done.db.collection('admin_logs').get()).docs.map((doc) => doc.data());
+  assert.deepEqual([log.action, log.actorUid], ['ticketing.stripe-connected', 'owner']);
+  assert.equal(db.read('ticket_catalog', 'connection'), undefined);
+
+  const denied = spreadsheet({ answer: () => json({ connected: false }) });
+  assert.deepEqual((await denied.call({ ...FINISH, denied: true })).body, { provider: 'manual', start: null, connected: false });
+});
+
+test('a site with spreadsheet tickets gets no other Stripe action, and an Eventbrite site gets none', async () => {
+  const { call, calls } = spreadsheet();
+  for (const body of [START, FINISH]) assert.equal((await call(body, 'editor')).statusCode, 403);
+  for (const action of ['catalog', 'saveCatalog', 'issueComp']) assert.equal((await call({ action })).body.error.code, 'provider-unavailable', action);
+  const eventbrite = setup({ sells: { name: 'eventbrite' }, connection: null });
+  for (const body of [{ action: 'stripeStart' }, START, FINISH]) assert.equal((await eventbrite.call(body)).body.error.code, 'provider-unavailable');
+  assert.deepEqual([...calls, ...eventbrite.calls], []);
+});
+
+test('limits on what a ticket type opens stop a first connection before Stripe and before the code is used', async () => {
+  const rules = (doc) => ({ docs: { 'ticket_access_policies/current': doc } });
+  for (const doc of [{ effectiveRevision: 1, candidateRevision: null }, { effectiveRevision: 0, candidateRevision: 1 }, {}]) {
+    const { call, calls } = spreadsheet(rules(doc));
+    for (const body of [START, FINISH]) {
+      const { statusCode, body: { error } } = await call(body);
+      assert.deepEqual([statusCode, error.code], [409, 'ticket-rules']);
+      assert.match(error.message, /Ask support to remove the limits, then connect Stripe/);
+    }
+    assert.deepEqual(calls, []);
+  }
+  const removed = spreadsheet({ ...rules({ effectiveRevision: 0, candidateRevision: null }), answer: () => json({ url: STRIPE_PAGE }) });
+  assert.equal((await removed.call(START)).statusCode, 200);
+});
+
+test('a run that died without a word does not leave the Owner waiting', async () => {
+  const read = async (state, hours) => {
+    const at = new Date(NOW - hours * 60 * 60 * 1000);
+    const { call } = spreadsheet({ docs: { 'ticket_catalog/start': { state, displayName: 'NC Local', at } } });
+    return (await call({ action: 'stripeStart' })).body.start.state;
+  };
+  assert.deepEqual(await Promise.all([read('moving', 1), read('moving', 3), read('changing', 1), read('changing', 3), read('saved', 300)]),
+    ['moving', 'failed', 'changing', 'saved', 'saved']);
+});
+
+test('an Owner who disconnects before the change sees it, and can connect again', async () => {
+  const read = async (state, answer) => {
+    const { call } = spreadsheet({ answer, docs: { 'ticket_catalog/start': { state, displayName: 'NC Local', at: NOW } } });
+    return (await call({ action: 'stripeStart' }, 'editor')).body.start;
+  };
+  const gone = () => json({ connected: false });
+  assert.deepEqual(await read('saved', gone), { state: 'ended', changes: true, displayName: 'NC Local' });
+  assert.deepEqual(await read('failed', gone), { state: 'ended', changes: false, displayName: 'NC Local' });
+  assert.deepEqual(await read('saved', () => { throw new Error('down'); }), { state: 'saved', displayName: 'NC Local' });
+  const { call } = spreadsheet({ answer: () => json({ url: STRIPE_PAGE }), docs: { 'ticket_catalog/start': { state: 'saved', at: NOW } } });
+  assert.deepEqual((await call(START)).body, { url: STRIPE_PAGE });
+});
+
+test('a site that sells with Stripe now tells the console once', async () => {
+  const docs = { 'ticket_catalog/start': { state: 'changing', displayName: 'NC Local', at: NOW } };
+  let answer = () => json({ error: { code: 'internal' } }, 500);
+  const { call, calls, db, consoleDeps, begun, mark } = setup({ connection: null, docs, answer: () => answer() });
+  const report = (over) => reportStripeStart({ db, provider, now: () => NOW, consoleDeps, ...over });
+  assert.deepEqual((await call({ action: 'stripeStart' })).body, { provider: 'stripe', start: null });
+  assert.equal(await report({ provider: manual }), false);
+  assert.equal(calls.length, 0);
+  await assert.rejects(report(), { code: 'console-unavailable' });
+  assert.ok(begun(), 'the next run tries again');
+  answer = () => json({ connected: true });
+  assert.equal(await report(), true);
+  assert.equal(calls.at(-1).url, 'https://console.example/api/siteStripeStarted');
+  assert.deepEqual([begun(), mark()], [undefined, undefined]);
+  assert.equal(await report(), false);
+  assert.equal(calls.length, 2);
+
+  const gone = setup({ connection: null, docs, answer: () => json({ connected: false }) });
+  await reportStripeStart({ db: gone.db, provider, now: () => NOW, consoleDeps: gone.consoleDeps });
+  assert.deepEqual([gone.begun(), gone.mark()], [undefined, { ended: true, at: NOW }], 'the Owner disconnected before the change, so the page asks for Stripe again');
 });

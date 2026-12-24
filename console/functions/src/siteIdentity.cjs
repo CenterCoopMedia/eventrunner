@@ -32,7 +32,7 @@ function googleTokenVerifier() {
   return async (token) => (await client.verifyIdToken({ idToken: token, audience: SITE_AUDIENCE })).getPayload();
 }
 
-/** @returns {Promise<{ appId: string, orgId: string, build: object }>} the built site that sent `token` */
+/** @returns {Promise<{ appId: string, orgId: string, app: object, build: object }>} the built site that sent `token` */
 async function requireSite({ db, verifySiteToken, log = console }, token) {
   const refuse = (why) => {
     log.warn('console refused a site call:', why);
@@ -54,7 +54,7 @@ async function requireSite({ db, verifySiteToken, log = console }, token) {
   const [record] = builds.docs;
   const app = await db.collection('applications').doc(record.id).get();
   if (record.data().state !== 'done' || !BUILT_STATUSES.includes(app.data()?.status)) throw refuse('the site is not built');
-  return { appId: record.id, orgId: app.data().orgId, build: record.data() };
+  return { appId: record.id, orgId: app.data().orgId, app: app.data(), build: record.data() };
 }
 
 module.exports = { SITE_AUDIENCE, googleTokenVerifier, requireSite };
