@@ -77,6 +77,7 @@
     "--home-card-radius": "initial",
     "--home-card-shadow": "initial",
     "--home-card-ground": "initial",
+    "--home-card-accent": "initial",
     "--home-figure-font": "initial",
     "--home-figure-weight": "initial",
     "--home-figure-tracking": "initial",

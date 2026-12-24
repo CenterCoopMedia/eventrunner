@@ -130,6 +130,7 @@
    one (the home-look contract, design/tokens/components.json). */
 [data-home-look] .site-card {
   --site-card-edge: var(--home-card-edge-width, 2px);
+  --color-accent-rgb: var(--home-card-accent, var(--brand-primary-rgb));
   border-color: var(--home-card-edge-color, var(--look-card-edge));
   border-radius: var(--home-card-radius, 12px);
   background-color: var(--home-card-ground, var(--look-card-surface));
@@ -246,8 +247,10 @@
    Home writes data-home-look on its article only for a look other than the
    plain one. The sections stand on two grounds in turn, with no rule or
    divider drawing: the change of ground is the boundary. "centered" has its
-   headings and timeline in the middle; "left" starts them at the text edge. Cards are drawn as Branding's Sketch cards, or
-   Soft shadow where the site picked it. */
+   headings and timeline in the middle; "left" starts them at the text edge.
+   Cards are drawn as Branding's Sketch cards, or Soft shadow where the site
+   picked it. A style with a character of its own states it in its preset file
+   as --home-* values; each rule falls back to the look's own drawing. */
 [data-home-look] {
   --home-line: var(--home-timeline-line-color, rgb(var(--color-border-control-rgb)));
   --home-line-width: var(--home-timeline-line-width, 2px);
@@ -271,6 +274,7 @@
   line-height: var(--home-heading-leading, var(--text-h2-leading));
   letter-spacing: var(--home-heading-tracking, var(--text-h2-tracking));
   text-transform: var(--home-heading-transform, none);
+  overflow-wrap: anywhere;
 }
 /* The grounds run past the stage to the window's edges. */
 .page-surface:has([data-home-look]) { overflow-x: clip; }
@@ -283,7 +287,7 @@
   border-block-start: var(--home-section-rule, 0);
 }
 /* A rule from window edge to window edge, between two sections. */
-[data-home-look] > .page-section ~ .page-section::before { border-block-start: var(--home-band-rule, 0); }
+[data-home-look] > #home-content ~ :not(:empty) ~ .page-section::before { border-block-start: var(--home-band-rule, 0); }
 [data-home-look] > #home-content ~ .page-section::before {
   content: '';
   position: absolute;
@@ -471,6 +475,8 @@
   .home-days[data-numbered] .home-day::before {
     position: absolute;
     z-index: 1;
+    grid-row: auto;
+    align-self: start;
     inset-block-start: -2.75rem;
     inset-inline-start: 1rem;
     box-sizing: border-box;
@@ -503,13 +509,28 @@
     margin: 0 calc(-1 * var(--site-card-edge)) calc(-1 * var(--site-card-edge)) 0;
   }
 }
+/* From three days on the boxes are narrow, so the figure stands over its
+   words and no word breaks. */
+@container home-days (width >= 35rem) {
+  @container style(--home-days-form: joined) {
+    .home-days[data-numbered]:has(> :nth-child(3)) .home-day {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: start;
+      row-gap: var(--space-xs);
+    }
+    .home-days[data-numbered]:has(> :nth-child(3)) .home-day::before {
+      grid-row: auto;
+      margin-inline-start: -0.05em;
+    }
+  }
+}
 /* Columns of a page: a rule between two days, and one above and below each
    row. The clip hides the rule at the outer edges. */
 @container style(--home-days-form: ruled) {
   .home-days {
     gap: 0;
     padding-block-end: 1px;
-    clip-path: inset(0 0 0 1px);
+    clip-path: inset(0 1px 0 2px);
   }
   .home-days .home-day {
     --site-card-edge: 1px;
@@ -518,6 +539,9 @@
     border-color: rgb(var(--color-text-primary-rgb));
   }
 }
+@container style(--home-card-edge-width: 0px) {
+  [data-home-look] .timeline .site-card { padding-inline: 0; }
+}
 @container style(--home-figures-form: ruled) {
   .home-figures {
     justify-content: center;
@@ -525,6 +549,14 @@
   }
   .home-figures > div { padding-inline: clamp(1.1rem, 5vw, 4.5rem); }
   .home-figures > div + div { border-inline-start: 1px solid rgb(var(--rule-hairline-rgb)); }
+}
+/* In "left" the row of the heading spreads the figures. These two keep
+   theirs together, so a rule stands in the middle and the sign is whole. */
+@container (style(--home-figures-form: ruled) or style(--home-figures-form: sign)) {
+  [data-home-look='left'] .stage-row > section + .home-figures {
+    justify-content: flex-end;
+    column-gap: 0;
+  }
 }
 /* One dark sign, with the count before its word. */
 @container style(--home-figures-form: sign) {
@@ -574,7 +606,8 @@
     }
   }
 }
-/* One day to a row: the line runs down beside the cards. */
+/* One day to a row: the line runs down beside the cards, and the words of
+   all days start at one edge. */
 @container home-days (width < 35rem) {
   @container style(--home-days-form: stops) {
     .home-days[data-numbered] .home-day { margin: 0 0 0 3.25rem; }
@@ -588,11 +621,30 @@
       border-block-start: 0;
       border-inline-start: 4px solid var(--home-line);
     }
-    .home-days[data-numbered] .home-day:first-child::after { inset-block-start: 2rem; }
+    .home-days[data-numbered] .home-day:first-child::after { inset: 2rem auto calc(-1px - var(--space-md)) calc(-2.0625rem - 2px); }
     .home-days[data-numbered] .home-day:last-child::after { inset-block-end: calc(100% - 2rem); }
+  }
+  @container (style(--home-days-form: ruled) or style(--home-days-form: joined)) {
+    .home-days[data-numbered] .home-day::before { min-inline-size: 0.55em; }
   }
   @container style(--home-days-form: ruled) {
     .home-days .home-day { padding-inline: var(--space-3xs); }
+  }
+}
+/* Text at twice its size on a phone: the figure stands over its words. */
+@container home-days (width < 15rem) {
+  @container not style(--home-days-form: initial) {
+    .home-days[data-numbered] .home-day {
+      grid-template-columns: minmax(0, 1fr);
+      margin-inline-start: 0;
+      padding-inline: var(--space-2xs);
+    }
+    .home-days[data-numbered] .home-day::before {
+      position: static;
+      grid-row: auto;
+      justify-self: start;
+    }
+    .home-days[data-numbered] .home-day::after { content: none; }
   }
 }
 

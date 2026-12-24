@@ -112,6 +112,7 @@
     "--home-card-edge-color": "rgb(var(--color-border-control-rgb))",
     "--home-card-radius": "0",
     "--home-card-shadow": "none",
+    "--home-card-accent": "var(--color-accent-strong-rgb)",
     "--home-figure-font": "var(--font-mono)",
     "--home-figure-weight": "var(--weight-bold)",
     "--home-figure-tracking": "-.04em",
