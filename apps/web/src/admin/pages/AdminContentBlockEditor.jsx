@@ -1095,7 +1095,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
 
       <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? pageSectionPath(pageId, sectionId) : '.'} unconfirmed={unconfirmedSave} offline={offline} />
       <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
-      <FormErrorSummary formRef={formRef} attempt={attempt} active={attempt > 0} />
+      <FormErrorSummary formRef={formRef} attempt={attempt} active={attempt > 0} onReveal={workspace?.onShowEdit} />
       <EditConflictNotice
         conflict={editConflict.conflict}
         // A block created here reaches the listener after its save. Until its

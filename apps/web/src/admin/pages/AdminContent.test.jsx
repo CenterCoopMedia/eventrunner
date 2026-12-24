@@ -641,7 +641,10 @@ describe('creating and editing a block', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Fix 1 thing before saving.');
+    // A link followed from the preview shows the edit pane too.
+    fireEvent.click(screen.getByRole('button', { name: 'Preview', pressed: false }));
     fireEvent.click(within(alert).getByRole('button', { name: /is required/ }));
+    expect(screen.getByRole('button', { name: 'Edit', pressed: true })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose pictures…' })).toHaveFocus();
     expect(fetch).not.toHaveBeenCalled();
   });

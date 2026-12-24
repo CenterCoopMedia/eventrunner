@@ -18,7 +18,7 @@
 // site is seeded with. Neither is edited here; both pass through a save.
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DEFAULT_NAV_PLACEMENT, resolveNavPlacement } from 'shared/theme';
 import { firstPathSegment, isCanonicalPagePath, isReservedPathSegment } from 'shared/routing';
@@ -1022,7 +1022,8 @@ function PageEditor({ mode, block, onCreated }) {
           <AdminContentBlockEditor
             key={block === 'create' ? key : state?.createdBlockKey ?? pathname}
             mode={block}
-            workspace={{ paneSwitch, preview: previewPane, pane, onDraftChange: setOpenBlockDraft, onShowEdit: () => setPane('edit') }}
+            // Synchronous, so a summary link can focus a field in the edit pane at once.
+            workspace={{ paneSwitch, preview: previewPane, pane, onDraftChange: setOpenBlockDraft, onShowEdit: () => flushSync(() => setPane('edit')) }}
           />
         </Suspense>
       </>

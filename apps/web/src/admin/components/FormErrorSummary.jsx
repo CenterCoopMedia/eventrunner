@@ -41,9 +41,12 @@ function errorTextOf(control) {
  * `attempt` counts refused saves, and each one moves focus here. A form that
  * moves the focus to its first refused field leaves it out.
  *
- * @param {{ formRef: React.RefObject<HTMLFormElement>, attempt?: number, active: boolean }} props
+ * `onReveal` runs before a link moves the focus. It must show, synchronously,
+ * a part of the form that is hidden, such as the edit pane on a phone.
+ *
+ * @param {{ formRef: React.RefObject<HTMLFormElement>, attempt?: number, active: boolean, onReveal?: () => void }} props
  */
-export default function FormErrorSummary({ formRef, attempt, active }) {
+export default function FormErrorSummary({ formRef, attempt, active, onReveal }) {
   const [items, setItems] = useState([]);
   const summaryRef = useRef(null);
   const focusedAttempt = useRef(0);
@@ -100,6 +103,7 @@ export default function FormErrorSummary({ formRef, attempt, active }) {
               <button
                 type="button"
                 onClick={() => {
+                  onReveal?.();
                   const target = focusTargetOf(control);
                   target.scrollIntoView?.({ block: 'center' });
                   target.focus();
