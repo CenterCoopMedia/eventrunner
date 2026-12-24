@@ -145,9 +145,18 @@ EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/retention-dry-run.cjs
 - The command exits 1 when the site holds a collection that the list in `functions/src/maintenance/retention.cjs` does not name. Add it there before you use the counts.
 - Sign-in accounts, Storage files, backups, downloaded exports, and records at Stripe or Eventbrite are not counted.
 
+### Who agreed
+
+A client agreed when an Owner accepted an agreement that has the paragraph **Personal data after an event**. The client's review page in the console names the kind and the version of the agreement that was accepted. Compare it with the first version that has the paragraph. When you save that version, record its number for each kind (runbook §12.1, step 9).
+
+- **The accepted agreement has the paragraph:** turn the deletion on after the site is built and before its event ends. Use the command for the kind of site: small events or a conference. An event that ended before the switch was on is never deleted.
+- **The accepted agreement does not have it:** leave the deletion off. The console keeps an accepted agreement as it was, so this client cannot accept a new text there. The agreement can be changed only in writing by both sides: send the paragraph by email or letter, and keep the signed answer with the client's record. Then turn the deletion on.
+
+The site's own privacy page must say the same. The client writes how long it keeps attendee records on that page. Before you turn the deletion on, check that the page says 365 days after the event.
+
 ### Delete old sign-ups automatically
 
-Event Runner can delete the sign-ups of a small event 365 days after the event ended. This is off on every site. It cannot be undone, so turn it on only after the client agreed to it in writing:
+Event Runner can delete the sign-ups of a small event 365 days after the event ended. This is off on each site until you turn it on. It cannot be undone, so turn it on only after the client agreed to it in writing (see [Who agreed](#who-agreed)):
 
 ```sh
 EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --actor <your email> --on
@@ -158,12 +167,13 @@ EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --act
 - While an email is refused, the sign-ups page names the Owner it did not reach, and the site raises one system error. The error closes by itself when the reason is gone.
 - A read-only site still sends these emails and still deletes. It sends no other email.
 - On the date, the names, addresses and request records go. The event page stays, and the sign-ups page still says how many people had a place. An event that gets a new date later starts with every place free.
+- While it is on, the public sign-up form also says: “We delete it 365 days after the event.”
 - `--off` stops it at once. The admin log records each change and each deletion.
 - Attendee, ticket and order data of a conference are not covered. They have a switch of their own, below.
 
 ### Delete the attendee and order data of a conference automatically
 
-Event Runner can also delete the attendee and order data of a conference 365 days after its last day. This is off on every site. It cannot be undone, so turn it on only after the client agreed to it in writing:
+Event Runner can also delete the attendee and order data of a conference 365 days after its last day. This is off on each site until you turn it on. It cannot be undone, so turn it on only after the client agreed to it in writing (see [Who agreed](#who-agreed)):
 
 ```sh
 EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --actor <your email> --conference --on

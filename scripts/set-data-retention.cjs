@@ -27,7 +27,7 @@
 
 const { parseArgv, unknownFlags } = require('./lib/args.cjs');
 const { isBareEmailAddress } = require('../packages/shared/src/email.cjs');
-const { RETENTION_DAYS, conferenceEnd, conferenceDeletionSince, deletionDue } = require('../packages/shared/src/config/dataDeletion.cjs');
+const { RETENTION_DAYS, conferenceEnd, conferenceDeletionSince, signupDeletionSince, deletionDue } = require('../packages/shared/src/config/dataDeletion.cjs');
 const { NOTICES, CONFERENCE, ENDED } = require('../functions/src/maintenance/deletionNotices.cjs');
 
 const USAGE = 'Usage: EVENT_FIREBASE_PROJECT_ID=<project-id> node scripts/set-data-retention.cjs --actor <your email> [--conference] (--on [--both-events] | --off)';
@@ -50,23 +50,24 @@ function readArgs(argv) {
   return { ok: true, actor, conference: args.conference === true, on: args.on === true, bothEvents };
 }
 
-/** Save the setting with its admin log row. Answers the stored setting, or null for off. */
+/** Save the setting, a field of the event record, with its admin log row. Answers when it was turned on, or null for off. */
 async function saveRetention({ db, actor, on, now }) {
-  const ref = db.collection('config').doc('retention');
+  const ref = db.collection('config').doc('event');
   return db.runTransaction(async (tx) => {
-    const stored = (await tx.get(ref)).data() ?? null;
-    if (Boolean(stored) === on) return stored;
-    const next = on ? { since: now.toISOString() } : null;
-    if (next) tx.set(ref, next);
-    else tx.delete(ref);
+    const event = (await tx.get(ref)).data();
+    if (!event) throw new Error('the site has no event record');
+    if ((signupDeletionSince(event) !== null) === on) return event.signupDeletionSince ?? null;
+    const { signupDeletionSince: _old, ...rest } = event;
+    const since = on ? now.toISOString() : null;
+    tx.set(ref, on ? { ...rest, signupDeletionSince: since } : rest);
     tx.set(db.collection('admin_logs').doc(), {
-      action: 'set-data-retention', docPath: 'config/retention', uid: null, email: actor, at: now, details: { via: 'script', on },
+      action: 'set-data-retention', docPath: 'config/event', uid: null, email: actor, at: now, details: { via: 'script', on },
     });
-    return next;
+    return since;
   });
 }
 
-/** The same for the conference, whose setting is a field of the event record. */
+/** The same for the conference. */
 async function saveConference({ db, actor, on, bothEvents, now }) {
   const ref = db.collection('config').doc('event');
   const endedRef = db.collection(NOTICES).doc(ENDED);
@@ -120,9 +121,9 @@ async function main(argv = process.argv.slice(2), {
     stdout(`${projectId} (${mode}) ${describeConference(await saveConference({ db, actor: args.actor, on: args.on, bothEvents: args.bothEvents, now: now() }))}`);
     return 0;
   }
-  const setting = await saveRetention({ db, actor: args.actor, on: args.on, now: now() });
-  stdout(setting
-    ? `${projectId} (${mode}) deletes sign-ups ${RETENTION_DAYS} days after an event ends, for events that end after ${setting.since}.`
+  const since = await saveRetention({ db, actor: args.actor, on: args.on, now: now() });
+  stdout(since
+    ? `${projectId} (${mode}) deletes sign-ups ${RETENTION_DAYS} days after an event ends, for events that end after ${since}.`
     : `${projectId} (${mode}) deletes no sign-ups.`);
   return 0;
 }

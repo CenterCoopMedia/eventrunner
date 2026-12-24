@@ -66,7 +66,7 @@ Each task shows **Done** or **To do**. The server decides the state. It uses the
 
 **Hosting status** shows Google sign-in and any other hosting checks separately, as **Ready** or **Awaiting Event Runner setup**. The Event Runner team manages these checks. They are read-only, have no action for you, and do not count as numbered tasks.
 
-**Approve the privacy policy and terms.** The site starts with a first draft of both pages. Your legal counsel reviews and edits them in the page editor. Then an operator opens the **Approve the privacy policy and terms** step, ticks **Our counsel reviewed and approved the privacy policy and the terms**, and selects **Approve**. The public notice on both pages then goes away. Staff see the step but cannot mark it complete.
+**Approve the privacy policy and terms.** The site starts with a first draft of both pages. Your legal counsel reviews and edits them in the page editor. Then an operator opens the **Approve the privacy policy and terms** step, ticks **Our counsel reviewed and approved the privacy policy and the terms**, and selects **Approve**. The public notice on both pages then goes away. Staff see the step but cannot mark it complete. If your agreement with us says that we delete personal data 365 days after an event, the privacy policy must give the same period.
 
 On the site of an organization the page is **Set up your site**. It has no **Connect ticket sales** step, because that site sells no tickets.
 

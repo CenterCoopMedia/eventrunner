@@ -3,6 +3,7 @@
 // row control makes it the flagship event, and the organizer profile saves
 // straight to the site. Layout shift is measured on Slow 4G with the cache off.
 import { createRequire } from 'node:module';
+import { FieldValue } from 'firebase-admin/firestore';
 import { editAsAgent, test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
 
@@ -46,7 +47,8 @@ test.describe.serial('the events admin', () => {
   test.afterAll(async () => {
     for (const [path, data] of Object.entries(saved)) await (data ? doc(path).set(data) : doc(path).delete());
     for (const name of ['cmsEvents', 'cmsEvents_drafts', 'event_private', 'event_signup_totals']) for (const id of [ID, COPY]) await doc(`${name}/${id}`).delete();
-    for (const path of ['config/retention', `retention_notices/${ID}`]) await doc(path).delete();
+    await doc('config/event').update({ signupDeletionSince: FieldValue.delete() });
+    await doc(`retention_notices/${ID}`).delete();
     for (const { ref } of (await adminDb().collection('event_signups').where('eventId', '==', ID).get()).docs) await ref.delete();
     // The app counts a draft in the write that changes it, so a draft deleted here must be counted again.
     expect((await callFunction('cmsEnsurePendingCounts', { force: true }, await adminIdToken())).status).toBe(200);
@@ -325,7 +327,7 @@ test.describe.serial('the events admin', () => {
 
   test('the sign-up list says why a deletion waits and leads to the Owners', async ({ page, context }) => {
     await editAsAgent(context);
-    await doc('config/retention').set({ since: '2026-01-01T00:00:00.000Z' });
+    await doc('config/event').update({ signupDeletionSince: '2026-01-01T00:00:00.000Z' });
     await doc(`retention_notices/${ID}`).set({
       endsAt: (await doc(`cmsEvents/${ID}`).get()).data().endsAt, told: [], waiting: { since: '2026-12-15T12:00:00.000Z' },
     });
