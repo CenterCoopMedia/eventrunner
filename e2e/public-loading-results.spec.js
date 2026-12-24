@@ -44,7 +44,8 @@ async function holdRequest(page, url, matches, respond = (route) => route.contin
 }
 
 async function holdEndpoint(page, name, json) {
-  const url = `${FUNCTIONS_ORIGIN}/${name}`;
+  // With or without a query.
+  const url = `${FUNCTIONS_ORIGIN}/${name}*`;
   await page.route(url, (route) => route.request().method() === 'OPTIONS'
     ? route.fulfill({ status: 204, headers: CORS })
     : route.fallback());
@@ -279,7 +280,7 @@ test.describe('public wait results', () => {
 
   test('the catalog stays silent when the read completes in under 300 ms', async ({ page }) => {
     await installClock(page);
-    await page.route(`${FUNCTIONS_ORIGIN}/ticketingCatalog`, (route) => route.fulfill({
+    await page.route(`${FUNCTIONS_ORIGIN}/ticketingCatalog*`, (route) => route.fulfill({
       status: 503, headers: CORS, json: { error: { message: 'Ticket information is temporarily unavailable.' } },
     }));
     await page.goto('/tickets');
