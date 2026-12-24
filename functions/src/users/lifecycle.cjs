@@ -293,10 +293,17 @@ function createOnUserCreated({ db, auth, now = () => new Date(), log = console, 
  * transaction, so an edit another representative sent in the meantime is
  * read as theirs and kept. Idempotent, so a retried delivery is safe.
  * A grant that waits for one of the account's addresses goes too (issue
- * #1780), or a new account with that address would get the access.
+ * #1780), or a new account with that address would get the access. One that
+ * staff added after `deletedAt` stays: this trigger can run late.
  */
-async function removeRepresentativeAccess({ db, uid, emails }) {
-  for (const ref of waitingGrantRefs(db, emails)) await ref.delete();
+async function removeRepresentativeAccess({ db, uid, emails, deletedAt }) {
+  for (const ref of waitingGrantRefs(db, emails)) {
+    await db.runTransaction(async (tx) => {
+      const waiting = await tx.get(ref);
+      const grantedAt = waiting.data()?.grantedAt;
+      if (waiting.exists && !(new Date(grantedAt?.toMillis?.() ?? grantedAt) > deletedAt)) tx.delete(ref);
+    });
+  }
   const grantRef = db.collection(REPRESENTATIVES).doc(uid);
   if ((await grantRef.get()).exists) await grantRef.delete();
   await db.runTransaction(async (tx) => {
@@ -317,10 +324,11 @@ async function removeRepresentativeAccess({ db, uid, emails }) {
  * Organization representative access goes in either case (issue #334).
  *
  * @param {{ db: object, log?: { error: Function } }} deps
- * @returns {(authUser: { uid: string }) => Promise<{ deleted: boolean }>}
+ * @returns {(authUser: { uid: string, email?: string }, context?: { timestamp?: string }) =>
+ *   Promise<{ deleted: boolean }>} `context.timestamp` is when the account was deleted.
  */
 function createOnUserDeleted({ db, getBucket, now = () => new Date(), log = console, clearStores = defaultClearStores }) {
-  return async function onUserDeleted(authUser) {
+  return async function onUserDeleted(authUser, context) {
     const uid = authUser && typeof authUser.uid === 'string' ? authUser.uid : '';
     if (uid.length === 0) {
       log.error('onUserDeleted called without a uid');
@@ -328,7 +336,9 @@ function createOnUserDeleted({ db, getBucket, now = () => new Date(), log = cons
     }
     const userRef = db.collection(USERS).doc(uid);
     const existing = await userRef.get();
-    await removeRepresentativeAccess({ db, uid, emails: [authUser.email, existing.data()?.email] });
+    await removeRepresentativeAccess({
+      db, uid, emails: [authUser.email, existing.data()?.email], deletedAt: new Date(context?.timestamp ?? now()),
+    });
     if (existing.exists) {
       await userRef.delete();
     }
@@ -432,10 +442,10 @@ function buildHandlers() {
       .runWith(runtimeOptions)
       .region(region)
       .auth.user()
-      .onDelete(async (authUser) => {
+      .onDelete(async (authUser, context) => {
         const { getDb } = require('../core/firestore.cjs');
         const { getBucket } = require('../core/storage.cjs');
-        await createOnUserDeleted({ db: getDb(), getBucket })({ uid: authUser.uid });
+        await createOnUserDeleted({ db: getDb(), getBucket })(authUser, context);
       }),
     maintainProfileComplete: onDocumentWritten(
       { region, document: 'users/{uid}' },

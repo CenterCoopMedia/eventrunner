@@ -1058,6 +1058,23 @@ test('the auth onDelete trigger releases the account\'s tickets and clears its s
   assert.ok(bucket.files.has('profile-photos/uid-bo/photo.jpg'));
 });
 
+test('the deployed trigger passes on the sign-in address and the time of the deletion', async (t) => {
+  const { waitingIdOf } = require('../cms/representativeGrants.cjs');
+  const db = await fullySeeded();
+  const { getBucket } = deps(db);
+  t.mock.method(require('../core/firestore.cjs'), 'getDb', () => db);
+  t.mock.method(require('../core/storage.cjs'), 'getBucket', getBucket);
+  // Neither account document exists, so only the event holds the address.
+  const deleted = T0.getTime();
+  for (const [email, grantedAt] of [['before@example.org', deleted - 1000], ['after@example.org', deleted + 1000]]) {
+    await db.collection('organization_representatives').doc(waitingIdOf(email))
+      .set({ waiting: true, email, organizationId: 'tide-media', grantedAt: new Date(grantedAt) });
+    await require('./lifecycle.cjs').handlers.onUserDeleted.run({ uid: `uid-${email.split('@')[0]}`, email }, { timestamp: T0.toISOString() });
+  }
+  assert.equal(db.read('organization_representatives', waitingIdOf('before@example.org')), undefined);
+  assert.ok(db.read('organization_representatives', waitingIdOf('after@example.org')));
+});
+
 // Review finding: a pitch request can pass the ID-token check before the
 // delete, pause, and run its transaction after the delete and the sweep.
 // A pitch needs no account document, so the delete leaves a fence in the

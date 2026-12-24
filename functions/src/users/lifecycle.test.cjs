@@ -198,6 +198,17 @@ test('deleting the auth account removes the access that waits for its addresses,
     [`organization_representatives/${waitingIdOf('bo@example.test')}`]);
 });
 
+test('a late cleanup keeps the access staff added after the account was deleted', async () => {
+  const key = `organization_representatives/${waitingIdOf('ada@example.test')}`;
+  const context = { timestamp: '2026-08-21T12:00:00.000Z' };
+  const at = (time) => ({ toMillis: () => Date.parse(time) });
+  for (const [grantedAt, kept] of [[at('2026-08-21T11:59:59Z'), false], [at('2026-08-21T12:00:01Z'), true]]) {
+    const db = fakeDb({ [key]: { waiting: true, email: 'ada@example.test', organizationId: 'beacon-fund', grantedAt } });
+    await createOnUserDeleted({ db, clearStores: noStores })({ uid: 'u1', email: 'ada@example.test' }, context);
+    assert.equal(db.docs.has(key), kept);
+  }
+});
+
 test('the cleanup runs for an account with no document too, and keeps an edit another account sent', async () => {
   const db = fakeDb({
     'organization_representatives/u1': { uid: 'u1', organizationId: 'beacon-fund' },
