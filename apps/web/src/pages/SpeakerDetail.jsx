@@ -35,6 +35,7 @@ import { PersonArt, useAvatarStyle } from '../components/editorial/Avatar.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import CancelledWord from '../components/session/CancelledWord.jsx';
 import SessionTitle from '../components/session/SessionTitle.jsx';
+import { formatDayDate } from '../lib/eventTime.js';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { sortSessions } from '../lib/scheduleView.js';
@@ -114,9 +115,8 @@ export default function SpeakerDetail() {
   // session would sort ahead of an earlier day's afternoon one. Array.sort
   // is stable, so sorting by day index AFTER sortSessions's time/order/title
   // pass preserves that ordering within each day.
-  const dayOrder = new Map(
-    (Array.isArray(eventConfig.days) ? eventConfig.days : []).map((day, index) => [day?.id, index]),
-  );
+  const days = Array.isArray(eventConfig.days) ? eventConfig.days : [];
+  const dayOrder = new Map(days.map((day, index) => [day?.id, index]));
   const sessions = features.schedule
     ? sortSessions(
         scheduleData.filter(
@@ -203,6 +203,9 @@ export default function SpeakerDetail() {
           <ul className="mt-sm">
             {sessions.map((session) => {
               const range = formatSessionTimeRange(eventConfig, session, language);
+              // An event with one day has one date, and every page states it.
+              const day = days.length > 1 ? days[dayOrder.get(session.dayId)] : null;
+              const date = formatDayDate(day, eventConfig.timezone, language);
               return (
                 <li key={session.id} className="border-t-hairline border-t-rule-hairline">
                   {/* Title first in the source, time second — the same order
@@ -212,7 +215,7 @@ export default function SpeakerDetail() {
                       Reading the title first is also the better order to
                       hear. At `sm` and up the grid puts the time back in its
                       own left-hand column. */}
-                  <div className="grid py-sm sm:grid-cols-[9.5rem,1fr] sm:gap-x-md">
+                  <div className="grid py-sm sm:grid-cols-[12rem,1fr] sm:gap-x-md">
                     <h3 className="font-heading text-h3 font-semibold text-text-primary sm:col-start-2 sm:row-start-1">
                       <Link to={`/schedule/${session.id}`} lang={session.publicLanguage} className="hover:underline">
                         <SessionTitle session={session} />
@@ -220,6 +223,12 @@ export default function SpeakerDetail() {
                       <CancelledWord session={session} />
                     </h3>
                     <p className="mt-2xs font-mono text-caption text-text-secondary sm:col-start-1 sm:row-start-1 sm:mt-0">
+                      {date ? (
+                        <>
+                          <time dateTime={day.date} className="sm:block">{date}</time>
+                          <span className="sm:hidden"> · </span>
+                        </>
+                      ) : null}
                       {range ? (
                         <>
                           <time dateTime={range.startIso}>{range.startLabel}</time>
