@@ -74,7 +74,7 @@ const PAGE_FIELDS = ['label', 'title', 'path', 'url', 'systemPage', 'visible', '
 // organizer's, then removes them.
 const BLOCK_FIELDS = [
   'publishedBy', 'publishedByUid', 'updatedBy',
-  'blockType', 'section', 'order', 'seeded', 'translations', 'publishedAt',
+  'blockType', 'section', 'field', 'order', 'seeded', 'translations', 'publishedAt',
   'value', 'label', 'note', 'text', 'heading', 'alt', 'caption', 'address', 'useEventVenue', 'url', 'buttonLabel',
   'buttonUrl', 'takeaway', 'description', 'source', 'attribution', 'question', 'answer', 'group', 'name', 'price',
   'benefits',

@@ -104,5 +104,13 @@ for (const [look, width, height] of [['centered', 1440, 3600], ['centered', 390,
         .filter((node) => node.getBoundingClientRect().right > globalThis.innerWidth + 1 && !node.closest('.sr-only')).map((node) => node.className));
       expect(beyond, `${narrow}px at ${text}`).toEqual([]);
     }
+    // At 200% text the only sponsor in a tier stacks its logo and its words too.
+    const columns = await home.locator('.logo-wall').first().evaluate((wall) => {
+      const card = [...wall.children].find((item) => item.querySelector(':scope > .logo-wall__mark'));
+      if (!card) return null;
+      wall.replaceChildren(card);
+      return globalThis.getComputedStyle(card).gridTemplateColumns.split(' ').length;
+    });
+    expect(columns).toBe(1);
   });
 }
