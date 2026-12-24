@@ -39,7 +39,7 @@ Staff meet this system through words, not through token names. One term per flow
 | Show a small drawing beside the event name | `config/theme.nameplateMark`, resolved by `resolveNameplateMark`; the header's `nameplate-mark` motif slot |
 | Ticket page background | `config/theme.sectionBand`, resolved by `resolveSectionBand`; the `.tone-band` inverse palette |
 | Photo style | `config/theme.imageTreatment`, resolved by `resolveImageTreatment`; `data-image-treatment` |
-| Movement, Loading screen, Cards, Buttons, Headline accent | `config/theme.movement`, `.loadingScreen`, `.cards`, `.buttons`, `.headlineAccent`, resolved by `resolveSiteStyle`; `data-movement`, `data-cards`, `data-buttons`, `data-headline-accent` |
+| Movement, Loading screen, Cards, Buttons, Headline accent, Session page | `config/theme.movement`, `.loadingScreen`, `.cards`, `.buttons`, `.headlineAccent`, `.sessionPage`, resolved by `resolveSiteStyle`; `data-movement`, `data-cards`, `data-buttons`, `data-headline-accent` |
 | Page background | `config/theme.texture`, resolved by `resolveShape`; `data-texture` |
 | Page preview | the proof — `ThemeProof`, `--admin-ground-proof` |
 | Advanced colour settings | raw per-mode token override — `config/theme.tokens` |

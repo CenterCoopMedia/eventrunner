@@ -169,7 +169,8 @@
     "cards": "sketch",
     "buttons": "offset",
     "headlineAccent": "handwritten",
-    "scheduleLayout": "cards"
+    "scheduleLayout": "cards",
+    "sessionPage": "save-first"
   },
   "$tokens-note": "Hairline rules, the data face for folios, a handwritten pull quote and centred section heads.",
   "tokens": {

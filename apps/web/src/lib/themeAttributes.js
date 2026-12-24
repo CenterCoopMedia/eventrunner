@@ -7,10 +7,11 @@ import {
   themePresetId,
 } from 'shared/themeAppearance';
 
-// The site style fields that style the page (#2055). The loading screen is
-// a component decision, not a stylesheet one, so it carries no attribute.
+// The site style fields that style the page (#2055). The loading screen and
+// the session page are component decisions, not stylesheet ones, so they
+// carry no attribute.
 const SITE_STYLE_ATTRIBUTE_FIELDS = Object.keys(THEME_SITE_STYLE_FIELDS)
-  .filter((field) => field !== 'loadingScreen');
+  .filter((field) => !['loadingScreen', 'sessionPage'].includes(field));
 
 export function resolveRootAttributes(themeDoc) {
   const style = resolveSiteStyle(themeDoc);

@@ -23,7 +23,7 @@ import SessionMaterialsList from '../components/SessionMaterialsList.jsx';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
 import { longestWord } from '../lib/longestWord.js';
 import { sessionCancelled, sessionPlainTitle } from 'shared/sessionCancelled';
-import { resolveSaveFirst } from 'shared/themeAppearance';
+import { resolveSiteStyle } from 'shared/themeAppearance';
 import { sessionRoom } from 'shared/venue';
 import { sessionStateOf } from '../lib/scheduleState.js';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
@@ -60,7 +60,7 @@ export default function SessionDetail() {
   const { language, text } = usePublicLanguage();
   const { sessionId } = useParams();
   const { eventConfig, features, theme } = useEventConfig();
-  const saveFirst = resolveSaveFirst(theme);
+  const saveFirst = resolveSiteStyle(theme).sessionPage === 'save-first';
   const { timeConfig, zoneSwitch } = useScheduleZone(eventConfig);
   const { scheduleData } = useContent();
   const { bookmarkedIds } = useMyBookmarks();
@@ -179,7 +179,7 @@ export default function SessionDetail() {
         {range ? <ZoneSwitch zoneSwitch={zoneSwitch} /> : null}
         <SpeakerNames speakers={speakerNames} features={features} />
         {saveFirst ? (
-          <div className="mt-sm flex flex-wrap items-center gap-x-md gap-y-2xs">
+          <div className="mt-sm flex flex-wrap items-start gap-x-md gap-y-2xs">
             <SessionActions {...actions} part="keep" />
             {share}
           </div>

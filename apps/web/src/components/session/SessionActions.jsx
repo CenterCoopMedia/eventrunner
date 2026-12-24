@@ -65,7 +65,7 @@ function DetailsLink({ session, iconOnly }) {
  * (`iconOnly`) and sets the bookmark in the card's head instead
  * (`withBookmark={false}`, SessionTile).
  *
- * A session's page in a style that puts Save at the top draws two parts:
+ * A session's page on a site with Save under the title draws two parts:
  * `keep`, with Save as a button, beside the title's facts, and `react`,
  * the reactions, after the description.
  *
@@ -113,7 +113,7 @@ export default function SessionActions({
   if (!onRow && !showBookmark && !showCalendar && !showReactions && !showRecording) return null;
 
   return (
-    <div className={`session-actions flex flex-wrap ${part === 'keep' ? 'items-center' : 'items-start'} ${iconOnly ? 'gap-x-2xs' : 'gap-x-md'} gap-y-2xs`}>
+    <div className={`session-actions flex flex-wrap items-start ${iconOnly ? 'gap-x-2xs' : 'gap-x-md'} gap-y-2xs`}>
       {showBookmark ? <BookmarkAction session={session} bookmarked={bookmarked} boxed={part === 'keep'} readOnly={readOnly} /> : null}
       {showRecording ? <RecordingLink session={session} /> : null}
       {showCalendar ? <CalendarMenu eventConfig={eventConfig} session={session} iconOnly={iconOnly} /> : null}

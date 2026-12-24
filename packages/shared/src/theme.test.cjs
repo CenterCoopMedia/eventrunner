@@ -423,10 +423,12 @@ test('every style ships one recommended configuration that clears contrast in bo
   assert.equal(recommendedConfiguration('not-a-style'), null);
   // Only Sketchbook turns the site style on; every other style writes
   // today's look, each field's first value. Gallery has session cards too,
-  // because its schedule is a floor plan (issue 550).
+  // because its schedule is a floor plan (issue 550), and Save at the top of
+  // a session's page (issue 2745).
+  const gallery = { scheduleLayout: 'cards', sessionPage: 'save-first' };
   for (const id of THEME_PRESET_IDS.filter((presetId) => presetId !== 'sketchbook')) {
     for (const [field, allowed] of Object.entries(THEME_SITE_STYLE_FIELDS)) {
-      const own = id === 'gallery' && field === 'scheduleLayout' ? 'cards' : allowed[0];
+      const own = (id === 'gallery' && gallery[field]) || allowed[0];
       assert.equal(recommendedConfiguration(id)[field], own, `${id} keeps today's ${field}`);
     }
   }
@@ -462,7 +464,7 @@ test('each style keeps its own conviction in its recommended configuration', () 
   assert.equal(resolveComponentFonts(configuration('sketchbook'))['--callout-font'], 'script-casual');
   assert.deepEqual(
     Object.fromEntries(Object.keys(THEME_SITE_STYLE_FIELDS).map((field) => [field, configuration('sketchbook')[field]])),
-    { movement: 'gentle', loadingScreen: 'logo', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten', scheduleLayout: 'cards' },
+    { movement: 'gentle', loadingScreen: 'logo', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten', scheduleLayout: 'cards', sessionPage: 'save-first' },
   );
 
   // Field Guide is observational: plate linework on by default, and the
@@ -851,8 +853,10 @@ test('BRAND_STEP_KEYS names every key a brand colour derives', () => {
 
 test('resolveSiteStyle gives today\'s look for any field a site never set (issue 2055)', () => {
   const { resolveSiteStyle } = require('./theme.cjs');
-  const today = { movement: 'off', loadingScreen: 'off', cards: 'ruled', buttons: 'flat', headlineAccent: 'none', scheduleLayout: 'list' };
+  const today = { movement: 'off', loadingScreen: 'off', cards: 'ruled', buttons: 'flat', headlineAccent: 'none', scheduleLayout: 'list', sessionPage: 'save-last' };
   assert.deepEqual(resolveSiteStyle(undefined), today);
+  // A site that picked its style before a field existed keeps its look.
+  assert.equal(resolveSiteStyle({ preset: 'sketchbook', scheduleLayout: 'cards' }).sessionPage, 'save-last');
   assert.deepEqual(resolveSiteStyle({ movement: 'fast', loadingScreen: 'yes' }), today);
   assert.deepEqual(resolveSiteStyle({ movement: 'gentle', loadingScreen: 'logo' }), { ...today, movement: 'gentle', loadingScreen: 'logo' });
 });

@@ -313,15 +313,6 @@ function resolveFloorPlan(theme) {
   return resolveSiteStyle(theme).scheduleLayout === 'cards' && presetAppearance(themePresetId(theme))?.homeForm === 'wall-label';
 }
 
-/**
- * Whether a session's page puts Save at the top: a style drawn for session
- * cards does. The style's own record says it, not the site's schedule
- * layout, so a site in another style keeps the page it has (issue 2745).
- */
-function resolveSaveFirst(theme) {
-  return presetAppearance(themePresetId(theme))?.siteStyle.scheduleLayout === 'cards';
-}
-
 /** The stored hero layout and fade, or the defaults for anything else. */
 function resolveHeroLayout(theme) {
   const layout = THEME_HERO_LAYOUTS.includes(theme?.heroLayout) ? theme.heroLayout : DEFAULT_HERO_LAYOUT;
@@ -463,6 +454,8 @@ function resolveThemeOptions(theme) {
  * - headlineAccent: a handwritten accent face on marked headline words.
  * - scheduleLayout: today's ruled programme, or session cards beside large
  *   start times with a filter bar that stays in reach.
+ * - sessionPage: today's page with Save after the description, or Save as a
+ *   button under the title.
  */
 const THEME_SITE_STYLE_FIELDS = Object.freeze({
   movement: Object.freeze(['off', 'gentle', 'lively']),
@@ -471,6 +464,7 @@ const THEME_SITE_STYLE_FIELDS = Object.freeze({
   buttons: Object.freeze(['flat', 'offset']),
   headlineAccent: Object.freeze(['none', 'handwritten']),
   scheduleLayout: Object.freeze(['list', 'cards']),
+  sessionPage: Object.freeze(['save-last', 'save-first']),
 });
 
 /**
@@ -479,7 +473,8 @@ const THEME_SITE_STYLE_FIELDS = Object.freeze({
  *
  * @param {object} theme
  * @returns {{ movement: string, loadingScreen: string, cards: string,
- *             buttons: string, headlineAccent: string, scheduleLayout: string }}
+ *             buttons: string, headlineAccent: string, scheduleLayout: string,
+ *             sessionPage: string }}
  */
 function resolveSiteStyle(theme) {
   const out = {};
@@ -602,7 +597,6 @@ module.exports = {
   resolveHomeLook,
   resolveWallLabel,
   resolveFloorPlan,
-  resolveSaveFirst,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,

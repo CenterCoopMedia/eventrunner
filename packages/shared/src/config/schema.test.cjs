@@ -1165,14 +1165,6 @@ test('a site draws the plain home page until its theme names another look (issue
   assert.ok(validateTheme({ colors: {}, homeLook: 'sideways' }).errors.some((e) => e.startsWith('theme.homeLook:')));
 });
 
-test('only a style drawn for session cards puts Save at the top of a session page (issue 2745)', () => {
-  const { THEME_PRESET_IDS, resolveSaveFirst } = require('../themeAppearance.cjs');
-  assert.equal(resolveSaveFirst({ preset: 'sketchbook' }), true);
-  assert.equal(resolveSaveFirst({ preset: 'gallery', scheduleLayout: 'list' }), true);
-  for (const theme of [undefined, {}, { preset: 'nclocal' }, { preset: 'civic', scheduleLayout: 'cards' }]) assert.equal(resolveSaveFirst(theme), false);
-  for (const preset of THEME_PRESET_IDS) assert.equal(typeof resolveSaveFirst({ preset }), 'boolean');
-});
-
 test('the person stand-in is the initial unless a site picks a known drawn style', () => {
   const { resolveAvatarStyle } = require('../themeAppearance.cjs');
   assert.equal(resolveAvatarStyle({}), 'none');

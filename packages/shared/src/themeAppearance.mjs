@@ -24,7 +24,6 @@ export {
   resolveHomeLook,
   resolveWallLabel,
   resolveFloorPlan,
-  resolveSaveFirst,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,

@@ -1075,7 +1075,7 @@ describe('publishing the theme', () => {
     await publish(2);
     const look = sent();
     expect(look).toMatchObject({
-      preset: 'sketchbook', movement: 'gentle', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten', scheduleLayout: 'cards',
+      preset: 'sketchbook', movement: 'gentle', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten', scheduleLayout: 'cards', sessionPage: 'save-first',
       nameplateMark: false, sectionBand: 'none', fonts: {}, brandColor: hex('2f5a43'), mode: 'dark',
       logos: { primary: 'branding/logo.svg' },
     });

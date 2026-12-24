@@ -1,3 +1,3 @@
-### Changed
+### Added
 
-- In Sketchbook and Gallery, a session's page has the save control as a button under the title, with the calendar and share links beside it. In the other styles the page stays the same (#2745).
+- Branding has a **Session page** choice. "Save under the title" has the save control as a button under a session's title, with the calendar and share links beside it. Sketchbook and Gallery recommend it to a site that picks their look; a published site keeps the page it has until an organizer changes it (#2745).

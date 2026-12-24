@@ -322,13 +322,13 @@ describe('SessionDetail', () => {
   });
 
   it.each([
-    ['sketchbook', true],
-    ['gallery', true],
-    ['nclocal', false],
-    ['civic', false],
-  ])('puts Save in the head of the page in %s: %s, and the reactions after the description', (preset, first) => {
+    [{ preset: 'civic', sessionPage: 'save-first' }, true],
+    // A site that picked its style before the choice existed keeps its page.
+    [{ preset: 'sketchbook', scheduleLayout: 'cards' }, false],
+    [{}, false],
+  ])('with %o has Save in the head of the page: %s, and the reactions after the description', (theme, first) => {
     renderDetail('fx-early', {
-      theme: { preset, scheduleLayout: 'cards' },
+      theme,
       features: { schedule: true, sessionBookmarks: true, sessionReactions: true, icsExport: true },
       auth: { user: { uid: 'u1' } },
       profile: { attendeeAccess: true },
