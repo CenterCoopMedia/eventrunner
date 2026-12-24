@@ -28,6 +28,13 @@ const VIEWPORTS = { phone: { width: 390, height: 844 }, desktop: { width: 1440, 
 const STUBS = new Map(['firebase', 'lib/firebaseLoader', 'lib/bookmarkCountsSource', 'lib/profileSource']
   .map((name) => [path.join(ROOT, `apps/web/src/${name}.js`), path.join(SOURCES, `${path.basename(name)}.js`)]));
 
+// A trace holds a copy of the page before and after each step. To copy a row
+// that content-visibility skips, the browser must lay it out, so each copy of
+// the 1,000-entry list blocks the page: 9.6 s for one copy on a busy machine.
+// That is work no reader causes, inside the times measured here, and it ran
+// tests past their limit (#2625). The trace keeps its steps and requests.
+test.use({ trace: { mode: 'retain-on-failure', snapshots: false } });
+
 let server;
 let output;
 let origin;
