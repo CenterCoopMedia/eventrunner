@@ -929,3 +929,14 @@ test('every style and every quote choice draws quotation marks, and never two se
     }
   }
 });
+
+test('only a site with a look writes the look colors', () => {
+  const plain = buildTokenCss({ preset: 'nclocal', homeLook: 'plain' });
+  const centered = buildTokenCss({ preset: 'nclocal', homeLook: 'centered' });
+  const looks = Object.entries(loadTokens().semantic.color).filter(([, spec]) => spec.look);
+  assert.equal(looks.length, 5);
+  for (const [name] of looks) {
+    assert.ok(!plain.includes(`${name}:`), `${name} is left out of a plain site`);
+    assert.ok(centered.includes(`${name}:`), `${name} is written for a site with a look`);
+  }
+});

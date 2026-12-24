@@ -68,6 +68,7 @@ const {
   LOOK_PROPERTIES,
   isRgb,
 } = require('./shared-theme.cjs');
+const { siteLookInUse } = require('../../packages/shared/src/themeAppearance.cjs');
 const { FONT_SETS, RADIUS_SCALES } = require('./theme.cjs');
 const { appendFontFallbacks } = require('./font-fallbacks.cjs');
 
@@ -860,7 +861,14 @@ function printPaletteBlock(policy, names, light) {
  */
 function buildTokenCss(theme, { tokensDir } = {}) {
   const tokens = loadTokens(tokensDir);
-  const { names, values } = resolveColorTokens(theme, tokens);
+  const colors = resolveColorTokens(theme, tokens);
+  // Only the look stylesheet reads the look's measured colours, and a site
+  // that keeps the plain look never downloads it. A site that turns a look
+  // on before its next build gets them from the runtime stylesheet.
+  const names = siteLookInUse(theme)
+    ? colors.names
+    : colors.names.filter((name) => !tokens.semantic.color[name]?.look);
+  const { values } = colors;
   const policy = modePolicy(theme);
   const activePreset = themePresetId(theme);
 
