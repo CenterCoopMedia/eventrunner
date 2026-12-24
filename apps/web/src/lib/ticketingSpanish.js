@@ -4,6 +4,7 @@
 // a general sentence, never as English on a Spanish page.
 
 import { answerText, DIRECTORY_CHOICES, DIRECTORY_CHOICES_SPANISH, standardWords } from 'shared/registrationForm';
+import { SECURITY_CHECK, SECURITY_CHECK_WORDS } from './securityCheck.js';
 import { paymentStatusLabel, refundStateLabel, ticketStatusLabel } from './ticketingDetails.js';
 
 const REVIEW = 'Los organizadores tienen que revisar este pedido. Comunícate con ellos.';
@@ -22,6 +23,7 @@ const REFUSALS = Object.freeze({
   'accounts-deleted': 'Este evento terminó. La venta de entradas está cerrada.',
   'config-unavailable': 'La configuración del evento no está disponible. Inténtalo más tarde.',
   'ticketing-unavailable': 'La venta de entradas no está disponible en este momento. Inténtalo más tarde.',
+  [SECURITY_CHECK]: SECURITY_CHECK_WORDS[1],
   'account-not-ready': 'Tu cuenta todavía se está preparando. Espera un momento e inténtalo de nuevo.',
   'catalog-changed': 'Los precios o las condiciones de las entradas cambiaron. Revísalos antes de continuar.',
   'invalid-checkout': 'Revisa las entradas y los datos de cada asistente e inténtalo de nuevo.',

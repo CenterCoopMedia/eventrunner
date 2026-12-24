@@ -100,7 +100,7 @@ test('the shared invocation guard redacts an uncaught failure after dependency s
 test('with App Check enforced, public checkout needs an attestation and the catalog does not', async () => {
   const env = { EVENT_TICKETING_PROVIDER: 'none', EVENT_APP_CHECK_ENFORCED: 'true', EVENT_PUBLIC_URL: 'https://event.example.org/' };
   const appCheck = { verifyToken: async (token) => { if (token !== 'valid-attestation') throw new Error('bad token'); return {}; } };
-  const refused = (res) => res.statusCode === 401 && res.body.error.message === 'This request could not be verified. Reload the page and try again.';
+  const refused = (res) => res.statusCode === 401 && res.body.error.message === 'A blocker or the network stopped a security check. Allow the check for this site, or try another browser.';
 
   for (const headers of [{}, { 'x-firebase-appcheck': 'forged' }]) {
     const { handlers, res, providerCalls } = fixture(env, { appCheck });

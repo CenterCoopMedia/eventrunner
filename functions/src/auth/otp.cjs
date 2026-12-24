@@ -466,10 +466,11 @@ function withAppCheckGate(handler, { enforced, getAppCheck, log = console }) {
         // One shape for every rejection cause. It reveals nothing about
         // users: the gate runs before the body is read, so the answer is
         // identical no matter which address or challenge was asked about.
+        // The pages have the Spanish words (apps/web/src/lib/securityCheck.js).
         res.status(401).json({
           error: {
-            code: 'unauthorized',
-            message: 'This request could not be verified. Reload the page and try again.',
+            code: 'security-check',
+            message: 'A blocker or the network stopped a security check. Allow the check for this site, or try another browser.',
           },
         });
         return;

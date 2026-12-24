@@ -33,9 +33,10 @@ it('uses the Enterprise key to attest requests and refreshes tokens automaticall
 
   await expect(appCheckHeaders()).resolves.toEqual({ 'X-Firebase-AppCheck': 'fixture-attestation' });
   expect(initializeAppCheck).toHaveBeenCalledWith(app, {
-    provider: new ReCaptchaEnterpriseProvider('fixture-site-key'),
+    provider: expect.any(ReCaptchaEnterpriseProvider),
     isTokenAutoRefreshEnabled: true,
   });
+  expect(initializeAppCheck.mock.calls[0][1].provider.siteKey).toBe('fixture-site-key');
   expect(getToken).toHaveBeenCalledWith(appCheck, false);
 });
 
@@ -56,4 +57,15 @@ it('leaves requests unattested and skips the App Check SDK when the site key is 
 
   await expect(appCheckHeaders()).resolves.toEqual({});
   expect(loadAppCheck).not.toHaveBeenCalled();
+});
+
+it('starts again at the next request when the first start was lost', async () => {
+  vi.stubEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY', 'fixture-site-key');
+  const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+  initializeAppCheck.mockImplementationOnce(() => { throw new Error('Failed to fetch dynamically imported module'); });
+  const { appCheckHeaders } = await import('../firebase.js');
+
+  await expect(appCheckHeaders()).resolves.toEqual({});
+  await expect(appCheckHeaders()).resolves.toEqual({ 'X-Firebase-AppCheck': 'fixture-attestation' });
+  said.mockRestore();
 });

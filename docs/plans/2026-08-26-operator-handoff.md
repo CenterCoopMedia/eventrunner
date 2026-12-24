@@ -535,7 +535,7 @@ token, password, or API key value into this document — name only *where* it wa
 - [x] Return-Path CNAME added, confirmed "DNS only" (not proxied): yes — `pm-bounces.eventrunner.org`
 - [x] DMARC TXT record added: yes
 - [x] Inbound forwarding for `info@eventrunner.org` set up: yes, via Cloudflare Email Routing,
-      forwarding to the maintainer's real inbox (`amditisj@montclair.edu`) — this is the inbound
+      forwarding to the maintainer's real inbox — this is the inbound
       side, entirely separate from Postmark's outbound-only sending; see issue #91 for the
       approved writable-target Postmark acceptance.
 

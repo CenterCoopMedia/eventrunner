@@ -84,6 +84,7 @@ import { THEME_SITE_STYLE_FIELDS, accentOwnLine, findAccentWords, resolveHeroLay
 import { resolveComingSoonPage } from 'shared/comingSoonPage';
 import { SITE_STYLE_CHOICES, SITE_STYLE_LEGENDS } from '../siteStyleChoices.js';
 import StyleLookAction from '../components/StyleLookAction.jsx';
+import AccentSuggestions from '../components/AccentSuggestions.jsx';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import {
@@ -1292,6 +1293,12 @@ export default function AdminBranding() {
                       backgroundFailure={backgroundFailure} />;
                   })}
                 </div>
+                <AccentSuggestions theme={candidate} rows={contentRows} ready={contentReady}
+                  accents={{ light: form.tokens.light.accent ?? '', dark: form.tokens.dark.accent ?? '' }}
+                  onPick={({ light, dark }) => setForm((current) => ({ ...current, tokens: {
+                    light: { ...current.tokens.light, accent: light },
+                    dark: { ...current.tokens.dark, accent: dark },
+                  } }))} />
               </div>
             </Panel>
 
