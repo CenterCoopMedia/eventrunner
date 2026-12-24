@@ -752,6 +752,16 @@ jobs:
             test-results/search-latency-evidence/*.json
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload the traces of tests that needed a retry
+        # A retry that passes leaves the job green, so the report below is not
+        # kept. The trace shows why the first try failed (#2625).
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: retry-traces-${{ matrix.shard }}
+          path: test-results/*/trace.zip
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v7
