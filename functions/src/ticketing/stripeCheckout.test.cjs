@@ -500,6 +500,29 @@ test('a second distinct held checkout is blocked for the same purchaser', async 
   assert.equal(db.ids('ticket_orders').length, 1);
 });
 
+test('an order whose payment is under way or done opens no second payment', async () => {
+  for (const [patch, statusCode] of [
+    [{ checkoutStatus: 'open', paymentStatus: 'unpaid' }, 200],
+    [{ checkoutStatus: 'complete', paymentStatus: 'pending', checkoutUrl: null }, 202],
+    [{ checkoutStatus: 'complete', status: 'paid', paymentStatus: 'succeeded', inventoryState: 'sold', checkoutUrl: null }, 200],
+  ]) {
+    const { deps, db, calls } = setup();
+    const first = await checkout(deps);
+    await db.collection('ticket_orders').doc(first.body.orderId).set(patch, { merge: true });
+    for (const again of [{ orderId: first.body.orderId, resume: true }, request()]) {
+      const result = await checkout(deps, again);
+      assert.equal(result.statusCode, statusCode);
+      assert.equal(result.body.orderId, first.body.orderId);
+      assert.equal(result.body.checkoutUrl, patch.checkoutUrl === null ? null : first.body.checkoutUrl);
+    }
+    if (!patch.inventoryState) {
+      const other = await checkout(deps, request({ requestId: 'checkout-request-0002' }));
+      assert.equal(other.body.error.code, 'purchase-in-progress');
+    }
+    assert.equal(calls.length, 1);
+  }
+});
+
 test('a purchaser on another device can locate the held order and resume its existing Session', async () => {
   const { deps, db, calls } = setup();
   const first = await checkout(deps);

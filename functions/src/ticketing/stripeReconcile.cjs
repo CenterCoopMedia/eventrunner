@@ -148,13 +148,16 @@ function financialPatch(order, state, at) {
   const paid = session.payment_status === 'paid' || (order.totalAmount === 0 && session.payment_status === 'no_payment_required');
   let status = paid ? (order.totalAmount === 0 ? 'free' : 'paid') : 'pending';
   let paymentStatus = paid ? 'succeeded' : 'unpaid';
-  const paymentFailed = ['canceled', 'requires_payment_method'].includes(state.paymentIntent?.status);
+  // A new PaymentIntent also starts in requires_payment_method, before the
+  // buyer's first attempt. Only last_payment_error says that an attempt failed.
+  const paymentFailed = state.paymentIntent?.status === 'canceled' ||
+    (state.paymentIntent?.status === 'requires_payment_method' && Boolean(state.paymentIntent.last_payment_error));
   if (!paid && state.paymentIntent?.status === 'processing') paymentStatus = 'pending';
   if (!paid && paymentFailed) paymentStatus = 'failed';
   // A completed but unpaid Session is a bank debit (ACH) that settles days
   // later; its PaymentIntent is processing and its seats stay held. If the
-  // bank refuses it, the PaymentIntent returns to requires_payment_method;
-  // that Session can take no second attempt, so the order fails and its seats
+  // bank refuses it, the PaymentIntent returns to requires_payment_method with
+  // an error; that Session can take no second attempt, so the order fails and its seats
   // are released.
   if (!paid && session.status === 'complete' && paymentFailed) status = 'failed';
   if (!paid && session.status === 'expired') { status = 'expired'; paymentStatus = 'expired'; }
