@@ -105,8 +105,18 @@ function nonBlockingEntry(demo) {
         // bytes add a second one, and 150 ms to its largest paint.
         // A test page built with this config has its own entry and no frames.
         const chunkWith = (id) => Object.values(bundle).find((file) => file.moduleIds?.includes(id));
-        const frames = !demo && chunkWith(entryModule) ? chunkWith(pageFramesModule) : null;
-        if (frames === undefined) throw new Error('The build has no page-frames chunk (src/lib/pageFrames.js)');
+        const framesChunk = chunkWith(entryModule) ? chunkWith(pageFramesModule) : null;
+        if (framesChunk === undefined) throw new Error('The build has no page-frames chunk (src/lib/pageFrames.js)');
+        // The frames draw while a page loads. A stylesheet of their own comes
+        // after that and moves the page, so their rules belong in index.css.
+        const late = [...(framesChunk?.viteMetadata?.importedCss ?? [])];
+        if (late.length) {
+          const message = `The page frames load a stylesheet after they draw: ${late.join(', ')}`;
+          // The demo build ends with a later step's own error in place of this one.
+          console.error(message);
+          throw new Error(message);
+        }
+        const frames = demo ? null : framesChunk;
         // A held parser-inserted entry script keeps the document loading and
         // Chrome can withhold its accessibility updates. Fetch the same entry
         // from the head and import it without holding the document open.

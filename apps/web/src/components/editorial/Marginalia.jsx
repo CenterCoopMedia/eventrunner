@@ -28,7 +28,6 @@
 // `nameplate-mark`, and `empty-state` (§3.8), and a pen mark is none of
 // those. It belongs to the component that carries it, and the marginalia
 // tier-3 contract is what a preset retunes.
-import './Marginalia.css';
 
 /**
  * The marks, drawn in each preset's own hand.
