@@ -9,9 +9,10 @@
 const SCRIPT_URL = 'https://www.google.com/recaptcha/enterprise.js?render=explicit';
 
 /**
- * The longest that the reads wait for the script, from the start of its
- * download, and then for one token. Later the reads go without a token, while
- * the download goes on: a restart on a slow network would never end.
+ * The longest that the reads wait for one attempt: the scripts, then the
+ * token. Later the reads go without a token, while the attempt goes on and
+ * its token waits for the next read: a restart on a slow network would never
+ * end.
  *
  * Both scripts are 361 KB. Median of 5 loads with no cache (December 24, 2026):
  * 0.16 s fast, 2.2 s slow 4G, 8.1 s slow 3G, 19.8 s at 20 KB/s.
@@ -22,13 +23,11 @@ export const TOKEN_WAIT_MS = 10_000;
 const ready = () => typeof globalThis.grecaptcha?.enterprise?.execute === 'function';
 
 let loading = null;
-let startedAt = 0;
 
 /** One download, shared by all requests until it arrives or is lost. */
 function loadRecaptcha() {
   if (ready()) return Promise.resolve();
   if (loading) return loading;
-  startedAt = Date.now();
   loading = new Promise((resolve, reject) => {
     const script = document.createElement('script');
     const end = (settle, value) => {
@@ -57,20 +56,33 @@ export function recaptchaProvider(Provider, siteKey) {
       loadRecaptcha().catch(() => {});
     }
 
-    async getToken(...args) {
+    async getToken() {
+      // A tab that slept can hold a token that is no longer good.
+      if (this.attempt?.expires <= Date.now()) this.attempt = null;
+      this.attempt ??= this.begin();
+      const { attempt } = this;
       let timer;
-      const script = loadRecaptcha();
-      const wait = ready() ? TOKEN_WAIT_MS : Math.max(0, startedAt + TOKEN_WAIT_MS - Date.now());
-      const attempt = async () => {
-        await script;
-        this.start?.();
-        this.start = null;
-        return super.getToken(...args);
-      };
       const tooSlow = new Promise((_resolve, reject) => {
+        const wait = Math.max(0, attempt.startedAt + TOKEN_WAIT_MS - Date.now());
         timer = setTimeout(() => reject(new Error('The App Check token is too slow.')), wait);
       });
-      return Promise.race([attempt(), tooSlow]).finally(() => clearTimeout(timer));
+      const token = await Promise.race([attempt.token, tooSlow]).finally(() => clearTimeout(timer));
+      if (this.attempt === attempt) this.attempt = null;
+      return token;
+    }
+
+    begin() {
+      const attempt = { startedAt: Date.now() };
+      attempt.token = loadRecaptcha().then(() => {
+        this.start?.();
+        this.start = null;
+        return super.getToken();
+      });
+      attempt.token.then(
+        (token) => { attempt.expires = token.expireTimeMillis; },
+        () => { if (this.attempt === attempt) this.attempt = null; },
+      );
+      return attempt;
     }
   }(siteKey);
 }

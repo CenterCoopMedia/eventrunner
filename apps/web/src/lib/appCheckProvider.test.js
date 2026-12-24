@@ -109,6 +109,18 @@ describe('App Check with a lost reCAPTCHA script', () => {
     expect(scripts()).toHaveLength(2);
   });
 
+  it('keeps a token that comes after the limit for the next request', async () => {
+    firstArrives().arrives();
+    const answer = () => new Response(JSON.stringify({ token: 'fixture-token', ttl: '3600s' }));
+    fetch.mockImplementation(() => new Promise((resolve) => { setTimeout(() => resolve(answer()), 12_000); }));
+    const first = await settled(getToken(appCheck));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(first()).toBe('failed');
+    await vi.advanceTimersByTimeAsync(2_000);
+    await expect(getToken(appCheck)).resolves.toEqual({ token: 'fixture-token' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('is not disturbed by another script that fails', async () => {
     const waiting = await settled(getToken(appCheck));
     const other = document.head.appendChild(document.createElement('script'));
