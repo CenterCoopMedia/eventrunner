@@ -913,6 +913,9 @@ the public pages (ADR 0009). The Hosting predeploy writes the answer into `offli
 - To turn it off, set the variable to `false` or delete it, and deploy the client. Each phone deletes
   its saved copy the next time it opens or uses the site with a connection.
 - Any other word stops the deploy.
+- The copies also stay off while the site shows its coming-soon page, and for a build over
+  2,097,152 bytes, for example after a change to larger fonts. The deploy log gives the size
+  ("Public offline assets") and the reason. The next build that fits turns them on again.
 - A Hosting rollback also brings back the `offline-policy.json` of that release. Read
   `<EVENT_PUBLIC_URL>/offline-policy.json` after a rollback.
 
