@@ -3,6 +3,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 
+import { accountHash, chooseKeptSchedule, getKeptSchedule, keepSchedule } from '../lib/keptSchedule.js';
+import { rememberSignedIn } from '../lib/signedInHint.js';
+
 const subscriptions = new Map();
 const saveOwnProfileMock = vi.fn(() => Promise.resolve());
 vi.mock('../lib/profileSource.js', () => ({
@@ -96,6 +99,30 @@ describe('ProfileProvider', () => {
     rerender(<ProfileProvider><Probe /></ProfileProvider>);
     expect(screen.getByText('ready:false')).toBeInTheDocument();
     expect(screen.getByText('confirmed:false')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['no access', { registrationStatus: 'none' }],
+    ['no account', null],
+  ])('takes the kept schedule off this device on any page when the server confirms %s', async (_name, ended) => {
+    rememberSignedIn(true);
+    chooseKeptSchedule(accountHash('u1'), true);
+    keepSchedule('u1', ['s1'], 1000);
+    authValue = { user: { uid: 'u1' }, isAdmin: false, adminStatus: 'unknown' };
+    const { rerender } = renderProvider();
+    await pushProfile('u1', { registrationStatus: 'approved' });
+    act(() => subscriptions.get('u1').onConfirmed(true));
+    await pushProfile('u1', ended);
+    // An administrator has access, so an open probe decides nothing.
+    if (ended) expect(getKeptSchedule().list).not.toBeNull();
+    authValue = { ...authValue, adminStatus: 'not-admin' };
+    act(() => subscriptions.get('u1').onConfirmed(true));
+    rerender(<ProfileProvider><Probe /></ProfileProvider>);
+    expect(getKeptSchedule()).toBeNull();
+    // A tab that has not heard of it yet stores nothing.
+    keepSchedule('u1', ['s1'], 2000);
+    expect(getKeptSchedule()).toBeNull();
+    localStorage.clear();
   });
 
   it('says that a read failed until the next answer', async () => {

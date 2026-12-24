@@ -122,7 +122,7 @@ export function SpeakerNames({
 /**
  * @param {{ session: object, eventConfig: object, features?: object,
  *           bookmarked?: boolean, linkToDetail?: boolean, scheduleAnchor?: boolean,
- *           callingPoints?: object[], backIssue?: boolean,
+ *           callingPoints?: object[], backIssue?: boolean, readOnly?: boolean,
  *           position?: number | null, lead?: boolean,
  *           savedCount?: number, state?: 'running' | 'finished' | 'cancelled' | null,
  *           noteSlot?: import('react').ReactNode }} props
@@ -148,6 +148,7 @@ export default function SessionCard({
   scheduleAnchor = false,
   callingPoints = [],
   backIssue = false,
+  readOnly = false,
   position = null,
   lead = false,
   savedCount,
@@ -255,6 +256,7 @@ export default function SessionCard({
               features={features}
               bookmarked={bookmarked}
               backIssue={backIssue}
+              readOnly={readOnly}
             />
           </div>
           {noteSlot}

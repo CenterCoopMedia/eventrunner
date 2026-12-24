@@ -15,8 +15,8 @@ import { postAuthedOrThrow } from './authedWrite.js';
 
 /**
  * Subscribe to the signed-in user's bookmarked session ids. Calls
- * onNext(Set<sessionId>) on every snapshot. Returns the unsubscribe
- * function.
+ * onNext(Set<sessionId>, confirmed) on every snapshot; `confirmed` says that
+ * the answer came from the server. Returns the unsubscribe function.
  *
  * A listener error (not signed in, rules-denied, offline) never touches
  * `onNext` — contentSource.js's "leave the last-known value in place" fail
@@ -32,7 +32,7 @@ import { postAuthedOrThrow } from './authedWrite.js';
  * `bookmarkedIds` itself untouched (the actual fail-soft part).
  *
  * @param {string} uid
- * @param {(ids: Set<string>) => void} onNext
+ * @param {(ids: Set<string>, confirmed?: boolean) => void} onNext
  * @param {(error: unknown) => void} [onError]
  */
 export function subscribeMyBookmarks(uid, onNext, onError) {
@@ -46,7 +46,7 @@ export function subscribeMyBookmarks(uid, onNext, onError) {
       onSnapshot(
         collection(db, `users/${uid}/bookmarks`),
         SERVER_CONFIRMATION,
-        skipEmptyCache((snapshot) => onNext(new Set(snapshot.docs.map((d) => d.id)))),
+        skipEmptyCache((snapshot) => onNext(new Set(snapshot.docs.map((d) => d.id)), snapshot.metadata?.fromCache === false)),
         onListenerError,
       ),
     (error) => {

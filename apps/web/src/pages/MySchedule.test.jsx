@@ -2,7 +2,7 @@
 // Firebase, no network; useMyBookmarks is mocked directly so
 // tests drive the bookmarked-id set without a Firestore listener.
 import { lazy } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, useLocation } from 'react-router';
 import EventConfigContext from '../contexts/EventConfigContext.jsx';
@@ -17,6 +17,7 @@ import { getDeviceBookmarks } from '../lib/deviceBookmarks.js';
 import { removeDeviceBookmarks, setDeviceBookmarked } from '../lib/deviceBookmarkChanges.js';
 import { createRouteAttempt, RouteLoadingContext } from '../lib/routeLoading.jsx';
 import * as schedulePdf from '../lib/schedulePdf.js';
+import { accountHash, chooseKeptSchedule, getKeptSchedule, keepSchedule } from '../lib/keptSchedule.js';
 import { rememberSignedIn } from '../lib/signedInHint.js';
 
 // As index.css: the handout is out of the page and of the reading order.
@@ -162,9 +163,10 @@ function myScheduleElement({
 function renderMySchedule({
   bookmarkedIds = new Set(),
   bookmarksLoading = false,
+  bookmarksUnread = false,
   ...options
 } = {}) {
-  useMyBookmarksMock.mockReturnValue({ bookmarkedIds, loading: bookmarksLoading });
+  useMyBookmarksMock.mockReturnValue({ bookmarkedIds, loading: bookmarksLoading, unread: bookmarksUnread });
   return render(myScheduleElement(options));
 }
 
@@ -599,6 +601,151 @@ it.each([800, 10_000])('carries a %i ms code wait through account and bookmark l
     window.removeEventListener('eventrunner:held-up', heldUp);
     vi.useRealTimers();
   }
+});
+
+describe('My schedule kept on this device', () => {
+  const WAITING = { attendeeAccess: false, profileReady: false, profileConfirmed: false };
+  const NOBODY_YET = { auth: { user: null, loading: true }, profile: WAITING };
+  const question = 'Keep my schedule on this device, so it opens without a signal?';
+  let onLine;
+
+  beforeEach(() => {
+    localStorage.clear();
+    removeDeviceBookmarks(getDeviceBookmarks().ids);
+    rememberSignedIn(true);
+    onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    document.head.insertAdjacentHTML('beforeend', '<meta name="eventrunner-saved-build" content="id|2099-10-14|2099-10-14">');
+  });
+  afterEach(() => {
+    document.querySelector('meta[name="eventrunner-saved-build"]')?.remove();
+    onLine.mockRestore();
+    localStorage.clear();
+    vi.useRealTimers();
+  });
+
+  const keep = (uid = 'u1', ids = ['fx-late']) => {
+    chooseKeptSchedule(accountHash(uid), true);
+    keepSchedule(uid, ids, new Date(2099, 9, 14, 21, 5).getTime());
+  };
+
+  it('asks once, below the sessions, and remembers a yes and a no', () => {
+    const { container, unmount } = renderMySchedule({ bookmarkedIds: new Set(['fx-late']) });
+    const asked = screen.getByText(question);
+    expect(container.querySelector('.session-block').compareDocumentPosition(asked)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(screen.getByRole('button', { name: 'No' }));
+    expect(getKeptSchedule()).toMatchObject({ account: accountHash('u1'), keep: false, list: null });
+    expect(screen.getByRole('button', { name: 'Keep it on this device' })).toHaveFocus();
+    unmount();
+    renderMySchedule({ bookmarkedIds: new Set(['fx-late']) });
+    expect(screen.queryByText(question)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it on this device' }));
+    expect(getKeptSchedule().keep).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Do not keep it' }));
+    expect(getKeptSchedule().keep).toBe(false);
+  });
+
+  it.each([
+    ['before a first saved session', {}],
+    ['without attendee access', { bookmarkedIds: new Set(['fx-late']), profile: { attendeeAccess: false } }],
+    ['while the sessions load', { bookmarkedIds: new Set(['fx-late']), bookmarksLoading: true }],
+  ])('does not ask %s', (_name, options) => {
+    renderMySchedule(options);
+    expect(screen.queryByText(question)).toBeNull();
+  });
+
+  it('does not ask where the site keeps no copy', () => {
+    document.querySelector('meta[name="eventrunner-saved-build"]').remove();
+    renderMySchedule({ bookmarkedIds: new Set(['fx-late']) });
+    expect(screen.queryByText(question)).toBeNull();
+  });
+
+  it.each([
+    ['before the account is known', NOBODY_YET],
+    ['with the account known and not confirmed', { profile: WAITING }],
+  ])('shows the kept sessions with no signal %s, to read only', (_name, options) => {
+    keep('u1', ['fx-late', 'fx-gone']);
+    onLine.mockReturnValue(false);
+    renderMySchedule(options);
+    expect(screen.getByRole('heading', { name: '[Fixture] Afternoon editing lab' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '[Fixture] Morning kickoff' })).toBeNull();
+    expect(screen.getByText(/^Kept on this device Oct 14, 9:05\sPM\.$/)).toBeInTheDocument();
+    expect(screen.getByText('1 saved session is not in this copy of the schedule.')).toBeInTheDocument();
+    const saved = screen.getByRole('button', { name: 'Bookmarked' });
+    expect(saved).toHaveAttribute('aria-disabled', 'true');
+    expect(saved).not.toHaveAttribute('aria-busy');
+    fireEvent.click(saved);
+    expect(getDeviceBookmarks().ids).toEqual([]);
+    expect(screen.getByLabelText('Private note')).toBeDisabled();
+    expect(screen.getByPlaceholderText('Your note shows when the signal is back.')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove it from this device' }));
+    expect(getKeptSchedule().list).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Your schedule needs a connection' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the bookmarks', { bookmarksUnread: true }, false],
+    ['the account', { profile: { ...WAITING, profileFailed: true } }, true],
+  ])('keeps the list, to read only, after a failed read of %s', (_name, options, browserSave) => {
+    keep();
+    if (browserSave) setDeviceBookmarked('fx-early', true);
+    renderMySchedule(options);
+    expect(screen.getByRole('heading', { name: '[Fixture] Afternoon editing lab' })).toBeInTheDocument();
+    for (const saved of screen.getAllByRole('button', { name: 'Bookmarked' })) {
+      expect(saved).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(saved);
+    }
+    expect(getDeviceBookmarks().ids).toEqual(browserSave ? ['fx-early'] : []);
+    expect(screen.queryByText('No bookmarked sessions yet')).toBeNull();
+  });
+
+  it('never shows the kept sessions of another account, or after a sign-out', () => {
+    onLine.mockReturnValue(false);
+    keep('another');
+    const other = renderMySchedule({ profile: WAITING });
+    expect(screen.getByRole('heading', { name: 'Your schedule needs a connection' })).toBeInTheDocument();
+    other.unmount();
+    rememberSignedIn(false);
+    renderMySchedule(NOBODY_YET);
+    expect(screen.queryByRole('heading', { name: '[Fixture] Afternoon editing lab' })).toBeNull();
+  });
+
+  it('shows the kept sessions after five seconds of a signal that brings no answer, and until the account answers', () => {
+    vi.useFakeTimers();
+    keep();
+    const { rerender } = renderMySchedule({ profile: WAITING });
+    act(() => { vi.advanceTimersByTime(4900); });
+    expect(screen.queryByRole('heading', { name: '[Fixture] Afternoon editing lab' })).toBeNull();
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(screen.getByRole('heading', { name: '[Fixture] Afternoon editing lab' })).toBeInTheDocument();
+    useMyBookmarksMock.mockReturnValue({ bookmarkedIds: new Set(), loading: true });
+    rerender(myScheduleElement());
+    expect(screen.getByRole('heading', { name: '[Fixture] Afternoon editing lab' })).toBeInTheDocument();
+    useMyBookmarksMock.mockReturnValue({ bookmarkedIds: new Set(['fx-early']), loading: false });
+    rerender(myScheduleElement());
+    expect(screen.getByRole('heading', { name: '[Fixture] Morning kickoff' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '[Fixture] Afternoon editing lab' })).toBeNull();
+  });
+
+  it('says when this browser has no room for the list', () => {
+    renderMySchedule({ bookmarkedIds: new Set(['fx-late']) });
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    act(() => keepSchedule('u1', ['fx-late'], 1000));
+    refuse.mockRestore();
+    expect(screen.getByText('This browser has no room to keep your schedule on this device.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Do not keep it' }));
+    expect(getKeptSchedule().keep).toBe(false);
+  });
+
+  it('asks and answers in Spanish', () => {
+    renderMySchedule({ bookmarkedIds: new Set(['fx-late']), language: SPANISH });
+    expect(screen.getByText('¿Guardar mi programa en este dispositivo para abrirlo sin señal?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sí' }));
+    expect(screen.getByText('Tu programa todavía no está en este dispositivo. Se guardará cuando vuelva la señal.')).toBeInTheDocument();
+    act(() => keepSchedule('u1', ['fx-late'], 1000));
+    expect(screen.getByText('Tu programa está guardado en este dispositivo y se abre sin señal.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Quitarlo de este dispositivo' })).toHaveFocus();
+  });
 });
 
 const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) => spanish };
