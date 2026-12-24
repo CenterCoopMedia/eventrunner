@@ -246,7 +246,7 @@ Use this style for formal programmes, anniversary editions, and events that need
 
 **font-note.** Uses serif type for headings, body text, programme data, and figures. The data roles use compact editorial type instead of a typewriter face.
 
-**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The schedule uses tight vertical padding and the data font for folio text. The definition list sets its terms in italic. The pull quote is centred between hairlines with a large opening mark and a small-capitals attribution. The timeline spine is a column rule at the strong width, the progress bar is a hairline-thin ink bar, the notice bar sits on the page ground, and tables take the full hairline grid with small-capitals heads. The avatar and the portraits take square corners with the initial in the full ink, the legend and the byline are set in small capitals, and the standfirst is italic.
+**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The schedule uses tight vertical padding and the data font for folio text. The definition list sets its terms in italic. The pull quote is centred between hairlines with a large opening mark and a small-capitals attribution. The timeline spine is a column rule at the strong width, the progress bar is a hairline-thin ink bar, the notice bar sits on the page ground, and tables take the full hairline grid with small-capitals heads. The avatar and the portraits take square corners with the initial in the full ink, the byline is set in small capitals, and the standfirst is italic.
 
 ### Heading face: `headingFace`
 
