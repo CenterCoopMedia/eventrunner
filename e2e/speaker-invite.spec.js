@@ -17,6 +17,14 @@ import {
 } from './helpers.mjs';
 
 test.describe('A published speaker who was never invited', () => {
+  let published;
+  // A later spec in the shard would see one more person on the Speakers page
+  // than the build has, and that page would move while it loads.
+  test.afterAll(async () => {
+    if (!published) return;
+    for (const collection of ['speakers', 'speakers_public']) await adminDb().collection(collection).doc(published).delete();
+  });
+
   test('signs in with their own address and reaches the speaker dashboard', async ({ page }) => {
     const stamp = Date.now();
     const email = `speaker-direct-${stamp}@example.test`;
@@ -25,6 +33,7 @@ test.describe('A published speaker who was never invited', () => {
     }, await adminIdToken());
     expect(created.status, JSON.stringify(created.body)).toBe(200);
     const speakerId = created.body.speakerId;
+    published = speakerId;
 
     await page.goto('/speaker/dashboard');
     const since = mailFileSize();
