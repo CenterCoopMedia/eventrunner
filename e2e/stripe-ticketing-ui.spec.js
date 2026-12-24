@@ -116,6 +116,11 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await page.evaluate(() => document.fonts.ready);
     const shifts = await page.evaluate(() => new Promise((done) => { window.requestAnimationFrame(() => window.requestAnimationFrame(() => done(window.shifts))); }));
     expect(shifts.reduce((sum, { value }) => sum + value, 0), JSON.stringify(shifts)).toBeLessThan(0.01);
+    if (signedIn) return;
+    // The links stay right under the sign-in form: only the sign-in page keeps room for the code step (#2606).
+    const gap = await page.getByRole('link', { name: 'Claim an existing ticket' }).evaluate((link) => link.parentElement.getBoundingClientRect().top - document.querySelector('#signin-email').closest('form').parentElement.getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThan(64);
   });
 
   // Refs #2216: the purchase page in Spanish, by keyboard, with a slow catalog.
