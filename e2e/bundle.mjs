@@ -13,7 +13,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import webEnv from '../scripts/dev/e2e-web-env.cjs';
-import { keepConnections } from '../apps/web/keepConnections.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIGEST_FILE = 'e2e-snapshot.sha256';
@@ -71,10 +70,11 @@ export async function serveBundle(env = process.env) {
     root: path.join(ROOT, 'apps/web'),
     configFile: false,
     logLevel: 'warn',
-    plugins: [keepConnections()],
     build: { outDir: dir },
     preview: { host: hostname, port: Number(port), strictPort: true },
   });
+  // Close no unused connection (apps/web/keepConnections.js).
+  server.httpServer.keepAliveTimeout = 0;
   if (nodeEnv === undefined) delete process.env.NODE_ENV;
   else process.env.NODE_ENV = nodeEnv;
   return () => server.close();
