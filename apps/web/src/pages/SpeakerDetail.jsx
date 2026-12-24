@@ -215,7 +215,7 @@ export default function SpeakerDetail() {
                       Reading the title first is also the better order to
                       hear. At `sm` and up the grid puts the time back in its
                       own left-hand column. */}
-                  <div className="grid py-sm sm:grid-cols-[12rem,1fr] sm:gap-x-md">
+                  <div className="grid py-sm sm:grid-cols-[13rem,1fr] sm:gap-x-md">
                     <h3 className="font-heading text-h3 font-semibold text-text-primary sm:col-start-2 sm:row-start-1">
                       <Link to={`/schedule/${session.id}`} lang={session.publicLanguage} className="hover:underline">
                         <SessionTitle session={session} />
