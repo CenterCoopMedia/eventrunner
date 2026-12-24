@@ -108,8 +108,9 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     // The Firestore cache and the providers' state are shared by every
     // account in this tab (issue 1017). A sign-out reloads the page, so the
-    // next account starts with an empty cache. The signed-out page shown
-    // until then reads only public queries. A different account in this
+    // next account starts with an empty cache. Until then the account is
+    // unknown, as it is when a page opens, so no page offers a sign-in form
+    // that the reload empties (#2658). A different account in this
     // document, directly or after a sign-out, is never published: the
     // account tree unmounts and the page reloads.
     let shownUid = null;
@@ -137,12 +138,15 @@ export function AuthProvider({ children }) {
         reloadPage();
         return;
       }
-      if (nextUid === null && shownUid !== null) reloadPage();
+      const signedOut = nextUid === null && shownUid !== null;
+      if (signedOut) reloadPage();
       shownUid = nextUid;
       if (nextUid !== null) lastUid = nextUid;
       setUser(nextUser);
       setAuthError(null);
-      setLoading(false);
+      setLoading(signedOut);
+      // The wait for the reload gets its own time, also after a slow first check.
+      setAuthWaitEnded(false);
     });
     subscribe();
     return () => {
