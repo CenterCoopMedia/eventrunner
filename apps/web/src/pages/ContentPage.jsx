@@ -25,7 +25,7 @@ import { WEB_VITALS_NOTICE } from 'shared/webVitals';
 import { VENUE_MAP_PAGE_ID, VENUE_MAP_SECTION_ID, resolveVenueMap } from 'shared/venue';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
-import { resolveHomeLook } from 'shared/themeAppearance';
+import { PageLookContext, usePageLook } from '../components/homeLook.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePageSectionBlocks } from '../lib/usePageSectionBlocks.js';
 import EmptyState from '../components/EmptyState.jsx';
@@ -110,10 +110,11 @@ export default function ContentPage() {
   const uid = useId();
   const { getPublicPage, timeline } = usePublicContent();
   const { text } = usePublicLanguage();
-  const { eventConfig, features, theme } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   // A site with the plain home look keeps its first section right under its
   // heading, as it was published; the Summit looks space it like the others.
-  const spacedHead = resolveHomeLook(theme) !== 'plain';
+  const look = usePageLook();
+  const spacedHead = Boolean(look);
   // Declared before the early return below so hook order stays fixed across
   // renders regardless of which page (or no page) this URL resolves to
   // (react-hooks/rules-of-hooks).
@@ -222,6 +223,7 @@ export default function ContentPage() {
   }
 
   const showLegalNotice = needsLegalReview(page, eventConfig);
+  const travelLook = page.id === VENUE_MAP_PAGE_ID ? look : undefined;
   const areaMap = page.id === VENUE_MAP_PAGE_ID
     && openStreetMapCoordinates(eventConfig?.venue?.mapUrl)
     ? eventConfig.venue.mapUrl
@@ -347,8 +349,9 @@ export default function ContentPage() {
   return (
     // The page's one pull quote (expansion record §3.1) goes to the first
     // quote block in the page's section order; any later one is set plain.
+    <PageLookContext.Provider value={travelLook}>
     <PullQuoteBudget sections={page.sections ?? []} getSectionBlocks={getSectionBlocks}>
-    <article>
+    <article data-page-look={travelLook}>
       <h1 lang={page.publicLanguage} className="pb-lg font-heading text-h1 font-semibold text-text-primary">
         {pageHeading(page)}
       </h1>
@@ -538,5 +541,6 @@ export default function ContentPage() {
       ) : null}
     </article>
     </PullQuoteBudget>
+    </PageLookContext.Provider>
   );
 }

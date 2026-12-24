@@ -4,6 +4,7 @@
 // asserts the two sets match exactly, so adding a block type is a two-file
 // change that cannot silently ship half-done.
 import { createContext, lazy, Suspense, useContext } from 'react';
+import { PageLookContext } from '../homeLook.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { mapBlockFields, mapVenueFields } from './mapBlockFields.js';
 import { galleryImages, galleryLayout } from './galleryBlockFields.js';
@@ -107,8 +108,9 @@ export function withPageBlocks(importer, path) {
 }
 
 function MapPlaceholder({ address }) {
+  const card = useContext(PageLookContext);
   return (
-    <div aria-hidden="true" className="invisible w-full max-w-xl space-y-xs">
+    <div aria-hidden="true" className={`invisible ${card ? 'map-card site-card' : 'w-full max-w-xl space-y-xs'}`}>
       <div className="aspect-[4/3] min-h-[200px] w-full" />
       {address ? <p className="text-body">{address}</p> : null}
       <span>&nbsp;</span>

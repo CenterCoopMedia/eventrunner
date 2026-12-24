@@ -1,0 +1,130 @@
+// Speakers, Sponsors, Travel and Tickets in the home page's card looks (#2055):
+// a load that moves nothing, cards that fit, and a plain site with none of it.
+import fs from 'node:fs';
+import path from 'node:path';
+import { test, expect } from './fixtures.mjs';
+import { adminDb, setBuiltContent } from './helpers.mjs';
+
+test.use({ trace: 'off', screenshot: 'off' });
+
+const EVIDENCE = path.join('test-results', 'admin-visual-evidence');
+const CATALOG = { provider: 'stripe', mode: 'test', salesEnabled: true, catalogRevision: 1, currency: 'usd', maxPerOrder: 4, refundPolicy: 'No refunds.', taxTreatment: 'inclusive', ticketTypes: [] };
+const event = () => adminDb().doc('config/event');
+const theme = () => adminDb().doc('config/theme');
+let saved;
+let savedTheme;
+let putContentBack;
+
+test.beforeAll(async () => {
+  putContentBack = await setBuiltContent();
+  saved = (await event().get()).data();
+  savedTheme = (await theme().get()).data();
+  // The seeded event is a past demo, which does not read the live theme.
+  await event().set({ ...saved, historicalDemo: false });
+});
+test.afterAll(async () => {
+  await putContentBack?.();
+  await event().set(saved);
+  await theme().set(savedTheme);
+});
+
+async function open(page, route, look, width) {
+  await theme().set({ ...savedTheme, homeLook: look, mode: 'light' });
+  await page.addInitScript(() => {
+    globalThis.__shift = 0;
+    new PerformanceObserver((list) => {
+      for (const change of list.getEntries()) if (!change.hadRecentInput) globalThis.__shift += change.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await page.route('**/src/generated/eventConfig.js*', async (request) => {
+    const response = await request.fetch();
+    const body = (await response.text()).replace(/(export const ticketing = \{\s*provider: )"manual"/, '$1"stripe"');
+    await request.fulfill({ response, body: `${body}\neventConfig.historicalDemo = false;\ntheme.homeLook = '${look}';` });
+  });
+  await page.route('**/ticketingCatalog**', (request) => request.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: CATALOG }));
+  await page.setViewportSize({ width, height: 2400 });
+  await page.goto(route);
+}
+
+const FIRST = { '/speakers': '.portrait-shelf__plate', '/sponsors': '.logo-wall', '/tickets': '.site-card:has(#signin-email)' };
+
+for (const look of ['centered', 'left']) for (const width of [1440, 390]) {
+  for (const route of ['/speakers', '/sponsors', '/tickets']) test(`${route} in the ${look} look at ${width}px`, async ({ page }) => {
+    await open(page, route, look, width);
+    const article = page.locator(`article[data-page-look="${look}"]`);
+    const card = article.locator(FIRST[route]).first();
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(card).toHaveClass(/site-card/);
+    await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
+    await page.waitForTimeout(1000);
+    expect(await page.evaluate(() => globalThis.__shift), 'load shift').toBeLessThan(0.02);
+    const fits = await article.evaluate((node) => ({
+      over: globalThis.document.documentElement.scrollWidth - globalThis.innerWidth,
+      title: globalThis.getComputedStyle(node.querySelector('h1')).textAlign,
+      edge: parseFloat(globalThis.getComputedStyle(node.querySelector('.site-card')).borderTopWidth),
+    }));
+    expect(fits.over).toBeLessThanOrEqual(0);
+    expect(fits.title).toBe(look === 'centered' ? 'center' : 'start');
+    expect(fits.edge).toBe(2);
+    fs.mkdirSync(EVIDENCE, { recursive: true });
+    await page.screenshot({ path: path.join(EVIDENCE, `page-look-${route.slice(1)}-${look}-${width}.png`), fullPage: true });
+
+    if (route === '/sponsors') {
+      // The card has one inner margin on all four sides round what it holds.
+      const margins = await card.evaluate((wall) => {
+        const box = wall.getBoundingClientRect();
+        const cells = [...wall.children].map((cell) => cell.getBoundingClientRect());
+        return [Math.min(...cells.map((cell) => cell.top)) - box.top, box.bottom - Math.max(...cells.map((cell) => cell.bottom)), Math.min(...cells.map((cell) => cell.left)) - box.left];
+      });
+      expect(Math.abs(margins[0] - margins[1])).toBeLessThan(2);
+      expect(margins[2]).toBeGreaterThanOrEqual(margins[0] - 2);
+    }
+    if (route === '/tickets') {
+      expect((await card.boundingBox()).width).toBeLessThanOrEqual(448);
+      const lines = await article.locator('[aria-labelledby="ticket-signin-heading"] > p').evaluate((words) => {
+        const range = globalThis.document.createRange();
+        range.selectNodeContents(words);
+        return { count: new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size, align: globalThis.getComputedStyle(words).textAlign };
+      });
+      if (width === 1440) expect(lines.count).toBeLessThanOrEqual(2);
+      expect(lines.align).toBe(look === 'centered' ? 'center' : 'start');
+    }
+  });
+}
+
+test('a photo on a speaker card is round and shows the upper middle', async ({ page }) => {
+  await open(page, '/speakers', 'centered', 390);
+  await expect(page.locator('li.portrait-shelf__plate').first()).toBeVisible({ timeout: 20_000 });
+  const frame = await page.locator('ul.portrait-shelf').evaluate((shelf) => {
+    // The seeded speakers can be without photos: the frame is drawn from the page's own classes.
+    shelf.classList.add('portrait-shelf--over');
+    shelf.firstElementChild.insertAdjacentHTML('afterbegin', '<div class="portrait-shelf__frame"><img alt="" class="speaker-photo h-full w-full object-cover"></div>');
+    const drawn = shelf.querySelector('.portrait-shelf__frame');
+    const box = drawn.getBoundingClientRect();
+    return { top: globalThis.getComputedStyle(drawn).borderTopWidth, ratio: box.width / box.height, radius: globalThis.getComputedStyle(drawn).borderRadius, position: globalThis.getComputedStyle(drawn.querySelector('img')).objectPosition };
+  });
+  expect(frame.top).toBe('2px');
+  expect(frame.ratio).toBeCloseTo(1, 1);
+  expect(frame.radius).toBe('50%');
+  expect(frame.position).toBe('50% 25%');
+});
+
+test('a long word in an address wraps inside the map card', async ({ page }) => {
+  for (const width of [320, 1440]) {
+    await open(page, '/speakers', 'centered', width);
+    await expect(page.locator('li.portrait-shelf__plate').first()).toBeVisible({ timeout: 20_000 });
+    const over = await page.locator('article[data-page-look]').evaluate((article) => {
+      // The seeded event has no map: the card is drawn from the page's own classes.
+      article.insertAdjacentHTML('beforeend', `<div class="map-card site-card"><div></div><p class="break-words">${'Strasse'.repeat(20)}</p></div>`);
+      const card = article.lastElementChild;
+      return card.lastElementChild.getBoundingClientRect().right - card.getBoundingClientRect().right;
+    });
+    expect(over, `at ${width}px`).toBeLessThan(0);
+  }
+});
+
+test('a plain site has no cards on these pages', async ({ page }) => {
+  await open(page, '/speakers', 'plain', 1440);
+  await expect(page.locator('.portrait-shelf__plate').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-page-look], .site-card')).toHaveCount(0);
+});

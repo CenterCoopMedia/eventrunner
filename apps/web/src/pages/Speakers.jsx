@@ -28,11 +28,14 @@ import { PersonArt, initialsOf, useAvatarStyle } from '../components/editorial/A
 // each, not a quarter of the viewport (#1938: 258px drawn at 1440).
 const SHELF_PORTRAIT_SIZES = '(min-width: 80rem) 17rem, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 6rem';
 const LIST_PORTRAIT_SIZES = '(min-width: 40rem) 14rem, 6rem';
+// A card's round photo (siteLook.css), at every width.
+const CARD_PORTRAIT_SIZES = '6rem';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
 import { useContentPending } from '../components/useContentWait.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import { shelfClass } from '../components/PageShape.jsx';
+import { usePageLook } from '../components/homeLook.js';
 
 export default function Speakers() {
   const { text } = usePublicLanguage();
@@ -41,6 +44,7 @@ export default function Speakers() {
   const drawsFaces = useAvatarStyle() !== 'none';
   const { speakers, getPage } = useContent();
   const page = getPage?.('speakers');
+  const look = usePageLook();
 
   useRouteResult(features.speakers);
   const { pending: waiting, onRetry } = useContentPending('speakers_public');
@@ -66,7 +70,7 @@ export default function Speakers() {
   }
 
   return (
-    <SystemPage pageId="speakers">
+    <SystemPage pageId="speakers" data-page-look={look}>
       {({ arrangement }) => (
         <>
           <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">
@@ -128,7 +132,7 @@ export default function Speakers() {
                 return (
                   <li
                     key={speaker.id}
-                    className="portrait-shelf__plate"
+                    className={look ? 'portrait-shelf__plate site-card' : 'portrait-shelf__plate'}
                   >
                     {/* The portrait is decorative here: the name is right
                         under it and links to the same place, so alt text
@@ -139,7 +143,7 @@ export default function Speakers() {
                           path={speaker.headshotPath}
                           alt=""
                           className="speaker-photo h-full w-full object-cover"
-                          sizes={arrangement === 'grid' ? SHELF_PORTRAIT_SIZES : LIST_PORTRAIT_SIZES}
+                          sizes={look ? CARD_PORTRAIT_SIZES : arrangement === 'grid' ? SHELF_PORTRAIT_SIZES : LIST_PORTRAIT_SIZES}
                           priority={speaker.id === firstPhotoId}
                         />
                       </div>

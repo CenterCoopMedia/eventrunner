@@ -212,6 +212,21 @@ describe('ContentPage (catch-all route)', () => {
     expect(first.lastElementChild.classList.contains('mt-md')).toBe(spaced);
   });
 
+  it('writes the home look on Travel only, and not in the plain look', async () => {
+    const { container, unmount } = renderAt('/travel');
+    await screen.findByRole('heading', { level: 1 });
+    const article = () => container.querySelector('main article');
+    act(() => configSubscriptions.get('theme')({ homeLook: 'left' }));
+    expect(article()).toHaveAttribute('data-page-look', 'left');
+    act(() => configSubscriptions.get('theme')({ homeLook: 'plain' }));
+    expect(article()).not.toHaveAttribute('data-page-look');
+    unmount();
+    const faq = renderAt('/faq');
+    await screen.findByRole('heading', { level: 1 });
+    act(() => configSubscriptions.get('theme')({ homeLook: 'left' }));
+    expect(faq.container.querySelector('main article')).not.toHaveAttribute('data-page-look');
+  });
+
   it('leaves the event name standing alone on a page that does not resolve', async () => {
     renderAt('/definitely-not-published');
     await screen.findByRole('heading', { name: 'Page not found' });
