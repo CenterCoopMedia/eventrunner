@@ -23,7 +23,7 @@ vi.mock('../lib/registrationFormSource.js', () => ({
 let provider;
 vi.mock('../lib/useRegistrationLink.js', () => ({ readTicketingCatalog: () => Promise.resolve({ provider }) }));
 let tickets;
-vi.mock('../lib/ticketingCommerce.js', () => ({ ticketingRequest: () => (tickets instanceof Error ? Promise.reject(tickets) : Promise.resolve({ provider, tickets, nextCursor: null })) }));
+vi.mock('../lib/ticketingCommerce.js', () => ({ ticketingRequest: () => (tickets instanceof Promise ? tickets : tickets instanceof Error ? Promise.reject(tickets) : Promise.resolve({ provider, tickets, nextCursor: null })) }));
 
 const records = {};
 const saveMock = vi.fn();
@@ -523,6 +523,27 @@ describe('CompleteRegistration', () => {
     expect(screen.queryByLabelText('Organization (required)')).toBeNull();
     expect(screen.getByText('No answers were saved.')).toBeInTheDocument();
     event = { id: 'ev' };
+  });
+
+  it('never says that all answers are saved while it reads the missing tickets again', async () => {
+    authValue = { ...authValue, accountLinks: { pending: true } };
+    tickets = [TICKETS[0]];
+    records.t1 = { answers: { organization: 'Acme' }, formRevision: 2, answerRevision: 1 };
+    const page = () => (
+      <MemoryRouter initialEntries={['/registration/review']}>
+        <Routes><Route path="/registration/:stepSlug" element={<CompleteRegistration />} /></Routes>
+      </MemoryRouter>
+    );
+    const { rerender } = render(page());
+    expect(await screen.findByText(/Your answers are saved/)).toBeInTheDocument();
+    tickets = apiError('network', 'The connection dropped.');
+    authValue = { ...authValue, accountLinks: { pending: false } };
+    rerender(page());
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    tickets = new Promise(() => {});
+    fireEvent.click(retry);
+    expect(screen.getByText('Loading all of your tickets…')).toBeInTheDocument();
+    expect(screen.queryByText(/Your answers are saved/)).toBeNull();
   });
 
   it('keeps the focus on the closed page when it reads the missing tickets again', async () => {

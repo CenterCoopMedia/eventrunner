@@ -32,11 +32,12 @@ async function readAllTickets(user) {
 /**
  * `form` is undefined until the first read, and null when no form is stored.
  * `unanswered` says that the server cannot be reached for that read.
- * `error` with the status 'ready' says that a repeated read failed: `targets`
- * then holds the tickets of the first read, and some may be missing.
+ * `incomplete` says that the read after the sign-in claim failed: `targets`
+ * holds the tickets of the first read, and some may be missing. It stays until
+ * a retry succeeds. `error` is null while the retry runs.
  *
  * @returns {{ status: 'loading'|'ready'|'error', form: object|null|undefined, questionCount: number,
- *   targets: object[], saved: Record<string, object|null>, setSaved: Function, retry: Function, error: string|null, unanswered: boolean }}
+ *   targets: object[], saved: Record<string, object|null>, setSaved: Function, retry: Function, error: string|null, incomplete: boolean, unanswered: boolean }}
  */
 export function useRegistrationTargets(user) {
   const { eventConfig } = useEventConfig();
@@ -128,6 +129,7 @@ export function useRegistrationTargets(user) {
     setSaved,
     retry,
     error: load.error,
+    incomplete: load.partial === uid && uid !== null,
     unanswered: form === undefined && unanswered,
   };
 }

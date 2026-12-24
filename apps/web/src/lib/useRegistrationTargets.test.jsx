@@ -101,9 +101,9 @@ describe('useRegistrationTargets', () => {
     ticketingRequestMock.mockImplementation(async (name) => (name === 'ticketingCatalog' ? { provider: 'manual' }
       : { tickets: ['t-1', 't-2'].map((id) => ({ id, status: 'valid', ticketClass: 'General' })), nextCursor: null }));
     act(() => result.current.retry());
-    expect(result.current.status).toBe('ready');
-    expect(result.current.error).toBeNull();
+    expect(result.current).toMatchObject({ status: 'ready', error: null, incomplete: true });
     await waitFor(() => expect(result.current.targets.map((target) => target.id)).toEqual(['t-1', 't-2']));
+    expect(result.current.incomplete).toBe(false);
   });
 
   it('names no missing ticket at an event without tickets, when the read after the claim fails', async () => {
@@ -117,6 +117,6 @@ describe('useRegistrationTargets', () => {
     accountLinks = { pending: false };
     await act(async () => rerender());
     await waitFor(() => expect(ownAnswersMock.mock.calls.length).toBe(reads + 1));
-    expect(result.current).toMatchObject({ status: 'ready', error: null, targets: [{ account: true }] });
+    expect(result.current).toMatchObject({ status: 'ready', error: null, incomplete: false, targets: [{ account: true }] });
   });
 });

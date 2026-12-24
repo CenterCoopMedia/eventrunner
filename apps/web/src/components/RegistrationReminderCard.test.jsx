@@ -61,7 +61,7 @@ describe('RegistrationReminderCard', () => {
   });
 
   it('never says that every question is answered when a ticket may be missing', () => {
-    state = { ...state, saved: { t1: { answers: {} }, t2: { answers: {} } }, error: 'The connection dropped.' };
+    state = { ...state, saved: { t1: { answers: {} }, t2: { answers: {} } }, incomplete: true };
     renderCard();
     expect(screen.getByText('Your answers could not be checked.')).toBeInTheDocument();
   });

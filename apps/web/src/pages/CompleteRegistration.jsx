@@ -266,18 +266,23 @@ export default function CompleteRegistration() {
       return question && marks[id] !== wordingOf(question);
     });
   };
-  const allSaved = !data.error && targets.every((target) => saved[target.id]);
-  const missingTickets = data.error ? (
-    <div role="alert" className="space-y-xs">
-      <p className={noteClass}>{text('Some of your tickets could not be loaded, so one may be missing here.', 'No se pudieron cargar todas tus entradas, así que puede faltar alguna aquí.')}</p>
-      <button type="button" className={secondaryActionClass} onClick={() => {
-        // The button goes away while the tickets are read, so the focus moves
-        // to the step heading, or to the note that registration has closed.
-        headingRef.current?.focus();
-        data.retry();
-      }}>{text('Try again', 'Inténtalo de nuevo')}</button>
-    </div>
-  ) : null;
+  const allSaved = !data.incomplete && targets.every((target) => saved[target.id]);
+  let missingTickets = null;
+  if (data.incomplete && data.error) {
+    missingTickets = (
+      <div role="alert" className="space-y-xs">
+        <p className={noteClass}>{text('Some of your tickets could not be loaded, so one may be missing here.', 'No se pudieron cargar todas tus entradas, así que puede faltar alguna aquí.')}</p>
+        <button type="button" className={secondaryActionClass} onClick={() => {
+          // The button goes away while the tickets are read, so the focus moves
+          // to the step heading, or to the note that registration has closed.
+          headingRef.current?.focus();
+          data.retry();
+        }}>{text('Try again', 'Inténtalo de nuevo')}</button>
+      </div>
+    );
+  } else if (data.incomplete) {
+    missingTickets = <p role="status" className={noteClass}>{text('Loading all of your tickets…', 'Cargando todas tus entradas…')}</p>;
+  }
 
   if (closed) {
     return (
