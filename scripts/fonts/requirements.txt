@@ -1,0 +1,5 @@
+# scripts/fonts/build-fonts.py. A different fontTools can write different bytes,
+# and `--check` would then report every file; update both pins and rebuild together.
+fonttools==4.69.1
+brotli==1.2.1
+uharfbuzz==0.57.0
