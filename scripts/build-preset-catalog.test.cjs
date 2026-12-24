@@ -44,8 +44,8 @@ test('the first-paint subset agrees with the full catalog', () => {
   assert.deepEqual(Object.keys(PRESET_APPEARANCE), Object.keys(PRESETS));
   for (const [id, preset] of Object.entries(PRESETS)) {
     const defaults = Object.fromEntries(Object.entries(preset.options).map(([group, spec]) => [group, spec.default]));
-    const siteStyle = sourceOf(id).siteStyle || {};
-    assert.deepEqual(PRESET_APPEARANCE[id], { id, shape: preset.shape, motifSet: preset.motifSet, optionDefaults: defaults, siteStyle });
+    const { siteStyle = {}, homeForm } = sourceOf(id);
+    assert.deepEqual(PRESET_APPEARANCE[id], { id, shape: preset.shape, motifSet: preset.motifSet, optionDefaults: defaults, siteStyle, ...(homeForm ? { homeForm } : {}) });
   }
 });
 

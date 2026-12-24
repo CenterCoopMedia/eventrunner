@@ -344,6 +344,7 @@ export default function Home() {
   const heroSection = (page?.sections ?? []).find((section) => section?.id === 'hero');
   const plate = buildNameplate(eventConfig, { language });
   const homeLook = resolveHomeLook(theme);
+  const wallLabel = resolveWallLabel(theme);
 
   // The content-specific signal distinguishes the cmsContent listener
   // from other live collections that may still show snapshot text.
@@ -366,6 +367,7 @@ export default function Home() {
       data-content-source={source}
       data-cms-content-source={contentSource}
       data-home-look={homeLook === 'plain' ? undefined : homeLook}
+      data-home-form={wallLabel ? 'wall-label' : undefined}
     >
       <section
         {...(leadTitle ? { 'aria-labelledby': 'hero-title' } : { 'aria-label': 'Introduction' })}
@@ -386,7 +388,7 @@ export default function Home() {
           siteStyle={resolveSiteStyle(theme)}
           accentWords={theme?.headlineAccentWords}
           accentOwnLine={theme?.headlineAccentOwnLine}
-          wallLabel={resolveWallLabel(theme)}
+          wallLabel={wallLabel}
           scrollCueTarget="home-content"
         >
           {homePhase.line ? <p className="mt-md text-body font-semibold text-text-primary text-pretty">{homePhase.line}</p> : null}
