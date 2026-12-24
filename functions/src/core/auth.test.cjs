@@ -824,3 +824,24 @@ test('requireAttendeeAccess: an operator, or a caller on no list, never pays the
     assert.equal(db.bootstrapReads, 0);
   }
 });
+
+test('a door volunteer has neither admin tier, and only the check-in call lets one in', async () => {
+  const { resolveAdminTier: tierOf } = require('./auth.cjs');
+  const bootstrap = { adminEmails: ['op@example.org'], staffEmails: ['staff@example.org'], doorAccess: { 'door@example.org': null } };
+  const deps = {
+    auth: { verifyIdToken: async () => ({ uid: 'uid-door', email: 'Door@example.org', email_verified: true }) },
+    getConfig: async () => ({ bootstrap }),
+  };
+  const req = { headers: { authorization: 'Bearer token' } };
+  assert.equal(tierOf(bootstrap, 'door@example.org'), null);
+  for (const tier of ['operator', 'staff']) assert.equal((await requireAdmin(deps, req, { tier })).status, 403);
+  assert.deepEqual(await requireAdmin(deps, req, { tier: 'staff', door: true }), { ok: true, uid: 'uid-door', email: 'door@example.org', tier: 'door' });
+
+  // Every other server function calls requireAdmin without the option, so none of them can admit a volunteer.
+  const { readdirSync, readFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const src = join(__dirname, '..');
+  const callers = readdirSync(src, { recursive: true }).filter((name) => /(?<!\.test)\.cjs$/.test(name) && /\bdoor: true\b/.test(readFileSync(join(src, name), 'utf8')
+    .replace(/^\s*(?:\*|\/\/).*$/gm, '')));
+  assert.deepEqual(callers, [join('ticketing', 'commerceAdmin.cjs')]);
+});

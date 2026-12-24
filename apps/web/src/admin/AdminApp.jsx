@@ -23,6 +23,7 @@ import { RouteLoadingReady, useRouteLoadingAttempt } from '../lib/routeLoadingRe
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { AdminEmptyState, AdminErrorState, AdminLoadingState } from './components/adminChrome.jsx';
 import AdminLayout from './AdminLayout.jsx';
+import DoorVolunteer from './DoorVolunteer.jsx';
 import WhatsNewHeader from './components/WhatsNewHeader.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import AdminSpeakersList from './pages/AdminSpeakersList.jsx';
@@ -209,9 +210,15 @@ export function AdminGate({ children }) {
               exit={{ to: '/', label: 'Go to the event site' }}
             />
           ) : (
-            <AdminEmptyState
-              title="You don’t have admin access"
-              description="This area is limited to the event’s administrators. If you think that’s wrong, ask an organizer to add your address to the admin list."
+            <DoorVolunteer
+              key={user.uid}
+              door={<DeferredAdminPage label="door check-in"><AdminDoor volunteer /></DeferredAdminPage>}
+              denied={(
+                <AdminEmptyState
+                  title="You don’t have admin access"
+                  description="This area is limited to the event’s administrators. If you think that’s wrong, ask an organizer to add your address to the admin list."
+                />
+              )}
             />
           )}
         </div>

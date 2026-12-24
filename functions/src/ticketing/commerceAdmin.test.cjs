@@ -1359,3 +1359,61 @@ test('the door reads every ticket of a large event', async () => {
   assert.deepEqual([all.people.length, all.more], [20, true]);
   assert.deepEqual(scans, [{ readOnly: true }]);
 });
+
+const VOLUNTEER = 'volunteer';
+const doorDb = (access = { 'volunteer@example.org': null }, extra = {}) => dbFor({
+  'config/bootstrap': { adminEmails: ['operator@example.org'], staffEmails: ['staff@example.org'], doorAccess: access }, ...extra,
+});
+
+test('a door volunteer finds a person, checks them in and undoes that, and never sees an address or an order', async () => {
+  const db = doorDb(undefined, { 'tickets/ticket-1': { ...ticket, eventId: provider.externalEventId, claimedByUid: 'uid-first' } });
+  const ask = (body) => call(checkIn(db), body, VOLUNTEER);
+  const answers = [await ask({ action: 'today' }), await ask({ action: 'findAtDoor', search: 'guest first' }), await ask(SCAN)];
+  assert.deepEqual(answers.map((res) => res.statusCode), [200, 200, 200]);
+  const { result, ticket: shown } = answers[2].body;
+  assert.equal(result, 'checked_in');
+  assert.deepEqual(Object.keys(shown).sort(), ['addOns', 'arrivals', 'checkedInAt', 'confirmationVersion', 'dayIds', 'externalId', 'firstName', 'id', 'lastName', 'status', 'ticketClass', 'undo']);
+  assert.equal(shown.undo, 'own');
+  answers.push(await ask(SCAN), await ask({ action: 'undo', ticketId: 'ticket-1', confirmed: true, expectedVersion: shown.confirmationVersion }));
+  assert.deepEqual(answers.slice(3).map((res) => res.body.result), ['already_checked_in', 'corrected']);
+  assert.doesNotMatch(JSON.stringify(answers.map((res) => res.body)), /example\.org|order-1|uid-first/);
+  assert.deepEqual(arrivalTimes(db), []);
+});
+
+test('a volunteer\'s search tells nothing about an address or an order that the answer hides', async () => {
+  const db = doorDb(undefined, { 'tickets/ticket-1': { ...ticket, eventId: provider.externalEventId, email: 'contact@example.org' } });
+  const found = async (search, user) => (await call(checkIn(db), { action: 'findAtDoor', search }, user)).body.people.map((row) => row.id);
+  for (const part of ['act@', 'tact@exam', 'ontact@example.org', 'contact@example.or', 'order-1', 'rder-1']) {
+    assert.deepEqual(await found(part, VOLUNTEER), [], part);
+    assert.deepEqual(await found(part, 'staff'), ['ticket-1'], part);
+  }
+  for (const whole of ['contact@example.org', ' Contact@Example.org ', 'first guest', 'ticket-1']) assert.deepEqual(await found(whole, VOLUNTEER), ['ticket-1'], whole);
+});
+
+test('a door volunteer cannot undo another person\'s check-in or admit on the wrong day', async () => {
+  const db = doorDb(undefined, {
+    'config/event': { historicalDemo: false, timezone: 'UTC', days: [{ id: 'one', date: '2026-10-13' }, { id: 'two', date: '2026-10-14' }] },
+    'tickets/ticket-2': { ...ticket, externalId: 'ticket-2', dayIds: ['two'] },
+  });
+  await call(checkIn(db), SCAN);
+  const seen = (await call(checkIn(db), SCAN, VOLUNTEER)).body.ticket;
+  assert.equal(seen.undo, null);
+  const undo = await call(checkIn(db), { action: 'undo', ticketId: 'ticket-1', confirmed: true, reason: 'Mistake', expectedVersion: seen.confirmationVersion }, VOLUNTEER);
+  assert.equal(undo.statusCode, 403);
+  const other = (await call(checkIn(db), { ...SCAN, ticketId: 'ticket-2' }, VOLUNTEER)).body;
+  assert.equal(other.result, 'wrong_day');
+  const admit = await call(checkIn(db), { ...SCAN, ticketId: 'ticket-2', reason: 'Friend', expectedVersion: other.ticket.confirmationVersion }, VOLUNTEER);
+  assert.equal(admit.statusCode, 403);
+  assert.equal(db.read('tickets', 'ticket-2').checkedInAt, undefined);
+});
+
+test('a door volunteer is refused by the ticket office, and at the door once the access ended or was removed', async () => {
+  for (const action of ['list', 'order', 'exportOrders', 'issueComp']) {
+    assert.equal((await call(admin(doorDb()), { action, kind: 'tickets', orderId: 'order-1' }, VOLUNTEER)).statusCode, 403, action);
+  }
+  const hour = 60 * 60 * 1000;
+  for (const [access, status] of [
+    [{ 'volunteer@example.org': new Date(Date.now() + hour) }, 200], [{ 'volunteer@example.org': new Date(Date.now() - hour) }, 403],
+    [{ 'volunteer@example.org': 'soon' }, 403], [{}, 403], [['volunteer@example.org'], 403],
+  ]) assert.equal((await call(checkIn(doorDb(access)), { action: 'today' }, VOLUNTEER)).statusCode, status, JSON.stringify(access));
+});

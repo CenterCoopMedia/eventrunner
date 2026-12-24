@@ -68,7 +68,7 @@
  */
 
 const {
-  ADMIN_TIERS, STAFF_EXPIRY_FIELD, requireAdmin, staffExpiryOf, internals: { expiryMillis },
+  ADMIN_TIERS, DOOR_ACCESS_FIELD, STAFF_EXPIRY_FIELD, requireAdmin, staffExpiryOf, internals: { expiryMillis },
 } = require('../core/auth.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
@@ -80,7 +80,7 @@ const { formatPayLinkEnd: formatEndTime } = require('shared/invoice');
 
 const BOOTSTRAP = { collection: 'config', doc: 'bootstrap' };
 /** Every value setAdminAccess accepts for `tier`. */
-const ACCESS_TIERS = Object.freeze([...ADMIN_TIERS, 'none']);
+const ACCESS_TIERS = Object.freeze([...ADMIN_TIERS, 'door', 'none']);
 const { EMAIL_ADDRESS_RE: EMAIL_RE } = require('shared/email');
 const MAX_EMAIL_LENGTH = 254;
 /** The longest a temporary staff grant may run, from the moment it is set. */
@@ -126,8 +126,8 @@ function isPlainMap(value) {
  */
 function readExpiresAt(value, tier, nowMs) {
   if (value === undefined || value === null) return { ok: true, expiresAtMs: null };
-  if (tier !== 'staff') {
-    return { ok: false, message: 'expiresAt: only staff access can end. Operator access and removal take no end time.' };
+  if (tier !== 'staff' && tier !== 'door') {
+    return { ok: false, message: 'expiresAt: only staff and door access can end. Operator access and removal take no end time.' };
   }
   const match = typeof value === 'string' ? EXPIRES_AT_RE.exec(value) : null;
   if (!match) {
@@ -176,9 +176,18 @@ function readEmail(value) {
   return email;
 }
 
+/** The stored door volunteers (issue #2700), without an address that is on an admin list: the wider access wins. */
+function doorEntries(bootstrap, listed) {
+  const map = bootstrap?.[DOOR_ACCESS_FIELD];
+  return isPlainMap(map) ? Object.entries(map).filter(([email]) => !listed.includes(email)) : [];
+}
+
+/** The end of one door entry, in the shape staffExpiryOf gives. */
+const doorExpiry = (value) => (value === null ? { temporary: false } : { temporary: true, expiresAtMs: expiryMillis(value) });
+
 /**
- * The two lists as the page shows them: operators first, then staff, each
- * group by address. An address on both lists shows once, as an operator —
+ * The lists as the page shows them: operators first, then staff, then door
+ * volunteers, each group by address. An address on both lists shows once, as an operator —
  * the same reading core/auth.cjs resolveAdminTier gives it. A staff row
  * with an end time also carries `expiresAt` (ISO, or null when it cannot
  * be read) and `expiryState`: `active` before the end time, `expired` from
@@ -188,7 +197,7 @@ function readEmail(value) {
  *
  * @param {object|null|undefined} bootstrap
  * @param {number} [nowMs]
- * @returns {Array<{ email: string, tier: 'operator'|'staff', support?: true,
+ * @returns {Array<{ email: string, tier: 'operator'|'staff'|'door', support?: true,
  *                   expiresAt?: string|null, expiryState?: 'active'|'expired'|'invalid' }>}
  */
 function accountsOf(bootstrap, nowMs = Date.now()) {
@@ -197,17 +206,16 @@ function accountsOf(bootstrap, nowMs = Date.now()) {
   const staff = normalizeList(bootstrap?.staffEmails)
     .filter((email) => !operators.includes(email))
     .sort();
+  const row = (identity, expiry) => {
+    if (!expiry.temporary) return identity;
+    const expiryState = expiry.expiresAtMs === null ? 'invalid' : nowMs < expiry.expiresAtMs ? 'active' : 'expired';
+    return { ...identity, expiresAt: isoOf(expiry.expiresAtMs), expiryState };
+  };
   return [
     ...operators.map((email) => ({ email, tier: 'operator', ...(support.has(email) ? { support: true } : {}) })),
-    ...staff.map((email) => {
-      const identity = { email, tier: 'staff', ...(support.has(email) ? { support: true } : {}) };
-      const expiry = staffExpiryOf(bootstrap, email);
-      if (!expiry.temporary) return identity;
-      const expiryState = expiry.expiresAtMs === null
-        ? 'invalid'
-        : nowMs < expiry.expiresAtMs ? 'active' : 'expired';
-      return { ...identity, expiresAt: isoOf(expiry.expiresAtMs), expiryState };
-    }),
+    ...staff.map((email) => row({ email, tier: 'staff', ...(support.has(email) ? { support: true } : {}) }, staffExpiryOf(bootstrap, email))),
+    ...doorEntries(bootstrap, [...operators, ...staff]).sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([email, value]) => row({ email, tier: 'door' }, doorExpiry(value))),
   ];
 }
 
@@ -255,9 +263,9 @@ function sameExpiryMap(storedMap, next) {
 function standingNow({ email, tier, expiry, timeZone }) {
   if (tier === null) return `${email} has no access now.`;
   if (tier === 'operator') return `${email} has operator access now.`;
-  if (!expiry.temporary) return `${email} has staff access with no end time now.`;
-  if (expiry.expiresAtMs === null) return `${email} has staff access with an end time that cannot be read.`;
-  return `${email} has staff access until ${formatEndTime(new Date(expiry.expiresAtMs), timeZone)}.`;
+  if (!expiry.temporary) return `${email} has ${tier} access with no end time now.`;
+  if (expiry.expiresAtMs === null) return `${email} has ${tier} access with an end time that cannot be read.`;
+  return `${email} has ${tier} access until ${formatEndTime(new Date(expiry.expiresAtMs), timeZone)}.`;
 }
 
 /**
@@ -267,11 +275,11 @@ function standingNow({ email, tier, expiry, timeZone }) {
  * merge cannot drop a key from the `staffExpiry` map; the transaction read
  * the document it writes, so no other field is lost.
  *
- * @param {{ db: object, email: string, tier: 'operator'|'staff'|'none',
+ * @param {{ db: object, email: string, tier: 'operator'|'staff'|'door'|'none',
  *           expiresAtMs?: number|null, seen?: { tier: string|null, expiresAt: string|null },
  *           timeZone?: string }} args `seen` is the access the caller's screen showed
  * @returns {Promise<{ ok: true, changed: boolean, tierChanged: boolean, expiryChanged: boolean,
- *                     previousTier: 'operator'|'staff'|null,
+ *                     previousTier: 'operator'|'staff'|'door'|null,
  *                     previousExpiresAtMs: number|null, expiresAtMs: number|null } |
  *                    { ok: false, status: 409, code: string, message: string }>}
  */
@@ -282,16 +290,20 @@ async function applyAccessChange({ db, email, tier, expiresAtMs = null, seen, ti
     const stored = snap.exists ? snap.data() : {};
     const operators = normalizeList(stored.adminEmails);
     const staff = normalizeList(stored.staffEmails).filter((entry) => !operators.includes(entry));
-    const previousTier = operators.includes(email) ? 'operator' : staff.includes(email) ? 'staff' : null;
+    const door = Object.fromEntries(doorEntries(stored, []));
+    const previousTier = operators.includes(email) ? 'operator' : staff.includes(email) ? 'staff' : hasOwn(door, email) ? 'door' : null;
     const nextTier = tier === 'none' ? null : tier;
-    const previousExpiry = previousTier === 'staff' ? staffExpiryOf(stored, email) : { temporary: false };
+    const previousExpiry = previousTier === 'staff' ? staffExpiryOf(stored, email)
+      : previousTier === 'door' ? doorExpiry(door[email]) : { temporary: false };
     const previousExpiresAtMs = previousExpiry.temporary ? previousExpiry.expiresAtMs : null;
-    const nextExpiresAtMs = nextTier === 'staff' ? expiresAtMs : null;
+    const nextExpiresAtMs = nextTier === 'staff' || nextTier === 'door' ? expiresAtMs : null;
 
     const nextOperators = operators.filter((entry) => entry !== email);
     const nextStaff = staff.filter((entry) => entry !== email);
     if (nextTier === 'operator') nextOperators.push(email);
     if (nextTier === 'staff') nextStaff.push(email);
+    const { [email]: _before, ...nextDoor } = door;
+    if (nextTier === 'door') nextDoor[email] = expiresAtMs === null ? null : new Date(expiresAtMs);
 
     if (nextOperators.length === 0) {
       return {
@@ -318,6 +330,7 @@ async function applyAccessChange({ db, email, tier, expiresAtMs = null, seen, ti
     // audits and refreshes on `changed`.
     const changed = previousTier !== nextTier
       || expiryChanged
+      || hasOwn(door, email) !== hasOwn(nextDoor, email)
       || listsChanged(Array.isArray(stored.adminEmails) ? stored.adminEmails : [], nextOperators)
       || listsChanged(Array.isArray(stored.staffEmails) ? stored.staffEmails : [], nextStaff)
       || !sameExpiryMap(stored[STAFF_EXPIRY_FIELD], nextExpiry);
@@ -332,6 +345,8 @@ async function applyAccessChange({ db, email, tier, expiresAtMs = null, seen, ti
       const next = { ...stored, adminEmails: nextOperators, staffEmails: nextStaff };
       if (Object.keys(nextExpiry).length > 0) next[STAFF_EXPIRY_FIELD] = nextExpiry;
       else delete next[STAFF_EXPIRY_FIELD];
+      if (Object.keys(nextDoor).length > 0) next[DOOR_ACCESS_FIELD] = nextDoor;
+      else delete next[DOOR_ACCESS_FIELD];
       tx.set(ref, next);
     }
     return {
@@ -511,6 +526,9 @@ function createResendAdminAccessInstructionsHandler({ db, auth, getConfig, sendE
  * checked against at once, as a revocation is. So an open tab loses access
  * within about a minute of the end time.
  *
+ * Door volunteers (issue #2700) whose end time has come leave their map in
+ * the same transaction.
+ *
  * It only removes. An operator is never touched (an address on adminEmails
  * is an operator, whatever the map says). A malformed end time is left as
  * it is: it is refused already, and only an operator should decide what
@@ -528,8 +546,7 @@ async function endExpiredStaffAccess({ db, now = Date.now }) {
     const snap = await tx.get(ref);
     if (!snap.exists) return { removed: [] };
     const stored = snap.data() || {};
-    const map = stored[STAFF_EXPIRY_FIELD];
-    if (!isPlainMap(map)) return { removed: [] };
+    const map = isPlainMap(stored[STAFF_EXPIRY_FIELD]) ? stored[STAFF_EXPIRY_FIELD] : {};
     const nowMs = now();
     if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) return { removed: [] };
     const operators = normalizeList(stored.adminEmails);
@@ -539,7 +556,10 @@ async function endExpiredStaffAccess({ db, now = Date.now }) {
       const ms = expiryMillis(map[email]);
       if (ms !== null && ms <= nowMs) ended.set(email, ms);
     }
-    if (ended.size === 0) return { removed: [] };
+    const door = doorEntries(stored, []);
+    const endedDoor = door.map(([email, value]) => [email, value === null ? null : expiryMillis(value)])
+      .filter(([, ms]) => ms !== null && ms <= nowMs);
+    if (ended.size === 0 && endedDoor.length === 0) return { removed: [] };
 
     const staffEmails = (Array.isArray(stored.staffEmails) ? stored.staffEmails : [])
       .filter((entry) => !(typeof entry === 'string' && ended.has(entry.trim().toLowerCase())));
@@ -547,12 +567,22 @@ async function endExpiredStaffAccess({ db, now = Date.now }) {
     for (const [key, value] of Object.entries(map)) {
       if (!ended.has(key)) nextMap[key] = value;
     }
-    const next = { ...stored, staffEmails };
-    if (Object.keys(nextMap).length > 0) next[STAFF_EXPIRY_FIELD] = nextMap;
-    else delete next[STAFF_EXPIRY_FIELD];
+    const next = { ...stored };
+    if (ended.size > 0) {
+      next.staffEmails = staffEmails;
+      if (Object.keys(nextMap).length > 0) next[STAFF_EXPIRY_FIELD] = nextMap;
+      else delete next[STAFF_EXPIRY_FIELD];
+    }
+    if (endedDoor.length > 0) {
+      const over = new Set(endedDoor.map(([email]) => email));
+      const left = door.filter(([email]) => !over.has(email));
+      if (left.length > 0) next[DOOR_ACCESS_FIELD] = Object.fromEntries(left);
+      else delete next[DOOR_ACCESS_FIELD];
+    }
     tx.set(ref, next);
     const at = new Date(nowMs);
-    for (const [email, ms] of ended) {
+    const removed = [...ended, ...endedDoor];
+    for (const [email, ms] of removed) {
       tx.set(db.collection('admin_logs').doc(), {
         action: 'endExpiredStaffAccess',
         docPath: `${BOOTSTRAP.collection}/${BOOTSTRAP.doc}`,
@@ -562,7 +592,7 @@ async function endExpiredStaffAccess({ db, now = Date.now }) {
         details: { email, expiresAt: isoOf(ms) },
       });
     }
-    return { removed: [...ended.keys()] };
+    return { removed: removed.map(([email]) => email) };
   });
 }
 
