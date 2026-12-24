@@ -145,6 +145,8 @@ export function AuthProvider({ children }) {
       setUser(nextUser);
       setAuthError(null);
       setLoading(signedOut);
+      // The wait for the reload gets its own time, also after a slow first check.
+      setAuthWaitEnded(false);
     });
     subscribe();
     return () => {

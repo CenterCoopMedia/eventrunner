@@ -36,11 +36,11 @@ function customTokenResult(nextUser) {
 }
 
 function AuthConsumer() {
-  const { user, loading, adminStatus, adminTier, verifyOtpCode, signOut } = useAuth();
+  const { user, loading, authStalled, adminStatus, adminTier, verifyOtpCode, signOut } = useAuth();
   const [result, setResult] = useState('waiting');
   return <>
     <output aria-label="Account">{user ? `${user.uid}: ${user.emailVerified ? 'verified' : 'unverified'}` : 'signed out'}</output>
-    <output aria-label="Account check">{loading ? 'open' : 'done'}</output>
+    <output aria-label="Account check">{authStalled ? 'stalled' : loading ? 'open' : 'done'}</output>
     <output aria-label="Admin access">{adminStatus}: {adminTier || 'none'}</output>
     <output aria-label="OTP result">{result}</output>
     <button type="button" onClick={async () => {
@@ -290,6 +290,25 @@ describe('account change in one tab', () => {
     // A later auth event, even the first account again, does not reopen the tree.
     await act(async () => publishAuth({ ...UNVERIFIED }));
     expect(screen.queryByLabelText('Account')).not.toBeInTheDocument();
+  });
+
+  it('gives the reload its own wait after a slow first check (issue 2658)', async () => {
+    vi.useFakeTimers();
+    try {
+      auth.currentUser = null;
+      vi.mocked(onAuthStateChanged).mockImplementation((_auth, next) => { authListener = next; return () => {}; });
+      renderAuth();
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+      expect(screen.getByLabelText('Account check')).toHaveTextContent('stalled');
+      await act(async () => publishAuth({ ...UNVERIFIED }));
+      expect(screen.getByLabelText('Account check')).toHaveTextContent('done');
+      await act(async () => publishAuth(null));
+      expect(screen.getByLabelText('Account check')).toHaveTextContent('open');
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+      expect(screen.getByLabelText('Account check')).toHaveTextContent('stalled');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('knows at once that a page opened signed out', async () => {
