@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { isCanonicalPagePath } from 'shared/routing';
 import { criticalFontTags } from './criticalFonts.js';
 import { isNetworkOnlyPath } from './src/lib/offlineRoutes.js';
-import { isAdminModule, networkOnlyPageModules, savedAppRoutes } from './routeModules.js';
+import { isAdminModule, isMapLibrary, networkOnlyPageModules, savedAppRoutes } from './routeModules.js';
 
 export function offlineBundle({ root, generatedDir, project }) {
   const require = createRequire(path.join(root, 'vite.config.js'));
@@ -28,10 +28,10 @@ export function offlineBundle({ root, generatedDir, project }) {
         const routes = [...contentRoutes, ...savedAppRoutes(root, contentRoutes)];
         const files = new Set(['app-shell.html', 'branding/favicon.svg', 'manifest.webmanifest']);
         // A saved page runs everything its entry can load, except the pages
-        // whose routes need the network and the admin. The list comes from the
-        // chunk graph, so code moved out of the initial chunk stays saved.
+        // whose routes need the network, the admin and the map library. The list
+        // comes from the chunk graph, so code moved out of the initial chunk stays saved.
         const networkOnly = networkOnlyPageModules(root);
-        const online = (id) => networkOnly.has(id) || isAdminModule(root, id);
+        const online = (id) => networkOnly.has(id) || isAdminModule(root, id) || isMapLibrary(id);
         // Rolldown's chunk.dynamicImports can name a file it later renamed,
         // so dynamic imports resolve through module IDs to their chunks.
         // A dynamically imported stylesheet (leaflet.css) is an asset, not a chunk.

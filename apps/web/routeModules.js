@@ -42,3 +42,12 @@ export function savedAppRoutes(webRoot, savedRoutes) {
 export function isAdminModule(webRoot, id) {
   return id.startsWith(path.join(webRoot, 'src', 'admin') + path.sep);
 }
+
+/**
+ * The map library, 163 KB that a page with no signal cannot use: the pictures
+ * of the map come from openstreetmap.org. AreaMap.jsx then shows its message
+ * and link, and a saved page with a signal loads the library from the site.
+ */
+export function isMapLibrary(id) {
+  return id.includes(`${path.sep}node_modules${path.sep}leaflet${path.sep}`);
+}
