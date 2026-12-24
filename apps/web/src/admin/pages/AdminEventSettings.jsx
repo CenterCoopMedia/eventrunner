@@ -910,7 +910,11 @@ export default function AdminEventSettings() {
   const zoneWords = isKnownTimeZone(form.timezone) ? `On the event’s clock (${form.timezone}).` : 'On the event’s clock.';
   const changedSections = new Set(Object.keys(unsaved.changes).map((key) => SECTION_OF_KEY[key]));
   const sections = SECTIONS.filter((section) => !organization || ORGANIZATION_SECTIONS.has(section.id)).map((section) => ({ ...section, changed: changedSections.has(section.id) }));
-  const languagesError = errorFor('contentLanguages') ?? errorFor('contentLanguages.available');
+  // The server's path ends in "default", which no organizer can find on this page.
+  const firstLanguageError = errorFor('contentLanguages.default')?.replace(/^Default:/, 'Language for a new visitor:');
+  // That field leaves with Spanish, so its error moves to the checkbox.
+  const languagesError = errorFor('contentLanguages') ?? errorFor('contentLanguages.available')
+    ?? (form.contentLanguages.available.includes('es') ? null : firstLanguageError);
   const descriptionLength = form.seo.description.trim().length;
 
   return (
@@ -1008,7 +1012,7 @@ export default function AdminEventSettings() {
                   value={form.contentLanguages.default}
                   onChange={(value) => setGroup('contentLanguages', { default: value })}
                   options={[{ value: 'en', label: 'English' }, { value: 'es', label: 'Spanish' }]}
-                  error={errorFor('contentLanguages.default')}
+                  error={firstLanguageError}
                 />
               ) : null}
             </div>

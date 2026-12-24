@@ -837,6 +837,22 @@ describe('languages', () => {
     expect(offer()).toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('marks the checkbox when a change to the first language stops turning Spanish off', async () => {
+    eventConfig = storedEvent({ contentLanguages: both('en') });
+    callMock.mockRejectedValue(new AdminApiError({
+      code: 'settings-conflict', status: 409,
+      message: 'contentLanguages.default: changed since you opened these settings.',
+    }));
+    render(page());
+    fireEvent.click(offer());
+    save();
+    await waitFor(() => expect(offer()).toHaveAccessibleDescription(/Language for a new visitor: changed since you opened these settings/));
+    // With Spanish on again, the error is at its own field, once.
+    fireEvent.click(offer());
+    expect(offer()).not.toHaveAttribute('aria-invalid');
+    expect(newVisitor()).toHaveAccessibleDescription(/Language for a new visitor: changed since/);
+  });
+
   it('takes a live change to the setting whole when it is not edited here', () => {
     const view = render(page());
     eventConfig = storedEvent({ contentLanguages: both('es') });
