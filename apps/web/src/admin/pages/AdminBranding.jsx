@@ -710,6 +710,7 @@ export default function AdminBranding() {
   const [moreLogosOpen, setMoreLogosOpen] = useState(false);
   const [overrideMode, setOverrideMode] = useState('light');
   const errorRef = useRef(null);
+  const formRef = useRef(null);
   const siteStylePicker = useRef(null);
   // The last committed valid brand colour: the saved one at load and at
   // reseed, then each valid colour committed. brandColourCommitted compares
@@ -949,7 +950,7 @@ export default function AdminBranding() {
 
   return (
     <EditHold holdKey="config/theme">
-    <form className="flex flex-col gap-md" onSubmit={submit} inert={leaveGuard.pending ? '' : undefined}>
+    <form ref={formRef} className="flex flex-col gap-md" onSubmit={submit} inert={leaveGuard.pending ? '' : undefined}>
       <AdminPageHeader
         title="Branding"
         state={<RecordState state={isDirty ? state('dirty') : state('live')} />}
@@ -980,7 +981,7 @@ export default function AdminBranding() {
         onSaveMine={() => { edit.overrule(storedTheme); publish(); }}
         onDiscardMine={() => { reseedFromTheme(theme); adoptTheme(storedTheme); }}
       />
-      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The theme was not published" />
+      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The theme was not published" formRef={formRef} />
       {/* One sentence from the first frame, so a result never moves the page. */}
       <p className="admin-settings-status admin-settings-status--undo" role="status">
         {outcome && (outcome.pressed || outcome.form === form) ? (
