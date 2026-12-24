@@ -137,8 +137,8 @@ export default function EventHero({
       {children}
     </>
   );
-  // The wall's title is as large as its one line allows, and never so large
-  // that its longest word breaks (siteLook.css).
+  // The wall's title is as large as its one line allows. It gets smaller for
+  // its longest word, but not below a readable size (siteLook.css).
   const wordStyle = label ? { '--hero-title-chars': Math.max(8, nameText.trim().length), '--hero-title-word-chars': Math.max(4, ...nameWords.map((word) => word.length)) } : undefined;
   return (
     <div
