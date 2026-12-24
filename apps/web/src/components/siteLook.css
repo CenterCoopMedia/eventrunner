@@ -1463,7 +1463,7 @@
 [data-theme='gallery'] .event-hero--label .event-hero__copy { display: contents; }
 [data-theme='gallery'] .event-hero--label .event-hero__title {
   margin-block-start: var(--space-lg);
-  font-size: min(max(4.5rem, min(var(--hero-title-size), calc(100cqi / (var(--hero-title-chars) * .52)))), calc(100cqi / (var(--hero-title-word-chars) * .62)));
+  font-size: min(max(clamp(3.25rem, 8cqi, 4.5rem), min(var(--hero-title-size), calc(100cqi / (var(--hero-title-chars) * .52)))), calc(100cqi / (var(--hero-title-word-chars) * .62)));
   line-height: 1.02;
   text-wrap: wrap;
 }
@@ -1474,6 +1474,10 @@
   line-height: 1.1;
   letter-spacing: -.03em;
 }
+[data-theme='gallery'] .event-hero--label .event-hero__dateline { column-gap: .6em; }
+[data-theme='gallery'] .event-hero--label .event-hero__dateline > [aria-hidden] { display: none; }
+/* A picture on a wall has an edge in the dark too (eventHeroNight.js). */
+:root[data-theme='gallery'] .event-hero--label.event-hero--night .event-hero__figure .event-hero__art { -webkit-mask-image: none; mask-image: none; }
 [data-theme='gallery'] .event-hero--label .event-hero__figure {
   display: block;
   position: relative;
@@ -1598,7 +1602,7 @@
     align-items: start;
   }
   [data-theme='gallery'] [data-home-look='left'] :is(.page-section:not(.stage-row), .stage-row > section) > * { grid-column: 2; }
-  [data-theme='gallery'] [data-home-look='left'] :is(.page-section:not(.stage-row), .stage-row > section) > .section-boundary { grid-column: 1; grid-row: 1 / span 9; }
+  [data-theme='gallery'] [data-home-look='left'] :is(.page-section:not(.stage-row), .stage-row > section) > .section-boundary { grid-column: 1; grid-row: 1 / span 9; align-self: start; }
   [data-theme='gallery'] [data-home-look='left'] :is(.page-section:not(.stage-row), .stage-row > section) > .section-boundary + * { margin-block-start: 0; }
   [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-xl); }
   [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) > section + .home-figures { grid-column: 1; margin-inline-start: 22rem; }
