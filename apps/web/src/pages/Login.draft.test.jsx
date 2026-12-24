@@ -88,6 +88,8 @@ describe('page-edit recovery through the actual sign-in flow', () => {
     await act(async () => {});
     expect(read()).toBeNull();
     expect(copy.write('late cleanup', 'saved')).toBe(false);
-    expect(screen.getByLabelText('Email address')).toBeVisible();
+    // The reload empties the form, so none is offered before it (#2658).
+    expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Sign-in options' })).toHaveAttribute('aria-busy', 'true');
   });
 });

@@ -755,12 +755,12 @@ describe('the admin shell', () => {
       [null, ['Overview', 'Set up your site', 'What’s new']],
       ['Content', ['Pages', 'Coming-soon page', 'Updates', 'Timeline', 'Media', 'Version history', 'Unpublished changes']],
       ['Program', ['Events']],
-      ['Payments', ['Invoices']],
+      ['Accounts and payments', ['Accounts', 'Invoices']],
       ['Communications', ['Announcements', 'Event email list', 'Email log']],
       ['Operations', ['Feedback', 'Change requests', 'Data export']],
       ['Settings', ['Site', 'Features', 'Branding', 'Email design', 'Web address', 'Access']],
     ]);
-    expect(tierScope({ events: true }).staff).toMatch(/Events, Invoices, .* Site and Email design$/);
+    expect(tierScope({ events: true }).staff).toMatch(/Events, Accounts, Invoices, .* Site and Email design$/);
   });
 
   // A phone that runs scripts: the menu sheet starts closed, so the count

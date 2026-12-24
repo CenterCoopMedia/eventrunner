@@ -34,6 +34,14 @@ describe('the fields of a refusal', () => {
     ]);
   });
 
+  it('says that a picture left the media library, on its field or as the message (issue 2622)', () => {
+    const words = 'This image was removed from the media library. Choose another image.';
+    const gone = (field) => new AdminApiError({ code: 'media-unavailable', status: 409, message: `${field}: ${words}` });
+    expect(contentError(gone('image'), { labels: { image: 'Picture' } }).fieldErrors).toEqual([{ field: 'image', message: `Picture: ${words}` }]);
+    expect(contentError(gone('images.2.url'), { named }).fieldErrors).toEqual([{ field: 'images.2.url', message: `Picture 2: ${words}` }]);
+    expect(contentError(gone('body'), { labels: {}, named })).toMatchObject({ message: words, fieldErrors: [] });
+  });
+
   it('still drops a key the form does not show', () => {
     expect(contentError(refusal('schemaVersion: must be 1; No key at all.'), { labels: { title: 'Title' }, named }).fieldErrors).toEqual([]);
   });

@@ -87,6 +87,7 @@ export function refusedBeforeDelete(error) {
 /**
  * @param {object} props
  * @param {object} props.row the account, as the page's `users` listener delivers it
+ * @param {boolean} [props.organization] an organization site shows the contact facts and the delete only
  * @param {string[]} [props.blockedBadges] folded labels staff removed and no operator reversed
  * @param {boolean} [props.blockedBadgesFailed] the read of `blockedBadges` failed and is being retried
  * @param {boolean} [props.isOperator] operators alone reverse a removal (ADR 0011 section 4)
@@ -98,7 +99,7 @@ export function refusedBeforeDelete(error) {
  *   every failure, whatever its shape; the page decides where it shows
  */
 export default function AttendeeRecordPanel({
-  row, blockedBadges, blockedBadgesFailed = false, isOperator = false, registrationForm = null, answers = [], deleteError = null, draft = null, onDraftChange, onBusyChange, onDeleteStart, onDeleted, onDeleteFailed,
+  row, organization = false, blockedBadges, blockedBadgesFailed = false, isOperator = false, registrationForm = null, answers = [], deleteError = null, draft = null, onDraftChange, onBusyChange, onDeleteStart, onDeleted, onDeleteFailed,
 }) {
   const call = useAdminApi();
   const { showToast } = useToast();
@@ -264,7 +265,7 @@ export default function AttendeeRecordPanel({
         ) : null}
       </dl>
 
-      {badgeList.length ? (
+      {badgeList.length && !organization ? (
         <div className="flex flex-col gap-xs">
           <h3 className="text-admin-base font-bold">Custom badges</h3>
           <p className={fieldHintClass}>
@@ -316,11 +317,12 @@ export default function AttendeeRecordPanel({
           </ul>
         </div>
       ) : null}
-      {blockedBadgesFailed ? (
+      {blockedBadgesFailed && !organization ? (
         <Notice tone="caution" message="Removed custom badges could not be loaded, so this record may not list all of them. The page keeps trying." />
       ) : null}
       {badgeError ? <Notice tone="error" message={badgeError} /> : null}
 
+      {organization ? null : (<>
       <AttendeeAnswers form={registrationForm} records={answers} />
       <form
         className="flex flex-col gap-sm"
@@ -348,6 +350,7 @@ export default function AttendeeRecordPanel({
           {status ? <SaveStatus message={status} /> : null}
         </div>
       </form>
+      </>)}
 
       <div className="flex flex-col gap-xs">
         {row.speakerId ? <p className={fieldHintClass}>{SPEAKER_LINKED_REASON}</p> : null}
@@ -356,10 +359,12 @@ export default function AttendeeRecordPanel({
             trigger="Delete account"
             title={`Delete the account for ${name}`}
             confirmLabel="Delete this account"
-            busyLabel="Deleting the attendee…"
+            busyLabel="Deleting the account…"
             busy={deleting}
             disabled={Boolean(row.speakerId) || deleting}
-            consequence="This removes the account, its directory profile, its shared schedule, its sign-in, its saved sessions, its private notes, its profile photo, its change requests, its organization representative access and any edit it sent for review, its registration answers, its session pitches, and its ticket claim. The ticket record, sent email records, feedback, session reactions, and the admin log stay."
+            consequence={organization
+              ? 'This removes the account, its sign-in, its profile and photo, and the change requests it sent. It does not remove sign-ups for events or an address on the event email list: delete those in Events and in Event email list. Sent email records, feedback, and the admin log stay.'
+              : 'This removes the account, its directory profile, its shared schedule, its sign-in, its saved sessions, its private notes, its profile photo, its change requests, its organization representative access and any edit it sent for review, its registration answers, its session pitches, and its ticket claim. The ticket record, sent email records, feedback, session reactions, and the admin log stay.'}
             permanence="This cannot be undone."
             seen={seenStatus(row)}
             onConfirm={deleteAccount}

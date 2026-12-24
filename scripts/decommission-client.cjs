@@ -89,7 +89,9 @@ async function finish(ctx, label, origin, operation) {
   let current = operation;
   for (let poll = 0; !current.done; poll += 1) {
     if (poll >= 240) throw new Error(`${label}: the operation did not finish`);
-    await ctx.deps.sleep(5000);
+    // Look first: a purge waits for the deletes of some 200 functions one by
+    // one, and most are done before their turn.
+    if (poll) await ctx.deps.sleep(5000);
     current = await google(ctx, label, `${origin}/${current.name}`);
   }
   if (current.error) throw new Error(`${label}: operation failed (${current.error.code || 'unknown'})`);
@@ -626,6 +628,8 @@ async function requireEmptySite(ctx) {
   const queries = Object.entries(PEOPLE_RECORDS).flatMap(([kind, names]) => names.map((name) => ({ kind, name, sign: 1, query: db.collection(name) })));
   // Owners and Editors run the site and do not attend (functions/src/admin/eventStats.cjs).
   queries.push({ kind: 'attendees', name: 'site team users', sign: -1, query: db.collection('users').where('role', '==', 'site_team') });
+  // A deleted sign-up leaves a record without the person (functions/src/events/signupList.cjs).
+  queries.push({ kind: 'sign-ups', name: 'deleted sign-ups', sign: -1, query: db.collection('event_signups').where('status', '==', 'deleted') });
   let snapshots;
   try {
     snapshots = await db.runTransaction((tx) => Promise.all(queries.map(({ query }) => tx.get(query.count()))), { readOnly: true });

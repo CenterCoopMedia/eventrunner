@@ -32,6 +32,8 @@ vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast
 const saveTextFileMock = vi.fn();
 vi.mock('../downloadFile.js', () => ({ saveTextFile: (...args) => saveTextFileMock(...args) }));
 
+let features = {};
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features }) }));
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ adminTier: 'staff' }) }));
 // The lazy badge report panel has its own test (CustomBadgeReports.test.jsx).
 vi.mock('../customBadgeReportSource.js', () => ({
@@ -42,6 +44,7 @@ vi.mock('../customBadgeReportSource.js', () => ({
 import AdminAttendees from './AdminAttendees.jsx';
 
 beforeEach(() => {
+  features = {};
   registrationMock.mockReset().mockResolvedValue({ names: {}, records: [], form: null });
 });
 
@@ -709,6 +712,54 @@ describe('AdminAttendees record and delete', () => {
     expect(within(list).getByText('2026')).toBeInTheDocument();
   });
 
+  it('lists the accounts of an organization site and deletes one, with no conference part', async () => {
+    features = { events: true };
+    callMock.mockReset();
+    callMock.mockResolvedValueOnce({ ok: true, uid: 'uid-ada', removed: {} });
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row({ customBadges: ['Early bird'], pastAttendance: ['2024'] }), row({ id: 'uid-team', role: 'site_team', displayName: 'Tam Editor' })]);
+
+    expect(screen.getByRole('heading', { name: 'Accounts', level: 1 })).toBeVisible();
+    expect(screen.getAllByText('1 account')[0]).toBeVisible();
+    expect(table().getAllByRole('columnheader').map((cell) => cell.textContent)).not.toContain('Access');
+    for (const name of ['Refresh registration', /^Approve/, /^Download/]) expect(screen.queryByRole('button', { name })).toBeNull();
+
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
+    const panel = within(screen.getByRole('dialog'));
+    expect(panel.getByText('ada@example.com')).toBeVisible();
+    for (const text of ['No ticket', 'Custom badges', 'Past attendance']) expect(panel.queryByText(text)).toBeNull();
+    fireEvent.click(panel.getByRole('button', { name: 'Close' }));
+    expect(document.body.textContent).not.toMatch(/attendee|ticket/i);
+
+    await deleteFromPanel();
+    expect(callMock).toHaveBeenCalledWith('deleteAttendee', { uid: 'uid-ada', expected: { registrationStatus: 'pending', approvalSource: null } });
+    expect(screen.getByText('Deleted the account for Ada Lovelace.')).toBeVisible();
+    expect(registrationMock).not.toHaveBeenCalled();
+  });
+
+  it('drops the conference registration when the live settings name an organization site', async () => {
+    const unclaimed = [{ id: 't1', email: 'holder@example.com', name: 'Hal Holder', label: 'Ticket not yet claimed', uid: null, paid: false }];
+    registrationMock.mockResolvedValue({ names: {}, records: [], form: null, unclaimed });
+    const loaded = render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row()]);
+    expect(table().getByText('Hal Holder')).toBeVisible();
+    features = { events: true };
+    loaded.rerender(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    expect(table().queryByText('Hal Holder')).toBeNull();
+    expect(table().getByText('Ada Lovelace')).toBeVisible();
+    loaded.unmount();
+
+    // The settings arrive while the registration read is still open.
+    features = {};
+    registrationMock.mockReturnValue(new Promise(() => {}));
+    const pending = render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row()]);
+    expect(screen.queryByRole('table')).toBeNull();
+    features = { events: true };
+    pending.rerender(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    expect(table().getByText('Ada Lovelace')).toBeVisible();
+  });
+
   it('states a completed delete at page level and moves focus to it once the row has left', async () => {
     callMock.mockReset();
     callMock.mockResolvedValueOnce({ ok: true, uid: 'uid-ada', removed: {} });
@@ -752,7 +803,7 @@ describe('AdminAttendees record and delete', () => {
     let finish;
     callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     fireEvent.click(screen.getByRole('button', { name: 'Try the delete again' }));
-    const busy = screen.getByRole('button', { name: 'Deleting the attendee…' });
+    const busy = screen.getByRole('button', { name: 'Deleting the account…' });
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute('aria-busy', 'true');
     await act(async () => { finish({ ok: true, uid: 'uid-ada', removed: {} }); });

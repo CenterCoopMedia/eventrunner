@@ -44,6 +44,17 @@ test('an operator saves the form, the revision goes up, and an audit row names i
   assert.equal((await save(db, 'operator', { expectedRevision: 1, form: { ...FORM, custom: [] } })).body.revision, 2);
 });
 
+test('a form over the size limit names its longest text (issue 2622)', async () => {
+  const db = makeFakeDb({ 'config/bootstrap': bootstrap });
+  const long = { ...FORM.custom[0], id: 'q_long', help: 'x'.repeat(70 * 1024) };
+  const refused = await save(db, 'operator', { expectedRevision: 0, form: { ...FORM, custom: [FORM.custom[0], long] } });
+  assert.equal(refused.statusCode, 413);
+  assert.equal(refused.body.error.message, 'custom.1.help: The registration form is too large. Shorten this text.');
+  for (const form of [null, 'x'.repeat(70 * 1024), { custom: [null], standard: 'x'.repeat(70 * 1024) }]) {
+    assert.ok([400, 413].includes((await save(db, 'operator', { expectedRevision: 0, form })).statusCode));
+  }
+});
+
 test('a save against an older revision is refused and changes nothing', async () => {
   const db = makeFakeDb({ 'config/bootstrap': bootstrap, 'config/registration_form': { ...FORM, revision: 3 } });
   const stale = await save(db, 'operator', { expectedRevision: 2, form: { ...FORM, custom: [] } });

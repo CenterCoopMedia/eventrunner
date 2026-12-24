@@ -68,10 +68,12 @@ function requireOrder(snap, provider) {
   if (!order || !scopeMatches(order, provider)) fail(404, 'not-found', 'Order not found.');
   return { ...order, id: snap.id };
 }
+/** A ticket the organizer imported before the site sold its own. It has no order here, so no payment to check. */
+function isImported(ticket) { return ticket.provider === 'manual'; }
 function auditRef(db) { return db.collection(AUDIT).doc(randomUUID()); }
-function audit(tx, ref, { action, actor, now, orderId = null, ticketIds = [], reason = null, details = {} }) {
+function audit(tx, ref, { action, actor, now, orderId = null, ticketIds = [], reason = null, details = {}, docPath = null }) {
   tx.create(ref, {
-    action: `ticketing.${action}`, docPath: orderId ? `${ORDERS}/${orderId}` : `${CATALOG}/current`,
+    action: `ticketing.${action}`, docPath: docPath || (orderId ? `${ORDERS}/${orderId}` : `${CATALOG}/current`),
     uid: actor.uid, actorUid: actor.uid, actorEmail: actor.email || null, at: now(), orderId, ticketIds, reason, details,
   });
 }
@@ -87,10 +89,11 @@ function publicTicket(ticket, id) {
     createdAt: iso(ticket.createdAt), updatedAt: iso(ticket.updatedAt),
   };
 }
-/** The ticket for staff, with the arrivals they allowed on the wrong day. An attendee never gets these. */
+/** The ticket for staff: whether it was imported, and the arrivals they allowed on the wrong day. An attendee never gets these. */
 function staffTicket(ticket, id) {
   return {
     ...publicTicket(ticket, id),
+    imported: isImported(ticket),
     wrongDays: arrivalsOf(ticket).filter(({ wrongDay }) => wrongDay)
       .map(({ at, wrongDay }) => ({ at: iso(at), day: wrongDay.day, reason: wrongDay.reason })),
   };
@@ -312,7 +315,8 @@ async function listCommerce({ db, provider, body, kind }) {
   const limit = body.limit === undefined ? 25 : Number(body.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE) fail(400, 'bad-request', `Choose a page size from 1 to ${MAX_PAGE}.`);
   const isOrders = kind === 'orders';
-  let query = db.collection(isOrders ? ORDERS : TICKETS).where('provider', '==', 'stripe');
+  let query = isOrders ? db.collection(ORDERS).where('provider', '==', 'stripe')
+    : db.collection(TICKETS).where('provider', 'in', ['stripe', 'manual']);
   if (isOrders) query = orderPage(query, body);
   else {
     query = query.orderBy('externalId');
@@ -329,6 +333,7 @@ async function listCommerce({ db, provider, body, kind }) {
     last = isOrders ? { createdAt: iso(row.createdAt), id: doc.id } : row.externalId || doc.id;
     let inScope = false;
     if (isOrders) inScope = scopeMatches(row, provider);
+    else if (isImported(row)) inScope = true;
     else if (safeDocId(row.orderId)) {
       if (!orderCache.has(row.orderId)) {
         const parent = await db.collection(ORDERS).doc(row.orderId).get();
@@ -805,7 +810,7 @@ async function ticketForDay(db, tx, ticket, today, arrived) {
   const nameOf = (row) => `${row.firstName} ${row.lastName}`.trim().toLowerCase();
   const rows = await tx.get(db.collection(TICKETS).where('email', '==', ticket.email).limit(MAX_PAGE));
   const other = rows.docs.map((snap) => ({ ...snap.data(), id: snap.id })).find((row) => row.id !== ticket.externalId
-    && row.provider === 'stripe' && row.eventId === ticket.eventId && row.status === 'valid' && nameOf(row) === nameOf(ticket)
+    && (isImported(row) || (row.provider === 'stripe' && row.eventId === ticket.eventId)) && row.status === 'valid' && nameOf(row) === nameOf(ticket)
     && (!row.dayIds || row.dayIds.includes(today)) && !arrived(row));
   return other ? { id: other.id, ticketClass: other.ticketClass || '' } : null;
 }
@@ -835,12 +840,18 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         await requireWrites(db, tx);
         const ref = db.collection(TICKETS).doc(ticketId);
         const snap = await tx.get(ref);
-        if (!snap.exists || snap.data().provider !== 'stripe') return { result: 'invalid', ticket: null };
-        const ticket = snap.data();
-        if (!safeDocId(ticket.orderId)) return { result: 'invalid', ticket: null };
-        const parent = await tx.get(db.collection(ORDERS).doc(ticket.orderId));
-        const order = parent.exists ? parent.data() : null;
-        if (!scopeMatches(order, provider) || !order.ticketIds?.includes(ticketId)) return { result: 'invalid', ticket: null };
+        const ticket = snap.exists ? snap.data() : null;
+        if (!ticket) return { result: 'invalid', ticket: null };
+        const imported = isImported(ticket);
+        let paid = imported;
+        if (!imported) {
+          if (ticket.provider !== 'stripe' || !safeDocId(ticket.orderId)) return { result: 'invalid', ticket: null };
+          const parent = await tx.get(db.collection(ORDERS).doc(ticket.orderId));
+          const order = parent.exists ? parent.data() : null;
+          if (!scopeMatches(order, provider) || !order.ticketIds?.includes(ticketId)) return { result: 'invalid', ticket: null };
+          paid = isOrderFulfilled(order);
+        }
+        const subject = { ticketIds: [ticketId], ...(imported ? { docPath: ref.path } : { orderId: ticket.orderId }) };
         const account = ticket.claimedByUid ? await tx.get(db.collection('users').doc(ticket.claimedByUid)) : null;
         const reviewedTicket = (value) => ({
           ...staffTicket(value, ticketId), confirmationVersion: confirmationVersion(ref.path, value),
@@ -852,10 +863,10 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
           // Only the latest arrival: an earlier day's arrival is a separate fact.
           const patch = { ...arrivalPatch(arrivalsOf(ticket).slice(0, -1)), updatedAt: now() };
           tx.update(ref, patch);
-          audit(tx, logRef, { action: 'check-in-corrected', actor, now, orderId: ticket.orderId, ticketIds: [ticketId], reason, details: { arrival: iso(ticket.checkedInAt) } });
+          audit(tx, logRef, { action: 'check-in-corrected', actor, now, ...subject, reason, details: { arrival: iso(ticket.checkedInAt) } });
           return { result: 'corrected', ticket: reviewedTicket({ ...ticket, ...patch }) };
         }
-        if (ticket.status !== 'valid' || !isOrderFulfilled(order) ||
+        if (ticket.status !== 'valid' || !paid ||
             (account?.exists && account.data().registrationStatus === 'revoked')) return { result: 'invalid', ticket: dto };
         const at = now();
         const event = (await tx.get(db.collection('config').doc('event'))).data();
@@ -872,7 +883,7 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         const patch = { ...arrivalPatch([...arrivalsOf(ticket), arrival]), updatedAt: at };
         tx.update(ref, patch);
         audit(tx, logRef, {
-          action: wrongDay ? 'admitted-wrong-day' : 'checked-in', actor, now, orderId: ticket.orderId, ticketIds: [ticketId],
+          action: wrongDay ? 'admitted-wrong-day' : 'checked-in', actor, now, ...subject,
           reason: wrongDayReason, details: wrongDay ? { dayIds: ticket.dayIds, day: today } : {},
         });
         return { result: 'checked_in', today, ticket: reviewedTicket({ ...ticket, ...patch }) };
@@ -904,10 +915,10 @@ function createTicketingMyTicketsHandler({ db, provider, auth }) {
     const snap = await query.limit(MAX_PAGE + 1).get();
     const page = snap.docs.slice(0, MAX_PAGE);
     const candidates = page.map((row) => ({ id: row.id, ticket: row.data() }))
-      .filter(({ ticket }) => ticket.provider === provider.name);
+      .filter(({ ticket }) => ticket.provider === provider.name || (provider.name === 'stripe' && isImported(ticket)));
     const scopedOrders = new Set();
     if (provider.name === 'stripe') {
-      const orderIds = [...new Set(candidates.map(({ ticket }) => ticket.orderId).filter(safeDocId))];
+      const orderIds = [...new Set(candidates.filter(({ ticket }) => !isImported(ticket)).map(({ ticket }) => ticket.orderId).filter(safeDocId))];
       if (orderIds.length) {
         const orders = db.collection(ORDERS);
         const parents = await db.getAll(...orderIds.map((id) => orders.doc(id)));
@@ -918,7 +929,7 @@ function createTicketingMyTicketsHandler({ db, provider, auth }) {
     }
     const tickets = [];
     for (const { id, ticket } of candidates) {
-      if (provider.name === 'stripe' && !scopedOrders.has(ticket.orderId)) continue;
+      if (ticket.provider === 'stripe' && !scopedOrders.has(ticket.orderId)) continue;
       const dto = publicTicket(ticket, id);
       delete dto.claimedByUid;
       tickets.push({ ...dto, claimedByMe: true });

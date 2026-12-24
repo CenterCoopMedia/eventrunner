@@ -36,10 +36,11 @@ function customTokenResult(nextUser) {
 }
 
 function AuthConsumer() {
-  const { user, adminStatus, adminTier, verifyOtpCode, signOut } = useAuth();
+  const { user, loading, authStalled, adminStatus, adminTier, verifyOtpCode, signOut } = useAuth();
   const [result, setResult] = useState('waiting');
   return <>
     <output aria-label="Account">{user ? `${user.uid}: ${user.emailVerified ? 'verified' : 'unverified'}` : 'signed out'}</output>
+    <output aria-label="Account check">{authStalled ? 'stalled' : loading ? 'open' : 'done'}</output>
     <output aria-label="Admin access">{adminStatus}: {adminTier || 'none'}</output>
     <output aria-label="OTP result">{result}</output>
     <button type="button" onClick={async () => {
@@ -268,11 +269,13 @@ describe('same-account OTP credential refresh', () => {
 // Issue 1017: the Firestore cache belongs to the tab. A sign-out reloads the
 // page; another account in the same document is never published to it.
 describe('account change in one tab', () => {
-  it('reloads the page after a sign-out and shows the signed-out state until then', async () => {
+  it('reloads the page after a sign-out and leaves the account unknown until then', async () => {
     renderAuth();
     await act(async () => publishAuth(null));
     expect(reloadPage).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText('Account')).toHaveTextContent('signed out');
+    // No page offers a sign-in form that the reload would empty (#2658).
+    expect(screen.getByLabelText('Account check')).toHaveTextContent('open');
   });
 
   it.each([
@@ -287,6 +290,33 @@ describe('account change in one tab', () => {
     // A later auth event, even the first account again, does not reopen the tree.
     await act(async () => publishAuth({ ...UNVERIFIED }));
     expect(screen.queryByLabelText('Account')).not.toBeInTheDocument();
+  });
+
+  it('gives the reload its own wait after a slow first check (issue 2658)', async () => {
+    vi.useFakeTimers();
+    try {
+      auth.currentUser = null;
+      vi.mocked(onAuthStateChanged).mockImplementation((_auth, next) => { authListener = next; return () => {}; });
+      renderAuth();
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+      expect(screen.getByLabelText('Account check')).toHaveTextContent('stalled');
+      await act(async () => publishAuth({ ...UNVERIFIED }));
+      expect(screen.getByLabelText('Account check')).toHaveTextContent('done');
+      await act(async () => publishAuth(null));
+      expect(screen.getByLabelText('Account check')).toHaveTextContent('open');
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+      expect(screen.getByLabelText('Account check')).toHaveTextContent('stalled');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('knows at once that a page opened signed out', async () => {
+    auth.currentUser = null;
+    renderAuth();
+    await act(async () => publishAuth(null));
+    expect(reloadPage).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Account check')).toHaveTextContent('done');
   });
 
   it('does not reload when the first account signs in or the same account refreshes', async () => {

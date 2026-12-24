@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module';
 import { FieldValue } from 'firebase-admin/firestore';
 import { editAsAgent, test, expect } from './fixtures.mjs';
-import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminAuth, adminDb, adminIdToken, callFunction, ensureUser, signIn } from './helpers.mjs';
 
 const { newsKey } = createRequire(import.meta.url)('../functions/src/events/eventEmail.cjs');
 
@@ -87,6 +87,42 @@ test.describe.serial('the events admin', () => {
     await visitor.goto('/');
     await expect(visitor.getByRole('heading', { level: 2 }).first()).toHaveText('E2E records clinic');
     await visitor.close();
+  });
+
+  test('staff delete the account of a person who asks for it', async ({ page, context }) => {
+    test.setTimeout(240_000);
+    await editAsAgent(context);
+    await signIn(page, ADMIN_EMAIL);
+    for (const width of [1440, 390]) {
+      const name = `Rae Okonkwo ${width}`;
+      const uid = await ensureUser(`e2e-account-${width}@example.test`);
+      const user = doc(`users/${uid}`);
+      await expect.poll(async () => (await user.get()).exists, { timeout: 30_000 }).toBe(true);
+      await user.set({ displayName: name }, { merge: true });
+
+      await page.setViewportSize({ width, height: 900 });
+      const slow = await context.newPage();
+      await slow.setViewportSize({ width, height: 900 });
+      await slow.addInitScript(watchShift);
+      await slowNetwork(slow);
+      await slow.goto('/admin/attendees', { timeout: 120_000 });
+      await expect(slow.getByText(name).filter({ visible: true })).toBeVisible({ timeout: 120_000 });
+      expect(await slow.evaluate(() => globalThis.__shift)).toBeLessThanOrEqual(0.005);
+      await slow.close();
+
+      await page.goto('/admin/attendees');
+      await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible();
+      await page.getByLabel('Search accounts', { exact: true }).fill(name);
+      await page.screenshot({ path: `${EVIDENCE}/accounts-${width}.png` });
+      await page.getByRole('button', { name: new RegExp(`^${name}`) }).filter({ visible: true }).click();
+      const panel = page.getByRole('dialog', { name });
+      await panel.getByRole('button', { name: 'Delete account' }).click();
+      await page.screenshot({ path: `${EVIDENCE}/accounts-delete-${width}.png` });
+      await panel.getByRole('button', { name: 'Delete this account' }).click();
+      await expect(page.getByText(`Deleted the account for ${name}.`)).toBeFocused();
+      expect((await user.get()).exists).toBe(false);
+      await expect(adminAuth().getUser(uid)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+    }
   });
 
   test('a new event takes its meeting link at once, and a link in the description moves there', async ({ page, context }) => {

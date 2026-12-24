@@ -581,7 +581,7 @@ test('a status change names the status it saw; a teammate\'s newer status is not
   assert.equal(stale.ok, false);
   assert.equal(stale.status, 409);
   assert.equal(stale.code, 'status-conflict');
-  assert.match(stale.message, /Published/);
+  assert.match(stale.message, /^status: Someone changed this speaker’s status to Published\. /);
   assert.deepEqual(db.writes, [], 'a refused status change writes nothing, the other fields included');
   assert.equal(db.read('speakers', 's1').status, 'approved');
 

@@ -860,6 +860,7 @@ test('a venue map cannot add an image whose replacement has reserved deletion', 
   await createUpdateEventConfigHandler(deps)(makeReq({ event: { venue: { map: { image, alt: 'Floor plan', markers: [] } } } }), res);
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.error.code, 'media-unavailable');
+  assert.match(res.body.error.message, /^venue\.map\.image: This image was removed /);
   assert.deepEqual(deps.db.docs.get('config/event'), event);
 });
 
@@ -872,6 +873,7 @@ test('the email design cannot take an image that was removed from the library', 
   await createUpdateEmailDesignHandler(deps)(makeReq({ email: { design: 'picture', headerImage, alt: 'A full room' } }), res);
   assert.equal(res.statusCode, 409);
   assert.equal(res.body.error.code, 'media-unavailable');
+  assert.match(res.body.error.message, /^headerImage: This image was removed /);
   assert.equal(deps.db.docs.get('config/email'), undefined);
 });
 

@@ -130,6 +130,18 @@ describe('StripeTicketList create account from ticket', () => {
   });
 });
 
+describe('StripeTicketList imported tickets', () => {
+  it('says that a ticket was imported, and opens no order for it', async () => {
+    const row = { email: 'a@example.test', ticketClass: 'General', status: 'valid', addOns: [] };
+    const call = vi.fn().mockResolvedValue({ tickets: [
+      { ...row, externalId: 'SHEET-7', orderId: 'SHEET-7', imported: true }, { ...row, externalId: 'sold-1', orderId: 'order-1', imported: false },
+    ], nextCursor: null });
+    render(<StripeTicketList call={call} kind="tickets" catalog={null} timezone="UTC" refreshToken={0} onOpenOrder={vi.fn()} />);
+    expect(await screen.findByRole('cell', { name: 'Imported' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^View order for ticket/ })).toHaveLength(1);
+  });
+});
+
 describe('StripeTicketList check-in column', () => {
   it('names every day the attendee came, for new and old records', async () => {
     const row = { orderId: 'order-1', email: 'a@example.test', ticketClass: 'General', status: 'valid', addOns: [] };

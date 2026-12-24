@@ -388,7 +388,7 @@ async function applyUpdateSpeaker({
         err.conflict = {
           status: 409,
           code: 'status-conflict',
-          message: `Someone changed this speaker’s status to ${STATUS_LABELS[fromStatus] ?? fromStatus}. Reload the speaker before you change the status.`,
+          message: `status: Someone changed this speaker’s status to ${STATUS_LABELS[fromStatus] ?? fromStatus}. Reload the speaker before you change the status.`,
         };
         throw err;
       }

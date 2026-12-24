@@ -223,7 +223,7 @@ The admin opens here, for staff and operators alike. The page states how the eve
 
 ### The overview of an organization
 
-The site of an organization runs small events and no conference, so its overview has no registration funnel and no milestones. **Content readiness** has a row for **Small events**. Pages that only a conference uses, such as Speakers, Attendees and Ticketing, are not on the rail, and their addresses open the overview.
+The site of an organization runs small events and no conference, so its overview has no registration funnel and no milestones. **Content readiness** has a row for **Small events**. Pages that only a conference uses, such as Speakers and Ticketing, are not on the rail, and their addresses open the overview.
 
 **Plan a conference.** A conference is always a site of its own, with its own schedule, speakers and tickets. The panel gives the steps:
 
@@ -724,6 +724,16 @@ The server refuses a delete in four cases, and says why:
 
 **If a delete stops part way.** When the account has left the directory but some of its data did not clear, the page keeps a notice with **Try the delete again**. The page does the same when the answer does not arrive, for example after a timeout or a dropped connection, because the delete may have started. Select it until the page says the account is deleted. Each retry clears only what is left, and records itself in the admin log. For up to an hour after the delete, the person's open session can still claim a ticket; a retry also releases a ticket claim made after the delete. A refusal made before anything was deleted, such as a speaker-linked account, shows in the record itself.
 
+### Accounts on an organization site
+
+A site that runs small events has **Accounts and payments → Accounts** in place of Attendees. It lists the people who signed in to the site, without your team. It has a search, and no approval, tickets, badges or download.
+
+**When a person asks you to delete their data**, look in three places, because each one is separate:
+
+1. **Accounts**: open the account, select **Delete account**, then **Delete this account**.
+2. **Events**: open **Sign-ups** for each event the person signed up for, and delete the person there.
+3. **Event email list**: select **Delete** next to the address.
+
 ## Ticketing
 
 Open **Registration and tickets → Ticketing** to manage tickets. With Stripe, attendees answer the questions from **Registration form** at checkout after you publish tickets. With other providers, attendees answer on **Complete your registration** after signing in.
@@ -772,6 +782,8 @@ On the ticket page a buyer chooses a quantity with minus and plus buttons. The b
 ### Orders, admission, and support
 
 **Orders** searches purchaser email or order reference and filters by **Payment state** and **Refund state**. Open the order reference for **Order details**. **Admission tickets** searches attendee email or ticket code and filters by ticket type, admission, claim, and check-in state. **Load more orders** and **Load more tickets** continue the current submitted search.
+
+If you imported tickets before the site began to sell its own, they stay valid. They are in **Admission tickets** with **Imported** in place of an order, attendees see them in `/tickets/mine`, and staff check them in with the same code field.
 
 In an order, staff can **Refresh order**, **Resend ticket confirmation**, or **Correct attendee**. Claimed or checked-in tickets permit name corrections but keep their email locked. There is no in-app ticket transfer. An order whose names the site deleted a year after the event shows the date in place of the purchaser. It keeps its amounts and the link to Stripe, and has no tickets to change or email. The purchaser can see the payment details. A valid seat joins the attendee's account when their verified email matches the seat. The confirmation link fills in the order reference so the attendee can open their tickets. Attendees can use **Print tickets** in `/tickets/mine` to show a code staff can look up.
 

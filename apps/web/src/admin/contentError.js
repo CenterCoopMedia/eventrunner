@@ -1,7 +1,7 @@
 // Content screens keep server diagnostics out of the organizer's message;
 // the words come from the shared mapping (admin/userMessage.js).
 import { isUnconfirmedError } from '../lib/authedWrite.js';
-import { describeError } from './userMessage.js';
+import { describeError, reasonOf } from './userMessage.js';
 
 /**
  * The server's own reason for a field that `named` lists, after the name
@@ -13,7 +13,7 @@ function namedError({ field, message }, named) {
   const [, root, bracket, dotted] = /^(\w+)(?:\[(\d+)\]|\.(\d+))?/.exec(field ?? '') ?? [];
   if (!Object.hasOwn(named, root ?? '')) return null;
   const row = bracket ? Number(bracket) + 1 : dotted;
-  return { field, message: `${named[root]}${row ? ` ${row}` : ''}: ${message.slice(message.indexOf(': ') + 2)}` };
+  return { field, message: `${named[root]}${row ? ` ${row}` : ''}: ${reasonOf({ field, message })}` };
 }
 
 /** `labels`: fields that show "Check <label>". `named`: fields and lists that show the server's reason. */
@@ -28,10 +28,12 @@ export function contentError(error, { labels = {}, named = {}, fallback } = {}) 
   // message keeps the form, and nothing was published.
   // A refused delete or publish of a record someone else changed says what is stored now (#2265).
   if (error?.code === 'already-done' || error?.code === 'stale-confirmation') return { code: error.code, message: error.message, fieldErrors: [] };
+  // A picture that left the media library (#2622): only the server's reason says so.
+  const removed = error?.code === 'media-unavailable';
   const fieldErrors = (error?.fieldErrors ?? []).map((item) => (labels[item.field]
-    ? { field: item.field, message: `Check ${labels[item.field].toLowerCase()} and try again.` }
+    ? { field: item.field, message: removed ? `${labels[item.field]}: ${reasonOf(item)}` : `Check ${labels[item.field].toLowerCase()} and try again.` }
     : namedError(item, named))).filter(Boolean);
-  const { message, report } = describeError(error, { serverText: false, fallback, action: 'saved', what: 'the change' });
+  const { message, report } = describeError(error, { serverText: false, fallback: removed && error.fieldErrors?.[0] ? reasonOf(error.fieldErrors[0]) : fallback, action: 'saved', what: 'the change' });
   // The status stays so ServerErrorSummary can tell a refusal from a 5xx.
   const status = typeof error?.status === 'number' ? { status: error.status } : {};
   return { message, fieldErrors, ...status, ...(report ? { report } : {}) };

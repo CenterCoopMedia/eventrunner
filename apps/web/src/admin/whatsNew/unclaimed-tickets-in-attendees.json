@@ -2,5 +2,6 @@
   "date": "2026-12-21",
   "title": "Ticket holders who have no account yet",
   "summary": "With Stripe ticket sales, the attendee list, Overview and the attendee CSV now include people who have not claimed their ticket. Open the “Ticket not claimed” tab to see only them.",
-  "to": "attendees"
+  "to": "attendees",
+  "conference": true
 }
