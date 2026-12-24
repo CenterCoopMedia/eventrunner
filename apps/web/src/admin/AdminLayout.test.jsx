@@ -88,6 +88,21 @@ import { markTourDone, readTourDone } from './tourState.js';
 import { markWhatsNewSeen, whatsNewStorageKey } from './whatsNewSeen.js';
 import { readCommandRecents, rememberCommandRecord } from './commandMenuRecents.js';
 
+// Each admin page is a file of its own that loads on first visit. A test that
+// opens one waits a second for its heading, and on a busy machine the file
+// alone can take longer. So the pages opened here load before the first test.
+await Promise.all([
+  import('./AdminApp.jsx'),
+  import('./pages/AdminBranding.jsx'),
+  import('./pages/AdminOrganizationsList.jsx'),
+  import('./pages/AdminOverview.jsx'),
+  import('./pages/AdminPagesList.jsx'),
+  import('./pages/AdminSessionsList.jsx'),
+  import('./pages/AdminTimelineList.jsx'),
+  import('./pages/AdminUnpublishedChanges.jsx'),
+  import('./pages/AdminUpdatesList.jsx'),
+]);
+
 async function renderAdmin(path = '/admin/pages') {
   const result = render(
     <MemoryRouter
