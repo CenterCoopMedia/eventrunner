@@ -570,6 +570,19 @@ describe('a page file that is missing with no connection', () => {
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   });
 
+  it('offers no reload for a part that did not load until the signal is back', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    render(<><h1>Working page</h1><AsyncChunkRecovery /></>);
+    const rejection = new Event('unhandledrejection');
+    rejection.reason = failure;
+    fireEvent(window, rejection);
+    expect(await screen.findByRole('alert')).toHaveTextContent('You have no connection. Part of this page did not load.');
+    expect(screen.queryByRole('button')).toBeNull();
+    comeBack();
+    expect(await screen.findByRole('button', { name: 'Reload the page' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Working page' })).toBeVisible();
+  });
+
   it('keeps the page and offers the reload when the new network does not reach the site', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     const reload = vi.fn();

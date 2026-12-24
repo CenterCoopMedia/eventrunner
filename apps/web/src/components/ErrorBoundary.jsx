@@ -18,6 +18,7 @@ const chunkLoadExplanation = (text) => text('A page file did not load. Check you
 // Dynamic imports in effects and event handlers fail outside React's boundary.
 export function AsyncChunkRecovery() {
   const { text, language } = usePublicLanguage();
+  const online = useOnline();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const onRejection = ({ reason }) => {
@@ -31,6 +32,15 @@ export function AsyncChunkRecovery() {
   }, []);
 
   if (!failed) return null;
+  // With no connection a reload would lose the whole site, so the control
+  // waits for the signal.
+  if (!online) {
+    return (
+      <div role="alert" lang={language} className={pageAlertClass}>
+        <p>{text('You have no connection. Part of this page did not load.', 'No tienes conexión. Una parte de esta página no se cargó.')}</p>
+      </div>
+    );
+  }
   return (
     <div role="alert" lang={language} className={pageAlertClass}>
       <p>{chunkLoadExplanation(text)}</p>
