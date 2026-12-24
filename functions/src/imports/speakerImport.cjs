@@ -153,7 +153,7 @@ async function planCreate({ db, tx, payload, claimed, actor, now, newId }) {
       return {
         verdict: 'error',
         label: labelOf(fields),
-        reasons: [`slug: "${fields.slug}" belongs to a speaker that an earlier import made from another external ID. Check the external ID. For a different person with the same name, map a slug column with a different value.`],
+        reasons: [`slug: "${fields.slug}" belongs to a speaker that an earlier import made with another reference. Map the same reference column as before. For a different person with the same name, map a slug column with a different value.`],
       };
     }
     if (fields.email && ownerEmail && fields.email !== ownerEmail) {

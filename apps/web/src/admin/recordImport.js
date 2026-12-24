@@ -21,7 +21,7 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     previewNote: 'New speakers are saved as drafts. A change to a published speaker waits for review on the Speakers page. Nothing is published and no email is sent.',
     doneNote: 'New speakers are drafts. Invite or approve them on the Speakers page. A change to a published speaker waits there for review.',
     fields: [
-      { id: 'externalId', label: 'Reference', more: true, header: 'external_id', example: 'SPK-001' },
+      { id: 'externalId', also: ['id'], label: 'Reference', more: true, header: 'external_id', example: 'SPK-001' },
       { id: 'firstName', label: 'First name', header: 'first_name', example: 'Ada' },
       { id: 'lastName', label: 'Last name', header: 'last_name', example: 'Lovelace' },
       { id: 'name', also: ['speaker', 'speaker name', 'presenter', 'presenter name', 'nombre', 'nombre completo'], label: 'Full name', header: 'name', example: '', template: false },
@@ -40,7 +40,7 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     previewNote: 'New sessions are saved as drafts. Changed sessions get a new draft. Nothing is published and no email is sent.',
     doneNote: 'The new and changed sessions are drafts. Check them, then publish them all from Unpublished changes.',
     fields: [
-      { id: 'externalId', label: 'Reference', more: true, header: 'external_id', example: 'SES-001' },
+      { id: 'externalId', also: ['id'], label: 'Reference', more: true, header: 'external_id', example: 'SES-001' },
       { id: 'title', also: ['session', 'session title', 'session name', 'name', 'talk', 'titulo', 'sesion'], label: 'Title', required: true, header: 'title', example: 'Opening keynote' },
       { id: 'description', also: ['abstract', 'summary', 'details', 'session description', 'descripcion'], label: 'Description', header: 'description', example: 'The year in local news.' },
       { id: 'day', also: ['date', 'session date', 'dia', 'fecha'], label: 'Event day', header: 'day', example: 'Day one' },
@@ -63,7 +63,7 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     previewNote: 'New organizations are saved as drafts. Changed organizations get a new draft. Nothing is published and no email is sent.',
     doneNote: 'The new and changed organizations are drafts. Check them, then publish them all from Unpublished changes.',
     fields: [
-      { id: 'externalId', label: 'Reference', more: true, header: 'external_id', example: 'ORG-001' },
+      { id: 'externalId', also: ['id'], label: 'Reference', more: true, header: 'external_id', example: 'ORG-001' },
       { id: 'name', also: ['organization', 'organisation', 'sponsor', 'sponsor name', 'organization name', 'company', 'partner', 'nombre'], label: 'Name', required: true, header: 'name', example: 'Example Foundation' },
       { id: 'slug', label: 'Page address (new organizations only)', more: true, header: 'slug', example: '' },
       { id: 'tier', also: ['level', 'sponsor level', 'category', 'package', 'nivel'], label: 'Tier', header: 'tier', example: 'Presenting' },

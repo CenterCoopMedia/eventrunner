@@ -62,7 +62,7 @@ const {
 const {
   reconcileFields,
   internals: {
-    cell, cellOrNull, externalIdError, importKeyId, conflictNote, linkedByImport, matchNote, DELETED_NOTE, RECORD_IMPORTS,
+    cell, cellOrNull, externalIdError, importKeyId, derivedKey, conflictNote, linkedByImport, matchNote, DELETED_NOTE, RECORD_IMPORTS,
   },
 } = require('./recordImport.cjs');
 
@@ -344,7 +344,7 @@ function mapRow({ row, mapping, context, reference = '' }) {
 /** One token as a speaker: its external ID, its slug, then the name a person has. */
 async function findSpeaker({ db, tx, token }) {
   const name = splitName(token);
-  for (const key of [token, nameReference(name)]) {
+  for (const key of [token, derivedKey(nameReference(name))]) {
     const keySnap = await tx.get(db.collection(RECORD_IMPORTS).doc(importKeyId('speakers', key)));
     const keyed = keySnap.exists ? keySnap.data()?.docId : null;
     const speaker = keyed ? await tx.get(db.collection('speakers').doc(keyed)) : null;
@@ -473,6 +473,8 @@ async function planRow({ db, tx, validationTx = tx, input, key, claimed, actor, 
     }
     incoming.speakerIds = speakers.ids;
   }
+  // The location text an earlier file gave an unknown room goes when the room changes.
+  if ('placeId' in incoming && !('location' in incoming) && key?.values?.location !== undefined) incoming.location = null;
   if (incoming.recordingUrl) incoming.recordingUrl = normalizeSessionRecordingUrl(incoming).recordingUrl;
 
   if (!key) {

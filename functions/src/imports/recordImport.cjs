@@ -38,10 +38,12 @@
  * keeps every value it already has.
  *
  * A FILE WITHOUT IDS. Most spreadsheets have none. When no column is mapped
- * to the external ID, the row's own name or title is its key
- * (importer.reference), so the same file still finds its records again. A
- * title can repeat (two lunches), so a repeated one is counted; a repeated
- * person or organization is an error on the later row. Such a file has no
+ * to the external ID, what the row says is its key (importer.references,
+ * widest first), so the same file still finds its records again. A title can
+ * repeat (two lunches), so a session also has a key with its day and one with
+ * its day, time and room; a repeated person or organization is an error on
+ * the later row. A record keeps every key its row had alone in the file, so
+ * a second lunch in a later file does not hide the first. Such a file has no
  * new ID to give a record that staff deleted, so the row makes it again, and
  * the preview says so.
  *
@@ -156,6 +158,12 @@ function importKeyId(type, externalId) {
   return `${type}__${createHash('sha256').update(externalId).digest('hex').slice(0, 40)}`;
 }
 
+/**
+ * The key of a reference made from a row's words. No typed ID can hold a
+ * control character, so it never is the key of an ID that reads the same.
+ */
+const derivedKey = (reference) => `\u0000${reference}`;
+
 /** Blank, null and absent compare as one "no value". */
 function comparable(v) {
   if (v === undefined || v === null) return null;
@@ -264,8 +272,8 @@ function writtenLabel(row, mapping) {
 const MADE_AGAIN_NOTE = 'The record from this row was deleted in the admin panel. The import makes it again.';
 
 /**
- * Each row's own reference: the first of the importer's references that no
- * other row in the file has. Rows that share one are told apart by what they
+ * Each row's own references: those of the importer's references that no
+ * other row in the file has, widest first. Rows that share one are told apart by what they
  * say, never by their order, so a sorted file cannot move one record's values
  * into another. Every row counts, also one with an error.
  */
@@ -277,8 +285,8 @@ function rowReferences({ importer, rows, mapping, context }) {
     return { written, times };
   });
   return rows.map((_, i) => {
-    const level = levels.find(({ written, times }) => times.get(written[i]) === 1) ?? levels.at(-1);
-    return level?.written[i] ?? '';
+    const own = levels.filter(({ written, times }) => written[i] && times.get(written[i]) === 1);
+    return (own.length > 0 ? own : levels.slice(-1)).map(({ written }) => written[i]);
   });
 }
 
@@ -379,6 +387,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
   const context = importer.loadContext ? await importer.loadContext({ db }) : {};
   const seenAt = new Map();
   const claimed = new Set();
+  const taken = new Set();
   const results = [];
   const plan = Array(rows.length).fill(null);
   const trackVersions = dryRun || expectedPlan !== undefined;
@@ -393,7 +402,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
       results.push({ index, verdict: 'error', externalId, label, reasons: tooLong });
       continue;
     }
-    const mapped = importer.mapRow({ row: rows[index], mapping, context, reference: references[index] });
+    const mapped = importer.mapRow({ row: rows[index], mapping, context, reference: references[index]?.[0] });
     if (!mapped.ok) {
       results.push({ index, verdict: 'error', externalId: derived ? null : mapped.externalId ?? null, label, reasons: mapped.reasons });
       continue;
@@ -414,9 +423,8 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
     }
     seenAt.set(externalId, index);
 
-    // No typed ID can hold a control character, so a made reference never
-    // takes the key of an ID that reads the same.
-    const keyRef = db.collection(RECORD_IMPORTS).doc(importKeyId(type, derived ? `\u0000${externalId}` : externalId));
+    const keyRefs = (derived ? references[index].map(derivedKey) : [externalId])
+      .map((one) => db.collection(RECORD_IMPORTS).doc(importKeyId(type, one)));
     let rowPlan;
     try {
       rowPlan = await db.runTransaction(async (tx) => {
@@ -433,8 +441,10 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
           const currentContext = await importer.loadContext({ db, get: (ref) => tx.get(ref) });
           if (confirmationVersion(currentContext) !== confirmationVersion(context)) throw new ConfirmationConflict();
         }
-        const keySnap = await reader.get(keyRef);
-        const key = keySnap.exists ? keySnap.data() : null;
+        const keySnaps = await reader.getAll(...keyRefs);
+        // The narrowest key first: it says the most. A record an earlier row
+        // of this file took is not this row's too.
+        const key = keySnaps.findLast((snap) => snap.exists && !taken.has(snap.data().docId))?.data() ?? null;
         const planArgs = { db, tx: reader, validationTx: tx, input: mapped.input, claimed, context, actor, now, newId };
         let planned = await importer.planRow({ ...planArgs, key });
         if (derived && planned.deleted) {
@@ -453,23 +463,28 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
         const at = new Date(now());
         if (planned.verdict === 'create' || planned.matched) {
           // A new record, or one that existed before and is linked now.
-          tx.set(keyRef, {
-            type,
-            docId: planned.docId,
-            values: digestValues(planned.values),
-            createdAt: at,
-            importedAt: at,
-            importedBy: actor.email,
-          });
+          for (const keyRef of keyRefs) {
+            tx.set(keyRef, {
+              type,
+              docId: planned.docId,
+              values: digestValues(planned.values),
+              createdAt: at,
+              importedAt: at,
+              importedBy: actor.email,
+            });
+          }
         } else if (planned.values) {
           // The file's values become the new "last import", conflicts
           // included: the next run of the same file then leaves the kept
           // staff edit alone instead of reporting it again. Written only
           // when something moved, so a repeat run writes nothing at all.
           const values = { ...(key?.values ?? {}), ...digestValues(planned.values) };
-          if (!sameValue(key?.values ?? {}, values)) {
-            tx.set(keyRef, { values, importedAt: at, importedBy: actor.email }, { merge: true });
-          }
+          const moved = !sameValue(key?.values ?? {}, values);
+          keySnaps.forEach((snap, i) => {
+            if (moved || !snap.exists || snap.data().docId !== planned.docId) {
+              tx.set(keyRefs[i], { type, docId: planned.docId, values, importedAt: at, importedBy: actor.email }, { merge: true });
+            }
+          });
         }
         return planned;
       });
@@ -480,6 +495,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
       continue;
     }
     if (rowPlan.verdict !== 'error') for (const claim of rowPlan.claims ?? []) claimed.add(claim);
+    if (rowPlan.docId) taken.add(rowPlan.docId);
     results.push({
       index,
       verdict: rowPlan.verdict,
@@ -673,6 +689,7 @@ module.exports = {
     cellOrNull,
     externalIdError,
     importKeyId,
+    derivedKey,
     sameValue,
     conflictNote,
     isPlainObject,

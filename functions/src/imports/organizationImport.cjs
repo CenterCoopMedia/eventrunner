@@ -73,7 +73,9 @@ function orderValue(raw) {
 
 /** An organization is its name when the file has no IDs. */
 function reference({ row, mapping }) {
-  const key = textKey(cell(row[mapping.name]));
+  const name = cell(row[mapping.name]);
+  // The address drops punctuation, so "Acme, Inc." is still "Acme Inc".
+  const key = slugFromName(name) || textKey(name);
   return key && `name:${key}`;
 }
 
@@ -129,7 +131,7 @@ async function planRow({ db, tx, input, key, claimed, actor, now }) {
         return {
           verdict: 'error',
           label,
-          reasons: [`${slugTakenMessage(docId)}. An earlier import made it from another external ID. Check the external ID, or map a slug column with a different address.`],
+          reasons: [`${slugTakenMessage(docId)}. An earlier import made it with another reference. Map the same reference column as before, or map a slug column with a different address.`],
         };
       }
       return planUpdate({

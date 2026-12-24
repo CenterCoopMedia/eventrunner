@@ -24,6 +24,9 @@ const EVENT_CONFIG = {
   venue: { places: [{ id: 'hall-1', name: 'Hall 1' }, { id: 'room-2', name: 'Room 2' }] },
 };
 
+// As in production, no two speakers ever get one ID.
+let lastSpeaker = 0;
+
 function makeDb(seed = {}) {
   return makeFakeDb({
     'config/bootstrap': { adminEmails: [OPERATOR_EMAIL], staffEmails: [STAFF_EMAIL] },
@@ -69,7 +72,7 @@ async function callImport(db, body, { email = STAFF_EMAIL, method = 'POST', now 
     log: QUIET,
     // One more than the speakers stored: unique, because each create
     // stores one before the next row mints an id.
-    newId: () => `speaker-${db.ids('speakers').length + 1}`,
+    newId: () => `speaker-${lastSpeaker += 1}`,
   });
   const res = makeRes();
   await handler({ method, body, headers: { authorization: 'Bearer token' } }, res);

@@ -453,6 +453,19 @@ test('a sheet finds a speaker whose address is not their name, and keeps a 24-ho
   assert.ok(!JSON.stringify(early.body.rows[0]).includes('01:00 PM'));
 });
 
+test('a second session with the same title, and a room set up later, keep the session the first file made', async () => {
+  const db = makeDb(speakerSeed());
+  const first = await previewAndCommit(db, sheetBody([SHEET[0], SHEET[1], { ...SHEET[2], Room: 'Annex' }]));
+  const ids = first.commit.body.rows.map((r) => r.docId);
+  const { commit } = await previewAndCommit(db, sheetBody([SHEET[0], SHEET[1], { ...SHEET[2], Room: 'Hall 1' }, SHEET[3]]));
+  assert.deepEqual(commit.body.rows.map((r) => r.verdict), ['unchanged', 'unchanged', 'update', 'create']);
+  assert.deepEqual(commit.body.rows.slice(0, 3).map((r) => r.docId), ids);
+  assert.equal(db.read('cmsSchedule_drafts', ids[2]).location ?? null, null);
+  // Back to one lunch, at another time: still the first one.
+  const last = await previewAndCommit(db, sheetBody([{ ...SHEET[1], Time: '12:15 – 1' }]));
+  assert.deepEqual([last.commit.body.rows[0].verdict, last.commit.body.rows[0].docId], ['update', ids[1]]);
+});
+
 test('a repeated title stays with its own session when the file is sorted another way', async () => {
   const db = makeDb(speakerSeed());
   const rows = [...SHEET, { ...SHEET[1], Session: 'Break', Time: '10 – 10:15' }, { ...SHEET[1], Session: 'Break', Time: '3 – 3:15' }];

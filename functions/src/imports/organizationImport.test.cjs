@@ -134,7 +134,7 @@ test('a file without references finds an organization by its name and refuses a 
   assert.deepEqual(commit.body.rows.map((row) => row.verdict), ['create', 'error', 'error']);
   assert.match(commit.body.rows[1].reasons[0], /^name: this name is on row 1 too/);
   assert.deepEqual(commit.body.rows[2].reasons, ['name: the row has no name']);
-  const again = await previewAndCommit(db, body([{ ...ROW, Level: 'Silver' }], mapping));
+  const again = await previewAndCommit(db, body([{ ...ROW, Company: 'Northwind, Press.', Level: 'Silver' }], mapping));
   assert.equal(again.commit.body.rows[0].verdict, 'update');
   assert.deepEqual(db.ids('cmsOrganizations_drafts'), ['northwind-press']);
 });

@@ -12,7 +12,7 @@ const plain = (text) => String(text ?? '').normalize('NFKD').replace(/[\u0300-\u
 const textKey = (text) => plain(text).replace(/\s+/g, ' ');
 
 // "Rivera, PhD" is one person with a degree, not "PhD Rivera".
-const NAME_SUFFIX_RE = /^(?:jr|sr|ii|iii|iv|ph\.?d|m\.?d|ed\.?d|j\.?d|esq|mba|mfa|ma|ms|msw|rn|cpa)\.?$/i;
+const NAME_SUFFIX_RE = /^(?:jr|sr|ii|iii|iv|ph\.?d|m\.?d|ed\.?d|j\.?d|esq|m\.?b\.?a|m\.?f\.?a|m\.?a|m\.?s|m\.?s\.?w|r\.?n|c\.?p\.?a)\.?$/i;
 
 // "Dr. Ada Lovelace" keeps the title with the first name, and is the same person without it.
 const NAME_TITLE_RE = /^(?:(?:dr|dra|prof|mr|mrs|ms|sr|sra)\.?\s+)+(?=\S)/i;
@@ -21,6 +21,11 @@ const withoutTitle = (name) => String(name ?? '').trim().replace(NAME_TITLE_RE, 
 /** "Ada Lovelace" or "Lovelace, Ada" as a first name and the rest. */
 function splitName(name) {
   const text = String(name ?? '').trim();
+  const degree = text.match(/^([^,]+,[^,]+),\s*([^,]+)$/);
+  if (degree && NAME_SUFFIX_RE.test(degree[2].trim())) {
+    const person = splitName(degree[1]);
+    return { ...person, lastName: `${person.lastName}, ${degree[2].trim()}` };
+  }
   const comma = text.match(/^([^,]+),\s*([^,]+)$/);
   if (comma && !NAME_SUFFIX_RE.test(comma[2].trim())) return { firstName: comma[2].trim(), lastName: comma[1].trim() };
   const bare = withoutTitle(text);
@@ -87,8 +92,9 @@ function splitTimeRange(raw) {
   const [start, end] = ends.map((text) => text.trim().replace(/^\d{1,2}$/, '$&:00'));
   const half = end.match(/[ap]\.?\s*m\.?$/i);
   // "9 - 9:45 AM" and "11 - 1 PM": one mark for both, unless the start would then come after the end.
-  // A leading zero or an hour past 12 is a 24-hour time, which takes no mark.
-  if (half && !/^0|^1[3-9]|^2\d|[ap]\.?\s*m\.?$/i.test(start)) {
+  // An hour past 12 is a 24-hour time, which takes no mark. So is a leading zero that the end does not have.
+  const padded = /^0/.test(start) && !/^0/.test(end);
+  if (half && !padded && !/^1[3-9]|^2\d|[ap]\.?\s*m\.?$/i.test(start)) {
     const hour = (text) => Number(text.match(/^\d{1,2}/)[0]) % 12;
     const later = hour(start) > hour(end);
     const mark = later ? (/^p/i.test(half[0]) ? 'AM' : 'PM') : half[0];

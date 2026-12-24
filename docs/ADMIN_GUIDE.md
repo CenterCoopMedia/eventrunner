@@ -990,7 +990,7 @@ If the file or the mapping changes after the preview, the import is refused. Pre
 - If you edited a field in the admin panel and the file also changes that field, the import keeps your edit. The row shows a note that names the field.
 - A field you map for the first time fills only an empty field. A value already in the record is kept, with a note.
 - If you deleted a record that an import made, the import does not make it again. To make it again, give the row a new reference. In a file without references, the row makes the record again, and the preview says so.
-- In a file without references, a corrected name or title is a new record. Correct the name in the admin panel instead. A name on two rows is an error on the second row; a session title can repeat on another day, at another time or in another room. If you change what tells two sessions with the same title apart, the import adds a new session.
+- In a file without references, a corrected name or title is a new record. Correct the name in the admin panel instead. A name on two rows is an error on the second row; a session title can repeat on another day, at another time or in another room. If two sessions have the same title and you change everything that tells them apart (day, time and room), the import adds a new session.
 - After the import keeps your edit, the file's value counts as imported. If you later undo your edit, importing the same file does not bring the file's value back. Type it in the editor, or change it in the file. The same is true if you discard a speaker change that an import queued.
 
 **Records you made before the import.** A row that no import has seen before is matched to a record that already exists, so the import does not make a second copy. The row shows **Matches existing** and names the record. The import links the row's external ID to that record. It fills the record's empty fields and keeps every value the record has, with a note for each field where the file differs.
@@ -998,7 +998,7 @@ If the file or the mapping changes after the preview, the import is refused. Pre
 - A speaker matches by slug: the `slug` cell, or the slug the name makes. If the row has an email address and the speaker has a different one, they are different people, and the row is an error. Give one of them another slug.
 - A session matches by `session_id`. With no `session_id` cell, it matches the session whose ID the title makes, if that session has the same title and is on the same day. A session with the same title on another day is a different session: the row makes a new one, with a note.
 - An organization matches by its address (`slug`, or the address the name makes).
-- A record that an import already linked to another external ID is not matched. The row is an error. Check the external ID.
+- A record that an import already linked to another reference is not matched. The row is an error. Map the same reference column as before.
 
 **Registrations.** With the manual ticketing provider, the **Registrations** type makes one ticket per row, for attendees who registered somewhere else. With any other provider every row is refused, because that provider owns its tickets.
 

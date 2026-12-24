@@ -132,7 +132,7 @@ test('a slug held by another person, by another external ID, or by an earlier ro
   await previewAndCommit(linked, body([ROW]));
   const { commit: second } = await previewAndCommit(linked, body([{ ...ROW, 'Speaker ID': 'SPK-9' }]));
   assert.equal(second.body.rows[0].verdict, 'error');
-  assert.match(second.body.rows[0].reasons[0], /an earlier import made from another external ID/);
+  assert.match(second.body.rows[0].reasons[0], /an earlier import made with another reference/);
   assert.equal(linked.ids('speakers').length, 1);
 
   const twin = makeDb();
