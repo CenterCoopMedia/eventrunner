@@ -129,3 +129,13 @@ test('a plain site has no cards on these pages', async ({ page }) => {
   await expect(page.locator('.portrait-shelf__plate').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-page-look], .site-card')).toHaveCount(0);
 });
+
+test('the sign-in box keeps the plain card ground in a style that fills its cards', async ({ page }) => {
+  await open(page, '/tickets', 'centered', 390);
+  const card = page.locator(FIRST['/tickets']);
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  // The values NC Local's preset states.
+  await page.addStyleTag({ content: ':root:root:root:root { --home-card-ground: rgb(1 2 3); --home-logos-form: framed; }' });
+  await expect(card).not.toHaveCSS('background-color', 'rgb(1, 2, 3)');
+  await expect(card).toHaveCSS('border-top-width', '1px');
+});

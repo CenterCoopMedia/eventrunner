@@ -143,10 +143,12 @@
 @media (forced-colors: none) {
   [data-cards='soft-shadow'] :is([data-home-look], [data-page-look]) .site-card { --site-card-edge: 0px; }
 }
-/* Sponsor logos keep the look's own ground in a style that fills its cards. */
+/* Sponsor logos keep the look's own ground in a style that fills its cards.
+   So does the sign-in box on Tickets: its error text is not measured on a fill. */
 @container style(--home-logos-form: framed) {
   [data-home-look] .logo-wall .site-card,
-  [data-page-look] .logo-wall.site-card {
+  [data-page-look] .logo-wall.site-card,
+  [data-page-look] [aria-labelledby='ticket-signin-heading'] .site-card {
     --site-card-edge: 1px;
     --color-accent-rgb: var(--look-card-link-rgb, var(--brand-primary-rgb));
     --color-text-secondary-rgb: var(--look-card-muted-rgb, var(--brand-ink-muted-rgb));

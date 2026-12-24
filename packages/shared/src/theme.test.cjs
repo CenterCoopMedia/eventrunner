@@ -918,7 +918,7 @@ test('a drawn card keeps its ink and muted text readable in every style and mode
   const own = resolveThemePalettes({ preset: 'nclocal', brandColor: hex('c2410c') });
   for (const mode of ['light', 'dark']) {
     const { panel, link, surface } = lookColors(own)[mode];
-    assert.ok(contrastRatio(own[mode].ink, panel) >= 7 && contrastRatio(own[mode].primary, panel) >= 3, mode);
+    assert.ok(contrastRatio(own[mode].ink, panel) >= 7 && contrastRatio(own[mode].primary, panel) >= 4.5, mode);
     assert.ok(contrastRatio(link, surface) >= 4.5, mode);
   }
   // A brand ink too close to the hero band falls back to the heading ink.

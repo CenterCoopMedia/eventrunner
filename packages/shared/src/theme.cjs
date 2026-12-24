@@ -1328,10 +1328,11 @@ const SECONDARY_BUTTON_PROPERTIES = Object.freeze({
  * fixed steps only where it does not, so a palette that already reads keeps
  * its colour. The panel is the brand's light step, for a style whose cards
  * are filled with it (NC Local). That step carries no text by its own rule
- * (deriveBrandSteps), so it is moved toward the page until the ink holds 7:1
- * and the large figures in the brand and accent inks 3:1 on it. A link on a
- * card is the brand ink, moved toward the ink until it holds 4.5:1. A mode whose palette lacks a color is null; the stylesheet
- * then keeps the page and the muted ink.
+ * (deriveBrandSteps), so it is moved toward the page until the ink holds 7:1,
+ * the brand ink 4.5:1 (links) and the accent ink 3:1 (large figures) on it.
+ * A link on a card is the brand ink, moved toward the ink until it holds
+ * 4.5:1. A mode whose palette lacks a color is null; the stylesheet then
+ * keeps the page and the muted ink.
  *
  * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
  * @returns {Record<'light'|'dark', { surface: number[], muted: number[], accent: number[], panel: number[], link: number[] }|null>}
@@ -1361,7 +1362,7 @@ function lookColors(palettes) {
     const brand = mode === 'light' ? palette.primaryDark : palette.primary;
     const accent = isRgb(brand) && [surface, band].every((ground) => contrastRatio(brand, ground) >= 3) ? brand : ink;
     const soft = isRgb(palette.primaryLight) ? palette.primaryLight : surface;
-    const inks = [[ink, 7], ...[palette.primary, palette.accent].filter(isRgb).map((rgb) => [rgb, 3])];
+    const inks = [[ink, 7], [palette.primary, 4.5], [palette.accent, 3]].filter(([rgb]) => isRgb(rgb));
     let panel = soft;
     for (let step = 1; step <= 20 && inks.some(([rgb, bar]) => contrastRatio(rgb, panel) < bar); step += 1) {
       panel = mixRgb(soft, surface, step / 20);
