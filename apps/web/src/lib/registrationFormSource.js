@@ -7,9 +7,10 @@ import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase.js';
 import { SERVER_CONFIRMATION, skipEmptyCache, subscribeWithRetry } from './retrySubscription.js';
 
-export function subscribeRegistrationForm(onNext, onError) {
+/** `onUnanswered` is told that the server cannot be reached for now. */
+export function subscribeRegistrationForm(onNext, onError, onUnanswered) {
   return subscribeWithRetry((fail) => onSnapshot(doc(db, 'config', 'registration_form'), SERVER_CONFIRMATION,
-    skipEmptyCache((snapshot) => onNext(snapshot.exists() ? snapshot.data() : null)), fail), onError);
+    skipEmptyCache((snapshot) => onNext(snapshot.exists() ? snapshot.data() : null), onUnanswered), fail), onError);
 }
 
 export async function readRegistrationQuestions() {

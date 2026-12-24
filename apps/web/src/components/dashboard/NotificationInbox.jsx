@@ -35,7 +35,9 @@ export default function NotificationInbox({ onWaitingChange }) {
   const { access, resolving, compose, uid, user } = useSocialAccess();
   const shown = Boolean(compose && uid && user?.uid === uid);
   const [answered, setAnswered] = useState(false);
-  const waiting = shown ? !answered : access === 'checking' || (access === 'closed' && resolving);
+  // The dashboard draws its cards after the account document has come, and
+  // that document decides the grant. The staff check cannot open the inbox.
+  const waiting = shown ? !answered : access === 'closed' && resolving;
   useLayoutEffect(() => {
     onWaitingChange?.(waiting);
   }, [onWaitingChange, waiting]);

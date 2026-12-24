@@ -44,7 +44,7 @@ const headingClass = 'font-heading text-h3 font-semibold text-text-primary';
 
 export default function ProfileSidebar() {
   const { features, badges: badgesConfig } = useEventConfig();
-  const { profile, status, needsProfileSetup } = useProfile();
+  const { profile, status, needsProfileSetup, profileUnanswered } = useProfile();
   const { text } = usePublicLanguage();
 
   if (status === 'signed-out') {
@@ -69,7 +69,11 @@ export default function ProfileSidebar() {
         <h2 id="profile-sidebar-heading" className={headingClass}>
           {text('Your profile', 'Tu perfil')}
         </h2>
-        <LoadingState label={text('Setting up your account…', 'Preparando tu cuenta…')} rows={0} />
+        {profileUnanswered ? (
+          <p className="mt-xs text-body text-text-secondary">
+            {text('Your profile could not be loaded. It shows here when the connection is back.', 'No se pudo cargar tu perfil. Aparecerá aquí cuando vuelva la conexión.')}
+          </p>
+        ) : <LoadingState label={text('Setting up your account…', 'Preparando tu cuenta…')} rows={0} />}
       </aside>
     );
   }

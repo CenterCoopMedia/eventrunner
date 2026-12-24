@@ -54,7 +54,9 @@ export function useLiveUpdates() {
       // signal is back (#2433). Any other failure stays unhandled on purpose:
       // AsyncChunkRecovery loads the current build.
       if (navigator.onLine !== false) throw error;
-      if (live) globalThis.addEventListener('online', start, { once: true });
+      if (!live) return;
+      setSnapshot({ key, docs: [] });
+      globalThis.addEventListener('online', start, { once: true });
     });
     start();
     return () => {

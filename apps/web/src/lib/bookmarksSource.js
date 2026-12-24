@@ -34,8 +34,9 @@ import { postAuthedOrThrow } from './authedWrite.js';
  * @param {string} uid
  * @param {(ids: Set<string>, confirmed?: boolean) => void} onNext
  * @param {(error: unknown) => void} [onError]
+ * @param {() => void} [onUnanswered] the server cannot be reached for now
  */
-export function subscribeMyBookmarks(uid, onNext, onError) {
+export function subscribeMyBookmarks(uid, onNext, onError, onUnanswered) {
   if (!uid) {
     onNext(new Set());
     return () => {};
@@ -46,7 +47,7 @@ export function subscribeMyBookmarks(uid, onNext, onError) {
       onSnapshot(
         collection(db, `users/${uid}/bookmarks`),
         SERVER_CONFIRMATION,
-        skipEmptyCache((snapshot) => onNext(new Set(snapshot.docs.map((d) => d.id)), snapshot.metadata?.fromCache === false)),
+        skipEmptyCache((snapshot) => onNext(new Set(snapshot.docs.map((d) => d.id)), snapshot.metadata?.fromCache === false), onUnanswered),
         onListenerError,
       ),
     (error) => {

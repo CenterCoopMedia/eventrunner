@@ -54,15 +54,20 @@ export function subscribeWithRetry(
  * A snapshot guard for a listener whose rows depend on a
  * server-private grant: rows cached for an earlier account must not show
  * before the server confirms this one, so cached snapshots wait for the
- * first server-confirmed snapshot of each attach.
+ * first server-confirmed snapshot of each attach. `onUnanswered` gets an
+ * empty one, as in skipEmptyCache.
  *
  * @param {(snapshot: object) => void} onNext
+ * @param {(snapshot: object) => void} [onUnanswered]
  * @returns {(snapshot: object) => void}
  */
-export function afterServerConfirms(onNext) {
+export function afterServerConfirms(onNext, onUnanswered) {
   let confirmed = false;
   return (snapshot) => {
-    if (!confirmed && snapshot?.metadata?.fromCache) return;
+    if (!confirmed && snapshot?.metadata?.fromCache) {
+      if (!snapshot.docs?.length) onUnanswered?.(snapshot);
+      return;
+    }
     confirmed = true;
     onNext(snapshot);
   };
@@ -76,13 +81,20 @@ export function afterServerConfirms(onNext) {
  * passes. Attach with SERVER_CONFIRMATION: without metadata changes, an
  * empty server answer after an empty cache answer fires no event.
  *
+ * The SDK gives that empty cached answer only when it cannot reach the
+ * server, so `onUnanswered` is the sign that no answer comes for now (#2504).
+ *
  * @param {(snapshot: object) => void} onNext
+ * @param {(snapshot: object) => void} [onUnanswered]
  * @returns {(snapshot: object) => void}
  */
-export function skipEmptyCache(onNext) {
+export function skipEmptyCache(onNext, onUnanswered) {
   return (snapshot) => {
     const empty = typeof snapshot?.exists === 'function' ? !snapshot.exists() : !snapshot?.docs?.length;
-    if (empty && snapshot?.metadata?.fromCache === true) return;
+    if (empty && snapshot?.metadata?.fromCache === true) {
+      onUnanswered?.(snapshot);
+      return;
+    }
     onNext(snapshot);
   };
 }
