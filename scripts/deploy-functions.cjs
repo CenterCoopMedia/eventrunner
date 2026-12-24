@@ -45,10 +45,11 @@
  *   a function that did not exist yet, a permission or service agent that a
  *   new project has not finished setting up (see firebase-deploy.cjs).
  * Any other failure stops, with the failed functions and their causes printed.
+ * A complete deploy also fails when a function lacks a secret its code declares.
  */
 
 const { spawnSync } = require('node:child_process');
-const { isDeepStrictEqual } = require('node:util');
+const { isDeepStrictEqual, parseEnv } = require('node:util');
 const fs = require('node:fs');
 const path = require('node:path');
 const { requireAuth } = require('firebase-tools/lib/requireAuth.js');
@@ -307,6 +308,27 @@ function literalRegions(endpoint) {
 }
 
 /**
+ * The site's settings, as functions-env.cjs wrote them. The code chooses its
+ * secrets by provider name, so the list it declares here must not depend on
+ * the code loading this file itself: on November 4, 2026 it did not, every
+ * function deployed without secrets, and only failed when it ran.
+ */
+function siteEnv(sourceDir, projectId) {
+  const file = path.join(sourceDir, `.env.${projectId}`);
+  return fs.existsSync(file) ? parseEnv(fs.readFileSync(file, 'utf8')) : {};
+}
+
+/** Each deployed function that lacks a secret its code declares, with the names of the secrets. */
+function missingSecrets(deployedFunctions, localFunctions) {
+  const declared = new Map(localFunctions.map((fn) => [fn.id, fn.secrets ?? []]));
+  return deployedFunctions.flatMap((fn) => {
+    const bound = new Set((fn.secretEnvironmentVariables ?? []).map((binding) => binding?.key));
+    const missing = (declared.get(fn.id) ?? []).filter((key) => !bound.has(key));
+    return missing.length ? [`${label(fn)} lacks ${missing.join(', ')}`] : [];
+  });
+}
+
+/**
  * Discover the local functions the way `firebase deploy` does: the pinned
  * firebase-tools runtime delegate loads functions/ in a child process with
  * the same discovery environment and reads each export's manifest entry.
@@ -342,6 +364,7 @@ async function discoverLocalFunctions(projectId, {
   let discovered;
   try {
     discovered = await delegate.discoverBuild({ firebase: firebaseConfig }, {
+      ...siteEnv(path.join(projectDir, codebase.source), projectId),
       ...functionsEnv.loadFirebaseEnvs(firebaseConfig, projectId),
       GOOGLE_CLOUD_QUOTA_PROJECT: projectId,
     });
@@ -368,6 +391,7 @@ async function discoverLocalFunctions(projectId, {
       id, retry, regions, platform: endpoint.platform,
       eventTrigger: functionsBuild.isEventTriggered(endpoint) ? endpoint.eventTrigger : null,
       deployOrder: deployOrder(endpoint),
+      secrets: (endpoint.secretEnvironmentVariables ?? []).map(({ key }) => key),
     };
   }).sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -816,6 +840,11 @@ async function main({
       if (result.absent.length === 0 && result.pendingRetry.length === 0) {
         for (const endpoint of result.deployed) {
           log.log(`deploy-functions: inventory ${JSON.stringify(inventoryMetadata(endpoint))}`);
+        }
+        const unbound = missingSecrets(result.deployed, result.localFunctions);
+        if (unbound.length > 0) {
+          log.error(`deploy-functions: ${unbound.length} function(s) were deployed without a secret that their code needs: ${unbound.join('; ')}.`);
+          return 1;
         }
         log.log(`deploy-functions: verified ${result.localFunctions.length} function(s) in the deployed inventory`);
         return retire({

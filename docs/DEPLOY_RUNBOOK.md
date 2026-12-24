@@ -428,6 +428,11 @@ started about 40 new copies a minute and Cloud Run refused 63 for CPU quota (run
 Batches of 10 started 11 to 12 a minute with none refused, because each batch waits for its
 CLI child to start and finish.
 
+**Secrets.** After a complete deploy the script compares, by name, the secrets of every deployed
+Function with the secrets that the code declares for this site's settings. A Function that lacks one
+fails the deploy, and the log names both. Such a Function is ready but returns errors when it runs:
+on November 4, 2026 a new site's Functions had no secrets, and only a call to one of them showed it.
+
 **Removed Functions.** A deployed Function whose export left the code keeps running its old code.
 A batch names only Functions in the code, so the CLI plans no deletion of a removed one. If a bare
 `--only functions` deploy ever asks, the script answers "keep" for these Functions only
