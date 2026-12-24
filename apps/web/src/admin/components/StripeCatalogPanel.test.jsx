@@ -236,6 +236,23 @@ describe('catalog validation messages', () => {
     await screen.findByText('Catalog saved. Existing orders keep the prices they were issued with.');
     expect(saves).toBe(2);
   });
+
+  it('marks event capacity for the server\'s refusal below the held and sold seats (issue 2616)', async () => {
+    const { AdminApiError } = await import('../adminApi.js');
+    // commerceAdmin.cjs saveCatalog's words; commerceAdmin.test.cjs pins them.
+    const message = 'Invalid catalog: capacity: Use at least 2, the seats already held or sold.';
+    const call = vi.fn(async () => { throw new AdminApiError({ code: 'bad-request', status: 400, message }); });
+    render(<CatalogSurface call={call} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
+    const alert = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    const field = screen.getByLabelText('Event capacity');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(expect.stringContaining('Use at least 2, the seats already held or sold.'));
+    fireEvent.click(within(alert).getByRole('button', { name: 'Use at least 2, the seats already held or sold.' }));
+    expect(field).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Discard unsaved edits and reload catalog' })).not.toBeInTheDocument();
+  });
 });
 
 describe('the event days of a ticket type', () => {
