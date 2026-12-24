@@ -294,7 +294,7 @@ export default function AdminEmailDesign() {
               <p role="status" className="min-h-[3em] text-admin-sm text-admin-ink sm:min-h-0">{status}</p>
               <PictureChoice legend="Choose a design" value={email.design ?? null} onChange={(design) => change({ design })} choices={DESIGNS.map((item) => ({ ...item, picture: <DesignPicture design={item.value} look={preview.email?.look} /> }))} disabled={!loaded || saving} />
               <p className="text-admin-sm text-admin-ink-secondary">A sign-in code email stays short. It takes only your logo and colors.</p>
-              {/* Which fields there are depends on the saved design, so they keep their room but do not show before it is read. */}
+              {/* Which fields there are depends on the saved design, so they do not show before it is read. */}
               <div className={`flex min-w-0 flex-col gap-md${loaded ? '' : ' invisible'}`}>
                 <EmailLookFields email={email} look={preview.email?.look} errors={errors} disabled={!email.design || saving} onChange={change}
                   onReset={() => change(Object.fromEntries(EMAIL_OVERRIDE_KEYS.map((key) => [key, ''])))} changed={EMAIL_OVERRIDE_KEYS.some((key) => email[key])} />
@@ -318,7 +318,8 @@ export default function AdminEmailDesign() {
             </form>
           </EditHold>
         </Panel>
-        <Panel title="Preview" className="xl:sticky xl:top-[var(--admin-header-scroll-padding,0px)]">
+        {/* Under the form in one column, so it waits for the form's height. */}
+        <Panel title="Preview" className={`xl:sticky xl:top-[var(--admin-header-scroll-padding,0px)]${loaded ? '' : ' max-xl:invisible'}`}>
           <div className="flex flex-col gap-sm">
             <div className="flex flex-wrap items-end gap-sm">
               <SelectField label="Email" value={sample} onChange={setSample} options={samples.map((id) => ({ value: id, label: SAMPLES[id] }))} />

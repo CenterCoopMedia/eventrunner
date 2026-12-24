@@ -99,7 +99,7 @@ test.describe.serial('Email design', () => {
 
   // The saved design adds a field above others. Tall windows, so the browser
   // counts a move of every field (#2560).
-  for (const [width, height] of [[390, 2600], [1440, 1800]]) {
+  for (const [width, height] of [[390, 4000], [1440, 1800]]) {
     test(`the page opens with no move when the saved design comes late at ${width} px`, async ({ browser }) => {
       await choice().set({ design: 'picture' });
       const context = await browser.newContext({ viewport: { width, height } });
@@ -127,7 +127,7 @@ test.describe.serial('Email design', () => {
           await expect(page.getByText('Loading the saved design…')).toBeVisible();
           await expect(page.getByText('Your emails use this design: Picture header.')).toBeVisible();
           await expect(page.getByLabel('Main color', { exact: true })).toBeInViewport();
-          await expect(page.locator('iframe[title="Email preview"]')).toBeVisible();
+          await expect(page.locator('iframe[title="Email preview"]')).toBeInViewport();
           await page.evaluate(() => new Promise((resolve) => { globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve)); }));
           const { shift, moved } = await page.evaluate(() => ({ shift: globalThis.__shift, moved: globalThis.__moved }));
           expect(shift, `${visit} visit\n${moved.join('\n')}`).toBeLessThan(0.005);
