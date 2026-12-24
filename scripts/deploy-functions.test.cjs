@@ -958,13 +958,54 @@ test('local discovery reports each function with its retry flag and regions', as
   const functions = await discoverLocalFunctions(PROJECT, discoveryOptions({
     onRetry: { platform: 'gcfv2', region: [REGION], eventTrigger: eventTrigger(true) },
     onNoRetry: { platform: 'gcfv2', region: [REGION], eventTrigger: eventTrigger(false) },
-    httpOnly: { platform: 'gcfv2', region: [REGION], httpsTrigger: {} },
+    httpOnly: { platform: 'gcfv2', region: [REGION], httpsTrigger: {}, secretEnvironmentVariables: [{ key: 'EMAIL_PROVIDER_API_KEY' }] },
   }));
   assert.deepEqual(functions, [
-    { id: 'httpOnly', retry: false, regions: [REGION], platform: 'gcfv2', eventTrigger: null, deployOrder: 2 },
-    { id: 'onNoRetry', retry: false, regions: [REGION], platform: 'gcfv2', eventTrigger: eventTrigger(false), deployOrder: 0 },
-    { id: 'onRetry', retry: true, regions: [REGION], platform: 'gcfv2', eventTrigger: eventTrigger(true), deployOrder: 0 },
+    { id: 'httpOnly', retry: false, regions: [REGION], platform: 'gcfv2', eventTrigger: null, deployOrder: 2, secrets: ['EMAIL_PROVIDER_API_KEY'] },
+    { id: 'onNoRetry', retry: false, regions: [REGION], platform: 'gcfv2', eventTrigger: eventTrigger(false), deployOrder: 0, secrets: [] },
+    { id: 'onRetry', retry: true, regions: [REGION], platform: 'gcfv2', eventTrigger: eventTrigger(true), deployOrder: 0, secrets: [] },
   ]);
+});
+
+test('local discovery gives the code the settings of the site', async () => {
+  const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'functions-settings-'));
+  try {
+    fs.mkdirSync(path.join(projectDir, 'functions'));
+    fs.writeFileSync(path.join(projectDir, 'firebase.json'), JSON.stringify({ functions: { source: 'functions', codebase: 'default' } }));
+    fs.writeFileSync(path.join(projectDir, 'functions', `.env.${PROJECT}`), 'EVENT_EMAIL_PROVIDER=postmark\n');
+    let given;
+    await discoverLocalFunctions(PROJECT, {
+      ...discoveryOptions({}),
+      projectDir,
+      getDelegate: async () => ({
+        validate: async () => {}, build: async () => {},
+        discoverBuild: async (_config, env) => { given = env; return { endpoints: {} }; },
+      }),
+    });
+    assert.equal(given.EVENT_EMAIL_PROVIDER, 'postmark');
+    assert.equal(given.GCLOUD_PROJECT, PROJECT);
+  } finally {
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  }
+});
+
+test('a complete deploy fails and names each function without a secret its code declares', async () => {
+  const mail = { ...local('mailWebhook', false), secrets: ['EMAIL_PROVIDER_API_KEY', 'EMAIL_WEBHOOK_SECRET'] };
+  const other = local('existingHttp', false);
+  const bound = (...keys) => ({ ...deployed('mailWebhook'), secretEnvironmentVariables: keys.map((key) => ({ key, secret: key })) });
+  for (const [endpoint, code, message] of [
+    [bound('EMAIL_PROVIDER_API_KEY', 'EMAIL_WEBHOOK_SECRET', 'AN_OLD_ONE'), 0, null],
+    [bound('EMAIL_PROVIDER_API_KEY'), 1, 'mailWebhook(us-central1) lacks EMAIL_WEBHOOK_SECRET'],
+    [deployed('mailWebhook'), 1, 'mailWebhook(us-central1) lacks EMAIL_PROVIDER_API_KEY, EMAIL_WEBHOOK_SECRET'],
+  ]) {
+    const result = await runDeploy({
+      bootstrap: false, completeInventory: [endpoint, deployed('existingHttp')],
+      deployedInventory: [endpoint, deployed('existingHttp')], localFunctions: [mail, other],
+    });
+    assert.equal(result.code, code);
+    assert.deepEqual(result.errors, message
+      ? [`deploy-functions: 1 function(s) were deployed without a secret that their code needs: ${message}.`] : []);
+  }
 });
 
 test('local discovery fails closed on a retry flag or region it cannot read', async () => {
