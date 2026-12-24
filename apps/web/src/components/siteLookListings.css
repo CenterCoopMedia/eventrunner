@@ -21,6 +21,9 @@
   --line-label-ink: rgb(var(--color-text-primary-rgb));
   --line-cell: rgb(var(--color-surface-alt-rgb));
   --line-empty: color-mix(in srgb, rgb(var(--color-surface-alt-rgb)) 35%, rgb(var(--color-surface-rgb)));
+}
+/* A Sketch or Soft shadow card picked in Branding keeps its own ground. */
+:root[data-mode='dark'][data-theme='listings'], :root[data-mode='dark'] [data-home-form='lower-third']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) {
   --home-card-ground: rgb(var(--color-surface-alt-rgb));
   --home-card-muted: var(--brand-ink-muted-rgb);
   --home-card-accent: var(--color-accent-rgb);
@@ -42,7 +45,7 @@
   }
   [data-home-form='lower-third'] .event-hero--third .event-hero__copy { display: contents; container-type: normal; }
   [data-home-form='lower-third'] .event-hero--third .event-hero__figure { display: contents; }
-  [data-home-form='lower-third'] .event-hero--third .event-hero__media {
+  [data-home-form='lower-third'] .event-hero--third .event-hero__figure > .event-hero__media {
     position: relative;
     grid-area: 2 / 1 / 4 / 2;
     min-block-size: 0;
@@ -50,7 +53,7 @@
     aspect-ratio: 16 / 9;
   }
   [data-home-form='lower-third'] .event-hero--third .event-hero__art { inset: 0; inline-size: 100%; block-size: 100%; z-index: 0; border: 0; }
-  :root [data-home-form='lower-third'] .event-hero--third.event-hero--night .event-hero__art { -webkit-mask-image: none; mask-image: none; }
+  :root [data-home-form='lower-third'] .event-hero--third.event-hero--night .event-hero__figure .event-hero__art { -webkit-mask-image: none; mask-image: none; }
   [data-home-form='lower-third'] .event-hero--third .event-hero__logo { grid-area: 1 / 1; margin-block: 0 var(--space-sm); }
   [data-home-form='lower-third'] .event-hero--third .event-hero__title {
     grid-area: 4 / 1;
@@ -86,7 +89,7 @@
     font-weight: var(--weight-bold);
     line-height: 1.15;
   }
-  [data-home-form='lower-third'] .event-hero--third .event-hero__caption {
+  [data-home-form='lower-third'] .event-hero--third :is(.event-hero__caption, .image-figure__caption) {
     position: static;
     grid-area: 6 / 1;
     max-inline-size: none;
