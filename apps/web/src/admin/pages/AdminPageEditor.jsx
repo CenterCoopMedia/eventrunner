@@ -1022,7 +1022,7 @@ function PageEditor({ mode, block, onCreated }) {
           <AdminContentBlockEditor
             key={block === 'create' ? key : state?.createdBlockKey ?? pathname}
             mode={block}
-            workspace={{ paneSwitch, preview: previewPane, pane, onDraftChange: setOpenBlockDraft }}
+            workspace={{ paneSwitch, preview: previewPane, pane, onDraftChange: setOpenBlockDraft, onShowEdit: () => setPane('edit') }}
           />
         </Suspense>
       </>

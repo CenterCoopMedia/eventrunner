@@ -435,7 +435,7 @@ function textDraftKey(form) {
 /**
  * @param {{ mode: 'create'|'edit', workspace?: { paneSwitch: import('react').ReactNode,
  *   preview: import('react').ReactNode, pane: 'edit'|'preview',
- *   onDraftChange?: (doc: object|null) => void } | null }} props
+ *   onDraftChange?: (doc: object|null) => void, onShowEdit?: () => void } | null }} props
  *   `workspace` comes from the page editor (redesign slice A2): the block's
  *   panels then sit in the outline pane beside the page preview.
  */
@@ -763,6 +763,8 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     if (requiredContentErrors(content).length > 0) {
       if (isFieldRefusal(error) && !errorTitle) setError(null);
       setAttempt((count) => count + 1);
+      // A phone may be showing the preview: the refused fields are in the edit pane.
+      workspace?.onShowEdit?.();
       return;
     }
     setAttempt(0);

@@ -634,7 +634,10 @@ describe('creating and editing a block', () => {
     await renderAt('/admin/pages/scholarships/sections/intro/blocks/_new');
 
     await chooseBlockType('Gallery');
+    // A phone showing the preview goes back to the fields the summary links.
+    fireEvent.click(screen.getByRole('button', { name: 'Preview', pressed: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(screen.getByRole('button', { name: 'Edit', pressed: true })).toBeInTheDocument();
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Fix 1 thing before saving.');
