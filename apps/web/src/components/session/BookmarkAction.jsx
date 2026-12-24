@@ -25,9 +25,12 @@ import { isUnconfirmedError, noConnection } from '../../lib/authedWrite.js';
  * #2055): the same button, state and words, the words kept for assistive
  * technology and shown as the tooltip.
  *
- * @param {{ session: { id: string }, bookmarked?: boolean, iconOnly?: boolean }} props
+ * `readOnly` states a save and takes no press: the list that this device keeps
+ * of My schedule, while the account has not answered.
+ *
+ * @param {{ session: { id: string }, bookmarked?: boolean, iconOnly?: boolean, readOnly?: boolean }} props
  */
-export default function BookmarkAction({ session, bookmarked = false, iconOnly = false }) {
+export default function BookmarkAction({ session, bookmarked = false, iconOnly = false, readOnly = false }) {
   const { user } = useAuth();
   const { attendeeAccess, profileReady, profileFailed } = useProfile();
   const { text } = usePublicLanguage();
@@ -40,7 +43,7 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
   const restoringSession = useRestoringSession();
   // After a failed account read the control saves in this browser, and the
   // reader can add those saves to the account later.
-  const profileLoading = restoringSession || Boolean(user && !profileReady && !profileFailed);
+  const profileLoading = !readOnly && (restoringSession || Boolean(user && !profileReady && !profileFailed));
   const deviceSaved = device.ids.includes(session.id);
   const importing = device.merging.includes(session.id);
   const [pending, setPending] = useState(false);
@@ -56,7 +59,7 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
   // user actually sees on screen.
   const [optimistic, setOptimistic] = useState(null);
   const [ticketState, setTicketDenial] = useSessionAccessRefusal(user, session.id, attendeeAccess);
-  const isBookmarked = optimistic && optimistic.uid === user?.uid && optimistic.deviceSaved === deviceSaved
+  const isBookmarked = readOnly ? bookmarked : optimistic && optimistic.uid === user?.uid && optimistic.deviceSaved === deviceSaved
     ? optimistic.value : deviceOnly ? deviceSaved : bookmarked || deviceSaved;
 
   // Keyed on the session and the signed-in identity too: switching users
@@ -74,7 +77,7 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
   const closed = sessionCancelled(session) && !isBookmarked && !profileLoading;
 
   const onClick = useCallback(async () => {
-    if (pending || importing || profileLoading || closed) return;
+    if (readOnly || pending || importing || profileLoading || closed) return;
     const next = !isBookmarked;
     if (deviceOnly) {
       if (!setDeviceBookmarked(session.id, next)) {
@@ -111,11 +114,11 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
     } finally {
       setPending(false);
     }
-  }, [user, isBookmarked, session.id, showToast, pending, importing, profileLoading, deviceOnly, deviceSaved, setTicketDenial, text, closed]);
+  }, [user, isBookmarked, session.id, showToast, pending, importing, profileLoading, deviceOnly, deviceSaved, setTicketDenial, text, closed, readOnly]);
 
   if (closed && !user && !device.available) return null;
   const signInLabel = text('Sign in to save sessions', 'Inicia sesión para guardar sesiones');
-  if (!profileLoading && deviceOnly && !device.available && !user) {
+  if (!readOnly && !profileLoading && deviceOnly && !device.available && !user) {
     return (
       <Link to="/signin" className={iconOnly ? iconActionClass : rowActionClass} title={iconOnly ? signInLabel : undefined}>
         {iconOnly ? <><ActionIcon name="bookmark" /><span className="sr-only">{signInLabel}</span></> : signInLabel}
@@ -123,7 +126,7 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
     );
   }
 
-  if (!profileLoading && deviceOnly && !device.available) return null;
+  if (!readOnly && !profileLoading && deviceOnly && !device.available) return null;
 
   // Keep focus while an account write or browser import is in flight.
   // The click guard prevents another request, and aria-busy states the wait.
@@ -134,7 +137,7 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
       className={iconOnly ? iconActionClass : rowActionClass}
       data-held-slot=""
       onClick={onClick}
-      aria-disabled={pending || importing || profileLoading || closed || undefined}
+      aria-disabled={readOnly || pending || importing || profileLoading || closed || undefined}
       aria-busy={pending || importing || profileLoading || undefined}
       aria-pressed={profileLoading || closed ? undefined : isBookmarked}
       title={iconOnly ? label : undefined}

@@ -4,6 +4,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import AuthContext from '../contexts/AuthContext.jsx';
+import ProfileContext from '../contexts/ProfileContext.jsx';
+import { accountHash, chooseKeptSchedule, getKeptSchedule } from '../lib/keptSchedule.js';
+import { rememberSignedIn } from '../lib/signedInHint.js';
 import { useMyBookmarks } from './useMyBookmarks.js';
 
 let capturedOnNext;
@@ -17,9 +20,13 @@ vi.mock('../lib/bookmarksSource.js', () => ({
   subscribeMyBookmarks: (...args) => subscribeMyBookmarksMock(...args),
 }));
 
-function wrapper({ children }) {
+const ATTENDEE = { attendeeAccess: true, profileReady: true };
+
+function wrapper({ children, user = { uid: 'u1' }, profile = ATTENDEE }) {
   return (
-    <AuthContext.Provider value={{ user: { uid: 'u1' } }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ user }}>
+      <ProfileContext.Provider value={profile}>{children}</ProfileContext.Provider>
+    </AuthContext.Provider>
   );
 }
 
@@ -37,6 +44,7 @@ describe('useMyBookmarks', () => {
     expect(result.current.loading).toBe(true);
     act(() => capturedOnError(new Error('permission denied')));
     expect(result.current.loading).toBe(false);
+    expect(result.current.unread).toBe(true);
     // Fail soft: bookmarkedIds is untouched (still the initial empty set),
     // not fabricated from the error.
     expect(result.current.bookmarkedIds).toEqual(new Set());
@@ -48,13 +56,14 @@ describe('useMyBookmarks', () => {
     expect(result.current.loading).toBe(false);
     act(() => capturedOnError(new Error('stream error')));
     expect(result.current.loading).toBe(false);
+    expect(result.current.unread).toBe(false);
     expect(result.current.bookmarkedIds).toEqual(new Set(['s1']));
   });
 
   it('clears bookmark ids when the signed-in account changes', () => {
     let user = { uid: 'u1' };
     function accountWrapper({ children }) {
-      return <AuthContext.Provider value={{ user }}>{children}</AuthContext.Provider>;
+      return wrapper({ children, user });
     }
     const { result, rerender } = renderHook(() => useMyBookmarks(), { wrapper: accountWrapper });
     act(() => capturedOnNext(new Set(['s1'])));
@@ -81,5 +90,27 @@ describe('useMyBookmarks', () => {
     rerender();
     expect(result.current.loading).toBe(false);
     expect(result.current.bookmarkedIds).toEqual(new Set());
+  });
+
+  it('keeps the answers of the server on this device after a yes, and only with attendee access', () => {
+    localStorage.clear();
+    rememberSignedIn(true);
+    let profile = ATTENDEE;
+    const { rerender } = renderHook(() => useMyBookmarks(), { wrapper: ({ children }) => wrapper({ children, profile }) });
+    act(() => capturedOnNext(new Set(['s1']), true));
+    expect(getKeptSchedule()).toBeNull();
+
+    act(() => chooseKeptSchedule(accountHash('u1'), true));
+    expect(getKeptSchedule().list.ids).toEqual(['s1']);
+    act(() => capturedOnNext(new Set(['s1', 's2']), false));
+    expect(getKeptSchedule().list.ids).toEqual(['s1']);
+    act(() => capturedOnNext(new Set(['s1', 's2']), true));
+    expect(getKeptSchedule().list.ids).toEqual(['s1', 's2']);
+
+    profile = { attendeeAccess: false, profileReady: true };
+    rerender();
+    act(() => capturedOnNext(new Set(['s3']), true));
+    expect(getKeptSchedule().list.ids).toEqual(['s1', 's2']);
+    localStorage.clear();
   });
 });

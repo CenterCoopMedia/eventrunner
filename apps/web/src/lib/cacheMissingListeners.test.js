@@ -26,7 +26,7 @@ const CASES = [
   ['reaction counts', 'sessionReactions/s1', (onNext) => subscribeSessionReactions('s1', onNext),
     { '👍': 0, '❤️': 0, '🎉': 0, '💡': 0, '👏': 0 }],
   ['own reaction', 'sessionReactions/s1/users/u1', (onNext) => subscribeMySessionReaction('s1', 'u1', onNext), null],
-  ['bookmarks', 'users/u1/bookmarks', (onNext) => subscribeMyBookmarks('u1', onNext), new Set()],
+  ['bookmarks', 'users/u1/bookmarks', (onNext) => subscribeMyBookmarks('u1', (ids) => onNext(ids)), new Set()],
   ['session note', 'users/u1/sessionNotes/s1', (onNext) => subscribeSessionNote('u1', 's1', onNext), ''],
 ];
 

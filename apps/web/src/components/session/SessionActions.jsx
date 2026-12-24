@@ -68,7 +68,7 @@ function DetailsLink({ session, iconOnly }) {
  * @param {{ session: object, eventConfig: object, features?: object,
  *           bookmarked?: boolean, backIssue?: boolean,
  *           surface?: 'row' | 'detail', iconOnly?: boolean,
- *           withBookmark?: boolean,
+ *           withBookmark?: boolean, readOnly?: boolean,
  *           onReactionsWaitingChange?: (waiting: boolean) => void }} props
  */
 export default function SessionActions({
@@ -80,6 +80,7 @@ export default function SessionActions({
   surface = 'row',
   iconOnly = false,
   withBookmark = true,
+  readOnly = false,
   onReactionsWaitingChange,
 }) {
   const onRow = surface === 'row';
@@ -106,7 +107,7 @@ export default function SessionActions({
 
   return (
     <div className={`session-actions flex flex-wrap items-start ${iconOnly ? 'gap-x-2xs' : 'gap-x-md'} gap-y-2xs`}>
-      {showBookmark ? <BookmarkAction session={session} bookmarked={bookmarked} /> : null}
+      {showBookmark ? <BookmarkAction session={session} bookmarked={bookmarked} readOnly={readOnly} /> : null}
       {showRecording ? <RecordingLink session={session} /> : null}
       {showCalendar ? <CalendarMenu eventConfig={eventConfig} session={session} iconOnly={iconOnly} /> : null}
       {showReactions ? <ReactionGroup session={session} removeOnly={cancelled} onWaitingChange={onReactionsWaitingChange} /> : null}

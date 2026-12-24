@@ -7,6 +7,8 @@ import { auth } from '../firebase.js';
 import { AuthProvider, useAuth } from './AuthContext.jsx';
 import { openLocalDraft } from '../lib/localDraft.js';
 import { readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
+import { accountHash, chooseKeptSchedule, getKeptSchedule, keepSchedule } from '../lib/keptSchedule.js';
+import { rememberSignedIn } from '../lib/signedInHint.js';
 import { reloadPage } from '../lib/pageReload.js';
 
 const UNVERIFIED = { uid: 'existing-attendee', email: 'attendee@example.test', emailVerified: false };
@@ -111,6 +113,23 @@ describe('same-account OTP credential refresh', () => {
     expect(readStepperDraft('registration', 'earlier-attendee')).toEqual({});
     await act(async () => publishAuth(null));
     expect(readStepperDraft('speaker-profile:s1', UNVERIFIED.uid)).toEqual({});
+  });
+
+  it('takes the kept schedule off this device at a sign-out, and all of it when another account signs in', async () => {
+    renderAuth();
+    const keep = () => {
+      rememberSignedIn(true);
+      chooseKeptSchedule(accountHash(UNVERIFIED.uid), true);
+      keepSchedule(UNVERIFIED.uid, ['s1'], 1000);
+    };
+    keep();
+    expect(getKeptSchedule().list).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(getKeptSchedule().list).toBeNull());
+    await act(async () => publishAuth({ ...UNVERIFIED }));
+    keep();
+    await act(async () => publishAuth({ ...UNVERIFIED, uid: 'another-attendee' }));
+    expect(getKeptSchedule()).toBeNull();
   });
 
   it('updates the rendered verification state when Firebase replaces the same UID without an auth-state event', async () => {

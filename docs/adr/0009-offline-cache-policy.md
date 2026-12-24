@@ -22,14 +22,16 @@
 - A device with Save-Data on saves nothing and drops the copy it has.
 - A served policy file is the kill switch. It ships disabled, and a setting of each client turns it
   on. When it is disabled, the worker deletes its own caches and unregisters.
-- Signed-in attendee data, limited to the reader's own `users/{uid}` record and bookmarks, is
-  kept offline through a separate read-only Firestore client with a persistent cache, scoped to
-  the current account. Persistence starts only after the reader says the device is trusted. Sign-out
-  or an account change stops that client and clears its storage in every open tab. Ticket,
-  registration-answer and admin data never go to the storage of a device. My tickets keeps the
-  tickets it read in the memory of the open tab, and shows them with their time when there is no
-  signal. Not built yet: #634 tracks it, and the app
-  still uses the memory-only cache (`apps/web/src/firebase.js`).
+- My schedule opens with no signal for a signed-in attendee from a list on the device: their saved
+  session ids, the time of the server's answer, and a hash of the account id to refuse the list of
+  another account. Session titles, times and rooms come from the saved public build. The list holds no
+  name, email, ticket, code, registration answer or note.
+- The list starts only after the reader says yes on My schedule, where the site has a saved copy. It
+  goes at a sign-out, at an account change, when the access ends, with a "no", and when the saved
+  copy is switched off, in every open tab. The page shows it, to read only, while the account cannot
+  answer, and says how old it is.
+- My tickets keeps the tickets it read in the memory of the open tab, and shows them with their time
+  when there is no signal. Firestore keeps its memory-only cache (`apps/web/src/firebase.js`).
 
 ## Why
 
@@ -41,11 +43,10 @@ so readers must see when it may be out of date; five minutes is a conservative p
 changing logistics. The kill switch stops a bad build or a privacy fault for every device that can
 still reach the site.
 
-Attendees need their own saved sessions at a venue with no network. Firestore persistence stores
-whole documents and cannot exclude fields, and browser storage is not reliably erasable on shared
-devices. A separate client limited to two paths keeps privileged documents out of durable storage,
-and the trusted-device question leaves shared devices on memory-only reads. The memory of a tab
-goes away with the tab, so a ticket there leaves nothing on a shared device.
+Attendees need their own saved sessions at a venue with no network. The saved build already holds
+the program, so the ids are enough, and they are the least personal data that does the job. Browser
+storage is not reliably erasable on shared devices, so the reader is asked first. The memory of a
+tab goes away with the tab, so a ticket there leaves nothing on a shared device.
 
 ## Options considered
 
@@ -56,6 +57,9 @@ goes away with the tab, so a ticket there leaves nothing on a shared device.
   the foreground visit.
 - **Persistence on the main Firestore client:** rejected; it would put every document the app
   reads, including privileged ones, into durable browser storage.
+- **A second Firestore client with a persistent cache for the account and its bookmarks:** rejected.
+  Firestore stores whole documents, so the name and email would go with the ids, and it needs its own
+  sign-in state and its own clean-up in every tab.
 - **Tickets stored on the device:** rejected, because other people may use it. A closed tab needs a
   signal to show a ticket again.
 - **Light view as the offline copy:** rejected because the light view requires live logistics.
