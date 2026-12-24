@@ -664,6 +664,20 @@ describe('AdminMaterialsTab: row actions', () => {
     expect(callsTo('listAllSessionMaterials')).toHaveLength(2);
   });
 
+  it('links the link field when the server refuses it (issue 2551)', async () => {
+    handlers.addSessionMaterialLink = () => refusal(400, 'bad-request', 'url: must be a non-empty string');
+    await renderLoaded();
+    fireEvent.change(screen.getByLabelText('Session'), { target: { value: 's4' } });
+    const field = screen.getByLabelText('Link');
+    fireEvent.change(field, { target: { value: 'https://x.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    const alert = await screen.findByRole('alert');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    screen.getByRole('button', { name: 'Add link' }).focus();
+    fireEvent.click(within(alert).getByRole('button'));
+    expect(field).toHaveFocus();
+  });
+
   it('sends the same material id when pressed again, and reads the list when it was already added', async () => {
     handlers.addSessionMaterialLink = () => refusal(409, 'already-created', 'This was already added.');
     await renderLoaded();
