@@ -36,7 +36,7 @@ test('turning it on stores the time, and turning it on again keeps it', async ()
   assert.deepEqual(site.db.read('config', 'event'), { name: 'Example site', signupDeletionSince: '2027-01-01T00:00:00.000Z' });
   assert.match(site.out.at(-1), /deletes sign-ups 365 days after an event ends, for events that end after 2027-01-01/);
   await site.run(['--off'], '2027-04-01T00:00:00.000Z');
-  assert.deepEqual(site.db.read('config', 'event'), { name: 'Example site' });
+  assert.deepEqual(site.db.read('config', 'event'), { name: 'Example site', signupDeletionSince: null }, 'a page still holds the time from its last deploy, and only a stored null replaces it');
   await site.run(['--on'], '2027-05-01T00:00:00.000Z');
   assert.equal(site.stored(), '2027-05-01T00:00:00.000Z', 'on again starts from now');
   assert.deepEqual((await site.rows()).map(({ email, details }) => [email, details.on]).sort(), [true, false, true].map((on) => [ACTOR, on]).sort());
@@ -53,7 +53,7 @@ test('the conference has its own switch, and neither turns on the other', async 
   assert.equal(site.stored(), undefined);
   assert.match(site.out.at(-1), /attendee and order data of this conference on 2028-03-12 at the earliest, after two emails to every Owner/);
   await site.run(['--conference', '--off'], '2027-02-02T00:00:00.000Z');
-  assert.deepEqual(site.db.read('config', 'event'), event);
+  assert.deepEqual(site.db.read('config', 'event'), { ...event, conferenceDeletionSince: null });
   assert.deepEqual((await site.rows()).map(({ action }) => action), ['set-conference-deletion', 'set-conference-deletion']);
   await site.run(['--conference', '--on'], '2027-06-01T00:00:00.000Z');
   assert.match(site.out.at(-1), /deletes nothing of this conference, because it ended on 2027-03-12/);

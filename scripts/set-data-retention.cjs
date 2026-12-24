@@ -57,9 +57,9 @@ async function saveRetention({ db, actor, on, now }) {
     const event = (await tx.get(ref)).data();
     if (!event) throw new Error('the site has no event record');
     if ((signupDeletionSince(event) !== null) === on) return event.signupDeletionSince ?? null;
-    const { signupDeletionSince: _old, ...rest } = event;
+    // Off is a stored null: a page lays the live record over the copy from its last deploy, so a field that is gone stays on there.
     const since = on ? now.toISOString() : null;
-    tx.set(ref, on ? { ...rest, signupDeletionSince: since } : rest);
+    tx.set(ref, { ...event, signupDeletionSince: since });
     tx.set(db.collection('admin_logs').doc(), {
       action: 'set-data-retention', docPath: 'config/event', uid: null, email: actor, at: now, details: { via: 'script', on },
     });
@@ -81,8 +81,8 @@ async function saveConference({ db, actor, on, bothEvents, now }) {
     const began = Boolean(ours?.startedAt) && !ours.deletedAt;
     const same = (conferenceDeletionSince(event) !== null) === on;
     if (same && !(bothEvents && ended)) return { event, end, twoEvents, began: false };
-    const { conferenceDeletionSince: _old, ...rest } = event;
-    const next = same ? event : on ? { ...rest, conferenceDeletionSince: began ? end.endsAt : now.toISOString() } : rest;
+    // Off is a stored null, as in saveRetention.
+    const next = same ? event : { ...event, conferenceDeletionSince: on ? (began ? end.endsAt : now.toISOString()) : null };
     if (!same) tx.set(ref, next);
     // The hourly job notes an end when it passes. Here too, so days that change right after this command are seen.
     if (on && Date.parse(end.endsAt) <= now && !ours?.deletedAt && !twoEvents) tx.set(endedRef, { endsAt: end.endsAt });
