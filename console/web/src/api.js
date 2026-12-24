@@ -11,6 +11,9 @@ const BASE = (import.meta.env.VITE_CONSOLE_API_BASE || '').replace(/\/+$/, '');
 // Only known reads may time out: a write can still commit after the browser
 // stops waiting. Unknown actions stay untimed until their contract is known.
 const READ_ACTIONS = CONSOLE_READ_ACTIONS;
+// The one read for a visitor with no Console sign-in (pages/SiteConnectReturn.jsx).
+// It never uses a session that is there: one that expired must not stop the visitor.
+const PUBLIC_READ = 'siteStripeReturn';
 const READ_TIMEOUT_MS = 30000;
 
 export class ApiError extends Error {
@@ -36,9 +39,9 @@ export class ApiError extends Error {
  * @throws {ApiError} with a message that is safe to show
  */
 export async function callApi(name, body = {}, { keepalive = false, freshToken = false, alreadyDone } = {}) {
-  const user = auth.currentUser;
-  if (!user) throw new ApiError(401, 'unauthorized', 'Sign in to continue.');
-  if (!READ_ACTIONS.has(name)) return postWrite(user, name, body, keepalive, alreadyDone);
+  const user = name === PUBLIC_READ ? null : auth.currentUser;
+  if (!user && name !== PUBLIC_READ) throw new ApiError(401, 'unauthorized', 'Sign in to continue.');
+  if (!READ_ACTIONS.has(name) && name !== PUBLIC_READ) return postWrite(user, name, body, keepalive, alreadyDone);
 
   const controller = new AbortController();
   let timer;
@@ -91,7 +94,7 @@ async function postWrite(user, name, body, keepalive, alreadyDone) {
 async function postApi(user, name, body, keepalive, signal, freshToken, key) {
   let token;
   try {
-    token = freshToken ? await user.getIdToken(true) : await user.getIdToken();
+    token = freshToken ? await user.getIdToken(true) : await user?.getIdToken();
   } catch (error) {
     if (signal?.aborted) throw signal.reason;
     if (error?.code === 'auth/network-request-failed') {
@@ -108,7 +111,7 @@ async function postApi(user, name, body, keepalive, signal, freshToken, key) {
   try {
     response = await fetch(`${BASE}/api/${name}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(key ? { [IDEMPOTENCY_HEADER]: key } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(key ? { [IDEMPOTENCY_HEADER]: key } : {}) },
       body: serialized,
       ...(canKeepAlive ? { keepalive: true } : {}),
       ...(signal ? { signal } : {}),
