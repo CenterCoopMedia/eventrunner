@@ -108,7 +108,8 @@
 /* ---- Cards. Ruled is today's look and draws nothing here. A drawn or
    shadowed card is its own edge, so the rule a fact draws above its term
    goes inside one. */
-:is([data-home-look], [data-page-look]) .site-card,
+[data-home-look] .site-card,
+[data-page-look] .site-card,
 [data-cards='sketch'] .site-card,
 [data-cards='soft-shadow'] .site-card {
   --definition-list-rule-width: 0;
@@ -118,7 +119,8 @@
   padding: var(--space-md);
   background-color: var(--look-card-surface);
 }
-:is([data-home-look], [data-page-look]) .site-card,
+[data-home-look] .site-card,
+[data-page-look] .site-card,
 [data-cards='sketch'] .site-card {
   --site-card-edge: 2px;
   position: relative;
@@ -139,7 +141,8 @@
   border-radius: var(--radius-large);
   box-shadow: var(--look-card-shadow);
 }
-:is([data-home-look], [data-page-look]) .site-card > :first-child,
+[data-home-look] .site-card > :first-child,
+[data-page-look] .site-card > :first-child,
 [data-cards='sketch'] .site-card > :first-child,
 [data-cards='soft-shadow'] .site-card > :first-child {
   border-block-start-width: 0;
@@ -201,7 +204,8 @@
 }
 
 @media (forced-colors: active) {
-  :is([data-home-look], [data-page-look]) .site-card,
+  [data-home-look] .site-card,
+  [data-page-look] .site-card,
   [data-cards] .site-card {
     border: 1px solid CanvasText;
     box-shadow: none;
@@ -225,7 +229,8 @@
    full ink, measured on the card, rather than the page's boosted muted
    ink. */
 @media (prefers-contrast: more) {
-  :is([data-home-look], [data-page-look]) .site-card,
+  [data-home-look] .site-card,
+  [data-page-look] .site-card,
   [data-cards='sketch'] .site-card,
   [data-cards='soft-shadow'] .site-card {
     --color-text-secondary-rgb: var(--color-text-primary-rgb);
