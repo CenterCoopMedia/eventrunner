@@ -710,6 +710,7 @@ export default function AdminBranding() {
   const [moreLogosOpen, setMoreLogosOpen] = useState(false);
   const [overrideMode, setOverrideMode] = useState('light');
   const errorRef = useRef(null);
+  const formRef = useRef(null);
   const siteStylePicker = useRef(null);
   // The last committed valid brand colour: the saved one at load and at
   // reseed, then each valid colour committed. brandColourCommitted compares
@@ -947,9 +948,19 @@ export default function AdminBranding() {
     siteStylePicker.current?.querySelector('select')?.focus();
   }
 
+  // A summary link opens the task and image slots that hold its field before
+  // it focuses the field (#2551).
+  function revealField(control) {
+    const task = control.closest('section[id^="admin-theme-"]')?.id.slice('admin-theme-'.length);
+    flushSync(() => {
+      if (BRANDING_TASKS.some((item) => item.id === task)) setActiveTask(task);
+      if (control.closest('#admin-theme-more-logos')) setMoreLogosOpen(true);
+    });
+  }
+
   return (
     <EditHold holdKey="config/theme">
-    <form className="flex flex-col gap-md" onSubmit={submit} inert={leaveGuard.pending ? '' : undefined}>
+    <form ref={formRef} className="flex flex-col gap-md" onSubmit={submit} inert={leaveGuard.pending ? '' : undefined}>
       <AdminPageHeader
         title="Branding"
         state={<RecordState state={isDirty ? state('dirty') : state('live')} />}
@@ -980,7 +991,7 @@ export default function AdminBranding() {
         onSaveMine={() => { edit.overrule(storedTheme); publish(); }}
         onDiscardMine={() => { reseedFromTheme(theme); adoptTheme(storedTheme); }}
       />
-      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The theme was not published" />
+      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The theme was not published" formRef={formRef} onReveal={revealField} />
       {/* One sentence from the first frame, so a result never moves the page. */}
       <p className="admin-settings-status admin-settings-status--undo" role="status">
         {outcome && (outcome.pressed || outcome.form === form) ? (

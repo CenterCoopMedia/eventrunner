@@ -1,7 +1,7 @@
 // EmptyState — a plain sentence under a hairline rule, with generous space
 // and no card (design brief §2.1, §2.4). No box, no rounded panel, no fill
 // color: the rule does the dividing work a card border used to.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import EmptyState from './EmptyState.jsx';
 
@@ -25,6 +25,17 @@ describe('EmptyState', () => {
       [...source.matchAll(/return \(?\s*<EmptyState\s+(\S+)/g)].map(([, first]) => [file, first]));
     expect(returned.length).toBeGreaterThan(25);
     expect(returned.filter(([, first]) => first !== 'page')).toEqual([]);
+  });
+
+  it('has no drawing when it opens with no signal, and gets none when the signal is back', () => {
+    const signal = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { container, rerender } = render(<EmptyState title="Needs a connection" />);
+    expect(container.querySelector('[data-motif-slot]')).toBeNull();
+    signal.mockReturnValue(true);
+    rerender(<EmptyState title="Needs a connection" />);
+    expect(container.querySelector('[data-motif-slot]')).toBeNull();
+    signal.mockRestore();
+    expect(render(<EmptyState title="No sessions yet" />).container.querySelector('[data-motif-slot]')).not.toBeNull();
   });
 
   it('opens the block with a hairline rule, not a card', () => {

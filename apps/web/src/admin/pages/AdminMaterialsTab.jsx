@@ -113,8 +113,9 @@ function AddLinkForm({ sessionId, onAdded }) {
 
   return (
     <form ref={formRef} className="flex flex-col gap-sm" onSubmit={submit}>
-      <ServerErrorSummary error={error} />
-      <TextField hint="Add the full address of the material attendees should open." label="Link" value={url} onChange={setUrl} type="url" required />
+      <ServerErrorSummary error={error} formRef={formRef} />
+      <TextField hint="Add the full address of the material attendees should open." label="Link" value={url} onChange={setUrl} type="url" required
+        error={error?.fieldErrors?.find((item) => item.field === 'url')?.message} />
       <TextField hint="Optional. Leave empty to show “External link”."
         label="Link text"
         value={label}

@@ -199,6 +199,21 @@ describe('AdminAnnouncements', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
+  it('links each field a refused save names, in one alert (issue 2551)', async () => {
+    call.mockRejectedValueOnce(Object.assign(new Error('link.url: must be an absolute http or https URL; message: must contain text'), {
+      status: 400, code: 'invalid-argument',
+      fieldErrors: [{ field: 'link.url', message: 'Bad.' }, { field: 'message', message: 'Bad.' }],
+    }));
+    renderPage();
+    enterBanner();
+    fireEvent.click(screen.getByRole('button', { name: /^(Save|Create|Post)/ }));
+    const link = await screen.findByRole('button', { name: 'Check link and try again.' });
+    expect(screen.getByRole('button', { name: 'Check message and try again.' })).toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    fireEvent.click(link);
+    expect(screen.getByRole('textbox', { name: /^Link \(optional\)/ })).toHaveFocus();
+  });
+
   it('sends the announcement as opened and keeps the typing when someone else changed it', async () => {
     call.mockRejectedValueOnce(Object.assign(new Error('Someone else changed this.'), {
       status: 409, code: 'edit-conflict', conflict: { fields: ['message'], updatedBy: null, updatedAt: null },

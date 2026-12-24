@@ -37,6 +37,7 @@ import {
 } from 'react';
 import { hasAttendeeAccess } from 'shared/registration';
 import { useAuth } from './AuthContext.jsx';
+import { dropKeptSchedule } from '../lib/keptSchedule.js';
 
 // The account document is read only after Firebase reports a signed-in user,
 // which is after first paint, so its source loads with that read.
@@ -47,7 +48,7 @@ const ProfileContext = createContext(null);
 const EMPTY_ACCOUNT = Object.freeze({ uid: null, profile: null, seeded: false, confirmed: false, ready: false, failed: false, complete: false });
 
 export function ProfileProvider({ children }) {
-  const { user, isAdmin, accountLinks, dropLinkedSpeaker } = useAuth();
+  const { user, isAdmin, adminStatus, accountLinks, dropLinkedSpeaker } = useAuth();
   const uid = user?.uid ?? null;
   // The account document, kept WITH the uid it was read for. `profile` and
   // every verdict below are derived from it in render, so an account switch
@@ -116,6 +117,11 @@ export function ProfileProvider({ children }) {
       saveProfile,
     };
   }, [uid, profile, seeded, profileConfirmed, profileReady, profileFailed, profileComplete, isAdmin, saveProfile]);
+
+  // The server says that there is no account document, or no access: this
+  // device keeps no schedule for the account, whatever page is open.
+  const accessEnded = (profileConfirmed && !profile) || (profileReady && adminStatus !== 'unknown' && !value.attendeeAccess);
+  useEffect(() => { if (accessEnded) dropKeptSchedule(); }, [accessEnded]);
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;
 }

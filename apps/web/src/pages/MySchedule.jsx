@@ -5,7 +5,7 @@
 // folio-on-a-rule SectionHead device Schedule.jsx uses, and the page actions
 // are ruled rectangles rather than filled pill buttons.
 import { dayLabel } from 'shared/dayLabel';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useOnline } from '../hooks/useOnline.js';
@@ -18,6 +18,7 @@ import { useEventClock } from '../hooks/useEventClock.js';
 import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
 import { useMaterialsSettled } from '../hooks/useSessionMaterials.js';
 import { useDeviceBookmarks } from '../hooks/useDeviceBookmarks.js';
+import { useKeptSchedule, useKeptScheduleStopped } from '../hooks/useKeptSchedule.js';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import { PageWait } from '../components/routeFrames.jsx';
@@ -27,6 +28,7 @@ import SessionNote from '../components/session/SessionNote.jsx';
 import ShareSchedule from '../components/schedule/ShareSchedule.jsx';
 import CalendarAddressCard from '../components/schedule/CalendarAddressCard.jsx';
 import CalendarSyncCard from '../components/schedule/CalendarSyncCard.jsx';
+import KeepSchedule from '../components/schedule/KeepSchedule.jsx';
 import SchedulePrint from '../components/SchedulePrint.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import TransferLine from '../components/TransferLine.jsx';
@@ -40,6 +42,8 @@ import { downloadMySchedulePdf, SchedulePdfError } from '../lib/schedulePdf.js';
 import { sessionCancelled } from 'shared/sessionCancelled';
 import { sessionMovement } from 'shared/venue';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
+import { accountHash } from '../lib/keptSchedule.js';
+import { readSavedPublicBuild } from '../lib/savedPublicBuild.js';
 import { signedInHinted } from '../lib/signedInHint.js';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 import { useContentPending } from '../components/useContentWait.jsx';
@@ -60,6 +64,11 @@ import { useContentPending } from '../components/useContentWait.jsx';
 // Where nothing was recorded the gap says nothing, which is what an
 // unrecorded route honestly looks like.
 
+const keptTime = (at, language) => new Date(at).toLocaleString(language, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+// A weak signal can say that it is one and still bring no answer.
+const ACCOUNT_WAIT_MS = 5000;
+
 export default function MySchedule() {
   const { language, text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
@@ -67,19 +76,35 @@ export default function MySchedule() {
   const { scheduleData } = useContent();
   const { user, loading: authLoading } = useAuth();
   const { attendeeAccess, profileReady, profileFailed } = useProfile();
-  const { bookmarkedIds: accountBookmarkedIds, loading: bookmarksLoading } = useMyBookmarks();
+  const { bookmarkedIds: accountBookmarkedIds, loading: bookmarksLoading, unread: bookmarksUnread } = useMyBookmarks();
   const device = useDeviceBookmarks();
   // After a failed account read, saves in this browser can still be shown. With
   // none, the page keeps waiting: an empty schedule could be a wrong answer.
   const accountUnread = Boolean(user && !profileReady && profileFailed && device.ids.length > 0);
   const profileLoading = Boolean(user && !profileReady && !accountUnread);
-  const deviceOnly = !user || !attendeeAccess;
   const available = features.schedule && features.sessionBookmarks;
   const materialsSettled = useMaterialsSettled(Boolean(available && features.sessionMaterials));
   const offline = !useOnline();
   // With no signal the account check cannot finish soon. A browser where nobody
   // was signed in shows its own saves at once.
   const checkingAccount = (authLoading && !(offline && !signedInHinted())) || profileLoading;
+  const readFailed = accountUnread || Boolean(user && attendeeAccess && bookmarksUnread);
+  const waitingAccount = checkingAccount || readFailed || Boolean(user && attendeeAccess && bookmarksLoading);
+  // The list that this device keeps (lib/keptSchedule.js) stands in for the
+  // account with no signal or after a failed read, and then until the account answers.
+  const [waitedLong, setWaitedLong] = useState(false);
+  useEffect(() => {
+    if (!waitingAccount) return setWaitedLong(false);
+    if (offline) return setWaitedLong(true);
+    const timer = setTimeout(() => setWaitedLong(true), ACCOUNT_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waitingAccount, offline]);
+  const onDevice = useKeptSchedule();
+  const keepStopped = useKeptScheduleStopped();
+  const keptShown = useRef(false);
+  const kept = waitingAccount && (offline || waitedLong || readFailed) && (user ? onDevice?.account === accountHash(user.uid) : signedInHinted())
+    ? onDevice?.list : null;
+  const deviceOnly = Boolean(kept) || !user || !attendeeAccess;
   const loadingSchedule = !deviceOnly && bookmarksLoading;
   // The schedule, or the empty state that says nothing is bookmarked, is the content.
   // A signed-out reader whose browser keeps no bookmarks sees a sign-in
@@ -87,8 +112,8 @@ export default function MySchedule() {
   useRouteResult(available && (Boolean(user) || device.available));
   useRouteSignIn(available && !checkingAccount && !user && !device.available, text('Sign in to see your schedule.', 'Inicia sesión para ver tu programa.'));
   const bookmarkedIds = useMemo(() => new Set([
-    ...(deviceOnly ? [] : accountBookmarkedIds), ...device.ids,
-  ]), [deviceOnly, accountBookmarkedIds, device.ids]);
+    ...(kept ? kept.ids : deviceOnly ? [] : accountBookmarkedIds), ...device.ids,
+  ]), [kept, deviceOnly, accountBookmarkedIds, device.ids]);
   // Same clock as the schedule list, so a page left open past the day end
   // drops bookmark and calendar controls without a reload.
   const now = useEventClock();
@@ -172,7 +197,7 @@ export default function MySchedule() {
 
   // A saved copy opened offline cannot confirm the account (#1921): the
   // profile waits for the server. Say so instead of loading without end.
-  if (checkingAccount && offline) {
+  if (checkingAccount && offline && !kept) {
     return (
       <EmptyState
         page
@@ -187,13 +212,13 @@ export default function MySchedule() {
     );
   }
 
-  if (checkingAccount) {
+  if (checkingAccount && !kept) {
     return (
       <PageWait label={text('Loading your schedule…', 'Cargando tu programa…')} />
     );
   }
 
-  if (!user && !device.available) {
+  if (!user && !kept && !device.available) {
     return (
       <EmptyState
         page
@@ -213,16 +238,36 @@ export default function MySchedule() {
   // The cards under the rows wait with them, so that the rows cannot move them.
   const rowsWait = loadingSchedule || waitingSchedule || (mySessions.length > 0 && !materialsSettled);
 
+  const account = user && !kept ? accountHash(user.uid) : onDevice?.account;
+  const answered = onDevice?.account === account ? onDevice?.keep : undefined;
+  // Asked once, after a first saved session, where this site opens with no signal.
+  const showKeep = kept || (!deviceOnly && !rowsWait
+    && (answered !== undefined || (accountBookmarkedIds.size > 0 && readSavedPublicBuild() && !keepStopped)));
+  const keptMissing = kept ? kept.ids.filter((id) => !scheduleData.some((session) => session.id === id)).length : 0;
+
+  // The page of the list on this device has the rows, controls and note fields
+  // of the account's page, and the footer stays below the window, so the
+  // account's answer moves nothing that the reader sees.
+  if (kept) keptShown.current = true;
+
   return (
-    <article>
+    <article className={keptShown.current ? 'min-h-screen' : undefined}>
       <header className="flex flex-wrap items-baseline justify-between gap-md">
         <div>
           <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('My schedule', 'Mi programa')}</h1>
           <p className="mt-2xs font-data text-caption text-text-secondary">
-            {deviceOnly ? text('These sessions are saved only in this browser. Browser settings may clear them.', 'Estas sesiones están guardadas solo en este navegador. La configuración del navegador puede borrarlas.')
+            {kept ? text(`Kept on this device ${keptTime(kept.at, language)}.`, `Guardado en este dispositivo: ${keptTime(kept.at, language)}.`)
+              : deviceOnly ? text('These sessions are saved only in this browser. Browser settings may clear them.', 'Estas sesiones están guardadas solo en este navegador. La configuración del navegador puede borrarlas.')
               : text('Sessions you’ve bookmarked, across every day.', 'Las sesiones que guardaste, de todos los días.')}
           </p>
-          {user && !attendeeAccess ? (
+          {keptMissing > 0 ? (
+            <p className="mt-2xs text-body text-text-secondary">
+              {keptMissing === 1
+                ? text('1 saved session is not in this copy of the schedule.', 'Hay 1 sesión guardada que no está en esta copia del programa.')
+                : text(`${keptMissing} saved sessions are not in this copy of the schedule.`, `Hay ${keptMissing} sesiones guardadas que no están en esta copia del programa.`)}
+            </p>
+          ) : null}
+          {user && !kept && !attendeeAccess ? (
             <p className="mt-2xs text-body text-text-secondary">
               {accountUnread ? text(
                 'Your account could not be loaded. Sessions saved to it are not shown here yet.',
@@ -265,11 +310,11 @@ export default function MySchedule() {
           {/* The personal PDF (issue #171): the server reads the caller's
               own bookmarks behind the verified token, so the button carries
               nothing but the request. The same flag gates the public PDF. */}
-          {features.schedulePdf && !deviceOnly && accountSessions.length > 0 ? (
+          {features.schedulePdf && (kept ? mySessions : deviceOnly ? [] : accountSessions).length > 0 ? (
             <button
               type="button"
               onClick={onDownloadPdf}
-              disabled={pdfState.status === 'loading'}
+              disabled={Boolean(kept) || pdfState.status === 'loading'}
               className={quietActionClass}
             >
               {text('Download my schedule (PDF)', 'Descargar mi programa (PDF)')}
@@ -350,13 +395,14 @@ export default function MySchedule() {
                         session={session}
                         eventConfig={timeConfig}
                         features={features}
+                        readOnly={Boolean(kept)}
                         bookmarked
                         backIssue={isBackIssue(day, eventConfig, now)}
                         // The attendee's private note on this session
                         // (issue #170): the row is theirs, and so is the
                         // text under it. The public page passes nothing.
-                        noteSlot={!deviceOnly && accountBookmarkedIds.has(session.id)
-                          ? <SessionNote uid={user.uid} sessionId={session.id} />
+                        noteSlot={kept?.ids.includes(session.id) || (!deviceOnly && accountBookmarkedIds.has(session.id))
+                          ? <SessionNote uid={kept ? undefined : user.uid} sessionId={session.id} />
                           : !deviceOnly && device.ids.includes(session.id)
                             ? <p className="mt-xs font-data text-caption text-text-secondary">{text('Saved in this browser; not yet in your account.', 'Guardada en este navegador, pero todavía no en tu cuenta.')}</p> : null}
                       />
@@ -373,6 +419,8 @@ export default function MySchedule() {
       )}
       <div className="no-print">
 
+      {showKeep ? <KeepSchedule account={account} keep={answered} onDevice={Boolean(onDevice?.list)} full={onDevice?.full} /> : null}
+
       {/* The private calendar address (issue #2273): any calendar app, no
           Google sign-in. The .ics switch gates it, on the server as well. */}
       {!rowsWait && features.icsExport === true && !deviceOnly ? <CalendarAddressCard key={user.uid} user={user} /> : null}
@@ -381,7 +429,7 @@ export default function MySchedule() {
           from the profile's, widening asks twice, and the copy link is
           offered at every level because it never lies about what a visitor
           would receive. */}
-      {!rowsWait && user ? <ShareSchedule uid={user.uid} /> : null}
+      {!rowsWait && user && !kept ? <ShareSchedule uid={user.uid} /> : null}
 
       {/* Optional Google Calendar sync (issue #177, ADR 0003): the flag
           gates the whole card, and the .ics download above it stays the

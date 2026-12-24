@@ -8,6 +8,7 @@ import { ANNOUNCEMENT_LEVELS, announcementTimeMs } from 'shared/announcement';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { communicationsError } from '../components/communicationsErrors.js';
+import { contentError, isFieldRefusal } from '../contentError.js';
 import { subscribeAdminCollection } from '../adminSource.js';
 import {
   DestructiveConfirm,
@@ -53,6 +54,8 @@ function storedInstant(value) {
 
 const SAVED_KEYS = ['message', 'level', 'startsAt', 'endsAt', 'link'];
 const FIELD_LABELS = { message: 'Message', level: 'Priority', startsAt: 'Starts', endsAt: 'Ends', link: 'Link (optional)' };
+// The server names the link's parts on their own.
+const SERVER_LABELS = { message: 'Message', level: 'Priority', startsAt: 'Starts', endsAt: 'Ends', 'link.url': 'Link', 'link.label': 'Link text' };
 
 /** A stored row in the shape saveAnnouncement reads, which is how the server compares an opened one. */
 function announcementOf(row) {
@@ -144,6 +147,9 @@ export default function AdminAnnouncements() {
   const deleted = edit.conflict?.deleted === true;
   const saveId = deleted ? null : editingId;
   const dateError = timeRangeError(form.startsAt && Date.parse(form.startsAt), form.endsAt && Date.parse(form.endsAt));
+  // The fields a refused save names are marked, so the summary links them (#2551).
+  const refusedFields = isFieldRefusal(error) ? contentError(error, { labels: SERVER_LABELS }).fieldErrors : [];
+  const serverError = (field) => refusedFields.find((item) => item.field === field)?.message ?? null;
 
   function focusMessage() { formRef.current?.querySelector('textarea')?.focus(); }
 
@@ -341,13 +347,17 @@ export default function AdminAnnouncements() {
               onSaveMine={() => { edit.overrule(latest); save(); }}
               onDiscardMine={() => { if (latestRow) loadForm(formOf(latestRow)); edit.adopt(latest); }}
             />
-            <ServerErrorSummary error={error ? { code: error.code, message: communicationsError(error, "The announcement could not be saved. Check the message and dates, then try again.") } : null} />
+            <ServerErrorSummary
+              error={error ? { code: error.code, status: error.status, fieldErrors: refusedFields, message: communicationsError(error, "The announcement could not be saved. Check the message and dates, then try again.") } : null}
+              formRef={formRef}
+            />
             <TextAreaField
               label="Message"
               value={form.message}
               disabled={saving}
               maxLength={500}
               required
+              error={serverError('message')}
               onChange={(message) => setForm((current) => ({ ...current, message }))}
             />
             <SelectField
@@ -356,6 +366,7 @@ export default function AdminAnnouncements() {
               value={form.level}
               disabled={saving}
               options={[{ value: 'info', label: 'Notice' }, { value: 'urgent', label: 'Urgent' }]}
+              error={serverError('level')}
               onChange={(level) => setForm((current) => ({ ...current, level }))}
             />
             <div className="grid gap-sm md:grid-cols-2">
@@ -368,6 +379,7 @@ export default function AdminAnnouncements() {
                   disabled={saving}
                   required
                   showError={checkedDates}
+                  error={serverError('startsAt')}
                   summaryPrefix="Starts"
                   emptySummary="No start time set."
                   onChange={(startsAt) => setForm((current) => ({ ...current, startsAt }))}
@@ -383,7 +395,7 @@ export default function AdminAnnouncements() {
                   disabled={saving}
                   required
                   showError={checkedDates}
-                  error={checkedDates ? dateError ?? null : null}
+                  error={(checkedDates ? dateError : null) ?? serverError('endsAt')}
                   summaryPrefix="Ends"
                   emptySummary="No end time set."
                   onChange={(endsAt) => setForm((current) => ({ ...current, endsAt }))}
@@ -398,6 +410,7 @@ export default function AdminAnnouncements() {
                 value={form.linkUrl}
                 disabled={saving}
                 placeholder="https://example.org/details"
+                error={serverError('link.url')}
                 onChange={(linkUrl) => setForm((current) => ({ ...current, linkUrl }))}
               />
               <TextField
@@ -405,6 +418,7 @@ export default function AdminAnnouncements() {
                 value={form.linkLabel}
                 disabled={saving}
                 maxLength={80}
+                error={serverError('link.label')}
                 onChange={(linkLabel) => setForm((current) => ({ ...current, linkLabel }))}
               />
             </div>

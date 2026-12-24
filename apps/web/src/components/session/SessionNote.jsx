@@ -29,7 +29,10 @@ const STATE_TEXT = {
 };
 
 /**
- * @param {{ uid: string, sessionId: string, noteId?: string }} props
+ * With no `uid` the account has not answered yet (My schedule with no signal):
+ * the field stands in its place and says so, so the note moves no row later.
+ *
+ * @param {{ uid?: string, sessionId: string, noteId?: string }} props
  */
 export default function SessionNote({ uid, sessionId, noteId }) {
   const { text } = usePublicLanguage();
@@ -38,7 +41,7 @@ export default function SessionNote({ uid, sessionId, noteId }) {
   const actionsRef = useRef(null);
   const busy = state === 'saving';
   const online = useOnline();
-  const words = STATE_TEXT[busy && !online ? 'waiting' : state];
+  const words = uid && STATE_TEXT[busy && !online ? 'waiting' : state];
   // Moving to Save now or Discard must not save the text first.
   const onBlur = (event) => {
     if (!actionsRef.current?.contains(event.relatedTarget)) flush();
@@ -57,7 +60,9 @@ export default function SessionNote({ uid, sessionId, noteId }) {
         className={`mt-3xs ${inputClass}`}
         value={draft}
         maxLength={maxLength}
-        placeholder={text('Only you can see this.', 'Solo tú puedes ver esto.')}
+        disabled={!uid}
+        placeholder={uid ? text('Only you can see this.', 'Solo tú puedes ver esto.')
+          : text('Your note shows when the signal is back.', 'Tu nota se verá cuando vuelva la señal.')}
         onChange={(event) => edit(event.target.value)}
         onBlur={onBlur}
       />
