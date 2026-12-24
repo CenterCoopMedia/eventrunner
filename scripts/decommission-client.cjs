@@ -626,6 +626,8 @@ async function requireEmptySite(ctx) {
   const queries = Object.entries(PEOPLE_RECORDS).flatMap(([kind, names]) => names.map((name) => ({ kind, name, sign: 1, query: db.collection(name) })));
   // Owners and Editors run the site and do not attend (functions/src/admin/eventStats.cjs).
   queries.push({ kind: 'attendees', name: 'site team users', sign: -1, query: db.collection('users').where('role', '==', 'site_team') });
+  // A deleted sign-up leaves a record without the person (functions/src/events/signupList.cjs).
+  queries.push({ kind: 'sign-ups', name: 'deleted sign-ups', sign: -1, query: db.collection('event_signups').where('status', '==', 'deleted') });
   let snapshots;
   try {
     snapshots = await db.runTransaction((tx) => Promise.all(queries.map(({ query }) => tx.get(query.count()))), { readOnly: true });

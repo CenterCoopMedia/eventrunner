@@ -2145,7 +2145,7 @@ count is above 0. The counts are:
 | Count | Records |
 |---|---|
 | Attendees | accounts (`users`) without the `site_team` role, and `tickets` |
-| Sign-ups | `event_signups`, `event_email_subscribers` and `event_email_requests` |
+| Sign-ups | `event_signups` without the `deleted` status, `event_email_subscribers` and `event_email_requests` |
 | Orders | `ticket_sync_queue`, `ticket_orders`, `ticket_payment_attempts` and `invoices` |
 | Messages | `session_pitches`, `change_requests`, `contact_messages` and `feedback` |
 
