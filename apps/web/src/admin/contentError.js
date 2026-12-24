@@ -27,8 +27,9 @@ export function contentError(error, { labels = {}, fallback } = {}) {
 /**
  * True for a refusal (4xx) that names fields: nothing was stored, so the
  * page's own list of fields can replace it. A 5xx or a lost answer may have
- * stored the change, and its notice stays.
+ * stored the change, and its notice stays. So does a lost answer that ends
+ * in a 4xx, such as a retry that met its own request (409).
  */
 export function isFieldRefusal(error) {
-  return error?.status >= 400 && error.status < 500 && error.fieldErrors?.length > 0;
+  return error?.status >= 400 && error.status < 500 && error.fieldErrors?.length > 0 && !isUnconfirmedError(error);
 }

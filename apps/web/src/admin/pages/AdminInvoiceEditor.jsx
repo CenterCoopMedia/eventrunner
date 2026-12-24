@@ -21,6 +21,8 @@ import { plannerError } from '../plannerErrors.js';
 // operator, Void and Reopen (a paid invoice). Download PDF is in the header
 // of every issued invoice.
 import AdminIcon from '../components/AdminIcon.jsx';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
+import { isFieldRefusal } from '../contentError.js';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -233,6 +235,8 @@ export default function AdminInvoiceEditor({ mode }) {
     // The save control stays enabled while a field is invalid: pressing it
     // moves the keyboard to the field that stopped it and sends nothing.
     if (errors.size > 0) {
+      // The page's own list replaces the server's list of fields. A notice of what was stored stays.
+      if (isFieldRefusal(error) && !errorTitle) setError(null);
       setFocusRequest((count) => count + 1);
       return;
     }
@@ -615,6 +619,7 @@ export default function AdminInvoiceEditor({ mode }) {
       ) : null}
 
       <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+      <FormErrorSummary formRef={formRef} active={attempted} />
       {error?.code === 'conflict' ? (
         <div>
           <button type="button" className={secondaryButtonClass} disabled={busy !== null} onClick={reload}>

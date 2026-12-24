@@ -12,6 +12,8 @@ import { Link } from 'react-router';
 import { INVOICE_LIMITS, formatInvoiceNumber, validateInvoiceSettings } from 'shared/invoice';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
+import { isFieldRefusal } from '../contentError.js';
 import { useAdminApi } from '../adminApi.js';
 import { useSavedMessage } from '../useSavedMessage.js';
 import { CURRENCY_CHOICES, INVOICES_ROOT, messageOf } from '../invoiceDoc.js';
@@ -106,6 +108,8 @@ export default function AdminInvoiceSettings() {
     if (saving || !canEdit) return;
     setAttempted(true);
     if (!verdict.ok) {
+      // The page's own list replaces the server's list of fields.
+      if (isFieldRefusal(error)) setError(null);
       setFocusRequest((count) => count + 1);
       return;
     }
@@ -172,6 +176,7 @@ export default function AdminInvoiceSettings() {
         <Notice tone="info" message="Only an operator can change these settings, because they hold the bank details. Ask an operator if something here is wrong." />
       )}
       <ServerErrorSummary error={error} errorRef={errorRef} />
+      <FormErrorSummary formRef={formRef} active={attempted} />
       {status ? <SaveStatus message={status} /> : null}
 
       <fieldset disabled={saving} className="flex min-w-0 flex-col gap-md">
