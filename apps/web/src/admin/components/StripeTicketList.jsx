@@ -130,7 +130,7 @@ export default function StripeTicketList({ call, kind, catalog, timezone, days, 
             <td className={cellClass}><StatusBadge tone={row.status === 'valid' ? 'ok' : 'caution'}>{ticketStatusLabel(row.status)}</StatusBadge></td>
             <td className={cellClass}><div className="flex flex-wrap items-center gap-xs">{row.claimedByUid ? 'Claimed' : 'Unclaimed'}{canCreateAccountFromTicket(row) ? <CreateAccountFromTicket call={call} ticket={row} ticketId={row.externalId || row.id} onDone={onAccountDone} /> : null}</div></td>
             <td className={cellClass}>{checkInText(row, timezone)}</td>
-            <td className={cellClass}><button type="button" className={linkButtonClass} aria-label={`View order for ticket ${row.externalId || row.id}`} onClick={() => onOpenOrder(row.orderId)}>View order</button></td>
+            <td className={cellClass}>{row.imported ? <span className="whitespace-nowrap">Imported</span> : <button type="button" className={linkButtonClass} aria-label={`View order for ticket ${row.externalId || row.id}`} onClick={() => onOpenOrder(row.orderId)}>View order</button>}</td>
           </>}
         </tr>)}</tbody>
       </TicketingTable>

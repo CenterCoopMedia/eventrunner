@@ -32,6 +32,7 @@ const {
   internals: { TICKETS, safeDocId },
 } = require('./index.cjs');
 const { upsertTickets } = require('./sync.cjs');
+const { createManualProvider } = require('./providers/manual.cjs');
 const { recomputeEntitlement } = require('./entitlement.cjs');
 const { ANSWERS, HOLDS, heldAnswers, holderAnswers } = require('./ticketAnswers.cjs');
 const { ORDERS } = require('./stripeCommerce.cjs');
@@ -272,9 +273,11 @@ function createClaimOwnTicketsHandler({ db, auth, env = process.env, log = conso
  *
  * @returns {Promise<{ tickets: object[] } | { rejected: string }>}
  */
-async function lookupOrder({ provider, orderNumber, email }) {
+async function lookupOrder({ db, provider, orderNumber, email }) {
   if (typeof provider.lookupByOrderNumber === 'function') {
-    const tickets = await provider.lookupByOrderNumber(orderNumber, email);
+    let tickets = await provider.lookupByOrderNumber(orderNumber, email);
+    // A site that began to sell tickets keeps the ones imported before.
+    if (!tickets?.length && provider.name === 'stripe') tickets = await createManualProvider({ db }).lookupByOrderNumber(orderNumber);
     if (!Array.isArray(tickets) || tickets.length === 0) return { rejected: 'not_found' };
     return { tickets };
   }
@@ -356,7 +359,7 @@ function createTicketingVerifyOrderHandler({ db, provider, auth, now = () => new
 
     let found = null;
     try {
-      found = await lookupOrder({ provider, orderNumber, email });
+      found = await lookupOrder({ db, provider, orderNumber, email });
     } catch (err) {
       log.error('ticketing: order lookup failed', err);
       res.status(502).json({
