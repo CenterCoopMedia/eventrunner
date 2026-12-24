@@ -1370,6 +1370,17 @@ describe('running and finished marks', () => {
     expect(onScreen().getByText('Running now')).toBeInTheDocument();
   });
 
+  it('opens on today during the event, and keeps the first day one press away (issue 2685)', () => {
+    clockHolder.now = new Date('2026-10-16T14:00:00Z');
+    renderSchedule();
+    const day = (name) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+    expect(day('Day two')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(day('Day one'));
+    expect(day('Day one')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(day('Day two'));
+    expect(day('Day two')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('marks nothing before the day starts', () => {
     clockHolder.now = new Date('2026-10-15T13:00:00Z');
     renderSchedule();

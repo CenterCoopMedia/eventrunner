@@ -198,7 +198,7 @@ function csvParam(value, allowed) {
  * @param {{ dayIds?: string[] | Set<string>, formats?: string[], tracks?: string[] }} [known]
  * @returns {{ q: string, formats: string[], tracks: string[], day: string | null, sort: string }}
  *   `day` is null where the URL names no usable day, which the caller reads
- *   as its first configured day.
+ *   as the day the schedule opens on (lib/eventTime.js openingDayId).
  */
 export function readScheduleView(searchParams, known = {}) {
   const get = (key) => {

@@ -9,7 +9,7 @@
 // module knows any event's dates or timezone (event-neutrality). A session's
 // own times are in lib/sessionTime.js, which only schedule surfaces load.
 
-import { zonedDateTime } from 'shared/zoneClock';
+import { nowInZone, zonedDateTime } from 'shared/zoneClock';
 import { IS_DEMO } from './demoMode.js';
 
 export { wallClockAsUtcMs, zonedDateTime } from 'shared/zoneClock';
@@ -290,4 +290,18 @@ export function formatEventDateRange(days, timeZone, language) {
     return `${startParts.month} ${startParts.day} – ${endParts.month} ${endParts.day}, ${endParts.year}`;
   }
   return `${startParts.month} ${startParts.day}–${endParts.day}, ${endParts.year}`;
+}
+
+/**
+ * The day the schedule opens on when the address names none: today while the
+ * event runs, on the event's own calendar, and the first day at any other time.
+ *
+ * @param {{ id: string, date?: string }[]} days
+ * @param {string | undefined} timezone
+ * @param {Date} at
+ * @returns {string | null}
+ */
+export function openingDayId(days, timezone, at) {
+  const today = nowInZone(timezone, at).slice(0, 10);
+  return (days.find((day) => day.date === today) ?? days[0])?.id ?? null;
 }
