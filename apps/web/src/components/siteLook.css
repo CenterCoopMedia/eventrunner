@@ -256,6 +256,9 @@
 @media (prefers-contrast: more) {
   [data-home-look] .site-card,
   [data-page-look] .site-card,
+  [data-home-look] .logo-wall .site-card,
+  [data-page-look] .logo-wall.site-card,
+  [data-page-look] [aria-labelledby='ticket-signin-heading'] .site-card,
   [data-cards='sketch'] .site-card,
   [data-cards='soft-shadow'] .site-card {
     --color-text-secondary-rgb: var(--color-text-primary-rgb);
