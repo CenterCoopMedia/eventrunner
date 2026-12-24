@@ -4,6 +4,7 @@
 // account, through a reload. It holds ticket codes and no names.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { newKey } from 'shared/requestIntent';
+import { refusalWords } from './plannerErrors.js';
 import { eventStorageKey } from '../lib/eventBrowserState.js';
 import { withTimeLimit } from '../lib/timeLimit.js';
 
@@ -84,9 +85,11 @@ export function useDoorQueue({ call, uid }) {
         let problem = null;
         try {
           const answer = await send(entry);
-          if (answer.result !== 'checked_in' && answer.result !== 'corrected') {
-            const { firstName = '', lastName = '' } = answer.ticket ?? {};
-            problem = { result: answer.result, why: answer.why ?? null, name: `${firstName} ${lastName}`.trim(), arrivedAt: answer.ticket?.checkedInAt ?? null };
+          if (answer.result !== 'checked_in') {
+            const { firstName = '', lastName = '', arrivals, checkedInAt } = answer.ticket ?? {};
+            // A ticket for several days holds other arrivals too: the one this scan met is the nearest.
+            const [nearest = checkedInAt] = [...(arrivals ?? [])].sort((a, b) => Math.abs(new Date(a) - entry.at) - Math.abs(new Date(b) - entry.at));
+            problem = { result: answer.result, why: answer.why ?? null, name: `${firstName} ${lastName}`.trim(), arrivedAt: nearest ?? null };
           }
           setBlocked('');
         } catch (error) {
@@ -97,7 +100,7 @@ export function useDoorQueue({ call, uid }) {
           }
           // The account, not the ticket, is refused: keep every check-in until it may send again.
           if (error.status === 401 || error.status === 403) { setBlocked(error.message); break; }
-          problem = { result: 'refused', message: error.message };
+          problem = { result: 'refused', message: refusalWords(error) };
         }
         change((list) => (problem ? list.map((item) => (item.id === entry.id ? { ...item, problem } : item)) : list.filter((item) => item.id !== entry.id)));
       }
@@ -121,6 +124,5 @@ export function useDoorQueue({ call, uid }) {
     start: (body) => ({ id: newKey(), at: Date.now(), body }),
     save: (entry) => change((list) => [...list, entry]),
     dismiss: (id) => change((list) => list.filter((item) => item.id !== id)),
-    pendingFor: (ticketId) => waiting.find((entry) => entry.body.ticketId === ticketId) ?? null,
   };
 }
