@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AdminIcon from './AdminIcon.jsx';
+import { REVEAL_FIELD_EVENT } from './EditorDisclosure.jsx';
 import './formErrorSummary.css';
 
 /** The error that a field, or the group around it, names in aria-describedby, or null. */
@@ -126,6 +127,8 @@ export function MarkedFieldLinks({ items, plain = [], onReveal }) {
             type="button"
             onClick={() => {
               onReveal?.(control);
+              // Closed disclosures around the field open themselves.
+              control.dispatchEvent(new CustomEvent(REVEAL_FIELD_EVENT, { bubbles: true }));
               const target = focusTargetOf(control);
               target.scrollIntoView?.({ block: 'center' });
               target.focus();

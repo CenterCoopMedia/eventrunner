@@ -1,5 +1,13 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useShownWhenHeld } from '../editHoldContext.js';
+
+/**
+ * Sent from a field, bubbling, before something moves the focus to it (a
+ * summary link, #2551). Each closed disclosure around the field opens at
+ * once, so the field is visible when it takes the focus.
+ */
+export const REVEAL_FIELD_EVENT = 'admin-reveal-field';
 
 /** Mounted fields keep their draft values; a server error reveals its section. */
 export default function EditorDisclosure({ title, description, children, defaultOpen = false, reveal = false, headingLevel = 'h3', className = '' }) {
@@ -7,7 +15,15 @@ export default function EditorDisclosure({ title, description, children, default
   const open = useShownWhenHeld(chosen);
   const [revealed, setRevealed] = useState(reveal);
   const contentId = useId();
+  const contentRef = useRef(null);
   const Heading = headingLevel;
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!content) return undefined;
+    const reveal = () => flushSync(() => setOpen(true));
+    content.addEventListener(REVEAL_FIELD_EVENT, reveal);
+    return () => content.removeEventListener(REVEAL_FIELD_EVENT, reveal);
+  }, []);
   // Open in the same render that brings the error, not one commit later in
   // an effect: no frame shows the error with its section shut. The reader
   // can still close it by hand while the error stands.
@@ -23,7 +39,7 @@ export default function EditorDisclosure({ title, description, children, default
           <span className="admin-editor-disclosure__indicator" aria-hidden="true">{open ? '−' : '+'}</span>
         </button>
       </Heading>
-      <div id={contentId} hidden={!open} className="admin-editor-disclosure__content">{children}</div>
+      <div ref={contentRef} id={contentId} hidden={!open} className="admin-editor-disclosure__content">{children}</div>
     </div>
   );
 }
