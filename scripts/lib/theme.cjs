@@ -35,7 +35,8 @@ const {
   resolveLegacyColors,
   rgbToHex,
 } = require('./shared-theme.cjs');
-const { PLACEHOLDER_LOGOS } = require('shared/readiness');
+// By path, as in ./shared-theme.cjs: the docs CI tier installs no packages.
+const { PLACEHOLDER_LOGOS } = require('../../packages/shared/src/readiness.cjs');
 
 /** camelCase theme key → CSS custom property stem (`--<stem>-rgb`). */
 const CSS_VARIABLE_STEM = Object.freeze({

@@ -81,6 +81,9 @@ test('the branding row is met only when visitors see no starter picture', () => 
   // The social image can also come from the event settings.
   assert.equal(branding({ ...own, ogDefault: PLACEHOLDER_LOGOS.ogDefault }, { seo: { defaultOgImagePath: 'branding/a4/card.png' } }).ok, true);
   assert.equal(branding({ ...own, ogDefault: undefined }, { seo: { defaultOgImagePath: PLACEHOLDER_LOGOS.ogDefault } }).ok, false);
+  // Link previews cannot show an SVG, from either place.
+  assert.equal(branding({ ...own, ogDefault: 'branding/a3/card.svg' }).ok, false);
+  assert.equal(branding({ ...own, ogDefault: undefined }, { seo: { defaultOgImagePath: 'branding/a4/card.svg' } }).ok, false);
 });
 
 test('a webhook-capable ticketing provider needs a registration stamp', () => {

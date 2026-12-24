@@ -23,10 +23,12 @@ const isPlaceholderLogo = (path) => typeof path === 'string' && PLACEHOLDER_PATH
  */
 function starterPictures({ theme, event }) {
   const own = (path) => typeof path === 'string' && path.trim() !== '' && !isPlaceholderLogo(path);
+  // Link previews skip an SVG and show the starter picture (public/og.cjs imageTypeFor).
+  const ownCard = (path) => own(path) && /\.(png|jpe?g|webp|gif)$/i.test(path.trim());
   return [
     !own(theme?.logos?.mark) && 'square icon',
     !own(theme?.logos?.favicon) && 'favicon',
-    !own(theme?.logos?.ogDefault) && !own(event?.seo?.defaultOgImagePath) && 'social sharing image',
+    !ownCard(theme?.logos?.ogDefault) && !ownCard(event?.seo?.defaultOgImagePath) && 'social sharing image',
   ].filter(Boolean);
 }
 

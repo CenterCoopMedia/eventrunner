@@ -41,7 +41,7 @@ export const SETUP_STEPS = Object.freeze([
     slug: 'logos',
     title: 'Upload your logos',
     owner: 'you',
-    todo: 'Your site still shows a starter picture. Upload your own square icon, favicon and social sharing image, then publish. A primary logo is optional: without one, the site shows your name.',
+    todo: 'Your site still shows a starter picture. Upload your own square icon, favicon and social sharing image (PNG or JPG), then publish. A primary logo is optional: without one, the site shows your name.',
     done: 'Your own square icon, favicon and social sharing image are on the site.',
     link: { to: '/admin/branding', label: 'Open Branding', operator: true },
   },
