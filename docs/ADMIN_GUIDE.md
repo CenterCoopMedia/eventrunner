@@ -781,7 +781,7 @@ On the ticket page a buyer chooses a quantity with minus and plus buttons. The b
 
 ### Orders, admission, and support
 
-**Orders** searches purchaser email or order reference and filters by **Payment state** and **Refund state**. Open the order reference for **Order details**. **Admission tickets** searches attendee email or ticket code and filters by ticket type, admission, claim, and check-in state. **Load more orders** and **Load more tickets** continue the current submitted search.
+**Orders** searches purchaser email or order reference and filters by **Payment state** and **Refund state**. Open the order reference for **Order details**. **Admission tickets** searches attendee name, email or ticket code and filters by ticket type, admission, claim, and check-in state. **Load more orders** and **Load more tickets** continue the current submitted search. You can type a full name in any order and without accents: `nunez ana` finds Ana Núñez.
 
 If you imported tickets before the site began to sell its own, they stay valid. They are in **Admission tickets** with **Imported** in place of an order, attendees see them in `/tickets/mine`, and staff check them in with the same code field. Open **View ticket** to change one:
 

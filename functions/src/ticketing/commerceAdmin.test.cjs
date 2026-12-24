@@ -1285,3 +1285,12 @@ test('complimentary tickets reviewed against an older ticket setup are not issue
   assert.match(csv.body.results[0].message, /Someone changed this/);
   assert.equal(db.ids('ticket_orders').length, 1);
 });
+
+test('staff find a ticket by the full name, in any order and without accents', async () => {
+  const names = { 'ticket-1': ['Łukasz', 'Núñez-García'], 'ticket-2': ['Siobhán', 'O’Brien'] };
+  const db = dbFor(Object.fromEntries(Object.entries(names).map(([id, [firstName, lastName]]) => [`tickets/${id}`, { ...ticket, externalId: id, email: `${id}@example.org`, firstName, lastName }])));
+  const find = async (search) => (await call(admin(db), { action: 'tickets', search })).body.tickets.map((row) => row.externalId);
+  for (const search of ['Łukasz Núñez-García', 'lukasz nunez', 'Garcia, Lukasz', 'NUNEZ GARCIA', 'Nu\u0301n\u0303ez', 'ticket-1']) assert.deepEqual(await find(search), ['ticket-1'], search);
+  for (const search of ["O'Brien", 'obrien siobhan', 'Siobhán O’Brien']) assert.deepEqual(await find(search), ['ticket-2'], search);
+  for (const search of ['Lukasz OBrien', '-', "'"]) assert.deepEqual(await find(search), search === '-' ? ['ticket-1', 'ticket-2'] : [], search);
+});

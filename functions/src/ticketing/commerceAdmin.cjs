@@ -292,6 +292,15 @@ async function pauseSales({ db, provider, actor, body, now }) {
   return readCatalog({ db, provider });
 }
 
+// Letters that NFKD keeps whole. Staff at a door type them on a plain keyboard.
+const PLAIN_LETTERS = { ł: 'l', ø: 'o', đ: 'd', ð: 'd', ħ: 'h', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th' };
+
+/** A name as staff type it: "Łukasz O’Brien-Núñez" and "lukasz obrien nunez" are the same. */
+function foldName(value) {
+  return value.normalize('NFKD').toLowerCase().replace(/[łøđðħıßæœþ]/g, (letter) => PLAIN_LETTERS[letter])
+    .replace(/[\u0300-\u036f'’‘ʼ`´]/g, '').replace(/[\s,.\-‐‑–]+/g, ' ').trim();
+}
+
 function matchesFilters(row, body, kind) {
   if (kind === 'orders') {
     if (body.paymentStatus && body.paymentStatus !== row.paymentStatus) return false;
@@ -306,8 +315,11 @@ function matchesFilters(row, body, kind) {
     if (body.checkInState === 'not_checked_in' && row.checkedInAt) return false;
   }
   const search = textOf(body.search, 150).toLowerCase();
-  return !search || [row.id, row.externalId, row.orderId, row.purchaserEmail, row.email, row.firstName, row.lastName]
-    .some((value) => typeof value === 'string' && value.toLowerCase().includes(search));
+  if (!search || [row.id, row.externalId, row.orderId, row.purchaserEmail, row.email]
+    .some((value) => typeof value === 'string' && value.toLowerCase().includes(search))) return true;
+  const words = foldName(search).split(' ').filter(Boolean);
+  const name = foldName(`${row.firstName || ''} ${row.lastName || ''}`);
+  return words.length > 0 && words.every((word) => name.includes(word));
 }
 
 // Orders list by creation time, newest first unless `created` is 'oldest',
