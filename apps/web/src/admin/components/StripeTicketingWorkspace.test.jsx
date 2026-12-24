@@ -366,12 +366,34 @@ describe('complimentary tickets and online check-in', () => {
 
       it('warns when the same ticket comes again before the network is back', async () => {
         online.mockReturnValue(false);
-        door();
+        door({ result: 'checked_in', ticket: TICKET });
         scan();
         await screen.findByText(CARD);
         scan();
         expect(await screen.findByText(/^This phone already saved this ticket at .* Do not admit a second person with it\.$/)).toBeInTheDocument();
         expect(screen.getByText('1 check-in is saved on this phone, waiting for network.')).toBeInTheDocument();
+        // The first person's check-in is recorded now. The second person still gets the warning.
+        await back();
+        expect(await screen.findByText('This attendee is already checked in for this event day.')).toBeInTheDocument();
+        expect(screen.getByText(/Do not admit a second person with it\./)).toBeInTheDocument();
+        expect(screen.queryByText('Sent. The check-in is recorded.')).not.toBeInTheDocument();
+      });
+
+      it('keeps the id of a code without a digit when its answer was lost', async () => {
+        door(lost('unconfirmed'), { result: 'checked_in', ticket: TICKET });
+        type('VIP-ANNA');
+        fireEvent.click(await screen.findByRole('button', { name: 'Save “VIP-ANNA” as a ticket code' }));
+        expect(await screen.findByText('Checked in. Admit this attendee.')).toBeInTheDocument();
+        expect(sentScans()[1].scanId).toBe(sentScans()[0].scanId);
+      });
+
+      it('sends staff to a search, not to a scan, when the answer to an undo is lost', async () => {
+        const ticket = { ...TICKET, checkedInAt: '2027-05-15T13:00:00Z', undo: 'own' };
+        door({ result: 'checked_in', ticket }, lost('unconfirmed'));
+        scan();
+        fireEvent.click(await screen.findByRole('button', { name: 'Undo check-in' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Undo recorded check-in' }));
+        expect(await screen.findByText(/find the person by name to see if the check-in is undone\. Do not scan the ticket/)).toBeInTheDocument();
       });
 
       it('shows what the server refused later, until staff clear it', async () => {
