@@ -6,29 +6,32 @@ import { addOnsText, formatTicketTime, ticketArrivals } from '../lib/ticketingDe
 import { ticketStateWords } from '../lib/ticketingSpanish.js';
 import './ticketDocuments.css';
 
-/** The printed credential is an opaque admission ID. It contains no embedded personal data. */
-export default function TicketDocuments({ tickets, eventName, timezone, days }) {
+/**
+ * The printed credential is an opaque admission ID. It contains no embedded personal data.
+ * The code and the name come first: at the door a person needs nothing else.
+ * `underPageTitle` hides this heading where the page's own title says the same.
+ */
+export default function TicketDocuments({ tickets, eventName, timezone, days, underPageTitle = false }) {
   const { text, language } = usePublicLanguage();
   const stateOf = (status) => ticketStateWords(status, text);
   return (
     <section className="space-y-md" aria-labelledby="admission-tickets-heading">
-      <div className="flex flex-wrap items-center justify-between gap-sm">
-        <h2 id="admission-tickets-heading" className="font-heading text-h2 font-semibold">{text('Admission tickets', 'Entradas')}</h2>
-        <button type="button" className={`${secondaryActionClass} no-print`} onClick={() => window.print()}>{text('Print tickets', 'Imprimir entradas')}</button>
-      </div>
-      <p className="no-print">{text('Bring the ticket code below or a printed copy to check-in. Staff can look up the code if you cannot scan or open a ticket.', 'Lleva el código de la entrada o una copia impresa al registro de llegada. El equipo puede buscar el código si no puedes escanear ni abrir una entrada.')}</p>
+      <h2 id="admission-tickets-heading" className={underPageTitle ? 'sr-only' : 'font-heading text-h2 font-semibold'}>{text('Admission tickets', 'Entradas')}</h2>
       {tickets.map((ticket) => {
         const id = ticket.externalId || ticket.id;
         return (
           <article key={id} className="ticket-document min-w-0 space-y-sm border-hairline border-rule-hairline bg-surface p-md">
-            <h3 className="wrap-anywhere font-heading text-h3 font-semibold">{eventName}</h3>
-            <p className="font-semibold">{ticket.ticketClass || text('Event admission', 'Entrada al evento')} · {stateOf(ticket.status)}</p>
-            <dl className="grid min-w-0 gap-sm sm:grid-cols-2">
-              {ticket.dayIds ? <div><dt className="font-semibold">{text('Valid on', 'Días de acceso')}</dt><dd>{ticketDaysText(ticket.dayIds, days, language)}</dd></div> : null}
-              <div><dt className="font-semibold">{text('Attendee', 'Asistente')}</dt><dd className="wrap-anywhere">{[ticket.firstName, ticket.lastName].filter(Boolean).join(' ') || text('Not provided', 'Sin nombre')}</dd></div>
-              <div><dt className="font-semibold">{text('Ticket code', 'Código de la entrada')}</dt><dd className="wrap-anywhere font-data text-body">{id}</dd></div>
-              {ticket.addOns?.length ? <div><dt className="font-semibold">{text('Add-ons', 'Extras')}</dt><dd className="wrap-anywhere">{addOnsText(ticket.addOns, stateOf)}</dd></div> : null}
+            <h3 className="wrap-anywhere text-body font-semibold">{eventName}</h3>
+            <dl className="min-w-0 space-y-sm">
+              <div><dt className="font-semibold">{text('Ticket code', 'Código de la entrada')}</dt><dd className="wrap-anywhere font-data text-h2 font-semibold">{id}</dd></div>
+              <div><dt className="font-semibold">{text('Attendee', 'Asistente')}</dt><dd className="wrap-anywhere text-h3">{[ticket.firstName, ticket.lastName].filter(Boolean).join(' ') || text('Not provided', 'Sin nombre')}</dd></div>
             </dl>
+            {ticket.status === 'valid' ? <p className="no-print">{text('Show this code at check-in.', 'Muestra este código al llegar.')}</p> : null}
+            <p className="font-semibold">{ticket.ticketClass || text('Event admission', 'Entrada al evento')} · {stateOf(ticket.status)}</p>
+            {ticket.dayIds || ticket.addOns?.length ? <dl className="grid min-w-0 gap-sm sm:grid-cols-2">
+              {ticket.dayIds ? <div><dt className="font-semibold">{text('Valid on', 'Días de acceso')}</dt><dd>{ticketDaysText(ticket.dayIds, days, language)}</dd></div> : null}
+              {ticket.addOns?.length ? <div><dt className="font-semibold">{text('Add-ons', 'Extras')}</dt><dd className="wrap-anywhere">{addOnsText(ticket.addOns, stateOf)}</dd></div> : null}
+            </dl> : null}
             {ticket.status !== 'valid' ? <p className="font-semibold">{text('This ticket does not currently grant admission.', 'Esta entrada no permite entrar al evento en este momento.')}</p> : null}
             {ticketArrivals(ticket).map((at) => <p key={at}>{text('Checked in', 'Llegada registrada:')} {formatTicketTime(at, timezone, language)}.</p>)}
             <div className="no-print space-y-xs">
@@ -38,6 +41,10 @@ export default function TicketDocuments({ tickets, eventName, timezone, days }) 
           </article>
         );
       })}
+      <div className="no-print space-y-sm">
+        <p>{text('A printed copy works too. Staff can also find your ticket by its code or your name.', 'También sirve una copia impresa. El equipo puede buscar tu entrada por el código o por tu nombre.')}</p>
+        <button type="button" className={secondaryActionClass} onClick={() => window.print()}>{text('Print tickets', 'Imprimir entradas')}</button>
+      </div>
     </section>
   );
 }
