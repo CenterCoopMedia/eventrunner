@@ -67,7 +67,7 @@ function FoundPeople({ found, busy, timezone, onCheckIn }) {
   </div>;
 }
 
-export default function StripeCheckInPanel({ call, timezone, days = [] }) {
+export default function StripeCheckInPanel({ call, timezone, days = [], volunteer = false }) {
   const [ticketId, setTicketId] = useState('');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -283,11 +283,11 @@ export default function StripeCheckInPanel({ call, timezone, days = [] }) {
           <Notice message={`This person also has a ticket that is valid today: ${result.otherTicket.ticketClass}.`} />
           <button type="button" className={primaryButtonClass} aria-busy={busy} aria-disabled={busy} onClick={checkOther}>Check in with {result.otherTicket.ticketClass}</button>
         </div> : null}
-        <TextAreaField label="Reason to admit on the wrong day" hint="Saved with your name and the time. Admins can see it on the order." value={wrongDayReason} error={wrongDayError || undefined} onChange={(value) => { setWrongDayReason(value); setWrongDayError(''); }} required maxLength={500} />
+        {volunteer ? <Notice message="To admit this person today, ask a member of staff." /> : <><TextAreaField label="Reason to admit on the wrong day" hint="Saved with your name and the time. Admins can see it on the order." value={wrongDayReason} error={wrongDayError || undefined} onChange={(value) => { setWrongDayReason(value); setWrongDayError(''); }} required maxLength={500} />
         <div className="flex flex-wrap gap-sm">
           <button type="button" className={secondaryButtonClass} aria-busy={busy} aria-disabled={busy} onClick={admitWrongDay}>Admit with this reason</button>
           <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => { setResult(null); clearWrongDay(); setError(''); focusCode(); }}>Do not admit</button>
-        </div>
+        </div></>}
       </div> : null}
     </div> : null}
     {correction ? <TicketingConfirmation title="Undo this check-in?" confirmLabel="Undo recorded check-in" busyLabel="Undoing the check-in…" destructive busy={busy} error={error} onClose={() => setCorrection(null)} onConfirm={undo}>
