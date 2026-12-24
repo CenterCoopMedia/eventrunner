@@ -210,6 +210,13 @@ describe('Email design', () => {
     expect(font).toHaveAccessibleDescription(reason);
     fireEvent.click(within(alert).getByRole('button', { name: reason }));
     expect(font).toHaveFocus();
+    // Typing in another field keeps the focus there.
+    const body = screen.getByLabelText('Text font');
+    body.focus();
+    fireEvent.change(body, { target: { value: 'cabin' } });
+    await act(async () => {});
+    expect(body).toHaveFocus();
+    expect(screen.getByRole('alert')).toBe(alert);
     fireEvent.change(font, { target: { value: 'merriweather' } });
     expect(font).not.toHaveAttribute('aria-invalid');
     expect(screen.queryByRole('alert')).toBeNull();

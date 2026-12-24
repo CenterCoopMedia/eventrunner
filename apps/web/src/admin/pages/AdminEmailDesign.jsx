@@ -233,8 +233,12 @@ export default function AdminEmailDesign() {
     const next = emailChoice({ ...email, ...fields, ...(fields.headerImage === '' ? { alt: '' } : {}) });
     setDraft(sameChoice(next, saved) ? null : next);
     // A changed field no longer shows the server's reason.
+    // The same refusal stays when no named field changed, so typing elsewhere
+    // does not move the focus back to it.
     setRefused((last) => {
-      const left = last?.fieldErrors.filter((segment) => !Object.hasOwn(fields, segment.field)) ?? [];
+      if (!last) return last;
+      const left = last.fieldErrors.filter((segment) => !Object.hasOwn(fields, segment.field));
+      if (left.length === last.fieldErrors.length) return last;
       return left.length ? { ...last, fieldErrors: left } : null;
     });
   };
