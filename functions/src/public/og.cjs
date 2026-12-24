@@ -1341,7 +1341,7 @@ function resolveRouteMeta({
     if (subject.kind === 'events') {
       return {
         ...route,
-        title: titled(path === '/' ? null : 'Events', site),
+        title: titled(path === '/' ? null : selectedLanguage === 'es' ? 'Eventos' : 'Events', site),
         description: organizer?.description ? excerpt(organizer.description) : eventDescription,
         jsonLd: organizer && { '@context': 'https://schema.org', ...organizer },
       };
