@@ -100,7 +100,7 @@ jobs:
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             RUN_E2E=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq 'any(.labels[]; .name == "run-e2e")') ||
-              { RUN_E2E=true; echo "::warning::Labels unavailable; running the browser tests."; }
+              echo "::warning::Labels unavailable; the changed paths select the browser tests."
             export RUN_E2E
           fi
           script=scripts/ci/classify-changes.cjs

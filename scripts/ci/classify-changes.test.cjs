@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const { changedPaths, classifyEvent, classifyPaths, JOB_NAMES, leaveE2eToQueue } = require('./classify-changes.cjs');
+const { changedPaths, classifyEvent, classifyPaths, JOB_NAMES, pullRequestE2e } = require('./classify-changes.cjs');
 
 function selected(result) {
   return JOB_NAMES.filter((name) => result.jobs[name]);
@@ -234,7 +234,7 @@ test('merge groups select hosted tiers from the queue candidate range', () => {
 test('a pull request leaves the browser tests to the merge queue and keeps every other tier', () => {
   for (const path of ['apps/web/src/App.jsx', 'console/web/src/App.jsx', 'package-lock.json']) {
     const full = classifyPaths([path]);
-    const result = leaveE2eToQueue(full);
+    const result = pullRequestE2e(full, 'false');
     assert.equal(full.jobs.e2e, true, path);
     assert.deepEqual(selected(result), selected(full).filter((name) => name !== 'e2e'), path);
     assert.equal(result.e2eConsoleOnly, false, path);
@@ -250,9 +250,17 @@ test('a pull request that changes the browser tests or their CI job runs them', 
     'scripts/dev/build-e2e-bundle.sh',
     '.github/workflows/ci.yml',
   ]) {
-    assert.equal(leaveE2eToQueue(classifyPaths(['apps/web/src/App.jsx', path])).jobs.e2e, true, path);
+    assert.equal(pullRequestE2e(classifyPaths(['apps/web/src/App.jsx', path]), 'false').jobs.e2e, true, path);
   }
-  assert.equal(leaveE2eToQueue(classifyPaths([])).jobs.e2e, true);
+  assert.equal(pullRequestE2e(classifyPaths([]), 'false').jobs.e2e, true);
+});
+
+test('the run-e2e label adds the browser tests to any pull request', () => {
+  const docs = classifyPaths(['docs/ADMIN_GUIDE.md']);
+  assert.equal(docs.jobs.e2e, false);
+  assert.deepEqual(selected(pullRequestE2e(docs, 'true')), [...selected(docs), 'e2e']);
+  assert.equal(pullRequestE2e(classifyPaths(['console/web/src/App.jsx']), 'true').e2eConsoleOnly, true);
+  assert.deepEqual(pullRequestE2e(docs, ''), docs);
 });
 
 test('only a pull request with a read label list can leave out the browser tests', (t) => {

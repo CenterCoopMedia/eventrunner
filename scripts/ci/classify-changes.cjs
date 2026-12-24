@@ -305,8 +305,14 @@ function classifyEvent({ eventName, base, head, runGit = execFileSync } = {}) {
   return classifyPaths(changedPaths(base, head, runGit));
 }
 
-/** The merge queue runs the browser tests, so a pull request leaves them to it. */
-function leaveE2eToQueue(result) {
+/**
+ * The merge queue runs the browser tests, so a pull request leaves them to it
+ * unless it changes them or has the run-e2e label. `label` is 'true' or
+ * 'false'; any other value means the labels were not read, and the paths decide.
+ */
+function pullRequestE2e(result, label) {
+  if (label === 'true') return { ...result, jobs: { ...result.jobs, e2e: true } };
+  if (label !== 'false') return result;
   if (result.paths.length === 0 || result.paths.some((path) => E2E_PATH_RE.test(path))) return result;
   return { ...result, jobs: { ...result.jobs, e2e: false }, e2eConsoleOnly: false };
 }
@@ -328,11 +334,7 @@ function main(env = process.env) {
     base: env.GITHUB_BASE_SHA,
     head: env.GITHUB_HEAD_SHA,
   });
-  // The workflow sets RUN_E2E to false only when it read the labels and found
-  // no run-e2e, so a failed read runs the browser tests.
-  const result = env.GITHUB_EVENT_NAME === 'pull_request' && env.RUN_E2E === 'false'
-    ? leaveE2eToQueue(classified)
-    : classified;
+  const result = env.GITHUB_EVENT_NAME === 'pull_request' ? pullRequestE2e(classified, env.RUN_E2E) : classified;
   writeOutputs(result, env.GITHUB_OUTPUT);
   const selected = JOB_NAMES.filter((name) => result.jobs[name]);
   const scope = result.e2eConsoleOnly ? '; E2E scope: console' : '';
@@ -354,6 +356,6 @@ module.exports = {
   changedPaths,
   classifyEvent,
   classifyPaths,
-  leaveE2eToQueue,
   main,
+  pullRequestE2e,
 };
