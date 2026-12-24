@@ -118,6 +118,9 @@ export async function seed() {
     throw new Error('[e2e global-setup] init-event did not write config/launch { comingSoon: true }.');
   }
   if (!organizationSite) await launchRef.set({ comingSoon: false }, { merge: true });
+  // A new site starts on session cards. The suite tests the list, which every
+  // site from before that start has; a spec of the cards sets them itself.
+  if (!organizationSite) await adminDb().doc('config/theme').set({ scheduleLayout: 'list' }, { merge: true });
   // The first-paint snapshot, from the seeded data as a deploy builds it
   // (playwright.config.js, #2053).
   if (process.env.E2E_GENERATED_DIR) {

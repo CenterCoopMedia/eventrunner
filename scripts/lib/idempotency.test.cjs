@@ -38,9 +38,13 @@ test('refreshing an existing site keeps its ticket approval choices', () => {
   assert.deepEqual(decideConfigWrite({ docId: 'features', existing: null, next }).value, next);
 });
 
-test('refreshing an existing site keeps its phone header and home look, also when it never chose', () => {
-  const next = { mode: 'light', phoneHeader: 'auto', homeLook: 'centered' };
-  for (const existing of [{ phoneHeader: 'language', homeLook: 'plain' }, {}]) {
+test('refreshing an existing site keeps its phone header, home look and schedule layout, also when it never chose', () => {
+  const next = { mode: 'light', phoneHeader: 'auto', homeLook: 'centered', scheduleLayout: 'cards' };
+  for (const existing of [
+    { phoneHeader: 'language', homeLook: 'plain', scheduleLayout: 'list' },
+    { homeLook: 'centered' },
+    {},
+  ]) {
     const { value } = decideConfigWrite({ docId: 'theme', existing, next, force: true });
     assert.deepEqual(value, { ...existing, mode: 'light' });
   }
