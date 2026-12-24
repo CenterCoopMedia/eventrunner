@@ -20,12 +20,14 @@ import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
 import { useContentPending } from '../components/useContentWait.jsx';
 import LoadingState from '../components/LoadingState.jsx';
+import { usePageLook } from '../components/homeLook.js';
 
 export default function Sponsors() {
   const { text } = usePublicLanguage();
   const { features } = useEventConfig();
   const { organizationsData, getPage } = useContent();
   const page = getPage?.('sponsors');
+  const look = usePageLook();
   const pageTitle = pageHeading(page) || text('Sponsors', 'Patrocinadores');
   const visible = visibleOrganizations(organizationsData);
 
@@ -48,7 +50,7 @@ export default function Sponsors() {
   }
 
   return (
-    <SystemPage pageId="sponsors">
+    <SystemPage pageId="sponsors" data-page-look={look}>
       {({ arrangement }) => (
         <>
           <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">{pageTitle}</h1>
@@ -64,7 +66,7 @@ export default function Sponsors() {
               />
             </div>
           ) : (
-            <SponsorWall organizations={visible} arrangement={arrangement} leadsPage />
+            <SponsorWall organizations={visible} arrangement={arrangement} leadsPage tierCards={Boolean(look)} />
           )}
         </>
       )}

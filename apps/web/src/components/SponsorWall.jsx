@@ -167,6 +167,7 @@ function SponsorName({ org, search }) {
  *   level?: 2 | 3 | 4,                 // the heading level a tier head takes
  *   idPrefix?: string,                 // namespaces the tier head ids
  *   leadsPage?: boolean,               // the wall opens the page, so its first logo loads at once (#1938)
+ *   tierCards?: boolean,               // each tier's logos stand on one card (the Sponsors page in a card look)
  * }} props
  */
 export default function SponsorWall({
@@ -175,6 +176,7 @@ export default function SponsorWall({
   level = 2,
   idPrefix = 'tier',
   leadsPage = false,
+  tierCards = false,
 }) {
   const { search } = useLocation();
   const { text } = usePublicLanguage();
@@ -206,7 +208,7 @@ export default function SponsorWall({
         }
       />
       <ul
-        className="logo-wall mt-md"
+        className={tierCards ? 'logo-wall site-card mt-md' : 'logo-wall mt-md'}
         style={{
           '--logo-wall-mark-size': MARK_SIZES[Math.min(rank, MARK_SIZES.length - 1)],
         }}

@@ -28,6 +28,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { resolveSectionBand } from 'shared/themeAppearance';
 import SignInPanel from '../components/SignInPanel.jsx';
+import { usePageLook } from '../components/homeLook.js';
 import LoadingState from '../components/LoadingState.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import { Checkbox } from '../components/forms/Choice.jsx';
@@ -124,6 +125,7 @@ export default function Tickets() {
   // is chosen, so a page without it keeps its markup.
   const banded = (body) => (ticketBand ? <div className={`space-y-md${ticketBand}`}>{body}</div> : body);
   const now = useEventClock();
+  const look = usePageLook();
   const demo = isReadOnlyDemo(eventConfig);
   const ended = !demo && registrationEnded(eventConfig, now);
   const { language, text } = usePublicLanguage();
@@ -540,7 +542,7 @@ export default function Tickets() {
   const retryCatalog = () => setLoadVersion((value) => value + 1);
   const retryForm = () => setFormRead((value) => value + 1);
   if (demo) return (
-    <article className="space-y-md">
+    <article className="space-y-md" data-page-look={look}>
       {heading}
       {banded(<>
         <p>{text('This is an event demo. Ticket sales and payments are unavailable.', 'Esta es una demostración del evento. La venta de entradas y los pagos no están disponibles.')}</p>
@@ -549,7 +551,7 @@ export default function Tickets() {
     </article>
   );
   if (ended) return (
-    <article className="space-y-md">
+    <article className="space-y-md" data-page-look={look}>
       <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Tickets', 'Entradas')}</h1>
       {banded(<>
         {missingCheckout && !attempt ? null : <p>{text('Registration has ended.', 'La inscripción terminó.')}</p>}
@@ -903,7 +905,7 @@ export default function Tickets() {
           <section aria-labelledby="ticket-signin-heading" className="space-y-sm">
             <SectionHead title={text('Sign in to buy tickets', 'Inicia sesión para comprar entradas')} id="ticket-signin-heading" />
             <p>{catalog.showBeforeSignIn ? text('You sign in to buy or manage tickets, not to see what they cost. ', 'Inicias sesión para comprar o administrar entradas, no para ver los precios. ') : ''}{text('Your verified account keeps your order private. You can assign each ticket to a different attendee after signing in.', 'Tu cuenta verificada mantiene tu pedido privado. Después de iniciar sesión puedes asignar cada entrada a una persona distinta.')}</p>
-            <SignInPanel />
+            <SignInPanel card={Boolean(look)} />
           </section>
         </>
       ) : !user.emailVerified ? (
@@ -918,7 +920,7 @@ export default function Tickets() {
   }
 
   return (
-    <article className={stripeReady ? 'min-w-0 space-y-lg text-body text-text-primary' : 'space-y-md'}>
+    <article data-page-look={look} className={stripeReady ? 'min-w-0 space-y-lg text-body text-text-primary' : 'space-y-md'}>
       <div className="space-y-xs">
         {heading}
         {stripeReady ? <p className="text-lead">{catalog.eventName || eventConfig.name}</p> : null}

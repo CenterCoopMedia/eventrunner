@@ -1,6 +1,8 @@
+import { useContext } from 'react';
 import { safeUrlHref } from 'shared/urlSafety';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
+import { PageLookContext } from '../homeLook.js';
 import { mapBlockFields, mapVenueFields } from './mapBlockFields.js';
 
 function googleMapsSearch(query) {
@@ -11,6 +13,7 @@ function googleMapsSearch(query) {
 
 function MapFrame({ src, label, address, href, publicLanguage, preview }) {
   const { language, text } = usePublicLanguage();
+  const card = useContext(PageLookContext);
   const mapLink = new URL(href);
   const isGoogle = mapLink.hostname === 'maps.app.goo.gl'
     || mapLink.hostname === 'maps.google.com'
@@ -21,7 +24,7 @@ function MapFrame({ src, label, address, href, publicLanguage, preview }) {
       lang={publicLanguage}
       role={preview ? 'region' : undefined}
       aria-label={preview ? 'Map preview' : undefined}
-      className={`w-full max-w-xl space-y-xs ${preview ? 'mt-md' : ''}`}
+      className={card ? 'map-card site-card' : `w-full max-w-xl space-y-xs ${preview ? 'mt-md' : ''}`}
     >
       <iframe
         src={src}

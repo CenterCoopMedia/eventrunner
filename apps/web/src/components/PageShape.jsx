@@ -15,6 +15,7 @@ import { speakerShelf } from '@generated/scheduleData.js';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { usePageLook } from './homeLook.js';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import SystemPage from './SystemPage.jsx';
 import EventHero from './EventHero.jsx';
@@ -251,20 +252,21 @@ function SpeakersShape({ status }) {
   const drawsFaces = useDrawsFaces();
   const loaded = useLoadedSpeakers();
   const page = getPage?.('speakers');
+  const look = usePageLook();
   // As many plates as the page draws, up to four, from the speakers when
   // they are loaded and otherwise from the count in the initial snapshot.
   const plates = Math.min((loaded ?? { length: speakerShelf.count }).length, 4);
   // One photo anywhere on the shelf frames every plate, as on the page.
   const frame = drawsFaces || (loaded ? loaded.some(hasHeadshot) : speakerShelf.photos > 0);
   return (
-    <SystemPage pageId="speakers" aboveOnly>
+    <SystemPage pageId="speakers" aboveOnly data-page-look={look}>
       {({ arrangement }) => (
         <>
           <h1 lang={page?.publicLanguage} className={H1}>{speakersTitle(page, text)}</h1>
           {plates === 0 ? <div className="mt-lg">{status}</div> : (
             <div className={shelfClass(frame, arrangement)}>
               {Array.from({ length: plates }, (_, index) => (
-                <div key={index} className="portrait-shelf__plate">
+                <div key={index} className={look ? 'portrait-shelf__plate site-card' : 'portrait-shelf__plate'}>
                   {frame ? <div className="portrait-shelf__frame" /> : null}
                   <div className={frame ? '' : 'mt-xs'}>
                     {index ? (
