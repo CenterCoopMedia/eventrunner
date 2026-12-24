@@ -49,6 +49,14 @@ describe('AccentSuggestions', () => {
     expect(picked).toHaveBeenLastCalledWith({ light: OLD, dark: '' });
   });
 
+  it('names and describes a choice whose name has a space', async () => {
+    readImagePixels.mockResolvedValueOnce(area([20, 110, 210]));
+    render(<Bench />);
+    fireEvent.click(button());
+    const radio = await screen.findByRole('radio', { name: 'Sky blue' });
+    expect(radio).toHaveAccessibleDescription(/^Light mode #/);
+  });
+
   it('drops the suggestions when the home page image changes', async () => {
     const { rerender } = render(<Bench />);
     fireEvent.click(button());

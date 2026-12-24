@@ -34,8 +34,9 @@ export default function PictureChoice({ legend, value, onChange, choices, column
     <div className="admin-picture-choice" style={{ '--picture-choice-columns': columns }}>
       <fieldset className="admin-picture-choice__choices" disabled={disabled}>
         <legend className="admin-picture-choice__legend">{legend}</legend>
-        {choices.map((choice) => {
-          const inputId = `${name}-${choice.value}`;
+        {choices.map((choice, index) => {
+          // Not the value: a space in an id breaks the aria references.
+          const inputId = `${name}-${index}`;
           return (
             <label key={choice.value} htmlFor={inputId} className="admin-picture-choice__option" data-large={choice.picture ? true : undefined} data-selected={choice.value === value || undefined}>
               {choice.picture ?? <ChoicePicture shapes={choice.shapes} />}
