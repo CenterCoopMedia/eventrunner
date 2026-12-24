@@ -15,6 +15,7 @@ import { useContent } from '../../contexts/ContentContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { postPublicForm } from '../../lib/feedbackApi.js';
+import { SECURITY_CHECK, SECURITY_CHECK_WORDS } from '../../lib/securityCheck.js';
 import { prepareAppCheck } from '../../lib/firebaseLoader.js';
 import { createSubmissionKey } from '../../lib/submissionKey.js';
 
@@ -52,8 +53,7 @@ function EventEmailsForm({ className, organizer }) {
   const failures = {
     'not-found': text('This site does not send event emails now.', 'Este sitio no envía correos sobre eventos ahora.'),
     'rate-limited': text('Too many requests came from this address or network. Look for the email we sent, or try again later.', 'Llegaron demasiadas solicitudes desde esta dirección o red. Busca el correo que enviamos o inténtalo más tarde.'),
-    // The bot check refused this browser (withAppCheckGate in functions/src/auth/otp.cjs).
-    unauthorized: text('We could not check that a person sent this form. Reload the page, or use another browser.', 'No pudimos comprobar que una persona envió este formulario. Vuelve a cargar la página o usa otro navegador.'),
+    [SECURITY_CHECK]: text(...SECURITY_CHECK_WORDS),
     unconfirmed: text('We could not confirm your request. Check your connection and try again.', 'No pudimos confirmar tu solicitud. Comprueba tu conexión e inténtalo de nuevo.'),
   };
   const emailError = text('Enter an email address, such as name@example.org.', 'Escribe un correo electrónico, como nombre@example.org.');

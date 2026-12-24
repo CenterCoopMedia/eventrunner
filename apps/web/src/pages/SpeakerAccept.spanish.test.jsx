@@ -60,6 +60,13 @@ describe('the invitation in Spanish', () => {
     expect(await screen.findByText('No pudimos comprobar tu invitación')).toBeInTheDocument();
   });
 
+  it('says what to do when the security check was stopped', async () => {
+    api.validate.mockRejectedValue(new SpeakerInviteError({ code: 'security-check', message: 'x', status: 401 }));
+    open();
+    expect(await screen.findByText(/^Un bloqueador o la red impidió una comprobación de seguridad\./)).toBeInTheDocument();
+    expect(body()).not.toContain('Parece un problema de conexión');
+  });
+
   it('confirms the accepted invitation', async () => {
     api.accept.mockResolvedValue({ speakerName: 'Rae' });
     open();
