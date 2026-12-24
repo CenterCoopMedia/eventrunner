@@ -849,6 +849,9 @@ const MAX_EVENT_JSON_LD_PERFORMERS = 100;
 /** Routes that describe the organizer or a small event, never the conference. */
 const SMALL_EVENT_KINDS = new Set(['events', 'small-event']);
 const RECORDS_WITHOUT_SPANISH = new Set(['speaker', 'sponsor']);
+// System listings whose content is such records. Hosting sends `/updates` here,
+// not to updatesMeta: its `/updates/**` rewrite does not match the bare path.
+const LISTS_WITHOUT_SPANISH = new Set(['updates']);
 
 function resolveTimestamp(now) {
   const value = typeof now === 'function' ? now() : now;
@@ -1362,9 +1365,11 @@ function resolveRouteMeta({
   }
   const home = path === '/' ? homepageMetadata(event, homeBlocks) : null;
   const urls = home?.urls ?? publicRouteUrls(canonicalPath, subject.doc, subject.kind, event, spanishSections);
-  // Speaker and sponsor records have no Spanish text, so their card says English.
-  const untranslated = home ? !home.text[selectedLanguage]
-    : RECORDS_WITHOUT_SPANISH.has(subject.kind) && !urls[selectedLanguage];
+  // Speaker, sponsor and update records have no Spanish text, so their cards and
+  // the updates list say English.
+  const withoutSpanish = RECORDS_WITHOUT_SPANISH.has(subject.kind)
+    || (subject.kind === 'page' && LISTS_WITHOUT_SPANISH.has(subject.doc?.id));
+  const untranslated = home ? !home.text[selectedLanguage] : withoutSpanish && !urls[selectedLanguage];
   const language = untranslated ? 'en' : selectedLanguage;
   const described = {
     ...shell,

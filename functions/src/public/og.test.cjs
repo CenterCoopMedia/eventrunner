@@ -713,6 +713,7 @@ test('speaker, sponsor and update cards say English, because those records have 
     ...SITE_DOCS,
     'cmsOrganizations/harbor': { name: '[Fixture] Harbor Press', description: 'Prints the program.', visible: true },
     'cmsUpdates/news': { title: 'Big news', body: 'Details here.', visible: true },
+    'cmsPages/updates': { id: 'updates', label: 'Updates', path: '/updates', order: 11, visible: true, systemPage: true },
   };
   const send = async (handler, path, search) => {
     const res = fakeRes();
@@ -733,6 +734,8 @@ test('speaker, sponsor and update cards say English, because those records have 
       [routeMeta, '/sponsors/harbor', 'Harbor Press'],
       [updatesMeta, '/updates/news', 'Big news'],
       [updatesMeta, '/updates', SITE_EVENT.name],
+      // Hosting sends the bare list address to routeMeta (firebase.json).
+      [routeMeta, '/updates', 'Updates'],
     ]) {
       const res = await send(handler, path, search);
       assert.equal(res.headers['Content-Language'], 'en', `${path} ${search}`);
