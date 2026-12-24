@@ -10,8 +10,8 @@
 // `check` is not one: it can store the connection state.
 const SITE_READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|countFailedEmails|ticketingList|webMcpCheck)/;
 const SITE_READ_ACTIONS = new Set([
-  'catalog', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
-  'dayTickets', 'promoCodes', 'promoRedemptions', 'reviewCount', 'settings', 'status', 'template', 'templates', 'tickets', 'today',
+  'catalog', 'export', 'get', 'importedTicket', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
+  'dayTickets', 'promoCodes', 'promoRedemptions', 'reviewCount', 'settings', 'status', 'stripeStart', 'template', 'templates', 'tickets', 'today',
 ]);
 
 // The action an endpoint runs when the body names none (admin/invoices.cjs,

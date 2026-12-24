@@ -434,9 +434,6 @@ async function correctAttendee({ db, provider, actor, body, now }) {
     const ticket = snap.exists ? snap.data() : {};
     const imported = isImported(ticket);
     if (!imported && ticket.provider !== 'stripe') fail(404, 'not-found', 'Ticket not found.');
-    // A spreadsheet can leave a name out, and then it can stay empty.
-    if (!firstName && !(imported && !ticket.firstName)) fail(400, 'bad-request', 'Enter the attendee first name.');
-    if (!lastName && !(imported && !ticket.lastName)) fail(400, 'bad-request', 'Enter the attendee last name.');
     orderId = imported ? null : idOf(ticket.orderId, 'Order');
     const orderRef = imported ? null : db.collection(ORDERS).doc(orderId);
     const order = imported ? null : requireOrder(await tx.get(orderRef), provider);
@@ -448,6 +445,9 @@ async function correctAttendee({ db, provider, actor, body, now }) {
     const changes = mergeOpenedFields({
       sent: { email, firstName: firstName || null, lastName: lastName || null }, expected, stored: ticket, comparable: (value) => value || null,
     });
+    // A spreadsheet can leave a name out, and then it can stay empty.
+    if (!changes.firstName && !(imported && !ticket.firstName)) fail(400, 'bad-request', 'Enter the attendee first name.');
+    if (!changes.lastName && !(imported && !ticket.lastName)) fail(400, 'bad-request', 'Enter the attendee last name.');
     if (changes.email !== ticket.email && (ticket.claimedByUid || ticket.checkedInAt)) {
       fail(409, 'conflict', 'A claimed or checked-in ticket cannot change owners. Correct the name or use the organizer support process.');
     }
@@ -1007,5 +1007,5 @@ function buildHandlers() {
 module.exports = {
   createTicketingCommerceAdminHandler, createTicketingCheckInHandler, createTicketingMyTicketsHandler,
   get handlers() { return buildHandlers(); },
-  internals: { dashboardUrl, saveCatalog, changeAdmission, listCommerce, MAX_SCAN },
+  internals: { READ_ACTIONS, dashboardUrl, saveCatalog, changeAdmission, listCommerce, MAX_SCAN },
 };

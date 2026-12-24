@@ -334,9 +334,11 @@ async function clearLog(deps) {
   const log = deps.db.collection('admin_logs');
   const sent = await log.where('action', 'in', ATTENDEE_ACTIONS).select('email').get();
   await eachRef(deps, sent.docs.filter((doc) => doc.data().email).map(({ ref }) => ref), (tx, ref) => tx.update(ref, { email: null }));
-  // What staff wrote about an order can name its buyer.
-  const reasons = await log.where('orderId', '>', '').select('reason').get();
-  await eachRef(deps, reasons.docs.filter((doc) => doc.data().reason).map(({ ref }) => ref), (tx, ref) => tx.update(ref, { reason: null }));
+  // What staff wrote about an order, or about an imported ticket that has none, can name a person.
+  for (const about of [log.where('orderId', '>', ''), log.where('docPath', '>=', 'tickets/').where('docPath', '<', 'tickets0')]) {
+    const reasons = await about.select('reason').get();
+    await eachRef(deps, reasons.docs.filter((doc) => doc.data().reason).map(({ ref }) => ref), (tx, ref) => tx.update(ref, { reason: null }));
+  }
 }
 
 /**

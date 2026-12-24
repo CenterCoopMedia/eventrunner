@@ -824,6 +824,12 @@ test('every reader of a ticket takes an imported one beside a sold one', async (
   assert.equal(db.read('tickets', 'SHEET-7').checkedInAt, null);
 });
 
+test('every read action is a read for the retry and replay code too', () => {
+  const { isSiteReadCall } = require('shared/siteReadCalls');
+  const { internals: { READ_ACTIONS } } = require('./commerceAdmin.cjs');
+  assert.deepEqual([...READ_ACTIONS].filter((action) => !isSiteReadCall('ticketingCommerceAdmin', { action })), []);
+});
+
 const sheetTicket = {
   externalId: 'SHEET-7', orderId: 'LIST/7', provider: 'manual', eventId: null, ticketClass: 'Member', email: 'ida@example.org',
   firstName: 'Ida', lastName: null, status: 'valid', claimedByUid: null, checkedInAt: null, createdAt: NOW, updatedAt: NOW,
@@ -879,6 +885,10 @@ test('staff correct the holder of an imported ticket, and an empty name can stay
   const stored = db.read('tickets', 'SHEET-7');
   assert.deepEqual([stored.email, stored.firstName, stored.lastName, stored.orderId], ['new@example.org', 'Ida', null, 'LIST/7']);
   assert.equal((await correct({ email: 'third@example.org' })).body.error.code, 'edit-conflict');
+  await db.collection('tickets').doc('SHEET-7').update({ lastName: 'Other' });
+  const kept = await correct({ email: 'fourth@example.org', expected: { firstName: 'Ida', lastName: '', email: 'new@example.org' } });
+  assert.deepEqual([kept.body.ticket.email, kept.body.ticket.lastName], ['fourth@example.org', 'Other'], 'a name that someone else filled in stays');
+  await db.collection('tickets').doc('SHEET-7').update({ email: 'new@example.org', lastName: null });
   const named = await correct({ email: 'new@example.org', lastName: 'Import', expected: { firstName: 'Ida', lastName: '', email: 'new@example.org' } });
   assert.equal(named.body.ticket.lastName, 'Import');
   await db.collection('tickets').doc('SHEET-7').update({ claimedByUid: 'ida' });
