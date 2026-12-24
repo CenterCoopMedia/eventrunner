@@ -157,6 +157,15 @@ test('the hosted phone and desktop reader marks mixed language and retains keybo
     const header = await page.getByRole('banner').ariaSnapshot();
     expect(header).toContain('button "Español" [pressed]');
     expect(header).toContain('group "Idioma del sitio"');
+    if (size === 'desktop') {
+      // The buttons stand clear of the rule above and of the header's edge.
+      const space = await page.getByRole('group', { name: 'Idioma del sitio' }).evaluate((group) => {
+        const row = group.closest('.no-print');
+        const box = group.getBoundingClientRect();
+        return [box.top - row.previousElementSibling.getBoundingClientRect().bottom, globalThis.document.getElementById('site-top').getBoundingClientRect().bottom - box.bottom];
+      });
+      expect(space.map(Math.round)).toEqual([8, 8]);
+    }
     const viewportFits = await page.locator('html').evaluate((html) => html.scrollWidth <= html.getBoundingClientRect().width + 1);
     expect(viewportFits).toBe(true);
     await writeFile(path.join(evidence, `public-language-${size}.json`), JSON.stringify({ width, header, focused: 'Español' }, null, 2));
