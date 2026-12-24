@@ -1643,6 +1643,11 @@
 }
 @media print {
   [data-home-form] .event-hero__label > [aria-hidden] { display: none; }
+
+/* Spanish names are longer: with this gap they keep one line at 640px. A site
+   with no look option keeps the gap that it has. */
+@media (max-width: 679px) {
+  .site-header-nav[data-placement='top'] > ul:lang(es) { column-gap: var(--space-xs); }
 }
 
 /* ---- Gallery's schedule (#550): the room view as a floor plan --------------
