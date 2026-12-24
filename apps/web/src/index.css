@@ -237,7 +237,9 @@
 
      The circle is the one round shape the system draws. It is the radio's
      universal form, not decoration, and it is the reason a reader can tell
-     "pick one" from "pick any" before reading a word. */
+     "pick one" from "pick any" before reading a word. So the box takes the
+     theme radius only up to a corner that still reads as a corner: at this
+     size a radius of 8px, the "soft" step, is nearly a circle. */
   .control-choice {
     appearance: none;
     -webkit-appearance: none;
@@ -245,7 +247,7 @@
     inline-size: 1.125rem;
     block-size: 1.125rem;
     border: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
-    border-radius: var(--radius-base);
+    border-radius: min(var(--radius-base), 4px);
     background-color: rgb(var(--color-surface-rgb));
   }
   .control-choice--radio {

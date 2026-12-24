@@ -21,6 +21,12 @@ describe('DefaultAvatarPicker', () => {
     expect(onChange).toHaveBeenCalledWith('default-avatars/avatar-05.svg');
   });
 
+  it('shows the picture of each default', () => {
+    const { container } = render(<DefaultAvatarPicker value="" onChange={vi.fn()} namePrefix="profile" />);
+    const pictures = [...container.querySelectorAll('label img')].map((img) => new URL(img.src).pathname);
+    expect(pictures).toEqual(['01', '02', '03', '04', '05', '06'].map((name) => `/avatars/avatar-${name}.svg`));
+  });
+
   it('None clears the photo', () => {
     const onChange = vi.fn();
     render(
