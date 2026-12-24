@@ -103,7 +103,7 @@
   [data-home-form='tiles'] .event-hero--band { --color-text-secondary-rgb: var(--color-text-primary-rgb); border: 0; background: var(--tile-4); }
   [data-home-form='tiles'] .event-hero__dateline { font-weight: 600; }
   /* One filled action. The next ones have an outline, as in the header. */
-  [data-home-form='tiles'] .event-hero .public-action ~ .bg-accent { border-color: var(--tile-ink); background-color: transparent; color: var(--tile-ink); }
+  [data-home-form='tiles'] .event-hero .bg-accent ~ .bg-accent { border-color: var(--tile-ink); background-color: transparent; color: var(--tile-ink); }
   [data-home-form='tiles'] .event-hero--tiles:not(.event-hero--illustrated) { --hero-inset-inline: 0px; --cols: 5; --rows: 2; background: none; padding-block-end: 40cqi; }
   [data-home-form='tiles'] .event-hero--tiles:not(.event-hero--illustrated) .event-hero__copy { padding-block: 0 var(--space-lg); }
   /* A whole number of pixels for each tile, so no line shows between two. */
@@ -116,10 +116,11 @@
   /* Live updates: the button stands beside the title, so the tile under them
      holds the update and nothing else. */
   [data-home-form='tiles'] > .my-xl { margin-block: var(--space-md); }
-  [data-home-form='tiles'] [aria-labelledby='live-updates-title'] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-sm); }
-  [data-home-form='tiles'] [aria-labelledby='live-updates-title'] > :is(ul, div.mt-sm) { grid-column: 1 / -1; grid-row: 2; margin-block-start: var(--space-sm); }
-  [data-home-form='tiles'] [aria-labelledby='live-updates-title'] > button { max-inline-size: 9rem; text-align: end; }
-  [data-home-form='tiles'] [aria-labelledby='live-updates-title']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) :is(ul > li, section > div.mt-sm) { --color-text-secondary-rgb: var(--color-text-primary-rgb); border: 0; padding: var(--space-sm) var(--space-md); background-color: var(--tile-3); }
+  [data-home-form='tiles'] section[aria-labelledby='live-updates-title'] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-sm); }
+  [data-home-form='tiles'] section[aria-labelledby='live-updates-title'] > :is(ul, div.mt-sm) { grid-column: 1 / -1; grid-row: 2; margin-block-start: var(--space-sm); }
+  [data-home-form='tiles'] section[aria-labelledby='live-updates-title'] > button { max-inline-size: 9rem; text-align: end; }
+  [data-home-form='tiles'] section[aria-labelledby='live-updates-title']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) :is(ul > li, section > div.mt-sm) { --color-text-secondary-rgb: var(--color-text-primary-rgb); border: 0; padding: var(--space-sm) var(--space-md); background-color: var(--tile-3); }
+  [data-home-form='tiles'] section[aria-labelledby='live-updates-title']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) ul > li + li { margin-block-start: var(--space-2xs); }
   [data-home-form='tiles']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .stage-row.page-section { gap: 0; }
   [data-home-form='tiles']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .stage-row > section:has(+ .home-figures) > .section-boundary { margin-block-end: var(--space-sm); }
   [data-home-form='tiles']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .home-days { display: flex; flex-wrap: wrap; gap: 0; }
@@ -157,9 +158,10 @@
   [data-home-form='tiles']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .page-section > .stage-row > section { --tile-ground: var(--tile-2); }
   [data-home-form='tiles']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .page-section > .stage-row > section:first-child {
     --color-text-primary-rgb: var(--tile-page-rgb);
+    --color-accent-rgb: var(--tile-page-rgb);
     --color-surface-rgb: var(--tile-ink-rgb);
     --tile-ground: var(--tile-ink);
-    color: var(--color-text-primary);
+    color: rgb(var(--tile-page-rgb));
   }
 
   /* Past editions: the year on a color, its story beside it. */
@@ -261,6 +263,7 @@
   [data-theme='mosaic'] .schedule-screen--cards [data-type-slot='6'] { --tile-ground: color-mix(in oklab, var(--tile-2), var(--tile-3)); }
   [data-theme='mosaic']:not([data-cards='sketch'], [data-cards='soft-shadow']) .schedule-screen--cards :is(.session-tile, .schedule-grid__entry) {
     --color-text-secondary-rgb: var(--color-text-primary-rgb);
+    --color-accent-rgb: var(--color-text-primary-rgb);
     border: 0;
     padding: var(--space-sm);
     background-color: var(--tile-ground, var(--tile-1));
@@ -268,7 +271,8 @@
   [data-theme='mosaic']:not([data-cards='sketch'], [data-cards='soft-shadow']) .schedule-screen--cards :is(.session-tile, .schedule-grid__entry):has(.state-marker--live) {
     --color-text-primary-rgb: var(--tile-page-rgb);
     --color-surface-rgb: var(--tile-ink-rgb);
-    color: var(--color-text-primary);
+    --color-surface-alt-rgb: var(--tile-ink-rgb);
+    color: rgb(var(--tile-page-rgb));
     background-color: var(--tile-ink);
   }
   /* By room: the same tiles on the grid. A tile fills its cell. */
@@ -292,10 +296,10 @@
   }
   @media (min-width: 40rem) {
     [data-theme='mosaic'] .event-hero--compact .event-hero__figure > .event-hero__media { aspect-ratio: 5 / 1; }
-    [data-home-form='tiles'] [aria-labelledby='live-updates-title'] :is(ul > li, section > div.mt-sm) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(calc(2 * var(--text-body) * var(--text-body-leading)), auto); align-items: center; column-gap: var(--space-lg); }
-    [data-home-form='tiles'] [aria-labelledby='live-updates-title'] :is(ul > li, section > div.mt-sm) > * { margin: 0; min-block-size: 0; }
-    [data-home-form='tiles'] [aria-labelledby='live-updates-title'] > div.mt-sm > :first-child { grid-column: 1 / -1; align-content: center; }
-    [data-home-form='tiles'] [aria-labelledby='live-updates-title'] > div.mt-sm > :last-child { display: none; }
+    [data-home-form='tiles'] section[aria-labelledby='live-updates-title'] :is(ul > li, section > div.mt-sm) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(calc(2 * var(--text-body) * var(--text-body-leading)), auto); align-items: center; column-gap: var(--space-lg); }
+    [data-home-form='tiles'] section[aria-labelledby='live-updates-title'] :is(ul > li, section > div.mt-sm) > * { margin: 0; min-block-size: 0; }
+    [data-home-form='tiles'] section[aria-labelledby='live-updates-title'] > div.mt-sm > :first-child { grid-column: 1 / -1; align-content: center; }
+    [data-home-form='tiles'] section[aria-labelledby='live-updates-title'] > div.mt-sm > :last-child { display: none; }
     [data-home-form='tiles'] .event-hero--tiles:not(.event-hero--illustrated) { --cols: 8; padding-block-end: 25cqi; }
     [data-theme='mosaic']:not([data-cards='sketch'], [data-cards='soft-shadow']) [data-page-look] :is(.portrait-shelf--over, .portrait-shelf--beside) > .portrait-shelf__plate { --frame: 9rem; }
     [data-theme='mosaic']:not([data-cards='sketch'], [data-cards='soft-shadow']) [data-page-look] .portrait-shelf__plate > p { padding-inline-start: 0; }

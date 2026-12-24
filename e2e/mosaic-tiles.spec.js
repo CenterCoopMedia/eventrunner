@@ -71,6 +71,59 @@ for (const brand of [null, [255, 214, 0], [17, 17, 17], [128, 128, 128], [0, 200
   });
 }
 
+test('a session that is on now reads, and so does its saved bookmark', async ({ page }) => {
+  const eventDoc = adminDb().doc('config/event');
+  const event = (await eventDoc.get()).data();
+  const { id, date } = event.days[0];
+  const session = (await adminDb().collection('cmsSchedule').get()).docs.map((entry) => entry.data())
+    .find((entry) => entry.visible && !entry.parentId && entry.dayId === id && entry.startTime && entry.endTime);
+  // A minute after its start by the event's own clock.
+  const start = new Date(`${date}T${session.startTime}:00Z`);
+  const there = new Date(`${start.toLocaleString('sv-SE', { timeZone: event.timezone }).replace(' ', 'T')}Z`);
+  await eventDoc.update({ historicalDemo: false });
+  try {
+    await page.clock.setFixedTime(new Date(2 * start - there + 60_000));
+    await open(page, {}, '/schedule');
+    const tile = page.locator('.session-tile:has(.state-marker--live)').first();
+    await expect(tile).toBeVisible();
+    const saves = tile.locator('.icon-action[aria-pressed]');
+    for (const mode of ['light', 'dark']) {
+      await expect.poll(async () => (await faint(page, '.session-tile:has(.state-marker--live)', mode)).low, { message: mode }).toEqual([]);
+      const [pressed, words] = await saves.first().evaluate((node) => {
+        node.setAttribute('aria-pressed', 'true');
+        return [node, node.closest('.session-tile')].map((el) => globalThis.getComputedStyle(el).color);
+      });
+      expect(pressed, `${mode} saved bookmark`).toBe(words);
+    }
+  } finally {
+    await eventDoc.set(event);
+  }
+});
+
+test('all the live updates open as a column of tiles', async ({ page }) => {
+  const [db, features] = [adminDb(), adminDb().doc('config/features')];
+  const before = (await features.get()).data();
+  const posts = ['one', 'two'].map((name) => db.collection('live_updates').doc(`mosaic-${name}`));
+  await features.set({ liveUpdates: true }, { merge: true });
+  for (const post of posts) await post.set({ message: 'The afternoon workshop is in the main hall. '.repeat(4), category: 'Rooms', audience: 'everyone', pinned: false, postedAt: new Date() });
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, {});
+    const part = page.getByRole('region', { name: 'Live updates' });
+    await part.getByRole('button', { name: /Show all \d+ updates/ }).click();
+    const list = part.getByRole('list');
+    await expect(list).toBeFocused();
+    const boxes = await list.locator('> li').evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
+    const { x, width } = await list.boundingBox();
+    expect(boxes.length).toBeGreaterThan(1);
+    for (const box of boxes) expect([Math.round(box.x), Math.round(box.width)]).toEqual([Math.round(x), Math.round(width)]);
+    expect(boxes[1].top, 'an edge between two updates').toBeGreaterThan(boxes[0].bottom);
+  } finally {
+    await Promise.all(posts.map((post) => post.delete()));
+    await features.set(before);
+  }
+});
+
 test('a day shows its date once, and the hero has one filled action', async ({ page }) => {
   await open(page, {});
   const day = page.locator('.home-day').first();
