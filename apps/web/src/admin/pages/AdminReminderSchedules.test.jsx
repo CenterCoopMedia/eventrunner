@@ -495,6 +495,35 @@ describe('AdminReminderSchedules', () => {
     expect(screen.getByRole('spinbutton', { name: 'Reminder 1, days before' })).toHaveFocus();
   });
 
+  it('marks and links the items and the send time that the server refuses (issue 2622)', async () => {
+    // The words of functions/src/reminders/speakerSchedule.cjs and scheduleCore.cjs.
+    const refused = (...fieldErrors) => Object.assign(refusal('refused', { code: 'bad-request', status: 400 }), { fieldErrors });
+    const time = { field: 'sendTime', message: 'Send time: Choose a send time.' };
+    route({
+      speakers: [state(), refused({ field: 'topics', message: 'Topics: Choose at least one item.' }, time)],
+      attendees: [attendeeState(), refused(time)],
+    });
+    renderPage();
+    await screen.findAllByRole('button', { name: 'Save' });
+    const speakers = within(speakerPanel());
+    fireEvent.click(speakers.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await speakers.findByRole('button', { name: 'Choose at least one item.' }));
+    const items = speakers.getByRole('group', { name: 'Items to remind about' });
+    expect(items).toContainElement(document.activeElement);
+    expect(items).toHaveAccessibleDescription(/Choose at least one item\./);
+    expect(speakers.getByLabelText('Send time')).toHaveAttribute('aria-invalid', 'true');
+    expect(speakers.getByRole('alert')).toHaveTextContent('before saving');
+    fireEvent.click(speakers.getByRole('button', { name: 'Choose a send time.' }));
+    expect(speakers.getByLabelText('Send time')).toHaveFocus();
+    fireEvent.change(speakers.getByLabelText('Send time'), { target: { value: '09:30' } });
+    expect(speakers.getByLabelText('Send time')).not.toHaveAttribute('aria-invalid');
+
+    const attendees = within(attendeePanel());
+    fireEvent.click(attendees.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await attendees.findByRole('button', { name: 'Choose a send time.' }));
+    expect(attendees.getByLabelText('Attendee send time')).toHaveFocus();
+  });
+
   it('states a server refusal in the result', async () => {
     route({ speakers: [state(), PREVIEW, new Error('The reminder wording changed after the preview. Preview again, then approve.')] });
     renderPage();

@@ -507,7 +507,7 @@ test('a hand-edited template meets the content editor\'s block rules before anyt
   const noText = structuredClone(template);
   delete noText.content.find((block) => block.id === 'details__quote').text;
   assert.match(parseTemplateFile(JSON.stringify(noText)).errors.join('\n'),
-    /template\.content\[\d+\] \(details__quote\): text: is required for block type "quote"/);
+    /template\.content\[\d+\] \(details__quote\): text: this cannot be empty\./);
 
   const badLimit = structuredClone(template);
   badLimit.content.push({

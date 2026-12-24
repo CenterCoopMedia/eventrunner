@@ -16,7 +16,11 @@ function namedError({ field, message }, named) {
   return { field, message: `${named[root]}${row ? ` ${row}` : ''}: ${reasonOf({ field, message })}` };
 }
 
-/** `labels`: fields that show "Check <label>". `named`: fields and lists that show the server's reason. */
+/**
+ * Each field the screen shows keeps the server's reason, so the words beside
+ * it say what to change. `labels` names a field by its whole key; `named`
+ * names a field or a list by the first part of its key.
+ */
 export function contentError(error, { labels = {}, named = {}, fallback } = {}) {
   if (error?.clientValidation) return error;
   // A lost answer may have saved the change (#1525); say how to check.
@@ -31,12 +35,21 @@ export function contentError(error, { labels = {}, named = {}, fallback } = {}) 
   // A picture that left the media library (#2622): only the server's reason says so.
   const removed = error?.code === 'media-unavailable';
   const fieldErrors = (error?.fieldErrors ?? []).map((item) => (labels[item.field]
-    ? { field: item.field, message: removed ? `${labels[item.field]}: ${reasonOf(item)}` : `Check ${labels[item.field].toLowerCase()} and try again.` }
+    ? { field: item.field, message: `${labels[item.field]}: ${reasonOf(item)}` }
     : namedError(item, named))).filter(Boolean);
   const { message, report } = describeError(error, { serverText: false, fallback: removed && error.fieldErrors?.[0] ? reasonOf(error.fieldErrors[0]) : fallback, action: 'saved', what: 'the change' });
   // The status stays so ServerErrorSummary can tell a refusal from a 5xx.
   const status = typeof error?.status === 'number' ? { status: error.status } : {};
   return { message, fieldErrors, ...status, ...(report ? { report } : {}) };
+}
+
+/** The error with each field that `labels` lists named as the form names it. */
+export function withFieldNames(error, labels) {
+  return {
+    ...error,
+    message: error.message,
+    fieldErrors: (error.fieldErrors ?? []).map((item) => (labels[item.field] ? { ...item, message: `${labels[item.field]}: ${reasonOf(item)}` } : item)),
+  };
 }
 
 /**
