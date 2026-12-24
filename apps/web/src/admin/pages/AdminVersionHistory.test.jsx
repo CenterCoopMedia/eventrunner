@@ -209,6 +209,14 @@ describe('the header while the record loads', () => {
     expect(screen.getByText('Removed')).toBeVisible();
   });
 
+  it('drops the listed state of a record that is gone and has no versions', async () => {
+    renderListed('A deleted draft.', { id: 'draft', label: 'Draft' }, [{ entries: [], nextCursor: null }]);
+    expect(screen.getByText('Draft')).toBeVisible();
+    reportRecord({ live: [], drafts: [] });
+    expect(await screen.findByText('No published versions yet')).toBeVisible();
+    expect(screen.queryByText('Draft')).toBeNull();
+  });
+
   it('keeps the name of the draft when the versions load before the record', async () => {
     renderListed('A new draft name.', { id: 'dirty', label: 'Unpublished changes' });
     expect(await screen.findByRole('list', { name: 'Versions' })).toBeVisible();

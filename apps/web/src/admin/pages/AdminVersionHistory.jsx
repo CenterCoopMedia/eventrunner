@@ -364,7 +364,7 @@ export default function AdminVersionHistory() {
   let recordState = null;
   if (records.ready && row) recordState = <RecordState state={row.state} />;
   else if (records.ready && entries.length > 0) recordState = <RecordState state={deadMatter('Removed')} />;
-  else if (listed?.recordState) recordState = <RecordState state={listed.recordState} />;
+  else if (!(records.ready && result) && listed?.recordState) recordState = <RecordState state={listed.recordState} />;
   // A version's name can be older than the draft's, so it waits for the record.
   const named = row?.current ?? (records.ready || !listed?.recordName ? entries[0]?.fields : null);
 
