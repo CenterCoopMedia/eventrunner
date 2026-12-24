@@ -58,7 +58,13 @@ describe('SavedPublicNotice', () => {
     await show(true, '/');
     act(() => ['config/event', 'config/features', 'config/theme', 'cmsContent', 'cmsPages', 'cmsOrganizations', 'cmsTimeline']
       .forEach((name) => recordPublicRead(name, 'server')));
-    await pass(60_000);
+    await pass(400_000);
+    await pass(20_000);
+    // The schedule is off, so nothing reads it.
+    expect(screen.queryAllByRole('status')).toHaveLength(0);
+    act(() => { recordPublicRead('cmsSchedule', 'server'); recordPublicRead('cmsSchedule', 'interrupted'); });
+    await pass(400_000);
+    await pass(20_000);
     expect(screen.queryAllByRole('status')).toHaveLength(notices);
     document.querySelector('article[data-home-look]')?.remove();
   });

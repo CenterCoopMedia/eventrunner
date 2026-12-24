@@ -1,16 +1,24 @@
 // The event in large figures: days, sessions and speakers (#2055). Only for a
 // home look that asks for them, and only once the schedule is public. A figure
 // under two says nothing, so it is left out.
+import { useEffect } from 'react';
 import { sessionCancelled } from 'shared/sessionCancelled';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { readSavedPublicBuild } from '../lib/savedPublicBuild.js';
 import { isSessionType } from '../lib/sessionTypes.js';
+import { loadSpeakerSnapshot } from '../lib/speakerSnapshot.js';
 
 export default function HomeFigures({ days }) {
   const { features } = useEventConfig();
   const { getPublicPage, isPending, scheduleData, speakers } = usePublicContent();
   const { text } = usePublicLanguage();
+  // A saved copy can be open with no signal, so its speakers come from the
+  // build. Any other visit waits for the live ones and downloads no list.
+  useEffect(() => {
+    if (readSavedPublicBuild()) loadSpeakerSnapshot().catch(() => {});
+  }, []);
   if (!getPublicPage('schedule', features)) return null;
   const visible = scheduleData.filter((session) => session.visible);
   if (visible.length === 0) return null;

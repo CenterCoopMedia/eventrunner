@@ -47,6 +47,8 @@ let pitchCall;
 vi.mock('../lib/pitchSource.js', () => ({
   subscribePitchCall: (onNext) => { if (pitchCall) onNext(pitchCall); return () => {}; },
 }));
+const loadSpeakerSnapshot = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../lib/speakerSnapshot.js', () => ({ loadSpeakerSnapshot }));
 vi.mock('../components/OnNow.jsx', () => ({ default: () => <p>What is on now</p> }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig, theme, features }),
@@ -1243,6 +1245,15 @@ describe('Home in the centered look (issue 2055)', () => {
     publicPages = ['schedule', 'speakers'];
     scheduleData = [session('hidden', { visible: false })];
     expect(render(<Home />).container.querySelector('.home-figures')).toBeNull();
+  });
+
+  it('loads the built speakers only on a saved copy of the page', () => {
+    render(<Home />).unmount();
+    expect(loadSpeakerSnapshot).not.toHaveBeenCalled();
+    document.head.insertAdjacentHTML('beforeend', '<meta name="eventrunner-saved-build" content="a|b|c">');
+    render(<Home />);
+    expect(loadSpeakerSnapshot).toHaveBeenCalledOnce();
+    document.querySelector('meta[name="eventrunner-saved-build"]').remove();
   });
 
   it('holds the place of the speakers until they arrive', () => {
