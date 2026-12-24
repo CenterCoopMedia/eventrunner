@@ -1,4 +1,4 @@
-// The centered home page of #2055: a load that moves nothing below the hero,
+// The two card looks of the home page (#2055): a load that moves nothing below the hero,
 // nothing off the side, whole words at 200% text, and controls to tap.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,10 +27,10 @@ test.afterAll(async () => {
   await theme().set(savedTheme);
 });
 
-for (const [width, height] of [[1440, 3600], [390, 5200]]) {
-  test(`stands still while it loads and fits at ${width}px`, async ({ page }) => {
+for (const [look, width, height] of [['centered', 1440, 3600], ['centered', 390, 5200], ['left', 1440, 3600], ['left', 390, 5200]]) {
+  test(`${look} stands still while it loads and fits at ${width}px`, async ({ page }) => {
     await event().set({ ...saved, historicalDemo: false });
-    await theme().set({ ...savedTheme, homeLook: 'centered', mode: 'light' });
+    await theme().set({ ...savedTheme, homeLook: look, mode: 'light' });
     await page.addInitScript(() => {
       globalThis.__shift = 0;
       new PerformanceObserver((list) => {
@@ -41,7 +41,7 @@ for (const [width, height] of [[1440, 3600], [390, 5200]]) {
     // first HTML (siteLookTags.js); the development server does neither.
     await page.route('**/src/generated/eventConfig.js*', async (route) => {
       const response = await route.fetch();
-      await route.fulfill({ response, body: `${await response.text()}\neventConfig.historicalDemo = false;\ntheme.homeLook = 'centered';` });
+      await route.fulfill({ response, body: `${await response.text()}\neventConfig.historicalDemo = false;\ntheme.homeLook = '${look}';` });
     });
     // Not a routed document: Chromium blocks the emulators from a page whose
     // own HTML a test answered.
@@ -58,7 +58,7 @@ for (const [width, height] of [[1440, 3600], [390, 5200]]) {
     // Tall enough that every section is on screen, so each one is measured.
     await page.setViewportSize({ width, height });
     await page.goto('/');
-    const home = page.locator('article[data-home-look="centered"]');
+    const home = page.locator(`article[data-home-look="${look}"]`);
     await expect(home.locator('.home-day').first()).toBeVisible();
     await expect(home.locator('.logo-wall .site-card').first()).toBeVisible();
     await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
@@ -71,6 +71,12 @@ for (const [width, height] of [[1440, 3600], [390, 5200]]) {
     // A fact's label is above its text.
     const [term, value] = await Promise.all(['dt', 'dd'].map((tag) => home.locator(`.info-cards ${tag}`).first().boundingBox()));
     expect(value.y).toBeGreaterThanOrEqual(term.y + term.height);
+    // "left" puts the figures beside the heading, and on a phone under it.
+    const top = async (selector) => Math.round((await home.locator(selector).boundingBox()).y);
+    const [heading, figures, days] = [await top('#event-days'), await top('.home-figures'), await top('.home-days')];
+    if (look === 'centered') expect(figures).toBeGreaterThan(days);
+    else expect(figures).toBeLessThan(days);
+    if (look === 'left' && width === 390) expect(figures).toBeGreaterThan(heading);
     // Each card has its whole edge, the first of a list too.
     const edges = await home.locator('.site-card').evaluateAll((cards) => cards.map((card) => globalThis.getComputedStyle(card).borderWidth));
     expect([...new Set(edges)]).toEqual(['2px']);
@@ -79,9 +85,9 @@ for (const [width, height] of [[1440, 3600], [390, 5200]]) {
     // The grounds reach the window's edges and make no sideways scroll.
     expect(await page.evaluate(() => { globalThis.scrollTo(500, 0); return globalThis.scrollX; })).toBe(0);
     fs.mkdirSync(EVIDENCE, { recursive: true });
-    const shot = (state) => page.screenshot({ path: path.join(EVIDENCE, `home-look-${width}-${state}.png`), animations: 'disabled' });
+    const shot = (state) => page.screenshot({ path: path.join(EVIDENCE, `home-look-${look}-${width}-${state}.png`), animations: 'disabled' });
     await shot('light');
-    await theme().set({ ...savedTheme, homeLook: 'centered', mode: 'dark' });
+    await theme().set({ ...savedTheme, homeLook: look, mode: 'dark' });
     await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
     await shot('dark');
 
