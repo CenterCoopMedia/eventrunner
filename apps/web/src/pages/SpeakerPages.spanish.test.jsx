@@ -179,7 +179,7 @@ describe('the Spanish for a refusal', () => {
     [refusal('bad-request', 'logistics.travel: must be at most 1000 characters'), 'Viaje: usa 1000 caracteres o menos.'],
     [refusal('bad-request', 'socialHandles: must have at most 12 entries'), 'Enlaces: agrega 12 como máximo.'],
     [refusal('bad-request', 'headshotPath: must be a Storage path or null'), 'Revisa este dato: Foto.'],
-    [refusal('bad-request', 'url must be an http:// or https:// address.'), 'Escribe un enlace que empiece por http:// o https://.'],
+    [refusal('bad-request', 'url: must be an http:// or https:// address.'), 'Escribe un enlace que empiece por http:// o https://.'],
     [refusal('bad-request', 'Session one already has the maximum of 20 materials.'), 'Esta sesión ya tiene el máximo de 20 materiales.'],
     [refusal('bad-request', 'filename: must be 1-240 characters without control characters.'), 'El nombre debe tener entre 1 y 240 caracteres, sin caracteres de control. Cámbialo e inténtalo de nuevo.'],
     [refusal('forbidden', 'This material has already been reviewed; ask an admin to change it.'), 'El equipo del evento ya revisó este material. Pídele que lo cambie.'],

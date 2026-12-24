@@ -31,7 +31,7 @@ const FIELDS = Object.freeze({
 // Refusals that the server tells apart by their sentence alone.
 const SENTENCES = Object.freeze([
   [/already been reviewed/, 'El equipo del evento ya revisó este material. Pídele que lo cambie.'],
-  [/^url must be an http/i, 'Escribe un enlace que empiece por http:// o https://.'],
+  [/^url:? must be an http/i, 'Escribe un enlace que empiece por http:// o https://.'],
   [/^filename: must be .*?(\d+) characters/i, (limit) => `El nombre debe tener entre 1 y ${limit} caracteres, sin caracteres de control. Cámbialo e inténtalo de nuevo.`],
   [/already has the maximum of (\d+) materials/, (limit) => `Esta sesión ya tiene el máximo de ${limit} materiales.`],
 ]);

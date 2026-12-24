@@ -161,9 +161,13 @@ class NotAuthorizedError extends Error {
   }
 }
 
-/** Thrown when a link material's `url` is not a safe http(s) target. */
+/**
+ * Thrown when a link material's `url` is not a safe http(s) target. The
+ * `url:` prefix names the field, so the admin form marks and links it
+ * (adminApi fieldErrorsOf, #2616).
+ */
 class InvalidUrlError extends Error {
-  constructor(message = 'url must be an http:// or https:// address.') {
+  constructor(message = 'url: must be an http:// or https:// address.') {
     super(message);
     this.name = 'InvalidUrlError';
   }

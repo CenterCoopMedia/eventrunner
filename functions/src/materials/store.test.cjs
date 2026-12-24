@@ -1120,6 +1120,11 @@ for (const unsafe of ['javascript:alert(1)', 'data:text/html,hi', 'file:///etc/p
   });
 }
 
+test('an unsafe url is refused with a `url:` segment, so the admin form marks its Link field (#2616)', () => {
+  assert.equal(new InvalidUrlError().message, 'url: must be an http:// or https:// address.');
+  assert.match(new InvalidUrlError().message, /^url: \S/);
+});
+
 test('addSessionMaterialLink: an http/https url is accepted', async () => {
   const db = fakeDb(seedSession('s1'));
   const { material } = await addSessionMaterialLink({
