@@ -5,6 +5,7 @@ const test = require('node:test');
 const { createCmsPublishHandler } = require('../cms/publish.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const { writeDraft } = require('../cms/store.cjs');
+const { requireAvailableMediaReferences } = require('./referenceWrites.cjs');
 const { createReplacementPublicationHandler } = require('./replacementDeletion.cjs');
 const { scanReplacementUsage } = require('./usage.cjs');
 
@@ -159,7 +160,8 @@ test('a draft cannot add the original during or after Storage deletion', async (
     db, collection: 'cmsContent', docId: 'travel__image', actor: operator,
     fields: { blockType: 'image', url: `https://fixture.example.test/${encodeURIComponent(source)}` },
   });
-  const conflict = (err) => err.httpError?.code === 'media-unavailable';
+  const conflict = (err) => err.httpError?.code === 'media-unavailable'
+    && err.httpError.message === 'url: This image was removed from the media library. Choose another image.';
   const { db, replace, files, finishPublication } = fixture({ beforeDelete: async (db) => {
     assert.ok(files.has(source));
     assert.equal(db.read('media_assets', 'old').deleting, true);
@@ -170,6 +172,16 @@ test('a draft cannot add the original during or after Storage deletion', async (
   assert.ok(!files.has(source));
   await assert.rejects(saveNewReference(db), conflict);
   assert.equal(db.read('cmsContent_drafts', 'travel__image'), undefined);
+});
+
+test('a removed original names the picture of a gallery, and the row of a list (issue 2622)', async () => {
+  const { db, replace, finishPublication } = fixture();
+  await replace({ deleteOriginal: true });
+  await finishPublication('done');
+  const refusal = (fields) => db.runTransaction((tx) => requireAvailableMediaReferences({ db, tx, fields }));
+  const words = 'This image was removed from the media library. Choose another image.';
+  await assert.rejects(refusal({ images: [{ url: 'https://example.test/a.png' }, { url: source }] }), { message: `images.2.url: ${words}` });
+  await assert.rejects(refusal({ image: source, people: [{ photo: source }] }), { message: `image: ${words}; people[0].photo: ${words}` });
 });
 
 test('an initial usage scan failure leaves a deletion retry on the receipt', async (t) => {

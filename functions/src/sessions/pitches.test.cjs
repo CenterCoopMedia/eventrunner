@@ -117,6 +117,10 @@ test('two operators who edit the pitch form options: different lists both saved,
   assert.equal(db.read('config', 'pitch_call').formOptionsUpdatedAt.toISOString(), '2026-12-01T12:00:00.000Z');
   assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Panel', 'Workshop']);
 
+  const invalid = await save({ formOptions: { ...opened, tracks: ['News', 'news'], maxCoPresenters: 99 } });
+  assert.equal(invalid.statusCode, 400);
+  assert.match(invalid.body.error.message, /^tracks: "news" is listed twice\.; maxCoPresenters: a whole number /);
+
   assert.equal((await save({ formOptions: { ...opened, formats: ['Talk'] } })).statusCode, 200);
   assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Talk']);
 });
