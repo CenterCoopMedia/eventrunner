@@ -92,6 +92,14 @@ describe('a meeting link in a public text', () => {
     ]) expect(meetingLinkIn(html)).toBe(link);
   });
 
+  it('ends where its paragraph ends', () => {
+    const html = '<p>https://zoom.us/j/1</p><p>Bring a laptop.</p><ul><li>meet.google.com/abc</li><li>Paper</li></ul>';
+    expect(meetingLinkIn(html)).toBe('https://zoom.us/j/1');
+    const rest = withoutMeetingLink(html, 'https://zoom.us/j/1');
+    expect(rest).toBe('<p>Bring a laptop.</p><ul><li>meet.google.com/abc</li><li>Paper</li></ul>');
+    expect(withoutMeetingLink(rest, meetingLinkIn(rest))).toBe('<p>Bring a laptop.</p><ul><li>Paper</li></ul>');
+  });
+
   it('goes, and the rest of the text stays', () => {
     expect(withoutMeetingLink('<p>Learn.</p><p>https://zoom.us/j/1</p>', 'https://zoom.us/j/1')).toBe('<p>Learn.</p>');
     expect(withoutMeetingLink('<p>One zoom.us/j/1 two https://zoom.us/j/2</p>', 'https://zoom.us/j/1')).toBe('<p>One  two https://zoom.us/j/2</p>');

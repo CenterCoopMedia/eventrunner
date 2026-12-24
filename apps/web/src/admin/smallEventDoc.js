@@ -175,11 +175,19 @@ function joinLink(word) {
 const joinLinksIn = (text) => (text.match(/[^\s<>"'()]+/g) ?? []).map(joinLink).filter(Boolean);
 const isLink = (link) => (text) => withScheme(text) === link;
 
+/** Each run of text by itself, so the end of one paragraph never joins the start of the next. */
+function textNodesOf(body) {
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  return nodes;
+}
+
 /** The first Zoom, Google Meet or Teams meeting link in a public text, or null. */
 export function meetingLinkIn(html) {
   if (!html) return null;
   const body = parsed(html);
-  const [link] = [...[...body.querySelectorAll('a[href]')].flatMap((anchor) => joinLinksIn(anchor.getAttribute('href'))), ...joinLinksIn(body.textContent)];
+  const [link] = [...[...body.querySelectorAll('a[href]')].flatMap((anchor) => joinLinksIn(anchor.getAttribute('href'))), ...textNodesOf(body).flatMap((node) => joinLinksIn(node.data))];
   return link ? withScheme(link) : null;
 }
 
@@ -190,9 +198,7 @@ export function withoutMeetingLink(html, link) {
     if (joinLinksIn(anchor.getAttribute('href')).some(isLink(link))) anchor.replaceWith(...anchor.childNodes);
   }
   body.normalize();
-  const texts = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-  while (texts.nextNode()) {
-    const node = texts.currentNode;
+  for (const node of textNodesOf(body)) {
     for (const text of joinLinksIn(node.data).filter(isLink(link))) node.data = node.data.replace(text, '');
   }
   for (const block of body.querySelectorAll('p, li')) if (!block.textContent.trim() && !block.querySelector('img, br')) block.remove();
