@@ -61,7 +61,6 @@ async function pastEvent() {
     logoAlt: 'Example Newsroom Network logo',
     headlineAccentWords: 'Example Summit',
     logos: { ...theme.logos, primary: 'branding/client-logo.svg' },
-    placeholderLogos: theme.placeholderLogos.filter((slot) => slot !== 'primary'),
   });
   // An edited block, and a block that shows a stored file.
   await db.collection('cmsContent').doc('hero__subtitle').set({
@@ -307,7 +306,7 @@ test('a new event made from the template keeps its own project, records and chec
   assert.equal(target.read('config', 'theme').heroLogo, 'above');
   assert.equal(Object.hasOwn(target.read('config', 'theme'), 'logoAlt'), false);
   assert.equal(target.read('config', 'theme').headlineAccentWords, 'Example Summit', 'the handwritten words are a style choice');
-  assert.ok(target.read('config', 'theme').placeholderLogos.includes('primary'), 'the logo file is not carried');
+  assert.equal(target.read('config', 'theme').logos.primary, 'branding/logo.svg', 'the logo file is not carried');
   assert.deepEqual(target.read('config', 'bootstrap').adminEmails, ['next-ops@example.test', 'next-owner@example.test']);
   assert.deepEqual(target.read('config', 'template').owner, { name: 'Next Owner', email: 'next-owner@example.test' });
   assert.equal(target.read('config', 'template').sourceProjectId, SOURCE);

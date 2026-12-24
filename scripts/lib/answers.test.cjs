@@ -277,10 +277,6 @@ test('a partial fonts or logos override merges the same way', () => {
   assert.equal(docs.theme.preset, defaultTheme().preset, 'the preset survives a partial override');
   assert.equal(docs.theme.logos.primary, 'branding/client.svg');
   assert.equal(docs.theme.logos.mark, defaultTheme().logos.mark);
-  // A slot the client supplied is no longer a placeholder, and the
-  // launch-readiness branding row reads exactly this list.
-  assert.equal(docs.theme.placeholderLogos.includes('primary'), false);
-  assert.equal(docs.theme.placeholderLogos.includes('mark'), true);
 });
 
 test('every prompt targets a distinct answers path', () => {

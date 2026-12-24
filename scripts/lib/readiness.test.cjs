@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { evaluateReadiness, allReady, formatReadinessTable, senderDomainVerified } = require('./readiness.cjs');
+const { PLACEHOLDER_LOGOS, defaultTheme } = require('./theme.cjs');
 
 /** A deployment that passes every row; individual tests break one at a time. */
 function readySnapshot(overrides = {}) {
@@ -19,7 +20,7 @@ function readySnapshot(overrides = {}) {
       auth: { googleProviderEnabled: true, authorizedDomainsConfigured: true, attestedAt: '2027-01-01', attestedBy: 'ops' },
     },
     providers: { ticketing: { provider: 'none' } },
-    theme: { placeholderLogos: [] },
+    theme: { logos: { mark: 'branding/a1/mark.png', favicon: 'branding/a2/icon.png', ogDefault: 'branding/a3/card.png' } },
     bootstrap: { adminEmails: ['a@example.org', 'b@example.org'] },
     seededContentCount: 0,
     ...overrides,
@@ -49,7 +50,7 @@ test('a freshly initialized deployment fails exactly the rows init itself create
       auth: { googleProviderEnabled: false, authorizedDomainsConfigured: false },
     },
     providers: { ticketing: { provider: 'none' } },
-    theme: { placeholderLogos: ['primary', 'mark'] },
+    theme: defaultTheme(),
     bootstrap: { adminEmails: ['ops@example.org'] },
     seededContentCount: 24,
   });
@@ -60,6 +61,26 @@ test('a freshly initialized deployment fails exactly the rows init itself create
   // Ticketing is `none`: nothing to register, so the row passes rather
   // than being an item a CSV deployment could never complete (§5.6 item 5).
   assert.equal(fresh.find((r) => r.id === 'ticketing').ok, true);
+});
+
+test('the branding row is met only when visitors see no starter picture', () => {
+  const branding = (logos, event = {}) => {
+    const ready = readySnapshot();
+    return evaluateReadiness({ ...ready, theme: { logos }, event: { ...ready.event, ...event } }).find((r) => r.id === 'branding');
+  };
+  const own = readySnapshot().theme.logos;
+  // The Branding editor saves the whole theme, with no list of the slots that are still starters.
+  assert.equal(branding(PLACEHOLDER_LOGOS).ok, false);
+  assert.match(branding(PLACEHOLDER_LOGOS).detail, /square icon, favicon, social sharing image/);
+  for (const slot of ['mark', 'favicon', 'ogDefault']) {
+    assert.equal(branding({ ...own, [slot]: PLACEHOLDER_LOGOS[slot] }).ok, false, `${slot} is a starter`);
+    assert.equal(branding({ ...own, [slot]: undefined }).ok, false, `${slot} was removed`);
+  }
+  // The site shows its name in place of a starter primary or footer logo.
+  assert.equal(branding({ ...own, primary: PLACEHOLDER_LOGOS.primary, footer: PLACEHOLDER_LOGOS.footer }).ok, true);
+  // The social image can also come from the event settings.
+  assert.equal(branding({ ...own, ogDefault: PLACEHOLDER_LOGOS.ogDefault }, { seo: { defaultOgImagePath: 'branding/a4/card.png' } }).ok, true);
+  assert.equal(branding({ ...own, ogDefault: undefined }, { seo: { defaultOgImagePath: PLACEHOLDER_LOGOS.ogDefault } }).ok, false);
 });
 
 test('a webhook-capable ticketing provider needs a registration stamp', () => {

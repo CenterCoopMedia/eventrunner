@@ -35,6 +35,7 @@ const {
   resolveLegacyColors,
   rgbToHex,
 } = require('./shared-theme.cjs');
+const { PLACEHOLDER_LOGOS } = require('shared/readiness');
 
 /** camelCase theme key → CSS custom property stem (`--<stem>-rgb`). */
 const CSS_VARIABLE_STEM = Object.freeze({
@@ -213,21 +214,10 @@ const RADIUS_SCALES = Object.freeze({
   round: Object.freeze({ base: '16px', large: '28px' }),
 });
 
-/** Storage paths for the neutral branding placeholders (ADR 0001, decision 10). */
-const PLACEHOLDER_LOGOS = Object.freeze({
-  primary: 'branding/logo.svg',
-  mark: 'branding/mark.svg',
-  footer: 'branding/mark.svg',
-  ogDefault: 'branding/og-default.svg',
-  favicon: 'branding/favicon.svg',
-});
-
 /**
  * The seeded `config/theme` document. Passes `validateTheme` (colors are
- * hex) and carries the placeholder-logo bookkeeping the launch-readiness
- * branding row reads (§5.1.1): every slot listed in `placeholderLogos` is
- * still a neutral stand-in, and replacing one through the admin media flow
- * removes it from the list.
+ * hex). Its logos are neutral stand-ins, which the launch-readiness branding
+ * row knows by their paths (§5.1.1, shared/readiness).
  *
  * @returns {object} config/theme
  */
@@ -272,7 +262,6 @@ function defaultTheme() {
     // The same for the home page below the hero (#2055).
     homeLook: 'centered',
     logos: { ...PLACEHOLDER_LOGOS },
-    placeholderLogos: Object.keys(PLACEHOLDER_LOGOS),
   };
 }
 
