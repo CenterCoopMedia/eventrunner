@@ -905,7 +905,9 @@ test('a drawn card keeps its ink and muted text readable in every style and mode
       assert.ok(contrastRatio(palettes[mode].ink, surface) >= 4.5, label);
       assert.ok(contrastRatio(muted, surface) >= 4.5, label);
       if (contrastRatio(palettes[mode].inkMuted, surface) >= 4.6) assert.deepEqual(muted, palettes[mode].inkMuted, label);
-      const { accent, panel } = colors[mode];
+      const { accent, panel, link } = colors[mode];
+      assert.ok(contrastRatio(link, surface) >= 4.5, `${label} link`);
+      if (contrastRatio(palettes[mode].primary, surface) >= 4.5) assert.deepEqual(link, palettes[mode].primary, label);
       assert.ok(contrastRatio(palettes[mode].ink, panel) >= 7 || panel.join() === palettes[mode].surface.join(), `${label} panel`);
       for (const ground of [palettes[mode].surface, palettes[mode].surfaceAlt]) assert.ok(contrastRatio(accent, ground) >= 3, `${label} accent`);
     }
@@ -914,7 +916,11 @@ test('a drawn card keeps its ink and muted text readable in every style and mode
   const ncLocal = resolveThemePalettes({ preset: 'nclocal' });
   for (const mode of ['light', 'dark']) assert.deepEqual(lookColors(ncLocal)[mode].panel, ncLocal[mode].primaryLight);
   const own = resolveThemePalettes({ preset: 'nclocal', brandColor: hex('c2410c') });
-  for (const mode of ['light', 'dark']) assert.ok(contrastRatio(own[mode].primary, lookColors(own)[mode].panel) >= 4.5, mode);
+  for (const mode of ['light', 'dark']) {
+    const { panel, link, surface } = lookColors(own)[mode];
+    assert.ok(contrastRatio(own[mode].ink, panel) >= 7 && contrastRatio(own[mode].primary, panel) >= 3, mode);
+    assert.ok(contrastRatio(link, surface) >= 4.5, mode);
+  }
   // A brand ink too close to the hero band falls back to the heading ink.
   const grey = { preset: 'civic', tokens: { dark: { surface: hex('000000'), surfaceAlt: hex('323232'), ink: hex('ffffff'), inkMuted: hex('ffffff'), primary: hex('757575'), primaryDark: hex('757575') } } };
   const greyPalettes = resolveThemePalettes(grey);

@@ -545,6 +545,7 @@
   --look-card-muted-rgb: 103 103 103;
   --look-accent-ink-rgb: 0 28 40;
   --look-panel-rgb: 193 196 220;
+  --look-card-link-rgb: 9 58 70;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 222 222 222;
   --rule-strong-rgb: 124 124 124;
@@ -621,6 +622,7 @@
   --look-card-muted-rgb: 103 103 103;
   --look-accent-ink-rgb: 0 28 40;
   --look-panel-rgb: 193 196 220;
+  --look-card-link-rgb: 9 58 70;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 222 222 222;
   --rule-strong-rgb: 124 124 124;
@@ -697,6 +699,7 @@
   --look-card-muted-rgb: 194 206 209;
   --look-accent-ink-rgb: 193 196 220;
   --look-panel-rgb: 9 58 70;
+  --look-card-link-rgb: 193 196 220;
   --color-ink-motif-rgb: var(--color-text-secondary-rgb);
   --rule-hairline-rgb: 35 59 69;
   --rule-strong-rgb: 137 148 153;
@@ -805,6 +808,7 @@
     --look-card-muted-rgb: 103 103 103;
     --look-accent-ink-rgb: 0 28 40;
     --look-panel-rgb: 193 196 220;
+    --look-card-link-rgb: 9 58 70;
     --rule-hairline-rgb: 222 222 222;
     --rule-strong-rgb: 124 124 124;
     --rule-nameplate-rgb: 17 17 17;

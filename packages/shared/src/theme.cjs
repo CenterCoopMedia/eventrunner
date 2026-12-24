@@ -1329,11 +1329,12 @@ const SECONDARY_BUTTON_PROPERTIES = Object.freeze({
  * its colour. The panel is the brand's light step, for a style whose cards
  * are filled with it (NC Local). That step carries no text by its own rule
  * (deriveBrandSteps), so it is moved toward the page until the ink holds 7:1
- * and the brand and accent inks 4.5:1 on it. A mode whose palette lacks a color is null; the stylesheet
+ * and the large figures in the brand and accent inks 3:1 on it. A link on a
+ * card is the brand ink, moved toward the ink until it holds 4.5:1. A mode whose palette lacks a color is null; the stylesheet
  * then keeps the page and the muted ink.
  *
  * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
- * @returns {Record<'light'|'dark', { surface: number[], muted: number[], accent: number[], panel: number[] }|null>}
+ * @returns {Record<'light'|'dark', { surface: number[], muted: number[], accent: number[], panel: number[], link: number[] }|null>}
  */
 const LOOK_CARD_MUTED_CONTRAST = 4.6;
 function lookColors(palettes) {
@@ -1360,12 +1361,15 @@ function lookColors(palettes) {
     const brand = mode === 'light' ? palette.primaryDark : palette.primary;
     const accent = isRgb(brand) && [surface, band].every((ground) => contrastRatio(brand, ground) >= 3) ? brand : ink;
     const soft = isRgb(palette.primaryLight) ? palette.primaryLight : surface;
-    const inks = [[ink, 7], ...[palette.primary, palette.accent].filter(isRgb).map((rgb) => [rgb, 4.5])];
+    const inks = [[ink, 7], ...[palette.primary, palette.accent].filter(isRgb).map((rgb) => [rgb, 3])];
     let panel = soft;
     for (let step = 1; step <= 20 && inks.some(([rgb, bar]) => contrastRatio(rgb, panel) < bar); step += 1) {
       panel = mixRgb(soft, surface, step / 20);
     }
-    result[mode] = { surface: card, muted, accent, panel };
+    const start = isRgb(palette.primary) ? palette.primary : ink;
+    let link = start;
+    for (let step = 1; step <= 20 && contrastRatio(link, card) < 4.5; step += 1) link = mixRgb(start, ink, step / 20);
+    result[mode] = { surface: card, muted, accent, panel, link };
   }
   return result;
 }
@@ -1376,6 +1380,7 @@ const LOOK_PROPERTIES = Object.freeze({
   muted: Object.freeze({ property: '--look-card-muted-rgb', fallback: 'var(--color-text-secondary-rgb)' }),
   accent: Object.freeze({ property: '--look-accent-ink-rgb', fallback: 'var(--color-text-primary-rgb)' }),
   panel: Object.freeze({ property: '--look-panel-rgb', fallback: 'var(--color-surface-alt-rgb)' }),
+  link: Object.freeze({ property: '--look-card-link-rgb', fallback: 'var(--color-accent-rgb)' }),
 });
 
 /**

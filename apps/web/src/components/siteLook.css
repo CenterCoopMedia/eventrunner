@@ -133,7 +133,7 @@
 [data-home-look] .site-card,
 [data-page-look] .site-card {
   --site-card-edge: var(--home-card-edge-width, 2px);
-  --color-accent-rgb: var(--home-card-accent, var(--brand-primary-rgb));
+  --color-accent-rgb: var(--home-card-accent, var(--look-card-link-rgb, var(--brand-primary-rgb)));
   --color-text-secondary-rgb: var(--home-card-muted, var(--look-card-muted-rgb, var(--brand-ink-muted-rgb)));
   border-color: var(--home-card-edge-color, var(--look-card-edge));
   border-radius: var(--home-card-radius, 12px);
@@ -148,6 +148,7 @@
   [data-home-look] .logo-wall .site-card,
   [data-page-look] .logo-wall.site-card {
     --site-card-edge: 1px;
+    --color-accent-rgb: var(--look-card-link-rgb, var(--brand-primary-rgb));
     --color-text-secondary-rgb: var(--look-card-muted-rgb, var(--brand-ink-muted-rgb));
     background-color: var(--look-card-surface);
   }
@@ -566,11 +567,13 @@
   .home-days {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-    inline-size: 100%;
-    max-inline-size: 56rem;
     border-block-start: 1px solid var(--home-line);
   }
-  [data-home-look='centered'] .home-days { margin-inline: auto; }
+  [data-home-look='centered'] .home-days {
+    inline-size: 100%;
+    max-inline-size: 56rem;
+    margin-inline: auto;
+  }
   .home-days .home-day {
     padding: var(--space-md) var(--space-xs);
     border-width: 0 0 1px;
@@ -601,7 +604,7 @@
 }
 @media (forced-colors: none) {
   @container style(--home-card-ground: transparent) {
-    [data-home-look] .timeline .site-card { padding-inline: 0; }
+    [data-home-look] :is(.timeline, .logo-wall) .site-card { padding-inline: 0; }
   }
 }
 @container style(--home-figures-form: ruled) {
@@ -703,19 +706,19 @@
 }
 /* Text at twice its size on a phone: the figure stands over its words. */
 @container home-days (width < 15rem) {
-  @container not style(--home-days-form: initial) {
-    .home-days[data-numbered] .home-day {
-      grid-template-columns: minmax(0, 1fr);
-      margin-inline-start: 0;
-      padding-inline: var(--space-2xs);
-    }
-    .home-days[data-numbered] .home-day::before {
-      position: static;
-      grid-row: auto;
-      justify-self: start;
-    }
-    .home-days[data-numbered] .home-day::after { content: none; }
+  .home-days[data-numbered] .home-day {
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline-start: 0;
+    padding-inline: var(--space-2xs);
   }
+  .home-days[data-numbered] .home-day::before {
+    position: static;
+    grid-row: auto;
+    justify-self: start;
+    padding-inline: 0;
+    border-inline-width: 0;
+  }
+  .home-days[data-numbered] .home-day::after { content: none; }
 }
 
 /* Both timelines: the year in a large figure, a ring on a dashed line. */

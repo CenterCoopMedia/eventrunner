@@ -181,6 +181,7 @@
     "--home-card-radius": "var(--radius-large)",
     "--home-card-shadow": "none",
     "--home-card-ground": "rgb(var(--look-panel-rgb, var(--color-surface-alt-rgb)))",
+    "--home-card-accent": "var(--color-text-primary-rgb)",
     "--home-card-muted": "var(--color-text-primary-rgb)",
     "--home-figure-font": "var(--font-heading)",
     "--home-figure-weight": "700",
