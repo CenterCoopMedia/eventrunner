@@ -28,6 +28,9 @@ async function mockEndpoint(page, name, handler) {
   });
 }
 
+/** Every check-in carries the phone's id and the age of the scan (#2687). */
+const SCAN = { scanId: expect.stringMatching(/^[0-9a-f]{32}$/), secondsAgo: 0 };
+
 async function screenshot(page, name, target = null) {
   await fs.mkdir(EVIDENCE, { recursive: true });
   await page.evaluate(() => document.fonts.ready);
@@ -736,8 +739,8 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await expect(page.getByText('Checked in. Admit this attendee.')).toBeVisible();
     await expect(code).toBeFocused();
     expect(requests).toEqual([
-      { action: 'checkIn', ticketId: TICKET.externalId },
-      { action: 'checkIn', ticketId: TICKET.externalId, reason, expectedVersion: 'seen' },
+      { ...SCAN, action: 'checkIn', ticketId: TICKET.externalId },
+      { ...SCAN, action: 'checkIn', ticketId: TICKET.externalId, reason, expectedVersion: 'seen' },
     ]);
     await page.getByRole('link', { name: 'Look up, change or cancel a ticket' }).click();
     await expect(page.getByRole('region', { name: 'Admission tickets', exact: true }).getByText('May 15 (wrong day)')).toBeAttached();
@@ -783,7 +786,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await expect(page.getByText('Checked in. Admit this attendee.')).toBeVisible();
     await expect(field).toBeFocused();
     await expect(field).toHaveValue('');
-    expect(requests).toEqual([{ action: 'findAtDoor', search: 'nunez ana' }, { ticketId: 'seat-b', action: 'checkIn' }]);
+    expect(requests).toEqual([{ action: 'findAtDoor', search: 'nunez ana' }, { ...SCAN, ticketId: 'seat-b', action: 'checkIn' }]);
   });
 
   // #2687: the camera is a canvas that shows QR codes, so the real reader works on real frames.
