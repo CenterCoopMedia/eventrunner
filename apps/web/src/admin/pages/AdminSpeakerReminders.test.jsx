@@ -424,6 +424,22 @@ describe('reminder wording', () => {
     expect(await screen.findByLabelText('Greeting')).toHaveValue(TEMPLATE.editor.fields.greeting);
     expect(callsFor('template')).toHaveLength(2);
   });
+  it('lists the refused field at the top of the form, linked to the field (issue 2551)', async () => {
+    serve({
+      saveTemplate: () => {
+        throw new AdminApiError({ code: 'bad-request', status: 400, message: 'materialsItem: unknown token {{nope}}' });
+      },
+    });
+    renderPage();
+    const item = await screen.findByLabelText('Materials item');
+    fireEvent.change(item, { target: { value: 'Send {{nope}}' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save wording' }));
+    const summary = (await screen.findByText(/^Fix \d+ things? before saving\.$/)).closest('[role="alert"]');
+    screen.getByRole('button', { name: 'Save wording' }).focus();
+    fireEvent.click(within(summary).getByRole('button'));
+    expect(item).toHaveFocus();
+  });
+
   it('shows the server refusal of an unknown token and saves valid wording', async () => {
     serve({
       saveTemplate: (body) => {

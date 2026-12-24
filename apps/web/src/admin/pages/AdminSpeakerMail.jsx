@@ -28,6 +28,7 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
@@ -264,6 +265,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
       <form ref={formRef} className="flex min-w-0 flex-col gap-md" onSubmit={save} noValidate aria-label={`${title} wording`}>
         <fieldset  disabled={Boolean(busy)} className="flex min-w-0 flex-col gap-md">
         <legend className="sr-only">{title} wording </legend>
+        <FormErrorSummary formRef={formRef} active={Object.values(fieldErrors).some(Boolean)} />
         <p className="text-admin-sm text-admin-ink">
           {savedLine}
           {changed ? ' The form has changes that are not saved.' : ''}

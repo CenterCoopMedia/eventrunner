@@ -112,6 +112,20 @@ describe('speaker email wording', () => {
     expect(accepted.getByLabelText('Subject')).toHaveValue(ACCEPTED.shipped.subject);
   });
 
+  it('lists the refused field at the top of the form, linked to the field (issue 2551)', async () => {
+    serve({
+      saveTemplate: new AdminApiError({ code: 'bad-request', status: 400, message: 'invitation: unknown token {{nope}}' }),
+    });
+    renderPage();
+    const invite = await invitationForm();
+    fireEvent.change(invite.getByLabelText('Invitation'), { target: { value: 'Join us {{nope}}' } });
+    fireEvent.click(invite.getByRole('button', { name: 'Save wording' }));
+    const summary = (await invite.findByText(/^Fix \d+ things? before saving\.$/)).closest('[role="alert"]');
+    invite.getByLabelText('Subject').focus();
+    fireEvent.click(within(summary).getByRole('button'));
+    expect(invite.getByLabelText('Invitation')).toHaveFocus();
+  });
+
   it('marks the field the server refused for an unknown token, moves focus there, and stores nothing', async () => {
     serve({
       saveTemplate: new AdminApiError({ code: 'bad-request', status: 400, message: 'invitation: unknown token {{nope}}' }),
@@ -120,8 +134,7 @@ describe('speaker email wording', () => {
     const invite = await invitationForm();
     fireEvent.change(invite.getByLabelText('Invitation'), { target: { value: 'Join us at {{event_name}} {{nope}}' } });
     fireEvent.click(invite.getByRole('button', { name: 'Save wording' }));
-    const alert = await invite.findByRole('alert');
-    expect(alert).toHaveTextContent('invitation: unknown token {{nope}}');
+    expect(await invite.findByText('invitation: unknown token {{nope}}')).toBeInTheDocument();
     const field = invite.getByLabelText('Invitation');
     expect(field).toHaveAttribute('aria-invalid', 'true');
     await waitFor(() => expect(field).toHaveFocus());

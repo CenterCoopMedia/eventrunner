@@ -59,6 +59,7 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
@@ -312,6 +313,7 @@ function WordingEditor({ call, timeZone, hold = false }) {
       <form ref={formRef} className="flex flex-col gap-md" onSubmit={save} onChangeCapture={() => setResult(null)} noValidate>
         <fieldset  disabled={Boolean(busy)} className="flex min-w-0 flex-col gap-md">
         <legend className="sr-only">Reminder wording </legend>
+        <FormErrorSummary formRef={formRef} active={Object.values(fieldErrors).some(Boolean)} />
         <p className="text-admin-sm text-admin-ink">
           {data.saved
             ? `Saved wording, last changed ${formatWhen(data.saved.updatedAt, timeZone)} by ${data.saved.updatedBy ?? 'an admin'}.`
