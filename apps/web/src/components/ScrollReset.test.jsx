@@ -9,7 +9,7 @@ import { Suspense, lazy, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
-import ScrollReset, { FRAGMENT_WINDOW_MS } from './ScrollReset.jsx';
+import ScrollReset, { FRAGMENT_LATE_MS, FRAGMENT_WINDOW_MS } from './ScrollReset.jsx';
 
 let scrollTo;
 let scrollIntoView;
@@ -385,7 +385,7 @@ describe('ScrollReset, at a fragment that has not rendered yet', () => {
     expect(document.activeElement).toBe(document.getElementById('section-rooms'));
   });
 
-  it('gives up on the top after the window closes', () => {
+  it('opens the page at its top after the window closes', () => {
     vi.useFakeTimers();
     renderLazyApp();
     fireEvent.click(screen.getByText('Travel, at a section'));
@@ -395,6 +395,36 @@ describe('ScrollReset, at a fragment that has not rendered yet', () => {
       vi.advanceTimersByTime(FRAGMENT_WINDOW_MS);
     });
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' });
+  });
+
+  async function arriveAfter(ms, meanwhile = () => {}) {
+    vi.useFakeTimers();
+    const { arrive } = renderLazyApp();
+    fireEvent.click(screen.getByText('Travel, at a section'));
+    act(() => { vi.advanceTimersByTime(FRAGMENT_WINDOW_MS); });
+    meanwhile();
+    act(() => { vi.advanceTimersByTime(ms - FRAGMENT_WINDOW_MS); });
+    await act(async () => { arrive(); });
+    // The page's code arrives through promises, and jsdom reports a change to
+    // the document in one more.
+    await act(async () => { await Promise.resolve(); });
+    expect(document.getElementById('section-rooms')).not.toBeNull();
+  }
+
+  it('still lands when a slow phone draws the target after the page opened at the top', async () => {
+    await arriveAfter(FRAGMENT_LATE_MS - 1000);
+    expect(scrollIntoView.mock.instances).toEqual([document.getElementById('section-rooms')]);
+    expect(document.getElementById('section-rooms')).toHaveFocus();
+  });
+
+  it('leaves a reader who touched the page at the top where they are', async () => {
+    await arriveAfter(FRAGMENT_WINDOW_MS + 1000, () => { fireEvent.touchStart(document.body); });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('stops looking after the late window', async () => {
+    await arriveAfter(FRAGMENT_LATE_MS);
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   it('finds a late fragment after the URL is replaced with the selected language', async () => {

@@ -23,12 +23,12 @@
 //
 // So a fragment that misses is HELD and retried over a bounded window: a
 // MutationObserver re-checks whenever the document changes, and the window
-// closes after FRAGMENT_WINDOW_MS or on the next navigation, whichever comes
-// first. Only when it closes is the fragment treated as naming nothing, and
-// the reader is taken to the top instead — a page that opens mid-document
-// for a reason that no longer exists is worse than one that opens at its
-// beginning. Nothing scrolls in the meantime, so the reader is not moved
-// twice for one navigation.
+// closes after FRAGMENT_LATE_MS or on the next navigation, whichever comes
+// first. After FRAGMENT_WINDOW_MS the reader is taken to the top — a page that
+// opens mid-document for a reason that no longer exists is worse than one that
+// opens at its beginning. The wait goes on from there: a slow phone can need
+// longer than that for the page's code and its data, and the link still names
+// the place. A reader who scrolls, taps or types ends the wait at any time.
 //
 // FOCUS MOVES ONLY WHERE IT IS INVITED. A fragment target that carries a
 // tabindex, or that is a heading, is a place a reader is meant to land, and
@@ -90,12 +90,18 @@ import { needsNetworkDocument } from '../lib/offlineRoutes.js';
 import { observeSize } from '../lib/observeSize.js';
 
 /**
- * How long a fragment is given to appear before it is treated as naming
- * nothing. Long enough for a code-split chunk plus a Firestore snapshot on
- * a slow connection, short enough that a reader is not left looking at an
- * unmoved page wondering whether the link worked.
+ * How long a fragment is given to appear before the page opens at its top.
+ * Short enough that a reader is not left looking at an unmoved page wondering
+ * whether the link worked.
  */
 export const FRAGMENT_WINDOW_MS = 3000;
+
+/**
+ * How long a reader who has done nothing since is still taken to the fragment
+ * when it appears: a code-split chunk plus a Firestore snapshot on a slow
+ * phone. After this the fragment is treated as naming nothing.
+ */
+export const FRAGMENT_LATE_MS = 30_000;
 
 /**
  * The element id a location's hash names, or '' for no usable fragment.
@@ -415,6 +421,7 @@ export default function ScrollReset() {
       closed = true;
       observer.disconnect();
       clearTimeout(timer);
+      clearTimeout(lateTimer);
       scrollWatch.stop();
       for (const type of waitEvents) document.removeEventListener(type, close, true);
     };
@@ -426,11 +433,11 @@ export default function ScrollReset() {
     });
     const timer = setTimeout(() => {
       if (closed) return;
-      close();
-      // The window shut with nothing to show for it: the fragment names
-      // nothing that is going to exist, so open the page at its beginning.
       openAtTop();
+      // This move is the page's own, not the reader's.
+      scrollWatch.record();
     }, FRAGMENT_WINDOW_MS);
+    const lateTimer = setTimeout(close, FRAGMENT_LATE_MS);
     observer.observe(document.documentElement, { childList: true, subtree: true });
     for (const type of waitEvents) document.addEventListener(type, close, { capture: true, passive: true });
 
