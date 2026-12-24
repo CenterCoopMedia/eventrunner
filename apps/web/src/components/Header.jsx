@@ -30,6 +30,10 @@ function Dateline({ dates, place, className = '' }) {
   );
 }
 
+// Beside the phone header's controls a line holds about ten letters. A name
+// of more letters than this needs over four such lines, so it takes a row.
+const LONG_NAME = 40;
+
 /** Whether the bar's top navigation has broken onto a second line. */
 function navWraps(bar) {
   const links = [...(bar.querySelector(':scope > .site-header-nav > ul:first-child')?.children ?? [])]
@@ -174,7 +178,7 @@ export default function Header({
   // site with a logo draws its header as before.
   const centred = markKind === 'icon';
   const wordmark = (
-    <span className={`inline-flex max-w-full ${centred ? 'items-center' : 'items-start'} gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
+    <span className={`site-header-wordmark inline-flex max-w-full ${centred ? 'items-center' : 'items-start'} gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
       {mark}
       {named}
     </span>
@@ -254,7 +258,7 @@ export default function Header({
   }
 
   return (
-    <div className={`site-header-treatment site-header--${treatment} border-b-hairline border-b-rule-hairline`} data-phone-header={phoneLayout ?? undefined}>
+    <div className={`site-header-treatment site-header--${treatment} border-b-hairline border-b-rule-hairline`} data-phone-header={phoneLayout ?? undefined} data-long-name={phoneLayout && String(name ?? '').length > LONG_NAME ? '' : undefined}>
       <div ref={barRef} className="site-header-bar">
         {identityNode}
         {mobileControl}
