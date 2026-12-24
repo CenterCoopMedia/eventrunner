@@ -34,8 +34,8 @@
  * exactly that confirmed address opens its organization page, one
  * transaction replaces it with the account's own grant. It has no end
  * date: it stays until it is used, staff remove it, or the organization or
- * an account with that address is deleted. Its id is what the admin log holds. The site sends the person
- * no email; staff copy the link.
+ * an account with that address is deleted. Its id is what the admin log
+ * holds. The site sends the person no email; staff copy the link.
  *
  * THE QUEUE is `organization_edit_requests/{organizationId}`: at most one
  * open edit per organization. It is NOT a field on the organization's
