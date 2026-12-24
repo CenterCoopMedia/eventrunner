@@ -33,4 +33,20 @@ describe('the representatives stores', () => {
     expect(result.current.error).toBeNull();
     expect(result.current.lastServerRead).toBeGreaterThan(behind);
   });
+
+  it('shows a person once while the server moves their waiting address to their account', () => {
+    const { result } = renderHook(() => useOrganizationRepresentatives());
+    const row = { email: 'ana@example.test', organizationId: 'desk' };
+    const waiting = { id: 'waiting-1', waiting: true, ...row };
+    const own = { id: 'uid-1', uid: 'uid-1', ...row };
+    const deliver = (docs, fromCache) => act(() => listeners.get('organization_representatives').onNext(docs, { fromCache, hasPendingWrites: false }));
+    const shown = () => result.current.grantsFor('desk').map(({ id }) => id);
+    deliver([waiting], true);
+    expect(shown()).toEqual(['waiting-1']);
+    deliver([waiting], false);
+    deliver([own, waiting], true);
+    expect(shown()).toEqual(['waiting-1']);
+    deliver([own], false);
+    expect(shown()).toEqual(['uid-1']);
+  });
 });
