@@ -848,7 +848,7 @@ export default function Layout() {
                 key={footerLogoRetry.attempt}
                 src={footerLogo}
                 alt={logoAlt}
-                className="site-footer-logo mb-sm h-12 w-auto max-w-[12rem] object-contain"
+                className="site-footer-logo mb-sm h-12 w-auto max-w-[min(12rem,100%)] object-contain"
                 width={footerLogoSize.width}
                 height={footerLogoSize.height}
                 style={footerLogoRetry.held ? { visibility: 'hidden' } : undefined}

@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
+import { expectPageFits, setReflowProfile } from './reflow.mjs';
 import { APP_BASE_URL, adminDb, setBuiltContent } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
@@ -193,3 +194,32 @@ for (const buttons of ['offset', 'flat']) {
     }
   });
 }
+
+test('a wide logo stays on the page with 200% text, in the footer and on the coming-soon page', async ({ page }) => {
+  await page.route(/branding.*e2e-wide/, (route) => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="240"><rect width="1200" height="240"/></svg>',
+  }));
+  await theme().set({ ...savedTheme, logos: { ...savedTheme.logos, primary: 'branding/e2e-wide/logo.svg' } });
+  const launch = adminDb().doc('config/launch');
+  const savedLaunch = (await launch.get()).data();
+  try {
+    for (const comingSoon of [false, true]) {
+      await launch.set({ ...savedLaunch, comingSoon });
+      await setReflowProfile(page, { width: 390 });
+      await page.goto(comingSoon ? '/' : '/faq');
+      const logo = page.locator(comingSoon ? 'main img[src*="e2e-wide"]' : '.site-footer-logo');
+      await logo.scrollIntoViewIfNeeded();
+      await expect.poll(() => logo.evaluate((image) => image.naturalWidth)).toBe(1200);
+      expect((await logo.boundingBox()).width).toBe(192);
+      for (const width of [390, 320]) {
+        await setReflowProfile(page, { width, rootSize: 32 });
+        await expectPageFits(page);
+        const { x, width: wide } = await logo.boundingBox();
+        expect(x + wide).toBeLessThanOrEqual(width);
+      }
+    }
+  } finally {
+    if (savedLaunch) await launch.set(savedLaunch);
+    else await launch.delete();
+  }
+});
