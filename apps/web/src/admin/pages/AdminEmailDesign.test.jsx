@@ -46,6 +46,16 @@ beforeEach(() => {
 });
 
 describe('Email design', () => {
+  it('shows the fields under the designs only when the saved design is read', async () => {
+    const router = createMemoryRouter([{ path: '*', element: <AdminEmailDesign /> }], { initialEntries: ['/admin/email-design'] });
+    render(<RouterProvider router={router} />);
+    const room = screen.getByText('Adjust for email only').closest('.invisible');
+    expect(room).toContainElement(screen.getByText('Save changes'));
+    expect(screen.getByRole('radio', { name: 'Detail card' }).closest('.invisible')).toBeNull();
+    await act(async () => pushDoc({ design: 'picture' }));
+    expect(room).not.toHaveClass('invisible');
+  });
+
   it('shows the present look until a design is saved, and saves the picked one', async () => {
     await open(null);
     expect(screen.getByText('Your emails keep their present look until you save a design.')).toBeInTheDocument();

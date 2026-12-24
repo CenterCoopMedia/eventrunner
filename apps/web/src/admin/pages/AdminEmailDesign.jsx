@@ -294,23 +294,26 @@ export default function AdminEmailDesign() {
               <p role="status" className="min-h-[3em] text-admin-sm text-admin-ink sm:min-h-0">{status}</p>
               <PictureChoice legend="Choose a design" value={email.design ?? null} onChange={(design) => change({ design })} choices={DESIGNS.map((item) => ({ ...item, picture: <DesignPicture design={item.value} look={preview.email?.look} /> }))} disabled={!loaded || saving} />
               <p className="text-admin-sm text-admin-ink-secondary">A sign-in code email stays short. It takes only your logo and colors.</p>
-              <EmailLookFields email={email} look={preview.email?.look} errors={errors} disabled={!email.design || saving} onChange={change}
-                onReset={() => change(Object.fromEntries(EMAIL_OVERRIDE_KEYS.map((key) => [key, ''])))} changed={EMAIL_OVERRIDE_KEYS.some((key) => email[key])} />
-              <EmailWordsFields kind={written} email={email} blank={blankWords} errors={errors} disabled={!loaded || saving}
-                onChange={(fields, inLanguage) => { change(fields); setSample(written); setLanguage(inLanguage); }} />
-              <p className="text-admin-sm text-admin-ink-secondary">
-                You write the words of other emails where you send them: <Link className="underline" to="/admin/announcements">Announcements</Link>
-                {hasEvents ? null : <> and <Link className="underline" to="/admin/reminders">Scheduled reminders</Link></>}.
-              </p>
-              <AdminPendingSave busy={action !== null} to="." unconfirmed={unconfirmed} offline={offline} />
-              {error ? <Notice tone="error" message={error} /> : null}
-              <EditConflictNotice conflict={edit.conflict} latest={stored} labels={LABELS} busy={saving}
-                onSaveMine={() => { edit.overrule(stored); save(); }}
-                onDiscardMine={() => { adopt(saved); setDraft(null); }} />
-              <div>
-                <button type="submit" className={primaryButtonClass} disabled={saving || !unsaved || !valid} aria-busy={action !== null || undefined}>
-                  <BusyLabel busy={action !== null} pending="Saving changes…">Save changes</BusyLabel>
-                </button>
+              {/* Which fields there are depends on the saved design, so they keep their room but do not show before it is read. */}
+              <div className={`flex min-w-0 flex-col gap-md${loaded ? '' : ' invisible'}`}>
+                <EmailLookFields email={email} look={preview.email?.look} errors={errors} disabled={!email.design || saving} onChange={change}
+                  onReset={() => change(Object.fromEntries(EMAIL_OVERRIDE_KEYS.map((key) => [key, ''])))} changed={EMAIL_OVERRIDE_KEYS.some((key) => email[key])} />
+                <EmailWordsFields kind={written} email={email} blank={blankWords} errors={errors} disabled={!loaded || saving}
+                  onChange={(fields, inLanguage) => { change(fields); setSample(written); setLanguage(inLanguage); }} />
+                <p className="text-admin-sm text-admin-ink-secondary">
+                  You write the words of other emails where you send them: <Link className="underline" to="/admin/announcements">Announcements</Link>
+                  {hasEvents ? null : <> and <Link className="underline" to="/admin/reminders">Scheduled reminders</Link></>}.
+                </p>
+                <AdminPendingSave busy={action !== null} to="." unconfirmed={unconfirmed} offline={offline} />
+                {error ? <Notice tone="error" message={error} /> : null}
+                <EditConflictNotice conflict={edit.conflict} latest={stored} labels={LABELS} busy={saving}
+                  onSaveMine={() => { edit.overrule(stored); save(); }}
+                  onDiscardMine={() => { adopt(saved); setDraft(null); }} />
+                <div>
+                  <button type="submit" className={primaryButtonClass} disabled={saving || !unsaved || !valid} aria-busy={action !== null || undefined}>
+                    <BusyLabel busy={action !== null} pending="Saving changes…">Save changes</BusyLabel>
+                  </button>
+                </div>
               </div>
             </form>
           </EditHold>
