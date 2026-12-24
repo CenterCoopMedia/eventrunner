@@ -12,6 +12,9 @@
 // which equals the tested tree whenever the head contains its target.
 
 const shards = (name, count) => Array.from({ length: count }, (_, index) => `${name} (shard ${index + 1} of ${count})`);
+// The e2e shard count comes from the caller: the merge-group step loads this
+// file outside the checkout. Otherwise it is read from e2e-shards.cjs beside it.
+const e2eShardCount = (selected) => Number(selected.e2eShardCount) || require('./e2e-shards.cjs').SHARD_COUNT;
 
 // Classifier output → the job names .github/workflows/ci.yml gives that tier.
 const TIER_JOBS = Object.freeze({
@@ -24,7 +27,7 @@ const TIER_JOBS = Object.freeze({
   build: () => ['Web build'],
   hygiene: () => ['Generated-content hygiene'],
   rules: () => ['Security rules on emulators'],
-  e2e: (selected) => (selected.e2eConsoleOnly === 'true' ? ['Console E2E on emulators'] : shards('E2E on emulators', 4)),
+  e2e: (selected) => (selected.e2eConsoleOnly === 'true' ? ['Console E2E on emulators'] : shards('E2E on emulators', e2eShardCount(selected))),
 });
 
 function requiredJobs(selected) {
