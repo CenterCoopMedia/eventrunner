@@ -18,13 +18,26 @@ const { validateRegistrationForm, readRegistrationForm } = require('shared/regis
 const FORM_PATH = 'config/registration_form';
 const MAX_BODY_BYTES = 64 * 1024;
 
+const sizeOf = (value) => Buffer.byteLength(JSON.stringify(value ?? ''));
+
+/** The form's longest text as the editor names its fields: `custom.0.help`. */
+function longestField(form) {
+  const questions = [
+    ...(Array.isArray(form?.custom) ? form.custom.map((question, index) => [`custom.${index}`, question]) : []),
+    ...Object.entries(form?.standard ?? {}).map(([id, wording]) => [`standard.${id}`, wording]),
+  ];
+  return questions
+    .flatMap(([at, question]) => ['label', 'help', 'choices'].map((key) => ({ field: `${at}.${key}`, size: sizeOf(question?.[key]) })))
+    .sort((a, b) => b.size - a.size)[0]?.field ?? 'form';
+}
+
 function createUpdateRegistrationFormHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function updateRegistrationForm(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'operator' });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     if (Buffer.byteLength(JSON.stringify(req.body ?? {})) > MAX_BODY_BYTES) {
-      return sendError(res, 413, 'payload-too-large', 'The registration form is too large.');
+      return sendError(res, 413, 'payload-too-large', `${longestField(req.body?.form)}: The registration form is too large. Shorten this text.`);
     }
     const expected = req.body?.expectedRevision;
     if (!Number.isSafeInteger(expected) || expected < 0) return badRequest(res, 'expectedRevision: the revision you loaded is required.');

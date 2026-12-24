@@ -487,11 +487,11 @@ function createUpdatePitchFormOptionsHandler({ db, auth, getConfig, now = Date.n
       return sendError(res, 413, 'payload-too-large', 'The form options are too large.');
     }
     const checked = validatePitchFormOptions(req.body?.formOptions);
-    if (!checked.ok) return badRequest(res, checked.errors.join(' '));
+    if (!checked.ok) return badRequest(res, checked.errors.map((error) => error.replaceAll(';', ',')).join('; '));
     const sentOptions = checked.options;
     // The option lists as the editor opened them. Omitted: last save wins.
     const opened = req.body?.expected === undefined ? undefined : validatePitchFormOptions(req.body.expected);
-    if (opened && !opened.ok) return badRequest(res, `expected: ${opened.errors.join(' ')}`);
+    if (opened && !opened.ok) return badRequest(res, 'expected: send the options as you opened them.');
     const callRef = db.collection('config').doc('pitch_call');
     let saved;
     try {

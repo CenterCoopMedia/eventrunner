@@ -16,6 +16,7 @@ import {
   AddOneListField, Notice, Panel, SaveStatus, SelectField, TextAreaField, TextField,
 } from './formControls.jsx';
 import FormErrorSummary from './FormErrorSummary.jsx';
+import { isFieldRefusal } from '../contentError.js';
 import { usePitchSettingsForm } from '../pitchSettingsForms.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useSnapshotOrder } from '../adminWriteClock.js';
@@ -208,7 +209,11 @@ export default function PitchFormOptions({ settings, call, control }) {
       return true;
     } catch (err) {
       if (opened.capture(err)) return false;
-      setServerError(err);
+      const refusals = isFieldRefusal(err) ? refusalsOf(err.message.split('; ')) : [];
+      if (refusals.some((entry) => entry.field)) {
+        setErrors(refusals);
+        setAttempt((count) => count + 1);
+      } else setServerError(err);
       return false;
     } finally {
       setBusy(false);

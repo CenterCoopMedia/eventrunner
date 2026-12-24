@@ -49,6 +49,22 @@ describe('PitchFormOptions', () => {
     expect(within(screen.getByRole('list', { name: 'Tracks list' })).getAllByRole('listitem')).toHaveLength(2);
   });
 
+  it('marks each field the server names in a refusal (issue 2622)', async () => {
+    const { AdminApiError } = await import('../adminApi.js');
+    // validatePitchFormOptions' own words, joined as pitches.cjs updatePitchFormOptions does.
+    const call = vi.fn().mockRejectedValue(new AdminApiError({
+      code: 'bad-request', status: 400, message: 'tracks: "Audience" is listed twice.; wording: notesHelp is longer than 300 characters.',
+    }));
+    render(<OnPage settings={SETTINGS} call={call} />);
+    addItem('Tracks', 'Audience');
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    const summary = await screen.findByRole('alert');
+    expect(summary).toHaveTextContent('Fix 2 things before saving.');
+    expect(within(summary).getByRole('button', { name: 'Use 300 characters or fewer.' })).toBeInTheDocument();
+    fireEvent.click(within(summary).getByRole('button', { name: '"Audience" is listed twice.' }));
+    expect(screen.getByLabelText('Tracks')).toHaveFocus();
+  });
+
   it('turns pasted lines into one item each', () => {
     render(<OnPage settings={SETTINGS} call={vi.fn()} />);
     fireEvent.paste(screen.getByLabelText('Tracks'), { clipboardData: { getData: () => 'One\r\n Two \n\nOne' } });
