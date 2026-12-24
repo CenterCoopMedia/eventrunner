@@ -2,10 +2,12 @@ import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { controlStateClass, quietActionClass } from './controlClasses.js';
 
 export const languageLabels = { en: 'English', es: 'Español' };
+const shortNames = { en: 'EN, English', es: 'ES, español' };
 
 // `short` is the header's own (#2055), beside or under the ticket button: EN and ES in one
 // segmented control, so the pair is one outline with a hairline inside. The
-// name read aloud stays the language's own, and starts with the letters shown.
+// name read aloud starts with the letters shown, so voice control finds the button
+// by what is on it, and then says the language in its own words.
 export default function LanguageChoice({ short = false }) {
   const { language, available, select, text } = usePublicLanguage();
   if (available.length < 2) return null;
@@ -18,7 +20,7 @@ export default function LanguageChoice({ short = false }) {
             type="button"
             lang={option}
             aria-pressed={language === option}
-            aria-label={short ? languageLabels[option] : undefined}
+            aria-label={short ? shortNames[option] : undefined}
             className={short ? `${controlStateClass} segmented__option touch-target font-data text-caption aria-pressed:font-semibold aria-pressed:underline` : `${quietActionClass} aria-pressed:font-semibold aria-pressed:underline`}
             onClick={() => select(option)}
           >

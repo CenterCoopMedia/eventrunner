@@ -544,13 +544,13 @@ describe('the proof', () => {
     act(() => configSubscriptions.get('event')({ historicalDemo: false, contentLanguages: { default: 'en', available: ['en', 'es'] } }));
     fireEvent.change(getByLabelText('Mode'), { target: { value: 'compare' } });
     const site = (scopeId) => within(frame(scopeId)).findByRole('group', { name: 'Site language' });
-    expect(within(await site(PREVIEW_SCOPE_ID)).getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(await site(PREVIEW_SCOPE_ID)).getByRole('button', { name: 'EN, English' })).toHaveAttribute('aria-pressed', 'true');
     await site(PREVIEW_COMPARE_SCOPE_ID);
 
     fireEvent.click(within(getGroup('Language')).getByRole('button', { name: 'Español' }));
     for (const scopeId of [PREVIEW_SCOPE_ID, PREVIEW_COMPARE_SCOPE_ID]) {
       const spanish = within(frame(scopeId)).getByRole('group', { name: 'Idioma del sitio' });
-      expect(within(spanish).getByRole('button', { name: 'Español' })).toHaveAttribute('aria-pressed', 'true');
+      expect(within(spanish).getByRole('button', { name: 'ES, español' })).toHaveAttribute('aria-pressed', 'true');
       expect(within(frame(scopeId)).getByText('Puede haber textos en inglés.')).toBeInTheDocument();
     }
     expect(document.documentElement.lang).toBe('en');

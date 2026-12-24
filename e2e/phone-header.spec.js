@@ -37,10 +37,10 @@ test.afterAll(async () => {
 });
 
 const LAYOUTS = [
-  { choice: 'auto', bilingual: true, selling: true, order: ['Menu', 'Get tickets', 'English', 'Español'] },
+  { choice: 'auto', bilingual: true, selling: true, order: ['Menu', 'Get tickets', 'EN, English', 'ES, español'] },
   { choice: 'auto', bilingual: false, selling: true, order: ['Tickets', 'Menu'] },
   { choice: 'row', bilingual: true, selling: true, order: ['Menu'] },
-  { choice: 'two-rows', bilingual: true, selling: false, order: ['English', 'Español', 'Menu'] },
+  { choice: 'two-rows', bilingual: true, selling: false, order: ['EN, English', 'ES, español', 'Menu'] },
 ];
 
 for (const { choice, bilingual, selling, order } of LAYOUTS) {

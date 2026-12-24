@@ -2227,18 +2227,18 @@ describe('phone header (issue 2055)', () => {
   it('Automatic on two languages: tickets and the languages under the menu', async () => {
     onPhone();
     const { container } = renderShell({}, { event: { ...selling, contentLanguages: twoLanguages }, publicLanguage: both, themeDoc: { phoneHeader: 'auto' } });
-    const spanish = await screen.findByRole('button', { name: 'Español' });
+    const spanish = await screen.findByRole('button', { name: 'ES, español' });
     expect(spanish).toHaveTextContent('ES');
     expect(spanish).toHaveAttribute('lang', 'es');
-    expect(names(container)).toEqual([NAME, 'Menu', 'Get tickets', 'English', 'Español']);
+    expect(names(container)).toEqual([NAME, 'Menu', 'Get tickets', 'EN, English', 'ES, español']);
     expect(screen.getAllByRole('group', { name: 'Site language' })).toHaveLength(1);
   });
 
   it('with no tickets the languages stand beside the menu, and one language leaves the menu alone', async () => {
     onPhone();
     const { container, unmount } = renderShell({}, { event: { ...FIXTURE_EVENT, contentLanguages: twoLanguages }, publicLanguage: both, themeDoc: { phoneHeader: 'two-rows' } });
-    await screen.findByRole('button', { name: 'Español' });
-    expect(names(container)).toEqual([NAME, 'English', 'Español', 'Menu']);
+    await screen.findByRole('button', { name: 'ES, español' });
+    expect(names(container)).toEqual([NAME, 'EN, English', 'ES, español', 'Menu']);
     expect(container.querySelector('.site-header-second-row')).toBeNull();
     unmount();
     const { container: alone } = renderShell({}, { themeDoc: { phoneHeader: 'auto' } });
@@ -2326,7 +2326,7 @@ describe('mobile Menu focus across breakpoints', () => {
       publicLanguage: { ...englishLanguage, available: ['en', 'es'] },
       themeDoc: { phoneHeader },
     });
-    await screen.findByRole('button', { name: 'Español', hidden: true });
+    await screen.findByRole('button', { name: /español/i, hidden: true });
     const tickets = () => screen.getByRole('link', { name: /tickets/i });
     tickets().focus();
     resize(1280);
@@ -2334,9 +2334,9 @@ describe('mobile Menu focus across breakpoints', () => {
     resize(390);
     expect(tickets()).toHaveFocus();
     if (phoneHeader === 'row-tickets') return;
-    screen.getByRole('button', { name: 'Español' }).focus();
+    screen.getByRole('button', { name: 'ES, español' }).focus();
     resize(1280);
-    expect(screen.getByRole('button', { name: 'Español' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'ES, español' })).toHaveFocus();
   });
 
   it('hands focused Menu to the current desktop link before hiding the button', () => {
