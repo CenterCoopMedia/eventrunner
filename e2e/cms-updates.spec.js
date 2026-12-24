@@ -121,7 +121,9 @@ test.describe.serial('the updates editor', () => {
     expect(await date.evaluate((input) => input.validity.badInput)).toBe(true);
     const save = page.getByRole('button', { name: 'Save', exact: true });
     await save.click();
-    await expect(page.getByText('Enter the full date, or clear the field.')).toBeVisible();
+    await expect(page.locator('p', { hasText: 'Enter the full date, or clear the field.' })).toBeVisible();
+    // The summary at the top links the same field (#2551).
+    await expect(page.getByRole('button', { name: 'Enter the full date, or clear the field.' })).toBeVisible();
     await expect(date).toHaveAttribute('aria-invalid', 'true');
     await expect(date).toBeFocused();
     await expect(save).toBeEnabled();
