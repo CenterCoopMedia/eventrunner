@@ -907,6 +907,27 @@ test('public catalog omits unpublished, inactive, hidden, and organizer-only dat
   assert.equal(closed.catalogRevision, null);
 });
 
+test('the catalog carries the registration questions only when the ticket page asks for them', async () => {
+  const { deps, db } = setup();
+  const read = async (query, over = {}) => {
+    const res = response();
+    await createTicketingCatalogHandler({ ...deps, ...over })({ method: 'GET', headers: {}, query }, res);
+    assert.equal(res.statusCode, 200);
+    assert.ok(res.body.ticketTypes.some((type) => type.id === 'general'));
+    return res.body;
+  };
+  assert.equal((await read({ questions: '1' })).registrationForm, null);
+  const form = { standard: { organization: { enabled: true, required: true, label: { es: 'Organización' } } }, custom: [], revision: 7 };
+  await db.collection('config').doc('registration_form').set({ ...form, updatedAt: START });
+  assert.deepEqual((await read({ questions: '1' })).registrationForm, form);
+  assert.equal('registrationForm' in await read({}), false);
+  // A failed read of the questions never hides the tickets.
+  const broken = Object.assign(Object.create(db), {
+    collection: (name) => (name === 'config' ? { doc: (id) => (id === 'registration_form' ? { get: async () => { throw new Error('unavailable'); } } : db.collection(name).doc(id)) } : db.collection(name)),
+  });
+  assert.equal('registrationForm' in await read({ questions: '1' }, { db: broken, log: { error() {} } }), false);
+});
+
 test('a signed-out catalog read carries only public types, with the before-sign-in setting', async () => {
   const types = [
     { id: 'general', name: 'Pass', capacity: 5, unitAmount: 2500, emailEndings: ['example.edu'] },

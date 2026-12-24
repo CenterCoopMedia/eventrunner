@@ -234,8 +234,11 @@ export default function Tickets() {
     if (demo || ended) return undefined;
     const controller = new AbortController();
     setLoadError(null);
-    ticketingRequest('ticketingCatalog', { signal: controller.signal }).then((nextCatalog) => {
-      if (!controller.signal.aborted) setCatalog(nextCatalog);
+    ticketingRequest('ticketingCatalog', { query: { questions: '1' }, signal: controller.signal }).then(({ registrationForm, ...nextCatalog }) => {
+      if (controller.signal.aborted) return;
+      setCatalog(nextCatalog);
+      // On a slow line the live read below answers seconds later. It then replaces this.
+      if (registrationForm !== undefined) setLiveForm((current) => (current === undefined ? registrationForm : current));
     }).catch((err) => {
       if (!controller.signal.aborted && err?.name !== 'AbortError') setLoadError(refusalWords(err));
     });

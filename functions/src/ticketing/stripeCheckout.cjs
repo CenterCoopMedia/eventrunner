@@ -625,11 +625,35 @@ async function createCompOrder({ db, provider, getConfig, actorUid, ticketTypeId
   return { ...checkoutResponse(result.order), order: result.order, created: result.created };
 }
 
+/**
+ * The registration questions for the ticket page (#2678), so its form does not
+ * wait for a second connection. `config/registration_form` is publicly
+ * readable (firestore.rules), so this shows nothing new. A failed read leaves
+ * them out: the page has its own live read, and tickets must still show.
+ */
+async function readCatalogQuestions({ db, log = console }) {
+  try {
+    const snap = await db.collection('config').doc('registration_form').get();
+    if (!snap.exists) return { registrationForm: null };
+    const { updatedAt: _updatedAt, ...form } = snap.data();
+    return { registrationForm: form };
+  } catch (err) {
+    log.error('The registration questions could not be read for the catalog.', { name: err?.name || 'Error' });
+    return {};
+  }
+}
+
 function createTicketingCatalogHandler(deps) {
   return async function ticketingCatalog(req, res) {
     if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
     res.set('Cache-Control', 'no-store');
-    try { res.status(200).json(await readTicketingCatalog(deps)); } catch (err) { handleError(res, err, deps.log); }
+    try {
+      // Only the ticket page asks. The header reads the catalog on every page.
+      const [catalog, questions] = await Promise.all([
+        readTicketingCatalog(deps), req.query?.questions === '1' ? readCatalogQuestions(deps) : {},
+      ]);
+      res.status(200).json({ ...catalog, ...questions });
+    } catch (err) { handleError(res, err, deps.log); }
   };
 }
 

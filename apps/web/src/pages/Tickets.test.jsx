@@ -247,6 +247,28 @@ describe('attendee ticket selection', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
+  it('opens the ticket choice with the questions that came with the tickets', async () => {
+    state.form = undefined;
+    ticketingRequest.mockImplementation(async (name) => (name === 'ticketingCatalog' ? { ...CATALOG, registrationForm: FORM } : {}));
+    mount();
+    await choose();
+    expect(ticketingRequest).toHaveBeenCalledWith('ticketingCatalog', expect.objectContaining({ query: { questions: '1' } }));
+    next('Attendees');
+    nameAttendees();
+    // The live read answers now, with a change the buyer has not seen.
+    act(() => state.pushForm({ ...FORM, standard: {}, revision: 5 }));
+    next('Questions');
+    expect(screen.getByLabelText(/^Organization/)).toBeInTheDocument();
+  });
+
+  it('opens it at once when the event asks no questions', async () => {
+    state.form = undefined;
+    ticketingRequest.mockImplementation(async (name) => (name === 'ticketingCatalog' ? { ...CATALOG, registrationForm: null } : {}));
+    mount();
+    await fill();
+    expect(screen.getByRole('button', { name: /Continue to Stripe/ })).toBeInTheDocument();
+  });
+
   it('clears a failed catalog wait and names the current work until registration is ready', async () => {
     const buyer = state.auth.user;
     state.auth = { user: null, loading: true };
