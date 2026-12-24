@@ -16,7 +16,7 @@ import { useDeletedRecord } from '../deletionUndo.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { summarizePublish } from '../publishResult.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
-import { changedSmallEventFields, copiedEventForm, needsMeetingLink, slugFor, smallEventFields, smallEventForm, smallEventFormErrors, withStart } from '../smallEventDoc.js';
+import { changedSmallEventFields, copiedEventForm, meetingLinkIn, needsMeetingLink, slugFor, smallEventFields, smallEventForm, smallEventFormErrors, withStart, withoutMeetingLinks } from '../smallEventDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
@@ -99,7 +99,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const [errorTitle, setErrorTitle] = useState(undefined);
   const [status, setStatus] = useState('');
   // The meeting link saves apart from the event. Each opened event starts it afresh.
-  const [meeting, setMeeting] = useState({ unsaved: false, saving: false });
+  const [meeting, setMeeting] = useState({ unsaved: false, saving: false, hasLink: false });
+  const meetingRef = useRef(null);
   const [opening, setOpening] = useState(0);
   const errorRef = useRef(null);
   const formRef = useRef(null);
@@ -202,6 +203,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       setFocusRequest((count) => count + 1);
       return;
     }
+    // A new event stores its meeting link with its first save.
+    if (creating && meetingRef.current?.check() === false) return;
     if (!beginSave(publish ? 'publish' : 'draft')) return;
     setAttempted(null);
     lastPublishRef.current = publish;
@@ -218,12 +221,14 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       body.moveTo = slug;
     }
     let stage = 'save';
+    let meetingStored = true;
     try {
       let saved;
       if (creating) {
         saved = await call('cmsCreateContent', body);
         if (isCurrentRecord()) {
           observedRef.current = form;
+          meetingStored = await (meetingRef.current?.save(slug) ?? true);
         }
       } else {
         editConflict.refuseReverts(fields, row?.current);
@@ -252,6 +257,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
+        if (!meetingStored) throw Object.assign(new Error('The meeting details were not saved. Save them below, then publish.'), { contentPublishResult: true });
         const response = await call('cmsPublish', { collection: COLLECTION, docIds: [slug], reviewedAt: savedStamp(COLLECTION, slug, saved) });
         const verdict = summarizePublish(response, COLLECTION, [slug], 'events');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
@@ -315,6 +321,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const types = [...new Set([...TYPES, ...rows.map((item) => item.current.eventType?.trim()).filter(Boolean)])];
   const linkMissing = !creating && needsMeetingLink(row?.live, form) && events.lacksLink(docId);
   const inPerson = form.format !== 'online';
+  const publicLink = meetingLinkIn(form.description) ?? meetingLinkIn(form.translations?.es?.description);
+  const takesMeeting = form.format !== 'in_person' && !form.linkUrl;
   const time = (key, onChange) => (
     <EventDateTimeField label={LABELS[key]} value={form[key]} timeZone={form.timezone} onChange={onChange} onProblemChange={timeProblem(key)}
       showError={attempted !== null} error={errorFor(key)} emptySummary="Not set. You need it before you publish." />
@@ -366,6 +374,25 @@ export default function AdminEventEditor({ mode, eventId, events }) {
             form: current.form.description === stored ? { ...current.form, description: normalized } : current.form,
             savedForm: current.savedForm.description === stored ? { ...current.savedForm, description: normalized } : current.savedForm,
           }))} />
+        {publicLink ? (
+          <Notice tone="caution" message={takesMeeting
+            ? 'The description is public, and it holds a meeting link that anyone can join with. The link belongs under Meeting link below. Only the people who sign up get that one.'
+            : 'The description is public, and it holds a meeting link that anyone can join with.'}>
+            {takesMeeting && !meeting.hasLink ? (
+              <span className="mt-xs block">
+                <button type="button" className={secondaryButtonClass} disabled={saving} onClick={() => {
+                  meetingRef.current?.take(publicLink);
+                  patch('description', (current) => ({
+                    ...current, description: withoutMeetingLinks(current.description),
+                    ...(meetingLinkIn(current.translations?.es?.description) ? { translations: {
+                      ...current.translations, es: { ...current.translations.es, description: withoutMeetingLinks(current.translations.es.description) },
+                    } } : {}),
+                  }));
+                }}>Move it to Meeting link</button>
+              </span>
+            ) : null}
+          </Notice>
+        ) : null}
         {spanishOn ? (
           <ContentTranslations kind="event" record={form} onChange={set('translations')}
             labels={{ title: LABELS.title.toLowerCase(), subtitle: LABELS.subtitle.toLowerCase(), eventType: LABELS.eventType.toLowerCase(), description: LABELS.description.toLowerCase() }}
@@ -398,9 +425,9 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         {form.signup ? <TextField {...field('capacity')} width="sm" inputMode="numeric" autoComplete="off" hint="How many people can sign up. Leave it blank for no limit." /> : null}
       </form>
 
-      {!creating && (meeting.unsaved || linkMissing || (form.format !== 'in_person' && !form.linkUrl)) ? (
-        <EventMeetingSection key={opening} eventId={docId} disabled={saving} onState={setMeeting}
-          linkMissing={linkMissing} />
+      {meeting.unsaved || linkMissing || takesMeeting ? (
+        <EventMeetingSection key={opening} actionsRef={meetingRef} eventId={creating ? null : docId} disabled={saving} onState={setMeeting}
+          linkMissing={linkMissing} signupOff={!form.signup} />
       ) : null}
       {!creating && row?.live ? (
         <section aria-labelledby={`${formId}-signups`} className="mt-md flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">

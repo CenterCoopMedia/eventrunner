@@ -149,3 +149,31 @@ export function smallEventFormErrors(form, { slug = null, taken = () => false, p
   }
   return errorMap(errors);
 }
+
+// Links that let anyone in. A Zoom registration link is meant to be public, so it is not one.
+const JOIN_LINK = /(?:https?:\/\/)?(?:[\w-]+\.)*(?:zoom\.us\/(?:j|my|s|w)\/|meet\.google\.com\/|teams\.microsoft\.com\/(?:l\/meetup-join|meet)\/|teams\.live\.com\/meet\/)[^\s<>"']+/i;
+const parsed = (html) => new DOMParser().parseFromString(html || '', 'text/html').body;
+const joinLinkOf = (text) => text?.match(JOIN_LINK)?.[0].replace(/[.,;:!?)\]]+$/, '') ?? null;
+
+/** The first Zoom, Google Meet or Teams meeting link in a public text, or null. */
+export function meetingLinkIn(html) {
+  if (!html || !JOIN_LINK.test(html)) return null;
+  const body = parsed(html);
+  const link = [...body.querySelectorAll('a')].map((anchor) => joinLinkOf(anchor.getAttribute('href'))).find(Boolean) ?? joinLinkOf(body.textContent);
+  if (!link) return null;
+  return /^https?:/i.test(link) ? link : `https://${link}`;
+}
+
+/** The text without its meeting links. The words of a link stay; an address shown as text goes. */
+export function withoutMeetingLinks(html) {
+  const body = parsed(html);
+  for (const anchor of body.querySelectorAll('a')) if (joinLinkOf(anchor.getAttribute('href'))) anchor.replaceWith(...anchor.childNodes);
+  body.normalize();
+  const texts = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const node = texts.currentNode;
+    for (let link = joinLinkOf(node.data); link; link = joinLinkOf(node.data)) node.data = node.data.replace(link, '');
+  }
+  for (const block of body.querySelectorAll('p, li')) if (!block.textContent.trim() && !block.querySelector('img, br')) block.remove();
+  return body.innerHTML;
+}
