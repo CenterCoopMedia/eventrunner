@@ -80,7 +80,7 @@ import HomeHeroImageEditor from '../components/HomeHeroImageEditor.jsx';
 import { useRegistrationLink } from '../../lib/useRegistrationLink.js';
 import PictureChoice from '../components/PictureChoice.jsx';
 import PercentField from '../components/PercentField.jsx';
-import { THEME_SITE_STYLE_FIELDS, accentOwnLine, findAccentWords, resolveHeroLayout, resolveSiteStyle } from 'shared/themeAppearance';
+import { THEME_SITE_STYLE_FIELDS, accentOwnLine, findAccentWords, resolveHeroLayout, resolveSiteStyle, resolveWallLabel } from 'shared/themeAppearance';
 import { resolveComingSoonPage } from 'shared/comingSoonPage';
 import { SITE_STYLE_CHOICES, SITE_STYLE_LEGENDS } from '../siteStyleChoices.js';
 import StyleLookAction from '../components/StyleLookAction.jsx';
@@ -1379,6 +1379,9 @@ export default function AdminBranding() {
                       value={form.homeLook || 'plain'}
                       onChange={(value) => setForm((c) => ({ ...c, homeLook: value }))}
                     />
+                    {resolveWallLabel(form) ? (
+                      <p className="mt-2xs text-admin-sm text-admin-ink-secondary">Gallery has its own arrangement, so both card looks give the same home page.</p>
+                    ) : null}
                     {fieldErrors.get('theme.homeLook') ? (
                       <FieldError id="admin-theme-homeLook-error" message={fieldErrors.get('theme.homeLook')} />
                     ) : null}

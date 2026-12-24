@@ -1141,13 +1141,20 @@ test('a site draws the phone header it has until its theme names another (issue 
 });
 
 test('a site draws the plain home page until its theme names another look (issue 2055)', () => {
-  const { THEME_HOME_LOOKS, resolveHomeLook, siteLookInUse } = require('../themeAppearance.cjs');
+  const { THEME_HOME_LOOKS, resolveHomeLook, resolveWallLabel, siteLookInUse } = require('../themeAppearance.cjs');
   for (const theme of [undefined, {}, { homeLook: 'plain' }, { homeLook: 'sideways' }]) {
     assert.equal(resolveHomeLook(theme), 'plain');
     assert.equal(siteLookInUse(theme), false, 'a plain site does not download the look stylesheet');
   }
   assert.equal(resolveHomeLook({ homeLook: 'centered' }), 'centered');
   assert.equal(resolveHomeLook({ homeLook: 'left' }), 'left');
+  // Gallery has one arrangement of its own, for both card looks (issue 550).
+  for (const homeLook of THEME_HOME_LOOKS) {
+    const theme = { preset: 'gallery', homeLook };
+    assert.equal(resolveHomeLook(theme), homeLook === 'plain' ? 'plain' : 'left');
+    assert.equal(resolveWallLabel(theme), homeLook !== 'plain');
+    assert.equal(resolveWallLabel({ preset: 'civic', homeLook }), false);
+  }
   assert.equal(siteLookInUse({ homeLook: 'centered' }), true);
   assert.equal(siteLookInUse({ homeLook: 'left' }), true);
   for (const homeLook of THEME_HOME_LOOKS) assert.equal(validateTheme({ colors: {}, homeLook }).ok, true);
