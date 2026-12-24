@@ -41,14 +41,15 @@ for (const width of [320, 390, 1440]) for (const [name, { rows, failed = false, 
     await page.setViewportSize({ width, height: 844 });
     await page.route('**/src/lib/liveUpdatesSource.js*', (route) => route.fulfill({
       contentType: 'text/javascript',
-      body: `export const subscribeLiveUpdates = (audiences, next) => { window.answer = () => next(${JSON.stringify(rows)}, ${failed}); return () => {}; };`,
+      body: 'export const subscribeLiveUpdates = (audiences, next) => { window.answer = () => next(window.given.rows, window.given.failed); return () => {}; };',
     }));
-    await page.addInitScript(() => {
+    await page.addInitScript((given) => {
+      window.given = given;
       window.shifts = [];
       new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) window.shifts.push({ value: entry.value, moved: entry.sources.map(({ node }) => node?.outerHTML?.slice(0, 80)) });
       }).observe({ type: 'layout-shift' });
-    });
+    }, { rows, failed });
     await page.goto('/');
     const part = page.getByRole('region', { name: 'Live updates' });
     await expect(part.getByText('Loading the updates…')).toBeVisible();
