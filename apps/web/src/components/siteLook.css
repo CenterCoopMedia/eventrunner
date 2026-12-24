@@ -902,11 +902,21 @@
     flex: 1 1 auto;
     min-inline-size: 0;
   }
-  .session-tile__keep {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
+  /* The title and the bookmark share a line, and a long title wraps beside
+     it. The 44px target is taller than the title's line: it reaches up into
+     the card's padding and down into the gap, so its icon stands level with
+     the first line and adds no empty space. */
+  .session-tile__lead {
+    display: flex;
+    align-items: flex-start;
     gap: var(--space-2xs);
+  }
+  .session-tile__lead .session-tile__title { flex: 1 1 0; min-inline-size: 0; }
+  .session-tile__keep {
+    flex: 0 1 auto;
+    max-inline-size: 50%;
+    margin-block: calc((var(--text-h4, 1.25rem) * 1.25 - 2.75rem) / 2) calc(var(--space-xs) * -1);
+    margin-inline-end: calc(var(--space-2xs) * -1);
   }
   .session-tile__foot {
     margin-block-start: auto;
@@ -936,9 +946,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2xs) var(--space-xs);
-    min-block-size: 2.75rem;
   }
-  .session-tile__head .session-tile__keep { margin-inline-start: auto; }
   .session-tile__title {
     font-size: var(--text-h4, 1.25rem);
     line-height: 1.25;

@@ -1595,11 +1595,11 @@ describe('the session-card layout', () => {
     expect(screen.getByText('Plain text schedule')).toBeInTheDocument();
   });
 
-  it('puts the bookmark in the card head and the other actions as icons in its foot', () => {
+  it('puts the bookmark on the title line and the other actions as icons in its foot', () => {
     cards({ features: { schedule: true, icsExport: true, sessionBookmarks: true } });
     const card = screen.getByRole('heading', { name: '[Fixture] Tip line' }).closest('li');
     // A signed-out visitor saves in this browser: the same icon button.
-    const bookmark = within(card.querySelector('.session-tile__head')).getByRole('button', { name: 'Bookmark' });
+    const bookmark = within(card.querySelector('.session-tile__lead')).getByRole('button', { name: 'Bookmark' });
     expect(bookmark).toHaveAttribute('aria-pressed', 'false');
     expect(bookmark).toHaveAttribute('title', 'Bookmark');
     const foot = card.querySelector('.session-tile__foot');
@@ -1617,6 +1617,16 @@ describe('the session-card layout', () => {
     expect(chip).toHaveTextContent(/^Format: /);
     expect(chip.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(card).getByRole('heading', { level: 3 })).toBe(title);
+  });
+
+  it('starts the card with its title where the session has no format and no state', () => {
+    cards({ scheduleData: [{ ...sessions[1], type: '' }], features: { schedule: true, sessionBookmarks: true } });
+    const card = screen.getByRole('heading', { name: '[Fixture] Tip line' }).closest('li');
+    expect(card.querySelector('.session-tile__head')).toBeNull();
+    const title = card.querySelector('.session-tile__title');
+    expect(title.parentElement).toBe(card.querySelector('article').firstElementChild);
+    // Read and reached after the title it belongs to.
+    expect(title.nextElementSibling).toContainElement(within(card).getByRole('button', { name: 'Bookmark' }));
   });
 
   it('gives each talk its own start and a fragment target', () => {
