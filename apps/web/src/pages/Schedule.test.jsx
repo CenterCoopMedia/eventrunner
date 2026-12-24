@@ -1538,11 +1538,14 @@ describe('the session-card layout', () => {
   describe('as a floor plan, in Gallery (issue 550)', () => {
     const plan = (extra = {}) => cards({ theme: { preset: 'gallery', scheduleLayout: 'cards' }, ...extra });
 
+    // A phone keeps the view choice behind Filters.
+    const view = (name) => screen.queryByRole('radio', { name }) ?? (fireEvent.click(screen.getByRole('button', { name: /filters/i })), screen.getByRole('radio', { name }));
+    afterEach(() => localStorage.clear());
+
     it('opens on the rooms, each a heading with its sessions under it', () => {
       const { container } = plan();
-      expect(screen.getByRole('button', { name: 'By room' })).toHaveAttribute('aria-pressed', 'true');
-      const rooms = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
-      expect(rooms).toEqual(['Hall', 'Room 1', 'Room 2'].sort((a, b) => rooms.indexOf(a) - rooms.indexOf(b)));
+      expect(view('By room')).toBeChecked();
+      expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['Room 1', 'Room 2', 'Hall']);
       const room = screen.getByRole('region', { name: 'Room 1' });
       expect(within(room).getByRole('heading', { level: 4, name: '[Fixture] Shared reporter' })).toBeInTheDocument();
       expect(room).toHaveTextContent('1 session');
@@ -1555,7 +1558,7 @@ describe('the session-card layout', () => {
 
     it('gives the list back on request', () => {
       const { container } = plan();
-      fireEvent.click(screen.getByRole('button', { name: 'List' }));
+      fireEvent.click(view('List'));
       expect(container.querySelector('.floor-plan')).toBeNull();
       expect(container.querySelectorAll('.schedule-slot')).toHaveLength(2);
     });
@@ -1568,7 +1571,7 @@ describe('the session-card layout', () => {
 
     it('leaves the room view of every other style as a table', () => {
       cards();
-      fireEvent.click(screen.getByRole('button', { name: 'By room' }));
+      fireEvent.click(view('By room'));
       expect(screen.getByRole('table', { name: /sessions by room/i })).toBeInTheDocument();
     });
   });

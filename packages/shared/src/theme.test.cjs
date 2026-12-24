@@ -411,10 +411,12 @@ test('every style ships one recommended configuration that clears contrast in bo
   }
   assert.equal(recommendedConfiguration('not-a-style'), null);
   // Only Sketchbook turns the site style on; every other style writes
-  // today's look, each field's first value.
+  // today's look, each field's first value. Gallery has session cards too,
+  // because its schedule is a floor plan (issue 550).
   for (const id of THEME_PRESET_IDS.filter((presetId) => presetId !== 'sketchbook')) {
     for (const [field, allowed] of Object.entries(THEME_SITE_STYLE_FIELDS)) {
-      assert.equal(recommendedConfiguration(id)[field], allowed[0], `${id} keeps today's ${field}`);
+      const own = id === 'gallery' && field === 'scheduleLayout' ? 'cards' : allowed[0];
+      assert.equal(recommendedConfiguration(id)[field], own, `${id} keeps today's ${field}`);
     }
   }
 });
