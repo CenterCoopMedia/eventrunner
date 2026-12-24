@@ -1,0 +1,447 @@
+{
+  "$schema-note": "Defines one complete site style. The file supplies two color palettes, four font roles, shape, texture, density, a default illustration set, and curated options.",
+  "$story": "Design rationale: docs/plans/2026-09-10-design-vocabulary-expansion.md, section 6, and eventrunner #550.",
+  "$palette-note": "Color channels use [r, g, b] numbers. The generator writes RGB triples. The dark palette is authored separately.",
+  "id": "gallery",
+  "label": "Gallery",
+  "summary": "A museum wall: One sans-serif at two weights, pale wall labels beside large pictures, and no lines or boxes.",
+  "bestFor": "Use this style for exhibitions, design conferences and museum programs.",
+  "$palette-words-light": "cool wall grey, skirting grey, vinyl black, label grey, floor-mark yellow, label white",
+  "$palette-words-dark": "closed-gallery blue-grey, skirting charcoal, vinyl white, dimmed label grey, floor-mark ochre",
+  "palette": {
+    "light": {
+      "surface": [
+        213,
+        217,
+        214
+      ],
+      "surfaceAlt": [
+        204,
+        209,
+        205
+      ],
+      "ink": [
+        21,
+        25,
+        26
+      ],
+      "inkMuted": [
+        61,
+        68,
+        69
+      ],
+      "primary": [
+        38,
+        44,
+        46
+      ],
+      "primaryDark": [
+        21,
+        25,
+        26
+      ],
+      "primaryLight": [
+        242,
+        183,
+        5
+      ],
+      "accent": [
+        21,
+        25,
+        26
+      ],
+      "success": [
+        14,
+        76,
+        45
+      ],
+      "warning": [
+        98,
+        54,
+        0
+      ],
+      "danger": [
+        137,
+        18,
+        28
+      ],
+      "highlight": [
+        84,
+        60,
+        0
+      ],
+      "keynote": [
+        72,
+        40,
+        120
+      ]
+    },
+    "dark": {
+      "surface": [
+        35,
+        39,
+        45
+      ],
+      "surfaceAlt": [
+        28,
+        31,
+        36
+      ],
+      "ink": [
+        238,
+        240,
+        236
+      ],
+      "inkMuted": [
+        185,
+        192,
+        194
+      ],
+      "primary": [
+        238,
+        240,
+        236
+      ],
+      "primaryDark": [
+        250,
+        251,
+        248
+      ],
+      "primaryLight": [
+        120,
+        90,
+        0
+      ],
+      "accent": [
+        238,
+        240,
+        236
+      ],
+      "success": [
+        134,
+        212,
+        162
+      ],
+      "warning": [
+        236,
+        184,
+        98
+      ],
+      "danger": [
+        246,
+        152,
+        156
+      ],
+      "highlight": [
+        240,
+        200,
+        90
+      ],
+      "keynote": [
+        200,
+        180,
+        248
+      ]
+    }
+  },
+  "$font-note": "Uses Libre Franklin for every role: bold for names, regular for the rest. Times line up with its tabular figures.",
+  "fonts": {
+    "heading": "libre-franklin",
+    "body": "libre-franklin",
+    "data": "libre-franklin",
+    "mono": "libre-franklin"
+  },
+  "shape": {
+    "radius": "sharp",
+    "texture": "flat",
+    "density": "comfortable"
+  },
+  "motifSet": "none",
+  "$home-form-note": "The home page of this style has one arrangement of its own, for both card looks (siteLook.css).",
+  "homeForm": "wall-label",
+  "$tokens-note": "Remaps existing tier 2 and tier 3 tokens. The brand's light step is the floor mark under the open page. On a home page with cards the event name stands on the wall above the picture, the facts hang beside the picture as a wall label, each section has its name in the left column, and the figures are one sentence.",
+  "tokens": {
+    "--folio-font": "var(--font-data)",
+    "--section-rule-width": "var(--rule-hairline-width)",
+    "--definition-list-term-width": "10rem",
+    "--pull-quote-mark-display": "block",
+    "--pull-quote-quotes-display": "none",
+    "--pull-quote-pad-block": "var(--space-lg)",
+    "--notice-bar-urgent-rule-width": "var(--rule-nameplate-width)",
+    "--hero-title-weight": "var(--weight-bold)",
+    "--hero-title-tracking": "-.035em",
+    "--hero-title-size": "clamp(3.1rem, 7.8vw, 7rem)",
+    "--hero-title-advance": ".55",
+    "--hero-rule-block-start": "0 solid transparent",
+    "--hero-veil-background": "none",
+    "--hero-art-width": "56%",
+    "--standfirst-font": "var(--font-body)",
+    "--standfirst-weight": "var(--weight-regular)",
+    "--home-heading-tracking": "-.02em",
+    "--home-heading-size": "clamp(2rem, 3.2vw, 2.75rem)",
+    "--home-heading-leading": "1.1",
+    "--home-band-ground": "transparent",
+    "--home-grid-image": "none",
+    "--home-card-edge-width": "0px",
+    "--home-card-radius": "0",
+    "--home-card-shadow": "none",
+    "--home-figure-font": "var(--font-heading)",
+    "--home-figure-weight": "400",
+    "--home-figure-tracking": "-.05em",
+    "--home-figure-color": "rgb(var(--color-text-primary-rgb))",
+    "--home-figure-size": "min(11rem, 40cqi)",
+    "--home-figure-leading": ".8",
+    "--home-timeline-line-width": "0px",
+    "--home-timeline-stop-display": "none"
+  },
+  "options": {
+    "headingFace": {
+      "label": "Heading face",
+      "prompt": "Choose the headline typeface.",
+      "default": "libre-franklin",
+      "choices": [
+        {
+          "id": "libre-franklin",
+          "label": "Libre Franklin",
+          "why": "Uses the same grotesque as the text, in bold. One family at two weights is the voice of the style.",
+          "fonts": {
+            "heading": "libre-franklin"
+          }
+        },
+        {
+          "id": "public-sans",
+          "label": "Public Sans",
+          "why": "Uses a plainer, slightly wider sans-serif for short names.",
+          "fonts": {
+            "heading": "public-sans"
+          }
+        },
+        {
+          "id": "archivo-condensed",
+          "label": "Archivo bold condensed",
+          "why": "Uses condensed sans-serif headlines. A long event name then fits on one line.",
+          "fonts": {
+            "heading": "archivo-condensed"
+          }
+        }
+      ]
+    },
+    "nameplate": {
+      "label": "Header style",
+      "prompt": "Choose the header layout.",
+      "default": "wall-text",
+      "choices": [
+        {
+          "id": "wall-text",
+          "label": "Wall text",
+          "why": "Places the event name at the left with no rule below the header.",
+          "tokens": {
+            "--nameplate-align": "start",
+            "--nameplate-rule-width": "0",
+            "--nameplate-meta-placement": "inline"
+          }
+        },
+        {
+          "id": "rule-bounded-bar",
+          "label": "Rule-bounded bar",
+          "why": "Places the event name at the left and dates at the right. A strong rule closes the header.",
+          "tokens": {
+            "--nameplate-align": "start",
+            "--nameplate-rule-width": "var(--rule-strong-width)",
+            "--nameplate-meta-placement": "inline"
+          }
+        },
+        {
+          "id": "stacked-with-deck",
+          "label": "Stacked with a deck",
+          "why": "Places the event name above a short factual description. A hairline rule closes the header.",
+          "tokens": {
+            "--nameplate-align": "start",
+            "--nameplate-rule-width": "var(--rule-hairline-width)",
+            "--nameplate-meta-placement": "block",
+            "--nameplate-gap": "var(--space-xs)"
+          }
+        }
+      ]
+    },
+    "component": {
+      "label": "Schedule style",
+      "prompt": "Choose the schedule row style.",
+      "default": "hairline-row",
+      "choices": [
+        {
+          "id": "hairline-row",
+          "label": "Hairline row",
+          "why": "Uses one row for the title, time, track, and speaker. Hairline rules separate the rows.",
+          "tokens": {
+            "--session-card-lead-scale": "1",
+            "--session-card-rule-width": "var(--rule-hairline-width)"
+          }
+        },
+        {
+          "id": "lead-and-rest",
+          "label": "Lead and rest",
+          "why": "Makes the first session larger than the remaining sessions. Use it when one session must lead the list.",
+          "tokens": {
+            "--session-card-lead-scale": "1.35",
+            "--session-card-rule-width": "var(--rule-hairline-width)"
+          }
+        }
+      ]
+    },
+    "longReadOpening": {
+      "label": "Long read opening",
+      "prompt": "Choose how the first paragraph of a Long read page opens.",
+      "default": "standfirst",
+      "choices": [
+        {
+          "id": "drop-cap",
+          "label": "Drop cap",
+          "why": "Enlarges the first letter of the first paragraph to the height of three lines, in the heading typeface.",
+          "tokens": {
+            "--drop-cap-float": "left",
+            "--drop-cap-size": "3.1em",
+            "--drop-cap-pad-inline-end": "var(--space-xs)"
+          }
+        },
+        {
+          "id": "standfirst",
+          "label": "Standfirst",
+          "why": "Sets the first paragraph at the lead size, as a summary of the page.",
+          "tokens": {
+            "--long-read-opening-size": "var(--text-lead)",
+            "--long-read-opening-leading": "var(--text-lead-leading)"
+          }
+        },
+        {
+          "id": "plain",
+          "label": "Plain",
+          "why": "Keeps the first paragraph at body size with no drop cap.",
+          "tokens": {
+            "--drop-cap-float": "none"
+          }
+        }
+      ]
+    },
+    "quote": {
+      "label": "Quote device",
+      "prompt": "Choose how a quoted sentence is set.",
+      "default": "mark-only",
+      "choices": [
+        {
+          "id": "ruled-with-mark",
+          "label": "Ruled with an opening mark",
+          "why": "Sets the quote between strong rules with a large opening mark in the heading typeface.",
+          "tokens": {
+            "--pull-quote-rule-block-width": "var(--rule-strong-width)"
+          }
+        },
+        {
+          "id": "side-rule",
+          "label": "Side rule",
+          "why": "Sets the quote beside one strong rule with no rules above or below; the quotation marks sit inline around the sentence.",
+          "tokens": {
+            "--pull-quote-rule-block-width": "0",
+            "--pull-quote-rule-inline-width": "var(--rule-strong-width)",
+            "--pull-quote-pad-inline": "var(--space-md)",
+            "--pull-quote-mark-display": "none",
+            "--pull-quote-quotes-display": "inline"
+          }
+        },
+        {
+          "id": "mark-only",
+          "label": "Opening mark only",
+          "why": "Sets the quote with the large opening mark and no rules.",
+          "tokens": {
+            "--pull-quote-rule-block-width": "0"
+          }
+        }
+      ]
+    },
+    "directory": {
+      "label": "Directory style",
+      "prompt": "Choose how the speaker shelf and the attendee index are set.",
+      "default": "portrait-shelf",
+      "choices": [
+        {
+          "id": "portrait-shelf",
+          "label": "Portrait shelf",
+          "why": "Sets square portraits on the alternate ground, ruled at the hairline.",
+          "tokens": {
+            "--directory-portrait-aspect": "1 / 1"
+          }
+        },
+        {
+          "id": "tall-portraits",
+          "label": "Tall portraits",
+          "why": "Sets portraits at three by four, like a profile picture in a print feature.",
+          "tokens": {
+            "--directory-portrait-aspect": "3 / 4"
+          }
+        }
+      ]
+    },
+    "sectionBoundary": {
+      "label": "Section boundary",
+      "prompt": "Choose how a section heading is ruled and labelled.",
+      "default": "rule-only",
+      "choices": [
+        {
+          "id": "rule-and-folio",
+          "label": "Rule and folio",
+          "why": "Draws the section rule with the folio at the far end of the heading line.",
+          "tokens": {
+            "--section-folio-display": "inline"
+          }
+        },
+        {
+          "id": "rule-only",
+          "label": "Rule only",
+          "why": "Draws the section rule and hides the folio beside the heading.",
+          "tokens": {
+            "--section-folio-display": "none"
+          }
+        },
+        {
+          "id": "folio-in-margin",
+          "label": "Folio in the margin",
+          "why": "Places the folio where the margin column opens beside the text measure on wide screens. On narrow screens it returns to the end of the line.",
+          "tokens": {
+            "--section-folio-placement": "margin"
+          }
+        }
+      ]
+    },
+    "tableRules": {
+      "label": "Table rules",
+      "prompt": "Choose how a table is ruled.",
+      "default": "hairline-rows",
+      "choices": [
+        {
+          "id": "hairline-rows",
+          "label": "Hairline rows",
+          "why": "Rules the rows and the head at the hairline and draws no column rules.",
+          "tokens": {
+            "--table-head-rule-width": "var(--rule-hairline-width)"
+          }
+        },
+        {
+          "id": "ruled-head",
+          "label": "Ruled head",
+          "why": "Closes the head with a strong rule and rules the rows at the hairline, with no column rules.",
+          "tokens": {
+            "--table-head-rule-width": "var(--rule-strong-width)"
+          }
+        },
+        {
+          "id": "full-grid",
+          "label": "Full grid",
+          "why": "Rules the rows and the columns at the hairline, with the head closed at the width the style sets.",
+          "tokens": {
+            "--table-column-rule-width": "var(--rule-hairline-width)"
+          }
+        }
+      ]
+    }
+  }
+}

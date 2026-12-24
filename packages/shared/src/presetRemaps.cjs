@@ -1596,6 +1596,186 @@ const PRESET_REMAPS = Object.freeze({
         },
       },
     },
+    gallery: {
+      tokens: {
+        '--folio-font': 'var(--font-data)',
+        '--section-rule-width': 'var(--rule-hairline-width)',
+        '--definition-list-term-width': '10rem',
+        '--pull-quote-mark-display': 'block',
+        '--pull-quote-quotes-display': 'none',
+        '--pull-quote-pad-block': 'var(--space-lg)',
+        '--notice-bar-urgent-rule-width': 'var(--rule-nameplate-width)',
+        '--hero-title-weight': 'var(--weight-bold)',
+        '--hero-title-tracking': '-.035em',
+        '--hero-title-size': 'clamp(3.1rem, 7.8vw, 7rem)',
+        '--hero-title-advance': '.55',
+        '--hero-rule-block-start': '0 solid transparent',
+        '--hero-veil-background': 'none',
+        '--hero-art-width': '56%',
+        '--standfirst-font': 'var(--font-body)',
+        '--standfirst-weight': 'var(--weight-regular)',
+        '--home-heading-tracking': '-.02em',
+        '--home-heading-size': 'clamp(2rem, 3.2vw, 2.75rem)',
+        '--home-heading-leading': '1.1',
+        '--home-band-ground': 'transparent',
+        '--home-grid-image': 'none',
+        '--home-card-edge-width': '0px',
+        '--home-card-radius': '0',
+        '--home-card-shadow': 'none',
+        '--home-figure-font': 'var(--font-heading)',
+        '--home-figure-weight': '400',
+        '--home-figure-tracking': '-.05em',
+        '--home-figure-color': 'rgb(var(--color-text-primary-rgb))',
+        '--home-figure-size': 'min(11rem, 40cqi)',
+        '--home-figure-leading': '.8',
+        '--home-timeline-line-width': '0px',
+        '--home-timeline-stop-display': 'none',
+      },
+      options: {
+        headingFace: {
+          'libre-franklin': {
+            fonts: {
+              heading: 'libre-franklin',
+            },
+          },
+          'public-sans': {
+            fonts: {
+              heading: 'public-sans',
+            },
+          },
+          'archivo-condensed': {
+            fonts: {
+              heading: 'archivo-condensed',
+            },
+          },
+        },
+        nameplate: {
+          'wall-text': {
+            tokens: {
+              '--nameplate-align': 'start',
+              '--nameplate-rule-width': '0',
+              '--nameplate-meta-placement': 'inline',
+            },
+          },
+          'rule-bounded-bar': {
+            tokens: {
+              '--nameplate-align': 'start',
+              '--nameplate-rule-width': 'var(--rule-strong-width)',
+              '--nameplate-meta-placement': 'inline',
+            },
+          },
+          'stacked-with-deck': {
+            tokens: {
+              '--nameplate-align': 'start',
+              '--nameplate-rule-width': 'var(--rule-hairline-width)',
+              '--nameplate-meta-placement': 'block',
+              '--nameplate-gap': 'var(--space-xs)',
+            },
+          },
+        },
+        component: {
+          'hairline-row': {
+            tokens: {
+              '--session-card-lead-scale': '1',
+              '--session-card-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+          'lead-and-rest': {
+            tokens: {
+              '--session-card-lead-scale': '1.35',
+              '--session-card-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+        },
+        longReadOpening: {
+          'drop-cap': {
+            tokens: {
+              '--drop-cap-float': 'left',
+              '--drop-cap-size': '3.1em',
+              '--drop-cap-pad-inline-end': 'var(--space-xs)',
+            },
+          },
+          standfirst: {
+            tokens: {
+              '--long-read-opening-size': 'var(--text-lead)',
+              '--long-read-opening-leading': 'var(--text-lead-leading)',
+            },
+          },
+          plain: {
+            tokens: {
+              '--drop-cap-float': 'none',
+            },
+          },
+        },
+        quote: {
+          'ruled-with-mark': {
+            tokens: {
+              '--pull-quote-rule-block-width': 'var(--rule-strong-width)',
+            },
+          },
+          'side-rule': {
+            tokens: {
+              '--pull-quote-rule-block-width': '0',
+              '--pull-quote-rule-inline-width': 'var(--rule-strong-width)',
+              '--pull-quote-pad-inline': 'var(--space-md)',
+              '--pull-quote-mark-display': 'none',
+              '--pull-quote-quotes-display': 'inline',
+            },
+          },
+          'mark-only': {
+            tokens: {
+              '--pull-quote-rule-block-width': '0',
+            },
+          },
+        },
+        directory: {
+          'portrait-shelf': {
+            tokens: {
+              '--directory-portrait-aspect': '1 / 1',
+            },
+          },
+          'tall-portraits': {
+            tokens: {
+              '--directory-portrait-aspect': '3 / 4',
+            },
+          },
+        },
+        sectionBoundary: {
+          'rule-and-folio': {
+            tokens: {
+              '--section-folio-display': 'inline',
+            },
+          },
+          'rule-only': {
+            tokens: {
+              '--section-folio-display': 'none',
+            },
+          },
+          'folio-in-margin': {
+            tokens: {
+              '--section-folio-placement': 'margin',
+            },
+          },
+        },
+        tableRules: {
+          'hairline-rows': {
+            tokens: {
+              '--table-head-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+          'ruled-head': {
+            tokens: {
+              '--table-head-rule-width': 'var(--rule-strong-width)',
+            },
+          },
+          'full-grid': {
+            tokens: {
+              '--table-column-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+        },
+      },
+    },
     nclocal: {
       tokens: {
         '--folio-font': 'var(--font-data)',

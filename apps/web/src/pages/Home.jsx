@@ -18,7 +18,7 @@ import EventHero from '../components/EventHero.jsx';
 import { demoHero } from '../lib/demoHero.js';
 import { uploadedBrandingSrc } from '../lib/mediaSource.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
-import { THEME_HERO_LOGOS, resolveHeroLayout, resolveHomeLook, resolveSiteStyle } from 'shared/themeAppearance';
+import { THEME_HERO_LOGOS, resolveHeroLayout, resolveHomeLook, resolveWallLabel, resolveSiteStyle } from 'shared/themeAppearance';
 import { buildNameplate } from '../components/editorial/Nameplate.jsx';
 import LiveUpdatesCard from '../components/LiveUpdatesCard.jsx';
 import {
@@ -386,6 +386,7 @@ export default function Home() {
           siteStyle={resolveSiteStyle(theme)}
           accentWords={theme?.headlineAccentWords}
           accentOwnLine={theme?.headlineAccentOwnLine}
+          wallLabel={resolveWallLabel(theme)}
           scrollCueTarget="home-content"
         >
           {homePhase.line ? <p className="mt-md text-body font-semibold text-text-primary text-pretty">{homePhase.line}</p> : null}

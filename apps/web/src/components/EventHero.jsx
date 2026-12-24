@@ -53,6 +53,9 @@ export default function EventHero({
   accentWords = '',
   accentOwnLine,
   scrollCueTarget = null,
+  // Gallery (#550): the name and dates stand above the picture, and the rest
+  // hangs beside it on a label that names the event again, for the eye only.
+  wallLabel = false,
   // config/theme.mode: a dark page shows the block's darkUrl (#2055).
   modePolicy,
   children,
@@ -89,6 +92,7 @@ export default function EventHero({
   // whatever the photograph (lib/backgroundOverlay.js).
   const shownLayout = src && !compact ? layout : 'split';
   const fullImage = shownLayout === 'image';
+  const label = wallLabel && shownLayout === 'split';
   // Over a full-width photo a caption is plain text below it: hover and
   // overlay captions stay with the split layout.
   const placement = shownLayout !== 'split' && ['hover', 'overlay'].includes(image?.captionMode)
@@ -127,14 +131,24 @@ export default function EventHero({
   if (compact) return figure ? (
     <div className="event-hero event-hero--illustrated event-hero--compact">{figure}</div>
   ) : null;
+  const details = (
+    <>
+      {typeof tagline === 'string' && tagline.trim() ? <p className="event-hero__tagline font-body">{tagline}</p> : null}
+      {children}
+    </>
+  );
+  // The longest word sets the size on a phone, so no word breaks.
+  const wordStyle = label ? { '--hero-title-word-chars': Math.max(4, ...nameWords.map((word) => word.length)) } : undefined;
   return (
     <div
       ref={rootRef}
+      style={wordStyle}
       className={[
         'event-hero',
         src ? 'event-hero--illustrated' : '',
         night ? 'event-hero--night' : '',
         LAYOUT_CLASSES[shownLayout] ?? '',
+        label ? 'event-hero--label' : '',
       ].filter(Boolean).join(' ')}
     >
       {fullImage ? <div className="event-hero__scrim" aria-hidden="true" style={{ opacity: scrim }} />
@@ -154,8 +168,15 @@ export default function EventHero({
             {place ? <span>{place}</span> : null}
           </p>
         ) : null}
-        {typeof tagline === 'string' && tagline.trim() ? <p className="event-hero__tagline font-body">{tagline}</p> : null}
-        {children}
+        {label ? (
+          <div className="event-hero__label">
+            <div aria-hidden="true">
+              <p className="font-heading text-h3 font-semibold">{name}</p>
+              {[dates, place].filter(Boolean).map((fact) => <p key={fact} className="text-text-secondary">{fact}</p>)}
+            </div>
+            {details}
+          </div>
+        ) : details}
         {movement !== 'off' && scrollCueTarget ? <ScrollCue target={scrollCueTarget} /> : null}
       </div>
     </div>

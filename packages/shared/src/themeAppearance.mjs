@@ -22,6 +22,7 @@ export {
   resolvePhoneHeader,
   THEME_HOME_LOOKS,
   resolveHomeLook,
+  resolveWallLabel,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,

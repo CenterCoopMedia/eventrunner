@@ -1443,3 +1443,171 @@
   .schedule-slot__sessions { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
 
 }
+
+/* ---- Gallery's own home page (#550), for both card looks ------------------
+   The page is a wall. The event's name stands on it, the picture hangs under
+   the name with its label beside it, each section has its name in the left
+   column, and the figures are one sentence. */
+[data-theme='gallery'] .site-header-nav [aria-current='page'] { border-block-end-color: rgb(var(--color-accent-soft-rgb)); }
+[data-theme='gallery'] .event-hero--label {
+  --gallery-label: 18.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  min-block-size: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+}
+[data-theme='gallery'] .event-hero--label .event-hero__copy { display: contents; }
+[data-theme='gallery'] .event-hero--label .event-hero__title {
+  margin-block-start: var(--space-lg);
+  font-size: min(var(--hero-title-size), calc((100vw - 2.5rem) / (var(--hero-title-word-chars) * .62)));
+  line-height: 1.02;
+  text-wrap: wrap;
+}
+[data-theme='gallery'] .event-hero--label .event-hero__dateline {
+  margin-block: 0 var(--space-lg);
+  font-family: var(--font-heading);
+  font-size: clamp(1.75rem, 5vw, 4.5rem);
+  line-height: 1.1;
+  letter-spacing: -.03em;
+}
+[data-theme='gallery'] .event-hero--label .event-hero__figure {
+  display: block;
+  position: relative;
+  order: 1;
+  inline-size: auto;
+}
+[data-theme='gallery'] .event-hero--label .event-hero__media {
+  position: relative;
+  block-size: auto;
+  aspect-ratio: 16 / 9;
+}
+[data-theme='gallery'] .event-hero--label .event-hero__art {
+  inset: 0;
+  inline-size: 100%;
+  z-index: 0;
+  border: 0;
+}
+[data-theme='gallery'] .event-hero--label .event-hero__caption {
+  position: static;
+  max-inline-size: none;
+  margin: var(--space-2xs) 0 0;
+  padding: 0;
+  background: none;
+}
+[data-theme='gallery'] .event-hero--label .event-hero__label {
+  order: 2;
+  margin-block-start: var(--space-sm);
+  margin-inline-end: min(3.5rem, 14vw);
+  padding: 1.25rem 1.375rem 1.375rem;
+  background-color: var(--look-card-surface);
+  --color-text-secondary-rgb: var(--look-card-muted-rgb, var(--brand-ink-muted-rgb));
+}
+[data-theme='gallery'] .event-hero__label .event-hero__tagline {
+  margin-block-start: var(--space-sm);
+  font-size: var(--text-body);
+  color: inherit;
+}
+[data-theme='gallery'] .event-hero__label > .no-print { flex-direction: column; align-items: stretch; margin-block-start: var(--space-sm); }
+[data-theme='gallery'] .event-hero--label .event-hero__copy > :last-child:not(.event-hero__label) { order: 3; }
+
+[data-theme='gallery'] [data-home-look] .home-days[data-numbered] .home-day { grid-template-columns: minmax(0, 1fr); }
+[data-theme='gallery'] [data-home-look] .home-days[data-numbered] .home-day::before { content: none; }
+/* Two days, 9 sessions and 5 speakers: each unit is a count and its word, and
+   the joint is part of the later one, so a count that is still on its way
+   leaves no "and" behind. */
+[data-theme='gallery'] [data-home-look] .home-figures {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0 .24em;
+  font-size: clamp(1.75rem, 3.2vw, 2.75rem);
+  line-height: 1.18;
+  letter-spacing: -.02em;
+  text-align: start;
+}
+[data-theme='gallery'] .home-figures > div { flex-direction: row-reverse; justify-content: flex-end; gap: .24em; }
+[data-theme='gallery'] .home-figures :is(dt, dd) { font: inherit; letter-spacing: inherit; color: rgb(var(--color-text-primary-rgb)); }
+[data-theme='gallery'] .home-figures dt { text-transform: lowercase; }
+[data-theme='gallery'] .home-figures dd { font-weight: var(--weight-bold); }
+[data-theme='gallery'] .home-figures > div:nth-last-child(n + 3) dt::after { content: ','; }
+[data-theme='gallery'] .home-figures > div + div:last-child dd::before { content: 'and\00a0'; font-weight: 400; }
+[data-theme='gallery'] .home-figures:lang(es) > div + div:last-child dd::before { content: 'y\00a0'; }
+
+[data-theme='gallery'] [data-home-look='left'] .timeline { grid-template-columns: minmax(0, 1fr); }
+[data-theme='gallery'] [data-home-look='left'] .timeline__entry { align-items: flex-end; gap: var(--space-md) 2rem; padding: 0; border: 0; }
+[data-theme='gallery'] [data-home-look='left'] .timeline__entry > .site-card { flex: 0 1 18.5rem; }
+
+/* A sponsor's logo hangs in a frame with its label under it. */
+[data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 2rem;
+}
+[data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li.site-card {
+  isolation: isolate;
+  grid-template: auto auto 1fr / minmax(0, 1fr);
+  gap: 0;
+  max-inline-size: none;
+  padding: 0;
+  background: none;
+}
+[data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li.site-card::before {
+  content: '';
+  z-index: -1;
+  grid-area: 2 / 1 / 4 / 2;
+  align-self: stretch;
+  justify-self: stretch;
+  background-color: var(--look-card-surface);
+}
+[data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > .logo-wall__mark {
+  grid-area: 1 / 1;
+  aspect-ratio: auto;
+  block-size: 13rem;
+  margin-block-end: .75rem;
+  padding: 1.75rem;
+  background-color: var(--look-card-surface);
+}
+[data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > :not(.logo-wall__mark) {
+  grid-column: 1;
+  align-self: start;
+  margin: 0;
+  padding-inline: 1.375rem;
+}
+[data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > :nth-last-child(2):not(.logo-wall__mark) { grid-row: 2; padding-block-start: 1rem; }
+[data-theme='gallery'] [data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > a { grid-row: 3; margin-block-end: .5rem; }
+
+@media (min-width: 64rem) {
+  [data-theme='gallery'] .event-hero--label { grid-template-columns: minmax(0, 1fr) var(--gallery-label); column-gap: 2rem; align-items: end; }
+  [data-theme='gallery'] .event-hero--label .event-hero__copy > :not(.event-hero__label) { grid-column: 1 / -1; }
+  [data-theme='gallery'] .event-hero--label .event-hero__label { margin: 0; }
+  [data-theme='gallery'] .event-hero--label:not(.event-hero--illustrated) .event-hero__label { grid-column: 1; justify-self: start; inline-size: calc(var(--gallery-label) + 4rem); }
+
+  /* Every section, and every cell of the dates' row, is a name and its room. */
+  [data-theme='gallery'] [data-home-look='left'] .page-section:not(.stage-row),
+  [data-theme='gallery'] [data-home-look='left'] .stage-row > section,
+  [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) > section:has(+ .home-figures) {
+    display: grid;
+    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+    column-gap: 2rem;
+    align-items: start;
+  }
+  [data-theme='gallery'] [data-home-look='left'] :is(.page-section:not(.stage-row), .stage-row > section) > * { grid-column: 2; }
+  [data-theme='gallery'] [data-home-look='left'] :is(.page-section:not(.stage-row), .stage-row > section) > .section-boundary { grid-column: 1; grid-row: 1 / span 9; }
+  [data-theme='gallery'] [data-home-look='left'] :is(.page-section:not(.stage-row), .stage-row > section) > .section-boundary + * { margin-block-start: 0; }
+  [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-xl); }
+  [data-theme='gallery'] [data-home-look='left'] .stage-row > section + .home-figures { grid-column: 1; margin-inline-start: 28rem; }
+}
+@media (max-width: 63.99rem) {
+  [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) > * { order: 0; }
+  [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) { grid-template-columns: minmax(0, 1fr); }
+  [data-theme='gallery'] [data-home-look='left'] .stage-row > section:has(+ .home-figures):has(+ .home-figures) { display: block; }
+}
+@media (max-width: 39.99rem) {
+  [data-theme='gallery'] [data-home-look] :is(.home-day, .timeline__entry > .site-card) { margin-inline-end: min(3.5rem, 14vw); }
+}
+@media (forced-colors: active) {
+  [data-theme='gallery'] .event-hero__label { border: 1px solid CanvasText; }
+}

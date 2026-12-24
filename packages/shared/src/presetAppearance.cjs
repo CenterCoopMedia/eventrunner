@@ -163,6 +163,27 @@ const PRESET_APPEARANCE = Object.freeze({
       scheduleLayout: 'cards',
     },
   },
+  gallery: {
+    id: 'gallery',
+    shape: {
+      radius: 'sharp',
+      texture: 'flat',
+      density: 'comfortable',
+    },
+    motifSet: 'none',
+    optionDefaults: {
+      headingFace: 'libre-franklin',
+      nameplate: 'wall-text',
+      component: 'hairline-row',
+      longReadOpening: 'standfirst',
+      quote: 'mark-only',
+      directory: 'portrait-shelf',
+      sectionBoundary: 'rule-only',
+      tableRules: 'hairline-rows',
+    },
+    siteStyle: {},
+    homeForm: 'wall-label',
+  },
   nclocal: {
     id: 'nclocal',
     shape: {
