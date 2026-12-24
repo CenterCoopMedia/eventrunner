@@ -38,6 +38,11 @@ const STYLE_COPY = Object.freeze({
     summary:
       'Warm paper layout with a display serif, a handwritten accent, drawn cards, and buttons that lift.',
   }),
+  gallery: Object.freeze({
+    label: 'Gallery',
+    summary:
+      'Museum-wall layout with one sans-serif at two weights, large pictures, and pale wall labels.',
+  }),
 });
 
 export const DEMO_STYLE_OPTIONS = Object.freeze(

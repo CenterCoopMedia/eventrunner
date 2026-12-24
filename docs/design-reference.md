@@ -235,7 +235,7 @@ There is no second brand colour anywhere in the system. The admin's own mark tak
 
 ### The reader's contrast preference
 
-When the browser reports `prefers-contrast: more`, public secondary text, the three rule weights and form-control boundaries gain contrast in all seven site styles and both modes. This remaps five existing roles. It adds no colour mode or site setting. Secondary text targets 7:1 and control boundaries target 4.5:1 against both public grounds. Primary body ink already exceeds 7:1 in the designed palettes and keeps its value. The admin, semantic state colours and print keep their palettes.
+When the browser reports `prefers-contrast: more`, public secondary text, the three rule weights and form-control boundaries gain contrast in every site style and both modes. This remaps five existing roles. It adds no colour mode or site setting. Secondary text targets 7:1 and control boundaries target 4.5:1 against both public grounds. Primary body ink already exceeds 7:1 in the designed palettes and keeps its value. The admin, semantic state colours and print keep their palettes.
 
 The preference uses the resolved colours, including **Advanced colour settings**. It can raise secondary ink and boundaries beyond a stored override while the preference is active. Stored values stay intact and return when the preference ends. An Advanced palette with opposed grounds can make a target impossible; the derivation then keeps the better ink. Advanced primary ink still uses the normal publish bar below, so an arbitrary override has no new 7:1 body guarantee.
 

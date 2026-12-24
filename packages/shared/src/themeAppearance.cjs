@@ -290,9 +290,19 @@ function resolvePhoneHeader(theme, bilingual = false) {
  */
 const THEME_HOME_LOOKS = Object.freeze(['plain', 'centered', 'left']);
 
-/** The home look a site draws. */
+/**
+ * The home look a site draws. A style with a home arrangement of its own
+ * (homeForm in its preset) has headings at the text edge on every page that
+ * follows the look, whichever card look the site picked.
+ */
 function resolveHomeLook(theme) {
-  return THEME_HOME_LOOKS.includes(theme?.homeLook) ? theme.homeLook : THEME_HOME_LOOKS[0];
+  const look = THEME_HOME_LOOKS.includes(theme?.homeLook) ? theme.homeLook : THEME_HOME_LOOKS[0];
+  return look !== 'plain' && presetAppearance(themePresetId(theme))?.homeForm ? 'left' : look;
+}
+
+/** Whether the home page hangs a wall label beside its picture (Gallery). */
+function resolveWallLabel(theme) {
+  return resolveHomeLook(theme) !== 'plain' && presetAppearance(themePresetId(theme))?.homeForm === 'wall-label';
 }
 
 /** The stored hero layout and fade, or the defaults for anything else. */
@@ -571,6 +581,7 @@ module.exports = {
   resolvePhoneHeader,
   THEME_HOME_LOOKS,
   resolveHomeLook,
+  resolveWallLabel,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,

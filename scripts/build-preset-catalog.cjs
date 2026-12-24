@@ -90,7 +90,7 @@ const DOC_TARGET = path.join(ROOT, 'design', 'tokens', 'presets', 'README.md');
  * picker only.
  */
 const PRESET_ORDER = Object.freeze([
-  'civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'sketchbook', 'nclocal',
+  'civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'sketchbook', 'gallery', 'nclocal',
 ]);
 
 /** Strip every `$`-prefixed note key, at every depth. */
@@ -192,6 +192,7 @@ function appearanceValues(preset) {
   return {
     id: preset.id, shape: preset.shape, motifSet: preset.motifSet, optionDefaults,
     siteStyle: preset.siteStyle || {},
+    ...(preset.homeForm ? { homeForm: preset.homeForm } : {}),
   };
 }
 

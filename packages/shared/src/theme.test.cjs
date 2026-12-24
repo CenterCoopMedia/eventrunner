@@ -383,7 +383,7 @@ test('all eight styles are first-class, in picker order, led by the default', ()
   // because a fresh deployment starts there.
   assert.deepEqual(
     [...THEME_PRESET_IDS],
-    ['civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'sketchbook', 'nclocal'],
+    ['civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'sketchbook', 'gallery', 'nclocal'],
   );
   assert.equal(THEME_PRESET_IDS[0], DEFAULT_PRESET_ID);
   assert.equal(DEFAULT_PRESET_ID, 'civic');
