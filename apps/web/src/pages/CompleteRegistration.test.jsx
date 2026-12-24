@@ -525,6 +525,24 @@ describe('CompleteRegistration', () => {
     event = { id: 'ev' };
   });
 
+  it('keeps the focus on the closed page when it reads the missing tickets again', async () => {
+    event = { id: 'ev', timezone: 'UTC', announcedAt: '2020-01-01T00:00', registration: { closesAt: '2020-02-01T00:00' } };
+    authValue = { ...authValue, accountLinks: { pending: true } };
+    const page = () => (
+      <MemoryRouter initialEntries={['/registration']}>
+        <Routes><Route path="/registration" element={<CompleteRegistration />} /></Routes>
+      </MemoryRouter>
+    );
+    const { rerender } = render(page());
+    const note = await screen.findByText(/Registration has closed/);
+    tickets = apiError('network', 'The connection dropped.');
+    authValue = { ...authValue, accountLinks: { pending: false } };
+    rerender(page());
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(note).toHaveFocus();
+    event = { id: 'ev' };
+  });
+
   it('turns read-only once registration has closed', async () => {
     provider = 'none';
     records['account-u1'] = { answers: { organization: 'Acme' }, formRevision: 2 };

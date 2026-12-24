@@ -89,8 +89,12 @@ export function useRegistrationTargets(user) {
     }).catch((error) => {
       if (!active) return;
       const message = error?.message || 'Your registration could not be loaded.';
-      setLoad((previous) => (shown(previous) ? { ...previous, claiming: null, partial: uid, error: message }
-        : { status: 'error', targets: [], saved: {}, error: message, asked: true }));
+      setLoad((previous) => {
+        if (!shown(previous)) return { status: 'error', targets: [], saved: {}, error: message, asked: true };
+        // An event without tickets has one target, the account, so none is missing.
+        if (previous.targets[0].account) return { ...previous, claiming: null };
+        return { ...previous, claiming: null, partial: uid, error: message };
+      });
     });
     return () => { active = false; };
     // The uid, not the user object: a token refresh must not reload the page.
