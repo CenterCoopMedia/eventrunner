@@ -177,6 +177,21 @@ beforeEach(() => {
   listeners.clear();
 });
 
+describe('the header while the record loads', () => {
+  it('shows the name and the state that the list gave, so nothing below it moves', () => {
+    serve({ pages: [() => new Promise(() => {})] });
+    render(
+      <MemoryRouter initialEntries={[{ pathname: `/admin/versions/${DOC_PATH}`, state: { recordName: 'Four days of workshops.', recordState: { id: 'live', label: 'On site' } } }]}>
+        <Routes><Route path="/admin/versions/:collection/:docId" element={<AdminVersionHistory />} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Four days of workshops.' })).toBeVisible();
+    expect(screen.getByText('On site')).toBeVisible();
+    reportRecord({ live: [{ ...LIVE, value: 'A newer value.' }], drafts: [] });
+    expect(screen.getByRole('heading', { level: 1, name: 'A newer value.' })).toBeVisible();
+  });
+});
+
 describe('one record’s versions', () => {
   it('asks for this record’s first page of versions', async () => {
     await renderPage();

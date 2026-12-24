@@ -23,7 +23,7 @@
 // FOCUS. Load older versions moves focus to the first new version's
 // heading.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { pageEditRevision } from 'shared/pageEditing';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -94,6 +94,9 @@ function RestoreConfirm({ entry, removed, collection, busy, disabled, error, onC
 export default function AdminVersionHistory() {
   const { collection, docId } = useParams();
   const [searchParams] = useSearchParams();
+  // The list gives the name and the state that it shows, so the header has its
+  // full height while the record loads, and nothing below it moves.
+  const listed = useLocation().state;
   const choice = collectionChoice(collection);
   const docPath = choice ? `${choice.id}/${docId}` : null;
   const { call, dialog: emailDialog } = useSignupEmailChoice(useAdminApi());
@@ -359,7 +362,8 @@ export default function AdminVersionHistory() {
   const entries = result?.entries ?? [];
   const denied = error?.status === 403;
   let recordState = null;
-  if (records.ready && row) recordState = <RecordState state={row.state} />;
+  if (!records.ready && listed?.recordState) recordState = <RecordState state={listed.recordState} />;
+  else if (records.ready && row) recordState = <RecordState state={row.state} />;
   else if (records.ready && entries.length > 0) recordState = <RecordState state={deadMatter('Removed')} />;
 
   let errorNotice = null;
@@ -531,7 +535,9 @@ export default function AdminVersionHistory() {
   return (
     <div className="flex flex-col gap-md">
       <AdminPageHeader
-        title={versionRecordName(choice.id, row?.current ?? entries[0]?.fields, { full: true })}
+        title={row?.current || entries.length > 0 || !listed?.recordName
+          ? versionRecordName(choice.id, row?.current ?? entries[0]?.fields, { full: true })
+          : listed.recordName}
         state={recordState}
         description="Newest first. A version is added each time this record is published."
         actions={
