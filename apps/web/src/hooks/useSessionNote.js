@@ -31,7 +31,7 @@ const SAVE_DEBOUNCE_MS = 800;
  * @returns {{
  *   saved: string,
  *   draft: string,
- *   state: 'loading' | 'editing' | 'saving' | 'saved' | 'error' | 'denied' | 'restored',
+ *   state: 'loading' | 'idle' | 'editing' | 'saving' | 'saved' | 'error' | 'denied' | 'restored',
  *   maxLength: number,
  *   edit: (next: string) => void,
  *   flush: () => void,
@@ -44,7 +44,7 @@ export function useSessionNote(uid, sessionId) {
   const [saved, setSaved] = useState('');
   const [loading, setLoading] = useState(Boolean(uid && sessionId));
   const [draft, setDraft] = useState(null); // null = mirror `saved`
-  const [state, setState] = useState(loading ? 'loading' : 'saved');
+  const [state, setState] = useState(loading ? 'loading' : 'idle');
   // From a refused save until a save succeeds or the reader discards.
   const [unsaved, setUnsaved] = useState(false);
   const timerRef = useRef(null);
@@ -119,7 +119,7 @@ export function useSessionNote(uid, sessionId) {
     if (!uid || !sessionId) {
       identityRef.current = null;
       setLoading(false);
-      setState('saved');
+      setState('idle');
       return undefined;
     }
 
@@ -154,9 +154,10 @@ export function useSessionNote(uid, sessionId) {
           return;
         }
         setState((current) => {
-          if (current === 'loading') return 'saved';
+          // 'saved' answers a save of this visit; a note that only loaded has no news.
+          if (current === 'loading') return 'idle';
           if (recoveredListenerError && current === 'error' && !latestEditRef.current) {
-            return 'saved';
+            return 'idle';
           }
           return current;
         });
@@ -239,7 +240,7 @@ export function useSessionNote(uid, sessionId) {
     latestEditRef.current = null;
     latestEdit.copy?.clear();
     setDraft(null);
-    setState('saved');
+    setState('idle');
     setUnsaved(false);
   }, []);
 
