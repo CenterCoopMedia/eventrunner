@@ -22,6 +22,7 @@ const {
   discoverLocalFunctions,
   planNewRetryFunctions,
   createDeployRunner,
+  readCpuLimit,
 } = require('./deploy-functions.cjs');
 const { WRITE_INTERVAL_MS } = require('./lib/google-fetch.cjs');
 
@@ -29,6 +30,8 @@ const PROJECT = 'demo-project';
 const REGION = 'us-central1';
 const EVENT_TYPE = 'google.cloud.firestore.document.v1.written';
 const eventTrigger = (retry) => ({ eventType: EVENT_TYPE, retry });
+// A CPU limit under what any deploy needs, so it goes 10 functions at a time.
+const LOW_LIMIT = async () => 1;
 const quiet = { log() {}, error() {} };
 const FULL_DEPLOY = ['deploy', '--only', 'functions', '--project', PROJECT, '--non-interactive'];
 const SCOPED_DEPLOY = (...ids) => ['deploy', '--only', ids.map((id) => `functions:${id}`).join(','), '--project', PROJECT, '--non-interactive'];
@@ -90,6 +93,7 @@ async function runDeploy({
   localFunctions = [],
   discover,
   readConfig,
+  readLimit = LOW_LIMIT,
   status = () => 0,
   debugLog = () => undefined,
   inventoryReads,
@@ -132,6 +136,7 @@ async function runDeploy({
       const result = { status: status(args, calls.length) };
       return result.status === 0 ? result : { ...result, debugLog: debugLog(args, calls.length) };
     },
+    readLimit,
     wait: async (milliseconds) => { waits.push(milliseconds); clock += milliseconds; },
     now: () => clock,
     ...(readConfig ? { readConfig } : {}),
@@ -424,6 +429,7 @@ test('a failed inventory read on an ordinary deploy stops before any deploy', as
   const calls = [];
   const errors = [];
   const code = await main({
+    readLimit: LOW_LIMIT,
     env: { EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_BOOTSTRAP: 'false' },
     log: { log() {}, error: (message) => errors.push(message) },
     run: (...args) => calls.push(args),
@@ -511,6 +517,7 @@ test('a fresh deploy stays within every rolling v1 and v2 write-quota window', a
   const writes = [];
   const calls = [];
   const code = await main({
+    readLimit: LOW_LIMIT,
     env: { EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_BOOTSTRAP: 'true' }, log: quiet,
     readConfig: () => config, discoverFunctions: async () => localFunctions,
     verifyCompleteInventory: async () => inventory,
@@ -575,6 +582,7 @@ test('an initial deploy recovers a missing create through a later unforced deplo
   const calls = [];
   const waits = [];
   const code = await main({
+    readLimit: LOW_LIMIT,
     env: { EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_BOOTSTRAP: 'true' }, log: quiet,
     readConfig: () => config, discoverFunctions: async () => localFunctions,
     verifyCompleteInventory: async () => inventory,
@@ -852,6 +860,7 @@ test('each inventory structural failure retains its fixed reason before and afte
     await assert.rejects(check, (error) => { failure = error; return error.code === reason; });
     const preErrors = [];
     const preCode = await main({
+      readLimit: LOW_LIMIT,
       env: { EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_BOOTSTRAP: 'false' },
       verifyCompleteInventory: check,
       log: { log() {}, error: (message) => preErrors.push(message) },
@@ -874,6 +883,7 @@ test('a failed full deploy reports its own exit code before any inventory check'
   let reads = 0;
   let waits = 0;
   const code = await main({
+    readLimit: LOW_LIMIT,
     env: { EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_BOOTSTRAP: 'false' },
     log: quiet,
     run: () => ({ status: 2 }),
@@ -893,8 +903,9 @@ test('a failed full deploy reports its own exit code before any inventory check'
 test('invalid workflow inputs stop before any Firebase command', async () => {
   const calls = [];
   const run = (...args) => calls.push(args);
-  assert.equal(await main({ env: { EVENT_BOOTSTRAP: 'true' }, run, log: quiet }), 1);
+  assert.equal(await main({ readLimit: LOW_LIMIT, env: { EVENT_BOOTSTRAP: 'true' }, run, log: quiet }), 1);
   assert.equal(await main({
+    readLimit: LOW_LIMIT,
     env: { EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_BOOTSTRAP: '' }, run, log: quiet,
   }), 1);
   assert.deepEqual(calls, []);
@@ -929,6 +940,7 @@ test('a failed complete inventory check stops before deployment', async () => {
   const calls = [];
   const errors = [];
   const code = await main({
+    readLimit: LOW_LIMIT,
     env: { EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_BOOTSTRAP: 'true' },
     log: { log() {}, error: (message) => errors.push(message) },
     run: (...args) => calls.push(args),
@@ -1421,6 +1433,71 @@ test('an ordinary deploy updates ten functions at a time, background functions f
   assert.ok(messages.includes('deploy-functions: batch 3/3: api13'));
 });
 
+const siteOf = (count) => [
+  { ...local('onWrite', false), eventTrigger: eventTrigger(false), deployOrder: 0 },
+  { ...local('nightlyDigest', false), deployOrder: 1 },
+  ...Array.from({ length: count - 2 }, (_, index) => ({ ...local(`api${String(index).padStart(3, '0')}`, false), deployOrder: 2 })),
+];
+
+for (const bootstrap of [false, true]) {
+  const kind = bootstrap ? 'a new site' : 'an update';
+  test(`${kind} goes in one batch for each kind of function when the CPU limit leaves room`, async () => {
+    const localFunctions = siteOf(216);
+    const all = localFunctions.map((fn) => deployed(fn.id));
+    // 216 functions, a new copy beside the old one, and half of the limit left free.
+    const deploy = (limit, batches) => runDeploy({
+      bootstrap, localFunctions, readLimit: async () => limit,
+      inventoryReads: bootstrap ? [...Array(batches).fill([]), all] : [all, all],
+    });
+    const { code, calls, messages } = await deploy(864, 3);
+    assert.equal(code, 0);
+    assert.deepEqual(calls.map(({ args }) => args[2].split(',').length), [1, 1, 214]);
+    assert.ok(messages.includes("deploy-functions: the site's CPU limit is 864, and 216 functions in large batches need 864; deploying in one batch for each kind of function"));
+    const low = await deploy(863, 22);
+    assert.equal(low.code, 0);
+    assert.deepEqual(low.calls.map(({ args }) => args[2].split(',').length), [...Array(21).fill(10), 6]);
+    assert.ok(low.messages.includes("deploy-functions: the site's CPU limit is 863, and 216 functions in large batches need 864; deploying 10 functions at a time"));
+  });
+}
+
+test('a CPU limit that cannot be read keeps ten functions at a time, with one line in the log', async () => {
+  const localFunctions = siteOf(25);
+  const { code, calls, messages } = await runDeploy({
+    bootstrap: false, completeInventory: localFunctions.map((fn) => deployed(fn.id)), localFunctions,
+    readLimit: async () => { throw Object.assign(new Error('Permission denied for project secret-name'), { status: 403 }); },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(calls.map(({ args }) => args[2].split(',').length), [10, 10, 5]);
+  assert.deepEqual(messages.filter((line) => /CPU limit/.test(line)), ["deploy-functions: could not read the site's CPU limit (403); deploying 10 functions at a time"]);
+});
+
+test('a recovery goes ten functions at a time, also under a high limit', async () => {
+  const localFunctions = siteOf(30);
+  const all = localFunctions.map((fn) => deployed(fn.id));
+  const { code, calls } = await runDeploy({
+    bootstrap: false, localFunctions, readLimit: async () => 1000,
+    inventoryReads: [all, [], [], all],
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(calls.map(({ args }) => args[2].split(',').length), [1, 1, 28, 10, 10, 10]);
+});
+
+test('the CPU limit of the region is read in CPUs', async () => {
+  const read = (quotaBuckets) => readCpuLimit(PROJECT, REGION, {
+    client: {
+      get: async (address) => {
+        assert.equal(address, `/projects/${PROJECT}/services/run.googleapis.com/consumerQuotaMetrics/run.googleapis.com%2Fcpu_allocation`);
+        return { body: { consumerQuotaLimits: [{ quotaBuckets }] } };
+      },
+    },
+  });
+  const everywhere = { effectiveLimit: '200000' };
+  assert.equal(await read([everywhere, { effectiveLimit: '1000000', dimensions: { region: REGION } }]), 1000);
+  assert.equal(await read([everywhere, { effectiveLimit: '1000000', dimensions: { region: 'europe-west1' } }]), 200);
+  assert.equal(await read([{ effectiveLimit: '-1' }]), Infinity);
+  await assert.rejects(read([]), /no CPU limit/);
+});
+
 test('a failed batch stops the later batches and names the functions done and not done', async () => {
   const localFunctions = Array.from({ length: 25 }, (_, index) => local(`fn${String(index).padStart(2, '0')}`, false));
   const ids = localFunctions.map((fn) => fn.id);
@@ -1448,6 +1525,7 @@ async function deployWithRemoved({ retireNames, refuse, status = 0 }) {
   const errors = [];
   const handed = [];
   const code = await main({
+    readLimit: LOW_LIMIT,
     env: { EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_BOOTSTRAP: 'false', EVENT_RETIRE_FUNCTIONS: retireNames },
     log: { log() {}, error: (line) => errors.push(line) },
     verifyCompleteInventory: async () => [

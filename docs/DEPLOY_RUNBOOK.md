@@ -410,10 +410,23 @@ one, the same gap as between writes, and 105 seconds after a failed one, so a ch
 stopped on a quota refusal cannot pass its window to the next. Existing initial-group and
 inventory-recovery waits count toward that gap.
 
-**Batches.** Every updated Function starts a new copy, with at least one CPU, beside the old one,
-and the project's Cloud Run CPU quota is shared by all of them. An ordinary deploy that updated
-about 200 Functions at once used the quota up, and the site returned 503s (#2294). So the script
-updates 10 Functions at a time (`BATCH_FUNCTIONS`), one CLI child per batch. A child
+**Batches.** Every updated Function starts a new copy, with one CPU, beside the old one,
+and the project's Cloud Run CPU limit is shared by all of them. Copies stay for about 15 minutes.
+An ordinary deploy that updated about 200 Functions at once used the limit up, and the site returned
+503s (#2294). So the script first reads the limit of the project and compares it with what the deploy
+needs: Functions × 2 copies (the new one beside the old one) × 2 (half of the limit stays free for
+visitors). For 216 Functions that is 864 CPUs. Google's default is 200.
+
+- The limit is high enough: one batch for each kind of Function, so three batches.
+- The limit is lower, or the script cannot read it: 10 Functions at a time (`BATCH_FUNCTIONS`). The
+  log says so in one line. Recovery always goes 10 at a time.
+
+To raise the limit, the project owner asks Google in the console: **IAM & Admin → Quotas & System
+Limits**, service **Cloud Run Admin API**, **Total CPU allocation, in milli vCPU, per project per
+region**, region of the site. The value is in thousandths of a CPU. Take the number from the log line and leave room for new Functions.
+The limit has no price of its own.
+
+Each batch is one CLI child. A child
 returns when its Functions' new revisions are ready, and the next batch starts then. Event and
 blocking triggers go first, then scheduled and task-queue Functions, then HTTP and callable
 Functions, each group by id. Each batch skips its unchanged Functions as a full deploy does:
@@ -422,7 +435,7 @@ the pinned CLI never skips a Function that an `--only` selector names, so
 name, because a create can carry the new hash before its invoker policy or schedule is set. A failed
 batch stops the later ones and the log lists the Functions done, in the failed batch, and not
 started. A rerun skips the batches that finished, because their Functions are unchanged.
-Batches, not a cap on running updates: a cap of 10 in one CLI run limits how many updates run
+Under a low limit, small batches and not a cap on running updates: a cap of 10 in one CLI run limits how many updates run
 at once, not how many start each minute. Each update took about 15 seconds there, so rehearsal
 started about 40 new copies a minute and Cloud Run refused 63 for CPU quota (run 51131490117).
 Batches of 10 started 11 to 12 a minute with none refused, because each batch waits for its
@@ -463,7 +476,7 @@ Before each Functions deploy, the script reads the complete Functions inventory 
 unreachable region. A failed or partial inventory stops the deploy.
 
 **Case 1: First deployment.** When a bootstrap inventory reports no Functions, the script discovers
-all local Functions before any deployment. It creates them in the same batches of 10 as every
+all local Functions before any deployment. It creates them in the same batches as every
 other deploy (see **Batches** above), each after the one before is ready. The write pacing alone
 stays below Google's write quotas: 60 per 60 seconds per region for second-generation Functions,
 and 80 per 100 seconds per project for first-generation Functions. See
@@ -1621,7 +1634,7 @@ Dispatch `.github/workflows/deploy-console.yml` from `main`. It runs in the GitH
 
 To deploy one exact commit, set `sha` to its full SHA. Leave it empty to deploy the head of `main`. The guard refuses a commit that is not on `main`, and a commit older than the live console unless `allow_older_sha` is on. The run's title names the commit, because GitHub records the head of `main` as the run's own commit.
 
-It deploys Firestore rules and indexes and waits until every index is ready, then the functions with `scripts/deploy-functions.cjs` from `console/` in the same batches of 10 as a client site, then hosting, whose rewrites name the functions.
+It deploys Firestore rules and indexes and waits until every index is ready, then the functions with `scripts/deploy-functions.cjs` from `console/` in the same batches as a client site, then hosting, whose rewrites name the functions.
 
 | Environment variable | Holds |
 |---|---|

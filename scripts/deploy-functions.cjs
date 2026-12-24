@@ -18,12 +18,13 @@
  * A function whose export left the code stays as it is (lib/firebase-keep-removed.cjs).
  * After the deploy, retire-functions.cjs names it, and deletes it only when asked by name.
  *
- * Every deploy (new site, update and recovery) goes BATCH_FUNCTIONS functions
- * at a time (#2294): every created or updated function starts a copy of at
- * least one CPU, and starting all of them at once used up the project's Cloud
- * Run CPU quota, so visitors got 503s. Each batch is one CLI child, which
- * returns only when its functions' new revisions are ready, and the next batch
- * starts then.
+ * Every created or updated function starts a copy of one CPU, and starting all
+ * of them at once used up the project's Cloud Run CPU limit, so visitors got
+ * 503s (#2294). So the first attempt reads that limit. When it is at least
+ * neededCpus(), the deploy goes in one batch for each deployOrder. When it is
+ * lower or cannot be read, and in every recovery, it goes BATCH_FUNCTIONS
+ * functions at a time. Each batch is one CLI child, which returns only when
+ * its functions' new revisions are ready, and the next batch starts then.
  * Background functions go first, then scheduled and queued work, then the
  * functions people call, so a document a new caller writes is read by new
  * code. Each first-attempt batch keeps the CLI's skip of unchanged functions
@@ -57,6 +58,7 @@ const functionsBuild = require('firebase-tools/lib/deploy/functions/build.js');
 const functionsRuntimes = require('firebase-tools/lib/deploy/functions/runtimes/index.js');
 const functionsEnv = require('firebase-tools/lib/functions/env.js');
 const functionsProjectConfig = require('firebase-tools/lib/functions/projectConfig.js');
+const { Client } = require('firebase-tools/lib/apiv2.js');
 const { getFirebaseConfig } = require('firebase-tools/lib/functionsConfig.js');
 const firebaseLogger = require('firebase-tools/lib/logger.js').logger;
 const {
@@ -91,12 +93,18 @@ const PROPAGATION_MAX_WAIT_MS = 480_000;
 //   minutes later.
 // 30 minutes is more than three times the longest recovery seen.
 const RECOVERY_DEADLINE_MS = 30 * 60_000;
-// Joe's ruling on #2294: 5 to 10 functions at a time, not all at once. One
-// size for new sites, recovery and updates. Writes need no batch budget or
+// Joe's ruling on #2294: 5 to 10 functions at a time, not all at once, while
+// the CPU limit is too low for more. Writes need no batch budget or
 // wait of their own: every write starts WRITE_INTERVAL_MS after the one before,
 // in a child and across children (createDeployRunner), so at most 40 land in
 // any 60 s and 67 in any 100 s, under v2's 60/60 s per region and v1's 80/100 s.
 const BATCH_FUNCTIONS = 10;
+// For a moment each function runs its new copy beside the old one, one CPU
+// each, and copies stay for about 15 minutes. The deploy may use half of the
+// limit; the other half stays free for visitors.
+const COPIES_PER_FUNCTION = 2;
+const LIMIT_MARGIN = 2;
+const neededCpus = (functions) => functions * COPIES_PER_FUNCTION * LIMIT_MARGIN;
 
 function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), wait = defaultWait } = {}) {
   let finishedAt = null;
@@ -270,6 +278,41 @@ async function readCompleteInventory(projectId, {
     throw Object.assign(new Error('Functions inventory returned an invalid endpoint list'), { code: 'INVENTORY_BAD_ENDPOINTS' });
   }
   return endpoints;
+}
+
+/** The project's Cloud Run CPU limit in one region, in CPUs. */
+async function readCpuLimit(projectId, region, {
+  client = new Client({ urlPrefix: 'https://serviceusage.googleapis.com', apiVersion: 'v1beta1' }),
+} = {}) {
+  const { body } = await client.get(
+    `/projects/${projectId}/services/run.googleapis.com/consumerQuotaMetrics/run.googleapis.com%2Fcpu_allocation`,
+  );
+  const buckets = (body.consumerQuotaLimits ?? []).flatMap((limit) => limit.quotaBuckets ?? []);
+  // The bucket without a region is the default for regions without their own.
+  const bucket = buckets.find(({ dimensions }) => dimensions?.region === region) ?? buckets.find(({ dimensions }) => !dimensions);
+  const milliCpus = Number(bucket?.effectiveLimit);
+  // -1 is Google's word for no limit.
+  if (milliCpus === -1) return Infinity;
+  if (!(milliCpus > 0)) throw new Error('Google gave no CPU limit');
+  return milliCpus / 1000;
+}
+
+/** @returns {Promise<number>} how many functions one batch may hold on this site */
+async function batchSize({ projectId, localFunctions, readLimit, log }) {
+  const needed = neededCpus(localFunctions.length);
+  const small = `deploying ${BATCH_FUNCTIONS} functions at a time`;
+  const regions = [...new Set(localFunctions.flatMap((fn) => fn.regions ?? []))];
+  try {
+    const limits = await Promise.all(regions.map((region) => readLimit(projectId, region)));
+    const limit = Math.min(...limits);
+    const wide = regions.length > 0 && limit >= needed;
+    log.log(`deploy-functions: the site's CPU limit is ${limit}, and ${localFunctions.length} functions in large batches need ${needed}; `
+      + (wide ? 'deploying in one batch for each kind of function' : small));
+    return wide ? Infinity : BATCH_FUNCTIONS;
+  } catch (error) {
+    log.log(`deploy-functions: could not read the site's CPU limit (${error.status ?? error.name}); ${small}`);
+    return BATCH_FUNCTIONS;
+  }
 }
 
 function inventoryMetadata(endpoint) {
@@ -575,6 +618,7 @@ async function deployAttempt({
   verifyCompleteInventory,
   discoverFunctions,
   readConfig,
+  readLimit,
   log,
 }) {
   const forceInitialDeploy = bootstrap === 'true' && inventory.length === 0;
@@ -582,7 +626,7 @@ async function deployAttempt({
   if (forceInitialDeploy) {
     log.log('deploy-functions: bootstrap inventory is empty; creating batches with initial retry and cleanup policies');
     const initial = await deployInitialFunctions({
-      projectId, discoverFunctions, readConfig, verifyCompleteInventory, run, log,
+      projectId, discoverFunctions, readConfig, readLimit, verifyCompleteInventory, run, log,
     });
     if (initial.code !== undefined) return initial;
     localFunctions = initial.localFunctions;
@@ -614,9 +658,10 @@ async function deployAttempt({
     const remaining = localFunctions.filter((fn) => (!targets || targets.has(fn.id)) && !planned.has(fn.id));
     const kind = targets ? 'recovery group' : 'batch';
     const kinds = targets ? 'recovery groups' : 'batches';
+    const size = targets ? BATCH_FUNCTIONS : await batchSize({ projectId, localFunctions, readLimit, log });
     let batches;
     try {
-      batches = planFunctionBatches(remaining, config, localFunctions);
+      batches = planFunctionBatches(remaining, config, size, localFunctions);
     } catch (error) {
       log.error(diagnosticFailure(`deploy-functions: could not plan the ${kinds}`, targets ? 'recovery-plan' : 'batch-plan', error));
       return { code: 1 };
@@ -657,14 +702,16 @@ async function deployAttempt({
 }
 
 /**
- * Group functions, by deployOrder and then id, into deploys of at most
- * BATCH_FUNCTIONS, and reject a selector that would also reach another
+ * Group functions, by deployOrder and then id, into deploys of at most `size`
+ * functions, and reject a selector that would also reach another
  * function in `allFunctions` and so leave its batch.
  */
-function planFunctionBatches(localFunctions, config, allFunctions = localFunctions) {
+function planFunctionBatches(localFunctions, config, size, allFunctions = localFunctions) {
   const batches = [];
   let batch = { selectors: [], filters: [], ids: [] };
-  const sorted = [...localFunctions].sort((a, b) => ((a.deployOrder ?? 2) - (b.deployOrder ?? 2)) || a.id.localeCompare(b.id));
+  const order = (fn) => fn.deployOrder ?? 2;
+  const sorted = [...localFunctions].sort((a, b) => (order(a) - order(b)) || a.id.localeCompare(b.id));
+  let previous;
   for (const fn of sorted) {
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,62}$/.test(fn.id) || !fn.regions?.length) {
       throw Object.assign(new Error('every initial function must have a valid id and literal regions'), {
@@ -678,7 +725,11 @@ function planFunctionBatches(localFunctions, config, allFunctions = localFunctio
         code: 'FUNCTIONS_INITIAL_SELECTORS', functionId: fn.id,
       });
     }
-    if (batch.ids.length >= BATCH_FUNCTIONS) {
+    // Inside one batch the CLI updates functions side by side, so a large
+    // batch must end where the order changes.
+    const orderChanged = size > BATCH_FUNCTIONS && previous && order(previous) !== order(fn);
+    previous = fn;
+    if (batch.ids.length >= size || orderChanged) {
       batches.push(batch);
       batch = { selectors: [], filters: [], ids: [] };
     }
@@ -695,12 +746,12 @@ function planFunctionBatches(localFunctions, config, allFunctions = localFunctio
  * their new retry and cleanup policies. Before each later batch, the
  * inventory must show none of its targets, so force only ever creates.
  */
-async function deployInitialFunctions({ projectId, discoverFunctions, readConfig, verifyCompleteInventory, run, log }) {
+async function deployInitialFunctions({ projectId, discoverFunctions, readConfig, readLimit, verifyCompleteInventory, run, log }) {
   let localFunctions;
   let batches;
   try {
     localFunctions = await discoverFunctions(projectId);
-    batches = planFunctionBatches(localFunctions, readConfig());
+    batches = planFunctionBatches(localFunctions, readConfig(), await batchSize({ projectId, localFunctions, readLimit, log }));
   } catch (error) {
     log.error(diagnosticFailure('deploy-functions: could not plan the initial functions', 'pre-deploy-discovery', error));
     return { code: 1 };
@@ -749,6 +800,7 @@ async function main({
   verifyCompleteInventory = readCompleteInventory,
   discoverFunctions = discoverLocalFunctions,
   readConfig = () => readFunctionsConfig(PROJECT_DIR),
+  readLimit = readCpuLimit,
   wait = defaultWait,
   now = Date.now,
   log = console,
@@ -799,7 +851,7 @@ async function main({
   let waited = 0;
   for (let attempt = 1; ; attempt += 1) {
     const result = await deployAttempt({
-      projectId, bootstrap, inventory, targets, run, verifyCompleteInventory, discoverFunctions, readConfig, log,
+      projectId, bootstrap, inventory, targets, run, verifyCompleteInventory, discoverFunctions, readConfig, readLimit, log,
     });
     let waitMs;
     let retryIds;
@@ -887,4 +939,5 @@ module.exports = {
   planNewRetryFunctions,
   createDeployRunner,
   readFunctionsConfig,
+  readCpuLimit,
 };
