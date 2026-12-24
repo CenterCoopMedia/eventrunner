@@ -1985,7 +1985,7 @@
      only a word still too wide at the smallest size breaks. The parent is
      the size container. */
   .title-fits-words {
-    font-size: min(var(--text-h1), max(1.25rem, calc(100cqi / (var(--title-word-chars) * .66))));
+    font-size: min(var(--text-h1), max(1.25rem, calc(100cqi / (var(--title-word-chars) * .6))));
     line-height: var(--text-h1-leading);
     letter-spacing: var(--text-h1-tracking);
     overflow-wrap: anywhere;

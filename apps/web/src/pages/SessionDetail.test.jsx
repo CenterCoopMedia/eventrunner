@@ -180,7 +180,7 @@ describe('SessionDetail', () => {
     expect(title).toHaveClass('font-heading', 'title-fits-words');
     // The size gives way to the longest word, "[Fixture]" (index.css).
     expect(title.style.getPropertyValue('--title-word-chars')).toBe('9');
-    expect(title.parentElement).toHaveClass('@container');
+    expect(title.parentElement).toHaveClass('[container-type:inline-size]');
     const time = container.querySelector('header time');
     expect(time.closest('.font-mono')).not.toBeNull();
   });
