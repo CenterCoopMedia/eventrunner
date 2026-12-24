@@ -1967,6 +1967,8 @@ gh workflow run provision-client.yml --ref main -f application_id=<id> -f test_m
 
 A run that dies before the script starts, for example on a refused identity token, leaves no record: the request shows a started build and nothing else. Read the workflow's run list.
 
+When the build is done, read on the client's review page which version of the agreement was accepted. If that version has the paragraph **Personal data after an event**, turn on the deletion for this site, because the agreement promises it. Do this before the event ends: an event that ended earlier is not covered. The commands are in [Archive handoff](operator/archive-handoff.md#who-agreed). If the agreement does not have the paragraph, leave the deletion off.
+
 When the client's event site opens to the public, select **Mark as launched** on its review page.
 That moves the request from `ready` to `launched` and emails each Owner "Your site is open to the public".
 
