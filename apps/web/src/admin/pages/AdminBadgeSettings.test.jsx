@@ -34,10 +34,11 @@ describe('AdminBadgeSettings', () => {
     render(<MemoryRouter><AdminBadgeSettings /></MemoryRouter>);
     fireEvent.change(screen.getByLabelText('Category 1 max picks'), { target: { value: '1' } });
     fireEvent.click(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByRole('button', { name: /^Save/ }));
-    await waitFor(() => expect(screen.getAllByText(new RegExp(words.replace(/\./g, '\\.')))).toHaveLength(2));
+    const shown = () => screen.getAllByText(/An attendee could choose 41 badges across all categories/);
+    await waitFor(() => expect(shown()).toHaveLength(2));
     expect(screen.getByRole('alert')).toHaveTextContent(words);
-    const [underCategories] = screen.getAllByText(new RegExp(words.replace(/\./g, '\\.')))
-      .filter((element) => !element.closest('[role="alert"]'));
+    const [underCategories] = shown().filter((element) => !element.closest('[role="alert"]'));
+    expect(underCategories).toHaveTextContent(words);
     expect(underCategories.closest('.admin-panel')).toHaveTextContent(/^Categories/);
   });
 });
