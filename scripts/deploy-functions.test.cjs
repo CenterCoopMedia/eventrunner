@@ -1480,6 +1480,13 @@ test('a recovery goes ten functions at a time, also under a high limit', async (
   });
   assert.equal(code, 0);
   assert.deepEqual(calls.map(({ args }) => args[2].split(',').length), [1, 1, 28, 10, 10, 10]);
+  // A new site whose first attempt created nothing starts again from an empty inventory.
+  const fresh = await runDeploy({
+    bootstrap: true, localFunctions, readLimit: async () => 1000,
+    inventoryReads: [...Array(7).fill([]), all],
+  });
+  assert.equal(fresh.code, 0);
+  assert.deepEqual(fresh.calls.map(({ args }) => args[2].split(',').length), [1, 1, 28, 10, 10, 10]);
 });
 
 test('the CPU limit of the region is read in CPUs', async () => {
@@ -1494,6 +1501,7 @@ test('the CPU limit of the region is read in CPUs', async () => {
   const everywhere = { effectiveLimit: '200000' };
   assert.equal(await read([everywhere, { effectiveLimit: '1000000', dimensions: { region: REGION } }]), 1000);
   assert.equal(await read([everywhere, { effectiveLimit: '1000000', dimensions: { region: 'europe-west1' } }]), 200);
+  assert.equal(await read([{ effectiveLimit: '1000000', dimensions: {} }]), 1000);
   assert.equal(await read([{ effectiveLimit: '-1' }]), Infinity);
   await assert.rejects(read([]), /no CPU limit/);
 });

@@ -289,7 +289,7 @@ async function readCpuLimit(projectId, region, {
   );
   const buckets = (body.consumerQuotaLimits ?? []).flatMap((limit) => limit.quotaBuckets ?? []);
   // The bucket without a region is the default for regions without their own.
-  const bucket = buckets.find(({ dimensions }) => dimensions?.region === region) ?? buckets.find(({ dimensions }) => !dimensions);
+  const bucket = buckets.find(({ dimensions }) => dimensions?.region === region) ?? buckets.find(({ dimensions }) => !dimensions?.region);
   const milliCpus = Number(bucket?.effectiveLimit);
   // -1 is Google's word for no limit.
   if (milliCpus === -1) return Infinity;
@@ -298,7 +298,8 @@ async function readCpuLimit(projectId, region, {
 }
 
 /** @returns {Promise<number>} how many functions one batch may hold on this site */
-async function batchSize({ projectId, localFunctions, readLimit, log }) {
+async function batchSize({ projectId, localFunctions, targets, readLimit, log }) {
+  if (targets) return BATCH_FUNCTIONS;
   const needed = neededCpus(localFunctions.length);
   const small = `deploying ${BATCH_FUNCTIONS} functions at a time`;
   const regions = [...new Set(localFunctions.flatMap((fn) => fn.regions ?? []))];
@@ -626,7 +627,7 @@ async function deployAttempt({
   if (forceInitialDeploy) {
     log.log('deploy-functions: bootstrap inventory is empty; creating batches with initial retry and cleanup policies');
     const initial = await deployInitialFunctions({
-      projectId, discoverFunctions, readConfig, readLimit, verifyCompleteInventory, run, log,
+      projectId, targets, discoverFunctions, readConfig, readLimit, verifyCompleteInventory, run, log,
     });
     if (initial.code !== undefined) return initial;
     localFunctions = initial.localFunctions;
@@ -658,7 +659,7 @@ async function deployAttempt({
     const remaining = localFunctions.filter((fn) => (!targets || targets.has(fn.id)) && !planned.has(fn.id));
     const kind = targets ? 'recovery group' : 'batch';
     const kinds = targets ? 'recovery groups' : 'batches';
-    const size = targets ? BATCH_FUNCTIONS : await batchSize({ projectId, localFunctions, readLimit, log });
+    const size = await batchSize({ projectId, localFunctions, targets, readLimit, log });
     let batches;
     try {
       batches = planFunctionBatches(remaining, config, size, localFunctions);
@@ -746,12 +747,12 @@ function planFunctionBatches(localFunctions, config, size, allFunctions = localF
  * their new retry and cleanup policies. Before each later batch, the
  * inventory must show none of its targets, so force only ever creates.
  */
-async function deployInitialFunctions({ projectId, discoverFunctions, readConfig, readLimit, verifyCompleteInventory, run, log }) {
+async function deployInitialFunctions({ projectId, targets, discoverFunctions, readConfig, readLimit, verifyCompleteInventory, run, log }) {
   let localFunctions;
   let batches;
   try {
     localFunctions = await discoverFunctions(projectId);
-    batches = planFunctionBatches(localFunctions, readConfig(), await batchSize({ projectId, localFunctions, readLimit, log }));
+    batches = planFunctionBatches(localFunctions, readConfig(), await batchSize({ projectId, localFunctions, targets, readLimit, log }));
   } catch (error) {
     log.error(diagnosticFailure('deploy-functions: could not plan the initial functions', 'pre-deploy-discovery', error));
     return { code: 1 };
