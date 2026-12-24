@@ -111,6 +111,8 @@ describe('authoritative order status and attendee confirmation', () => {
     expect(await screen.findByRole('heading', { name: 'Your order is confirmed' })).toBeInTheDocument();
     expect(screen.getByText(TICKET.externalId)).toBeInTheDocument();
     expect(container.querySelector('.ticket-qr')).toBeInTheDocument();
+    // Staff read the name, so it comes before the code in words (issue 2684).
+    expect([...container.querySelectorAll('.ticket-document dt')].slice(0, 2).map((term) => term.textContent)).toEqual(['Attendee', 'Ticket code']);
     expect(screen.getByRole('button', { name: 'Print tickets' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Claim this ticket with the attendee’s account' })).toHaveAttribute('href', '/ticket/claim?order=order-synthetic');
     expect(ticketingRequest).toHaveBeenCalledTimes(1);
