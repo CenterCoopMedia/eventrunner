@@ -595,10 +595,10 @@
 /* Even columns: a long name wraps under its logo. One sponsor has no column. */
 [data-page-look] .logo-wall > li:not(:only-child) { inline-size: min(100%, calc(var(--logo-wall-mark-size) * 1.2)); }
 
-/* The map and its address share a card. */
-[data-page-look] .map-card { display: grid; gap: var(--space-xs) var(--space-lg); }
+/* The map and its address share a card. A zero minimum lets a long word wrap. */
+[data-page-look] .map-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs) var(--space-lg); }
 @media (min-width: 64rem) {
-  [data-page-look] .map-card { grid-template: auto 1fr / 2fr 1fr; }
+  [data-page-look] .map-card { grid-template: auto 1fr / minmax(0, 2fr) minmax(0, 1fr); }
   [data-page-look] .map-card > :first-child { grid-row: span 2; aspect-ratio: 16 / 9; }
 }
 

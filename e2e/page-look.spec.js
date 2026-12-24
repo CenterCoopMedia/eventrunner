@@ -46,7 +46,7 @@ async function open(page, route, look, width) {
   await page.goto(route);
 }
 
-const FIRST = { '/speakers': '.portrait-shelf__plate', '/sponsors': '.logo-wall', '/travel': '.map-card', '/tickets': '.site-card:has(#signin-email)' };
+const FIRST = { '/speakers': '.portrait-shelf__plate', '/sponsors': '.logo-wall', '/tickets': '.site-card:has(#signin-email)' };
 
 for (const look of ['centered', 'left']) for (const width of [1440, 390]) {
   for (const route of ['/speakers', '/sponsors', '/tickets']) test(`${route} in the ${look} look at ${width}px`, async ({ page }) => {
@@ -106,6 +106,20 @@ test('a photo on a speaker card is round and shows the upper middle', async ({ p
   expect(frame.ratio).toBeCloseTo(1, 1);
   expect(frame.radius).toBe('50%');
   expect(frame.position).toBe('50% 25%');
+});
+
+test('a long word in an address wraps inside the map card', async ({ page }) => {
+  for (const width of [320, 1440]) {
+    await open(page, '/speakers', 'centered', width);
+    await expect(page.locator('li.portrait-shelf__plate').first()).toBeVisible({ timeout: 20_000 });
+    const over = await page.locator('article[data-page-look]').evaluate((article) => {
+      // The seeded event has no map: the card is drawn from the page's own classes.
+      article.insertAdjacentHTML('beforeend', `<div class="map-card site-card"><div></div><p class="break-words">${'Strasse'.repeat(20)}</p></div>`);
+      const card = article.lastElementChild;
+      return card.lastElementChild.getBoundingClientRect().right - card.getBoundingClientRect().right;
+    });
+    expect(over, `at ${width}px`).toBeLessThan(0);
+  }
 });
 
 test('a plain site has no cards on these pages', async ({ page }) => {
