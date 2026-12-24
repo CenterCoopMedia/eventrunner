@@ -266,6 +266,7 @@ const EXCLUDED = Object.freeze([
   { source: 'ticket_answers, ticket_answer_holds, speaker_logistics', reason: 'Private registration answers (claimed, and imported ones waiting for a claim) and speaker logistics, including diet, access and travel needs. Export attendee answers from the Attendees page when they are needed; all are deleted with the event data.' },
   { source: 'users_public, speakers_public, session_materials_public, announcements_public', reason: 'Public projections of records the package already holds.' },
   { source: 'invoice_settings, invoice_counters', reason: 'The live invoice settings hold bank details, and the counter only numbers the next invoice. Each issued invoice keeps its own copy of the issuer block.' },
+  { source: 'organization_representatives, organization_edit_requests', reason: 'Who may edit an organization, and their edits that wait for review. Export the people from the Data export page.' },
   { source: 'feedback, contact_messages, change_requests, system_errors', reason: 'Inbox and diagnostic records. Export feedback and contact messages from the Data export page. Request the others separately.' },
   { source: 'Storage files', reason: 'Uploaded images and material files. The package lists their paths; copy the bucket for the files.' },
 ]);

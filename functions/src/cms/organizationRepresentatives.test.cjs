@@ -378,6 +378,21 @@ test('a read-only demo starts no access', async () => {
   assert.equal(db.read(REPRESENTATIVES, 'uid-dee'), undefined);
 });
 
+test('after the site deleted its accounts, no address is added and no access starts', async () => {
+  const db = seed({
+    'config/event': { name: 'Example event', accountsDeletedOn: '2027-10-20' },
+    [`${REPRESENTATIVES}/${waitingId(DEE)}`]: { waiting: true, email: DEE, organizationId: 'tide-media' },
+  });
+  for (const email of ['new@example.org', 'cy@example.org']) {
+    const res = await staff(db, { action: 'grant', organizationId: 'tide-media', email });
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.error.code, 'accounts-deleted');
+  }
+  assert.equal((await own(db, 'dee', { action: 'get' })).body.error.code, 'accounts-deleted');
+  assert.deepEqual(db.ids(REPRESENTATIVES).sort(), ['uid-ada', 'uid-bo', waitingId(DEE)]);
+  assert.equal((await staff(db, { action: 'revoke', uid: waitingId(DEE) })).statusCode, 200);
+});
+
 test('deleting the organization removes the grant that waits for it', async () => {
   const db = seed();
   await grantDee(db);

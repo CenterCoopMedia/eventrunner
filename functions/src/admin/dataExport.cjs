@@ -36,6 +36,7 @@ const {
   admissionRecord,
   contactMessageRecord,
   feedbackRecord,
+  representativeRecord,
   invoiceRecord,
   logisticsRecord,
   orderRecord,
@@ -253,6 +254,27 @@ const DATASETS = Object.freeze({
       { header: 'Support description', value: (row) => row.supportDescription },
       { header: 'Logo path', value: (row) => row.logoPath },
       { header: 'Order', value: (row) => (typeof row.order === 'number' ? String(row.order) : '') },
+    ],
+  },
+  organizationRepresentatives: {
+    tier: 'staff',
+    filename: 'organization-representatives',
+    docPath: 'organization_representatives',
+    packagePath: null,
+    packageHolds: null,
+    async read({ db, counter, maxDocs, cache }) {
+      const rows = await readRecords({ db, collection: 'organization_representatives', counter, maxDocs, cache }, representativeRecord);
+      const names = new Map((await readCurrent({ db, collection: 'cmsOrganizations', counter, maxDocs, cache }, organizationRecord))
+        .map(({ id, name }) => [id, name]));
+      return rows.map((row) => ({ ...row, organization: names.get(row.organizationId) }))
+        .sort((a, b) => a.organizationId.localeCompare(b.organizationId) || a.email.localeCompare(b.email));
+    },
+    columns: [
+      { header: 'Organization ID', value: (row) => row.organizationId },
+      { header: 'Organization', value: (row) => row.organization },
+      { header: 'Email', value: (row) => row.email },
+      { header: 'Access', value: (row) => (row.waiting ? 'Waiting for sign-in' : 'Yes') },
+      { header: 'Added', value: (row) => row.addedAt },
     ],
   },
   orders: {

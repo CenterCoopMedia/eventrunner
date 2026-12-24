@@ -49,6 +49,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'invites/i1'), { orgId: 'o1', email: 'dee@example.org', role: 'editor', tokenHash: 'h', status: 'pending' });
     await setDoc(doc(db, 'console_rate_limits/invite-org-o1'), { count: 1 });
     await setDoc(doc(db, 'site_error_checks/event-demo'), { open: 1 });
+    await setDoc(doc(db, 'site_error_resolves/event-demo'), { open: 1 });
     await setDoc(doc(db, 'applications/a1'), { orgId: 'o1', status: 'draft', answers: {} });
     await setDoc(doc(db, 'applications/a2'), { orgId: 'o2', status: 'approved', answers: {} });
     await setDoc(doc(db, 'site_names/nclocal'), { appId: 'a1', orgId: 'o1' });
@@ -195,6 +196,7 @@ describe('operators read every organization', () => {
       await assertFails(getDocs(collection(db, 'invites')));
       await assertFails(getDoc(doc(db, 'console_rate_limits/invite-org-o1')));
       await assertFails(getDoc(doc(db, 'site_error_checks/event-demo')));
+      await assertFails(getDoc(doc(db, 'site_error_resolves/event-demo')));
     }
   });
 });
@@ -220,6 +222,7 @@ describe('no client writes', () => {
       await assertFails(setDoc(doc(db, 'console_config/operators'), { emails: ['zed@example.org'] }));
       await assertFails(setDoc(doc(db, 'console_rate_limits/invite-org-o1'), { count: 0 }));
       await assertFails(setDoc(doc(db, 'site_error_checks/event-demo'), { open: 0 }));
+      await assertFails(setDoc(doc(db, 'site_error_resolves/event-demo'), { open: 0 }));
     }
   });
 

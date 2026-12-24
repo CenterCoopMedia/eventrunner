@@ -35,8 +35,10 @@ import { useSnapshotOrder } from '../adminWriteClock.js';
 import { applySettingsChanges, settingsChanges } from '../settingsChanges.js';
 import { useSavedMessage } from '../useSavedMessage.js';
 import {
+  CheckboxField,
   FieldError,
   Panel,
+  SelectField,
   ServerErrorSummary,
   TextAreaField,
   TextField,
@@ -93,6 +95,7 @@ const FORM_ID = 'admin-event-settings';
 /** The section index, in page order. */
 const SECTIONS = [
   { id: 'basics', label: 'Basics' },
+  { id: 'languages', label: 'Languages' },
   { id: 'dates', label: 'Days and tracks' },
   { id: 'venue', label: 'Venue and rooms' },
   { id: 'registration', label: 'Registration' },
@@ -104,7 +107,7 @@ const SECTIONS = [
 ];
 
 /** The sections of a site that runs only small events. */
-const ORGANIZATION_SECTIONS = new Set(['basics', 'contacts', 'sharing']);
+const ORGANIZATION_SECTIONS = new Set(['basics', 'languages', 'contacts', 'sharing']);
 
 /** The section that holds each key of the save payload. */
 const SECTION_OF_KEY = {
@@ -112,6 +115,7 @@ const SECTION_OF_KEY = {
   shortName: 'basics',
   tagline: 'basics',
   timezone: 'basics',
+  contentLanguages: 'languages',
   days: 'dates',
   tracks: 'dates',
   venue: 'venue',
@@ -157,7 +161,7 @@ function withoutRowKeys(value) {
 }
 
 /** Fields whose parts depend on each other: the merge keeps or takes them whole. */
-const MERGE_UNITS = new Set(['venue.map']);
+const MERGE_UNITS = new Set(['venue.map', 'contentLanguages']);
 
 function mergeLiveForm(current, base, live, path = '') {
   if (!MERGE_UNITS.has(path) && isPlain(current) && isPlain(base) && isPlain(live)) {
@@ -302,6 +306,7 @@ function toForm(eventConfig) {
     archivedAt: typeof c.archivedAt === 'string' ? c.archivedAt : '',
     tagline: c.tagline ?? '',
     timezone: c.timezone ?? '',
+    contentLanguages: contentLanguages(c),
     days: normalizeDays(c.days),
     tracks: normalizeTracks(c.tracks),
     venue: {
@@ -417,6 +422,7 @@ function toPayload(form, { includeSender = true, includeLifecycle = true } = {})
     shortName: form.shortName,
     tagline: orNull(form.tagline),
     timezone: form.timezone,
+    contentLanguages: form.contentLanguages,
     days: daysPayload(form.days),
     tracks: tracksPayload(form.tracks),
     venue: {
@@ -784,6 +790,15 @@ export default function AdminEventSettings() {
         $present: true,
       };
     }
+    // The two parts of the language setting are valid only together, and a site
+    // with no setting has neither part stored, so an edit sends both.
+    if (edit.changes.contentLanguages) {
+      const stored = loaded.stored?.contentLanguages;
+      edit.changes.contentLanguages = next.contentLanguages;
+      edit.expected.contentLanguages = isPlain(stored)
+        ? { default: stored.default ?? null, available: stored.available ?? null, $present: true }
+        : null;
+    }
     try {
       const response = await call('updateEventConfig', { event: edit });
       {
@@ -895,6 +910,11 @@ export default function AdminEventSettings() {
   const zoneWords = isKnownTimeZone(form.timezone) ? `On the event’s clock (${form.timezone}).` : 'On the event’s clock.';
   const changedSections = new Set(Object.keys(unsaved.changes).map((key) => SECTION_OF_KEY[key]));
   const sections = SECTIONS.filter((section) => !organization || ORGANIZATION_SECTIONS.has(section.id)).map((section) => ({ ...section, changed: changedSections.has(section.id) }));
+  // The server's path ends in "default", which no organizer can find on this page.
+  const firstLanguageError = errorFor('contentLanguages.default')?.replace(/^Default:/, 'Language for a new visitor:');
+  // That field leaves with Spanish, so its error moves to the checkbox.
+  const languagesError = errorFor('contentLanguages') ?? errorFor('contentLanguages.available')
+    ?? (form.contentLanguages.available.includes('es') ? null : firstLanguageError);
   const descriptionLength = form.seo.description.trim().length;
 
   return (
@@ -967,6 +987,34 @@ export default function AdminEventSettings() {
                   days={form.days}
                 />
               </div>
+            </div>
+          </Panel>
+        </SettingsSection>
+
+        <SettingsSection id="languages" label="Languages">
+          <Panel title="Languages" description="The site is in English. You can offer it in Spanish too.">
+            <div className="admin-settings-fields">
+              <div className="admin-settings-field--wide">
+                <CheckboxField
+                  label="Offer the site in Spanish too"
+                  hint="Visitors can choose Spanish on the site. Menus and buttons change to Spanish, and each text you wrote stays in English until you add its Spanish. If you turn this off, your Spanish texts stay saved."
+                  checked={form.contentLanguages.available.includes('es')}
+                  onChange={(on) => setGroup('contentLanguages', on ? { available: ['en', 'es'] } : { default: 'en', available: ['en'] })}
+                  aria-invalid={languagesError ? 'true' : undefined}
+                  aria-describedby={languagesError ? 'site-languages-error' : undefined}
+                />
+                <FieldError id="site-languages-error" message={languagesError} />
+              </div>
+              {form.contentLanguages.available.includes('es') ? (
+                <SelectField
+                  label="Language for a new visitor"
+                  hint="For a visitor whose browser is set to a language other than English or Spanish. Emails use it too when we do not know the person’s language."
+                  value={form.contentLanguages.default}
+                  onChange={(value) => setGroup('contentLanguages', { default: value })}
+                  options={[{ value: 'en', label: 'English' }, { value: 'es', label: 'Spanish' }]}
+                  error={firstLanguageError}
+                />
+              ) : null}
             </div>
           </Panel>
         </SettingsSection>
@@ -1197,7 +1245,7 @@ export default function AdminEventSettings() {
                   error={errorFor('homePage.deadline.label')}
                 />
                 {/* A stored Spanish name stays in reach after the site drops Spanish. */}
-                {contentLanguages(eventConfig).available.includes('es') || form.homePage.deadlineLabelEs ? (
+                {form.contentLanguages.available.includes('es') || form.homePage.deadlineLabelEs ? (
                   <TextField
                     label="Deadline name in Spanish"
                     optional

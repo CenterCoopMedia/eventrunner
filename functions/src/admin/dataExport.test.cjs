@@ -97,7 +97,7 @@ test('readRequest names a missing dataset, an unknown one, and an extra key', ()
 test('each dataset states its tier: orders, admissions and contact messages are operator only', () => {
   assert.deepEqual(
     Object.fromEntries(DATASET_NAMES.map((name) => [name, DATASETS[name].tier])),
-    { sessions: 'staff', speakers: 'staff', speakerLogistics: 'staff', organizations: 'staff', orders: 'operator', admissions: 'operator', contactMessages: 'operator', feedback: 'staff', invoices: 'staff' },
+    { sessions: 'staff', speakers: 'staff', speakerLogistics: 'staff', organizations: 'staff', organizationRepresentatives: 'staff', orders: 'operator', admissions: 'operator', contactMessages: 'operator', feedback: 'staff', invoices: 'staff' },
   );
 });
 
@@ -286,6 +286,22 @@ test('speaker logistics: staff get travel, access and audio and video needs, joi
   assert.equal(ada['Audio and video needs'], 'HDMI and a lapel mic');
   assert.ok(!res.body.csv.includes('uid-ada'), 'no account id');
   assertNoSecrets(res.body.csv);
+});
+
+test('organization representatives: who may edit which organization, and who waits', async () => {
+  const { db, handler } = setup();
+  const grants = db.collection('organization_representatives');
+  await db.collection('cmsOrganizations').doc('tide-media').set({ name: 'Tide Media', visible: true });
+  await grants.doc('uid-ada').set({ uid: 'uid-ada', email: 'ada@example.com', organizationId: 'tide-media', grantedAt: T0, grantedBy: STAFF });
+  await grants.doc('waiting-0a1b').set({ waiting: true, email: 'dee@example.com', organizationId: 'tide-media', grantedAt: T0, grantedBy: STAFF });
+  const res = await run(handler, 'staff', { dataset: 'organizationRepresentatives' });
+  assert.equal(res.body.filename, 'organization-representatives-2026-10-01.csv');
+  const same = { 'Organization ID': 'tide-media', Organization: 'Tide Media', Added: T0.toISOString() };
+  assert.deepEqual(asObjects(parseCsv(res.body.csv)), [
+    { ...same, Email: 'ada@example.com', Access: 'Yes' },
+    { ...same, Email: 'dee@example.com', Access: 'Waiting for sign-in' },
+  ].map(({ 'Organization ID': id, Organization, Email, Access, Added }) => ({ 'Organization ID': id, Organization, Email, Access, Added })));
+  for (const hidden of ['uid-ada', '0a1b', STAFF]) assert.equal(res.body.csv.includes(hidden), false, hidden);
 });
 
 test('contact messages and feedback: who wrote, when and what, and nothing about their device', async () => {

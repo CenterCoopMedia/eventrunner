@@ -86,6 +86,11 @@
   --offset-shadow-y: 3px;
   box-shadow: var(--offset-shadow-x) var(--offset-shadow-y) 0 var(--offset-shadow-color);
 }
+/* The phone header's language switch is one button to the eye, so it has one
+   shadow, like the ticket button beside it. */
+[data-buttons='offset'] .site-header-language > div > .segmented {
+  box-shadow: 3px 3px 0 var(--offset-shadow-color);
+}
 [data-buttons='offset'] .public-action:disabled,
 [data-buttons='offset'] .public-action[aria-disabled='true'] {
   box-shadow: none;

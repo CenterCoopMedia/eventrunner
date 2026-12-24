@@ -9,7 +9,8 @@ an organization site. Each further conference needs its own link
 
 - **A separate console project.** The console is its own Firebase project with its own config,
   rules, web app and functions. It is never deployed to a client project, and no client project
-  reads from it.
+  reads its data. A built site's server may ask it for one thing: to connect the same Stripe
+  account again. The site proves itself with the Google identity of its own runtime account.
 - **Clicks, not keys.** Every account connection is an OAuth or hosted-onboarding button: Stripe
   Connect with Standard accounts ([ADR 0004](0004-stripe-ticket-commerce.md)) or Eventbrite OAuth
   with an event picker. No console field takes a key, token, provider-issued ID or DNS record.
@@ -48,6 +49,9 @@ Creating projects needs folder-level project creator and billing rights. A crede
 rights must not sit behind an internet-facing function, so the console only dispatches a
 workflow that runs as a separately bound identity.
 
+Stripe finishes a sign-in only for the console's key and returns people only to the console's
+address, so a site cannot connect Stripe again alone. Its Owners often have no console account.
+
 Keeping the console in its own project keeps client projects free of shared intake data and
 keeps one client's deploy from shipping the console.
 
@@ -61,5 +65,9 @@ keeps one client's deploy from shipping the console.
 - **An email allowlist on the link.** Rejected: an operator would have to learn the right address
   first, and a client who forwards the link to whoever sets up the site would be locked out.
 - **Invoice number entry.** Rejected: the console would need invoice data to check against.
+- **A shared secret for each site's calls to the console.** Rejected: each site would hold one more
+  secret to issue, rotate and delete, and Google already signs an identity for each project.
+- **Checking the site Owner's own sign-in in the console.** Rejected: the token does not say who is
+  an Owner. Only the site's database does.
 - **Running provisioning in a console function.** Rejected: it would put folder-level rights
   behind a public endpoint.

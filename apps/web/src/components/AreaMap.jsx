@@ -106,13 +106,16 @@ export default function AreaMap({ url }) {
   if (!coordinates) return null;
   return (
     <figure className="my-lg">
-      <div
-        ref={container}
-        role="region"
-        aria-label={text('OpenStreetMap of the area around the venue', 'Mapa de OpenStreetMap de la zona de la sede')}
-        className="relative z-0 h-96 w-full text-text-primary"
-      />
-      {failed ? <p role="status" className="mt-xs text-body text-text-secondary">{text('The map could not fully load. Use the OpenStreetMap link below.', 'El mapa no se cargó por completo. Usa el enlace a OpenStreetMap que está debajo.')}</p> : null}
+      <div className="relative">
+        <div
+          ref={container}
+          role="region"
+          aria-label={text('OpenStreetMap of the area around the venue', 'Mapa de OpenStreetMap de la zona de la sede')}
+          className="relative z-0 h-96 w-full bg-surface-alt text-text-primary"
+        />
+        {/* Over the map's own box, so it moves nothing when it comes or goes. */}
+        {failed ? <p role="status" className="absolute inset-x-0 bottom-0 bg-surface-alt p-sm text-body text-text-primary">{text('The map could not fully load. Use the OpenStreetMap link below.', 'El mapa no se cargó por completo. Usa el enlace a OpenStreetMap que está debajo.')}</p> : null}
+      </div>
       <figcaption className="mt-xs flex flex-wrap justify-between gap-xs font-data text-caption text-text-secondary">
         <ExternalLink href={url}>{text('Explore the area on OpenStreetMap', 'Explorar la zona en OpenStreetMap')}</ExternalLink>
         <ExternalLink href="https://www.openstreetmap.org/copyright">{text('© OpenStreetMap contributors', '© Colaboradores de OpenStreetMap')}</ExternalLink>

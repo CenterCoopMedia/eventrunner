@@ -21,6 +21,7 @@ import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingS
 import EmailLookFields from '../components/EmailLookFields.jsx';
 import EmailWordsFields from '../components/EmailWordsFields.jsx';
 import PictureChoice from '../components/PictureChoice.jsx';
+import TestRecipientField from '../components/TestRecipientField.jsx';
 import { ControlGroup, PreviewLanguageControl, usePreviewLanguage } from '../components/ThemeProof.jsx';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import AdminPageHeader from '../components/adminChrome.jsx';
@@ -178,6 +179,7 @@ export default function AdminEmailDesign() {
   const [blankWords, setBlankWords] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [test, setTest] = useState({ busy: false, note: null, error: null });
+  const [testTo, setTestTo] = useState('');
   const testKey = useRef(null);
   const edit = useEditConflict();
   const { adopt } = edit;
@@ -252,7 +254,7 @@ export default function AdminEmailDesign() {
     if (test.busy) return;
     // A lost reply keeps its key, so a second press for the same email cannot
     // send it twice. Another email gets a key of its own.
-    const request = { email, sample, language };
+    const request = { email, sample, language, ...(testTo ? { to: testTo } : {}) };
     const about = JSON.stringify(request);
     if (testKey.current?.about !== about) testKey.current = { about, key: crypto.randomUUID() };
     setTest({ busy: true, note: null, error: null });
@@ -292,28 +294,32 @@ export default function AdminEmailDesign() {
               <p role="status" className="min-h-[3em] text-admin-sm text-admin-ink sm:min-h-0">{status}</p>
               <PictureChoice legend="Choose a design" value={email.design ?? null} onChange={(design) => change({ design })} choices={DESIGNS.map((item) => ({ ...item, picture: <DesignPicture design={item.value} look={preview.email?.look} /> }))} disabled={!loaded || saving} />
               <p className="text-admin-sm text-admin-ink-secondary">A sign-in code email stays short. It takes only your logo and colors.</p>
-              <EmailLookFields email={email} look={preview.email?.look} errors={errors} disabled={!email.design || saving} onChange={change}
-                onReset={() => change(Object.fromEntries(EMAIL_OVERRIDE_KEYS.map((key) => [key, ''])))} changed={EMAIL_OVERRIDE_KEYS.some((key) => email[key])} />
-              <EmailWordsFields kind={written} email={email} blank={blankWords} errors={errors} disabled={!loaded || saving}
-                onChange={(fields, inLanguage) => { change(fields); setSample(written); setLanguage(inLanguage); }} />
-              <p className="text-admin-sm text-admin-ink-secondary">
-                You write the words of other emails where you send them: <Link className="underline" to="/admin/announcements">Announcements</Link>
-                {hasEvents ? null : <> and <Link className="underline" to="/admin/reminders">Scheduled reminders</Link></>}.
-              </p>
-              <AdminPendingSave busy={action !== null} to="." unconfirmed={unconfirmed} offline={offline} />
-              {error ? <Notice tone="error" message={error} /> : null}
-              <EditConflictNotice conflict={edit.conflict} latest={stored} labels={LABELS} busy={saving}
-                onSaveMine={() => { edit.overrule(stored); save(); }}
-                onDiscardMine={() => { adopt(saved); setDraft(null); }} />
-              <div>
-                <button type="submit" className={primaryButtonClass} disabled={saving || !unsaved || !valid} aria-busy={action !== null || undefined}>
-                  <BusyLabel busy={action !== null} pending="Saving changes…">Save changes</BusyLabel>
-                </button>
+              {/* Which fields there are depends on the saved design, so they do not show before it is read. */}
+              <div className={`flex min-w-0 flex-col gap-md${loaded ? '' : ' invisible'}`}>
+                <EmailLookFields email={email} look={preview.email?.look} errors={errors} disabled={!email.design || saving} onChange={change}
+                  onReset={() => change(Object.fromEntries(EMAIL_OVERRIDE_KEYS.map((key) => [key, ''])))} changed={EMAIL_OVERRIDE_KEYS.some((key) => email[key])} />
+                <EmailWordsFields kind={written} email={email} blank={blankWords} errors={errors} disabled={!loaded || saving}
+                  onChange={(fields, inLanguage) => { change(fields); setSample(written); setLanguage(inLanguage); }} />
+                <p className="text-admin-sm text-admin-ink-secondary">
+                  You write the words of other emails where you send them: <Link className="underline" to="/admin/announcements">Announcements</Link>
+                  {hasEvents ? null : <> and <Link className="underline" to="/admin/reminders">Scheduled reminders</Link></>}.
+                </p>
+                <AdminPendingSave busy={action !== null} to="." unconfirmed={unconfirmed} offline={offline} />
+                {error ? <Notice tone="error" message={error} /> : null}
+                <EditConflictNotice conflict={edit.conflict} latest={stored} labels={LABELS} busy={saving}
+                  onSaveMine={() => { edit.overrule(stored); save(); }}
+                  onDiscardMine={() => { adopt(saved); setDraft(null); }} />
+                <div>
+                  <button type="submit" className={primaryButtonClass} disabled={saving || !unsaved || !valid} aria-busy={action !== null || undefined}>
+                    <BusyLabel busy={action !== null} pending="Saving changes…">Save changes</BusyLabel>
+                  </button>
+                </div>
               </div>
             </form>
           </EditHold>
         </Panel>
-        <Panel title="Preview" className="xl:sticky xl:top-[var(--admin-header-scroll-padding,0px)]">
+        {/* Under the form in one column, so it waits for the form's height. */}
+        <Panel title="Preview" className={`xl:sticky xl:top-[var(--admin-header-scroll-padding,0px)]${loaded ? '' : ' max-xl:invisible'}`}>
           <div className="flex flex-col gap-sm">
             <div className="flex flex-wrap items-end gap-sm">
               <SelectField label="Email" value={sample} onChange={setSample} options={samples.map((id) => ({ value: id, label: SAMPLES[id] }))} />
@@ -327,12 +333,13 @@ export default function AdminEmailDesign() {
                 {' '}<button type="button" className="underline" onClick={() => setAttempt((count) => count + 1)}>Try again</button>
               </Notice>
             ) : null}
-            <div className="flex flex-wrap items-center gap-sm">
+            <div className="flex flex-wrap items-end gap-sm">
+              <TestRecipientField value={testTo} onChange={setTestTo} />
               <button type="button" className={secondaryButtonClass} onClick={sendTest} disabled={!loaded || !valid} aria-busy={test.busy || undefined}>
-                <BusyLabel busy={test.busy} pending="Sending the test…">Send a test to yourself</BusyLabel>
+                <BusyLabel busy={test.busy} pending="Sending the test…">Send a test</BusyLabel>
               </button>
-              <p role="status" className="min-w-0 text-admin-sm text-admin-ink-secondary wrap-anywhere">
-                {test.error ?? test.note ?? 'The test goes only to the address you signed in with.'}
+              <p role="status" className="w-full text-admin-sm text-admin-ink-secondary wrap-anywhere">
+                {test.error ?? test.note ?? 'The test email says who sent it.'}
               </p>
             </div>
             {missing ? (

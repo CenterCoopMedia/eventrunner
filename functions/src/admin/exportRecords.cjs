@@ -165,6 +165,17 @@ function logisticsRecord(id, data) {
   return { id, ...readLogistics(data), updatedAt: toIso(data?.updatedAt) };
 }
 
+/**
+ * An organization_representatives document: an account's access, or an
+ * address that waits for its first sign-in. Not the account id, the hash in
+ * a waiting id, or the staff member who added it.
+ */
+function representativeRecord(_id, data) {
+  return {
+    email: text(data?.email), organizationId: text(data?.organizationId), waiting: data?.waiting === true, addedAt: toIso(data?.grantedAt),
+  };
+}
+
 /** A contact_messages document. Not the hashed network address. */
 function contactMessageRecord(id, data) {
   return { id, createdAt: toIso(data?.createdAt), email: text(data?.email), topic: text(data?.topic), message: text(data?.message) };
@@ -523,6 +534,7 @@ module.exports = {
   LIST_SEPARATOR,
   contactMessageRecord,
   feedbackRecord,
+  representativeRecord,
   logisticsRecord,
   PAGE_SIZE,
   LimitError,

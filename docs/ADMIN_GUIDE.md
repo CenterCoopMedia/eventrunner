@@ -39,7 +39,7 @@ An admin account holds one of two tiers. The rail shows the tier under your addr
 | Tier | Sections | For |
 |---|---|---|
 | Operator | Everything below, plus Features, Branding, Access, voiding an invoice, reopening a paid invoice, closing a flagged card payment, changes to the invoice settings, and on Data export the ticket order, admission and contact message spreadsheets and the event data package | The person who set the site up and answers for the deployment |
-| Staff | Overview, Pages, Sessions, Organizations, Updates, Timeline, Media, Materials, Version history, Unpublished changes, Speakers, Attendees, Badges, Announcements, Scheduled reminders, Live updates, Ticketing, Invoices (write, issue, download, email, make a card payment link, mark paid and duplicate), Import records, Feedback, Feed moderation, Email log, Change requests, Event settings, and Data export (spreadsheets of sessions, speakers, organizations, and invoices) | The people who run the event day to day |
+| Staff | Overview, Pages, Sessions, Organizations, Updates, Timeline, Media, Materials, Version history, Unpublished changes, Speakers, Attendees, Badges, Announcements, Scheduled reminders, Live updates, Ticketing, Invoices (write, issue, download, email, make a card payment link, mark paid and duplicate), Import records, Feedback, Feed moderation, Email log, Change requests, Event settings, and Data export (spreadsheets of sessions, speakers, organizations and their representatives, feedback, and invoices) | The people who run the event day to day |
 
 Event settings are staff work because dates, venue, places, tracks, the register link, and social handles are content. Operators can change the sender name, reply-to address, social sharing image, and the announce and archive dates. Staff can read those values. Staff can read those values. No admin can change the from address or the mailing address in the email footer. Our team manages those settings on request.
 
@@ -189,7 +189,7 @@ The sign-in code email has fixed words. You write the words of other emails wher
 
 **Preview.** Choose an email, then **Phone** or **Laptop**. On a site in English and Spanish, choose the language too. The people, the order and the event in the preview are made up.
 
-**Send a test to yourself.** The email in the preview goes to the address you signed in with, and to nobody else. You can test your changes before you save them.
+**Send a test.** Choose yourself or a coworker in **Send the test to**, then select **Send a test**. The list has the people who can sign in to the admin of your site, after each has signed in once. The test starts with a line that says who sent it. You can test your changes before you save them.
 
 **Save changes.** Every email uses them within five minutes. A new site starts with **Picture header**. A site that is older than these designs keeps its present emails until somebody saves a design.
 
@@ -322,7 +322,7 @@ A sponsor or partner can keep its own profile current. You give one account acce
 
 **Add a representative.** Open the organization. Under **Representatives**, type the address the person signs in with and select **Add representative**. One account represents one organization at a time. A person who has already signed in to the site gets access at once: send them the link to `/profile/organization` on your site. Each addition writes an admin log entry.
 
-**Add a person who has not signed in yet.** Add their address the same way. The list shows **Waiting for sign-in since** and the date. Select **Copy sign-in link** and send the link to them: the site sends no email. Their access starts when they open that link and sign in with exactly this address. Until then the address gives nobody access. It waits with no end date, until the person signs in, you remove it, or the organization is deleted. The admin log records when you added the address and when the access started.
+**Add a person who has not signed in yet.** Add their address the same way. The list shows **Waiting for sign-in since** and the date. Select **Copy sign-in link** and send the link to them: the site sends no email. Their access starts when they open that link and sign in with exactly this address. Until then the address gives nobody access. It waits with no end date, until the person signs in, you remove it, or the organization or that person's account is deleted. The admin log records when you added the address and when the access started.
 
 **What a representative can change.** The short description, the longer text about the organization, and the website. Nothing else: the name, the logo, the tier, the order, visibility, the support text, and every other organization stay with staff. The server refuses any other field by name. The website must start with `http://` or `https://`.
 
@@ -714,7 +714,7 @@ The server refuses a delete in four cases, and says why:
 - Your own account.
 - An account with operator or staff access. An operator removes that access on the Access page first.
 - An account linked to a speaker. Delete the speaker record first, in Speakers.
-- An account that holds more than 494 claimed tickets. The refusal names the count, because one delete can release at most 494.
+- An account that holds more than 492 claimed tickets. The refusal names the count, because one delete can release at most 492.
 
 **If a delete stops part way.** When the account has left the directory but some of its data did not clear, the page keeps a notice with **Try the delete again**. The page does the same when the answer does not arrive, for example after a timeout or a dropped connection, because the delete may have started. Select it until the page says the account is deleted. Each retry clears only what is left, and records itself in the admin log. For up to an hour after the delete, the person's open session can still claim a ticket; a retry also releases a ticket claim made after the delete. A refusal made before anything was deleted, such as a speaker-linked account, shows in the record itself.
 
@@ -1032,7 +1032,7 @@ Staff and operators can email one announcement to an audience. A banner and an e
 
    On a bilingual site, **Spanish version (optional)** has a **Spanish subject** and a **Spanish message**, and a **Spanish button label** when the email has a button. Fill in all of them or none. People who use the site in Spanish get the Spanish version, and everyone else gets the English one. Leave them empty to send the English email to everyone. The Spanish button opens the same web address as the English one.
 3. Select **Preview email**. With a Spanish version, the preview shows both versions and how many recipients get the Spanish one. The preview states the recipient count, how many addresses are left out because they unsubscribed, the sender, and where the unsubscribe link goes. It shows the email with links and remote images turned off, and the plain text version. A preview sends nothing.
-4. Select **Send a test to me** to get one copy at your own address. The subject starts with "Test:". With a Spanish version you get a second copy in Spanish, and its subject starts with "Prueba:". Its unsubscribe link changes nothing.
+4. Choose yourself or a coworker in **Send the test to**, then select **Send test** to send one copy there. The list has the people who can sign in to the admin of your site, after each has signed in once. The copy starts with a line that says who sent it, and the subject starts with "Test:". With a Spanish version you get a second copy in Spanish, and its subject starts with "Prueba:". Its unsubscribe link changes nothing.
 5. Select **Send to N recipients**. A confirmation repeats the count. Select **Send to N recipients** in the confirmation to send, or **Go back**. A sent email cannot be recalled.
 
 Any edit after the preview removes the preview, so you confirm only what you saw. If someone registers or unsubscribes between the preview and the confirmation, the server refuses the send and asks you to preview again.
@@ -1206,6 +1206,7 @@ The event's records as spreadsheets, and the event data package for the handoff 
 | Speakers | Staff | Speaker ID, first and last name, email, organization, role, status, published sessions (live and not hidden), social handles, bio, headshot path in Storage |
 | Speaker logistics | Staff | Speaker ID, first and last name, email, travel, access needs, audio and video needs, last updated. Only speakers who answered. These answers are private and are not in the event data package, so share the file only with the people who arrange travel, access and the stage. |
 | Organizations and sponsors | Staff | Organization ID, name, state, hidden, tier, website, description, support description, logo path, order |
+| Organization representatives | Staff | Organization ID, organization, email, access (**Yes** or **Waiting for sign-in**), added. Not in the event data package. |
 | Ticket orders | Operator | Order ID, created, mode (live or test), source, status, payment status, purchaser email, currency, subtotal, discount, promo code, promo discount, tax, total, refund status, refunded, tickets, ticket IDs |
 | Admissions | Operator | Ticket ID, order ID, provider, ticket type, holder's first and last name, email, status, whether an account claimed it, checked in, purchased |
 | Contact messages | Operator | Message ID, sent, email, topic, message. Every message from the contact form. Not in the event data package. |
@@ -1224,7 +1225,13 @@ The page sends a package of up to 9 MB built from at most 50,000 stored document
 
 Set the event name, dates, time zone, venue, social accounts, milestones, places, movements, and map. Saving changes only the fields you edited. If another organizer changed one of those fields since you opened the page, the form names the conflict and keeps your edits. Open Event settings in a new tab, review the current values, and reapply the edits you want to save.
 
-On the site of an organization this page is **Site**. It holds the short name, the time zone, the email and contact settings, and the social accounts. The name, description and website are in the organizer profile, which **Edit organizer profile** opens.
+On the site of an organization this page is **Site**. It holds the short name, the time zone, the languages, the email and contact settings, and the social accounts. The name, description and website are in the organizer profile, which **Edit organizer profile** opens.
+
+**Languages.** Every site is in English. Under **Languages**, turn on **Offer the site in Spanish too** and save, and visitors can choose Spanish on the site. Menus and buttons change to Spanish. Each text you wrote stays in English until you add its Spanish: open **Spanish translation** in the editor of a page, a section, a content block, a session or a small event. You can write the Spanish texts before you turn this on.
+
+- **Language for a new visitor** is for a visitor whose browser is set to a language other than English or Spanish. Emails use it too when the site does not know the person's language. A browser set to Spanish opens the site in Spanish once some published text has its Spanish.
+- When you turn Spanish off, the site shows English only. Your Spanish texts stay saved, and they come back when you turn it on again. A person who registered in Spanish still gets their emails in Spanish.
+- Search engines learn about the Spanish pages when our team publishes your site the next time.
 
 **From address.** The address is shown as read-only text for all admins, including operators. To send from a different address, contact us. Operators can still edit the sender name and reply-to address. Staff can read those values.
 
