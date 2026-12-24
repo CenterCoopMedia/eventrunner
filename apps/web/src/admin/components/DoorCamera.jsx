@@ -50,7 +50,8 @@ export default function DoorCamera({ busy = false, paused, onCode, onClose, onRe
     let stream = null;
     let timer = null;
     let lock = null;
-    let last = { text: '', seenAt: 0 };
+    // When each code was last in the picture: two tickets can be in view together.
+    const seen = new Map();
     const stop = () => {
       open = false;
       clearTimeout(timer);
@@ -86,14 +87,16 @@ export default function DoorCamera({ busy = false, paused, onCode, onClose, onRe
             if (error?.noReader && open) { stop(); latest.current.onRefused(refusal(error)); }
           }
           if (!open) return;
-          const [code] = codes;
-          const text = code?.rawValue.trim();
           const now = Date.now();
-          if (text && text === last.text && now - last.seenAt < SAME_CODE_MS) last.seenAt = now;
-          else if (text && !latest.current.paused) {
-            last = { text, seenAt: now };
+          const texts = codes.map(({ rawValue }) => rawValue.trim()).filter(Boolean);
+          const read = (text) => now - seen.get(text) < SAME_CODE_MS;
+          // A second new ticket in the picture waits for the next frame.
+          const next = texts.find((text) => !read(text));
+          texts.filter(read).forEach((text) => seen.set(text, now));
+          if (next && !latest.current.paused) {
+            seen.set(next, now);
             navigator.vibrate?.(60);
-            latest.current.onCode(text);
+            latest.current.onCode(next);
           }
           timer = setTimeout(look, FRAME_MS);
         };

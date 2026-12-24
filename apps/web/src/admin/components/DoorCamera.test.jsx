@@ -32,6 +32,18 @@ describe('the door camera', () => {
     expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false }));
   });
 
+  it.each([
+    ['one at a time', (frame) => [{ rawValue: frame % 2 ? 'code-a' : 'code-b' }]],
+    ['both in each frame', () => [{ rawValue: 'code-a' }, { rawValue: 'code-b' }]],
+  ])('sends each of two tickets in the picture once, read %s', async (_name, codes) => {
+    let frame = 0;
+    library.detect.mockImplementation(async () => codes(frame += 1));
+    const given = props();
+    render(<DoorCamera {...given} />);
+    await waitFor(() => expect(library.detect.mock.calls.length).toBeGreaterThan(5), { timeout: 3_000 });
+    expect(given.onCode.mock.calls.flat().sort()).toEqual(['code-a', 'code-b']);
+  });
+
   it('changes to the library when the reader of the browser fails at a frame', async () => {
     vi.stubGlobal('BarcodeDetector', failing());
     library.detect.mockImplementation(seen('code-2'));
