@@ -37,12 +37,13 @@ const {
   reconcileFields,
   internals: { cell, cellOrNull, externalIdError, conflictNote, linkedByImport, matchNote, DELETED_NOTE },
 } = require('./recordImport.cjs');
+const { textKey } = require('./writtenValues.cjs');
 
 const TYPE = 'organizations';
 const DRAFTS = `${ORGANIZATIONS_COLLECTION}_drafts`;
 
 const FIELDS = Object.freeze([
-  { id: 'externalId', required: true },
+  { id: 'externalId' },
   { id: 'name', required: true },
   { id: 'slug' },
   { id: 'tier' },
@@ -54,7 +55,6 @@ const FIELDS = Object.freeze([
 const RECORD_FIELDS = Object.freeze(['name', 'tier', 'url', 'description', 'order']);
 
 function mappingError(mapping) {
-  if (!mapping.externalId) return 'mapping.externalId: map a column to the external ID';
   if (!mapping.name) return "mapping.name: map a column to the organization's name";
   return null;
 }
@@ -71,9 +71,16 @@ function orderValue(raw) {
   return Number.isFinite(number) ? number : raw;
 }
 
-function mapRow({ row, mapping }) {
-  const externalId = cell(row[mapping.externalId]);
-  const idError = externalIdError(externalId);
+/** An organization is its name when the file has no IDs. */
+function reference({ row, mapping }) {
+  const key = textKey(cell(row[mapping.name]));
+  return key && `name:${key}`;
+}
+
+function mapRow({ row, mapping, reference = '' }) {
+  const externalId = mapping.externalId ? cell(row[mapping.externalId]) : reference;
+  if (!mapping.externalId && !reference) return { ok: false, reasons: ['name: the row has no name'] };
+  const idError = mapping.externalId ? externalIdError(externalId) : null;
   if (idError) return { ok: false, externalId: externalId || null, reasons: [idError] };
 
   const values = {};
@@ -161,7 +168,7 @@ async function planUpdate({ db, tx, incoming, label, key, actor, now, matched = 
     tx.get(db.collection(ORGANIZATIONS_COLLECTION).doc(docId)),
   ]);
   const base = draftSnap.exists ? draftSnap.data() : liveSnap.exists ? liveSnap.data() : null;
-  if (!base) return { verdict: 'unchanged', docId, label, notes: [DELETED_NOTE] };
+  if (!base) return { verdict: 'unchanged', docId, label, deleted: true, notes: [DELETED_NOTE] };
   const current = withoutSeedFlag(contentFieldsOf(base));
 
   const { patch, conflicts } = reconcileFields({ incoming: incoming.fields, last: key.values, current });
@@ -200,6 +207,7 @@ module.exports = {
   docPath: DRAFTS,
   fields: FIELDS,
   mappingError,
+  reference,
   mapRow,
   planRow,
   internals: { RECORD_FIELDS, slugFromName, orderValue },

@@ -50,7 +50,7 @@ test.describe.serial('import records: upload -> preview -> import, organizations
     await expect(page.getByRole('heading', { level: 1, name: 'Import records' })).toBeVisible();
     await page.getByLabel('Record type', { exact: true }).selectOption('organizations');
     await uploadCsv(page);
-    await expect(page.getByLabel('Reference (required)', { exact: true })).toHaveValue('external_id');
+    await expect(page.getByLabel('Reference', { exact: true })).toHaveValue('external_id');
     await expect(page.getByLabel('Website', { exact: true })).toHaveValue('website');
 
     await page.getByRole('button', { name: 'Preview import' }).click();

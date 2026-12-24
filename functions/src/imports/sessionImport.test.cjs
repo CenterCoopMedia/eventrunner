@@ -93,7 +93,7 @@ test('mapRow: day by date or label, track by name or letter, place by name or id
   assert.deepEqual([two.input.values.dayId, two.input.values.track, two.input.values.placeId], ['day-1', 'B', 'room-2']);
 });
 
-test('mapRow: a day, track or place the event does not define is a row error that names it', () => {
+test('mapRow: a day or track the event does not define is a row error that names it; an unknown room is kept as the location text', () => {
   const context = { days: EVENT_CONFIG.days, tracks: EVENT_CONFIG.tracks, places: EVENT_CONFIG.venue.places };
   const mapped = sessionImport.mapRow({
     row: { ...ROW, Day: '2027-01-01', Track: 'Z', Room: 'Annex' },
@@ -101,7 +101,10 @@ test('mapRow: a day, track or place the event does not define is a row error tha
     context,
   });
   assert.equal(mapped.ok, false);
-  assert.deepEqual(mapped.reasons.map((r) => r.split(':')[0]), ['day', 'track', 'place']);
+  assert.deepEqual(mapped.reasons.map((r) => r.split(':')[0]), ['day', 'track']);
+  const room = sessionImport.mapRow({ row: { ...ROW, Room: 'Annex' }, mapping: MAPPING, context });
+  assert.deepEqual([room.input.values.placeId, room.input.values.location], [null, 'Annex']);
+  assert.match(room.notes[0], /^place: "Annex" is not a room in event settings/);
 });
 
 test('mapRow: a date two days share is a row error that names them; their labels and ids still match, issue 1994', () => {
@@ -192,7 +195,7 @@ test('speakers link by speaker external ID or by slug; an unknown one is a row e
   assert.deepEqual(db.read('cmsSchedule_drafts', 'verification-at-speed').speakerIds, ['spk-a', 'spk-b']);
   assert.equal(commit.body.rows[1].verdict, 'error');
   assert.deepEqual(commit.body.rows[1].reasons, [
-    'speakers: "SPK-404" matches no speaker external ID or slug. Import the speakers first.',
+    'speakers: "SPK-404" is not a speaker on this site. Add or import the speaker first, or correct the name.',
   ]);
 });
 
@@ -249,7 +252,6 @@ test('the shared session validator refuses a bad row, and its message reaches th
   const { preview } = await previewAndCommit(db, body([{ ...ROW, Start: '11:00', End: '10:00', Abstract: '' }]));
   assert.equal(preview.body.rows[0].verdict, 'error');
   assert.deepEqual(preview.body.rows[0].reasons, [
-    'description: must be a non-empty public description',
     'endTime: must be after startTime',
   ]);
   assert.deepEqual(db.ids('cmsSchedule_drafts'), []);
@@ -409,4 +411,44 @@ test('a session staff deleted is not created again', async () => {
   assert.equal(commit.body.rows[0].verdict, 'unchanged');
   assert.match(commit.body.rows[0].notes[0], /deleted in the admin panel/);
   assert.deepEqual(db.ids('cmsSchedule_drafts'), []);
+});
+
+// The event runs on Thursday, November 12 and Friday, November 13, 2026, 8 to 6.
+const SHEET_MAPPING = { title: 'Session', day: 'Day', startTime: 'Time', place: 'Room', speakers: 'Speakers' };
+const SHEET = [
+  { Session: 'Opening keynote', Day: 'Thursday', Time: '9:00 AM - 9:45 AM', Room: 'Hall 1', Speakers: 'Ada Lovelace' },
+  { Session: 'Lunch', Day: '11/12/2026', Time: '12 – 1', Room: '', Speakers: '' },
+  { Session: 'Data clinic', Day: 'Fri Nov 13', Time: '1:30-2:15', Room: 'Annex', Speakers: 'Hopper, Grace and Ada Lovelace' },
+  { Session: 'Lunch', Day: 'viernes', Time: '12pm to 1pm', Room: '', Speakers: '' },
+];
+const sheetBody = (rows) => ({ type: 'sessions', mapping: SHEET_MAPPING, rows });
+
+test('a plain sheet with no IDs imports: written days, one time column, rooms not set up yet and speaker names', async () => {
+  const db = makeDb(speakerSeed());
+  const { commit } = await previewAndCommit(db, sheetBody(SHEET));
+  assert.deepEqual(commit.body.rows.map((r) => [r.verdict, r.externalId, r.docId]), [
+    ['create', null, 'opening-keynote'], ['create', null, 'lunch'], ['create', null, 'data-clinic'], ['create', null, 'lunch-2'],
+  ]);
+  const drafts = commit.body.rows.map((r) => db.read('cmsSchedule_drafts', r.docId));
+  assert.deepEqual(drafts.map((d) => [d.dayId, d.startTime, d.endTime]), [
+    ['day-1', '09:00', '09:45'], ['day-1', '12:00', '13:00'], ['day-2', '13:30', '14:15'], ['day-2', '12:00', '13:00'],
+  ]);
+  assert.deepEqual(drafts[2].speakerIds, ['spk-b', 'spk-a']);
+  assert.equal(drafts[2].location, 'Annex');
+  // A time read as the afternoon says so.
+  assert.ok(commit.body.rows[2].notes.includes('startTime: "1:30" is read as 1:30 PM.'));
+
+  // The title finds the same sessions again; a corrected row changes only its own.
+  const again = await previewAndCommit(db, sheetBody(SHEET.map((row, i) => (i === 3 ? { ...row, Time: '12:30pm - 1pm' } : row))));
+  assert.deepEqual(again.commit.body.rows.map((r) => r.verdict), ['unchanged', 'unchanged', 'unchanged', 'update']);
+  assert.equal(db.read('cmsSchedule_drafts', 'lunch-2').startTime, '12:30');
+});
+
+test('a repeated title keeps its own session when an earlier row with that title had an error', async () => {
+  const db = makeDb();
+  const rows = [{ ...SHEET[1], Day: 'someday' }, SHEET[3]];
+  const first = await previewAndCommit(db, sheetBody(rows));
+  assert.deepEqual(first.commit.body.rows.map((r) => r.verdict), ['error', 'create']);
+  const fixed = await previewAndCommit(db, sheetBody([SHEET[1], SHEET[3]]));
+  assert.deepEqual(fixed.commit.body.rows.map((r) => r.verdict), ['create', 'unchanged']);
 });

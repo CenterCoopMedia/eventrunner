@@ -18,12 +18,19 @@
  * FRIENDLY VALUES. A file names a day, a track and a room the way people
  * do, so each one resolves against config/event before it is stored:
  *
- *   day      the day's id, its date (YYYY-MM-DD) or its label
+ *   day      the day's id, its date (YYYY-MM-DD) or its label, or a written
+ *            day that fits one event day ("Thursday", "May 13", "5/13/2027")
  *   track    the track letter or the track name
- *   place    the place id or the place name
- *   times    24-hour "09:30" or 12-hour "9:30 AM", stored as "09:30"
- *   speakers speaker external IDs (from a speaker import) or speaker slugs,
- *            separated by ";" or "|"
+ *   place    the place id or the place name. A room the event does not have
+ *            is kept as the public location text, with a note, so a new
+ *            event does not have to enter its rooms before its sessions
+ *   times    24-hour "09:30" or 12-hour "9:30 AM", stored as "09:30". The
+ *            start column can hold both ends ("9 - 9:45 AM"). A time with no
+ *            AM or PM that only fits the event day in the afternoon is read
+ *            as PM, with a note
+ *   speakers speaker external IDs (from a speaker import), speaker slugs or
+ *            speaker names, separated by ";", "|", a line break, or a comma
+ *            or "and" between names
  *   materialsNotNeeded  "yes" sets the mark; "no" or a blank cell clears
  *            it. y/n, true/false and 1/0 work too. The mark is stored as
  *            true or null, as the editor stores it, so a cleared mark and
@@ -43,7 +50,7 @@
  * a new session with a "-2" suffix and a note that names the other one.
  */
 
-const { generateSlug } = require('shared/slug');
+const { generateSlug, generateSpeakerSlug } = require('shared/slug');
 const { contentFieldsOf, writeDraft, isValidDocId } = require('../cms/store.cjs');
 const { withoutSeedFlag } = require('./seedFlag.cjs');
 const { validateSpeakerReferences } = require('../speakers/references.cjs');
@@ -59,10 +66,13 @@ const {
   },
 } = require('./recordImport.cjs');
 
+const { daysNamed, splitName, splitTimeRange, textKey } = require('./writtenValues.cjs');
+const { internals: { nameReference } } = require('./speakerImport.cjs');
+
 const TYPE = 'sessions';
 
 const FIELDS = Object.freeze([
-  { id: 'externalId', required: true },
+  { id: 'externalId' },
   { id: 'title', required: true },
   { id: 'description' },
   { id: 'day' },
@@ -96,10 +106,11 @@ const SESSION_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_SESSION_ID_LENGTH = 100;
 /** How many "-2", "-3"… suffixes a derived session id tries. */
 const MAX_ID_SUFFIX = 50;
-const SPEAKER_SPLIT_RE = /[;|]/;
+const SPEAKER_SPLIT_RE = /[;|\n]/;
+// Between names in one cell, tried in this order: "Hopper, Grace and Ada Lovelace" is two people.
+const NAME_SEPARATORS = [/\s*(?:&|\band\b|\by\b)\s*/i, /\s*,\s*/];
 
 function mappingError(mapping) {
-  if (!mapping.externalId) return 'mapping.externalId: map a column to the external ID';
   if (!mapping.title) return 'mapping.title: map a column to the session title';
   return null;
 }
@@ -136,14 +147,23 @@ function resolveDay(raw, days) {
       reason: `day: "${raw}" has ${onDate.length} days. Use one of their IDs: ${onDate.map((d) => (d.label ? `${d.id} (${d.label})` : d.id)).join(', ')}.`,
     };
   }
-  const day = byId ?? onDate[0] ?? days.find((d) => lower(d.label) === wanted);
+  const exact = byId ?? onDate[0] ?? days.find((d) => lower(d.label) === wanted);
+  const named = exact ? [] : daysNamed(raw, days);
+  if (named.length > 1) {
+    return {
+      ok: false,
+      reason: `day: "${raw}" fits ${named.length} event days. Use the date, or one of their IDs: ${named.map((d) => (d.label ? `${d.id} (${d.label})` : d.id)).join(', ')}.`,
+    };
+  }
+  const day = exact ?? named[0];
   return day ? { ok: true, value: day.id } : {
     ok: false,
-    reason: `day: "${raw}" is not one of the event's days. Use the day's ID, date or label from event settings.`,
+    reason: `day: "${raw}" is not one of the event's days. Use its date or its label from event settings.`,
   };
 }
 
 function resolveTrack(raw, tracks) {
+  if (tracks.length === 0) return { ok: false, reason: 'track: the event has no tracks yet. Add them in event settings, or do not import this column.' };
   const wanted = lower(raw);
   const track = tracks.find((t) => lower(t.letter) === wanted) ?? tracks.find((t) => lower(t.name) === wanted);
   return track ? { ok: true, value: track.letter } : {
@@ -207,6 +227,47 @@ function normalizeClock(raw) {
   return text;
 }
 
+const HAS_HALF_RE = /[ap]\.?\s*m\.?$/i;
+const minutes = (clock) => (/^\d{2}:\d{2}$/.test(clock ?? '') ? Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3)) : null);
+const afternoon = (clock) => `${Number(clock.slice(0, 2)) + 12}${clock.slice(2)}`;
+
+/**
+ * The row's start and end. "1:00" on a day that runs 9 to 5 can only mean the
+ * afternoon, and a sheet that writes it seldom says PM. A leading zero
+ * ("01:00") is a 24-hour time and is left alone.
+ */
+function readTimes({ row, mapping, day, days }) {
+  const text = (field) => (mapping[field] ? cellOrNull(row[mapping[field]]) : null);
+  const raw = { startTime: text('startTime'), endTime: text('endTime') };
+  const range = raw.endTime === null ? splitTimeRange(raw.startTime) : null;
+  if (range) Object.assign(raw, { startTime: range.start, endTime: range.end });
+  const values = {};
+  if (mapping.startTime) values.startTime = raw.startTime && normalizeClock(raw.startTime);
+  if (mapping.endTime || range) values.endTime = raw.endTime && normalizeClock(raw.endTime);
+
+  const window = day ? [day] : days;
+  const opens = Math.min(...window.map((d) => minutes(d.startTime) ?? 0));
+  const closes = Math.max(...window.map((d) => minutes(d.endTime) ?? 0));
+  const notes = [];
+  const shift = (field, tooEarly, latest) => {
+    const at = minutes(values[field]);
+    if (at === null || at >= 720 || /^0/.test(raw[field]) || HAS_HALF_RE.test(raw[field])) return;
+    if (!tooEarly(at) || at + 720 > latest) return;
+    values[field] = afternoon(values[field]);
+    notes.push(`${field}: "${raw[field]}" is read as ${raw[field]} PM.`);
+  };
+  shift('startTime', (at) => at < opens, closes);
+  const start = minutes(values.startTime);
+  if (start !== null) shift('endTime', (at) => at <= start, closes);
+  return { values, notes };
+}
+
+/** A session is its title when the file has no IDs. */
+function reference({ row, mapping }) {
+  const key = textKey(cell(row[mapping.title]));
+  return key && `title:${key}`;
+}
+
 /** The session id a title suggests. */
 function sessionIdFromTitle(title) {
   return generateSlug(String(title ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, ''))
@@ -218,20 +279,17 @@ function sessionIdFromTitle(title) {
  * One row as the session fields it maps, with days, tracks, places and
  * times resolved. Speaker tokens are resolved in planRow, which can read.
  */
-function mapRow({ row, mapping, context }) {
-  const externalId = cell(row[mapping.externalId]);
-  const idError = externalIdError(externalId);
+function mapRow({ row, mapping, context, reference = '' }) {
+  const externalId = mapping.externalId ? cell(row[mapping.externalId]) : reference;
+  if (!mapping.externalId && !reference) return { ok: false, reasons: ['title: the row has no title'] };
+  const idError = mapping.externalId ? externalIdError(externalId) : null;
   if (idError) return { ok: false, externalId: externalId || null, reasons: [idError] };
 
   const reasons = [];
+  const notes = [];
   const values = {};
   for (const field of ['title', 'description', 'location', 'recordingUrl']) {
     if (mapping[field]) values[STORED_FIELD[field]] = cellOrNull(row[mapping[field]]);
-  }
-  for (const field of ['startTime', 'endTime']) {
-    if (!mapping[field]) continue;
-    const raw = cellOrNull(row[mapping[field]]);
-    values[field] = raw === null ? null : normalizeClock(raw);
   }
   for (const [field, resolve, list] of [
     ['day', resolveDay, context.days],
@@ -246,8 +304,15 @@ function mapRow({ row, mapping, context }) {
     }
     const resolved = resolve(raw, list);
     if (resolved.ok) values[STORED_FIELD[field]] = resolved.value;
-    else reasons.push(resolved.reason);
+    else if (field === 'place' && !values.location) {
+      values.placeId = null;
+      values.location = raw;
+      notes.push(`place: "${raw}" is not a room in event settings, so it is saved as the location text.`);
+    } else reasons.push(resolved.reason);
   }
+  const times = readTimes({ row, mapping, day: context.days.find((d) => d.id === values.dayId), days: context.days });
+  Object.assign(values, times.values);
+  notes.push(...times.notes);
   if (mapping.materialsNotNeeded) {
     const resolved = resolveYesNo('materialsNotNeeded', cellOrNull(row[mapping.materialsNotNeeded]));
     if (resolved.ok) values.materialsNotNeeded = resolved.value;
@@ -262,30 +327,50 @@ function mapRow({ row, mapping, context }) {
     reasons.push(`slug: "${slug}" is not a usable session ID. Use lowercase letters, digits and single hyphens.`);
   }
   if (reasons.length > 0) return { ok: false, externalId, reasons };
-  return { ok: true, externalId, input: { values, speakerTokens, slug } };
+  return { ok: true, externalId, input: { values, speakerTokens, slug }, notes };
 }
 
-/**
- * Speaker tokens → speaker document ids, read in the row's transaction.
- * A token is a speaker's external ID first, then a speaker slug.
- */
+/** One token as a speaker: its external ID, its slug, then the name a person has. */
+async function findSpeaker({ db, tx, token }) {
+  const name = splitName(token);
+  for (const key of [token, nameReference(name)]) {
+    const keySnap = await tx.get(db.collection(RECORD_IMPORTS).doc(importKeyId('speakers', key)));
+    const keyed = keySnap.exists ? keySnap.data()?.docId : null;
+    const speaker = keyed ? await tx.get(db.collection('speakers').doc(keyed)) : null;
+    if (speaker?.exists) return speaker;
+  }
+  for (const slug of new Set([token, generateSpeakerSlug(name.firstName, name.lastName)])) {
+    const bySlug = slug ? await tx.get(db.collection('speakers').where('slug', '==', slug).limit(1)) : null;
+    if (bySlug?.docs[0]) return bySlug.docs[0];
+  }
+  return null;
+}
+
+/** One written cell part as [name, speaker or null] pairs: one person whole, or a list of names. */
+async function findSpeakers({ db, tx, written, separators = NAME_SEPARATORS }) {
+  const speaker = await findSpeaker({ db, tx, token: written });
+  if (speaker || separators.length === 0) return [[written, speaker]];
+  const [separator, ...rest] = separators;
+  const found = [];
+  for (const name of written.split(separator).filter(Boolean)) {
+    found.push(...await findSpeakers({ db, tx, written: name, separators: rest }));
+  }
+  return found;
+}
+
+/** Speaker tokens → speaker document ids, read in the row's transaction. */
 async function resolveSpeakers({ db, tx, tokens }) {
   const ids = [];
   const reasons = [];
-  for (const token of tokens) {
-    const keySnap = await tx.get(db.collection(RECORD_IMPORTS).doc(importKeyId('speakers', token)));
-    const keyed = keySnap.exists ? keySnap.data()?.docId : null;
-    let speaker = keyed ? await tx.get(db.collection('speakers').doc(keyed)) : null;
-    if (!speaker?.exists) {
-      const bySlug = await tx.get(db.collection('speakers').where('slug', '==', token).limit(1));
-      speaker = bySlug.docs[0] ?? null;
-    }
-    if (!speaker?.exists) {
-      reasons.push(`speakers: "${token}" matches no speaker external ID or slug. Import the speakers first.`);
-    } else if (speaker.data()?.status === 'removed') {
-      reasons.push(`speakers: "${token}" is a removed speaker. Restore the speaker on the Speakers page, or take them off this row.`);
-    } else if (!ids.includes(speaker.id)) {
-      ids.push(speaker.id);
+  for (const written of tokens) {
+    for (const [token, speaker] of await findSpeakers({ db, tx, written })) {
+      if (!speaker) {
+        reasons.push(`speakers: "${token}" is not a speaker on this site. Add or import the speaker first, or correct the name.`);
+      } else if (speaker.data()?.status === 'removed') {
+        reasons.push(`speakers: "${token}" is a removed speaker. Restore the speaker on the Speakers page, or take them off this row.`);
+      } else if (!ids.includes(speaker.id)) {
+        ids.push(speaker.id);
+      }
     }
   }
   return { ids, reasons };
@@ -405,7 +490,7 @@ async function planUpdate({ db, tx, validationTx, incoming, key, actor, now, mat
     tx.get(db.collection(SESSIONS).doc(docId)),
   ]);
   const base = draftSnap.exists ? draftSnap.data() : liveSnap.exists ? liveSnap.data() : null;
-  if (!base) return { verdict: 'unchanged', docId, label: incoming.title ?? null, notes: [DELETED_NOTE] };
+  if (!base) return { verdict: 'unchanged', docId, label: incoming.title ?? null, deleted: true, notes: [DELETED_NOTE] };
   const current = withoutSeedFlag(contentFieldsOf(base));
 
   const { patch, conflicts } = reconcileFields({ incoming, last: key.values, current });
@@ -443,6 +528,8 @@ module.exports = {
   fields: FIELDS,
   mappingError,
   loadContext,
+  reference,
+  referenceRepeats: true,
   mapRow,
   planRow,
   internals: { STORED_FIELD, normalizeClock, sessionIdFromTitle, resolveDay, resolveTrack, resolvePlace, resolveYesNo },

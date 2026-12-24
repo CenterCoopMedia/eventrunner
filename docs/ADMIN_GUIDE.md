@@ -966,8 +966,8 @@ Add speakers, sessions, organizations (sponsors and partners) and registrations 
 **Steps.**
 
 1. Select the **Record type**: Speakers, Sessions, Organizations or Registrations. Import speakers before sessions, so that the sessions can name their speakers.
-2. Choose the CSV file. The first row names the columns. A file can have up to 500 rows and 5 MB. A cell can have up to 5000 characters. Split a larger file.
-3. Under **Columns**, point each field at a column of the file. A column with the template's header, or with the field's name, is selected for you. A field set to **Not in this file** is never read or changed. Only the columns you map leave your browser.
+2. Choose the CSV file. In Excel or Google Sheets, save or download the sheet as CSV. The first row names the columns; a title above the column names is skipped. A file can have up to 500 rows and 5 MB. A cell can have up to 5000 characters. Split a larger file.
+3. Under **Columns**, point each field at a column of the file. A column with the template's header, the field's name or a common word for it (such as **Speaker name**, **Org** or **Room**) is selected for you. **More columns** holds the fields that most files do not have. A field set to **Not in this file** is never read or changed. Only the columns you map leave your browser.
 4. Select **Preview import**. The preview lists each row with its result: **New**, **Update**, **Matches existing**, **No change** or **Error**, and the reason for each error. Nothing is saved yet.
 5. Select **Import N speakers as drafts** (the words name the type and count). Rows with an error are skipped. The import checks each record again as it saves it, so a field someone edited after your preview keeps their edit, and a record deleted after your preview is not made again. The result lists what happened to each row, and the import writes one row to the audit log.
 
@@ -975,13 +975,22 @@ If the file or the mapping changes after the preview, the import is refused. Pre
 
 **CSV quotes.** Enclose a cell with a comma, quote or line break in double quotes. Double each quote inside that cell: `"John ""JJ"" Smith"`. The import refuses an unclosed quote, a quote in an unquoted cell, or text after a closing quote, and shows the CSV syntax error. These rules also apply to ticket and proposal CSV imports. A file-read failure has a separate message.
 
-**The external ID.** Each row needs an ID from the source system that stays the same each time you export the file, for example a registration number. The import uses it to find the record it made the last time:
+**How sessions can be written.**
+
+- Event day: its date, its label, or a written day that fits one event day, such as `Thursday`, `May 13` or `5/13/2027`.
+- Times: `9:30 AM` or `09:30`. If the file has one time column, map it to **Start time**: `9:00 AM - 9:45 AM` gives both times. A time without AM or PM that fits the event day only in the afternoon is read as PM, and the preview says so.
+- Room: the name of a room in event settings. Any other room is saved as the location text, with a note.
+- Speakers: their names, separated by a semicolon, a comma or `and`. References and page links work too.
+- Description: it can be empty, for example for lunch.
+
+**How a row finds its record.** A file from an event system can have an ID for each row, for example a registration number. Map it to **Reference** under **More columns**. A file without one needs no change: a speaker or an organization is found by its name, and a session by its title. The import uses this to find the record it made the last time:
 
 - Import the same file again, and nothing changes.
 - Change a value in the file and import it again, and that field changes in the draft. Other fields do not change.
 - If you edited a field in the admin panel and the file also changes that field, the import keeps your edit. The row shows a note that names the field.
 - A field you map for the first time fills only an empty field. A value already in the record is kept, with a note.
-- If you deleted a record that an import made, the import does not make it again. To make it again, give the row a new external ID.
+- If you deleted a record that an import made, the import does not make it again. To make it again, give the row a new reference. In a file without references, the row makes the record again, and the preview says so.
+- In a file without references, a corrected name or title is a new record. Correct the name in the admin panel instead. A name on two rows is an error on the second row; a session title can repeat.
 - After the import keeps your edit, the file's value counts as imported. If you later undo your edit, importing the same file does not bring the file's value back. Type it in the editor, or change it in the file. The same is true if you discard a speaker change that an import queued.
 
 **Records you made before the import.** A row that no import has seen before is matched to a record that already exists, so the import does not make a second copy. The row shows **Matches existing** and names the record. The import links the row's external ID to that record. It fills the record's empty fields and keeps every value the record has, with a note for each field where the file differs.

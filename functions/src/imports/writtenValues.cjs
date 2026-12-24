@@ -1,0 +1,94 @@
+'use strict';
+
+/**
+ * Names, days and times as people write them in a spreadsheet, for the record
+ * import. Each reader answers only when the text has one meaning for this
+ * event, so a guess never lands in the schedule without a word in the preview.
+ */
+
+const plain = (text) => String(text ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Text as a key: case, accents and spacing do not make two records of one. */
+const textKey = (text) => plain(text).replace(/\s+/g, ' ');
+
+// "Rivera, PhD" is one person with a degree, not "PhD Rivera".
+const NAME_SUFFIX_RE = /^(?:jr|sr|ii|iii|iv|ph\.?d|m\.?d|ed\.?d|j\.?d|esq|mba|mfa|ma|ms|msw|rn|cpa)\.?$/i;
+
+/** "Ada Lovelace" or "Lovelace, Ada" as a first name and the rest. */
+function splitName(name) {
+  const text = String(name ?? '').trim();
+  const comma = text.match(/^([^,]+),\s*([^,]+)$/);
+  if (comma && !NAME_SUFFIX_RE.test(comma[2].trim())) return { firstName: comma[2].trim(), lastName: comma[1].trim() };
+  const [firstName = '', ...rest] = text.split(/\s+/);
+  return { firstName, lastName: rest.join(' ') };
+}
+
+const WEEKDAYS = [
+  ['sunday', 'sun', 'domingo'], ['monday', 'mon', 'lunes'], ['tuesday', 'tue', 'tues', 'martes'],
+  ['wednesday', 'wed', 'miercoles'], ['thursday', 'thu', 'thur', 'thurs', 'jueves'],
+  ['friday', 'fri', 'viernes'], ['saturday', 'sat', 'sabado'],
+];
+const MONTHS = [
+  ['january', 'jan', 'enero'], ['february', 'feb', 'febrero'], ['march', 'mar', 'marzo'], ['april', 'apr', 'abril'],
+  ['may', 'mayo'], ['june', 'jun', 'junio'], ['july', 'jul', 'julio'], ['august', 'aug', 'agosto'],
+  ['september', 'sep', 'sept', 'septiembre'], ['october', 'oct', 'octubre'], ['november', 'nov', 'noviembre'],
+  ['december', 'dec', 'diciembre'],
+];
+const FILLER = new Set(['de', 'del', 'of', 'the']);
+const fullYear = (text) => (text.length === 2 ? 2000 + Number(text) : Number(text));
+
+/** What a written date says: each reading is a set of parts a day must have. */
+function dateReadings(raw) {
+  const text = plain(raw).replace(/\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?$/, '');
+  const numeric = text.match(/^(?:([a-z]+)[\s,.]+)?(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}|\d{2}))?$/);
+  if (numeric) {
+    const [, word, a, b, year] = numeric;
+    const weekday = word ? WEEKDAYS.findIndex((names) => names.includes(word)) : null;
+    if (weekday === -1) return [];
+    const rest = { ...(weekday === null ? {} : { weekday }), ...(year ? { year: fullYear(year) } : {}) };
+    // Month first or day first: the event's own days decide.
+    return [{ ...rest, month: Number(a), date: Number(b) }, { ...rest, month: Number(b), date: Number(a) }];
+  }
+  const parts = {};
+  for (const token of text.replace(/[,.]/g, ' ').split(/\s+/).filter((word) => word && !FILLER.has(word))) {
+    const weekday = WEEKDAYS.findIndex((names) => names.includes(token));
+    const month = MONTHS.findIndex((names) => names.includes(token));
+    const date = token.match(/^(\d{1,2})(?:st|nd|rd|th)?$/);
+    if (weekday !== -1 && parts.weekday === undefined) parts.weekday = weekday;
+    else if (month !== -1 && parts.month === undefined) parts.month = month + 1;
+    else if (date && parts.date === undefined) parts.date = Number(date[1]);
+    else if (/^\d{4}$/.test(token) && parts.year === undefined) parts.year = Number(token);
+    else return [];
+  }
+  const names = parts.month !== undefined && parts.date !== undefined;
+  return names || (parts.weekday !== undefined && parts.month === undefined) ? [parts] : [];
+}
+
+/** The event days a written date can mean ("Thursday", "May 13", "5/13/2027"). */
+function daysNamed(raw, days) {
+  const readings = dateReadings(raw);
+  return days.filter((day) => {
+    const at = new Date(`${day.date}T00:00:00Z`);
+    if (Number.isNaN(at.getTime())) return false;
+    const has = { weekday: at.getUTCDay(), month: at.getUTCMonth() + 1, date: at.getUTCDate(), year: at.getUTCFullYear() };
+    return readings.some((parts) => Object.entries(parts).every(([part, value]) => has[part] === value));
+  });
+}
+
+/** "9:00 AM - 9:45 AM" as its two ends, or null when it is not two times. */
+function splitTimeRange(raw) {
+  const ends = String(raw ?? '').split(/\s*(?:-|\u2013|\u2014|\bto\b|\buntil\b)\s*/i);
+  if (ends.length !== 2 || !ends.every((end) => /^\d{1,2}(?::\d{2})?\s*(?:[ap]\.?\s*m\.?)?$/i.test(end.trim()))) return null;
+  const [start, end] = ends.map((text) => text.trim().replace(/^\d{1,2}$/, '$&:00'));
+  const half = end.match(/[ap]\.?\s*m\.?$/i);
+  // "9 - 9:45 AM" and "11 - 1 PM": one mark for both, unless the start would then come after the end.
+  if (half && !/[ap]\.?\s*m\.?$/i.test(start)) {
+    const hour = (text) => Number(text.match(/^\d{1,2}/)[0]) % 12;
+    const later = hour(start) > hour(end);
+    const mark = later ? (/^p/i.test(half[0]) ? 'AM' : 'PM') : half[0];
+    return { start: Number(start.match(/^\d{1,2}/)[0]) > 12 ? start : `${start} ${mark}`, end };
+  }
+  return { start, end };
+}
+
+module.exports = { daysNamed, splitName, splitTimeRange, textKey };

@@ -14,7 +14,7 @@
  * @param {string} text
  * @returns {string[][]}
  */
-export function parseCsv(text) {
+export function parseCsv(text, delimiter = ',') {
   const rows = [];
   let row = [];
   let field = '';
@@ -52,7 +52,7 @@ export function parseCsv(text) {
     if (c === '"') {
       if (field || closedQuote) throw new SyntaxError('CSV quotes must enclose the whole field.');
       inQuotes = true;
-    } else if (c === ',') {
+    } else if (c === delimiter) {
       endField();
     } else if (c === '\n') {
       endRow();
@@ -69,20 +69,30 @@ export function parseCsv(text) {
   return rows;
 }
 
+/** The mark between cells: a spreadsheet set to Spanish or German writes ";", and some exports write tabs. */
+function delimiterOf(text) {
+  const lines = String(text ?? '').split(/\r?\n/, 10);
+  const linesWith = (mark) => lines.filter((line) => line.includes(mark)).length;
+  return [',', ';', '\t'].reduce((best, mark) => (linesWith(mark) > linesWith(best) ? mark : best));
+}
+
+const filledCells = (cells) => cells.filter((cell) => cell.trim() !== '').length;
+
 /**
  * Parse a CSV file's text into headers + row objects keyed by the header.
- * Blank trailing rows (a common trailing-newline artifact) are dropped.
+ * Blank rows are dropped, and so is a title above the column names: a first
+ * row with one filled cell when a later row has more.
  *
  * @param {string} text
  * @returns {{ headers: string[], rows: Record<string,string>[] }}
  */
 export function parseCsvFile(text) {
-  const table = parseCsv(text);
+  const table = parseCsv(text, delimiterOf(text)).filter((cells) => filledCells(cells) > 0);
   if (table.length === 0) return { headers: [], rows: [] };
-  const [headerRow, ...rest] = table;
+  const top = table.findIndex((cells) => filledCells(cells) > 1);
+  const [headerRow, ...rest] = table.slice(Math.max(top, 0));
   const headers = headerRow.map((h) => h.trim());
   const rows = rest
-    .filter((cells) => cells.some((cell) => cell.trim() !== ''))
     .map((cells) => Object.fromEntries(headers.map((h, i) => [h, cells[i] ?? ''])));
   return { headers, rows };
 }

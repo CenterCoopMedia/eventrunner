@@ -43,12 +43,13 @@ const {
   reconcileFields,
   internals: { cell, externalIdError, conflictNote, isPlainObject, linkedByImport, matchNote, DELETED_NOTE },
 } = require('./recordImport.cjs');
+const { splitName, textKey } = require('./writtenValues.cjs');
 
 const TYPE = 'speakers';
 
 /** The fields a column can be mapped to. */
 const FIELDS = Object.freeze([
-  { id: 'externalId', required: true },
+  { id: 'externalId' },
   { id: 'firstName' },
   { id: 'lastName' },
   { id: 'name' },
@@ -63,7 +64,6 @@ const FIELDS = Object.freeze([
 const RECORD_FIELDS = Object.freeze(['firstName', 'lastName', 'slug', 'email', 'organization', 'jobTitle', 'bio']);
 
 function mappingError(mapping) {
-  if (!mapping.externalId) return 'mapping.externalId: map a column to the external ID';
   const hasSplit = Boolean(mapping.firstName && mapping.lastName);
   if (!hasSplit && !mapping.name) {
     return 'mapping.firstName: map the first and last name columns, or a full name column';
@@ -71,31 +71,31 @@ function mappingError(mapping) {
   return null;
 }
 
-/** Split "Ada Lovelace" into its first word and the rest. */
-function splitName(name) {
-  const parts = name.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return { firstName: '', lastName: '' };
-  if (parts.length === 1) return { firstName: parts[0], lastName: '' };
-  return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
+/** The reference a person's name gives. A session names its speakers the same way. */
+function nameReference({ firstName, lastName }) {
+  const key = textKey(`${firstName} ${lastName}`);
+  return key && `name:${key}`;
 }
+
+function rowName({ row, mapping }) {
+  const firstName = mapping.firstName ? cell(row[mapping.firstName]) : '';
+  const lastName = mapping.lastName ? cell(row[mapping.lastName]) : '';
+  return firstName || lastName || !mapping.name ? { firstName, lastName } : splitName(cell(row[mapping.name]));
+}
+
+const reference = (args) => nameReference(rowName(args));
 
 /**
  * One row as a speaker payload. A blank name is kept blank, so the shared
  * validator names it; a blank slug means "derive it from the name".
  */
-function mapRow({ row, mapping }) {
-  const externalId = cell(row[mapping.externalId]);
-  const idError = externalIdError(externalId);
+function mapRow({ row, mapping, reference = '' }) {
+  const externalId = mapping.externalId ? cell(row[mapping.externalId]) : reference;
+  if (!mapping.externalId && !reference) return { ok: false, reasons: ['name: the row has no name'] };
+  const idError = mapping.externalId ? externalIdError(externalId) : null;
   if (idError) return { ok: false, externalId: externalId || null, reasons: [idError] };
 
-  const payload = {};
-  let firstName = mapping.firstName ? cell(row[mapping.firstName]) : '';
-  let lastName = mapping.lastName ? cell(row[mapping.lastName]) : '';
-  if (!firstName && !lastName && mapping.name) {
-    ({ firstName, lastName } = splitName(cell(row[mapping.name])));
-  }
-  payload.firstName = firstName;
-  payload.lastName = lastName;
+  const payload = rowName({ row, mapping });
   for (const field of ['slug', 'email', 'organization', 'jobTitle', 'bio']) {
     if (mapping[field]) payload[field] = cell(row[mapping[field]]);
   }
@@ -205,7 +205,7 @@ async function planUpdate({ db, tx, payload, key, claimed, actor, now, matched =
   const ref = db.collection(SPEAKERS).doc(docId);
   const snap = await tx.get(ref);
   if (!snap.exists) {
-    return { verdict: 'unchanged', docId, label: labelOf(payload), notes: [DELETED_NOTE] };
+    return { verdict: 'unchanged', docId, label: labelOf(payload), deleted: true, notes: [DELETED_NOTE] };
   }
   const stored = snap.data();
   const published = isPubliclyVisibleSpeaker(stored);
@@ -291,7 +291,8 @@ module.exports = {
   docPath: SPEAKERS,
   fields: FIELDS,
   mappingError,
+  reference,
   mapRow,
   planRow,
-  internals: { RECORD_FIELDS, splitName, incomingValues },
+  internals: { RECORD_FIELDS, incomingValues, nameReference },
 };

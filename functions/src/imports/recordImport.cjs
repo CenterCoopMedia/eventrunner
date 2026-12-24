@@ -37,6 +37,14 @@
  * import" values, so the merge fills only the record's empty fields and
  * keeps every value it already has.
  *
+ * A FILE WITHOUT IDS. Most spreadsheets have none. When no column is mapped
+ * to the external ID, the row's own name or title is its key
+ * (importer.reference), so the same file still finds its records again. A
+ * title can repeat (two lunches), so a repeated one is counted; a repeated
+ * person or organization is an error on the later row. Such a file has no
+ * new ID to give a record that staff deleted, so the row makes it again, and
+ * the preview says so.
+ *
  * RECONCILIATION IS THREE-WAY, per mapped field (reconcileFields):
  *
  *   - The file still says what the last import said: the field is left
@@ -247,6 +255,26 @@ function conflictNote(field) {
 
 const DELETED_NOTE = 'The record from this row was deleted in the admin panel. The import does not create it again.';
 
+/** The title or name as the file writes it, so an error row says which one it is. */
+function writtenLabel(row, mapping) {
+  const read = (field) => (mapping[field] ? cell(row[mapping[field]]) : '');
+  return read('title') || read('name') || `${read('firstName')} ${read('lastName')}`.trim() || null;
+}
+
+const MADE_AGAIN_NOTE = 'The record from this row was deleted in the admin panel. The import makes it again.';
+
+/** Each row's own reference. Every row counts, so a row fixed later keeps the key it would have had. */
+function rowReferences({ importer, rows, mapping }) {
+  const seen = new Map();
+  return rows.map((row) => {
+    const reference = importer.reference?.({ row, mapping }) ?? '';
+    if (!reference || !importer.referenceRepeats) return reference;
+    const count = (seen.get(reference) ?? 0) + 1;
+    seen.set(reference, count);
+    return count === 1 ? reference : `${reference}#${count}`;
+  });
+}
+
 /**
  * Validate the request envelope. Field values are checked per row, because
  * a bad value in row 4 is a preview finding, not a 400.
@@ -328,8 +356,11 @@ function requestDigest({ type, mapping, rows }) {
  *   mappingPrefix?         also take `<prefix><id>` mapping keys
  *   mappingError(mapping)  a refusal or null
  *   loadContext({ db })    read once per request (event config, say)
- *   mapRow({ row, mapping, context })
- *                          { ok: true, externalId, input } or { ok: false, reasons }
+ *   reference?({ row, mapping })
+ *                          the row's key when no external ID is mapped
+ *   referenceRepeats?      two rows may have one reference
+ *   mapRow({ row, mapping, context, reference })
+ *                          { ok: true, externalId, input, notes? } or { ok: false, reasons }
  *   planRow({ db, tx, validationTx, input, key, claimed, context, actor, now, newId })
  *                          reads only; returns the verdict and, for a write,
  *                          `write(tx)` that applies it after the reads
@@ -345,26 +376,33 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
   const results = [];
   const plan = Array(rows.length).fill(null);
   const trackVersions = dryRun || expectedPlan !== undefined;
+  const derived = !mapping.externalId;
+  const references = derived ? rowReferences({ importer, rows, mapping }) : [];
 
   for (let index = 0; index < rows.length; index += 1) {
+    const label = writtenLabel(rows[index], mapping);
     const tooLong = overLongCells(rows[index], mapping);
     if (tooLong.length > 0) {
       const externalId = mapping.externalId ? cell(rows[index][mapping.externalId]) || null : null;
-      results.push({ index, verdict: 'error', externalId, reasons: tooLong });
+      results.push({ index, verdict: 'error', externalId, label, reasons: tooLong });
       continue;
     }
-    const mapped = importer.mapRow({ row: rows[index], mapping, context });
+    const mapped = importer.mapRow({ row: rows[index], mapping, context, reference: references[index] });
     if (!mapped.ok) {
-      results.push({ index, verdict: 'error', externalId: mapped.externalId ?? null, reasons: mapped.reasons });
+      results.push({ index, verdict: 'error', externalId: derived ? null : mapped.externalId ?? null, label, reasons: mapped.reasons });
       continue;
     }
     const { externalId } = mapped;
+    const shownId = derived ? null : externalId;
     if (seenAt.has(externalId)) {
       results.push({
         index,
         verdict: 'error',
-        externalId,
-        reasons: [`externalId: the same ID is on row ${seenAt.get(externalId) + 1}`],
+        externalId: shownId,
+        label,
+        reasons: [derived
+          ? `name: this name is on row ${seenAt.get(externalId) + 1} too. Keep one of the rows. If they are not the same, add a column with a different reference for each row.`
+          : `externalId: the same ID is on row ${seenAt.get(externalId) + 1}`],
       });
       continue;
     }
@@ -389,9 +427,12 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
         }
         const keySnap = await reader.get(keyRef);
         const key = keySnap.exists ? keySnap.data() : null;
-        const planned = await importer.planRow({
-          db, tx: reader, validationTx: tx, input: mapped.input, key, claimed, context, actor, now, newId,
-        });
+        const planArgs = { db, tx: reader, validationTx: tx, input: mapped.input, claimed, context, actor, now, newId };
+        let planned = await importer.planRow({ ...planArgs, key });
+        if (derived && planned.deleted) {
+          planned = await importer.planRow({ ...planArgs, key: null });
+          if (planned.verdict === 'create') planned.notes = [MADE_AGAIN_NOTE, ...(planned.notes ?? [])];
+        }
         if (trackVersions) {
           const version = confirmationVersion(
             context, Object.fromEntries(reads), planned.verdict, planned.values, planned.reasons,
@@ -427,20 +468,20 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
     } catch (err) {
       if (err instanceof ConfirmationConflict) throw err;
       log.error?.('importRecordsCsv row failed', err);
-      results.push({ index, verdict: 'error', externalId, reasons: ['The row could not be imported. Try again.'] });
+      results.push({ index, verdict: 'error', externalId: shownId, label, reasons: ['The row could not be imported. Try again.'] });
       continue;
     }
     if (rowPlan.verdict !== 'error') for (const claim of rowPlan.claims ?? []) claimed.add(claim);
     results.push({
       index,
       verdict: rowPlan.verdict,
-      externalId,
-      label: rowPlan.label ?? null,
+      externalId: shownId,
+      label: rowPlan.label ?? label,
       docId: rowPlan.docId ?? null,
       changedFields: rowPlan.changedFields ?? [],
       matched: Boolean(rowPlan.matched),
       reasons: rowPlan.reasons ?? [],
-      notes: rowPlan.notes ?? [],
+      notes: [...(mapped.notes ?? []), ...(rowPlan.notes ?? [])],
     });
   }
 

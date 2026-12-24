@@ -812,20 +812,29 @@
           <p><strong>Steps.</strong></p>
           <ol>
           <li>Select the <strong>Record type</strong>: Speakers, Sessions, Organizations or Registrations. Import speakers before sessions, so that the sessions can name their speakers.</li>
-          <li>Choose the CSV file. The first row names the columns. A file can have up to 500 rows and 5 MB. A cell can have up to 5000 characters. Split a larger file.</li>
-          <li>Under <strong>Columns</strong>, point each field at a column of the file. A column with the template&#39;s header, or with the field&#39;s name, is selected for you. A field set to <strong>Not in this file</strong> is never read or changed. Only the columns you map leave your browser.</li>
+          <li>Choose the CSV file. In Excel or Google Sheets, save or download the sheet as CSV. The first row names the columns; a title above the column names is skipped. A file can have up to 500 rows and 5 MB. A cell can have up to 5000 characters. Split a larger file.</li>
+          <li>Under <strong>Columns</strong>, point each field at a column of the file. A column with the template&#39;s header, the field&#39;s name or a common word for it (such as <strong>Speaker name</strong>, <strong>Org</strong> or <strong>Room</strong>) is selected for you. <strong>More columns</strong> holds the fields that most files do not have. A field set to <strong>Not in this file</strong> is never read or changed. Only the columns you map leave your browser.</li>
           <li>Select <strong>Preview import</strong>. The preview lists each row with its result: <strong>New</strong>, <strong>Update</strong>, <strong>Matches existing</strong>, <strong>No change</strong> or <strong>Error</strong>, and the reason for each error. Nothing is saved yet.</li>
           <li>Select <strong>Import N speakers as drafts</strong> (the words name the type and count). Rows with an error are skipped. The import checks each record again as it saves it, so a field someone edited after your preview keeps their edit, and a record deleted after your preview is not made again. The result lists what happened to each row, and the import writes one row to the audit log.</li>
           </ol>
           <p>If the file or the mapping changes after the preview, the import is refused. Preview again.</p>
           <p><strong>CSV quotes.</strong> Enclose a cell with a comma, quote or line break in double quotes. Double each quote inside that cell: <code>&quot;John &quot;&quot;JJ&quot;&quot; Smith&quot;</code>. The import refuses an unclosed quote, a quote in an unquoted cell, or text after a closing quote, and shows the CSV syntax error. These rules also apply to ticket and proposal CSV imports. A file-read failure has a separate message.</p>
-          <p><strong>The external ID.</strong> Each row needs an ID from the source system that stays the same each time you export the file, for example a registration number. The import uses it to find the record it made the last time:</p>
+          <p><strong>How sessions can be written.</strong></p>
+          <ul>
+          <li>Event day: its date, its label, or a written day that fits one event day, such as <code>Thursday</code>, <code>May 13</code> or <code>5/13/2027</code>.</li>
+          <li>Times: <code>9:30 AM</code> or <code>09:30</code>. If the file has one time column, map it to <strong>Start time</strong>: <code>9:00 AM - 9:45 AM</code> gives both times. A time without AM or PM that fits the event day only in the afternoon is read as PM, and the preview says so.</li>
+          <li>Room: the name of a room in event settings. Any other room is saved as the location text, with a note.</li>
+          <li>Speakers: their names, separated by a semicolon, a comma or <code>and</code>. References and page links work too.</li>
+          <li>Description: it can be empty, for example for lunch.</li>
+          </ul>
+          <p><strong>How a row finds its record.</strong> A file from an event system can have an ID for each row, for example a registration number. Map it to <strong>Reference</strong> under <strong>More columns</strong>. A file without one needs no change: a speaker or an organization is found by its name, and a session by its title. The import uses this to find the record it made the last time:</p>
           <ul>
           <li>Import the same file again, and nothing changes.</li>
           <li>Change a value in the file and import it again, and that field changes in the draft. Other fields do not change.</li>
           <li>If you edited a field in the admin panel and the file also changes that field, the import keeps your edit. The row shows a note that names the field.</li>
           <li>A field you map for the first time fills only an empty field. A value already in the record is kept, with a note.</li>
-          <li>If you deleted a record that an import made, the import does not make it again. To make it again, give the row a new external ID.</li>
+          <li>If you deleted a record that an import made, the import does not make it again. To make it again, give the row a new reference. In a file without references, the row makes the record again, and the preview says so.</li>
+          <li>In a file without references, a corrected name or title is a new record. Correct the name in the admin panel instead. A name on two rows is an error on the second row; a session title can repeat.</li>
           <li>After the import keeps your edit, the file&#39;s value counts as imported. If you later undo your edit, importing the same file does not bring the file&#39;s value back. Type it in the editor, or change it in the file. The same is true if you discard a speaker change that an import queued.</li>
           </ul>
           <p><strong>Records you made before the import.</strong> A row that no import has seen before is matched to a record that already exists, so the import does not make a second copy. The row shows <strong>Matches existing</strong> and names the record. The import links the row&#39;s external ID to that record. It fills the record&#39;s empty fields and keeps every value the record has, with a note for each field where the file differs.</p>

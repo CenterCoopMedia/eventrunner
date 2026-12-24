@@ -84,7 +84,7 @@ describe('AdminRecordImport', () => {
     renderPage();
     await chooseFile(SPEAKER_CSV);
     expect(await screen.findByText('speakers.csv · 2 rows')).toBeInTheDocument();
-    expect(screen.getByLabelText('Reference (required)')).toHaveValue('external_id');
+    expect(screen.getByLabelText('Reference')).toHaveValue('external_id');
     expect(screen.getByLabelText('First name')).toHaveValue('first_name');
     expect(screen.getByLabelText('Bio')).toHaveValue('');
 
@@ -128,9 +128,9 @@ describe('AdminRecordImport', () => {
 
   it('says why it cannot preview when a required field is not mapped, and calls nothing', async () => {
     renderPage();
-    await chooseFile('code,full\nx,Ada Lovelace\n');
+    await chooseFile('code,who\nx,Ada Lovelace\n');
     fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Choose the column for reference.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Map the first and last name columns, or a full name column.');
     expect(callMock).not.toHaveBeenCalled();
   });
 

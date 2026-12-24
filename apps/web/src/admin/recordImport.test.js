@@ -56,13 +56,19 @@ describe('record import vocabulary', () => {
       email: 'E-mail',
       jobTitle: 'Job title',
     });
+    expect(guessMapping(['Speaker Name', 'Title', 'Org', 'Short bio', 'Headshot?'], type)).toEqual({
+      name: 'Speaker Name', jobTitle: 'Title', organization: 'Org', bio: 'Short bio',
+    });
+    expect(guessMapping(['Título', 'Día', 'Hora', 'Sala', 'Ponentes'], importTypeById('sessions'))).toEqual({
+      title: 'Título', day: 'Día', startTime: 'Hora', place: 'Sala', speakers: 'Ponentes',
+    });
     const orgs = importTypeById('organizations');
     expect(guessMapping(['name', 'Website'], orgs)).toEqual({ name: 'name', url: 'Website' });
   });
 
   it('names the first missing required mapping, and the speaker name rule', () => {
-    expect(missingMapping({}, importTypeById('sessions'))).toBe('Choose the column for reference.');
-    expect(missingMapping({ externalId: 'ID' }, importTypeById('sessions'))).toBe('Choose the column for title.');
+    expect(missingMapping({}, importTypeById('registrations'))).toBe('Choose the column for ticket reference.');
+    expect(missingMapping({}, importTypeById('sessions'))).toBe('Choose the column for title.');
     expect(missingMapping({ externalId: 'ID', firstName: 'F' }, importTypeById('speakers')))
       .toBe('Map the first and last name columns, or a full name column.');
     expect(missingMapping({ externalId: 'ID', name: 'N' }, importTypeById('speakers'))).toBeNull();

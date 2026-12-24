@@ -34,8 +34,8 @@ const body = (rows, mapping = MAPPING) => ({ type: 'organizations', mapping, row
 /* Mapping                                                          */
 /* ---------------------------------------------------------------- */
 
-test('mappingError: needs the external id and the name', () => {
-  assert.match(organizationImport.mappingError({ name: 'N' }), /^mapping\.externalId/);
+test('mappingError: needs the name; an external id is optional', () => {
+  assert.equal(organizationImport.mappingError({ name: 'N' }), null);
   assert.match(organizationImport.mappingError({ externalId: 'ID' }), /^mapping\.name/);
   assert.equal(organizationImport.mappingError({ externalId: 'ID', name: 'N' }), null);
 });

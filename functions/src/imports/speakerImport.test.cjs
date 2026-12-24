@@ -42,8 +42,8 @@ function speakerByExternalId(db, externalId) {
 /* Mapping                                                          */
 /* ---------------------------------------------------------------- */
 
-test('mappingError: needs the external id and either both name columns or a full name', () => {
-  assert.match(speakerImport.mappingError({ firstName: 'F', lastName: 'L' }), /^mapping\.externalId/);
+test('mappingError: needs both name columns or a full name; an external id is optional', () => {
+  assert.equal(speakerImport.mappingError({ firstName: 'F', lastName: 'L' }), null);
   assert.match(speakerImport.mappingError({ externalId: 'ID', firstName: 'F' }), /^mapping\.firstName/);
   assert.equal(speakerImport.mappingError({ externalId: 'ID', name: 'Name' }), null);
   assert.equal(speakerImport.mappingError({ externalId: 'ID', firstName: 'F', lastName: 'L' }), null);
@@ -345,4 +345,25 @@ test('a re-import keeps the slug of a published speaker, and a pending edit by t
   const notes = commit.body.rows[0].notes.join(' ');
   assert.match(notes, /^bio: kept the value in the admin panel/);
   assert.match(notes, /slug: kept the page address/);
+});
+
+test('a file with no IDs keeps each speaker by name, refuses a repeated person, and makes a deleted one again', async () => {
+  const db = makeDb();
+  const input = {
+    type: 'speakers',
+    mapping: { name: 'Speaker', email: 'Email' },
+    rows: [{ Speaker: 'Lovelace, Ada', Email: 'ada@example.com' }, { Speaker: 'Alan Turing, PhD', Email: '' }, { Speaker: 'ada  lovelace', Email: '' }],
+  };
+  const { commit } = await previewAndCommit(db, input);
+  assert.deepEqual(commit.body.rows.map((r) => [r.verdict, r.label ?? null]), [
+    ['create', 'Ada Lovelace'], ['create', 'Alan Turing, PhD'], ['error', 'ada  lovelace'],
+  ]);
+  assert.match(commit.body.rows[2].reasons[0], /^name: this name is on row 1 too/);
+
+  const { docId } = commit.body.rows[0];
+  await db.collection('speakers').doc(docId).delete();
+  await db.collection('speaker_slugs').doc('ada-lovelace').delete();
+  const again = await previewAndCommit(db, input);
+  assert.deepEqual(again.commit.body.rows.map((r) => r.verdict), ['create', 'unchanged', 'error']);
+  assert.match(again.commit.body.rows[0].notes[0], /was deleted in the admin panel. The import makes it again/);
 });
