@@ -1,11 +1,11 @@
 // The copy bench and the destructive moment
 // (docs/plans/2026-08-27-admin-identity-story.md, part 2 and moment 3).
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import {
   AddOneListField,
@@ -148,6 +148,49 @@ describe('the query', () => {
     expect(alert).toHaveTextContent('This could not be confirmed');
     expect(alert).toHaveTextContent('Open this page in a new tab to check.');
     expect(alert).not.toHaveTextContent(/not saved/);
+  });
+
+  // #2551: a refusal of fields links each field the page marked.
+  function RefusedForm({ error }) {
+    const formRef = useRef(null);
+    return (
+      <form ref={formRef}>
+        <ServerErrorSummary error={error} formRef={formRef} />
+        <TextField label="First name" value="" onChange={() => {}} error={error?.fieldErrors?.[0]?.message} />
+        <TextField label="Email" value="" onChange={() => {}} />
+      </form>
+    );
+  }
+  const refusal = (status) => ({
+    status,
+    message: 'Invalid speaker',
+    fieldErrors: [
+      { field: 'firstName', message: 'Check first name and try again.' },
+      // A field this form does not show.
+      { field: 'internalNote', message: 'Check the note and try again.' },
+    ],
+  });
+
+  it('links a refused field the page marked, and keeps a refused field it does not show as words', () => {
+    // The refusal arrives after the form is drawn, as a save's answer does.
+    const view = render(<RefusedForm error={null} />);
+    view.rerender(<RefusedForm error={refusal(400)} />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('This was not saved');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Check first name and try again.' }));
+    expect(screen.getByLabelText('First name')).toHaveFocus();
+    // Never dropped: the only words that say what else is wrong.
+    expect(within(alert).getByText('Check the note and try again.').tagName).toBe('LI');
+    expect(within(alert).queryByRole('button', { name: 'Check the note and try again.' })).toBeNull();
+  });
+
+  it('keeps a 5xx in words: the change may be stored', () => {
+    const view = render(<RefusedForm error={null} />);
+    view.rerender(<RefusedForm error={refusal(503)} />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('This did not finish');
+    expect(alert).toHaveTextContent('Check first name and try again.');
+    expect(within(alert).queryByRole('button')).toBeNull();
   });
 });
 

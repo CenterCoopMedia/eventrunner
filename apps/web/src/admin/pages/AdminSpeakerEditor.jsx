@@ -423,7 +423,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       ) : null}
       <form id={formId} ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
         <AdminPendingSave busy={action === 'draft'} to={mode === 'create' ? '/admin/speakers' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <EditConflictNotice
           conflict={conflict.conflict}
           latest={speaker}

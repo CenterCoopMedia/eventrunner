@@ -13,8 +13,9 @@
 .admin-form-errors:focus { outline: none; }
 .admin-form-errors:focus-visible { outline: var(--admin-focus-width, 2px) solid rgb(var(--admin-action-rgb)); outline-offset: 2px; }
 .admin-form-errors__title { margin: 0; font-weight: 700; }
-.admin-form-errors ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-md); margin: var(--space-3xs) 0 0; padding: 0; list-style: none; }
-.admin-form-errors button {
+/* The links, also inside a server refusal's notice (ServerErrorSummary). */
+.admin-form-errors__links { display: flex; flex-wrap: wrap; gap: 0 var(--space-md); margin: var(--space-3xs) 0 0; padding: 0; list-style: none; }
+.admin-form-errors__links button {
   min-block-size: 1.5rem;
   padding: 0;
   border: 0;
@@ -28,5 +29,5 @@
   cursor: pointer;
 }
 @media (pointer: coarse) {
-  .admin-form-errors button { min-block-size: 2.75rem; }
+  .admin-form-errors__links button { min-block-size: 2.75rem; }
 }
