@@ -141,23 +141,24 @@ async function resolveRequest({ db }, body) {
  * for editing and wrong the moment only the child is published: the live
  * schedule then carries a calling point whose service does not exist.
  *
- * Each check answers `{ title, error }` with `error` as `field: reason`. A
+ * Each check answers `{ name, error }` with `error` as `field: reason`. A
  * publish of one record keeps the field key, so its editor marks the field.
- * A publish of several says the record's title in place of the key.
+ * A publish of several says the record's name in place of the key, in
+ * quotation marks: a bare title such as "track" would read as a key.
  *
  * @param {{ db }} deps @param {Record<string, string[]>} request
  * @returns {Promise<string|null>} the refusal message, or null
  */
 async function structuralRefusal({ db }, request) {
   const several = Object.values(request ?? {}).flat().length > 1;
-  const words = (refusals) => refusals.map(({ title, error }) => (several
-    ? `${oneSegment(title)}: ${error.slice(error.indexOf(': ') + 2)}` : error)).join('; ');
+  const words = (refusals) => refusals.map(({ name, error }) => (several
+    ? `${name}: ${error.slice(error.indexOf(': ') + 2)}` : error)).join('; ');
   const events = request?.[SMALL_EVENTS_COLLECTION];
   if (Array.isArray(events) && events.length > 0) {
     const drafts = db.collection(draftCollectionFor(SMALL_EVENTS_COLLECTION));
     const snaps = await db.getAll(...events.map((id) => drafts.doc(id)));
     const refusals = snaps.filter((snap) => snap.exists).flatMap((snap) =>
-      smallEventPublishErrors(snap.data()).map((error) => ({ title: snap.data().title, error })));
+      smallEventPublishErrors(snap.data()).map((error) => ({ name: `“${oneSegment(snap.data().title)}”`, error })));
     if (refusals.length > 0) return words(refusals);
   }
   const sessions = request?.cmsSchedule;

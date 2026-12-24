@@ -685,9 +685,28 @@ function oneSegment(title) {
   return text || 'Untitled';
 }
 
-function liveChildPublishErrors(parentDraft, childFields) {
+/** Minutes after midnight as a person reads them: 570 is "9:30 AM". */
+function clockWords(minutes) {
+  const hour = Math.floor(minutes / 60);
+  return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
+/**
+ * A session as a refusal names it: its title, and its start time and room
+ * when another session in `others` has the same title.
+ */
+function sessionName(fields, others) {
+  const title = oneSegment(fields?.title);
+  const name = `“${title}”`;
+  if (!others.some((other) => other !== fields && oneSegment(other?.title) === title)) return name;
+  const start = sessionClockMinutes(fields?.startTime);
+  const room = typeof fields?.location === 'string' && fields.location.trim() ? oneSegment(fields.location) : null;
+  const details = [start === null ? null : clockWords(start), room].filter(Boolean);
+  return details.length > 0 ? `${name} (${details.join(', ')})` : name;
+}
+
+function liveChildPublishErrors(parentDraft, childFields, child) {
   const errors = [];
-  const child = `“${oneSegment(childFields?.title)}”`;
   if (childFields?.dayId !== parentDraft?.dayId) {
     errors.push(`dayId: ${child} is part of this session and is published on another day. Publish its change too, or keep this session on its day.`);
   }
@@ -728,7 +747,7 @@ function liveChildPublishErrors(parentDraft, childFields) {
  * include the child draft in the same set. A title-only publish does not.
  *
  * @param {{ db: object, docIds: string[] }} args
- * @returns {Promise<{ ok: boolean, refusals: { title: string, error: string }[] }>}
+ * @returns {Promise<{ ok: boolean, refusals: { name: string, error: string }[] }>} `name` is the session as a person knows it
  */
 async function checkSchedulePublishSet({ db, docIds }) {
   const ids = [...new Set((docIds || []).filter((id) => typeof id === 'string' && id.length > 0))];
@@ -748,6 +767,7 @@ async function checkSchedulePublishSet({ db, docIds }) {
   });
 
   const refusals = [];
+  const drafts = [...draftById.values()];
   const elsewhere = [...new Set([...parentOf.values()].filter((id) => !publishing.has(id)))];
   if (elsewhere.length > 0) {
     const liveSnaps = await getAllChunked(db, elsewhere.map((id) => db.collection(SESSIONS).doc(id)));
@@ -763,7 +783,7 @@ async function checkSchedulePublishSet({ db, docIds }) {
     refusals.push(...[...parentOf.entries()]
       .filter(([, parentId]) => refusalOf.has(parentId))
       .map(([childId, parentId]) => ({
-        title: draftById.get(childId).title,
+        name: sessionName(draftById.get(childId), drafts),
         error: refusalOf.get(parentId),
       })));
   }
@@ -777,15 +797,17 @@ async function checkSchedulePublishSet({ db, docIds }) {
     const changed = parentIds.filter((id, i) => structureChanged(liveParents[i], draftById.get(id)));
     const changedSet = new Set(changed);
     const kids = changed.length === 0 ? [] : await sessionsWhereParentIn(db, changed);
-    for (const kid of kids) {
+    const kidFields = kids.map((kid) => (publishing.has(kid.id) ? draftById.get(kid.id) : kid.data()));
+    for (const [i, kid] of kids.entries()) {
       const parentId = kid.data()?.parentId;
       if (!changedSet.has(parentId) || kid.id === parentId) continue;
       const draft = draftById.get(kid.id);
       const leaves = publishing.has(kid.id) && parentLink(draft) !== parentId;
       if (leaves) continue;
-      const fields = publishing.has(kid.id) ? draft : kid.data();
       const parent = draftById.get(parentId);
-      refusals.push(...liveChildPublishErrors(parent, fields).map((error) => ({ title: parent.title, error })));
+      const child = sessionName(kidFields[i], kidFields);
+      refusals.push(...liveChildPublishErrors(parent, kidFields[i], child)
+        .map((error) => ({ name: sessionName(parent, drafts), error })));
     }
   }
 

@@ -158,7 +158,11 @@ export default function GalleryFields({ values, onChange, errorFor }) {
                     error={errorFor(`images.${index + 1}.alt`)}
                     required
                   />
-                  <FieldError id={`${id}-picture-${index + 1}-error`} message={errorFor(`images.${index + 1}.url`)} />
+                  {errorFor(`images.${index + 1}.url`) ? (
+                    <div className="admin-field__feedback">
+                      <FieldError id={`${id}-picture-${index + 1}-error`} message={errorFor(`images.${index + 1}.url`)} />
+                    </div>
+                  ) : null}
                 </fieldset>
                 <RemoveItemButton name={`Remove picture ${index + 1}`} onClick={() => remove(index)} />
               </li>

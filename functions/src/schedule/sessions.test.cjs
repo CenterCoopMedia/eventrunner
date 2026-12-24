@@ -817,10 +817,36 @@ test('publishing a parent change leaves a moved live child behind unless its dra
   });
   const alone = await checkSchedulePublishSet({ db, docIds: ['session-old'] });
   assert.equal(alone.ok, false);
-  assert.deepEqual(alone.refusals, [{ title: 'Workshop', error: 'dayId: “Clinic A” is part of this session and is published on another day. Publish its change too, or keep this session on its day.' }]);
+  assert.deepEqual(alone.refusals, [{ name: '“Workshop”', error: 'dayId: “Clinic A” is part of this session and is published on another day. Publish its change too, or keep this session on its day.' }]);
 
   const together = await checkSchedulePublishSet({ db, docIds: ['session-old', 'clinic-a'] });
   assert.deepEqual(together, { ok: true, refusals: [] });
+});
+
+test('a refusal tells sessions with the same title apart by start time and room (issue 2665)', async () => {
+  const kid = { dayId: 'day-2', parentId: 'top', title: 'Clinic' };
+  const db = makeFakeDb({
+    'cmsSchedule/top': { dayId: 'day-2', title: 'Workshop' },
+    'cmsSchedule/a': { ...kid, startTime: '09:30', location: 'Room; B' },
+    'cmsSchedule/b': { ...kid, startTime: '13:00' },
+    'cmsSchedule/c': { ...kid },
+    'cmsSchedule/d': { ...kid, title: 'Panel', startTime: '00:05' },
+    'cmsSchedule_drafts/top': { dayId: 'day-3', title: 'Workshop' },
+  });
+  const { refusals } = await checkSchedulePublishSet({ db, docIds: ['top'] });
+  assert.deepEqual(refusals.map(({ error }) => error.slice(0, error.indexOf(' is part'))).sort(), [
+    'dayId: “Clinic” (1:00 PM)', 'dayId: “Clinic” (9:30 AM, Room, B)', 'dayId: “Clinic”', 'dayId: “Panel”',
+  ].sort());
+});
+
+test('two refused sessions with the same title are told apart in one publish (issue 2665)', async () => {
+  const kid = { dayId: 'day-2', parentId: 'gone', title: 'Clinic' };
+  const db = makeFakeDb({
+    'cmsSchedule_drafts/a': { ...kid, startTime: '12:00' },
+    'cmsSchedule_drafts/b': { ...kid, startTime: '15:15' },
+  });
+  const { refusals } = await checkSchedulePublishSet({ db, docIds: ['a', 'b'] });
+  assert.deepEqual(refusals.map(({ name }) => name), ['“Clinic” (12:00 PM)', '“Clinic” (3:15 PM)']);
 });
 
 test('publishing a parent as a child leaves a live grandchild unless the child draft is in the set', async () => {

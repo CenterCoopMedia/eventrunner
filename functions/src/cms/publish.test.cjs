@@ -734,6 +734,18 @@ test('publishing a child whose parent is unpublished is refused, naming the fiel
   assert.deepEqual(db.ids('cmsPublishQueue'), []);
 });
 
+test('a session titled like a field does not mark that field in a publish of several (issue 2665)', async () => {
+  const db = makeFakeDb({
+    'cmsSchedule_drafts/a': { title: 'track', dayId: 'day-2', parentId: 'gone', status: 'dirty' },
+    'cmsSchedule_drafts/b': { title: 'Clinic', dayId: 'day-2', parentId: 'gone', status: 'dirty' },
+  });
+  const res = fakeRes();
+  await createStampedPublishHandler(deps(db))(req({ body: { collection: 'cmsSchedule', docIds: ['a', 'b'] } }), res);
+  assert.equal(res.statusCode, 400);
+  // adminApi.js reads a bare word and a colon as a field key.
+  for (const reason of res.body.error.message.split('; ')) assert.match(reason, /^“(track|Clinic)”: the session that/);
+});
+
 test('publishing the pair together is accepted — that is the other way to satisfy it', async () => {
   const db = parentAndChildDb();
   const res = fakeRes();
@@ -989,10 +1001,10 @@ test('a small event publishes only when a visitor could use its page', async () 
   const both = fakeRes();
   await createStampedPublishHandler(deps(db))(req({ body: { collection: 'cmsEvents', docIds: ['records-requests', 'clinic'] } }), both);
   assert.equal(both.body.error.message, [
-    'Records requests: enter when the event starts',
-    'Records requests: enter when the event ends',
-    'Records requests: enter where the event takes place',
-    'Clinic, part 2: enter where the event takes place',
+    '“Records requests”: enter when the event starts',
+    '“Records requests”: enter when the event ends',
+    '“Records requests”: enter where the event takes place',
+    '“Clinic, part 2”: enter where the event takes place',
   ].join('; '));
   assert.equal(db.read('cmsEvents', 'records-requests'), undefined);
   await db.collection('cmsEvents_drafts').doc('records-requests').update({
