@@ -421,9 +421,11 @@ export default function MySchedule() {
 
       {showKeep ? <KeepSchedule account={account} keep={answered} onDevice={Boolean(onDevice?.list)} full={onDevice?.full} /> : null}
 
+      {/* The two calendar cards are neighbors, so each has its own key: React
+          draws a card again and again when a neighbor has the same one. */}
       {/* The private calendar address (issue #2273): any calendar app, no
           Google sign-in. The .ics switch gates it, on the server as well. */}
-      {!rowsWait && features.icsExport === true && !deviceOnly ? <CalendarAddressCard key={user.uid} user={user} /> : null}
+      {!rowsWait && features.icsExport === true && !deviceOnly ? <CalendarAddressCard key={`address:${user.uid}`} user={user} /> : null}
 
       {/* The owner's own consent panel (issue #172): its choice is separate
           from the profile's, widening asks twice, and the copy link is
@@ -435,7 +437,7 @@ export default function MySchedule() {
           gates the whole card, and the .ics download above it stays the
           answer whenever the grant is refused or the flag is off. */}
       {features.calendarSync === true && features.icsExport === true && !deviceOnly && !rowsWait ? (
-        <CalendarSyncCard key={user.uid} sessions={accountSessions} eventConfig={eventConfig} />
+        <CalendarSyncCard key={`sync:${user.uid}`} sessions={accountSessions} eventConfig={eventConfig} />
       ) : null}
       </div>
     </article>

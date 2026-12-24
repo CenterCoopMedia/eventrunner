@@ -191,7 +191,7 @@ run again, and the secret scan and `CI gate` always run.
 A push to `main` runs every tier, less each tier that a run of its tree already
 passed, when a merge-queue run passed that exact commit. A tier counts when one
 successful merge-queue or pull request run of that tree passed all of its jobs,
-with all four e2e shards. The queue skips the tiers its changed paths do not
+with every e2e shard. The queue skips the tiers its changed paths do not
 select, so the push still runs those; they back up the path classifier. A push
 with no passed merge-queue run of its commit runs every tier. Each push to
 `main` has its own concurrency group, so a newer push does not wait behind an
@@ -240,7 +240,7 @@ The main branch protection rule requires the stable `CI gate` check.
 
 `npm run test:e2e` needs Java 25+ (the same Firestore/Storage emulators `test:rules` uses) and a Chromium build Playwright can find. It never runs `playwright install` itself: point `PLAYWRIGHT_BROWSERS_PATH` at an existing install, or run `npx playwright install --with-deps chromium` once yourself first — `.github/workflows/ci.yml`'s `e2e` job does the latter, cached.
 
-CI runs the full browser suite in four shards, split by measured spec duration ([`scripts/ci/e2e-shards.cjs`](scripts/ci/e2e-shards.cjs)), and the web unit tests in two. When only console code needs browser coverage, one emulator job runs the `console-*.spec.js` files. The CI gate requires every selected job to pass. To repeat one browser shard locally, run `PLAYWRIGHT_SHARD=2/4 npm run test:e2e`. To run the console specs, use `PLAYWRIGHT_CONSOLE_ONLY=true npm run test:e2e`. To run a second suite on the same machine, start it from another checkout: every emulator run picks free ports for the emulators and the dev server ([`scripts/dev/emulators.cjs`](scripts/dev/emulators.cjs)), and a variable such as `FIRESTORE_EMULATOR_PORT=8080` pins one. One checkout runs one e2e run at a time: `run-e2e.sh` and `tasks/director/capture.sh` refuse a second through [`scripts/dev/e2e-lock.sh`](scripts/dev/e2e-lock.sh), which needs `flock` (on macOS, `brew install flock`). For one web shard, run `npm run test -w apps/web -- --shard=1/2`.
+CI runs the full browser suite in six shards, split by measured spec duration ([`scripts/ci/e2e-shards.cjs`](scripts/ci/e2e-shards.cjs), where `SHARD_COUNT` sets the number), and the web unit tests in two. When only console code needs browser coverage, one emulator job runs the `console-*.spec.js` files. The CI gate requires every selected job to pass. To repeat one browser shard locally, run it with the count CI uses, for example `PLAYWRIGHT_SHARD=2/6 npm run test:e2e`; another count splits the files differently. To run the console specs, use `PLAYWRIGHT_CONSOLE_ONLY=true npm run test:e2e`. To run a second suite on the same machine, start it from another checkout: every emulator run picks free ports for the emulators and the dev server ([`scripts/dev/emulators.cjs`](scripts/dev/emulators.cjs)), and a variable such as `FIRESTORE_EMULATOR_PORT=8080` pins one. One checkout runs one e2e run at a time: `run-e2e.sh` and `tasks/director/capture.sh` refuse a second through [`scripts/dev/e2e-lock.sh`](scripts/dev/e2e-lock.sh), which needs `flock` (on macOS, `brew install flock`). For one web shard, run `npm run test -w apps/web -- --shard=1/2`.
 
 The copy of `scripts/ci/classify-changes.cjs` on the PR's base branch selects the jobs. A change to that script takes effect for PRs based on the updated branch.
 

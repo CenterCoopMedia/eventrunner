@@ -4,14 +4,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-const { assignShards, shardFiles, specFiles } = require('./e2e-shards.cjs');
+const { execFileSync } = require('node:child_process');
+
+const { SHARD_COUNT, assignShards, shardFiles, specFiles } = require('./e2e-shards.cjs');
 
 const E2E = path.resolve(__dirname, '..', '..', 'e2e');
 
 test('the shards together run every spec file exactly once', () => {
   const all = specFiles(E2E);
   assert.ok(all.length > 0);
-  for (const count of [1, 3, 4]) {
+  for (const count of [1, 3, 4, SHARD_COUNT]) {
     const runs = Array.from({ length: count }, (_, index) => shardFiles(`${index + 1}/${count}`, E2E));
     assert.deepEqual(runs.flat().sort(), all, `${count} shards`);
     for (const files of runs) assert.ok(files.length > 0, `${count} shards`);
@@ -34,6 +36,12 @@ test('a file with no measurement counts as the median measured file', () => {
     ['c.spec.js', 'a.spec.js'],
     ['b.spec.js', 'new.spec.js'],
   ]);
+});
+
+test('CI reads the shard count and the shard numbers from here', () => {
+  const out = execFileSync(process.execPath, [path.join(__dirname, 'e2e-shards.cjs'), '--matrix'], { encoding: 'utf8' });
+  const list = Array.from({ length: SHARD_COUNT }, (_, index) => index + 1);
+  assert.equal(out, `count=${SHARD_COUNT}\nlist=${JSON.stringify(list)}\n`);
 });
 
 test('a malformed shard value is refused', () => {

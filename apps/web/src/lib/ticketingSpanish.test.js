@@ -32,6 +32,7 @@ describe('Spanish for messages the server and shared checks give in English', ()
 
   it('gives a refusal by its code, and a general sentence for a code it does not know', () => {
     expect(refusalWords({ code: 'promo-invalid', message: 'This code is not valid.' })).toEqual(['This code is not valid.', 'Este código no es válido.']);
+    expect(refusalWords({ code: 'security-check', message: 'x' })[1]).toMatch(/^Un bloqueador o la red impidió/);
     const [english, words] = refusalWords({ code: 'constructor', message: 'A new refusal.' });
     expect(english).toBe('A new refusal.');
     expect(words).toMatch(/^No pudimos completar la solicitud/);

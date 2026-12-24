@@ -22,3 +22,9 @@ it('still reads an answer that is not JSON', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError('no JSON'); } })));
   await expect(postJson('sendOtpCode', {})).rejects.toMatchObject({ code: 'unknown', status: 502 });
 });
+
+it('has the Spanish words for a request that the security check refused', async () => {
+  const error = { code: 'security-check', message: 'A blocker or the network stopped a security check.' };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({ error }) })));
+  await expect(postJson('sendOtpCode', {})).rejects.toMatchObject({ ...error, spanish: expect.stringMatching(/^Un bloqueador o la red/) });
+});

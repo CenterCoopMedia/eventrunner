@@ -240,6 +240,7 @@ const TOKEN_SECRET = 'TICKETING_API_TOKEN';
 const WEBHOOK_SECRET = 'TICKETING_WEBHOOK_SECRET';
 
 const REQUIRED_ENV = Object.freeze([
+  'EVENT_SUPPORT_ADMIN_EMAILS', 'EVENT_PROJECT_OWNER_EMAILS', 'EVENT_ALERT_EMAIL',
   'CONSOLE_MAIL_FROM', 'CONSOLE_POSTMARK_TOKEN', 'CONSOLE_PROJECT_ID', 'CONSOLE_PUBLIC_URL',
   'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ZONE_ID', 'POSTMARK_ACCOUNT_TOKEN',
   'PROVISIONER_APP_ID', 'PROVISIONER_APP_PRIVATE_KEY', 'PROVISIONER_INSTALLATION_ID',
@@ -1953,9 +1954,9 @@ async function stepSeed(ctx) {
     }
     const file = await writeAnswers({ ...answers, providers: {
       email: { announcementStream: ANNOUNCEMENT_STREAM },
-      // Platform alerts use the monitored agent inbox.
+      // Platform alerts go to the monitored inbox in EVENT_ALERT_EMAIL.
       // Site Owners are resolved from the current bootstrap access list.
-      notifier: { operatorEmail: 'amditisjunk@gmail.com' },
+      notifier: { operatorEmail: ctx.deps.env.EVENT_ALERT_EMAIL.trim() },
     } });
     const args = [
       'scripts/init-event.cjs', '--answers', file,
@@ -2598,7 +2599,7 @@ async function syncAccess({ appId, deps }) {
       throw new Error(`project ${projectId} has no matching compute account`);
     }
     const emails = supportAdminEmails(ctx);
-    if (emails.length === 0) throw new Error('EVENT_SUPPORT_ADMIN_EMAILS has no support identities');
+    if (emails.length === 0) throw new Error('the run has no value for EVENT_SUPPORT_ADMIN_EMAILS');
     const wanted = [...emails.map((email) => `user:${email}`), ...supportSigners(ctx)].map((member) => ({
       role: 'roles/iam.serviceAccountTokenCreator', member,
     }));
@@ -3095,7 +3096,7 @@ async function publisherCleanup({ appId, action, deps }) {
 async function syncOwners({ deps }) {
   const { db, log } = deps;
   if (projectOwnerEmails({ deps }).length === 0) {
-    log.error('owner sync: EVENT_PROJECT_OWNER_EMAILS names nobody');
+    log.error('owner sync: the run has no value for EVENT_PROJECT_OWNER_EMAILS');
     return 2;
   }
   const built = await Promise.all(CONSOLE_REQUEST_GROUPS.built.map((status) => db.collection('applications').where('status', '==', status).get()));
@@ -3110,7 +3111,8 @@ async function syncOwners({ deps }) {
     }
     try {
       await requireOwnProject(ctx, 'owner sync');
-      for (const { email, role } of await grantProjectOwners(ctx)) log.log(`owner sync: ${app.id} ${email} holds ${role}, read back`);
+      // Actions logs are public, so no address is printed.
+      for (const { role } of await grantProjectOwners(ctx)) log.log(`owner sync: ${app.id} an operator holds ${role}, read back`);
     } catch (err) {
       failed += 1;
       log.error(`owner sync: ${app.id} failed:`, err.message);
@@ -3130,6 +3132,11 @@ async function syncOwners({ deps }) {
 async function syncTeams({ deps }) {
   const { db, clientDb, log, now } = deps;
   const support = supportAdminEmails({ deps });
+  // An empty list here would sync support out of every site.
+  if (support.length === 0) {
+    log.error('team sync: the run has no value for EVENT_SUPPORT_ADMIN_EMAILS');
+    return 2;
+  }
   const built = await Promise.all(CONSOLE_REQUEST_GROUPS.built.map((status) => db.collection('applications').where('status', '==', status).get()));
   let failed = 0;
   for (const app of built.flatMap((snap) => snap.docs)) {

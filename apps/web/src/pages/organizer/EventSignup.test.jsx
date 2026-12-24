@@ -54,12 +54,12 @@ it('marks the fields that are missing, moves to the first one and sends nothing'
 });
 
 it('says why the bot check refused the form, and not that the connection failed', async () => {
-  post.mockResolvedValueOnce({ ok: false, error: 'x', code: 'unauthorized' });
+  post.mockResolvedValueOnce({ ok: false, error: 'x', code: 'security-check' });
   open();
   type('Name', 'Ada');
   type('Email', 'ada@example.org');
   press();
-  expect(await screen.findByRole('alert')).toHaveTextContent('We could not check that a person sent this form. Reload the page, or use another browser.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('A blocker or the network stopped a security check. Allow the check for this site, or try another browser.');
   expect(screen.getByLabelText('Email')).toHaveValue('ada@example.org');
 });
 

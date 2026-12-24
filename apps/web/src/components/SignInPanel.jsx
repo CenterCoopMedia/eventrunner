@@ -101,6 +101,18 @@ const linkButtonClass =
   'underline-offset-2 text-text-secondary hover:text-text-primary';
 
 /**
+ * Room for the code step, the taller one, from the start (#2606). The code
+ * step comes with the server's answer, which can be long after the press, and
+ * must not push down what stands under the panel. The room is outside the
+ * panel's own border, so the email step does not look empty. Measured in
+ * both languages, with a line to spare; sign-in-slow.spec.js pins it.
+ */
+const CODE_STEP_ROOM = {
+  code: 'min-h-[29rem] sm:min-h-[24rem]',
+  google: 'min-h-[36rem] sm:min-h-[31rem]',
+};
+
+/**
  * Inline form error: not color alone (icon + text), focusable so submit
  * handlers can move focus onto it (tabIndex -1).
  */
@@ -306,6 +318,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
   }, [step]);
 
   return (
+    <div className={allowEmailCode ? CODE_STEP_ROOM[allowGoogle ? 'google' : 'code'] : undefined}>
     <div className="space-y-lg border-hairline border-rule-hairline bg-surface-alt p-lg">
       {error?.field === null && (
         <FormError id="signin-error" message={text(error.message, error.spanish)} errorRef={errorRef} />
@@ -467,6 +480,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
       )}
       </>
       ) : null}
+    </div>
     </div>
   );
 }

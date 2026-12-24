@@ -27,7 +27,17 @@ const changesJob = (commit = TESTED) => ({
   name: 'Classify changed paths', conclusion: 'success', steps: [{ name: 'Set up job' }, { name: `Check out ${commit}` }],
 });
 const passed = (...names) => [changesJob(), ...names.map((name) => ({ name, conclusion: 'success' }))];
-const E2E_SHARDS = [1, 2, 3, 4].map((shard) => `E2E on emulators (shard ${shard} of 4)`);
+const { SHARD_COUNT } = require('./e2e-shards.cjs');
+
+const E2E_SHARDS = Array.from({ length: SHARD_COUNT }, (_, index) => `E2E on emulators (shard ${index + 1} of ${SHARD_COUNT})`);
+
+test('the e2e shard names follow the count the caller passes, else e2e-shards.cjs', () => {
+  assert.deepEqual(requiredJobs(selection({ e2e: 'true' })), E2E_SHARDS);
+  // The merge-group step loads this file outside the checkout and passes the count.
+  assert.deepEqual(requiredJobs(selection({ e2e: 'true', e2eShardCount: '2' })), [
+    'E2E on emulators (shard 1 of 2)', 'E2E on emulators (shard 2 of 2)',
+  ]);
+});
 
 test('reuses the newest passed run of the same tree that ran every selected job', async () => {
   const jobs = {
@@ -98,13 +108,15 @@ test('every tier job name matches the CI workflow', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/ci.yml'), 'utf8');
   const all = selection(Object.fromEntries(Object.keys(TIER_JOBS).map((tier) => [tier, 'true'])));
   for (const name of requiredJobs(all)) {
-    const shard = name.match(/^(.*) \(shard \d of (\d)\)$/);
+    const shard = name.match(/^(.*) \(shard \d+ of (\d+)\)$/);
     if (!shard) {
       assert.ok(workflow.includes(`\n    name: ${name}\n`), name);
     } else if (shard[1] === 'Web unit tests') {
       assert.ok(workflow.includes('name: Web unit tests (shard ${{ matrix.shard }} of 2)'), name);
     } else {
-      assert.ok(workflow.includes(`format('E2E on emulators (shard {0} of ${shard[2]})', matrix.shard)`), name);
+      // The count is the changes job's, read from e2e-shards.cjs.
+      assert.equal(Number(shard[2]), SHARD_COUNT, name);
+      assert.ok(workflow.includes("format('E2E on emulators (shard {0} of {1})', matrix.shard, needs.changes.outputs.e2eShardCount)"), name);
     }
   }
   assert.ok(workflow.includes("'Console E2E on emulators'"));

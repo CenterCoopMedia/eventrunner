@@ -49,6 +49,8 @@ jobs:
       rules: ${{ steps.tested.outputs.rules || steps.classify.outputs.rules }}
       e2e: ${{ steps.tested.outputs.e2e || steps.classify.outputs.e2e }}
       e2eConsoleOnly: ${{ steps.classify.outputs.e2eConsoleOnly }}
+      e2eShardCount: ${{ steps.shards.outputs.count }}
+      e2eShards: ${{ steps.shards.outputs.list }}
     steps:
       # The step name records the commit every job tests: for a pull request,
       # the merge with its target branch. scripts/ci/tested-tree.cjs reads it.
@@ -95,6 +97,11 @@ jobs:
             git show "$GITHUB_BASE_SHA:scripts/ci/classify-changes.cjs" > "$script"
           fi
           node "$script"
+      - name: Count the e2e shards
+        id: shards
+        # The count stands in scripts/ci/e2e-shards.cjs. It sets only how
+        # many runners share the spec files; every file still runs once.
+        run: node scripts/ci/e2e-shards.cjs --matrix >> "$GITHUB_OUTPUT"
       - name: Check for a passed run of this tree
         id: tested
         # A merge group whose head tree already passed every selected job in a
@@ -105,6 +112,7 @@ jobs:
         uses: actions/github-script@v9
         env:
           SELECTED: ${{ toJSON(steps.classify.outputs) }}
+          E2E_SHARD_COUNT: ${{ steps.shards.outputs.count }}
         with:
           script: |
             core.setOutput('verified', 'false');
@@ -151,7 +159,7 @@ jobs:
               const { findTestedRun } = require(finder);
               const run = await findTestedRun({
                 tree,
-                selected: JSON.parse(process.env.SELECTED),
+                selected: { ...JSON.parse(process.env.SELECTED), e2eShardCount: process.env.E2E_SHARD_COUNT },
                 listRuns: async () => (await github.rest.actions.listWorkflowRuns({
                   ...context.repo, workflow_id: 'ci.yml', event: 'pull_request', status: 'success', per_page: 100,
                 })).data.workflow_runs,
@@ -551,25 +559,25 @@ jobs:
           retention-days: 1
 
   e2e:
-    name: ${{ needs.changes.outputs.e2eConsoleOnly == 'true' && 'Console E2E on emulators' || format('E2E on emulators (shard {0} of 4)', matrix.shard) }}
+    name: ${{ needs.changes.outputs.e2eConsoleOnly == 'true' && 'Console E2E on emulators' || format('E2E on emulators (shard {0} of {1})', matrix.shard, needs.changes.outputs.e2eShardCount) }}
     needs: [changes, e2e-bundle]
     # A failed bundle skips the shards, and the gate then fails the selected e2e tier.
     if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true' && (needs.changes.outputs.e2eConsoleOnly == 'true' || needs.e2e-bundle.result == 'success') }}
     # The pinned Playwright WebKit build supports Ubuntu 24.04.
     runs-on: ${{ matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true' && 'ubuntu-24.04' || 'ubuntu-latest' }}
-    # Full e2e uses four runners, each with its own emulator suite and its
-    # share of spec files by measured duration (scripts/ci/e2e-shards.cjs). Console
-    # specs fit on one runner. The gate reads the result of the whole matrix.
+    # Full e2e uses SHARD_COUNT runners (scripts/ci/e2e-shards.cjs), each with
+    # its own emulator suite and its share of spec files by measured duration.
+    # Console specs fit on one runner. The gate reads the result of the whole matrix.
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.e2eConsoleOnly == 'true' && '[1]' || '[1, 2, 3, 4]') }}
+        shard: ${{ fromJSON(needs.changes.outputs.e2eConsoleOnly == 'true' && '[1]' || needs.changes.outputs.e2eShards) }}
     env:
       # Install the helper from the pinned Playwright browser below. Chromium
       # can use it while Ubuntu keeps its user-namespace restrictions enabled.
       CHROME_DEVEL_SANDBOX: /opt/eventrunner-chromium-sandbox
       PLAYWRIGHT_CONSOLE_ONLY: ${{ needs.changes.outputs.e2eConsoleOnly }}
-      PLAYWRIGHT_SHARD: ${{ needs.changes.outputs.e2eConsoleOnly != 'true' && format('{0}/4', matrix.shard) || '' }}
+      PLAYWRIGHT_SHARD: ${{ needs.changes.outputs.e2eConsoleOnly != 'true' && format('{0}/{1}', matrix.shard, needs.changes.outputs.e2eShardCount) || '' }}
       # The e2e-bundle job's ports and bundle; global setup checks that the
       # bundle was built from this shard's seed before it serves it.
       AUTH_EMULATOR_PORT: "9099"

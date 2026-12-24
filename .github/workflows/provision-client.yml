@@ -270,9 +270,10 @@ jobs:
       - name: Build the site
         if: ${{ steps.attempt.outputs.proceed != 'false' }}
         env:
-          EVENT_SUPPORT_ADMIN_EMAILS: ${{ vars.EVENT_SUPPORT_ADMIN_EMAILS || 'jamditis@gmail.com,amditisjunk@gmail.com' }}
+          EVENT_SUPPORT_ADMIN_EMAILS: ${{ secrets.EVENT_SUPPORT_ADMIN_EMAILS }}
           EVENT_SUPPORT_SIGNERS: ${{ vars.EVENT_SUPPORT_SIGNERS }}
-          EVENT_PROJECT_OWNER_EMAILS: ${{ vars.EVENT_PROJECT_OWNER_EMAILS || 'jamditis@gmail.com' }}
+          EVENT_PROJECT_OWNER_EMAILS: ${{ secrets.EVENT_PROJECT_OWNER_EMAILS }}
+          EVENT_ALERT_EMAIL: ${{ secrets.EVENT_ALERT_EMAIL }}
           APPLICATION_ID: ${{ inputs.application_id }}
           SYNC_ACCESS: ${{ inputs.sync_access }}
           SYNC_EVENT_MOUNT: ${{ inputs.sync_event_mount }}
@@ -405,7 +406,7 @@ jobs:
           service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
       - name: Sync owners
         env:
-          EVENT_PROJECT_OWNER_EMAILS: ${{ vars.EVENT_PROJECT_OWNER_EMAILS || 'jamditis@gmail.com' }}
+          EVENT_PROJECT_OWNER_EMAILS: ${{ secrets.EVENT_PROJECT_OWNER_EMAILS }}
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
         run: node scripts/provision-client.cjs --sync-owners
 
@@ -438,7 +439,7 @@ jobs:
           service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
       - name: Sync teams
         env:
-          EVENT_SUPPORT_ADMIN_EMAILS: ${{ vars.EVENT_SUPPORT_ADMIN_EMAILS || 'jamditis@gmail.com,amditisjunk@gmail.com' }}
+          EVENT_SUPPORT_ADMIN_EMAILS: ${{ secrets.EVENT_SUPPORT_ADMIN_EMAILS }}
           EVENT_SUPPORT_SIGNERS: ${{ vars.EVENT_SUPPORT_SIGNERS }}
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
         run: node scripts/provision-client.cjs --sync-teams

@@ -95,7 +95,17 @@ test('an owner sync runs alone on main as the provisioner, with no application i
   assert.match(job, /if: github\.event_name == 'workflow_dispatch' && inputs\.sync_owners && !inputs\.team_sync && !github\.event\.repository\.fork && github\.ref == 'refs\/heads\/main'/);
   assert.match(job, /environment: provisioning/);
   assert.match(job, /run: node scripts\/provision-client\.cjs --sync-owners/);
-  assert.doesNotMatch(job, /secrets\./);
+  assert.deepEqual(job.match(/secrets\.\w+/g), ['secrets.EVENT_PROJECT_OWNER_EMAILS']);
+});
+
+// A default here is printed in every public run log.
+test('the operator addresses come from secrets, with no default and no address in the file', () => {
+  for (const name of ['EVENT_SUPPORT_ADMIN_EMAILS', 'EVENT_PROJECT_OWNER_EMAILS', 'EVENT_ALERT_EMAIL']) {
+    const values = [...workflow.matchAll(new RegExp(`^ +${name}: (.*)$`, 'gm'))].map((match) => match[1]);
+    assert.ok(values.length > 0, name);
+    for (const value of values) assert.equal(value, `\${{ secrets.${name} }}`);
+  }
+  assert.doesNotMatch(workflow, /@[a-z0-9-]+\.(com|org|edu|net)\b/i);
 });
 
 test('connecting Stripe again runs alone on main, and a run that stops tells the site', () => {
