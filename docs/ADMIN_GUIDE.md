@@ -1222,7 +1222,13 @@ The page sends a package of up to 9 MB built from at most 50,000 stored document
 
 Set the event name, dates, time zone, venue, social accounts, milestones, places, movements, and map. Saving changes only the fields you edited. If another organizer changed one of those fields since you opened the page, the form names the conflict and keeps your edits. Open Event settings in a new tab, review the current values, and reapply the edits you want to save.
 
-On the site of an organization this page is **Site**. It holds the short name, the time zone, the email and contact settings, and the social accounts. The name, description and website are in the organizer profile, which **Edit organizer profile** opens.
+On the site of an organization this page is **Site**. It holds the short name, the time zone, the languages, the email and contact settings, and the social accounts. The name, description and website are in the organizer profile, which **Edit organizer profile** opens.
+
+**Languages.** Every site is in English. Under **Languages**, turn on **Offer the site in Spanish too** and save, and visitors can choose Spanish on the site. Menus and buttons change to Spanish. Each text you wrote stays in English until you add its Spanish: open **Spanish translation** in the editor of a page, a section, a content block, a session or a small event. You can write the Spanish texts before you turn this on.
+
+- **Language for a new visitor** is for a visitor whose browser is set to a language other than English or Spanish. Emails use it too when the site does not know the person's language. A browser set to Spanish opens the site in Spanish once some published text has its Spanish.
+- When you turn Spanish off, the site shows English only. Your Spanish texts stay saved, and they come back when you turn it on again. A person who registered in Spanish still gets their emails in Spanish.
+- Search engines learn about the Spanish pages when our team publishes your site the next time.
 
 **From address.** The address is shown as read-only text for all admins, including operators. To send from a different address, contact us. Operators can still edit the sender name and reply-to address. Staff can read those values.
 
