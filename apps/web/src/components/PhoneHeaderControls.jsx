@@ -21,11 +21,12 @@ export default function PhoneHeaderControls({ layout, menu, languages }) {
   const languagesInRow = twoRows && !action && languages;
   if (layout === 'classic') return menu(false);
   // One group, so the controls go to the next line together when the name
-  // needs their room. Every slot keeps its place in the list, so Menu is one
+  // needs their room. The group wraps too: at 200% text a narrow phone has no
+  // room for two controls side by side (#2681). Every slot keeps its place in the list, so Menu is one
   // element (and keeps the keyboard's focus) when a neighbour comes or goes.
   return (
     <>
-      <div className="site-header-controls no-print ms-auto flex items-center gap-xs">
+      <div className="site-header-controls no-print ms-auto flex flex-wrap items-center justify-end gap-xs">
         {languagesInRow ? <div className="site-header-language">{languages}</div> : null}
         {ticketsInRow ? <RegistrationLink action={action} placement="header" short /> : null}
         {menu(ticketsInRow || Boolean(languagesInRow))}
