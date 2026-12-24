@@ -36,6 +36,7 @@ export const eventConfig = {
     closesAt: null,
     externalUrl: null,
     actionLabel: null,
+    registerAt: null,
   },
   venue: {
     name: 'McKimmon Center',

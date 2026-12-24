@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import AdminPendingSave, { useAdminSaveState } from './AdminPendingSave.jsx';
-import { DEFAULT_TICKET_BUTTON_LABEL, MAX_TICKET_BUTTON_LABEL_LENGTH } from 'shared/registration';
+import { DEFAULT_TICKET_BUTTON_LABEL, MAX_TICKET_BUTTON_LABEL_LENGTH, registersOnSite } from 'shared/registration';
 import { resolveTicketButtonStyle } from 'shared/buttonStyle';
 import { ticketButtonContrast } from 'shared/theme';
 import BusyLabel from '../../components/BusyLabel.jsx';
@@ -93,7 +93,7 @@ export default function TicketButtonSettings({ call, provider }) {
   const previewLabel = native
     ? label.trim() || DEFAULT_TICKET_BUTTON_LABEL
     : registration?.actionLabel?.trim() || 'Register';
-  const action = { label: previewLabel, url: '/', native, button: choices };
+  const action = { label: previewLabel, url: '/', native: native || registersOnSite(eventConfig), button: choices };
 
   function edit(field, next) {
     setDraft((current) => ({ ...current, [field]: next }));

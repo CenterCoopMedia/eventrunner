@@ -47,6 +47,21 @@ test('refreshing an existing site keeps its phone header and home look, also whe
   assert.deepEqual(decideConfigWrite({ docId: 'theme', existing: null, next }).value, next);
 });
 
+test('refreshing an existing site keeps where people register, also when it never chose (issue 2721)', () => {
+  const next = { name: 'Summit', registration: { externalUrl: null, registerAt: 'site' } };
+  const refreshed = (registration, seed = next) => decideConfigWrite({
+    docId: 'event', existing: { name: 'Summit', registration }, next: seed, force: true,
+  }).value.registration.registerAt;
+  assert.equal(refreshed({ externalUrl: null }), null);
+  assert.equal(refreshed(undefined), null);
+  assert.equal(refreshed({ registerAt: 'none' }), 'none');
+  assert.equal(refreshed({ registerAt: 'site' }), 'site');
+  const url = 'https://register.example.org/';
+  assert.equal(refreshed({ registerAt: 'link', externalUrl: url }, { registration: { externalUrl: url, registerAt: null } }), 'link');
+  assert.equal(refreshed({ registerAt: 'link', externalUrl: url }), null, 'a link place needs a link');
+  assert.equal(decideConfigWrite({ docId: 'event', existing: null, next }).value.registration.registerAt, 'site');
+});
+
 test('a --force refresh never takes back what another writer owns', () => {
   const existing = {
     name: 'Client edited',

@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
-const { buildConfigDocs, mergeTheme, buildFeatures } = require('./answers.cjs');
+const { buildConfigDocs, mergeTheme, buildEvent, buildFeatures } = require('./answers.cjs');
 
 const tierA = { emailProvider: 'console', ticketingProvider: 'none', publicUrl: 'https://example.org' };
 
@@ -65,6 +65,15 @@ test('new sites enable features that need no setup and keep explicit off values'
     assert.equal(buildFeatures(overrides).features[key], false, key);
   }
   assert.equal(buildFeatures().features.updates, false);
+});
+
+test('only a new conference without ticket sales starts with registration on its own site', () => {
+  const place = (ticketingProvider, answers = {}) => buildEvent({ answers, tierA: { ticketingProvider } }).registration.registerAt;
+  assert.equal(place('none'), 'site');
+  for (const provider of ['stripe', 'eventbrite', 'manual', undefined]) assert.equal(place(provider), null, String(provider));
+  assert.equal(place('none', { event: { registration: { externalUrl: 'https://register.example.org' } } }), null);
+  assert.equal(place('none', { event: { registration: { registerAt: 'none' } } }), 'none');
+  assert.equal(place('none', { organizer: { name: 'Example News' } }), null);
 });
 
 test('only a new Stripe configuration defaults to automatic ticket approval', () => {
