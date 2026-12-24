@@ -1075,6 +1075,7 @@ export default function Schedule() {
                 </p>
               ) : showPlan ? (
                 <FloorPlan
+                  dayId={activeDay.id}
                   entries={entries}
                   eventConfig={timeConfig}
                   features={features}

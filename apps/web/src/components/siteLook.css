@@ -1762,6 +1762,9 @@
     white-space: nowrap;
   }
 }
+@media (prefers-contrast: more) {
+  .floor-plan:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .session-tile { --color-text-secondary-rgb: var(--color-text-primary-rgb); }
+}
 @media (forced-colors: active) {
   .floor-plan .session-tile { border: 1px solid CanvasText; }
 }

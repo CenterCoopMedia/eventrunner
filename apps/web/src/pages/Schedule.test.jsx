@@ -1556,6 +1556,12 @@ describe('the session-card layout', () => {
       expect(screen.getByRole('link', { name: 'Room 1' })).toHaveAttribute('href', expect.stringContaining(`#${screen.getByRole('heading', { name: 'Room 1' }).id}`));
     });
 
+    it('says on each card when the session ends, and keeps the open day in a room link', () => {
+      const { container } = plan({ initialEntries: ['/schedule#cx-a'], scheduleData: sessions.map((session) => ({ ...session, dayId: 'fx-day-2' })) });
+      expect(container.querySelector('.session-tile .schedule-slot__time')).toHaveTextContent('10:00–11:00AM');
+      expect(screen.getByRole('link', { name: 'Room 1' })).toHaveAttribute('href', expect.stringMatching(/day=fx-day-2.*#room-1-1$/));
+    });
+
     it('gives the list back on request', () => {
       const { container } = plan();
       fireEvent.click(view('List'));

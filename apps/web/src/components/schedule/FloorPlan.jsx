@@ -23,9 +23,14 @@ function Door() {
   );
 }
 
-export default function FloorPlan({ entries, eventConfig, features, bookmarkedIds, backIssue, countsById, now, typeSlots }) {
+/** @param {{ dayId: string }} props the open day, which each room link keeps */
+export default function FloorPlan({ dayId, entries, eventConfig, features, bookmarkedIds, backIssue, countsById, now, typeSlots }) {
   const { text } = usePublicLanguage();
   const { search } = useLocation();
+  // A link to a session (/schedule#id) opens its day with no day in the
+  // address, and a room's link takes that fragment's place.
+  const inDay = new URLSearchParams(search);
+  inDay.set('day', dayId);
   const floors = floorPlan(entries, eventConfig);
   const idOf = (floor, room) => `room-${floor + 1}-${room + 1}`;
   const noRoom = text('No room listed', 'Sin sala indicada');
@@ -38,7 +43,7 @@ export default function FloorPlan({ entries, eventConfig, features, bookmarkedId
           room={room}
           parent={entry.parent}
           titleLevel={4}
-          lead={<StartTime eventConfig={eventConfig} session={entry.session} />}
+          lead={<StartTime range eventConfig={eventConfig} session={entry.session} />}
           session={entry.session}
           eventConfig={eventConfig}
           features={features}
@@ -61,7 +66,7 @@ export default function FloorPlan({ entries, eventConfig, features, bookmarkedId
       {links.length > 1 ? (
         <nav className="floor-plan__links no-print" aria-label={text('Rooms', 'Salas')}>
           <ul>
-            {links.map(({ id, name }) => <li key={id}><Link to={{ pathname: '/schedule', search, hash: `#${id}` }} className="touch-target">{name}</Link></li>)}
+            {links.map(({ id, name }) => <li key={id}><Link to={{ pathname: '/schedule', search: `?${inDay}`, hash: `#${id}` }} className="touch-target">{name}</Link></li>)}
           </ul>
         </nav>
       ) : null}
