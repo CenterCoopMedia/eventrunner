@@ -2,7 +2,7 @@ name: Deploy
 
 # scripts/provision-client.cjs finds its own runs again by this title, so it
 # names the client and whether the run is a bootstrap.
-run-name: ${{ inputs.retention_test && inputs.retention_test != 'none' && format('Retention test ({0})', inputs.retention_test) || format('Deploy {0}{1}{2}', inputs.client, inputs.bootstrap && ' (bootstrap)' || '', inputs.provision_run_id && format(' [build {0}]', inputs.provision_run_id) || '') }}
+run-name: ${{ format('Deploy {0}{1}{2}', inputs.client, inputs.bootstrap && ' (bootstrap)' || '', inputs.provision_run_id && format(' [build {0}]', inputs.provision_run_id) || '') }}
 
 # A client site deploys only when dispatched, one client per run. A merge to
 # main deploys nothing.
@@ -45,15 +45,6 @@ on:
         description: Exact names of deployed functions to delete, after an operator has checked the last request of each. Empty deletes nothing.
         type: string
         default: ''
-      retention_test:
-        description: Not a deploy. One step of the data deletion test (#675) on the test site er-test-org only.
-        type: choice
-        default: none
-        options: [none, counts, seed, guard-off, guard-before, guard-two, first, second, late-owner, delete, settle, job, cleanup]
-      retention_site:
-        description: Type the site name to carry out that step. Empty only prints what it would do.
-        type: string
-        default: ''
 
 permissions:
   contents: read
@@ -71,7 +62,6 @@ jobs:
     # scripts/guard-deploy.cjs reads this client's jobs by the
     # `Deploy (<client>) / <job>` names this produces.
     name: Deploy (${{ inputs.client }})
-    if: ${{ !inputs.retention_test || inputs.retention_test == 'none' }}
     uses: ./.github/workflows/deploy-client.yml
     with:
       client: ${{ inputs.client }}
@@ -82,71 +72,3 @@ jobs:
       rollback_reason: ${{ inputs.rollback_reason }}
       retire_functions: ${{ inputs.retire_functions }}
     secrets: inherit
-
-  # The live test of the data deletion (#675). It is here because the site's
-  # deploy account signs in only from this workflow. The site is fixed below
-  # and in scripts/retention-test.cjs, and no input can change it. DELETE this
-  # job, its two inputs and that script when the test has passed.
-  retention-test:
-    name: Retention test
-    if: ${{ inputs.retention_test && inputs.retention_test != 'none' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      id-token: write # google-github-actions/auth (WIF)
-    environment:
-      name: er-test-org
-      deployment: false
-    # The group of this site's deploys in deploy-client.yml, so the two never run together.
-    concurrency:
-      group: deploy-client-er-test-org
-      cancel-in-progress: false
-    steps:
-      - name: Refuse any other site
-        env:
-          CLIENT: ${{ inputs.client }}
-          REF: ${{ github.ref }}
-          FORK: ${{ github.event.repository.fork }}
-        run: |
-          if [ "$CLIENT" != "er-test-org" ] || [ "$REF" != "refs/heads/main" ] || [ "$FORK" = "true" ]; then
-            echo "::error::The retention test runs only for er-test-org, from main." >&2
-            exit 1
-          fi
-      - name: Hide the project in this log
-        # Before any step that receives it. The site publishes both values at this address.
-        run: |
-          config=$(curl -fsS --max-time 20 https://er-test-org.eventrunner.org/__/firebase/init.json)
-          for field in projectId messagingSenderId; do
-            value=$(jq -er ".$field" <<<"$config")
-            echo "::add-mask::$value"
-          done
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22.23.5"
-          cache: npm
-      - run: npm run prepare:functions && node scripts/prepare-functions.cjs --copy
-      - run: npm ci
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
-      - name: Say what this step would do
-        env:
-          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
-          EVENT_FIREBASE_REGION: ${{ vars.EVENT_FIREBASE_REGION }}
-          EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}
-          STEP: ${{ inputs.retention_test }}
-        run: node scripts/retention-test.cjs "$STEP"
-      - name: Carry it out
-        if: ${{ inputs.retention_site != '' }}
-        env:
-          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
-          EVENT_FIREBASE_REGION: ${{ vars.EVENT_FIREBASE_REGION }}
-          EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}
-          STEP: ${{ inputs.retention_test }}
-          TYPED_SITE: ${{ inputs.retention_site }}
-        run: node scripts/retention-test.cjs "$STEP" --site "$TYPED_SITE"
