@@ -3,6 +3,7 @@ import { useLocation } from 'react-router';
 import { quietActionClass } from './controlClasses.js';
 import './savedNotice.css';
 import { publicSubscriptionsForRoute } from '../lib/publicSubscriptions.js';
+import { stopKeptSchedule } from '../lib/keptSchedule.js';
 import { confirmations, readSavedPublicBuild } from '../lib/savedPublicBuild.js';
 import { hasStalePublicReads } from '../lib/stalePublicReads.js';
 
@@ -78,12 +79,24 @@ export default function SavedPublicNotice() {
       }
     };
     const check = () => observed?.active?.postMessage({ type: TYPES.check });
+    // Without a saved copy no page opens with no signal, so no list stays.
+    if (saveData) stopKeptSchedule();
+    const readPolicy = async () => {
+      const policy = await fetchPolicy(base);
+      if (policy.enabled !== true) stopKeptSchedule();
+      return policy;
+    };
+    const online = () => {
+      check();
+      // A page opened with no signal has not read the policy yet.
+      readPolicy().catch(() => {});
+    };
     service.addEventListener('controllerchange', describe);
-    globalThis.addEventListener('online', check);
+    globalThis.addEventListener('online', online);
     describe();
     service.getRegistration(base).then(async (existing) => {
       watch(existing);
-      const policy = await fetchPolicy(base);
+      const policy = await readPolicy();
       if (!live) return;
       const publicPage = policy.routes?.includes(route) && !new URLSearchParams(search).has('preview');
       if (policy.enabled === true && publicPage && !observed && !saveData) watch(await start(service, base));
@@ -96,7 +109,7 @@ export default function SavedPublicNotice() {
       installing?.removeEventListener('statechange', refresh);
       observed?.removeEventListener('updatefound', track);
       service.removeEventListener('controllerchange', describe);
-      globalThis.removeEventListener('online', check);
+      globalThis.removeEventListener('online', online);
     };
   }, [base, route, saveData, savedId, search, service]);
 

@@ -42,8 +42,10 @@ describe('subscribeMyBookmarks', () => {
     });
     const onNext = vi.fn();
     subscribeMyBookmarks('u1', onNext);
-    capturedSuccess({ docs: [{ id: 's1' }, { id: 's2' }] });
-    expect(onNext).toHaveBeenCalledWith(new Set(['s1', 's2']));
+    capturedSuccess({ docs: [{ id: 's1' }, { id: 's2' }], metadata: { fromCache: true } });
+    expect(onNext).toHaveBeenLastCalledWith(new Set(['s1', 's2']), false);
+    capturedSuccess({ docs: [{ id: 's1' }, { id: 's2' }], metadata: { fromCache: false } });
+    expect(onNext).toHaveBeenLastCalledWith(new Set(['s1', 's2']), true);
   });
 
   it('calls onNext with an empty set and subscribes to nothing when uid is falsy', () => {

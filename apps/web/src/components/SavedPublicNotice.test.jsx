@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SavedPublicNotice from './SavedPublicNotice.jsx';
+import { getKeptSchedule, KEPT_SCHEDULE_KEY } from '../lib/keptSchedule.js';
 import { confirmations, recordPublicRead } from '../lib/savedPublicBuild.js';
 
 const BASE = new URL('/', location.origin).href;
@@ -123,5 +124,34 @@ describe('SavedPublicNotice', () => {
     navigator.connection.saveData = true;
     await show(false);
     expect(service.register).not.toHaveBeenCalled();
+  });
+
+  it('takes the kept schedule off this device when the saved copy is off', async () => {
+    localStorage.setItem(KEPT_SCHEDULE_KEY, '{"account":"a","keep":true}');
+    await show();
+    expect(getKeptSchedule()).not.toBeNull();
+    document.body.innerHTML = '';
+    fetch.mockImplementation(async () => Response.json({ enabled: false, routes: [] }));
+    await show();
+    expect(getKeptSchedule()).toBeNull();
+  });
+
+  it('reads the policy again when the signal is back, for a page opened with no signal', async () => {
+    localStorage.setItem(KEPT_SCHEDULE_KEY, '{"account":"a","keep":true}');
+    fetch.mockImplementation(async () => { throw new TypeError('offline'); });
+    await show();
+    expect(getKeptSchedule()).not.toBeNull();
+    fetch.mockImplementation(async () => Response.json({ enabled: false, routes: [] }));
+    act(() => { window.dispatchEvent(new Event('online')); });
+    await pass(0);
+    expect(getKeptSchedule()).toBeNull();
+  });
+
+  it('takes the kept schedule off a device with Save-Data on at once, with no signal too', async () => {
+    localStorage.setItem(KEPT_SCHEDULE_KEY, '{"account":"a","keep":true}');
+    Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
+    fetch.mockImplementation(async () => { throw new TypeError('offline'); });
+    await show();
+    expect(getKeptSchedule()).toBeNull();
   });
 });

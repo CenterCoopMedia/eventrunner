@@ -51,6 +51,7 @@ import {
 } from 'react';
 import { loadFirebase, subscribeToFirebase, rememberSignedIn } from '../lib/firebaseLoader.js';
 import { pageAlertClass, secondaryActionClass } from '../components/controlClasses.js';
+import { forgetKeptList, settleKeptSchedule } from '../lib/keptSchedule.js';
 import { clearLocalDrafts } from '../lib/localDraftSignOut.js';
 import { clearStepperDrafts } from '../lib/stepperDraftAccount.js';
 import { reloadPage } from '../lib/pageReload.js';
@@ -125,6 +126,7 @@ export function AuthProvider({ children }) {
     const listen = ({ auth, onAuthStateChanged }) => onAuthStateChanged(auth, (nextUser) => {
       rememberSignedIn(Boolean(nextUser));
       const nextUid = nextUser?.uid ?? null;
+      settleKeptSchedule(nextUid);
       // Unsaved stepper text belongs to one account. A sign-out in any tab
       // reaches every tab here, so drafts never outlive the account's session.
       clearStepperDrafts(nextUid);
@@ -277,6 +279,7 @@ export function AuthProvider({ children }) {
     // End this tab's edit holds while the session can still delete them.
     await releaseAllEditHolds();
     clearLocalDrafts(auth.currentUser?.uid ?? user?.uid);
+    forgetKeptList();
     await signOut(auth);
     rememberSignedIn(false);
   }, [user?.uid]);
