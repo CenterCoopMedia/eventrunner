@@ -37,22 +37,10 @@ for (const [look, width, height] of [['centered', 1440, 3600], ['centered', 390,
         for (const change of list.getEntries()) if (!change.hadRecentInput) globalThis.__shift += change.value;
       }).observe({ type: 'layout-shift', buffered: true });
     });
-    // The build puts the choice in the page and links its stylesheet in the
-    // first HTML (siteLookTags.js); the development server does neither.
+    // A build has the choice in its snapshot.
     await page.route('**/src/generated/eventConfig.js*', async (route) => {
       const response = await route.fetch();
       await route.fulfill({ response, body: `${await response.text()}\neventConfig.historicalDemo = false;\ntheme.homeLook = '${look}';` });
-    });
-    // Not a routed document: Chromium blocks the emulators from a page whose
-    // own HTML a test answered.
-    await page.addInitScript(() => {
-      new globalThis.MutationObserver((_, watcher) => {
-        if (!globalThis.document.head) return;
-        watcher.disconnect();
-        const link = Object.assign(globalThis.document.createElement('link'), { rel: 'stylesheet', href: '/src/components/siteLook.css?direct' });
-        link.dataset.siteLook = '';
-        globalThis.document.head.append(link);
-      }).observe(globalThis.document, { childList: true, subtree: true });
     });
 
     // Tall enough that every section is on screen, so each one is measured.

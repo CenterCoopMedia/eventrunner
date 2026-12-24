@@ -53,9 +53,10 @@ test.describe('speaker directory fallback', () => {
     await expect(missing.getByRole('link', { name: `No Photo ${stamp}` })).toBeVisible();
     const [stub, photo] = [await initials.boundingBox(), await present.locator('.portrait-shelf__frame').boundingBox()];
     expect([stub.width, stub.height]).toEqual([photo.width, photo.height]);
-    // On a phone the frame is small, with the name beside it.
+    // On a phone the frame is small, with the name beside it. A new site's
+    // speakers are cards, whose frame is 4.5rem (siteLook.css).
     const name = await missing.getByRole('heading').boundingBox();
-    expect(stub.width).toBe(96);
+    expect(stub.width).toBe(72);
     expect(name.x).toBeGreaterThan(stub.x + stub.width);
     expect(name.y).toBeLessThan(stub.y + stub.height);
   });

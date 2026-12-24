@@ -42,17 +42,6 @@ async function open(page, route, look, width) {
     await request.fulfill({ response, body: `${body}\neventConfig.historicalDemo = false;\ntheme.homeLook = '${look}';` });
   });
   await page.route('**/ticketingCatalog**', (request) => request.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: CATALOG }));
-  // The build links the look's stylesheet in the first HTML; the development
-  // server does not (home-look.spec.js).
-  if (look !== 'plain') await page.addInitScript(() => {
-    new globalThis.MutationObserver((_, watcher) => {
-      if (!globalThis.document.head) return;
-      watcher.disconnect();
-      const link = Object.assign(globalThis.document.createElement('link'), { rel: 'stylesheet', href: '/src/components/siteLook.css?direct' });
-      link.dataset.siteLook = '';
-      globalThis.document.head.append(link);
-    }).observe(globalThis.document, { childList: true, subtree: true });
-  });
   await page.setViewportSize({ width, height: 2400 });
   await page.goto(route);
 }
