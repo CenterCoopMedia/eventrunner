@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-24",
+  "title": "Check in people at the door by name",
+  "summary": "Door check-in has its own page that works on a phone. Type a name in any order and without accents, or scan a ticket code. Each person found has a Check in button.",
+  "needs": "stripe",
+  "to": "door",
+  "conference": true
+}

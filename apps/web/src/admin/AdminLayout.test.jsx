@@ -559,7 +559,7 @@ describe('the admin shell', () => {
       }
     }
     // Every docket destination has a text label and its own link.
-    expect(nav.querySelectorAll('a')).toHaveLength(35);
+    expect(nav.querySelectorAll('a')).toHaveLength(36);
     expect(screen.getByRole('link', { name: 'Scheduled reminders' })).toHaveAttribute('href', '/admin/reminders');
     expect(screen.getByRole('link', { name: 'Updates' })).toHaveAttribute('href', '/admin/updates');
     expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveAttribute(
@@ -627,7 +627,7 @@ describe('the admin shell', () => {
 
   it('groups Registration form with tickets and keeps the operator sections restricted', () => {
     expect(DOCKET.find((group) => group.id === 'registration').items.map((item) => item.label)).toEqual([
-      'Attendees', 'Ticketing', 'Registration form', 'Invoices', 'Badges',
+      'Attendees', 'Ticketing', 'Door check-in', 'Registration form', 'Invoices', 'Badges',
     ]);
     expect(DOCKET.find((group) => group.id === 'settings').items.map((item) => item.label)).toEqual([
       'Event', 'Features', 'Branding', 'Email design', 'Web address', 'Access',
@@ -639,7 +639,7 @@ describe('the admin shell', () => {
       'overview', 'setup', 'whats-new',
       'pages', 'coming-soon', 'updates', 'timeline', 'media', 'materials', 'versions', 'unpublished',
       'sessions', 'pitches', 'speakers', 'organizations',
-      'attendees', 'ticketing', 'invoices', 'badges',
+      'attendees', 'ticketing', 'door', 'invoices', 'badges',
       'announcements', 'reminders', 'live-updates', 'email-log',
       'import', 'feedback', 'feed-moderation', 'change-requests', 'data-export',
       'settings', 'email-design',

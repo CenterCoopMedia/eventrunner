@@ -11,11 +11,11 @@ afterEach(cleanup);
 describe('refused field focus', () => {
   it('check-in focuses the empty ticket code and sends nothing', () => {
     const call = vi.fn();
-    render(<StripeCheckInPanel call={call} isOperator={false} timezone="America/New_York" onChanged={() => {}} />);
-    const button = screen.getByRole('button', { name: 'Check in attendee' });
+    render(<StripeCheckInPanel call={call} isOperator={false} timezone="America/New_York" />);
+    const button = screen.getByRole('button', { name: 'Check in or find' });
     button.focus();
     fireEvent.click(button);
-    const code = screen.getByRole('textbox', { name: /Ticket code for check-in/ });
+    const code = screen.getByRole('textbox', { name: /Name or ticket code/ });
     expect(code).toHaveAttribute('aria-invalid', 'true');
     expect(code).toHaveFocus();
     expect(call).not.toHaveBeenCalled();

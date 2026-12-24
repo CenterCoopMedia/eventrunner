@@ -106,7 +106,7 @@ describe('AdminTicketing', () => {
     renderTicketing();
     expect(screen.getByText('Loading ticketing status…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Import tickets from a CSV' })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Ticket code for check-in')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open door check-in' })).not.toBeInTheDocument();
     expect(callMock).toHaveBeenCalledTimes(1);
 
     await act(async () => resolveStatus({ ...STATUS, provider: 'stripe' }));
@@ -219,7 +219,7 @@ describe('AdminTicketing', () => {
     renderTicketing();
     await screen.findByText('The provider could not be confirmed.');
     expect(screen.queryByRole('heading', { name: 'Import tickets from a CSV' })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Ticket code for check-in')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open door check-in' })).not.toBeInTheDocument();
     expect(callMock).not.toHaveBeenCalledWith('ticketingListTickets', expect.anything());
     const refresh = screen.getByRole('button', { name: 'Refresh' });
     expect(refresh).toBeEnabled();
@@ -239,7 +239,7 @@ describe('AdminTicketing', () => {
     renderTicketing();
     await screen.findByText('Other');
     expect(screen.queryByRole('heading', { name: 'Import tickets from a CSV' })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Ticket code for check-in')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open door check-in' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
     expect(callMock).not.toHaveBeenCalledWith('ticketingListTickets', expect.anything());
   });
@@ -299,7 +299,7 @@ describe('AdminTicketing', () => {
 
     await act(async () => resolveCatalog({ mode: 'test', catalog: { published: false, currency: 'usd', ticketTypes: [] } }));
     expect(await screen.findByRole('heading', { name: 'Stripe sales' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Ticket code for check-in')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open door check-in' })).toBeInTheDocument();
     expect(refresh).toHaveFocus();
     expect(screen.queryByText('Loading Stripe ticketing…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
   });
@@ -337,7 +337,7 @@ describe('AdminTicketing', () => {
     expect(screen.queryByRole('button', { name: 'Connect Stripe again' })).not.toBeInTheDocument();
     expect(screen.queryByText('New sales enabled')).not.toBeInTheDocument();
     expect(screen.queryByText(/Disconnecting Stripe in the console/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Ticket code for check-in')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open door check-in' })).toBeInTheDocument();
   });
 
   it('shows Stripe charge availability for paid sales and updates it on refresh', async () => {
@@ -355,7 +355,7 @@ describe('AdminTicketing', () => {
     renderTicketing();
     expect(await screen.findByText('Paid sales unavailable')).toBeVisible();
     expect(screen.getByText(/Stripe has disabled payments on this account/)).toBeVisible();
-    expect(screen.getByLabelText('Ticket code for check-in')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open door check-in' })).toBeInTheDocument();
     expect(screen.queryByText('New sales enabled')).not.toBeInTheDocument();
 
     chargesEnabled = null;
@@ -395,7 +395,7 @@ describe('AdminTicketing', () => {
     await waitFor(() => expect(catalogCalls).toBe(2));
     await act(async () => resolveCatalog({ mode: 'test', catalog: { published: false, currency: 'usd', ticketTypes: [] } }));
     expect(await screen.findByRole('heading', { name: 'Stripe sales' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Ticket code for check-in')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open door check-in' })).toBeInTheDocument();
     expect(screen.queryByText('The Stripe catalog is temporarily unavailable.')).not.toBeInTheDocument();
     expect(callMock.mock.calls.filter(([name]) => name === 'getTicketingStatus')).toHaveLength(1);
   });

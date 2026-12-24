@@ -872,6 +872,48 @@ async function ticketForDay(db, tx, ticket, today, arrived) {
   return other ? { id: other.id, ticketClass: other.ticketClass || '' } : null;
 }
 
+const DOOR_PAGE = 500;
+const DOOR_SHOWN = 20;
+
+/**
+ * People whose name, email or code holds the typed words, for staff at the
+ * door. Every ticket is read, so an empty answer means nobody has that name.
+ * The door sees the first letters of an address, enough to tell two people
+ * with one name apart.
+ */
+async function findAtDoor({ db, provider, search, now }) {
+  if (!foldName(textOf(search, 150))) fail(400, 'bad-request', 'ticketId: Enter a name or a ticket code.');
+  const event = (await db.collection('config').doc('event').get()).data();
+  const at = now();
+  const today = eventDayId(at, event);
+  const found = [];
+  let last = null;
+  do {
+    let query = db.collection(TICKETS).where('provider', 'in', ['stripe', 'manual']).orderBy('externalId');
+    if (last) query = query.startAfter(last);
+    const { docs } = await query.limit(DOOR_PAGE).get();
+    for (const doc of docs) {
+      const row = { ...doc.data(), id: doc.id };
+      if ((isImported(row) || row.eventId === provider.externalEventId) && matchesFilters(row, { search }, 'tickets')) found.push(row);
+    }
+    last = docs.length === DOOR_PAGE ? docs.at(-1).data().externalId : null;
+  } while (last);
+  const nameOf = (row) => `${row.lastName || ''} ${row.firstName || ''}`;
+  found.sort((a, b) => (a.status !== 'valid') - (b.status !== 'valid') || nameOf(a).localeCompare(nameOf(b)));
+  return {
+    today, more: found.length > DOOR_SHOWN,
+    people: found.slice(0, DOOR_SHOWN).map((row) => {
+      const mailbox = String(row.email || '').split('@')[0];
+      return {
+        id: row.id, firstName: row.firstName || '', lastName: row.lastName || '', ticketClass: row.ticketClass || '', status: row.status,
+        emailStart: mailbox.slice(0, Math.max(1, Math.min(3, mailbox.length - 1))),
+        arrivedAt: arrivedOnDay(row, at, event) ? iso(row.checkedInAt) : null,
+        validToday: !row.dayIds || row.dayIds.includes(today),
+      };
+    }),
+  };
+}
+
 function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = () => new Date(), log = console }) {
   return async function ticketingCheckIn(req, res) {
     res.set('Cache-Control', 'private, no-store');
@@ -887,6 +929,7 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
       if (body.action === 'today') {
         return res.status(200).json({ today: eventDayId(now(), (await db.collection('config').doc('event').get()).data()) });
       }
+      if (body.action === 'findAtDoor') return res.status(200).json(await findAtDoor({ db, provider, search: body.search, now }));
       if (body.action !== 'checkIn' && !undo) fail(400, 'bad-request', 'Choose check-in or correction.');
       const ticketId = safeDocId(body.ticketId);
       if (!ticketId) fail(400, 'bad-request', 'ticketId: This is not a ticket code. Scan or enter the code again.');

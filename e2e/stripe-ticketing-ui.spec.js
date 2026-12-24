@@ -710,8 +710,8 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
       return { result: 'checked_in', today: 'day-3', ticket };
     });
     await signIn(page, ADMIN_EMAIL);
-    await page.goto('/admin/ticketing');
-    const code = page.getByLabel('Ticket code for check-in');
+    await page.goto('/admin/door');
+    const code = page.getByLabel('Name or ticket code');
     await expect(code).toBeVisible();
     const endTour = page.getByRole('button', { name: 'End tour', exact: true });
     if (await endTour.isVisible()) await endTour.click();
