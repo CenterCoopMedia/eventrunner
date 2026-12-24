@@ -238,7 +238,7 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
     <div className="flex flex-col gap-2">
       <span className="block font-semibold text-text-primary">{text('Photo', 'Foto')}</span>
       {/* Square portrait, brand radius (design brief §2.4) — not a circle. */}
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         {previewUrl ? (
           <img
             src={previewUrl}
