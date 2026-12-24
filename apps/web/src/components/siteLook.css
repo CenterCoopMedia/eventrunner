@@ -1679,10 +1679,15 @@
     --color-text-secondary-rgb: var(--look-card-muted-rgb, var(--brand-ink-muted-rgb));
   }
   .floor-plan .session-tile { container-type: inline-size; }
+  .floor-plan { container-type: inline-size; }
+  @container (max-width: 17rem) {
+    .floor-plan__room { padding-inline: var(--space-3xs); }
+    .floor-plan:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .session-tile { padding-inline: var(--space-2xs); }
+    .floor-plan .session-tile__head, .floor-plan .session-type { max-inline-size: 100%; min-inline-size: 0; overflow-wrap: anywhere; }
+  }
   /* Large text or a narrow room: the bookmark goes under the title, so the
      title has the card's width. */
   @container (max-width: 13rem) {
-    .floor-plan .session-tile > article { padding-inline: 0; }
     .floor-plan .session-tile__lead { flex-wrap: wrap; }
     .floor-plan .session-tile__lead .session-tile__title { flex-basis: 100%; }
     .floor-plan .session-tile__keep { margin-inline-start: auto; margin-block: 0; }
