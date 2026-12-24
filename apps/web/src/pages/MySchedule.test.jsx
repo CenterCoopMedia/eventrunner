@@ -267,6 +267,22 @@ describe('MySchedule', () => {
     expect(screen.getByRole('button', { name: /sync my sessions/i })).toBeInTheDocument();
   });
 
+  it('shows each calendar card once while the page changes', () => {
+    const options = { features: { schedule: true, sessionBookmarks: true, icsExport: true, calendarSync: true } };
+    const waiting = { bookmarkedIds: new Set(), loading: true, unread: false };
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { rerender } = renderMySchedule({ ...options, bookmarksLoading: true });
+    for (const ids of [['fx-late'], ['fx-late', 'fx-early'], ['fx-d2']]) {
+      useMyBookmarksMock.mockReturnValue({ ...waiting, bookmarkedIds: new Set(ids), loading: false });
+      rerender(myScheduleElement(options));
+      for (const name of ['Keep my calendar up to date', 'Google Calendar']) expect(screen.getAllByRole('heading', { name })).toHaveLength(1);
+      useMyBookmarksMock.mockReturnValue(waiting);
+      rerender(myScheduleElement(options));
+    }
+    expect(errors.mock.calls.filter(([message]) => /same key/.test(message))).toEqual([]);
+    errors.mockRestore();
+  });
+
   it('keeps stored inconsistent flags from offering sync without the file fallback', () => {
     renderMySchedule({ features: { schedule: true, sessionBookmarks: true, calendarSync: true, icsExport: false } });
     expect(screen.queryByRole('heading', { name: 'Google Calendar' })).toBeNull();
