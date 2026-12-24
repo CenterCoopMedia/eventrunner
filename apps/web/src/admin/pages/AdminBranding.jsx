@@ -1380,7 +1380,7 @@ export default function AdminBranding() {
                       onChange={(value) => setForm((c) => ({ ...c, homeLook: value }))}
                     />
                     {resolveWallLabel(form) ? (
-                      <p className="mt-2xs text-admin-sm text-admin-ink-secondary">Gallery has its own arrangement, so both card looks give the same home page.</p>
+                      <p className="mt-2xs text-admin-sm text-admin-ink-secondary">Gallery has its own arrangement, so both card looks give the same pages, with headings at the left.</p>
                     ) : null}
                     {fieldErrors.get('theme.homeLook') ? (
                       <FieldError id="admin-theme-homeLook-error" message={fieldErrors.get('theme.homeLook')} />

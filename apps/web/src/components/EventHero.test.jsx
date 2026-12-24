@@ -51,6 +51,8 @@ describe('EventHero artwork', () => {
     expect(label).toContainElement(screen.getByRole('button', { name: 'Get tickets' }));
     expect(label).toContainElement(screen.getByText('Come along'));
     expect(label.querySelector('[aria-hidden="true"]')).toHaveTextContent('River SummitMarch 15–16Millbrook');
+    // A logo in the name's place takes the name off the label too.
+    expect(hero({ logo: '/logo.svg', logoPlacement: 'instead' }).querySelector('.event-hero__label [aria-hidden="true"]').textContent).toBe('March 15–16Millbrook');
     // A picture placed elsewhere in Branding keeps that layout.
     expect(hero({ layout: 'banner' }).querySelector('.event-hero__label')).toBeNull();
   });

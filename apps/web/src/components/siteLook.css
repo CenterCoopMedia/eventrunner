@@ -422,7 +422,7 @@
 
 .home-days {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--logo-wall-mark-size) * 1.15)), 1fr));
   gap: var(--space-md);
   margin-block-start: var(--space-md);
   counter-reset: home-day;
@@ -1452,6 +1452,7 @@
 [data-theme='gallery'] .site-header-nav [aria-current='page'] { border-block-end-color: rgb(var(--color-accent-soft-rgb)); }
 [data-home-form] .event-hero--label {
   --gallery-label: 18.5rem;
+  --hero-veil-background: none;
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1479,8 +1480,8 @@
 [data-home-form] .event-hero--label .event-hero__dateline > [aria-hidden] { display: none; }
 /* A picture on a wall has an edge in the dark too (eventHeroNight.js). */
 :root [data-home-form] .event-hero--label.event-hero--night .event-hero__figure .event-hero__art { -webkit-mask-image: none; mask-image: none; }
+[data-home-form] .event-hero--label .event-hero__figure:not(.image-figure--overlay) { display: block; }
 [data-home-form] .event-hero--label .event-hero__figure {
-  display: block;
   position: relative;
   order: 1;
   inline-size: auto;
@@ -1548,7 +1549,8 @@
 [data-home-form='wall-label'][data-home-look='left'] .timeline__entry { align-items: flex-end; gap: var(--space-md) 2rem; padding: 0; border: 0; }
 [data-home-form='wall-label'][data-home-look='left'] .timeline__entry > .site-card { flex: 0 1 18.5rem; }
 
-/* A sponsor's logo hangs in a frame with its label under it. */
+/* A sponsor's logo hangs in a frame with its label under it. A higher level
+   has a larger frame (MARK_SIZES in SponsorWall.jsx). */
 [data-home-form='wall-label'][data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
@@ -1573,9 +1575,9 @@
 [data-home-form='wall-label'][data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > .logo-wall__mark {
   grid-area: 1 / 1;
   aspect-ratio: auto;
-  block-size: 13rem;
+  block-size: calc(var(--logo-wall-mark-size) * .85);
   margin-block-end: .75rem;
-  padding: 1.75rem;
+  padding: calc(var(--logo-wall-mark-size) * .12);
   background-color: var(--look-card-surface);
 }
 [data-home-form='wall-label'][data-home-look]:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .logo-wall > li > :not(.logo-wall__mark) {

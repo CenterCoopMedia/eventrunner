@@ -172,7 +172,7 @@ export default function EventHero({
         {label ? (
           <div className="event-hero__label">
             <div aria-hidden="true">
-              <p className="font-heading text-h3 font-semibold">{name}</p>
+              {nameHidden ? null : <p className="font-heading text-h3 font-semibold">{name}</p>}
               {[dates, place].filter(Boolean).map((fact) => <p key={fact} className="text-text-secondary">{fact}</p>)}
             </div>
             {details}

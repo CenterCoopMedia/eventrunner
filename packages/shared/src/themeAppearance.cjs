@@ -292,8 +292,8 @@ const THEME_HOME_LOOKS = Object.freeze(['plain', 'centered', 'left']);
 
 /**
  * The home look a site draws. A style with a home arrangement of its own
- * (homeForm in its preset) has headings at the text edge, whichever card
- * look the site picked.
+ * (homeForm in its preset) has headings at the text edge on every page that
+ * follows the look, whichever card look the site picked.
  */
 function resolveHomeLook(theme) {
   const look = THEME_HOME_LOOKS.includes(theme?.homeLook) ? theme.homeLook : THEME_HOME_LOOKS[0];
