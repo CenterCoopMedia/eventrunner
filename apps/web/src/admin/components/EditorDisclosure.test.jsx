@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef } from 'react';
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import EditorDisclosure from './EditorDisclosure.jsx';
+import FormErrorSummary from './FormErrorSummary.jsx';
+import { TextField } from './formControls.jsx';
 
 describe('editor disclosure', () => {
   it('retains the mounted input and its unsaved value through repeated open and close', () => {
@@ -43,5 +45,27 @@ describe('editor disclosure', () => {
     const button = screen.getByRole('button', { name: 'Hero' });
     fireEvent.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+  it('opens, nested too, when a summary link follows a field inside it (issue 2551)', () => {
+    function Form({ active }) {
+      const formRef = useRef(null);
+      return (
+        <form ref={formRef}>
+          <FormErrorSummary formRef={formRef} active={active} />
+          <EditorDisclosure title="Outer">
+            <EditorDisclosure title="Spanish">
+              <TextField label="Label (Spanish)" value="" onChange={() => {}} error="Enter the Spanish label." />
+            </EditorDisclosure>
+          </EditorDisclosure>
+        </form>
+      );
+    }
+    const { rerender } = render(<Form active={false} />);
+    rerender(<Form active />);
+    fireEvent.click(screen.getByRole('button', { name: 'Enter the Spanish label.' }));
+    expect(screen.getByRole('button', { name: 'Outer' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Spanish' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Label (Spanish)')).toBeVisible();
+    expect(screen.getByLabelText('Label (Spanish)')).toHaveFocus();
   });
 });

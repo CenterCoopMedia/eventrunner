@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AdminIcon from './AdminIcon.jsx';
+import { REVEAL_FIELD_EVENT } from './EditorDisclosure.jsx';
 import './formErrorSummary.css';
 
 /** The error that a field, or the group around it, names in aria-describedby, or null. */
@@ -41,10 +42,11 @@ function errorTextOf(control) {
  * `attempt` counts refused saves, and each one moves focus here. A form that
  * moves the focus to its first refused field leaves it out.
  *
- * `onReveal` runs before a link moves the focus. It must show, synchronously,
- * a part of the form that is hidden, such as the edit pane on a phone.
+ * `onReveal(control)` runs before a link moves the focus. It must show,
+ * synchronously, what hides that control: the edit pane on a phone, or a
+ * closed section.
  *
- * @param {{ formRef: React.RefObject<HTMLFormElement>, attempt?: number, active: boolean, onReveal?: () => void }} props
+ * @param {{ formRef: React.RefObject<HTMLFormElement>, attempt?: number, active: boolean, onReveal?: (control: Element) => void }} props
  */
 export default function FormErrorSummary({ formRef, attempt, active, onReveal }) {
   const items = useMarkedFields(formRef, active, attempt);
@@ -124,7 +126,9 @@ export function MarkedFieldLinks({ items, plain = [], onReveal }) {
           <button
             type="button"
             onClick={() => {
-              onReveal?.();
+              onReveal?.(control);
+              // Closed disclosures around the field open themselves.
+              control.dispatchEvent(new CustomEvent(REVEAL_FIELD_EVENT, { bubbles: true }));
               const target = focusTargetOf(control);
               target.scrollIntoView?.({ block: 'center' });
               target.focus();
