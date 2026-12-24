@@ -20,7 +20,7 @@ const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
 const { getTeam } = require('../console/functions/src/organizations.cjs');
-const { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
+const { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, connectStripe, connectStripeStopped, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
 const { PUBLISHER_POLICIES } = require('./lib/release-retention.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
@@ -2634,6 +2634,115 @@ test('provision retries keep the root while staged and preserve the published ba
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.state.runs.length, previousRuns + 2);
   assert.equal(fake.db.read('applications/a1').status, 'ready');
+});
+
+/** A built site whose Owner just connected Stripe again in the console. */
+async function reconnectedSite({ livemode = true, token = STRIPE_TOKEN, record = {}, variables = {}, ...options } = {}) {
+  const fake = setup({
+    app: { connections: { stripe: { connected: true, livemode } } },
+    accounts: { stripe: { accountId: 'acct_1', connectedBy: 'site:owner' } },
+    secrets: { CONSOLE_STRIPE_WEBHOOK_SECRET: 'whsec_shared_fixture', ...(token ? { 'connection-stripe-a1': token } : {}) },
+    ...options,
+  });
+  await existingSite(fake, { record: { resources: { environment: 'nclocal' }, ...record } });
+  fake.state.stripeToken = token;
+  fake.state.environment = { name: 'nclocal' };
+  fake.state.variables = {
+    EVENTRUNNER_REQUEST_ID: 'a1', EVENT_FIREBASE_PROJECT_ID: PROJECT,
+    EVENT_TICKETING_PROVIDER: 'stripe', EVENT_STRIPE_MODE: livemode ? 'live' : 'test', ...variables,
+  };
+  fake.client = fake.deps.clientDb();
+  await fake.client.collection('config').doc('providers').set({ ticketing: { stripeAccountId: 'acct_1' } });
+  await fake.client.collection('ticket_catalog').doc('connection').set({ ended: true, at: new Date(NOW) });
+  await fake.deps.clientSecrets().writeSecret('TICKETING_API_TOKEN', 'rk_live_ended');
+  fake.lines = [];
+  const line = (...args) => fake.lines.push(args.join(' '));
+  fake.deps.log = { log: line, warn: line, error: line };
+  fake.mark = async () => (await fake.client.collection('ticket_catalog').doc('connection').get()).data();
+  fake.siteToken = () => fake.deps.clientSecrets().readSecret('TICKETING_API_TOKEN');
+  return fake;
+}
+const connect = (fake) => connectStripe({ appId: 'a1', deps: fake.deps });
+
+test('a key from a new Stripe connection reaches the built site, and the site is deployed', async () => {
+  const fake = await reconnectedSite();
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(await fake.siteToken(), STRIPE_TOKEN);
+  assert.equal(await fake.deps.consoleSecrets.readSecret('connection-stripe-a1'), null, 'the console keeps no copy');
+  assert.equal(fake.db.read('console_stripe_routes/acct_1').appId, 'a1');
+  assert.equal(fake.state.runs.length, 1);
+  assert.deepEqual(fake.state.runs[0].inputs, { client: 'nclocal', provision_run_id: '42' });
+  assert.equal((await fake.mark()).ended, true, 'only the site opens paid sales');
+  assert.equal(fake.db.read('applications/a1').status, 'ready');
+
+  // A rerun after the move finds the key on the site and deploys it.
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(fake.state.runs.length, 2);
+  assert.doesNotMatch(fake.lines.join(), /acct_|rk_|whsec_/, 'the public log names no account and no key');
+});
+
+test('a test connection reaches only a test-mode site', async () => {
+  const token = 'rk_test_fixture';
+  const fake = await reconnectedSite({ livemode: false, token, cloud: { stripeToken: token } });
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  assert.equal(await fake.siteToken(), token);
+  assert.equal(fake.state.endpoints.length, 1);
+  assert.equal(fake.db.read('console_stripe_routes/acct_1'), undefined);
+});
+
+test('a connection that does not fit the site changes nothing', async () => {
+  const cases = {
+    'a test key on a live site': { livemode: false, variables: { EVENT_STRIPE_MODE: 'live' } },
+    'a key in test mode with a live record': { token: 'rk_test_fixture' },
+    'a live key on a test site': { variables: { EVENT_STRIPE_MODE: 'test' } },
+    'no Stripe on the site': { variables: { EVENT_TICKETING_PROVIDER: 'manual' } },
+    'the Environment of another request': { variables: { EVENTRUNNER_REQUEST_ID: 'a2' } },
+    'another account on the site': { site: 'acct_2' },
+    'another account in the build record': { record: { stripeRouteAccountId: 'acct_2' } },
+    'a key for another account': { answers: 'acct_2' },
+    'a key that Stripe refuses': { refused: true },
+    'no connection': { app: { connections: {} } },
+  };
+  for (const [label, { site, answers, refused, ...options }] of Object.entries(cases)) {
+    const fake = await reconnectedSite(options);
+    if (site) await fake.client.collection('config').doc('providers').set({ ticketing: { stripeAccountId: site } });
+    if (answers) fake.state.stripeAccountId = answers;
+    if (refused) fake.state.stripeToken = 'other';
+    assert.equal(await connect(fake), 1, label);
+    assert.equal(await fake.siteToken(), 'rk_live_ended', label);
+    assert.equal(fake.state.runs.length, 0, label);
+    assert.equal(fake.db.read('console_stripe_routes/acct_1'), undefined, label);
+    assert.doesNotMatch(fake.lines.join(), /acct_|rk_|whsec_/, label);
+  }
+});
+
+test('a deploy that fails leaves paid sales closed, and the last step tells the site and the operators', async () => {
+  const fake = await reconnectedSite({ cloud: { deployFailures: 3 } });
+  assert.equal(await connect(fake), 1);
+  assert.equal(await connectStripeStopped({ appId: 'a1', deps: fake.deps }), 0, fake.lines.join());
+  const mark = await fake.mark();
+  assert.equal(mark.ended, true);
+  assert.equal(mark.reconnect.state, 'failed');
+  const notices = fake.mailer.sent.filter(({ kind }) => kind !== 'status');
+  assert.ok(notices.length > 0);
+  assert.match(JSON.stringify(notices), /connected Stripe again/);
+  assert.doesNotMatch(JSON.stringify([notices, fake.lines]), /acct_|rk_|whsec_/);
+
+  // A later run works, because the key is already on the site.
+  assert.equal(await connect(fake), 0, fake.lines.join());
+  // The site is open again, so a late failure note must not close it.
+  await fake.client.collection('ticket_catalog').doc('connection').set({});
+  assert.equal(await connectStripeStopped({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(await fake.mark(), {});
+});
+
+test('connecting Stripe is one operation of its own', () => {
+  const app = ['--application', 'a1'];
+  assert.equal(parseArgs([...app, '--connect-stripe']).connectStripe, true);
+  assert.equal(parseArgs([...app, '--connect-stripe-stopped']).connectStripeStopped, true);
+  for (const other of ['--test-mode', '--mark-stopped', '--sync-access', '--connect-stripe-stopped']) {
+    assert.equal(parseArgs([...app, '--connect-stripe', other]), null, other);
+  }
 });
 
 test('sync preserves a custom standalone address through mounted publication and rollback', async () => {

@@ -40,11 +40,13 @@ function setup(extra = {}) {
   const secrets = makeFakeSecrets();
   const log = { ...quietLog(), warned: [], warn(...args) { this.warned.push(args.join(' ')); }, info() {} };
   const stripe = makeFakeConnector({ answer: { token: TOKEN, accountId: 'acct_same', displayName: 'NC Local', details: { livemode: true } } });
+  const dispatched = [];
   const deps = {
+    dispatchWorkflow: async (...args) => { dispatched.push(args); },
     db, secrets, log, publicUrl: 'https://console.example', now: () => NOW, connectors: { stripe },
     verifySiteToken: async (token) => { if (!TOKENS[token]) throw new Error('bad token'); return TOKENS[token]; },
   };
-  return { db, deps, log, secrets, stripe };
+  return { db, deps, dispatched, log, secrets, stripe };
 }
 
 const startUrl = async (deps, over, token = 'one') => new URL((await startSiteStripe(deps, { body: asked(over), token })).body.url);
@@ -58,7 +60,7 @@ const nothingStored = ({ db, secrets }) => {
 };
 
 test('a built site connects the same Stripe account again', async () => {
-  const { db, deps, secrets, stripe } = setup();
+  const { db, deps, dispatched, secrets, stripe } = setup();
   const url = await startUrl(deps);
   assert.equal(url.searchParams.get('redirect_uri'), 'https://console.example/connect/stripe/return');
   const state = url.searchParams.get('state');
@@ -70,6 +72,7 @@ test('a built site connects the same Stripe account again', async () => {
   assert.equal(db.read('applications/a1').connections.stripe.connected, true);
   assert.deepEqual(db.read('console_connections/a1').stripe, { accountId: 'acct_same', connectedBy: 'site:site-owner', livemode: true });
   assert.deepEqual(stripe.revoked, []);
+  assert.deepEqual(dispatched, [['connectStripe', 'a1']], 'the workflow gets the application and nothing else');
   const [audit] = db.paths('console_audit/').map((path) => db.read(path));
   assert.deepEqual(audit, { action: 'site-stripe-connected', appId: 'a1', by: 'site:site-owner', at: new Date(NOW) });
 });
@@ -199,6 +202,18 @@ test('a site that is archived during the exchange stores nothing', async () => {
   await assert.rejects(finish(context.deps, state), { code: 'locked' });
   assert.deepEqual(context.stripe.revoked, ['acct_same']);
   nothingStored(context);
+});
+
+test('a run that does not start is an error, and the Owner can connect again', async () => {
+  const { deps, dispatched, log } = setup();
+  const { dispatchWorkflow } = deps;
+  const state = await start(deps);
+  deps.dispatchWorkflow = async () => { throw new Error('github dispatch provision-client.yml: HTTP 503'); };
+  await assert.rejects(finish(deps, state), { code: 'not-started', status: 502 });
+  assert.match(String(log.errors), /HTTP 503/);
+  Object.assign(deps, { dispatchWorkflow, now: () => NOW + 1 });
+  assert.deepEqual((await finish(deps, await start(deps))).body, { connected: true });
+  assert.equal(dispatched.length, 1);
 });
 
 test('no token, code, state or account id reaches a reply or a log', async () => {

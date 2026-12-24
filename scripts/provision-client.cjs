@@ -2545,7 +2545,7 @@ async function builtClient(label, appId, deps) {
     log.error(`${label}: request ${appId} has no valid saved project`);
     return { code: 2 };
   }
-  return { ctx: { appId, projectId, deps, resources: record.resources } };
+  return { ctx: { appId, projectId, deps, app: appSnap.data(), record, recordRef: recordSnap.ref, resources: record.resources } };
 }
 
 /** Read the client project and check it was made for this request. */
@@ -2709,6 +2709,86 @@ async function syncPublisher({ appId, deps }) {
     log.error(`publisher setup: request ${appId} failed:`, err.message);
     return 1;
   }
+}
+
+/**
+ * Give one built site the Stripe key that its Owner connected again (#676,
+ * docs/DEPLOY_RUNBOOK.md §12.5.1). The console checked the account and mode
+ * at the exchange, and this checks them again against the site's own settings.
+ * A function keeps the key it was deployed with, so this always ends with a
+ * full deploy. It never opens paid sales: the site does that when Stripe
+ * accepts its new key. No line here may name an account or a key, because the
+ * run's log is public.
+ * @returns {Promise<number>} the exit code
+ */
+async function connectStripe({ appId, deps }) {
+  const { log } = deps;
+  const label = 'connect Stripe';
+  const { code, ctx } = await builtClient(label, appId, deps);
+  if (!ctx) return code;
+  const { projectId, record } = ctx;
+  try {
+    const { environment, stored, region } = await publisherTarget(ctx, label);
+    if (stored.get('EVENT_TICKETING_PROVIDER') !== 'stripe') throw new Error('the site does not sell with Stripe');
+    const connection = await readConnectionDetails(ctx, 'stripe');
+    if (!connection) throw new Error('the console has no Stripe connection for this site');
+    Object.assign(ctx, {
+      region,
+      settings: { environment },
+      clientSecrets: deps.clientSecrets(projectId),
+      stripeRouteAccountId: record.stripeRouteAccountId || null,
+      stripeEndpointId: record.stripeEndpointId || null,
+      stripeEndpointOwner: record.stripeEndpointOwner || null,
+    });
+    const secretId = connectionSecretId(appId, 'stripe');
+    const consoleCopy = await deps.consoleSecrets.readSecret(secretId);
+    // A rerun after the move finds the key in the client project.
+    const token = consoleCopy || await ctx.clientSecrets.readSecret(TOKEN_SECRET);
+    if (!token) throw new Error('the Stripe key is gone');
+    const live = connection.livemode !== false && !/^(?:sk|rk)_test_/.test(token);
+    if (stored.get('EVENT_STRIPE_MODE') !== (live ? 'live' : 'test')) throw new Error('the connection and the site use different Stripe modes');
+    const site = (await deps.clientDb(projectId).collection('config').doc('providers').get()).data()?.ticketing?.stripeAccountId;
+    if ([site, live && ctx.stripeRouteAccountId].some((id) => id && id !== connection.accountId)) {
+      throw new Error('the connection is for another Stripe account than the site uses');
+    }
+    await testToken(ctx, 'stripe', token, connection);
+    const notes = [];
+    if (live) await stripeRoute(ctx, connection, notes);
+    else await stripeEndpoint(ctx, token, notes);
+    if (await putClientSecret(ctx, TOKEN_SECRET, token)) notes.push('moved the token');
+    if (consoleCopy) await deleteStoredConnection({ secrets: deps.consoleSecrets }, appId, 'stripe');
+    await deploy(ctx, { bootstrap: false, after: deps.now(), fresh: true });
+    log.log(`${label}: request ${appId} ${summary(notes)}. The site has the new key and checks it before it opens paid sales.`);
+    return 0;
+  } catch (err) {
+    log.error(`${label}: request ${appId} failed:`, err.message);
+    return 1;
+  }
+}
+
+/**
+ * The workflow's last step after a failed or cancelled run: tell the site, so
+ * its Ticketing page can say so, and tell the operators. The ended mark stays,
+ * so paid sales stay closed. A site that is already open again is left alone.
+ * @returns {Promise<number>} the exit code
+ */
+async function connectStripeStopped({ appId, deps }) {
+  const { log, now } = deps;
+  const label = 'connect Stripe';
+  const { code, ctx } = await builtClient(label, appId, deps);
+  if (!ctx) return code;
+  const client = deps.clientDb(ctx.projectId);
+  const told = await quietly(ctx, 'the note on the site', () => client.runTransaction(async (tx) => {
+    const ref = client.collection('ticket_catalog').doc('connection');
+    if ((await tx.get(ref)).data()?.ended === true) tx.set(ref, { reconnect: { state: 'failed', at: new Date(now()) } }, { merge: true });
+    return true;
+  }));
+  const sent = await quietly(ctx, 'the operator alert', () => notifyOperators(consoleDeps(ctx), {
+    orgId: ctx.app.orgId, appId, eventName: requestTitle(reviewedAnswers(ctx.app)), site: siteNameOf(ctx.app), kind: 'site-unavailable',
+    problem: 'An Owner connected Stripe again, but the site did not get the new key. Paid sales are still closed. Read the workflow run, then follow Deploy Runbook 12.5.1.',
+  }));
+  log.log(`${label}: request ${appId} stopped. Paid sales stay closed.`);
+  return told && sent !== false ? 0 : 1;
 }
 
 const cleanupLogOn = (policy) => (policy.auditConfigs || []).some(({ service, auditLogConfigs = [] }) => (
@@ -3001,6 +3081,8 @@ function parseArgs(argv) {
     else if (argv[i] === '--sync-access') args.syncAccess = true;
     else if (argv[i] === '--sync-event-mount') args.syncEventMount = true;
     else if (argv[i] === '--sync-publisher') args.syncPublisher = true;
+    else if (argv[i] === '--connect-stripe') args.connectStripe = true;
+    else if (argv[i] === '--connect-stripe-stopped') args.connectStripeStopped = true;
     else if (argv[i] === '--publisher-cleanup') {
       args.publisherCleanup = argv[i + 1] || '';
       if (!PUBLISHER_CLEANUP_ACTIONS.includes(args.publisherCleanup)) return null;
@@ -3018,7 +3100,7 @@ function parseArgs(argv) {
     }
     else return null;
   }
-  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher, args.publisherCleanup, args.editorRemoval, args.addressLogRule].filter(Boolean).length;
+  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher, args.connectStripe, args.connectStripeStopped, args.publisherCleanup, args.editorRemoval, args.addressLogRule].filter(Boolean).length;
   return APP_ID_RE.test(args.appId)
     && !(args.guardAttempt && (args.testMode || args.markStopped || syncs > 0))
     && !(args.checkCapacity && (args.guardAttempt || args.testMode || args.markStopped || syncs > 0))
@@ -3077,7 +3159,7 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher | --publisher-cleanup check|prepare|apply | --editor-removal check|apply | --address-log-rule [check|apply]] | --sync-teams | --sync-owners');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher | --connect-stripe | --connect-stripe-stopped | --publisher-cleanup check|prepare|apply | --editor-removal check|apply | --address-log-rule [check|apply]] | --sync-teams | --sync-owners');
     return 2;
   }
   const deps = makeDeps(env);
@@ -3093,6 +3175,8 @@ async function main(argv = process.argv.slice(2), env = process.env, makeDeps = 
   if (args.syncAccess) return syncAccess({ appId: args.appId, deps });
   if (args.syncEventMount) return syncEventMount({ appId: args.appId, deps });
   if (args.syncPublisher) return syncPublisher({ appId: args.appId, deps });
+  if (args.connectStripe) return connectStripe({ appId: args.appId, deps });
+  if (args.connectStripeStopped) return connectStripeStopped({ appId: args.appId, deps });
   if (args.publisherCleanup) return publisherCleanup({ appId: args.appId, action: args.publisherCleanup, deps });
   if (args.editorRemoval) return editorRemoval({ appId: args.appId, action: args.editorRemoval, deps });
   if (args.addressLogRule) return addressLogRule({ appId: args.appId, action: args.addressLogRule, deps });
@@ -3109,4 +3193,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };
+module.exports = { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, connectStripe, connectStripeStopped, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };
