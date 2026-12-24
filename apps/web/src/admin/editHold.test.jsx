@@ -735,6 +735,9 @@ describe('one editor at a time', () => {
 
     it.each([
       ['typing', () => fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'New title' } })],
+      ['a key the rich text editor handles', () => fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Enter' })],
+      ['a paste', () => fireEvent.paste(screen.getByLabelText('Title'))],
+      ['a drop', () => fireEvent.drop(screen.getByLabelText('Title'))],
       ['a button press', () => fireEvent.click(screen.getByRole('button', { name: 'Save' }))],
     ])('asks instead once %s may have changed the record', async (_name, change) => {
       await replaceQuinn();
@@ -743,6 +746,38 @@ describe('one editor at a time', () => {
       await act(async () => {});
       expect(giveHold).not.toHaveBeenCalled();
       expect(screen.getByRole('region', { name: 'Quinn Ash wants to edit this.' })).toBeInTheDocument();
+    });
+
+    it('keeps words typed while the record goes back on screen to copy', async () => {
+      await replaceQuinn();
+      vi.mocked(giveHold).mockReturnValue(new Promise(() => {}));
+      push(comesBack);
+      await act(async () => {});
+      expect(giveHold).toHaveBeenCalled();
+      fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'New title' } });
+      push({ ...held, handedOver: true, takenFromUid: 'rowan' });
+      expect(screen.getByLabelText('Title')).toBeEnabled();
+      expect(screen.getByRole('alert')).toHaveTextContent('Your changes here are not saved. Copy anything you need.');
+    });
+
+    it('keeps the check of the record opened next when the claim on the one before ends late', async () => {
+      vi.mocked(newInstance).mockReturnValueOnce('editor-1').mockReturnValue('editor-2');
+      const editor = (key) => <EditHold holdKey={key}><label>Title<input /></label></EditHold>;
+      const { rerender } = render(editor('cmsPages/a'));
+      await act(async () => {});
+      push(held);
+      push(checked);
+      let endFirst;
+      vi.mocked(claimHold).mockReturnValueOnce(new Promise((resolve) => { endFirst = resolve; }));
+      await wait(CHECK_WAIT_MS);
+      rerender(editor('cmsPages/b'));
+      await act(async () => {});
+      push(held);
+      push(checked);
+      await act(async () => endFirst(false));
+      vi.mocked(claimHold).mockClear();
+      await wait(CHECK_WAIT_MS);
+      expect(claimHold).toHaveBeenCalledExactlyOnceWith('cmsPages/b', 'editor-2', { unanswered: 'editor-9' });
     });
 
     it('answers a check as the holder, and asks once to have the record back after missing one', async () => {

@@ -84,6 +84,8 @@ export function useEditHold(key) {
   const [checking, setChecking] = useState(null);
   // The silent editor this one replaced, until something here is changed.
   const replaced = useRef(null);
+  // Whether this editor is giving the record back to that one, unchanged.
+  const gaveBack = useRef(false);
   // The hold line, where focus goes when the bar does.
   const lineId = useId();
 
@@ -124,6 +126,7 @@ export function useEditHold(key) {
     setSeen(NO_HOLD);
     setChecking(null);
     replaced.current = null;
+    gaveBack.current = false;
     const reads = !claimsOnOpen();
     readerRef.current = reads;
     setReader(reads);
@@ -142,8 +145,7 @@ export function useEditHold(key) {
     // Whether a check is on the hold: its going is the holder's answer.
     let checked = false;
     let answering = false;
-    // The silent editor whose return was already dealt with here.
-    let gaveBack = false;
+    // The hold this editor already asked to have back.
     let askedBack = null;
     const unsubscribe = subscribeHold(key, (hold) => {
       const lost = isMine(latest, instance) && hold && !isMine(hold, instance);
@@ -151,14 +153,14 @@ export function useEditHold(key) {
       if (checked && !hold?.check) setChecking(null);
       checked = Boolean(hold?.check);
       if (isMine(hold, instance)) {
-        gaveBack = false;
+        gaveBack.current = false;
         if (hold.check && !answering) {
           answering = true;
           answerCheck(key).catch(() => {}).then(() => { answering = false; });
         }
         if (hold.ask && !hold.answer && hold.ask.instance === replaced.current) {
           replaced.current = null;
-          gaveBack = true;
+          gaveBack.current = true;
           run(key, instance, () => giveHold(key, instance, hold.ask));
         }
       } else if (lost && hold.unanswered === true && askedBack !== hold.instance) {
@@ -173,8 +175,9 @@ export function useEditHold(key) {
       // this in another tab", with its fields locked, until the next delivery
       // (#1996, #2534).
       if (hold && !predatesClaim(hold)) setConfirmedClaim((confirmed) => (confirmed === instance ? null : confirmed));
+      const returned = gaveBack.current;
       setSeen((previous) => ({
-        key, instance, hold, hadIt: !(gaveBack && !isMine(hold, instance)) && ((previous.instance === instance && previous.hadIt) || isMine(hold, instance)),
+        key, instance, hold, hadIt: !(returned && !isMine(hold, instance)) && ((previous.instance === instance && previous.hadIt) || isMine(hold, instance)),
       }));
     }, () => setFailed(true));
     // Reads the hold itself, so a hold or ask that landed after the last
@@ -210,7 +213,7 @@ export function useEditHold(key) {
     const timer = setTimeout(() => {
       if (opened.current?.instance !== checking) return;
       replaced.current = silent;
-      run(key, checking, () => claimHold(key, checking, { unanswered: silent }).finally(() => setChecking(null)));
+      run(key, checking, () => claimHold(key, checking, { unanswered: silent }).finally(() => setChecking((current) => (current === checking ? null : current))));
     }, CHECK_WAIT_MS);
     return () => clearTimeout(timer);
   }, [checking, silent, key, run]);
@@ -286,9 +289,9 @@ export function useEditHold(key) {
     locked: reading || ((state === 'held' || (state === 'free' && !hadIt)) && !typedEarly),
     // The holder's tab is being asked whether it is still there.
     checking: state === 'held' && Boolean(checking),
-    noteTyping: () => { replaced.current = null; if (state === 'checking') setTypedEarly(true); },
-    // A press on a button among the fields can change the record too.
-    notePress: () => { replaced.current = null; },
+    noteTyping: () => { if (state === 'checking') setTypedEarly(true); },
+    // Anything done among the fields that may have changed the record.
+    noteChange: () => { replaced.current = null; gaveBack.current = false; },
     nudges,
     nudge: () => setNudges((count) => count + 1),
     claim: () => { edits(); act(claimHold, { claim: true }); },
@@ -587,7 +590,7 @@ export function EditHoldFields({ hold, children }) {
   const blocked = !hold.canSave;
   const stop = (event) => {
     const button = event.target.closest?.('button, [role="button"]');
-    if (!blocked && button && !passes(button)) hold.notePress();
+    if (!blocked && button && !passes(button)) hold.noteChange();
     if (!blocked || !event.currentTarget.contains(event.target)) return;
     if (event.type === 'submit' || (button && !passes(button))) {
       event.preventDefault();
@@ -605,6 +608,8 @@ export function EditHoldFields({ hold, children }) {
   // A key that would change a locked control that can still take focus,
   // such as the rich text editor.
   const keyed = (event) => {
+    // The rich text editor handles keys and pastes itself, with no input event.
+    if (keyName(event) !== 'Tab') hold.noteChange();
     if (!hold.locked || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = keyName(event);
     const editing = key.length === 1 || key === 'Enter' || key === 'Backspace' || key === 'Delete';
@@ -622,7 +627,9 @@ export function EditHoldFields({ hold, children }) {
           onClickCapture={stop}
           onPointerUpCapture={pressed}
           onKeyDownCapture={keyed}
-          onInputCapture={hold.noteTyping}
+          onInputCapture={() => { hold.noteChange(); hold.noteTyping(); }}
+          onPasteCapture={hold.noteChange}
+          onDropCapture={hold.noteChange}
         >
           {children}
         </fieldset>
