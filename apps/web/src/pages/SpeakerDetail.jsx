@@ -203,8 +203,7 @@ export default function SpeakerDetail() {
           <ul className="mt-sm">
             {sessions.map((session) => {
               const range = formatSessionTimeRange(eventConfig, session, language);
-              // An event with one day has one date, and every page states it.
-              const day = days.length > 1 ? days[dayOrder.get(session.dayId)] : null;
+              const day = days[dayOrder.get(session.dayId)];
               const date = formatDayDate(day, eventConfig.timezone, language);
               return (
                 <li key={session.id} className="border-t-hairline border-t-rule-hairline">

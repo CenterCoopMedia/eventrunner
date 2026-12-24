@@ -229,6 +229,7 @@ describe('SpeakerDetail', () => {
       { id: 'late', title: 'Night desk', dayId: 'day-1', startTime: '23:30', endTime: '00:15', speakerIds: ['rae-okonkwo'], visible: true },
       { id: 'next', title: 'Morning desk', dayId: 'day-2', startTime: '09:00', endTime: '10:00', speakerIds: ['rae-okonkwo'], visible: true },
       { id: 'open', title: 'No time yet', dayId: 'day-2', speakerIds: ['rae-okonkwo'], visible: true },
+      { id: 'unplaced', title: 'No day yet', speakerIds: ['rae-okonkwo'], visible: true },
     ];
     const rows = () => [...document.querySelectorAll('section li p')].map((time) => time.textContent);
     renderAt('/speakers/rae-okonkwo');
@@ -236,6 +237,7 @@ describe('SpeakerDetail', () => {
       expect.stringMatching(/^Thursday, October 15 · 11:30 PM–12:15 AM/),
       expect.stringMatching(/^Friday, October 16 · 9:00–10:00 AM/),
       'Friday, October 16 · Time to be announced',
+      'Time to be announced',
     ]);
     cleanup();
     renderAt('/speakers/rae-okonkwo', { ...englishLanguage, language: 'es', urlLanguage: 'es', text: (_en, es) => es });
@@ -243,22 +245,8 @@ describe('SpeakerDetail', () => {
       expect.stringMatching(/^jueves, 15 de octubre · 23:30–0:15/),
       expect.stringMatching(/^viernes, 16 de octubre · 9:00–10:00/),
       'viernes, 16 de octubre · Hora por confirmar',
+      'Hora por confirmar',
     ]);
-  });
-
-  it('leaves the date out at an event with one day', () => {
-    speakers = [PROJECTED];
-    scheduleData = [
-      { id: 'only', title: 'Morning desk', dayId: 'day-1', startTime: '09:00', endTime: '10:00', speakerIds: ['rae-okonkwo'], visible: true },
-    ];
-    const { days } = eventConfig;
-    eventConfig.days = days.slice(0, 1);
-    try {
-      renderAt('/speakers/rae-okonkwo');
-      expect(document.querySelector('section li p')).toHaveTextContent(/^9:00–10:00 AM/);
-    } finally {
-      eventConfig.days = days;
-    }
   });
 
   // Issue #333: the headshot beside the name is 3.5rem square, so the
