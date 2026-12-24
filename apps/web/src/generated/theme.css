@@ -938,8 +938,8 @@
   --motif-empty-state: url('/motifs/botanical/empty-state.svg');
   --motif-wait-glyph: none;
   --motif-wait-drawn: block;
-  --motif-wait-body: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor'%3E%3Cpath d='M3 30 C7 25 25 25 29 30 Z'/%3E%3Cpath d='M15 27 C15.2 22.5 15.4 18.5 15.2 14.5 L17.4 14.5 C17.6 18.5 17.3 22.5 17.2 27 Z'/%3E%3Cpath d='M16 16 C12.5 17.2 6.5 15.5 4.5 9.5 C10.5 8.3 15.2 11 16 16 Z'/%3E%3C/svg%3E");
-  --motif-wait-part: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor'%3E%3Cpath d='M16 15.5 C16.2 9.5 20.5 4.8 27.8 4 C28.3 10.8 23.5 15.6 16 15.5 Z'/%3E%3C/svg%3E");
+  --motif-wait-body: url('/motifs/botanical/wait-body.svg');
+  --motif-wait-part: url('/motifs/botanical/wait-part.svg');
   --motif-wait-pivot: 51.5% 48.4%;
   --motif-wait-swing: -18deg;
   --motif-nameplate-tail-display: none;
@@ -954,8 +954,8 @@
   --motif-empty-state: url('/motifs/fauna/empty-state.svg');
   --motif-wait-glyph: none;
   --motif-wait-drawn: block;
-  --motif-wait-body: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor'%3E%3Cpath d='M1.6 12.2 L10.2 17.2 C11.2 13.4 15.4 11.2 19.8 12 C23.4 12.6 25.2 15.4 24.6 18.6 C23.9 22.4 19.8 24.4 14.8 24 C11.2 23.7 9.2 21.8 8.6 19.8 L3.4 17.8 Z'/%3E%3Cpath d='M13.6 23 L15.6 23 L15.3 28.6 L13.7 28.6 Z'/%3E%3Cpath d='M18.2 22.8 L20.2 22.6 L20.5 28.6 L18.9 28.6 Z'/%3E%3Cpath d='M4 28.4 L28 28.4 L28 30 L4 30 Z'/%3E%3C/svg%3E");
-  --motif-wait-part: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor' fill-rule='evenodd'%3E%3Cpath d='M24.5 7 A4 4 0 1 1 24.5 15 A4 4 0 1 1 24.5 7 Z M25.8 9.2 A1.1 1.1 0 1 0 25.8 11.4 A1.1 1.1 0 1 0 25.8 9.2 Z'/%3E%3Cpath d='M27.6 9.6 L31.6 11.5 L27.8 13 Z'/%3E%3C/svg%3E");
+  --motif-wait-body: url('/motifs/fauna/wait-body.svg');
+  --motif-wait-part: url('/motifs/fauna/wait-part.svg');
   --motif-wait-pivot: 70.3% 43.8%;
   --motif-wait-swing: 30deg;
   --motif-nameplate-tail-display: none;
@@ -970,8 +970,8 @@
   --motif-empty-state: none;
   --motif-wait-glyph: none;
   --motif-wait-drawn: block;
-  --motif-wait-body: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor' fill-rule='evenodd'%3E%3Cpath d='M16 2 A14 14 0 1 1 16 30 A14 14 0 1 1 16 2 Z M16 4 A12 12 0 1 0 16 28 A12 12 0 1 0 16 4 Z'/%3E%3Cpath d='M15 5 L17 5 L17 8.5 L15 8.5 Z M15 23.5 L17 23.5 L17 27 L15 27 Z M5 15 L8.5 15 L8.5 17 L5 17 Z M23.5 15 L27 15 L27 17 L23.5 17 Z'/%3E%3Cpath d='M16 14 A2 2 0 1 1 16 18 A2 2 0 1 1 16 14 Z'/%3E%3C/svg%3E");
-  --motif-wait-part: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor'%3E%3Cpath d='M15.3 5.5 L16.7 5.5 L19 16 L16.7 24.5 L15.3 24.5 L13 16 Z'/%3E%3C/svg%3E");
+  --motif-wait-body: url('/motifs/cartographic/wait-body.svg');
+  --motif-wait-part: url('/motifs/cartographic/wait-part.svg');
   --motif-wait-pivot: 50% 50%;
   --motif-wait-swing: 24deg;
   --motif-nameplate-tail-display: none;
@@ -986,8 +986,8 @@
   --motif-empty-state: url('/motifs/windowsill/empty-state.svg');
   --motif-wait-glyph: none;
   --motif-wait-drawn: block;
-  --motif-wait-body: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor'%3E%3Cpath d='M6.2 4.6 L8.4 8.2 C9.4 7.8 10.6 7.8 11.6 8.2 L13.8 4.6 L14.4 10.4 C14.8 12.6 14 14.2 12.6 15 C15.8 16 19.6 18.6 21.4 22.4 C22.6 25 22.2 27 21.6 28.4 L7.6 28.4 C7.2 25.4 7.4 20.2 8.2 15.4 C6.6 14.6 5.6 12.8 5.8 10.6 Z'/%3E%3Cpath d='M2 28.4 L30 28.4 L30 30 L2 30 Z'/%3E%3C/svg%3E");
-  --motif-wait-part: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor'%3E%3Cpath d='M20.6 26.6 C24.6 26.8 27.6 25 28.2 21.4 C28.6 18.8 27.6 16.6 26.2 15.2 L25 16.4 C26.2 17.8 26.8 19.4 26.4 21.2 C25.8 23.8 23.6 25 20.8 24.8 Z'/%3E%3C/svg%3E");
+  --motif-wait-body: url('/motifs/windowsill/wait-body.svg');
+  --motif-wait-part: url('/motifs/windowsill/wait-part.svg');
   --motif-wait-pivot: 65.6% 80.3%;
   --motif-wait-swing: -16deg;
   --motif-nameplate-tail-display: block;

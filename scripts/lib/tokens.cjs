@@ -452,8 +452,12 @@ function inlineSvg(assetDir, file) {
  * [data-motif-set] blocks carry them, so no drawing is inlined twice: the
  * figure first shows a second into a wait, after the runtime has written the
  * attribute, and without one the CSS fallbacks show the ampersand.
+ *
+ * Only the site's own set is inline. A site that picks another set after its
+ * build reads that drawing from its file until the next build, so the first
+ * stylesheet does not hold three drawings that no reader of the site sees.
  */
-function waitFigureValues(set) {
+function waitFigureValues(set, inline) {
   const wait = set?.wait;
   if (!wait) {
     return [
@@ -461,11 +465,12 @@ function waitFigureValues(set) {
       ['--motif-wait-drawn', 'none'],
     ];
   }
+  const drawing = (file) => (inline ? inlineSvg(set.assetDir, file) : `url('/motifs/${set.assetDir}/${file}')`);
   return [
     ['--motif-wait-glyph', 'none'],
     ['--motif-wait-drawn', 'block'],
-    ['--motif-wait-body', inlineSvg(set.assetDir, wait.body)],
-    ['--motif-wait-part', inlineSvg(set.assetDir, wait.part)],
+    ['--motif-wait-body', drawing(wait.body)],
+    ['--motif-wait-part', drawing(wait.part)],
     ['--motif-wait-pivot', wait.pivot],
     ['--motif-wait-swing', wait.swing],
   ];
@@ -1077,7 +1082,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     for (const setId of setIds) {
       const slots = [
         ...motifSlotValues(tokens.motifs, setId),
-        ...waitFigureValues(tokens.motifs.sets[setId]),
+        ...waitFigureValues(tokens.motifs.sets[setId], setId === resolveMotifSet(theme)),
         ...nameplateTailValues(tokens.motifs.sets[setId]),
       ];
       lines.push('');

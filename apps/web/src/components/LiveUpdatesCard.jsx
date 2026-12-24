@@ -23,6 +23,7 @@
 //     feed: they are config, already on the page.
 import { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import SectionHead from './editorial/SectionHead.jsx';
+import BriefLiveUpdates from './BriefLiveUpdates.jsx';
 import Timeline from './editorial/Timeline.jsx';
 import { useLiveUpdates } from '../hooks/useLiveUpdates.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -68,9 +69,12 @@ function Drawn({ onDrawn }) {
   return null;
 }
 
-/** `onWaitingChange` says whether the card still waits for the first rows, or for the feed that draws them. */
-export default function LiveUpdatesCard({ onWaitingChange }) {
-  const { updates, loading } = useLiveUpdates();
+/**
+ * `onWaitingChange` says whether the card still waits for the first rows, or for the feed that draws them.
+ * `brief` shows the first update in a fixed height, for a page that is drawn before the rows arrive.
+ */
+export default function LiveUpdatesCard({ onWaitingChange, brief = false }) {
+  const { updates, loading, failed } = useLiveUpdates();
   const { eventConfig } = useEventConfig();
   const keyDates = sortMilestones(eventConfig?.milestones);
   const showFeed = !loading && updates.length > 0;
@@ -80,10 +84,10 @@ export default function LiveUpdatesCard({ onWaitingChange }) {
     onWaitingChange?.(waiting);
   }, [onWaitingChange, waiting]);
 
-  if (!showFeed && keyDates.length === 0) return null;
-  if (!showFeed) return <KeyDates milestones={keyDates} />;
+  if (!brief && !showFeed && keyDates.length === 0) return null;
+  if (!brief && !showFeed) return <KeyDates milestones={keyDates} />;
 
-  const feed = (
+  const feed = brief ? <BriefLiveUpdates updates={updates} loading={loading} failed={failed} /> : (
     <Suspense fallback={null}>
       <LiveUpdatesFeed updates={updates} />
       <Drawn onDrawn={setFeedDrawn} />

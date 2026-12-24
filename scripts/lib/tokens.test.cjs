@@ -771,9 +771,9 @@ test('the state shares resolve in both modes, and dark carries the higher share'
 });
 
 test('the held-up figure inlines its drawings and falls back to the ampersand', () => {
-  const css = buildTokenCss(THEME);
   const { motifs } = loadTokens();
   for (const [setId, set] of Object.entries(motifs.sets)) {
+    const css = buildTokenCss({ ...THEME, motifSet: setId });
     const block = css.match(new RegExp(`\\[data-motif-set='${setId}'\\] \\{([^}]*)\\}`))[1];
     if (!set.wait) {
       assert.match(block, /--motif-wait-glyph: inline-block;/, `${setId} shows the ampersand`);
@@ -785,6 +785,11 @@ test('the held-up figure inlines its drawings and falls back to the ampersand', 
     // A stalled load must not have to fetch the drawing that explains it.
     for (const layer of ['body', 'part']) {
       assert.match(block, new RegExp(`--motif-wait-${layer}: url\\("data:image/svg\\+xml,%3Csvg `), `${setId} inlines its ${layer}`);
+    }
+    // Another site's first stylesheet names the files instead.
+    const other = buildTokenCss({ ...THEME, motifSet: 'none' }).match(new RegExp(`\\[data-motif-set='${setId}'\\] \\{([^}]*)\\}`))[1];
+    for (const layer of ['body', 'part']) {
+      assert.ok(other.includes(`--motif-wait-${layer}: url('/motifs/${set.assetDir}/${set.wait[layer]}');`), `${setId} names its ${layer}`);
     }
     assert.match(block, new RegExp(`--motif-wait-pivot: ${set.wait.pivot};`));
     assert.match(block, new RegExp(`--motif-wait-swing: ${set.wait.swing};`));

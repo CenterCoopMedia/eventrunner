@@ -51,6 +51,16 @@ describe('useLiveUpdates', () => {
     expect(result.current.loading).toBe(false);
   });
 
+  it('says that the server has not answered, until it does (issue 2643)', async () => {
+    const { result } = renderHook(() => useLiveUpdates());
+    await listening(1);
+    expect(result.current.failed).toBe(false);
+    act(() => capturedOnNext([], true));
+    expect(result.current).toEqual({ updates: [], loading: false, failed: true });
+    act(() => capturedOnNext([], false));
+    expect(result.current.failed).toBe(false);
+  });
+
   it('asks for the audiences the reader may see (issue 200)', async () => {
     renderHook(() => useLiveUpdates());
     await listening(1);
