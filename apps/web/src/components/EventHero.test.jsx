@@ -57,6 +57,15 @@ describe('EventHero artwork', () => {
     expect(hero({ layout: 'banner' }).querySelector('.event-hero__label')).toBeNull();
   });
 
+  it('marks the page’s own hero for tiles, and no other hero (issue 1903)', () => {
+    const tiles = (props) => render(<EventHero name="River Summit" image={IMAGE} form="tiles" {...props} />).container.querySelector('.event-hero--tiles');
+    expect(tiles()).not.toBeNull();
+    expect(tiles({ image: null })).not.toBeNull();
+    // A picture placed elsewhere in Branding keeps that layout, and a Banner block has no form.
+    expect(tiles({ layout: 'banner' })).toBeNull();
+    expect(tiles({ form: null })).toBeNull();
+  });
+
   it('sets the name in lines at the picture’s foot and the rest under it (issue 550)', () => {
     const hero = (props) => render(<EventHero name="River Summit" dates="March 15–16" tagline="Come along" image={IMAGE} form="lower-third" {...props}><button>Get tickets</button></EventHero>).container;
     const third = hero().querySelector('.event-hero--third');

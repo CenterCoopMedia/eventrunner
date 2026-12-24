@@ -1585,6 +1585,161 @@ const PRESETS = Object.freeze({
       },
     },
   },
+  mosaic: {
+    id: 'mosaic',
+    palette: {
+      light: {
+        surface: [246, 248, 244],
+        surfaceAlt: [234, 239, 233],
+        ink: [10, 36, 34],
+        inkMuted: [64, 88, 90],
+        primary: [178, 50, 27],
+        primaryDark: [138, 36, 17],
+        primaryLight: [242, 184, 160],
+        accent: [138, 36, 17],
+        success: [15, 94, 78],
+        warning: [112, 64, 0],
+        danger: [154, 20, 50],
+        highlight: [110, 78, 0],
+        keynote: [59, 70, 151],
+      },
+      dark: {
+        surface: [13, 35, 34],
+        surfaceAlt: [22, 52, 50],
+        ink: [238, 244, 236],
+        inkMuted: [180, 200, 195],
+        primary: [255, 154, 128],
+        primaryDark: [255, 182, 162],
+        primaryLight: [122, 51, 36],
+        accent: [255, 182, 162],
+        success: [132, 214, 190],
+        warning: [242, 196, 108],
+        danger: [255, 155, 166],
+        highlight: [240, 210, 122],
+        keynote: [186, 198, 255],
+      },
+    },
+    fonts: {
+      heading: 'archivo-condensed',
+      body: 'libre-franklin',
+      data: 'libre-franklin',
+      mono: 'libre-franklin',
+    },
+    shape: {
+      radius: 'sharp',
+      texture: 'flat',
+      density: 'comfortable',
+    },
+    motifSet: 'none',
+    options: {
+      headingFace: {
+        default: 'archivo-condensed',
+        choices: [
+          {
+            id: 'archivo-condensed',
+          },
+          {
+            id: 'libre-franklin',
+          },
+          {
+            id: 'overpass',
+          },
+        ],
+      },
+      nameplate: {
+        default: 'open-bar',
+        choices: [
+          {
+            id: 'rule-bounded-bar',
+          },
+          {
+            id: 'open-bar',
+          },
+          {
+            id: 'stacked-with-deck',
+          },
+        ],
+      },
+      component: {
+        default: 'hairline-row',
+        choices: [
+          {
+            id: 'hairline-row',
+          },
+          {
+            id: 'lead-and-rest',
+          },
+        ],
+      },
+      longReadOpening: {
+        default: 'standfirst',
+        choices: [
+          {
+            id: 'drop-cap',
+          },
+          {
+            id: 'standfirst',
+          },
+          {
+            id: 'plain',
+          },
+        ],
+      },
+      quote: {
+        default: 'side-rule',
+        choices: [
+          {
+            id: 'ruled-with-mark',
+          },
+          {
+            id: 'side-rule',
+          },
+          {
+            id: 'mark-only',
+          },
+        ],
+      },
+      directory: {
+        default: 'portrait-shelf',
+        choices: [
+          {
+            id: 'portrait-shelf',
+          },
+          {
+            id: 'tall-portraits',
+          },
+        ],
+      },
+      sectionBoundary: {
+        default: 'rule-only',
+        choices: [
+          {
+            id: 'rule-and-folio',
+          },
+          {
+            id: 'rule-only',
+          },
+          {
+            id: 'folio-in-margin',
+          },
+        ],
+      },
+      tableRules: {
+        default: 'ruled-head',
+        choices: [
+          {
+            id: 'hairline-rows',
+          },
+          {
+            id: 'ruled-head',
+          },
+          {
+            id: 'full-grid',
+          },
+        ],
+      },
+    },
+  },
   nclocal: {
     id: 'nclocal',
     palette: {

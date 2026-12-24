@@ -30,11 +30,11 @@ test.afterAll(async () => {
 });
 
 // The card edges of the look itself, which Sketchbook has, and of each style that states its own.
-const EDGES = { sketchbook: ['2px'], broadsheet: ['1px', '0px'], atlas: ['1px'], zine: ['3px'], civic: ['1px 0px', '0px 0px 1px', '1px'], newsroom: ['1px', '0px'], 'field-guide': ['1px'], nclocal: ['0px', '1px'], gallery: ['0px'], listings: ['0px'], playbill: ['0px'] };
+const EDGES = { sketchbook: ['2px'], broadsheet: ['1px', '0px'], atlas: ['1px'], zine: ['3px'], civic: ['1px 0px', '0px 0px 1px', '1px'], newsroom: ['1px', '0px'], 'field-guide': ['1px'], nclocal: ['0px', '1px'], gallery: ['0px'], listings: ['0px'], playbill: ['0px'], mosaic: ['0px'] };
 // A style with a home arrangement of its own draws one look for both card looks.
-const OWN_FORM = { gallery: 'left', listings: 'left', playbill: 'centered' };
+const OWN_FORM = { gallery: 'left', listings: 'left', playbill: 'centered', mosaic: 'left' };
 // The styles with a stylesheet of their own (siteLookSheet.js).
-const OWN_SHEET = { listings: 'siteLookListings', playbill: 'siteLookPlaybill' };
+const OWN_SHEET = { listings: 'siteLookListings', playbill: 'siteLookPlaybill', mosaic: 'siteLookMosaic' };
 const RUNS = [['centered', 1440, 3600], ['centered', 390, 5200], ['left', 1440, 3600], ['left', 390, 5200]].flatMap((run) => (
   [...(run[0] === 'centered' ? Object.keys(EDGES).filter((style) => !OWN_FORM[style]) : ['sketchbook']),
     ...Object.keys(OWN_FORM).filter((style) => OWN_FORM[style] === run[0])].map((style) => [...run, style])));
@@ -90,7 +90,7 @@ for (const [look, width, height, style] of RUNS) {
     // "left" puts the figures beside the heading, and on a phone under it.
     const top = async (selector) => Math.round((await home.locator(selector).boundingBox()).y);
     const [heading, figures, days] = [await top('#event-days'), await top('.home-figures'), await top('.home-days')];
-    if (look === 'centered' || style === 'gallery') expect(figures).toBeGreaterThan(days);
+    if (look === 'centered' || ['gallery', 'mosaic'].includes(style)) expect(figures).toBeGreaterThan(days);
     else expect(figures).toBeLessThan(days);
     if (look === 'left' && width === 390) expect(figures).toBeGreaterThan(heading);
     // Each card has its whole edge, the first of a list too.
@@ -101,10 +101,12 @@ for (const [look, width, height, style] of RUNS) {
     // The grounds reach the window's edges and make no sideways scroll.
     expect(await page.evaluate(() => { globalThis.scrollTo(500, 0); return globalThis.scrollX; })).toBe(0);
     if (width === 390) {
-      // On a phone every card ends at the column's edge.
+      // On a phone every card ends at the column's edge. In Mosaic the facts
+      // are inside one tile, which is the element at the edge.
       const short = await page.evaluate(() => {
         const edge = globalThis.document.querySelector('.site-header-bar').getBoundingClientRect().right;
         return [...globalThis.document.querySelectorAll('[data-home-look] .site-card, .event-hero__label')]
+          .map((card) => card.closest("[data-home-form='tiles'] .stage-row > section:has(.info-cards)") ?? card)
           .filter((card) => card.checkVisibility() && card.getBoundingClientRect().right < edge - 2)
           .map((card) => card.textContent.slice(0, 40));
       });

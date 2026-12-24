@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { siteLookInUse, themePresetId } from 'shared/themeAppearance';
 
 /** The styles with a stylesheet of their own. */
-const STYLE_SHEETS = ['listings', 'playbill'];
+const STYLE_SHEETS = ['listings', 'playbill', 'mosaic'];
 
 // The look stylesheet (src/components/siteLookSheet.js, #2055) is linked in
 // the first HTML only when the build-time snapshot turns a look option on,

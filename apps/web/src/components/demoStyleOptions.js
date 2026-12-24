@@ -53,6 +53,11 @@ const STYLE_COPY = Object.freeze({
     summary:
       'Theater-program layout with a warm serif, a centered title page, and a schedule set as a running order with dotted lines.',
   }),
+  mosaic: Object.freeze({
+    label: 'Mosaic',
+    summary:
+      'Color-tile layout with a condensed sans-serif, square blocks for days, sessions and speakers, and a wall of shapes in place of a photo.',
+  }),
 });
 
 export const DEMO_STYLE_OPTIONS = Object.freeze(

@@ -59,6 +59,9 @@ export default function EventHero({
   // dates stand on solid plates at the picture's foot, the rest under them.
   // 'title-page', Playbill: all the words are on a page of their own beside the
   // picture, as in an open program.
+  // 'tiles', Mosaic: the words stand on a color beside the picture. Where there
+  // is none, a wall of tiles has its place (siteLookMosaic.css), and the name's
+  // length picks one of the twelve walls.
   form = null,
   // config/theme.mode: a dark page shows the block's darkUrl (#2055).
   modePolicy,
@@ -99,6 +102,7 @@ export default function EventHero({
   const label = form === 'wall-label' && shownLayout === 'split';
   const third = form === 'lower-third' && shownLayout === 'split';
   const titlePage = form === 'title-page' && shownLayout === 'split';
+  const tiles = form === 'tiles' && shownLayout === 'split';
   // Over a full-width photo a caption is plain text below it: hover and
   // overlay captions stay with the split layout.
   const placement = (shownLayout !== 'split' || third || titlePage) && ['hover', 'overlay'].includes(image?.captionMode)
@@ -146,7 +150,8 @@ export default function EventHero({
   );
   // The wall's title is as large as its one line allows. It gets smaller for
   // its longest word, but not below a readable size (siteLook.css).
-  const wordStyle = label ? { '--hero-title-chars': Math.max(8, nameText.trim().length), '--hero-title-word-chars': Math.max(4, ...nameWords.map((word) => word.length)) } : undefined;
+  const wordStyle = label ? { '--hero-title-chars': Math.max(8, nameText.trim().length), '--hero-title-word-chars': Math.max(4, ...nameWords.map((word) => word.length)) }
+    : tiles ? { '--tile-wall': nameText.length } : undefined;
   return (
     <div
       ref={rootRef}
@@ -159,6 +164,7 @@ export default function EventHero({
         label ? 'event-hero--label' : '',
         third ? 'event-hero--third' : '',
         titlePage ? 'event-hero--page' : '',
+        tiles ? 'event-hero--tiles' : '',
       ].filter(Boolean).join(' ')}
     >
       {fullImage ? <div className="event-hero__scrim" aria-hidden="true" style={{ opacity: scrim }} />

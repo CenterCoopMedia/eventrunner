@@ -2451,6 +2451,9 @@ describe('the look stylesheet (issue 2055)', () => {
     const sheets = () => [...document.head.querySelectorAll('link[data-site-look]')].map((link) => link.dataset.siteLook);
     expect(sheets()).toEqual(['', preset]);
     document.head.querySelectorAll('link[data-site-look]').forEach((link) => link.remove());
+    renderShell({}, { themeDoc: { preset: 'mosaic' } });
+    expect(sheets()).toEqual(['', 'mosaic']);
+    document.head.querySelectorAll('link[data-site-look]').forEach((link) => link.remove());
     renderShell({}, { themeDoc: { preset: 'gallery' } });
     expect(sheets()).toEqual(['']);
   });
