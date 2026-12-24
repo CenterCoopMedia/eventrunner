@@ -13,14 +13,17 @@ async function openReader() {
   const own = globalThis.BarcodeDetector;
   const library = async () => new (await import('qr/decode.js')).BarcodeDetector(formats);
   let spare = null;
+  let broken = false;
   if (!own || !(await own.getSupportedFormats().catch(() => [])).includes('qr_code')) return library();
   const reader = new own(formats);
   // Some phones offer the browser's reader and then fail at each frame.
   return { async detect(video) {
-    if (!spare) {
-      try { return await reader.detect(video); } catch { spare = library(); }
+    if (!broken) {
+      try { return await reader.detect(video); } catch { broken = true; }
     }
-    return (await spare).detect(video);
+    // Without a network the library does not load, and the camera cannot read anything.
+    spare ??= await library().catch((error) => { throw Object.assign(error, { noReader: true }); });
+    return spare.detect(video);
   } };
 }
 
@@ -32,11 +35,11 @@ function refusal(error) {
 }
 
 /**
- * @param {{ paused: boolean, onCode: (text: string) => void, onClose: () => void,
+ * @param {{ busy?: boolean, paused: boolean, onCode: (text: string) => void, onClose: () => void,
  *           onRefused: (message: string) => void }} props
  * `paused` keeps the picture and reads nothing, while an answer is on its way.
  */
-export default function DoorCamera({ paused, onCode, onClose, onRefused }) {
+export default function DoorCamera({ busy = false, paused, onCode, onClose, onRefused }) {
   const videoRef = useRef(null);
   const [ready, setReady] = useState(false);
   const latest = useRef({});
@@ -77,8 +80,13 @@ export default function DoorCamera({ paused, onCode, onClose, onRefused }) {
         // A dark screen between two people costs a tap and a wait.
         navigator.wakeLock?.request('screen').then((value) => { lock = value; if (!open) value.release().catch(() => {}); }, () => {});
         const look = async () => {
-          const [code] = await reader.detect(video).catch(() => []);
+          let codes = [];
+          try { codes = await reader.detect(video); } catch (error) {
+            // One frame that cannot be read is normal; no reader at all is not.
+            if (error?.noReader && open) { stop(); latest.current.onRefused(refusal(error)); }
+          }
           if (!open) return;
+          const [code] = codes;
           const text = code?.rawValue.trim();
           const now = Date.now();
           if (text && text === last.text && now - last.seenAt < SAME_CODE_MS) last.seenAt = now;
@@ -103,7 +111,7 @@ export default function DoorCamera({ paused, onCode, onClose, onRefused }) {
 
   return <div className="space-y-sm">
     <video ref={videoRef} muted playsInline aria-label="Camera picture" className="aspect-video w-full rounded-admin bg-admin-ink object-cover" />
-    <p role="status" className="text-admin-sm text-admin-ink-secondary">{ready ? 'Hold the QR code in front of the camera.' : 'Opening the camera…'}</p>
+    <p role="status" className="text-admin-sm text-admin-ink-secondary">{busy ? 'Checking the ticket…' : ready ? 'Hold the QR code in front of the camera.' : 'Opening the camera…'}</p>
     <button type="button" className={secondaryButtonClass} onClick={onClose}>Close the camera and type</button>
   </div>;
 }

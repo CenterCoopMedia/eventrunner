@@ -41,6 +41,11 @@ const UNDO_NO_ANSWER = 'No answer came back, so the check-in still counts until 
 // Every code sold here has a digit; for an imported code without one, the volunteer says that it is a code.
 const LOOKS_LIKE_CODE = /\d/;
 
+/** Two scans of one event day are never further apart. */
+const SAME_DAY_MS = 20 * 60 * 60 * 1000;
+// What a ticket code can be: the server's rule (ticketing/index.cjs isSafeDocId).
+const CAN_BE_CODE = /^[^/\p{Cc}]{1,200}$/u;
+
 /** What the server said later about a check-in this phone had saved. */
 function problemText({ result, why, arrivedAt, message }, timezone) {
   if (result === 'already_checked_in') return `This ticket was already checked in${arrivedAt ? ` at ${arrivalTime(arrivedAt, timezone)}` : ''}. Two people may have used it.`;
@@ -173,9 +178,10 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
   /** Send one check-in, or keep it on this phone when no answer comes. The same id makes a repeat safe. */
   async function send(body, { typed = false } = {}) {
     // On another event day, by the server's rule, the same ticket is a new check-in.
+    // The time between the scans is right also on a phone whose clock is wrong.
     const dated = days.filter((day) => day.date);
     const eventDay = (at) => openDayAt(nowInZone(timezone, new Date(at)), dated).opens;
-    const saved = queue.waiting.find((entry) => entry.body.ticketId === body.ticketId && eventDay(entry.at) === eventDay(Date.now()));
+    const saved = queue.waiting.find((entry) => entry.body.ticketId === body.ticketId && eventDay(entry.at) === eventDay(Date.now()) && Date.now() - entry.at < SAME_DAY_MS);
     if (saved) {
       queue.flush();
       return { result: 'saved', again: true, id: saved.id, at: saved.at, code: body.ticketId };
@@ -274,12 +280,12 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
   /** A code from the camera is never a name, and the picture stays open for the next person. */
   async function checkSeen(code) {
     if (busyRef.current) return;
+    // The last person's green card must not stand for this one.
+    setResult(null);
     setTicketId('');
     setFound(null);
     clearWrongDay();
-    const answered = /^[^\s/]{1,150}$/.test(code) ? await run(() => send({ ticketId: code }), { lookup: true }) : UNKNOWN_CODE;
-    if (answered === true) return;
-    setResult(null);
+    const answered = CAN_BE_CODE.test(code) ? await run(() => send({ ticketId: code }), { lookup: true }) : UNKNOWN_CODE;
     if (answered === UNKNOWN_CODE) setError(NOT_A_TICKET);
   }
 
@@ -345,7 +351,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
       ? 'Today’s event day could not be loaded. Check-in still uses the event’s own clock.'
       : <>Today counts as <span className="font-semibold text-admin-ink">{todayText || '…'}</span>.</>}</p> : null}
     <WaitingCheckIns queue={queue} />
-    {camera ? <DoorCamera paused={busy || Boolean(correction) || Boolean(wrongDayReason)} onCode={checkSeen} onClose={() => closeCamera()} onRefused={closeCamera} />
+    {camera ? <DoorCamera busy={busy} paused={busy || Boolean(correction) || Boolean(wrongDayReason)} onCode={checkSeen} onClose={() => closeCamera()} onRefused={closeCamera} />
     : <form ref={formRef} className="space-y-sm" onSubmit={(event) => { event.preventDefault(); check(); }}>
       <TextField label="Name or ticket code" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={codeRefusal?.message ?? (error && !correction && !ticketId.trim() ? error : undefined)} onChange={(value) => { setTicketId(value); setResult(null); setFound(null); setCodeRefusal(null); setMaybeCode(''); setCameraNote(''); clearWrongDay(); }} />
       <div className="flex flex-wrap gap-sm">
