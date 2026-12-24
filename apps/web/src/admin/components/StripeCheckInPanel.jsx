@@ -1,9 +1,10 @@
+import { reasonOf } from '../userMessage.js';
 import { plannerMessage } from '../plannerErrors.js';
 import { useEffect, useRef, useState } from 'react';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { addOnLabel, formatTicketTime, ticketArrivals, validOnText } from '../../lib/ticketingDetails.js';
 import { StatusBadge } from './adminChrome.jsx';
-import { Notice, Panel, primaryButtonClass, secondaryButtonClass, TextAreaField, TextField } from './formControls.jsx';
+import { Notice, Panel, primaryButtonClass, secondaryButtonClass, ServerErrorSummary, TextAreaField, TextField } from './formControls.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
 
 const RESULT_MESSAGES = {
@@ -25,6 +26,8 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
   const [ticketId, setTicketId] = useState('');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  // A refusal of the code itself (issue #2622): it marks the box, and the summary links to it.
+  const [codeRefusal, setCodeRefusal] = useState(null);
   const [busy, setBusy] = useState(false);
   const [correction, setCorrection] = useState(null);
   const [reason, setReason] = useState('');
@@ -80,6 +83,7 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
     busyRef.current = true;
     setBusy(true);
     setError('');
+    setCodeRefusal(null);
     try {
       const response = await request();
       setResult(response);
@@ -90,7 +94,14 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
       onChanged();
       return true;
     } catch (err) {
-      if (err.code === 'stale-confirmation' && !correction) {
+      const refused = err.fieldErrors?.find((segment) => segment.field === 'ticketId');
+      if (refused && !correction) {
+        const message = reasonOf(refused);
+        setResult(null);
+        clearWrongDay();
+        setCodeRefusal({ status: err.status, message, fieldErrors: [{ field: 'ticketId', message }] });
+        setRefusedCheck((count) => count + 1);
+      } else if (err.code === 'stale-confirmation' && !correction) {
         setResult(null);
         clearWrongDay();
         setError('This ticket changed after you checked it. Check it again.');
@@ -103,6 +114,7 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
   async function check(code = ticketId.trim()) {
     if (busyRef.current) return false;
     if (!code) {
+      setCodeRefusal(null);
       setError('Enter or scan the ticket code.');
       setRefusedCheck((count) => count + 1);
       return false;
@@ -146,9 +158,10 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
       ? 'Today’s event day could not be loaded. Check-in still uses the event’s own clock.'
       : <>Today counts as <span className="font-semibold text-admin-ink">{todayText || '…'}</span>.</>}</p> : null}
     <form ref={formRef} className="space-y-sm" onSubmit={(event) => { event.preventDefault(); check(); }}>
-      <TextField label="Ticket code for check-in" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={error && !correction && !ticketId.trim() ? error : undefined} onChange={(value) => { setTicketId(value); setResult(null); clearWrongDay(); }} />
+      <TextField label="Ticket code for check-in" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={codeRefusal?.message ?? (error && !correction && !ticketId.trim() ? error : undefined)} onChange={(value) => { setTicketId(value); setResult(null); setCodeRefusal(null); clearWrongDay(); }} />
       <button type="submit" className={primaryButtonClass} aria-busy={busy} aria-disabled={busy}>{busy ? 'Checking ticket…' : 'Check in attendee'}</button>
     </form>
+    {codeRefusal ? <div className="mt-sm"><ServerErrorSummary error={codeRefusal} title="The ticket was not checked in" formRef={formRef} /></div> : null}
     {error && !correction ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
     {result ? <div className="mt-md space-y-sm">
       <Notice tone={tone} message={(recovered && RECOVERED_MESSAGE) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'} />

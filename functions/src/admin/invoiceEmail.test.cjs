@@ -279,6 +279,18 @@ test('a provider that cannot carry an attachment is refused before anything is r
   assert.equal(db.ids('email_claims').length, 0);
 });
 
+test('a copy the provider cannot send is refused by the copy field (issue 2622)', async () => {
+  const db = dbFor();
+  const provider = { name: 'webhook', capabilities: { attachments: true, cc: false }, send: async () => assert.fail('nothing is sent') };
+  const mailer = mailerFor(db, { provider });
+  const cc = 'finance@example.org';
+  const preview = await call(db, { action: 'previewSend', invoiceId: ID, cc }, { mailer });
+  const sent = await call(db, { action: 'send', invoiceId: ID, sendId: SEND_ID, receipt: preview.body.receipt, cc }, { mailer });
+  assert.equal(sent.statusCode, 409);
+  assert.equal(sent.body.error.code, 'cc-unsupported');
+  assert.equal(sent.body.error.message, 'cc: This site\'s email provider cannot send a copy. Leave the copy address empty.');
+});
+
 test('an email provider that is not set up is stated, not thrown', async () => {
   const db = dbFor();
   const mailer = { getMailer: () => { throw new Error('EVENT_EMAIL_PROVIDER is not set.'); } };

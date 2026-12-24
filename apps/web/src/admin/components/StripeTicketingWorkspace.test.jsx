@@ -159,6 +159,26 @@ describe('complimentary tickets and online check-in', () => {
     expect(lines[1]).toBe('"2","Guest","Speaker","speaker@example.org","Speaker pass","Already issued","order-2",""');
     expect(lines[52]).toBe('"53","Guest","Late","late@example.org","General admission","Outcome unknown","",""');
   });
+  it('marks the box and links to it when the server says the text is not a ticket code (issue 2622)', async () => {
+    const { AdminApiError } = await import('../adminApi.js');
+    // commerceAdmin.cjs ticketingCheckIn's words; commerceAdmin.test.cjs pins them.
+    call.mockRejectedValue(new AdminApiError({ code: 'bad-request', status: 400, message: 'ticketId: This is not a ticket code. Scan or enter the code again.' }));
+    render(<StripeCheckInPanel call={call} isOperator timezone="UTC" onChanged={vi.fn()} />);
+    const box = screen.getByLabelText('Ticket code for check-in');
+    fireEvent.change(box, { target: { value: 'https://example.test/tickets/1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check in attendee' }));
+    const words = 'This is not a ticket code. Scan or enter the code again.';
+    const summary = await screen.findByRole('alert');
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+    expect(box).toHaveAccessibleDescription(expect.stringContaining(words));
+    await waitFor(() => expect(box).toHaveFocus());
+    box.blur();
+    fireEvent.click(within(summary).getByRole('button', { name: words }));
+    expect(box).toHaveFocus();
+    fireEvent.change(box, { target: { value: 'opaque-seat-1' } });
+    expect(box).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
   it('states duplicate scans and requires operator confirmation before undoing a check-in', async () => {
     call.mockResolvedValue({ result: 'already_checked_in', ticket: { ...TICKET, checkedInAt: '2026-01-03T10:00:00Z' } });
     render(<StripeCheckInPanel call={call} isOperator timezone="UTC" onChanged={vi.fn()} />);

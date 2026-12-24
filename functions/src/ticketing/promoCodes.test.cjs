@@ -65,10 +65,14 @@ test('a save names bad fields and ticket types missing from the catalog', async 
   const db = dbFor();
   const bad = await call(db, { action: 'savePromoCode', create: true, promo: { ...PROMO, value: 0 } });
   assert.equal(bad.statusCode, 400);
-  assert.match(bad.body.error.message, /percent/);
+  assert.equal(bad.body.error.message, 'value: Enter a whole percent from 1 to 100.');
+  const several = await call(db, { action: 'savePromoCode', create: true, promo: { ...PROMO, code: 'x', value: 0 } });
+  assert.match(several.body.error.message, /^code: Use 3 to 32 .+; value: Enter a whole percent from 1 to 100\.$/);
   const unknown = await call(db, { action: 'savePromoCode', create: true, promo: { ...PROMO, ticketTypeIds: ['vip'] } });
   assert.equal(unknown.statusCode, 400);
-  assert.match(unknown.body.error.message, /ticket type/);
+  assert.equal(unknown.body.error.message, 'ticketTypeIds: Choose each ticket type from the current catalog.');
+  const addOn = await call(db, { action: 'savePromoCode', create: true, promo: { ...PROMO, addOnIds: ['dinner'] } });
+  assert.equal(addOn.body.error.message, 'addOnIds: Choose each add-on from the current catalog.');
   assert.equal(db.ids('ticket_promo_codes').length, 0);
 });
 

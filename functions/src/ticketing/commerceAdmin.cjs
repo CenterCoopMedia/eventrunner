@@ -821,7 +821,8 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         return res.status(200).json({ today: eventDayId(now(), (await db.collection('config').doc('event').get()).data()) });
       }
       if (body.action !== 'checkIn' && !undo) fail(400, 'bad-request', 'Choose check-in or correction.');
-      const ticketId = idOf(body.ticketId, 'Ticket');
+      const ticketId = safeDocId(body.ticketId);
+      if (!ticketId) fail(400, 'bad-request', 'ticketId: This is not a ticket code. Scan or enter the code again.');
       const reason = undo ? reasonOf(body) : null;
       if (undo) confirm(body);
       const logRef = auditRef(db);

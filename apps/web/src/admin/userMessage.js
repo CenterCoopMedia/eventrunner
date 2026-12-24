@@ -12,6 +12,9 @@ import { CHECK_IN_NEW_TAB, UNCONFIRMED_MESSAGE, isUnconfirmedError, isUnconfirme
 import { isClientErrorReportingEnabled } from '../lib/errorReporting.js';
 import { queueClientError } from '../lib/clientErrorReport.js';
 
+/** The server's reason in one `fieldErrors` segment, without the field name adminApi puts first. */
+export const reasonOf = ({ field, message }) => (field ? message.slice(message.indexOf(': ') + 2) : message);
+
 /** A read that got no answer. A read changes nothing. */
 export const UNREACHABLE_MESSAGE =
   'We could not connect to Event Runner. Check your internet connection, then try again in a minute.';
