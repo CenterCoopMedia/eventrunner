@@ -84,6 +84,9 @@ export default function AdminOrganizerProfile() {
       setFocusRequest((count) => count + 1);
       return;
     }
+    // A refusal from here on is the server's, and ServerErrorSummary alone
+    // announces it, so the save is announced once.
+    setAttempted(false);
     if (!begin('save')) return;
     setError(null);
     setStatus('');
