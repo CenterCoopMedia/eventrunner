@@ -9,7 +9,7 @@
 // not drawn: they exist only where an event has formats or tracks.
 import { dayLabel } from 'shared/dayLabel';
 import { getEventPhase } from 'shared/config/lifecycle';
-import { resolveAvatarStyle } from 'shared/themeAppearance';
+import { resolveAvatarStyle, resolveFloorPlan } from 'shared/themeAppearance';
 import { useParams } from 'react-router';
 import { speakerShelf } from '@generated/scheduleData.js';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
@@ -112,14 +112,17 @@ function ScheduleShape({ status }) {
   // track grid on a wide screen with tracks. "Most saved" is always the list.
   // Rooms are only counted here; lib/scheduleGrid.js names them for the page.
   const rooms = new Set(daySessions.map((session) => session.placeId || words(session.location).trim().toLowerCase()).filter(Boolean)).size;
+  const byRoom = rooms > 1 && { room: text('By room', 'Por sala') };
+  const plansRooms = resolveFloorPlan(theme);
   const views = {
+    ...(plansRooms && byRoom),
     list: text('List', 'Lista'),
     ...(tracks.length > 0 && { track: text('By track', 'Por tema') }),
-    ...(rooms > 1 && { room: text('By room', 'Por sala') }),
+    ...byRoom,
   };
   const saved = savedChoice('schedule-view');
-  const layout = views[saved] ? saved : wide && views.track ? 'track' : 'list';
-  const grid = layout !== 'list' && !(params.get('sort') === 'saved' && features.sessionBookmarks);
+  const layout = views[saved] ? saved : plansRooms && views.room ? 'room' : wide && views.track ? 'track' : 'list';
+  const grid = layout !== 'list' && !(plansRooms && layout === 'room') && !(params.get('sort') === 'saved' && features.sessionBookmarks);
   const heads = layout === 'room' ? Array(rooms).fill(' ') : tracks.map(([, label]) => label);
   const date = day ? formatDayDate(day, eventConfig.timezone, language) : null;
   const caption = 'font-data text-caption';

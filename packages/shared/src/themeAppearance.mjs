@@ -23,6 +23,7 @@ export {
   THEME_HOME_LOOKS,
   resolveHomeLook,
   resolveWallLabel,
+  resolveFloorPlan,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,

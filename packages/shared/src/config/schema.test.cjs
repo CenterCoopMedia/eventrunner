@@ -1141,7 +1141,7 @@ test('a site draws the phone header it has until its theme names another (issue 
 });
 
 test('a site draws the plain home page until its theme names another look (issue 2055)', () => {
-  const { THEME_HOME_LOOKS, resolveHomeLook, resolveWallLabel, siteLookInUse } = require('../themeAppearance.cjs');
+  const { THEME_HOME_LOOKS, resolveHomeLook, resolveFloorPlan, resolveWallLabel, siteLookInUse } = require('../themeAppearance.cjs');
   for (const theme of [undefined, {}, { homeLook: 'plain' }, { homeLook: 'sideways' }]) {
     assert.equal(resolveHomeLook(theme), 'plain');
     assert.equal(siteLookInUse(theme), false, 'a plain site does not download the look stylesheet');
@@ -1154,6 +1154,10 @@ test('a site draws the plain home page until its theme names another look (issue
     assert.equal(resolveHomeLook(theme), homeLook === 'plain' ? 'plain' : 'left');
     assert.equal(resolveWallLabel(theme), homeLook !== 'plain');
     assert.equal(resolveWallLabel({ preset: 'civic', homeLook }), false);
+    // The floor plan follows the schedule's own choice, not the home page's.
+    assert.equal(resolveFloorPlan(theme), false);
+    assert.equal(resolveFloorPlan({ ...theme, scheduleLayout: 'cards' }), true);
+    assert.equal(resolveFloorPlan({ preset: 'civic', homeLook, scheduleLayout: 'cards' }), false);
   }
   assert.equal(siteLookInUse({ homeLook: 'centered' }), true);
   assert.equal(siteLookInUse({ homeLook: 'left' }), true);

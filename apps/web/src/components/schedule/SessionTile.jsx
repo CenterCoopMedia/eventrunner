@@ -90,7 +90,12 @@ function Talk({ talk, parent, eventConfig, features, search, language, text }) {
  * @param {{ session: object, eventConfig: object, features?: object,
  *           bookmarked?: boolean, backIssue?: boolean, talks?: object[],
  *           savedCount?: number, state?: 'running' | 'finished' | 'cancelled' | null,
- *           typeSlot?: number }} props
+ *           typeSlot?: number, titleLevel?: 3 | 4, room?: string|null,
+ *           parent?: object, lead?: import('react').ReactNode, style?: object }} props
+ *   `room` is the room whose heading the card is under, so the card names
+ *   its place only where that says more. `parent` is the session it is a
+ *   part of, when that one is in another room. `lead` stands above the card's
+ *   first line.
  */
 export default function SessionTile({
   session,
@@ -102,7 +107,13 @@ export default function SessionTile({
   savedCount,
   state = null,
   typeSlot = 1,
+  titleLevel = 3,
+  room: headRoom = null,
+  parent = null,
+  lead = null,
+  style,
 }) {
+  const Title = `h${titleLevel}`;
   const { language, text } = usePublicLanguage();
   const speakers = useSessionSpeakerNames(session.speakerIds);
   const range = formatSessionTimeRange(eventConfig, session, language);
@@ -116,8 +127,9 @@ export default function SessionTile({
   );
 
   return (
-    <li className="session-tile site-card" data-type-slot={typeSlot}>
+    <li className="session-tile site-card" data-type-slot={typeSlot} style={style}>
       <article>
+        {lead}
         {/* The format chip is data, named as the format, not an eyebrow
             label; the title under it is the card's heading. A session with
             neither a format nor a state has no such row, so its card
@@ -129,15 +141,21 @@ export default function SessionTile({
           </div>
         ) : null}
         <div className="session-tile__lead">
-          <h3 id={session.id} lang={session.publicLanguage} className="session-tile__title wrap-anywhere font-heading font-semibold text-text-primary">
+          <Title id={session.id} lang={session.publicLanguage} className="session-tile__title wrap-anywhere font-heading font-semibold text-text-primary">
             <Link to={{ pathname: `/schedule/${session.id}`, search }} className="hover:underline">
               <SessionTitle session={session} />
             </Link>
-          </h3>
+          </Title>
           {!backIssue && features.sessionBookmarks ? (
             <span className="session-tile__keep"><BookmarkAction session={session} bookmarked={bookmarked} iconOnly /></span>
           ) : null}
         </div>
+        {parent ? (
+          <div className="text-caption text-text-secondary">
+            <p>{text(`Part of ${parent.title}`, `Parte de ${parent.title}`)}</p>
+            <TransferLine movement={sessionMovement(eventConfig, parent, session)} />
+          </div>
+        ) : null}
         {speakers.length > 0 ? (
           <div className="session-tile__people">
             <Faces speakers={speakers} />
@@ -193,7 +211,7 @@ export default function SessionTile({
                 <span>{text('Time to be announced', 'Hora por confirmar')}</span>
               </span>
             )}
-            {room ? (
+            {room && room !== headRoom ? (
               <span className="session-tile__fact"><ActionIcon name="pin" /><span>{room}</span></span>
             ) : null}
             {track ? (
