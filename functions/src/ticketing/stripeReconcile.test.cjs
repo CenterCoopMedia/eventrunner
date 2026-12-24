@@ -271,13 +271,16 @@ test('a released hold whose promo code was removed still releases', async () => 
 // PaymentIntent, which "transitions to `processing`", then to `succeeded`, or to
 // `requires_payment_method` if the bank rejects the debit
 // (https://docs.stripe.com/payments/ach-direct-debit/accept-a-payment?payment-ui=checkout).
-function achState(paymentIntentStatus, { paid = false } = {}) {
+// A refused debit carries `last_payment_error`
+// (https://docs.stripe.com/api/payment_intents/object#payment_intent_object-last_payment_error).
+const REFUSED = { type: 'invalid_request_error', code: 'payment_intent_payment_attempt_failed' };
+function achState(paymentIntentStatus, { paid = false, error = null } = {}) {
   const data = state();
   return { ...data,
     session: { ...data.session, payment_method_types: ['card', 'link', 'us_bank_account'],
       status: 'complete', payment_status: paid ? 'paid' : 'unpaid' },
     paymentIntent: { ...data.paymentIntent, payment_method_types: ['us_bank_account'], status: paymentIntentStatus,
-      amount_received: paid ? 3000 : 0 } };
+      last_payment_error: error, amount_received: paid ? 3000 : 0 } };
 }
 
 test('a settling bank debit holds its seats, issues no ticket and waits for the webhook instead of polling', async () => {
@@ -306,6 +309,53 @@ test('a completed Session waiting on the buyer is not reported as a settling ban
   assert.equal(db.ids('tickets').length, 0);
 });
 
+test('a payment with no failed attempt never reads as failed, for a card or a bank debit', async () => {
+  for (const sessionStatus of ['open', 'complete']) {
+    for (const [intentStatus, paymentStatus] of [['requires_payment_method', 'unpaid'], ['requires_confirmation', 'unpaid'], ['requires_action', 'unpaid'], ['processing', 'pending']]) {
+      for (const methods of [['card'], ['us_bank_account']]) {
+        const { db, provider, reconcile } = fixture();
+        provider.readFinancialState = async () => {
+          const data = achState(intentStatus);
+          return { ...data, session: { ...data.session, status: sessionStatus },
+            paymentIntent: { ...data.paymentIntent, payment_method_types: methods } };
+        };
+        await reconcile();
+        const order = db.read('ticket_orders', ORDER.id);
+        const where = `${sessionStatus} ${intentStatus} ${methods[0]}`;
+        assert.equal(order.status, 'pending', where);
+        assert.equal(order.paymentStatus, paymentStatus, where);
+        assert.equal(order.inventoryState, 'held', where);
+      }
+    }
+  }
+});
+
+test('a payment read before its attempt finished keeps its seats and then gets its tickets', async () => {
+  const { db, provider, reconcile } = fixture();
+  provider.readFinancialState = async () => achState('requires_payment_method');
+  await reconcile();
+  assert.equal(db.read('ticket_inventory', 'current').held, 2);
+  provider.readFinancialState = async () => achState('succeeded', { paid: true });
+  await reconcile();
+  const order = db.read('ticket_orders', ORDER.id);
+  assert.equal(order.status, 'paid');
+  assert.equal(order.reconciliationException, null);
+  assert.equal(db.ids('tickets').length, 2);
+});
+
+test('a failed attempt on an open checkout reads as failed and keeps its seats for another try', async () => {
+  const { db, provider, reconcile } = fixture();
+  provider.readFinancialState = async () => {
+    const data = achState('requires_payment_method', { error: REFUSED });
+    return { ...data, session: { ...data.session, status: 'open' } };
+  };
+  await reconcile();
+  const order = db.read('ticket_orders', ORDER.id);
+  assert.equal(order.status, 'pending');
+  assert.equal(order.paymentStatus, 'failed');
+  assert.equal(order.inventoryState, 'held');
+});
+
 test('a settled bank debit issues the tickets once, whatever order its events arrive in', async () => {
   const { db, provider, reconcile } = fixture();
   provider.readFinancialState = async () => achState('processing');
@@ -328,7 +378,7 @@ test('a refused bank debit fails the order and releases its seats and promo use 
   await db.collection('ticket_promo_codes').doc('EARLY').set({ code: 'EARLY', used: 3 });
   provider.readFinancialState = async () => achState('processing');
   await reconcile();
-  provider.readFinancialState = async () => achState('requires_payment_method');
+  provider.readFinancialState = async () => achState('requires_payment_method', { error: REFUSED });
   const first = await reconcile();
   assert.equal(first.paymentPending, false);
   for (let i = 0; i < 2; i += 1) await reconcile();
@@ -343,9 +393,9 @@ test('a refused bank debit fails the order and releases its seats and promo use 
 
 test('a refused bank debit read before its completion event leaves no seat held', async () => {
   const { db, provider, reconcile } = fixture();
-  provider.readFinancialState = async () => achState('requires_payment_method');
+  provider.readFinancialState = async () => achState('requires_payment_method', { error: REFUSED });
   await reconcile();
-  provider.readFinancialState = async () => achState('requires_payment_method');
+  provider.readFinancialState = async () => achState('requires_payment_method', { error: REFUSED });
   await reconcile();
   assert.equal(db.read('ticket_orders', ORDER.id).status, 'failed');
   assert.equal(db.read('ticket_inventory', 'current').held, 0);
