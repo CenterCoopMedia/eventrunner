@@ -324,7 +324,7 @@
           <p><strong>Content readiness.</strong> A table with one row per collection: Pages, Content blocks, Sessions, Organizations, Timeline, and Updates. <strong>On the site</strong> counts the records attendees can see. <strong>Unpublished changes</strong> counts the records with a draft that is not published yet, including new records that were never published. A zero is printed as 0, and when nothing at all is on the site the panel says so.</p>
           <p><strong>Milestones.</strong> When the event settings list milestones or a registration goal, a <strong>Milestones</strong> panel sets the approved count against the goal and lists each milestone with its date and the days left. You set both under Settings → Event settings, in <strong>Milestones and the registration goal</strong>. With neither set, the panel is not shown.</p>
           <h3 id="the-overview-of-an-organization">The overview of an organization<a class="heading-anchor" href="#the-overview-of-an-organization" aria-label="Link to this section">#</a></h3>
-          <p>The site of an organization runs small events and no conference, so its overview has no registration funnel and no milestones. <strong>Content readiness</strong> has a row for <strong>Small events</strong>. Pages that only a conference uses, such as Speakers, Attendees and Ticketing, are not on the rail, and their addresses open the overview.</p>
+          <p>The site of an organization runs small events and no conference, so its overview has no registration funnel and no milestones. <strong>Content readiness</strong> has a row for <strong>Small events</strong>. Pages that only a conference uses, such as Speakers and Ticketing, are not on the rail, and their addresses open the overview.</p>
           <p><strong>Plan a conference.</strong> A conference is always a site of its own, with its own schedule, speakers and tickets. The panel gives the steps:</p>
           <ol>
           <li>Open your organization in the Event Runner console and ask the hosting team for a signup link.</li>
@@ -648,6 +648,14 @@
           <li>An account that holds more than 492 claimed tickets. The refusal names the count, because one delete can release at most 492.</li>
           </ul>
           <p><strong>If a delete stops part way.</strong> When the account has left the directory but some of its data did not clear, the page keeps a notice with <strong>Try the delete again</strong>. The page does the same when the answer does not arrive, for example after a timeout or a dropped connection, because the delete may have started. Select it until the page says the account is deleted. Each retry clears only what is left, and records itself in the admin log. For up to an hour after the delete, the person&#39;s open session can still claim a ticket; a retry also releases a ticket claim made after the delete. A refusal made before anything was deleted, such as a speaker-linked account, shows in the record itself.</p>
+          <h3 id="accounts-on-an-organization-site">Accounts on an organization site<a class="heading-anchor" href="#accounts-on-an-organization-site" aria-label="Link to this section">#</a></h3>
+          <p>A site that runs small events has <strong>Accounts and payments → Accounts</strong> in place of Attendees. It lists the people who signed in to the site, without your team. It has a search, and no approval, tickets, badges or download.</p>
+          <p><strong>When a person asks you to delete their data</strong>, look in three places, because each one is separate:</p>
+          <ol>
+          <li><strong>Accounts</strong>: open the account, select <strong>Delete account</strong>, then <strong>Delete this account</strong>.</li>
+          <li><strong>Events</strong>: open <strong>Sign-ups</strong> for each event the person signed up for, and delete the person there.</li>
+          <li><strong>Event email list</strong>: select <strong>Delete</strong> next to the address.</li>
+          </ol>
           <h2 id="ticketing">Ticketing<a class="heading-anchor" href="#ticketing" aria-label="Link to this section">#</a></h2>
           <p>Open <strong>Registration and tickets → Ticketing</strong> to manage tickets. With Stripe, attendees answer the questions from <strong>Registration form</strong> at checkout after you publish tickets. With other providers, attendees answer on <strong>Complete your registration</strong> after signing in.</p>
           <p>The workspace follows the deployment&#39;s configured provider (<a href="https://github.com/CenterCoopMedia/eventrunner/blob/main/docs/CLIENT_ONBOARDING.md"><code>CLIENT_ONBOARDING.md</code></a> §3 item 5):</p>
