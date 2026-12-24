@@ -1626,7 +1626,7 @@ const PRESET_REMAPS = Object.freeze({
         '--home-figure-weight': '400',
         '--home-figure-tracking': '-.05em',
         '--home-figure-color': 'rgb(var(--color-text-primary-rgb))',
-        '--home-figure-size': 'min(11rem, 40cqi)',
+        '--home-figure-size': 'min(10.5rem, 40cqi)',
         '--home-figure-leading': '.8',
         '--home-timeline-line-width': '0px',
         '--home-timeline-stop-display': 'none',

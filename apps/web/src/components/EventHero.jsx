@@ -137,8 +137,9 @@ export default function EventHero({
       {children}
     </>
   );
-  // The longest word sets the size on a phone, so no word breaks.
-  const wordStyle = label ? { '--hero-title-word-chars': Math.max(4, ...nameWords.map((word) => word.length)) } : undefined;
+  // The wall's title is as large as its one line allows, and never so large
+  // that its longest word breaks (siteLook.css).
+  const wordStyle = label ? { '--hero-title-chars': Math.max(8, nameText.trim().length), '--hero-title-word-chars': Math.max(4, ...nameWords.map((word) => word.length)) } : undefined;
   return (
     <div
       ref={rootRef}

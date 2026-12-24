@@ -1451,6 +1451,7 @@
 [data-theme='gallery'] .site-header-nav [aria-current='page'] { border-block-end-color: rgb(var(--color-accent-soft-rgb)); }
 [data-theme='gallery'] .event-hero--label {
   --gallery-label: 18.5rem;
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
@@ -1462,14 +1463,14 @@
 [data-theme='gallery'] .event-hero--label .event-hero__copy { display: contents; }
 [data-theme='gallery'] .event-hero--label .event-hero__title {
   margin-block-start: var(--space-lg);
-  font-size: min(var(--hero-title-size), calc((100vw - 2.5rem) / (var(--hero-title-word-chars) * .62)));
+  font-size: min(max(4.5rem, min(var(--hero-title-size), calc(100cqi / (var(--hero-title-chars) * .52)))), calc(100cqi / (var(--hero-title-word-chars) * .62)));
   line-height: 1.02;
   text-wrap: wrap;
 }
 [data-theme='gallery'] .event-hero--label .event-hero__dateline {
   margin-block: 0 var(--space-lg);
   font-family: var(--font-heading);
-  font-size: clamp(1.75rem, 5vw, 4.5rem);
+  font-size: clamp(1.75rem, 6cqi, 4.25rem);
   line-height: 1.1;
   letter-spacing: -.03em;
 }
@@ -1518,7 +1519,9 @@
 /* Two days, 9 sessions and 5 speakers: each unit is a count and its word, and
    the joint is part of the later one, so a count that is still on its way
    leaves no "and" behind. */
+[data-theme='gallery'] [data-home-look='left'] .stage-row:has(.home-figures) > .home-figures,
 [data-theme='gallery'] [data-home-look] .home-figures {
+  order: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-start;
@@ -1590,7 +1593,7 @@
   [data-theme='gallery'] [data-home-look='left'] .stage-row > section,
   [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) > section:has(+ .home-figures) {
     display: grid;
-    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+    grid-template-columns: 20rem minmax(0, 1fr);
     column-gap: 2rem;
     align-items: start;
   }
@@ -1598,15 +1601,16 @@
   [data-theme='gallery'] [data-home-look='left'] :is(.page-section:not(.stage-row), .stage-row > section) > .section-boundary { grid-column: 1; grid-row: 1 / span 9; }
   [data-theme='gallery'] [data-home-look='left'] :is(.page-section:not(.stage-row), .stage-row > section) > .section-boundary + * { margin-block-start: 0; }
   [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-xl); }
-  [data-theme='gallery'] [data-home-look='left'] .stage-row > section + .home-figures { grid-column: 1; margin-inline-start: 28rem; }
+  [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) > section + .home-figures { grid-column: 1; margin-inline-start: 22rem; }
+  [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) > section:has(+ .home-figures) > .home-days { grid-column: 2; }
 }
 @media (max-width: 63.99rem) {
-  [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) > * { order: 0; }
+  [data-theme='gallery'] [data-home-look] .home-days { margin-block-start: var(--space-sm); }
   [data-theme='gallery'] [data-home-look='left'] .stage-row:has(> .home-figures) { grid-template-columns: minmax(0, 1fr); }
   [data-theme='gallery'] [data-home-look='left'] .stage-row > section:has(+ .home-figures):has(+ .home-figures) { display: block; }
 }
 @media (max-width: 39.99rem) {
-  [data-theme='gallery'] [data-home-look] :is(.home-day, .timeline__entry > .site-card) { margin-inline-end: min(3.5rem, 14vw); }
+  [data-theme='gallery'] [data-home-look] :is(.home-day, .timeline__entry > .site-card, .logo-wall > li > :not(.logo-wall__mark)) { margin-inline-end: min(3.5rem, 14vw); }
 }
 @media (forced-colors: active) {
   [data-theme='gallery'] .event-hero__label { border: 1px solid CanvasText; }
