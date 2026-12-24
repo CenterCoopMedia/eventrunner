@@ -261,7 +261,9 @@ function readTimes({ row, mapping, day, days }) {
     notes.push(`${field}: "${raw[field]}" is read as ${raw[field]} PM.`);
   };
   // "7:30" to "9:00 AM" is a morning, before the day opens or not.
-  const ends = definite('endTime') ? minutes(values.endTime) ?? Infinity : Infinity;
+  // So is "7:30" to "9:00" when the end cannot be an afternoon of this day.
+  const end = minutes(values.endTime) ?? Infinity;
+  const ends = definite('endTime') || end + 720 > closes ? end : Infinity;
   shift('startTime', (at) => at < opens && at + 720 < ends, closes);
   const start = minutes(values.startTime);
   if (start !== null) shift('endTime', (at) => at <= start, closes);
@@ -279,14 +281,20 @@ function dayKey({ row, mapping, context }) {
   return day.ok ? day.value : textKey(raw);
 }
 
+function slotStart({ row, mapping, context }) {
+  const day = dayKey({ row, mapping, context });
+  return textKey(readTimes({ row, mapping, day: context.days.find((one) => one.id === day), days: context.days }).values.startTime);
+}
+
 /**
  * A session is its title and day when the file has no IDs; a repeated one
  * adds its time and room. Never the title alone: a file for each day can
- * hold one "Lunch" each.
+ * hold one "Lunch" each. The time is the one the import reads, so "9:00 AM"
+ * and "09:00" are one session.
  */
 const references = [
   (args) => titleKey(args) && `titleDay:${JSON.stringify([titleKey(args), dayKey(args)])}`,
-  (args) => titleKey(args) && `titleSlot:${JSON.stringify([titleKey(args), dayKey(args), ...cellKeys(args, ['startTime', 'place', 'location'])])}`,
+  (args) => titleKey(args) && `titleSlot:${JSON.stringify([titleKey(args), dayKey(args), slotStart(args), ...cellKeys(args, ['place', 'location'])])}`,
 ];
 
 /** The session id a title suggests. */
@@ -517,7 +525,7 @@ async function planSession({ db, tx, validationTx = tx, input, key, claimed, act
     if (!allocated.ok) return { verdict: 'error', label: incoming.title ?? null, reasons: [allocated.reason] };
     const docId = allocated.id;
     if (allocated.matched) {
-      return planUpdate({ db, tx, validationTx, incoming, key: { docId, values: null }, actor, now, matched: true });
+      return planUpdate({ db, tx, validationTx, incoming, roomText: input.roomText, key: { docId, values: null }, actor, now, matched: true });
     }
     const fields = { speakerIds: [], ...incoming };
     const checked = await checkSession({ db, tx, validationTx, docId, fields });
@@ -537,10 +545,10 @@ async function planSession({ db, tx, validationTx = tx, input, key, claimed, act
       },
     };
   }
-  return planUpdate({ db, tx, validationTx, incoming, key, actor, now });
+  return planUpdate({ db, tx, validationTx, incoming, roomText: input.roomText, key, actor, now });
 }
 
-async function planUpdate({ db, tx, validationTx, incoming, key, actor, now, matched = false }) {
+async function planUpdate({ db, tx, validationTx, incoming, roomText, key, actor, now, matched = false }) {
   const docId = key.docId;
   const [draftSnap, liveSnap] = await Promise.all([
     tx.get(db.collection(SESSIONS_DRAFTS).doc(docId)),
@@ -551,6 +559,9 @@ async function planUpdate({ db, tx, validationTx, incoming, key, actor, now, mat
   const current = withoutSeedFlag(contentFieldsOf(base));
 
   const { patch, conflicts } = reconcileFields({ incoming, last: key.values, current });
+  // The text of an unknown room is that same room, so it goes with it: the
+  // site shows a location text in place of the room that staff chose.
+  if (roomText && conflicts.includes('placeId')) delete patch.location;
   const notes = conflicts.map(conflictNote);
   if (matched) notes.unshift(matchNote('session', docId, 'session ID'));
   const changedFields = Object.keys(patch);

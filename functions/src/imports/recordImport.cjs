@@ -489,8 +489,11 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
           // staff edit alone instead of reporting it again. Written only
           // when something moved, so a repeat run writes nothing at all.
           const values = { ...(key?.values ?? {}), ...digestValues(planned.values) };
+          // The newest key can be one this row does not hold; the row's own
+          // keys then become the newest, or the next run would trust old values.
+          const outdated = !key || staleKey(key, values);
           keySnaps.forEach((snap, i) => {
-            if (snap.data()?.docId !== planned.docId || staleKey(snap.data(), values)) {
+            if (snap.data()?.docId !== planned.docId || outdated || staleKey(snap.data(), values)) {
               // A key that moves to another record keeps nothing of the old one.
               const kept = snap.data()?.docId === planned.docId;
               tx.set(keyRefs[i], { type, docId: planned.docId, values, importedAt: at, importedBy: actor.email }, { merge: kept });

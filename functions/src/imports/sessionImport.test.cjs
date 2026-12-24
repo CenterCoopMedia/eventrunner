@@ -525,3 +525,40 @@ test('a repeated title keeps its own session when an earlier row with that title
   const fixed = await previewAndCommit(db, sheetBody([SHEET[1], SHEET[3]]));
   assert.deepEqual(fixed.commit.body.rows.map((r) => r.verdict), ['create', 'unchanged']);
 });
+
+test('two sessions with one title keep their own records when the file writes the times another way', async () => {
+  const db = makeDb();
+  const at = (Time) => ({ ...SHEET[1], Session: 'Break', Time });
+  await previewAndCommit(db, sheetBody([at('09:00 - 09:15'), at('15:00 - 15:15')]));
+  const { commit } = await previewAndCommit(db, sheetBody([at('9:00 AM - 9:15 AM'), at('3:00 PM - 3:15 PM')]));
+  assert.deepEqual(commit.body.rows.map((r) => r.verdict), ['unchanged', 'unchanged']);
+});
+
+test('an early session stays a morning when its end cannot be in the afternoon', async () => {
+  const db = makeDb();
+  const { commit } = await previewAndCommit(db, sheetBody([{ ...SHEET[1], Time: '5:30 - 7:00' }]));
+  const draft = db.read('cmsSchedule_drafts', commit.body.rows[0].docId);
+  assert.deepEqual([draft.startTime, draft.endTime], ['05:30', '07:00']);
+});
+
+test('a room that is not in event settings does not cover the room staff chose', async () => {
+  const db = makeDb();
+  const row = { ...SHEET[1], Room: 'Hall 1' };
+  const { docId } = (await previewAndCommit(db, sheetBody([row]))).commit.body.rows[0];
+  await db.collection('cmsSchedule_drafts').doc(docId).update({ placeId: 'room-2' });
+  const { commit } = await previewAndCommit(db, sheetBody([{ ...row, Room: 'Main Stage' }]), { now: () => T0 + 1 });
+  assert.match(commit.body.rows[0].notes.join(' '), /placeId: kept the value in the admin panel/);
+  const draft = db.read('cmsSchedule_drafts', docId);
+  assert.deepEqual([draft.placeId, draft.location ?? null], ['room-2', null]);
+});
+
+test('an import that goes back to old times is the last import for the next file', async () => {
+  const db = makeDb();
+  const at = (Time) => ({ ...SHEET[1], Room: 'Hall 1', Time });
+  await previewAndCommit(db, sheetBody([at('12:00 - 13:00')]));
+  await previewAndCommit(db, sheetBody([at('12:30 - 13:30')]), { now: () => T0 + 1 });
+  await previewAndCommit(db, sheetBody([at('12:00 - 13:00'), at('15:00 - 15:15')]), { now: () => T0 + 2 });
+  const { commit } = await previewAndCommit(db, sheetBody([at('12:30 - 13:30')]), { now: () => T0 + 3 });
+  assert.equal(commit.body.rows[0].verdict, 'update');
+  assert.equal(db.read('cmsSchedule_drafts', 'lunch').startTime, '12:30');
+});

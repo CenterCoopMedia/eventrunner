@@ -15,8 +15,13 @@ const textKey = (text) => plain(text).replace(/\s+/g, ' ');
 const NAME_SUFFIX_RE = /^(?:jr|sr|ii|iii|iv|ph\.?d|m\.?d|ed\.?d|j\.?d|esq|m\.?b\.?a|m\.?f\.?a|m\.?a|m\.?s|m\.?s\.?w|r\.?n|c\.?p\.?a)\.?$/i;
 // Any other degree has two capitals: "Jane Doe, MPH", "Jane Doe, PharmD". In a sheet all in capitals that says nothing.
 const DEGREE_RE = /^(?:[A-Z]{2,6}|[A-Z][A-Za-z]*D|[BM](?:Sc|Ed|Phil))$/;
-const isSuffix = (text, before) => NAME_SUFFIX_RE.test(text)
-  || (/\S\s+\S/.test(before) && before !== before.toUpperCase() && DEGREE_RE.test(text.replace(/\./g, '')));
+// After a surname alone, "J.D." and "Ma" are a person: "Salinger, J.D.", "Chen, Ma". Two dotted
+// letters are initials after a longer surname too, unless they are a degree people write.
+const INITIALS_RE = /^(?:[A-Z]\.\s*)+[A-Z]?$/;
+const isGivenName = (text, before) => (/\s/.test(before) ? /^[A-Z]\.\s*[A-Z]\.?$/.test(text) && !NAME_SUFFIX_RE.test(text)
+  : INITIALS_RE.test(text) || /^M[ads]$/.test(text));
+const isSuffix = (text, before) => !isGivenName(text, before) && (NAME_SUFFIX_RE.test(text)
+  || (/\S\s+\S/.test(before) && before !== before.toUpperCase() && DEGREE_RE.test(text.replace(/\./g, ''))));
 
 // "Dr. Ada Lovelace" keeps the title with the first name, and is the same person without it.
 const NAME_TITLE_RE = /^(?:(?:dr|dra|prof|mr|mrs|ms|sr|sra)\.?\s+)+(?=\S)/i;

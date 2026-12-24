@@ -44,7 +44,7 @@ const {
   reconcileFields,
   internals: { cell, externalIdError, conflictNote, isPlainObject, linkedByImport, matchNote, valueDigest, DELETED_NOTE },
 } = require('./recordImport.cjs');
-const { normalizeEmail } = require('shared/email');
+const { isEmailAddress, normalizeEmail } = require('shared/email');
 const { splitName, textKey, withoutTitle } = require('./writtenValues.cjs');
 
 const TYPE = 'speakers';
@@ -291,7 +291,8 @@ const ANOTHER_EMAIL = 'Another speaker has this name with a different email addr
  */
 async function isSomebodyElse({ db, tx, payload, key }) {
   const email = normalizeEmail(payload.email);
-  if (!email || valueDigest(email) === key.values?.email) return false;
+  // A mistyped address is the validator's to name.
+  if (!isEmailAddress(email) || valueDigest(email) === key.values?.email) return false;
   const stored = (await tx.get(db.collection(SPEAKERS).doc(key.docId))).data();
   const known = [stored?.email, stored?.pendingEdits?.email].map(normalizeEmail).filter(Boolean);
   return known.length > 0 && !known.includes(email);

@@ -358,6 +358,7 @@ test('a file with no IDs never gives a speaker the address of another person wit
   assert.equal(other.verdict, 'error');
   assert.match(other.reasons[0], /^Another speaker has this name with a different email address\./);
   assert.deepEqual([speaker().email, speaker().jobTitle], ['maria1@example.com', 'Editor']);
+  assert.match((await run('n/a')).reasons[0], /^email: /);
   // No address on the row, or the same one, is an update as before.
   assert.equal((await run('', 'Reporter')).verdict, 'update');
   assert.equal((await run('maria1@example.com', 'Producer')).verdict, 'update');
