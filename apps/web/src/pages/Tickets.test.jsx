@@ -559,16 +559,21 @@ describe('attendee ticket selection', () => {
       expect(screen.getByLabelText('Quantity — General admission')).toBeInTheDocument();
     });
 
-    it('starts empty after an order that this tab filled in was paid in another', async () => {
+    it.each([
+      ['paid', { orderId, status: 'paid', paymentStatus: 'succeeded' }],
+      ['expired', EXPIRED],
+      ['failed', { orderId, status: 'failed', paymentStatus: 'failed' }],
+    ])('starts empty after an order that this tab filled in reads %s', async (status, answer) => {
       sessionStorage.clear();
       order = new TicketingRequestError('network', 'Connection interrupted');
       render(<MemoryRouter initialEntries={['/tickets']}><Location /><Tickets /></MemoryRouter>);
       await fill();
       fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
       await screen.findByText('Connection interrupted');
-      order = { orderId, status: 'paid', paymentStatus: 'succeeded' };
+      order = answer;
       await showTab();
-      fireEvent.click(screen.getByRole('button', { name: 'Choose tickets for a new order' }));
+      if (status === 'paid') fireEvent.click(screen.getByRole('button', { name: 'Choose tickets for a new order' }));
+      else expect(screen.getByText(/^(Your earlier order expired|Your bank did not)/)).toBeInTheDocument();
       expect(await screen.findByText('Location: /tickets?step=tickets')).toBeInTheDocument();
       expect(screen.getByLabelText('Quantity — General admission')).toHaveTextContent('0');
       await waitFor(() => expect(screen.getByRole('heading', { name: 'Choose your tickets' })).toHaveFocus());

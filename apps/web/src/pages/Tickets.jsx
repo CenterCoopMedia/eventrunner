@@ -188,7 +188,9 @@ export default function Tickets() {
   // `checking` holds the page for the first read of a saved order. `finished`
   // is that order's own sentence once nothing is left to continue.
   const [saved, setSaved] = useState(null);
-  const [closedOrder, setClosedOrder] = useState(null);
+  // Why this account's earlier order gave way to a new one.
+  const [closed, setClosed] = useState(null);
+  const closedOrder = closed?.uid === user?.uid ? closed?.words : null;
   // Each new round starts a purchase with nothing left of the one before.
   const [purchaseRound, setPurchaseRound] = useState(0);
   const [passed, setPassed] = useState([]);
@@ -258,7 +260,6 @@ export default function Tickets() {
   useEffect(() => {
     const stored = readCheckoutAttempt(user?.uid);
     setSaved(user?.uid ? { uid: user.uid, attempt: stored, checking: Boolean(stored && user.emailVerified && !demo) } : null);
-    setClosedOrder(null);
     requestRef.current = null;
     setCheckoutCheck(null);
     setCheckoutUnconfirmed(false);
@@ -308,14 +309,12 @@ export default function Tickets() {
       reading = false;
       // A checkout that started meanwhile brings its own answer.
       if (controller.signal.aborted || submittingRef.current) return;
-      const closed = order && closedOrderWords(order);
-      if (closed) {
+      const words = order && closedOrderWords(order);
+      if (words) {
         forgetCheckoutAttempt(user.uid);
-        requestRef.current = null;
         setSaved({ uid: user.uid, attempt: null });
-        setClosedOrder(closed);
-        setRequestFailure(null);
-        setCheckoutUnconfirmed(false);
+        setClosed({ uid: user.uid, words });
+        setPurchaseRound((value) => value + 1);
         // Its seats are free again, so the counts are read again.
         setLoadVersion((value) => value + 1);
       } else setSaved((current) => ({ ...current, checking: false, finished: order ? finishedOrderWords(order) : current.finished }));
@@ -527,7 +526,7 @@ export default function Tickets() {
     setCheckoutCheck(controller);
     setCheckoutUnconfirmed(false);
     setRequestFailure(null);
-    setClosedOrder(null);
+    setClosed(null);
     rememberCheckoutAttempt(uid, { requestId: body.requestId, orderId: body.orderId });
     setSaved({ uid, attempt: { requestId: body.requestId, orderId: body.orderId } });
     try {
