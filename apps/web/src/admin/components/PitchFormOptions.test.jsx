@@ -216,10 +216,46 @@ describe('PitchFormOptions', () => {
     addItem('Lengths in minutes', 'an hour');
     addItem('Formats', 'panel');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/Lengths in minutes: Each length is a whole number/));
-    expect(screen.getByRole('alert')).toHaveTextContent(/"panel" is listed twice/);
-    // The bar may be far from the form, so the refused form takes the focus.
-    expect(screen.getByRole('form', { name: 'Pitch form options' })).toHaveFocus();
+    // One alert at the top of the form marks and links both lists (#2616).
+    // The bar may be far from the form, so the alert takes the focus.
+    const summary = await screen.findByRole('alert');
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(summary).toHaveTextContent('Fix 2 things before saving.');
+    expect(screen.getByRole('form', { name: 'Pitch form options' })).toContainElement(summary);
+    const lengths = screen.getByLabelText('Lengths in minutes');
+    expect(lengths).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Formats')).toHaveAccessibleDescription(expect.stringContaining('"panel" is listed twice.'));
+    fireEvent.click(within(summary).getByRole('button', { name: /^Each length is a whole number of minutes/ }));
+    expect(lengths).toHaveFocus();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('keeps the marks when the summary takes the focus from a box with refused text (issue 2616)', async () => {
+    const call = vi.fn();
+    render(<OnPage settings={SETTINGS} call={call} />);
+    const box = screen.getByLabelText('Lengths in minutes');
+    box.focus();
+    fireEvent.input(box, { target: { value: 'an hour' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const summary = await screen.findByRole('alert');
+    await waitFor(() => expect(summary).toHaveFocus());
+    await act(async () => {});
+    expect(screen.getByRole('alert')).toHaveTextContent(/Each length is a whole number of minutes/);
+    expect(screen.getByLabelText('Lengths in minutes')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(screen.getByRole('list', { name: 'Lengths in minutes list' })).getByText('an hour')).toBeInTheDocument();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('marks a wording box that is too long', async () => {
+    const call = vi.fn();
+    render(<OnPage settings={SETTINGS} call={call} />);
+    const step = screen.getByLabelText(/^Step title: Accessibility and notes/);
+    fireEvent.change(step, { target: { value: 'x'.repeat(Number(step.getAttribute('maxLength')) + 1) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const summary = await screen.findByRole('alert');
+    expect(summary).toHaveTextContent('Fix 1 thing before saving.');
+    fireEvent.click(within(summary).getByRole('button', { name: `Use ${step.getAttribute('maxLength')} characters or fewer.` }));
+    expect(step).toHaveFocus();
     expect(call).not.toHaveBeenCalled();
   });
 });

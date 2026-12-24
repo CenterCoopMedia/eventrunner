@@ -2,8 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const http = require('node:http');
-const { CRC32C, Storage } = require('@google-cloud/storage');
+const { breakingStorage } = require('../core/breakingStorage.cjs');
 
 const { makeFakeDb: makeBareFakeDb } = require('../cms/firestoreFake.cjs');
 
@@ -456,65 +455,29 @@ function speakerAuthDeps(db, bucket, { uid = SPEAKER_UID, email = 'rae@example.o
   };
 }
 
-/** A Storage server whose first upload ends in a broken connection, before or after it keeps the bytes. */
-async function breakingStorage(t, { keptFirst }) {
-  const sent = [];
-  let kept = false;
-  const server = http.createServer((req, res) => {
-    const chunks = [];
-    req.on('data', (chunk) => chunks.push(chunk));
-    req.on('end', () => {
-      sent.push({ url: new URL(req.url, 'http://localhost'), body: Buffer.concat(chunks) });
-      if (sent.length === 1) {
-        kept = keptFirst;
-        req.socket.destroy();
-        return;
-      }
-      res.setHeader('content-type', 'application/json');
-      if (kept) {
-        res.statusCode = 412;
-        res.end(JSON.stringify({ error: { code: 412, message: 'conditionNotMet' } }));
-        return;
-      }
-      kept = true;
-      // The client compares the checksum of the bytes it sent.
-      const checksum = new CRC32C();
-      checksum.update(Buffer.from(PNG, 'base64'));
-      res.end(JSON.stringify({ name: 'object', generation: '1', crc32c: checksum.toString() }));
-    });
-  });
-  await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
-  t.after(() => { server.closeAllConnections(); server.close(); });
-  const bucket = new Storage({
-    projectId: 'demo-eventrunner',
-    apiEndpoint: `http://127.0.0.1:${server.address().port}`,
-  }).bucket('eventrunner-fixture');
-  return { bucket, sent };
-}
-
 for (const keptFirst of [false, true]) {
   const when = keptFirst ? 'after Storage kept the bytes' : 'before Storage kept the bytes';
 
   test(`an upload is stored when the connection breaks ${when}`, async (t) => {
-    const { bucket, sent } = await breakingStorage(t, { keptFirst });
+    const { bucket, state } = await breakingStorage(t, { keptFirst });
     const db = makeFakeDb();
     const { asset, buffer } = validateUpload(
       { folder: 'cms-images', contentType: 'image/png', filename: 'hero.png', data: PNG }, () => ASSET_ID,
     );
     const stored = await storeAsset({ db, bucket, asset, buffer, actor: { uid: 'admin-1', email: ADMIN_EMAIL }, now: () => NOW });
     assert.equal(stored.path, `cms-images/${ASSET_ID}/hero.png`);
-    assert.equal(sent.length, 2);
-    for (const { url } of sent) assert.equal(url.searchParams.get('ifGenerationMatch'), '0');
-    assert.ok(sent[1].body.includes(buffer));
+    assert.equal(state.uploads, 2);
+    assert.deepEqual(state.bytes, buffer);
   });
 
   test(`a speaker photo is stored when the connection breaks ${when}`, async (t) => {
-    const { bucket, sent } = await breakingStorage(t, { keptFirst });
+    const { bucket, state } = await breakingStorage(t, { keptFirst });
     const stored = await storeSpeakerPhoto({
       bucket, speakerId: 'rae', contentType: 'image/png', buffer: Buffer.from(PNG, 'base64'), filename: 'me.png', newId: () => ASSET_ID,
     });
     assert.equal(stored.path, `speaker-photos/rae/${ASSET_ID}/me.png`);
-    assert.equal(sent.length, 2);
+    assert.equal(state.uploads, 2);
+    assert.deepEqual(state.bytes, Buffer.from(PNG, 'base64'));
   });
 }
 

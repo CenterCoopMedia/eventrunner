@@ -73,6 +73,8 @@ export async function serveBundle(env = process.env) {
     build: { outDir: dir },
     preview: { host: hostname, port: Number(port), strictPort: true },
   });
+  // Close no unused connection (apps/web/keepConnections.js).
+  server.httpServer.keepAliveTimeout = 0;
   if (nodeEnv === undefined) delete process.env.NODE_ENV;
   else process.env.NODE_ENV = nodeEnv;
   return () => server.close();

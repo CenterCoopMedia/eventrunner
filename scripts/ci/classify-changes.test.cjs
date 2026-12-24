@@ -325,6 +325,7 @@ test('the two longest suites run in shards, and each shard is told its slice', (
   // Artifact names must differ per shard, or the uploads collide.
   assert.match(e2e, /name: admin-visual-evidence-\$\{\{ matrix\.shard \}\}/);
   assert.match(e2e, /name: playwright-report-\$\{\{ matrix\.shard \}\}/);
+  assert.match(e2e, /name: retry-traces-\$\{\{ matrix\.shard \}\}/);
 
   const web = job('unit-web', 'build');
   assert.match(web, /strategy:\s+fail-fast: false\s+matrix:\s+shard: \[1, 2\]/);

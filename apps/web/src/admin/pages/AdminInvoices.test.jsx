@@ -50,6 +50,13 @@ vi.mock('firebase/firestore', () => ({
 
 import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
+import { INVOICE_LIMITS, validateInvoiceSend, validatePayment } from 'shared/invoice';
+
+// A refusal in the server's own words: functions/src/admin/invoices.cjs and
+// invoiceEmail.cjs join the shared validator's issues this way.
+function serverRefusal(noun, verdict) {
+  return response({ error: { code: 'bad-request', message: `Invalid ${noun}: ${verdict.issues.map((issue) => `${issue.path}: ${issue.message}`).join('; ')}` } }, 400);
+}
 
 function response(body, status = 200) {
   return { ok: status < 400, status, json: async () => body };
@@ -586,6 +593,47 @@ describe('an issued invoice', () => {
     expect(screen.queryByRole('button', { name: 'Mark paid' })).toBeNull();
   });
 
+  it('lists the payment fields its own check refuses in one alert', async () => {
+    answers.get = { invoice: ISSUED, canVoid: false };
+    await renderAt(`/admin/invoices/${ISSUED.id}`);
+    await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Mark paid' }));
+    const date = await screen.findByLabelText('Date paid', { exact: true });
+    fireEvent.change(date, { target: { value: '' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Payment note', exact: true }), { target: { value: 'x'.repeat(INVOICE_LIMITS.paymentNote + 1) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+    const summary = await screen.findByRole('alert');
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(summary).toHaveTextContent('Fix 2 things before saving.');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Enter the date the payment arrived.' }));
+    expect(date).toHaveFocus();
+    expect(invoiceCalls().some((body) => body.action === 'markPaid')).toBe(false);
+  });
+
+  it('links the payment fields the server refuses, in its own words, in one alert', async () => {
+    answers.get = { invoice: ISSUED, canVoid: false };
+    // The server's day can be behind the browser's: it refuses a date the form allowed.
+    const verdict = validatePayment({ paidOn: '2026-10-21', method: 'check', note: 'x'.repeat(INVOICE_LIMITS.paymentNote + 1) }, { today: '2026-10-20' });
+    expect(verdict.issues.map((issue) => issue.path)).toEqual(['paidOn', 'note']);
+    answers.markPaid = () => serverRefusal('payment', verdict);
+    await renderAt(`/admin/invoices/${ISSUED.id}`);
+    await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Mark paid' }));
+    const date = await screen.findByLabelText('Date paid', { exact: true });
+    fireEvent.change(date, { target: { value: '2026-10-19' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+    const alert = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(alert).toHaveTextContent('The payment was not recorded');
+    expect(within(alert).getAllByRole('button')).toHaveLength(2);
+    const note = screen.getByRole('textbox', { name: 'Payment note', exact: true });
+    expect(note).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(within(alert).getByRole('button', { name: `Use ${INVOICE_LIMITS.paymentNote} characters or fewer for the payment note.` }));
+    expect(note).toHaveFocus();
+    expect(date).toHaveAttribute('aria-invalid', 'true');
+    expect(invoiceCalls().at(-1)).toMatchObject({ action: 'markPaid', payment: { paidOn: '2026-10-19', method: 'bank-transfer', note: '' } });
+  });
+
   it('offers Void to an operator only, and a void needs a reason', async () => {
     answers.get = { invoice: ISSUED, canVoid: false };
     await renderAt(`/admin/invoices/${ISSUED.id}`);
@@ -795,10 +843,40 @@ describe('emailing an invoice', () => {
     const form = await screen.findByRole('region', { name: 'Email INV-0004' });
     const cc = within(form).getByRole('textbox', { name: 'Copy to', exact: true });
     fireEvent.change(cc, { target: { value: 'not an address' } });
+    fireEvent.change(within(form).getByRole('textbox', { name: 'Note', exact: true }), { target: { value: 'x'.repeat(INVOICE_LIMITS.sendNote + 1) } });
     fireEvent.click(within(form).getByRole('button', { name: 'Preview' }));
-    await waitFor(() => expect(cc).toHaveFocus());
+    // One alert lists both fields and takes the focus (#2616).
+    const summary = await within(form).findByRole('alert');
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(summary).toHaveTextContent('Fix 2 things before previewing.');
     expect(cc).toHaveAttribute('aria-invalid', 'true');
     expect(invoiceCalls().some((body) => body.action === 'previewSend')).toBe(false);
+    fireEvent.click(within(summary).getByRole('button', { name: 'Enter a valid email for the copy, or leave it empty.' }));
+    expect(cc).toHaveFocus();
+  });
+
+  it('links the field a refused preview names, in the server\'s words, in one alert', async () => {
+    answers.get = { invoice: ISSUED, canVoid: false };
+    answers.previewSend = () => serverRefusal('email', validateInvoiceSend({ cc: 'BILLING@example.org', note: '' }, { to: 'billing@example.org' }));
+    await renderAt(`/admin/invoices/${ISSUED.id}`);
+    await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Email invoice' }));
+    const form = await screen.findByRole('region', { name: 'Email INV-0004' });
+    const cc = within(form).getByRole('textbox', { name: 'Copy to', exact: true });
+    // The server checks against the billing email it has stored, which the form's own check may not know.
+    fireEvent.change(cc, { target: { value: 'finance@example.org' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Preview' }));
+    const words = 'The billing email already gets the invoice. Enter a different address for the copy, or leave it empty.';
+    const alert = await within(form).findByRole('alert');
+    expect(within(form).getAllByRole('alert')).toHaveLength(1);
+    expect(alert).toHaveTextContent('The invoice was not emailed');
+    await waitFor(() => expect(cc).toHaveFocus());
+    expect(cc).toHaveAccessibleDescription(expect.stringContaining(words));
+    const link = within(alert).getByRole('button', { name: words });
+    cc.blur();
+    fireEvent.click(link);
+    expect(cc).toHaveFocus();
+    expect(invoiceCalls().at(-1)).toMatchObject({ action: 'previewSend', cc: 'finance@example.org' });
   });
 
   it('states why the site cannot send the invoice, and offers no send', async () => {

@@ -15,7 +15,7 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import SavedUndo from '../savedUndo.jsx';
-import { Panel, ServerErrorSummary, TextField } from '../components/formControls.jsx';
+import { FieldError, Panel, ServerErrorSummary, TextField } from '../components/formControls.jsx';
 import FeatureSwitch from '../components/FeatureSwitch.jsx';
 import AdminPageHeader from '../components/adminChrome.jsx';
 import SaveBar from '../components/SaveBar.jsx';
@@ -374,6 +374,8 @@ export default function AdminBadgeSettings() {
             })}
           </ol>
         )}
+        {/* The total over all categories has no one field (#2616). */}
+        {errorFor('badges') ? <div className="mt-sm"><FieldError message={errorFor('badges')} /></div> : null}
       </Panel>
 
       {/* A save whose answer was lost holds the draft (AdminPendingSave says

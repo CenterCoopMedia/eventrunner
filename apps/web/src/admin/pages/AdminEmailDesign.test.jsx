@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
+import { validateEmailDesign } from 'shared/emailDesign';
 import { AdminApiError } from '../adminApi.js';
 
 const call = vi.fn();
@@ -185,6 +186,51 @@ describe('Email design', () => {
     await waitFor(() => expect(saves()).toHaveLength(2));
     expect(saves()[1].email).toEqual({ design: 'picture' });
     expect(saves()[1].expected).toEqual(own);
+  });
+
+  it('marks and links the field a refused save names, in one alert, until it changes (issue 2616)', async () => {
+    // functions/src/admin/config.cjs joins the shared check's lines; this
+    // server's check refuses a font the page offered.
+    const words = validateEmailDesign({ design: 'picture', headingFont: 'no-such-font', bodyFont: 'no-such-font' }).errors;
+    expect(words).toEqual([expect.stringMatching(/^headingFont: /), expect.stringMatching(/^bodyFont: /)]);
+    const answer = call.getMockImplementation();
+    call.mockImplementation(async (name, body) => {
+      if (name === 'updateEmailDesign') throw new AdminApiError({ code: 'bad-request', status: 400, message: words.join('; ') });
+      return answer(name, body);
+    });
+    await open({ design: 'picture', updatedAt: 'x', updatedBy: 'y' });
+    const font = screen.getByLabelText('Title font');
+    fireEvent.change(font, { target: { value: 'cabin' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const alert = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await waitFor(() => expect(alert).toHaveFocus());
+    const reason = `${words[0].slice('headingFont: '.length).replace(/^./, (letter) => letter.toUpperCase())}.`;
+    expect(font).toHaveAttribute('aria-invalid', 'true');
+    expect(font).toHaveAccessibleDescription(reason);
+    // Both fonts are refused in the same words: one link each, in page order.
+    const links = within(alert).getAllByRole('button', { name: reason });
+    expect(links).toHaveLength(2);
+    fireEvent.click(links[0]);
+    expect(font).toHaveFocus();
+    // Correcting one refused field, or typing in another, keeps the focus there.
+    const body = screen.getByLabelText('Text font');
+    body.focus();
+    fireEvent.change(body, { target: { value: 'cabin' } });
+    await act(async () => {});
+    expect(body).toHaveFocus();
+    expect(body).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByRole('alert')).toBe(alert);
+    const [opening] = screen.getAllByLabelText('Opening words');
+    opening.focus();
+    fireEvent.change(opening, { target: { value: 'Welcome to the summit.' } });
+    await act(async () => {});
+    expect(opening).toHaveFocus();
+    expect(screen.getByRole('alert')).toBe(alert);
+    font.focus();
+    fireEvent.change(font, { target: { value: 'merriweather' } });
+    expect(font).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('keeps a picture without a description on screen when another design is picked', async () => {

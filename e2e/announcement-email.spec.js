@@ -71,21 +71,28 @@ test.describe.serial('announcement email', () => {
     await page.getByRole('tab', { name: 'Email', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Write your email' })).toBeVisible();
 
-    // An empty preview names each missing field there, focuses the first,
-    // and sends no request (issue #2001). Pressed from the keyboard.
+    // An empty preview names each missing field there and in one alert that
+    // takes the focus and links them, and sends no request (issues #2001,
+    // #2616). Pressed from the keyboard.
     const previewRequests = [];
     page.on('request', (request) => { if (request.url().endsWith('/previewAnnouncementEmail')) previewRequests.push(request); });
     const subjectField = page.getByLabel('Subject', { exact: true });
     const messageField = page.getByLabel('Email message', { exact: true });
+    const summary = page.getByRole('alert').filter({ hasText: /before previewing\./ });
     await page.getByRole('button', { name: 'Preview', exact: true }).focus();
     await page.keyboard.press('Enter');
-    await expect(subjectField).toBeFocused();
+    await expect(summary).toBeFocused();
+    await expect(summary).toContainText('Fix 2 things before previewing.');
     await expect(subjectField).toHaveAccessibleDescription(/Write a subject for the email\./);
     await expect(messageField).toHaveAccessibleDescription(/Write the message that recipients will read\./);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(subjectField).toBeFocused();
     await subjectField.fill('   ');
     await messageField.fill('Kept text');
     await page.getByRole('button', { name: 'Preview', exact: true }).click();
-    await expect(subjectField).toBeFocused();
+    await expect(summary).toBeFocused();
+    await expect(summary).toContainText('Fix 1 thing before previewing.');
     await expect(messageField).toHaveValue('Kept text');
     await expect(messageField).not.toHaveAttribute('aria-invalid', 'true');
     expect(previewRequests).toHaveLength(0);

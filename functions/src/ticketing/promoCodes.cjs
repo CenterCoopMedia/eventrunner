@@ -130,7 +130,7 @@ async function savePromoCode({ db, actor, body, now }) {
     if (next.addOnIds.some((id) => !addOnIds.has(id))) {
       throw new CommerceError('bad-request', 'Choose each add-on from the current catalog.', 400);
     }
-    if (body.create === true && snap.exists) throw new CommerceError('conflict', 'A code with this name already exists.', 409);
+    if (body.create === true && snap.exists) throw new CommerceError('conflict', 'code: A code with this name already exists.', 409);
     if (body.create !== true && !snap.exists) throw new CommerceError('not-found', 'This code no longer exists. Reload the list.', 404);
     const at = now();
     tx.set(ref, {

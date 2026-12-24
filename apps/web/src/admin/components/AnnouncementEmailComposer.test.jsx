@@ -194,6 +194,30 @@ describe('AnnouncementEmailComposer', () => {
     expect(screen.queryByRole('button', { name: 'Show older sends' })).toBeNull();
   });
 
+  it('marks the audience for the server\'s refusal of an audience too large for one send (issue 2616)', async () => {
+    // resolveAudience's words (functions/src/announcements/audience.cjs) behind sends.cjs's prefix,
+    // parsed as the real AdminApiError does.
+    const { fieldErrorsOf } = await vi.importActual('../adminApi.js');
+    const message = 'Invalid announcement: audience: This audience holds 5200 addresses, and one send may reach at most 5000. Choose a smaller audience.';
+    respond({
+      listAnnouncementSends: listResponse([]),
+      previewAnnouncementEmail: () => {
+        throw Object.assign(new Error(message), { status: 400, code: 'bad-request', fieldErrors: fieldErrorsOf(message) });
+      },
+    });
+    await renderLoaded();
+    fillDraft();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    const alert = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    const words = 'This audience holds 5200 addresses, and one send may reach at most 5000. Choose a smaller audience.';
+    const audience = screen.getByLabelText('Audience');
+    expect(audience).toHaveAttribute('aria-invalid', 'true');
+    expect(audience).toHaveAccessibleDescription(expect.stringContaining(words));
+    fireEvent.click(within(alert).getByRole('button', { name: words }));
+    expect(audience).toHaveFocus();
+  });
+
   it('previews without sending, then confirms the count before the send, and sends in chunks', async () => {
     let sendCalls = 0;
     respond({
@@ -250,13 +274,19 @@ describe('AnnouncementEmailComposer', () => {
     expect(call.mock.calls.filter(([name]) => name === 'listAnnouncementSends')).toHaveLength(2);
   });
 
-  it('names each missing field at the field, focuses the first, and sends no preview request (issue 2001)', async () => {
+  it('names each missing field at the field and in one alert that links them, and sends no preview request (issues 2001, 2616)', async () => {
     respond({ listAnnouncementSends: listResponse([]), previewAnnouncementEmail: PREVIEW });
     await renderLoaded();
     const subject = screen.getByLabelText('Subject');
     const message = screen.getByLabelText('Email message');
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 
+    const summary = await screen.findByRole('alert');
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(summary).toHaveTextContent('Fix 2 things before previewing.');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Write the message that recipients will read.' }));
+    expect(message).toHaveFocus();
+    fireEvent.click(within(summary).getByRole('button', { name: 'Write a subject for the email.' }));
     expect(subject).toHaveFocus();
     expect(subject).toHaveAttribute('aria-invalid', 'true');
     expect(subject).toHaveAccessibleDescription('Write a subject for the email.');
@@ -270,7 +300,8 @@ describe('AnnouncementEmailComposer', () => {
     expect(subject).not.toHaveAttribute('aria-invalid');
     fireEvent.change(message, { target: { value: '  \n ' } });
     fireEvent.submit(subject.closest('form'));
-    expect(message).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Fix 1 thing before previewing.'));
+    expect(screen.getByRole('alert')).toHaveFocus();
     expect(subject).toHaveValue('Doors open at nine');
     expect(message).toHaveAttribute('aria-invalid', 'true');
 
@@ -278,7 +309,7 @@ describe('AnnouncementEmailComposer', () => {
     fireEvent.change(message, { target: { value: 'Doors open at nine.' } });
     fireEvent.change(screen.getByLabelText('Button link (optional)'), { target: { value: 'https://example.org/map' } });
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    expect(screen.getByLabelText('Button label (optional)')).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
     expect(screen.getByLabelText('Button label (optional)')).toHaveAccessibleDescription(
       expect.stringContaining('Write a label for the button, or clear the button link.'));
     expect(call.mock.calls.filter(([name]) => name === 'previewAnnouncementEmail')).toHaveLength(0);
@@ -949,7 +980,7 @@ describe('AnnouncementEmailComposer Spanish version', () => {
     fillDraft();
     fireEvent.change(screen.getByLabelText('Spanish subject'), { target: { value: 'Las puertas abren a las nueve' } });
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    expect(await screen.findByText('Write the Spanish message, or clear the Spanish subject.')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Spanish message')).toHaveAccessibleDescription(expect.stringContaining('Write the Spanish message, or clear the Spanish subject.'));
     expect(previews).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText('Spanish message'), { target: { value: 'Trae tu gafete.' } });
@@ -971,6 +1002,7 @@ describe('AnnouncementEmailComposer Spanish version', () => {
     fireEvent.change(screen.getByLabelText('Spanish subject'), { target: { value: 'Asunto' } });
     fireEvent.change(screen.getByLabelText('Spanish message'), { target: { value: 'Mensaje' } });
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    expect(await screen.findByText('Write the button label in Spanish.')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Spanish button label')).toHaveAccessibleDescription(expect.stringContaining('Write the button label in Spanish.'));
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Write the button label in Spanish.' })).toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 {
-  "$comment": "Reviewed with the code that adds an HTTP export (spec \u00a78.1, \u00a71.3). Every deployable onRequest function name from functions/index.js's export barrel belongs here \u2014 the deploy-client.yml smoke job OPTIONS-preflights each one against https://{region}-{projectId}.cloudfunctions.net after a hosting deploy. Add a name here in the same PR that adds the export.",
+  "$comment": "Every deployable onRequest function name from functions/index.js, reviewed with the code that adds the export (spec §8.1, §1.3). After each deploy the deploy-client.yml smoke job reads from Google that each one is ready and that the public may call it (scripts/smoke-test.cjs). Add a name here in the same PR that adds the export.",
   "endpoints": [
     "emailDesignSample",
     "sendOtpCode",

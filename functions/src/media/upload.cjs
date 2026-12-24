@@ -37,6 +37,7 @@ const {
 } = require('../core/auth.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { saveNewObject } = require('../core/storage.cjs');
 const { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } = require('shared/imageCaption');
 const { scanUsage } = require('./usage.cjs');
 const { accountOwnsSpeaker } = require('shared/speaker');
@@ -272,21 +273,6 @@ function validateUpload(body, newId) {
       ...(credit ? { credit } : {}),
     },
   };
-}
-
-/**
- * Write an object whose path holds a new random id. The precondition lets the
- * Storage client send the write again when its connection breaks: without it
- * the client gives up, because a second write could replace a newer object.
- * Nobody else knows the path, so 412 means that the first write was kept and
- * only its answer was lost.
- */
-async function saveNewObject(file, buffer, options) {
-  try {
-    await file.save(buffer, { ...options, resumable: false, preconditionOpts: { ifGenerationMatch: 0 } });
-  } catch (err) {
-    if (err?.code !== 412) throw err;
-  }
 }
 
 /**

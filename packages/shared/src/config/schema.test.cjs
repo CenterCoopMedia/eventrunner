@@ -1265,6 +1265,10 @@ test('validateBadgesConfig rejects a config whose maximum selectable total excee
   });
   assert.equal(oneCategoryOver.ok, false);
   assert.ok(oneCategoryOver.errors.some((e) => e.startsWith('badges:') && e.includes('platform limit')));
+  // The badge settings page shows these words under its categories (issue 2616).
+  assert.ok(oneCategoryOver.errors.includes(
+    `badges: An attendee could choose ${MAX_TOTAL_BADGES + 1} badges across all categories, over the platform limit of ${MAX_TOTAL_BADGES}. Lower the max picks of one or more categories.`,
+  ));
 
   // Several categories individually fine, but summing past the cap.
   const summedOver = validateBadgesConfig({

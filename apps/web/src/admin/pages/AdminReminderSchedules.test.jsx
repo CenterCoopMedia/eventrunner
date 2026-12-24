@@ -653,6 +653,25 @@ describe('AdminReminderSchedules, attendees', () => {
     expect(await panel.findAllByText('Use [Days until event] for the time left, then save again.')).not.toHaveLength(0);
     expect(callsFor('attendees')).toHaveLength(1);
   });
+
+  it('lists every field its own check refuses in one alert at the top of the form', async () => {
+    route();
+    renderPage();
+    await screen.findByTestId('attendee-schedule-state');
+    const panel = within(attendeePanel());
+    fireEvent.change(panel.getByLabelText('Attendee reminder 1, days before'), { target: { value: '0' } });
+    fireEvent.change(panel.getByLabelText('Attendee reminder subject'), { target: { value: 'Hi {{name}}' } });
+    fireEvent.click(panel.getByRole('button', { name: 'Preview attendee reminders' }));
+    const summary = await panel.findByRole('alert');
+    expect(panel.getAllByRole('alert')).toHaveLength(1);
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(summary).toHaveTextContent('Fix 2 things before previewing.');
+    fireEvent.click(within(summary).getByRole('button', { name: /from 1 to 365/ }));
+    expect(panel.getByLabelText('Attendee reminder 1, days before')).toHaveFocus();
+    fireEvent.click(within(summary).getByRole('button', { name: 'Use [Days until event] for the time left, then preview again.' }));
+    expect(panel.getByLabelText('Attendee reminder subject')).toHaveFocus();
+    expect(callsFor('attendees')).toHaveLength(1);
+  });
 });
 
 describe('reminderSchedules helpers', () => {

@@ -28,6 +28,10 @@ function fakes({ theme, manifests = {}, originals = {} }) {
         if (!objects.has(key)) throw Object.assign(new Error('No such object'), { code: 404 });
         return [objects.get(key)];
       },
+      getMetadata: async () => {
+        if (!objects.has(name)) throw Object.assign(new Error('No such object'), { code: 404 });
+        return [{ generation: '1' }];
+      },
       save: async (buffer, options) => {
         saves.push({ name, options });
         objects.set(name, buffer);

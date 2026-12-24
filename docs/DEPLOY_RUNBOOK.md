@@ -410,10 +410,23 @@ one, the same gap as between writes, and 105 seconds after a failed one, so a ch
 stopped on a quota refusal cannot pass its window to the next. Existing initial-group and
 inventory-recovery waits count toward that gap.
 
-**Batches.** Every updated Function starts a new copy, with at least one CPU, beside the old one,
-and the project's Cloud Run CPU quota is shared by all of them. An ordinary deploy that updated
-about 200 Functions at once used the quota up, and the site returned 503s (#2294). So the script
-updates 10 Functions at a time (`BATCH_FUNCTIONS`), one CLI child per batch. A child
+**Batches.** Every updated Function starts a new copy, with one CPU, beside the old one,
+and the project's Cloud Run CPU limit is shared by all of them. Copies stay for about 15 minutes.
+An ordinary deploy that updated about 200 Functions at once used the limit up, and the site returned
+503s (#2294). So the script first reads the limit of the project and compares it with what the deploy
+needs: Functions × 2 copies (the new one beside the old one) × 2 (half of the limit stays free for
+visitors). For 216 Functions that is 864 CPUs. Google's default is 200.
+
+- The limit is high enough: one batch for each kind of Function, so three batches.
+- The limit is lower, or the script cannot read it: 10 Functions at a time (`BATCH_FUNCTIONS`). The
+  log says so in one line. Recovery always goes 10 at a time.
+
+To raise the limit, the project owner asks Google in the console: **IAM & Admin → Quotas & System
+Limits**, service **Cloud Run Admin API**, **Total CPU allocation, in milli vCPU, per project per
+region**, region of the site. The value is in thousandths of a CPU. Take the number from the log line and leave room for new Functions.
+The limit has no price of its own.
+
+Each batch is one CLI child. A child
 returns when its Functions' new revisions are ready, and the next batch starts then. Event and
 blocking triggers go first, then scheduled and task-queue Functions, then HTTP and callable
 Functions, each group by id. Each batch skips its unchanged Functions as a full deploy does:
@@ -422,11 +435,16 @@ the pinned CLI never skips a Function that an `--only` selector names, so
 name, because a create can carry the new hash before its invoker policy or schedule is set. A failed
 batch stops the later ones and the log lists the Functions done, in the failed batch, and not
 started. A rerun skips the batches that finished, because their Functions are unchanged.
-Batches, not a cap on running updates: a cap of 10 in one CLI run limits how many updates run
+Under a low limit, small batches and not a cap on running updates: a cap of 10 in one CLI run limits how many updates run
 at once, not how many start each minute. Each update took about 15 seconds there, so rehearsal
 started about 40 new copies a minute and Cloud Run refused 63 for CPU quota (run 51131490117).
 Batches of 10 started 11 to 12 a minute with none refused, because each batch waits for its
 CLI child to start and finish.
+
+**Secrets.** After a complete deploy the script compares, by name, the secrets of every deployed
+Function with the secrets that the code declares for this site's settings. A Function that lacks one
+fails the deploy, and the log names both. Such a Function is ready but returns errors when it runs:
+on November 4, 2026 a new site's Functions had no secrets, and only a call to one of them showed it.
 
 **Removed Functions.** A deployed Function whose export left the code keeps running its old code.
 A batch names only Functions in the code, so the CLI plans no deletion of a removed one. If a bare
@@ -463,7 +481,7 @@ Before each Functions deploy, the script reads the complete Functions inventory 
 unreachable region. A failed or partial inventory stops the deploy.
 
 **Case 1: First deployment.** When a bootstrap inventory reports no Functions, the script discovers
-all local Functions before any deployment. It creates them in the same batches of 10 as every
+all local Functions before any deployment. It creates them in the same batches as every
 other deploy (see **Batches** above), each after the one before is ready. The write pacing alone
 stays below Google's write quotas: 60 per 60 seconds per region for second-generation Functions,
 and 80 per 100 seconds per project for first-generation Functions. See
@@ -645,12 +663,19 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   also fail earlier, at "Waiting for review" or immediately, if the deployment branch rule (§2) is
   set, since GitHub itself won't start a job against `<CLIENT_ENV>` from that ref.
 - A `workflow_dispatch` run of `deploy.yml` with `client: <CLIENT_ENV>` **from `main`** should reach
-  the `smoke` job and pass — it OPTIONS-preflights every endpoint in `.github/smoke-endpoints.json`
-  against `https://<EVENT_FIREBASE_REGION>-<EVENT_FIREBASE_PROJECT_ID>.cloudfunctions.net` and GETs
-  `EVENT_PUBLIC_URL`. It then reads the live site: `version.json` must name the commit of the run,
+  the `smoke` job and pass. It first reads from Google that every deployed function is ready, that
+  its newest revision gets all requests, and that the public may call each name in
+  `.github/smoke-endpoints.json`. This read starts no function. A `FAIL state` line names each
+  function with a problem and the reason. The job then calls only the four functions in `CALLED`
+  (`scripts/smoke-test.cjs`) at
+  `https://<EVENT_FIREBASE_REGION>-<EVENT_FIREBASE_PROJECT_ID>.cloudfunctions.net`: one each for
+  sign-in, the ticket list, the schedule and mail reports. Do not make that list long: each call
+  starts a copy that holds its CPU for about 15 minutes, and calling every function took a site to
+  198 of its 200 CPUs (#2294). It also GETs
+  `EVENT_PUBLIC_URL` and reads the live site: `version.json` must name the commit of the run,
   the home page, `/schedule`, `/speakers` and `/admin` must load the app, and `/low-bandwidth` must
-  answer where the home page links to it. It does not sign in. The log names each function that was
-  not ready at first, its answers and the time it took. A `FAIL` line that says "had passed
+  answer where the home page links to it. It does not sign in. The log names each called function
+  that was not ready at first, its answers and the time it took. A `FAIL` line that says "had passed
   readiness" means that the function answered once and then failed its one check.
 - To release one commit to several sites, dispatch the rehearsal site first. Then, while `main` is
   still at that commit, dispatch each client with `after_run: <the rehearsal's run ID>`. Each client
@@ -791,6 +816,41 @@ capture again before you use it as a baseline. The script captures only the page
 `sitemap.xml`: a page published since the last deploy has no before capture and is listed as new. Show every listed change to the operator before you report the deploy done. The
 comparison runs after the deploy, so an unexpected change is already live: roll back (§8) unless the
 operator accepts it. An expected change (the content of this release) still needs that look. The script uses system Chrome with its sandbox on and needs no sign-in.
+
+### Release one commit to every site
+
+The fleet CLI does most of a release with one command, `jawn-ops eventrunner release --commit <sha>
+--signer "<signature>"`: it deploys the rehearsal site, then all client sites at the same time. For
+each site it reads the live pages and signs in as the operator. When every site is done, it reports
+the shipped issues. A site can be held back or pinned to a commit. These steps are left for the
+person or agent who releases:
+
+1. **Choose the commit.** It must be the newest commit on `main`, and "CI gate" must have passed on
+   it. Do not merge until the last site has been dispatched.
+2. **Read what changed** since the commit that the clients have (`jawn-ops eventrunner live`). List the
+   features to check in step 4. A change to the look or the words of a client site needs the
+   owner's yes before step 5.
+3. **Deploy the rehearsal site alone**: `jawn-ops eventrunner deploy rehearsal-nov4`. When `release`
+   deploys the rehearsal itself, the clients start as soon as it succeeds and leave no time for step 4.
+4. **Use the changed features on the rehearsal site**, on a phone width and a desktop width, signed
+   in where the feature needs it. The automatic checks cover the state of the functions, sign-in and
+   the main pages only. Capture the public pages of each client now (see above).
+5. **Release.** Run `release` with `--dry-run`, read the plan, then run it without. The rehearsal
+   shows `action=check_only` and is not deployed again. If a site fails, run the command that the
+   output shows. The other sites are not affected.
+6. **Compare the public pages of each client** with the captures from step 4, and show each change to
+   the operator.
+
+Measured on December 24, 2026 with three sites and about 210 functions, 10 functions at a time:
+
+| Part | Minutes |
+| --- | --- |
+| Rehearsal deploy | 38, of which 33 for the functions |
+| Step 4 and the start of the clients | 9 |
+| Client deploys, side by side | 39, of which 34 for the functions |
+| Whole release | 86 |
+
+A release that changes no function takes about 6 minutes for each site.
 
 ### Field performance monitoring
 
@@ -1621,7 +1681,7 @@ Dispatch `.github/workflows/deploy-console.yml` from `main`. It runs in the GitH
 
 To deploy one exact commit, set `sha` to its full SHA. Leave it empty to deploy the head of `main`. The guard refuses a commit that is not on `main`, and a commit older than the live console unless `allow_older_sha` is on. The run's title names the commit, because GitHub records the head of `main` as the run's own commit.
 
-It deploys Firestore rules and indexes and waits until every index is ready, then the functions with `scripts/deploy-functions.cjs` from `console/` in the same batches of 10 as a client site, then hosting, whose rewrites name the functions.
+It deploys Firestore rules and indexes and waits until every index is ready, then the functions with `scripts/deploy-functions.cjs` from `console/` in the same batches as a client site, then hosting, whose rewrites name the functions.
 
 | Environment variable | Holds |
 |---|---|
