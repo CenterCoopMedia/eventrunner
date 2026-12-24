@@ -85,6 +85,15 @@ test.describe('the set’s divider', () => {
     expect(facts.dividers).toBe(0);
   });
 
+  for (const width of [390, 1440]) test(`stays clear of the title block on the schedule: ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/schedule');
+    await expect(page.locator('main .schedule-screen[data-opening]')).toHaveCount(1, { timeout: 20_000 });
+    await page.evaluate(() => document.fonts.ready);
+    const gap = await page.locator('main .schedule-screen').evaluate((screen) => screen.getBoundingClientRect().top - screen.previousElementSibling.getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThanOrEqual(16);
+  });
+
   test('leaves Atlas’s coordinate sheet on the schedule block it opens', async ({ page }) => {
     await adminDb().doc('config/theme').set({ ...saved, homeLook: 'plain', setDividers: true, motifSet: 'botanical', preset: 'atlas' });
     try {
@@ -127,4 +136,26 @@ test('a site with the divider off has no mark and no ornament', async ({ page })
   await expect(page.locator('main h1').first()).toBeVisible();
   await expect(page.locator('main')).not.toHaveAttribute('data-opening-divider');
   await expect(page.locator('main [data-opening], main [data-opening-boundary]')).toHaveCount(0);
+});
+
+test('the day buttons on a card schedule stay in place while the reader searches', async ({ page }) => {
+  const theme = adminDb().doc('config/theme');
+  const saved = (await theme.get()).data();
+  await theme.set({ scheduleLayout: 'cards' }, { merge: true });
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/schedule');
+    const bar = page.locator('.schedule-screen--cards .schedule-bar');
+    await expect(bar).toBeVisible({ timeout: 20_000 });
+    await page.evaluate(() => document.fonts.ready);
+    const top = () => bar.evaluate((node) => ({ days: Math.round(node.firstElementChild.getBoundingClientRect().top), bar: Math.round(node.getBoundingClientRect().height) }));
+    const before = await top();
+    await page.getByRole('searchbox').fill('zzzz');
+    await expect(page.getByText(/match “zzzz”/).first()).toBeVisible();
+    const after = await top();
+    expect(after.bar, 'the search result makes the bar taller').toBeGreaterThan(before.bar);
+    expect(after.days).toBe(before.days);
+  } finally {
+    await theme.set(saved);
+  }
 });

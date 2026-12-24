@@ -111,7 +111,8 @@ export default function ContentPage() {
   const { getPublicPage, timeline } = usePublicContent();
   const { text } = usePublicLanguage();
   const { eventConfig, features, theme } = useEventConfig();
-  // The plain look keeps its first section as it is on the sites that exist.
+  // A site with the plain home look keeps its first section right under its
+  // heading, as it was published; the Summit looks space it like the others.
   const spacedHead = resolveHomeLook(theme) !== 'plain';
   // Declared before the early return below so hook order stays fixed across
   // renders regardless of which page (or no page) this URL resolves to
