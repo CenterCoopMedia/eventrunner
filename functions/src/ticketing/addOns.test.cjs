@@ -301,8 +301,12 @@ test('the catalog keeps sold add-ons and their capacity', async () => {
   await paidOrder(env, request({ lines: [{ ticketTypeId: 'general', quantity: 2, attendees: [withReception(PERSON), withReception(BEN)] }] }));
   const saved = env.db.read('ticket_catalog', 'current');
   const save = (addOns) => adminCall(env, { action: 'saveCatalog', expectedRevision: saved.revision, catalog: { ...saved, addOns } });
-  assert.equal((await save([])).statusCode, 409);
-  assert.equal((await save([{ ...RECEPTION, capacity: 1 }])).statusCode, 409);
+  const removed = await save([]);
+  assert.equal(removed.statusCode, 400);
+  assert.equal(removed.body.error.message, 'Invalid catalog: addOns: Keep every add-on that has held or sold units. Turn an add-on off instead of removing it.');
+  const short = await save([{ ...RECEPTION, capacity: 1 }]);
+  assert.equal(short.statusCode, 400);
+  assert.equal(short.body.error.message, 'Invalid catalog: addOns.0.capacity: Use at least 2, the units of this add-on already held or sold.');
   assert.equal((await save([{ ...RECEPTION, active: false, capacity: null }])).statusCode, 200);
 });
 

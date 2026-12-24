@@ -810,8 +810,16 @@ test('a refused catalog names each field by path and writes nothing', async () =
 
 test('catalog updates preserve sold capacity, original currency, revision, and inventory scope', async () => {
   const db = dbFor({ 'ticket_catalog/current': catalog() });
-  for (const patch of [{ currency: 'eur' }, { capacity: 1 }, { ticketTypes: [{ ...catalog().ticketTypes[0], capacity: 1 }] }]) {
-    assert.equal((await call(admin(db), { action: 'saveCatalog', catalog: catalog(patch), expectedRevision: 1 }, 'operator')).statusCode, 409);
+  assert.equal((await call(admin(db), { action: 'saveCatalog', catalog: catalog({ currency: 'eur' }), expectedRevision: 1 }, 'operator')).statusCode, 409);
+  // The capacity refusals name the field the catalog form marks (issue 2616).
+  for (const [patch, message] of [
+    [{ capacity: 1 }, 'Invalid catalog: capacity: Use at least 2, the seats already held or sold.'],
+    [{ ticketTypes: [{ ...catalog().ticketTypes[0], capacity: 1 }] }, 'Invalid catalog: ticketTypes.0.capacity: Use at least 2, the seats of this type already held or sold.'],
+    [{ ticketTypes: [{ ...catalog().ticketTypes[0], id: 'other' }] }, 'Invalid catalog: ticketTypes: Keep every ticket type that has held or sold seats.'],
+  ]) {
+    const refused = await call(admin(db), { action: 'saveCatalog', catalog: catalog(patch), expectedRevision: 1 }, 'operator');
+    assert.equal(refused.statusCode, 400);
+    assert.equal(refused.body.error.message, message);
   }
   assert.equal((await call(admin(db), { action: 'saveCatalog', catalog: catalog(), expectedRevision: 0 }, 'operator')).statusCode, 409);
   const saved = await call(admin(db), { action: 'saveCatalog', catalog: catalog({ capacity: 30 }), expectedRevision: 1 }, 'operator');

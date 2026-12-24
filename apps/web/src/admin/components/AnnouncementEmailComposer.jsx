@@ -50,7 +50,8 @@ import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';
 import AdminIconControl from './AdminIconControl.jsx';
 import { communicationsError } from './communicationsErrors.js';
-import { useFocusFirstError } from '../../lib/focusFirstError.js';
+import { messageOf } from '../invoiceDoc.js';
+import FormErrorSummary from './FormErrorSummary.jsx';
 import { buildPreviewDoc } from '../emailPreview.js';
 import {
   Notice,
@@ -433,9 +434,10 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
   const [baseline, setBaseline] = useState(() => contentKey(EMPTY_DRAFT));
   // After a refused preview, each field shows what it still needs until it has it.
   const [checked, setChecked] = useState(false);
-  const [focusRequest, setFocusRequest] = useState(0);
+  // Each refused preview lists the marked fields at the top of the form and
+  // moves focus there (#2616).
+  const [attempt, setAttempt] = useState(0);
   const formRef = useRef(null);
-  useFocusFirstError(formRef, focusRequest);
 
   const previewHeadingRef = useRef(null);
   const confirmHeadingRef = useRef(null);
@@ -558,11 +560,12 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
     setResult(null);
     setChecked(true);
     if (Object.keys(draftProblems(draft)).length) {
-      setFocusRequest((count) => count + 1);
+      setAttempt((count) => count + 1);
       return;
     }
     // A complete draft clears the marks, so the empty form after a send shows none.
     setChecked(false);
+    setAttempt(0);
     setBusy('preview');
     try {
       const chosen = { ...draft, audience: selectedAudience };
@@ -758,6 +761,14 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
   const actionErrorMessage = hasServerMessage
     ? error.message
     : 'The email action could not be confirmed. Keep this page open and contact support for help.';
+  // A refused audience (too many addresses for one send) is marked on the
+  // Audience field and linked from the alert (#2616).
+  const audienceRefusal = hasServerMessage && error.status < 500 && error.fieldErrors?.length
+    && error.fieldErrors.every((segment) => segment.field === 'audience')
+    ? messageOf(error.fieldErrors[0].message) : null;
+  const shownError = audienceRefusal
+    ? { status: error.status, message: audienceRefusal, fieldErrors: [{ field: 'audience', message: audienceRefusal }] }
+    : error ? { message: communicationsError(error, actionErrorMessage) } : null;
   const audienceOptions = audiences.map((audience) => ({ value: audience.id, label: audience.label }));
   const audienceHint = audiences.find((audience) => audience.id === selectedAudience)?.description;
   const count = preview?.recipientCount ?? 0;
@@ -783,7 +794,8 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
           {channel && !channel.canSend ? <Notice tone="caution" message={channel.blocker} /> : null}
           {history ? (
             <form ref={formRef} className="mt-sm flex flex-col gap-sm" onSubmit={runPreview} noValidate>
-              <ServerErrorSummary error={error ? { message: communicationsError(error, actionErrorMessage) } : null} errorRef={errorRef} title="The email action did not finish" />
+              <FormErrorSummary formRef={formRef} attempt={attempt} active={checked && attempt > 0} action="previewing" />
+              <ServerErrorSummary error={shownError} errorRef={errorRef} formRef={formRef} title="The email action did not finish" />
               {retry ? (
                 <div className="flex flex-col gap-2xs">
                   <Notice
@@ -802,6 +814,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                 value={selectedAudience}
                 options={audienceOptions}
                 hint={audienceHint}
+                error={audienceRefusal}
                 onChange={(value) => edit('audience', value)}
               />
               <div ref={subjectRef}>

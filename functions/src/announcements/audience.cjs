@@ -279,7 +279,8 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
   if (recipients.length > MAX_AUDIENCE) {
     throw new AudienceError(
       'audience-too-large',
-      `audience: holds ${recipients.length} addresses; one send may reach at most ${MAX_AUDIENCE}`,
+      // One sentence with no "; ", so the composer marks the Audience field with it (#2616).
+      `audience: This audience holds ${recipients.length} addresses, and one send may reach at most ${MAX_AUDIENCE}. Choose a smaller audience.`,
     );
   }
   return { recipients, suppressed: candidates.length - recipients.length, unusable };

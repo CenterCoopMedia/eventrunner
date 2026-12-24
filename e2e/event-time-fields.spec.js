@@ -201,7 +201,8 @@ test.describe.serial('event-time fields', () => {
     await page.getByRole('group', { name: 'Event sales end', exact: true }).getByLabel('Date', { exact: true }).fill('2027-11-07');
     await page.getByRole('group', { name: 'Event sales end', exact: true }).getByLabel('Time', { exact: true }).fill('01:30');
     await page.locator('form').filter({ hasText: 'Ticket types' }).getByRole('button', { name: 'Save ticket settings', exact: true }).click();
-    await expect(page.getByText('Correct the marked sales times before saving.')).toBeVisible();
+    // One alert lists the marked field and takes the focus (#2616).
+    await expect(page.getByRole('alert').filter({ hasText: /Fix \d+ things? before saving\./ })).toBeFocused();
     expect(saves).toHaveLength(0);
     await page.getByRole('radio', { name: /EST \(UTC−05:00\), after the clocks go back/ }).check();
     await typeGroup.getByRole('group', { name: 'Ticket sales end', exact: true }).getByLabel('Time', { exact: true }).fill('22:00');

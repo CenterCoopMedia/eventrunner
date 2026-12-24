@@ -161,9 +161,13 @@ class NotAuthorizedError extends Error {
   }
 }
 
-/** Thrown when a link material's `url` is not a safe http(s) target. */
+/**
+ * Thrown when a link material's `url` is not a safe http(s) target. The
+ * `url:` prefix names the field, so the admin form marks and links it
+ * (adminApi fieldErrorsOf, #2616).
+ */
 class InvalidUrlError extends Error {
-  constructor(message = 'url must be an http:// or https:// address.') {
+  constructor(message = 'url: must be an http:// or https:// address.') {
     super(message);
     this.name = 'InvalidUrlError';
   }
@@ -171,8 +175,9 @@ class InvalidUrlError extends Error {
 
 /** Thrown when a session is already at MAX_MATERIALS_PER_SESSION. */
 class MaterialCapExceededError extends Error {
-  constructor(sessionId) {
-    super(`Session ${sessionId} already has the maximum of ${MAX_MATERIALS_PER_SESSION} materials.`);
+  // The words name no internal id; people read them on the form (#2616).
+  constructor() {
+    super(`This session already has the maximum of ${MAX_MATERIALS_PER_SESSION} materials. Remove one to add another.`);
     this.name = 'MaterialCapExceededError';
   }
 }
@@ -480,11 +485,11 @@ function assertMaterialAuthor({ sessionSnap, sessionId, actor }) {
   }
 }
 
-function assertMaterialRoom({ sessionSnap, sessionId }) {
+function assertMaterialRoom({ sessionSnap }) {
   const { materialCount } = sessionSnap.data() || {};
   const currentCount = typeof materialCount === 'number' ? materialCount : 0;
   if (currentCount >= MAX_MATERIALS_PER_SESSION) {
-    throw new MaterialCapExceededError(sessionId);
+    throw new MaterialCapExceededError();
   }
   return currentCount;
 }

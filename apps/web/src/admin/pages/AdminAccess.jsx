@@ -61,7 +61,7 @@ import BusyLabel, { useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { tierScope } from '../AdminLayout.jsx';
 import {
@@ -87,6 +87,21 @@ const GRANT_TIERS = [
   { value: 'staff', label: 'Staff' },
   { value: 'operator', label: 'Operator' },
 ];
+
+/**
+ * The server's refusal of the grant form's fields as `{ email, expiresAt }`
+ * sentences, or null when it names anything else. "expiresAt: must be later
+ * than now." → "Must be later than now."
+ */
+function grantFieldErrors(fieldErrors = []) {
+  if (fieldErrors.length === 0 || !fieldErrors.every((segment) => segment.field === 'email' || segment.field === 'expiresAt')) return null;
+  return Object.fromEntries(fieldErrors.map((segment) => {
+    const words = segment.message.replace(/^[^:]*:\s*/, '');
+    return [segment.field, words.charAt(0).toUpperCase() + words.slice(1)];
+  }));
+}
+
+const sameGrantForm = (a, b) => a.email === b.email && a.tier === b.tier && a.endsAt === b.endsAt;
 
 /** The longest a staff grant may run. The server holds the same limit. */
 const MAX_STAFF_ACCESS_DAYS = 90;
@@ -318,6 +333,9 @@ export default function AdminAccess() {
   const [lastServerRead, setLastServerRead] = useState(undefined);
   const listFailed = useListenerFailureReport('access-list-refresh', { error: loadError, hasRows: accounts !== null, lastServerRead });
   const [form, setForm] = useState({ email: '', tier: 'staff', endsAt: '' });
+  // The grant form now, read when a confirmed change's answer arrives.
+  const currentFormRef = useRef(form);
+  currentFormRef.current = form;
   const [formError, setFormError] = useState(null);
   const [endsError, setEndsError] = useState(null);
   // Why the end-time field cannot name an instant yet (a missing part, a
@@ -332,6 +350,8 @@ export default function AdminAccess() {
   const surfaceRef = useRef(null);
   const errorRef = useRef(null);
   const formRef = useRef(null);
+  // Refused grants: each lists the marked fields above them.
+  const [attempt, setAttempt] = useState(0);
   // The control that opened the surface, and whether the next close should
   // hand focus back to it. Both are read by the focus effect, never by the
   // async continuation that closes the surface.
@@ -460,10 +480,11 @@ export default function AdminAccess() {
     setFormError(emailBad ? 'Enter an email address.' : null);
     setEndsError(ends.error ?? null);
     if (emailBad || ends.error) {
-      // After the render that marks the field, not before it.
-      window.setTimeout(() => focusFirstError(formRef.current), 0);
+      // The summary lists the marked fields and takes the focus (#2616).
+      setAttempt((count) => count + 1);
       return;
     }
+    setAttempt(0);
     const { expiresAt } = ends;
     const existing = accounts ? accounts.find((account) => account.email === email) : undefined;
     if (existing && existing.tier === form.tier) {
@@ -567,6 +588,20 @@ export default function AdminAccess() {
       // or an unknown proxy response cannot establish whether it happened.
       const refused = err?.status >= 400 && typeof err?.code === 'string'
         && err.code !== 'unknown' && !isUnconfirmedError(err);
+      // A refused grant field (an end time that passed while the question
+      // was open) goes back to the grant form, marked there (#2616).
+      // Only while the form still holds what was submitted, so the refused
+      // field is there (a role changed since hides the end time).
+      const shown = pending.grantForm && sameGrantForm(currentFormRef.current, pending.grantForm);
+      const marks = refused && err.status < 500 && shown ? grantFieldErrors(err.fieldErrors) : null;
+      if (marks) {
+        setFormError(marks.email ?? null);
+        setEndsError(marks.expiresAt ?? null);
+        setChangeError(null);
+        setPending(null);
+        setAttempt((count) => count + 1);
+        return;
+      }
       const message = pending.action === 'resend'
         ? err?.code === 'inactive-access'
           ? 'This account no longer has active access. No instructions were sent.'
@@ -613,6 +648,7 @@ export default function AdminAccess() {
           <p className="mt-2xs">Operators can manage {scope.operatorOnly}. Staff can manage {scope.staff}.</p>
         </details>
         <form ref={formRef} onSubmit={submitGrant} className="flex flex-col gap-sm" noValidate>
+          <FormErrorSummary formRef={formRef} attempt={attempt} active={attempt > 0} action="granting access" />
           <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-end gap-sm">
             <div className="min-w-0 w-full sm:w-[22rem]">
               <TextField

@@ -678,6 +678,23 @@ describe('AdminMaterialsTab: row actions', () => {
     expect(field).toHaveFocus();
   });
 
+  it('marks and links the link field for the server\'s refusal of an unsafe address (issue 2616)', async () => {
+    // InvalidUrlError's words; functions/src/materials/store.test.cjs pins them.
+    handlers.addSessionMaterialLink = () => refusal(400, 'bad-request', 'url: must be an http:// or https:// address.');
+    await renderLoaded();
+    fireEvent.change(screen.getByLabelText('Session'), { target: { value: 's4' } });
+    const field = screen.getByLabelText('Link');
+    fireEvent.change(field, { target: { value: 'ftp://x.org/deck' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    const alert = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(expect.stringContaining('must be an http:// or https:// address.'));
+    screen.getByRole('button', { name: 'Add link' }).focus();
+    fireEvent.click(within(alert).getByRole('button', { name: /must be an http:\/\/ or https:\/\/ address\./ }));
+    expect(field).toHaveFocus();
+  });
+
   it('sends the same material id when pressed again, and reads the list when it was already added', async () => {
     handlers.addSessionMaterialLink = () => refusal(409, 'already-created', 'This was already added.');
     await renderLoaded();

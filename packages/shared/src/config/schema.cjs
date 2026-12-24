@@ -1302,8 +1302,9 @@ function validateBadgesConfig(badges) {
   });
   if (maxSelectable > MAX_TOTAL_BADGES) {
     errors.push(
-      `badges: the maximum an attendee could select across all categories (${maxSelectable}) ` +
-        `exceeds the platform limit of ${MAX_TOTAL_BADGES} — lower one or more categories' maxPicks`,
+      // No one field holds the total; the badge settings show it under the categories (#2616).
+      `badges: An attendee could choose ${maxSelectable} badges across all categories, over the platform limit of ` +
+        `${MAX_TOTAL_BADGES}. Lower the max picks of one or more categories.`,
     );
   }
   return { ok: errors.length === 0, errors };

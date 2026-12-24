@@ -27,7 +27,8 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import { messageOf } from '../invoiceDoc.js';
+import { linkedRefusal, messageOf } from '../invoiceDoc.js';
+import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
@@ -50,6 +51,9 @@ function issuesByPath(issues) {
 function fieldErrorsOf(error) {
   return issuesByPath((error?.fieldErrors ?? []).map((segment) => ({ path: segment.field, message: messageOf(segment.message) })));
 }
+
+// The fields the form shows; the server names them the same way.
+const SEND_FIELDS = ['cc', 'note'];
 
 const termClass = 'text-admin-ink-secondary';
 const valueClass = 'min-w-0 break-words';
@@ -95,7 +99,8 @@ function EmailPreview({ preview }) {
  */
 export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onCancel }) {
   const headingId = useId();
-  const confirmErrorId = useId();
+  // "-error" lets the summary read it as this box's error.
+  const confirmErrorId = `${useId()}-error`;
   const sectionRef = useRef(null);
   const to = invoice.billTo?.email ?? '';
   const [input, setInput] = useState({ cc: '', note: '' });
@@ -106,6 +111,9 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
   const [confirm, setConfirm] = useState(false);
   const [confirmError, setConfirmError] = useState('');
   const [focusRequest, setFocusRequest] = useState(0);
+  // Refusals of the form's own checks, listed above the fields (#2616).
+  // A refusal of the server is listed by ServerErrorSummary alone.
+  const [attempt, setAttempt] = useState(0);
   // Bumped on every edit. A preview answer for an older version of the copy
   // address or the note is dropped, so Send never carries stale input.
   const inputVersion = useRef(0);
@@ -130,11 +138,19 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
     const verdict = validateInvoiceSend(input, { to });
     if (!verdict.ok) {
       setErrors(issuesByPath(verdict.issues));
-      setFocusRequest((count) => count + 1);
+      setServerError(null);
+      setAttempt((count) => count + 1);
       return null;
     }
     setErrors(new Map());
+    setAttempt(0);
     return { cc: verdict.value.cc ?? '', note: verdict.value.note };
+  }
+
+  function refused(err) {
+    setServerError(linkedRefusal(plannerError(err), err, SEND_FIELDS));
+    setErrors(fieldErrorsOf(err));
+    if (err?.fieldErrors?.some((segment) => SEND_FIELDS.includes(segment.field))) setFocusRequest((count) => count + 1);
   }
 
   async function showPreview() {
@@ -154,8 +170,7 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
       setConfirmError('');
     } catch (err) {
       if (version !== inputVersion.current) return;
-      setServerError(plannerError(err));
-      setErrors(fieldErrorsOf(err));
+      refused(err);
     } finally {
       setPreviewing(false);
     }
@@ -178,8 +193,7 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
         confirmResend: Boolean(preview.recentSend) && confirm,
       });
     } catch (err) {
-      setServerError(plannerError(err));
-      setErrors(fieldErrorsOf(err));
+      refused(err);
       // A refusal that names a changed preview or a recent send needs a new
       // preview; the old receipt and send id are not used again.
       if (['stale-preview', 'recent-send'].includes(err?.code)) setPreview(null);
@@ -194,7 +208,8 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
         <strong className="font-semibold">{to}</strong>
         {'. Preview the email before you send it.'}
       </p>
-      <ServerErrorSummary error={serverError} refusedTitle="The invoice was not emailed" />
+      <FormErrorSummary formRef={sectionRef} attempt={attempt} active={attempt > 0} action="previewing" />
+      <ServerErrorSummary error={serverError} refusedTitle="The invoice was not emailed" formRef={sectionRef} />
       <TextField
         hint="Optional. One more address that gets the same email, such as your finance team."
         label="Copy to"

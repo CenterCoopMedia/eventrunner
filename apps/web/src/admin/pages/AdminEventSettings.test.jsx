@@ -246,6 +246,19 @@ describe('AdminEventSettings: announce and archive', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/needs an announce date/);
   });
 
+  it('shows the server\'s refusal to remove a day that tickets use under the days (issue 2616)', async () => {
+    // removedDayTickets' words (functions/src/admin/config.cjs); config.test.cjs pins them.
+    callMock.mockRejectedValue(new AdminApiError({ code: 'bad-request', status: 400, message: 'days: cannot remove Friday because it is used by the ticket type Friday pass' }));
+    render(page());
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'A changed name' } });
+    save();
+    await waitFor(() => expect(screen.getAllByText(/cannot remove Friday because it is used by the ticket type Friday pass/)).toHaveLength(2));
+    expect(screen.getByRole('alert').textContent).toMatch(/cannot remove Friday/);
+    const [underDays] = screen.getAllByText(/cannot remove Friday because it is used by the ticket type Friday pass/)
+      .filter((element) => !element.closest('[role="alert"]'));
+    expect(underDays.closest('.admin-panel')).toHaveTextContent(/^Days/);
+  });
+
   it('keeps the edited value and explains how to recover from a conflict', async () => {
     source = 'snapshot';
     const view = render(page());

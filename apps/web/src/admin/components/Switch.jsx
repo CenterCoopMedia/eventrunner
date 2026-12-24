@@ -1,11 +1,15 @@
 import { useId } from 'react';
-import { fieldHintClass, fieldLabelClass } from './formControls.jsx';
+import { FieldError, fieldHintClass, fieldLabelClass } from './formControls.jsx';
 import './switch.css';
 
-/** The admin's one switch: a knob, the label, and the state as a word. */
-export default function Switch({ label, checked, onChange, hint, disabled, ...props }) {
+/**
+ * The admin's one switch: a knob, the label, and the state as a word. An
+ * `error` marks it, so a form's error summary lists it.
+ */
+export default function Switch({ label, checked, onChange, hint, disabled, error, ...props }) {
   const id = useId();
   const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
   return (
     <div className="flex min-w-0 flex-col gap-3xs">
       <div className="flex items-center gap-xs self-start">
@@ -18,7 +22,8 @@ export default function Switch({ label, checked, onChange, hint, disabled, ...pr
             className="admin-switch"
             checked={Boolean(checked)}
             disabled={disabled}
-            aria-describedby={hint ? hintId : undefined}
+            aria-describedby={[hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined}
+            aria-invalid={error ? 'true' : undefined}
             onChange={(event) => onChange(event.target.checked)}
           />
           <span className={fieldLabelClass}>{label}</span>
@@ -27,6 +32,7 @@ export default function Switch({ label, checked, onChange, hint, disabled, ...pr
         <span aria-hidden="true" className="text-admin-sm text-admin-ink-secondary">{checked ? 'On' : 'Off'}</span>
       </div>
       {hint ? <p id={hintId} className={fieldHintClass}>{hint}</p> : null}
+      <FieldError id={errorId} message={error} />
     </div>
   );
 }
