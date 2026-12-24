@@ -32,7 +32,7 @@ export default function DefaultAvatarPicker({ value, onChange, namePrefix, tone 
       <legend className={legendClass}>
         {text('Or pick a neutral avatar', 'O elige un avatar neutro')}
       </legend>
-      <div className="mt-xs grid grid-cols-2 gap-xs sm:grid-cols-4">
+      <div className="mt-xs grid grid-cols-2 gap-xs wrap-anywhere sm:grid-cols-4">
         <Radio
           name={`${namePrefix}-default-avatar`}
           value="none"

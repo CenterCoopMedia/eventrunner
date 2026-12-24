@@ -262,8 +262,8 @@ export default function MySchedule() {
   return (
     <article className={keptShown.current ? 'min-h-screen' : undefined}>
       <header className="flex flex-wrap items-baseline justify-between gap-md">
-        <div>
-          <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('My schedule', 'Mi programa')}</h1>
+        <div className="min-w-0">
+          <h1 className="wrap-anywhere font-heading text-h1 font-semibold text-text-primary">{text('My schedule', 'Mi programa')}</h1>
           <p className="mt-2xs font-data text-caption text-text-secondary">
             {kept ? text(`Kept on this device ${keptTime(kept.at, language)}.`, `Guardado en este dispositivo: ${keptTime(kept.at, language)}.`)
               : deviceOnly ? text('These sessions are saved only in this browser. Browser settings may clear them.', 'Estas sesiones están guardadas solo en este navegador. La configuración del navegador puede borrarlas.')
