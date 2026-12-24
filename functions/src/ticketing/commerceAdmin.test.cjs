@@ -397,6 +397,7 @@ test('invalid, unpaid, refunded, and explicitly revoked admission is refused, an
   for (const [why, extra] of Object.entries({
     cancelled: { 'tickets/ticket-1': { ...ticket, status: 'cancelled' } },
     refunded: { 'tickets/ticket-1': { ...ticket, status: 'refunded' } },
+    unknown: { 'tickets/ticket-1': { ...ticket, status: null } },
     unpaid: { 'ticket_orders/order-1': { ...order, paymentStatus: 'unpaid' } },
     revoked: { 'tickets/ticket-1': { ...ticket, claimedByUid: 'revoked' }, 'users/revoked': { registrationStatus: 'revoked' } },
   })) {
