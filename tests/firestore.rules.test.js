@@ -64,6 +64,7 @@ const ADMIN_READABLE = [
   { path: "speaker_logistics/spk-tier", tier: "admin" },
   // A small event's meeting link: staff only.
   { path: "event_private/event-tier", tier: "admin" },
+  { path: "event_signup_totals/event-tier", tier: "admin" },
   // Registration answers (ADR 0008 §4): staff, plus the ticket holder below.
   { path: "ticket_answers/t-tier", tier: "admin" },
   { path: "feedback/f-tier", tier: "admin" },
@@ -215,6 +216,7 @@ beforeAll(async () => {
     });
     await setDoc(doc(db, "ticket_answers/t-tier"), { ticketId: "t-tier", uid: "tier-holder", answers: {} });
     await setDoc(doc(db, "event_private/event-tier"), { joinUrl: "https://example.org/meet", joinNotes: null, revision: 1 });
+    await setDoc(doc(db, "event_signup_totals/event-tier"), { registered: 3 });
     await setDoc(doc(db, "speaker_logistics/spk-tier"), {
       speakerId: "spk-tier",
       travel: "Train",
@@ -2121,12 +2123,23 @@ describe("contact_messages and contact_rate_limits stay deny-all", () => {
 // Event sign-ups (issue #683): names, addresses and cancel tokens.
 describe("event sign-up records stay deny-all", () => {
   it("denies all access, admin included", async () => {
-    for (const path of ["event_signups/s1", "event_signup_totals/webinar", "event_signup_rate_limits/h1", "event_email_subscribers/p1", "event_email_requests/p1", "event_email_rate_limits/h1", "retention_notices/webinar"]) {
+    for (const path of ["event_signups/s1", "event_signup_rate_limits/h1", "event_email_subscribers/p1", "event_email_requests/p1", "event_email_rate_limits/h1", "retention_notices/webinar"]) {
       await assertFails(getDoc(doc(anon(), path)));
       await assertFails(getDoc(doc(admin(), path)));
       await assertFails(setDoc(doc(admin(), path), { registered: 0 }));
     }
   });
+});
+
+it("shows staff the number of sign-ups of an event, and nobody else", async () => {
+  const total = "event_signup_totals/webinar";
+  await testEnv.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), total), { registered: 12 }));
+  for (const db of [anon(), nonAdmin(), attendee("attendee-ada")]) {
+    await assertFails(getDoc(doc(db, total)));
+    await assertFails(getDocs(collection(db, "event_signup_totals")));
+  }
+  await assertSucceeds(getDocs(collection(admin(), "event_signup_totals")));
+  await assertFails(setDoc(doc(admin(), total), { registered: 0 }));
 });
 
 // Change requests (issue #188). Admins of either tier read them through the

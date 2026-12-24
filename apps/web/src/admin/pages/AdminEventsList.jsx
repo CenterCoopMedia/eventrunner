@@ -11,7 +11,7 @@ import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { summarizePublish } from '../publishResult.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
 import { isOver, needsMeetingLink } from '../smallEventDoc.js';
-import { useAdminEvents, useMeetingLinks } from '../useAdminEvents.js';
+import { useAdminEvents, useMeetingLinks, useSignupCounts } from '../useAdminEvents.js';
 import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import RecordList from '../components/RecordList.jsx';
@@ -32,8 +32,9 @@ function whenOf({ current }) {
 export default function AdminEventsList({ creating = false, profile = false }) {
   const stored = useAdminEvents();
   const links = useMeetingLinks();
-  // Both arrive before the first row shows, so no mark moves the list later.
-  const events = { ...stored, ready: stored.ready && links.ready, lacksLink: links.lacksLink };
+  const signups = useSignupCounts();
+  // All arrive before the first row shows, so no mark or count moves the list later.
+  const events = { ...stored, ready: stored.ready && links.ready && signups.ready, lacksLink: links.lacksLink };
   const { rows, ready, error, lastServerRead, stale } = events;
   const listFailed = useListenerFailureReport('events-listener', { error, hasRows: ready, lastServerRead, stale });
   const { eventId: openId = null } = useParams();
@@ -73,6 +74,13 @@ export default function AdminEventsList({ creating = false, profile = false }) {
     }
   }
 
+  // Empty for an event that takes no sign-ups and has none.
+  const signupsOf = (row) => {
+    const count = signups.countOf(row.id);
+    if (count === null || !(row.current.signup || count)) return '';
+    const { capacity } = row.current;
+    return capacity ? `${count.toLocaleString('en-US')} of ${capacity.toLocaleString('en-US')}` : count.toLocaleString('en-US');
+  };
   const addLink = <Link to="/admin/events/new/event" state={{ keepScroll: true }} className={primaryButtonClass}>Add an event</Link>;
   const statusCell = (row) => (
     <span className="flex flex-wrap items-center gap-2xs">
@@ -126,6 +134,10 @@ export default function AdminEventsList({ creating = false, profile = false }) {
               cell: (row) => <span className="tabular-nums">{whenOf(row)}</span>,
             },
             { id: 'type', header: 'Type', cell: (row) => <span className="admin-record-list__label">{row.current.eventType ?? ''}</span> },
+            {
+              id: 'signups', header: 'Sign-ups', sort: (a, b) => signups.countOf(a.id) - signups.countOf(b.id), blank: (row) => !signupsOf(row), sortWords: ['Fewest first', 'Most first'],
+              cell: (row) => <span className="tabular-nums whitespace-nowrap">{signupsOf(row)}</span>,
+            },
             { id: 'status', header: 'Status', cell: statusCell },
           ]}
           search={{ placeholder: 'Search by title or type', text: (row) => `${titleOf(row)} ${row.current.eventType ?? ''}` }}
@@ -146,7 +158,7 @@ export default function AdminEventsList({ creating = false, profile = false }) {
           card={(row) => (
             <span className="flex min-w-0 flex-col gap-3xs">
               <b className="wrap-anywhere">{titleOf(row)}</b>
-              <span className="text-admin-sm tabular-nums text-admin-ink-secondary">{[whenOf(row), row.current.eventType].filter(Boolean).join(' · ')}</span>
+              <span className="text-admin-sm tabular-nums text-admin-ink-secondary">{[whenOf(row), row.current.eventType, signupsOf(row) && `${signupsOf(row)} signed up`].filter(Boolean).join(' · ')}</span>
               {statusCell(row)}
             </span>
           )}
