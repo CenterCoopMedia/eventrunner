@@ -33,9 +33,10 @@ function readValue(kind, text, currency) {
 
 /**
  * @param {{ promo: object, creating: boolean, catalog: object, timezone: string,
- *   busy: boolean, onSave: (promo: object) => void, onCancel: () => void }} props
+ *   busy: boolean, refusal?: { round: number, errors: object } | null,
+ *   onSave: (promo: object) => void, onCancel: () => void }} props
  */
-export default function StripePromoCodeEditor({ formRef: givenRef, promo, creating, catalog, timezone, busy, onSave, onCancel }) {
+export default function StripePromoCodeEditor({ formRef: givenRef, promo, creating, catalog, timezone, busy, refusal = null, onSave, onCancel }) {
   const currency = catalog?.currency || 'usd';
   // The panel passes its ref, so "Save mine anyway" can submit this form.
   const ownRef = useRef(null);
@@ -49,8 +50,16 @@ export default function StripePromoCodeEditor({ formRef: givenRef, promo, creati
   const [timeProblems, setTimeProblems] = useState({});
   const [showTimeErrors, setShowTimeErrors] = useState(false);
   // Each refused save lists the refused fields above them and moves focus
-  // there (#2616). The server's refusals name no field and stay the panel's notice.
+  // there (#2616). Other server refusals stay the panel's notice.
   const [refusedSave, setRefusedSave] = useState(0);
+  // A server refusal that names this form's fields (a taken code) marks them
+  // the same way; one from before this editor opened is not its own.
+  const [seenRefusal, setSeenRefusal] = useState(refusal?.round ?? 0);
+  if (refusal && refusal.round !== seenRefusal) {
+    setSeenRefusal(refusal.round);
+    setErrors(refusal.errors);
+    setRefusedSave((count) => count + 1);
+  }
   const listId = useId();
   const paidTypes = (catalog?.ticketTypes || []).filter((type) => type.unitAmount > 0);
   // A code keeps an add-on it already lists, so a later price change does not drop it on save.

@@ -122,6 +122,27 @@ describe('promo codes panel', () => {
     expect(within(speaker).getByText('Full event pass · Add-ons: Evening reception')).toBeInTheDocument();
   });
 
+  it('marks the code field for the server\'s refusal of a taken code (issue 2616)', async () => {
+    const { AdminApiError } = await import('../adminApi.js');
+    // promoCodes.cjs savePromoCode's words; promoCodes.test.cjs pins them.
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'promoCodes') return { codes: [EARLY] };
+      throw new AdminApiError({ code: 'conflict', status: 409, message: 'code: A code with this name already exists.' });
+    });
+    render(<StripePromoCodesPanel call={call} catalog={CATALOG} timezone="America/New_York" onOpenOrder={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New promo code' }));
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'early' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save promo code' }));
+    const summary = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await waitFor(() => expect(summary).toHaveFocus());
+    const field = screen.getByLabelText('Code');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(expect.stringContaining('A code with this name already exists.'));
+    fireEvent.click(within(summary).getByRole('button', { name: 'A code with this name already exists.' }));
+    expect(field).toHaveFocus();
+  });
+
   it('marks a bad value and sends nothing', async () => {
     const { call } = setup([]);
     fireEvent.click(await screen.findByRole('button', { name: 'New promo code' }));

@@ -1,4 +1,5 @@
 import { plannerMessage } from '../plannerErrors.js';
+import { messageOf } from '../invoiceDoc.js';
 // Promo codes for Stripe ticket sales (ADR 0004,
 // ADR 0008 §6). Staff and operators list, add, change and delete codes. A
 // used code cannot be deleted: its orders name it, so it is made inactive.
@@ -69,6 +70,9 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
   const [codes, setCodes] = useState(null);
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
+  // The server's refusal of fields the editor shows, such as a taken code,
+  // marked on those fields (#2616). `round` tells a repeat apart.
+  const [refusal, setRefusal] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   // The open editor's form, so "Save mine anyway" submits what it shows now.
@@ -96,6 +100,14 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
     } catch (err) {
       // The list has no live source, so it is read again to show their version.
       if (edit.capture(err)) { readLatest(body.promo?.code); return; }
+      const fields = body.action === 'savePromoCode' && err?.status < 500 ? (err.fieldErrors || []) : [];
+      if (fields.length && fields.every((segment) => PROMO_KEYS.includes(segment.field))) {
+        setRefusal((previous) => ({
+          round: (previous?.round || 0) + 1,
+          errors: Object.fromEntries(fields.map((segment) => [segment.field, messageOf(segment.message)])),
+        }));
+        return;
+      }
       setNotice({ tone: 'error', message: plannerMessage(err.message) });
     } finally {
       busyRef.current = false;
@@ -189,7 +201,7 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
         {editing ? (
           <StripePromoCodeEditor
             key={editing.creating ? 'new' : `${editing.promo.code}-${editing.round}`}
-            formRef={formRef} promo={editing.promo} creating={editing.creating} catalog={catalog} timezone={timezone} busy={busy}
+            formRef={formRef} promo={editing.promo} creating={editing.creating} catalog={catalog} timezone={timezone} busy={busy} refusal={refusal}
             onSave={save} onCancel={() => { setEditing(null); edit.adopt(null); }}
           />
         ) : codes !== null ? (
