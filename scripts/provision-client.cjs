@@ -2716,8 +2716,7 @@ async function syncPublisher({ appId, deps }) {
  * docs/DEPLOY_RUNBOOK.md §12.5.1). The console checked the account and mode
  * at the exchange, and this checks them again against the site's own settings.
  * A function keeps the key it was deployed with, so this always ends with a
- * full deploy. It never opens paid sales: the site does that when Stripe
- * accepts its new key. No line here may name an account or a key, because the
+ * full deploy. It never opens paid sales: the ended mark on the site stays. No line here may name an account or a key, because the
  * run's log is public.
  * @returns {Promise<number>} the exit code
  */
@@ -2756,11 +2755,13 @@ async function connectStripe({ appId, deps }) {
     if (live) await stripeRoute(ctx, connection, notes);
     else await stripeEndpoint(ctx, token, notes);
     if (await putClientSecret(ctx, TOKEN_SECRET, token)) notes.push('moved the token');
-    if (consoleCopy && !(await deleteMovedConnection({ db: deps.db, secrets: deps.consoleSecrets, now: deps.now }, appId, 'stripe', connection))) {
+    if (consoleCopy && !(await deleteMovedConnection({ db: deps.db, secrets: deps.consoleSecrets, now: deps.now }, {
+      orgId: ctx.app.orgId, appId, provider: 'stripe', connection,
+    }))) {
       notes.push('left the newer connection for its own run');
     }
     await deploy(ctx, { bootstrap: false, after: deps.now(), fresh: true });
-    log.log(`${label}: request ${appId} ${summary(notes)}. The site has the new key and checks it before it opens paid sales.`);
+    log.log(`${label}: request ${appId} ${summary(notes)}. The site has the new key. Paid sales stay closed until the ended mark is cleared (Deploy Runbook 12.5.1).`);
     return 0;
   } catch (err) {
     log.error(`${label}: request ${appId} failed:`, err.message);

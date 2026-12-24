@@ -2640,7 +2640,7 @@ test('provision retries keep the root while staged and preserve the published ba
 async function reconnectedSite({ livemode = true, token = STRIPE_TOKEN, record = {}, variables = {}, ...options } = {}) {
   const fake = setup({
     app: { connections: { stripe: { connected: true, livemode, connectedAt: new Date(NOW) } } },
-    accounts: { stripe: { accountId: 'acct_1', connectedBy: 'site:owner' } },
+    accounts: { stripe: { accountId: 'acct_1', connectedBy: 'site:owner', livemode } },
     secrets: { CONSOLE_STRIPE_WEBHOOK_SECRET: 'whsec_shared_fixture', ...(token ? { 'connection-stripe-a1': token } : {}) },
     ...options,
   });
@@ -2712,6 +2712,22 @@ test('a key from a newer connection survives the run before it', async () => {
   assert.equal(await fake.siteToken(), 'rk_live_newer');
   assert.equal(await consoleSecrets.readSecret('connection-stripe-a1'), null);
   assert.deepEqual([stripe().connected, stripe().change], [true, undefined], 'the mark is gone');
+});
+
+test('a connection that Stripe ends during the move stays ended', async () => {
+  const { recordStripeDeauthorization } = require('../console/functions/src/connections.cjs');
+  const fake = await reconnectedSite();
+  const { consoleSecrets, db } = fake.deps;
+  const { deleteSecret } = consoleSecrets;
+  consoleSecrets.deleteSecret = async function remove(id) {
+    await recordStripeDeauthorization(db, { account: 'acct_1', livemode: true, created: Math.ceil(NOW / 1000) + 3600 }, fake.deps.now());
+    return deleteSecret.call(this, id);
+  };
+  assert.equal(await connect(fake), 1);
+  assert.match(fake.lines.join(), /Stripe ended the connection during the move/);
+  assert.equal(fake.db.read('applications/a1').connections.stripe, undefined);
+  assert.equal(fake.db.read('console_connections/a1').stripe, undefined);
+  assert.equal(fake.state.runs.length, 0);
 });
 
 test('a test connection reaches only a test-mode site', async () => {

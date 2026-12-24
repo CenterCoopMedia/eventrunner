@@ -671,29 +671,26 @@ async function deleteStoredConnection({ secrets }, appId, provider) {
  * For a built site's new key: delete the console's copy after the move. An
  * Owner can connect again while the move runs, and the newer key goes to the
  * same secret. So this deletes only for the `connection` that the move read,
- * and it holds the change mark, so storeAnswer refuses until it is done.
+ * and it holds the change mark, so storeAnswer refuses until it is done. A
+ * delete that fails may yet finish, so its mark stays for the full lease.
  * @returns {Promise<boolean>} false when a newer connection owns the copy
  */
-async function deleteMovedConnection({ db, secrets, now }, appId, provider, connection) {
-  const ref = db.collection('applications').doc(appId);
-  const id = randomBytes(8).toString('hex');
+async function deleteMovedConnection({ db, secrets, now }, { orgId, appId, provider, connection }) {
+  const changeId = randomBytes(8).toString('hex');
+  let current = null;
   const held = await db.runTransaction(async (tx) => {
-    const { connections } = (await tx.get(ref)).data();
-    const current = liveConnection(connections, provider);
-    if (!current || connectionChanging(connections, now(), [provider]) || toMillis(current.connectedAt) !== toMillis(connection.connectedAt)) return false;
-    tx.update(ref, { connections: { ...connections, [provider]: { ...current, change: { id, until: new Date(now() + CHANGE_MS) } } } });
+    const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
+    current = liveConnection(data.connections, provider);
+    if (!current || toMillis(current.connectedAt) !== toMillis(connection.connectedAt)) return false;
+    const { change } = changingState(data, provider, new Date(now()), changeId);
+    tx.update(ref, { connections: { ...data.connections, [provider]: { ...current, change } } });
     return true;
   });
   if (!held) return false;
-  try {
-    await deleteStoredConnection({ secrets }, appId, provider);
-  } finally {
-    await db.runTransaction(async (tx) => {
-      const { connections } = (await tx.get(ref)).data();
-      if (connections?.[provider]?.change?.id !== id) return;
-      const { change, ...current } = connections[provider];
-      tx.update(ref, { connections: { ...connections, [provider]: current } });
-    });
+  await deleteStoredConnection({ secrets }, appId, provider);
+  const { change, ...settled } = current;
+  if (!(await finishChange({ db }, { orgId, appId, provider, changeId, connection: settled }))) {
+    throw new Error('Stripe ended the connection during the move');
   }
   return true;
 }
