@@ -427,6 +427,7 @@ describe('complimentary tickets and online check-in', () => {
         type('VIP-ANNA');
         fireEvent.click(await screen.findByRole('button', { name: 'Save “VIP-ANNA” as a ticket code' }));
         expect(await screen.findByText(CARD)).toBeInTheDocument();
+        expect(screen.getByLabelText('Name or ticket code')).toHaveFocus();
         expect(screen.queryByText(/^Finding a name/)).not.toBeInTheDocument();
         type('101');
         expect(await screen.findByText('2 check-ins are saved on this phone, waiting for network.')).toBeInTheDocument();
@@ -438,6 +439,10 @@ describe('complimentary tickets and online check-in', () => {
         door({ result: 'checked_in', ticket: TICKET }, { result: 'checked_in', ticket: TICKET });
         scan();
         await screen.findByText(CARD);
+        // After midnight the evening is still the same event day.
+        clock.mockReturnValue(Date.parse('2027-05-15T00:10:00Z'));
+        scan();
+        expect(await screen.findByText(/already saved this ticket/)).toBeInTheDocument();
         clock.mockReturnValue(Date.parse('2027-05-15T13:00:00Z'));
         scan();
         expect(await screen.findByText('2 check-ins are saved on this phone, waiting for network.')).toBeInTheDocument();

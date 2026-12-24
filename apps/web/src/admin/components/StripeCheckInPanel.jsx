@@ -1,5 +1,6 @@
 import { reasonOf } from '../userMessage.js';
 import { plannerMessage } from '../plannerErrors.js';
+import { nowInZone, openDayAt } from 'shared/zoneClock';
 import { useEffect, useRef, useState } from 'react';
 import { askInTime, isUnsent, useDoorQueue } from '../doorQueue.js';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
@@ -130,6 +131,8 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
   // The event day the server counts now: undefined while it is read, null when it could not be read.
   const [today, setToday] = useState(undefined);
   const [camera, setCamera] = useState(false);
+  // Why the camera did not open.
+  const [cameraNote, setCameraNote] = useState('');
   // A word typed without a network that can be a name or a code.
   const [maybeCode, setMaybeCode] = useState('');
   const busyRef = useRef(false);
@@ -169,8 +172,10 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
 
   /** Send one check-in, or keep it on this phone when no answer comes. The same id makes a repeat safe. */
   async function send(body, { typed = false } = {}) {
-    // On another day the same ticket is a new check-in.
-    const saved = queue.waiting.find((entry) => entry.body.ticketId === body.ticketId && sameDate(entry.at, Date.now(), timezone));
+    // On another event day, by the server's rule, the same ticket is a new check-in.
+    const dated = days.filter((day) => day.date);
+    const eventDay = (at) => openDayAt(nowInZone(timezone, new Date(at)), dated).opens;
+    const saved = queue.waiting.find((entry) => entry.body.ticketId === body.ticketId && eventDay(entry.at) === eventDay(Date.now()));
     if (saved) {
       queue.flush();
       return { result: 'saved', again: true, id: saved.id, at: saved.at, code: body.ticketId };
@@ -283,7 +288,8 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
   useEffect(() => { if (typing) codeField()?.focus(); }, [typing]);
   function closeCamera(message = '') {
     setCamera(false);
-    setError(message);
+    setError('');
+    setCameraNote(message);
     setTyping((count) => count + 1);
   }
 
@@ -341,17 +347,18 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
     <WaitingCheckIns queue={queue} />
     {camera ? <DoorCamera paused={busy || Boolean(correction) || Boolean(wrongDayReason)} onCode={checkSeen} onClose={() => closeCamera()} onRefused={closeCamera} />
     : <form ref={formRef} className="space-y-sm" onSubmit={(event) => { event.preventDefault(); check(); }}>
-      <TextField label="Name or ticket code" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={codeRefusal?.message ?? (error && !correction && !ticketId.trim() ? error : undefined)} onChange={(value) => { setTicketId(value); setResult(null); setFound(null); setCodeRefusal(null); setMaybeCode(''); clearWrongDay(); }} />
+      <TextField label="Name or ticket code" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={codeRefusal?.message ?? (error && !correction && !ticketId.trim() ? error : undefined)} onChange={(value) => { setTicketId(value); setResult(null); setFound(null); setCodeRefusal(null); setMaybeCode(''); setCameraNote(''); clearWrongDay(); }} />
       <div className="flex flex-wrap gap-sm">
         <button type="submit" className={primaryButtonClass} aria-busy={busy} aria-disabled={busy}>{busy ? 'Checking the ticket…' : 'Check in or find'}</button>
-        <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => { setCamera(true); setResult(null); setFound(null); setError(''); setCodeRefusal(null); setMaybeCode(''); clearWrongDay(); }}>Scan with the camera</button>
+        <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => { setCamera(true); setCameraNote(''); setResult(null); setFound(null); setError(''); setCodeRefusal(null); setMaybeCode(''); clearWrongDay(); }}>Scan with the camera</button>
       </div>
     </form>}
+    {cameraNote ? <div className="mt-sm"><Notice tone="error" message={cameraNote} /></div> : null}
     {codeRefusal ? <div className="mt-sm"><ServerErrorSummary error={codeRefusal} title="The ticket was not checked in" formRef={formRef} /></div> : null}
     {error && !correction ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
     {maybeCode ? <div className="mt-sm space-y-sm">
       <Notice tone="error" message={NAME_NEEDS_NETWORK} />
-      <button type="button" className={`${secondaryButtonClass} wrap-anywhere`} aria-disabled={busy} onClick={() => { if (!busyRef.current) run(() => send({ ticketId: maybeCode })); }}>Save “{maybeCode}” as a ticket code</button>
+      <button type="button" className={`${secondaryButtonClass} wrap-anywhere`} aria-disabled={busy} onClick={async () => { if (!busyRef.current && await run(() => send({ ticketId: maybeCode }))) focusCode(); }}>Save “{maybeCode}” as a ticket code</button>
     </div> : null}
     {found ? <FoundPeople found={found} busy={busy} timezone={timezone} onCheckIn={checkPerson} /> : null}
     {result && !sentRefused ? <div className="mt-md space-y-sm">

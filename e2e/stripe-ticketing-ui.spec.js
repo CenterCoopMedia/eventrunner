@@ -845,7 +845,8 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     expect(scans).toEqual([TICKET.externalId, other]);
     await page.getByRole('button', { name: 'Close the camera and type' }).click();
     await expect(field).toBeFocused();
-    expect(await page.evaluate(() => window.doorCamera.tracks.map((track) => track.readyState))).toEqual(['ended']);
+    // Development mode opens it twice; no picture may stay on.
+    expect(await page.evaluate(() => [...new Set(window.doorCamera.tracks.map((track) => track.readyState))])).toEqual(['ended']);
     // A blocked camera says one sentence, and the field is ready.
     await page.evaluate(() => { window.doorCamera.block = true; });
     await page.getByRole('button', { name: 'Scan with the camera' }).click();
