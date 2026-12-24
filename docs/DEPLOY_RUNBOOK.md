@@ -792,6 +792,41 @@ capture again before you use it as a baseline. The script captures only the page
 comparison runs after the deploy, so an unexpected change is already live: roll back (§8) unless the
 operator accepts it. An expected change (the content of this release) still needs that look. The script uses system Chrome with its sandbox on and needs no sign-in.
 
+### Release one commit to every site
+
+The fleet CLI does most of a release with one command, `jawn-ops eventrunner release --commit <sha>
+--signer "<signature>"`: it deploys the rehearsal site, then all client sites at the same time. For
+each site it reads the live pages and signs in as the operator. When every site is done, it reports
+the shipped issues. A site can be held back or pinned to a commit. These steps are left for the
+person or agent who releases:
+
+1. **Choose the commit.** It must be the newest commit on `main`, and "CI gate" must have passed on
+   it. Do not merge until the last site has been dispatched.
+2. **Read what changed** since the commit that the clients have (`jawn-ops eventrunner live`). List the
+   features to check in step 4. A change to the look or the words of a client site needs the
+   owner's yes before step 5.
+3. **Deploy the rehearsal site alone**: `jawn-ops eventrunner deploy rehearsal-nov4`. When `release`
+   deploys the rehearsal itself, the clients start as soon as it succeeds and leave no time for step 4.
+4. **Use the changed features on the rehearsal site**, on a phone width and a desktop width, signed
+   in where the feature needs it. The automatic checks cover the state of the functions, sign-in and
+   the main pages only. Capture the public pages of each client now (see above).
+5. **Release.** Run `release` with `--dry-run`, read the plan, then run it without. The rehearsal
+   shows `action=check_only` and is not deployed again. If a site fails, run the command that the
+   output shows. The other sites are not affected.
+6. **Compare the public pages of each client** with the captures from step 4, and show each change to
+   the operator.
+
+Measured on December 24, 2026 with three sites and about 210 functions, 10 functions at a time:
+
+| Part | Minutes |
+| --- | --- |
+| Rehearsal deploy | 38, of which 33 for the functions |
+| Step 4 and the start of the clients | 9 |
+| Client deploys, side by side | 39, of which 34 for the functions |
+| Whole release | 86 |
+
+A release that changes no function takes about 6 minutes for each site.
+
 ### Field performance monitoring
 
 Field performance monitoring is on by default for client sites. To turn it off for one site,
