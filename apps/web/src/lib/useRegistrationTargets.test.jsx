@@ -67,4 +67,22 @@ describe('useRegistrationTargets', () => {
     expect(result.current.targets.map((target) => target.id)).toEqual(['t-1']);
     expect(ticketingRequestMock).toHaveBeenCalledTimes(2);
   });
+
+  it('adds the tickets that the claim finished later, and keeps the ones it shows and their new answers', async () => {
+    accountLinks = { pending: true };
+    const { result, rerender } = renderHook(() => useRegistrationTargets(user));
+    await act(async () => pushForm({ revision: 1, standard: { organization: { enabled: true } }, custom: [] }));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    act(() => result.current.setSaved('t-1', { answers: { organization: 'Example' } }));
+    let answer;
+    ticketingRequestMock.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    accountLinks = { pending: false };
+    rerender();
+    expect(ticketingRequestMock).toHaveBeenCalledTimes(2);
+    expect(result.current.status).toBe('ready');
+    await act(async () => answer({ tickets: ['t-1', 't-2'].map((id) => ({ id, status: 'valid', ticketClass: 'General' })), nextCursor: null }));
+    await waitFor(() => expect(result.current.targets.map((target) => target.id)).toEqual(['t-1', 't-2']));
+    expect(result.current.saved).toEqual({ 't-1': { answers: { organization: 'Example' } }, 't-2': null });
+    expect(ticketingRequestMock).toHaveBeenCalledTimes(2);
+  });
 });
