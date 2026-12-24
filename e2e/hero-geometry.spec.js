@@ -338,7 +338,11 @@ test('hero copy keeps its inset and stays off the photograph in every style, mod
               await expect(page.locator('.event-hero__title')).toBeVisible();
               await expect(page.locator('.event-hero--illustrated .event-hero__art')).toBeVisible();
               if (copy === 'long') await expect(page.locator('.event-hero__title')).toHaveText(LONG_TITLE);
-            } else await expect(page.locator('.event-hero--compact .event-hero__art')).toBeVisible();
+            } else {
+              await expect(page.locator('.event-hero--compact .event-hero__art')).toBeVisible();
+              // The drawing for the wait has the same places without their words.
+              await expect(page.locator('.schedule-dateline')).toHaveText(/\S/);
+            }
             await page.evaluate(() => document.fonts.ready);
             for (const width of WIDTHS) {
               await page.setViewportSize({ width, height: 900 });
@@ -367,8 +371,9 @@ test('hero copy keeps its inset and stays off the photograph in every style, mod
           if (route === '/') await expect(page.locator('.event-hero:not(.event-hero--illustrated) .event-hero__title')).toBeVisible();
           else {
             // The snapshot still holds the photograph; measure once the live
-            // removal has redrawn the page without its band.
-            await expect(page.locator('.schedule-dateline')).toBeVisible();
+            // removal has redrawn the page without its band. The drawing for the
+            // wait has an empty dateline.
+            await expect(page.locator('.schedule-dateline')).toHaveText(/\S/);
             await expect(page.locator('.event-hero')).toHaveCount(0);
             await expect(page.locator('main h1')).toBeVisible();
           }
