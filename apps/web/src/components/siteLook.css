@@ -815,7 +815,7 @@
   gap: var(--space-xs) var(--space-md);
 }
 [data-page-look] .portrait-shelf__plate > :first-child { margin-block-start: 0; }
-[data-page-look] .portrait-shelf__frame {
+[data-page-look] .portrait-shelf__plate > .portrait-shelf__frame {
   align-self: start;
   aspect-ratio: 1;
   border: var(--home-card-edge-width, 2px) solid var(--home-card-edge-color, var(--look-card-edge));
@@ -853,6 +853,13 @@
 @media (min-width: 64rem) {
   [data-page-look] .map-card { grid-template: auto 1fr / minmax(0, 2fr) minmax(0, 1fr); }
   [data-page-look] .map-card > :first-child { grid-row: span 2; aspect-ratio: 16 / 9; }
+}
+
+/* A card with no edge starts at the text edge, as on the home page. */
+@media (forced-colors: none) {
+  @container style(--home-card-edge-width: 0px) {
+    [data-page-look] .site-card { padding-inline: 0; }
+  }
 }
 
 /* The sign-in box on Tickets has its width from the sign-in page. */

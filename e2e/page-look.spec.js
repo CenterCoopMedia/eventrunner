@@ -101,8 +101,9 @@ test('a photo on a speaker card is round and shows the upper middle', async ({ p
     shelf.firstElementChild.insertAdjacentHTML('afterbegin', '<div class="portrait-shelf__frame"><img alt="" class="speaker-photo h-full w-full object-cover"></div>');
     const drawn = shelf.querySelector('.portrait-shelf__frame');
     const box = drawn.getBoundingClientRect();
-    return { ratio: box.width / box.height, radius: globalThis.getComputedStyle(drawn).borderRadius, position: globalThis.getComputedStyle(drawn.querySelector('img')).objectPosition };
+    return { top: globalThis.getComputedStyle(drawn).borderTopWidth, ratio: box.width / box.height, radius: globalThis.getComputedStyle(drawn).borderRadius, position: globalThis.getComputedStyle(drawn.querySelector('img')).objectPosition };
   });
+  expect(frame.top).toBe('2px');
   expect(frame.ratio).toBeCloseTo(1, 1);
   expect(frame.radius).toBe('50%');
   expect(frame.position).toBe('50% 25%');
