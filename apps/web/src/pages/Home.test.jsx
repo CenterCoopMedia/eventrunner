@@ -1253,6 +1253,17 @@ describe('Home in the centered look (issue 2055)', () => {
     expect(render(<Home />).container.querySelector('.home-figures')).toBeNull();
   });
 
+  it('draws the figures in a row of their own when nothing stands beside them', () => {
+    pageDoc.hideDates = true;
+    eventConfig.days = eventConfig.days.map((day) => ({ ...day, date: '2020-03-15' }));
+    const { container, unmount } = render(<Home />);
+    expect(figures(container)).toEqual(['Sessions 2', 'Speakers 3']);
+    expect(container.querySelector('.home-figures').parentElement.children).toHaveLength(1);
+    unmount();
+    scheduleData = [session('a')];
+    expect(render(<Home />).container.querySelector('.stage-row')).toBeNull();
+  });
+
   it('loads the built speakers only on a saved copy of the page', () => {
     render(<Home />).unmount();
     expect(loadSpeakerSnapshot).not.toHaveBeenCalled();

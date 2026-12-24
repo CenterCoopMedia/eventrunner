@@ -53,20 +53,21 @@ describe('SavedPublicNotice', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it.each([['plain', 0], ['centered', 1]])('follows the schedule on a %s home page only for its figures', async (look, notices) => {
-    if (look !== 'plain') document.body.insertAdjacentHTML('beforeend', `<article data-home-look="${look}"></article>`);
+  it.each([
+    ['no figures', null, 0],
+    ['figures of sessions', 'cmsSchedule', 1],
+    ['figures of sessions and speakers', 'cmsSchedule speakers_public', 1],
+  ])('says a home page with %s is old when their data never answers', async (_name, reads, notices) => {
+    if (reads) document.body.insertAdjacentHTML('beforeend', `<dl data-reads="${reads}"></dl>`);
     await show(true, '/');
     act(() => ['config/event', 'config/features', 'config/theme', 'cmsContent', 'cmsPages', 'cmsOrganizations', 'cmsTimeline']
       .forEach((name) => recordPublicRead(name, 'server')));
-    await pass(400_000);
-    await pass(20_000);
-    // The schedule is off, so nothing reads it.
-    expect(screen.queryAllByRole('status')).toHaveLength(0);
-    act(() => { recordPublicRead('cmsSchedule', 'server'); recordPublicRead('cmsSchedule', 'interrupted'); });
-    await pass(400_000);
     await pass(20_000);
     expect(screen.queryAllByRole('status')).toHaveLength(notices);
-    document.querySelector('article[data-home-look]')?.remove();
+    act(() => reads?.split(' ').forEach((name) => recordPublicRead(name, 'server')));
+    await pass(1000);
+    expect(screen.queryAllByRole('status')).toHaveLength(0);
+    document.querySelector('[data-reads]')?.remove();
   });
 
   it('gives the time of the information when there is no signal, and goes when the signal is back', async () => {
