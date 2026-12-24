@@ -1,6 +1,6 @@
 /* The held-up figure (components/HeldFigure.jsx). theme.css gives each motif
-   set its --motif-wait-* values: which layer shows, the drawings as inlined
-   data URIs, and the moving part's pivot and swing. A set without a drawing
+   set its --motif-wait-* values: which layer shows, the drawings (inlined
+   for the site's own set), and the moving part's pivot and swing. A set without a drawing
    leaves the ampersand, which rocks on its heel. At ten seconds the gesture
    reverses: the swing turns the other way, and the ampersand rocks onto its
    toe. */
