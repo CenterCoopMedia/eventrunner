@@ -31,7 +31,7 @@
  *   CONSOLE_REPORT_ACCESS_SECRET       secret: that service token's secret
  */
 
-const { applyCors, parseAllowedOrigins, postEndpoint } = require('./http.cjs');
+const { applyCors, openEndpoint, parseAllowedOrigins, postEndpoint } = require('./http.cjs');
 const { getTeam, listOrganizations } = require('./organizations.cjs');
 const { deleteOrganization } = require('./organizationDelete.cjs');
 const { acceptInvite, getInvite, inviteMember } = require('./invites.cjs');
@@ -65,6 +65,8 @@ const { getProblemReportReceipts, readProblemReportScreenshot } = require('./pro
 const { reportOutcomeHandler } = require('./problemReportOutcome.cjs');
 const { emailReconcileHandler } = require('./emailReconcile.cjs');
 const { checkSiteErrors, listSiteErrors, resolveSiteErrors, siteErrorsHandler } = require('./siteErrors.cjs');
+const { googleTokenVerifier } = require('./siteIdentity.cjs');
+const { finishSiteStripe, siteStripeReturn, startSiteStripe } = require('./siteStripe.cjs');
 const { reportCheckHandler } = require('./problemReportCheck.cjs');
 const { freshScreenshotAuth } = require('shared/screenshots');
 const { STRIPE_WEBHOOK_FUNCTION, STRIPE_WEBHOOK_SECRET, stripeConnectWebhook } = require('./stripeWebhooks.cjs');
@@ -129,6 +131,17 @@ const ENDPOINTS = Object.freeze({
   stripeDisconnectContext: { action: stripeDisconnectContext, connect: true },
   listEventbriteEvents: { action: listEventbriteEvents, connect: true },
   chooseEventbriteEvent: { action: chooseEventbriteEvent, connect: true },
+});
+
+/**
+ * Connecting Stripe again from a client site (siteStripe.cjs). None has a
+ * signed-in Console user: the site's server proves itself with its own Google
+ * identity (siteIdentity.cjs), and the return page has only the state.
+ */
+const SITE_ENDPOINTS = Object.freeze({
+  startSiteStripe: { action: startSiteStripe, connect: true },
+  siteStripeReturn: { action: siteStripeReturn },
+  finishSiteStripe: { action: finishSiteStripe, connect: true },
 });
 
 /** Scheduled jobs: not HTTP, so no Hosting rewrite. */
@@ -270,6 +283,18 @@ function buildHandlers({ startBuild } = {}) {
       await postEndpoint(deps, (input) => spec.action(deps, input))(req, res);
     });
   }
+  let verifySiteToken = null;
+  for (const [name, spec] of Object.entries(SITE_ENDPOINTS)) {
+    handlers[name] = onRequest({ region, ...(spec.connect ? { secrets: connectSecrets } : {}) }, async (req, res) => {
+      if (applyCors(req, res, parseAllowedOrigins(process.env.CONSOLE_ALLOWED_ORIGINS))) return;
+      // One client per instance, so Google's public keys are read once.
+      verifySiteToken ||= googleTokenVerifier();
+      const deps = {
+        db: adminServices().db, now: Date.now, log: console, publicUrl: publicUrl(), verifySiteToken, ...(spec.connect ? connectDeps() : {}),
+      };
+      await openEndpoint(deps, (input) => spec.action(deps, input))(req, res);
+    });
+  }
   const reportSecrets = ['CONSOLE_REPORT_INTAKE_SECRET', 'CONSOLE_REPORT_ACCESS_ID', 'CONSOLE_REPORT_ACCESS_SECRET'].map(defineSecret);
   const clientAuths = new Map();
   // A client project's ID tokens are checked with Google's public keys; no access to the project is needed.
@@ -396,5 +421,5 @@ function buildHandlers({ startBuild } = {}) {
 }
 
 module.exports = {
-  EMAIL_RECONCILE_FUNCTION, ENDPOINTS, REGION, REPORT_CHECK_FUNCTION, REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, SCHEDULED, SITE_ERRORS_FUNCTION, buildHandlers,
+  EMAIL_RECONCILE_FUNCTION, ENDPOINTS, REGION, REPORT_CHECK_FUNCTION, REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, SCHEDULED, SITE_ENDPOINTS, SITE_ERRORS_FUNCTION, buildHandlers,
 };

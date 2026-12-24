@@ -35,6 +35,16 @@ describe('callApi', () => {
     });
   });
 
+  it('needs a sign-in for every call but the return from a client site', async () => {
+    const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ returnUrl: 'https://summit.example/' }) }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(callApi('getTeam')).rejects.toMatchObject({ status: 401 });
+    await expect(callApi('completeConnection')).rejects.toMatchObject({ status: 401 });
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(callApi('siteStripeReturn', { state: 'site_1' })).resolves.toEqual({ returnUrl: 'https://summit.example/' });
+    expect(fetch.mock.calls[0][1].headers).toEqual({ 'Content-Type': 'application/json' });
+  });
+
   it.each([['getTeam', 20000], ['listOrganizations', 0], ['checkWebAddress', 0], ['listSiteErrors', 0]])('ends an unanswered %s read at 30 seconds including %sms of token lookup', async (name, tokenDelay) => {
     vi.useFakeTimers();
     auth.currentUser = { getIdToken: () => new Promise((resolve) => setTimeout(() => resolve('t'), tokenDelay)) };

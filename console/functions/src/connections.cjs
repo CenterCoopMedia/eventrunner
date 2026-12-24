@@ -341,13 +341,15 @@ async function startConnection(deps, { body, user }) {
   return { body: { url: connector.authorizeUrl({ state, redirectUri: redirectUri(publicUrl, provider) }) } };
 }
 
+const validState = (state) => typeof state === 'string' && Boolean(state) && state.length <= STATE_MAX;
+
 /**
- * Use up the state, whatever happens next, and check what it was bound to.
- * Every refusal has the same words, so a stranger learns nothing from them.
+ * Use up the state, whatever happens next. `matches(row)` checks what it was
+ * bound to. Every refusal has the same words, so a stranger learns nothing.
  */
-async function consumeState({ db, now = Date.now }, { state, provider, user }) {
+async function consumeState({ db, now = Date.now }, state, matches) {
   const refuse = () => new ConsoleError(400, 'state-mismatch', MISMATCH);
-  if (typeof state !== 'string' || !state || state.length > STATE_MAX) throw refuse();
+  if (!validState(state)) throw refuse();
   const ref = stateRef(db, state);
   const row = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -355,8 +357,14 @@ async function consumeState({ db, now = Date.now }, { state, provider, user }) {
     tx.delete(ref);
     return snap.data();
   });
-  if (!row || row.uid !== user.uid || row.provider !== provider || !(toMillis(row.expiresAt) > now())) throw refuse();
+  if (!row || !matches(row) || !(toMillis(row.expiresAt) > now())) throw refuse();
   return row;
+}
+
+function requireCode(code, provider) {
+  if (typeof code !== 'string' || !code || code.length > CODE_MAX) {
+    throw new ConsoleError(400, 'connection-failed', failedToConnect(provider));
+  }
 }
 
 async function exchange(deps, { connector, provider, code }) {
@@ -370,21 +378,33 @@ async function exchange(deps, { connector, provider, code }) {
 }
 
 async function completeConnection(deps, { body, user }) {
-  const { db, now = Date.now, secrets } = deps;
+  const { db } = deps;
   const provider = PROVIDERS.includes(body.provider) ? body.provider : null;
   if (!provider) throw new ConsoleError(400, 'state-mismatch', MISMATCH);
-  const { orgId, appId } = await consumeState(deps, { state: body.state, provider, user });
+  const { orgId, appId } = await consumeState(deps, body.state, (row) => row.uid === user.uid && row.provider === provider);
   await requireOwner(db, orgId, user, ONLY_OWNER);
   if (body.denied === true) return { body: { connected: false, provider, orgId, appId } };
-  if (typeof body.code !== 'string' || !body.code || body.code.length > CODE_MAX) {
-    throw new ConsoleError(400, 'connection-failed', failedToConnect(provider));
-  }
+  requireCode(body.code, provider);
   const connector = requireConnector(deps, provider);
   const first = await readApplication((r) => r.get(), db, orgId, appId);
   await requireConnectable(deps, (r) => r.get(), { appId, data: first.data, provider });
 
   const answer = await exchange(deps, { connector, provider, code: body.code });
+  await storeAnswer(deps, {
+    orgId, appId, provider, answer, by: user.uid,
+    requireOpen: (get, data) => requireConnectable(deps, get, { appId, data, provider }),
+  });
+  return { body: { connected: true, provider, orgId, appId } };
+}
 
+/**
+ * Keep what the provider answered: its token in Secret Manager, then a live
+ * connection. `requireOpen(get, data)` throws when the request may not change
+ * this connection now. `by` is who connected it. A refusal ends the new
+ * connection at the provider unless something else uses the account.
+ */
+async function storeAnswer(deps, { orgId, appId, provider, answer, by, requireOpen }) {
+  const { db, now = Date.now, secrets } = deps;
   const at = new Date(now());
   const changeId = randomBytes(8).toString('hex');
   let previous = null;
@@ -394,7 +414,7 @@ async function completeConnection(deps, { body, user }) {
     // on the provider's page, this refuses, and nothing has been stored.
     await db.runTransaction(async (tx) => {
       const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
-      await requireConnectable(deps, (r) => tx.get(r), { appId, data, provider });
+      await requireOpen((r) => tx.get(r), data);
       const changing = changingState(data, provider, at, changeId);
       const accounts = accountsOf(await tx.get(accountsRef(db, appId)));
       if (provider === 'stripe' && answer.details?.livemode === true) {
@@ -409,8 +429,8 @@ async function completeConnection(deps, { body, user }) {
       const keepOrganization = same && previous.account.eventOrganizationId ? { eventOrganizationId: previous.account.eventOrganizationId } : {};
       const mode = provider === 'stripe' ? { livemode: answer.details.livemode } : {};
       connection = { connected: true, displayName: answer.displayName, ...answer.details, ...keepEvent, connectedAt: at };
-      tx.update(ref, { connections: { ...data.connections, [provider]: changing }, updatedAt: at, updatedBy: user.uid });
-      tx.set(accountsRef(db, appId), { ...accounts, [provider]: { accountId: answer.accountId, connectedBy: user.uid, ...mode, ...keepOrganization } });
+      tx.update(ref, { connections: { ...data.connections, [provider]: changing }, updatedAt: at, updatedBy: by });
+      tx.set(accountsRef(db, appId), { ...accounts, [provider]: { accountId: answer.accountId, connectedBy: by, ...mode, ...keepOrganization } });
     });
   } catch (err) {
     await revokeIfUnused(deps, provider, answer.accountId, { requireSuccess: true });
@@ -438,7 +458,6 @@ async function completeConnection(deps, { body, user }) {
   const older = previous.account?.accountId;
   if (older && older !== answer.accountId) await revokeIfUnused(deps, provider, older, { releasingAppId: appId });
   if (provider === 'stripe') await releaseStripeRoutesOrRecord(deps, appId);
-  return { body: { connected: true, provider, orgId, appId } };
 }
 
 /**
@@ -710,14 +729,24 @@ async function sweepExpiredStates({ db, log = console }, at, batchSize) {
 module.exports = {
   ACCOUNT_COLLECTION,
   DELETION_COLLECTION,
+  MISMATCH,
+  STARTS_PER_DAY,
   STATE_COLLECTION,
   STATE_TTL_MS,
   chooseEventbriteEvent,
   completeConnection,
   connectionSecretId,
+  consumeState,
   deleteRecordedTokens,
   deleteStoredConnection,
   disconnectAccount,
+  exchange,
+  redirectUri,
+  requireCode,
+  requireConnector,
+  revokeIfUnused,
+  stateRef,
+  storeAnswer,
   stripeDisconnectContext,
   listEventbriteEvents,
   readConnectedAccounts,
@@ -727,4 +756,5 @@ module.exports = {
   retryTokenDeletions,
   startConnection,
   sweepExpiredStates,
+  validState,
 };

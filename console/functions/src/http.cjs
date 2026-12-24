@@ -156,6 +156,27 @@ function postEndpoint({ auth, db, endpoint = process.env.FUNCTION_TARGET || '', 
   };
 }
 
+/**
+ * A POST from something other than a signed-in Console user: a client site's
+ * server, or a page that has no sign-in. `action({ body, token })` decides who
+ * the caller is, from the bearer token or from the body.
+ */
+function openEndpoint({ log = console }, action) {
+  return async (req, res) => {
+    if (req.method !== 'POST') {
+      res.set('Allow', 'POST');
+      sendError(res, 405, 'method-not-allowed', 'Use POST.');
+      return;
+    }
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      sendError(res, 400, 'bad-request', 'The request is not valid.');
+      return;
+    }
+    await respond(res, () => action({ body, token: bearerToken(req) }), log);
+  };
+}
+
 async function respond(res, run, log) {
   try {
     const result = await run();
@@ -177,4 +198,4 @@ async function respond(res, run, log) {
   }
 }
 
-module.exports = { ConsoleError, applyCors, parseAllowedOrigins, postEndpoint, requireVerifiedUser, sendError };
+module.exports = { ConsoleError, applyCors, openEndpoint, parseAllowedOrigins, postEndpoint, requireVerifiedUser, sendError };

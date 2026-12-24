@@ -64,8 +64,9 @@ test('console hosting refuses framing and keeps sign-in pages out of search', ()
 // `shared` package (console/functions/vendor/shared.tgz), never as a
 // relative path. Besides it they use only the Firebase SDKs, Stripe,
 // pdf-lib with its font kit, Sharp for privately re-encoding screenshots,
-// and Node.
-const FUNCTION_PACKAGES = Object.freeze(['shared', '@pdf-lib/fontkit', 'firebase-admin', 'firebase-functions', 'pdf-lib', 'sharp', 'stripe']);
+// Google's own library for checking the signature on a client site's token
+// (siteIdentity.cjs), and Node.
+const FUNCTION_PACKAGES = Object.freeze(['shared', '@pdf-lib/fontkit', 'firebase-admin', 'firebase-functions', 'google-auth-library', 'pdf-lib', 'sharp', 'stripe']);
 
 function allowedFunctionImport(specifier) {
   if (specifier.startsWith('node:')) return true;
