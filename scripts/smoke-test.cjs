@@ -4,17 +4,19 @@
 /**
  * Post-deploy smoke test (the deploy `smoke` job, issue #19).
  *
- * Waits up to 90 seconds for every reviewed function's OPTIONS preflight to
- * return a non-5xx status, then checks each function and the public site once.
- * It names each function that was not ready at first, its answers and the time
- * it took.
- * Uses `.github/smoke-endpoints.json` against the deployment's Cloud Functions
- * domain. Browser handlers answer
- * OPTIONS with 204; POST-only webhooks reject it with 405. Also GETs the
- * deployed site's public URL. With --commit it then reads the live pages
- * (lib/live-pages.cjs): the site must serve that commit. Fails loudly (no
- * `continue-on-error` anywhere) so a bad deploy is caught
- * before an operator finds out from a client.
+ * 1. Reads from Google that every deployed function is ready, that its newest
+ *    revision gets all requests, and that the public may call each name in
+ *    `.github/smoke-endpoints.json` (lib/functions-state.cjs). This starts no
+ *    function.
+ * 2. Calls the few functions in CALLED: waits up to 90 seconds for each
+ *    OPTIONS preflight to return a non-5xx status, then checks each of them and
+ *    the public site once. It names each function that was not ready at first,
+ *    its answers and the time it took.
+ * 3. With --commit, reads the live pages (lib/live-pages.cjs): the site must
+ *    serve that commit.
+ *
+ * Fails loudly (no `continue-on-error` anywhere) so a bad deploy is caught
+ * before an operator finds out from a client. Needs a signed-in gcloud.
  *
  * Usage:
  *   node scripts/smoke-test.cjs --region us-central1 --project-id cjs2027-prod \
@@ -24,11 +26,13 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
 const { setTimeout: sleep } = require('node:timers/promises');
 
 const { retryHttp, transportError } = require('../console/functions/src/retryHttp.cjs');
 const { parseArgv, unknownFlags } = require('./lib/args.cjs');
+const { checkFunctionsState } = require('./lib/functions-state.cjs');
 const { checkLivePages } = require('./lib/live-pages.cjs');
 const { MAX_ATTEMPTS, FIRST_BACKOFF_MS } = require('./lib/google-fetch.cjs');
 
@@ -61,11 +65,17 @@ function buildSmokeUrls({ region, projectId, endpoints }) {
 const FLAGS = ['region', 'project-id', 'public-url', 'commit', 'endpoints-file', 'help'];
 const ROOT = path.resolve(__dirname, '..');
 
-// These method guards return 405 before authentication or writes:
-// functions/src/email/send.cjs, functions/src/ticketing/webhook.cjs,
-// functions/src/ticketing/commerceEmail.cjs and
-// functions/src/telemetry/siteErrorCheck.cjs.
-const POST_ONLY_WEBHOOKS = new Set(['emailDeliveryWebhook', 'ticketingWebhook', 'orderEmailCheck', 'siteErrorCheck']);
+// The functions this check really calls, each with its answer to OPTIONS. Keep
+// it short: each call starts a copy that holds its CPU for about 15 minutes.
+const CALLED = new Map([
+  ['sendOtpCode', 204], // sign-in
+  ['ticketingCatalog', 204], // the ticket list
+  ['bookmarkSession', 204], // the schedule
+  // Mail reports. It reads its provider secret before it answers, so it returned
+  // 500 on a site whose functions were ready but deployed without their secrets
+  // (November 4, 2026). It takes only POST: functions/src/email/send.cjs.
+  ['emailDeliveryWebhook', 405],
+]);
 const REQUEST_TIMEOUT_MS = 10_000;
 const READINESS_TIMEOUT_MS = 90_000;
 const READINESS_INTERVAL_MS = 2_000;
@@ -221,7 +231,14 @@ async function runChecks(checks, readinessOptions) {
   return 0;
 }
 
-async function main(argv) {
+function gcloudToken() {
+  const result = spawnSync('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8' });
+  const token = result.stdout?.trim();
+  if (result.error || result.status !== 0 || !token) throw new Error('cannot get a Google access token from gcloud');
+  return token;
+}
+
+async function main(argv, { readToken = gcloudToken, wait, now } = {}) {
   const args = parseArgv(argv, {
     withValue: ['region', 'project-id', 'public-url', 'commit', 'endpoints-file'],
   });
@@ -251,19 +268,21 @@ async function main(argv) {
     typeof args['endpoints-file'] === 'string' ? args['endpoints-file'] : '.github/smoke-endpoints.json',
   );
   const { endpoints } = JSON.parse(fs.readFileSync(endpointsFile, 'utf8'));
-  const functionUrls = buildSmokeUrls({
-    region: args.region,
-    projectId: args['project-id'],
-    endpoints,
+  const state = await checkFunctionsState({
+    projectId: args['project-id'].trim(), region: args.region.trim(), endpoints, token: readToken(), wait, now,
   });
+  if (state.problems.length > 0) {
+    for (const problem of state.problems) console.log(`FAIL state  ${problem}`);
+    console.error(`smoke-test: ${state.problems.length} function(s) are not ready to serve`);
+    return 1;
+  }
+  console.log(`smoke-test: all ${state.count} functions are ready; the public may call ${endpoints.length} of them`);
 
+  const called = [...CALLED.keys()];
+  const functionUrls = buildSmokeUrls({ region: args.region, projectId: args['project-id'], endpoints: called });
   const checks = [
     { url: args['public-url'], method: 'GET' },
-    ...functionUrls.map((url, index) => ({
-      url,
-      method: 'OPTIONS',
-      expectedStatus: POST_ONLY_WEBHOOKS.has(endpoints[index]) ? 405 : undefined,
-    })),
+    ...functionUrls.map((url, index) => ({ url, method: 'OPTIONS', expectedStatus: CALLED.get(called[index]) })),
   ];
 
   const code = await runChecks(checks);
@@ -286,4 +305,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { buildSmokeUrls, main, probe, runChecks };
+module.exports = { CALLED, buildSmokeUrls, main, probe, runChecks };

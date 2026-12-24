@@ -645,12 +645,19 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   also fail earlier, at "Waiting for review" or immediately, if the deployment branch rule (§2) is
   set, since GitHub itself won't start a job against `<CLIENT_ENV>` from that ref.
 - A `workflow_dispatch` run of `deploy.yml` with `client: <CLIENT_ENV>` **from `main`** should reach
-  the `smoke` job and pass — it OPTIONS-preflights every endpoint in `.github/smoke-endpoints.json`
-  against `https://<EVENT_FIREBASE_REGION>-<EVENT_FIREBASE_PROJECT_ID>.cloudfunctions.net` and GETs
-  `EVENT_PUBLIC_URL`. It then reads the live site: `version.json` must name the commit of the run,
+  the `smoke` job and pass. It first reads from Google that every deployed function is ready, that
+  its newest revision gets all requests, and that the public may call each name in
+  `.github/smoke-endpoints.json`. This read starts no function. A `FAIL state` line names each
+  function with a problem and the reason. The job then calls only the four functions in `CALLED`
+  (`scripts/smoke-test.cjs`) at
+  `https://<EVENT_FIREBASE_REGION>-<EVENT_FIREBASE_PROJECT_ID>.cloudfunctions.net`: one each for
+  sign-in, the ticket list, the schedule and mail reports. Do not make that list long: each call
+  starts a copy that holds its CPU for about 15 minutes, and calling every function took a site to
+  198 of its 200 CPUs (#2294). It also GETs
+  `EVENT_PUBLIC_URL` and reads the live site: `version.json` must name the commit of the run,
   the home page, `/schedule`, `/speakers` and `/admin` must load the app, and `/low-bandwidth` must
-  answer where the home page links to it. It does not sign in. The log names each function that was
-  not ready at first, its answers and the time it took. A `FAIL` line that says "had passed
+  answer where the home page links to it. It does not sign in. The log names each called function
+  that was not ready at first, its answers and the time it took. A `FAIL` line that says "had passed
   readiness" means that the function answered once and then failed its one check.
 - To release one commit to several sites, dispatch the rehearsal site first. Then, while `main` is
   still at that commit, dispatch each client with `after_run: <the rehearsal's run ID>`. Each client

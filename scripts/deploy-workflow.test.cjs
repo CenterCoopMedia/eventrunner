@@ -70,7 +70,7 @@ test('a client deploy waits for its rehearsal run before any other job starts', 
 });
 
 test('the smoke job checks that the site serves the commit of this run', () => {
-  assert.match(job('smoke'), /node scripts\/smoke-test\.cjs[\s\S]*--commit "\$GITHUB_SHA"/);
+  assert.match(job('smoke'), /google-github-actions\/auth@[\s\S]*node scripts\/smoke-test\.cjs[\s\S]*--commit "\$GITHUB_SHA"/);
 });
 
 test('deploy validation receives the OTP abuse-control variables', () => {
@@ -510,14 +510,14 @@ test('both function rewrites name their region in object form, and the deploy pa
   assert.doesNotMatch(patch, /functionId == "/, 'the patch must not name one function by id');
 });
 
-test('every function rewrite names a function the smoke list preflights', () => {
+test('every function rewrite names a function on the smoke list', () => {
   const { endpoints } = JSON.parse(
     fs.readFileSync(path.join(__dirname, '..', '.github', 'smoke-endpoints.json'), 'utf8'),
   );
   for (const rewrite of firebaseJson.hosting.rewrites.filter((r) => r.function)) {
     assert.ok(
       endpoints.includes(rewrite.function.functionId),
-      `${rewrite.function.functionId} is rewritten to but never smoke-tested`,
+      `${rewrite.function.functionId} is rewritten to but not on the smoke list`,
     );
   }
 });
