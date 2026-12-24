@@ -2,8 +2,10 @@
 //
 // The cards own their account, schedule, reply-notification and event data.
 // The shell arranges them and carries no data or subscriptions itself. It
-// draws them together: a card that came later would move the others.
-import { useEffect, useState } from 'react';
+// draws them in order, each one after all before it have answered, so a late
+// answer has nothing under it to move (#2504). The profile card waits for
+// nothing, so it stands first and a slow or lost connection never hides it.
+import { Fragment, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import AdminEntryLink from '../components/AdminEntryLink.jsx';
@@ -23,9 +25,6 @@ import ResourceCards from '../components/dashboard/ResourceCards.jsx';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 
-/** The longest the cards wait for the slowest one. */
-const CARDS_WAIT_MS = 3_000;
-
 export default function Dashboard() {
   const accountViews = useOutletContext();
   const { user } = useAuth();
@@ -37,16 +36,12 @@ export default function Dashboard() {
   const [sessionsWaiting, setSessionsWaiting] = useState(true);
   const [inboxWaiting, setInboxWaiting] = useState(true);
   const [updatesWaiting, setUpdatesWaiting] = useState(true);
-  // Once the cards are drawn, no later answer hides them again.
-  const [drawn, setDrawn] = useState(false);
-  const mounted = Boolean(user) && status !== 'pending-account';
-  const waiting = registrationWaiting || sessionsWaiting || inboxWaiting || (Boolean(features.liveUpdates) && updatesWaiting);
-  if (mounted && !waiting && !drawn) setDrawn(true);
-  useEffect(() => {
-    if (!mounted || drawn) return undefined;
-    const timer = setTimeout(() => setDrawn(true), CARDS_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [mounted, drawn]);
+  const waits = [registrationWaiting, sessionsWaiting, inboxWaiting, Boolean(features.liveUpdates) && updatesWaiting];
+  const answered = waits.includes(true) ? waits.indexOf(true) : waits.length;
+  // A drawn card stays drawn: no later wait hides it again.
+  const [shown, setShown] = useState(0);
+  if (answered > shown) setShown(answered);
+  const drawn = shown === waits.length;
 
   useRouteResult(Boolean(user) && drawn);
   useRouteSignIn(!user, text('Sign in to see your dashboard.', 'Inicia sesión para ver tu panel.'));
@@ -89,34 +84,37 @@ export default function Dashboard() {
         <AdminEntryLink account={accountViews} />
       </header>
 
-      {drawn ? null : (
-        <div className="mt-xl">
-          <LoadingState pageLoad label={text('Loading your dashboard…', 'Cargando tu panel…')} />
-        </div>
-      )}
-      <div hidden={!drawn}>
-        {/* Account cards share the responsive grid. Each card hides itself
-            when its feature or the current account's access is unavailable. */}
-        <div className="mt-xl grid items-start gap-lg lg:grid-cols-2">
-          {/* Draws nothing when the registration form asks nothing (ADR 0008 §5). */}
-          <RegistrationReminderCard onWaitingChange={setRegistrationWaiting} />
-          <MySessionsCard onWaitingChange={setSessionsWaiting} />
-          <NotificationInbox onWaitingChange={setInboxWaiting} />
-          <ProfileSidebar />
-          {features.liveUpdates ? (
-            <div className="min-w-0">
+      {/* Account cards share the responsive grid. Each card hides itself
+          when its feature or the current account's access is unavailable. */}
+      <div className="mt-xl grid items-start gap-lg lg:grid-cols-2">
+        <ProfileSidebar />
+        {[
+          // Draws nothing when the registration form asks nothing (ADR 0008 §5).
+          <RegistrationReminderCard key="registration" onWaitingChange={setRegistrationWaiting} />,
+          <MySessionsCard key="sessions" onWaitingChange={setSessionsWaiting} />,
+          <NotificationInbox key="inbox" onWaitingChange={setInboxWaiting} />,
+          features.liveUpdates ? (
+            <div key="updates" className="min-w-0">
               <LiveUpdatesCard onWaitingChange={setUpdatesWaiting} />
             </div>
-          ) : null}
-        </div>
+          ) : null,
+        ].map((card, index) => (
+          <Fragment key={index}>
+            {/* Mounted before it is drawn, because the card asks for its own data. */}
+            <div className={index < shown ? 'contents' : 'hidden'}>{card}</div>
+            {index === shown ? <LoadingState pageLoad label={text('Loading your dashboard…', 'Cargando tu panel…')} /> : null}
+          </Fragment>
+        ))}
+      </div>
 
-        {/* The event's own pages, one card each (issue #169). The row renders
-            nothing when none of the pages exist, so it never offers a dead
-            end. */}
+      {/* The event's own pages, one card each (issue #169). The row renders
+          nothing when none of the pages exist, so it never offers a dead
+          end. */}
+      {drawn ? (
         <div className="mt-xl">
           <ResourceCards />
         </div>
-      </div>
+      ) : null}
     </article>
   );
 }

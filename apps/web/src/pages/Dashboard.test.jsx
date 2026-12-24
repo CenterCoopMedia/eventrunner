@@ -279,36 +279,46 @@ describe('the dashboard cards', () => {
 });
 
 describe('the cards on a slow network', () => {
-  const card = () => screen.getByRole('complementary', { name: 'Your profile', hidden: true });
+  const profile = () => screen.getByRole('complementary', { name: 'Your profile' });
+  const loading = () => screen.queryByText('Loading your dashboard…', { selector: '.loading-status__label' });
+  const pages = () => screen.queryByRole('navigation', { name: 'Event resources' });
 
   afterEach(() => {
-    vi.useRealTimers();
     updates.waiting = false;
+    registration.state = NO_QUESTIONS;
   });
 
-  it('are drawn together with the last answer, and a later wait hides none', () => {
+  it('stand in order: what is under a card that waits comes after its answer', () => {
     updates.waiting = true;
     renderDashboard();
-    expect(card()).not.toBeVisible();
-    expect(screen.getByText('Loading your dashboard…', { selector: '.loading-status__label' })).toBeInTheDocument();
+    expect(profile()).toBeVisible();
+    expect(screen.getByRole('region', { name: 'My sessions' })).toBeInTheDocument();
+    expect(loading()).toBeInTheDocument();
+    expect(pages()).toBeNull();
     act(() => updates.report(false));
-    expect(card()).toBeVisible();
-    expect(screen.queryByText('Loading your dashboard…', { selector: '.loading-status__label' })).toBeNull();
-    act(() => updates.report(true));
-    expect(card()).toBeVisible();
+    expect(loading()).toBeNull();
+    expect(pages()).toBeInTheDocument();
   });
 
-  it('are drawn after three seconds when one does not answer', () => {
+  it('a later wait hides no card that is drawn', () => {
+    renderDashboard();
+    act(() => updates.report(true));
+    expect(loading()).toBeNull();
+    expect(pages()).toBeInTheDocument();
+  });
+
+  it('a card that never answers leaves the profile card, and time draws nothing under it', () => {
     vi.useFakeTimers();
     registration.state = { ...NO_QUESTIONS, status: 'loading' };
     try {
-      renderDashboard();
-      act(() => vi.advanceTimersByTime(2_999));
-      expect(card()).not.toBeVisible();
-      act(() => vi.advanceTimersByTime(1));
-      expect(card()).toBeVisible();
+      const { container } = renderDashboard();
+      act(() => vi.advanceTimersByTime(30_000));
+      expect(profile()).toBeInTheDocument();
+      expect(container.querySelector('[aria-labelledby="my-sessions-heading"]').parentElement).toHaveClass('hidden');
+      expect(loading()).toBeInTheDocument();
+      expect(pages()).toBeNull();
     } finally {
-      registration.state = NO_QUESTIONS;
+      vi.useRealTimers();
     }
   });
 });

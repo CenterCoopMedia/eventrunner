@@ -91,8 +91,9 @@ export function own(state, key, fallback) {
 /**
  * The current reader's access and the key its data is stored under.
  *
- * @returns {{ access: string, resolving: boolean, compose: boolean, feedKey: string|null, uid: string|null,
+ * @returns {{ access: string, resolving: boolean, grantKnown: boolean, compose: boolean, feedKey: string|null, uid: string|null,
  *             user: object|null, activeKey: { current: string|null } }}
+ *   `grantKnown`: the server confirmed the account document, so `compose` is decided.
  *   `activeKey` is the key async work may still write for.
  */
 export function useSocialAccess() {
@@ -122,7 +123,8 @@ export function useSocialAccess() {
   useEffect(() => {
     activeKey.current = feedKey;
   }, [feedKey]);
-  return { access, resolving, compose: open && composeAccess(input), feedKey, uid, user, activeKey };
+  const grantKnown = profileStatus === 'ready' && profileConfirmed === true;
+  return { access, resolving, grantKnown, compose: open && composeAccess(input), feedKey, uid, user, activeKey };
 }
 
 /**

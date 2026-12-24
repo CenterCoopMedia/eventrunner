@@ -1,21 +1,28 @@
-// The attendee dashboard on a slow network: its cards draw together, and the
-// registration card keeps its place, so a late answer does not move the others.
+// The attendee dashboard on a slow network: its cards are drawn in order, each
+// one after all before it have answered, so no late answer moves a card.
 /* global document, window */
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
 import { FUNCTIONS_ORIGIN, adminAuth, adminDb, ensureUser, signIn } from './helpers.mjs';
 
 // The built app, so the delay counts for the reader's requests and not for each source file.
 test.use({ bundled: true });
 
+const EVIDENCE = path.resolve('test-results/admin-visual-evidence');
 const stamp = Date.now();
+const update = `e2e-dashboard-slow-${stamp}`;
 const email = `dashboard-slow-${stamp}@example.test`;
 const ticket = `e2e-dashboard-slow-${stamp}`;
 let uid;
 let form;
+let features;
 
 test.beforeAll(async () => {
   const db = adminDb();
   form = (await db.doc('config/registration_form').get()).data();
+  features = (await db.doc('config/features').get()).data();
+  await db.doc('config/features').set({ sessionBookmarks: true, liveUpdates: true, attendeeDirectory: true, socialFeed: true }, { merge: true });
   uid = await ensureUser(email);
   await expect.poll(async () => (await db.doc(`users/${uid}`).get()).exists).toBe(true);
   await db.doc(`users/${uid}`).set({ displayName: 'Slow Reader', registrationStatus: 'approved', profileVisibility: 'attendees_only' }, { merge: true });
@@ -25,18 +32,21 @@ test.beforeAll(async () => {
   });
   const [session] = (await db.collection('cmsSchedule').where('visible', '==', true).limit(1).get()).docs;
   await db.doc(`users/${uid}/bookmarks/${session.id}`).set({ bookmarkedAt: new Date() });
+  await db.doc(`users/${uid}/notifications/${update}`).set({ kind: 'post_reply', rootPostId: update, replyPostId: update, createdAt: new Date(), readAt: null });
+  await db.doc(`live_updates/${update}`).set({ message: 'The doors open at nine.', audience: 'everyone', pinned: false, postedAt: new Date() });
 });
 
 test.afterAll(async () => {
   const db = adminDb();
   if (form) await db.doc('config/registration_form').set(form);
   else await db.doc('config/registration_form').delete();
-  for (const { ref } of (await db.collection(`users/${uid}/bookmarks`).get()).docs) await ref.delete();
-  await Promise.all([`tickets/${ticket}`, `users/${uid}`, `users_public/${uid}`].map((doc) => db.doc(doc).delete()));
+  await db.doc('config/features').set(features);
+  for (const name of ['bookmarks', 'notifications']) for (const { ref } of (await db.collection(`users/${uid}/${name}`).get()).docs) await ref.delete();
+  await Promise.all([`live_updates/${update}`, `tickets/${ticket}`, `users/${uid}`, `users_public/${uid}`].map((doc) => db.doc(doc).delete()));
   await adminAuth().deleteUser(uid);
 });
 
-for (const width of [390, 1440]) test(`the cards draw together at ${width}px`, async ({ page }) => {
+for (const width of [390, 1440]) test(`the cards come in without a move at ${width}px`, async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width, height: 844 });
   await signIn(page, email);
@@ -84,4 +94,71 @@ for (const width of [390, 1440]) for (const result of ['answer', 'failure']) tes
   release();
   await expect(card.getByText(result === 'failure' ? 'Your answers could not be checked.' : 'The organizers have a few questions for you.')).toBeVisible({ timeout: 20_000 });
   expect(await places()).toEqual(before);
+});
+
+// One late card at a time. The served source of its data is wrapped, so the
+// first answer waits and nothing else does; that needs the source files.
+const onNext = (name) => `export const ${name} = (first, next, ...rest) => real.${name}(first, async (...answer) => { await window.held; next(...answer); }, ...rest);`;
+const LATE = [
+  { card: 'registration', file: 'registrationFormSource.js', heading: 'Complete your registration', above: 1,
+    wrap: 'export const subscribeRegistrationForm = (next, ...rest) => real.subscribeRegistrationForm(async (...answer) => { await window.held; next(...answer); }, ...rest);' },
+  { card: 'sessions', file: 'bookmarksSource.js', heading: 'My sessions', above: 2, wrap: onNext('subscribeMyBookmarks') },
+  { card: 'inbox', file: 'socialNotificationSource.js', heading: 'Reply notifications', above: 3,
+    wrap: 'export const watchSocialNotifications = (options) => real.watchSocialNotifications({ ...options, onData: async (answer) => { await window.held; options.onData(answer); } });' },
+  { card: 'updates', file: 'liveUpdatesSource.js', heading: 'Live updates', above: 4, wrap: onNext('subscribeLiveUpdates') },
+];
+const ANSWERS = {
+  registration: 'The organizers have a few questions for you.',
+  sessions: 'Your full schedule',
+  inbox: 'Someone replied to your post.',
+  updates: 'The doors open at nine.',
+};
+test.describe('one late card', () => {
+  test.use({ bundled: false });
+  for (const width of [390, 1440]) for (const { card, file, heading, above, wrap } of LATE) test(`a late ${card} answer moves nothing at ${width}px`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height: 844 });
+    await signIn(page, email);
+    const source = `/src/lib/${file}`;
+    let wrapped = 0;
+    await page.route((url) => url.pathname === source && !url.searchParams.has('real'), (route) => {
+      wrapped += 1;
+      return route.fulfill({ contentType: 'text/javascript', body: `import * as real from '${source}?real'; export * from '${source}?real'; ${wrap}` });
+    });
+    await page.addInitScript(() => {
+      window.held = new Promise((resolve) => { window.release = resolve; });
+      window.shifts = [];
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) window.shifts.push({ value: entry.value, moved: entry.sources.map(({ node }) => node?.outerHTML?.slice(0, 80)) });
+      }).observe({ type: 'layout-shift' });
+    });
+    await page.goto('/dashboard');
+    const headings = page.locator('#main-content h2:visible');
+    const loading = page.locator('#main-content .loading-status__label', { hasText: 'Loading your dashboard' });
+    await expect(headings).toHaveCount(above, { timeout: 30_000 });
+    await expect(loading).toHaveCount(1);
+    // The other answers are here, behind the late one.
+    const behind = page.locator('#main-content');
+    for (const [name, answer] of Object.entries(ANSWERS)) if (name !== card) await expect(behind.getByText(answer)).toBeAttached({ timeout: 20_000 });
+    await page.evaluate(() => document.fonts.ready);
+    expect(wrapped).toBeGreaterThan(0);
+    await expect(headings).toHaveCount(above);
+    await expect(page.locator('#site-footer')).toBeHidden();
+    const places = () => headings.evaluateAll((nodes) => nodes.map((node) => {
+      const { left, top } = node.getBoundingClientRect();
+      return [node.textContent, left + window.scrollX, top + window.scrollY];
+    }));
+    const before = await places();
+    await fs.mkdir(EVIDENCE, { recursive: true });
+    await page.screenshot({ fullPage: true, path: path.join(EVIDENCE, `dashboard-late-${card}-${width}-wait.png`) });
+    await page.evaluate(() => { window.shifts = []; window.release(); });
+    await expect(headings.nth(above)).toHaveText(heading, { timeout: 20_000 });
+    await expect(loading).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Event resources' })).toBeVisible();
+    expect((await places()).slice(0, above)).toEqual(before);
+    const shifts = await page.evaluate(() => window.shifts);
+    const moved = shifts.reduce((sum, { value }) => sum + value, 0);
+    await page.screenshot({ fullPage: true, path: path.join(EVIDENCE, `dashboard-late-${card}-${width}-drawn.png`) });
+    expect(moved, JSON.stringify(shifts)).toBeLessThan(0.005);
+  });
 });
