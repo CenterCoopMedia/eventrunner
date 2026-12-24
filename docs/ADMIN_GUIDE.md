@@ -816,6 +816,8 @@ A ticket can be valid for certain event days only. When the event has more than 
 - Write a reason and select **Admit with this reason**. A volunteer with Door access cannot do this and asks a member of staff. The reason, the staff member's email address and the time stay on the order, under **Audit trail**, and the ticket list marks the arrival with **wrong day**. The admissions export lists the reason too. Attendees do not see it.
 - Select **Do not admit**.
 
+If a ticket does not admit anyone, the page says why: the ticket was canceled or refunded, the order is not paid, the ticket still waits for a payment or details, or the person's registration was withdrawn.
+
 If the connection drops during a check-in, check the same ticket again. A ticket never gets two arrivals for one event day.
 
 If a payment response is lost, the purchaser uses **Resume existing checkout** or **Recover existing checkout**. A declined attempt can continue through its existing open Stripe session. Returning from Stripe, closing its window, or seeing a local countdown does not fulfill or cancel an order. Use the [support matrix](operator/stripe-ticketing.md#6-support-the-payment-and-the-attendee-separately) before suggesting another payment, refund, resend, or admission change.
