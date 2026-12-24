@@ -54,6 +54,31 @@ describe('authoritative order status and attendee confirmation', () => {
     expect(screen.queryByRole('button', { name: 'Recover existing checkout' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Checkout expires/)).not.toBeInTheDocument();
   });
+  it.each([
+    ['open and unpaid', { paymentStatus: 'unpaid', checkoutUrl: 'https://checkout.stripe.com/c/pay/example' }],
+    ['open after an earlier failed attempt', { paymentStatus: 'failed', checkoutUrl: 'https://checkout.stripe.com/c/pay/example' }],
+    ['closed and unpaid', { paymentStatus: 'unpaid', checkoutUrl: null }],
+  ])('says that a payment is being confirmed when Stripe returns the buyer and the last read is %s', async (_name, patch) => {
+    ticketingRequest.mockResolvedValue({ ...ORDER, status: 'pending', tickets: [], expiresAt: '2026-11-25T12:00:00.000Z', ...patch });
+    const page = (query) => <MemoryRouter initialEntries={[`/tickets/status?orderId=order-synthetic${query}`]}><TicketStatus /></MemoryRouter>;
+    const { unmount } = render(page('&completed=1'));
+    expect(await screen.findByText('Confirming payment')).toBeInTheDocument();
+    expect(screen.queryByText('Unpaid')).not.toBeInTheDocument();
+    expect(screen.queryByText(/payment attempt failed/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Continue your existing Stripe checkout' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Wait for this order to be confirmed/)).toBeInTheDocument();
+    unmount();
+    // Without the return, for example from a saved link, the stored state shows.
+    render(page(''));
+    expect(await screen.findByText(patch.paymentStatus === 'failed' ? 'Payment failed' : 'Unpaid')).toBeInTheDocument();
+    expect(screen.queryAllByRole('link', { name: 'Continue your existing Stripe checkout' })).toHaveLength(patch.checkoutUrl ? 1 : 0);
+  });
+  it('still says that a bank refused the payment after a return from Stripe', async () => {
+    ticketingRequest.mockResolvedValue({ ...ORDER, status: 'failed', paymentStatus: 'failed', tickets: [] });
+    render(<MemoryRouter initialEntries={['/tickets/status?orderId=order-synthetic&completed=1']}><TicketStatus /></MemoryRouter>);
+    expect(await screen.findByRole('heading', { name: 'Your bank payment did not go through' })).toBeInTheDocument();
+    expect(screen.getByText('Payment failed')).toBeInTheDocument();
+  });
   it('offers a status check after a held poll without treating the last answer as current', async () => {
     const reads = [];
     ticketingRequest.mockImplementation((_name, { signal }) => new Promise((resolve) => reads.push({ resolve, signal })));

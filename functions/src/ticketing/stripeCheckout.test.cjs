@@ -176,8 +176,9 @@ test('paid checkout reserves inventory before external creation and freezes exac
   assert.equal(calls[0].params.metadata.eventName, 'Example event');
   assert.equal(calls[0].params.metadata.ticketTypes, order.lines[0].name);
   assert.doesNotMatch(JSON.stringify([calls[0].params.metadata, calls[0].params.line_items]), /@/);
-  assert.equal(calls[0].params.success_url, `https://event.example.com/tickets/status?orderId=${order.id}`);
-  assert.equal(calls[0].params.cancel_url, `${calls[0].params.success_url}&cancelled=1`);
+  const orderPage = `https://event.example.com/tickets/status?orderId=${order.id}`;
+  assert.equal(calls[0].params.success_url, `${orderPage}&completed=1`);
+  assert.equal(calls[0].params.cancel_url, `${orderPage}&cancelled=1`);
   assert.equal(db.read('ticket_sync_queue', order.id).status, 'pending');
   assert.equal(db.ids('admin_logs').length, 1);
 });
@@ -190,8 +191,9 @@ test('paid checkout sends mounted success and cancel URLs to the provider', asyn
   assert.equal(res.body.checkoutUrl, 'https://checkout.stripe.com/c/pay/example');
   assert.equal(calls.length, 1);
   const { success_url: success, cancel_url: cancel } = calls[0].params;
-  assert.equal(success, `${deps.env.EVENT_PUBLIC_URL}tickets/status?orderId=${res.body.orderId}`);
-  assert.equal(cancel, `${success}&cancelled=1`);
+  const orderPage = `${deps.env.EVENT_PUBLIC_URL}tickets/status?orderId=${res.body.orderId}`;
+  assert.equal(success, `${orderPage}&completed=1`);
+  assert.equal(cancel, `${orderPage}&cancelled=1`);
 });
 
 test('missing or unverified authentication and client-supplied pricing cannot reserve or pay', async () => {
