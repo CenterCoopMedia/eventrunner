@@ -19,7 +19,9 @@ function isSession({ type, title }) {
   return name.split(/\s+/).length > 3 || (isSessionType(name) && !BREAK_ES.test(name));
 }
 
-export default function HomeFigures({ days }) {
+// `row` is the class of a row of their own, for a home page with nothing else
+// to put beside them, and `action` its section's control after that row.
+export default function HomeFigures({ days, row, action = null }) {
   const { features } = useEventConfig();
   const { getPublicPage, isPending, scheduleData, speakers } = usePublicContent();
   const { text } = usePublicLanguage();
@@ -48,8 +50,9 @@ export default function HomeFigures({ days }) {
     [text('Sessions', 'Sesiones'), sessions],
     [text('Speakers', 'Ponentes'), speakersPublic ? speakers.length : 0, speakersPending],
   ].filter(([, count, pending]) => count >= 2 || pending);
-  return (
-    <dl className="home-figures" data-reveal="">
+  // `data-reads` names what is counted here, for the notice on a saved copy.
+  const list = (
+    <dl className="home-figures" data-reveal="" data-reads={speakersPublic ? 'cmsSchedule speakers_public' : 'cmsSchedule'}>
       {figures.map(([label, count, pending]) => (
         <div key={label} className={pending ? 'invisible' : undefined}>
           <dt className="text-body text-text-secondary">{label}</dt>
@@ -58,4 +61,5 @@ export default function HomeFigures({ days }) {
       ))}
     </dl>
   );
+  return row ? <><div className={row}>{list}</div>{action}</> : list;
 }

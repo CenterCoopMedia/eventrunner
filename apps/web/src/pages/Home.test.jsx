@@ -1087,6 +1087,25 @@ describe('Home section edit links', () => {
     expect(row.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('keeps the key facts link when the section draws only the figures', () => {
+    theme = { homeLook: 'centered' };
+    features = { schedule: true };
+    publicPages = ['schedule'];
+    eventConfig = { name: 'Demo Event', days: [{ id: 'day-1', label: 'Day one', date: '2020-10-01' }] };
+    infoBlocks = [];
+    const facts = { ...pageDoc, hideDates: true, sections: [{ id: 'info', label: 'Key facts' }] };
+    const link = () => screen.queryByRole('link', { name: 'Edit section: Key facts' });
+    pageDoc = facts;
+    scheduleData = ['a', 'b'].map((id) => ({ id, title: id, visible: true, type: 'session' }));
+    const { unmount } = renderAs({ adminStatus: 'admin', adminTier: 'staff' });
+    expect(link().previousElementSibling.querySelector('.home-figures')).not.toBeNull();
+    unmount();
+    scheduleData = [];
+    renderAs({ adminStatus: 'admin', adminTier: 'staff' });
+    expect(link()).toBeNull();
+    theme = undefined;
+  });
+
   it('draws no hero link where the page states no hero section', () => {
     pageDoc = { ...pageDoc, sections: pageDoc.sections.filter((section) => section.id !== 'hero') };
     renderAs({ adminStatus: 'admin' });
@@ -1251,6 +1270,17 @@ describe('Home in the centered look (issue 2055)', () => {
     publicPages = ['schedule', 'speakers'];
     scheduleData = [session('hidden', { visible: false })];
     expect(render(<Home />).container.querySelector('.home-figures')).toBeNull();
+  });
+
+  it('draws the figures in a row of their own when nothing stands beside them', () => {
+    pageDoc.hideDates = true;
+    eventConfig.days = eventConfig.days.map((day) => ({ ...day, date: '2020-03-15' }));
+    const { container, unmount } = render(<Home />);
+    expect(figures(container)).toEqual(['Sessions 2', 'Speakers 3']);
+    expect(container.querySelector('.home-figures').parentElement.children).toHaveLength(1);
+    unmount();
+    scheduleData = [session('a')];
+    expect(render(<Home />).container.querySelector('.stage-row')).toBeNull();
   });
 
   it('loads the built speakers only on a saved copy of the page', () => {

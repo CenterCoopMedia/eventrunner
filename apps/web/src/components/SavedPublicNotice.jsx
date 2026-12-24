@@ -3,7 +3,7 @@ import { useLocation } from 'react-router';
 import { quietActionClass } from './controlClasses.js';
 import './savedNotice.css';
 import { publicSubscriptionsForRoute } from '../lib/publicSubscriptions.js';
-import { confirmations, readSavedPublicBuild } from '../lib/savedPublicBuild.js';
+import { readSavedPublicBuild } from '../lib/savedPublicBuild.js';
 import { hasStalePublicReads } from '../lib/stalePublicReads.js';
 
 const TYPES = {
@@ -150,10 +150,9 @@ export default function SavedPublicNotice() {
   const datasets = [
     'config/event', 'config/features', 'config/theme',
     ...publicSubscriptionsForRoute(pathname, search).filter((name) => name !== 'badges'),
-    // A home page with figures also shows these two (HomeFigures.jsx). It
-    // follows them only while the schedule is on, so only one that answered
-    // once can be old.
-    ...(document.querySelector('[data-home-look]') ? ['cmsSchedule', 'speakers_public'].filter((name) => confirmations.has(name)) : []),
+    // The figures on a home page count sessions and speakers as well
+    // (HomeFigures.jsx), also when neither has answered yet.
+    ...(document.querySelector('[data-reads]')?.dataset.reads.split(' ') ?? []),
   ];
   if (!hasStalePublicReads(datasets)) staleSince.current = null;
   else staleSince.current ??= Date.now();
