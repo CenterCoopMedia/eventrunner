@@ -146,7 +146,7 @@ export function FormError({ id, message, errorRef }) {
  *   hosting setup, with the historical demo's admin exception. `deletedOn` is
  *   the day the site deleted its attendee accounts (#675), or null.
  */
-function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allowGoogle = false, deletedOn = null, keepCodeStepRoom = false }) {
+function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allowGoogle = false, deletedOn = null, keepCodeStepRoom = false, card = false }) {
   const { text, language } = usePublicLanguage();
   const { signInWithGoogle, sendOtpCode, verifyOtpCode } = useAuth();
   const { showToast } = useToast();
@@ -322,7 +322,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
 
   return (
     <div className={keepCodeStepRoom && allowEmailCode ? CODE_STEP_ROOM[allowGoogle ? 'google' : 'code'] : undefined}>
-    <div className="space-y-lg border-hairline border-rule-hairline bg-surface-alt p-lg">
+    <div className={card ? 'site-card space-y-lg' : 'space-y-lg border-hairline border-rule-hairline bg-surface-alt p-lg'}>
       {error?.field === null && (
         <FormError id="signin-error" message={text(error.message, error.spanish)} errorRef={errorRef} />
       )}
@@ -516,7 +516,7 @@ function DemoSignInNotice({ deletedOn }) {
 }
 
 /**
- * @param {{ onSignedIn?: () => void, initialEmail?: string, keepCodeStepRoom?: boolean }} props
+ * @param {{ onSignedIn?: () => void, initialEmail?: string, keepCodeStepRoom?: boolean, card?: boolean }} props
  */
 export default function SignInPanel(props) {
   // A plain branch rather than an early return inside SignInForm: the form

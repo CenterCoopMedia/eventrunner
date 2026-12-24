@@ -294,7 +294,7 @@ describe('the stylesheet', () => {
     // header and the offset buttons' shadow, in the movement stylesheet and
     // only under data-movement, and the drawn cards' and offset buttons'
     // shadows in the look stylesheet, only under data-cards, data-buttons or
-    // data-home-look.
+    // data-home-look and data-page-look.
     // Shared components the admin renders stay covered.
     expect(offenders, 'use a rule and a ground instead').toEqual([]);
   });

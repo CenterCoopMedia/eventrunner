@@ -108,7 +108,7 @@
 /* ---- Cards. Ruled is today's look and draws nothing here. A drawn or
    shadowed card is its own edge, so the rule a fact draws above its term
    goes inside one. */
-[data-home-look] .site-card,
+:is([data-home-look], [data-page-look]) .site-card,
 [data-cards='sketch'] .site-card,
 [data-cards='soft-shadow'] .site-card {
   --definition-list-rule-width: 0;
@@ -118,7 +118,7 @@
   padding: var(--space-md);
   background-color: var(--look-card-surface);
 }
-[data-home-look] .site-card,
+:is([data-home-look], [data-page-look]) .site-card,
 [data-cards='sketch'] .site-card {
   --site-card-edge: 2px;
   position: relative;
@@ -127,19 +127,19 @@
   box-shadow: -4px 4px 0 var(--look-card-offset);
 }
 @media (forced-colors: none) {
-  [data-cards='soft-shadow'] [data-home-look] .site-card { --site-card-edge: 0px; }
+  [data-cards='soft-shadow'] :is([data-home-look], [data-page-look]) .site-card { --site-card-edge: 0px; }
 }
 /* index.css takes the top rule off the first row under a section boundary;
    a card there keeps its whole edge. */
-:is([data-home-look], [data-cards='sketch']) .section-boundary + ul > .site-card:first-child,
-:is([data-home-look], [data-cards='sketch']) .section-boundary + div > ul:first-child > .site-card:first-child {
+:is([data-home-look], [data-page-look], [data-cards='sketch']) .section-boundary + ul > .site-card:first-child,
+:is([data-home-look], [data-page-look], [data-cards='sketch']) .section-boundary + div > ul:first-child > .site-card:first-child {
   border-block-start-width: var(--site-card-edge);
 }
 [data-cards='soft-shadow'] .site-card {
   border-radius: var(--radius-large);
   box-shadow: var(--look-card-shadow);
 }
-[data-home-look] .site-card > :first-child,
+:is([data-home-look], [data-page-look]) .site-card > :first-child,
 [data-cards='sketch'] .site-card > :first-child,
 [data-cards='soft-shadow'] .site-card > :first-child {
   border-block-start-width: 0;
@@ -201,7 +201,7 @@
 }
 
 @media (forced-colors: active) {
-  [data-home-look] .site-card,
+  :is([data-home-look], [data-page-look]) .site-card,
   [data-cards] .site-card {
     border: 1px solid CanvasText;
     box-shadow: none;
@@ -225,7 +225,7 @@
    full ink, measured on the card, rather than the page's boosted muted
    ink. */
 @media (prefers-contrast: more) {
-  [data-home-look] .site-card,
+  :is([data-home-look], [data-page-look]) .site-card,
   [data-cards='sketch'] .site-card,
   [data-cards='soft-shadow'] .site-card {
     --color-text-secondary-rgb: var(--color-text-primary-rgb);
@@ -534,6 +534,73 @@
   [data-home-look] .logo-wall > li:has(> .logo-wall__mark) { grid-template-columns: minmax(0, 1fr); }
   [data-home-look] .logo-wall__mark { grid-row: auto; }
   [data-home-look] :is(.timeline, .logo-wall) .site-card { padding: var(--space-sm); }
+}
+
+/* ---- Speakers, Sponsors, Travel and Tickets in the home page's look (#2055).
+   The page writes data-page-look on its article for a look other than the
+   plain one. "centered" has the title and section headings in the middle;
+   "left" keeps them at the text edge. */
+[data-page-look='centered'] :is(h1, h1 ~ p, .section-head, .no-print) {
+  text-align: center;
+  text-wrap: balance;
+}
+[data-page-look='centered'] .section-head { justify-content: center; }
+[data-page-look] .section-head > [aria-hidden],
+[data-page-look] :has(+ .logo-wall) .section-head__folio { display: none; }
+
+/* A speaker is a card with a round photo beside the words. The photo shows
+   the upper middle of a tall picture, where the face is. */
+[data-page-look] .portrait-shelf { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
+[data-page-look] .portrait-shelf__plate { align-content: start; }
+[data-page-look] :is(.portrait-shelf--over, .portrait-shelf--beside) > .portrait-shelf__plate {
+  grid-template: auto 1fr / 4.5rem minmax(0, 1fr);
+  gap: var(--space-2xs) var(--space-md);
+}
+[data-page-look] .portrait-shelf__frame {
+  align-self: start;
+  aspect-ratio: 1;
+  border: 2px solid var(--look-card-edge);
+  border-radius: 50%;
+}
+[data-page-look] .portrait-shelf__frame > img { object-position: 50% 25%; }
+@media (min-width: 40rem) {
+  [data-page-look] :is(.portrait-shelf--over, .portrait-shelf--beside) > .portrait-shelf__plate { grid-template-columns: 6rem minmax(0, 1fr); }
+  [data-page-look] .portrait-shelf__frame { grid-row: span 2; }
+  [data-page-look] :is(.portrait-shelf--over, .portrait-shelf--beside) > .portrait-shelf__plate > p { grid-column: 2; }
+}
+/* A page set to the list keeps one speaker in a row. */
+@media (min-width: 64rem) {
+  [data-page-look] .portrait-shelf.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* The logos of one level share a card, as wide as they need, with one inner
+   margin on all four sides. */
+[data-page-look] .logo-wall {
+  gap: var(--space-xl);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding: var(--space-lg);
+}
+[data-page-look='centered'] .logo-wall { justify-content: center; margin-inline: auto; }
+[data-page-look='centered'] .logo-wall > li { text-align: center; }
+[data-page-look='centered'] .logo-wall__mark { margin-inline: auto; }
+[data-page-look] .logo-wall__mark { padding: 0; }
+
+/* The map and its address share a card. */
+[data-page-look] .map-card { display: grid; gap: var(--space-xs) var(--space-lg); }
+@media (min-width: 64rem) {
+  [data-page-look] .map-card { grid-template: auto 1fr / 2fr 1fr; }
+  [data-page-look] .map-card > :first-child { grid-row: span 2; aspect-ratio: 16 / 9; }
+}
+
+/* The sign-in box on Tickets has its width from the sign-in page. */
+[data-page-look] [aria-labelledby='ticket-signin-heading'] > div:last-child { max-inline-size: 28rem; }
+[data-page-look='centered'] [aria-labelledby='ticket-signin-heading'] > div:last-child { margin-inline: auto; }
+[data-page-look='centered'] [aria-labelledby='ticket-signin-heading'] > p {
+  max-inline-size: 44rem;
+  margin-inline: auto;
+  text-align: center;
+  text-wrap: balance;
 }
 
 /* ---- The session-card schedule (#2055) ------------------------------------
