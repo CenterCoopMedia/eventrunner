@@ -57,7 +57,7 @@
   "$motif-note": "Botanical line drawings are enabled by default. The site can show them in the masthead mark, masthead divider, and public empty state. A client logo replaces the masthead mark. Clients can select no illustrations or the fauna set.",
   "motifSet": "botanical",
 
-  "$tokens-note": "Remaps existing tier 2 and tier 3 tokens. The style uses a hairline plate frame, visible specimen-label rules, visible field names, the data font for folio text, and no marginalia by default. The definition list sets its terms as label keys in the monospaced font. The pull quote takes a hairline at its inline start, like a field note, and no rules above or below. The timeline tick is longer, the progress fill is clay, the notice word and table heads are label keys in the monospaced font, and a table head is ruled at the hairline. The avatar takes square corners, the legend and the byline the monospaced font, and the standfirst is italic.",
+  "$tokens-note": "Remaps existing tier 2 and tier 3 tokens. The style uses a hairline plate frame, visible specimen-label rules, visible field names, the data font for folio text, and no marginalia by default. The definition list sets its terms as label keys in the monospaced font. The pull quote takes a hairline at its inline start, like a field note, and no rules above or below. The timeline tick is longer, the progress fill is clay, the notice word and table heads are label keys in the monospaced font, and a table head is ruled at the hairline. The avatar takes square corners, the legend and the byline the monospaced font, and the standfirst is italic. On a home page with cards a day is a specimen label with its number in roman numerals and a thin single edge; the double rule stays with plates.",
   "tokens": {
     "--definition-list-term-font": "var(--font-mono)",
     "--definition-list-term-transform": "uppercase",
@@ -89,7 +89,27 @@
     "--avatar-radius": "0",
     "--legend-font": "var(--font-mono)",
     "--standfirst-style": "italic",
-    "--byline-font": "var(--font-mono)"
+    "--byline-font": "var(--font-mono)",
+    "--home-section-rule": "1px solid rgb(var(--color-border-control-rgb))",
+    "--home-band-ground": "transparent",
+    "--home-grid-image": "none",
+    "--home-card-edge-width": "1px",
+    "--home-card-edge-color": "rgb(var(--color-border-control-rgb))",
+    "--home-card-radius": "0",
+    "--home-card-shadow": "none",
+    "--home-figure-font": "var(--font-heading)",
+    "--home-figure-color": "rgb(var(--color-text-primary-rgb))",
+    "--home-figure-size": "clamp(3.25rem, 6vw, 5rem)",
+    "--home-label-font": "var(--font-mono)",
+    "--home-day-figure-size": "2.75rem",
+    "--home-day-detail-font": "var(--font-mono)",
+    "--home-days-form": "label",
+    "--home-figures-form": "label",
+    "--home-timeline-line-width": "1px",
+    "--home-timeline-line-style": "solid",
+    "--home-timeline-stop-size": ".875rem",
+    "--home-timeline-stop-width": "1px",
+    "--home-timeline-stop-color": "rgb(var(--color-text-primary-rgb))"
   },
 
   "options": {

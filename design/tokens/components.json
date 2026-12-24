@@ -62,7 +62,7 @@
     "--hero-sign-display": "none",
     "--hero-press-display": "none"
   },
-  "$home-look-note": "The home page below the hero, in the centered and left looks (issue 2055). siteLook.css draws the look with its own values, and a style with a character of its own states it here. `initial` means the style adds nothing: the generator writes no property for it, and the rule draws the look's own value. A form is a keyword a style query reads: --home-days-form is `stops`, `joined` or `ruled`, and --home-figures-form is `sign`, `ruled` or `poster`. A browser without style queries draws the look's own arrangement in the style's fonts and edges.",
+  "$home-look-note": "The home page below the hero, in the centered and left looks (issue 2055). siteLook.css draws the look with its own values, and a style with a character of its own states it here. `initial` means the style adds nothing: the generator writes no property for it, and the rule draws the look's own value. A form is a keyword a style query reads: --home-days-form is `stops`, `joined`, `ruled`, `rows` or `label`, --home-figures-form is `sign`, `ruled`, `poster` or `label`, and --home-logos-form is `framed`, which keeps a sponsor's logo on the card's own ground in a style with filled cards. A browser without style queries draws the look's own arrangement in the style's fonts and edges.",
   "home-look": {
     "--home-heading-size": "initial",
     "--home-heading-leading": "initial",
@@ -78,6 +78,7 @@
     "--home-card-shadow": "initial",
     "--home-card-ground": "initial",
     "--home-card-accent": "initial",
+    "--home-card-muted": "initial",
     "--home-figure-font": "initial",
     "--home-figure-weight": "initial",
     "--home-figure-tracking": "initial",
@@ -92,6 +93,7 @@
     "--home-day-detail-font": "initial",
     "--home-days-form": "initial",
     "--home-figures-form": "initial",
+    "--home-logos-form": "initial",
     "--home-timeline-line-width": "initial",
     "--home-timeline-line-style": "initial",
     "--home-timeline-line-color": "initial",
@@ -99,6 +101,7 @@
     "--home-timeline-stop-size": "initial",
     "--home-timeline-stop-width": "initial",
     "--home-timeline-stop-color": "initial",
+    "--home-timeline-stop-fill": "initial",
     "--home-timeline-gap": "initial"
   },
   "$venue-map-note": "The uploaded venue map (config/event.venue.map). The frame takes the picture's own shape, because the room markers sit on it at percentage coordinates and a frame wider or taller than the plan puts every marker on the wrong room. All that is set here is how tall a plan may get before it is scaled down; a preset may retune it.",

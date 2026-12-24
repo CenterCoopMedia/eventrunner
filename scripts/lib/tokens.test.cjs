@@ -862,7 +862,7 @@ test('a home look value a style does not state is written nowhere, and a style c
   const contract = Object.keys(JSON.parse(fs.readFileSync(path.join(TOKENS_DIR, 'components.json'), 'utf8'))['home-look']);
   for (const id of THEME_PRESET_IDS) {
     const own = Object.keys(PRESET_REMAPS.presets[id]?.tokens ?? {}).filter((name) => name.startsWith('--home-'));
-    assert.deepEqual(own.length > 0, ['broadsheet', 'atlas', 'zine'].includes(id), id);
+    assert.deepEqual(own.length > 0, id !== 'sketchbook', id);
     const css = buildTokenCss({ preset: id });
     for (const name of contract) assert.equal(css.includes(`${name}:`), own.includes(name), `${id} ${name}`);
   }

@@ -1326,11 +1326,14 @@ const SECONDARY_BUTTON_PROPERTIES = Object.freeze({
  * 4.5:1 is the page itself. The muted ink stands where it holds
  * LOOK_CARD_MUTED_CONTRAST on that ground, and is moved toward the ink in
  * fixed steps only where it does not, so a palette that already reads keeps
- * its colour. A mode whose palette lacks a color is null; the stylesheet
+ * its colour. The panel is the brand's light step, for a style whose cards
+ * are filled with it (NC Local). That step carries no text by its own rule
+ * (deriveBrandSteps), so it is moved toward the page until the ink holds 7:1
+ * and the brand and accent inks 4.5:1 on it. A mode whose palette lacks a color is null; the stylesheet
  * then keeps the page and the muted ink.
  *
  * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
- * @returns {Record<'light'|'dark', { surface: number[], muted: number[], accent: number[] }|null>}
+ * @returns {Record<'light'|'dark', { surface: number[], muted: number[], accent: number[], panel: number[] }|null>}
  */
 const LOOK_CARD_MUTED_CONTRAST = 4.6;
 function lookColors(palettes) {
@@ -1356,7 +1359,13 @@ function lookColors(palettes) {
     // both, otherwise the heading ink.
     const brand = mode === 'light' ? palette.primaryDark : palette.primary;
     const accent = isRgb(brand) && [surface, band].every((ground) => contrastRatio(brand, ground) >= 3) ? brand : ink;
-    result[mode] = { surface: card, muted, accent };
+    const soft = isRgb(palette.primaryLight) ? palette.primaryLight : surface;
+    const inks = [[ink, 7], ...[palette.primary, palette.accent].filter(isRgb).map((rgb) => [rgb, 4.5])];
+    let panel = soft;
+    for (let step = 1; step <= 20 && inks.some(([rgb, bar]) => contrastRatio(rgb, panel) < bar); step += 1) {
+      panel = mixRgb(soft, surface, step / 20);
+    }
+    result[mode] = { surface: card, muted, accent, panel };
   }
   return result;
 }
@@ -1366,6 +1375,7 @@ const LOOK_PROPERTIES = Object.freeze({
   surface: Object.freeze({ property: '--look-card-surface-rgb', fallback: 'var(--color-surface-rgb)' }),
   muted: Object.freeze({ property: '--look-card-muted-rgb', fallback: 'var(--color-text-secondary-rgb)' }),
   accent: Object.freeze({ property: '--look-accent-ink-rgb', fallback: 'var(--color-text-primary-rgb)' }),
+  panel: Object.freeze({ property: '--look-panel-rgb', fallback: 'var(--color-surface-alt-rgb)' }),
 });
 
 /**

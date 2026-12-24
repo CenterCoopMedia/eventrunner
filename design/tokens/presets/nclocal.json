@@ -158,7 +158,7 @@
     "density": "comfortable"
   },
   "motifSet": "none",
-  "$tokens-note": "Remaps existing tier 2 and tier 3 tokens. The style uses the data font for folio text and a strong rule below each section heading. The definition list keeps the data face for its terms in a wide column. The pull quote sits between strong rules with a large opening mark. An urgent notice takes the nameplate rule, and table heads are set in small capitals over a strong rule. The standfirst is set in the heading typeface at regular weight.",
+  "$tokens-note": "Remaps existing tier 2 and tier 3 tokens. The style uses the data font for folio text and a strong rule below each section heading. The definition list keeps the data face for its terms in a wide column. The pull quote sits between strong rules with a large opening mark. An urgent notice takes the nameplate rule, and table heads are set in small capitals over a strong rule. The standfirst is set in the heading typeface at regular weight. On a home page with cards the cards are filled with the light brand color, sponsor logos stay on the plain card, and the numbers are in the headline face.",
   "tokens": {
     "--folio-font": "var(--font-data)",
     "--section-rule-width": "var(--rule-strong-width)",
@@ -174,7 +174,26 @@
     "--hero-copy-border-inline-start": "0",
     "--hero-veil-background": "linear-gradient(90deg, rgb(var(--color-surface-alt-rgb) / .95) 0%, rgb(var(--color-surface-alt-rgb) / 0) 34%)",
     "--standfirst-font": "var(--font-heading)",
-    "--standfirst-weight": "var(--weight-regular)"
+    "--standfirst-weight": "var(--weight-regular)",
+    "--home-grid-image": "none",
+    "--home-card-edge-width": "0px",
+    "--home-card-edge-color": "rgb(var(--color-border-control-rgb))",
+    "--home-card-radius": "var(--radius-large)",
+    "--home-card-shadow": "none",
+    "--home-card-ground": "rgb(var(--look-panel-rgb, var(--color-surface-alt-rgb)))",
+    "--home-card-muted": "var(--color-text-primary-rgb)",
+    "--home-figure-font": "var(--font-heading)",
+    "--home-figure-weight": "700",
+    "--home-figure-tracking": "-.03em",
+    "--home-figure-color": "rgb(var(--color-accent-rgb))",
+    "--home-figure-size": "clamp(3.25rem, 6.5vw, 5.5rem)",
+    "--home-day-figure-size": "4rem",
+    "--home-logos-form": "framed",
+    "--home-timeline-line-style": "solid",
+    "--home-timeline-line-color": "rgb(var(--color-accent-rgb))",
+    "--home-timeline-stop-size": "1rem",
+    "--home-timeline-stop-color": "rgb(var(--color-accent-rgb))",
+    "--home-timeline-stop-fill": "rgb(var(--color-accent-rgb))"
   },
   "options": {
     "headingFace": {
