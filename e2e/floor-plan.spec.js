@@ -89,6 +89,14 @@ test('has the rooms one after the other on a phone, with a link to each', async 
   const rooms = await page.locator('.floor-plan__room').evaluateAll((all) => all.map((room) => Math.round(room.getBoundingClientRect().left)));
   expect(new Set(rooms).size).toBe(1);
   await expect(page.locator('.floor-plan__time').first()).toBeHidden();
+  // Each card shows its end time and the time zone, not only the large start.
+  const time = page.locator('.session-tile', { hasText: 'Session welcome' }).locator('.session-tile__fact').first();
+  await expect(time).toContainText(/9:45 AM [A-Z]/);
+  expect((await box(time)).width).toBeGreaterThan(80);
+  // Forced colors drop the card's fill, so an edge takes its place.
+  await page.emulateMedia({ forcedColors: 'active' });
+  await expect(page.locator('.session-tile').first()).toHaveCSS('border-top-width', '1px');
+  await page.emulateMedia({ forcedColors: 'none' });
   const link = page.getByRole('navigation', { name: 'Rooms' }).getByRole('link', { name: 'River room' });
   expect((await box(link)).height).toBeGreaterThanOrEqual(44);
   await link.focus();
@@ -102,7 +110,7 @@ test('has the rooms one after the other on a phone, with a link to each', async 
     await page.evaluate((size) => { globalThis.document.documentElement.style.fontSize = size; }, text);
     const beyond = await page.locator('.floor-plan').evaluate((plan) => {
       const edge = plan.getBoundingClientRect().right + 1;
-      return [...plan.querySelectorAll('*')].filter((node) => !node.closest('.session-tile__fact--time, svg') && node.getBoundingClientRect().right > edge).map((node) => node.className || node.tagName);
+      return [...plan.querySelectorAll('*')].filter((node) => !node.closest('svg') && node.getBoundingClientRect().right > edge).map((node) => node.className || node.tagName);
     });
     expect(beyond, `${width}px at ${text}`).toEqual([]);
   }

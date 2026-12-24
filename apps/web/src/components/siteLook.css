@@ -1704,21 +1704,11 @@
     .floor-plan .session-tile__lead .session-tile__title { flex-basis: 100%; }
     .floor-plan .session-tile__keep { margin-inline-start: auto; margin-block: 0; }
   }
-  /* The large time on a phone's card says when; the small one stays for a
-     screen reader. */
   .floor-plan .session-tile .schedule-slot__time { align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
   .floor-plan .session-tile .schedule-slot__clock { min-inline-size: 0; }
 }
 @media screen and (max-width: 63.99rem) {
   .floor-plan__time { display: none; }
-  .floor-plan .session-tile__fact--time {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 @media screen and (min-width: 64rem) {
   .floor-plan__links, .floor-plan .session-tile .schedule-slot__time { display: none; }
@@ -1767,5 +1757,5 @@
   .floor-plan:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .session-tile { --color-text-secondary-rgb: var(--color-text-primary-rgb); }
 }
 @media (forced-colors: active) {
-  .floor-plan .session-tile { border: 1px solid CanvasText; }
+  .floor-plan:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .session-tile { border: 1px solid CanvasText; }
 }

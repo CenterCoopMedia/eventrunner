@@ -43,7 +43,7 @@ export default function FloorPlan({ dayId, entries, eventConfig, features, bookm
           room={room}
           parent={entry.parent}
           titleLevel={4}
-          lead={<StartTime range eventConfig={eventConfig} session={entry.session} />}
+          lead={<StartTime eventConfig={eventConfig} session={entry.session} />}
           session={entry.session}
           eventConfig={eventConfig}
           features={features}

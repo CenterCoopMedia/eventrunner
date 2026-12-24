@@ -10,8 +10,6 @@ describe('startParts', () => {
 
   it('keeps a 24-hour start whole', () => {
     expect(startParts('13:30')).toEqual({ clock: '13:30', period: '' });
-    expect(startParts('13:30–14:15')).toEqual({ clock: '13:30–14:15', period: '' });
-    expect(startParts('11:15 AM–2:15 PM')).toEqual({ clock: '11:15 AM–2:15', period: 'PM' });
     expect(startParts('9.30')).toEqual({ clock: '9.30', period: '' });
   });
 });

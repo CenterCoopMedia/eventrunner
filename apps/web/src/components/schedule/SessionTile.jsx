@@ -197,7 +197,7 @@ export default function SessionTile({
         <div className="session-tile__foot">
           <div className="session-tile__meta font-data text-caption text-text-secondary">
             {range ? (
-              <span className="session-tile__fact session-tile__fact--time">
+              <span className="session-tile__fact">
                 <ActionIcon name="clock" />
                 <span>
                   <time dateTime={range.startIso}>{range.startLabel}</time>
