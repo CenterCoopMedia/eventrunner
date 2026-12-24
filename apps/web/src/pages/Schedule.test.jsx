@@ -896,6 +896,13 @@ describe('schedule search', () => {
     expect(screen.getByText('1 sesión coincide con «editing»')).toBeInTheDocument();
   });
 
+  it('names the day in Spanish when nothing matches', () => {
+    const config = { ...fixtureConfig, days: fixtureConfig.days.map((day, index) => ({ ...day, label: `Day ${index + 1}` })) };
+    renderSchedule({ language: spanish, eventConfig: config, speakers: fixtureSpeakers });
+    fireEvent.change(screen.getByLabelText('Buscar en este día'), { target: { value: 'nada' } });
+    expect(onScreen().getByText(/^Ninguna sesión de Día 1 coincide con «nada»/)).toBeInTheDocument();
+  });
+
   it('narrows the day to the sessions that match, and says what was searched', () => {
     renderSchedule({ speakers: fixtureSpeakers });
 

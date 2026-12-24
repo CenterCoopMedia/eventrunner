@@ -198,6 +198,20 @@ describe('ContentPage (catch-all route)', () => {
     expect(document.title).toBe(`${pageHeading(faqPage)} · ${eventConfig.name}`);
   });
 
+  it.each([['centered', true], ['plain', false]])('spaces the first section from its heading in the %s look: %s', async (homeLook, spaced) => {
+    const { container } = renderAt('/faq');
+    await waitFor(() => expect(container.querySelector('main section .section-head')).not.toBeNull());
+    // Without its intro, the page opens on a section with a visible heading.
+    act(() => {
+      subscriptions.get('cmsPages')(pagesData.map((page) => (page.id === 'faq' ? { ...page, sections: page.sections.filter((section) => section.id !== 'faq_intro') } : page)));
+      configSubscriptions.get('theme')({ homeLook });
+    });
+    const first = container.querySelector('main section .section-head').closest('section');
+    // The page's first section, which takes no space above itself.
+    expect(first).not.toHaveClass('mt-2xl');
+    expect(first.lastElementChild.classList.contains('mt-md')).toBe(spaced);
+  });
+
   it('leaves the event name standing alone on a page that does not resolve', async () => {
     renderAt('/definitely-not-published');
     await screen.findByRole('heading', { name: 'Page not found' });

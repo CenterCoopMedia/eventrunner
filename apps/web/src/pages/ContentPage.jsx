@@ -25,6 +25,7 @@ import { WEB_VITALS_NOTICE } from 'shared/webVitals';
 import { VENUE_MAP_PAGE_ID, VENUE_MAP_SECTION_ID, resolveVenueMap } from 'shared/venue';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { resolveHomeLook } from 'shared/themeAppearance';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePageSectionBlocks } from '../lib/usePageSectionBlocks.js';
 import EmptyState from '../components/EmptyState.jsx';
@@ -109,7 +110,10 @@ export default function ContentPage() {
   const uid = useId();
   const { getPublicPage, timeline } = usePublicContent();
   const { text } = usePublicLanguage();
-  const { eventConfig, features } = useEventConfig();
+  const { eventConfig, features, theme } = useEventConfig();
+  // A site with the plain home look keeps its first section right under its
+  // heading, as it was published; the Summit looks space it like the others.
+  const spacedHead = resolveHomeLook(theme) !== 'plain';
   // Declared before the early return below so hook order stays fixed across
   // renders regardless of which page (or no page) this URL resolves to
   // (react-hooks/rules-of-hooks).
@@ -458,7 +462,7 @@ export default function ContentPage() {
                   action={<SectionEditLink pageId={page.id} sectionId={section.id} label={section.label} />}
                 />
               ) : null}
-              <div className={index === 0 ? undefined : 'mt-md'}>
+              <div className={index === 0 && !(spacedHead && naming.head) ? undefined : 'mt-md'}>
                 {/* The long read opening (expansion record §3.1): the first
                     block of the first section of a page that STATES the
                     Long read template takes the style's opening — a drop
