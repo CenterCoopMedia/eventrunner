@@ -757,6 +757,8 @@ Keep **Ticket sales** off while configuring. Check **Commercial terms are approv
 
 On the ticket page a buyer chooses a quantity with minus and plus buttons. The buttons stop at the type's limit, the limit per order and the tickets left. A type with no tickets left says **Sold out**. The total and the button for the next step stay at the bottom of the screen while the list is longer than the screen.
 
+**When the Stripe connection ends.** The site closes paid ticket sales, and the **Stripe sales** panel says so. Free tickets still work. An Owner selects **Connect Stripe again**, signs in to Stripe and approves. It must be the same Stripe account, because old orders and refunds belong to it. The panel then says that Stripe is connected and that the site checks the account. When Stripe accepts it, paid sales open again with the same tickets and dates, and each Owner gets one email. If Stripe does not allow payments on the account yet, complete the open items in the Stripe Dashboard. If the panel says that we could not finish, connect Stripe again. An Editor sees the same messages without the button.
+
 ### Orders, admission, and support
 
 **Orders** searches purchaser email or order reference and filters by **Payment state** and **Refund state**. Open the order reference for **Order details**. **Admission tickets** searches attendee email or ticket code and filters by ticket type, admission, claim, and check-in state. **Load more orders** and **Load more tickets** continue the current submitted search.

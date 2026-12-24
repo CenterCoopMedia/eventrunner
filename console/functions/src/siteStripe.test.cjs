@@ -23,7 +23,7 @@ const TOKENS = {
   lookalike: { email: '1001-compute@developer.gserviceaccount.com.evil.example', email_verified: true },
   unverified: claims('1001', { email_verified: false }),
 };
-const build = (number, over = {}) => ({ state: 'done', resources: { projectId: 'er-one', webAppId: `1:${number}:web:abc123` }, stripeRouteAccountId: null, ...over });
+const build = (number, over = {}) => ({ state: 'done', resources: { projectId: 'er-one', webAppId: `1:${number}:web:abc123`, domain: 'summit.example', site: 'er-one' }, stripeRouteAccountId: null, ...over });
 const asked = (over = {}) => ({
   uid: 'site-owner', verifierHash: createHash('sha256').update(VERIFIER).digest('hex'),
   accountId: 'acct_same', livemode: true, returnUrl: RETURN_URL, ...over,
@@ -202,6 +202,16 @@ test('a site that is archived during the exchange stores nothing', async () => {
   await assert.rejects(finish(context.deps, state), { code: 'locked' });
   assert.deepEqual(context.stripe.revoked, ['acct_same']);
   nothingStored(context);
+});
+
+test('Stripe sends an Owner back only to an address of that site', async () => {
+  const { deps } = setup({ 'console_event_mounts/a1': { publicBase: 'https://client.example/events/summit/', standalonePublicBase: 'https://old.example' } });
+  for (const returnUrl of [RETURN_URL, 'https://er-one.web.app/admin/ticketing', 'https://er-one.firebaseapp.com/admin/ticketing', 'https://client.example/events/summit/admin/ticketing', 'https://old.example/admin/ticketing']) {
+    assert.ok(await start(deps, { returnUrl }), returnUrl);
+  }
+  for (const returnUrl of ['https://evil.example/', 'https://summit.example.evil.example/', 'https://er-two.web.app/', 'https://summit.example:8443/']) {
+    await assert.rejects(start(deps, { returnUrl }), { code: 'wrong-address' }, returnUrl);
+  }
 });
 
 test('a run that does not start is an error, and the Owner can connect again', async () => {

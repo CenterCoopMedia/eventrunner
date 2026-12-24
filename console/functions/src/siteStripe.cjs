@@ -28,6 +28,7 @@ const { toMillis } = require('./access.cjs');
 const { BUILT_STATUSES } = require('./connectionState.cjs');
 const { takeSlot } = require('./rateLimit.cjs');
 const { requireSite } = require('./siteIdentity.cjs');
+const { eventMountRef } = require('./clientHostRecords.cjs');
 const {
   MISMATCH, STARTS_PER_DAY, STATE_TTL_MS, consumeState, exchange, redirectUri, requireCode, requireConnector, revokeIfUnused, stateRef, storeAnswer, validState,
 } = require('./connections.cjs');
@@ -55,6 +56,17 @@ function readReturnUrl(value) {
   return null;
 }
 
+/**
+ * The hosts that the Console knows for this site: its domain, its Hosting names
+ * and its address on a client's own host. Nobody can use a site to send an
+ * Owner, with a code in the address, to another place.
+ */
+async function siteHosts(db, appId, { domain, site } = {}) {
+  const mount = (await eventMountRef(db, appId).get()).data() || {};
+  const mounted = [mount.publicBase, mount.standalonePublicBase].filter(Boolean).map((base) => new URL(base).host);
+  return [domain, ...(site ? [`${site}.web.app`, `${site}.firebaseapp.com`] : []), ...mounted].filter(Boolean);
+}
+
 async function startSiteStripe(deps, { body, token }) {
   const { db, now = Date.now, publicUrl } = deps;
   const { appId, orgId, build } = await requireSite(deps, token);
@@ -62,6 +74,9 @@ async function startSiteStripe(deps, { body, token }) {
   const returnUrl = readReturnUrl(body.returnUrl);
   if (!validUid(uid) || !SHA256.test(verifierHash || '') || !ACCOUNT_ID.test(accountId || '') || typeof livemode !== 'boolean' || !returnUrl) {
     throw new ConsoleError(400, 'bad-request', 'The request is not valid.');
+  }
+  if (!(await siteHosts(db, appId, build.resources)).includes(new URL(returnUrl).host)) {
+    throw new ConsoleError(400, 'wrong-address', 'Open the Ticketing page at the main address of your site, then try again.');
   }
   const connector = requireConnector(deps, PROVIDER);
   // Stripe gives a code only in the mode of the Console's own key.

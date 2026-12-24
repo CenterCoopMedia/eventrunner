@@ -605,8 +605,10 @@ function buildHandlers() {
       async () => {
         const { buildTicketingDeps } = require('./index.cjs');
         const { db, provider, notifyOperator } = buildTicketingDeps();
-        // The Stripe key alert runs every drain, so a drain failure cannot skip it.
-        const { alertEndedStripeConnection } = require('./stripeConnection.cjs');
+        // The Stripe key checks run every drain, so a drain failure cannot skip them.
+        const { alertEndedStripeConnection, confirmStripeConnection } = require('./stripeConnection.cjs');
+        await confirmStripeConnection({ db, provider, notifyOperator })
+          .catch((err) => console.error('ticketing: the new Stripe key could not be checked', { code: err?.code || 'internal' }));
         await alertEndedStripeConnection({ db, provider, notifyOperator })
           .catch((err) => console.error('ticketing: Stripe connection alert failed', { code: err?.code || 'internal' }));
         await drainTicketSyncQueue({ db, provider, notifyOperator });
