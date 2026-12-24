@@ -17,7 +17,7 @@ import { useEventClock } from '../hooks/useEventClock.js';
 import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
 import { useMaterialsSettled } from '../hooks/useSessionMaterials.js';
 import { useDeviceBookmarks } from '../hooks/useDeviceBookmarks.js';
-import { useKeptSchedule } from '../hooks/useKeptSchedule.js';
+import { useKeptSchedule, useKeptScheduleStopped } from '../hooks/useKeptSchedule.js';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import { PageWait } from '../components/routeFrames.jsx';
@@ -41,7 +41,7 @@ import { downloadMySchedulePdf, SchedulePdfError } from '../lib/schedulePdf.js';
 import { sessionCancelled } from 'shared/sessionCancelled';
 import { sessionMovement } from 'shared/venue';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
-import { accountHash, keptScheduleStopped } from '../lib/keptSchedule.js';
+import { accountHash } from '../lib/keptSchedule.js';
 import { readSavedPublicBuild } from '../lib/savedPublicBuild.js';
 import { signedInHinted } from '../lib/signedInHint.js';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
@@ -99,6 +99,7 @@ export default function MySchedule() {
     return () => clearTimeout(timer);
   }, [waitingAccount, offline]);
   const onDevice = useKeptSchedule();
+  const keepStopped = useKeptScheduleStopped();
   const keptShown = useRef(false);
   const kept = waitingAccount && (offline || waitedLong || readFailed) && (user ? onDevice?.account === accountHash(user.uid) : signedInHinted())
     ? onDevice?.list : null;
@@ -240,7 +241,7 @@ export default function MySchedule() {
   const answered = onDevice?.account === account ? onDevice?.keep : undefined;
   // Asked once, after a first saved session, where this site opens with no signal.
   const showKeep = kept || (!deviceOnly && !rowsWait
-    && (answered !== undefined || (accountBookmarkedIds.size > 0 && readSavedPublicBuild() && !keptScheduleStopped())));
+    && (answered !== undefined || (accountBookmarkedIds.size > 0 && readSavedPublicBuild() && !keepStopped)));
   const keptMissing = kept ? kept.ids.filter((id) => !scheduleData.some((session) => session.id === id)).length : 0;
 
   // The page of the list on this device has the rows, controls and note fields

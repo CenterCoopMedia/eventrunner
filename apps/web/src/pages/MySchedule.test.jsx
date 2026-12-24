@@ -737,6 +737,17 @@ describe('My schedule kept on this device', () => {
     expect(getKeptSchedule().keep).toBe(false);
   });
 
+  it('says when this browser has no room for the first yes, and tries again', () => {
+    renderMySchedule({ bookmarkedIds: new Set(['fx-late']) });
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    refuse.mockRestore();
+    expect(screen.queryByText(question)).toBeNull();
+    expect(screen.getByText('This browser has no room to keep your schedule on this device.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it on this device' }));
+    expect(getKeptSchedule()).toMatchObject({ keep: true, full: false });
+  });
+
   it('asks and answers in Spanish', () => {
     renderMySchedule({ bookmarkedIds: new Set(['fx-late']), language: SPANISH });
     expect(screen.getByText('¿Guardar mi programa en este dispositivo para abrirlo sin señal?')).toBeInTheDocument();

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   accountHash, chooseKeptSchedule, forgetKeptList, getKeptSchedule, keepSchedule,
-  KEPT_LIST_KEY, KEPT_SCHEDULE_KEY, settleKeptSchedule, stopKeptSchedule, subscribeKeptSchedule,
+  KEPT_LIST_KEY, KEPT_SCHEDULE_KEY, KEPT_STOP_KEY, settleKeptSchedule, stopKeptSchedule, subscribeKeptSchedule,
 } from './keptSchedule.js';
 import { rememberSignedIn } from './signedInHint.js';
 
@@ -114,11 +114,62 @@ describe('the schedule that this device keeps', () => {
     stop();
   });
 
-  // Last: the switch holds until the page is opened again.
+  it('puts its newer list back when another tab stores an older one last', () => {
+    keptByAna();
+    keepSchedule('ana', new Set(['s3']), 3000);
+    const older = JSON.stringify({ account: ana, ids: ['s1'], at: 2000 });
+    localStorage.setItem(KEPT_LIST_KEY, older);
+    globalThis.dispatchEvent(new StorageEvent('storage', { key: KEPT_LIST_KEY, newValue: older }));
+    expect(getKeptSchedule().list).toEqual({ ids: ['s3'], at: 3000 });
+  });
+
+  it('puts no list back after another tab removed it', () => {
+    keptByAna();
+    localStorage.removeItem(KEPT_LIST_KEY);
+    globalThis.dispatchEvent(new StorageEvent('storage', { key: KEPT_LIST_KEY, newValue: null }));
+    expect(getKeptSchedule().list).toBeNull();
+  });
+
+  it.each([[true, true], [false, false]])('remembers the answer %s in this tab when the storage refuses it', (keep, full) => {
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    chooseKeptSchedule(ana, keep);
+    refuse.mockRestore();
+    expect(getKeptSchedule()).toEqual({ account: ana, keep: false, full, list: null });
+    keepSchedule('ana', new Set(['s1']), 1000);
+    expect(stored()).toEqual([null, null]);
+    settleKeptSchedule('ben');
+    expect(getKeptSchedule()).toBeNull();
+  });
+
+  // The last two: the switch holds until the page is opened again.
   it('removes everything when the saved copy is off, and a yes on the open page stores nothing', () => {
     keptByAna();
     stopKeptSchedule();
     keptByAna();
+    expect(stored()).toEqual([null, null]);
+  });
+
+  it('stops in the other open tabs when the saved copy is off, and leaves nothing behind', async () => {
+    vi.resetModules();
+    const tab = await import('./keptSchedule.js');
+    vi.resetModules();
+    const other = await import('./keptSchedule.js');
+    const yes = () => {
+      tab.chooseKeptSchedule(ana, true);
+      tab.keepSchedule('ana', new Set(['s1']), 1000);
+    };
+    yes();
+    expect(stored()[1].ids).toEqual(['s1']);
+    const { setItem } = Storage.prototype;
+    const said = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function put(...args) { setItem.apply(this, args); });
+    other.stopKeptSchedule();
+    expect(said.mock.calls).toEqual([[KEPT_STOP_KEY, '1']]);
+    said.mockRestore();
+    expect(localStorage.getItem(KEPT_STOP_KEY)).toBeNull();
+    expect(tab.keptScheduleStopped()).toBe(false);
+    globalThis.dispatchEvent(new StorageEvent('storage', { key: KEPT_STOP_KEY, newValue: '1' }));
+    expect(tab.keptScheduleStopped()).toBe(true);
+    yes();
     expect(stored()).toEqual([null, null]);
   });
 });

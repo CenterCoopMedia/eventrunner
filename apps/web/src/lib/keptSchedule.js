@@ -10,11 +10,18 @@ import { signedInHinted } from './signedInHint.js';
 // can never write over a "no" of another tab.
 export const KEPT_SCHEDULE_KEY = eventStorageKey('eventrunner:kept-schedule');
 export const KEPT_LIST_KEY = eventStorageKey('eventrunner:kept-schedule-list');
+// Written and removed at once: the storage event tells the other open tabs
+// that the saved copy is off.
+export const KEPT_STOP_KEY = eventStorageKey('eventrunner:kept-schedule-stop');
 
 let raw = '';
 let record = null;
 let copyOff = false;
 let full = false;
+// An answer that the browser had no room for: it counts in this tab only.
+let refused = null;
+// The last confirmed list of this tab: { uid, ids, at }.
+let latest = null;
 const listeners = new Set();
 
 /** FNV-1a. Synchronous, so a list is gone before another account is shown. */
@@ -29,7 +36,7 @@ function parse(text) {
 }
 
 /**
- * `full` says that this browser had no room for the list.
+ * `full` says that this browser had no room for the list, or for a yes.
  * @returns {{ account: string, keep: boolean, full: boolean, list: { ids: string[], at: number }|null }|null}
  */
 export function getKeptSchedule() {
@@ -39,12 +46,14 @@ export function getKeptSchedule() {
     choice = localStorage.getItem(KEPT_SCHEDULE_KEY);
     list = localStorage.getItem(KEPT_LIST_KEY);
   } catch { /* Nothing is kept. */ }
-  const next = `${choice}\n${list}\n${full}`;
+  const next = `${choice}\n${list}\n${full}\n${JSON.stringify(refused)}`;
   if (next !== raw) {
     raw = next;
     const { account, keep } = parse(choice);
     const { account: owner, ids, at } = parse(list);
-    record = typeof account !== 'string' || typeof keep !== 'boolean' ? null : {
+    record = typeof account !== 'string' || typeof keep !== 'boolean'
+      ? refused && { account: refused.account, keep: false, full: refused.keep, list: null }
+      : {
       account, keep, full,
       list: keep && owner === account && Array.isArray(ids) && Number.isFinite(at)
         ? { ids: ids.filter((id) => typeof id === 'string'), at } : null,
@@ -71,21 +80,27 @@ function tell() {
 }
 
 export function subscribeKeptSchedule(listener) {
-  const onStorage = (event) => {
-    if ([KEPT_SCHEDULE_KEY, KEPT_LIST_KEY, null].includes(event.key)) listener();
-  };
   listeners.add(listener);
-  globalThis.addEventListener('storage', onStorage);
-  return () => {
-    listeners.delete(listener);
-    globalThis.removeEventListener('storage', onStorage);
-  };
+  return () => listeners.delete(listener);
 }
+
+// Other tabs. This listens from the first load, so that a page opened later in
+// this tab knows as well.
+globalThis.addEventListener?.('storage', ({ key, newValue }) => {
+  if (key === KEPT_STOP_KEY && newValue) {
+    copyOff = true;
+    dropKeptSchedule();
+  } else if ([KEPT_SCHEDULE_KEY, KEPT_LIST_KEY, null].includes(key)) {
+    // Two tabs can store at the same moment, and the older list can land last.
+    if (key === KEPT_LIST_KEY && latest && parse(newValue).at < latest.at) keepSchedule(latest.uid, latest.ids, latest.at);
+    tell();
+  }
+});
 
 /** The reader's answer. A "no" takes the list with it. */
 export function chooseKeptSchedule(account, keep) {
   full = false;
-  write(KEPT_SCHEDULE_KEY, { account, keep });
+  refused = write(KEPT_SCHEDULE_KEY, { account, keep }) ? null : { account, keep };
   if (!keep) write(KEPT_LIST_KEY, null);
   tell();
 }
@@ -102,6 +117,7 @@ export function keepSchedule(uid, ids, at) {
   const account = accountHash(uid);
   // Another tab can have stored a later answer.
   if (!mayKeep(account) || getKeptSchedule().list?.at > at) return;
+  latest = { uid, ids, at };
   full = !write(KEPT_LIST_KEY, { account, ids: [...ids], at });
   // A "no" or a sign-out in another tab can land just before the write.
   if (!mayKeep(account)) write(KEPT_LIST_KEY, null);
@@ -119,14 +135,20 @@ export function forgetKeptList() {
  * tab that has not heard of it yet stores no list.
  */
 export function dropKeptSchedule() {
+  refused = null;
+  latest = null;
   write(KEPT_SCHEDULE_KEY, null);
   forgetKeptList();
 }
 
-/** The saved copy of the site is off: nothing stays, and this page stores nothing more. */
+/** The saved copy of the site is off: nothing stays, and no open page stores anything more. */
 export function stopKeptSchedule() {
   copyOff = true;
   dropKeptSchedule();
+  try {
+    localStorage.setItem(KEPT_STOP_KEY, '1');
+    localStorage.removeItem(KEPT_STOP_KEY);
+  } catch { /* No room for this is no room for a list. */ }
 }
 
 export const keptScheduleStopped = () => copyOff;
