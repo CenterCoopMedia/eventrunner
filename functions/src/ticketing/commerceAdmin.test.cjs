@@ -743,7 +743,7 @@ test('My tickets batches unique Stripe order reads for the claimed page and stil
   };
   const handler = createTicketingMyTicketsHandler({ db, provider, auth });
   const first = await call(handler, {}, 'first');
-  assert.deepEqual(first.body.tickets.map((entry) => entry.externalId), ['claimed-00', 'claimed-02', 'claimed-03']);
+  assert.deepEqual(first.body.tickets.map((entry) => entry.externalId), ['claimed-00', 'claimed-02', 'claimed-03', 'claimed-07']);
   assert.equal(first.body.nextCursor, 'claimed-50');
   assert.deepEqual(batches, [['order-1', 'wrong-event', 'order-2', 'missing', 'wrong-account', 'wrong-mode']]);
 
@@ -751,6 +751,87 @@ test('My tickets batches unique Stripe order reads for the claimed page and stil
   assert.deepEqual(second.body.tickets.map((entry) => entry.externalId), ['claimed-51']);
   assert.equal(second.body.nextCursor, null);
   assert.deepEqual(batches[1], ['next-page-order']);
+});
+
+// A site that starts to sell tickets keeps the ones its organizer imported before (#1804).
+test('every reader of a ticket takes an imported one beside a sold one', async () => {
+  const { createTicketingVerifyOrderHandler } = require('./registration.cjs');
+  const { createStripeProvider } = require('./providers/stripe.cjs');
+  const { internals: { readEventStats } } = require('../admin/eventStats.cjs');
+  const { createExportEventDataHandler } = require('../admin/dataExport.cjs');
+  const imported = {
+    externalId: 'SHEET-7', orderId: 'SHEET-7', provider: 'manual', eventId: null, ticketClass: 'Member', email: 'ida@example.org',
+    firstName: 'Ida', lastName: 'Import', quantity: 1, status: 'valid', claimedByUid: null, claimedAt: null, createdAt: NOW, updatedAt: NOW,
+  };
+  const db = dbFor({
+    'tickets/ticket-1': { ...ticket, claimedByUid: 'ida' },
+    'tickets/SHEET-7': imported,
+    'tickets/SHEET-8': { ...imported, externalId: 'SHEET-8', orderId: 'SHEET-8', email: 'off@example.org', status: 'cancelled' },
+    'users/ida': { email: 'ida@example.org', registrationStatus: 'pending', approvalSource: null },
+  });
+
+  // Claimed by the attendee, by the number in the organizer's list.
+  const live = createStripeProvider({ db, env: { EVENT_TICKETING_EVENT_ID: provider.externalEventId, EVENT_STRIPE_ACCOUNT_ID: provider.stripeAccountId, EVENT_STRIPE_MODE: 'test' } });
+  const verify = createTicketingVerifyOrderHandler({ db, provider: live, auth, getConfig, now: () => NOW, log: { error() {}, warn() {} } });
+  assert.equal((await call(verify, { orderNumber: 'SHEET-7' }, 'first')).statusCode, 404, 'another address claims nothing');
+  assert.equal((await call(verify, { orderNumber: 'SHEET-8' }, 'off')).statusCode, 404, 'a cancelled ticket is not claimed');
+  assert.equal((await call(verify, { orderNumber: 'SHEET-7' }, 'ida')).body.claimed, 1);
+  assert.equal(db.read('users', 'ida').registrationStatus, 'ticketed');
+
+  // The attendee's ticket page.
+  const mine = await call(createTicketingMyTicketsHandler({ db, provider, auth }), {}, 'ida');
+  assert.deepEqual(mine.body.tickets.map((entry) => entry.externalId), ['SHEET-7', 'ticket-1']);
+
+  // The door.
+  const scan = (ticketId) => call(checkIn(db), { action: 'checkIn', ticketId });
+  const first = await scan('SHEET-7');
+  assert.equal(first.body.result, 'checked_in');
+  assert.equal(first.body.ticket.firstName, 'Ida');
+  assert.equal((await scan('SHEET-7')).body.result, 'already_checked_in');
+  assert.equal((await scan('ticket-1')).body.result, 'checked_in');
+  assert.equal((await scan('SHEET-8')).body.result, 'invalid');
+  const log = (await db.collection('admin_logs').get()).docs.map((doc) => doc.data()).find((row) => row.ticketIds?.includes('SHEET-7'));
+  assert.deepEqual([log.action, log.docPath, log.orderId], ['ticketing.checked-in', 'tickets/SHEET-7', null]);
+
+  // The staff ticket list, by name, page by page.
+  const list = (body) => call(admin(db), { action: 'tickets', ...body });
+  assert.deepEqual((await list({ search: 'import', status: 'valid' })).body.tickets.map((row) => [row.id, row.imported]), [['SHEET-7', true]]);
+  const page = (await list({ limit: 2 })).body;
+  assert.deepEqual(page.tickets.map((row) => row.id), ['SHEET-7', 'SHEET-8']);
+  assert.deepEqual((await list({ limit: 2, cursor: page.nextCursor })).body.tickets.map((row) => [row.id, row.imported]), [['ticket-1', false], ['ticket-2', false]]);
+
+  // The counts and the admissions export.
+  const stats = await readEventStats({ db, now: () => NOW.getTime() });
+  assert.deepEqual([stats.tickets.total, stats.tickets.byStatus.valid, stats.tickets.unclaimed], [4, 3, 1]);
+  const exporter = createExportEventDataHandler({ db, auth, getConfig, now: () => NOW, log: { info() {}, warn() {}, error() {} } });
+  const file = await call(exporter, { dataset: 'admissions' }, 'operator');
+  assert.equal(file.statusCode, 200, JSON.stringify(file.body));
+  assert.match(JSON.stringify(file.body), /SHEET-7/);
+  assert.match(JSON.stringify(file.body), /ticket-1/);
+
+  // An operator takes back an arrival.
+  const { confirmationVersion } = (await scan('SHEET-7')).body.ticket;
+  const undone = await call(checkIn(db), { action: 'undo', ticketId: 'SHEET-7', reason: 'Wrong person.', confirmed: true, expectedVersion: confirmationVersion }, 'operator');
+  assert.equal(undone.body.result, 'corrected');
+  assert.equal(db.read('tickets', 'SHEET-7').checkedInAt, null);
+});
+
+test('an imported ticket of a revoked account is refused, and another source stays invalid', async () => {
+  const db = dbFor({
+    'tickets/ticket-1': { ...ticket, provider: 'manual', claimedByUid: 'revoked' }, 'users/revoked': { registrationStatus: 'revoked' },
+    'tickets/ticket-2': { ...ticket, externalId: 'ticket-2', provider: 'eventbrite' },
+  });
+  for (const ticketId of ['ticket-1', 'ticket-2']) assert.equal((await call(checkIn(db), { action: 'checkIn', ticketId })).body.result, 'invalid');
+});
+
+test('a wrong-day scan offers the imported ticket of the same person', async () => {
+  const db = dbFor({
+    'config/event': EVENT_DAYS, 'tickets/ticket-1': { ...ticket, dayIds: ['two'] },
+    'tickets/SHEET-7': { ...ticket, externalId: 'SHEET-7', orderId: 'SHEET-7', provider: 'manual', ticketClass: 'Member' },
+  });
+  const scan = await call(checkInAt(db, '2027-05-13T14:00:00Z'), { action: 'checkIn', ticketId: 'ticket-1' });
+  assert.equal(scan.body.result, 'wrong_day');
+  assert.deepEqual(scan.body.otherTicket, { id: 'SHEET-7', ticketClass: 'Member' });
 });
 
 test('My tickets preserves manual and Eventbrite claimed-ticket access', async () => {
