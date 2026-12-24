@@ -997,7 +997,7 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
           audit(tx, logRef, { action: 'check-in-corrected', actor, now, ...subject, reason, details: { arrival: iso(ticket.checkedInAt) } });
           return { result: 'corrected', ticket: reviewedTicket({ ...ticket, ...patch }) };
         }
-        const why = ticket.status !== 'valid' ? ticket.status : !paid ? 'unpaid'
+        const why = ticket.status !== 'valid' ? ticket.status || 'unknown' : !paid ? 'unpaid'
           : account?.exists && account.data().registrationStatus === 'revoked' ? 'revoked' : null;
         if (why) return { result: 'invalid', why, ticket: dto };
         const at = now();
