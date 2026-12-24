@@ -22,7 +22,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect } from '@playwright/test';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -66,6 +66,21 @@ export async function dirtyDraftStamps() {
     }
   }
   return stamps;
+}
+
+// The public records of a site: what a visitor sees counted or drawn. A draft
+// and a speaker's public copy belong to the record they come from.
+export const SEEDED_RECORDS_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.tmp', 'seeded-records.json');
+const recordCollection = (collection) => collection.replace(/_(?:drafts|public)$/, '');
+export const isPublicRecord = (collection) => ['speakers', ...PUBLISHABLE_COLLECTIONS].includes(recordCollection(collection));
+export const recordKey = (docPath) => {
+  const [collection, id] = docPath.split('/');
+  return `${recordCollection(collection)}/${id}`;
+};
+export async function publicRecordKeys() {
+  const collections = (await adminDb().listCollections()).filter(({ id }) => isPublicRecord(id));
+  const lists = await Promise.all(collections.map((collection) => collection.listDocuments()));
+  return [...new Set(lists.flat().map((ref) => recordKey(ref.path)))];
 }
 
 /** The `expected` a screen that shows this record sends with a delete (#2265), as the database holds it now. */

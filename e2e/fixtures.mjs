@@ -5,8 +5,8 @@
 //
 // Specs in one shard share one emulator suite, so a document one spec file
 // leaves behind is there for every later file. When the first test of a new
-// file starts, this removes what the previous file left in two kinds of
-// documents that only ever grow during a run:
+// file starts, this removes what the previous file left in three kinds of
+// documents:
 //
 // - Edit holds. Playwright closes a test's pages by closing the context, which
 //   fires no pagehide, so the release the app sends when an editor leaves
@@ -14,29 +14,34 @@
 //   Holds do not expire, so a later spec that edits the record as another
 //   user would get a read-only page.
 // - Abuse counters: the OTP send ceiling and every *_rate_limits bucket.
+// - Public records the seed does not hold: sessions, speakers, sponsors,
+//   updates, pages and the other published collections, with their drafts.
+//   A later spec would count them or draw them on a page it measures. A
+//   seeded record that a spec changes is that spec's own to restore.
 //
 // The new file's beforeAll has already run by then, so only documents that
 // are unchanged since the previous file's last test ended are removed; what
-// the new file wrote stays. Each removed hold is logged with its spec.
+// the new file wrote stays. Each removed hold and record is logged with its
+// spec.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test as base } from '@playwright/test';
-import { adminDb } from './helpers.mjs';
+import { adminDb, isPublicRecord, recordKey, SEEDED_RECORDS_FILE } from './helpers.mjs';
 
 export * from '@playwright/test';
 
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const isLeftover = (collection) => collection === 'edit_holds' || collection === 'auth_send_ceiling' || collection.endsWith('_rate_limits');
+const isGrowing = (collection) => collection === 'edit_holds' || collection === 'auth_send_ceiling' || collection.endsWith('_rate_limits');
 
-/** Path → content digest of every document in the leftover collections. */
+/** Path → content digest of every document a spec file may have left. */
 async function leftovers() {
-  const state = new Map();
-  for (const collection of await adminDb().listCollections()) {
-    if (!isLeftover(collection.id)) continue;
-    for (const doc of (await collection.get()).docs) state.set(doc.ref.path, digest(doc.data()));
-  }
-  return state;
+  const seeded = new Set(JSON.parse(fs.readFileSync(SEEDED_RECORDS_FILE, 'utf8')));
+  const collections = (await adminDb().listCollections()).filter(({ id }) => isGrowing(id) || isPublicRecord(id));
+  const snapshots = await Promise.all(collections.map((collection) => collection.get()));
+  return new Map(snapshots.flatMap(({ docs }) => docs)
+    .filter(({ ref }) => !(isPublicRecord(ref.parent.id) && seeded.has(recordKey(ref.path))))
+    .map((doc) => [doc.ref.path, digest(doc.data())]));
 }
 
 async function removeLeftovers(file, atEnd) {
@@ -46,6 +51,7 @@ async function removeLeftovers(file, atEnd) {
     if (atEnd.get(docPath) !== value) continue;
     await db.doc(docPath).delete();
     if (docPath.startsWith('edit_holds/')) console.log(`[e2e-state] ${file} left edit hold ${docPath.slice('edit_holds/'.length)}; removed`);
+    else if (isPublicRecord(docPath.split('/')[0])) console.log(`[e2e-state] ${file} left record ${docPath}; removed`);
     else counters += 1;
   }
   if (counters) console.log(`[e2e-state] ${file} left ${counters} rate-limit documents; removed`);

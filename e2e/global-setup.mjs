@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { isPubliclyVisibleSpeaker } from 'shared/speaker';
 import { serveBundle } from './bundle.mjs';
 import consoleChecks from '../console/functions/src/checks.cjs';
-import { adminDb } from './helpers.mjs';
+import { adminDb, publicRecordKeys, SEEDED_RECORDS_FILE } from './helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..');
@@ -72,6 +72,9 @@ function run(script, args) {
 
 export default async function globalSetup() {
   await seed();
+  // What fixtures.mjs keeps between spec files.
+  fs.mkdirSync(path.dirname(SEEDED_RECORDS_FILE), { recursive: true });
+  fs.writeFileSync(SEEDED_RECORDS_FILE, JSON.stringify(await publicRecordKeys()));
   // The text-settings, console-only and organization runs have no bundled spec.
   if (organizationSite || process.env.PLAYWRIGHT_TEXT_SETTINGS === 'true' || process.env.PLAYWRIGHT_CONSOLE_ONLY === 'true') return undefined;
   return serveBundle();
