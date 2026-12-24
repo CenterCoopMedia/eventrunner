@@ -1,6 +1,6 @@
 // Accent colors taken from the home page image (#1736). Pure color work,
 // except readImagePixels, which draws the image small on a canvas.
-import { BRAND_MIN_CONTRAST, rgbToHex, stepToContrast } from 'shared/theme';
+import { BRAND_MIN_CONTRAST, contrastRatio, rgbToHex, stepToContrast } from 'shared/theme';
 
 export const MAX_SUGGESTIONS = 5;
 const SAMPLE_EDGE = 96;
@@ -55,6 +55,21 @@ export function imageColors(pixels) {
 const distance = (a, b) => Math.hypot(...a.map((channel, index) => channel - b[index]));
 
 /**
+ * The color, moved until it passes on the ground. On a mid-tone ground
+ * stepToContrast goes toward white, which cannot pass there. Black can, so
+ * the color is darkened instead.
+ */
+function passing(rgb, ground) {
+  const stepped = stepToContrast(rgb, ground, BRAND_MIN_CONTRAST);
+  if (contrastRatio(stepped, ground) >= BRAND_MIN_CONTRAST) return stepped;
+  for (let keep = 0.99; keep > 0; keep -= 0.01) {
+    const darker = rgb.map((channel) => Math.round(channel * keep));
+    if (contrastRatio(darker, ground) >= BRAND_MIN_CONTRAST) return darker;
+  }
+  return [0, 0, 0];
+}
+
+/**
  * Each color as an accent that passes Branding's contrast check on the page
  * background of both modes. Colors that come out alike are offered once.
  *
@@ -66,8 +81,8 @@ export function suggestAccents(colors, palettes) {
   const picked = [];
   for (const { name, rgb } of colors) {
     if (picked.length === MAX_SUGGESTIONS) break;
-    const light = stepToContrast(rgb, palettes.light.surface, BRAND_MIN_CONTRAST);
-    const dark = stepToContrast(rgb, palettes.dark.surface, BRAND_MIN_CONTRAST);
+    const light = passing(rgb, palettes.light.surface);
+    const dark = passing(rgb, palettes.dark.surface);
     if (picked.some((other) => distance(other.light, light) < MIN_DISTANCE && distance(other.dark, dark) < MIN_DISTANCE)) continue;
     picked.push({ name, light, dark });
   }

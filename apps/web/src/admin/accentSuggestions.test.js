@@ -52,6 +52,16 @@ describe('suggestAccents', () => {
     expect(hexToRgb(accent.light)).toEqual([20, 60, 200]);
   });
 
+  it('passes the check on every grey page background, mid-tones included', () => {
+    for (let level = 0; level <= 255; level += 1) {
+      const surface = [level, level, level];
+      for (const rgb of wheel) {
+        const [accent] = suggestAccents([{ name: 'Any', rgb }], { light: { surface }, dark: { surface } });
+        expect(contrastRatio(hexToRgb(accent.light), surface)).toBeGreaterThanOrEqual(BRAND_MIN_CONTRAST);
+      }
+    }
+  });
+
   it('offers colors that come out alike once', () => {
     expect(suggestAccents([{ name: 'Blue', rgb: [20, 60, 200] }, { name: 'Sky blue', rgb: [20, 70, 205] }], palettes)).toHaveLength(1);
   });
