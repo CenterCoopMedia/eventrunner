@@ -89,7 +89,9 @@ async function finish(ctx, label, origin, operation) {
   let current = operation;
   for (let poll = 0; !current.done; poll += 1) {
     if (poll >= 240) throw new Error(`${label}: the operation did not finish`);
-    await ctx.deps.sleep(5000);
+    // Look first: a purge waits for the deletes of some 200 functions one by
+    // one, and most are done before their turn.
+    if (poll) await ctx.deps.sleep(5000);
     current = await google(ctx, label, `${origin}/${current.name}`);
   }
   if (current.error) throw new Error(`${label}: operation failed (${current.error.code || 'unknown'})`);

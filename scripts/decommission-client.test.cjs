@@ -618,6 +618,28 @@ test('purge-now turns delete protection off for a confirmed site with no people,
   assert.ok(s.logs.includes('database: no attendees, sign-ups, orders or messages; delete protection turned off'));
 });
 
+test('purge-now sleeps only for a function delete that still runs when its turn comes', async () => {
+  const s = setup({ protectedDatabase: true, clientDb: peopleDb() });
+  const fetch = s.deps.fetch;
+  const looks = [];
+  s.deps.fetch = async (url, init = {}) => {
+    const { host, pathname } = new URL(url);
+    if (host !== 'cloudfunctions.googleapis.com') return fetch(url, init);
+    if (pathname.includes('/operations/')) {
+      looks.push(pathname);
+      // The first delete is done at the first look, the second at its second look.
+      return answer({ name: pathname.slice(4), done: looks.length !== 2 });
+    }
+    const response = await fetch(url, init);
+    return init.method === 'DELETE' ? answer({ name: `operations/${pathname.split('/').at(-1)}`, done: false }) : response;
+  };
+  const slept = [];
+  s.deps.sleep = async (ms) => { slept.push(ms); };
+  assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
+  assert.equal(looks.length, 3);
+  assert.deepEqual(slept.filter((ms) => ms === 5000), [5000]);
+});
+
 test('purge-now keeps a protected site that holds people, or that it cannot count, untouched', async () => {
   const failed = new Error('PERMISSION_DENIED');
   const cases = [
