@@ -15,8 +15,8 @@ const cardClass = 'rounded-brand-lg border-hairline border-rule-hairline bg-surf
 export default function RegistrationReminderCard({ onWaitingChange }) {
   const { user } = useAuth();
   const { text } = usePublicLanguage();
-  const { status, questionCount, targets, saved } = useRegistrationTargets(user);
-  const waiting = status === 'loading' && !questionCount;
+  const { status, questionCount, targets, saved, unanswered } = useRegistrationTargets(user);
+  const waiting = status === 'loading' && !questionCount && !unanswered;
   useLayoutEffect(() => {
     onWaitingChange?.(waiting);
   }, [onWaitingChange, waiting]);

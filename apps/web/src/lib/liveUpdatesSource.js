@@ -102,9 +102,10 @@ function listenLiveUpdates({ db, collection, limit, onSnapshot, orderBy, query, 
   );
 
   // A list that a server-private grant decides waits for the server
-  // (afterServerConfirms); the narrower and exempt lists do not.
+  // (afterServerConfirms); the narrower and exempt lists do not. With no
+  // connection each list is empty until the server answers.
   const listen = (target, onRows, onError) => onRefused
-    ? onSnapshot(target, SERVER_CONFIRMATION, afterServerConfirms(onRows), onError)
+    ? onSnapshot(target, SERVER_CONFIRMATION, afterServerConfirms(onRows, onRows), onError)
     : onSnapshot(target, onRows, onError);
 
   const onListenerError = (label) => (error) => {
@@ -115,6 +116,9 @@ function listenLiveUpdates({ db, collection, limit, onSnapshot, orderBy, query, 
     // Fail soft: the caller keeps its last-known merged rows;
     // subscribeWithRetry re-attaches a fresh listener after a delay.
     console.warn(`live_updates (${label}) subscription failed; keeping last-known rows and retrying.`, error);
+    // Until both have answered there is no feed: half of one could miss a
+    // pinned entry. The caller learns that it need not wait for the retry.
+    if (pinnedDocs === null || recentDocs === null) onNext([]);
   };
 
   const unsubPinned = subscribeWithRetry(

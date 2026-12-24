@@ -47,6 +47,7 @@ import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { subscribeRegistrationForm } from '../lib/registrationFormSource.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { TicketingRequestError, ticketingRequest } from '../lib/ticketingCommerce.js';
+import { SECURITY_CHECK } from '../lib/securityCheck.js';
 import { answerWords, closedReasonWords, questionWords, refusalWords } from '../lib/ticketingSpanish.js';
 import {
   forgetCheckoutAttempt, newTicketingRequestId, readCheckoutAttempt, rememberCheckoutAttempt, safeCheckoutUrl,
@@ -487,12 +488,15 @@ export default function Tickets() {
         // A missing profile rejects a first submission before reservation. A
         // retry can already hold seats from an earlier uncertain response.
         const profileRejectedBeforeCreation = startingNewCheckout && err.code === 'account-not-ready';
+        // The gate refuses before the server reads the order. As above, a retry
+        // can already have one.
+        const refusedAtGate = startingNewCheckout && err.code === SECURITY_CHECK;
         const catalogChanged = err.code === 'catalog-changed';
         // Both refuse the answers before any order exists.
         const formChanged = err.code === 'form-changed';
         // stripeCheckout refuses bad answers as invalid-checkout.
         const answerErrors = err.code === 'invalid-checkout' && body.resume !== true ? answerErrorsOf(err.message, body.lines, sentForm) : null;
-        if (missingSavedCheckout || profileRejectedBeforeCreation || catalogChanged || formChanged || answerErrors || NO_ORDER_CODES.includes(err.code)) {
+        if (missingSavedCheckout || profileRejectedBeforeCreation || refusedAtGate || catalogChanged || formChanged || answerErrors || NO_ORDER_CODES.includes(err.code)) {
           forgetCheckoutAttempt(uid);
           requestRef.current = null;
           setSaved({ uid, attempt: null });
@@ -528,7 +532,8 @@ export default function Tickets() {
         if (!profileRejectedBeforeCreation && (err.code === 'network' || err.code === 'unknown' || err.status >= 500)) {
           setCheckoutUnconfirmed(true);
         }
-        setRequestFailure({ words: refusalWords(err) });
+        const words = refusalWords(err);
+        setRequestFailure({ words: refusedAtGate ? [`${words[0]} No order was made.`, `${words[1]} No se creó ningún pedido.`] : words });
       }
     } finally {
       if (submittingRef.current === controller) {

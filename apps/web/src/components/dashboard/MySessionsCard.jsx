@@ -29,8 +29,8 @@ export default function MySessionsCard({ onWaitingChange }) {
   const { language, text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
   const { scheduleData } = useContent();
-  const { bookmarkedIds, loading } = useMyBookmarks();
-  const waiting = Boolean(features.sessionBookmarks) && loading;
+  const { bookmarkedIds, loading, unread, unanswered } = useMyBookmarks();
+  const waiting = Boolean(features.sessionBookmarks) && loading && !unanswered;
   useLayoutEffect(() => {
     onWaitingChange?.(waiting);
   }, [onWaitingChange, waiting]);
@@ -74,7 +74,9 @@ export default function MySessionsCard({ onWaitingChange }) {
       {upcoming.length === 0 ? (
         <>
           <p className="mt-xs text-body text-text-secondary">
-            {text('Bookmark sessions from the schedule and the next ones up show here.', 'Guarda sesiones en el programa y aquí verás las próximas.')}
+            {unread || unanswered
+              ? text('Your saved sessions could not be loaded. They show here when the connection is back.', 'No se pudieron cargar tus sesiones guardadas. Aparecerán aquí cuando vuelva la conexión.')
+              : text('Bookmark sessions from the schedule and the next ones up show here.', 'Guarda sesiones en el programa y aquí verás las próximas.')}
           </p>
           <Link
             to="/schedule"

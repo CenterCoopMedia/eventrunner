@@ -10,12 +10,13 @@ import { keepSchedule } from '../lib/keptSchedule.js';
 import { subscribeMyBookmarks } from '../lib/bookmarksSource.js';
 
 /**
- * @returns {{ bookmarkedIds: Set<string>, loading: boolean, unread: boolean }}
+ * @returns {{ bookmarkedIds: Set<string>, loading: boolean, unread: boolean, unanswered: boolean }}
  *   `loading` is true only for the brief window before the first snapshot
  *   (or immediately-resolved empty set for a signed-out user) arrives —
  *   callers that gate a whole view on this should treat `loading` the same
  *   way ContentContext's `loading` is documented: rare, but real for this
- *   listener's first tick.
+ *   listener's first tick. `unanswered`: still loading, and the server cannot
+ *   be reached for now.
  */
 export function useMyBookmarks() {
   const { user } = useAuth();
@@ -23,6 +24,7 @@ export function useMyBookmarks() {
   const [loading, setLoading] = useState(Boolean(user));
   // The read failed before any answer, so an empty set says nothing.
   const [unread, setUnread] = useState(false);
+  const [unanswered, setUnanswered] = useState(false);
   // The server's last answer: { uid, ids, at }.
   const [confirmed, setConfirmed] = useState(null);
   const { attendeeAccess, profileReady } = useProfile();
@@ -39,6 +41,7 @@ export function useMyBookmarks() {
     let current = true;
     let answered = false;
     setUnread(false);
+    setUnanswered(false);
     setBookmarkedIds(new Set());
     setLoading(Boolean(user));
     const unsubscribe = subscribeMyBookmarks(
@@ -56,6 +59,7 @@ export function useMyBookmarks() {
         setUnread(!answered);
         setLoading(false);
       },
+      () => { if (current) setUnanswered(true); },
     );
     return () => {
       current = false;
@@ -70,5 +74,5 @@ export function useMyBookmarks() {
     if (keep && user?.uid && profileReady && attendeeAccess && confirmed?.uid === user.uid) keepSchedule(user.uid, confirmed.ids, confirmed.at);
   }, [keep, user?.uid, profileReady, attendeeAccess, confirmed]);
 
-  return { bookmarkedIds, loading, unread };
+  return { bookmarkedIds, loading, unread, unanswered: loading && unanswered };
 }

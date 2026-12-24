@@ -81,6 +81,9 @@ export function ProfileProvider({ children }) {
   const profileConfirmed = own.confirmed;
   const profileReady = own.ready;
   const profileFailed = own.failed;
+  // No document yet, and the read failed or the browser answered it from its
+  // empty cache because the server cannot be reached (#2504).
+  const profileUnanswered = own.uid !== null && !own.seeded && !own.confirmed;
   const profileComplete = own.complete;
 
   // Runs again when the sign-in answer lands after the document.
@@ -114,9 +117,10 @@ export function ProfileProvider({ children }) {
       profileConfirmed,
       profileReady,
       profileFailed,
+      profileUnanswered,
       saveProfile,
     };
-  }, [uid, profile, seeded, profileConfirmed, profileReady, profileFailed, profileComplete, isAdmin, saveProfile]);
+  }, [uid, profile, seeded, profileConfirmed, profileReady, profileFailed, profileUnanswered, profileComplete, isAdmin, saveProfile]);
 
   // The server says that there is no account document, or no access: this
   // device keeps no schedule for the account, whatever page is open.
