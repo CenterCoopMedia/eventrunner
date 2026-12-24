@@ -310,7 +310,8 @@ async function clearLeftovers(deps) {
  */
 async function clearScreenshots(deps) {
   const { db } = deps;
-  const { done = [] } = (await recordRef(db).get()).data();
+  // Another run can have finished everything, which removes `done`. This stops then.
+  const { record: { done = [] } } = await db.runTransaction((tx) => requireDue(tx, deps));
   if (!WITH_SCREENSHOTS.every((name) => done.includes(name))) throw new Error('the requests and the feedback are not deleted yet');
   // The screenshots first: one is stored in the same write as its request, so the second read finds that request.
   const shots = await db.collection(SCREENSHOT_COLLECTION).select().get();
@@ -427,7 +428,9 @@ async function deleteConference(deps, subject) {
       if (!failed && cleared === 0) await finish(deps);
     }
   } catch (err) {
-    if (err instanceof Stopped || err instanceof OutOfTime) return { failed, cutOff: err instanceof OutOfTime };
+    // Nothing is left to try again: another run finished, or the date or the switch changed.
+    if (err instanceof Stopped) return { failed: false, cutOff: false };
+    if (err instanceof OutOfTime) return { failed, cutOff: true };
     throw err;
   }
   return { failed, cutOff: false };

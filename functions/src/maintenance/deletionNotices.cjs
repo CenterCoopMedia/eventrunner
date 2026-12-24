@@ -144,8 +144,8 @@ const TWO_EVENTS = 'two-events';
 /** One alert for each step. telemetry/systemErrors.cjs sends it when the row is made. */
 const alertRefFor = (db, { claim, key, endsAt }, step) => db.collection('system_errors')
   .doc(crypto.createHash('sha256').update(`${claim}:${key}:${endsAt}:${step}`).digest('hex'));
-const alertRow = ({ claim, key }, step, at, message) => ({
-  kind: ALERT, claim, key, step, message, stack: null, url: null, userAgent: null, context: `${NOTICES}/${key}`,
+const alertRow = ({ claim, key, endsAt }, step, at, message) => ({
+  kind: ALERT, claim, key, endsAt, step, message, stack: null, url: null, userAgent: null, context: `${NOTICES}/${key}`,
   ipHash: null, resolved: false, alertedAt: null, createdAt: at,
 });
 
@@ -177,7 +177,8 @@ async function closeAlerts({ db, nowMs, claim, sinceMs, failed = new Set(), twoE
       if (alert?.resolved !== false) return;
       const [endsAt, record] = await Promise.all([endOf(tx, alert.key), tx.get(db.collection(NOTICES).doc(alert.key)).then((snap) => snap.data())]);
       const holds = { failed: failed.has(alert.key), [TWO_EVENTS]: twoEvents }[alert.step] ?? Boolean(recordFor(record, endsAt).waiting);
-      if (!covers(sinceMs, endsAt) || !holds) tx.update(ref, { resolved: true, resolvedAt: new Date(nowMs), resolvedBy: CLOSER });
+      // An alert of an earlier date names a deletion that is no longer planned.
+      if (alert.endsAt !== endsAt || !covers(sinceMs, endsAt) || !holds) tx.update(ref, { resolved: true, resolvedAt: new Date(nowMs), resolvedBy: CLOSER });
     });
   }
 }
