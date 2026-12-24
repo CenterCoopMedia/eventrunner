@@ -229,14 +229,17 @@ test('a site that sells with Stripe now tells the console once', async () => {
   assert.equal(calls.length, 0);
   await assert.rejects(report(), { code: 'console-unavailable' });
   assert.ok(begun(), 'the next run tries again');
-  answer = () => json({ connected: true });
+  answer = () => json({ done: false, connected: true });
+  assert.equal(await report(), false);
+  assert.ok(begun(), 'another run still has to finish');
+  answer = () => json({ done: true, connected: true });
   assert.equal(await report(), true);
   assert.equal(calls.at(-1).url, 'https://console.example/api/siteStripeStarted');
   assert.deepEqual([begun(), mark()], [undefined, undefined]);
   assert.equal(await report(), false);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
 
-  const gone = setup({ connection: null, docs, answer: () => json({ connected: false }) });
+  const gone = setup({ connection: null, docs, answer: () => json({ done: true, connected: false }) });
   await reportStripeStart({ db: gone.db, provider, now: () => NOW, consoleDeps: gone.consoleDeps });
   assert.deepEqual([gone.begun(), gone.mark()], [undefined, { ended: true, at: NOW }], 'the Owner disconnected before the change, so the page asks for Stripe again');
 });

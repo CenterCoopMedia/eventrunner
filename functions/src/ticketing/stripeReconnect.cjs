@@ -163,7 +163,9 @@ async function reportStripeStart({ db, provider, now = () => new Date(), console
   const policy = await checkDemoWrites({ db });
   throwIfDemoPolicyUnavailable(policy);
   if (!policy.ok) return false;
-  const { connected } = await callConsole({ log: console, ...consoleDeps }, 'siteStripeStarted', {});
+  const { connected, done } = await callConsole({ log: console, ...consoleDeps }, 'siteStripeStarted', {});
+  // Another run still has to write its settings. The next check asks again.
+  if (done !== true) return false;
   if (connected === false) await endStripeConnection(db, now);
   await ref.delete();
   return true;

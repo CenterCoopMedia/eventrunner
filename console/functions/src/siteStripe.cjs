@@ -36,6 +36,7 @@ const { createHash, randomBytes } = require('node:crypto');
 const { ConsoleError } = require('./http.cjs');
 const { toMillis } = require('./access.cjs');
 const { BUILT_STATUSES, liveConnection } = require('./connectionState.cjs');
+const { reviewedAnswers } = require('./reviewAccess.cjs');
 const { takeSlot } = require('./rateLimit.cjs');
 const { requireSite } = require('./siteIdentity.cjs');
 const { STRIPE_ROUTE_COLLECTION } = require('./stripeWebhooks.cjs');
@@ -79,10 +80,14 @@ async function siteHosts(db, appId, { domain, site } = {}) {
   return [domain, ...(site ? [`${site}.web.app`, `${site}.firebaseapp.com`] : []), ...mounted].filter(Boolean);
 }
 
-/** A first connection can start again until the site sells with Stripe. A site that was built with Stripe has no first one. */
+/**
+ * A first connection can start again until the site sells with Stripe. A site
+ * that was built with Stripe has no first one. A connection alone does not say
+ * that: an Owner can connect Stripe during setup and then choose a spreadsheet.
+ */
 function requireFirst(app, build) {
   const { state } = app.stripeStart || {};
-  if (state === 'done' || (!state && (build.stripeRouteAccountId || liveConnection(app.connections, PROVIDER)))) {
+  if (state === 'done' || (!state && (build.stripeRouteAccountId || reviewedAnswers(app).tickets?.choice === PROVIDER))) {
     throw new ConsoleError(409, 'already-connected', ALREADY);
   }
 }
@@ -176,23 +181,30 @@ async function siteStripeState(deps, { token }) {
   return { body: { connected: Boolean(liveConnection(app.connections, PROVIDER)) } };
 }
 
-/** The site's own word that its running version sells with Stripe. Payment notices go to it from now on. */
+/**
+ * The site's own word that its running version sells with Stripe. Payment
+ * notices go to it from now on. While a run still has to write its settings,
+ * the site can sell with an account that the Owner replaced since, so the
+ * first connection stays open for that run and the site asks again.
+ */
 async function siteStripeStarted(deps, { token }) {
   const { db, now = Date.now } = deps;
   const { appId, app: site } = await requireSite(deps, token);
   const ref = db.collection('applications').doc(appId);
-  await db.runTransaction(async (tx) => {
+  const done = await db.runTransaction(async (tx) => {
     const [app, routes] = await Promise.all([tx.get(ref), tx.get(db.collection(STRIPE_ROUTE_COLLECTION).where('appId', '==', appId))]);
     const { stripeStart } = app.data() || {};
-    if (!stripeStart || stripeStart.state === 'done') return;
+    if (!stripeStart || stripeStart.state === 'done') return true;
+    if (!['changing', 'saved'].includes(stripeStart.state)) return false;
     tx.update(ref, { stripeStart: { state: 'done', at: new Date(now()) } });
     for (const route of routes.docs) {
       const { waiting: _waiting, ...live } = route.data();
       tx.set(route.ref, live);
     }
+    return true;
   });
   // Its Owner can disconnect while the site waits for its deploy. The site then has a dead key.
-  return { body: { connected: Boolean(liveConnection(site.connections, PROVIDER)) } };
+  return { body: { done, connected: Boolean(liveConnection(site.connections, PROVIDER)) } };
 }
 
 module.exports = { finishSiteStripe, siteStripeReturn, siteStripeStarted, siteStripeState, startSiteStripe };

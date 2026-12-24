@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { isReadOnlyDemo } from '../../lib/readOnlyDemo.js';
@@ -39,13 +39,19 @@ export default function StripeFirstConnection({ call, onOpen, goTo }) {
   const [loadError, setLoadError] = useState('');
   const [asking, setAsking] = useState(false);
 
-  const load = useCallback(() => call('ticketingCommerceAdmin', { action: 'stripeStart' })
-    .then((result) => { setData(result); setLoadError(''); })
-    .catch((err) => setLoadError(plannerMessage(err.message))), [call]);
+  // A read that began before the connection finished knows less than its answer.
+  const answers = useRef(0);
+  const show = useCallback((result) => { answers.current += 1; setData(result); setLoadError(''); }, []);
+  const load = useCallback(() => {
+    const before = answers.current;
+    return call('ticketingCommerceAdmin', { action: 'stripeStart' })
+      .then((result) => { if (answers.current === before) show(result); })
+      .catch((err) => { if (answers.current === before) setLoadError(plannerMessage(err.message)); });
+  }, [call, show]);
   useEffect(() => { if (!demo) load(); }, [demo, load]);
 
   const { busy, error, start } = useStripeSignIn({
-    call, tierKnown: adminTier !== 'unknown', allowed: isOperator, denied: DENIED, onData: setData, goTo,
+    call, tierKnown: adminTier !== 'unknown', allowed: isOperator, denied: DENIED, onData: show, goTo,
   });
 
   const state = data?.start?.state;

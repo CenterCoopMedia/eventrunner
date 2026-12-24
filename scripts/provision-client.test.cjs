@@ -2991,6 +2991,44 @@ test('a deploy that fails after a first connection stays saved, and nothing goes
   assert.deepEqual(await fake.start(), ['done', undefined]);
 });
 
+test('a run whose Stripe account was replaced deploys nothing, and leaves the state to the newer run', async () => {
+  const replace = async (fake) => {
+    const app = fake.db.collection('applications').doc('a1');
+    await app.update({
+      connections: { stripe: { ...fake.db.read('applications/a1').connections.stripe, connectedAt: new Date(NOW + 1) } },
+      stripeStart: { state: 'moving', at: new Date(NOW + 1) },
+    });
+  };
+  // Before the run moved its key.
+  const early = await firstStripe();
+  const before = { ...early.state.variables };
+  const { consoleSecrets } = early.deps;
+  const { readSecret } = consoleSecrets;
+  consoleSecrets.readSecret = async function read(id) {
+    const value = await readSecret.call(this, id);
+    if (id === 'connection-stripe-a1') { consoleSecrets.readSecret = readSecret; await replace(early); }
+    return value;
+  };
+  assert.equal(await connect(early), 0, early.lines.join());
+  assert.deepEqual([early.state.variables, early.dispatched()], [before, []]);
+  assert.deepEqual(await early.start(), ['moving', 'moving']);
+  assert.equal(await connect(early), 0, 'the newer run goes on');
+  assert.deepEqual(await early.start(), ['changing', 'changing']);
+
+  // While it wrote the site's settings.
+  const late = await firstStripe();
+  const providers = late.client.collection('config').doc('providers');
+  const { collection } = late.client;
+  late.client.collection = function read(name) {
+    if (name !== 'config') return collection.call(this, name);
+    late.client.collection = collection;
+    return { doc: () => ({ get: () => providers.get(), set: async (...args) => { await providers.set(...args); await replace(late); } }) };
+  };
+  assert.equal(await connect(late), 0, late.lines.join());
+  assert.deepEqual(late.dispatched(), []);
+  assert.deepEqual(await late.start(), ['moving', 'moving']);
+});
+
 test('connecting Stripe is one operation of its own', () => {
   const app = ['--application', 'a1'];
   assert.equal(parseArgs([...app, '--connect-stripe']).connectStripe, true);

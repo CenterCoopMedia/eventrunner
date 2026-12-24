@@ -2853,6 +2853,11 @@ async function connectStripe({ appId, deps }) {
     if (consoleCopy && !(await deleteMovedConnection({ db: deps.db, secrets: deps.consoleSecrets, now: deps.now }, {
       orgId: ctx.app.orgId, appId, provider: 'stripe', connection,
     }))) {
+      if (first) {
+        // The Owner chose another account since. Its own run waits for this one and starts the site.
+        log.log(`${label}: request ${appId} has a newer connection, which has its own run. Nothing was deployed.`);
+        return 0;
+      }
       notes.push('left the newer connection for its own run');
     }
     if (first) return await startStripe(ctx, { target, connection: { ...connection, livemode: live }, notes, label });
@@ -2874,18 +2879,24 @@ const startingStripe = (app) => Boolean(app.stripeStart) && app.stripeStart.stat
 /**
  * Say in the console and on the site where a first connection is. The site
  * says itself when it sells with Stripe, and nothing here goes back on that.
+ * An Owner can connect another account while a run is under way. That account's
+ * run waits for this one, so this one must not speak for it.
+ * @returns {Promise<'noted' | 'done' | 'replaced'>}
  */
 async function noteStripeStart(ctx, state) {
   const { appId, projectId, deps: { db, clientDb, now } } = ctx;
   const mark = { state, at: new Date(now()) };
   const app = db.collection('applications').doc(appId);
-  const open = await db.runTransaction(async (tx) => {
-    if (!startingStripe((await tx.get(app)).data() || {})) return false;
+  const outcome = await db.runTransaction(async (tx) => {
+    const data = (await tx.get(app)).data() || {};
+    if (!startingStripe(data)) return 'done';
+    const current = data.connections?.stripe;
+    if (ctx.connectedAt && current?.connected === true && toMillis(current.connectedAt) !== ctx.connectedAt) return 'replaced';
     tx.update(app, { stripeStart: mark });
-    return true;
+    return 'noted';
   });
-  if (open) await clientDb(projectId).collection('ticket_catalog').doc('start').set(mark, { merge: true });
-  return true;
+  if (outcome === 'noted') await clientDb(projectId).collection('ticket_catalog').doc('start').set(mark, { merge: true });
+  return outcome;
 }
 
 /**
@@ -2897,6 +2908,7 @@ async function noteStripeStart(ctx, state) {
  */
 async function startStripe(ctx, { target, connection, notes, label }) {
   const { appId, projectId, resources, settings: { environment }, deps: { clientDb, log, now } } = ctx;
+  ctx.connectedAt = toMillis(ctx.app.connections.stripe.connectedAt);
   const name = siteNameOf(ctx.app);
   const client = clientDb(projectId);
   const catalog = client.collection('ticket_catalog').doc('current');
@@ -2916,7 +2928,11 @@ async function startStripe(ctx, { target, connection, notes, label }) {
   await writeStripeAccountId(ctx, target, environment, stripeAccountId);
   await writeEnvironmentVariables(ctx, target, rest);
   await writeEnvironmentVariables(ctx, target, { EVENT_TICKETING_PROVIDER: provider });
-  await noteStripeStart(ctx, 'saved');
+  const replaced = () => {
+    log.log(`${label}: request ${appId} has a newer connection, which has its own run. Nothing was deployed.`);
+    return 0;
+  };
+  if (await noteStripeStart(ctx, 'saved') === 'replaced') return replaced();
   log.log(`${label}: request ${appId} ${summary(notes)}. The site's settings are for Stripe now.`);
   try {
     await requireLiveMain(ctx);
@@ -2924,7 +2940,7 @@ async function startStripe(ctx, { target, connection, notes, label }) {
     log.log(`${label}: the site changes over with its next release. ${err.message}`);
     return 0;
   }
-  await noteStripeStart(ctx, 'changing');
+  if (await noteStripeStart(ctx, 'changing') === 'replaced') return replaced();
   await deploy(ctx, { bootstrap: false, after: now(), fresh: true, sameVersion: true });
   log.log(`${label}: request ${appId} was deployed at its own version. The site says when it sells with Stripe.`);
   return 0;

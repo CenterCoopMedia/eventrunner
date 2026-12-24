@@ -29,9 +29,12 @@ const asked = (over = {}) => ({
   accountId: 'acct_same', livemode: true, returnUrl: RETURN_URL, ...over,
 });
 
+/** The answers of a site that was built to import its tickets. */
+const imports = { ...applicationDoc().answers, tickets: { choice: 'spreadsheet' } };
+
 function setup(extra = {}) {
   const db = seededDb({
-    'applications/a1': applicationDoc({ status: 'launched', connections: {} }),
+    'applications/a1': applicationDoc({ status: 'launched', answers: imports, connections: {} }),
     'applications/a2': applicationDoc({ orgId: 'o2', status: 'ready', connections: {} }),
     'console_builds/a1': build('1001'),
     'console_builds/a2': build('1002'),
@@ -274,9 +277,16 @@ test('a site with imported tickets connects its first Stripe account, and says w
   Object.assign(deps, { now: () => NOW + 1 });
   assert.ok(await start(deps, FIRST));
 
+  // The run did not write its settings yet: the site can sell with an account that was replaced.
+  for (const state of ['moving', 'failed']) {
+    await db.doc('applications/a1').update({ stripeStart: { state, at: new Date(NOW) } });
+    assert.equal((await siteStripeStarted(deps, { token: 'one' })).body.done, false);
+    assert.equal(stripeStart(context).state, state);
+  }
+  await db.doc('applications/a1').update({ stripeStart: { state: 'changing', at: new Date(NOW) } });
   const route = { appId: 'a1', projectId: 'er-one', region: 'us-central1' };
   await db.collection('console_stripe_routes').doc('acct_new').set({ ...route, waiting: true });
-  assert.deepEqual((await siteStripeStarted(deps, { token: 'one' })).body, { connected: true });
+  assert.deepEqual((await siteStripeStarted(deps, { token: 'one' })).body, { done: true, connected: true });
   assert.equal(stripeStart(context).state, 'done');
   assert.deepEqual(db.read('console_stripe_routes/acct_new'), route, 'payment notices go to the site from now on');
   await siteStripeStarted({ ...deps, now: () => NOW + 2 }, { token: 'one' });
@@ -287,17 +297,21 @@ test('a site with imported tickets connects its first Stripe account, and says w
   await assert.rejects(siteStripeState(deps, { token: 'forged' }), { status: 401 });
   await db.collection('applications').doc('a1').update({ connections: {} });
   assert.deepEqual((await siteStripeState(deps, { token: 'one' })).body, { connected: false });
-  assert.deepEqual((await siteStripeStarted(deps, { token: 'one' })).body, { connected: false }, 'the Owner disconnected while the site waited');
+  assert.deepEqual((await siteStripeStarted(deps, { token: 'one' })).body, { done: true, connected: false }, 'the Owner disconnected while the site waited');
   await siteStripeStarted(deps, { token: 'two' });
   assert.equal(db.read('applications/a2').stripeStart, undefined, 'a site that was built with Stripe gets no mark');
 });
 
 test('a first connection is refused on a site that has Stripe, and for an account of another live site', async () => {
-  const connected = { stripe: { connected: true, displayName: 'NC Local', livemode: true, connectedAt: new Date(NOW) } };
   for (const extra of [
     { 'console_builds/a1': build('1001', { stripeRouteAccountId: 'acct_same' }) },
-    { 'applications/a1': applicationDoc({ status: 'ready', connections: connected }) },
+    { 'applications/a1': applicationDoc({ status: 'ready', connections: {} }) },
   ]) await assert.rejects(start(setup(extra).deps, FIRST), { code: 'already-connected' });
+
+  // Connected during setup, before the Owner chose a spreadsheet.
+  const left = { stripe: { connected: true, displayName: 'NC Local', livemode: true, connectedAt: new Date(NOW) } };
+  const unused = setup({ 'applications/a1': applicationDoc({ status: 'ready', answers: imports, connections: left }) });
+  assert.equal((await finish(unused.deps, await start(unused.deps, FIRST))).body.connected, true);
 
   const taken = setup({ 'console_stripe_routes/acct_same': { appId: 'a2', projectId: 'er-two', region: 'us-central1' } });
   await assert.rejects(finish(taken.deps, await start(taken.deps, FIRST)), { code: 'locked' });

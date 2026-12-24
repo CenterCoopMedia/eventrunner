@@ -61,6 +61,17 @@ describe('StripeFirstConnection', () => {
     expect(button()).toBeNull();
   });
 
+  it('keeps the finished answer when an earlier read comes back late', async () => {
+    sessionStorage.setItem('stripe-connect-verifier', 'v1');
+    window.history.replaceState(null, '', '/admin/ticketing#state=site_x&code=ac_1');
+    let late;
+    show({ stripeStart: new Promise((resolve) => { late = resolve; }), finishStripe: { ...at('moving'), connected: true } });
+    await screen.findByText(/The site is changing/);
+    await act(async () => late(at(null)));
+    expect(screen.getByText(/The site is changing/)).toBeInTheDocument();
+    expect(button()).toBeNull();
+  });
+
   it('changes nothing when the Owner says no at Stripe', async () => {
     sessionStorage.setItem('stripe-connect-verifier', 'v1');
     window.history.replaceState(null, '', '/admin/ticketing#state=site_x&denied=1');
