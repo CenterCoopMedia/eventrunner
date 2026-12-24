@@ -1980,6 +1980,16 @@
 
 /* Event heroes: shared content and controls, authored preset compositions. */
 @layer components {
+  /* A page title an organizer writes. It gets smaller for a word wider than
+     the column (--title-word-chars is the length of its longest word), and
+     only a word still too wide at the smallest size breaks. The parent is
+     the size container. */
+  .title-fits-words {
+    font-size: min(var(--text-h1), max(1.25rem, calc(100cqi / (var(--title-word-chars) * .66))));
+    line-height: var(--text-h1-leading);
+    letter-spacing: var(--text-h1-tracking);
+    overflow-wrap: anywhere;
+  }
   /* The running header's name is one truncated line (Nameplate oneLine). */
   .site-header-treatment .nameplate__name > a > span {
     max-inline-size: 100%;
