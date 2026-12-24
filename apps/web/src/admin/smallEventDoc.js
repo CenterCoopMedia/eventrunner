@@ -152,7 +152,7 @@ export function smallEventFormErrors(form, { slug = null, taken = () => false, p
 
 // Pages that let anyone in. A Zoom registration page is meant to be public, so it is not one.
 const JOIN_PAGES = [
-  ['zoom.us', /^\/(?:j|my|s|w)\/./],
+  ['zoom.us', /^\/(?:j|my|s|w)\/./i],
   ['meet.google.com', /^\/./],
   ['teams.microsoft.com', /^\/(?:l\/meetup-join|meet)\/./],
   ['teams.live.com', /^\/meet\/./],
@@ -177,7 +177,7 @@ const isLink = (link) => (text) => withScheme(text) === link;
 
 /** The first Zoom, Google Meet or Teams meeting link in a public text, or null. */
 export function meetingLinkIn(html) {
-  if (!html || !JOIN_PAGES.some(([host]) => html.includes(host))) return null;
+  if (!html) return null;
   const body = parsed(html);
   const [link] = [...[...body.querySelectorAll('a[href]')].flatMap((anchor) => joinLinksIn(anchor.getAttribute('href'))), ...joinLinksIn(body.textContent)];
   return link ? withScheme(link) : null;

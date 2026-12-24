@@ -85,6 +85,7 @@ describe('a meeting link in a public text', () => {
       ['<p>https://zoom.us/webinar/register/123 or https://zoom.us/meeting/register/123</p>', null],
       ['<p>We meet on Zoom. See https://example.org/zoom</p>', null],
       ['<p>https://notzoom.us/j/123 https://example.org/zoom.us/j/123 https://zoom.us.example.org/j/123</p>', null],
+      ['<p>HTTPS://ZOOM.US/J/123</p>', 'HTTPS://ZOOM.US/J/123'],
       ['<p>Link:https://zoom.us/j/9 (or https://zoom.us/j/8)</p>', 'https://zoom.us/j/9'],
       ['', null],
       [null, null],
