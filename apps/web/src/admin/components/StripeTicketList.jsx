@@ -19,7 +19,7 @@ export const cellClass = 'px-sm py-xs text-admin-ink-secondary';
 export const dataCellClass = 'px-sm py-xs font-admin-data text-admin-ink-data';
 
 /** Each search owns its cursor. A late response cannot append rows from a previous filter. */
-export default function StripeTicketList({ call, kind, catalog, timezone, days, refreshToken, onOpenOrder }) {
+export default function StripeTicketList({ call, kind, catalog, timezone, days, refreshToken, onOpenOrder, onOpenTicket }) {
   const [filters, setFilters] = useState({ search: '', paymentStatus: '', refundStatus: '', ticketTypeId: '', status: '', claimState: '', checkInState: '' });
   const [submitted, setSubmitted] = useState({});
   // Orders only: the server sorts every matching order by creation time.
@@ -130,7 +130,7 @@ export default function StripeTicketList({ call, kind, catalog, timezone, days, 
             <td className={cellClass}><StatusBadge tone={row.status === 'valid' ? 'ok' : 'caution'}>{ticketStatusLabel(row.status)}</StatusBadge></td>
             <td className={cellClass}><div className="flex flex-wrap items-center gap-xs">{row.claimedByUid ? 'Claimed' : 'Unclaimed'}{canCreateAccountFromTicket(row) ? <CreateAccountFromTicket call={call} ticket={row} ticketId={row.externalId || row.id} onDone={onAccountDone} /> : null}</div></td>
             <td className={cellClass}>{checkInText(row, timezone)}</td>
-            <td className={cellClass}>{row.imported ? <span className="whitespace-nowrap">Imported</span> : <button type="button" className={linkButtonClass} aria-label={`View order for ticket ${row.externalId || row.id}`} onClick={() => onOpenOrder(row.orderId)}>View order</button>}</td>
+            <td className={cellClass}>{row.imported ? <div className="flex flex-wrap items-center gap-xs">Imported<button type="button" className={`${linkButtonClass} whitespace-nowrap`} aria-label={`View imported ticket ${row.externalId || row.id}`} onClick={() => onOpenTicket(row.externalId || row.id)}>View ticket</button></div> : <button type="button" className={linkButtonClass} aria-label={`View order for ticket ${row.externalId || row.id}`} onClick={() => onOpenOrder(row.orderId)}>View order</button>}</td>
           </>}
         </tr>)}</tbody>
       </TicketingTable>

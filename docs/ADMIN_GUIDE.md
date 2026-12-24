@@ -783,7 +783,12 @@ On the ticket page a buyer chooses a quantity with minus and plus buttons. The b
 
 **Orders** searches purchaser email or order reference and filters by **Payment state** and **Refund state**. Open the order reference for **Order details**. **Admission tickets** searches attendee email or ticket code and filters by ticket type, admission, claim, and check-in state. **Load more orders** and **Load more tickets** continue the current submitted search.
 
-If you imported tickets before the site began to sell its own, they stay valid. They are in **Admission tickets** with **Imported** in place of an order, attendees see them in `/tickets/mine`, and staff check them in with the same code field.
+If you imported tickets before the site began to sell its own, they stay valid. They are in **Admission tickets** with **Imported** in place of an order, attendees see them in `/tickets/mine`, and staff check them in with the same code field. Open **View ticket** to change one:
+
+- **Correct attendee** changes the names and the email, with a reason. A claimed or checked-in ticket keeps its email.
+- **Cancel ticket** takes admission away, for a ticket that was sold on or refunded somewhere else. Give a reason and confirm. You cannot undo it. An operator must cancel a checked-in ticket. The site refunds no money and sends no email about it, so tell the ticket holder yourself.
+
+**Audit trail** on the ticket shows who made each change, when and why.
 
 In an order, staff can **Refresh order**, **Resend ticket confirmation**, or **Correct attendee**. Claimed or checked-in tickets permit name corrections but keep their email locked. There is no in-app ticket transfer. An order whose names the site deleted a year after the event shows the date in place of the purchaser. It keeps its amounts and the link to Stripe, and has no tickets to change or email. The purchaser can see the payment details. A valid seat joins the attendee's account when their verified email matches the seat. The confirmation link fills in the order reference so the attendee can open their tickets. Attendees can use **Print tickets** in `/tickets/mine` to show a code staff can look up.
 

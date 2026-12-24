@@ -2096,7 +2096,7 @@ Within five minutes after the deploy:
 10. `stripeStart.state` is `done`, the route has no `waiting`, and `ticket_catalog/start` is gone. If not, read the log of `processTicketSyncQueue` on the site.
 11. The Ticketing page shows **Stripe sales**, and the public ticket page sells nothing.
 12. The number of tickets with provider `manual` is the same as in read 3, and **Admission tickets** lists them as **Imported**.
-13. Staff check in one imported ticket that the Owner names, and undo it.
+13. Staff check in one imported ticket that the Owner names, and undo it. **View ticket** opens it with **Correct attendee** and **Cancel ticket**; do not press either on a real ticket.
 
 After the Owner opens sales:
 

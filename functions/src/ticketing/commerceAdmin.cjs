@@ -22,11 +22,11 @@ const MAX_SCAN = 250;
 const COMP_CSV_BATCH = 50;
 const ADMITTING = ['valid', 'pending_info'];
 const OPERATOR_ACTIONS = new Set(['saveCatalog', 'pauseSales', 'issueComp', 'issueCompCsv', 'allocateRefund', 'releaseHold', 'startStripe', 'finishStripe']);
-const READ_ACTIONS = new Set(['catalog', 'orders', 'order', 'tickets', 'promoCodes', 'promoRedemptions', 'dayTickets', 'stripeStart']);
+const READ_ACTIONS = new Set(['catalog', 'orders', 'order', 'tickets', 'promoCodes', 'promoRedemptions', 'dayTickets', 'stripeStart', 'importedTicket']);
 // A site that imports its tickets can only connect a first Stripe account (#1804).
 const FIRST_STRIPE_ACTIONS = new Set(['stripeStart', 'startStripe', 'finishStripe']);
 // Promo codes are staff-editable (ADR 0008 §6); they live in promoCodes.cjs.
-const ACTIONS = new Set([...READ_ACTIONS, ...OPERATOR_ACTIONS, 'updateAttendee', 'cancelTickets', 'resend', 'resendNotice', 'reconcile', 'savePromoCode', 'deletePromoCode']);
+const ACTIONS = new Set([...READ_ACTIONS, ...OPERATOR_ACTIONS, 'updateAttendee', 'cancelTickets', 'cancelImportedTicket', 'resend', 'resendNotice', 'reconcile', 'savePromoCode', 'deletePromoCode']);
 const { EMAIL_ADDRESS_RE: EMAIL_RE, normalizeEmail } = require('shared/email');
 const { isOrderFulfilled, normalizePromoCode, MAX_ORDER_SEATS, MAX_ADD_ONS } = require('shared/ticketCommerce');
 // Every add-on of a full order: each seat with every add-on.
@@ -163,6 +163,14 @@ async function confirmOrder({ db, tx, order, body, required = true }) {
   return { order, tickets };
 }
 
+function publicAudit(snap) {
+  const row = snap.data();
+  return {
+    id: snap.id, action: row.action, actorUid: row.actorUid || row.uid, actorEmail: row.actorEmail || null, at: iso(row.at), reason: row.reason || null, ticketIds: row.ticketIds || [],
+    ...(row.action === 'ticketing.admitted-wrong-day' ? { dayIds: row.details.dayIds, day: row.details.day } : {}),
+  };
+}
+
 async function readOrderDetail({ db, provider, orderId }) {
   const { order, tickets } = await db.runTransaction(async (tx) => {
     const order = requireOrder(await tx.get(db.collection(ORDERS).doc(idOf(orderId, 'Order'))), provider);
@@ -174,15 +182,25 @@ async function readOrderDetail({ db, provider, orderId }) {
     confirmationVersion: confirmationVersion(reviewedOrder(order), tickets),
     order: publicOrder(order),
     tickets: tickets.map((ticket) => staffTicket(ticket, ticket.id)),
-    audit: logs.docs.map((snap) => {
-      const row = snap.data();
-      return {
-        id: snap.id, action: row.action, actorUid: row.actorUid || row.uid, actorEmail: row.actorEmail || null, at: iso(row.at), reason: row.reason || null, ticketIds: row.ticketIds || [],
-        ...(row.action === 'ticketing.admitted-wrong-day' ? { dayIds: row.details.dayIds, day: row.details.day } : {}),
-        resend: noticeResend({ id: snap.id, row, order, tickets }),
-      };
-    }),
+    audit: logs.docs.map((snap) => ({ ...publicAudit(snap), resend: noticeResend({ id: snap.id, row: snap.data(), order, tickets }) })),
     stripeDashboardUrl: dashboardUrl(order),
+  };
+}
+
+function requireImported(snap) {
+  if (!snap.exists || !isImported(snap.data())) fail(404, 'not-found', 'Ticket not found.');
+  return snap.data();
+}
+
+/** One imported ticket for staff. It has no order here, so the ticket itself is what a change confirms. */
+async function readImportedTicket({ db, ticketId }) {
+  const ref = db.collection(TICKETS).doc(idOf(ticketId, 'Ticket'));
+  const ticket = requireImported(await ref.get());
+  const logs = await db.collection(AUDIT).where('docPath', '==', ref.path).get();
+  return {
+    confirmationVersion: confirmationVersion(ref.path, ticket),
+    ticket: staffTicket(ticket, ref.id),
+    audit: logs.docs.map(publicAudit).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 50),
   };
 }
 
@@ -406,8 +424,6 @@ async function correctAttendee({ db, provider, actor, body, now }) {
   if (!EMAIL_RE.test(email)) fail(400, 'bad-request', 'Enter a valid attendee email.');
   const firstName = textOf(body.firstName, 100);
   const lastName = textOf(body.lastName, 100);
-  if (!firstName) fail(400, 'bad-request', 'Enter the attendee first name.');
-  if (!lastName) fail(400, 'bad-request', 'Enter the attendee last name.');
   const expected = openedAttendee(body.expected);
   const logRef = auditRef(db);
   let orderId;
@@ -415,15 +431,23 @@ async function correctAttendee({ db, provider, actor, body, now }) {
     await requireWrites(db, tx);
     const ref = db.collection(TICKETS).doc(ticketId);
     const snap = await tx.get(ref);
-    if (!snap.exists || snap.data().provider !== 'stripe') fail(404, 'not-found', 'Ticket not found.');
-    const ticket = snap.data();
-    orderId = idOf(ticket.orderId, 'Order');
-    const orderRef = db.collection(ORDERS).doc(orderId);
-    const order = requireOrder(await tx.get(orderRef), provider);
-    if (!order.ticketIds?.includes(ticketId)) fail(404, 'not-found', 'Ticket not found.');
-    await confirmOrder({ db, tx, order, body, required: false });
+    const ticket = snap.exists ? snap.data() : {};
+    const imported = isImported(ticket);
+    if (!imported && ticket.provider !== 'stripe') fail(404, 'not-found', 'Ticket not found.');
+    // A spreadsheet can leave a name out, and then it can stay empty.
+    if (!firstName && !(imported && !ticket.firstName)) fail(400, 'bad-request', 'Enter the attendee first name.');
+    if (!lastName && !(imported && !ticket.lastName)) fail(400, 'bad-request', 'Enter the attendee last name.');
+    orderId = imported ? null : idOf(ticket.orderId, 'Order');
+    const orderRef = imported ? null : db.collection(ORDERS).doc(orderId);
+    const order = imported ? null : requireOrder(await tx.get(orderRef), provider);
+    if (order) {
+      if (!order.ticketIds?.includes(ticketId)) fail(404, 'not-found', 'Ticket not found.');
+      await confirmOrder({ db, tx, order, body, required: false });
+    }
     // `expected` holds the email and names the form opened. Omitted: last save wins.
-    const changes = mergeOpenedFields({ sent: { email, firstName, lastName }, expected, stored: ticket });
+    const changes = mergeOpenedFields({
+      sent: { email, firstName: firstName || null, lastName: lastName || null }, expected, stored: ticket, comparable: (value) => value || null,
+    });
     if (changes.email !== ticket.email && (ticket.claimedByUid || ticket.checkedInAt)) {
       fail(409, 'conflict', 'A claimed or checked-in ticket cannot change owners. Correct the name or use the organizer support process.');
     }
@@ -432,7 +456,7 @@ async function correctAttendee({ db, provider, actor, body, now }) {
     // one (ADR 0008 §5) never pass to them. A name fix keeps the answers.
     const newHolder = changes.email !== ticket.email;
     if (newHolder) tx.delete(db.collection(HOLDS).doc(ticketId));
-    tx.update(orderRef, {
+    if (order) tx.update(orderRef, {
       seats: (order.seats || []).map((seat) => {
         if (seat.externalId !== ticketId) return seat;
         const { answers, ...rest } = seat;
@@ -440,9 +464,28 @@ async function correctAttendee({ db, provider, actor, body, now }) {
       }),
       updatedAt: now(),
     });
-    audit(tx, logRef, { action: 'attendee-corrected', actor, now, orderId, ticketIds: [ticketId], reason });
+    audit(tx, logRef, { action: 'attendee-corrected', actor, now, orderId, ticketIds: [ticketId], reason, docPath: imported ? ref.path : null });
   });
-  return readOrderDetail({ db, provider, orderId });
+  return orderId ? readOrderDetail({ db, provider, orderId }) : readImportedTicket({ db, ticketId });
+}
+
+/** Take admission from an imported ticket. It has no order, so no seat, add-on or refund changes with it. */
+async function cancelImportedTicket({ db, actor, body, now }) {
+  confirm(body);
+  const ticketId = idOf(body.ticketId, 'Ticket');
+  const reason = reasonOf(body);
+  const logRef = auditRef(db);
+  await db.runTransaction(async (tx) => {
+    await requireWrites(db, tx);
+    const ref = db.collection(TICKETS).doc(ticketId);
+    const ticket = requireImported(await tx.get(ref));
+    requireConfirmation(body.expectedVersion, ref.path, ticket);
+    if (!ADMITTING.includes(ticket.status)) fail(409, 'conflict', 'This ticket is already cancelled or refunded.');
+    if (ticket.checkedInAt && actor.tier !== 'operator') fail(403, 'forbidden', 'An operator must change admission for a checked-in ticket.');
+    tx.update(ref, { status: 'cancelled', cancelledAt: now(), cancelledByUid: actor.uid, cancellationReason: reason, updatedAt: now() });
+    audit(tx, logRef, { action: 'tickets-cancelled', actor, now, ticketIds: [ticketId], reason, docPath: ref.path });
+  });
+  return readImportedTicket({ db, ticketId });
 }
 
 /** Add-ons to remove while their tickets keep admission: `[{ ticketId, addOnId }]`. */
@@ -741,6 +784,8 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
       else if (action === 'deletePromoCode') result = await deletePromoCode(deps);
       else if (action === 'orders' || action === 'tickets') result = await listCommerce({ ...deps, kind: action });
       else if (action === 'order') result = await readOrderDetail({ ...deps, orderId: body.orderId });
+      else if (action === 'importedTicket') result = await readImportedTicket({ db, ticketId: body.ticketId });
+      else if (action === 'cancelImportedTicket') result = await cancelImportedTicket(deps);
       else if (action === 'updateAttendee') result = await correctAttendee(deps);
       else if (action === 'releaseHold') result = await releaseHold(deps);
       else if (action === 'cancelTickets' || action === 'allocateRefund') result = await changeAdmission({ ...deps, allocate: action === 'allocateRefund' });

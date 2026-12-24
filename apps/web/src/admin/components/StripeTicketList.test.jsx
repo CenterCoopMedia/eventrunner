@@ -131,13 +131,16 @@ describe('StripeTicketList create account from ticket', () => {
 });
 
 describe('StripeTicketList imported tickets', () => {
-  it('says that a ticket was imported, and opens no order for it', async () => {
+  it('says that a ticket was imported, and opens the ticket instead of an order', async () => {
+    const onOpenTicket = vi.fn();
     const row = { email: 'a@example.test', ticketClass: 'General', status: 'valid', addOns: [] };
     const call = vi.fn().mockResolvedValue({ tickets: [
       { ...row, externalId: 'SHEET-7', orderId: 'SHEET-7', imported: true }, { ...row, externalId: 'sold-1', orderId: 'order-1', imported: false },
     ], nextCursor: null });
-    render(<StripeTicketList call={call} kind="tickets" catalog={null} timezone="UTC" refreshToken={0} onOpenOrder={vi.fn()} />);
-    expect(await screen.findByRole('cell', { name: 'Imported' })).toBeInTheDocument();
+    render(<StripeTicketList call={call} kind="tickets" catalog={null} timezone="UTC" refreshToken={0} onOpenOrder={vi.fn()} onOpenTicket={onOpenTicket} />);
+    expect(await screen.findByRole('cell', { name: /^Imported/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'View imported ticket SHEET-7' }));
+    expect(onOpenTicket).toHaveBeenCalledWith('SHEET-7');
     expect(screen.getAllByRole('button', { name: /^View order for ticket/ })).toHaveLength(1);
   });
 });
