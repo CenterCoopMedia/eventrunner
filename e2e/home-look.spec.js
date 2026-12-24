@@ -29,7 +29,7 @@ test.afterAll(async () => {
 });
 
 // The card edges of the look itself, and of each style that states its own.
-const EDGES = { '': ['2px'], broadsheet: ['1px', '0px'], atlas: ['1px'], zine: ['3px'] };
+const EDGES = { '': ['2px'], broadsheet: ['1px', '0px'], atlas: ['1px'], zine: ['3px'], civic: ['1px'], newsroom: ['1px', '0px'], 'field-guide': ['1px'], nclocal: ['0px', '1px'] };
 const RUNS = [['centered', 1440, 3600], ['centered', 390, 5200], ['left', 1440, 3600], ['left', 390, 5200]].flatMap((run) => (
   run[0] === 'centered' ? Object.keys(EDGES).map((style) => [...run, style]) : [[...run, '']]));
 for (const [look, width, height, style] of RUNS) {

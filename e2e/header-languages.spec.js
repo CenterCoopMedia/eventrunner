@@ -88,3 +88,22 @@ for (const [width, name] of [[1440, SHORT], [1440, LONG], [1024, SHORT], [768, L
     await shot('es');
   });
 }
+
+test('the Spanish navigation keeps one row at 640px', async ({ page }) => {
+  await event().set({ ...saved, ...LIVE });
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.goto('/?lang=es');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+  const items = page.locator('.site-header-nav > ul').first();
+  await expect(items).toBeVisible();
+  // The five longest names of a live site's navigation, and the menu after them.
+  const tops = await items.evaluate((list) => {
+    list.replaceChildren(...['Inicio', 'Programa', 'Ponentes', 'Patrocinadores', 'Cómo llegar', 'Más ⌄'].map((name) => {
+      const item = globalThis.document.createElement('li');
+      item.innerHTML = `<a class="inline-flex min-h-11 min-w-11 items-center text-nav">${name}</a>`;
+      return item;
+    }));
+    return [...list.children].map((item) => Math.round(item.getBoundingClientRect().top));
+  });
+  expect(new Set(tops).size).toBe(1);
+});
