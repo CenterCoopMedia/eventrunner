@@ -10,8 +10,8 @@ import LoadingState from '../components/LoadingState.jsx';
 import { takeMyTicketsRead, useInitialMyTicketsRead } from '../components/MyTicketsRoute.jsx';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { registrationEnded } from '../lib/registrationAvailability.js';
-import { waitsForTicket } from '../lib/registrationStatusLabels.js';
-import { useRegistrationLink } from '../lib/useRegistrationLink.js';
+import { REGISTRATION_STATUS_LABELS, REQUEST_ARRIVED, waitsForApproval, waitsForTicket } from '../lib/registrationStatusLabels.js';
+import { takesSiteRegistrations, useRegistrationLink } from '../lib/useRegistrationLink.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { useRouteSignIn } from '../lib/routeResult.js';
@@ -32,6 +32,41 @@ function TicketSaleLink() {
   const sale = useRegistrationLink();
   return sale?.url === '/tickets' && waitsForTicket(profile, attendeeAccess)
     ? <Link to="/tickets" className={primaryActionClass}>{text('Get tickets', 'Obtén entradas')}</Link> : null;
+}
+
+/** The page without a ticket. Where an account is how people register, a ticket is not what is missing. */
+function NoTickets() {
+  const { text } = usePublicLanguage();
+  const { eventConfig, features } = useEventConfig();
+  const { profile, status, profileUnanswered, attendeeAccess } = useProfile();
+  const registersHere = takesSiteRegistrations(eventConfig, features);
+  let title = ['No tickets found for this account', 'No encontramos entradas en esta cuenta'];
+  let detail = [
+    'Use the email assigned by the purchaser. If you have an order reference, you can check it through the ticket claim form.',
+    'Usa el correo que indicó la persona que compró la entrada. Si tienes un número de pedido, puedes comprobarlo en el formulario para reclamar entradas.',
+  ];
+  if (waitsForApproval(profile, attendeeAccess, registersHere)) {
+    title = REGISTRATION_STATUS_LABELS.pending;
+    detail = REQUEST_ARRIVED;
+  } else if (registersHere && profile?.registrationStatus === 'approved') {
+    title = ['You are registered', 'Ya tienes tu inscripción'];
+    detail = [
+      'You registered with your account, so there is no ticket to show. If you have an order reference, you can claim that ticket.',
+      'Te inscribiste con tu cuenta, así que no hay ninguna entrada que mostrar. Si tienes un número de pedido, puedes reclamar esa entrada.',
+    ];
+  }
+  // The words depend on the account, so they wait for it and do not change under the reader.
+  if (status === 'pending-account' && !profileUnanswered) return null;
+  return (
+    <section className="space-y-sm">
+      <h2 className="font-heading text-h2">{text(...title)}</h2>
+      <p>{text(...detail)}</p>
+      <div className="flex flex-wrap gap-sm">
+        <TicketSaleLink />
+        <Link to="/ticket/claim" className={secondaryActionClass}>{text('Claim an existing ticket', 'Reclamar una entrada')}</Link>
+      </div>
+    </section>
+  );
 }
 
 export default function MyTickets() {
@@ -119,7 +154,7 @@ export default function MyTickets() {
       onRetry={retryTickets}
     />
     <section aria-label={text('Tickets', 'Tus entradas')} aria-busy={busy || loadingTickets} className="space-y-lg">
-    {tickets?.length ? <TicketDocuments tickets={tickets} eventName={eventConfig.name} timezone={eventConfig.timezone} days={eventConfig.days} over={registrationEnded(eventConfig, new Date())} underPageTitle /> : tickets ? <section className="space-y-sm"><h2 className="font-heading text-h2">{text('No tickets found for this account', 'No encontramos entradas en esta cuenta')}</h2><p>{text('Use the email assigned by the purchaser. If you have an order reference, you can check it through the ticket claim form.', 'Usa el correo que indicó la persona que compró la entrada. Si tienes un número de pedido, puedes comprobarlo en el formulario para reclamar entradas.')}</p><div className="flex flex-wrap gap-sm"><TicketSaleLink /><Link to="/ticket/claim" className={secondaryActionClass}>{text('Claim an existing ticket', 'Reclamar una entrada')}</Link></div></section> : null}
+    {tickets?.length ? <TicketDocuments tickets={tickets} eventName={eventConfig.name} timezone={eventConfig.timezone} days={eventConfig.days} over={registrationEnded(eventConfig, new Date())} underPageTitle /> : tickets ? <NoTickets /> : null}
     {loaded && user && loaded.uid === user.uid && loaded.nextCursor ? <button type="button" className={`${secondaryActionClass} no-print`} aria-busy={busy} aria-disabled={busy} onClick={() => loadMore()}>{busy ? text('Loading tickets…', 'Cargando entradas…') : text('Load more tickets', 'Cargar más entradas')}</button> : null}
     {tickets?.length ? <p role={noAnswer ? 'alert' : undefined} className="no-print text-text-secondary">{text(`Saved at ${savedTime(loaded.at, language)}.`, `Guardado: ${savedTime(loaded.at, language)}.`)}{noAnswer ? text(' No connection.', ' Sin conexión.') : null}</p> : null}
     </section>

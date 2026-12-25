@@ -25,7 +25,7 @@ import MySessionsCard from '../components/dashboard/MySessionsCard.jsx';
 import NotificationInbox from '../components/dashboard/NotificationInbox.jsx';
 import ResourceCards from '../components/dashboard/ResourceCards.jsx';
 import { primaryActionClass } from '../components/controlClasses.js';
-import { REGISTRATION_STATUS_LABELS } from '../lib/registrationStatusLabels.js';
+import { REGISTRATION_STATUS_LABELS, REQUEST_ARRIVED, waitsForApproval } from '../lib/registrationStatusLabels.js';
 import { takesSiteRegistrations } from '../lib/useRegistrationLink.js';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 
@@ -46,11 +46,9 @@ export default function Dashboard() {
   // from its cache, the connection has gone, and no card's answer comes for now.
   const answered = waits.includes(true) && featuresStatus !== 'cached' ? waits.indexOf(true) : waits.length;
   // Where an account is how people register, this is the first page after it.
-  // Speakers and the site team stay 'pending' and wait for no approval.
   const registersHere = takesSiteRegistrations(eventConfig, features);
-  const pending = profile?.registrationStatus === 'pending';
-  const requested = registersHere && pending && !attendeeAccess && profile.role !== 'site_team';
-  const registration = registersHere && (requested || !pending) ? REGISTRATION_STATUS_LABELS[profile?.registrationStatus] : null;
+  const requested = waitsForApproval(profile, attendeeAccess, registersHere);
+  const registration = registersHere && (requested || profile?.registrationStatus !== 'pending') ? REGISTRATION_STATUS_LABELS[profile?.registrationStatus] : null;
   // A drawn card stays drawn: no later wait hides it again.
   const [shown, setShown] = useState(0);
   if (answered > shown) setShown(answered);
@@ -99,7 +97,7 @@ export default function Dashboard() {
             <p className="font-semibold text-text-primary">{text(...registration)}</p>
             {requested ? (
               <p className="mt-3xs text-text-secondary">
-                {text('Your request to attend arrived. You get an email when the organizers approve it.', 'Recibimos tu solicitud para asistir. Te llegará un correo cuando el equipo organizador la apruebe.')}
+                {text(...REQUEST_ARRIVED)}
               </p>
             ) : null}
           </div>
