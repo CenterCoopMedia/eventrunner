@@ -1399,6 +1399,21 @@ describe('feature flags', () => {
 });
 
 describe('feature settings: the save bar and the group index', () => {
+  it('shows what the site has on Discard after a lost answer, and follows it when it changes', async () => {
+    await renderAt('/admin/features');
+    await pushConfig('features', { schedule: false });
+    fireEvent.click(screen.getByRole('switch', { name: 'Public schedule' }));
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => ({}) });
+    saveEventSettings();
+    await screen.findByText(/could not tell if this was saved/i);
+    fireEvent.click(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    // The lost save was stored, and the listener brings it only now.
+    await pushConfig('features', { schedule: true });
+    expect(screen.getByRole('switch', { name: 'Public schedule' })).toBeChecked();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+  });
+
   it('counts each changed switch, marks its group, and puts the switches back on Discard', async () => {
     await renderAt('/admin/features');
     await pushConfig('features', { schedule: true });
@@ -1539,6 +1554,22 @@ describe('badges: the save bar', () => {
     ] });
     fireEvent.click(screen.getByRole('button', { name: 'Remove category 1, Role' }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove category 1, Pronouns' })));
+  });
+
+  it('shows the set the site has on Discard after a lost answer, and follows it when it changes', async () => {
+    const stored = { categories: [{ id: 'role', label: 'Role', maxPicks: 1, badges: [{ id: 'editor', label: 'Editor' }] }] };
+    await renderAt('/admin/badges');
+    await pushConfig('badges', stored);
+    fireEvent.change(getByLabelText('Category 1 label'), { target: { value: 'Your role' } });
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => ({}) });
+    saveEventSettings();
+    await screen.findByText(/could not tell if this was saved/i);
+    fireEvent.click(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByRole('button', { name: 'Discard' }));
+    expect(getByLabelText('Category 1 label')).toHaveValue('Role');
+    // The lost save was stored, and the listener brings it only now.
+    await pushConfig('badges', { categories: [{ ...stored.categories[0], label: 'Your role' }] });
+    expect(getByLabelText('Category 1 label')).toHaveValue('Your role');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });
 
   it('counts edits, puts the set back on Discard, and moves focus into a new row', async () => {

@@ -383,7 +383,8 @@ async function applyUpdateSpeaker({
       // back only to draft, or to accepted through the relink above.
       // A record with no stored status reads as draft everywhere else.
       const fromStatus = typeof stored.status === 'string' ? stored.status : 'draft';
-      if (patch.status !== undefined && expectedStatus !== fromStatus) {
+      // A status that is stored already moves nothing: a save whose answer was lost is sent again.
+      if (patch.status !== undefined && patch.status !== fromStatus && expectedStatus !== fromStatus) {
         const err = new Error('STATUS_STALE');
         err.conflict = {
           status: 409,

@@ -18,7 +18,7 @@
 //   • Current values come from EventConfigContext, whose onSnapshot listener
 //     also delivers the saved result back — no reload, nothing optimistic.
 import { replacedImageText } from '../imageReplacement.js';
-import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import AdminPendingSave, { mayBeStored, useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
@@ -33,7 +33,7 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { withFieldNames } from '../contentError.js';
 import { useSnapshotOrder } from '../adminWriteClock.js';
-import { applySettingsChanges, settingsChanges } from '../settingsChanges.js';
+import { applySettingsChanges, settingsChanges, withLostSettings } from '../settingsChanges.js';
 import { useSavedMessage } from '../useSavedMessage.js';
 import {
   CheckboxField,
@@ -531,7 +531,7 @@ export default function AdminEventSettings() {
 
   const [form, setForm] = useState(() => toForm(eventConfig));
   const [error, setError] = useState(null);
-  const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
+  const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, dismiss, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   const [status, setStatus] = useSavedMessage(toPayload(form, payloadOptions));
   // Each day whose date this visit saved, with the date it had first (#2454).
   const [savedMoves, setSavedMoves] = useState(() => new Map());
@@ -549,6 +549,8 @@ export default function AdminEventSettings() {
   // What this form last loaded or saved: the save bar's count, Discard's
   // target, and the values the save's conflict check expects.
   const baseline = useRef({ form, stored: liveEventConfig ?? eventConfig });
+  // The changes of saves whose answer was lost: the site may have them.
+  const lost = useRef(null);
   // Apply a live document when it arrives and revisit fields a partial date held.
   const mergedLive = useRef({
     document: sources.event === 'live' ? (liveEventConfig ?? eventConfig) : null,
@@ -780,7 +782,8 @@ export default function AdminEventSettings() {
     // values afterwards, not with anything typed while the save runs.
     const sentLetters = submittedTrackLetters(form.tracks);
     const sentPlaceIds = new Set(form.venue.places.map((place) => String(place.id ?? '').trim()));
-    const loaded = baseline.current;
+    const loaded = { ...baseline.current, stored: withLostSettings(baseline.current.stored, lost.current, liveEventConfig ?? eventConfig) };
+    baseline.current = loaded;
     // The days go in date order, as the server stores them (#2481), so the
     // saved rows, an error's row number and the next save's check all agree.
     // The rows take that order when the save starts, so an error for a row
@@ -797,7 +800,7 @@ export default function AdminEventSettings() {
     // The form shows what the save leaves: a reset caption or credit is blank.
     const mapText = replaced ? Object.fromEntries(Object.entries(replaced).map(([key, value]) => [key, value ?? ''])) : null;
     const sentForm = mapText ? { ...dated, venue: { ...dated.venue, map: { ...dated.venue.map, ...mapText } } } : dated;
-    const edit = settingsChanges(toPayload(loaded.form, payloadOptions), next, loaded.stored);
+    const edit = settingsChanges(toPayload(loaded.form, payloadOptions), next, loaded.stored, lost.current);
     // A map edit goes whole, with the whole stored map expected, so text or
     // markers written for one picture never land on another a teammate
     // put there meanwhile: the server then refuses the save.
@@ -823,6 +826,7 @@ export default function AdminEventSettings() {
     }
     try {
       const response = await call('updateEventConfig', { event: edit }, { alreadyDone: 'unconfirmed' });
+      lost.current = null;
       {
         // The saved fields carry the same saved marks the rows get below,
         // so Discard can return to them. A live document merged while the
@@ -885,6 +889,7 @@ export default function AdminEventSettings() {
       // The line above is the record and it announces; the bar repeats it.
       showToast(organization ? 'Site settings saved.' : 'Event settings saved.', { announce: false });
     } catch (err) {
+      if (mayBeStored(err)) lost.current = applySettingsChanges(lost.current, edit.changes);
       if (captureUnconfirmed(err)) return;
       // The server's path ends in "default", which no organizer can find on this page.
       setError(withFieldNames(err, { 'contentLanguages.default': 'Language for a new visitor' }));
@@ -900,6 +905,7 @@ export default function AdminEventSettings() {
     baseline.current = discardTarget.current;
     sentInstants.current = {};
     setForm(discardTarget.current.form);
+    dismiss();
     setStampProblems({});
     setGeneration((count) => count + 1);
     setError(null);
@@ -1511,7 +1517,7 @@ export default function AdminEventSettings() {
       </SettingsLayout>
 
       <SaveBar
-        count={saveBarCount(unsaved.count, { saving })}
+        count={saveBarCount(unsaved.count, { saving, unconfirmed: unconfirmedSave })}
         where={organization ? 'in site settings' : 'in event settings'}
         form={FORM_ID}
         onDiscard={discard}

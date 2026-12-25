@@ -49,6 +49,8 @@ vi.mock('firebase/firestore', () => ({
   getDocs: vi.fn(() => Promise.resolve({ docs: [], metadata: { fromCache: false } })),
 }));
 
+import * as contentCjs from '../../../../../functions/src/cms/content.cjs';
+import { makeFakeDb } from '../../../../../functions/src/cms/firestoreFake.cjs';
 import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
 import { waitForListener } from '../testListeners.js';
@@ -442,6 +444,76 @@ describe('the timeline entry editor', () => {
     // The second save names what the first one sent, so a teammate's change since is refused.
     expect(bodyOf(1)).toMatchObject({ docId: id, fields: { title: 'A better title' }, expected: { title: 'A new edition' } });
     expect(bodyOf(endpoints.length - 1)).toMatchObject({ docId: id, fields: { title: 'A better title' } });
+  });
+
+  describe('with the real content handlers', () => {
+    // 'landed' stores the save and loses the answer; 'never' loses the request.
+    let mode;
+    let db;
+    const sent = [];
+    const press = async () => {
+      const count = sent.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+      await waitFor(() => expect(sent.length).toBeGreaterThan(count));
+    };
+    beforeEach(() => {
+      sent.length = 0;
+      let at = 1_750_000_000_000;
+      db = makeFakeDb({
+        'config/bootstrap': { adminEmails: ['admin@example.org'], staffEmails: [] },
+        ...Object.fromEntries(LIVE.map(({ id, ...entry }) => [`cmsTimeline/${id}`, { ...entry, revision: 1 }])),
+      });
+      const deps = {
+        db,
+        auth: { verifyIdToken: async () => ({ uid: 'admin-1', email: 'admin@example.org', email_verified: true }) },
+        getConfig: async () => ({}),
+        now: () => (at += 1000),
+        log: console,
+      };
+      const handlers = {
+        cmsCreateContent: contentCjs.createCmsCreateContentHandler(deps),
+        cmsUpdateContent: contentCjs.createCmsUpdateContentHandler(deps),
+      };
+      globalThis.fetch = vi.fn(async (url, init) => {
+        const name = String(url).split('/').at(-1);
+        if (mode === 'never') { sent.push(name); return LOST_ANSWER; }
+        const res = { set() { return res; }, status(code) { res.code = code; return res; }, json(body) { res.body = body; return res; } };
+        await handlers[name]({ method: 'POST', headers: { authorization: 'Bearer id-token' }, body: JSON.parse(init.body) }, res);
+        sent.push(name);
+        return mode === 'landed' ? LOST_ANSWER : { ok: res.code === 200, status: res.code, json: async () => res.body };
+      });
+    });
+
+    it('stores the newer text of a new entry after two lost answers', async () => {
+      await openNewEntry();
+      fillNewEntry();
+      mode = 'landed';
+      await press();
+      await screen.findByText(/could not tell if this was saved/i);
+      mode = 'never';
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A better title' } });
+      await press();
+      await screen.findByText(/could not tell if this was saved/i);
+      mode = 'ok';
+      await press();
+      const id = bodyOf(0).docId;
+      await waitFor(() => expect(currentPath).toBe(`/admin/timeline/${id}`));
+      expect(db.read('cmsTimeline_drafts', id).title).toBe('A better title');
+    });
+
+    it('stores the opened text again when it is put back after a lost answer', async () => {
+      await openEntry('edition-2021');
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A lost title' } });
+      mode = 'landed';
+      await press();
+      await screen.findByText(/could not tell if this was saved/i);
+      expect(db.read('cmsTimeline_drafts', 'edition-2021').title).toBe('A lost title');
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A hidden year' } });
+      mode = 'ok';
+      await press();
+      expect(await screen.findByText(/^Draft saved\./)).toBeInTheDocument();
+      expect(db.read('cmsTimeline_drafts', 'edition-2021').title).toBe('A hidden year');
+    });
   });
 
   it('marks the year when the server refuses it, and moves focus to the summary', async () => {

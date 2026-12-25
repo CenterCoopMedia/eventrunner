@@ -132,16 +132,17 @@ function profileFields(form, { includeHeadshot = true } = {}) {
  * the slug on a name change, and the slug stays fixed after create, so a
  * name change carries the stored slug. A status change is its own move: it
  * names the status this form last saw, and the server refuses it when a
- * teammate has changed the status since (issue #1359).
+ * teammate has changed the status since (issue #1359). `unsure(field)` is true
+ * for a field that a save with a lost answer may have stored, so it goes too.
  */
-function editPayload(form, savedForm) {
+function editPayload(form, savedForm, unsure) {
   const fields = profileFields(form);
   const saved = profileFields(savedForm);
-  const speaker = Object.fromEntries(Object.entries(fields).filter(([field, value]) => value !== saved[field]));
+  const speaker = Object.fromEntries(Object.entries(fields).filter(([field, value]) => value !== saved[field] || unsure(field)));
   delete speaker.slug;
   if ('firstName' in speaker || 'lastName' in speaker) speaker.slug = saved.slug;
   const body = { speaker };
-  if (form.status !== savedForm.status) {
+  if (form.status !== savedForm.status || unsure('status')) {
     speaker.status = form.status;
     body.expectedStatus = savedForm.status;
   }
@@ -327,6 +328,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
+    const body = mode === 'edit' ? editPayload(form, baseline, conflict.unsure) : null;
     try {
       if (mode === 'create') {
         const response = await call('createSpeaker', {
@@ -334,10 +336,11 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         }, { alreadyDone: 'unconfirmed' });
         navigate(`/admin/speakers/${encodeURIComponent(response.speakerId)}`, { replace: true, state: { created: true, keepScroll: true } });
       } else {
-        const body = editPayload(form, baseline);
         if (Object.keys(body.speaker).length > 0) {
           conflict.refuseReverts(body.speaker, speaker);
-          const saved = await call('updateSpeaker', { speakerId, ...body, expected: conflict.expected(Object.keys(body.speaker)) }, { alreadyDone: 'unconfirmed' });
+          const expected = conflict.expected(Object.keys(body.speaker), body.speaker, speaker);
+          if (conflict.unsure('status')) body.expectedStatus = expected.status ?? 'draft';
+          const saved = await call('updateSpeaker', { speakerId, ...body, expected }, { alreadyDone: 'unconfirmed' });
           merge(body.speaker);
           version.saved(saved.savedAt);
         }
@@ -354,6 +357,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       }
     } catch (err) {
       if (conflict.capture(err)) return;
+      if (body) conflict.noteLost(err, body.speaker);
       if (captureUnconfirmed(err)) return;
       setError(plannerError(err));
     } finally {

@@ -1,5 +1,6 @@
 import { useCallback, useId, useRef, useState } from 'react';
 import { fieldLabelClass, primaryButtonClass, secondaryButtonClass } from './components/formControls.jsx';
+import { mayBeStored } from './components/AdminPendingSave.jsx';
 import { storedVersion } from './adminWriteClock.js';
 
 // An editor sends the values it opened as `expected`. The server refuses a
@@ -27,7 +28,7 @@ function canonical(value) {
   return value;
 }
 
-function sameValue(a, b) {
+export function sameValue(a, b) {
   return JSON.stringify(canonical(plain(a))) === JSON.stringify(canonical(plain(b)));
 }
 
@@ -50,6 +51,15 @@ export function isEditConflict(error) {
   return error?.status === 409 && error?.code === 'edit-conflict';
 }
 
+// Text the person typed that is not the opened text in another form. The
+// server trims and cleans text and reads dates in several forms, so anything
+// closer to the opened value than this counts as put back.
+const bare = (text) => text.replace(/<[^>]*>|\s+/g, '');
+function isOtherText(value, opened) {
+  return typeof value === 'string' && typeof opened === 'string'
+    && bare(opened) !== '' && bare(value) !== bare(opened) && !/^\d{4}-\d\d/.test(opened);
+}
+
 export const DELETED_EDIT_NOTICE = 'Someone deleted this while you were editing. Your edits are still here.';
 
 /**
@@ -59,26 +69,59 @@ export const DELETED_EDIT_NOTICE = 'Someone deleted this while you were editing.
  */
 export function useEditConflict() {
   const opened = useRef(null);
+  // What each field was sent as in saves whose answer was lost, oldest first.
+  // The record may hold any of these values, or the opened one.
+  const lost = useRef({});
   const [conflict, setConflict] = useState(null);
-  const adopt = useCallback((record) => {
+  // Take a newer record as opened, and keep what a lost save may have stored.
+  const reopen = useCallback((record) => {
     opened.current = record ?? null;
     setConflict(null);
+  }, []);
+  const adopt = useCallback((record) => {
+    lost.current = {};
+    reopen(record);
+  }, [reopen]);
+  // Call this with every failed save and what it sent. A first create has
+  // nothing opened yet, so what it sent becomes the opened record.
+  const noteLost = useCallback((error, sent) => {
+    if (!mayBeStored(error)) return;
+    if (!opened.current) { opened.current = sent; return; }
+    for (const [key, value] of Object.entries(sent)) lost.current[key] = [...(lost.current[key] ?? []), value];
+  }, []);
+  // An editor that sends only changed fields sends these too: a field put
+  // back to its opened value looks unchanged, and the record may differ.
+  const unsure = useCallback((key) => Object.hasOwn(lost.current, key), []);
+  // The value to name as opened for a field sent as `value`. The server keeps
+  // the stored value of a field sent as it was opened, so after a lost save
+  // this never names the value being sent while another may be stored.
+  const openedAs = useCallback((key, value, latest) => {
+    const before = opened.current[key];
+    const others = (lost.current[key] ?? []).filter((tried) => !sameValue(tried, value));
+    if (others.length === 0) return before;
+    const shown = others.filter((tried) => sameValue(tried, latest?.[key]));
+    if (shown.length > 0) return shown[0];
+    return isOtherText(value, plain(before)) ? before : others.at(-1);
   }, []);
   // A confirmed save, or a listener value shown in a field the person has
   // not touched, moves only those fields of the opened record.
   const merge = useCallback((fields) => {
     opened.current = { ...opened.current, ...fields };
   }, []);
+  // `sent` holds the values of this save and `latest` the record as the
+  // listener has it now. An editor that calls noteLost passes them.
   const expected = useCallback(
-    (keys) => (opened.current ? openedValues(opened.current, keys) : undefined),
-    [],
+    (keys, sent, latest) => (opened.current
+      ? openedValues(sent ? Object.fromEntries(keys.map((key) => [key, openedAs(key, sent[key], latest)])) : opened.current, keys)
+      : undefined),
+    [openedAs],
   );
   // A save that replaces the whole record checks every key it opened or sends.
   const expectedWhole = useCallback(
-    (sent) => (opened.current
-      ? openedValues(opened.current, [...new Set([...Object.keys(opened.current), ...Object.keys(sent ?? {})])])
+    (sent, latest) => (opened.current
+      ? expected([...new Set([...Object.keys(opened.current), ...Object.keys(sent ?? {}), ...Object.keys(lost.current)])], sent ?? {}, latest)
       : undefined),
-    [],
+    [expected],
   );
   // The server keeps the stored value of a sent field that still equals the
   // opened one, as a field this editor left alone. An editor that sends only
@@ -90,7 +133,7 @@ export function useEditConflict() {
   const refuseReverts = useCallback((sent, latest) => {
     if (!opened.current || !latest) return;
     const fields = Object.keys(sent).filter((key) => (
-      sameValue(sent[key], opened.current[key]) && !sameValue(sent[key], latest[key])
+      sameValue(sent[key], openedAs(key, sent[key], latest)) && !sameValue(sent[key], latest[key])
     ));
     if (fields.length === 0) return;
     throw Object.assign(new Error(
@@ -105,13 +148,23 @@ export function useEditConflict() {
         updatedAt: plain(latest.updatedAt) ?? null,
       },
     });
-  }, []);
+  }, [openedAs]);
   const capture = useCallback((error) => {
     if (!isEditConflict(error)) return false;
-    setConflict({ message: error.message, fields: [], updatedBy: null, updatedAt: null, ...(error.conflict ?? {}) });
+    const refused = { message: error.message, fields: [], updatedBy: null, updatedAt: null, ...(error.conflict ?? {}) };
+    // The change may be this editor's own lost save, so the notice names nobody else.
+    if (!refused.deleted && refused.fields.some((field) => Object.hasOwn(lost.current, field.split('.')[0]))) {
+      refused.unsure = true;
+      refused.message = 'The saved version is not the one you opened, so your changes were not saved. Your changes are still on this screen.';
+    }
+    setConflict(refused);
     return true;
   }, []);
-  const clear = useCallback(() => setConflict(null), []);
+  // A save was confirmed.
+  const clear = useCallback(() => {
+    lost.current = {};
+    setConflict(null);
+  }, []);
   // "Save mine anyway": only the fields the refusal named take their latest
   // value as opened. Every other field keeps what this editor opened, so a
   // field the person left alone does not overwrite a newer one.
@@ -119,6 +172,11 @@ export function useEditConflict() {
     const fields = conflict?.fields ?? [];
     if (fields.length === 0) opened.current = latest ?? null;
     else opened.current = fields.reduce((record, field) => withValue(record, field, valueAt(latest, field)), opened.current ?? {});
+    // What the person looked at is stored now, not what the lost save sent.
+    const settled = new Set(fields.map((field) => field.split('.')[0]));
+    for (const key of Object.keys(lost.current)) {
+      if (settled.size === 0 || settled.has(key)) lost.current[key] = [opened.current?.[key]];
+    }
     setConflict(null);
   }, [conflict]);
   // An editor with no listener reads the record again after a refusal. Until
@@ -135,7 +193,7 @@ export function useEditConflict() {
   }, []);
   const retryRead = useCallback(() => { if (reader.current) readLatest(reader.current); }, [readLatest]);
   return {
-    conflict, adopt, merge, expected, expectedWhole, refuseReverts, capture, clear, overrule,
+    conflict, adopt, reopen, merge, noteLost, unsure, expected, expectedWhole, refuseReverts, capture, clear, overrule,
     read: { ...read, retry: retryRead }, readLatest,
   };
 }
@@ -185,7 +243,10 @@ export function EditConflictNotice({ conflict, latest: given, read, labels = {},
       aria-labelledby={headingId}
       className="admin-edit-conflict rounded-admin-small border border-admin-rule-hairline bg-admin-ground-proof px-md py-sm text-admin-sm text-admin-ink"
     >
-      <h2 id={headingId} className={fieldLabelClass}>{conflict.deleted ? 'Someone deleted this while you were editing' : 'Someone else changed this while you were editing'}</h2>
+      <h2 id={headingId} className={fieldLabelClass}>{
+        conflict.deleted ? 'Someone deleted this while you were editing'
+          : conflict.unsure ? 'The saved version is not the one you opened' : 'Someone else changed this while you were editing'
+      }</h2>
       <p className="admin-prose">
         {saved} Your edits are still in the form and are not saved yet.
       </p>

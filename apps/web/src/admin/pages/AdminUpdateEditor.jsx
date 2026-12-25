@@ -239,9 +239,9 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     setErrorTitle(undefined);
     setStatus('');
     let stage = 'save';
+    const update = toUpdatePayload(form, row, timeZone);
     try {
-      const update = toUpdatePayload(form, row, timeZone);
-      const expected = mode === 'edit' || stored ? editConflict.expected(UPDATE_KEYS) : undefined;
+      const expected = mode === 'edit' || stored ? editConflict.expected(UPDATE_KEYS, update, stored?.current) : undefined;
       // An already-ran save is reported, so the form stays (#1790).
       const saved = await call('cmsSaveUpdate', {
         id,
@@ -271,10 +271,8 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
         navigate(`${UPDATES_ROOT}/${encodeURIComponent(id)}`, { replace: true, state: { keepScroll: true } });
       }
     } catch (err) {
-      if (captureUnconfirmed(err)) {
-        if (mode === 'create' && isCurrentRecord()) adopt(toUpdatePayload(form, row, timeZone));
-        return;
-      }
+      if (isCurrentRecord()) editConflict.noteLost(err, update);
+      if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
       if (editConflict.capture(err)) return;
       if (stage === 'publish') {

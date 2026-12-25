@@ -115,6 +115,18 @@ it('does not send a new link twice after a lost answer, and saves a stored link 
   expect(call.mock.calls[2]).toEqual(call.mock.calls[1]);
 });
 
+it('sends a label put back to its opened text after a lost answer, because the lost one may be stored', async () => {
+  call.mockRejectedValueOnce(Object.assign(new Error('lost'), { code: 'unconfirmed', status: 409 }));
+  renderEditor('map');
+  fireEvent.change(screen.getByLabelText('Menu label'), { target: { value: 'Getting here' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await screen.findByText(/could not tell if this was saved/i);
+  fireEvent.change(screen.getByLabelText('Menu label'), { target: { value: 'Map' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+  expect(call.mock.calls[1][1]).toEqual({ navigationLink: { id: 'map', label: 'Map' }, expected: { label: 'Getting here' } });
+});
+
 it('names the save while it runs, keeps focus and refuses a second press', async () => {
   let finish;
   call.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));

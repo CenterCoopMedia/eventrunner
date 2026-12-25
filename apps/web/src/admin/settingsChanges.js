@@ -1,17 +1,25 @@
+import { sameValue } from './editConflict.jsx';
+
 function isMap(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Compare the form's serialized values and send the stored value for each edit. */
-export function settingsChanges(before, after, stored) {
+/**
+ * Compare the form's serialized values and send the stored value for each edit.
+ * `lost` holds the changes of saves whose answer was lost. Each of its fields
+ * is sent also when the form shows the earlier value again, because the server
+ * may hold the other one.
+ */
+export function settingsChanges(before, after, stored, lost = null) {
   const changes = {};
   const expected = {};
   for (const [key, value] of Object.entries(after)) {
     const previous = before?.[key];
-    if (JSON.stringify(value) === JSON.stringify(previous)) continue;
+    const unsure = isMap(lost) && Object.hasOwn(lost, key);
+    if (!unsure && JSON.stringify(value) === JSON.stringify(previous)) continue;
     const original = stored?.[key] ?? null;
-    if (isMap(value) && isMap(previous)) {
-      const nested = settingsChanges(previous, value, original);
+    if (isMap(value) && isMap(previous) && (!unsure || isMap(lost[key]))) {
+      const nested = settingsChanges(previous, value, original, lost?.[key]);
       if (Object.keys(nested.changes).length === 0) continue;
       changes[key] = nested.changes;
       // A teammate may clear a map that previously held this field.
@@ -24,6 +32,16 @@ export function settingsChanges(before, after, stored) {
     }
   }
   return { changes, expected };
+}
+
+/** The stored values to expect after lost saves: what they sent, where the live settings show it. */
+export function withLostSettings(stored, lost, live) {
+  const next = { ...stored };
+  for (const [key, value] of Object.entries(lost ?? {})) {
+    if (isMap(value) && isMap(live?.[key])) next[key] = withLostSettings(stored?.[key], value, live[key]);
+    else if (sameValue(value, live?.[key] ?? null)) next[key] = value;
+  }
+  return next;
 }
 
 /** The change that puts back what one settings save replaced: its sent and expected values, swapped. */

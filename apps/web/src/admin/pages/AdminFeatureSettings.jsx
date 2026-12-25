@@ -7,7 +7,7 @@
 // switch is on and the live event settings hold neither a code-of-conduct
 // nor a support email, the page warns staff, because attendee profiles then
 // show no address for badge reports.
-import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import AdminPendingSave, { mayBeStored, useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KNOWN_FEATURE_KEYS, validateFeatures } from 'shared/config';
@@ -15,7 +15,7 @@ import { ORGANIZATION_KEYS, ORGANIZATION_ONLY_KEYS } from '../organizationFeatur
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
-import { applySettingsChanges, settingsChanges, settingsConflict } from '../settingsChanges.js';
+import { applySettingsChanges, settingsChanges, settingsConflict, withLostSettings } from '../settingsChanges.js';
 import { useSavedMessage } from '../useSavedMessage.js';
 import {
   FieldError,
@@ -142,17 +142,20 @@ export default function AdminFeatureSettings() {
 
   const [form, setForm] = useState(() => toForm(features));
   const [error, setError] = useState(null);
-  const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
+  const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, dismiss, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   const [status, setStatus] = useSavedMessage(form);
   const formRef = useRef(null);
   const errorRef = useRef(null);
   const adoptedRef = useRef(sources.features === 'live');
   const baseline = useRef({ form, stored: liveFeatures ?? features });
+  // The changes of saves whose answer was lost: the site may have them.
+  const lost = useRef(null);
 
   useEffect(() => {
-    if (adoptedRef.current || sources.features !== 'live') return;
+    // After a lost answer, switches with no edit follow the live settings.
+    if ((adoptedRef.current && !lost.current) || sources.features !== 'live') return;
     adoptedRef.current = true;
-    if (form !== baseline.current.form) return;
+    if (baseline.current.stored === (liveFeatures ?? features) || form !== baseline.current.form) return;
     const adopted = toForm(features);
     baseline.current = { form: adopted, stored: liveFeatures ?? features };
     setForm(adopted);
@@ -173,9 +176,12 @@ export default function AdminFeatureSettings() {
   const changedKeys = KNOWN_FEATURE_KEYS.filter((key) => form[key] !== baseline.current.form[key]);
   const leaveGuard = useUnsavedNavigation(changedKeys.length > 0 || saving, { blocked: saving });
 
-  // Put back the switches as this page last loaded or saved them.
+  // Put back the switches as this page last loaded or saved them, or as the
+  // site has them when a lost save may have changed them.
   function discard() {
+    if (lost.current) baseline.current = { form: toForm(features), stored: liveFeatures ?? features };
     setForm(baseline.current.form);
+    dismiss();
     setError(null);
     setStatus('');
     showToast('Changes discarded.');
@@ -195,8 +201,9 @@ export default function AdminFeatureSettings() {
   async function submit(event) {
     event.preventDefault();
     if (saving) return;
-    const loaded = baseline.current;
-    const edit = settingsChanges(loaded.form, form, loaded.stored);
+    const loaded = { ...baseline.current, stored: withLostSettings(baseline.current.stored, lost.current, liveFeatures ?? features) };
+    baseline.current = loaded;
+    const edit = settingsChanges(loaded.form, form, loaded.stored, lost.current);
     const validation = validateFeatures({ ...toForm(features), ...edit.changes });
     if (!validation.ok) {
       setError({
@@ -223,12 +230,14 @@ export default function AdminFeatureSettings() {
     setStatus('');
     try {
       await call('updateFeatures', { features: edit }, { alreadyDone: 'unconfirmed' });
+      lost.current = null;
       if (baseline.current === loaded) {
         baseline.current = { form, stored: applySettingsChanges(loaded.stored, edit.changes) };
       }
       setStatus('Features saved.');
       showToast('Features saved.', { announce: false });
     } catch (err) {
+      if (mayBeStored(err)) lost.current = applySettingsChanges(lost.current, edit.changes);
       if (captureUnconfirmed(err)) return;
       const labels = Object.fromEntries(KNOWN_FEATURE_KEYS.map((key) => [`features.${key}`, FEATURE_CHOICES[key]?.label ?? 'This feature']));
       setError(settingsConflict(err, labels)
@@ -300,7 +309,7 @@ export default function AdminFeatureSettings() {
       </SettingsLayout>
 
       <SaveBar
-        count={saveBarCount(changedKeys.length, { saving })}
+        count={saveBarCount(changedKeys.length, { saving, unconfirmed: unconfirmedSave })}
         where="in features"
         form={FORM_ID}
         onDiscard={discard}

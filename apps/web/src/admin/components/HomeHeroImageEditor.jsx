@@ -98,11 +98,11 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
     // The picture for dark mode (#2055) is sent only when edited here, so
     // a save never clears one set from the content editor.
     const darkUrl = typeof values.darkUrl === 'string' ? values.darkUrl.trim() : '';
-    if (edit !== null && darkUrl !== String(baseline?.darkUrl ?? '').trim()) fields.darkUrl = darkUrl || DELETE_FIELD_SENTINEL;
+    if (edit !== null && (editConflict.unsure('darkUrl') || darkUrl !== String(baseline?.darkUrl ?? '').trim())) fields.darkUrl = darkUrl || DELETE_FIELD_SENTINEL;
     cleanValues.darkUrl = darkUrl;
     for (const key of ['captionMode', 'captionAlign']) {
       if (values[key]) fields[key] = values[key];
-      else if (baseline?.[key] || image?.current?.[key]) fields[key] = DELETE_FIELD_SENTINEL;
+      else if (baseline?.[key] || image?.current?.[key] || editConflict.unsure(key)) fields[key] = DELETE_FIELD_SENTINEL;
     }
     // Caption and credit are sent when edited here, so a save never
     // overwrites a newer caption or credit saved from the content editor.
@@ -120,7 +120,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
     } else {
       for (const key of ['caption', 'credit']) {
         const value = typeof values[key] === 'string' ? values[key].trim() : '';
-        if (edit === null || value === String(baseline?.[key] ?? '').trim()) continue;
+        if (edit === null || (!editConflict.unsure(key) && value === String(baseline?.[key] ?? '').trim())) continue;
         fields[key] = value || DELETE_FIELD_SENTINEL;
       }
     }
@@ -143,7 +143,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       fields: existingField ? fields : { blockType: 'image', ...fields, order: nextStoredOrder(blocks) },
       ...(!existingField ? { pageId: page.id, visible: true } : image?.current?.visible === false ? { visible: true } : {}),
     };
-    const expected = editConflict.expected(Object.keys(body.fields));
+    const expected = editConflict.expected(Object.keys(body.fields), body.fields, image?.current);
     let draftSaved = false;
     try {
       const response = existingField
@@ -165,10 +165,8 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       if (!verdict.ok) throw new Error(verdict.message);
       setStatus(verdict.message);
     } catch (err) {
-      if (captureUnconfirmed(err)) {
-        if (!existingField) adopt(body.fields);
-        return;
-      }
+      editConflict.noteLost(err, body.fields);
+      if (captureUnconfirmed(err)) return;
       if (editConflict.capture(err)) return;
       const shown = withFieldNames(err, FIELD_NAMES);
       setError(draftSaved ? { ...shown, message: `The image draft is saved, but it was not published. ${err.message}` } : shown);

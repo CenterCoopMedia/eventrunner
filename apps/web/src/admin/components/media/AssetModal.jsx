@@ -178,7 +178,7 @@ export default function AssetModal({
     if (pending.current || locked) return;
     const text = { alt: alt.trim(), title: title.trim(), caption: caption.trim(), credit: credit.trim() };
     const patch = Object.fromEntries(
-      Object.entries(text).filter(([field, value]) => value !== savedText.current[field].trim()),
+      Object.entries(text).filter(([field, value]) => value !== savedText.current[field].trim() || opened.unsure(field)),
     );
     setSaveError(null);
     setDeleteError(null);
@@ -190,12 +190,13 @@ export default function AssetModal({
     pending.current = true;
     setStatus('');
     try {
-      await updateMetadata({ assetId: asset.id, ...patch, expected: opened.expected(Object.keys(patch)) });
+      await updateMetadata({ assetId: asset.id, ...patch, expected: opened.expected(Object.keys(patch), patch, latest) });
       savedText.current = text;
       adoptOpened(text);
       setStatus('Description saved.');
     } catch (err) {
       if (opened.capture(err)) return;
+      opened.noteLost(err, patch);
       if (captureUnconfirmed(err)) return;
       setSaveError(mediaErrorMessage(err, 'The description could not be saved. Try again.'));
     } finally {

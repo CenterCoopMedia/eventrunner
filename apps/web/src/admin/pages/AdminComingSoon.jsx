@@ -5,7 +5,7 @@
 // page picks the saved copy up live. A blank field shows the page's
 // built-in text (shared/comingSoonPage), so the page of a site nobody edited
 // stays as it was.
-import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import AdminPendingSave, { mayBeStored, useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { COMING_SOON_DEFAULT_LABEL, comingSoonDefaultMessage, COMING_SOON_CHOICES } from 'shared/comingSoonPage';
@@ -13,7 +13,7 @@ import { COMING_SOON_TEXT_LIMITS, comingSoonPageErrors } from 'shared/comingSoon
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
-import { applySettingsChanges, settingsChanges, settingsConflict } from '../settingsChanges.js';
+import { applySettingsChanges, settingsChanges, settingsConflict, withLostSettings } from '../settingsChanges.js';
 import { useSavedMessage } from '../useSavedMessage.js';
 import PercentField from '../components/PercentField.jsx';
 import {
@@ -188,7 +188,7 @@ export default function AdminComingSoon() {
 
   const [form, setForm] = useState(() => toForm(stored?.comingSoonPage));
   const [error, setError] = useState(null);
-  const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
+  const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, dismiss, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   const [status, setStatus] = useSavedMessage(form);
   const errorRef = useRef(null);
   const formRef = useRef(null);
@@ -197,14 +197,17 @@ export default function AdminComingSoon() {
   // What this form last loaded or saved: the save bar's count, Discard's
   // target, and the values the save's conflict check expects.
   const baseline = useRef({ form, stored });
+  // The changes of saves whose answer was lost: the site may have them.
+  const lost = useRef(null);
+  const followsLive = useRef(false);
 
   // The first frame may come from the build snapshot; take the live copy
   // once it arrives, unless an edit has started. Compared by value: the
   // message editor's cleanup replaces both objects without an edit.
   useEffect(() => {
-    if (adoptedRef.current || sources.event !== 'live') return;
+    if ((adoptedRef.current && !followsLive.current) || sources.event !== 'live') return;
     adoptedRef.current = true;
-    if (changedFields(form, baseline.current.form) > 0) return;
+    if (baseline.current.stored === stored || changedFields(form, baseline.current.form) > 0) return;
     const adopted = toForm(stored?.comingSoonPage);
     baseline.current = { form: adopted, stored };
     setForm(adopted);
@@ -244,7 +247,14 @@ export default function AdminComingSoon() {
   }
 
   function discard() {
+    // A lost save may have changed the page, so show what the site has, and
+    // follow it until the next save.
+    if (lost.current) {
+      baseline.current = { form: toForm(stored?.comingSoonPage), stored };
+      followsLive.current = true;
+    }
     setForm(baseline.current.form);
+    dismiss();
     setError(null);
     setStatus('');
     showToast('Changes discarded.');
@@ -253,7 +263,8 @@ export default function AdminComingSoon() {
   async function submit(event) {
     event.preventDefault();
     if (saving) return;
-    const loaded = baseline.current;
+    const loaded = { ...baseline.current, stored: withLostSettings(baseline.current.stored, lost.current, stored) };
+    baseline.current = loaded;
     const saved = withoutDroppedDark(form, loaded.form);
     const next = { comingSoonPage: toPage(saved) };
     const invalid = fieldErrorList(next.comingSoonPage);
@@ -261,13 +272,15 @@ export default function AdminComingSoon() {
       setError({ clientValidation: true, message: 'Check the coming-soon page before saving.', fieldErrors: invalid });
       return;
     }
-    const edit = settingsChanges({ comingSoonPage: toPage(loaded.form) }, next, loaded.stored);
+    const edit = settingsChanges({ comingSoonPage: toPage(loaded.form) }, next, loaded.stored, lost.current);
     if (Object.keys(edit.changes).length === 0) return;
     if (!beginSave(true)) return;
     setError(null);
     setStatus('');
     try {
       await call('updateEventConfig', { event: edit }, { alreadyDone: 'unconfirmed' });
+      lost.current = null;
+      followsLive.current = false;
       if (baseline.current === loaded) {
         baseline.current = { form: saved, stored: applySettingsChanges(loaded.stored, edit.changes) };
         if (saved !== form) setForm((current) => (current === form ? saved : current));
@@ -275,6 +288,7 @@ export default function AdminComingSoon() {
       setStatus('Saved. The coming-soon page shows it now.');
       showToast('Coming-soon page saved.', { announce: false });
     } catch (err) {
+      if (mayBeStored(err)) lost.current = applySettingsChanges(lost.current, edit.changes);
       if (captureUnconfirmed(err)) return;
       setError(settingsConflict(err, LABELS)
         ?? contentError(err, { labels: LABELS, fallback: 'The coming-soon page could not be saved. Try again.' }));
@@ -490,7 +504,7 @@ export default function AdminComingSoon() {
         </div>
 
         <SaveBar
-          count={saveBarCount(changedCount, { saving })}
+          count={saveBarCount(changedCount, { saving, unconfirmed: unconfirmedSave })}
           where="on the coming-soon page"
           form={FORM_ID}
           onDiscard={discard}

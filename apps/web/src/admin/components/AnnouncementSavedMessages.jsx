@@ -153,13 +153,14 @@ export default function AnnouncementSavedMessages({
     setMayRepeat(Boolean(id));
     setError(null);
     const sentName = name;
+    const sending = flat(name, draftBody(draft));
     try {
       const response = await call('announcementMessages', {
         action: 'save',
         ...(id ? { id } : {}),
         name,
         draft: draftBody(draft),
-        ...(id ? { expected: openedExpected() } : {}),
+        ...(id ? { expected: openedExpected(sending) } : {}),
       }, { alreadyDone: 'unconfirmed' });
       const saved = response.message;
       const sent = flat(saved.name, draftBody(draft));
@@ -188,6 +189,7 @@ export default function AnnouncementSavedMessages({
           .then(({ message }) => ({ ...message, ...flat(message.name, message.draft) })));
         return;
       }
+      if (id) edit.noteLost(err, sending);
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
@@ -199,8 +201,8 @@ export default function AnnouncementSavedMessages({
     return { name: messageName, ...Object.fromEntries(CONTENT_FIELDS.map((field) => [field, content?.[field] ?? ''])) };
   }
 
-  function openedExpected() {
-    const opened = edit.expected(['name', ...CONTENT_FIELDS]);
+  function openedExpected(sending) {
+    const opened = edit.expected(['name', ...CONTENT_FIELDS], sending);
     return opened && { name: opened.name, draft: draftBody(opened) };
   }
 

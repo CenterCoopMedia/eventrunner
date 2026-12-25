@@ -818,7 +818,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     };
     const nextEdit = contentEditSnapshot(nextFieldId, savedContent);
     // Leave unchanged translations to the server's merge with the latest draft.
-    if (isExisting && nextEdit.blockType === savedEdit?.blockType
+    if (isExisting && !editConflict.unsure('translations') && nextEdit.blockType === savedEdit?.blockType
       && JSON.stringify(nextEdit.translations) === JSON.stringify(savedEdit.translations)) {
       delete fields.translations;
     }
@@ -828,7 +828,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       field: nextFieldId,
       visible: savedContent.visible,
     };
-    const expected = editConflict.expected(Object.keys(fields));
+    const expected = editConflict.expected(Object.keys(fields), fields, currentRow?.current);
     if (!isExisting) request.pageId = pageId;
     else if (expected) request.expected = expected;
     lastPublishRef.current = publish;
@@ -853,7 +853,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       version.saved(response.savedAt);
       editConflict.merge(fields);
       editConflict.clear();
-      if (!isExisting) {
+      if (mode === 'create') {
         navigate(`${blockEditorPath(pageId, sectionId, nextFieldId)}${search}`, {
           replace: true, state: { keepScroll: true, createdBlockKey: key },
         });
@@ -872,11 +872,10 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       reportPublish(publishResponse, [docId]);
     } catch (err) {
       if (!mountedRef.current) return;
+      editConflict.noteLost(err, fields);
       if (captureUnconfirmed(err)) {
-        if (!isExisting) {
-          adopt(fields);
-          savedBlockTypeRef.current = savedContent.blockType;
-        }
+        // The first create that may be stored decides which fields a change of type removes.
+        if (!isExisting && !expected) savedBlockTypeRef.current = savedContent.blockType;
         return;
       }
       if (editConflict.capture(err)) {
@@ -906,7 +905,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     setErrorTitle('The draft is saved, and it is not published');
     setStatus('');
     try {
-      const response = await call('cmsPublish', { queueId: resumeQueueId });
+      const response = await call('cmsPublish', { queueId: resumeQueueId }, { alreadyDone: 'unconfirmed' });
       setResumeQueueId(null);
       reportPublish(response, [existingRow?.id ?? savedDocId ?? `${sectionId}__${currentFieldId}`]);
     } catch (err) {

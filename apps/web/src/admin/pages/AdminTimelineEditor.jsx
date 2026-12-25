@@ -214,15 +214,15 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     setStatus('');
     const values = timelineFields(form);
     const fields = creating ? values : Object.fromEntries(
-      Object.entries(values).filter(([field]) => editedFields.has(field)),
+      Object.entries(values).filter(([field]) => editedFields.has(field) || editConflict.unsure(field)),
     );
     const body = { collection: COLLECTION, docId, fields };
-    if (creating || editedFields.has('visible')) body.visible = form.visible;
+    if (creating || editedFields.has('visible') || editConflict.unsure('visible')) body.visible = form.visible;
     let stage = 'save';
     try {
       let saved;
       if (creating) {
-        saved = await createContent(call, body, editConflict.expected(Object.keys(fields)));
+        saved = await createContent(call, body, editConflict.expected(Object.keys(fields), fields));
         // Created: this form never creates again.
         if (isCurrentRecord()) {
           adoptedRef.current = docId;
@@ -231,7 +231,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
         }
       } else {
         editConflict.refuseReverts(fields, row?.current);
-        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
+        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields), fields, row?.current) : undefined;
         saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       }
       if (isCurrentRecord()) {
@@ -259,10 +259,8 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
         navigate(`${TIMELINE_LIST}/${encodeURIComponent(docId)}`, { replace: true, state: { keepScroll: true } });
       }
     } catch (err) {
-      if (captureUnconfirmed(err)) {
-        if (creating && isCurrentRecord()) adopt(fields);
-        return;
-      }
+      if (isCurrentRecord()) editConflict.noteLost(err, { ...fields, ...('visible' in body ? { visible: body.visible } : {}) });
+      if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
       if (editConflict.capture(err)) {
         // The record is there, so this form updates it from now on.

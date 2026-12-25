@@ -198,6 +198,25 @@ describe('AdminRegistrationForm', () => {
     expect(callMock).toHaveBeenCalledWith('updateRegistrationForm', expect.objectContaining({ expectedRevision: 3 }), { alreadyDone: 'unconfirmed' });
   });
 
+  it('sends a lost save again first, so a later edit is saved and nobody is blamed', async () => {
+    await renderPage();
+    callMock.mockRejectedValueOnce(Object.assign(new Error('lost'), { status: 504 }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Job title' }));
+    save();
+    await screen.findByText(/could not tell if this was saved/i);
+    const lost = callMock.mock.calls[0][1];
+    await act(async () => { pushForm({ ...lost.form, revision: 3 }); });
+    expect(screen.queryByText(/Someone saved the registration form after you opened it/)).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Required: Job title' }));
+    callMock.mockResolvedValueOnce({ revision: 3 }).mockResolvedValueOnce({ revision: 4 });
+    save();
+    await screen.findByText('Registration form saved.');
+    expect(callMock.mock.calls[1][1]).toEqual(lost);
+    expect(callMock.mock.calls[2][1]).toMatchObject({ expectedRevision: 3, form: { standard: { jobTitle: { enabled: true, required: true } } } });
+    expect(callMock).toHaveBeenCalledTimes(3);
+    expect(saveBar()).toBeNull();
+  });
+
   it('keeps a saved change when the listener is failing, with no conflict to load over it', async () => {
     await renderPage();
     await act(async () => { failForm(new Error('unavailable')); });

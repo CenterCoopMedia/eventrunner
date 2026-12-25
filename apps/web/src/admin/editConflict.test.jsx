@@ -74,6 +74,50 @@ describe('useEditConflict', () => {
     expect(result.current.expected(['bio'])).toEqual({ bio: 'B' });
   });
 
+  describe('after a save whose answer was lost', () => {
+    const lost = Object.assign(new Error('lost'), { status: 504 });
+
+    it('never names the value being sent as opened while another one may be stored', () => {
+      const { result } = renderHook(() => useEditConflict());
+      // A first create that was lost, then a second save that was lost too.
+      act(() => result.current.noteLost(lost, { title: 'A', body: 'Text' }));
+      act(() => result.current.noteLost(lost, { title: 'B', body: 'Text' }));
+      expect(result.current.expected(['title', 'body'], { title: 'B', body: 'Text' })).toEqual({ title: 'A', body: 'Text' });
+      // Put back to the first text, the title may be stored as the second one.
+      expect(result.current.expected(['title'], { title: 'A' })).toEqual({ title: 'B' });
+      expect(result.current.expectedWhole({ title: 'A', body: 'Text' })).toEqual({ title: 'B', body: 'Text' });
+      // A confirmed save settles it.
+      act(() => result.current.adopt({ title: 'A' }));
+      expect(result.current.unsure('title')).toBe(false);
+      expect(result.current.expected(['title'], { title: 'A' })).toEqual({ title: 'A' });
+    });
+
+    it('sends a field put back to its opened value, and names the value the list shows', () => {
+      const { result } = renderHook(() => useEditConflict());
+      act(() => result.current.adopt({ title: 'Opening', room: 'Hall' }));
+      act(() => result.current.noteLost(Object.assign(new Error('refused'), { status: 400 }), { room: 'Other' }));
+      expect(result.current.unsure('room')).toBe(false);
+      act(() => result.current.noteLost(lost, { title: 'Opening keynote' }));
+      expect(result.current.unsure('title')).toBe(true);
+      expect(result.current.expected(['title'], { title: 'Opening' })).toEqual({ title: 'Opening keynote' });
+      expect(result.current.expected(['title'], { title: 'Third' }, { title: 'Opening' })).toEqual({ title: 'Opening' });
+      expect(result.current.expected(['title'], { title: 'Third' }, { title: 'Opening keynote' })).toEqual({ title: 'Opening keynote' });
+      expect(() => result.current.refuseReverts({ title: 'Opening' }, { title: 'Opening keynote' })).not.toThrow();
+    });
+
+    it('blames nobody for a refusal of a field that the lost save sent', () => {
+      const { result } = renderHook(() => useEditConflict());
+      act(() => result.current.adopt({ title: 'Opening' }));
+      act(() => result.current.noteLost(lost, { title: 'Opening keynote' }));
+      act(() => { result.current.capture(conflictError); });
+      const { container } = render(<EditConflictNotice conflict={result.current.conflict} latest={{ title: 'Opening keynote' }} />);
+      expect(container).toHaveTextContent('The saved version is not the one you opened');
+      expect(container).not.toHaveTextContent('Someone else');
+      act(() => result.current.overrule({ title: 'Opening keynote' }));
+      expect(result.current.expected(['title'], { title: 'Third' })).toEqual({ title: 'Opening keynote' });
+    });
+  });
+
   it('reads the latest record again and offers a retry when that read fails', async () => {
     const { result } = renderHook(() => useEditConflict());
     const load = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ title: 'Theirs' });
