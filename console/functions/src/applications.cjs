@@ -27,7 +27,7 @@ const { requireMemberOrOperator, toIso, toMillis, validOrgId } = require('./acce
 const { emptyAnswers, requestTitle, withDefaults } = require('./answers.cjs');
 const { RETRY_STATUSES, buildForClient, readBuild } = require('./buildState.cjs');
 const { checkAnswers } = require('./checks.cjs');
-const { connectionsForClient } = require('./connectionState.cjs');
+const { connectionsForClient, firstStripeState } = require('./connectionState.cjs');
 const { siteAddress } = require('./siteNames.cjs');
 const { LAUNCH_OWNERS } = require('./organizations.cjs');
 const { agreementKind, readSignupTerms } = require('./consoleSettings.cjs');
@@ -135,7 +135,6 @@ function applicationForClient(id, data, { role, operator, ownersNeeded, signups,
     canAccept: owner && draft,
     canWithdraw: owner && WITHDRAWABLE.includes(data.status),
     connections: connectionsForClient(data.connections, { available, status: data.status, role, reconnect: build.failed }),
-    stripeStart: data.stripeStart?.state || null,
   };
   if (operator) {
     body.frozen = data.frozen || null;
@@ -209,7 +208,7 @@ async function getApplication({ db, connectionsAvailable, consoleTestMode, now =
         build: buildForClient(data, record, now(), { testMode: consoleTestMode }),
         publicBase,
         testMode: consoleTestMode,
-      }), confirmationVersion: confirmationVersion(snap) },
+      }), stripeStart: firstStripeState(data, now()), confirmationVersion: confirmationVersion(snap) },
     },
   };
 }

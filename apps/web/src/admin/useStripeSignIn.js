@@ -23,12 +23,19 @@ async function makeVerifier() {
 /**
  * An Owner's trip to Stripe's page and back, for a first connection (#1804)
  * and for the same account again (#676). `denied` is the sentence for an Owner
- * who said no at Stripe.
+ * who said no at Stripe. `code` is the server's word for the error, if it gave one.
  */
 export default function useStripeSignIn({ call, tierKnown, allowed, denied, onData, goTo = openPage }) {
   const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState(null);
   const returned = useRef(false);
+
+  // The browser can bring this page back as it was left, with Stripe's page opening.
+  useEffect(() => {
+    const back = (event) => { if (event.persisted) setBusy(''); };
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, []);
 
   useEffect(() => {
     // While the access check has no answer, the code must wait: it works once.
@@ -41,20 +48,20 @@ export default function useStripeSignIn({ call, tierKnown, allowed, denied, onDa
     sessionStorage.removeItem(VERIFIER_KEY);
     if (!allowed) return;
     if (!verifier) {
-      setError('We could not finish, because Stripe was opened in another tab or browser. Connect Stripe again.');
+      setFailure({ error: 'We could not finish, because Stripe was opened in another tab or browser. Connect Stripe again.' });
       return;
     }
     setBusy('finish');
     call('ticketingCommerceAdmin', { action: 'finishStripe', verifier, ...answer })
-      .then((result) => { onData(result); if (!result.connected) setError(denied); })
-      .catch((err) => setError(plannerMessage(err.message)))
+      .then((result) => { onData(result); if (!result.connected) setFailure({ error: denied }); })
+      .catch((err) => setFailure({ error: plannerMessage(err.message), code: err.code }))
       .finally(() => setBusy(''));
   }, [call, allowed, tierKnown, denied, onData]);
 
   const start = useCallback(async () => {
     if (busy) return;
     setBusy('start');
-    setError('');
+    setFailure(null);
     try {
       const { verifier, hash } = await makeVerifier();
       const { url } = await call('ticketingCommerceAdmin', {
@@ -63,10 +70,10 @@ export default function useStripeSignIn({ call, tierKnown, allowed, denied, onDa
       sessionStorage.setItem(VERIFIER_KEY, verifier);
       goTo(url);
     } catch (err) {
-      setError(plannerMessage(err.message));
+      setFailure({ error: plannerMessage(err.message), code: err.code });
       setBusy('');
     }
   }, [busy, call, goTo]);
 
-  return { busy, error, start };
+  return { busy, error: failure?.error || '', code: failure?.code, start };
 }

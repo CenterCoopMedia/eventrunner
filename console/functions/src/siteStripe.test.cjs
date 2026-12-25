@@ -273,33 +273,65 @@ test('a site with imported tickets connects its first Stripe account, and says w
   assert.deepEqual(dispatched, [['connectStripe', 'a1']]);
   assert.deepEqual(stripeStart(context), { state: 'moving', at: new Date(NOW) });
 
-  // Until the site has changed over, the Owner can start again, also with another account.
   Object.assign(deps, { now: () => NOW + 1 });
-  assert.ok(await start(deps, FIRST));
+  const started = (accountId = 'acct_new') => siteStripeStarted(deps, { token: 'one', body: { accountId } });
 
   // The run did not write its settings yet: the site can sell with an account that was replaced.
   for (const state of ['moving', 'failed']) {
     await db.doc('applications/a1').update({ stripeStart: { state, at: new Date(NOW) } });
-    assert.equal((await siteStripeStarted(deps, { token: 'one' })).body.done, false);
+    assert.equal((await started()).body.done, false);
     assert.equal(stripeStart(context).state, state);
   }
   await db.doc('applications/a1').update({ stripeStart: { state: 'changing', at: new Date(NOW) } });
   const route = { appId: 'a1', projectId: 'er-one', region: 'us-central1' };
   await db.collection('console_stripe_routes').doc('acct_new').set({ ...route, waiting: true });
-  assert.deepEqual((await siteStripeStarted(deps, { token: 'one' })).body, { done: true, connected: true });
+  assert.deepEqual((await started('acct_old')).body, { done: false, connected: false }, 'the site still runs with an account that was replaced');
+  assert.equal(stripeStart(context).state, 'changing');
+  assert.equal(db.read('console_stripe_routes/acct_new').waiting, true);
+  assert.deepEqual((await started()).body, { done: true, connected: true });
   assert.equal(stripeStart(context).state, 'done');
   assert.deepEqual(db.read('console_stripe_routes/acct_new'), route, 'payment notices go to the site from now on');
-  await siteStripeStarted({ ...deps, now: () => NOW + 2 }, { token: 'one' });
+  await siteStripeStarted({ ...deps, now: () => NOW + 2 }, { token: 'one', body: { accountId: 'acct_new' } });
   assert.deepEqual(stripeStart(context).at, new Date(NOW + 1), 'a second word changes nothing');
+  assert.deepEqual((await started('acct_old')).body, { done: false, connected: false }, 'an earlier version of the site can still ask during the deploy');
   await assert.rejects(start(deps, FIRST), { code: 'already-connected' });
-  await assert.rejects(siteStripeStarted(deps, { token: 'forged' }), { status: 401 });
-  assert.deepEqual((await siteStripeState(deps, { token: 'one' })).body, { connected: true });
+  await assert.rejects(siteStripeStarted(deps, { token: 'forged', body: { accountId: 'acct_new' } }), { status: 401 });
+  await assert.rejects(siteStripeStarted(deps, { token: 'one', body: { accountId: null } }), { code: 'bad-request' });
+  assert.deepEqual((await siteStripeState(deps, { token: 'one' })).body, { connected: true, state: 'done', displayName: 'NC Local' });
   await assert.rejects(siteStripeState(deps, { token: 'forged' }), { status: 401 });
   await db.collection('applications').doc('a1').update({ connections: {} });
-  assert.deepEqual((await siteStripeState(deps, { token: 'one' })).body, { connected: false });
-  assert.deepEqual((await siteStripeStarted(deps, { token: 'one' })).body, { done: true, connected: false }, 'the Owner disconnected while the site waited');
-  await siteStripeStarted(deps, { token: 'two' });
+  assert.deepEqual((await siteStripeState(deps, { token: 'one' })).body, { connected: false, state: 'done', displayName: null });
+  assert.deepEqual((await started()).body, { done: true, connected: false }, 'the Owner disconnected while the site waited');
+  await siteStripeStarted(deps, { token: 'two', body: { accountId: 'acct_new' } });
   assert.equal(db.read('applications/a2').stripeStart, undefined, 'a site that was built with Stripe gets no mark');
+});
+
+test('a site on an older version, which names no account, can still say that it sells with Stripe', async () => {
+  const started = async (connections) => {
+    const context = setup({ 'applications/a1': applicationDoc({ status: 'launched', answers: imports, connections, stripeStart: { state: 'saved', at: new Date(NOW) } }) });
+    if (connections.stripe) await context.db.collection('console_connections').doc('a1').set({ stripe: { accountId: 'acct_same' } });
+    return [(await siteStripeStarted(context.deps, { token: 'one', body: {} })).body, stripeStart(context).state];
+  };
+  assert.deepEqual(await started({ stripe: { connected: true, connectedAt: new Date(NOW) } }), [{ done: true, connected: true }, 'done']);
+  assert.deepEqual(await started({}), [{ done: true, connected: false }, 'done']);
+});
+
+test('nobody can start a second first connection while an account is on its way to the site', async () => {
+  const HOUR = 60 * 60 * 1000;
+  const connections = { stripe: { connected: true, displayName: 'NC Local', livemode: true, connectedAt: new Date(NOW) } };
+  const at = (state, over = {}, hours = 1) => {
+    const { deps } = setup({ 'applications/a1': applicationDoc({ status: 'launched', answers: imports, connections, stripeStart: { state, at: new Date(NOW) }, ...over }) });
+    return { ...deps, now: () => NOW + hours * HOUR };
+  };
+  for (const state of ['moving', 'changing', 'saved']) await assert.rejects(start(at(state), FIRST), { status: 409, code: 'already-connected' }, state);
+  assert.ok(await start(at('failed'), FIRST));
+  assert.ok(await start(at('saved', { connections: {} }), FIRST), 'the Owner disconnected');
+  // A run that died without a word does not leave the Owner waiting.
+  assert.ok(await start(at('moving', {}, 3), FIRST));
+  const told = async (...args) => (await siteStripeState(at(...args), { token: 'one' })).body.state;
+  assert.deepEqual([await told('moving'), await told('moving', {}, 3), await told('changing'), await told('changing', {}, 3), await told('saved', {}, 300)],
+    ['moving', 'failed', 'changing', 'saved', 'saved']);
+  await assert.rejects(start(at('changing', {}, 3), FIRST), { code: 'already-connected' }, 'its settings are written, so the next release changes the site');
 });
 
 test('a first connection is refused on a site that has Stripe, and for an account of another live site', async () => {
@@ -318,6 +350,70 @@ test('a first connection is refused on a site that has Stripe, and for an accoun
   nothingStored(taken);
   assert.equal(stripeStart(taken), undefined);
   assert.deepEqual(taken.dispatched, []);
+});
+
+test('of two Owners who connect at once, the first one to finish keeps the account', async () => {
+  const context = setup();
+  const { db, deps, dispatched, secrets, stripe } = context;
+  const bo = { uid: 'other-owner' };
+  let at = NOW;
+  deps.now = () => { at += 1; return at; };
+  const [first, second, third, late] = [await start(deps, FIRST), await start(deps, { ...FIRST, ...bo }), await start(deps, FIRST), await start(deps, { ...FIRST, ...bo })];
+  stripe.answer.accountId = 'acct_first';
+  await finish(deps, first);
+  const kept = () => [db.read('console_connections/a1').stripe.accountId, secrets.store.get(connectionSecretId('a1', 'stripe')), stripeStart(context).state, dispatched.length];
+  assert.deepEqual(kept(), ['acct_first', TOKEN, 'moving', 1]);
+
+  // Each account has its own token, so a wrong one would show.
+  Object.assign(stripe.answer, { accountId: 'acct_second', token: 'rk_live_second' });
+  await assert.rejects(finish(deps, second, bo), { status: 409, code: 'another-account', message: /^Another Stripe account was connected to this site/ });
+  assert.deepEqual(kept(), ['acct_first', TOKEN, 'moving', 1]);
+  assert.deepEqual(stripe.revoked, ['acct_second'], 'Stripe forgets only the account that nobody uses');
+
+  // The same account a second time is the same choice. Its newest key counts.
+  Object.assign(stripe.answer, { accountId: 'acct_first', token: 'rk_live_again' });
+  assert.equal((await finish(deps, third)).body.connected, true);
+  assert.deepEqual(kept(), ['acct_first', 'rk_live_again', 'moving', 2]);
+
+  // An Owner who was at Stripe before that does not replace it either when its run fails.
+  await db.doc('applications/a1').update({ stripeStart: { state: 'failed', at: new Date(at) } });
+  Object.assign(stripe.answer, { accountId: 'acct_second', token: 'rk_live_second' });
+  await assert.rejects(finish(deps, late, bo), { code: 'another-account' });
+  assert.equal(kept()[0], 'acct_first');
+
+  // After a try that failed, and after a disconnect, an Owner can choose another account.
+  const retry = await start(deps, FIRST);
+  Object.assign(stripe.answer, { accountId: 'acct_third', token: 'rk_live_third' });
+  await finish(deps, retry);
+  assert.deepEqual(kept().slice(0, 2), ['acct_third', 'rk_live_third']);
+  await db.doc('applications/a1').update({ connections: {} });
+  const later = await start(deps, FIRST);
+  Object.assign(stripe.answer, { accountId: 'acct_fourth', token: 'rk_live_fourth' });
+  await finish(deps, later);
+  assert.deepEqual(kept().slice(0, 2), ['acct_fourth', 'rk_live_fourth']);
+});
+
+test('two Owners who both saw the account from the setup cannot replace each other', async () => {
+  const left = { stripe: { connected: true, displayName: 'NC Local', livemode: true, connectedAt: new Date(NOW - 1000) } };
+  const context = setup({
+    'applications/a1': applicationDoc({ status: 'ready', answers: imports, connections: left }),
+    'console_connections/a1': { stripe: { accountId: 'acct_setup', connectedBy: 'u1', livemode: true } },
+  });
+  const { db, deps, stripe } = context;
+  const bo = { uid: 'other-owner' };
+  const [first, second] = [await start(deps, FIRST), await start(deps, { ...FIRST, ...bo })];
+  stripe.answer.accountId = 'acct_setup';
+  await finish(deps, first);
+  await db.doc('applications/a1').update({ stripeStart: { state: 'failed', at: new Date(NOW) } });
+  stripe.answer.accountId = 'acct_other';
+  await assert.rejects(finish(deps, second, bo), { status: 409, code: 'another-account' });
+  assert.equal(db.read('console_connections/a1').stripe.accountId, 'acct_setup');
+  assert.deepEqual(stripe.revoked, ['acct_other']);
+
+  // Started in the moment between the connection and its run.
+  const between = await start(deps, { ...FIRST, ...bo });
+  await db.doc('applications/a1').update({ stripeStart: { state: 'moving', at: new Date(NOW) } });
+  await assert.rejects(finish(deps, between, bo), { code: 'another-account' });
 });
 
 test('an Owner who says no, or a state for another site, starts no first connection', async () => {

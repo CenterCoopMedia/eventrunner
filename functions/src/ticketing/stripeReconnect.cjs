@@ -13,13 +13,14 @@
  * accepts it.
  *
  * A first connection changes the site's ticket provider, which needs a deploy.
- * `ticket_catalog/start` says where it is, in the console's words
- * (siteStripe.cjs). When the deploy is there, reportStripeStart tells the
- * console and deletes the document.
+ * `ticket_catalog/start` says that one began, so the page asks the console
+ * where it is (siteStripe.cjs). Its own state is only for a console that does
+ * not answer, and `asked` says nothing then: the console may not have heard of
+ * it. When the deploy is there, reportStripeStart tells the console
+ * and writes `done`.
  */
 const { CATALOG, CONNECTION, CommerceError } = require('./stripeCommerce.cjs');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
-const { endStripeConnection } = require('./stripeConnection.cjs');
 
 // A test can point at another console.
 const CONSOLE_ORIGIN = 'https://console.eventrunner.org';
@@ -49,11 +50,8 @@ async function requireNoTicketRules(db) {
   throw new CommerceError('ticket-rules', 'This site limits what each ticket type opens, and those limits work only with spreadsheet tickets. Ask support to remove the limits, then connect Stripe.', 409);
 }
 
+/** For a first connection the console says whether another one is under way. */
 const requireReady = ({ db, provider }) => (provider.name === 'manual' ? requireNoTicketRules(db) : requireEnded(db));
-
-// A run that died without its last step leaves its state behind. After this time the Owner can go on.
-const RUN_MAX_MS = 2 * 60 * 60 * 1000;
-const AFTER_LOST_RUN = { moving: 'failed', changing: 'saved' };
 
 /** The page to come back to: this site's own page, at the address that the Owner uses. */
 function returnPage(value, allowedOrigins) {
@@ -97,18 +95,22 @@ async function callConsole({ fetchImpl = globalThis.fetch, consoleOrigin = CONSO
 
 /**
  * Where a first connection is. `provider` turns to `stripe` when the site has
- * changed over. Until then only the console hears of a disconnect: `ended`,
- * with `changes` when the site still changes over with its next release.
+ * changed over. `ended` is a connection that is gone, with `changes` when the
+ * site still changes over with its next release.
  */
-async function readStripeStart({ db, provider, now, consoleDeps }) {
-  const { state, displayName, at } = (await startRef(db).get()).data() || {};
-  if (!state || provider.name !== 'manual') return { provider: provider.name, start: null };
-  const lost = now() - (at?.toDate?.() || at) > RUN_MAX_MS;
-  // No answer changes nothing: the state here is right without it.
-  const { connected } = await callConsole(consoleDeps, 'siteStripeState', {}).catch(() => ({}));
-  const start = connected === false
-    ? { state: 'ended', changes: ['changing', 'saved'].includes(state) }
-    : { state: (lost && AFTER_LOST_RUN[state]) || state };
+async function readStripeStart({ db, provider, consoleDeps }) {
+  const heard = provider.name === 'manual' ? (await startRef(db).get()).data() : null;
+  const none = { provider: provider.name, start: null };
+  if (!heard) return none;
+  const answer = await callConsole(consoleDeps, 'siteStripeState', {}).catch((err) => {
+    if (heard.state === 'asked') throw err;
+    return null;
+  });
+  const { state, displayName } = answer || heard;
+  if (!state) return none;
+  // A deploy replaces the job that reports before the function that answers here.
+  if (state === 'done') return { provider: provider.name, start: { state: 'changing', displayName: displayName || null } };
+  const start = answer?.connected === false ? { state: 'ended', changes: ['changing', 'saved'].includes(state) } : { state };
   return { provider: provider.name, start: { ...start, displayName: displayName || null } };
 }
 
@@ -129,7 +131,11 @@ async function finishReconnect({ db, provider, actor, body, now, audit, consoleD
   const { state, verifier, code } = body;
   const denied = body.denied === true;
   const first = provider.name === 'manual';
-  if (first && !denied) await requireNoTicketRules(db);
+  if (first && !denied) {
+    await requireNoTicketRules(db);
+    // Before the call: when its answer is lost, the page must still ask the console.
+    await startRef(db).set({ state: 'asked', displayName: null, at: now() });
+  }
   const { connected, displayName } = await callConsole(consoleDeps, 'finishSiteStripe', {
     uid: actor.uid, state, verifier, ...(denied ? { denied } : { code }),
   });
@@ -151,24 +157,42 @@ async function finishReconnect({ db, provider, actor, body, now, audit, consoleD
 }
 
 /**
+ * Writes only while the start is open. During a deploy the job of the earlier
+ * version can still run, and it must not undo what the new version finished.
+ */
+const whileBegun = (db, write) => db.runTransaction(async (tx) => {
+  const [start, connection] = await tx.getAll(startRef(db), connectionRef(db));
+  if (!start.exists || start.data().state === 'done') return false;
+  write(tx, connection.data());
+  return true;
+});
+
+/**
  * The first run of a site that now sells with Stripe: tell the console, so
  * payment notices come here. An Owner can disconnect while the site waits for
- * its deploy. Then the stored key is dead, and the page must say so.
+ * its deploy, and connect another account. Then the stored key is dead, and
+ * the page must say so.
  * @returns {Promise<boolean>} true when the console knows it
  */
 async function reportStripeStart({ db, provider, now = () => new Date(), consoleDeps = {} }) {
   if (provider?.name !== 'stripe') return false;
-  const ref = startRef(db);
-  if (!(await ref.get()).exists) return false;
+  const start = (await startRef(db).get()).data();
+  if (!start || start.state === 'done') return false;
   const policy = await checkDemoWrites({ db });
   throwIfDemoPolicyUnavailable(policy);
   if (!policy.ok) return false;
-  const { connected, done } = await callConsole({ log: console, ...consoleDeps }, 'siteStripeStarted', {});
-  // Another run still has to write its settings. The next check asks again.
-  if (done !== true) return false;
-  if (connected === false) await endStripeConnection(db, now);
-  await ref.delete();
-  return true;
+  const { connected, done } = await callConsole({ log: console, ...consoleDeps }, 'siteStripeStarted', { accountId: provider.stripeAccountId });
+  const written = await whileBegun(db, (tx, mark) => {
+    if (connected === false) {
+      if (mark?.ended !== true) tx.set(connectionRef(db), { ended: true, at: now() });
+    } else if (done === true && mark?.ended === true) {
+      // An earlier version ran with a dead key. This one has the connected account's.
+      tx.set(connectionRef(db), { reconnect: { state: 'ready', at: now() } }, { merge: true });
+    }
+    // Without a yes another run or deploy still has to finish. The next check asks again.
+    if (done === true) tx.set(startRef(db), { state: 'done', at: now() });
+  });
+  return written && done === true;
 }
 
 module.exports = { startReconnect, finishReconnect, readStripeStart, reportStripeStart };

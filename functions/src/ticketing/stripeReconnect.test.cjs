@@ -161,15 +161,38 @@ test('an Owner of a site with spreadsheet tickets connects a first Stripe accoun
   assert.deepEqual(calls[0].body, { uid: 'owner', verifierHash: START.verifierHash, first: true, returnUrl: PAGE });
   assert.equal(begun(), undefined);
 
-  const done = spreadsheet({ answer: () => json({ connected: true, displayName: 'NC Local' }) });
+  const done = spreadsheet({ answer: () => json({ connected: true, state: 'moving', displayName: 'NC Local' }) });
   assert.deepEqual((await done.call(FINISH)).body, { provider: 'manual', start: { state: 'moving', displayName: 'NC Local' }, connected: true });
   assert.deepEqual(done.begun(), { state: 'moving', displayName: 'NC Local', at: NOW });
   const [log] = (await done.db.collection('admin_logs').get()).docs.map((doc) => doc.data());
   assert.deepEqual([log.action, log.actorUid], ['ticketing.stripe-connected', 'owner']);
   assert.equal(db.read('ticket_catalog', 'connection'), undefined);
 
+  // The answer is lost after the console kept the account: the page asks the console what happened.
+  const answers = [() => { throw new Error('timeout'); }, () => json({ connected: true, state: 'moving', displayName: 'NC Local' })];
+  const lost = spreadsheet({ answer: () => answers.shift()() });
+  assert.equal((await lost.call(FINISH)).body.error.code, 'console-unavailable');
+  assert.deepEqual((await lost.call({ action: 'stripeStart' })).body.start, { state: 'moving', displayName: 'NC Local' });
+
+  // The console never heard of it, and still does not answer: nothing says that Stripe is connected.
+  const unheard = spreadsheet({ answer: () => { throw new Error('down'); } });
+  for (const body of [FINISH, { action: 'stripeStart' }]) assert.equal((await unheard.call(body)).body.error.code, 'console-unavailable');
+
+  // Refused for good: the console has no first connection, so the page starts from the beginning.
+  const refusals = [() => json({ error: { code: 'connection-failed', message: 'Try again.' } }, 502), () => json({ connected: false, state: null, displayName: null })];
+  const refused = spreadsheet({ answer: () => refusals.shift()() });
+  assert.equal((await refused.call(FINISH)).body.error.message, 'Try again.');
+  assert.equal((await refused.call({ action: 'stripeStart' })).body.start, null);
+
   const denied = spreadsheet({ answer: () => json({ connected: false }) });
   assert.deepEqual((await denied.call({ ...FINISH, denied: true })).body, { provider: 'manual', start: null, connected: false });
+});
+
+test('a page from before the connection cannot start a second one', async () => {
+  const { call, calls } = spreadsheet({ answer: () => json({ error: { code: 'already-connected', message: 'This site already has a Stripe account. Reload the page.' } }, 409) });
+  const { statusCode, body: { error } } = await call(START);
+  assert.deepEqual([statusCode, error.code, error.message], [409, 'already-connected', 'This site already has a Stripe account. Reload the page.']);
+  assert.deepEqual(calls.map(({ url }) => url.split('/').at(-1)), ['startSiteStripe'], 'the console says no before Stripe opens');
 });
 
 test('a site with spreadsheet tickets gets no other Stripe action, and an Eventbrite site gets none', async () => {
@@ -196,27 +219,23 @@ test('limits on what a ticket type opens stop a first connection before Stripe a
   assert.equal((await removed.call(START)).statusCode, 200);
 });
 
-test('a run that died without a word does not leave the Owner waiting', async () => {
-  const read = async (state, hours) => {
-    const at = new Date(NOW - hours * 60 * 60 * 1000);
-    const { call } = spreadsheet({ docs: { 'ticket_catalog/start': { state, displayName: 'NC Local', at } } });
-    return (await call({ action: 'stripeStart' })).body.start.state;
-  };
-  assert.deepEqual(await Promise.all([read('moving', 1), read('moving', 3), read('changing', 1), read('changing', 3), read('saved', 300)]),
-    ['moving', 'failed', 'changing', 'saved', 'saved']);
+test('while a deploy replaces the functions one by one, the page says that the site is changing', async () => {
+  const start = { state: 'changing', displayName: 'NC Local' };
+  const read = async (answer, state) => (await spreadsheet({ answer, docs: { 'ticket_catalog/start': { state, displayName: 'NC Local', at: NOW } } }).call({ action: 'stripeStart' })).body.start;
+  // The new job told the console already. This function is still the old one.
+  assert.deepEqual(await read(() => json({ connected: true, state: 'done', displayName: 'NC Local' }), 'done'), start);
+  assert.deepEqual(await read(() => { throw new Error('down'); }, 'done'), start);
+  assert.deepEqual(await read(() => { throw new Error('down'); }, 'moving'), { ...start, state: 'moving' }, 'without the console, what this site heard last');
 });
 
 test('an Owner who disconnects before the change sees it, and can connect again', async () => {
-  const read = async (state, answer) => {
-    const { call } = spreadsheet({ answer, docs: { 'ticket_catalog/start': { state, displayName: 'NC Local', at: NOW } } });
+  const read = async (state) => {
+    const { call } = spreadsheet({ answer: () => json({ connected: false, state, displayName: null }), docs: { 'ticket_catalog/start': { state: 'moving', displayName: 'NC Local', at: NOW } } });
     return (await call({ action: 'stripeStart' }, 'editor')).body.start;
   };
-  const gone = () => json({ connected: false });
-  assert.deepEqual(await read('saved', gone), { state: 'ended', changes: true, displayName: 'NC Local' });
-  assert.deepEqual(await read('failed', gone), { state: 'ended', changes: false, displayName: 'NC Local' });
-  assert.deepEqual(await read('saved', () => { throw new Error('down'); }), { state: 'saved', displayName: 'NC Local' });
-  const { call } = spreadsheet({ answer: () => json({ url: STRIPE_PAGE }), docs: { 'ticket_catalog/start': { state: 'saved', at: NOW } } });
-  assert.deepEqual((await call(START)).body, { url: STRIPE_PAGE });
+  assert.deepEqual(await read('saved'), { state: 'ended', changes: true, displayName: null });
+  assert.deepEqual(await read('failed'), { state: 'ended', changes: false, displayName: null });
+  assert.equal((await read('done')).state, 'changing', 'the site is changing over at this moment');
 });
 
 test('a site that sells with Stripe now tells the console once', async () => {
@@ -234,12 +253,33 @@ test('a site that sells with Stripe now tells the console once', async () => {
   assert.ok(begun(), 'another run still has to finish');
   answer = () => json({ done: true, connected: true });
   assert.equal(await report(), true);
-  assert.equal(calls.at(-1).url, 'https://console.example/api/siteStripeStarted');
-  assert.deepEqual([begun(), mark()], [undefined, undefined]);
+  assert.deepEqual([calls.at(-1).url, calls.at(-1).body], ['https://console.example/api/siteStripeStarted', { accountId: 'acct_same' }]);
+  assert.deepEqual([begun(), mark()], [{ state: 'done', at: NOW }, undefined]);
   assert.equal(await report(), false);
   assert.equal(calls.length, 3);
 
   const gone = setup({ connection: null, docs, answer: () => json({ done: true, connected: false }) });
   await reportStripeStart({ db: gone.db, provider, now: () => NOW, consoleDeps: gone.consoleDeps });
-  assert.deepEqual([gone.begun(), gone.mark()], [undefined, { ended: true, at: NOW }], 'the Owner disconnected before the change, so the page asks for Stripe again');
+  assert.deepEqual([gone.begun().state, gone.mark()], ['done', { ended: true, at: NOW }], 'the Owner disconnected before the change, so the page asks for Stripe again');
+
+  // Another account replaced this one, and its own deploy comes later. Paid sales stay closed until Stripe accepts that key.
+  const answers = [{ done: false, connected: false }, { done: true, connected: true }];
+  const replaced = setup({ connection: null, docs, answer: () => json(answers.shift()) });
+  const again = () => reportStripeStart({ db: replaced.db, provider, now: () => NOW, consoleDeps: replaced.consoleDeps });
+  assert.equal(await again(), false);
+  assert.ok(replaced.begun());
+  assert.deepEqual(replaced.mark(), { ended: true, at: NOW });
+  assert.equal(await again(), true);
+  assert.deepEqual([replaced.begun().state, replaced.mark().reconnect.state], ['done', 'ready']);
+});
+
+test('during a deploy, the job of the earlier version cannot undo what the new version finished', async () => {
+  const docs = { 'ticket_catalog/start': { state: 'changing', displayName: 'NC Local', at: NOW } };
+  // The earlier version asks first and hears the answer last.
+  const { db, begun, mark, consoleDeps } = setup({ connection: null, docs, answer: async () => {
+    await db.collection('ticket_catalog').doc('start').set({ state: 'done', at: NOW });
+    return json({ done: false, connected: false });
+  } });
+  assert.equal(await reportStripeStart({ db, provider, now: () => NOW, consoleDeps }), false);
+  assert.deepEqual([begun().state, mark()], ['done', undefined]);
 });
