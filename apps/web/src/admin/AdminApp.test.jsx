@@ -32,7 +32,11 @@ vi.mock('./pages/AdminOverview.jsx', async (importOriginal) => {
 });
 
 vi.mock('../lib/configSource.js', () => ({
-  subscribeConfigDoc: () => () => {},
+  subscribeConfigDoc: (id, onData, _onStatus, onSettled) => {
+    if (id === 'launch' && siteClosed) onData({ comingSoon: true });
+    onSettled?.();
+    return () => {};
+  },
 }));
 vi.mock('../lib/contentSource.js', () => ({
   streamAnswers: () => false,
@@ -79,6 +83,8 @@ let operatorProbeError = null;
 const permissionDenied = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
 // When set, the drafts probe hangs until the test settles it — the window
 // in which the auth handshake has finished but admin-ness is still unknown.
+/** While true, config/launch says the site is closed. */
+let siteClosed = false;
 let pendingProbe = null;
 // When set, the TIER probe hangs while the drafts probe answers at once —
 // the window in which admin-ness is known but the tier is not.
@@ -365,10 +371,20 @@ describe('admin route gating', () => {
     expect(screen.getByText('admin@example.org')).toBeInTheDocument();
   });
 
+  it('opens on the setup steps while visitors see the coming-soon page', async () => {
+    siteClosed = true;
+    try {
+      await renderAt('/admin');
+      expect(await screen.findByRole('heading', { level: 1, name: 'Set up your event' })).toBeInTheDocument();
+    } finally {
+      siteClosed = false;
+    }
+  });
+
   it('keeps unknown admin routes inside the admin shell', async () => {
     await renderAt('/admin/nope');
     expect(screen.getByRole('heading', { name: 'Admin page not found' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Go to the overview' })).toHaveAttribute('href', '/admin');
+    expect(screen.getByRole('link', { name: 'Go to the overview' })).toHaveAttribute('href', '/admin/overview');
     expect(screen.getByRole('navigation', { name: 'Admin sections' })).toBeInTheDocument();
   });
 

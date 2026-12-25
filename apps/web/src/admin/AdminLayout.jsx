@@ -664,7 +664,8 @@ function AdminDesk() {
   // Run 0 is the first visit and takes no focus; each "Take the tour" is a
   // new run, so it starts again at step 1 with the focus on its heading.
   // Ending it stores the mark and gives the focus back to the rail button.
-  const onSetup = /^\/admin\/setup(\/|$)/.test(pathname);
+  // The bare /admin address has not opened a page yet; it can still be setup.
+  const onSetup = /^\/admin(\/setup(\/.*)?|\/?)$/.test(pathname);
   // Decided in the first render, so the tour and the page paint together.
   const [tour, setTour] = useState(() => (readTourDone(uid) || onSetup ? null : 0));
   const takeTourRef = useRef(null);
@@ -692,7 +693,7 @@ function AdminDesk() {
   // (ADR 0007): a new client opens there from the welcome email, and the
   // checklist, not the tour, is what they came for. The tour opens on the
   // next admin page. A run the reader started (run > 0) is never closed here.
-  useEffect(() => {
+  useLayoutEffect(() => {
     setTour((run) => (run !== null && run > 0 ? run : readTourDone(uid) || onSetup ? null : 0));
   }, [uid, onSetup]);
   useLayoutEffect(() => {

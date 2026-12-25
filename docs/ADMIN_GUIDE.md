@@ -51,26 +51,31 @@ Staff access can end at a set time, for example for a demo account. Until that t
 
 ## Set up your event: The launch checklist
 
-Open **Set up your event**, under **Overview** on the rail. It is a stepper: one client task at a time, with the list of tasks beside it (on a phone, select the line that ends with **Show all steps**). It opens on the first step that is not done. **Back** and **Next** move between steps, and each step has its own address, for example `/admin/setup/logos`. The progress count includes only your tasks and tasks you share with the Event Runner team:
+Open **Set up your event**, under **Overview** on the rail. It is a stepper: one client task at a time, with the list of tasks beside it (on a phone, select the line that ends with **Show all steps**). It opens on the first step that is not done. **Back** and **Next** move between steps, and each step has its own address, for example `/admin/setup/logos`. The progress count includes only your tasks:
 
 | Step | Who does it | Where |
 | --- | --- | --- |
-| Add a second operator | You | Settings → Access |
-| Upload your logos | You | Settings → Branding |
+| Choose your look and logos | You | Settings → Branding |
+| Add your speakers and sessions | You | Import, or Sessions |
 | Replace the placeholder text | You | Pages |
-| Approve the privacy policy and terms | You | The privacy policy in Pages, then this page |
-| Set up your event email | You and the Event Runner team | The Event Runner team tells you if anything is needed from you |
 | Connect ticket sales | You | The Event Runner console. Ticketing shows the result |
+| Approve the privacy policy and terms | You | The privacy policy in Pages, then this page |
+| Add a second operator | You | Settings → Access |
+| Open the site | You | Unpublished changes |
 
-**Upload your logos** is done when your site shows no starter picture: the square icon, the favicon and the social sharing image are your own files. The social sharing image must be a PNG, JPG, WebP or GIF, because link previews cannot show an SVG. The step opens again when you remove one of them. A primary logo is optional. Without one, the site shows your name.
+While visitors still see the coming-soon page, the admin panel opens on this page. After you open the site, it opens on the overview.
 
-Each task shows **Done** or **To do**. The server decides the state. It uses the same check that the Event Runner team runs. Select **Check again** after you finish a task.
+**Add your speakers and sessions** is done when one session is on the site. A speaker shows after you publish them on the **Speakers** page. **Open the site** is done when visitors see the site. Close the site again, and the step opens again.
 
-**Hosting status** shows Google sign-in and any other hosting checks separately, as **Ready** or **Awaiting Event Runner setup**. The Event Runner team manages these checks. They are read-only, have no action for you, and do not count as numbered tasks.
+**Choose your look and logos** is done when your site shows no starter picture: the square icon, the favicon and the social sharing image are your own files. The social sharing image must be a PNG, JPG, WebP or GIF, because link previews cannot show an SVG. The step opens again when you remove one of them. A primary logo is optional. Without one, the site shows your name.
+
+Each task shows **Done** or **To do**. The server decides the state. It uses the same check that the Event Runner team runs, except for the program and opening the site, which only this page checks. Select **Check again** after you finish a task.
+
+**Hosting status** shows the event email, Google sign-in and any other hosting checks separately, as **Ready** or **Awaiting Event Runner setup**. The Event Runner team manages these checks. They are read-only and do not count as numbered tasks. If you send email from your own domain, the team tells you what to add there.
 
 **Approve the privacy policy and terms.** The site starts with a first draft of both pages. Your legal counsel reviews and edits them in the page editor. Then an operator opens the **Approve the privacy policy and terms** step, ticks **Our counsel reviewed and approved the privacy policy and the terms**, and selects **Approve**. The public notice on both pages then goes away. Staff see the step but cannot mark it complete. If your agreement with us says that we delete personal data 365 days after an event, the privacy policy must give the same period.
 
-On the site of an organization the page is **Set up your site**. It has no **Connect ticket sales** step, because that site sells no tickets.
+On the site of an organization the page is **Set up your site**. It has no **Connect ticket sales** step, because that site sells no tickets. In place of the speakers and sessions, it has **Add your first event**, which is done when one event is on the site.
 
 The first-visit tour of the admin panel does not open over this page. It opens on the next admin page you visit.
 
@@ -199,7 +204,7 @@ The sign-in code email has fixed words. You write the words of other emails wher
 
 ## Overview
 
-The admin opens here, for staff and operators alike. The page states how the event is going in short sentences. The server counts every number in them when you open the page or refresh it, so a figure is never a guess made in your browser.
+After you open the site, the admin opens here, for staff and operators alike. The page states how the event is going in short sentences. The server counts every number in them when you open the page or refresh it, so a figure is never a guess made in your browser.
 
 | Sentence | What it counts |
 |---|---|

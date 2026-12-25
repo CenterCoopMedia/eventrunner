@@ -36,9 +36,9 @@ CCM support staff and its support account receive full operator access to your s
 
 CCM also keeps permanent Editor access to your site's Google Cloud/Firebase project to manage hosting, inspect project data and diagnose problems. Its support accounts can sign in as any site user and use the site's runtime service identity for support. Removing a support account in **Settings → Access** changes site access only; removing project Editor access also leaves this separate signing access. Ask CCM to review and remove each access grant separately when support ends.
 
-Your first admin signs in to the admin panel and opens **Set up your event**, or **Set up your site** on a site for small events. The numbered steps include your tasks and tasks you share with the Event Runner team, such as a second admin, your logos, event email, and a review of the privacy policy and terms.
+Your first admin signs in to the admin panel and opens **Set up your event**, or **Set up your site** on a site for small events. The numbered steps are your tasks, from your look and your program to opening the site.
 
-**Hosting status** is a separate, read-only area. It shows the checks the Event Runner team manages as **Ready** or **Awaiting Event Runner setup**. You do not need to turn on Google sign-in yourself.
+**Hosting status** is a separate, read-only area. It shows the checks the Event Runner team manages, such as your event email, as **Ready** or **Awaiting Event Runner setup**. You do not need to turn on Google sign-in yourself.
 
 Your site is ready to share when every setup task and hosting check is ready. Use **Check again** to refresh the results.
 

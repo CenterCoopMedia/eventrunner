@@ -93,7 +93,8 @@ test.describe.serial('a site with no conference', () => {
     await page.goto('/admin/setup');
     await expect(page.getByRole('heading', { level: 1, name: 'Set up your site' })).toBeVisible();
     const steps = page.getByRole('list', { name: 'Setup steps' });
-    await expect(steps).toContainText('Add a second operator');
+    await expect(steps).toContainText('Add your first event');
+    await expect(steps).toContainText('Open the site');
     await expect(steps).not.toContainText(/ticket/i);
 
     const rail = page.getByRole('navigation', { name: 'Admin sections' });

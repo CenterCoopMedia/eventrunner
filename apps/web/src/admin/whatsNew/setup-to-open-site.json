@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-24",
+  "title": "Setup steps from an empty site to an open one",
+  "summary": "The setup steps now follow the order you work in: your look, what you put on the site, then opening it. Until the site is open, the admin panel opens on these steps.",
+  "to": "setup"
+}
