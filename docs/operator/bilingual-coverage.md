@@ -27,9 +27,11 @@ texts.
 
 For attendee email, `functions/src/email/attendeeLanguage.cjs` reads the saved
 `registrationLanguage` on the user or order. When that is missing, it uses the
-event default. Checkout, registration, ticket claims, registration answers and
-profile saves record the language of the page the attendee used, once, if the
-event offers it (`functions/src/ticketing/stripeCheckout.cjs`,
+language of the account's first sign-in (`signInLanguage`), and then the event
+default. That sign-in is recorded once, while the account waits for approval, on
+an event in two languages. Checkout, registration, ticket claims, registration
+answers and profile saves record the language of the page the attendee used,
+once, if the event offers it (`functions/src/ticketing/stripeCheckout.cjs`,
 `functions/src/ticketing/registration.cjs`,
 `functions/src/ticketing/ticketAnswers.cjs`). A saved Spanish choice still
 applies if the event later stops offering Spanish.

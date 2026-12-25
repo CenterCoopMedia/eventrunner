@@ -1,6 +1,7 @@
 'use strict';
 
-const { registrationLanguage, attendeeLanguage } = require('../email/attendeeLanguage.cjs');
+const { contentLanguages } = require('shared/contentLanguages');
+const { registrationLanguage, requestLanguage } = require('../email/attendeeLanguage.cjs');
 
 /**
  * Ticketing → registration orchestration (ADR 0001, decision 6).
@@ -237,20 +238,20 @@ async function linkTicketsForEmail({ db, auth, email, env = process.env, now = (
 }
 
 /**
- * Keep the language a person registers in (issue #2801), so the approval email
- * uses it also when they never save the profile form. `lang` is the language
- * in the address of the page they signed in on.
+ * Keep the language of a new account's first sign-in as `signInLanguage`
+ * (issue #2801), so its emails use it also when the person never saves the
+ * profile form. `lang` is the language in the address of that page; empty or
+ * not offered means the site's own language, which is stored too, so a later
+ * sign-in cannot replace it.
  *
- * Only for an account that waits for approval and has no language yet: the
- * first one stays. The site's own language is not stored, because an email
- * with no stored language uses it, and the profile form can still store
- * another one.
+ * It is not `registrationLanguage`: that is the language a person used in a
+ * checkout, an answer or the profile form, and it always comes first
+ * (attendeeLanguage).
  */
 async function keepSignInLanguage({ db, decoded, lang }) {
   if (typeof lang !== 'string') return;
   const event = (await db.collection('config').doc('event').get()).data();
-  const language = registrationLanguage(event, lang);
-  if (!language || language === attendeeLanguage(null, event)) return;
+  if (contentLanguages(event).available.length < 2) return;
   const ref = db.collection(USERS).doc(decoded.uid);
   // The auth trigger seeds the account a moment after a first sign-in.
   if (!(await ref.get()).exists) {
@@ -259,10 +260,10 @@ async function keepSignInLanguage({ db, decoded, lang }) {
   }
   await db.runTransaction(async (tx) => {
     const account = (await tx.get(ref)).data();
-    if (account?.registrationStatus !== 'pending' || account.registrationLanguage) return;
+    if (account?.registrationStatus !== 'pending' || account.signInLanguage) return;
     const policy = await checkDemoWrites({ db, transaction: tx });
     throwIfDemoPolicyUnavailable(policy);
-    if (policy.ok) tx.update(ref, { registrationLanguage: language });
+    if (policy.ok) tx.update(ref, { signInLanguage: requestLanguage(event, lang) });
   });
 }
 
@@ -285,7 +286,6 @@ function createClaimOwnTicketsHandler({ db, auth, env = process.env, log = conso
     try {
       const { speakerId } = await linkSpeakerAtSignIn({ db, decoded });
       await linkTicketsForAccount({ db, uid: decoded.uid, email, env });
-      // After the tickets: the language of the person's own order comes first.
       await keepSignInLanguage({ db, decoded, lang: req.body?.lang })
         .catch((err) => log.error('The language of a new account was not stored.', { code: err?.code || 'internal' }));
       return res.status(200).json({ ok: true, speakerId });

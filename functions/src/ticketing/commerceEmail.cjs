@@ -129,7 +129,7 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
     const accounts = await db.collection('users').where('email', 'in', assigned).get();
     for (const account of accounts.docs) {
       const data = account.data();
-      accountsByEmail.set(data.email, accountsByEmail.has(data.email) ? null : { registrationLanguage: data.registrationLanguage });
+      accountsByEmail.set(data.email, accountsByEmail.has(data.email) ? null : { registrationLanguage: data.registrationLanguage, signInLanguage: data.signInLanguage });
     }
   }
   for (const [email, attendee] of attendees) {
@@ -351,11 +351,13 @@ async function sendCancellationNotice({ db, getConfig, ticketId, before, round =
   const event = config?.event;
   // The holder's own account first (the claimed one, else the one account
   // with this address), then the order's language when the holder bought
-  // it, then the event default.
+  // it, then the account's first sign-in, then the event default.
   const account = await holderAccount(db, ticket, to);
-  const language = account?.registrationLanguage
-    ? attendeeLanguage(account, event)
-    : attendeeLanguage(to === normalizeEmail(order.purchaserEmail) ? order : null, event);
+  const bought = to === normalizeEmail(order.purchaserEmail);
+  const language = attendeeLanguage({
+    registrationLanguage: account?.registrationLanguage || (bought ? order.registrationLanguage : null),
+    signInLanguage: account?.signInLanguage,
+  }, event);
   const publicBase = confirmationPublicBase(env);
   const tokenValues = {
     first_name: ticket.firstName || '', order_reference: ticket.orderId, ticket_type: ticket.ticketClass || '',

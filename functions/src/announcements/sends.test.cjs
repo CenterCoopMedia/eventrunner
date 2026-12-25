@@ -682,6 +682,19 @@ for (const backend of backends) {
     assert.deepEqual(h.mail.map((m) => [m.to, m.subject]), [['nia@example.org', SPANISH_DRAFT.spanishSubject]]);
   });
 
+  t('an account with no form or order language gets the language of its first sign-in', async () => {
+    const people = [
+      { uid: 'n', email: 'nia@example.org', registrationStatus: 'approved', speakerId: null, signInLanguage: 'es' },
+      { uid: 'o', email: 'oz@example.org', registrationStatus: 'approved', speakerId: null, signInLanguage: 'es', registrationLanguage: 'en' },
+    ];
+    const h = await harness({ backend, seedOptions: { ...BILINGUAL, people } });
+    const { sent } = await previewAndSend(h, { draft: SPANISH_DRAFT });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.deepEqual(Object.fromEntries(h.mail.map((m) => [m.to, m.subject])), {
+      'nia@example.org': SPANISH_DRAFT.spanishSubject, 'oz@example.org': DRAFT.subject,
+    });
+  });
+
   t('a claimed ticket or linked speaker record whose account has no usable address is counted, not mailed elsewhere', async () => {
     const people = [
       { uid: 'x', email: 'not-an-address', registrationStatus: 'ticketed', speakerId: null },

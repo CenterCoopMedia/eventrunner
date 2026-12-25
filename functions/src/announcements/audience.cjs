@@ -188,7 +188,7 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
   const rule = await audienceRule(db, audience);
   await requireListOn({ db, audience });
   const fields = ['email', 'registrationStatus', 'speakerId', 'role'];
-  if (withLanguage) fields.push('registrationLanguage');
+  if (withLanguage) fields.push('registrationLanguage', 'signInLanguage');
   const [userSnap, ticketSnap, speakerSnap, subscriberSnap] = await Promise.all([
     db.collection('users').select(...fields).get(),
     rule.tickets ? (rule.dayId ? dayTickets(db, rule.dayId) : db.collection(TICKETS).where('status', '==', 'valid')).select('status', 'email', 'claimedByUid', 'orderId').get() : null,
@@ -270,7 +270,7 @@ async function resolveAudience({ db, audience, event, withLanguage = false }) {
   const unusable = unusableKeys.size;
   const candidates = [...byEmail.values()].map(({ email, holder, fallback }) => {
     const language = holder?.data.registrationLanguage;
-    const saved = language === 'en' || language === 'es' ? holder.data : { registrationLanguage: fallback };
+    const saved = language === 'en' || language === 'es' ? holder.data : { registrationLanguage: fallback, signInLanguage: holder?.data.signInLanguage };
     const spanish = withLanguage && attendeeLanguage(saved, event) === 'es';
     return { uid: holder?.uid ?? null, email, ...(spanish ? { language: 'es' } : {}) };
   }).sort((a, b) => a.email.localeCompare(b.email));

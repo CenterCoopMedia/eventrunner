@@ -164,7 +164,7 @@ test('a person who registers in Spanish and skips the profile form gets the appr
   await page.locator('#signin-code').fill(await waitForOtpCode(since, email, 30_000));
   await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
   const accounts = adminDb().collection('users').where('email', '==', email);
-  await expect.poll(async () => (await accounts.get()).docs[0]?.data().registrationLanguage).toBe('es');
+  await expect.poll(async () => (await accounts.get()).docs[0]?.data().signInLanguage).toBe('es');
 
   const { id: uid } = (await accounts.get()).docs[0];
   const approved = await callFunction('approveUser', { uid, expected: { registrationStatus: 'pending', approvalSource: null } }, await adminIdToken());

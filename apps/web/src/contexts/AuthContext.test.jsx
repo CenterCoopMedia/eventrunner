@@ -89,7 +89,7 @@ it('links own tickets after the verified account session arrives', async () => {
     expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer verified-id-token' }) }),
   ));
   expect(screen.getByLabelText('Account')).toHaveTextContent('existing-attendee: verified');
-  expect(fetch.mock.calls[0][1].body).toBe('{}');
+  expect(fetch.mock.calls[0][1].body).toBe('{"lang":""}');
 });
 
 it('sends the language of the sign-in address, so the first emails use it', async () => {
