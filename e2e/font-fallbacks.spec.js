@@ -18,8 +18,10 @@ test('adjusted local fallbacks reduce the width change when regular and bold fon
     try {
       const measure = async (family, weight, required = true) => {
         specimen.style.font = `${weight} 32px ${family}`;
-        const loaded = await doc.fonts.load(specimen.style.font, specimen.textContent);
-        if (required && loaded.length === 0) throw new Error(`Font face missing: ${family}`);
+        // The rule for Android phones finds no font here, which rejects the load of the pair.
+        await doc.fonts.load(specimen.style.font, specimen.textContent).catch(() => null);
+        const loaded = [...doc.fonts].some((face) => face.status === 'loaded' && family.includes(face.family.replace(/['"]/g, '')));
+        if (required && !loaded) throw new Error(`Font face missing: ${family}`);
         return specimen.getBoundingClientRect().width;
       };
       const metrics = [];
@@ -69,10 +71,11 @@ test('the Home heading uses the measured bold fallback during a delayed font req
       element.style.fontWeight = '700';
       const doc = element.ownerDocument;
       const fontSize = doc.defaultView.getComputedStyle(element).fontSize;
-      const local = await doc.fonts.load(`700 ${fontSize} "merriweather fallback"`, element.textContent);
-      return local.map((face) => ({ weight: face.weight, status: face.status }));
+      await doc.fonts.load(`700 ${fontSize} "merriweather fallback"`, element.textContent).catch(() => null);
+      return [...doc.fonts].filter((face) => face.family.includes('merriweather fallback') && face.weight === '700').map((face) => face.status);
     });
-    expect(faces).toEqual([{ weight: '700', status: 'loaded' }]);
+    // The first rule is for Android phones, whose font is not on this machine.
+    expect(faces).toEqual([expect.any(String), 'loaded']);
 
     const measure = () => heading.evaluate((element) => {
       const doc = element.ownerDocument;

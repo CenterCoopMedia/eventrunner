@@ -38,6 +38,16 @@ Use Liberation 2 for Arial, Times New Roman and Courier New, with compatible
 metrics. Measure Archivo Condensed and Caveat against Arial, too: iPhones and
 many computers have no narrow or handwritten face of their own.
 
+Android has none of those local faces. It has Roboto, Noto Serif and Droid Sans
+Mono. Regular Roboto is as wide as Arial and Droid Sans Mono is as wide as
+Courier New, so their names stand last in the usual rule. Noto Serif and bold
+Roboto need another size, which `ANDROID_SIZES` holds for each weight. Measure
+it with the same sample, against `Roboto-Regular.ttf` at weight 700 and the two
+Noto Serif files from the Android Open Source Project. The ascent and descent
+follow from the usual row. The stylesheet has these rules only for the fonts of
+the site's own theme, because every page loads it first. After a live change to
+other fonts, an Android phone gets their rules with the next build.
+
 A bold face lists the local full names first, such as `Times New Roman
 Bold`, and then the family names, such as `Times New Roman`. Chromium and
 Safari on macOS match the full names. Safari on iOS matches none of the
