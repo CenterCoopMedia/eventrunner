@@ -201,6 +201,18 @@ test('an unreadable config/badges publishes no badges but still projects the pro
   assert.equal(errors.length, 1);
 });
 
+test('an unreadable config/badges leaves a public profile public', async () => {
+  const { db, sync, errors } = build(
+    { 'config/features': { publicAttendeeProfiles: true }, 'users/u1': userDoc({ profileVisibility: 'public' }) },
+    { failConfig: true },
+  );
+  await sync({ uid: 'u1' });
+  const pub = db.docs.get('users_public/u1');
+  assert.deepEqual(pub.badges, []);
+  assert.equal(pub.profileVisibility, 'public');
+  assert.equal(errors.length, 1);
+});
+
 test('a deleted account deletes its projection', async () => {
   const { db, sync } = build({ 'users_public/u1': { displayName: 'Rae Okonkwo' } });
   const result = await sync({ uid: 'u1' });

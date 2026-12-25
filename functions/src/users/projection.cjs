@@ -149,20 +149,23 @@ function createSyncUserPublic({
     const result = await db.runTransaction(async (tx) => {
       let badgesConfig = null;
       let featuresConfig = null;
+      // Read both documents in the projection transaction. Config trigger
+      // deliveries can arrive out of order, so an event snapshot or cached
+      // config could let an older delivery restore a removed badge. Each has
+      // its own guard: a badge failure must not hide a public profile.
       try {
-        // Read config/badges (and config/features, for the custom-badge
-        // flag) in the projection transaction. Config trigger deliveries
-        // can arrive out of order, so an event snapshot or cached config
-        // could let an older delivery restore a removed badge.
         badgesConfig = await readBadgesConfig(tx);
+      } catch (err) {
+        if (!failClosedOnConfigError) throw err;
+        // An unreadable config must not publish an unvalidated badge set, and
+        // must not stop the rest of the profile from being projected.
+        log.error('syncUserPublic: badge settings unavailable; projecting no badges', err);
+      }
+      try {
         featuresConfig = await readFeaturesConfig(tx);
       } catch (err) {
         if (!failClosedOnConfigError) throw err;
-        // Fail closed on badges only: an unreadable config must not publish
-        // an unvalidated badge set, and must not stop the rest of the
-        // profile (display name, visibility) from being projected. An
-        // unreadable features doc also means custom badges do not project.
-        log.error('syncUserPublic: config unavailable; projecting no badges, no custom badges', err);
+        log.error('syncUserPublic: feature settings unavailable; projecting no custom badges and no public profile', err);
       }
       const [userSnap, publicSnap] = await Promise.all([tx.get(userRef), tx.get(publicRef)]);
       // The account's removal decisions, read in the same transaction so a
