@@ -1827,8 +1827,9 @@ async function seedSupportAdmins(ctx, db) {
  */
 async function consoleTeam(db, orgId, now) {
   const readAt = now();
-  const { members, invites } = await readTeam(db, orgId, 0);
+  // Before the team: a person who accepts between the two reads is then a member or still pending, never neither.
   const ended = await db.collection('invites').where('orgId', '==', orgId).where('status', 'in', ['accepted', 'withdrawn']).get();
+  const { members, invites } = await readTeam(db, orgId, 0);
   const holding = (role) => normalizeEmails(members.filter((member) => member.role === role).map((member) => member.email));
   const owners = holding('owner');
   const editors = holding('editor').filter((email) => !owners.includes(email));

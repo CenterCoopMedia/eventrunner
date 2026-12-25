@@ -2165,6 +2165,35 @@ test('accepting ends the access an earlier invite gave, also when the member is 
   assert.equal(tierOn(fake, 'cara@example.org'), null);
 });
 
+test('a person who accepts while a sync reads the team keeps their access', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const sent = await invite(fake, 'cara@example.org', 'owner');
+  await grantedByInvite(fake, 'cara@example.org');
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  fake.state.clock += 1000;
+
+  const { collection } = fake.db;
+  fake.db.collection = (name) => (name !== 'organizations' ? collection(name) : {
+    doc: (id) => ({
+      collection: (child) => ({
+        // Cara accepts right after the sync has read the members.
+        get: async () => {
+          const members = await collection(name).doc(id).collection(child).get();
+          fake.db.collection = collection;
+          await acceptInvite({ db: fake.db, now: fake.deps.now }, { body: sent, user: { uid: 'cara', email: 'cara@example.org' } });
+          return members;
+        },
+      }),
+    }),
+  });
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(fake.db.collection, collection);
+  assert.equal(tierOn(fake, 'cara@example.org'), 'operator');
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(tierOn(fake, 'cara@example.org'), 'operator');
+});
+
 test('withdrawing ends the access an invite gave, also when the address is invited again before the next sync', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
