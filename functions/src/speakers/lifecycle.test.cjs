@@ -163,6 +163,10 @@ test('the soft delete ends speaker access and keeps the attendee account', async
   assert.equal(db.read('users', 'u1').removedSpeakerId, 's1');
   assert.equal(db.read('speakers', 's1').uid, 'u1');
   assert.equal(db.read('speakers', 's1').status, 'removed');
+  assert.equal(result.keptAccess, true);
+
+  const refunded = makeSpeakersDb({ ...baseWorld(), 'users/u1': { uid: 'u1', speakerId: 's1', registrationStatus: 'revoked', revocationReason: 'entitlement_lost' } });
+  assert.equal((await applyDeleteSpeaker({ db: refunded, speakerId: 's1', soft: true, actor: ACTOR, now: NOW })).keptAccess, false);
 });
 
 test('a hard delete of a removed speaker clears removedSpeakerId and leaves another speaker link alone', async () => {
@@ -176,14 +180,16 @@ test('a hard delete of a removed speaker clears removedSpeakerId and leaves anot
   assert.equal(db.read('users', 'u1').speakerId, 's2');
 });
 
-test('a hard delete ends speaker access and keeps the attendee access the account had', async () => {
+test('a hard delete ends speaker access, keeps the attendee access the account had, and says whether it did', async () => {
   const speaker = { firstName: 'A', lastName: 'B', slug: 'a-b', status: 'approved', uid: 'u1' };
   const after = async (user) => {
     const db = makeSpeakersDb({ 'speakers/s1': speaker, 'users/u1': { uid: 'u1', ...user } });
     const result = await applyDeleteSpeaker({ db, speakerId: 's1', actor: ACTOR, now: NOW });
     assert.equal(result.ok, true);
     const { speakerId, removedSpeakerId = null, registrationStatus } = db.read('users', 'u1');
-    return { speakerId, removedSpeakerId, access: hasAttendeeAccess({ speakerId, removedSpeakerId, registrationStatus }) };
+    const access = hasAttendeeAccess({ speakerId, removedSpeakerId, registrationStatus });
+    assert.equal(result.keptAccess, access);
+    return { speakerId, removedSpeakerId, access };
   };
   const kept = { speakerId: null, removedSpeakerId: 's1', access: true };
   const none = { speakerId: null, removedSpeakerId: null, access: false };
@@ -192,6 +198,8 @@ test('a hard delete ends speaker access and keeps the attendee access the accoun
   assert.deepEqual(await after({ speakerId: null, removedSpeakerId: 's1', registrationStatus: 'pending' }), kept);
   // A revoke outlasts the record.
   assert.deepEqual(await after({ speakerId: 's1', registrationStatus: 'revoked' }), none);
+  // A refund revoked it, so only the speaker link still gave access.
+  assert.deepEqual(await after({ speakerId: 's1', registrationStatus: 'revoked', revocationReason: 'entitlement_lost' }), none);
   assert.deepEqual(await after({ speakerId: null, removedSpeakerId: 's1', registrationStatus: 'revoked' }), none);
   // An account that does not hold this record gains nothing.
   assert.deepEqual(await after({ speakerId: null, registrationStatus: 'pending' }), none);
@@ -420,6 +428,7 @@ test('a successful delete writes an admin_logs audit row', async () => {
   await createDeleteSpeakerHandler(adminDeps(db))(adminReq({ speakerId: 's1', expected: { updatedAt: null } }), res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.mode, 'hard');
+  assert.equal(res.body.keptAccess, true);
   const logs = db.ids('admin_logs').map((id) => db.read('admin_logs', id));
   assert.equal(logs.length, 1);
   assert.equal(logs[0].action, 'deleteSpeaker');

@@ -17,14 +17,15 @@ export function afterRestoreFor(collection) {
 
 /** What the save left out of a restored session because it is gone (cmsCreateContent and cmsUpdateContent `leftOut`), or ''. */
 export function leftOutWords(leftOut) {
-  const { speakers = 0, place, track, parent } = leftOut ?? {};
+  const { speakers = 0, place, location, track, parent } = leftOut ?? {};
   const gone = [
     speakers > 0 ? `${speakers} ${speakers === 1 ? 'speaker who was' : 'speakers who were'} deleted` : null,
     place ? 'a room that was removed' : null,
     track ? 'a track that was removed' : null,
     parent ? 'the session it was part of, which was deleted' : null,
   ].filter(Boolean);
-  return gone.length > 0 ? ` Restored without ${listWords(gone)}.` : '';
+  if (gone.length === 0) return '';
+  return ` Restored without ${listWords(gone)}.${location ? ` The session’s location text still says “${location}”.` : ''}`;
 }
 
 // Mounted only inside an open delete confirmation. A draft with no live

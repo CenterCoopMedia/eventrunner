@@ -842,8 +842,10 @@ async function validateSessionStructure({ db, tx = null, docId, fields }) {
  * mistake to name.
  *
  * @param {{ db: object, tx: object, fields: object }} args
- * @returns {Promise<{ fields: object, leftOut: { speakers?: number, place?: true, track?: true, parent?: true }|null }>}
- *   `leftOut` is what the page tells the person, or null for nothing
+ * @returns {Promise<{ fields: object, leftOut: { speakers?: number, place?: true, location?: string, track?: true, parent?: true }|null }>}
+ *   `leftOut` is what the page tells the person, or null for nothing.
+ *   `location` is the organizer's own text, which stays: attendees see it in
+ *   place of the room's name (sessionRoom), so it can still name the room
  */
 async function dropGoneReferences({ db, tx, fields }) {
   const kept = { ...fields };
@@ -861,6 +863,8 @@ async function dropGoneReferences({ db, tx, fields }) {
   if (!(await checkSessionPlace({ db, tx, fields, readEvent })).ok) {
     kept.placeId = null;
     leftOut.place = true;
+    const location = typeof fields.location === 'string' ? fields.location.trim() : '';
+    if (location) leftOut.location = location;
   }
   if (!(await checkSessionTrack({ db, tx, fields, readEvent })).ok) {
     kept.track = null;

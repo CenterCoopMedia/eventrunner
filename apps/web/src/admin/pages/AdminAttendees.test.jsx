@@ -158,8 +158,12 @@ describe('AdminAttendees', () => {
     expect(screen.queryByRole('button', { name: 'Revoke access' })).toBeNull();
 
     // pending removed speaker: keeps attendee access, so staff can revoke it.
+    // The row says why there is access, also after the record is deleted.
     await pushRows([row({ removedSpeakerId: 'spk-1' })]);
     expect(table().getByRole('button', { name: 'Revoke access' })).toBeInTheDocument();
+    expect(bodyRows()[0]).toHaveTextContent('Has access as a former speaker');
+    await pushRows([row({ removedSpeakerId: 'spk-1', registrationStatus: 'revoked' })]);
+    expect(bodyRows()[0]).not.toHaveTextContent('Has access as a former speaker');
 
     // admin-approved: revoke only — approving again would change nothing.
     await pushRows([row({ registrationStatus: 'approved', approvalSource: 'admin' })]);

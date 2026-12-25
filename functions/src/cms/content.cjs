@@ -48,7 +48,7 @@ const {
   DRAFTS_CHANGED,
   internals: storeInternals,
 } = require('./store.cjs');
-const { validateSpeakerReferences } = require('../speakers/references.cjs');
+const { validateSpeakerReferences, findMissingSpeakerIds } = require('../speakers/references.cjs');
 const { holdsBlock, ownVisible, sectionTokenRef, ensureSectionToken, visitorSectionStates } = require('./sectionVisibility.cjs');
 const {
   validateSessionStructure,
@@ -553,6 +553,16 @@ function nextReviewRevision(pitch) {
   return (Number.isSafeInteger(reviewRevision) ? reviewRevision : 0) + 1;
 }
 
+/** The speakers a pitch's conversion names. One from before co-presenters has only `speakerId`. */
+const convertedSpeakers = ({ speakerIds, speakerId }) => speakerIds ?? [speakerId].filter(Boolean);
+
+/** A conversion without the `gone` speakers: the review page links to each one it names. */
+function conversionWithout(conversion, gone) {
+  const kept = (ids) => ids.filter((id) => !gone.includes(id));
+  const speakerIds = kept(convertedSpeakers(conversion));
+  return { ...conversion, speakerId: speakerIds[0] ?? null, speakerIds, createdSpeakerIds: kept(conversion.createdSpeakerIds ?? []) };
+}
+
 /** Shared admin-POST preamble. Sends the response itself on failure. */
 async function gateAdminPost({ auth, db, getConfig }, req, res) {
   if (req.method !== 'POST') {
@@ -694,9 +704,15 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
         if (!structure.ok) throw new RequestError(400, 'bad-request', structure.message);
         // A deleted record that someone brings back is wanted, whatever else is there.
         if (!restore) await refuseSameRecord({ db, tx, collection, docId, fields: structure.fields });
+        // The pitch that made this session holds it again, unless staff
+        // changed the pitch's decision while the session was gone.
         const pitches = restore && collection === 'cmsSchedule'
           ? (await tx.get(db.collection('session_pitches').where('deletedConversion.sessionId', '==', docId))).docs
+            .filter((pitch) => pitch.data().status === 'accepted' && !pitch.data().conversion)
           : [];
+        const goneSpeakers = await findMissingSpeakerIds({
+          db, tx, speakerIds: pitches.flatMap((pitch) => convertedSpeakers(pitch.data().deletedConversion)),
+        });
 
         const written = await writeDraft({
           db,
@@ -710,12 +726,12 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
           createOnly: true,
         });
         if (sectionRule.lock) tx.set(sectionRule.lock.ref, sectionRule.lock.data);
-        // The pitch that made this session holds it again, unless staff
-        // changed the pitch's decision while the session was gone.
         for (const pitch of pitches) {
-          const { status, conversion, deletedConversion } = pitch.data();
-          if (status !== 'accepted' || conversion) continue;
-          tx.update(pitch.ref, { conversion: deletedConversion, deletedConversion: null, reviewRevision: nextReviewRevision(pitch) });
+          tx.update(pitch.ref, {
+            conversion: conversionWithout(pitch.data().deletedConversion, goneSpeakers),
+            deletedConversion: null,
+            reviewRevision: nextReviewRevision(pitch),
+          });
         }
         savedAt = written.savedAt;
         return written.docPath;
