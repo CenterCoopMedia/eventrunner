@@ -378,6 +378,33 @@ describe('CompleteRegistration', () => {
     expect(screen.getByText('Yes')).toBeInTheDocument();
   });
 
+  it('saves after staff rename a choice the attendee picked, and says that the choice is gone', async () => {
+    tickets = [TICKETS[0]];
+    currentForm = { standard: { jobTitle: { enabled: true } }, custom: [
+      { id: 'q_works', kind: 'many_choices', label: 'Which workshops?', choices: ['Audio', 'Video'], required: true },
+      { id: 'q_track', kind: 'one_choice', label: 'Which track?', choices: ['Data', 'Design'], required: false },
+    ], revision: 3 };
+    records.t1 = { answers: { q_works: ['Audio', 'Film'], q_track: 'Maps' }, formRevision: 2, answerRevision: 1 };
+    renderAt();
+    for (const name of ['Which workshops? (required)', 'Which track?']) {
+      expect(await screen.findByRole('group', { name })).toHaveAccessibleDescription('A choice you made is no longer offered.');
+    }
+    expect(screen.getByLabelText('Audio')).toBeChecked();
+    fireEvent.change(screen.getByLabelText('Job title'), { target: { value: 'Editor' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    expect(saveMock.mock.calls[0][0].answers).toEqual({ jobTitle: 'Editor', q_works: ['Audio'] });
+  });
+
+  it('does not count a saved ticket that lacks a required answer as done', async () => {
+    tickets = [TICKETS[0]];
+    records.t1 = { answers: { photoConsent: true }, formRevision: 1, answerRevision: 1 };
+    renderAt('/registration/review');
+    expect(await screen.findByRole('heading', { name: 'Review' })).toBeInTheDocument();
+    expect(screen.queryByText(/Your answers are saved/)).toBeNull();
+    expect(screen.getByRole('link', { name: /Your answers/ })).toHaveTextContent('To do');
+  });
+
   it.each([
     ['left blank keeps the earlier answer under its earlier words', false, []],
     ['answered again records the new words, even with the same answer', true, ['photoConsent']],

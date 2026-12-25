@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { createSaveTicketAnswersHandler } = require('./ticketAnswers.cjs');
 const { claimTicket } = require('./registration.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+const { registrationAnswered } = require('shared/registrationForm');
 
 const bootstrap = { adminEmails: ['operator@example.test'], staffEmails: ['staff@example.test'] };
 const auth = { async verifyIdToken(token) {
@@ -228,6 +229,29 @@ test('staff answers for an unclaimed ticket wait in a hold and reach the account
   assert.deepEqual([claimed.uid, claimed.answers.q_shirt, claimed.updatedBy], ['bo', 'M', 'staff@example.test']);
   assert.equal(db.read('ticket_answer_holds', id), undefined);
   assert.equal(db.read('ticket_orders', orderId).seats[0].answers, undefined);
+});
+
+test('a claimed ticket with checkout or staff answers still asks its holder the directory question, until they save', async () => {
+  const orderId = `ord_${'b'.repeat(40)}`;
+  const seat = (n) => `${orderId}_0_${n}`;
+  const ticket = (n) => ({ externalId: seat(n), orderId, status: 'valid', claimedByUid: null, email: 'bo@example.test' });
+  const { directoryListing: _holderOnly, ...given } = ANSWERS;
+  const db = world({
+    'config/event': { historicalDemo: false },
+    'users/bo': { uid: 'bo' },
+    [`tickets/${seat(0)}`]: ticket(0),
+    [`tickets/${seat(1)}`]: ticket(1),
+    [`ticket_orders/${orderId}`]: { registrationFormRevision: 4, registrationQuestions: [],
+      seats: [0, 1].map((n) => ({ externalId: seat(n), email: 'bo@example.test', answers: { organization: 'Example News' } })) },
+  });
+  assert.equal((await save(db, 'staff', { ticketId: seat(1), formRevision: 4, answers: given })).statusCode, 200);
+  const holder = { uid: 'bo', email: 'bo@example.test' };
+  for (const id of [seat(0), seat(1)]) {
+    assert.deepEqual(await claimTicket({ db, externalId: id, uid: 'bo', email: 'bo@example.test' }), { claimed: true });
+    assert.equal(registrationAnswered(db.read('ticket_answers', id), FORM, holder), false, id);
+    assert.equal((await save(db, 'bo', { ticketId: id, formRevision: 4, answers: given })).statusCode, 200);
+    assert.equal(registrationAnswered(db.read('ticket_answers', id), FORM, holder), true, 'the holder left it blank');
+  }
 });
 
 test('staff answers held for one email never pass to another', async () => {

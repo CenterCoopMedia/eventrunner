@@ -253,7 +253,7 @@ export default function AdminRegistrationForm() {
         title="Registration form"
         description="The questions each attendee answers when they register. Phone numbers, diet and access answers are private to staff."
       />
-      <p className={fieldHintClass}>For Stripe tickets, attendees answer the Registration form questions at checkout after you publish tickets; other attendees answer on Complete your registration.</p>
+      <p className={fieldHintClass}>For Stripe tickets, buyers answer the Registration form questions at checkout after you publish tickets. Each ticket holder answers the photo and directory questions on Complete your registration. Other attendees answer everything there.</p>
       {conflict ? (
         <div ref={conflictRef} tabIndex={-1} className="flex flex-col gap-xs focus:outline-none">
           <Notice tone="caution" message="Someone saved the registration form after you opened it. Your unsaved changes are still below. Load the current version to continue." />

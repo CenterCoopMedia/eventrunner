@@ -1155,6 +1155,18 @@ test('checkout without answers needs no registration form and adds no answer fie
   assert.equal(Object.hasOwn(order.seats[0], 'answers'), false);
 });
 
+test('checkout never requires the photo and directory answers, and drops one that a page still sends', async () => {
+  const form = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: true }, directoryListing: { enabled: true, required: true } } };
+  const { deps, db } = setup({ seed: { 'config/registration_form': form } });
+  const res = await checkout(deps, request({ formRevision: 2, lines: [{ ticketTypeId: 'general', quantity: 2, attendees: [
+    { ...PERSON, answers: ANSWERS }, { ...PERSON, email: BOB.email, answers: { organization: 'Ledger', photoConsent: false, directoryListing: 'public' } },
+  ] }] }));
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const order = db.read('ticket_orders', res.body.orderId);
+  assert.deepEqual(order.seats.map((seat) => seat.answers), [CHECKED, { organization: 'Ledger' }]);
+  assert.deepEqual(order.registrationQuestions.map((question) => question.id), ['organization', 'phone', 'dietary']);
+});
+
 test('checkout answers against a changed form are refused before anything is reserved', async () => {
   for (const body of [answered({ formRevision: 1 }), (({ formRevision, ...rest }) => rest)(answered())]) {
     const { deps, db, calls } = setup({ seed: { 'config/registration_form': FORM } });

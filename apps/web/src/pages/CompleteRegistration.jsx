@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { activeQuestions, askedWording, checkAnswers, readRegistrationForm, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
+import { activeQuestions, askedWording, checkAnswers, offeredAnswers, readRegistrationForm, registrationAnswered, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
@@ -53,12 +53,6 @@ const FORM_CHANGED_NOTE = [
   'The questions changed while you were answering. Check the questions below, then continue. Your answers to questions that are still asked are kept.',
   'Las preguntas cambiaron mientras respondías. Revisa las preguntas de abajo y continúa. Conservamos tus respuestas a las preguntas que siguen en el formulario.',
 ];
-
-/** Only the answers the form still asks, so a removed question is never sent. */
-function pick(values, form) {
-  const ids = new Set(activeQuestions(form).map((question) => question.id));
-  return Object.fromEntries(Object.entries(values ?? {}).filter(([id]) => ids.has(id)));
-}
 
 /** `answers.<id>: reason; ...` from the server, as errors per question. */
 function fieldErrorsOf(message) {
@@ -242,13 +236,14 @@ export default function CompleteRegistration() {
   const questionById = (id) => activeQuestions(form).find((question) => question.id === id);
   const chosenFor = (target, draft) => rewordedFor(target)
     .filter((id) => draft?.[REANSWERED]?.[id] === wordingOf(questionById(id)));
+  const draftFor = (target) => values[target.id] ?? saved[target.id]?.answers ?? {};
   // A choice recorded against other wording shows unselected until chosen
   // again (`staleFor`).
   const valuesFor = (target) => {
-    const draft = values[target.id] ?? saved[target.id]?.answers ?? {};
+    const draft = draftFor(target);
     const reworded = rewordedFor(target);
     const marks = draft[REANSWERED] ?? {};
-    const shown = { ...draft };
+    const shown = offeredAnswers(draft, form).answers;
     for (const id of new Set([...reworded, ...Object.keys(marks)])) {
       const question = questionById(id);
       if (question && marks[id] === wordingOf(question)) continue;
@@ -266,7 +261,8 @@ export default function CompleteRegistration() {
       return question && marks[id] !== wordingOf(question);
     });
   };
-  const allSaved = !data.incomplete && targets.every((target) => saved[target.id]);
+  const answered = (target) => registrationAnswered(saved[target.id], form, user);
+  const allAnswered = !data.incomplete && targets.every(answered);
   let missingTickets = null;
   if (data.incomplete && data.error) {
     missingTickets = (
@@ -304,9 +300,9 @@ export default function CompleteRegistration() {
       slug: `answers-${index + 1}`,
       title: targets.length === 1 ? text('Your answers', 'Tus respuestas') : text(target.label, target.labelEs),
       target,
-      state: saved[target.id] ? 'done' : 'todo',
+      state: answered(target) ? 'done' : 'todo',
     })),
-    { slug: 'review', title: text('Review', 'Resumen'), state: allSaved ? 'done' : 'todo' },
+    { slug: 'review', title: text('Review', 'Resumen'), state: allAnswered ? 'done' : 'todo' },
   ];
   const { index: current, unknown } = resolveStep(steps, stepSlug, 0);
   if (unknown) return <Navigate to="/registration" replace />;
@@ -418,7 +414,7 @@ export default function CompleteRegistration() {
     }
     const reanswered = chosenFor(target, values[target.id]);
     for (const id of rewordedFor(target)) if (!reanswered.includes(id)) draft[id] = record.answers[id];
-    const checked = checkAnswers(pick(draft, form), form);
+    const checked = checkAnswers(draft, form);
     if (!checked.ok) { showErrors(target, checked.errors); return; }
     sendSave({
       target, submittedForm: form, submittedStep: stepSlug, next: hrefFor(steps[current + 1]),
@@ -451,7 +447,7 @@ export default function CompleteRegistration() {
           ) : null}
           {review ? (
             <div className="space-y-lg">
-              {allSaved && !saveUnknown ? <p role="status" className={noteClass}>{text('Your answers are saved. You can change them until registration closes.', 'Tus respuestas están guardadas. Puedes cambiarlas hasta que cierre la inscripción.')}</p> : null}
+              {allAnswered && !saveUnknown ? <p role="status" className={noteClass}>{text('Your answers are saved. You can change them until registration closes.', 'Tus respuestas están guardadas. Puedes cambiarlas hasta que cierre la inscripción.')}</p> : null}
               {steps.filter((item) => item.target).map((item) => (
                 <section key={item.slug} className="space-y-sm">
                   {targets.length > 1 ? <h3 className="font-heading text-h3 font-semibold text-text-primary">{text(item.target.label, item.target.labelEs)}</h3> : null}
@@ -474,6 +470,7 @@ export default function CompleteRegistration() {
                   values={valuesFor(step.target)}
                   errors={errors[step.target.id]}
                   reworded={rewordedFor(step.target)}
+                  withdrawn={offeredAnswers(draftFor(step.target), form).withdrawn}
                   onChange={(id, value) => setAnswer(step.target, id, value)}
                 />
               </fieldset>

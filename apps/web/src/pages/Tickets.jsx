@@ -15,7 +15,9 @@
 // someone types. When anyone answered something, every attendee's answers
 // go with the checkout, with the form revision they answered. When the server says the form changed, the
 // page takes the newer live form, keeps every answer whose question is still
-// asked, and returns the buyer to the Questions step.
+// asked, and returns the buyer to the Questions step. Photo consent and the
+// attendee directory are not asked here: each holder answers those on
+// /registration once the ticket is theirs.
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
@@ -24,7 +26,7 @@ import { resolveRegistrationAction } from 'shared/registration';
 import { DEFAULT_REGISTRATION_LABEL, siteRegistrationOpen } from '../lib/useRegistrationLink.js';
 import { registrationEnded } from '../lib/registrationAvailability.js';
 import { useEventClock } from '../hooks/useEventClock.js';
-import { activeQuestions, checkAnswers, readRegistrationForm } from 'shared/registrationForm';
+import { activeQuestions, checkAnswers, formForOthers, offeredAnswers, readRegistrationForm } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { resolveSectionBand } from 'shared/themeAppearance';
@@ -86,12 +88,6 @@ const PROMO_CODES_REFUSED = ['promo-invalid', 'promo-not-applicable', 'promo-ord
 const NO_ORDER_CODES = ['invalid-checkout', 'quantity-out-of-range', 'amount-out-of-range', 'amount-too-small', 'sales-closed', 'sold-out', 'ticket-unavailable', 'rate-limited', 'add-on-unavailable', 'add-on-acknowledgement-required', ...PROMO_CODES_REFUSED];
 // Refusals about the chosen tickets send the buyer back to choose again.
 const BACK_TO_SELECTION_CODES = ['quantity-out-of-range', 'sold-out', 'ticket-unavailable'];
-
-/** Only the answers the form still asks, so a removed question is never sent. */
-function pickAsked(values, form) {
-  const ids = new Set(activeQuestions(form).map((question) => question.id));
-  return Object.fromEntries(Object.entries(values ?? {}).filter(([id]) => ids.has(id)));
-}
 
 /**
  * `lines.N.attendees.M.answers.<id>: reason; ...` from the server, as the
@@ -227,7 +223,8 @@ export default function Tickets() {
   currentEnded.current = ended;
   const seenSlug = useRef(stepSlug);
   const focusErrorAfterMove = useRef(false);
-  const form = pinnedForm === undefined ? liveForm : pinnedForm;
+  const attendeeForm = pinnedForm === undefined ? liveForm : pinnedForm;
+  const form = attendeeForm && formForOthers(attendeeForm);
   const asksQuestions = Boolean(form) && activeQuestions(form).length > 0;
 
   useEffect(() => {
@@ -491,7 +488,7 @@ export default function Tickets() {
       }
     } else if (slug === 'questions' && asksQuestions) {
       for (const { key, attendee } of seats) {
-        const checked = checkAnswers(pickAsked(attendee.answers, form), form);
+        const checked = checkAnswers(offeredAnswers(attendee.answers, form).answers, form);
         if (!checked.ok) for (const [id, reason] of Object.entries(checked.errors)) found[`${key}.answers.${id}`] = reason;
       }
     }
@@ -750,7 +747,7 @@ export default function Tickets() {
       if (!termsAccepted) { setErrors({ terms: ['Read and accept the refund policy before continuing.', 'Lee y acepta la política de reembolsos antes de continuar.'] }); return; }
       setErrors({});
       const answersOf = (attendee) => {
-        const checked = asksQuestions ? checkAnswers(pickAsked(attendee.answers, form), form) : null;
+        const checked = asksQuestions ? checkAnswers(offeredAnswers(attendee.answers, form).answers, form) : null;
         return checked?.ok ? checked.answers : {};
       };
       // Answers (and the form revision they answer) go only when someone
@@ -863,11 +860,12 @@ export default function Tickets() {
                   <p>{text('The organizers ask each attendee these questions. Answer them for the person who will use each ticket.', 'Los organizadores hacen estas preguntas a cada asistente. Responde por la persona que usará cada entrada.')}</p>
                   {seats.map(({ type, index, attendee, key, label }) => {
                     const prefix = `${key}.answers.`;
+                    const { answers, withdrawn } = offeredAnswers(attendee.answers, form);
                     const fieldErrors = Object.fromEntries(Object.entries(errors).filter(([errorKey]) => errorKey.startsWith(prefix)).map(([errorKey, reason]) => [errorKey.slice(prefix.length), reason]));
                     return (
                       <fieldset key={key} className="min-w-0 space-y-sm border-hairline border-rule-hairline p-md">
                         <legend className="px-xs font-semibold">{label}</legend>
-                        <RegistrationQuestionFields form={form} values={attendee.answers} errors={fieldErrors} onChange={(id, value) => updateAnswer(type.id, index, id, value)} />
+                        <RegistrationQuestionFields form={form} values={answers} errors={fieldErrors} withdrawn={withdrawn} onChange={(id, value) => updateAnswer(type.id, index, id, value)} />
                       </fieldset>
                     );
                   })}
@@ -913,7 +911,7 @@ export default function Tickets() {
                             {questions.map((question) => (
                               <div key={question.id}>
                                 <dt className="text-caption font-semibold text-text-secondary">{questionWords(question, question.label, text)}</dt>
-                                <dd className="wrap-anywhere">{answerWords(question, attendee.answers?.[question.id], text).trim() || text('Not answered', 'Sin respuesta')}</dd>
+                                <dd className="wrap-anywhere">{answerWords(question, offeredAnswers(attendee.answers, form).answers[question.id], text).trim() || text('Not answered', 'Sin respuesta')}</dd>
                               </div>
                             ))}
                           </dl>

@@ -35,7 +35,7 @@ const { BOOTSTRAP_UNAVAILABLE, BootstrapUnavailableError, loadBootstrap, resolve
 const { normalizeEmail } = require('shared/email');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { isValidDocId, logAdminAction } = require('../cms/store.cjs');
-const { checkAnswers, readRegistrationForm, savedAnswerRecord } = require('shared/registrationForm');
+const { HOLDER_QUESTIONS, checkAnswers, formForOthers, readRegistrationForm, savedAnswerRecord } = require('shared/registrationForm');
 const { registrationAnswersClosed } = require('shared/config/lifecycle');
 const { isCommerceOrderId } = require('shared/ticketCommerce');
 const { registrationLanguage, requestLanguage } = require('../email/attendeeLanguage.cjs');
@@ -48,8 +48,7 @@ const HOLDS = 'ticket_answer_holds';
 
 // These choices require a response from the authenticated ticket holder.
 function holderAnswers(answers) {
-  return Object.fromEntries(Object.entries(answers)
-    .filter(([key]) => key !== 'directoryListing' && key !== 'photoConsent'));
+  return Object.fromEntries(Object.entries(answers).filter(([key]) => !HOLDER_QUESTIONS.includes(key)));
 }
 
 /** A hold staff entered names the holder's email. After a new email it is another person's, so it counts for nothing. */
@@ -58,11 +57,6 @@ function heldAnswers(hold, ticket) {
   return hold.holderEmail === undefined || hold.holderEmail === normalizeEmail(ticket?.email) ? hold : null;
 }
 
-/** The form as staff may answer it for somebody else: without the questions only the holder can answer. */
-function staffForm(form) {
-  const off = (id) => ({ ...form.standard[id], enabled: false, required: false });
-  return { ...form, standard: { ...form.standard, directoryListing: off('directoryListing'), photoConsent: off('photoConsent') } };
-}
 const MAX_BODY_BYTES = 32 * 1024;
 // A form asks at most 10 custom questions plus the standard ones, so a longer list is malformed.
 const MAX_REANSWERED = 20;
@@ -159,9 +153,9 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
     if (closed) refuse(409, 'registration-closed', CLOSED_MESSAGE);
     if ((request && revision !== expectedAnswerRevision) || revision === Number.MAX_SAFE_INTEGER) refuseChangedAnswers();
     const asked = readRegistrationForm(formSnap.exists ? formSnap.data() : null);
-    const form = owner.hold ? staffForm(asked) : asked;
+    const form = owner.hold ? formForOthers(asked) : asked;
     if (form.revision !== formRevision) refuse(409, 'form-changed', 'The registration questions changed. Reload the page to see the current questions; your answers are still on the page.');
-    if (owner.hold && ['directoryListing', 'photoConsent'].some((id) => Object.hasOwn(answers ?? {}, id))) {
+    if (owner.hold && HOLDER_QUESTIONS.some((id) => Object.hasOwn(answers ?? {}, id))) {
       refuse(400, 'bad-request', 'Only the ticket holder can answer the directory and photo questions. They can do so after they claim the ticket.');
     }
     const checked = checkAnswers(answers, form);

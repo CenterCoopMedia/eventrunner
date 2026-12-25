@@ -791,7 +791,7 @@ export default function AdminTicketing() {
     <div className="flex flex-col gap-md">
       <AdminPageHeader
         title="Ticketing"
-        description="Manage ticket sales, registration records, and attendee admission. For Stripe tickets, attendees answer the Registration form questions at checkout after you publish tickets; other attendees answer on Complete your registration."
+        description="Manage ticket sales, registration records, and attendee admission. For Stripe tickets, buyers answer the Registration form questions at checkout after you publish tickets. Each ticket holder answers the photo and directory questions on Complete your registration. Other attendees answer everything there."
       />
 
       <StatusCard status={status} error={statusError} onRefresh={refreshStatus} busy={statusBusy} call={call} />
