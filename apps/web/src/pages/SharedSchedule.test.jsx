@@ -203,9 +203,9 @@ describe('the shared schedule page', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('a refusal from the rules reads as privacy, never as the sessions', () => {
+  it('a refusal from the rules says that the schedule is not shared with this reader', () => {
     renderShared({ share: null, error: true, auth: VIEWER });
-    expect(screen.getByRole('heading', { name: 'This schedule is private' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'This schedule is not shared with you' })).toBeInTheDocument();
   });
 
   it('an owner with saved sessions that are all unpublished says so plainly', () => {
@@ -289,7 +289,7 @@ describe('the shared schedule in Spanish', () => {
     ['an owner with no name', { share: { sessionIds: ['fx-s1'], scheduleVisibility: 'public' } }, 'Programa de una persona que asiste', 'Las sesiones que esta persona guardó y decidió compartir.'],
     ['no saved sessions', { share: { ...alex, sessionIds: [], scheduleVisibility: 'public' } }, 'No hay sesiones guardadas para mostrar', 'Esta persona todavía no guardó ninguna sesión publicada.'],
     ['a private schedule', { share: { ...alex, scheduleVisibility: 'private' }, auth: VIEWER }, 'Este programa es privado', 'La persona que compartió este enlace mantiene su programa en privado.'],
-    ['a refused read', { error: true, auth: VIEWER }, 'Este programa es privado', 'La persona que compartió este enlace mantiene su programa en privado.'],
+    ['a refused read', { error: true, auth: VIEWER }, 'Este programa no se comparte contigo', 'Puede ser privado o compartirse solo con asistentes que tienen la inscripción aprobada.'],
     ['a signed-out reader', { error: true }, 'Es posible que debas iniciar sesión para ver este programa', 'Algunos programas se comparten solo con asistentes. Si este es uno de ellos, inicia sesión abajo con tu cuenta de asistente para verlo.'],
     ['a reader with no access', { share: { ...alex, scheduleVisibility: 'attendees_only' }, auth: VIEWER }, 'Este programa se comparte con asistentes', 'Tu inscripción no tiene acceso de asistente, así que este programa no se comparte contigo.'],
     ['an event with no schedule', { features: { schedule: false } }, 'Este evento no tiene un programa público', 'Encontrarás todo lo demás del evento en la página de inicio.'],

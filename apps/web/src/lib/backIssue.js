@@ -36,8 +36,8 @@ function dayEnd(day, timeZone) {
  * Has this day finished?
  *
  * A session may end after the day's stated end, such as an evening reception,
- * and the day lasts until that session is over. A cancelled session does not
- * hold the day open, and neither does one with no end time.
+ * and the day lasts until that session is over, or has begun when it has no
+ * end time. A cancelled session does not hold the day open.
  *
  * @param {object} day a config/event.days entry
  * @param {object} eventConfig
@@ -48,8 +48,11 @@ function dayEnd(day, timeZone) {
 export function dayHasPassed(day, eventConfig, now = new Date(), sessions = []) {
   const end = dayEnd(day, eventConfig?.timezone);
   if (end === null || end.getTime() >= now.getTime()) return false;
-  return !sessions.some((session) => session.visible && session.dayId === day.id
-    && !sessionCancelled(session) && resolveSessionInstants(eventConfig, session).end > now);
+  return !sessions.some((session) => {
+    if (!session.visible || session.dayId !== day.id || sessionCancelled(session)) return false;
+    const { start, end: over } = resolveSessionInstants(eventConfig, session);
+    return (over ?? start) > now;
+  });
 }
 
 /**

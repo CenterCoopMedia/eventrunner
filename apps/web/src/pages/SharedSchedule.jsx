@@ -14,11 +14,11 @@
 // help, and offers it here. The words are the same for all three, so they
 // cannot confirm that the account exists.
 //
-// NOTHING AT ALL FOR THE UNCONSENTED. A signed-in reader whose uid has no
-// projection document sees no schedule and no reason: an answer that reads as
-// privacy would read as a fact about the owner. The listener's refusal (the
-// rules deny a read the projection withholds) lands on the same denial path
-// as a private schedule: the reason, never the sessions.
+// ONE ANSWER FOR A REFUSED READER. The rules also refuse a signed-in reader
+// all three, unless the reader is an approved attendee and the schedule is
+// shared with attendees. So the page says only that the schedule is not shared
+// with this reader. An owner with no projection document can read that there is
+// none, and sees an empty page.
 import { dayLabel } from 'shared/dayLabel';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
@@ -152,21 +152,20 @@ export default function SharedSchedule() {
     );
   }
 
-  // No projection document: an owner who never consented, a mistyped link,
-  // or an account that does not exist — all render nothing at all, so the
-  // page cannot confirm that the account exists.
+  // No projection document. The rules answer this only to the owner; anybody
+  // else is refused below.
   if (share === null) {
     return null;
   }
 
-  // A refusal from the rules is privacy's own answer, whatever the
-  // document would have said.
+  // The rules refuse a private schedule, a missing one and one shared with
+  // attendees that this account may not see, all in the same way.
   if (denied || share === undefined) {
     return (
       <EmptyState
         page
-        title={text('This schedule is private', 'Este programa es privado')}
-        description={text('The person who shared this link has kept their schedule private.', 'La persona que compartió este enlace mantiene su programa en privado.')}
+        title={text('This schedule is not shared with you', 'Este programa no se comparte contigo')}
+        description={text('It may be private, or shared only with attendees whose registration is approved.', 'Puede ser privado o compartirse solo con asistentes que tienen la inscripción aprobada.')}
       />
     );
   }
