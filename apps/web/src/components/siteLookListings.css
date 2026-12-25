@@ -207,10 +207,10 @@
   [data-theme='listings'] [data-page-look] .portrait-shelf__plate > .portrait-shelf__frame { border-width: 0; }
 
   /* A session's own page: its title on the plate, its time and room on the strip. */
-  [data-theme='listings'] .session-head { display: flex; flex-wrap: wrap; align-items: center; }
+  [data-theme='listings'] .session-head { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; }
   [data-theme='listings'] .session-head > * { flex: 0 0 100%; order: 3; }
   [data-theme='listings'] .session-head > :first-child { display: contents; }
-  [data-theme='listings'] .session-head h1 { flex: 0 0 100%; padding: .16em .3em .2em; background-color: var(--line-label); border: var(--line-label-edge); color: var(--line-label-ink); font-size: clamp(2.25rem, 4.4vw, 3.5rem); line-height: 1.05; }
+  [data-theme='listings'] .session-head h1 { flex: 0 0 100%; padding: .16em .3em .2em; background-color: var(--line-label); border: var(--line-label-edge); color: var(--line-label-ink); font-size: min(clamp(2.25rem, 4.4vw, 3.5rem), max(1.25rem, 100cqi / (var(--title-word-chars, 1) * .6))); line-height: 1.05; }
   [data-theme='listings'] .session-head > :first-child > :not(h1) { order: 2; margin: var(--space-2xs) var(--space-sm); }
   [data-theme='listings'] .session-head > .session-head__when {
     flex: 0 1 auto;

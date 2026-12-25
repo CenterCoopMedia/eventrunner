@@ -2,7 +2,7 @@
 // room is a line, a phone has the sessions in time order with the room on
 // each, and nothing runs off the side at 200% text.
 import { test, expect } from './fixtures.mjs';
-import { adminDb, setBuiltContent } from './helpers.mjs';
+import { adminDb, brokenWords, setBuiltContent } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
 
@@ -94,5 +94,15 @@ test('has the sessions in time order on a phone, each with its room', async ({ p
       return [...guide.querySelectorAll('*')].filter((node) => !node.closest('svg, .sr-only') && node.getBoundingClientRect().right > edge).map((node) => node.className || node.tagName);
     });
     expect(beyond, `${width}px at ${text}`).toEqual([]);
+  }
+});
+
+test('keeps the words of a title whole on the session’s own page', async ({ page }) => {
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/schedule/guide-budget');
+    const title = page.locator('.session-head h1');
+    await expect(title).toHaveText(SESSIONS[1].title);
+    await expect.poll(() => brokenWords(title), { message: `${width}px` }).toEqual([]);
   }
 });
