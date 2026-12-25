@@ -16,6 +16,9 @@
  * ends at once. The account is read too, so lost attendee access ends it.
  * Only the program is kept in memory, for PROGRAM_TTL_MS.
  *
+ * A SAVED SESSION THAT THE TICKET DOES NOT INCLUDE STAYS AND SAYS SO (#557),
+ * as in the personal PDF: the person saved it, and the program is public.
+ *
  * AN UNKNOWN ADDRESS GETS THE SAME 404 AS A STOPPED ONE, and a failed read
  * gets a 503. It never gets an empty calendar, because a calendar app would
  * then remove every session it holds.
@@ -28,6 +31,7 @@ const { hasAttendeeAccess } = require('shared/registration');
 const { joinEventPath } = require('shared/config/publicPath');
 const { loadBootstrap, requireAttendeeAccess, resolveAdminTier, verifyAuthToken } = require('../core/auth.cjs');
 const { badRequest, internal, methodNotAllowed, notFound, sendError } = require('../core/errors.cjs');
+const { decideSessionGrant, readGrantContext } = require('../ticketing/resourceAccess.cjs');
 const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
 const { syncScheduleShare } = require('./share.cjs').internals;
 
@@ -178,11 +182,13 @@ function createProgram({ db, now }) {
  * `siteId`, neither of which an organizer can edit, so a changed title, time,
  * room, event name or web address moves the entry and never adds a second.
  */
-function renderCalendar({ event, sessions, language, publicBase, siteId, now }) {
+function renderCalendar({ event, sessions, uncovered, language, publicBase, siteId, now }) {
   const name = event?.name || event?.shortName || 'Event schedule';
   return icsDocument(name, sessions.flatMap((session) => {
     const { value, language: publicLanguage } = resolveContentVariant(session, 'session', language, event);
-    return sessionIcsLines(event, { ...value, id: session.id, publicLanguage }, {
+    const ticketNote = !uncovered.has(session.id) ? '' : publicLanguage === 'es' ? 'No incluida con tu entrada.' : 'Not included with your ticket.';
+    const description = [ticketNote, value.description].filter(Boolean).join('\n\n');
+    return sessionIcsLines(event, { ...value, description, id: session.id, publicLanguage }, {
       now,
       uid: `${escapeIcsText(session.id)}@${siteId}.eventrunner`,
       url: joinEventPath(publicBase, `/schedule/${encodeURIComponent(session.id)}`),
@@ -218,6 +224,14 @@ function createCalendarFeedHandler({ db, auth, getConfig, getPublicBase, siteId,
       && resolveAdminTier(await loadBootstrap({ db }), user.email, now()) !== null;
   }
 
+  /** The saved sessions that the owner's ticket does not include. Staff keep every session. */
+  async function uncoveredIds(uid, sessions) {
+    const access = await db.runTransaction((tx) => readGrantContext({ db, tx, uid }), { readOnly: true });
+    const ids = sessions.filter((session) =>
+      decideSessionGrant({ ...access, session, sessionId: session.id }).code === 'ticket-resource').map((session) => session.id);
+    return new Set(ids.length > 0 && await isStaff(uid) ? [] : ids);
+  }
+
   return async function calendarFeed(req, res) {
     res.set('Cache-Control', 'no-store');
     res.set('X-Robots-Tag', 'noindex');
@@ -247,9 +261,11 @@ function createCalendarFeedHandler({ db, auth, getConfig, getPublicBase, siteId,
       if (!publicBase) throw new Error('A public URL is required.');
       const program = await readProgram();
       const saved = share.exists && Array.isArray(share.data().sessionIds) ? share.data().sessionIds : [];
+      const sessions = saved.map((id) => program.get(id)).filter(Boolean);
       const text = renderCalendar({
         event: config.event,
-        sessions: saved.map((id) => program.get(id)).filter(Boolean),
+        sessions,
+        uncovered: await uncoveredIds(uid, sessions),
         language: attendeeLanguage(account.data(), config.event),
         publicBase,
         siteId,

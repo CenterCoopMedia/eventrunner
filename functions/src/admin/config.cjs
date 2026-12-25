@@ -558,11 +558,26 @@ async function removedPlaceReferences({ db, tx, stored, written }) {
   return [...bySession.values()].slice(0, 20);
 }
 
+/** The event days that the published or staged ticket limits name. */
+async function ticketLimitDays({ db, tx }) {
+  const policies = db.collection('ticket_access_policies');
+  const control = (await tx.get(policies.doc('current'))).data();
+  const days = new Set();
+  for (const revision of [control?.effectiveRevision, control?.candidateRevision]) {
+    if (!revision) continue;
+    const { policy } = (await tx.get(policies.doc(`revision-${revision}`))).data() ?? {};
+    for (const { resources } of policy?.classes ?? []) for (const id of resources.sessions.dayIds) days.add(id);
+  }
+  return days;
+}
+
 /**
  * What still admits people on an event day this save removes: the ticket
  * types that name it, any ticket sold for it, and any unpaid order that holds
  * seats for it (#2454). A paid order issues its tickets from those seats. A
- * ticket holds the day's id, so without the day it would admit nobody.
+ * ticket holds the day's id, so without the day it would admit nobody. Limits
+ * on what each ticket opens name days too (#557): an id that is free again can
+ * go to a new day, and old limits would then open that day.
  */
 async function removedDayTickets({ db, tx, stored, written }) {
   const next = new Set((written.days || []).map((day) => day.id));
@@ -571,11 +586,13 @@ async function removedDayTickets({ db, tx, stored, written }) {
   const catalog = (await tx.get(db.collection('ticket_catalog').doc('current'))).data();
   const held = await tx.get(db.collection('ticket_orders').where('inventoryState', '==', 'held'));
   const heldDays = new Set(held.docs.flatMap((doc) => (doc.data().seats || []).flatMap((seat) => seat.dayIds || [])));
+  const limitedDays = await ticketLimitDays({ db, tx });
   const errors = [];
   for (const day of removed) {
     const types = (catalog?.ticketTypes || []).filter((type) => type.dayIds?.includes(day.id)).map((type) => type.name);
     const sold = await tx.get(db.collection('tickets').where('dayIds', 'array-contains', day.id).limit(1));
-    const uses = [...(types.length ? [`the ticket type ${types.join(', ')}`] : []), ...(sold.empty ? [] : ['tickets already sold']), ...(heldDays.has(day.id) ? ['an order that waits for payment'] : [])];
+    const uses = [...(types.length ? [`the ticket type ${types.join(', ')}`] : []), ...(sold.empty ? [] : ['tickets already sold']), ...(heldDays.has(day.id) ? ['an order that waits for payment'] : []),
+      ...(limitedDays.has(day.id) ? ['the limits on what each ticket opens (ask support to change them)'] : [])];
     if (uses.length) errors.push(`days: cannot remove ${day.label || day.date} because it is used by ${uses.join(' and ')}`);
   }
   return errors;

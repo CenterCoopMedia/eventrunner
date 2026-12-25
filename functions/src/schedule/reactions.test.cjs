@@ -339,9 +339,11 @@ test('handler: a published policy requires session coverage and the interactions
   const noInteractions = await react({ ...base, ...grant(false) }, { sessionId: 's1', emoji: THUMBS_UP });
   assert.equal(noInteractions.res.statusCode, 403);
   assert.equal(noInteractions.res.body.error.code, 'ticket-resource');
+  assert.equal(noInteractions.res.body.error.message, 'Your ticket does not include this part of the event.');
   assert.equal(noInteractions.db.docs.has('sessionReactions/s1/users/u1'), false);
   const otherSession = await react({ ...base, ...grant(true) }, { sessionId: 's2', emoji: THUMBS_UP });
   assert.equal(otherSession.res.statusCode, 403);
+  assert.equal(otherSession.res.body.error.message, 'Your ticket does not include this session.');
   const allowed = await react({ ...base, ...grant(true) }, { sessionId: 's1', emoji: THUMBS_UP });
   assert.equal(allowed.res.statusCode, 200);
   const cleared = await react({ ...base, ...grant(false), 'sessionReactions/s1/users/u1': { emoji: THUMBS_UP },

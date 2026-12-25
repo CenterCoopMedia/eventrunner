@@ -29,7 +29,7 @@ function response() {
   };
 }
 
-function site({ features = FEATURES, account = {}, bootstrap = null, authUser = null } = {}) {
+function site({ features = FEATURES, account = {}, bootstrap = null, authUser = null, event = EVENT } = {}) {
   const db = makeFakeDb({
     'users/u1': { displayName: 'Alex Fixture', email: 'alex@example.test', registrationStatus: 'approved', ...account },
     'schedule_shares/u1': { sessionIds: ['s1', 's2'], displayName: 'Alex Fixture', scheduleVisibility: 'private' },
@@ -53,7 +53,7 @@ function site({ features = FEATURES, account = {}, bootstrap = null, authUser = 
         throw Object.assign(new Error('gone'), { code: 'auth/user-not-found' });
       },
     },
-    getConfig: async () => ({ features, event: EVENT, bootstrap }),
+    getConfig: async () => ({ features, event, bootstrap }),
     getPublicBase: () => BASE,
     siteId: 'fixture-project',
     now: () => clock.at,
@@ -329,4 +329,43 @@ test('the calendar uses the language the attendee registered in', async () => {
   const res = response();
   await createCalendarFeedHandler(s.deps)({ method: 'GET', headers: {}, path: `/calendar/${CODES[0]}.ics` }, res);
   assert.match(res.body, /SUMMARY;LANGUAGE=es:Registros/);
+});
+
+test('a saved session that the ticket does not include stays and says so; without published limits nothing is read about tickets', async () => {
+  const event = { ...EVENT, days: [...EVENT.days, { id: 'day-2', label: 'Day two', date: '2026-10-16' }],
+    contentLanguages: { available: ['en', 'es'], default: 'en' } };
+  const entries = async (s, address) => unfold((await s.get(address)).body).split('BEGIN:VEVENT').slice(1);
+  const start = async (options) => {
+    const s = site({ event, ...options });
+    await s.edit('cmsSchedule/s2', { dayId: 'day-2', startTime: '11:00' });
+    return { s, address: (await s.post({ action: 'create' })).body.address };
+  };
+  const publish = async (db, control = { effectiveRevision: 1, candidateRevision: null }) => {
+    await db.collection('ticket_access_policies').doc('current').set(control);
+    await db.collection('ticket_access_grants').doc('u1').set({ policyRevision: 1, resources: { sessions: { dayIds: ['day-1'] } } });
+  };
+
+  const { s, address } = await start({ account: { approvalSource: 'ticket' } });
+  const before = (await s.get(address)).body;
+  assert.doesNotMatch(before, /ticket/i);
+  await publish(s.db);
+  const [covered, uncovered] = await entries(s, address);
+  assert.match(covered, /SUMMARY.*:Morning kickoff/);
+  assert.match(covered, /DESCRIPTION.*:What the day covers/);
+  assert.match(uncovered, /SUMMARY.*:Records\\, requests/);
+  assert.match(uncovered, /DESCRIPTION.*:Not included with your ticket\./);
+  await s.edit('users/u1', { registrationLanguage: 'es' });
+  await s.edit('cmsSchedule/s2', { translations: { es: { title: 'Registros' } } });
+  s.clock.at += PROGRAM_TTL_MS;
+  assert.match((await entries(s, address))[1], /DESCRIPTION;LANGUAGE=es:No incluida con tu entrada\./);
+  await publish(s.db, { effectiveRevision: 1, candidateRevision: 2 });
+  assert.doesNotMatch((await s.get(address)).body, /entrada|ticket/i, 'while access updates, nobody is told that a session is not included');
+
+  const staff = await start({
+    account: { approvalSource: 'ticket' }, bootstrap: { adminEmails: [], staffEmails: ['alex@example.test'] },
+    authUser: { email: 'alex@example.test', emailVerified: true },
+  });
+  await staff.s.db.collection('config').doc('bootstrap').set({ adminEmails: [], staffEmails: ['alex@example.test'] });
+  await publish(staff.s.db);
+  assert.doesNotMatch((await staff.s.get(staff.address)).body, /ticket/i);
 });
