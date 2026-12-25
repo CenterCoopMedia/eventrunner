@@ -255,8 +255,9 @@ function accountRows({ user, sharedName, tickets, records, unclaimed }) {
   ];
   const name = textKey(asText(user.displayName).trim() || sharedName);
   const onlyTicket = tickets.filter(({ status }) => status === 'valid').length === 1;
-  const answeredSince = rows.some(({ record, status, holder, ticket }) =>
-    ticket && record && status === 'valid' && (holder ? textKey(holder) === name : onlyTicket));
+  // A claimed ticket can have an empty record, which holds only a consent.
+  const answeredSince = rows.some(({ record, status, holder, ticket }) => ticket && status === 'valid' &&
+    Object.keys(record?.answers ?? {}).length > 0 && (holder ? textKey(holder) === name : onlyTicket));
   const valid = rows.filter(({ status, ticket }) => status === 'valid' && (ticket || !answeredSince));
   const shown = valid.length ? valid : rows.filter(({ record }) => record);
   return (shown.length ? shown : [{ record: null, holder: '' }]).map(({ record, holder, waits }) => ({
