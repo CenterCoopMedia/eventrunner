@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { resolveTicketButtonStyle } from 'shared/buttonStyle';
 import { getEventPhase } from 'shared/config/lifecycle';
-import { DEFAULT_TICKET_BUTTON_LABEL, homeTicketPrice, registersOnSite, resolveRegistrationAction } from 'shared/registration';
+import { DEFAULT_TICKET_BUTTON_LABEL, homeTicketPrice, registersOnSite, resolveRegistrationAction, takesRequestsToAttend } from 'shared/registration';
 import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useEventClock } from '../hooks/useEventClock.js';
@@ -13,14 +13,9 @@ import { registrationEnded } from './registrationAvailability.js';
 
 export const DEFAULT_REGISTRATION_LABEL = 'Register';
 
-/**
- * Whether an account is how people register here. A site that sells tickets
- * through Stripe registers by ticket, and an organization site registers for
- * each event (ADR 0012), also when the choice is still stored.
- */
+/** Whether an account is how people register here (shared/registration). */
 export function takesSiteRegistrations(eventConfig, features) {
-  return registersOnSite(eventConfig) && !isReadOnlyDemo(eventConfig) && ticketing?.provider !== 'stripe'
-    && features?.events !== true;
+  return !isReadOnlyDemo(eventConfig) && takesRequestsToAttend(eventConfig, { features, ticketingProvider: ticketing?.provider });
 }
 
 /**

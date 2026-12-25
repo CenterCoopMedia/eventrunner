@@ -1,0 +1,70 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+const { runRequestNotice } = require('./requestNotice.cjs');
+
+const T0 = Date.parse('2026-08-20T10:00:00.000Z');
+const HOUR = 60 * 60 * 1000;
+const EVENT = {
+  timezone: 'America/New_York', registration: { registerAt: 'site' },
+  days: [{ date: '2026-10-01', startTime: '09:00', endTime: '17:00' }],
+};
+
+function site({ event = EVENT, features = {}, env = {} } = {}) {
+  const db = makeFakeDb({});
+  const alerts = [];
+  let people = 0;
+  return {
+    db,
+    alerts,
+    ask: (at, overrides = {}) => db.collection('users').doc(`person-${people += 1}`)
+      .set({ registrationStatus: 'pending', speakerId: null, role: 'attendee', createdAt: new Date(at), ...overrides }),
+    pass: (at) => runRequestNotice({
+      db, env, now: () => at,
+      getConfig: async () => ({ event, features, tierA: { siteUrl: 'https://event.example.org' } }),
+      notifyOperator: async (alert) => { alerts.push(alert); return { delivered: true }; },
+    }),
+  };
+}
+
+test('the Owners hear of new requests at most once a day, and of each request once', async () => {
+  const { ask, pass, alerts } = site();
+  await ask(T0 - 30 * 24 * HOUR);
+  assert.equal((await pass(T0)).outcome, 'nothing', 'an old account on a site that gets this now sends nothing');
+
+  await ask(T0 + 3 * HOUR);
+  assert.equal((await pass(T0 + 4 * HOUR)).outcome, 'sent', 'the first request does not wait a day');
+  assert.equal(alerts[0].title, '1 person asked to attend');
+  assert.equal(alerts[0].kind, 'approval-required');
+
+  await ask(T0 + 5 * HOUR);
+  await ask(T0 + 6 * HOUR);
+  await ask(T0 + 6 * HOUR, { registrationStatus: 'approved' });
+  await ask(T0 + 6 * HOUR, { speakerId: 'spk-1' });
+  await ask(T0 + 6 * HOUR, { role: 'site_team' });
+  assert.equal((await pass(T0 + 7 * HOUR)).outcome, 'waits');
+  assert.equal((await pass(T0 + 28 * HOUR)).outcome, 'sent');
+  assert.equal(alerts[1].title, '2 people asked to attend');
+  assert.equal((await pass(T0 + 60 * HOUR)).outcome, 'nothing');
+  assert.equal(alerts.length, 2);
+});
+
+test('nothing goes out where a new account is not a request, or after the event', async () => {
+  for (const options of [
+    { event: { ...EVENT, registration: { registerAt: 'link' } } },
+    { event: { ...EVENT, historicalDemo: true } },
+    { features: { events: true } },
+    { env: { EVENT_TICKETING_PROVIDER: 'stripe' } },
+    { event: { ...EVENT, days: [{ ...EVENT.days[0], date: '2026-08-01' }] } },
+    { event: null },
+  ]) {
+    const { db, ask, pass, alerts } = site(options);
+    await ask(T0 - 60_000);
+    assert.equal((await pass(T0)).outcome, 'off');
+    assert.deepEqual(alerts, []);
+    assert.equal(db.read('reminder_schedule_runs', 'requests'), undefined);
+  }
+});

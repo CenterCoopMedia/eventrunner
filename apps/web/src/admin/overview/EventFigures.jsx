@@ -37,8 +37,11 @@ function Breakdown({ values, labels, pending }) {
   );
 }
 
-/** Server aggregates only. Each column keeps a total, its meaning, and its next action. */
-export default function EventFigures({ stats }) {
+/**
+ * `requests`: a new account here is a request to attend (shared/registration).
+ * Server aggregates only. Each column keeps a total, its meaning, and its next action.
+ */
+export default function EventFigures({ stats, requests = false }) {
   const pending = !stats;
   const registrations = stats?.registrations ?? {};
   const tickets = stats?.tickets ?? {};
@@ -51,9 +54,14 @@ export default function EventFigures({ stats }) {
       <div className="admin-register-grid">
         <FigureItem title="Attendees" to="/admin/attendees" action="Manage attendees">
           <Total value={accounts} one="account" many="accounts" pending={pending} />
-          <Breakdown values={registrations.byStatus} pending={pending} labels={[
-            ['pending', 'no ticket'], ['ticketed', 'ticketed'], ['approved', 'approved'], ['revoked', 'revoked'],
-          ]} />
+          <Breakdown
+            values={requests ? { ...registrations.byStatus, pending: registrations.waiting } : registrations.byStatus}
+            pending={pending}
+            labels={[
+              ['pending', requests ? 'waiting for approval' : 'no ticket'], ['ticketed', 'ticketed'], ['approved', 'approved'],
+              ['revoked', requests ? 'declined or revoked' : 'revoked'],
+            ]}
+          />
           <dl className="admin-figure-note flex flex-wrap gap-x-xs">
             <dt>Ticket not yet claimed</dt>
             {/* A row of its own, so the figures land without a new line. */}

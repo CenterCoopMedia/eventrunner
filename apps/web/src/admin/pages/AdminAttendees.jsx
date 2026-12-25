@@ -11,7 +11,8 @@ import { plannerMessage } from '../plannerErrors.js';
 //
 // The buttons offered per row mirror the §3.4 transition table exactly, so
 // the UI never invites a click the server will answer 409 to:
-//   pending   → Approve
+//   pending   → Approve, and Decline where a new account is a request to
+//               attend (shared/registration takesRequestsToAttend)
 //   ticketed  → Approve, Revoke
 //   approved  → Revoke (and "Keep after refund" only while the grant came
 //               from a ticket: it re-approves, pinning approvalSource to
@@ -62,7 +63,7 @@ import { plannerMessage } from '../plannerErrors.js';
 //
 // On an organization site (ADR 0012) the page is Accounts: who has an account,
 // and the delete for a person who asks for it. The conference parts stay out.
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import AdminIcon from '../components/AdminIcon.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -71,6 +72,7 @@ import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
+import { takesSiteRegistrations } from '../../lib/useRegistrationLink.js';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminCollection } from '../adminSource.js';
 import { saveTextFile } from '../downloadFile.js';
@@ -80,6 +82,7 @@ import {
   SaveStatus,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
+import { isWaitingRequest } from 'shared/registration';
 import { activeQuestions } from 'shared/registrationForm';
 import { AttendeeAnswers, RegistrationSummary } from '../components/RegistrationAnswers.jsx';
 import AttendeeRecordPanel, { ENTITLEMENT_LOST_NOTE, attendeeName, refusedBeforeDelete, seenStatus } from '../components/AttendeeRecordPanel.jsx';
@@ -101,25 +104,35 @@ import CustomBadgeReports from '../components/CustomBadgeReports.jsx';
 
 // `pending` is every signed-in account that holds no ticket and no
 // approval. "Pending" read as a queue waiting on the organizer (issue #1843),
-// so the word states what the account lacks.
+// so the word states what the account lacks. Where a new account is a request
+// to attend (issue #2795) it is that queue, and REQUEST_LABELS says so.
 const REGISTRATION_LABELS = {
   pending: 'No ticket',
   ticketed: 'Ticketed',
   approved: 'Approved',
   revoked: 'Revoked',
 };
+const REQUEST_LABELS = { ...REGISTRATION_LABELS, pending: 'Waiting for approval', revoked: 'Declined or revoked' };
 
 /** The status tabs. Their ids are the export's `filter.status` values. */
-const STATUS_FILTERS = Object.entries(REGISTRATION_LABELS).map(([id, label]) => ({
-  id, label, match: (row) => row.registrationStatus === id,
-}));
-STATUS_FILTERS.push({ id: 'unclaimed', label: 'Ticket not claimed', match: (row) => Boolean(row.ticketClaim) });
+const statusFilters = (labels) => [
+  ...Object.entries(labels).map(([id, label]) => ({
+    id,
+    label,
+    match: labels === REQUEST_LABELS && id === 'pending' ? isWaitingRequest : (row) => row.registrationStatus === id,
+  })),
+  { id: 'unclaimed', label: 'Ticket not claimed', match: (row) => Boolean(row.ticketClaim) },
+];
+const TICKET_FILTERS = statusFilters(REGISTRATION_LABELS);
+const REQUEST_FILTERS = statusFilters(REQUEST_LABELS);
 
 /** The row of a ticket holder with no account. Its id can match no account id. */
 const holderRow = (ticket) => ({
   id: `ticket/${ticket.id}`, ticketId: ticket.id, email: ticket.email, organization: '',
   ticketHolderName: ticket.name || null, ticketClaim: ticket.label,
 });
+
+const REVOKED_WORDS = { entitlement_lost: 'Ticket access ended', declined: 'Declined' };
 
 /**
  * The account's registration status, as a word in a badge whose tint agrees
@@ -128,7 +141,7 @@ const holderRow = (ticket) => ({
  * neutral tone, because none of them is this admin's Draft/Live vocabulary.
  */
 export function registrationState(status, reason) {
-  if (status === 'revoked') return deadMatter(reason === 'entitlement_lost' ? 'Ticket access ended' : REGISTRATION_LABELS.revoked);
+  if (status === 'revoked') return deadMatter(REVOKED_WORDS[reason] ?? REGISTRATION_LABELS.revoked);
   return { id: status ?? 'pending', label: REGISTRATION_LABELS[status] ?? status ?? REGISTRATION_LABELS.pending };
 }
 
@@ -139,9 +152,12 @@ export function approvedBy(row) {
 }
 
 /** The access word: a ticket that waits for a claim is not "No ticket". */
-function accessState(row) {
+function accessState(row, requests) {
   if (row.ticketId) return { id: 'no_account', label: 'No account' };
   if (row.ticketClaim && row.registrationStatus === 'pending') return null;
+  if (requests && row.registrationStatus === 'pending') {
+    return { id: 'pending', label: isWaitingRequest(row) ? REQUEST_LABELS.pending : 'Speaker access' };
+  }
   return registrationState(row.registrationStatus, row.revocationReason);
 }
 
@@ -191,7 +207,14 @@ const badgesOf = (row) => (Array.isArray(row.customBadges)
 export default function AdminAttendees() {
   const call = useAdminApi();
   const { adminTier } = useAuth();
-  const organization = useEventConfig().features.events === true;
+  const { eventConfig, features } = useEventConfig();
+  const organization = features.events === true;
+  // Whether a new account is a request to attend, which staff approve or decline.
+  const requests = takesSiteRegistrations(eventConfig, features);
+  const filters = requests ? REQUEST_FILTERS : TICKET_FILTERS;
+  // The Overview links to one tab. Later choices stay out of the address.
+  const [searchParams] = useSearchParams();
+  const [linkedFilter] = useState(() => filters.find(({ id }) => id === searchParams.get('status'))?.id);
   const { showToast } = useToast();
 
   const [rows, setRows] = useState(null);
@@ -363,6 +386,7 @@ export default function AdminAttendees() {
       showToast(
         result?.changed === false
           ? 'That account was already in this state.'
+          : endpoint === 'revokeUser' && canDecline(row) ? `The request from ${attendeeName(row)} is declined.`
           : REGISTRATION_LABELS[result?.registrationStatus]
             ? `Registration set to ${REGISTRATION_LABELS[result.registrationStatus].toLowerCase()}.`
             : 'Registration updated.',
@@ -504,6 +528,20 @@ export default function AdminAttendees() {
             {ticketApproved ? 'Keep after refund' : 'Approve'}
           </button>
         ) : null}
+        {canDecline(row) ? (
+          <span className="inline-block text-start align-top [&>section]:w-72 [&>section]:max-w-full">
+            <DestructiveConfirm
+              trigger="Decline"
+              title={`Decline the request from ${name}`}
+              confirmLabel="Decline this request"
+              busyLabel="Declining the request…"
+              busy={busyUid === row.id}
+              disabled={busyUid === row.id}
+              consequence="They get no access to the attendee-only pages. The site does not email them, so tell them yourself. You can still approve them later."
+              onConfirm={() => act('revokeUser', row)}
+            />
+          </span>
+        ) : null}
         {canRevoke(row) ? (
           // The open confirmation wraps its own text at a readable width.
           <span className="inline-block text-start align-top [&>section]:w-72 [&>section]:max-w-full">
@@ -523,6 +561,9 @@ export default function AdminAttendees() {
     );
   }
 
+  // A decline and a revocation are one endpoint: the server picks by the status.
+  const canDecline = (row) => requests && !canRevoke(row) && isWaitingRequest(row);
+
   const nameCell = (row) => (
     <span className="flex min-w-0 flex-col">
       <span>
@@ -534,7 +575,7 @@ export default function AdminAttendees() {
   );
   const accessCell = (row) => (
     <span className="flex flex-col items-start gap-3xs">
-      {accessState(row) ? <RecordState state={accessState(row)} /> : null}
+      {accessState(row, requests) ? <RecordState state={accessState(row, requests)} /> : null}
       {row.ticketClaim ? <StatusBadge tone="info">{row.ticketClaim}</StatusBadge> : null}
       {row.registrationStatus === 'revoked' && row.revocationReason === 'entitlement_lost'
         ? <span className="text-admin-sm text-admin-ink-secondary">{ENTITLEMENT_LOST_NOTE}</span>
@@ -653,7 +694,8 @@ export default function AdminAttendees() {
             placeholder: 'Search by name, email or organization',
             text: (row) => [row.displayName, row.ticketHolderName, row.email, row.organization, row.id].filter((value) => typeof value === 'string').join(' '),
           }}
-          filters={organization ? undefined : STATUS_FILTERS}
+          filters={organization ? undefined : filters}
+          initialFilter={linkedFilter}
           sortedBy={{ column: 'name', direction: 'ascending' }}
           onShownChange={(shown, { filter, searched }) => setView({ shown, filter, searched })}
           onOpen={open}
@@ -685,7 +727,7 @@ export default function AdminAttendees() {
           title={attendeeName(openRow)}
           status={organization ? null : (
             <span className="flex flex-wrap items-center gap-xs">
-              {accessState(openRow) ? <RecordState state={accessState(openRow)} /> : null}
+              {accessState(openRow, requests) ? <RecordState state={accessState(openRow, requests)} /> : null}
               {openRow.ticketClaim ? <StatusBadge tone="info">{openRow.ticketClaim}</StatusBadge> : null}
               {openRow.ticketHolderName ? <span>Name from ticket</span> : null}
               {approvedBy(openRow) ? <span>{approvedBy(openRow)}</span> : null}

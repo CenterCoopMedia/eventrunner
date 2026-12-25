@@ -33,7 +33,8 @@ const saveTextFileMock = vi.fn();
 vi.mock('../downloadFile.js', () => ({ saveTextFile: (...args) => saveTextFileMock(...args) }));
 
 let features = {};
-vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features }) }));
+let eventConfig;
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features, eventConfig }) }));
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ adminTier: 'staff' }) }));
 // The lazy badge report panel has its own test (CustomBadgeReports.test.jsx).
 vi.mock('../customBadgeReportSource.js', () => ({
@@ -45,6 +46,7 @@ import AdminAttendees from './AdminAttendees.jsx';
 
 beforeEach(() => {
   features = {};
+  eventConfig = {};
   registrationMock.mockReset().mockResolvedValue({ names: {}, records: [], form: null });
 });
 
@@ -110,6 +112,41 @@ describe('AdminAttendees', () => {
     await act(async () => { await Promise.resolve(); });
 
     expect(callMock).toHaveBeenCalledWith('revokeUser', { uid: 'uid-ada', expected: { registrationStatus: 'approved', approvalSource: 'admin' } });
+  });
+
+  it('calls a new account a request where people register with an account, and staff decline it', async () => {
+    eventConfig = { registration: { registerAt: 'site' } };
+    render(<MemoryRouter initialEntries={['/admin/attendees?status=pending']}><AdminAttendees /></MemoryRouter>);
+    await pushRows([
+      row(),
+      row({ id: 'uid-sam', displayName: 'Sam Speaker', speakerId: 'spk-1' }),
+    ]);
+
+    // The link from the Overview opens the tab, and a speaker is not a request.
+    expect(filterTab(/^Waiting for approval/)).toHaveAttribute('aria-pressed', 'true');
+    expect(bodyRows()).toHaveLength(1);
+    expect(bodyRows()[0]).toHaveTextContent('Waiting for approval');
+
+    callMock.mockResolvedValueOnce({ ok: true, changed: true, registrationStatus: 'revoked' });
+    fireEvent.click(table().getByRole('button', { name: 'Decline' }));
+    expect(screen.getByRole('table')).toHaveTextContent('The site does not email them');
+    expect(callMock).not.toHaveBeenCalledWith('revokeUser', expect.anything());
+    fireEvent.click(table().getByRole('button', { name: 'Decline this request' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(callMock).toHaveBeenCalledWith('revokeUser', { uid: 'uid-ada', expected: { registrationStatus: 'pending', approvalSource: null } });
+    expect(showToastMock).toHaveBeenCalledWith('The request from Ada Lovelace is declined.');
+
+    await pushRows([
+      row({ registrationStatus: 'revoked', revocationReason: 'declined' }),
+      row({ id: 'uid-sam', displayName: 'Sam Speaker', speakerId: 'spk-1' }),
+    ]);
+    fireEvent.click(filterTab(/^All/));
+    const words = bodyRows().map((item) => item.textContent);
+    expect(words[0]).toContain('Declined');
+    expect(words[1]).toContain('Speaker access');
+    expect(table().queryByRole('button', { name: 'Decline' })).toBeNull();
+    expect(table().getByRole('button', { name: 'Approve Ada Lovelace' })).toBeInTheDocument();
+    expect(filterTab(/^Declined or revoked/)).toHaveTextContent('1');
   });
 
   it('offers only the actions the §3.4 table allows', async () => {

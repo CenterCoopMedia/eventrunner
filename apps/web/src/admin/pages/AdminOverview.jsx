@@ -45,6 +45,7 @@ import { Link } from 'react-router';
 import { reportClientError } from '../../lib/clientErrorReport.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { zoneLabel } from '../../lib/eventTime.js';
+import { takesSiteRegistrations } from '../../lib/useRegistrationLink.js';
 import { useAdminApi } from '../adminApi.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import useLoadingStage from '../../lib/useLoadingStage.js';
@@ -127,12 +128,33 @@ function FailedEmailsLine({ failed }) {
   );
 }
 
+/** "1 person waits for approval", "3 people wait for approval". */
+export function waitingRequestWords(count) {
+  return count === 1 ? '1 person waits for approval' : `${count === 0 ? 'No' : count.toLocaleString('en-US')} people wait for approval`;
+}
+
+/** The requests to attend, on a site where a new account is one. In place from the first frame, like the line above. */
+function WaitingRequestsLine({ stats, failed }) {
+  const count = stats?.registrations?.waiting;
+  let line = 'Counting the requests to attend…';
+  if (Number.isInteger(count)) line = `${waitingRequestWords(count)}.`;
+  else if (stats || failed) line = 'The requests to attend could not be counted.';
+  return (
+    <p className="text-admin-sm text-admin-ink-secondary">
+      {count > 0 ? (
+        <Link to="/admin/attendees?status=pending" className="font-semibold text-admin-ink-link underline underline-offset-2">{waitingRequestWords(count)}</Link>
+      ) : line}
+    </p>
+  );
+}
+
 export default function AdminOverview() {
   const call = useAdminApi();
   const { eventConfig, features } = useEventConfig();
   // A site that runs only small events (ADR 0012) has no registrations,
   // tickets, speakers or sessions to count.
   const organization = features.events === true;
+  const requests = takesSiteRegistrations(eventConfig, features);
   const [stats, setStats] = useState(null);
   const [reviewCount, setReviewCount] = useState(0);
   const [failedEmails, setFailedEmails] = useState(null);
@@ -255,6 +277,7 @@ export default function AdminOverview() {
         </Link>
       </p>
       <FailedEmailsLine failed={failedEmails} />
+      {requests ? <WaitingRequestsLine stats={stats} failed={failed} /> : null}
       {/* Quiet: nothing until ten seconds, then the slow notice with a Try
           again that replaces a stalled request, a retry's included.
           Known and not fixed here: pressing that notice's Try again removes
@@ -288,7 +311,7 @@ export default function AdminOverview() {
             <BusyLabel busy={busy} pending="Trying again…">Try again</BusyLabel>
           </button>
         </Notice>
-      ) : organization ? null : <EventFigures stats={stats} />}
+      ) : organization ? null : <EventFigures requests={requests} stats={stats} />}
 
       <div className={failed ? undefined : 'admin-overview-working-grid'}>
         {failed ? null : <ReadinessPanel content={stats?.content} pending={pending} organization={organization} />}

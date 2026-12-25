@@ -136,12 +136,12 @@ test('getEventStats admits staff as well as operators', async () => {
   }
 });
 
-test('getEventStats measures the existing collection totals with thirty-seven count() aggregates', async () => {
+test('getEventStats measures the existing collection totals with thirty-nine count() aggregates', async () => {
   const { db, counted } = instrument(await seeded());
   const res = await call(db);
   assert.equal(res.statusCode, 200);
-  assert.equal(counted.length, 37);
-  assert.equal(new Set(counted).size, 37);
+  assert.equal(counted.length, 39);
+  assert.equal(new Set(counted).size, 39);
   // Whole collections and == filters only: single-field indexes serve them.
   for (const label of counted) assert.ok(label.split(' ').slice(1).every((part) => part.includes('==')), label);
 });
@@ -176,19 +176,20 @@ test('getEventStats reads every aggregate inside one read-only transaction', asy
   assert.equal(res.statusCode, 200);
   assert.equal(transactions.length, 1);
   assert.deepEqual(transactions[0].options, { readOnly: true });
-  assert.equal(transactions[0].reads.length, 38);
+  assert.equal(transactions[0].reads.length, 40);
 });
 
 test('getEventStats returns the counts for the seeded demo event', async () => {
   const db = await seeded();
-  // Accounts: 1 pending, 2 ticketed, 3 approved, 4 revoked; 6 profiles complete.
-  await addDocs(db, 'users', 'pending', 1, { registrationStatus: 'pending', profileComplete: false });
+  // Accounts: 2 pending (one of them a speaker, so not a request), 2 ticketed, 3 approved, 4 revoked; 6 profiles complete.
+  await addDocs(db, 'users', 'pending', 1, { registrationStatus: 'pending', profileComplete: false, speakerId: null });
+  await addDocs(db, 'users', 'speaker', 1, { registrationStatus: 'pending', profileComplete: false, speakerId: 'spk-1' });
   await addDocs(db, 'users', 'ticketed', 2, { registrationStatus: 'ticketed', profileComplete: true });
   await addDocs(db, 'users', 'approved', 3, { registrationStatus: 'approved', profileComplete: true });
   await addDocs(db, 'users', 'revoked-done', 1, { registrationStatus: 'revoked', profileComplete: true });
   await addDocs(db, 'users', 'revoked', 3, { registrationStatus: 'revoked', profileComplete: false });
   // Owners and Editors are not counted (issue #1850).
-  await addDocs(db, 'users', 'site-team', 2, { registrationStatus: 'pending', profileComplete: true, role: 'site_team' });
+  await addDocs(db, 'users', 'site-team', 2, { registrationStatus: 'pending', profileComplete: true, speakerId: null, role: 'site_team' });
   // Ticket records: 5 valid, 6 refunded, 7 cancelled, 8 waiting for details.
   await addDocs(db, 'tickets', 'valid', 5, { status: 'valid' });
   await addDocs(db, 'tickets', 'refunded', 6, { status: 'refunded' });
@@ -209,8 +210,9 @@ test('getEventStats returns the counts for the seeded demo event', async () => {
   assert.deepEqual(res.body, {
     readAt: '2026-10-01T13:14:00.000Z',
     registrations: {
-      total: 10,
-      byStatus: { pending: 1, ticketed: 2, approved: 3, revoked: 4 },
+      total: 11,
+      waiting: 1,
+      byStatus: { pending: 2, ticketed: 2, approved: 3, revoked: 4 },
       profileComplete: 6,
       pendingClaim: 0,
       pendingPaidClaim: 0,
@@ -228,8 +230,8 @@ test('getEventStats returns the counts for the seeded demo event', async () => {
       cmsEvents: { published: 0, drafts: 0 },
     },
     funnel: [
-      { id: 'people', count: 15 },
-      { id: 'accounts', count: 10 },
+      { id: 'people', count: 16 },
+      { id: 'accounts', count: 11 },
       { id: 'ticketed-or-approved', count: 5 },
       { id: 'approved', count: 3 },
     ],
@@ -285,7 +287,7 @@ test('getEventStats answers exactly these key paths, integers and a timestamp on
     'readAt',
     'registrations.byStatus.approved', 'registrations.byStatus.pending',
     'registrations.byStatus.revoked', 'registrations.byStatus.ticketed',
-    'registrations.pendingClaim', 'registrations.pendingPaidClaim', 'registrations.profileComplete', 'registrations.total',
+    'registrations.pendingClaim', 'registrations.pendingPaidClaim', 'registrations.profileComplete', 'registrations.total', 'registrations.waiting',
     'speakers.byStatus.accepted', 'speakers.byStatus.approved', 'speakers.byStatus.draft',
     'speakers.byStatus.invited', 'speakers.byStatus.removed', 'speakers.total',
     'tickets.byStatus.cancelled', 'tickets.byStatus.pending_info',

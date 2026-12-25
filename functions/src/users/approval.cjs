@@ -7,7 +7,9 @@
  *   approveUser  POST { uid } — admin-gated. Moves the account to
  *                `approved` and records `approvalSource: 'admin'`.
  *   revokeUser   POST { uid } — admin-gated. Moves the account to `revoked`
- *                and CLEARS `approvalSource`.
+ *                and CLEARS `approvalSource`. Where a new account is a
+ *                request to attend, this also declines a request that waits
+ *                (`revocationReason: 'declined'`). It sends no email.
  *
  *   resendApprovalEmail  POST { uid, seenRound, confirmed } — admin-gated.
  *                Sends the approval email again after it failed.
@@ -46,7 +48,7 @@
  * click cannot produce two audit rows' worth of state churn.
  */
 
-const { isValidTransition } = require('shared/registration');
+const { isValidTransition, isWaitingRequest, takesRequestsToAttend } = require('shared/registration');
 const { requireAdmin } = require('../core/auth.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
@@ -162,11 +164,16 @@ async function applyApproveUser({ db, uid, seen, now = () => new Date() }) {
  * `pending → revoked` is NOT an edge of the table — an account that never
  * held a grant has nothing to revoke — so it is refused, except for a
  * removed speaker: a pending account with `removedSpeakerId` keeps attendee
- * access, and staff must be able to end it without approving first.
+ * access, and staff must be able to end it without approving first. The other
+ * exception is a request to attend, which staff decline (`admin_decline`).
  *
- * @param {{ db: object, uid: string, now?: () => Date }} deps
+ * @param {{ db: object, uid: string, getConfig?: () => Promise<object>, env?: object, now?: () => Date }} deps
  */
-async function applyRevokeUser({ db, uid, seen, now = () => new Date() }) {
+async function applyRevokeUser({ db, uid, seen, getConfig, env = process.env, now = () => new Date() }) {
+  const config = await getConfig?.();
+  const takesRequests = takesRequestsToAttend(config?.event, {
+    features: config?.features, ticketingProvider: (env.EVENT_TICKETING_PROVIDER || '').trim(),
+  });
   const ref = db.collection(USERS).doc(uid);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -193,7 +200,8 @@ async function applyRevokeUser({ db, uid, seen, now = () => new Date() }) {
       };
     }
     const retainedSpeakerAccess = current === 'pending' && data.removedSpeakerId != null;
-    if (!retainedSpeakerAccess && !isValidTransition(current, 'revoked', 'admin_revocation')) {
+    const declines = !retainedSpeakerAccess && takesRequests && isWaitingRequest(data);
+    if (!retainedSpeakerAccess && !isValidTransition(current, 'revoked', declines ? 'admin_decline' : 'admin_revocation')) {
       return {
         ok: false,
         status: 409,
@@ -204,7 +212,7 @@ async function applyRevokeUser({ db, uid, seen, now = () => new Date() }) {
     requireSeenStatus(seen, data);
     tx.set(
       ref,
-      { registrationStatus: 'revoked', approvalSource: null, revocationReason: 'admin_revocation', updatedAt: now() },
+      { registrationStatus: 'revoked', approvalSource: null, revocationReason: declines ? 'declined' : 'admin_revocation', updatedAt: now() },
       { merge: true },
     );
     if (grant.exists) tx.delete(grantRef);
@@ -362,7 +370,7 @@ function createApprovalHandler({ action, apply, notify }, { db, auth, getConfig,
 
     let result;
     try {
-      result = await apply({ db, uid, seen: req.body?.expected, now });
+      result = await apply({ db, uid, seen: req.body?.expected, getConfig, now });
     } catch (err) {
       if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error(`${action} failed`, err);

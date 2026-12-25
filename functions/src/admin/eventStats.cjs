@@ -49,7 +49,7 @@
  *
  * No admin_logs row: this is a read of counts, like listSystemErrors and
  * ticketingListTickets. No cache and no paging: the page calls on mount and
- * on Refresh only, so one press costs twenty-nine aggregates.
+ * on Refresh only, so one press costs thirty-nine aggregates.
  */
 
 const { requireAdmin } = require('../core/auth.cjs');
@@ -83,6 +83,9 @@ function aggregatePlan(db) {
   for (const status of REGISTRATION_STATUSES) {
     addAccounts(['registrations', 'byStatus', status], users.where('registrationStatus', '==', status));
   }
+  // shared/registration isWaitingRequest, as a query. The page shows it only
+  // where a new account is a request to attend.
+  addAccounts(['registrations', 'waiting'], users.where('registrationStatus', '==', 'pending').where('speakerId', '==', null));
   addAccounts(['registrations', 'profileComplete'], users.where('profileComplete', '==', true));
 
   const tickets = db.collection(TICKETS);
