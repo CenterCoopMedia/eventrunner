@@ -214,11 +214,14 @@ async function readCatalog({ db, provider }) {
     db.collection(CATALOG).doc('current'), db.collection(INVENTORY).doc('current'),
     db.collection(CATALOG).doc(CONNECTION),
   );
+  const { ended, reconnect } = connectionSnap.data() || {};
   return {
     provider: provider.name, mode: provider.livemode ? 'live' : 'test',
-    connectionEnded: connectionSnap.data()?.ended === true,
+    connectionEnded: ended === true,
     // `ready` waits for the next two-minute check, which is still the same step for an organizer.
-    reconnect: { ready: 'moving' }[connectionSnap.data()?.reconnect?.state] || connectionSnap.data()?.reconnect?.state || null,
+    reconnect: { ready: 'moving' }[reconnect?.state] || reconnect?.state || null,
+    // What Stripe wanted at that check, before it allows payments.
+    missing: reconnect?.missing || [],
     catalog: catalogSnap.exists ? catalogSnap.data() : null,
     inventory: inventorySnap.exists ? inventorySnap.data() : { eventId: provider.externalEventId, held: 0, sold: 0, types: {} },
   };

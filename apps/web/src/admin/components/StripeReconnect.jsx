@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
+import { hasOpenPaidSales } from 'shared/ticketCommerce';
 import { AdminLoadingState } from './adminChrome.jsx';
 import { Notice, secondaryButtonClass } from './formControls.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import useStripeSignIn from '../useStripeSignIn.js';
+import StripeMissing from './StripeMissing.jsx';
 
 const CHECK_MS = 30_000;
 const CLOSED = 'Stripe is not connected. Paid ticket sales are closed.';
 
 /**
- * The closed state of paid sales after the Stripe connection ended, and an
- * Owner's way to connect the same account again (#676). The site opens paid
- * sales itself when Stripe accepts the new key, so this only shows the state.
+ * The closed state of paid sales: after the Stripe connection ended, with an
+ * Owner's way to connect the same account again (#676), and after a first
+ * connection until Stripe allows payments (#1804). The site opens paid sales
+ * itself when Stripe says yes, so this only shows the state.
  */
 export default function StripeReconnect({ call, data, isOperator, tierKnown = true, onData, onRefresh, goTo }) {
-  const { connectionEnded, reconnect } = data;
+  const { connectionEnded, reconnect, missing } = data;
   const [wasClosed, setWasClosed] = useState(connectionEnded);
 
   useEffect(() => { if (connectionEnded) setWasClosed(true); }, [connectionEnded]);
@@ -29,14 +32,14 @@ export default function StripeReconnect({ call, data, isOperator, tierKnown = tr
   }, [connectionEnded, reconnect, onRefresh]);
 
   if (!connectionEnded) {
-    return wasClosed ? <div className="mt-sm"><Notice message="Stripe is connected. Paid ticket sales are open again, with the same tickets and dates." /></div> : null;
+    return wasClosed ? <div className="mt-sm"><Notice message="Stripe is connected and allows payments. The site sells paid tickets as your ticket settings say." /></div> : null;
   }
   if (busy === 'finish') return <div className="mt-sm"><AdminLoadingState label="Connecting Stripe…" /></div>;
   return <div className="mt-sm flex flex-col items-start gap-sm">
     {error ? <Notice tone="error" message={error} /> : null}
     {reconnect === 'moving' ? <Notice message="Stripe is connected. Paid ticket sales stay closed while we check the account. This can take several minutes, and you can leave this page. If it does not finish, connect Stripe again." />
-      : reconnect === 'waiting' ? <Notice tone="caution" message="Stripe is connected, but Stripe does not allow payments on this account yet. ">
-        Complete the open items in your <a href="https://dashboard.stripe.com/" target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">Stripe Dashboard</a>. Paid ticket sales then open again without another step here.
+      : reconnect === 'waiting' ? <Notice tone="caution" message="Stripe is connected, but the account cannot take payments yet, so visitors cannot buy paid tickets. ">
+        <StripeMissing missing={missing} isOperator={isOperator} />{hasOpenPaidSales(data.catalog) && missing?.[0] !== 'refused' ? ' Paid ticket sales then open without another step here.' : ''}
       </Notice>
         : reconnect === 'failed' ? <Notice tone="caution" message={`Stripe is connected, but we could not finish. Paid ticket sales are still closed. ${isOperator ? 'Try again.' : 'An Owner can connect Stripe again.'}`} />
           : <Notice tone="caution" message={`${CLOSED} ${isOperator ? 'Free tickets still work. Connect the same Stripe account to open paid sales again.' : 'Free tickets still work. An Owner can connect Stripe again.'}`} />}

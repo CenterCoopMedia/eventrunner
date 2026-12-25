@@ -96,17 +96,47 @@ describe('StripeReconnect', () => {
     const { onRefresh, update } = show({ data: { ...ENDED, reconnect: 'moving' } });
     act(() => { vi.advanceTimersByTime(61_000); });
     expect(onRefresh).toHaveBeenCalledTimes(2);
-    update({ data: { ...ENDED, reconnect: 'waiting' } });
+    update({ data: { ...ENDED, reconnect: 'waiting', missing: ['bank', 'terms'] } });
+    expect(screen.getByRole('status')).toHaveTextContent(/so visitors cannot buy paid tickets\. Stripe still needs a bank account for payouts and agreement to Stripe’s terms\. Add this in your Stripe Dashboard\.$/);
     expect(screen.getByRole('link', { name: 'Stripe Dashboard' })).toBeVisible();
     expect(button()).toBeNull();
     update({ data: { ...ENDED, reconnect: 'failed' } });
     expect(screen.getByRole('status')).toHaveTextContent('we could not finish');
     expect(button()).toBeVisible();
     update({ data: { connectionEnded: false, reconnect: null } });
-    expect(screen.getByRole('status')).toHaveTextContent('Paid ticket sales are open again');
+    expect(screen.getByRole('status')).toHaveTextContent('Stripe is connected and allows payments.');
     onRefresh.mockClear();
     act(() => { vi.advanceTimersByTime(61_000); });
     expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [[], 'Your Stripe Dashboard says what is missing.'],
+    [['setup'], 'The account is not set up yet. Finish it in your Stripe Dashboard.'],
+    [['review'], 'Stripe is checking the details of the account. Your Stripe Dashboard says when it is done.'],
+    [['refused'], 'Stripe does not accept this account. Your Stripe Dashboard says why. To use another Stripe account, contact support.'],
+    [['person', 'other'], 'Stripe still needs details about the person responsible for the account and other details. Add this in your Stripe Dashboard.'],
+  ])('says what Stripe still wants: %s', (missing, text) => {
+    show({ data: { ...ENDED, reconnect: 'waiting', missing } });
+    expect(screen.getByRole('status').textContent.endsWith(text)).toBe(true);
+  });
+
+  it('promises that sales open by themselves only when ticket sales are on', () => {
+    const type = { id: 'general', unitAmount: 2500, active: true, visibility: 'public' };
+    const catalog = { published: true, salesPaused: false, ticketTypes: [type] };
+    const { update } = show({ data: { ...ENDED, reconnect: 'waiting', missing: ['bank'], catalog } });
+    const promise = /Paid ticket sales then open without another step here\.$/;
+    expect(screen.getByRole('status')).toHaveTextContent(promise);
+    update({ data: { ...ENDED, reconnect: 'waiting', missing: ['bank'], catalog: { ...catalog, salesPaused: true } } });
+    expect(screen.getByRole('status')).not.toHaveTextContent(promise);
+    update({ data: { ...ENDED, reconnect: 'waiting', missing: ['refused'], catalog } });
+    expect(screen.getByRole('status')).not.toHaveTextContent(promise);
+  });
+
+  it('leaves Stripe\'s questions to an Owner', () => {
+    show({ isOperator: false, data: { ...ENDED, reconnect: 'waiting', missing: ['bank'] } });
+    expect(screen.getByRole('status')).toHaveTextContent('Stripe still needs a bank account for payouts. An Owner can see this in the Stripe Dashboard.');
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('shows nothing on a site whose connection never ended', () => {

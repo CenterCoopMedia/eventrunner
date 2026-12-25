@@ -57,6 +57,12 @@ test('a refused key alerts the operator once while paid sales are open', async (
   await checkout(closed.deps, request({}));
   await closed.db.collection('ticket_catalog').doc('current').set({ salesPaused: true }, { merge: true });
   assert.equal(await alertEndedStripeConnection({ ...closed.deps, notifyOperator }), false);
+  // Nor does one where a new key is on its way, is checked, or cannot take payments yet: Stripe did not refuse it.
+  for (const state of ['moving', 'ready', 'waiting']) {
+    const again = setup();
+    await again.db.collection('ticket_catalog').doc('connection').set({ ended: true, at: START, reconnect: { state, at: START } });
+    assert.equal(await alertEndedStripeConnection({ ...again.deps, notifyOperator }), false, state);
+  }
   assert.equal(alerts.length, 1);
 });
 

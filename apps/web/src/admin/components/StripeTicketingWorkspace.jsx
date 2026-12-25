@@ -2,6 +2,7 @@ import TextDisclosure from './TextDisclosure.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { readStamp } from '../adminWriteClock.js';
 import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { hasOpenPaidSales } from 'shared/ticketCommerce';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -14,15 +15,17 @@ import StripeTicketList from './StripeTicketList.jsx';
 import StripeOrderDetail from './StripeOrderDetail.jsx';
 import ImportedTicketDetail from './ImportedTicketDetail.jsx';
 import StripeCompPanel from './StripeCompPanel.jsx';
+import StripeMissing from './StripeMissing.jsx';
 import StripeReconnect from './StripeReconnect.jsx';
 import StripePromoCodesPanel from './StripePromoCodesPanel.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
 
-export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
+export default function StripeTicketingWorkspace({ call, account }) {
   const { isOperator, adminTier, user } = useAuth();
   const { eventConfig } = useEventConfig();
   const demo = isReadOnlyDemo(eventConfig);
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   // The open record: one order, or one imported ticket.
@@ -39,9 +42,18 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
   useEffect(() => {
     if (demo) return undefined;
     let active = true;
-    call('ticketingCommerceAdmin', { action: 'catalog' }).then((result) => { if (active) setData(result); }).catch((err) => { if (active) setError(plannerMessage(err.message)); });
+    call('ticketingCommerceAdmin', { action: 'catalog' }).then((result) => { if (active) { setData(result); setLoadError(''); } }).catch((err) => { if (active) setLoadError(plannerMessage(err.message)); });
     return () => { active = false; };
   }, [call, demo, refresh]);
+  // The wait for Stripe can take days. A check changes nothing else on the page, and the next one follows a failed one.
+  const [check, setCheck] = useState({ error: null, lastServerRead: 0 });
+  const checkConnection = useCallback(() => {
+    call('ticketingCommerceAdmin', { action: 'catalog' }).then(({ connectionEnded, reconnect, missing }) => {
+      setData((current) => ({ ...current, connectionEnded, reconnect, missing }));
+      setCheck({ error: null, lastServerRead: readStamp() });
+    }).catch((err) => setCheck((last) => ({ ...last, error: err })));
+  }, [call]);
+  useListenerFailureReport('stripe-connection-check', { ...check, hasRows: true });
   useEffect(() => { if (open) detailRef.current?.scrollIntoView?.({ block: 'start' }); }, [open]);
 
   async function changeSales() {
@@ -63,19 +75,24 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
     } finally { busyRef.current = false; setBusy(false); }
   }
 
+  const ended = Boolean(data?.connectionEnded);
+  const [wasEnded, setWasEnded] = useState(false);
+  useEffect(() => { if (ended) setWasEnded(true); }, [ended]);
+  // Stripe's yes that opened paid sales is newer than the account that this page loaded with.
+  const payments = wasEnded && !ended ? undefined : account;
   // A failed check of Stripe's payment state blocks nothing the organizer is doing:
   // the badge says "Paid sales unverified" and the check is reported, not shown.
-  const chargesUnverified = Boolean(data) && !data.connectionEnded && hasOpenPaidSales(data.catalog) && chargesEnabled === null;
+  const chargesUnverified = Boolean(data) && !ended && hasOpenPaidSales(data.catalog) && payments === null;
   useListenerFailureReport('stripe-charges-check', { error: chargesUnverified ? 'charges-unverified' : null, hasRows: true });
 
   if (demo) return <Notice message="This event demo does not sell tickets, take payments, or issue admission." />;
-  if (!data) return error ? <div className="space-y-sm">
-    <Notice tone="error" message={error} />
-    <button type="button" className={secondaryButtonClass} onClick={() => { setError(''); bump(); }}>Retry Stripe ticketing</button>
+  if (!data) return loadError ? <div className="space-y-sm">
+    <Notice tone="error" message={loadError} />
+    <button type="button" className={secondaryButtonClass} onClick={() => { setLoadError(''); bump(); }}>Retry Stripe ticketing</button>
   </div> : <AdminLoadingState label="Loading Stripe ticketing…" onRetry={bump} />;
   const { catalog, connectionEnded } = data;
   const hasPaidSales = hasOpenPaidSales(catalog);
-  const chargesDisabled = !connectionEnded && hasPaidSales && chargesEnabled === false;
+  const chargesDisabled = !connectionEnded && hasPaidSales && payments?.chargesEnabled === false;
   const salesStatus = !catalog?.published ? 'Tickets not published'
     : catalog.salesPaused ? 'New sales paused'
       : connectionEnded ? 'Paid sales closed'
@@ -94,15 +111,16 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
         <StatusBadge tone={salesStatus === 'New sales enabled' ? 'ok' : 'caution'}>{salesStatus}</StatusBadge>
         {isOperator ? <button type="button" className={secondaryButtonClass} onClick={() => { setPause({ paused: !data.catalog?.salesPaused, revision: data.catalog?.revision ?? 0 }); setReason(''); setError(''); }}>{data.catalog?.salesPaused ? 'Reopen sales' : 'Pause sales'}</button> : null}
       </div>
+      {account?.name ? <p className="mt-sm text-admin-base text-admin-ink-secondary">Stripe account: <span className="font-semibold text-admin-ink">{account.name}</span></p> : null}
       {switchesOff.length ? <div className="mt-sm flex flex-wrap items-center gap-xs text-admin-base text-admin-ink-secondary">
         <span>Visitors cannot buy tickets. Off in Ticket settings:</span>
         {switchesOff.map(([name, label]) => isOperator ? <button key={name} type="button" className={linkButtonClass} onClick={() => showSwitch(name)}>{label}</button> : <span key={name}>{label}</span>)}
       </div> : null}
-      <StripeReconnect call={call} data={data} isOperator={isOperator} tierKnown={adminTier !== 'unknown'} onData={setData} onRefresh={bump} />
-      {chargesDisabled ? <div className="mt-sm"><Notice tone="caution" message="Stripe has disabled payments on this account. Check your Stripe Dashboard, then refresh this page." /></div> : null}
+      <StripeReconnect call={call} data={data} isOperator={isOperator} tierKnown={adminTier !== 'unknown'} onData={setData} onRefresh={checkConnection} />
+      {chargesDisabled ? <div className="mt-sm"><Notice tone="caution" message="Stripe does not allow payments on this account, so visitors cannot buy paid tickets. "><StripeMissing missing={account.missing} isOperator={isOperator} /> Then refresh this page.</Notice></div> : null}
       {warnAboutDisconnect ? <div className="mt-sm"><Notice tone="caution" message="Disconnecting Stripe in the console stops open and scheduled paid ticket sales. An Owner can connect the same Stripe account again on this page." /></div> : null}
       {data.inventory ? <dl className="mt-sm grid gap-sm sm:grid-cols-3"><div><dt className="text-admin-base font-semibold">Event capacity</dt><dd className="font-admin-data">{data.catalog?.capacity ?? 'Not configured'}</dd></div><div><dt className="text-admin-base font-semibold">Seats reserved in checkout</dt><dd className="font-admin-data">{data.inventory.held || 0}</dd></div><div><dt className="text-admin-base font-semibold">Seats issued</dt><dd className="font-admin-data">{data.inventory.sold || 0}</dd></div></dl> : null}
-      {error && pause === null ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
+      {(loadError || error) && pause === null ? <div className="mt-sm"><Notice tone="error" message={loadError || error} /></div> : null}
     </Panel>
     {isOperator ? <details ref={settingsRef} className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md"><summary className="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink">Ticket settings</summary><div className="mt-md"><StripeCatalogPanel call={call} data={data} timezone={eventConfig.timezone} days={eventConfig.days} isOperator={isOperator} onSaved={(result) => { setData(result); bump(); }} /></div></details> : null}
     <TextDisclosure title="Promo codes" className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md" titleClassName="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink"><div className="mt-md"><StripePromoCodesPanel call={call} catalog={data.catalog} timezone={eventConfig.timezone} onOpenOrder={setOrderId} /></div></TextDisclosure>
@@ -116,6 +134,7 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
     {isOperator ? <details className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md"><summary className="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink">Issue complimentary admission</summary><div className="mt-md"><StripeCompPanel call={call} catalog={data.catalog} days={eventConfig.days} onComplete={(id) => { if (id) setOrderId(id); bump(); }} /></div></details> : null}
     {pause !== null ? <TicketingConfirmation title={pause.paused ? 'Pause new ticket sales?' : 'Reopen new ticket sales?'} confirmLabel={pause.paused ? 'Pause new sales' : 'Reopen new sales'} busyLabel={pause.paused ? 'Pausing new sales…' : 'Reopening new sales…'} busy={busy} error={error} onClose={() => { setPause(null); setError(''); }} onConfirm={changeSales}>
       <p>{pause.paused ? 'Attendees will not be able to start new purchases. Purchases already in progress can finish. Refunds and check-in remain available.' : 'Available ticket types will be offered for sale.'}</p>
+      {!pause.paused && (connectionEnded || payments?.chargesEnabled === false) ? <p>Paid tickets stay closed for now. The Stripe sales panel says why.</p> : null}
       <p>{data.mode === 'live' ? 'These sales collect real payments.' : 'These sales use test payments.'}</p>
       <TextAreaField label="Reason for changing sales" value={reason} onChange={setReason} required maxLength={500} />
     </TicketingConfirmation> : null}
