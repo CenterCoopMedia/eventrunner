@@ -4,10 +4,11 @@
  * Send one failed email of the email log again, for staff (issue #2446).
  *
  * WHICH ONES. The emails in RESENDABLE: each is sent once by itself, no other
- * screen can send it again, and its text stays true. An email with a state of
- * its own (an invoice, an invitation, a ticket, an event) is sent again from
- * the screen that shows that state, so it is not here. The log must hold the
- * whole body, because the stored email is what leaves.
+ * screen can send it again, and its text stays true. The two ticket prompts are
+ * there only until people can no longer act on them (promptOver). An email
+ * with a state of its own (an invoice, an invitation, a ticket, an event) is
+ * sent again from the screen that shows that state, so it is not here. The log
+ * must hold the whole body, because the stored email is what leaves.
  *
  * A speaker's discussion points are private, so the log has no body of that
  * email. It is written again from what the speaker has saved now, and goes to
@@ -35,6 +36,8 @@ const {
   DISCUSSION_TEMPLATE, claimStaffSend, organizerAddress, organizerEmail, recordStaffSend, speakerIdOfKey, staffSendOf,
 } = require('../speakers/discussionPoints.cjs');
 
+const { promptOver } = require('../ticketing/registrationPrompt.cjs');
+
 const COLLECTION = 'sent_emails';
 const STALE_MS = 10 * 60 * 1000;
 const RESENDABLE = new Set([
@@ -51,10 +54,11 @@ const millis = (value) => value?.toMillis?.() ?? value?.getTime?.() ?? 0;
  * How a row of the log can be sent again, or null.
  *
  * @param {object} row a stored `sent_emails` document
+ * @param {object|null|undefined} event config/event
  * @returns {{ round: number, mayHaveArrived: boolean }|null}
  */
-function resendOf(row, nowMs) {
-  if (row?.status !== 'failed') return null;
+function resendOf(row, nowMs, event) {
+  if (row?.status !== 'failed' || promptOver(row.templateId, event, new Date(nowMs))) return null;
   const stored = RESENDABLE.has(row.templateId) && Boolean(row.to) && row.bodyStored !== false && row.bodyTruncated !== true;
   if (!stored && !discussionSpeaker(row)) return null;
   const { resend } = row;
@@ -74,7 +78,8 @@ function resendOf(row, nowMs) {
  * @returns {Promise<'nothing'|'confirm'|'cannot-send'|'sent'|'refused'|'unknown'>}
  */
 async function resendFailedEmail({ db, getConfig, sendEmail, now = Date.now }, { id, seenRound, confirmed, to }) {
-  const channel = transactionalStream(await getConfig());
+  const config = await getConfig();
+  const channel = transactionalStream(config);
   if (!channel.ok) return 'cannot-send';
   const ref = db.collection(COLLECTION).doc(id);
   const speakerId = discussionSpeaker((await ref.get()).data() ?? {});
@@ -92,7 +97,7 @@ async function resendFailedEmail({ db, getConfig, sendEmail, now = Date.now }, {
     const row = (await tx.get(ref)).data();
     const speaker = discussion && (await tx.get(speakerRef)).data();
     const needed = discussion && staffSendOf(speaker, now());
-    const resend = resendOf(row, now());
+    const resend = resendOf(row, now(), config?.event);
     if (discussion && !needed) return { refusal: 'nothing' };
     if (!resend || resend.round !== seenRound || !(discussion || row.html || row.text)) return { refusal: 'nothing' };
     const doubt = resend.mayHaveArrived || needed?.uncertain === true;

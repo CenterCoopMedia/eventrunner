@@ -14,14 +14,14 @@ const ACCEPTED = { status: 'sent', providerStatus: 200, providerMessageId: 'm' }
 const WELCOME = { to: 'ada@example.test', subject: 'Welcome', html: '<p>Hello Ada.</p>', text: 'Hello Ada.', tag: 'account.welcome', source: 'account-welcome' };
 
 /** A site whose welcome email to Ada went as `first` says, with the staff calls on its log. */
-async function logSite(first = REFUSED, message = {}) {
+async function logSite(first = REFUSED, message = {}, event = {}) {
   const site = { db: makeFakeDb({ 'config/bootstrap': { adminEmails: [], staffEmails: ['staff@example.test'] }, 'config/event': { name: 'Example site', historicalDemo: false } }), sent: [], answer: first, clock: Date.now(), providers: {} };
   const provider = { name: 'test', async send(mail) {
     site.sent.push(mail);
     if (site.answer instanceof Error) throw site.answer;
     return site.answer;
   } };
-  const getConfig = async () => ({ event: { name: 'Example site', sender: { email: 'desk@example.test' }, legal: { operatorName: 'Example', postalAddressHtml: '1 Example Street' } }, providers: site.providers });
+  const getConfig = async () => ({ event: { ...event, name: 'Example site', sender: { email: 'desk@example.test' }, legal: { operatorName: 'Example', postalAddressHtml: '1 Example Street' } }, providers: site.providers });
   const { send } = createEmailCore({ db: site.db, provider, getConfig, log: QUIET, sleep: async () => {} });
   site.sendEmail = send;
   const call = async (create, body, email = 'staff@example.test') => {
@@ -239,6 +239,23 @@ test('the log offers no second send of an email that another screen sends, or th
     assert.equal(site.sent.length, 0);
   }
   for (const id of RESENDABLE) assert.notEqual(getDefaultTemplate(id).storeRendered, false, `${id} is stored whole`);
+});
+
+test('a failed ticket prompt is sent again only while the person can act on it', async () => {
+  const closing = Date.parse('2026-10-20T21:00:00Z');
+  const event = { timezone: 'America/New_York', days: [{ id: 'd1', date: '2026-10-27', startTime: '09:00', endTime: '17:00' }], registration: { closesAt: '2026-10-20T17:00' } };
+  for (const [tag, at, sent] of [
+    ['ticket.get_ticket', closing - 1000, true], ['ticket.get_ticket', closing, false],
+    ['ticket.claim_prompt', closing, true], ['ticket.claim_prompt', Date.parse('2026-10-27T21:01:00Z'), false],
+  ]) {
+    const site = await logSite(REFUSED, { tag }, event);
+    site.clock = at;
+    site.answer = ACCEPTED;
+    const [row] = await site.rows();
+    assert.equal(row.resend !== null, sent, `${tag} at ${new Date(at).toISOString()}`);
+    assert.equal(await site.resend(row), sent ? 'sent' : 'resend-nothing');
+    assert.equal(site.sent.length, sent ? 1 : 0);
+  }
 });
 
 test('only staff send an email again, and never on the announcement stream', async () => {

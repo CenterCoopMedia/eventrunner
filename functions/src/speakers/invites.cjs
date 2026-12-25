@@ -361,6 +361,7 @@ function inviteTokenValues({ config, speaker, token, inviteType, actor }) {
 
 /** The per-send values of speaker.accepted; shared with the preview too. */
 function acceptedTokenValues({ config, speaker }) {
+  const { formatEventDates } = require('../email/render.cjs');
   const days = Array.isArray(config?.event?.days) ? config.event.days : [];
   return {
     speaker_name: speakerDisplayName(speaker),
@@ -374,7 +375,7 @@ function acceptedTokenValues({ config, speaker }) {
     // Declared but unreferenced in the shipped copy; a client override
     // that wants a deadline gets the event's first day rather than an
     // empty substitution and a warning.
-    deadline: typeof days[0]?.date === 'string' ? days[0].date : '',
+    deadline: formatEventDates({ days: days.slice(0, 1) }),
   };
 }
 

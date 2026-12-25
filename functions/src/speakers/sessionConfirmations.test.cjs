@@ -105,7 +105,7 @@ test('a preview renders the email and writes nothing', async () => {
   assert.equal(preview.to, 'rae@example.org');
   assert.equal(preview.subject, 'Your session at Example Summit is confirmed: Reporting on Deadline');
   assert.ok(preview.text.includes('Room B'));
-  assert.ok(preview.text.includes('2027-05-13 · 10:00 AM–10:45 AM'));
+  assert.ok(preview.text.includes('Thursday, May 13, 2027 · 10:00 AM–10:45 AM'));
   assert.deepEqual(preview.named, NAMED);
   assert.equal(preview.changedSinceLastSend, false);
   assert.equal(preview.previous, null);
