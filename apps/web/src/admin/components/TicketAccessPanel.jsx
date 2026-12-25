@@ -53,8 +53,8 @@ function leadText(state, provider, features) {
 const daysText = (dayIds, days) => ticketDaysText(dayIds, days) || 'a day that is no longer in the event';
 
 /** What makes this row differ from the others of its type. */
-function rowNote({ imported, otherEvent, soldForDays }, days) {
-  return [imported && 'From an imported list', otherEvent && 'Sold for another event', soldForDays && `Sold for ${daysText(soldForDays, days)}`]
+function rowNote({ imported, otherEvent, afterReview, soldForDays }, days) {
+  return [imported && 'From an imported list', otherEvent && 'Sold for another event', afterReview && 'Free', soldForDays && `Sold for ${daysText(soldForDays, days)}`]
     .filter(Boolean).join(', ').replace(', Sold', ', sold');
 }
 
@@ -81,9 +81,9 @@ function pagesFor(opens, features) {
   ].filter(Boolean).map(([name, open, yes, no]) => ({ name, open, text: open ? yes : no }));
 }
 
-/** The kinds of ticket that the limits give nothing, which is a fault. A day with no session yet is not one. */
+/** The kinds of ticket that the limits give nothing, which is a fault. A day with no session yet is not one, and approval by staff opens everything. */
 function emptyTypes(types, features, days) {
-  return types.filter(({ otherEvent, opens }) => !otherEvent && !opens.allSessions && !opens.dayIds.length && !opens.sessionIds.length &&
+  return types.filter(({ otherEvent, afterReview, opens }) => !otherEvent && !afterReview && !opens.allSessions && !opens.dayIds.length && !opens.sessionIds.length &&
     !opens.hiddenSessions && !pagesFor(opens, features).some(({ open }) => open)).map((row) => {
     const note = rowNote(row, days);
     return note ? `${typeName(row)} (${note[0].toLowerCase()}${note.slice(1)})` : typeName(row);
@@ -100,7 +100,7 @@ function Included({ open }) {
   return <StatusBadge tone={open ? 'ok' : 'neutral'}>{open ? 'Included' : 'Not included'}</StatusBadge>;
 }
 
-function HolderPreview({ row, afterReview, sessions, eventConfig, features, headingRef }) {
+function HolderPreview({ row, sessions, eventConfig, features, headingRef }) {
   const headingId = useId();
   const days = eventConfig.days ?? [];
   const isIncluded = ({ id }) => row.opens.sessionIds.includes(id);
@@ -122,7 +122,7 @@ function HolderPreview({ row, afterReview, sessions, eventConfig, features, head
       {content}
     </section>
   );
-  if (afterReview) return frame(<p className="mt-sm text-admin-base text-admin-ink">Nothing until staff approve the holder of this free ticket. After that, the whole event.</p>);
+  if (row.afterReview) return frame(<p className="mt-sm text-admin-base text-admin-ink">Nothing until staff approve the holder of this free ticket. After that, the whole event.</p>);
   return frame(
     <>
       {pages.length ? (
@@ -175,7 +175,6 @@ function AccessList({ access, provider, eventConfig, features }) {
   // Where staff approve every holder, no ticket is what lets a person in.
   const empty = features.autoApproveTicketHolders ? emptyTypes(types, features, days) : [];
   const usesSessions = ticketUses(features)[0].length > 0;
-  const staffDecide = (item) => item.free && reviewsFree(provider, features);
   const opens = access.state === 'starting' ? ['will open', 'will open'] : ['opens', 'open'];
   useEffect(() => { if (openId) previewRef.current?.focus(); }, [openId]);
 
@@ -222,13 +221,13 @@ function AccessList({ access, provider, eventConfig, features }) {
         columns={[
           { id: 'name', header: 'Ticket', cell: nameCell },
           { id: 'tickets', header: 'Valid tickets', cell: ({ tickets }) => <span className="font-admin-data tabular-nums">{tickets}</span> },
-          ...(usesSessions ? [{ id: 'sessions', header: 'Sessions', cell: (item) => (staffDecide(item) ? AFTER_REVIEW : sessionsText(item, sessions, days)) }] : []),
-          { id: 'also', header: 'Also opens', cell: (item) => (staffDecide(item) ? AFTER_REVIEW : alsoText(item)) },
+          ...(usesSessions ? [{ id: 'sessions', header: 'Sessions', cell: (item) => (item.afterReview ? AFTER_REVIEW : sessionsText(item, sessions, days)) }] : []),
+          { id: 'also', header: 'Also opens', cell: (item) => (item.afterReview ? AFTER_REVIEW : alsoText(item)) },
         ]}
         card={(item) => (
           <span className="flex min-w-0 flex-col gap-3xs">
             {nameCell(item)}
-            {staffDecide(item) ? <span className="text-admin-sm text-admin-ink">{AFTER_REVIEW}</span> : <>
+            {item.afterReview ? <span className="text-admin-sm text-admin-ink">{AFTER_REVIEW}</span> : <>
               {usesSessions ? <span className="text-admin-sm text-admin-ink">Sessions: {sessionsText(item, sessions, days)}</span> : null}
               <span className="text-admin-sm text-admin-ink">Also opens: {alsoText(item)}</span>
             </>}
@@ -237,7 +236,7 @@ function AccessList({ access, provider, eventConfig, features }) {
         )}
         empty={<p className="text-admin-base text-admin-ink">No valid tickets yet.</p>}
       />
-      {row ? <HolderPreview key={row.id} row={row} afterReview={staffDecide(row)} sessions={sessions} eventConfig={eventConfig} features={features} headingRef={previewRef} /> : null}
+      {row ? <HolderPreview key={row.id} row={row} sessions={sessions} eventConfig={eventConfig} features={features} headingRef={previewRef} /> : null}
     </>
   );
 }

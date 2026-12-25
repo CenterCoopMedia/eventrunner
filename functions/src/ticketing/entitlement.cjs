@@ -390,5 +390,5 @@ module.exports = {
   get handlers() {
     return buildHandlers();
   },
-  internals: { affectedUids, becameLinkable, USERS, VALID, UNDECIDED },
+  internals: { affectedUids, becameLinkable, holdsPaidTicket, USERS, VALID, UNDECIDED },
 };
