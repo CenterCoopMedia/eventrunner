@@ -49,6 +49,7 @@ const {
 const { isValidDocId } = require('../cms/store.cjs');
 const { readStaffRegistration, ticketClaimLabel } = require('./staffRegistration.cjs');
 const { textKey } = require('../imports/writtenValues.cjs');
+const { hasTicketLimits } = require('../ticketing/ticketAccessView.cjs');
 
 const USERS = 'users';
 const ADMIN_LOGS = 'admin_logs';
@@ -400,8 +401,9 @@ function createGetAttendeeRegistrationHandler({ db, auth, getConfig, log = conso
     try {
       const { names, records, unclaimed } = await readStaffRegistration({ db });
       const form = (await db.collection('config').doc('registration_form').get()).data() ?? null;
+      const ticketLimits = await hasTicketLimits(db);
       res.set('Cache-Control', 'no-store');
-      return res.status(200).json({ names: Object.fromEntries(names), records, form, unclaimed: unclaimed.map((ticket) => ({ ...ticket, label: ticketClaimLabel([ticket]) })) });
+      return res.status(200).json({ ticketLimits, names: Object.fromEntries(names), records, form, unclaimed: unclaimed.map((ticket) => ({ ...ticket, label: ticketClaimLabel([ticket]) })) });
     } catch (err) {
       log.error('getAttendeeRegistration: registration details could not be read', err);
       return internal(res, 'Registration details could not be read. Try again.');

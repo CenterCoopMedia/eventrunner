@@ -165,6 +165,7 @@
     "ticketingClaimOwnTickets",
     "createUserFromTicket",
     "getTicketingStatus",
+    "getTicketAccess",
     "ticketingImportCsv",
     "ticketingListTickets",
     "importRecordsCsv",
