@@ -5,7 +5,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
-import { ADMIN_EMAIL, adminDb, endTourAt, ensureUser, setBuiltContent, signIn } from './helpers.mjs';
+import {
+  ADMIN_EMAIL, adminDb, adminIdToken, callFunction, clearSignInRateLimits, endTourAt, ensureUser, mailFileSize, setBuiltContent, signIn, waitForOtpCode,
+  waitForTaggedMail,
+} from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
 
@@ -148,6 +151,26 @@ test('a person who just registered reads where the registration stands before an
   await page.goto('/dashboard?lang=en');
   await expect(page.locator('main header').getByText('Registration approved', { exact: true })).toBeVisible();
   await expect(page.getByText('Your request to attend arrived.')).toHaveCount(0);
+});
+
+test('a person who registers in Spanish and skips the profile form gets the approval email in Spanish', async ({ page }) => {
+  await show(page, REGISTRATION);
+  await clearSignInRateLimits();
+  const email = 'spanish-registrant@example.test';
+  const since = mailFileSize();
+  await page.goto('/signin?lang=es');
+  await page.locator('#signin-email').fill(email);
+  await page.getByRole('button', { name: 'Enviarme un código por correo' }).click();
+  await page.locator('#signin-code').fill(await waitForOtpCode(since, email, 30_000));
+  await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
+  const accounts = adminDb().collection('users').where('email', '==', email);
+  await expect.poll(async () => (await accounts.get()).docs[0]?.data().signInLanguage).toBe('es');
+
+  const { id: uid } = (await accounts.get()).docs[0];
+  const approved = await callFunction('approveUser', { uid, expected: { registrationStatus: 'pending', approvalSource: null } }, await adminIdToken());
+  expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+  const mail = await waitForTaggedMail(since, email, 'attendee.approved');
+  expect(mail.html).toContain('<html lang="es">');
 });
 
 test('the button leaves when registration closes, and with "No button"', async ({ page }) => {

@@ -89,6 +89,31 @@ it('links own tickets after the verified account session arrives', async () => {
     expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer verified-id-token' }) }),
   ));
   expect(screen.getByLabelText('Account')).toHaveTextContent('existing-attendee: verified');
+  expect(fetch.mock.calls[0][1].body).toBe('{"lang":""}');
+});
+
+it('sends the language of the sign-in address, so the first emails use it', async () => {
+  globalThis.history.replaceState(null, '', '/signin?lang=es');
+  try {
+    renderAuth();
+    await act(async () => publishAuth({ ...UNVERIFIED, emailVerified: true, getIdToken: async () => 'verified-id-token' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(fetch.mock.calls[0][1].body).toBe('{"lang":"es"}');
+  } finally {
+    globalThis.history.replaceState(null, '', '/');
+  }
+});
+
+it('sends no language for a person who was signed in already when the page opened', async () => {
+  globalThis.history.replaceState(null, '', '/?lang=es');
+  auth.currentUser = { ...UNVERIFIED, emailVerified: true, getIdToken: async () => 'verified-id-token' };
+  try {
+    renderAuth();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(fetch.mock.calls[0][1].body).toBe('{}');
+  } finally {
+    globalThis.history.replaceState(null, '', '/');
+  }
 });
 
 describe('same-account OTP credential refresh', () => {

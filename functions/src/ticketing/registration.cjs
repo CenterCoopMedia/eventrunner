@@ -1,6 +1,7 @@
 'use strict';
 
-const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
+const { contentLanguages } = require('shared/contentLanguages');
+const { registrationLanguage, requestLanguage } = require('../email/attendeeLanguage.cjs');
 
 /**
  * Ticketing → registration orchestration (ADR 0001, decision 6).
@@ -237,6 +238,37 @@ async function linkTicketsForEmail({ db, auth, email, env = process.env, now = (
 }
 
 /**
+ * Keep the language of a new account's first sign-in as `signInLanguage`
+ * (issue #2801), so its emails use it also when the person never saves the
+ * profile form. `lang` is the language in the address of that page; empty or
+ * not offered means the site's own language, which is stored too, so a later
+ * sign-in cannot replace it.
+ *
+ * It is not `registrationLanguage`: that is the language a person used in a
+ * checkout, an answer or the profile form, and it always comes first
+ * (attendeeLanguage).
+ */
+async function keepSignInLanguage({ db, decoded, lang }) {
+  if (typeof lang !== 'string') return;
+  const event = (await db.collection('config').doc('event').get()).data();
+  if (contentLanguages(event).available.length < 2) return;
+  const ref = db.collection(USERS).doc(decoded.uid);
+  // The auth trigger seeds the account a moment after a first sign-in.
+  if (!(await ref.get()).exists) {
+    const { createSignedInAccount } = require('../speakers/accountLink.cjs');
+    await createSignedInAccount({ db, decoded });
+  }
+  await db.runTransaction(async (tx) => {
+    const account = (await tx.get(ref)).data();
+    // The account trigger can have claimed a waiting ticket before this.
+    if (!['pending', 'ticketed'].includes(account?.registrationStatus) || account.signInLanguage) return;
+    const policy = await checkDemoWrites({ db, transaction: tx });
+    throwIfDemoPolicyUnavailable(policy);
+    if (policy.ok) tx.update(ref, { signInLanguage: requestLanguage(event, lang) });
+  });
+}
+
+/**
  * What a verified sign-in links: the account's speaker record (#1778) and
  * its tickets (#1775). `speakerId` is the record the account holds, so the
  * speaker pages open without waiting for the account listener.
@@ -253,6 +285,9 @@ function createClaimOwnTicketsHandler({ db, auth, env = process.env, log = conso
     if (!email || decoded.email_verified !== true) return forbidden(res, 'Verify your email address before claiming a ticket.');
 
     try {
+      // First: a ticket that waits can approve the account at once.
+      await keepSignInLanguage({ db, decoded, lang: req.body?.lang })
+        .catch((err) => log.error('The language of a new account was not stored.', { code: err?.code || 'internal' }));
       const { speakerId } = await linkSpeakerAtSignIn({ db, decoded });
       await linkTicketsForAccount({ db, uid: decoded.uid, email, env });
       return res.status(200).json({ ok: true, speakerId });

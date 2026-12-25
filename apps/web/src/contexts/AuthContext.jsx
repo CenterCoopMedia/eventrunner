@@ -48,6 +48,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useRef,
 } from 'react';
 import { loadFirebase, subscribeToFirebase, rememberSignedIn } from '../lib/firebaseLoader.js';
 import { pageAlertClass, secondaryActionClass } from '../components/controlClasses.js';
@@ -104,6 +105,8 @@ export function AuthProvider({ children }) {
   // What the server linked at this sign-in, kept WITH its user object for the
   // reason the verdict is: `{ user, speakerId }`.
   const [links, setLinks] = useState(null);
+  // The user this page opened with, or null: any other user signed in here.
+  const openedWithRef = useRef();
 
   useEffect(() => {
     // The Firestore cache and the providers' state are shared by every
@@ -142,6 +145,7 @@ export function AuthProvider({ children }) {
       if (signedOut) reloadPage();
       shownUid = nextUid;
       if (nextUid !== null) lastUid = nextUid;
+      if (openedWithRef.current === undefined) openedWithRef.current = nextUser;
       setUser(nextUser);
       setAuthError(null);
       setLoading(signedOut);
@@ -158,8 +162,13 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!user?.emailVerified) return undefined;
     const controller = new AbortController();
+    // A site in two languages has the reader's language in each address; none
+    // means the site's own. A new account keeps the one of its first sign-in
+    // for its emails (keepSignInLanguage on the server), so only a sign-in
+    // sends it, not a page opened later.
+    const signIn = user === openedWithRef.current ? {} : { lang: new URLSearchParams(globalThis.location.search).get('lang') ?? '' };
     import('../lib/ticketingCommerce.js')
-      .then(({ ticketingRequest }) => ticketingRequest('ticketingClaimOwnTickets', { user, body: {}, signal: controller.signal }))
+      .then(({ ticketingRequest }) => ticketingRequest('ticketingClaimOwnTickets', { user, body: signIn, signal: controller.signal }))
       .catch(() => null) // Account access stays available while linking recovers on the next sign-in.
       .then((answer) => {
         if (!controller.signal.aborted) setLinks({ user, speakerId: typeof answer?.speakerId === 'string' ? answer.speakerId : null });

@@ -529,6 +529,53 @@ test('verified sign-in links every valid ticket for the address, whatever its pr
   assert.equal(db.read('tickets', 'taken').claimedByUid, 'uid-bob');
 });
 
+test('a first sign-in keeps the language of its page, once', async () => {
+  const BOTH = { default: 'en', available: ['en', 'es'] };
+  const signIn = async ({ user, contentLanguages = BOTH, lang = 'es', event = {}, extra = {} }) => {
+    const db = makeFakeDb({
+      'config/event': { contentLanguages, ...event }, ...(user ? { 'users/uid-ada': user } : {}), ...extra,
+    });
+    const auth = { verifyIdToken: async () => ({ uid: 'uid-ada', email: 'attendee@example.com', email_verified: true }) };
+    const res = makeRes();
+    await createClaimOwnTicketsHandler({ db, auth, env: {} })(claimReq('ada', lang === null ? {} : { lang }), res);
+    assert.equal(res.statusCode, 200);
+    return db.read('users', 'uid-ada');
+  };
+  const pending = { uid: 'uid-ada', registrationStatus: 'pending' };
+
+  assert.equal((await signIn({ user: pending })).signInLanguage, 'es');
+  const seeded = await signIn({ user: null });
+  assert.equal(seeded.signInLanguage, 'es', 'also before the auth trigger made the account');
+  assert.equal(seeded.registrationStatus, 'pending');
+  const ticket = { 'tickets/t1': { email: 'attendee@example.com', status: 'valid', provider: 'manual', claimedByUid: null } };
+  for (const [autoApproveTicketHolders, status] of [[false, 'ticketed'], [true, 'approved']]) {
+    const holder = await signIn({ user: pending, extra: { ...ticket, 'config/features': { autoApproveTicketHolders } } });
+    assert.deepEqual([holder.registrationStatus, holder.signInLanguage], [status, 'es'], 'also when the sign-in claims a ticket');
+  }
+  assert.equal((await signIn({ user: { ...pending, registrationStatus: 'ticketed' } })).signInLanguage, 'es', 'also when the trigger claimed it');
+  for (const lang of ['', 'en', 'fr']) {
+    assert.equal((await signIn({ user: pending, lang })).signInLanguage, 'en', `the site's own language for "${lang}"`);
+  }
+  assert.equal((await signIn({ user: { ...pending, signInLanguage: 'en' } })).signInLanguage, 'en', 'the first language stays');
+  assert.equal((await signIn({ user: pending })).registrationLanguage, undefined, 'a checkout or form still records its own');
+
+  for (const options of [
+    { user: pending, lang: null },
+    { user: pending, lang: ['es'] },
+    { user: pending, contentLanguages: null },
+    { user: pending, event: { historicalDemo: true } },
+    { user: { ...pending, registrationStatus: 'approved' } },
+  ]) assert.equal((await signIn(options)).signInLanguage, undefined, JSON.stringify(options));
+});
+
+test('an email uses the language of a form before the one of the first sign-in', () => {
+  const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
+  const event = { contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  assert.equal(attendeeLanguage({ signInLanguage: 'es' }, event), 'es');
+  assert.equal(attendeeLanguage({ registrationLanguage: 'en', signInLanguage: 'es' }, event), 'en');
+  assert.equal(attendeeLanguage({ signInLanguage: 'fr' }, event), 'en');
+});
+
 test('linkTicketsForEmail links only to an enabled account with that verified address', async () => {
   const accounts = {
     'attendee@example.com': { uid: 'uid-ada', email: 'Attendee@example.com', emailVerified: true },
