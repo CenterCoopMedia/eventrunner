@@ -393,15 +393,17 @@ test('check-in is atomic under concurrent scans and only writes one admission au
   assert.equal((await db.collection('admin_logs').get()).size, 1);
 });
 
-test('invalid, unpaid, refunded, and explicitly revoked admission is refused', async () => {
-  for (const extra of [
-    { 'tickets/ticket-1': { ...ticket, status: 'cancelled' } },
-    { 'tickets/ticket-1': { ...ticket, status: 'refunded' } },
-    { 'ticket_orders/order-1': { ...order, paymentStatus: 'unpaid' } },
-    { 'tickets/ticket-1': { ...ticket, claimedByUid: 'revoked' }, 'users/revoked': { registrationStatus: 'revoked' } },
-  ]) {
+test('invalid, unpaid, refunded, and explicitly revoked admission is refused, and says why', async () => {
+  for (const [why, extra] of Object.entries({
+    cancelled: { 'tickets/ticket-1': { ...ticket, status: 'cancelled' } },
+    refunded: { 'tickets/ticket-1': { ...ticket, status: 'refunded' } },
+    unknown: { 'tickets/ticket-1': { ...ticket, status: null } },
+    unpaid: { 'ticket_orders/order-1': { ...order, paymentStatus: 'unpaid' } },
+    revoked: { 'tickets/ticket-1': { ...ticket, claimedByUid: 'revoked' }, 'users/revoked': { registrationStatus: 'revoked' } },
+  })) {
     const db = dbFor(extra);
-    assert.equal((await call(checkIn(db), { action: 'checkIn', ticketId: 'ticket-1' })).body.result, 'invalid');
+    const { result, why: given } = (await call(checkIn(db), { action: 'checkIn', ticketId: 'ticket-1' })).body;
+    assert.deepEqual([result, given], ['invalid', why]);
     assert.equal((await db.collection('admin_logs').get()).size, 0);
   }
 });
