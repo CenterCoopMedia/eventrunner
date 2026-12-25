@@ -11,6 +11,8 @@ let authValue;
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => authValue }));
 let event = { id: 'ev' };
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: event }) }));
+let profile;
+vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => ({ profile }) }));
 vi.mock('../lib/useDocumentTitle.js', () => ({ useDocumentTitle: () => {} }));
 vi.mock('../lib/viewport.js', () => ({ useMediaQuery: () => true, WIDE_VIEWPORT: '' }));
 vi.mock('../components/SignInPanel.jsx', () => ({ default: () => <div data-testid="sign-in-panel" /> }));
@@ -35,6 +37,7 @@ vi.mock('../lib/registrationAnswersApi.js', async (importActual) => ({
 
 const { default: CompleteRegistration } = await import('./CompleteRegistration.jsx');
 const { readStepperDraft, writeStepperDraft } = await import('../lib/stepperDraft.js');
+const { answeredQuestions } = await import('shared/registrationForm');
 
 const FORM = {
   standard: { organization: { enabled: true, required: true }, photoConsent: { enabled: true, required: false } },
@@ -70,6 +73,7 @@ beforeEach(() => {
   sessionStorage.clear();
   authValue = { user: { uid: 'u1', emailVerified: true, getIdToken: async () => 'tok' }, loading: false };
   currentForm = FORM;
+  profile = { profileVisibility: 'attendees_only' };
   provider = 'stripe';
   tickets = TICKETS;
   for (const key of Object.keys(records)) delete records[key];
@@ -494,6 +498,29 @@ describe('CompleteRegistration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
     expect(saveMock.mock.calls[1][0]).toMatchObject({ formRevision: 3, answers: { photoConsent: chosen } });
+  });
+
+  it('shows the directory setting the profile page set since, and sends the directory answer as a choice only when chosen', async () => {
+    tickets = [TICKETS[0]];
+    currentForm = { standard: { directoryListing: { enabled: true } }, custom: [], revision: 2 };
+    records.t1 = { answers: { directoryListing: 'private' }, formRevision: 2, answerRevision: 1, questions: answeredQuestions(currentForm, { directoryListing: 'private' }) };
+    profile = { profileVisibility: 'public' };
+    // The server keeps the account's setting when the answer was not chosen again.
+    saveMock.mockImplementationOnce(async (request) => receipt({ ...request, answers: { directoryListing: 'public' } }));
+    renderAt();
+    const listed = 'Yes, list me in the public attendee directory';
+    expect(await screen.findByLabelText(listed)).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    await screen.findByRole('heading', { name: 'Review' });
+    expect(saveMock.mock.calls[0][0]).toMatchObject({ answers: { directoryListing: 'private' }, reanswered: [] });
+    expect(screen.getByText(listed)).toBeVisible();
+
+    fireEvent.click(screen.getAllByRole('link', { name: /Your answers/ })[0]);
+    fireEvent.click(await screen.findByLabelText('Do not list me'));
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    await screen.findByRole('heading', { name: 'Review' });
+    expect(saveMock.mock.calls[1][0]).toMatchObject({ answers: { directoryListing: 'private' }, reanswered: ['directoryListing'] });
+    expect(screen.getByText('Do not list me')).toBeVisible();
   });
 
   it('shows a link in saved help text as a new-tab link on the review', async () => {

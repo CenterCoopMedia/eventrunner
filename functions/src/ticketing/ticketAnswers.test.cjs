@@ -94,14 +94,28 @@ test('neither an old replay nor a different stale request can overwrite a newer 
   assert.equal(db.read('users', 'ada').profileVisibility, 'attendees_only');
 });
 
-test('a public directory answer needs the public profiles feature, as the profile page does', async () => {
-  const body = { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, directoryListing: 'public' } };
-  const off = world({ 'users/ada': { uid: 'ada', profileVisibility: 'private' } });
-  await save(off, 'ada', body);
-  assert.equal(off.read('users', 'ada').profileVisibility, 'attendees_only');
-  const on = world({ 'users/ada': { uid: 'ada', profileVisibility: 'private' } });
-  await save(on, 'ada', body, { features: { publicAttendeeProfiles: true } });
-  assert.equal(on.read('users', 'ada').profileVisibility, 'public');
+test('a public directory answer is stored as chosen, also while public profiles are off', async () => {
+  for (const publicAttendeeProfiles of [false, true]) {
+    const db = world({ 'users/ada': { uid: 'ada', profileVisibility: 'private' } });
+    await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, directoryListing: 'public' } }, { features: { publicAttendeeProfiles } });
+    assert.equal(db.read('users', 'ada').profileVisibility, 'public');
+  }
+});
+
+test('the same directory answer sets the profile when it is chosen again, and otherwise takes the profile setting', async () => {
+  const db = world();
+  const body = { ticketId: 't-1', formRevision: 4, answers: ANSWERS };
+  const publish = () => db.collection('users').doc('ada').set({ profileVisibility: 'public' }, { merge: true });
+  await save(db, 'ada', body);
+  await publish();
+  await save(db, 'ada', { ...body, reanswered: ['directoryListing'] });
+  assert.equal(db.read('users', 'ada').profileVisibility, 'private');
+  await publish();
+  // A page opened before the profile changed sends the old answer again.
+  const repeated = await save(db, 'ada', body);
+  assert.equal(repeated.body.answers.directoryListing, 'public');
+  assert.equal(db.read('ticket_answers', 't-1').answers.directoryListing, 'public');
+  assert.equal(db.read('users', 'ada').profileVisibility, 'public');
 });
 
 test('a profile hidden on the profile page stays hidden when another answer is edited', async () => {

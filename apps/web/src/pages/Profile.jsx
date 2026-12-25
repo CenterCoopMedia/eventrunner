@@ -66,6 +66,10 @@ const VISIBILITY_COPY = {
       'Your profile appears in the directory and is readable by anyone, signed in or not.',
       'Tu perfil aparece en el directorio y cualquier persona puede leerlo, con o sin sesión iniciada.',
     ],
+    whileOff: [
+      'Public profiles are turned off for this event, so only approved attendees and speakers can see your profile.',
+      'Los perfiles públicos están desactivados para este evento, así que solo asistentes y ponentes con aprobación pueden ver tu perfil.',
+    ],
   },
   attendees_only: {
     label: ['Attendees only', 'Solo asistentes'],
@@ -86,6 +90,10 @@ const ORGANIZATION_VISIBILITY_COPY = {
   public: {
     label: ['Anyone', 'Cualquier persona'],
     description: ['Anyone can read your profile, signed in or not.', 'Cualquier persona puede leer tu perfil, con o sin sesión iniciada.'],
+    whileOff: [
+      'Public profiles are turned off on this site, so only people whose account is approved can read your profile.',
+      'Los perfiles públicos están desactivados en este sitio, así que solo las personas con una cuenta aprobada pueden leer tu perfil.',
+    ],
   },
   attendees_only: {
     label: ['People with an approved account', 'Personas con una cuenta aprobada'],
@@ -235,13 +243,15 @@ export default function Profile() {
 
   // `public` is only offered when the event runs public attendee profiles;
   // an event with the flag off can still hold profiles stored as `public`
-  // from a previous setting, so the current value is never hidden from the
-  // person who chose it.
+  // from a previous setting or a registration answer, so the current value is
+  // never hidden from the person who chose it.
   const visibilityOptions = PROFILE_VISIBILITIES.filter(
     (value) =>
       value !== 'public' || features.publicAttendeeProfiles || form.profileVisibility === 'public',
   );
   const visibilityCopy = features.events === true ? ORGANIZATION_VISIBILITY_COPY : VISIBILITY_COPY;
+  const visibilityDescription = (value) => (value === 'public' && !features.publicAttendeeProfiles
+    ? visibilityCopy.public.whileOff : visibilityCopy[value].description);
   const badgeCategories = features.badges ? readBadgeCategories(badgesConfig) : [];
   const nearBadgeLimit =
     MAX_TOTAL_BADGES - totalSelectable(badgeCategories) <= APPROACHING_LIMIT_MARGIN;
@@ -576,7 +586,7 @@ export default function Profile() {
                 name="profileVisibility"
                 value={value}
                 label={text(...visibilityCopy[value].label)}
-                description={text(...visibilityCopy[value].description)}
+                description={text(...visibilityDescription(value))}
                 checked={form.profileVisibility === value}
                 onChange={() => setField('profileVisibility', value)}
               />
