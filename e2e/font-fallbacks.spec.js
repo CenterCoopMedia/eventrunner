@@ -28,6 +28,8 @@ test('adjusted local fallbacks reduce the width change when regular and bold fon
         ['Public Sans', 'public-sans fallback', 'Liberation Sans', 400],
         ['Libre Caslon Text', 'caslon-text fallback', 'Liberation Serif', 400],
         ['Merriweather', 'merriweather fallback', 'Liberation Serif', 700],
+        ['Archivo Condensed', 'archivo-condensed fallback', 'Liberation Sans', 700],
+        ['Caveat', 'script-casual fallback', 'Liberation Sans', 400],
       ]) {
         metrics.push({
           family,
