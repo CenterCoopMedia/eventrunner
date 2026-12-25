@@ -341,9 +341,9 @@ describe('AdminTicketing', () => {
   });
 
   it('shows Stripe charge availability for paid sales and updates it on refresh', async () => {
-    let chargesEnabled = false;
+    let stripeAccount = { chargesEnabled: false, name: 'Riverside Press', missing: ['bank'] };
     callMock.mockImplementation(async (name, body) => {
-      if (name === 'getTicketingStatus') return { ...STATUS, provider: 'stripe', chargesEnabled };
+      if (name === 'getTicketingStatus') return { ...STATUS, provider: 'stripe', stripeAccount };
       if (body.action === 'catalog') return { mode: 'test', catalog: {
         published: true, salesPaused: false, currency: 'usd',
         ticketTypes: [{ id: 'general', name: 'General', visibility: 'public', active: true, unitAmount: 5000 }],
@@ -354,16 +354,17 @@ describe('AdminTicketing', () => {
     });
     renderTicketing();
     expect(await screen.findByText('Paid sales unavailable')).toBeVisible();
-    expect(screen.getByText(/Stripe has disabled payments on this account/)).toBeVisible();
+    expect(screen.getByText(/Stripe does not allow payments on this account/)).toHaveTextContent('visitors cannot buy paid tickets. Stripe still needs a bank account for payouts.');
+    expect(screen.getByText('Riverside Press').parentElement).toHaveTextContent('Stripe account: Riverside Press');
     expect(screen.getByRole('link', { name: 'Open door check-in' })).toBeInTheDocument();
     expect(screen.queryByText('New sales enabled')).not.toBeInTheDocument();
 
-    chargesEnabled = null;
+    stripeAccount = null;
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByText('Paid sales unverified')).toBeVisible();
-    expect(screen.queryByText(/Stripe has disabled payments on this account/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Stripe does not allow payments on this account/)).not.toBeInTheDocument();
 
-    chargesEnabled = true;
+    stripeAccount = { chargesEnabled: true, name: 'Riverside Press', missing: [] };
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByText('New sales enabled')).toBeVisible();
     expect(screen.queryByText('Paid sales unverified')).not.toBeInTheDocument();

@@ -3,7 +3,7 @@
 // must follow it when it holds no unsaved edits.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ isOperator: true, user: { uid: 'operator-synthetic' } }) }));
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Synthetic event', timezone: 'UTC' } }) }));
@@ -46,6 +46,49 @@ async function reopenSales() {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Reopen new sales' }));
   await screen.findByText('New sales enabled');
 }
+
+it('says that paid tickets stay closed until Stripe allows payments, then drops the older answer', async () => {
+  const account = { chargesEnabled: false, name: 'Riverside Press', missing: ['setup'] };
+  let connection = { connectionEnded: true, reconnect: 'waiting', missing: ['setup'] };
+  const answer = call.getMockImplementation();
+  call.mockImplementation(async (name, body) => ({ ...await answer(name, body), ...connection }));
+  render(<StripeTicketingWorkspace call={call} account={account} />, { wrapper: MemoryRouter });
+  expect(await screen.findByText(/the account cannot take payments yet/)).toHaveTextContent('The account is not set up yet.');
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen sales' }));
+  const dialog = screen.getByRole('dialog', { name: 'Reopen new ticket sales?' });
+  expect(dialog).toHaveTextContent('Paid tickets stay closed for now. The Stripe sales panel says why.');
+  fireEvent.change(within(dialog).getByLabelText(/Reason for changing sales/), { target: { value: 'Launch approved.' } });
+  connection = { connectionEnded: false, reconnect: null };
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Reopen new sales' }));
+  expect(await screen.findByText(/Stripe is connected and allows payments/)).toBeVisible();
+  expect(screen.getByText('New sales enabled')).toBeVisible();
+  expect(screen.queryByText(/does not allow payments on this account/)).not.toBeInTheDocument();
+});
+
+it('checks the connection while the rest of the page stays as it is', async () => {
+  vi.useFakeTimers();
+  try {
+    let missing = ['bank', 'terms'];
+    let fails = false;
+    const answer = call.getMockImplementation();
+    call.mockImplementation(async (name, body) => {
+      if (fails && body.action === 'catalog') throw new Error('We could not connect to Event Runner.');
+      return { ...await answer(name, body), connectionEnded: true, reconnect: 'waiting', missing };
+    });
+    render(<StripeTicketingWorkspace call={call} />, { wrapper: MemoryRouter });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const reads = () => call.mock.calls.filter(([, { action }]) => ['orders', 'tickets'].includes(action)).length;
+    const before = reads();
+    expect(screen.getByText(/Stripe still needs a bank account for payouts and agreement/)).toBeVisible();
+    missing = ['terms'];
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(screen.getByText(/Stripe still needs agreement to Stripe’s terms\./)).toBeVisible();
+    fails = true;
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(reads()).toBe(before);
+  } finally { vi.useRealTimers(); }
+});
 
 describe('catalog editor after a sales change', () => {
   it('follows the new saved catalog without a warning when the editor holds no edits', async () => {

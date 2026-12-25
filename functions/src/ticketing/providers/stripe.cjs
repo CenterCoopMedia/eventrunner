@@ -7,6 +7,7 @@ const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
 const { normalizeEmail } = require('shared/email');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../../core/demoWrites.cjs');
+const { describeStripeAccount } = require('../stripeAccount.cjs');
 
 const STRIPE_DEAUTHORIZED = 'account.application.deauthorized';
 const WEBHOOK_EVENTS = [
@@ -173,13 +174,13 @@ function createStripeProvider({ env = process.env, db, stripeClient, now = () =>
     requiresRawBody: true,
     webhookEventTypes: WEBHOOK_EVENTS,
 
-    async checkChargesEnabled() {
+    /** The connected account, or null when Stripe gave no answer. `keyRefused`: the connection is gone. */
+    async checkAccount() {
       if (!paymentCredentials) return null;
       try {
-        const account = await readAccount({ timeout: 3_000, maxNetworkRetries: 0 });
-        return typeof account.charges_enabled === 'boolean' ? account.charges_enabled : null;
-      } catch {
-        return null;
+        return describeStripeAccount(await readAccount({ timeout: 3_000, maxNetworkRetries: 0 }));
+      } catch (err) {
+        return err?.statusCode === 401 ? { keyRefused: true } : null;
       }
     },
 

@@ -164,10 +164,11 @@ const whileBegun = (db, write) => db.runTransaction(async (tx) => {
 });
 
 /**
- * The first run of a site that now sells with Stripe: tell the console, so
- * payment notices come here. An Owner can disconnect while the site waits for
- * its deploy, and connect another account. Then the stored key is dead, and
- * the page must say so.
+ * The first runs of a site that now sells with Stripe. Paid sales close before
+ * anything else, and confirmStripeConnection opens them after Stripe's yes to
+ * payments. Then the console hears it, so payment notices come here. An Owner
+ * can disconnect while the site waits for its deploy, and connect another
+ * account. Then the stored key is dead, and the page must say so.
  * @returns {Promise<boolean>} true when the console knows it
  */
 async function reportStripeStart({ db, provider, now = () => new Date(), consoleDeps = {} }) {
@@ -177,14 +178,14 @@ async function reportStripeStart({ db, provider, now = () => new Date(), console
   const policy = await checkDemoWrites({ db });
   throwIfDemoPolicyUnavailable(policy);
   if (!policy.ok) return false;
+  const connection = connectionRef(db);
+  const closed = (state) => ({ ended: true, at: now(), reconnect: { state, at: now() } });
+  await whileBegun(db, (tx, mark) => { if (mark?.ended !== true) tx.set(connection, closed('moving')); });
   const { connected, done } = await callConsole({ log: console, ...consoleDeps }, 'siteStripeStarted', { accountId: provider.stripeAccountId });
   const written = await whileBegun(db, (tx, mark) => {
     if (connected === false) {
-      if (mark?.ended !== true) tx.set(connectionRef(db), { ended: true, at: now() });
-    } else if (done === true && mark?.ended === true) {
-      // An earlier version ran with a dead key. This one has the connected account's.
-      tx.set(connectionRef(db), { reconnect: { state: 'ready', at: now() } }, { merge: true });
-    }
+      if (mark?.reconnect) tx.set(connection, { ended: true, at: now() });
+    } else if (done === true) tx.set(connection, closed('ready'));
     // Without a yes another run or deploy still has to finish. The next check asks again.
     if (done === true) tx.set(startRef(db), { state: 'done', at: now() });
   });

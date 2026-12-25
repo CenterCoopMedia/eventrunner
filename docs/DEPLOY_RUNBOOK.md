@@ -2037,7 +2037,7 @@ On a built site's console status page, the Owner types `DISCONNECT` to end Strip
 
 When Stripe refuses the site's stored key, or Stripe reports that the account removed the platform, the site closes paid sales and writes `ticket_catalog/connection`. If paid sales are open or scheduled, the site sends one operator alert (kind `stripe-connection-ended`) for that ended connection within a few minutes. It does not repeat while the marker stays.
 
-**Self-service.** An Owner selects **Connect Stripe again** in the site's Ticketing workspace and approves on Stripe's page. Only the same Stripe account and mode are accepted. The Console then starts **Provision client** with `connect_stripe` for that application. The run checks the account and mode, moves the key to the client project, registers the payment route and gives the running functions the new secret version. It does not deploy, so the site keeps its version. When every function has it, the run writes `reconnect.state: ready` on the marker. The site's two-minute job then asks Stripe with the new key. When Stripe accepts the key and allows payments, the site removes `ticket_catalog/connection`, which opens paid sales with the same catalog, and emails the Owners once. The run itself never opens sales.
+**Self-service.** An Owner selects **Connect Stripe again** in the site's Ticketing workspace and approves on Stripe's page. Only the same Stripe account and mode are accepted. The Console then starts **Provision client** with `connect_stripe` for that application. The run checks the account and mode, moves the key to the client project, registers the payment route and gives the running functions the new secret version. It does not deploy, so the site keeps its version. When every function has it, the run writes `reconnect.state: ready` on the marker. The site's two-minute job then asks Stripe with the new key. When Stripe accepts the key and allows payments, the site removes `ticket_catalog/connection`, which opens paid sales with the same catalog, and emails the Owners once. When Stripe accepts the key but does not allow payments, the marker says `waiting`, and the Owners get one email about that. The run itself never opens sales.
 
 `reconnect.state` on the marker says where it is: `moving`, `ready` (every function has the key), `waiting` (Stripe accepts the key, but not payments yet) or `failed`. If the run stops, it writes `failed` and sends the operators one "Site needs attention" email. Read the run, fix the cause, then run **Provision client** on `main` with the application id and `connect_stripe`. It is safe to run again: a key that already moved is read from the client project. Its log is public and names no account or key.
 
@@ -2058,9 +2058,9 @@ An Owner of a built site that uses spreadsheet tickets selects **Connect Stripe*
 4. It writes the site's Stripe settings to its GitHub environment. `EVENT_TICKETING_PROVIDER` goes last.
 5. If the site runs the same version as `main`, it deploys the site at once at that version. If not, it does not deploy. The site changes over with its next release.
 
-The site's two-minute job then tells the Console that the site sells with Stripe. The Console removes `waiting`, so payment notices go to the site. Sales stay closed until an Owner of the site publishes ticket types and opens sales. Imported tickets stay valid.
+The site's two-minute job then writes `ticket_catalog/connection` with `reconnect.state: moving`, so paid sales begin closed. It tells the Console that the site sells with Stripe. The Console removes `waiting`, so payment notices go to the site, and the marker says `ready`. The job then asks Stripe whether the account can take payments. If yes, it removes the marker. If not, the marker says `waiting` and what is `missing`, the Ticketing page names it, and the job asks again every two minutes. If Stripe refuses the key, the job removes `reconnect`, and the Owner can connect Stripe again. The Owners get one email for each of the two answers. Even then, the site sells nothing until an Owner publishes ticket types and opens sales. Imported tickets stay valid.
 
-If two Owners are on Stripe's page at the same time, the one who finishes first keeps the account. The other one is told so, and the Console ends that other authorization at Stripe unless something else uses the account. While that account is on its way to the site, nobody can start another first connection. An Owner can choose another account after a run that failed, or after a disconnect on the Console. A run that says nothing for two hours counts as failed, or as `saved` when its settings are written.
+If two Owners are on Stripe's page at the same time, the one who finishes first keeps the account. The other one is told so, and the Console ends that other authorization at Stripe unless something else uses the account. While that account is on its way to the site, nobody can start another first connection. An Owner can choose another account after a run that failed, or after a disconnect on the Console before the site changes over. A run that says nothing for two hours counts as failed, or as `saved` when its settings are written.
 
 `stripeStart.state` on the application says where it is. The Ticketing page asks the Console for it. The site's `ticket_catalog/start` marks that a change began, and its own state counts only while the Console does not answer:
 
@@ -2075,6 +2075,14 @@ If two Owners are on Stripe's page at the same time, the one who finishes first 
 If the run stops, the operators get one "Site needs attention" email. Read the run and fix the cause. Then run **Provision client** on `main` with the application id and `connect_stripe`. It is safe to run again. In the state `saved` you can also deploy the site with its next release.
 
 If the Owner disconnects Stripe on the Console before the site changes over, the Ticketing page says that Stripe is not connected and that paid ticket sales are closed, with **Connect Stripe again**. In the states `changing` and `saved` the site still changes over. After the change, the page says the same, and the Owner connects the same account again (12.5.1). To keep the site on spreadsheet tickets instead, set `EVENT_TICKETING_PROVIDER` back to `manual` in the site's GitHub environment before its next deploy.
+
+**Another account after the change-over.** The Console then takes only the same account. If Stripe refuses that account for good, the Ticketing page says "Stripe does not accept this account" and tells the Owner to contact support. To let the Owner use another account:
+
+1. Check in Stripe and in **Orders** that the site sold nothing with the old account.
+2. Set `EVENT_TICKETING_PROVIDER` to `manual` in the site's GitHub environment and deploy the site. It uses its spreadsheet tickets again.
+3. Set `stripeStart.state` on the application to `failed`. The Owner can then select **Connect Stripe** and choose another account.
+
+Nobody has done this on a live site. Do it on the rehearsal site first.
 
 **Watch the first real change-over.** An operator watches the first one on a client site. Agree the time with the Owner. Make these reads in this order. Do not print the account identifier or a key.
 
@@ -2096,7 +2104,7 @@ After the Owner approves on Stripe's page:
 Within five minutes after the deploy:
 
 10. `stripeStart.state` is `done`, the route has no `waiting`, and `ticket_catalog/start` says `done`. If not, read the log of `processTicketSyncQueue` on the site. The state also stays when the site was deployed with an account that an Owner replaced since: the next deploy brings the new one.
-11. The Ticketing page shows **Stripe sales**, and the public ticket page sells nothing.
+11. The Ticketing page shows **Stripe sales** with the name of the account, and the public ticket page sells nothing. `ticket_catalog/connection` is gone, or has `reconnect.state: waiting` when Stripe does not allow payments yet.
 12. The number of tickets with provider `manual` is the same as in read 3, and **Admission tickets** lists them as **Imported**.
 13. Staff check in one imported ticket that the Owner names, and undo it. **View ticket** opens it with **Correct attendee** and **Cancel ticket**; do not press either on a real ticket.
 

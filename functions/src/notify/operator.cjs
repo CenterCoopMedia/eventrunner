@@ -19,7 +19,7 @@ const { buildSubmissionAlert } = require('shared/operatorAlert');
 
 const DEDUPE_WINDOW_MS = 5 * 60 * 1000;
 const SINK_NAMES = new Set(['webhook', 'email', 'none']);
-const CLIENT_KINDS = new Set(['ticket-order', 'approval-required', 'stripe-connection-open']);
+const CLIENT_KINDS = new Set(['ticket-order', 'approval-required', 'stripe-connection-open', 'stripe-connection-waiting']);
 
 /** dedupeKey -> last-attempt ms; per container, pruned on every check. */
 const dedupeSeen = new Map();
