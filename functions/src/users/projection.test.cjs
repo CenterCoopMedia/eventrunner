@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const {
   createSyncUserPublic,
   createRefreshUserPublicBadges,
+  internals,
 } = require('./projection.cjs');
 
 const BADGES_CONFIG = {
@@ -106,7 +107,7 @@ test('projects the CURRENT account document, so an out-of-order delivery cannot 
   // The user went public, then private. The private write already landed;
   // the public write's (older) trigger delivery arrives afterwards. It must
   // project what the account says now, not what its event carried.
-  const { db, sync } = build({ 'users/u1': userDoc({ profileVisibility: 'public' }) });
+  const { db, sync } = build({ 'config/features': { publicAttendeeProfiles: true }, 'users/u1': userDoc({ profileVisibility: 'public' }) });
   await sync({ uid: 'u1' });
   assert.equal(db.docs.get('users_public/u1').profileVisibility, 'public');
 
@@ -245,6 +246,28 @@ test('a missing uid is logged and writes nothing', async () => {
   assert.equal(result.action, 'unchanged');
   assert.deepEqual(db.writes, []);
   assert.equal(errors.length, 1);
+});
+
+test('turning public attendee profiles off closes the profiles published while it was on', async () => {
+  const db = fakeDb({
+    'config/features': { publicAttendeeProfiles: true },
+    'users/u1': userDoc({ profileVisibility: 'public' }),
+    'users/u2': userDoc({ profileVisibility: 'private' }),
+  });
+  const refresh = createRefreshUserPublicBadges({ db });
+  const visibility = () => ['u1', 'u2'].map((uid) => db.docs.get(`users_public/${uid}`).profileVisibility);
+  await refresh();
+  assert.deepEqual(visibility(), ['public', 'private']);
+  assert.equal(internals.projectedFeaturesChanged({ publicAttendeeProfiles: true }, { publicAttendeeProfiles: false }), true);
+  assert.equal(internals.projectedFeaturesChanged({ customBadges: true, socialFeed: true }, { customBadges: true }), false);
+  db.docs.set('config/features', { publicAttendeeProfiles: false });
+  await refresh();
+  assert.deepEqual(visibility(), ['attendees_only', 'private']);
+  // The person's own choice is kept, and returns with the feature.
+  assert.equal(db.docs.get('users/u1').profileVisibility, 'public');
+  db.docs.set('config/features', { publicAttendeeProfiles: true });
+  await refresh();
+  assert.deepEqual(visibility(), ['public', 'private']);
 });
 
 test('a features refresh removes stored custom badges when the flag is disabled', async () => {
