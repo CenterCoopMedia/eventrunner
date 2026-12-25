@@ -21,6 +21,7 @@ import SessionState from '../components/session/SessionState.jsx';
 import ZoneSwitch from '../components/schedule/ZoneSwitch.jsx';
 import SessionMaterialsList from '../components/SessionMaterialsList.jsx';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
+import { longestWord } from '../lib/longestWord.js';
 import { sessionCancelled, sessionPlainTitle } from 'shared/sessionCancelled';
 import { sessionRoom } from 'shared/venue';
 import { sessionStateOf } from '../lib/scheduleState.js';
@@ -137,8 +138,8 @@ export default function SessionDetail() {
         </Link>
       </p>
       <header>
-        <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
-          <h1 lang={session.publicLanguage} className="wrap-anywhere font-heading text-h1 font-semibold text-text-primary">{session.title}</h1>
+        <div className="[container-type:inline-size] flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
+          <h1 lang={session.publicLanguage} style={{ '--title-word-chars': longestWord(session.title) }} className="title-fits-words font-heading font-semibold text-text-primary">{session.title}</h1>
           <SessionFormat format={session.type} />
           <SessionState state={sessionStateOf(eventConfig, session, now)} />
         </div>
