@@ -2441,6 +2441,18 @@ this step writes the copies beside its other sizes and adds them to its size
 manifest. It changes nothing else and skips a manifest that already lists them.
 The log shows how many uploads got copies and the size of the logo copy in bytes.
 
+Last, it runs `scripts/track-content-versions.cjs`, which sets `tracked` on
+`config/content_versions`. That record holds one version for each public
+collection, and each function that changes public content replaces the version in
+the same commit. A build stores the versions with its copy of the content, and a
+page reads a collection only when its version is different. A build uses the
+versions only while `tracked` is set, so the saving starts with the first build
+after this step. Before functions from a release without this step take over (a
+revert on `main`), delete the document `config/content_versions`. Those functions
+do not replace the versions, and a page that is open would keep its copy. After
+the delete, open pages read every collection again, and builds stop using the
+versions until this step runs again.
+
 New client builds and retries dispatch both provisioning and deployment from `main`.
 A previous successful deployment is reusable only when GitHub proves that its commit
 is the provisioning revision or a descendant of it, and its settings are current.

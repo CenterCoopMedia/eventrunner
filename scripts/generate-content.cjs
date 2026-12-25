@@ -44,6 +44,7 @@ const { readImageHeader } = require('./lib/image-header.cjs');
 const { ticketButtonCopy } = require('shared/ticketCommerce');
 const { publicPitchCall } = require('shared/pitch');
 const { isPublicPage } = require('shared/page');
+const { COPIED_COLLECTIONS, contentVersionsRef } = require('../functions/src/cms/contentVersions.cjs');
 const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { isMediaLibraryPath, storageObjectPath } = require('shared/venueFields');
 
@@ -188,6 +189,10 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   // Stamped before the first read: a change saved while these reads run is
   // then newer than the copy, and routeMeta marks the copy as old (#2253).
   const snapshotGeneratedAt = new Date().toISOString();
+  // Before the content, for the same reason: a write that lands during these
+  // reads leaves an older version in the copy, so pages read that collection.
+  const versionsSnap = await contentVersionsRef(db).get();
+  const versions = versionsSnap.exists && versionsSnap.data().tracked === true ? versionsSnap.data() : null;
   const configIds = ['event', 'features', 'theme'];
   // config/launch rides the same read, and is optional: a site from before
   // the coming-soon page has no such document, and is open.
@@ -251,10 +256,13 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   assertNoPitchPageCollisions([...allPages, ...draftPaths.docs.map((doc) => doc.data())]);
   // Hidden page bodies are inspected for collisions, never emitted.
   const pages = allPages.filter((page) => page.visible === true);
-  const updates = launch?.comingSoon !== true
-    && isPublicPage(pages.find((page) => page.id === 'updates'), config.features)
-    ? await readVisibleCollection('cmsUpdates')
-    : [];
+  const readsUpdates = launch?.comingSoon !== true
+    && isPublicPage(pages.find((page) => page.id === 'updates'), config.features);
+  const updates = readsUpdates ? await readVisibleCollection('cmsUpdates') : [];
+  // A collection this copy leaves out has no version here, so pages read it.
+  const contentVersions = versions && Object.fromEntries(COPIED_COLLECTIONS
+    .filter((name) => name !== 'cmsUpdates' || readsUpdates)
+    .map((name) => [name, versions[name] ?? '']));
   const events = launch?.comingSoon !== true && config.features.events === true
     ? await readVisibleCollection(SMALL_EVENTS_COLLECTION)
     : [];
@@ -320,6 +328,7 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
     updates,
     events,
     snapshotGeneratedAt,
+    contentVersions,
   };
 }
 

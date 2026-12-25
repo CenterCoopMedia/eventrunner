@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { createRouteMetaHandler, createUpdatesMetaHandler } = require('./og.cjs');
-const { readOldCopy, readNewerPitchCall, readTicketButton, readHasLiveUpdates } = require('./oldCopy.cjs');
+const { readOldCopy, readContentVersions, contentVersionsTag, readNewerPitchCall, readTicketButton, readHasLiveUpdates } = require('./oldCopy.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
 const BUILT = '2026-12-20T12:00:00.000Z';
@@ -69,6 +69,18 @@ test('both page functions serve the mark in the head, once, and only for an old 
       assert.equal(head.split('<meta name="eventrunner-old-copy" content="content">').length - 1, expected, path);
     }
   }
+});
+
+test('only an old copy is served the content versions, and only once they are tracked', async () => {
+  const stored = { tracked: true, cmsPages: 'p"1', updatedBy: 'PRIVATE' };
+  const versions = (data, oldCopy) => readContentVersions({ db: makeFakeDb({ 'config/content_versions': data }), oldCopy, log });
+  assert.deepEqual(await versions(stored, 'content'), { cmsPages: 'p"1' });
+  assert.equal(await versions(stored, null), null);
+  assert.equal(await versions({ cmsPages: 'p1' }, 'content'), null);
+  assert.equal(await readContentVersions({ db: makeFakeDb(), oldCopy: 'content', log }), null);
+  assert.equal(await readContentVersions({ db: { collection() { throw new Error('unavailable'); } }, oldCopy: 'content', log }), null);
+  assert.equal(contentVersionsTag({ cmsPages: 'p"1' }, (text) => text.replaceAll('"', '&quot;')),
+    '<meta name="eventrunner-content-versions" content="{&quot;cmsPages&quot;:&quot;p\\&quot;1&quot;}">');
 });
 
 // #2320: the call for sessions is in the copy, and a save of it rebuilds nothing.

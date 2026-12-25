@@ -1,6 +1,7 @@
 'use strict';
 
 const { badRequest, internal, sendError } = require('../core/errors.cjs');
+const { raiseContentVersions } = require('./contentVersions.cjs');
 const { internals, isValidDocId, logAdminAction } = require('./store.cjs');
 
 /** Whether `reviewed` names exactly these positions, as plain values (#1790). */
@@ -39,7 +40,7 @@ async function publishMenuOrder({ db, ids, queueRef, actor, now, log, publish, r
       if (!(sameOrder(reviewedOrder?.live, orderOf(live))
         && sameOrder(reviewedOrder?.drafts, orderOf(drafts)))) return 'stale';
       const published = live.docs.filter((doc) => doc.data().order !== positions.get(doc.id)).map((doc) => doc.id);
-      // Reserve one write for the publish record. The order is committed as a unit.
+      // Reserve one write for the publish record; Firestore's own cap leaves room for the version. The order is committed as a unit.
       if (changed.length + 1 > internals.MAX_WRITES_PER_BATCH) return 'menu-too-large';
       const timestamp = new Date(now());
       // A draft's stamp moves with its content (#1790), so a page publish
@@ -51,6 +52,7 @@ async function publishMenuOrder({ db, ids, queueRef, actor, now, log, publish, r
       }
       if (!published.length) return { changed: true, results: {} };
 
+      raiseContentVersions(tx, db, 'cmsPages');
       const progress = { cmsPages: { published, skipped: [], chunksCommitted: 1 } };
       tx.create(queueRef, {
         status: 'done', menuOrder: true, request: { cmsPages: published }, progress, plannedChunks: 1,

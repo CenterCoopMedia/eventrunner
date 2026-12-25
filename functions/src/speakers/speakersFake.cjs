@@ -23,6 +23,7 @@
  */
 
 const { randomBytes } = require('node:crypto');
+const { requireRaisedVersions } = require('../cms/contentVersionsFake.cjs');
 
 function clone(value) {
   if (value instanceof Date) return new Date(value.getTime());
@@ -267,6 +268,7 @@ function makeSpeakersDb(seed = {}) {
       for (const [key, version] of seen) {
         if ((versions.get(key) ?? 0) !== version) return { committed: false };
       }
+      requireRaisedVersions(ops, (col, id) => colMap(col).has(id));
       for (const op of ops) applyWrite(op);
       return { committed: true, result };
     },

@@ -73,6 +73,7 @@ const { hasRichTextContent } = require('shared/richTextContent');
 const { readOrganizationAccess, removeOrganizationAccess } = require('./organizationRepresentatives.cjs');
 const { sanitizeRichTextFields, sanitizeRichTextHtml } = require('./richText.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
+const { raiseContentVersions } = require('./contentVersions.cjs');
 const { writePendingDelta } = require('./pendingCounts.cjs');
 const {
   publisherNotificationSecrets, requestRemovalRebuild, requestSitePublish, withPublisherNotifier,
@@ -1088,6 +1089,7 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
         }
         tx.set(sectionRule.lock.ref, sectionRule.lock.data);
         tx.delete(sourceLiveRef);
+        if (live || !asDraft) raiseContentVersions(tx, db, collection);
         tx.delete(sourceDraftRef);
         return newId;
       });

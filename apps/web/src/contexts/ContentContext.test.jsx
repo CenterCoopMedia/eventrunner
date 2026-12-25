@@ -45,6 +45,8 @@ import { speakers as snapshotScheduleSpeakers } from '@generated/speakersData.js
 import snapshotOrganizationsData from '@generated/organizationsData.js';
 import snapshotTimelineData from '@generated/timelineData.js';
 
+const firstSession = [...snapshotScheduleData].sort((a, b) => (a.id < b.id ? -1 : 1))[0];
+
 function Probe() {
   const {
     source, contentSource, getBlock, getSectionBlocks, scheduleData, organizationsData, speakers,
@@ -105,6 +107,38 @@ describe('ContentProvider', () => {
     expect(screen.getByRole('status')).toHaveTextContent('false: A live title');
     act(() => subscriptions.get('cmsUpdates').onSettled());
     expect(screen.getByRole('status')).toHaveTextContent('true: A live title');
+  });
+
+  it('takes word that the copy is current as the live answer, and still shows a later edit', () => {
+    streamAnswers.mockImplementation(() => true);
+    function State() {
+      const { isPending, liveDataReady, languageRecordsReady } = useContent();
+      return <div role="status">{`${isPending('cmsContent')} ${liveDataReady} ${languageRecordsReady}`}</div>;
+    }
+    render(<ContentProvider pathname="/faq/none"><Probe /><State /></ContentProvider>);
+    const title = screen.getByTestId('hero-title').textContent;
+    expect(screen.getByRole('status')).toHaveTextContent('true false false');
+    act(() => {
+      for (const call of subscribeContentCollection.mock.calls) { call[5](); call[4](); }
+      const [, settled, current] = subscribeSpeakersPublic.mock.calls[0];
+      current();
+      settled();
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('false true true');
+    expect(screen.getByTestId('content-source')).toHaveTextContent('live');
+    expect(screen.getByTestId('hero-title')).toHaveTextContent(title);
+    act(() => subscriptions.get('cmsContent').onNext([{ id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Edited', visible: true }]));
+    expect(screen.getByTestId('hero-title')).toHaveTextContent('Edited');
+  });
+
+  it('lists the copy in document id order, the order of a live answer', () => {
+    let content;
+    function Order() { content = useContent(); return null; }
+    render(<ContentProvider pathname="/schedule"><Order /></ContentProvider>);
+    for (const [docs, copy] of [[content.scheduleData, snapshotScheduleData], [content.organizationsData, snapshotOrganizationsData]]) {
+      expect(docs.map((doc) => doc.id)).toEqual(copy.map((doc) => doc.id).sort());
+    }
+    expect(Object.keys(content.siteContent)).toEqual(Object.keys(snapshotSiteContent).sort());
   });
 
   it('holds a route stream pending until its live answer arrives, and retries it', () => {
@@ -187,7 +221,7 @@ describe('ContentProvider', () => {
     expect(subscriptions.get('cmsSchedule')).toBe(schedule);
     expect(subscribeContentCollection.mock.calls.filter(([name]) => name === 'cmsSchedule')).toHaveLength(1);
     expect(subscribeSpeakersPublic).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('schedule-first-title')).toHaveTextContent(snapshotScheduleData[0].title);
+    expect(screen.getByTestId('schedule-first-title')).toHaveTextContent(firstSession.title);
     act(() => schedule.onNext([{ id: 'published-now', title: 'Published while this page is open', visible: true }]));
     expect(screen.getByTestId('schedule-first-title')).toHaveTextContent('Published while this page is open');
     act(() => schedule.onNext([]));
@@ -305,7 +339,7 @@ describe('ContentProvider', () => {
       expect(listener.readSource).toBe('published');
     }
     act(() => draft.get('cmsSchedule').onNext([{ id: 'late', title: 'Late private draft', visible: true }]));
-    expect(screen.getByTestId('schedule-first-title')).toHaveTextContent(snapshotScheduleData[0].title);
+    expect(screen.getByTestId('schedule-first-title')).toHaveTextContent(firstSession.title);
     act(() => subscriptions.get('cmsSchedule').onNext([{ id: 'public', title: 'Current public program', visible: true }]));
     expect(screen.getByTestId('schedule-first-title')).toHaveTextContent('Current public program');
   });

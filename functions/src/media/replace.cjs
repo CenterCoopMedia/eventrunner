@@ -6,6 +6,7 @@ const { isMediaLibraryPath, storageObjectPath } = require('shared/venue');
 const { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } = require('shared/imageCaption');
 const { badRequest, internal, notFound, sendError } = require('../core/errors.cjs');
 const { contentFieldsOf, isAlreadyExistsError, isValidDocId, logAdminAction, writeConfigVersion, internals } = require('../cms/store.cjs');
+const { raiseContentVersions } = require('../cms/contentVersions.cjs');
 const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { TIMELINE_COLLECTION } = require('../cms/timeline.cjs');
 const { scanReplacementUsage } = require('./usage.cjs');
@@ -88,6 +89,7 @@ async function replaceGroup({ db, queueRef, group, key, plan, bucket, targetExis
         : await internals.maxHistoryRevision({ db, docPath: key });
       revision = previous + 1;
       tx.set(liveRef, { ...nextLive.next, revision, publishedAt: at, publishedBy: actor.uid });
+      raiseContentVersions(tx, db, collection);
       tx.set(db.collection('cmsVersionHistory').doc(), {
         docPath: key, revision, fields: contentFieldsOf(nextLive.next), visible: liveData.visible === true,
         publishedAt: at, publishedBy: actor.email, publishedByUid: actor.uid,

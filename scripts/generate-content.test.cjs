@@ -105,6 +105,25 @@ test('deployment emits visible public Updates with their display date and genera
   }
 });
 
+test('the copy carries the version of each collection it holds, only once versions are tracked', async () => {
+  const { emitAll } = require('./lib/emit.cjs');
+  const record = { tracked: true, cmsPages: 'p1', cmsUpdates: 'u1' };
+  const read = async (stored, features = {}) => {
+    const collections = {
+      cmsPages: [{ __id: 'updates', path: '/updates', visible: true }],
+      ...(stored ? { config: [{ __id: 'content_versions', ...stored }] } : {}),
+    };
+    const source = emitAll(await readDeployment({ db: readFake({ config: { ...CONFIG, features }, collections }) }))['contentVersions.js'];
+    return (await import(`data:text/javascript,${encodeURIComponent(source)}`)).contentVersions;
+  };
+  assert.equal(await read(null), null);
+  assert.equal(await read({ cmsPages: 'p1' }), null);
+  const withoutUpdates = { cmsContent: '', cmsPages: 'p1', cmsSchedule: '', cmsOrganizations: '', cmsTimeline: '', speakers_public: '' };
+  // This copy holds no updates, so it cannot vouch for them.
+  assert.deepEqual(await read(record), withoutUpdates);
+  assert.deepEqual(await read(record, { updates: true }), { ...withoutUpdates, cmsUpdates: 'u1' });
+});
+
 test('the snapshot names the deployed ticketing provider, or null when unset', async () => {
   const { emitAll } = require('./lib/emit.cjs');
   for (const [input, provider] of [[' stripe ', 'stripe'], ['', null], [undefined, null]]) {
