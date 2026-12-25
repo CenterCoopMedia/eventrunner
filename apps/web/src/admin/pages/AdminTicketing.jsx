@@ -800,7 +800,7 @@ export default function AdminTicketing() {
       {buttonProvider ? <TicketButtonSettings call={call} provider={buttonProvider} /> : null}
       {confirmedProvider === 'stripe' ? <>
         <Suspense fallback={<AdminLoadingState recover label="Loading Stripe ticketing…" />}>
-          <StripeTicketingWorkspace call={call} chargesEnabled={status.chargesEnabled} />
+          <StripeTicketingWorkspace call={call} account={status.stripeAccount} />
         </Suspense>
       </> : ['eventbrite', 'manual', 'none'].includes(confirmedProvider) ? <>
         <ImportPanel call={call} onImported={onImported} />

@@ -337,7 +337,8 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await page.setViewportSize({ width, height: 844 });
     let connection = { connectionEnded: true, reconnect: null };
     const calls = [];
-    await mockEndpoint(page, 'getTicketingStatus', async () => ({ provider: 'stripe', webhookSupported: true, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } }));
+    const stripeAccount = { chargesEnabled: false, name: 'Synthetic Newsroom', missing: ['identity', 'bank'] };
+    await mockEndpoint(page, 'getTicketingStatus', async () => ({ provider: 'stripe', stripeAccount: connection.reconnect ? stripeAccount : null, webhookSupported: true, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } }));
     await mockEndpoint(page, 'ticketingCommerceAdmin', async (body) => {
       if (body.action === 'orders') return { orders: [], nextCursor: null };
       if (body.action === 'tickets') return { tickets: [], nextCursor: null };
@@ -365,8 +366,8 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
       .map((byte) => byte.toString(16).padStart(2, '0')).join(''), calls[1].verifier);
     expect(calls[0]).toEqual({ action: 'startStripe', verifierHash: hash, returnUrl: `${APP_BASE_URL}/admin/ticketing` });
     await screenshot(page, `stripe-reconnect-moving-${width}`, panel);
-    for (const [reconnect, text] of [['waiting', /does not allow payments on this account yet/], ['failed', /we could not finish/]]) {
-      connection = { connectionEnded: true, reconnect };
+    for (const [reconnect, text] of [['waiting', /cannot take payments yet.*a bank account for payouts/], ['failed', /we could not finish/]]) {
+      connection = { connectionEnded: true, reconnect, missing: ['identity', 'bank'] };
       await page.reload();
       await expect(page.getByText(text)).toBeVisible();
       await assertPageFits(page, reconnect);

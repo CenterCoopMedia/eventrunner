@@ -245,19 +245,22 @@ test('getTicketingStatus reads Stripe charge availability for the configured acc
     EVENT_STRIPE_MODE: 'test',
   };
   const cases = [
-    [{ id: 'acct_Sample', charges_enabled: false }, false],
-    [{ id: 'acct_Sample', charges_enabled: true }, true],
+    [{ id: 'acct_Sample', charges_enabled: false, business_profile: { name: 'Riverside Press' }, requirements: { currently_due: ['external_account', 'person_1a.dob.day'] } },
+      { chargesEnabled: false, name: 'Riverside Press', missing: ['person', 'bank'] }],
+    [{ id: 'acct_Sample', charges_enabled: true, settings: { dashboard: { display_name: 'Riverside' } }, requirements: { currently_due: ['external_account'] } },
+      { chargesEnabled: true, name: 'Riverside', missing: [] }],
     [{ id: 'acct_Sample' }, null],
     [{ id: 'acct_Other', charges_enabled: true }, null],
     [new Error('private-provider-detail'), null],
+    [{ error: { message: 'private-provider-detail' } }, null, 401],
   ];
   const calls = [];
   const stripeClient = new Stripe('sk_test_fixture', {
     httpClient: Stripe.createFetchHttpClient(async (url, { method }) => {
-      const [account] = cases[calls.length];
+      const [account, , status = 200] = cases[calls.length];
       calls.push([url, method]);
       if (account instanceof Error) throw account;
-      return Response.json(account);
+      return Response.json(account, { status });
     }),
   });
   const provider = createStripeProvider({ env, stripeClient });
@@ -275,7 +278,7 @@ test('getTicketingStatus reads Stripe charge availability for the configured acc
     const res = makeRes();
     await handler({ method: 'GET', headers: { authorization: 'Bearer admin' } }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(res.body.chargesEnabled, expected);
+    assert.deepEqual(res.body.stripeAccount, expected);
     assert.doesNotMatch(JSON.stringify(res.body), /acct_Sample|acct_Other|private-provider-detail/);
   }
   assert.deepEqual(calls, cases.map(() => ['https://api.stripe.com/v1/account', 'GET']));

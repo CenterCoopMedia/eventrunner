@@ -115,26 +115,42 @@ test('the page gets the console\'s own sentence, and a failure keeps paid sales 
   }
 });
 
-test('only Stripe\'s yes to the new key opens paid sales, and the Owners hear it once', async () => {
+test('only Stripe\'s yes to payments opens paid sales, and the Owners hear each answer once', async () => {
   const connection = { ended: true, at: NOW, alertedAt: NOW, reconnect: { state: 'ready', at: NOW } };
   const { call, db, mark } = setup({ connection });
   assert.equal((await call({ action: 'catalog' }, 'editor')).body.reconnect, 'moving');
   const sent = [];
-  let charges = null;
+  let account = null;
   const confirm = (over = {}) => confirmStripeConnection({
-    db, now: () => NOW, log: { warn() {} }, provider: { ...provider, checkChargesEnabled: async () => charges },
+    db, now: () => NOW, log: { warn() {} }, provider: { ...provider, checkAccount: async () => account },
     notifyOperator: async (event) => { sent.push(event.kind); return { delivered: true }; }, ...over,
   });
   assert.equal(await confirm(), false);
   assert.deepEqual(mark(), connection, 'no yes from Stripe: nothing changes');
-  charges = false;
-  assert.equal(await confirm(), false);
-  assert.equal(mark().reconnect.state, 'waiting');
-  charges = true;
+  // Each check keeps what Stripe wants now, and the page reads it with the catalog.
+  for (const missing of [['identity', 'bank'], ['bank'], ['bank']]) {
+    account = { chargesEnabled: false, name: 'Riverside Press', missing };
+    assert.equal(await confirm(), false);
+    assert.deepEqual(mark().reconnect, { state: 'waiting', at: NOW, missing });
+    const { body } = await call({ action: 'catalog' }, 'editor');
+    assert.deepEqual([body.connectionEnded, body.reconnect, body.missing], [true, 'waiting', missing]);
+  }
+  assert.deepEqual(sent, ['stripe-connection-waiting']);
+  account = { chargesEnabled: true, name: 'Riverside Press', missing: [] };
   assert.equal(await confirm(), true);
   assert.equal(await confirm(), false);
-  assert.deepEqual(sent, ['stripe-connection-open']);
+  assert.deepEqual(sent, ['stripe-connection-waiting', 'stripe-connection-open']);
   assert.equal(mark(), undefined);
+});
+
+test('a key that Stripe refuses during the check ends the wait, so an Owner can connect again', async () => {
+  for (const reconnect of [{ state: 'ready', at: NOW }, { state: 'waiting', at: NOW, missing: ['bank'] }]) {
+    const { call, db, mark } = setup({ connection: { ended: true, at: NOW, reconnect } });
+    assert.equal(await confirmStripeConnection({ db, provider: { ...provider, checkAccount: async () => ({ keyRefused: true }) }, notifyOperator: async () => assert.fail('no email') }), false);
+    assert.deepEqual(mark(), { ended: true, at: NOW });
+    const { body } = await call({ action: 'catalog' });
+    assert.deepEqual([body.connectionEnded, body.reconnect, body.missing], [true, null, []]);
+  }
 });
 
 test('a key check waits until every function has the new key', async () => {
@@ -142,12 +158,12 @@ test('a key check waits until every function has the new key', async () => {
   for (const connection of [null, { ended: true, at: NOW }, { ended: true, reconnect: { state: 'moving' } }, { ended: true, reconnect: { state: 'failed' } }]) {
     const { db } = setup({ connection });
     const checked = [];
-    const provides = { ...provider, checkChargesEnabled: async () => { checked.push(1); return true; } };
+    const provides = { ...provider, checkAccount: async () => { checked.push(1); return { chargesEnabled: true }; } };
     assert.equal(await confirmStripeConnection({ db, provider: provides, notifyOperator: async () => assert.fail('no email') }), false);
     assert.equal(checked.length, 0, 'Stripe is not asked');
   }
   const { db, mark } = setup({ event: { historicalDemo: true }, connection: { ended: true, reconnect: { state: 'ready' } } });
-  await confirmStripeConnection({ db, provider: { ...provider, checkChargesEnabled: async () => true }, notifyOperator: async () => assert.fail('no email') }).catch(() => {});
+  await confirmStripeConnection({ db, provider: { ...provider, checkAccount: async () => ({ chargesEnabled: true }) }, notifyOperator: async () => assert.fail('no email') }).catch(() => {});
   assert.equal(mark().ended, true);
 });
 
@@ -248,19 +264,23 @@ test('a site that sells with Stripe now tells the console once', async () => {
   assert.equal(calls.length, 0);
   await assert.rejects(report(), { code: 'console-unavailable' });
   assert.ok(begun(), 'the next run tries again');
+  assert.deepEqual(mark(), { ended: true, at: NOW, reconnect: { state: 'moving', at: NOW } }, 'paid sales are closed before the console is asked');
   answer = () => json({ done: false, connected: true });
   assert.equal(await report(), false);
   assert.ok(begun(), 'another run still has to finish');
   answer = () => json({ done: true, connected: true });
   assert.equal(await report(), true);
   assert.deepEqual([calls.at(-1).url, calls.at(-1).body], ['https://console.example/api/siteStripeStarted', { accountId: 'acct_same' }]);
-  assert.deepEqual([begun(), mark()], [{ state: 'done', at: NOW }, undefined]);
+  assert.deepEqual([begun(), mark()], [{ state: 'done', at: NOW }, { ended: true, at: NOW, reconnect: { state: 'ready', at: NOW } }]);
   assert.equal(await report(), false);
   assert.equal(calls.length, 3);
 
-  const gone = setup({ connection: null, docs, answer: () => json({ done: true, connected: false }) });
-  await reportStripeStart({ db: gone.db, provider, now: () => NOW, consoleDeps: gone.consoleDeps });
-  assert.deepEqual([gone.begun().state, gone.mark()], ['done', { ended: true, at: NOW }], 'the Owner disconnected before the change, so the page asks for Stripe again');
+  // The Owner disconnected before the change, so the page asks for Stripe again. The first run can be the one that the console did not answer.
+  for (const connection of [null, { ended: true, at: NOW, reconnect: { state: 'moving', at: NOW } }]) {
+    const gone = setup({ connection, docs, answer: () => json({ done: true, connected: false }) });
+    await reportStripeStart({ db: gone.db, provider, now: () => NOW, consoleDeps: gone.consoleDeps });
+    assert.deepEqual([gone.begun().state, gone.mark()], ['done', { ended: true, at: NOW }]);
+  }
 
   // Another account replaced this one, and its own deploy comes later. Paid sales stay closed until Stripe accepts that key.
   const answers = [{ done: false, connected: false }, { done: true, connected: true }];
@@ -275,9 +295,10 @@ test('a site that sells with Stripe now tells the console once', async () => {
 
 test('during a deploy, the job of the earlier version cannot undo what the new version finished', async () => {
   const docs = { 'ticket_catalog/start': { state: 'changing', displayName: 'NC Local', at: NOW } };
-  // The earlier version asks first and hears the answer last.
+  // The earlier version asks first and hears the answer last. In between, Stripe says yes to the new one.
   const { db, begun, mark, consoleDeps } = setup({ connection: null, docs, answer: async () => {
     await db.collection('ticket_catalog').doc('start').set({ state: 'done', at: NOW });
+    await db.collection('ticket_catalog').doc('connection').delete();
     return json({ done: false, connected: false });
   } });
   assert.equal(await reportStripeStart({ db, provider, now: () => NOW, consoleDeps }), false);
