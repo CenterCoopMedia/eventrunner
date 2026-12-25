@@ -33,11 +33,6 @@ on:
         required: false
         type: boolean
         default: false
-      after_run:
-        description: Rehearsal deploy run that must succeed at this commit before this deploy starts.
-        required: false
-        type: string
-        default: ''
       allow_older_sha:
         description: Allow an intentional rollback on workflow_dispatch with a reason.
         type: boolean
@@ -75,10 +70,6 @@ jobs:
   guard:
     name: Guard deploy execution
     runs-on: ubuntu-latest
-    # Hang backstop for the rehearsal wait below, which ends when that run
-    # ends. A rehearsal deploy takes 4 to 12 minutes (Dec. 21-22, 2026), and
-    # the rest is room for a runner queue.
-    timeout-minutes: 60
     outputs:
       deployed-shas: ${{ steps.guard.outputs.deployed-shas }}
     steps:
@@ -118,15 +109,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-      # Before the live check, so that check reads the state after the wait.
       # Every other job needs this one, so a refusal here writes nothing.
-      - name: Wait for the rehearsal deploy of this commit
-        if: inputs.after_run != ''
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          EVENT_AFTER_RUN: ${{ inputs.after_run }}
-          EVENT_DEPLOY_ENVIRONMENT: ${{ inputs.client }}
-        run: node scripts/wait-for-rehearsal.cjs
       - name: Refuse to overwrite a newer live deployment
         id: guard
         env:
