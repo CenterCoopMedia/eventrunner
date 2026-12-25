@@ -13,21 +13,26 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 let eventConfig;
+const reader = {};
 
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig }),
+}));
+vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ adminStatus: reader.adminStatus ?? 'denied' }) }));
+vi.mock('../contexts/ProfileContext.jsx', () => ({
+  useProfile: () => ({ status: reader.profile ? 'ready' : 'signed-out', profile: reader.profile ?? null }),
 }));
 
 const { default: RegistrationAction, resolveRegistrationLink } = await import(
   './RegistrationAction.jsx'
 );
 
-function renderAction(config, placement) {
+function renderAction(config, placement, path = '/') {
   eventConfig = config;
   // The action rechecks the ticket catalog when the route changes, so it
   // reads the location and must render inside a router, as it does in the app.
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <RegistrationAction placement={placement} />
     </MemoryRouter>,
   );
@@ -145,6 +150,31 @@ describe('registration with an account on this site', () => {
     }
     renderAction(event({ actionLabel: 'Join us' }), 'lead');
     expect(screen.getByRole('link', { name: 'Join us' })).toHaveAttribute('href', '/signin');
+  });
+
+  it.each([
+    ['a person who waits for approval', { profile: { registrationStatus: 'pending' } }, true],
+    ['an approved person', { profile: { registrationStatus: 'approved' } }, true],
+    ['a person whose registration was withdrawn', { profile: { registrationStatus: 'revoked' } }, true],
+    ['a speaker who also registered', { profile: { registrationStatus: 'approved', speakerId: 'ana' } }, true],
+    ['a speaker who did not register', { profile: { registrationStatus: 'pending', speakerId: 'ana' } }, false],
+    ['the site team', { profile: { registrationStatus: 'pending', role: 'site_team' } }, false],
+    ['an administrator', { adminStatus: 'admin', profile: { registrationStatus: 'pending' } }, false],
+    ['a reader whose rights are not known yet', { adminStatus: 'unknown', profile: { registrationStatus: 'pending' } }, false],
+  ])('leads %s to the right place', (_who, account, own) => {
+    Object.assign(reader, account);
+    try {
+      renderAction(event({ actionLabel: 'Join us' }), 'header');
+      expect(screen.getByRole('link', { name: own ? 'Your registration' : 'Join us' })).toHaveAttribute('href', own ? '/dashboard' : '/signin');
+    } finally {
+      delete reader.profile;
+      delete reader.adminStatus;
+    }
+  });
+
+  it('is not in the header of the dashboard, which shows the registration', () => {
+    const { container } = renderAction(event(), 'header', '/dashboard');
+    expect(container).toBeEmptyDOMElement();
   });
 
   it.each([
