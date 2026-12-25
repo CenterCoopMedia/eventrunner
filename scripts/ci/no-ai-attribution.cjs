@@ -7,7 +7,14 @@ const attribution = new RegExp(RULESET_PATTERN.slice(5), 'im');
 // #902: named review credits reached squash commits through PR bodies (#896).
 // The push ruleset catches trailers/footers, but does not cover these lines.
 // This check remains needed while the repository prohibits named review credits.
-const MODEL = String.raw`(?:claude|opus|sonnet|haiku|codex|gpt(?:[- ]?\d[\w.-]*)?|chatgpt|openai|anthropic|gemini|copilot|cursor|grok|kimi|qwen|deepseek|llama|windsurf|aider)`;
+// Every line this file removes or refuses holds one of these words. The
+// workflow's job condition names the same words, so GitHub skips text without
+// one before it takes a machine; the test keeps the two lists equal.
+const MODEL_WORDS = [
+  'claude', 'opus', 'sonnet', 'haiku', 'codex', 'gpt', 'chatgpt', 'openai', 'anthropic', 'gemini',
+  'copilot', 'cursor', 'grok', 'kimi', 'qwen', 'deepseek', 'llama', 'windsurf', 'aider',
+];
+const MODEL = `(?:${MODEL_WORDS.join('|').replace('|gpt|', String.raw`|gpt(?:[- ]?\d[\w.-]*)?|`)})`;
 const LINE_START = String.raw`^[ \t]*(?:(?:[-*+>]|\d+[.)]|#{1,6})[ \t]+)?[*_\[]*`;
 const namedModel = new RegExp(String.raw`^[ \t*_:\[(]*(?:(?:passed|completed|performed|provided|verified|by|with|using|via|the)[ \t:()_*\[]+)*${MODEL}\b`, 'i');
 const EFFORT = String.raw`(?:low|medium|high|xhigh)(?:[ \t]+effort)?`;
@@ -129,4 +136,4 @@ async function run({ github, context, core }) {
   }
 }
 
-module.exports = { RULESET_PATTERN, hasReviewCredit, stripAttribution, cleanText, run };
+module.exports = { RULESET_PATTERN, MODEL_WORDS, hasReviewCredit, stripAttribution, cleanText, run };
