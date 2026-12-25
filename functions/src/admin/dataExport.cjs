@@ -35,6 +35,7 @@ const {
   LimitError,
   admissionRecord,
   contactMessageRecord,
+  eventClock,
   feedbackRecord,
   representativeRecord,
   invoiceRecord,
@@ -133,7 +134,9 @@ const list = (values) => values.filter(Boolean).join(LIST_SEPARATOR);
 /**
  * The spreadsheets. Each names its tier, its file name, the package file
  * that holds its live records (packagePath, packageHolds), how it reads its
- * rows, and its columns in file order. A column reads one field.
+ * rows, and its columns in file order. A column reads one field. A `time`
+ * column is on the event's clock (exportRecords eventClock): its value gets
+ * the clock's `at`, and its header names the time zone.
  */
 const DATASETS = Object.freeze({
   sessions: {
@@ -233,7 +236,7 @@ const DATASETS = Object.freeze({
       { header: 'Travel', value: (row) => row.travel },
       { header: 'Access needs', value: (row) => row.accessNeeds },
       { header: 'Audio and video needs', value: (row) => row.avNeeds },
-      { header: 'Updated', value: (row) => row.updatedAt },
+      { header: 'Updated', time: true, value: (row, at) => at(row.updatedAt) },
     ],
   },
   organizations: {
@@ -274,7 +277,7 @@ const DATASETS = Object.freeze({
       { header: 'Organization', value: (row) => row.organization },
       { header: 'Email', value: (row) => row.email },
       { header: 'Access', value: (row) => (row.waiting ? 'Waiting for sign-in' : 'Yes') },
-      { header: 'Added', value: (row) => row.addedAt },
+      { header: 'Added', time: true, value: (row, at) => at(row.addedAt) },
     ],
   },
   orders: {
@@ -286,7 +289,7 @@ const DATASETS = Object.freeze({
     read: ({ db, counter, maxDocs, cache }) => readRecords({ db, collection: 'ticket_orders', counter, maxDocs, cache }, orderRecord),
     columns: [
       { header: 'Order ID', value: (row) => row.id },
-      { header: 'Created', value: (row) => row.createdAt },
+      { header: 'Created', time: true, value: (row, at) => at(row.createdAt) },
       { header: 'Mode', value: (row) => row.mode },
       { header: 'Source', value: (row) => row.source },
       { header: 'Status', value: (row) => row.status },
@@ -328,9 +331,9 @@ const DATASETS = Object.freeze({
       { header: 'Status', value: (row) => row.status },
       { header: 'Claimed by an account', value: (row) => (row.claimedByAccountId ? 'yes' : 'no') },
       { header: 'Valid on', value: (row) => list(row.validOn) },
-      { header: 'Checked in', value: (row) => list(row.arrivals) },
-      { header: 'Admitted on the wrong day', value: (row) => list(row.wrongDayArrivals.map(({ at, reason }) => `${at}: ${reason}`)) },
-      { header: 'Purchased', value: (row) => row.purchasedAt },
+      { header: 'Checked in', time: true, value: (row, at) => list(row.arrivals.map(at)) },
+      { header: 'Admitted on the wrong day', time: true, value: (row, at) => list(row.wrongDayArrivals.map((arrival) => `${at(arrival.at)}: ${arrival.reason}`)) },
+      { header: 'Purchased', time: true, value: (row, at) => at(row.purchasedAt) },
     ],
   },
   contactMessages: {
@@ -342,7 +345,7 @@ const DATASETS = Object.freeze({
     read: ({ db, counter, maxDocs, cache }) => readRecords({ db, collection: 'contact_messages', counter, maxDocs, cache }, contactMessageRecord),
     columns: [
       { header: 'Message ID', value: (row) => row.id },
-      { header: 'Sent', value: (row) => row.createdAt },
+      { header: 'Sent', time: true, value: (row, at) => at(row.createdAt) },
       { header: 'Email', value: (row) => row.email },
       { header: 'Topic', value: (row) => TOPICS[row.topic] ?? row.topic },
       { header: 'Message', value: (row) => row.message },
@@ -357,7 +360,7 @@ const DATASETS = Object.freeze({
     read: ({ db, counter, maxDocs, cache }) => readRecords({ db, collection: 'feedback', counter, maxDocs, cache }, feedbackRecord),
     columns: [
       { header: 'Feedback ID', value: (row) => row.id },
-      { header: 'Sent', value: (row) => row.createdAt },
+      { header: 'Sent', time: true, value: (row, at) => at(row.createdAt) },
       { header: 'Email', value: (row) => row.email },
       { header: 'Category', value: (row) => row.category },
       { header: 'Status', value: (row) => row.status },
@@ -392,17 +395,17 @@ const DATASETS = Object.freeze({
       { header: 'Payment note', value: (row) => row.payment?.note },
       { header: 'Void reason', value: (row) => row.voided?.reason },
       { header: 'Copied from', value: (row) => row.duplicatedFrom?.number ?? row.duplicatedFrom?.invoiceId },
-      { header: 'Created', value: (row) => row.createdAt },
+      { header: 'Created', time: true, value: (row, at) => at(row.createdAt) },
     ],
   },
 });
 
 const DATASET_NAMES = Object.freeze(Object.keys(DATASETS));
 
-/** The cells of one row, as strings. */
-function cellsOf(dataset, row) {
+/** The cells of one row, as strings. `at` is the event clock's (eventClock). */
+function cellsOf(dataset, row, at) {
   return dataset.columns.map((column) => {
-    const value = column.value(row);
+    const value = column.value(row, at);
     return typeof value === 'string' ? value : value === null || value === undefined ? '' : String(value);
   });
 }
@@ -413,14 +416,16 @@ function cellsOf(dataset, row) {
  *
  * @param {object} dataset one of DATASETS
  * @param {object[]} rows
+ * @param {object|null|undefined} event config/event
  * @param {number} [maxBytes]
  * @returns {string}
  */
-function buildCsv(dataset, rows, maxBytes = MAX_EXPORT_BYTES) {
-  const lines = [dataset.columns.map((column) => escapeCell(column.header)).join(',')];
+function buildCsv(dataset, rows, event, maxBytes = MAX_EXPORT_BYTES) {
+  const { zone, at } = eventClock(event);
+  const lines = [dataset.columns.map(({ header, time }) => escapeCell(time ? `${header} (${zone})` : header)).join(',')];
   let bytes = Buffer.byteLength(lines[0]) + 5;
   for (const row of rows) {
-    const line = cellsOf(dataset, row).map(escapeCell).join(',');
+    const line = cellsOf(dataset, row, at).map(escapeCell).join(',');
     bytes += Buffer.byteLength(line) + 2;
     if (bytes > maxBytes) throw new TooLargeError();
     lines.push(line);
@@ -481,7 +486,7 @@ function createExportEventDataHandler({
     try {
       const config = await getConfig();
       const rows = await dataset.read({ db, config, counter: { read: 0 }, maxDocs });
-      csv = buildCsv(dataset, rows, maxBytes);
+      csv = buildCsv(dataset, rows, config?.event, maxBytes);
       rowCount = rows.length;
     } catch (err) {
       if (err instanceof LimitError || err instanceof TooLargeError) {

@@ -280,7 +280,7 @@ test('the email follows the language of the form when the site offers it', async
 });
 
 test('staff read, export and delete, with no token in any answer', async () => {
-  const site = setup();
+  const site = setup({ event: { timezone: 'Pacific/Auckland' } });
   await site.join('zoe@example.org', 'key-00000001');
   site.at(NOW + 1000);
   await site.join(ADA, 'key-00000002');
@@ -290,7 +290,7 @@ test('staff read, export and delete, with no token in any answer', async () => {
     ['zoe@example.org', ['id', 'confirmedAt', 'emailBlock']], [ADA, ['id', 'confirmedAt', 'emailBlock']],
   ]);
   const file = await site.staff(createExportEventEmailListHandler);
-  assert.equal(file.body.csv, '\uFEFF"Email","Confirmed at (UTC)"\r\n"zoe@example.org","2027-01-10T12:00:00.000Z"\r\n"ada@example.org","2027-01-10T12:00:01.000Z"\r\n');
+  assert.equal(file.body.csv, '\uFEFF"Email","Confirmed at (Pacific/Auckland)"\r\n"zoe@example.org","2027-01-11 01:00:00"\r\n"ada@example.org","2027-01-11 01:00:01"\r\n');
   assert.deepEqual([file.body.filename, file.body.rowCount], ['event-email-list-2027-01-10.csv', 2]);
 
   const subscriberId = suppressionIdFor(ADA);

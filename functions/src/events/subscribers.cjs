@@ -50,6 +50,7 @@ const { rateBucketHash } = require('../auth/challenges.cjs');
 const {
   SUPPRESSIONS, SUBSCRIBERS, SUBSCRIBER_REQUESTS, suppressionIdFor, liftProviderBlock, recordSuppression, saveEmailBlock, internals: { page, sendPage, signaturesMatch },
 } = require('../announcements/suppression.cjs');
+const { eventClock } = require('../admin/exportRecords.cjs');
 const { internals: { csvFile, isoOf } } = require('./signupList.cjs');
 const { internals: { readWindow } } = require('./signup.cjs');
 const { eventEmailFrom, organizerFrame } = require('./eventEmail.cjs');
@@ -351,14 +352,15 @@ function createGetEventEmailListHandler(deps) {
 /** The audit row is written before the file leaves, and there is no file without it. */
 function createExportEventEmailListHandler({ now = Date.now, ...deps }) {
   return staffHandler(deps, 'The file could not be made. Try again.', async ({ res, gate }) => {
-    const subscribers = await readList(deps.db);
+    const [subscribers, config] = await Promise.all([readList(deps.db), deps.getConfig()]);
+    const clock = eventClock(config?.event);
     const at = new Date(now());
     await deps.db.collection(ADMIN_LOGS).doc().set({
       action: 'export-event-email-list', docPath: SUBSCRIBERS, uid: gate.uid, email: gate.email, at, details: { rowCount: subscribers.length },
     });
     return res.status(200).json({
       filename: `event-email-list-${at.toISOString().slice(0, 10)}.csv`,
-      csv: csvFile([['Email', 'Confirmed at (UTC)'], ...subscribers.map(({ email, confirmedAt }) => [email, confirmedAt])]),
+      csv: csvFile([['Email', `Confirmed at (${clock.zone})`], ...subscribers.map(({ email, confirmedAt }) => [email, clock.at(confirmedAt)])]),
       rowCount: subscribers.length,
     });
   });

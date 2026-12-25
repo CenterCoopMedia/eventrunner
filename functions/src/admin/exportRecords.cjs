@@ -32,6 +32,8 @@
 
 const { readLogistics } = require('shared/speakerLogistics');
 const { pitchStatusOf } = require('shared/pitch');
+const { isKnownTimeZone } = require('shared/eventDateTime');
+const { nowInZone } = require('shared/zoneClock');
 const { arrivalsOf } = require('../ticketing/ticketArrivals.cjs');
 
 /** Keys removed at every depth of every exported record. */
@@ -62,6 +64,29 @@ function toIso(value) {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
   if (typeof value === 'string' && value) return value;
   return null;
+}
+
+/** A date and a time with its offset from UTC. */
+const INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/;
+
+/**
+ * The event's clock, for a spreadsheet's time columns. Staff count people
+ * and sales by the date in the cell, so it is the date the site's pages
+ * show. `zone` goes in the column's header. `at` turns a stored instant into
+ * "2027-05-13 17:40:00", and leaves a value that is not an instant, such as
+ * a date from an imported ticket list, as it is.
+ *
+ * @param {{ timezone?: unknown }|null|undefined} event config/event
+ */
+function eventClock(event) {
+  const zone = isKnownTimeZone(event?.timezone) ? event.timezone : 'UTC';
+  return {
+    zone,
+    at(value) {
+      const ms = INSTANT_RE.test(value ?? '') ? Date.parse(value) : NaN;
+      return Number.isFinite(ms) ? nowInZone(zone, new Date(ms)).replace('T', ' ') : value;
+    },
+  };
 }
 
 /** @param {unknown} value @returns {string} */
@@ -540,6 +565,7 @@ module.exports = {
   LimitError,
   admissionRecord,
   attendeeRecord,
+  eventClock,
   handles,
   invoiceRecord,
   isSecretKey,

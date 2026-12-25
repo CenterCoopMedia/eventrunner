@@ -264,6 +264,9 @@ test('records: attendees, orders, admissions and pitches keep their joins and th
   assert.deepEqual(tickets.map((ticket) => ticket.id), ['eb-ticket-7', 'ord_fixture1_0_0', 'ord_fixture1_0_1']);
   assert.ok(tickets.every((ticket) => !Object.hasOwn(ticket, 'raw') && !Object.hasOwn(ticket, 'checkedInByUid')));
   assert.equal(tickets[2].claimedByAccountId, 'uid-cy');
+  // JSON keeps the instant in UTC; the spreadsheet is on the event's clock.
+  assert.equal(tickets[2].checkedInAt, '2026-03-27T14:00:00.000Z');
+  assert.match(files.get('orders/admissions.csv').toString('utf8'), /"Checked in \(America\/New_York\)"[^]*"2026-03-27 10:00:00"/);
   const [pitch] = json(files, 'pitches/pitches.json');
   assert.equal(pitch.status, 'accepted');
   assert.equal(pitch.reviewRevision, 3);

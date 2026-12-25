@@ -7,8 +7,8 @@
  *
  *   1. EXACTLY the owner-approved field set leaves the deployment:
  *      name, email, organization, role, registration status, badges,
- *      past attendance, social handles, profile visibility, and whether a
- *      ticket waits for a claim. The columns
+ *      past attendance, social handles, profile visibility, whether a ticket
+ *      waits for a claim, and the name on the ticket. The columns
  *      are one list (EXPORT_COLUMNS), and each column reads one named field
  *      — no spread of the account document, so a field added to `users`
  *      later is private until it is added to that list. No uid, pronouns,
@@ -30,6 +30,10 @@
  * outlives the account it names. The row records the status filter and
  * whether a search narrowed the list, and nothing else.
  *
+ * WHOSE ROW IT IS (accountRows). Name and Email are always the account's. An
+ * account can hold tickets for other people, so it has one row for each valid
+ * ticket, and Ticket holder names the person whose answers the row holds.
+ *
  * The file lives only in the response body. It is never written to
  * Firestore or Storage (storage.rules makes `exports/` world-readable).
  * Function logs carry counts only, never a cell value.
@@ -44,11 +48,12 @@ const {
 } = require('./approval.cjs');
 const { isValidDocId } = require('../cms/store.cjs');
 const { readStaffRegistration, ticketClaimLabel } = require('./staffRegistration.cjs');
+const { textKey } = require('../imports/writtenValues.cjs');
 
 const USERS = 'users';
 const ADMIN_LOGS = 'admin_logs';
 
-/** Most rows one export may carry. */
+/** Most attendees one export may name. */
 const MAX_EXPORT_ROWS = 10000;
 
 /**
@@ -165,6 +170,7 @@ const EXPORT_COLUMNS = Object.freeze([
   { header: 'Name source', value: ({ user, ticketName }) => !asText(user.displayName).trim() && ticketName ? 'Ticket holder' : '' },
   // The words of the page's own label (#1776), or blank.
   { header: 'Ticket claim', value: ({ ticketClaim }) => ticketClaim },
+  { header: 'Ticket holder', value: ({ ticketHolder }) => ticketHolder },
 ]);
 
 /**
@@ -188,10 +194,10 @@ function escapeCell(value) {
  * @param {{ badges?: object|null, features?: object|null }} config
  * @returns {string[]}
  */
-function exportRow(user, config, ticketName = '', ticketClaim = '') {
+function exportRow(user, config, { ticketName = '', ticketClaim = '', ticketHolder = '' } = {}) {
   const source = user && typeof user === 'object' ? user : {};
   const profile = buildPublicProfile(source, config?.badges ?? null, config?.features ?? null);
-  const context = { user: source, profile, labels: labelsFor(config?.badges), ticketName, ticketClaim };
+  const context = { user: source, profile, labels: labelsFor(config?.badges), ticketName, ticketClaim, ticketHolder };
   return EXPORT_COLUMNS.map((column) => column.value(context));
 }
 
@@ -205,7 +211,7 @@ function exportRow(user, config, ticketName = '', ticketClaim = '') {
  */
 function buildCsv(users, config, ticketNames = []) {
   const lines = [csvHeader()];
-  for (const [index, user] of users.entries()) lines.push(csvLine(user, config, [], null, ticketNames[index]));
+  for (const [index, user] of users.entries()) lines.push(csvLine(user, config, [], null, { ticketName: ticketNames[index] }));
   return joinCsv(lines);
 }
 
@@ -219,29 +225,44 @@ function csvHeader(questions = []) {
     .map(escapeCell).join(',');
 }
 
-/** One account's line: the exported cells only, escaped and quoted. */
-function csvLine(user, config, questions = [], record = null, ticketName = '', ticketClaim = '') {
+/** One line of the file: the exported cells only, escaped and quoted. */
+function csvLine(user, config, questions = [], record = null, ticket = {}) {
   const answers = record?.answers ?? {};
   const answered = Array.isArray(record?.questions) ? record.questions : [];
   return [
-    ...exportRow(user, config, ticketName, ticketClaim),
+    ...exportRow(user, config, ticket),
     // Each answer is read with the question as it was answered.
     ...questions.map((question) => answerText(question, answers[question.id], answered.find((entry) => entry.id === question.id))),
   ].map(escapeCell).join(',');
 }
 
 /**
- * The registration answer record of each of these accounts, by uid. An
- * account that holds more than one ticket shows a valid ticket's answers
- * first, then the first ticket by id.
+ * The rows of one account, as csvLine's last two arguments: one for each valid
+ * ticket, a claimed one first, then one for answers saved without a ticket,
+ * unless the account's person has answered on a ticket since. An account with
+ * none of these shows the answers of its ended tickets.
+ * `sharedName` is the one name on its valid tickets, which the page shows for
+ * a blank profile.
  */
-function answersByUid(records) {
-  const byUid = new Map();
-  const invalid = (record) => (record.ticketStatus ?? 'valid') !== 'valid';
-  const sorted = [...records].sort((a, b) => (invalid(a) - invalid(b)) || (Boolean(a.unclaimed) - Boolean(b.unclaimed)) ||
-    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  for (const record of sorted) if (!byUid.has(record.uid)) byUid.set(record.uid, record);
-  return byUid;
+function accountRows({ user, sharedName, tickets, records, unclaimed }) {
+  const waiting = new Map(unclaimed.map((ticket) => [ticket.id, ticket]));
+  const answers = new Map(records.map((record) => [record.id, record]));
+  const known = new Set(tickets.map(({ id }) => id));
+  const rows = [
+    ...tickets.toSorted((a, b) => (waiting.has(a.id) - waiting.has(b.id)) || (a.id < b.id ? -1 : 1))
+      .map(({ id, name, status }) => ({ ticket: true, record: answers.get(id) ?? null, status, holder: name, waits: waiting.get(id) })),
+    ...records.filter(({ id }) => !known.has(id)).map((record) => ({ record, status: record.ticketStatus ?? 'valid', holder: '' })),
+  ];
+  const name = textKey(asText(user.displayName).trim() || sharedName);
+  const onlyTicket = tickets.filter(({ status }) => status === 'valid').length === 1;
+  // A claimed ticket can have an empty record, which holds only a consent.
+  const answeredSince = rows.some(({ record, status, holder, ticket }) => ticket && status === 'valid' &&
+    Object.keys(record?.answers ?? {}).length > 0 && (holder ? textKey(holder) === name : onlyTicket));
+  const valid = rows.filter(({ status, ticket }) => status === 'valid' && (ticket || !answeredSince));
+  const shown = valid.length ? valid : rows.filter(({ record }) => record);
+  return (shown.length ? shown : [{ record: null, holder: '' }]).map(({ record, holder, waits }) => ({
+    record, ticket: { ticketName: sharedName, ticketHolder: holder, ticketClaim: waits ? ticketClaimLabel([waits]) : '' },
+  }));
 }
 
 /** The byte-order mark, the lines, CRLF line ends. */
@@ -313,7 +334,7 @@ function readExportRequest(body) {
 
 /**
  * Read the accounts in request order, a getAll chunk at a time, and turn
- * each into its line as it arrives, so no whole account document outlives
+ * each into its lines as it arrives, so no whole account document outlives
  * its chunk. An absent account is skipped and counted. The file is refused
  * as soon as it would pass `maxBytes`.
  *
@@ -339,15 +360,18 @@ async function buildExport({ db, uids, ticketIds = [], config, maxBytes = MAX_EX
     const refs = chunk.map((uid) => db.collection(USERS).doc(uid));
     const snaps = await db.getAll(...refs);
     const accounts = snaps.filter((snap) => snap.exists).map((snap) => ({ id: snap.id, data: snap.data() }));
-    const { names, records, unclaimed } = await readStaffRegistration({ db, accounts, includeAnswers });
-    const answers = answersByUid(records);
-    const claims = Map.groupBy(unclaimed, ({ uid }) => uid);
+    const { names, tickets, records, unclaimed } = await readStaffRegistration({ db, accounts, includeAnswers });
+    const [ticketsOf, recordsOf, unclaimedOf] = [tickets, records, unclaimed].map((list) => Map.groupBy(list, ({ uid }) => uid));
     for (const snap of snaps) {
       if (!snap.exists) {
         skipped += 1;
         continue;
       }
-      add(csvLine(snap.data() || {}, config, questions, answers.get(snap.id) ?? null, names.get(snap.id) || '', ticketClaimLabel(claims.get(snap.id))));
+      const rows = accountRows({
+        user: snap.data() || {}, sharedName: names.get(snap.id) || '', tickets: ticketsOf.get(snap.id) ?? [],
+        records: recordsOf.get(snap.id) ?? [], unclaimed: unclaimedOf.get(snap.id) ?? [],
+      });
+      for (const { record, ticket } of rows) add(csvLine(snap.data() || {}, config, questions, record, ticket));
     }
   }
   // Holders with no account follow, one line for each unclaimed ticket. A
@@ -360,7 +384,8 @@ async function buildExport({ db, uids, ticketIds = [], config, maxBytes = MAX_EX
     const answers = new Map(records.map((record) => [record.id, record]));
     for (const id of chunk) {
       const holder = holders.get(id);
-      if (holder) add(csvLine({ email: holder.email }, config, questions, answers.get(id) ?? null, holder.name, ticketClaimLabel([holder])));
+      if (holder) add(csvLine({ email: holder.email }, config, questions, answers.get(id) ?? null,
+        { ticketName: holder.name, ticketHolder: holder.name, ticketClaim: ticketClaimLabel([holder]) }));
       else skipped += 1;
     }
   }

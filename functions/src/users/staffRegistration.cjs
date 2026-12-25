@@ -63,7 +63,7 @@ function unclaimedRecord({ id, ticket, uid }, order, hold) {
   if (!Object.keys(answers).length) return null;
   const questions = (Array.isArray(source.questions) ? source.questions : [])
     .filter((question) => Object.hasOwn(answers, question?.id));
-  return { id, uid, answers, questions, ticketStatus: ticket.status, unclaimed: true };
+  return { id, uid, name: ticketName(ticket), answers, questions, ticketStatus: ticket.status, unclaimed: true };
 }
 
 /**
@@ -113,7 +113,8 @@ async function readUnclaimedTickets({ db, tx }) {
  * Staff-only read for names, account details, the planning summary and the
  * audited CSV. One snapshot covers ticket ownership and answer movement.
  * With `accounts`, it covers those accounts and the `ticketIds` tickets.
- * The two do not mix: a caller sends one or the other.
+ * The two do not mix: a caller sends one or the other. `tickets` lists every
+ * ticket by its account, whatever its status and with or without answers.
  */
 async function readStaffRegistration({ db, accounts, ticketIds = [], includeAnswers = true }) {
   return db.runTransaction(async (tx) => {
@@ -138,22 +139,23 @@ async function readStaffRegistration({ db, accounts, ticketIds = [], includeAnsw
     const links = attendeeTicketLinks(usersForMatching, [...ticketsById.values()])
       .filter(({ id, uid }) => !selected || selected.has(uid) || namedTickets.has(id));
     const names = ticketHolderNames(links);
+    const held = links.map(({ id, uid, ticket }) => ({ id, uid, name: ticketName(ticket), status: ticket.status }));
     const waiting = links.filter(({ ticket }) => !ticket.claimedByUid);
     const orders = await unclaimedOrders(db, tx, waiting);
     const unclaimed = unclaimedTickets(waiting, orders, siteTeamKeys(usersForMatching));
-    if (!includeAnswers) return { names, records: [], unclaimed };
+    if (!includeAnswers) return { names, tickets: held, records: [], unclaimed };
 
     const records = savedAnswers.flatMap(({ id, data }) => {
       const ticket = ticketsById.get(id)?.data;
       if (!data.answers || (ticket && ticket.claimedByUid !== data.uid)) return [];
-      return [{ id, uid: data.uid, answers: data.answers, questions: data.questions, ticketStatus: ticket?.status ?? data.ticketStatus }];
+      return [{ id, uid: data.uid, name: ticket ? ticketName(ticket) : '', answers: data.answers, questions: data.questions, ticketStatus: ticket?.status ?? data.ticketStatus }];
     });
     const holds = await documentsById(tx, db.collection(HOLDS), waiting.map(({ id }) => id));
     for (const link of waiting) {
       const record = unclaimedRecord(link, orders.get(link.ticket.orderId), holds.get(link.id));
       if (record) records.push(record);
     }
-    return { names, records, unclaimed };
+    return { names, tickets: held, records, unclaimed };
   }, { readOnly: true });
 }
 

@@ -431,6 +431,17 @@ describe('AdminAttendees export', () => {
     expect(exportStatus()).toHaveTextContent('Exported 3 attendees');
   });
 
+  it('counts attendees, not rows, when the file has more rows than attendees', async () => {
+    callMock.mockClear();
+    callMock.mockResolvedValueOnce({ filename: 'attendees.csv', csv: 'x', rowCount: 4, skipped: 0 });
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows(three());
+    await act(async () => { fireEvent.click(exportButton()); });
+    expect(screen.getAllByRole('status').find((el) => el.textContent.startsWith('Exported'))).toHaveTextContent(
+      'Exported 3 attendees to attendees.csv. The file has 4 rows, because an attendee with more than one ticket has a row for each.',
+    );
+  });
+
   it('says the file may miss people when the list failed to refresh, until a server read', async () => {
     callMock.mockReset();
     callMock.mockResolvedValue({ filename: 'attendees.csv', csv: 'x', rowCount: 3, skipped: 0 });

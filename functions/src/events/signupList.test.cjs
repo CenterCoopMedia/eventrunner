@@ -17,7 +17,7 @@ const person = (fields) => ({
 });
 const ALL = [createGetEventSignupsHandler, createExportEventSignupsHandler, createDeleteEventSignupHandler, createResendEventNoticeHandler];
 
-function setup() {
+function setup({ site } = {}) {
   const db = makeFakeDb({
     'config/bootstrap': bootstrap,
     [`event_signups/${ADA}`]: person(),
@@ -34,7 +34,7 @@ function setup() {
       status(code) { this.statusCode = code; return this; },
       json(value) { this.body = value; return this; },
     };
-    await create({ db: from, auth, getConfig: async () => ({ bootstrap }), now: () => Date.parse('2027-01-04T10:00:00.000Z'), log: { error() {} } })(
+    await create({ db: from, auth, getConfig: async () => ({ bootstrap, event: { timezone: site } }), now: () => Date.parse('2027-01-04T10:00:00.000Z'), log: { error() {} } })(
       { method, headers: { authorization: `Bearer ${token}` }, body: { eventId: 'clinic', signupId: ADA, ...body } }, res,
     );
     return res;
@@ -73,11 +73,23 @@ test('the file has one line for each person, and a name cannot be a formula', as
   assert.deepEqual([res.body.filename, res.body.rowCount], ['signups-clinic-2027-01-04.csv', 2]);
   assert.equal(res.body.csv, `\uFEFF${[
     '"Name","Email","Status","Signed up at (UTC)","Cancelled at (UTC)"',
-    '"\'=HYPERLINK(""x"")","bo@example.org","Cancelled","2027-01-01T10:00:00.000Z","2027-01-03T10:00:00.000Z"',
-    '"Ada","ada@example.org","Signed up","2027-01-02T10:00:00.000Z",""', '',
+    '"\'=HYPERLINK(""x"")","bo@example.org","Cancelled","2027-01-01 10:00:00","2027-01-03 10:00:00"',
+    '"Ada","ada@example.org","Signed up","2027-01-02 10:00:00",""', '',
   ].join('\r\n')}`);
   const rows = await site.logs();
   assert.deepEqual([rows.length, rows[0].docPath, rows[0].details], [1, 'cmsEvents/clinic', { rowCount: 2 }]);
+});
+
+test('the file’s times are on the clock the page shows: the live event’s, the draft’s, then the site’s', async () => {
+  const site = setup({ site: 'America/Chicago' });
+  const header = async () => (await site.call(createExportEventSignupsHandler)).body.csv.split('\r\n')[0];
+  assert.match(await header(), /"Signed up at \(America\/Chicago\)","Cancelled at \(America\/Chicago\)"/);
+  await site.db.collection('cmsEvents_drafts').doc('clinic').set({ timezone: 'Europe/Paris' });
+  assert.match(await header(), /\(Europe\/Paris\)/);
+  await site.db.collection('cmsEvents').doc('clinic').set({ timezone: 'Pacific/Auckland' });
+  const { csv } = (await site.call(createExportEventSignupsHandler)).body;
+  assert.match(csv, /"Signed up at \(Pacific\/Auckland\)","Cancelled at \(Pacific\/Auckland\)"/);
+  assert.match(csv, /"Cancelled","2027-01-01 23:00:00","2027-01-03 23:00:00"/);
 });
 
 test('no file leaves when its audit row cannot be written', async () => {
