@@ -661,6 +661,23 @@ test('a refused email cannot be sent again once the names on the order were dele
   assert.deepEqual(await site.rows(), before);
 });
 
+test('after registration closes, a refused bank payment does not send the buyer back to order again', async () => {
+  const event = { ...config.event, timezone: 'UTC', registration: { closesAt: '2026-10-12T00:00' }, contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  for (const [language, closed, order, again, query] of [
+    ['en', 'Registration has closed, so you cannot place a new order. To ask about a ticket, write to help@example.org.', 'View your order', /place a new order and pay|Choose tickets/, ''],
+    ['es', 'La inscripción cerró, así que no puedes hacer un pedido nuevo. Para preguntar por una entrada, escribe a help@example.org.', 'Consulta tu pedido', /haz un pedido nuevo|Elige tus entradas/, '&lang=es'],
+  ]) {
+    const site = noticeSite({ 'ticket_orders/order-1': { ...BANK_FAILED, registrationLanguage: language } });
+    await sendPaymentNotice({ db: site.db, getConfig: async () => ({ ...config, event }), orderId: 'order-1', env, sendEmail: site.sendEmail, now: () => new Date('2026-10-12T00:00:00Z') });
+    const [{ html, text }] = site.sent;
+    assert.match(text, new RegExp(`${order}: https://event\\.example\\.org/tickets/status\\?orderId=order-1${query}\\n`));
+    for (const body of [html, text]) {
+      assert.ok(body.includes(closed), body);
+      assert.doesNotMatch(body, again);
+    }
+  }
+});
+
 test('a bank payment email that no longer says what is true is not sent again', async () => {
   const site = noticeSite({ 'ticket_orders/order-1': BANK_FAILED });
   await sendPaymentNotice({ db: site.db, getConfig, orderId: 'order-1', env, sendEmail: site.sendEmail });

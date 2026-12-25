@@ -24,6 +24,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { registrationClosed } from 'shared/config/lifecycle';
 import { resolveRegistrationAction } from 'shared/registration';
+import { ticketing } from '@generated/eventConfig.js';
 import { DEFAULT_REGISTRATION_LABEL, siteRegistrationOpen } from '../lib/useRegistrationLink.js';
 import { registrationEnded } from '../lib/registrationAvailability.js';
 import { useEventClock } from '../hooks/useEventClock.js';
@@ -659,11 +660,13 @@ export default function Tickets() {
         ) : null}
         {renderSavedCheckout()}
         {closedOrder ? <p role="status">{say(closedOrder)}</p> : null}
-        <p>
-          <Link to="/tickets/mine" className="underline">{text('View your tickets', 'Ver tus entradas')}</Link>
-          {' · '}
-          <Link to="/ticket/claim" className="underline">{text('Claim an existing ticket', 'Reclamar una entrada que ya tienes')}</Link>
-        </p>
+        {ticketing?.provider === 'none' ? null : (
+          <p>
+            <Link to="/tickets/mine" className="underline">{text('View your tickets', 'Ver tus entradas')}</Link>
+            {' · '}
+            <Link to="/ticket/claim" className="underline">{text('Claim an existing ticket', 'Reclamar una entrada que ya tienes')}</Link>
+          </p>
+        )}
       </>)}
     </article>
   );

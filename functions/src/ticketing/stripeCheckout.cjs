@@ -336,9 +336,6 @@ async function reserveCommerceOrder({
       }
     }
     const at = now();
-    if (!comp && registrationClosed(eventSnap.data(), at)) {
-      throw new CommerceError('sales-closed', 'Ticket sales are currently closed.');
-    }
     const rate = comp ? null : purchaserWindow(purchaserSnap?.data(), at);
     const promo = promoSnap?.exists ? promoSnap.data() : null;
     const priced = priceSelections({ catalog, request, at, event: eventSnap.data(), comp, promo });

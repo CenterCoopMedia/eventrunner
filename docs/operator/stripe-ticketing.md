@@ -124,7 +124,7 @@ Before live sales, the launch record must contain:
 - The correct final merchant, live mode, live credentials, endpoint, HTTPS origin, live-ready Stripe account, catalog revision, event capacity, and no copied test commerce records.
 - An incident contact, pause/rollback procedure, and the organizer's explicit approval to accept real payments.
 
-After approval, turn on **Publish tickets**, save while paused, and use **Reopen sales → Reopen new sales** with the release reason. Verify that **Get tickets** in the site header/home leads to `/tickets`, that the published offer and totals are correct, and that the workspace identifies **Live payments**. A test deployment identifies **Test mode**. Missing/unpublished catalogs, paused sales, closed windows, and exhausted capacity prevent new eligible purchases. These indicators do not replace the merchant's readiness decision.
+After approval, turn on **Publish tickets**, save while paused, and use **Reopen sales → Reopen new sales** with the release reason. Verify that **Get tickets** in the site header/home leads to `/tickets`, that the published offer and totals are correct, and that the workspace identifies **Live payments**. A test deployment identifies **Test mode**. Missing/unpublished catalogs, paused sales, closed windows, a passed **Registration closes** date in Event settings, and exhausted capacity prevent new eligible purchases. These indicators do not replace the merchant's readiness decision.
 
 ### Public free-ticket limits
 
