@@ -17,37 +17,70 @@ import {
 } from './helpers.mjs';
 
 test.describe('A published speaker who was never invited', () => {
-  let published;
+  const published = [];
   // A later spec in the shard would see one more person on the Speakers page
   // than the build has, and that page would move while it loads.
   test.afterAll(async () => {
-    if (!published) return;
-    for (const collection of ['speakers', 'speakers_public']) await adminDb().collection(collection).doc(published).delete();
+    for (const id of published) {
+      for (const collection of ['speakers', 'speakers_public']) await adminDb().collection(collection).doc(id).delete();
+    }
   });
 
-  test('signs in with their own address and reaches the speaker dashboard', async ({ page }) => {
-    const stamp = Date.now();
-    const email = `speaker-direct-${stamp}@example.test`;
+  const addSpeaker = async (stamp, email) => {
     const created = await callFunction('createSpeaker', {
       speaker: { firstName: 'Direct', lastName: `Speaker ${stamp}`, email, status: 'approved' },
     }, await adminIdToken());
     expect(created.status, JSON.stringify(created.body)).toBe(200);
-    const speakerId = created.body.speakerId;
-    published = speakerId;
-
-    await page.goto('/speaker/dashboard');
+    published.push(created.body.speakerId);
+    return created.body.speakerId;
+  };
+  const enterCode = async (page, email) => {
     const since = mailFileSize();
     await page.locator('#signin-email').fill(email);
     await page.getByRole('button', { name: /email me a code/i }).click();
     await page.locator('#signin-code').waitFor({ state: 'visible' });
     await page.locator('#signin-code').fill(await waitForOtpCode(since, email, 30000));
     await page.getByRole('button', { name: /^sign in$/i }).click();
+  };
+
+  test('signs in with their own address and reaches the speaker dashboard', async ({ page }) => {
+    const stamp = Date.now();
+    const email = `speaker-direct-${stamp}@example.test`;
+    const speakerId = await addSpeaker(stamp, email);
+    await page.goto('/speaker/dashboard');
+    await enterCode(page, email);
 
     await expect(page.getByRole('heading', { name: 'Speaker dashboard' })).toBeVisible();
     await expect(page).toHaveURL(/\/speaker\/dashboard$/);
     const speaker = (await adminDb().collection('speakers').doc(speakerId).get()).data();
     expect(speaker.status).toBe('approved');
     expect((await adminDb().collection('users').doc(speaker.uid).get()).data().speakerId).toBe(speakerId);
+  });
+
+  test('lands on the speaker dashboard, not on a profile form, and finds it again on a phone', async ({ page }) => {
+    const stamp = Date.now();
+    const email = `speaker-phone-${stamp}@example.test`;
+    await addSpeaker(stamp, email);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      globalThis.__shift = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) if (!entry.hadRecentInput) globalThis.__shift += entry.value;
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    await page.goto('/signin');
+    await enterCode(page, email);
+    await expect(page.getByRole('heading', { name: 'Speaker dashboard' })).toBeVisible();
+    // The attendee dashboard leads back to it.
+    await page.goto('/dashboard');
+    const link = page.locator('main').getByRole('link', { name: 'Speaker dashboard', exact: true });
+    await expect(link).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+    expect(await page.evaluate(() => globalThis.__shift), 'load shift on the dashboard').toBeLessThan(0.005);
+    await expect(page.getByText('Registration under review')).toHaveCount(0);
+    await page.screenshot({ path: 'test-results/speaker-first-screen-390.png' });
+    await link.click();
+    await expect(page).toHaveURL(/\/speaker\/dashboard/);
   });
 });
 

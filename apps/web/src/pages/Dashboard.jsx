@@ -11,6 +11,7 @@ import { useOutletContext } from 'react-router';
 import { siteHasRoute } from 'shared/routing';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import AdminEntryLink from '../components/AdminEntryLink.jsx';
+import SpeakerEntryLink from '../components/SpeakerEntryLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -103,7 +104,10 @@ export default function Dashboard() {
           </div>
         ) : null}
         {/* At the door this is the page a person opens to reach the ticket code. A request has no ticket. */}
-        {!requested && siteHasRoute('tickets/mine', features) ? <Link to="/tickets/mine" className={`${primaryActionClass} mt-md`}>{text('Your tickets', 'Tus entradas')}</Link> : null}
+        <div className="mt-md flex flex-wrap gap-sm empty:hidden">
+          {!requested && siteHasRoute('tickets/mine', features) ? <Link to="/tickets/mine" className={primaryActionClass}>{text('Your tickets', 'Tus entradas')}</Link> : null}
+          <SpeakerEntryLink account={accountViews} />
+        </div>
         <AdminEntryLink account={accountViews} />
       </header>
 

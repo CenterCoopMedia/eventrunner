@@ -70,7 +70,8 @@ export default function ProfileSidebar() {
     );
   }
 
-  const registrationLabel = features.events === true ? null : waitsForTicket(profile, attendeeAccess) ? NO_TICKET_LABEL : REGISTRATION_STATUS_LABELS[profile?.registrationStatus] ?? null;
+  const noRegistration = profile?.registrationStatus === 'pending' && attendeeAccess;
+  const registrationLabel = features.events === true || noRegistration ? null : waitsForTicket(profile, attendeeAccess) ? NO_TICKET_LABEL : REGISTRATION_STATUS_LABELS[profile?.registrationStatus] ?? null;
   // While public profiles are off, attendees alone see a profile set to public (functions/src/users/projection.cjs).
   const visibility = profile?.profileVisibility === 'public' && !features.publicAttendeeProfiles ? 'attendees_only' : profile?.profileVisibility;
   const visibilityLabel = features.events === true ? null : VISIBILITY_LABELS[visibility] ?? null;
