@@ -2478,6 +2478,17 @@
     /* An image with a percentage limit counts as no width at all when the row
        measures the name's longest word, and the word then broke. */
     [data-phone-header] .site-header-icon { flex: none; max-inline-size: none; }
+    /* At 200% text the icon grew with the name and left too little of the row
+       for its longest word. There the icon keeps its size, over the name, and
+       a logo or a drawing beside the name stands over it too. */
+    [data-phone-header] { container-type: inline-size; }
+    @container (max-width: 14rem) {
+      [data-phone-header] :is(.site-header-identity-block, .site-header-wordmark, .site-header-wordmark--both:not(:has(> .site-logo--banner)), .site-header-named, .nameplate__name > a > span) {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      [data-phone-header] .site-header-icon { inline-size: 1.25rem; block-size: 1.25rem; }
+    }
     [data-phone-header] .site-logo { --logo-min-block: 1.5rem; --logo-max-block: 2.5rem; }
     [data-phone-header] .site-logo.site-logo--banner { --logo-inline: calc(3rem * var(--logo-ratio)); max-block-size: 3rem; }
     .site-header-treatment .site-header-menu--icon { min-inline-size: 2.75rem; padding-inline: var(--space-xs); }
