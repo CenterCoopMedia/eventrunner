@@ -531,6 +531,8 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       const liveRefs = chunkIds.map((id) => db.collection(collection).doc(id));
       const draftSnaps = await db.getAll(...draftRefs);
       const liveSnaps = await db.getAll(...liveRefs);
+      const privateRefs = collection === SMALL_EVENTS_COLLECTION ? chunkIds.map((id) => db.collection('event_private').doc(id)) : [];
+      const privateSnaps = privateRefs.length > 0 ? await db.getAll(...privateRefs) : [];
       const alreadyLive = chunkIds.filter((id, j) => draftSnaps[j].exists
         && isAlreadyLive(draftSnaps[j].data(), liveSnaps[j].exists ? liveSnaps[j].data() : null));
       // A draft saved after the admin reviewed it is not published (#1790):
@@ -602,7 +604,9 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
         batch.set(db.collection('cmsVersionHistory').doc(), publication.version);
         // With the event, so no notice can leave before the choice is stored.
         if (collection === SMALL_EVENTS_COLLECTION && publishChangesNews(live, draft, now())) {
-          batch.set(db.collection('event_private').doc(docId), { quietEvent: emailSignups === false ? eventNews(draft) : null }, { merge: true });
+          batch.set(privateRefs[j], {
+            quietEvents: emailSignups === false ? [...(privateSnaps[j].data()?.quietEvents ?? []), eventNews(live)] : null,
+          }, { merge: true });
         }
         keptIds.push(docId);
         chunkPublished.push(docId);

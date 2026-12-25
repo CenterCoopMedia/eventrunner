@@ -21,8 +21,13 @@
  * Sending the stored values again
  * succeeds and writes nothing, so a repeated submit is safe.
  *
- * A new link for people who signed up needs the organizer's choice about the
+ * New details for people who signed up need the organizer's choice about the
  * email (noticeChoice.cjs).
+ *
+ * WITH A PUBLISH. One press of Publish saves these details and then the event.
+ * `publishFollows` stores `waitsForPublish`, so this write starts no email with
+ * the old date, and the publish ends the wait. If no publish comes, the hourly
+ * pass sends the email (events/notices.cjs).
  */
 
 const crypto = require('node:crypto');
@@ -33,6 +38,7 @@ const {
 const { SMALL_EVENTS_COLLECTION, smallEventSlugError } = require('shared/smallEvent');
 const { safeUrlHref } = require('shared/urlSafety');
 const { draftCollectionFor } = require('../cms/blockTypes.cjs');
+const { meetingNews } = require('./eventEmail.cjs');
 const { TOTALS, askAboutSignups } = require('./noticeChoice.cjs');
 
 const EVENT_PRIVATE = 'event_private';
@@ -63,7 +69,7 @@ function readMeetingRequest(body) {
   if (source.emailSignups !== undefined && typeof source.emailSignups !== 'boolean') {
     return { ok: false, message: 'emailSignups: must be true or false.' };
   }
-  return { ok: true, eventId: source.eventId, expectedRevision, joinUrl, joinNotes, emailSignups: source.emailSignups };
+  return { ok: true, eventId: source.eventId, expectedRevision, joinUrl, joinNotes, emailSignups: source.emailSignups, publishFollows: source.publishFollows === true };
 }
 
 /** @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps */
@@ -88,20 +94,24 @@ function createSaveEventMeetingHandler({ db, auth, getConfig, now = Date.now, lo
         ]);
         if (!live.exists && !draft.exists) return { code: 'missing' };
         // A publish can store its choice about the email here before any link is saved.
-        const stored = { joinUrl: null, joinNotes: null, revision: null, quietEvent: null, quietLink: false, ...snap.data() };
+        const stored = { joinUrl: null, joinNotes: null, revision: null, quietEvents: null, quietLinks: null, emailedNotes: null, ...snap.data() };
         if (stored.joinUrl === joinUrl && stored.joinNotes === joinNotes) return { revision: stored.revision };
         if (stored.revision !== request.expectedRevision) return { code: 'changed' };
         const event = live.data();
         const newLink = stored.joinUrl !== joinUrl;
-        if (newLink && request.emailSignups === undefined && event && !event.cancelled && event.format !== 'in_person' && Date.parse(event.endsAt) > now()) {
-          const ask = askAboutSignups([{ eventId, title: event.title, count: total.data()?.registered ?? 0 }]);
+        if (request.emailSignups === undefined && event && !event.cancelled && event.format !== 'in_person' && Date.parse(event.endsAt) > now()) {
+          const ask = askAboutSignups([{ eventId, title: event.title, count: total.data()?.registered ?? 0, notesOnly: !newLink }]);
           if (ask) return { ask };
         }
         const at = new Date(now());
         const revision = crypto.randomBytes(8).toString('hex');
+        const emailNotes = !newLink && request.emailSignups === true;
+        const quietLinks = request.emailSignups === false ? [...(stored.quietLinks ?? []), meetingNews(stored)] : null;
         tx.set(ref, {
-          joinUrl, joinNotes, revision, quietEvent: stored.quietEvent,
-          quietLink: newLink ? request.emailSignups === false : stored.quietLink, updatedAt: at, updatedBy: gate.uid,
+          joinUrl, joinNotes, revision, quietEvents: stored.quietEvents,
+          quietLinks: newLink || emailNotes ? quietLinks : stored.quietLinks,
+          emailedNotes: emailNotes ? revision : stored.emailedNotes,
+          waitsForPublish: request.publishFollows, updatedAt: at, updatedBy: gate.uid,
         });
         // The audit row names the event and never the link.
         tx.set(db.collection(ADMIN_LOGS).doc(), {
@@ -120,6 +130,12 @@ function createSaveEventMeetingHandler({ db, auth, getConfig, now = Date.now, lo
     }
     return res.status(200).json({ joinUrl, joinNotes, revision: outcome.revision });
   };
+}
+
+/** The emails about details that were saved for this publish can leave. */
+async function endPublishWait({ db, eventIds }) {
+  const snaps = await db.getAll(...eventIds.map((id) => db.collection(EVENT_PRIVATE).doc(id)));
+  await Promise.all(snaps.filter((snap) => snap.data()?.waitsForPublish).map(({ ref }) => ref.update({ waitsForPublish: false })));
 }
 
 /** Deployable exports. */
@@ -141,5 +157,6 @@ function buildHandlers() {
 module.exports = {
   get handlers() { return buildHandlers(); },
   createSaveEventMeetingHandler,
+  endPublishWait,
   EVENT_PRIVATE,
 };

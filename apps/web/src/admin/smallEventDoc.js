@@ -113,14 +113,22 @@ export function changedSmallEventFields(next, previous) {
   return changed;
 }
 
-/** Move the end with the start, or put it an hour later when it has none. */
+/**
+ * Move the end with the start, or put it an hour later when it has none. A date
+ * input gives no value, or the year 202, while a year is typed. So a start that
+ * goes blank leaves the event's `length` on the form for the one that follows.
+ */
 export function withStart(form, startsAt) {
   const start = Date.parse(startsAt ?? '');
-  if (!Number.isFinite(start)) return { ...form, startsAt };
-  const length = Date.parse(form.endsAt ?? '') - Date.parse(form.startsAt ?? '');
-  if (form.endsAt && !(length > 0)) return { ...form, startsAt };
-  return { ...form, startsAt, endsAt: new Date(start + (length > 0 ? length : HOUR)).toISOString() };
+  const length = form.startsAt ? Date.parse(form.endsAt ?? '') - Date.parse(form.startsAt) : form.length;
+  if (!Number.isFinite(start)) return { ...form, startsAt, length };
+  const next = { ...form, startsAt, length: undefined };
+  if (form.endsAt && !(length > 0)) return next;
+  return { ...next, endsAt: new Date(start + (length > 0 ? length : HOUR)).toISOString() };
 }
+
+/** An end chosen while the start is blank stays where it is when the start comes back. */
+export const withEnd = (form, endsAt) => ({ ...form, endsAt, length: undefined });
 
 /** Server words, `title: enter a title`, as a map of field to sentence. */
 export function errorMap(errors) {

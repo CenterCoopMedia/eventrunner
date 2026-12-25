@@ -50,6 +50,9 @@ export default function EventSignup({ id: eventId, event }) {
   const [full, setFull] = useState(false);
   const [failure, setFailure] = useState(null);
   const [done, setDone] = useState(null);
+  // The addresses that signed up on this page. The server keeps one place for each address and answers a
+  // second name as if it had one, so that nobody can learn who signed up. Only this page can say it.
+  const [used, setUsed] = useState([]);
   // The thank-you holds the form's height, so the page below does not rise.
   const [heldHeight, setHeldHeight] = useState(null);
 
@@ -76,6 +79,14 @@ export default function EventSignup({ id: eventId, event }) {
   const fullNotice = text('This event is full.', 'Este evento está completo.');
   const nameError = text('Enter your name.', 'Escribe tu nombre.');
   const emailError = text('Enter an email address, such as name@example.org.', 'Escribe un correo electrónico, como nombre@example.org.');
+  const usedError = text('You just used this address for another person. Enter a different one.', 'Acabas de usar esta dirección para otra persona. Escribe otra.');
+
+  /** Mark the fields and move to the first one. */
+  function mark(found) {
+    setErrors(found);
+    // After the render that marks the fields.
+    window.setTimeout(() => focusFirstError(formRef.current), 0);
+  }
 
   async function onSubmit(submitted) {
     submitted.preventDefault();
@@ -84,13 +95,13 @@ export default function EventSignup({ id: eventId, event }) {
     const found = {};
     if (!payload.name) found.name = nameError;
     if (!EMAIL_RE.test(payload.email)) found.email = emailError;
-    setErrors(found);
+    else if (used.includes(payload.email)) found.email = usedError;
     setFailure(null);
     if (Object.keys(found).length > 0) {
-      // After the render that marks the fields.
-      window.setTimeout(() => focusFirstError(formRef.current), 0);
+      mark(found);
       return;
     }
+    setErrors({});
     pendingRef.current = true;
     setSending(true);
     const result = await postPublicForm('submitEventSignup', {
@@ -108,7 +119,10 @@ export default function EventSignup({ id: eventId, event }) {
       setDone({ email: payload.email, emailed: result.emailed !== false });
       return;
     }
-    setFailure({ code: result.code, message: result.code ? failures[result.code] ?? failures.unconfirmed : result.error });
+    // The server's check is stricter than this form's, and its message starts with the field.
+    const field = result.code === 'bad-request' ? /^(name|email): /.exec(result.error)?.[1] : null;
+    if (field) mark({ [field]: field === 'name' ? nameError : emailError });
+    else setFailure({ code: result.code, message: result.code ? failures[result.code] ?? failures.unconfirmed : result.error });
   }
 
   const heading = <h2 id={`${id}-title`}>{text('Sign up', 'Inscríbete')}</h2>;
@@ -124,7 +138,7 @@ export default function EventSignup({ id: eventId, event }) {
           </p>
           {done.emailed ? <p className="organizer-quiet">{text('To cancel, use the link in that email.', 'Para cancelar, usa el enlace de ese correo.')}</p> : null}
           <button type="button" className={secondaryActionClass} onClick={() => {
-            if (done.emailed) { setName(''); setEmail(''); }
+            if (done.emailed) { setUsed([...used, done.email]); setName(''); setEmail(''); }
             setDone(null);
             // After the render that brings the form back.
             window.setTimeout(() => formRef.current?.querySelector('input')?.focus(), 0);
@@ -145,12 +159,13 @@ export default function EventSignup({ id: eventId, event }) {
           {full ? text('Have a place? We can email you again.', '¿Tienes un lugar? Te escribimos otra vez.')
             : online ? text('It is free. We email you the meeting link.', 'Es gratis. Te enviamos por correo el enlace de la reunión.')
               : text('It is free. We email you the details.', 'Es gratis. Te enviamos por correo los detalles.')}
+          {used.length > 0 ? ` ${text('Each person needs their own email address.', 'Cada persona necesita su propio correo electrónico.')}` : null}
         </p>
         <div className="organizer-signup__fields grid">
           <TextField label={text('Name', 'Nombre')} autoComplete="name" required maxLength={MAX_NAME_LENGTH}
             value={name} onChange={setName} readOnly={sending} error={errors.name} reserveError={nameError} />
           <TextField label={text('Email', 'Correo electrónico')} type="email" autoComplete="email" required
-            value={email} onChange={setEmail} readOnly={sending} error={errors.email} reserveError={emailError} />
+            value={email} onChange={setEmail} readOnly={sending} error={errors.email} reserveError={used.length > 0 ? usedError : emailError} />
         </div>
         {/* What functions/src/events/signup.cjs keeps, and why. It names the deletion only on a site where an operator
             turned it on (functions/src/maintenance/signupRetention.cjs). */}

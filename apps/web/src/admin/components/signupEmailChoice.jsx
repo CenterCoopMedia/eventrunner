@@ -1,5 +1,5 @@
 // The organizer's choice about the email for a change to a small event (#683).
-// The server refuses a publish or a new meeting link that changes what the
+// The server refuses a publish or new joining details that change what the
 // people signed up were told, until the call says whether to email them.
 import { useCallback, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -13,7 +13,9 @@ function words(signups) {
 }
 
 function SignupEmailDialog({ signups, confirmLabel, onAnswer }) {
-  const [email, setEmail] = useState(true);
+  // New joining notes can be a corrected spelling, so staff choose that email themselves.
+  const notesOnly = signups.some((event) => event.notesOnly);
+  const [email, setEmail] = useState(!notesOnly);
   const dialogRef = useRef(null);
   const headingRef = useRef(null);
   const headingId = useId();
@@ -24,7 +26,9 @@ function SignupEmailDialog({ signups, confirmLabel, onAnswer }) {
       className="admin-modal max-w-[48ch] rounded-admin-panel border-admin-strong border-admin-rule-strong bg-admin-ground-raised p-md font-admin-ui text-admin-base text-admin-ink">
       <div className="grid gap-md">
         <h2 ref={headingRef} id={headingId} tabIndex={-1} className="font-admin-ui text-admin-lg font-bold text-admin-ink">People have signed up</h2>
-        <CheckboxField label={words(signups)} hint="Clear this to make the change without an email." checked={email} onChange={setEmail} />
+        <CheckboxField label={words(signups)} hint={notesOnly
+          ? 'Only “How to join” changed. Tick this if people need the new text, such as a new passcode.'
+          : 'Clear this to make the change without an email.'} checked={email} onChange={setEmail} />
         <div className="flex flex-wrap gap-xs">
           <button type="button" className={primaryButtonClass} onClick={() => onAnswer(email)}>{confirmLabel}</button>
           <button type="button" className={secondaryButtonClass} onClick={() => onAnswer(null)}>Go back</button>
@@ -36,8 +40,8 @@ function SignupEmailDialog({ signups, confirmLabel, onAnswer }) {
 
 /**
  * `call` that asks when the server wants the choice, then sends the same
- * request with the answer. Going back throws `cancelledMessage`, and nothing
- * has changed.
+ * request with the answer and gives it back as `emailSignups`. Going back
+ * throws `cancelledMessage`, and nothing has changed.
  *
  * @param {Function} call from useAdminApi
  * @param {{ confirmLabel?: string, cancelledMessage?: string }} [words]
@@ -52,7 +56,7 @@ export function useSignupEmailChoice(call, { confirmLabel = 'Publish', cancelled
       const emailSignups = await new Promise((answer) => { setQuestion({ signups: error.signups, answer }); });
       setQuestion(null);
       if (emailSignups === null) throw Object.assign(new Error(cancelledMessage), { contentPublishResult: true });
-      return call(name, { ...body, emailSignups }, ...options);
+      return { ...await call(name, { ...body, emailSignups }, ...options), emailSignups };
     }
   }, [call, cancelledMessage]);
   const dialog = question ? createPortal(

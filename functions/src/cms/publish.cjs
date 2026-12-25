@@ -32,6 +32,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/errors.cjs');
 const { confirmationVersion, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { askBeforePublish } = require('../events/noticeChoice.cjs');
+const { endPublishWait } = require('../events/meeting.cjs');
 const { SMALL_EVENTS_COLLECTION, smallEventPublishErrors } = require('shared/smallEvent');
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('./blockTypes.cjs');
 const { syncSectionContent } = require('./sectionVisibility.cjs');
@@ -340,6 +341,7 @@ function createCmsPublishHandler({
       for (const [collection, docIds] of ordered) {
         results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, reviewedAt: reviewedAt?.[collection], emailSignups });
         if (collection === 'cmsPages') await syncSectionContent({ db });
+        if (collection === SMALL_EVENTS_COLLECTION) await endPublishWait({ db, eventIds: docIds });
       }
     } catch (err) {
       log.error('cmsPublish failed part-way', err);

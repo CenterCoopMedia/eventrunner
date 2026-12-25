@@ -16,7 +16,7 @@ import { useDeletedRecord } from '../deletionUndo.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { summarizePublish } from '../publishResult.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
-import { changedSmallEventFields, copiedEventForm, meetingLinkIn, needsMeetingLink, slugFor, smallEventFields, smallEventForm, smallEventFormErrors, withStart, withoutMeetingLink } from '../smallEventDoc.js';
+import { changedSmallEventFields, copiedEventForm, meetingLinkIn, needsMeetingLink, slugFor, smallEventFields, smallEventForm, smallEventFormErrors, withEnd, withStart, withoutMeetingLink } from '../smallEventDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
@@ -196,8 +196,10 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const field = (key) => ({ label: LABELS[key], value: form[key], onChange: set(key), error: errorFor(key) });
   const timeProblem = (key) => (problem) => setTimeProblems((current) => (current[key] === problem ? current : { ...current, [key]: problem }));
 
-  async function storeMeeting(id) {
-    if (await (meetingRef.current?.save(id) ?? true)) return;
+  /** @returns {Promise<boolean|undefined>} the choice about the email, when it also holds for the publish that follows */
+  async function storeMeeting(id, publish) {
+    const stored = await (meetingRef.current?.save(id, publish ? call : undefined) ?? {});
+    if (stored) return stored.emailSignups;
     throw Object.assign(new Error('The meeting details were not saved. Read the message under Meeting link, then try again.'), { contentPublishResult: true });
   }
 
@@ -227,6 +229,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       body.moveTo = slug;
     }
     let stage = 'save';
+    let emailSignups;
     try {
       let saved;
       if (creating) {
@@ -236,7 +239,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         }
       } else {
         // A link that left the description must be stored before the event is.
-        await storeMeeting(docId);
+        emailSignups = await storeMeeting(docId, publish);
         editConflict.refuseReverts(fields, row?.current);
         const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
         saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}),
@@ -262,12 +265,12 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       }
       if (creating && isCurrentRecord()) {
         stage = 'meeting';
-        await storeMeeting(slug);
+        emailSignups = await storeMeeting(slug, publish);
       }
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
-        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [slug], reviewedAt: savedStamp(COLLECTION, slug, saved) });
+        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [slug], reviewedAt: savedStamp(COLLECTION, slug, saved), emailSignups });
         const verdict = summarizePublish(response, COLLECTION, [slug], 'events');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
         if (isCurrentRecord()) version.published();
@@ -373,7 +376,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
 
         <TimeZoneField label={LABELS.timezone} value={form.timezone} onChange={set('timezone')} error={errorFor('timezone')} />
         {time('startsAt', (value) => patch('startsAt', (current) => withStart(current, value)))}
-        {time('endsAt', set('endsAt'))}
+        {time('endsAt', (value) => patch('endsAt', (current) => withEnd(current, value)))}
         <TextField {...field('linkUrl')} inputMode="url" hint="Only for an event with a site of its own, such as a conference. The list then links there, and the event has no page here." />
         <SelectField {...field('format')} options={FORMATS} width="sm" />
         {inPerson ? <TextField {...field('venueName')} /> : null}

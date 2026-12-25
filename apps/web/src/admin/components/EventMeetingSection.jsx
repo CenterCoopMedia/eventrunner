@@ -67,19 +67,26 @@ export default function EventMeetingSection({ actionsRef, eventId, linkMissing, 
     return false;
   }
 
-  /** @returns {Promise<boolean>} whether everything typed here is stored */
-  async function store(id) {
-    if (!unsaved) return true;
+  /**
+   * @param {string} id
+   * @param {Function} [publishCall] the call of a publish that follows. The email then waits for that publish.
+   * @returns {Promise<false | { emailSignups?: boolean }>} false when something typed here is not stored, or the
+   *   choice about the email that also holds for the publish. "No" to new notes says nothing about a new date.
+   */
+  async function store(id, publishCall) {
+    if (!unsaved) return {};
     if (savingRef.current) return false;
     savingRef.current = true;
     setSaving(true);
     setResult(null);
     setRefused(null);
     try {
-      const stored = await call('saveEventMeeting', { eventId: id, ...form, expectedRevision: revision });
+      const stored = await (publishCall ?? call)('saveEventMeeting', {
+        eventId: id, ...form, expectedRevision: revision, ...(publishCall ? { publishFollows: true } : {}),
+      });
       setEditor((current) => ({ ...current, form: same(current.form, form) ? textOf(stored) : current.form, saved: textOf(stored), revision: stored.revision }));
       setResult({ tone: 'ok', message: 'Meeting details saved.' });
-      return true;
+      return { emailSignups: stored.emailSignups || form.joinUrl !== saved.joinUrl ? stored.emailSignups : undefined };
     } catch (err) {
       const shown = contentError(err, { named: FIELD_NAMES, fallback: 'The meeting details were not saved. Try again.' });
       if (isFieldRefusal(shown)) setRefused(shown);

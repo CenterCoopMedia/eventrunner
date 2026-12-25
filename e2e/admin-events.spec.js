@@ -305,7 +305,7 @@ test.describe.serial('the events admin', () => {
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await expect(editor.getByText('Published.')).toBeVisible();
-    expect((await doc(`event_private/${ID}`).get()).data().quietEvent).toBeTruthy();
+    expect((await doc(`event_private/${ID}`).get()).data().quietEvents).toHaveLength(1);
     await editor.getByRole('link', { name: 'See who signed up' }).press('Enter');
     await expect(page.getByRole('heading', { name: 'E2E records clinic: 3 of 30 places taken' })).toBeVisible();
   });

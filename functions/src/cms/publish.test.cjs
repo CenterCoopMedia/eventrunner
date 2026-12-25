@@ -1023,7 +1023,7 @@ test('a publish asks about the email when it changes an event that people signed
     const { revision, ...fields } = live;
     const db = makeFakeDb({
       'cmsEvents/clinic': live, 'cmsEvents_drafts/clinic': { ...fields, ...change, status: 'dirty', basedOnRevision: revision },
-      'event_private/clinic': { joinUrl: 'https://meet.example.org/a', quietEvent: 'older' }, ...docs,
+      'event_private/clinic': { joinUrl: 'https://meet.example.org/a', quietEvents: ['older'], waitsForPublish: true }, ...docs,
     });
     const res = fakeRes();
     await createStampedPublishHandler(deps(db))(req({ body: { collection: 'cmsEvents', docIds: ['clinic'], ...body } }), res);
@@ -1035,17 +1035,19 @@ test('a publish asks about the email when it changes an event that people signed
     assert.match(asked.res.body.error.message, /^24 people signed up for Clinic\./);
     assert.equal(asked.db.read('cmsEvents', 'clinic').revision, 1);
     assert.equal(asked.db.ids('cmsPublishQueue').length, 0);
+    assert.equal(asked.stored.waitsForPublish, true);
 
     const loud = await publish(change, { emailSignups: true });
-    assert.deepEqual([loud.res.statusCode, loud.stored.quietEvent, loud.stored.joinUrl], [200, null, 'https://meet.example.org/a']);
+    assert.deepEqual([loud.res.statusCode, loud.stored.quietEvents, loud.stored.joinUrl], [200, null, 'https://meet.example.org/a']);
+    assert.equal(loud.stored.waitsForPublish, false, 'the email about details saved for this publish can leave');
     const quiet = await publish(change, { emailSignups: false });
     assert.equal(quiet.res.statusCode, 200);
-    assert.equal(quiet.stored.quietEvent, eventNews({ ...live, ...change }));
+    assert.deepEqual(quiet.stored.quietEvents, ['older', eventNews(live)], 'the news of the people who get no email');
     const [row] = quiet.db.ids('cmsPublishQueue');
     assert.equal(quiet.db.read('cmsPublishQueue', row).emailSignups, false, 'a resumed publish keeps the answer');
   }
   const text = await publish({ title: 'Records clinic', description: '<p>New</p>' });
-  assert.deepEqual([text.res.statusCode, text.stored.quietEvent], [200, 'older'], 'a text edit asks nothing and changes no choice');
+  assert.deepEqual([text.res.statusCode, text.stored.quietEvents, text.stored.waitsForPublish], [200, ['older'], false], 'a text edit asks nothing and changes no choice');
   assert.equal((await publish({ venueName: 'Town hall' }, {}, {})).res.statusCode, 200, 'nobody signed up');
   assert.equal((await publish({ venueName: 'Town hall' }, { emailSignups: 'yes' })).res.statusCode, 400);
 });
