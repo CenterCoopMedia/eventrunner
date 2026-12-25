@@ -573,6 +573,9 @@ describe('the proof', () => {
 
   it('previews the session page a shared link lands on', async () => {
     await import('../../pages/SessionDetail.jsx');
+    // The first in document id order, the order of a live answer.
+    const [first] = scheduleData.filter((session) => session.visible !== false)
+      .sort((x, y) => (x.id < y.id ? -1 : 1));
     // PROOF_PAGES covers the routes a visitor navigates to, and session
     // detail, the one page most visitors reach first — the page where a theme meets one session's own type, room,
     // and speakers.
@@ -580,7 +583,7 @@ describe('the proof', () => {
     fireEvent.change(getByLabelText('Page'), { target: { value: 'session' } });
     await waitFor(() =>
       expect(
-        within(frame()).getByRole('heading', { level: 1, name: scheduleData.find((session) => session.visible !== false).title }),
+        within(frame()).getByRole('heading', { level: 1, name: first.title }),
       ).toBeInTheDocument(),
     );
     expect(screen.getAllByText(/Session · light · 1440px/).length).toBeGreaterThan(0);
