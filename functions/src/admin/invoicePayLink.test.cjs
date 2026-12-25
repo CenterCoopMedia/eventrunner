@@ -552,6 +552,22 @@ test('a bank payment through a link that ran out closes the newer link here and 
   assert.deepEqual(env.fake.calls.expire, [newer]);
 });
 
+test('a refusal that arrives before its late completion ends a link that ran out, and the newer link stays open', async () => {
+  const env = setup();
+  const made = await env.call({ action: 'createPayLink', invoiceId: ID });
+  const { sessionId } = made.body.invoice.payLinks[0];
+  env.fake.pay(sessionId, { payment_status: 'unpaid' });
+  const completed = env.fake.delivery('evt_bank_1', 'checkout.session.completed', sessionId);
+  env.advance(LINK_LIFETIME_MS + 60_000);
+  assert.equal((await env.call({ action: 'createPayLink', invoiceId: ID })).statusCode, 200);
+  assert.equal(env.stored().payLinks[0].status, 'expired');
+  const refused = await env.deliver(env.fake.delivery('evt_bank_2', 'checkout.session.async_payment_failed', sessionId));
+  assert.equal(refused.body.invoice, 'bank-refused');
+  await env.deliver(completed);
+  assert.deepEqual(env.stored().payLinks.map((link) => link.status), ['failed', 'open']);
+  assert.deepEqual(env.fake.calls.expire, []);
+});
+
 test('a bank payment that starts before the create answer arrives is matched, and its answer keeps the wait', async () => {
   const env = setup();
   const sessions = env.fake.client.checkout.sessions;
