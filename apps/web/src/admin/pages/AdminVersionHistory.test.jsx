@@ -756,6 +756,7 @@ describe('restoring a version', () => {
         section: 'hero', field: 'subtitle', blockType: 'text', value: 'Three days of workshops.', order: DELETE_FIELD_SENTINEL,
       },
       visible: true,
+      restore: true,
     });
     expect(callMock.mock.calls.some(([name]) => name === 'cmsPublish')).toBe(false);
     expect(screen.getByText(/is now the draft/).closest('[tabindex="-1"]')).toHaveFocus();
@@ -771,17 +772,36 @@ describe('restoring a version', () => {
 
   it('keeps a refused destructive restore open, shows its rule, and clears the busy state', async () => {
     await renderPage(undefined, {
-      others: { cmsUpdateContent: serverError(400, 'bad-request', 'title: enter a public title') },
+      others: {
+        cmsUpdateContent: Object.assign(serverError(400, 'bad-request', 'title: enter a public title'), {
+          fieldErrors: [{ field: 'title', message: 'Title: enter a public title' }],
+        }),
+      },
     });
     reportRecord({ drafts: [{ ...CLEAN_DRAFT, value: 'Unpublished idea', status: 'dirty' }] });
     fireEvent.click(within(versionItem(1)).getByRole('button', { name: 'Restore version 1' }));
     const confirm = screen.getByRole('region', { name: 'Restore version 1?' });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Restore as draft' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('This version could not be restored. Try again or edit the current draft.');
+    expect(alert).toHaveTextContent('The restore did not finish. Title: enter a public title');
     expect(alert.parentElement).toHaveFocus();
     expect(screen.getByRole('region', { name: 'Restore version 1?' })).toBeInTheDocument();
     expect(within(confirm).getByRole('button', { name: 'Restore as draft' })).toBeEnabled();
+  });
+
+  it('says what a restored session came back without', async () => {
+    const session = { title: 'Panel', dayId: 'day-1', startTime: '09:00', endTime: '10:00', speakerIds: ['rae', 'sam'] };
+    await renderPage('/admin/versions/cmsSchedule/panel', {
+      pages: [{ entries: [entry(1, { docPath: 'cmsSchedule/panel', fields: session })], nextCursor: null }],
+      others: { cmsCreateContent: { status: 'dirty', leftOut: { speakers: 2, place: true, track: true, parent: true } } },
+    });
+    act(() => {
+      listeners.get('cmsSchedule').onNext([]);
+      listeners.get('cmsSchedule_drafts').onNext([]);
+    });
+    fireEvent.click(within(versionItem(1)).getByRole('button', { name: 'Restore version 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore as draft' }));
+    expect(await screen.findByText('Version 1 is now the draft. Nothing is on the site until you publish. Restored without 2 speakers who were deleted, a room that was removed, a track that was removed and the session it was part of, which was deleted.')).toBeInTheDocument();
   });
 
   it('keeps Publish now available when publishing the restored draft is refused', async () => {

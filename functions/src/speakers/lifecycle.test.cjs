@@ -11,6 +11,7 @@ const {
 } = require('./lifecycle.cjs');
 const { makeSpeakersDb: makeBareSpeakersDb } = require('./speakersFake.cjs');
 const { draftStamp } = require('../cms/store.cjs');
+const { hasAttendeeAccess } = require('shared/registration');
 
 /** A delete from a screen that shows the speaker as stored now. */
 async function applyDeleteSpeaker({ db, speakerId, ...rest }) {
@@ -173,6 +174,27 @@ test('a hard delete of a removed speaker clears removedSpeakerId and leaves anot
   assert.equal(result.ok, true);
   assert.equal(db.read('users', 'u1').removedSpeakerId, null);
   assert.equal(db.read('users', 'u1').speakerId, 's2');
+});
+
+test('a hard delete ends speaker access and keeps the attendee access the account had', async () => {
+  const speaker = { firstName: 'A', lastName: 'B', slug: 'a-b', status: 'approved', uid: 'u1' };
+  const after = async (user) => {
+    const db = makeSpeakersDb({ 'speakers/s1': speaker, 'users/u1': { uid: 'u1', ...user } });
+    const result = await applyDeleteSpeaker({ db, speakerId: 's1', actor: ACTOR, now: NOW });
+    assert.equal(result.ok, true);
+    const { speakerId, removedSpeakerId = null, registrationStatus } = db.read('users', 'u1');
+    return { speakerId, removedSpeakerId, access: hasAttendeeAccess({ speakerId, removedSpeakerId, registrationStatus }) };
+  };
+  const kept = { speakerId: null, removedSpeakerId: 's1', access: true };
+  const none = { speakerId: null, removedSpeakerId: null, access: false };
+  assert.deepEqual(await after({ speakerId: 's1', registrationStatus: 'pending' }), kept);
+  // First marked removed, then deleted.
+  assert.deepEqual(await after({ speakerId: null, removedSpeakerId: 's1', registrationStatus: 'pending' }), kept);
+  // A revoke outlasts the record.
+  assert.deepEqual(await after({ speakerId: 's1', registrationStatus: 'revoked' }), none);
+  assert.deepEqual(await after({ speakerId: null, removedSpeakerId: 's1', registrationStatus: 'revoked' }), none);
+  // An account that does not hold this record gains nothing.
+  assert.deepEqual(await after({ speakerId: null, registrationStatus: 'pending' }), none);
 });
 
 test('a soft delete of an unlinked speaker touches only the speaker', async () => {

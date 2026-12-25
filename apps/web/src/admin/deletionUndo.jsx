@@ -6,7 +6,7 @@ import BusyLabel from '../components/BusyLabel.jsx';
 import { useAdminApi } from './adminApi.js';
 import { COLLECTION_CHOICES } from './collectionWords.js';
 import AdminIconControl from './components/AdminIconControl.jsx';
-import { afterRestoreFor } from './components/RecordRecovery.jsx';
+import { afterRestoreFor, leftOutWords } from './components/RecordRecovery.jsx';
 import { Notice, linkButtonClass, secondaryButtonClass } from './components/formControls.jsx';
 import { plannerMessage } from './plannerErrors.js';
 import './components/toast.css';
@@ -165,15 +165,15 @@ function DeletionResult({ record, owningPageId, fallback }) {
       if (entry?.revision !== record.publishedRevision) throw new Error('That published version is not available. Open version history to inspect the saved versions.');
       const request = helpers.restoreRequestFor(record.collection, record.docId, entry, null, { pageId: owningPageId });
       if (!request) throw new Error('This saved version cannot be restored to its page. Open version history to inspect it.');
-      await call(request.endpoint, request.body);
-      setState({ phase: 'restored', error: null });
+      const saved = await call(request.endpoint, request.body);
+      setState({ phase: 'restored', error: null, leftOut: saved?.leftOut });
     } catch (error) {
       setState({ phase: 'error', error: plannerMessage(error?.fieldErrors?.[0]?.message ?? error?.message) });
     }
   }
 
   let message = record.message ?? `${name} deleted.`;
-  if (state.phase === 'restored') message = `The ${noun} is back as a draft. Publish it to show it on the site.${afterRestoreFor(record.collection)}`;
+  if (state.phase === 'restored') message = `The ${noun} is back as a draft. Publish it to show it on the site.${leftOutWords(state.leftOut)}${afterRestoreFor(record.collection)}`;
   else if (state.error) message += ` Undo did not finish. ${state.error}`;
   else if (record.collection === 'cmsSchedule' && record.removedMaterials > 0) message += ' Its materials were deleted too. Undo is not available.';
   else if (record.collection === 'cmsOrganizations' && (record.removedRepresentatives > 0 || record.removedQueuedEdit)) {

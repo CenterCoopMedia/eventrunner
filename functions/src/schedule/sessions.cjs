@@ -80,6 +80,7 @@ const { sessionClockMinutes } = require('shared/time');
 const { PLACE_ID_RE } = require('shared/venue');
 const { isSafeUrl, safeUrlHref } = require('shared/urlSafety');
 const { isValidDocId } = require('../cms/store.cjs');
+const { validateSpeakerIdsShape, findMissingSpeakerIds } = require('../speakers/references.cjs');
 
 /** The live sessions collection and its draft sibling (§8.4). */
 const SESSIONS = 'cmsSchedule';
@@ -834,6 +835,45 @@ async function validateSessionStructure({ db, tx = null, docId, fields }) {
 }
 
 /**
+ * A restored version without the speakers, room, track and parent session that
+ * were deleted after it was published. A deleted speaker or session cannot be
+ * made again under its id, so the checks above would refuse the version for
+ * good. Only a restore calls this: in any other save a missing record is a
+ * mistake to name.
+ *
+ * @param {{ db: object, tx: object, fields: object }} args
+ * @returns {Promise<{ fields: object, leftOut: { speakers?: number, place?: true, track?: true, parent?: true }|null }>}
+ *   `leftOut` is what the page tells the person, or null for nothing
+ */
+async function dropGoneReferences({ db, tx, fields }) {
+  const kept = { ...fields };
+  const leftOut = {};
+
+  const speakers = validateSpeakerIdsShape(fields.speakerIds);
+  const gone = speakers.ok ? await findMissingSpeakerIds({ db, tx, speakerIds: speakers.speakerIds }) : [];
+  if (gone.length > 0) {
+    kept.speakerIds = speakers.speakerIds.filter((id) => !gone.includes(id));
+    leftOut.speakers = gone.length;
+  }
+
+  const event = await readEventDoc({ db, tx });
+  const readEvent = async () => event;
+  if (!(await checkSessionPlace({ db, tx, fields, readEvent })).ok) {
+    kept.placeId = null;
+    leftOut.place = true;
+  }
+  if (!(await checkSessionTrack({ db, tx, fields, readEvent })).ok) {
+    kept.track = null;
+    leftOut.track = true;
+  }
+  if (hasParent(fields) && isValidDocId(fields.parentId) && !(await readSession({ db, tx, docId: fields.parentId }))) {
+    kept.parentId = null;
+    leftOut.parent = true;
+  }
+  return { fields: kept, leftOut: Object.keys(leftOut).length > 0 ? leftOut : null };
+}
+
+/**
  * The session's fields with `recordingUrl` in canonical form.
  *
  * Validation says whether a string MAY be stored; this says what gets
@@ -870,6 +910,7 @@ module.exports = {
   checkSchedulePublishSet,
   oneSegment,
   validateSessionStructure,
+  dropGoneReferences,
   internals: {
     SESSIONS,
     SESSIONS_DRAFTS,

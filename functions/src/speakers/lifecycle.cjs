@@ -17,7 +17,8 @@
  *      waiting to happen, and seam #1 REJECTS a save naming a missing
  *      speaker, so a dangling draft reference would make the session
  *      un-saveable until an admin hand-edited it,
- *   3. clears `users/{uid}.speakerId` when `speakers.uid` is set,
+ *   3. clears `users/{uid}.speakerId` when `speakers.uid` is set, and keeps
+ *      that account's attendee access,
  *   4. deletes `speakers_public/{id}`,
  *   5. deletes `speakers/{id}`, logistics, the slug reservation, and the
  *      speaker's invitation records.
@@ -246,14 +247,20 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, seen, actor, no
       // Both halves of the pair in the same commit (seam #3). A `uid` that
       // names an account which no longer exists clears nothing rather than
       // failing the delete — the link is already broken in that direction.
-      // A removed speaker's account may since hold another speaker; only
-      // the fields that name this one are cleared.
+      // As in the soft delete above, the person loses the speaker listing and
+      // not their attendee access (#1815), so `removedSpeakerId` stays after
+      // the record is gone. It is only a mark: nothing looks the record up by
+      // it. A revoked account gets no mark, and an account that now holds
+      // another speaker has its access from that one.
       if (userRef && userSnap?.exists) {
         const user = userSnap.data() || {};
-        const clear = {};
-        if (user.speakerId === speakerId) clear.speakerId = null;
-        if (user.removedSpeakerId === speakerId) clear.removedSpeakerId = null;
-        if (Object.keys(clear).length) tx.set(userRef, { ...clear, updatedAt: at }, { merge: true });
+        const linked = user.speakerId === speakerId;
+        const marked = user.removedSpeakerId === speakerId;
+        const patch = linked ? { speakerId: null } : {};
+        if (user.registrationStatus !== 'revoked' && (linked || (marked && user.speakerId == null))) {
+          patch.removedSpeakerId = speakerId;
+        } else if (marked) patch.removedSpeakerId = null;
+        if (Object.keys(patch).length) tx.set(userRef, { ...patch, updatedAt: at }, { merge: true });
       }
       tx.delete(publicRef);
       tx.delete(speakerRef);

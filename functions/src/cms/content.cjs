@@ -52,6 +52,7 @@ const {
   validateSessionStructure,
   normalizeSessionRecordingUrl,
   checkSessionDeletable,
+  dropGoneReferences,
 } = require('../schedule/sessions.cjs');
 const {
   ORGANIZATIONS_COLLECTION,
@@ -213,7 +214,8 @@ function validateFields(fields) {
  * blank name on the public schedule. So every session save reads each id
  * and REJECTS the write, naming the id, when the speaker does not exist.
  * Rejecting is right rather than silently dropping — an id nobody meant to
- * send is a bug to surface, not data to discard.
+ * send is a bug to surface, not data to discard. A restore is the exception:
+ * withoutGoneReferences runs before this check.
  *
  * The check runs over the RESULT of the merge, not just the payload: a
  * session whose stored draft already names a missing speaker must not be
@@ -245,6 +247,12 @@ async function checkSpeakerReferences({ db, tx = null, collection, fields }) {
   const verdict = await validateSpeakerReferences({ db, tx, value: fields.speakerIds });
   if (!verdict.ok) return { ok: false, message: verdict.errors.join('; ') };
   return { ok: true, fields: { ...fields, speakerIds: verdict.speakerIds } };
+}
+
+/** The fields a save stores, and for a restored session what they leave out (dropGoneReferences). */
+async function withoutGoneReferences({ db, tx, collection, restore, fields }) {
+  if (restore !== true || collection !== 'cmsSchedule') return { fields, leftOut: null };
+  return dropGoneReferences({ db, tx, fields });
 }
 
 /**
@@ -536,6 +544,12 @@ class RequestError extends Error {
   }
 }
 
+/** The next `reviewRevision` of a pitch, so an open review page sees the change. */
+function nextReviewRevision(pitch) {
+  const { reviewRevision } = pitch.data();
+  return (Number.isSafeInteger(reviewRevision) ? reviewRevision : 0) + 1;
+}
+
 /** Shared admin-POST preamble. Sends the response itself on failure. */
 async function gateAdminPost({ auth, db, getConfig }, req, res) {
   if (req.method !== 'POST') {
@@ -601,6 +615,7 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
     const { collection, docId, extraFields } = target;
     const addressError = pageAddressError(collection, docId);
     if (addressError) return badRequest(res, addressError);
+    const restore = req.body?.restore === true;
 
     // ONE transaction: the live-doc existence check, the speaker-reference
     // reads, and the draft write. See checkSpeakerReferences — a reference
@@ -612,6 +627,7 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
     // have produced, instead of clobbering the first writer's draft.
     let docPath;
     let savedAt;
+    let leftOut = null;
     try {
       docPath = await db.runTransaction(async (tx) => {
         const liveSnap = await tx.get(db.collection(collection).doc(docId));
@@ -622,14 +638,17 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
         // runs on what will actually be written: a caller dropping
         // `speakerIds` entirely is removing the reference set, not
         // submitting a malformed one.
-        const references = await checkSpeakerReferences({
+        const saved = await withoutGoneReferences({
           db,
           tx,
           collection,
+          restore,
           fields: sanitizeRichTextFields(
             omitDeletedFields(withoutSeedFlag({ ...checked.fields, ...extraFields })),
           ),
         });
+        leftOut = saved.leftOut;
+        const references = await checkSpeakerReferences({ db, tx, collection, fields: saved.fields });
         if (!references.ok) throw new RequestError(400, 'bad-request', references.message);
 
         const contract = checkBlockContract({ collection, fields: references.fields });
@@ -671,7 +690,10 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
         });
         if (!structure.ok) throw new RequestError(400, 'bad-request', structure.message);
         // A deleted record that someone brings back is wanted, whatever else is there.
-        if (req.body?.restore !== true) await refuseSameRecord({ db, tx, collection, docId, fields: structure.fields });
+        if (!restore) await refuseSameRecord({ db, tx, collection, docId, fields: structure.fields });
+        const pitches = restore && collection === 'cmsSchedule'
+          ? (await tx.get(db.collection('session_pitches').where('deletedConversion.sessionId', '==', docId))).docs
+          : [];
 
         const written = await writeDraft({
           db,
@@ -685,6 +707,13 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
           createOnly: true,
         });
         if (sectionRule.lock) tx.set(sectionRule.lock.ref, sectionRule.lock.data);
+        // The pitch that made this session holds it again, unless staff
+        // changed the pitch's decision while the session was gone.
+        for (const pitch of pitches) {
+          const { status, conversion, deletedConversion } = pitch.data();
+          if (status !== 'accepted' || conversion) continue;
+          tx.update(pitch.ref, { conversion: deletedConversion, deletedConversion: null, reviewRevision: nextReviewRevision(pitch) });
+        }
         savedAt = written.savedAt;
         return written.docPath;
       });
@@ -700,7 +729,7 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
       throw err;
     }
     await logAdminAction({ db, action: 'cms-create-content', docPath, actor, now, log });
-    res.status(200).json({ docPath, docId, status: 'dirty', savedAt });
+    res.status(200).json({ docPath, docId, status: 'dirty', savedAt, ...(leftOut ? { leftOut } : {}) });
   };
 }
 
@@ -755,6 +784,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
     // draft write (see checkSpeakerReferences).
     let docPath;
     let savedAt;
+    let leftOut = null;
     try {
       docPath = await db.runTransaction(async (tx) => {
         const draftRef = db.collection(draftCollectionFor(collection)).doc(docId);
@@ -802,14 +832,17 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
         // clearing a stale `speakerIds` from the prior doc is only possible
         // this way — and the check must see the post-deletion result, since
         // that is what gets written.
-        const references = await checkSpeakerReferences({
+        const saved = await withoutGoneReferences({
           db,
           tx,
           collection,
+          restore: req.body?.restore,
           fields: sanitizeRichTextFields(
             omitDeletedFields(withoutSeedFlag({ ...base, ...fields, ...extraFields })),
           ),
         });
+        leftOut = saved.leftOut;
+        const references = await checkSpeakerReferences({ db, tx, collection, fields: saved.fields });
         if (!references.ok) throw new RequestError(400, 'bad-request', references.message);
 
         // A type change must also fit the dedicated Home renderer. Other
@@ -925,7 +958,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
         ...(moving ? { details: { from: `${draftCollectionFor(collection)}/${docId}` } } : {}),
       });
     }
-    res.status(200).json({ docPath: docPath ?? `${draftCollectionFor(collection)}/${savedId}`, docId: savedId, status: 'dirty', savedAt });
+    res.status(200).json({ docPath: docPath ?? `${draftCollectionFor(collection)}/${savedId}`, docId: savedId, status: 'dirty', savedAt, ...(leftOut ? { leftOut } : {}) });
   };
 }
 
@@ -1141,9 +1174,11 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, env, fetchImpl, no
           const converted = await tx.get(db.collection('session_pitches').where('conversion.sessionId', '==', target.docId));
           const materials = await tx.get(db.collection('session_materials').where('sessionId', '==', target.docId));
           const deleted = await deleteBoth({ ...deletion, tx });
+          // `deletedConversion` lets a restore of the session put it back.
           for (const pitch of converted.docs) {
-            const revision = Number.isSafeInteger(pitch.data().reviewRevision) ? pitch.data().reviewRevision : 0;
-            tx.update(pitch.ref, { conversion: null, reviewRevision: revision + 1 });
+            tx.update(pitch.ref, {
+              conversion: null, deletedConversion: pitch.data().conversion, reviewRevision: nextReviewRevision(pitch),
+            });
           }
           // Commit both material records with the session. The existing
           // trigger retries cleanup of managed Storage objects after commit.
