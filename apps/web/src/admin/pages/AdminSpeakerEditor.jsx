@@ -24,16 +24,18 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { ADMIN_SETTABLE_STATUSES } from 'shared/speaker';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
-import { toMillis } from '../versionHistory.js';
+import { formatPublishedAt, toMillis } from '../versionHistory.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import SpeakerPhotoField from '../../components/media/SpeakerPhotoField.jsx';
 import SpeakerLogisticsPanel from '../components/SpeakerLogisticsPanel.jsx';
+import SpeakerPendingEdits from '../components/SpeakerPendingEdits.jsx';
 import SpeakerSessionConfirmations from '../components/SpeakerSessionConfirmations.jsx';
 import { useAdminApi } from '../adminApi.js';
 import SidePanel from '../components/SidePanel.jsx';
 import {
   DestructiveConfirm,
   Notice,
+  Panel,
   SelectField,
   FieldError,
   ServerErrorSummary,
@@ -43,7 +45,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import { EditorActionFeedback } from '../components/ActionFeedback.jsx';
+import { EditorActionFeedback, useActionResultFocus } from '../components/ActionFeedback.jsx';
 import { AdminEmptyState, AdminLoadingState, RecordState } from '../components/adminChrome.jsx';
 import { speakerRecordState, speakerStatusOptions } from '../speakerRecord.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
@@ -61,7 +63,7 @@ const STATUS_OPTIONS = [
 
 const FIELD_LABELS = {
   firstName: 'First name', lastName: 'Last name', pronouns: 'Pronouns', slug: 'Page link', email: 'Email',
-  bio: 'Bio', headshotPath: 'Headshot', organization: 'Organization', jobTitle: 'Job title', status: 'Status',
+  bio: 'Bio', headshotPath: 'Headshot', organization: 'Organization', jobTitle: 'Job title', socialHandles: 'Links', status: 'Status',
 };
 
 const PIPELINE_STATUS_LABELS = {
@@ -188,6 +190,19 @@ function WhereThisShows({ speaker, sessions, features }) {
   );
 }
 
+/** The speaker's saved notes. The organizers' email about them can hold an older text. */
+function DiscussionPoints({ saved, timeZone }) {
+  const at = formatPublishedAt(saved?.submittedAt, timeZone);
+  return (
+    <Panel title="Discussion points" description="The speaker's own notes to the organizers. Staff only: never published.">
+      <p className="text-admin-sm text-admin-ink-secondary">
+        {!saved?.text ? 'The speaker has not saved any discussion points yet.' : at ? `Saved ${at}.` : 'Saved at a time not recorded.'}
+      </p>
+      {saved?.text ? <p className="mt-sm whitespace-pre-wrap text-admin-sm text-admin-ink">{saved.text}</p> : null}
+    </Panel>
+  );
+}
+
 /** The server compares a speaker by its last save (lifecycle.cjs). */
 function speakerVersion(speaker) {
   const updatedAt = toMillis(speaker.updatedAt);
@@ -224,6 +239,8 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   const closeTakingOff = useCallback(() => setTakingOff(null), []);
   const [deleteBlocked, setDeleteBlocked] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  // Apply and discard remove their own buttons, so focus goes to the result.
+  const actionFocus = useActionResultFocus(action !== null);
   const errorRef = useRef(null);
   const formRef = useRef(null);
   // The listener's last values. After the first adoption, a field that
@@ -377,6 +394,23 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
     }
   }
 
+  /** `pendingEditsAt` names the changes the panel showed. */
+  async function resolveEdits(kind, pendingEditsAt) {
+    if (!beginSave(kind)) return;
+    actionFocus.remember('edits');
+    setError(null);
+    setErrorTitle(undefined);
+    setStatus('');
+    try {
+      await call(kind === 'apply' ? 'applySpeakerPendingEdits' : 'discardSpeakerPendingEdits', { speakerId, pendingEditsAt });
+      setStatus(kind === 'apply' ? 'Changes applied. The public directory updates within moments.' : 'Changes discarded. The profile stays as it was.');
+    } catch (err) {
+      setError(plannerError(err));
+    } finally {
+      setAction(null);
+    }
+  }
+
   const close = () => leaveGuard.leave(SPEAKERS_LIST, { state: { keepScroll: true } });
   const name = mode === 'create' ? 'New speaker' : `${form.firstName} ${form.lastName}`.trim() || speaker?.displayName || 'Speaker';
 
@@ -409,7 +443,11 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       footer={(
         <>
           {status || error
-            ? <EditorActionFeedback unsaved={unsaved} status={status} error={error} errorTitle={errorTitle} />
+            ? (
+              <div ref={actionFocus.resultRef('edits')} tabIndex={-1} className="w-full">
+                <EditorActionFeedback unsaved={unsaved} status={status} error={error} errorTitle={errorTitle} />
+              </div>
+            )
             : <span className="text-admin-sm text-admin-ink-secondary">{mode === 'create' ? 'Add the speaker, then their headshot.' : 'Save to update every place this speaker shows.'}</span>}
           <button type="submit" form={formId} className={primaryButtonClass} disabled={saving || photoBusy} aria-busy={action === 'draft' || undefined}>
             <BusyLabel busy={action === 'draft'} pending="Saving the speaker…">{mode === 'create' ? 'Add speaker' : 'Save changes'}</BusyLabel>
@@ -420,6 +458,10 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       {takingOff ? (
         <SpeakerOffConfirmation name={name} onClose={closeTakingOff}
           onConfirm={() => { setTakingOff(null); submit(undefined, takingOff, true); }} />
+      ) : null}
+      {mode === 'edit' ? (
+        <SpeakerPendingEdits speaker={speaker} labels={FIELD_LABELS} timeZone={eventTimeZone} busy={action} disabled={saving || photoBusy}
+          onApply={(seen) => resolveEdits('apply', seen)} onDiscard={(seen) => resolveEdits('discard', seen)} />
       ) : null}
       <form id={formId} ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
         <AdminPendingSave busy={action === 'draft'} to={mode === 'create' ? '/admin/speakers' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
@@ -581,6 +623,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       {mode === 'edit' && speaker ? (
         <div className="mt-md flex flex-col gap-md">
           <SpeakerLogisticsPanel speakerId={speaker.id} submittedAt={toIsoOrNull(speaker.profileSubmittedAt)} timeZone={eventTimeZone} />
+          <DiscussionPoints saved={speaker.discussionPoints} timeZone={eventTimeZone} />
           <SpeakerSessionConfirmations speakerId={speaker.id} call={call} disabled={saving} />
           <WhereThisShows features={features} speaker={speaker} sessions={sessions} />
           <section aria-labelledby="speaker-remove" className="flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">

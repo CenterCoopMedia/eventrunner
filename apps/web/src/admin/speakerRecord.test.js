@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pendingFieldsOf, speakerAccountNote, speakerRecordState, speakerStatusOptions } from './speakerRecord.js';
+import { changedFieldsOf, pendingFieldsOf, speakerAccountNote, speakerRecordState, speakerStatusOptions } from './speakerRecord.js';
 
 const OPTIONS = [{ value: 'draft' }, { value: 'approved' }, { value: 'removed' }];
 const values = (options) => options.map((option) => option.value);
@@ -28,6 +28,15 @@ describe('speaker record words', () => {
     expect(speakerRecordState({ status: 'approved', pendingEdits: { bio: 'x' } }))
       .toEqual(speakerRecordState({ status: 'approved', pendingEdits: { headshotPath: 'y' } }));
     expect(speakerRecordState({ status: 'approved' })).not.toEqual(speakerRecordState({ status: 'draft' }));
+  });
+});
+
+describe('changedFieldsOf', () => {
+  it('leaves out a queued field that has the value the profile has', () => {
+    const speaker = { firstName: 'Rae', bio: 'Old.', headshotPath: null, socialHandles: { Website: 'a', Mastodon: 'b' } };
+    expect(changedFieldsOf({ ...speaker, pendingEdits: { firstName: 'Rae', bio: '', headshotPath: '', pronouns: '', socialHandles: { Mastodon: 'b', Website: 'a' } } })).toEqual(['bio']);
+    expect(changedFieldsOf({ ...speaker, pendingEdits: { socialHandles: {} } })).toEqual(['socialHandles']);
+    expect(changedFieldsOf(speaker)).toEqual([]);
   });
 });
 

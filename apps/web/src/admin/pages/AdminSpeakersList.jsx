@@ -45,7 +45,6 @@ import { useAdminSpeakers } from '../useAdminSpeakers.js';
 import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminApi } from '../adminApi.js';
 import {
-  DestructiveConfirm,
   Notice,
   linkButtonClass,
   primaryButtonClass,
@@ -55,7 +54,7 @@ import { ActionFeedback, useActionResultFocus } from '../components/ActionFeedba
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import RecordList from '../components/RecordList.jsx';
 import AdminSpeakerEditor from './AdminSpeakerEditor.jsx';
-import { pendingFieldsOf, speakerAccountNote, speakerStatusWord } from '../speakerRecord.js';
+import { changedFieldsOf, pendingFieldsOf, speakerAccountNote, speakerStatusWord } from '../speakerRecord.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 /** What the public profile still lacks, in the organizer's words. */
@@ -67,18 +66,6 @@ function stillNeeded(speaker) {
 }
 
 const nameOf = (speaker) => speaker.displayName || 'Unnamed speaker';
-
-/**
- * The stamp of the queued edits a row shows, in milliseconds (#1790). Apply
- * and discard act only while the stored edits carry the same stamp, so a
- * press never applies edits the speaker queued after the admin looked.
- */
-function pendingEditsStamp(speaker) {
-  const at = speaker.pendingEditsAt;
-  if (typeof at?.toMillis === 'function') return at.toMillis();
-  if (at instanceof Date) return at.getTime();
-  return null;
-}
 
 export default function AdminSpeakersList({ creating = false }) {
   const { speakers, loading, error, findSpeaker } = useAdminSpeakers();
@@ -99,7 +86,6 @@ export default function AdminSpeakersList({ creating = false }) {
   const [shownIds, setShownIds] = useState(null);
   const setResult = (id, result) => setResults((current) => ({ ...current, [id]: result }));
   const requestPending = useRef(false);
-  const discardFrom = useRef(null);
   const actionFocus = useActionResultFocus(busy !== null);
 
   // Each speaker's sessions, for the Sessions column and the editor's
@@ -145,8 +131,6 @@ export default function AdminSpeakersList({ creating = false }) {
   const ACTION_NOTICES = {
     cancel: (name) => `Invitation to ${name} cancelled.`,
     approve: (name) => `${name} approved — they now appear on the public site.`,
-    apply: (name) => `${name}'s changes are now live.`,
-    discard: (name) => `${name}'s pending changes were discarded.`,
   };
 
   // The resend round this view shows. Every press from it is one resend
@@ -251,23 +235,12 @@ export default function AdminSpeakersList({ creating = false }) {
             (event) => run(event.currentTarget, 'approve', 'updateSpeaker', speaker, { speaker: { status: 'approved' }, expectedStatus: speaker.status }), primaryButtonClass)
           : null}
         {pending ? (
-          <>
-            {actionButton(speaker, 'apply', 'Apply changes', 'Applying the changes…', (event) => run(event.currentTarget, 'apply', 'applySpeakerPendingEdits', speaker, { pendingEditsAt: pendingEditsStamp(speaker) }), primaryButtonClass)}
-            {/* The confirm button reports no press, so the wrapper notes
-                which copy it sits in. */}
-            <span className="contents" onClickCapture={(event) => { discardFrom.current = event.currentTarget; }}>
-              <DestructiveConfirm
-                trigger="Discard changes"
-                title={`Discard changes from ${nameOf(speaker)}`}
-                confirmLabel="Discard pending changes"
-                consequence="The speaker’s pending edits are removed. The published profile stays unchanged."
-                busy={busy === `${speaker.id}:discard`}
-                busyLabel="Discarding the changes…"
-                disabled={busy !== null}
-                onConfirm={() => run(discardFrom.current, 'discard', 'discardSpeakerPendingEdits', speaker, { pendingEditsAt: pendingEditsStamp(speaker) })}
-              />
-            </span>
-          </>
+          <Link to={encodeURIComponent(speaker.id)} state={{ keepScroll: true }} aria-label={`Review changes ${nameOf(speaker)}`} className={primaryButtonClass}
+            // This link goes once the changes are resolved, so the panel
+            // returns focus to the control that opens the same row.
+            onClick={(event) => event.currentTarget.closest('tr, li')?.querySelector('.admin-record-list__open')?.focus({ preventScroll: true })}>
+            Review changes
+          </Link>
         ) : null}
         {speaker.status === 'accepted' || speaker.status === 'approved' ? (
           <Link to={`reminders/send?speaker=${encodeURIComponent(speaker.id)}`} aria-label={`Remind ${nameOf(speaker)}`} className={linkButtonClass}>
@@ -281,12 +254,12 @@ export default function AdminSpeakersList({ creating = false }) {
   const statusCell = (speaker) => {
     const status = speakerStatusWord(speaker);
     const note = inviteNote(speaker) ?? speakerAccountNote(speaker, speakers);
-    const pending = pendingFieldsOf(speaker).length;
+    const changed = changedFieldsOf(speaker).length;
     return (
       <span className="flex flex-col items-start gap-3xs">
         {status ? <StatusBadge tone={status.tone}>{status.word}</StatusBadge> : null}
         {note ? <span className="text-admin-sm text-admin-ink-secondary">{note}</span> : null}
-        {pending ? <span className="text-admin-sm text-admin-ink-secondary">{pending} profile {pending === 1 ? 'change' : 'changes'} from the speaker</span> : null}
+        {changed ? <span className="text-admin-sm text-admin-ink-secondary">{changed} profile {changed === 1 ? 'change' : 'changes'} from the speaker</span> : null}
         <span ref={resultRef(speaker.id)} tabIndex={-1} className="admin-row-result admin-row-result--cell">
           <ActionFeedback message={results[speaker.id]?.message} tone={results[speaker.id]?.tone} />
         </span>

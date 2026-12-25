@@ -361,10 +361,12 @@ export default function SpeakerProfile() {
   if (unknown) return <Navigate to="/speaker/profile" replace />;
   const step = SPEAKER_STEPS[current];
   const review = step.slug === 'review';
+  // Steps with an edit the server does not have: Back and the step list leave a step without saving it.
+  const unsaved = STEP_SAVES.filter((slug) => savedPayloadsRef.current[slug] !== stepPayloadKey(slug, form, logistics));
   const steps = SPEAKER_STEPS.map((item) => ({
     ...item,
     title: text(item.title, item.titleEs),
-    state: item.slug !== 'review' && (saved.includes(item.slug) || submitted) ? 'done' : 'todo',
+    state: item.slug !== 'review' && (saved.includes(item.slug) || submitted) && !unsaved.includes(item.slug) ? 'done' : 'todo',
   }));
 
   const statusNote = STATUS_COPY[load.speaker.status] ?? null;
@@ -458,6 +460,29 @@ export default function SpeakerProfile() {
     }
   }
 
+  /** Save every changed step. @returns {Promise<boolean>} false when it opened a step that needs a fix first */
+  async function saveChangedSteps() {
+    for (const slug of STEP_SAVES) {
+      if (!(await saveSlug(slug))) {
+        navigate(hrefFor(SPEAKER_STEPS.find((item) => item.slug === slug)));
+        return false;
+      }
+    }
+    return true;
+  }
+
+  async function saveChanges() {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await saveChangedSteps();
+    } catch (err) {
+      showToast(text(...speakerRefusalWords(err, 'Your changes could not be saved. Your answers are still here.', 'No se pudieron guardar los cambios. Tus respuestas siguen aquí.')), { tone: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function submit() {
     if (saving) return;
     setSaving(true);
@@ -465,12 +490,7 @@ export default function SpeakerProfile() {
       // A step left by Back or the step list keeps its edits only on this
       // page, and Review shows them. Save every changed step first, so what
       // is submitted is what Review showed.
-      for (const slug of STEP_SAVES) {
-        if (!(await saveSlug(slug))) {
-          navigate(hrefFor(SPEAKER_STEPS.find((item) => item.slug === slug)));
-          return;
-        }
-      }
+      if (!(await saveChangedSteps())) return;
       const result = await submitOwnSpeakerProfile({ user, speakerId, lang: language });
       // Submitting finishes the profile: no unsaved copy outlives it, even a
       // half-filled link row the save dropped.
@@ -486,15 +506,26 @@ export default function SpeakerProfile() {
     }
   }
 
-  const submitControl = submitted ? (
-    <p role="status" className="font-data text-caption text-text-secondary">
-      {text('Submitted. Changes you save are kept; you do not need to submit again.', 'Enviado. Los cambios que guardes se conservan. No necesitas enviarlo de nuevo.')}
-    </p>
-  ) : (
-    <button type="button" className={primaryActionClass} onClick={submit} disabled={saving} aria-busy={saving || undefined}>
-      <BusyLabel busy={saving} pending={text('Submitting your profile…', 'Enviando tu perfil…')}>{text('Submit profile', 'Enviar el perfil')}</BusyLabel>
-    </button>
-  );
+  let submitControl;
+  if (!submitted) {
+    submitControl = (
+      <button type="button" className={primaryActionClass} onClick={submit} disabled={saving} aria-busy={saving || undefined}>
+        <BusyLabel busy={saving} pending={text('Submitting your profile…', 'Enviando tu perfil…')}>{text('Submit profile', 'Enviar el perfil')}</BusyLabel>
+      </button>
+    );
+  } else if (unsaved.length) {
+    submitControl = (
+      <button type="button" className={primaryActionClass} onClick={saveChanges} disabled={saving} aria-busy={saving || undefined}>
+        <BusyLabel busy={saving} pending={text('Saving your changes…', 'Guardando los cambios…')}>{text('Save changes', 'Guardar los cambios')}</BusyLabel>
+      </button>
+    );
+  } else {
+    submitControl = (
+      <p role="status" className="font-data text-caption text-text-secondary">
+        {text('Submitted. Changes you save are kept; you do not need to submit again.', 'Enviado. Los cambios que guardes se conservan. No necesitas enviarlo de nuevo.')}
+      </p>
+    );
+  }
 
   return (
     <article className="w-full space-y-lg">
@@ -519,7 +550,12 @@ export default function SpeakerProfile() {
         <section className="min-w-0 space-y-md border-hairline border-rule-hairline bg-surface-alt p-md sm:p-lg" aria-labelledby="speaker-step-heading">
           <StepHeading index={current} total={SPEAKER_STEPS.length} title={steps[current].title} text={text} headingRef={headingRef} headingId="speaker-step-heading" />
           {savedNote ? <p role="status" className="font-data text-caption text-text-secondary">{text(...savedNote)}</p> : null}
-          <form noValidate className="space-y-lg" onSubmit={(e) => { e.preventDefault(); if (review) submit(); else goNext(); }}>
+          {review && submitted && unsaved.length ? (
+            <p role="status" className="border-hairline border-warning/40 bg-warning/10 px-sm py-xs font-data text-caption text-warning">
+              {text('The organizers do not have your latest changes yet. Select “Save changes” to send them.', 'El equipo del evento todavía no tiene tus últimos cambios. Elige “Guardar los cambios” para enviarlos.')}
+            </p>
+          ) : null}
+          <form noValidate className="space-y-lg" onSubmit={(e) => { e.preventDefault(); if (!review) goNext(); else if (submitted) saveChanges(); else submit(); }}>
             <fieldset disabled={saving} className="min-w-0 space-y-lg">
               <SpeakerProfileFields
                 slug={step.slug}

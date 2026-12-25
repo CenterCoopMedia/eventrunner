@@ -220,6 +220,21 @@ describe('SpeakerProfile', () => {
     expect(screen.queryByRole('button', { name: 'Submit profile' })).not.toBeInTheDocument();
   });
 
+  it('offers to save an edit made after the submit, when the speaker leaves the step by the step list', async () => {
+    getOwnSpeakerProfileMock.mockResolvedValue({ ...SEEDED_SPEAKER, profileSubmittedAt: '2026-11-01T14:00:00.000Z' });
+    renderPage('/speaker/profile/bio');
+    fireEvent.change(await screen.findByLabelText('Biography'), { target: { value: 'Corrected after the submit.' } });
+    fireEvent.click(screen.getAllByRole('link', { name: /Review/ })[0]);
+    expect(await screen.findByText(/The organizers do not have your latest changes yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/you do not need to submit again/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/you do not need to submit again/)).toBeInTheDocument();
+    expect(updateOwnSpeakerProfileMock).toHaveBeenCalledTimes(1);
+    expect(updateOwnSpeakerProfileMock.mock.calls[0][0].fields).toEqual({ bio: 'Corrected after the submit.', headshotPath: null });
+    expect(submitOwnSpeakerProfileMock).not.toHaveBeenCalled();
+    expect(screen.queryByText(/The organizers do not have your latest changes yet/)).not.toBeInTheDocument();
+  });
+
   it('moves on without saving a step nobody changed, so an approved speaker queues no empty edit', async () => {
     getOwnSpeakerProfileMock.mockResolvedValue({ ...SEEDED_SPEAKER, status: 'approved' });
     renderPage('/speaker/profile/about');

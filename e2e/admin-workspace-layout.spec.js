@@ -29,9 +29,9 @@ test('admin workspaces fill the workspace and group readable cards without narro
     // time inputs it measures.
     { name: 'session-editor', route: `/admin/sessions/${encodeURIComponent(sessionId)}`, ready: '.admin-side-panel', inputs: '.admin-side-panel input[type="time"]', inputCount: 2 },
     // The record opens in a side panel over the list; its fields sit in one
-    // column, and two cards follow them: Logistics (ADR 0008 §3) and Sessions
-    // (confirmations).
-    { name: 'speaker-editor', route: `/admin/speakers/${encodeURIComponent(speakerId)}`, ready: '.admin-side-panel', cards: '.admin-side-panel .admin-panel', count: 2 },
+    // column, and three cards follow them: Logistics (ADR 0008 §3),
+    // Discussion points and Sessions (confirmations).
+    { name: 'speaker-editor', route: `/admin/speakers/${encodeURIComponent(speakerId)}`, ready: '.admin-side-panel', cards: '.admin-side-panel .admin-panel', count: 3 },
     { name: 'organization-editor', route: `/admin/organizations/${encodeURIComponent(organizationId)}`, ready: '.admin-side-panel form >> nth=0', cards: '.admin-side-panel .admin-panel', count: 1 },
     { name: 'event-settings', route: '/admin/settings', ready: '.admin-settings-layout' },
     { name: 'feature-settings', route: '/admin/features', ready: '.admin-settings-layout' },
