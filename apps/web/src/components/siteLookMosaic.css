@@ -228,6 +228,7 @@
   /* ---- A session's page opens with a tile in the hero's color. */
   [data-theme='mosaic'] .session-head { --color-text-secondary-rgb: var(--color-text-primary-rgb); padding: var(--space-md); background-color: var(--tile-4); }
   [data-theme='mosaic'] .session-head > .session-head__when { font-size: var(--text-body); }
+  [data-theme='mosaic'] .session-head .state-marker { color: inherit; }
 
   /* ---- Speakers. The picture, or the wall for a person without one, fills the
      corner of the tile. The name is beside it, so no initials are needed. */
@@ -340,5 +341,5 @@
 }
 @media (forced-colors: active) {
   [data-home-form='tiles']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .info-cards > .site-card { border: 0; }
-  [data-home-form='tiles'] :is(.home-day, .home-figures > div, .stage-row > section), [data-theme='mosaic'] .schedule-screen--cards :is(.session-tile, .schedule-grid__entry) { border: 1px solid CanvasText; }
+  [data-home-form='tiles'] :is(.home-day, .home-figures > div, .stage-row > section), [data-theme='mosaic']:not([data-cards='sketch'], [data-cards='soft-shadow']) .schedule-screen--cards :is(.session-tile, .schedule-grid__entry) { border: 1px solid CanvasText; }
 }
