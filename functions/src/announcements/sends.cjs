@@ -90,7 +90,7 @@ const { logAdminAction } = require('../cms/store.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { AUDIENCES, AudienceError, audienceRule, isAudience, listAudiences, requireListOn, resolveAudience } = require('./audience.cjs');
 const { testUnsubscribeUrl } = require('./suppression.cjs');
-const { channelUnderHold, maySendAnyway, reportHold } = require('./mailHold.cjs');
+const { blockerText, channelUnderHold, maySendAnyway, reportHold } = require('./mailHold.cjs');
 const {
   composerFields,
   personalize,
@@ -303,7 +303,7 @@ function createListAnnouncementSendsHandler(deps) {
         nextCursor: snap.docs.length > request.limit && lastAt !== null ? { createdAt: lastAt, id: last.id } : null,
         audiences: await listAudiences(db),
         channel: policy.ok
-          ? { canSend: channel.ok, blocker: channel.ok ? null : channel.message, mode: channel.ok ? channel.mode : null,
+          ? { canSend: channel.ok, blocker: channel.ok ? null : blockerText(channel, config, nowMs), mode: channel.ok ? channel.mode : null,
             canSendAnyway: Boolean(channel.hold) && maySendAnyway({ tier: gate.tier, config, nowMs }) }
           : { canSend: false, blocker: policy.message, mode: null },
       });
@@ -422,7 +422,7 @@ function createPreviewAnnouncementEmailHandler(deps) {
       else if (recipients.length === 0) blocker = noRecipientsReason({ rule, retryOf, suppressed, unusable });
       // Only the hold may be sent over: every other blocker comes first.
       const heldOnly = blocker === null && Boolean(found.hold);
-      if (heldOnly) blocker = found.message;
+      if (heldOnly) blocker = blockerText(found, config, now());
       return res.status(200).json({
         sendId,
         receipt,

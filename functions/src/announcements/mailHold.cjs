@@ -18,7 +18,10 @@
  *
  * RELEASE. The hold ends when the numbers go back under the limits. An
  * operator can end it earlier with `config/providers.email.holdCountsFrom`,
- * a date (YYYY-MM-DD): nothing sent before that date counts.
+ * a date (YYYY-MM-DD): nothing sent before that date counts. Postmark counts
+ * whole days, so a hold that today's mail caused needs tomorrow's date, and
+ * until then nothing is held. A later date is a mistake and is ignored, or it
+ * would turn the check off for good.
  *
  * SEND ANYWAY. An event-day message cannot wait for that, so from the day
  * before the first event day through the last one an Owner may send over the
@@ -50,7 +53,10 @@ async function findHold({ provider, config, now = Date.now, log = console }) {
   if (typeof provider.getDeliveryCounts !== 'function') return null;
   const start = isoDate(now() - HOLD_DAYS * DAY_MS);
   const released = config?.providers?.email?.holdCountsFrom;
-  const fromDate = typeof released === 'string' && DATE_RE.test(released) && released > start ? released : start;
+  // Two days: tomorrow for the operator can be the day after in UTC.
+  const valid = typeof released === 'string' && DATE_RE.test(released) && released <= isoDate(now() + 2 * DAY_MS);
+  if (valid && released > isoDate(now())) return null;
+  const fromDate = valid && released > start ? released : start;
   let counts;
   try {
     counts = await provider.getDeliveryCounts({ fromDate });
@@ -87,6 +93,11 @@ function isEventTime(event, nowMs) {
 /** Whether this person may send over the hold now. */
 const maySendAnyway = ({ tier, config, nowMs }) => tier === 'operator' && isEventTime(config?.event, nowMs);
 
+/** Why nothing can be sent, for the composer: it alone has "Send anyway", and only near the event. */
+const blockerText = (channel, config, nowMs) => (channel.hold && isEventTime(config?.event, nowMs)
+  ? `${channel.message} An Owner can send anyway from the preview.`
+  : channel.message);
+
 /** The channel under a hold, for the callers that may send over it. */
 const channelUnderHold = (channel) => (channel.hold ? channel.underHold : channel);
 
@@ -119,5 +130,5 @@ async function reportHold({ db, hold, sendId = null, now = Date.now, log = conso
 }
 
 module.exports = {
-  HOLD_DAYS, MIN_BOUNCES, MIN_COMPLAINTS, findHold, holdNumbers, isEventTime, maySendAnyway, channelUnderHold, reportHold,
+  HOLD_DAYS, MIN_BOUNCES, MIN_COMPLAINTS, findHold, holdNumbers, isEventTime, maySendAnyway, blockerText, channelUnderHold, reportHold,
 };

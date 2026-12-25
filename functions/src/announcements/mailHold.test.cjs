@@ -40,6 +40,10 @@ test('the numbers cover 30 days, and an operator can start them later but never 
   assert.equal(await from('2026-12-20'), '2026-12-20');
   assert.equal(await from('2026-01-01'), '2026-11-25');
   assert.equal(await from('December 20'), '2026-11-25');
+  assert.equal(await from('2027-06-01'), '2026-11-25', 'a mistyped year does not turn the check off');
+  // The service counts whole days, so tomorrow's date is what lifts a hold that today's mail caused.
+  assert.equal(await from('2026-12-25'), '2026-12-25');
+  assert.equal(await from('2026-12-26'), undefined, 'nothing is asked, so nothing is held');
 });
 
 test('no answer from the email service holds nothing, and says so in the log', async () => {

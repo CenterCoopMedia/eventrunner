@@ -129,8 +129,10 @@ or an unsubscribe on an announcement cannot hold back a sign-in code.
    attendee reminders, because all client Servers share one account and Postmark can pause all of
    it. A `mail-hold` row in System errors tells the operator. Find the bad addresses in Postmark
    under **Activity**, and have the client correct the list. To end the hold early, add the text
-   field `config/providers.email.holdCountsFrom` in the Firestore console with today's date
-   (`YYYY-MM-DD`): nothing sent before that date counts. If Postmark does not answer, sends go on.
+   field `config/providers.email.holdCountsFrom` in the Firestore console with tomorrow's date
+   (`YYYY-MM-DD`). Nothing is held until then, and nothing sent before that date counts. Do it
+   after the list is correct. A date more than two days ahead is ignored. If Postmark does not
+   answer, sends go on.
 5. Register the delivery webhook on this stream too (section 5), with **SubscriptionChange** on as
    well, so a Postmark opt-out also becomes the application's suppression record and the next
    recipient count leaves that address out. The same record takes a person off the event email

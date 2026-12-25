@@ -254,7 +254,7 @@ const CHANNEL_MESSAGES = Object.freeze({
   'stream-archived': 'The announcement channel on the email service is switched off. Contact support to turn it back on.',
   'stream-unsubscribe': 'The announcement channel has no unsubscribe link. Contact support to add it.',
   'stream-unavailable': 'The email service did not answer the check before sending. Try again in a few minutes.',
-  'mail-held': 'Announcement email is on hold to protect your other email. Sign-in codes, tickets and receipts still go out. Contact support to continue. From the day before the event through the last event day, an Owner can send anyway.',
+  'mail-held': 'Announcement email is on hold to protect your other email. Sign-in codes, tickets and receipts still go out. Contact support to continue.',
   'site-url-missing': 'This site has no public web address yet, so the email cannot carry an unsubscribe link. Contact support to set the address.',
 });
 

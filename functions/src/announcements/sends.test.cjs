@@ -893,6 +893,7 @@ for (const backend of backends) {
       assert.equal(body.canSend, false);
       assert.equal(body.canSendAnyway, false);
       assert.match(body.blocker, /^Since Apr 8, 2027, this site sent 615 emails: 64 bounced and 0 were reported as spam\. Announcement email is on hold/);
+      assert.doesNotMatch(body.blocker, /Owner/);
       const refused = await call(h.send, { token, body: { sendId: body.sendId, receipt: body.receipt, draft: DRAFT, audience: 'registered', sendOverHold: true } });
       assert.equal(refused.status, 409);
       assert.equal(refused.body.error.code, 'mail-held');
@@ -919,6 +920,7 @@ for (const backend of backends) {
     const h = await held({ now: () => EVENT_DAY });
     const staff = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
     assert.equal(staff.body.canSendAnyway, false);
+    assert.match(staff.body.blocker, /An Owner can send anyway from the preview\.$/);
     const { body } = await call(h.preview, { token: 'operator', body: { draft: DRAFT, audience: 'registered' } });
     assert.equal(body.canSend, false);
     assert.equal(body.canSendAnyway, true);
