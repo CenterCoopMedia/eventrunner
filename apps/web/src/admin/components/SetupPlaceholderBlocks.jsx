@@ -60,9 +60,10 @@ function pagesLeftEmpty(pages, blocks, left) {
     if (state?.id !== 'live' && !onlyHides(draft, live, toPagePayload)) return false;
     const sections = new Set((live.sections ?? []).map((section) => section.id));
     const own = blocks.filter((row) => sections.has(row.live?.section) || sections.has(row.current?.section));
-    // An edit that waits to be published is something to show.
-    return own.some((row) => left.has(row.id))
-      && own.every((row) => left.has(row.id) || (!isDrawable(row.live) && !isDrawable(row.current)));
+    // An edit that waits to be published keeps the page, also a half-finished
+    // one that still says [Replace].
+    return own.some((row) => left.has(row.id)) && own.every((row) => left.has(row.id) || (!isDrawable(row.live)
+      && (row.draft?.status !== 'dirty' || onlyHides(row.draft, row.live, toEditableContent))));
   });
 }
 

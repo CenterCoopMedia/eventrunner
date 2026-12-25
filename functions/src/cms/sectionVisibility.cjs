@@ -151,15 +151,18 @@ async function shownBlocks(db, sections, tx = null) {
   return blocks;
 }
 
-/** Whether a block on `pages`, shown or waiting to be published, holds more than starter text. */
+/**
+ * Whether `pages` hold work: a shown block with more than starter text, or any
+ * edit that waits to be published, also a half-finished one with [Replace] left.
+ */
 async function holdsWork(db, pages, tx = null) {
   const ids = pages.flatMap((page) => (page.sections ?? []).map((section) => section.id));
-  const blocks = await shownBlocks(db, ids, tx);
+  if ((await shownBlocks(db, ids, tx)).some((doc) => !isStarterContent(doc.data()))) return true;
   for (let i = 0; i < ids.length; i += 30) {
     const snap = await read(tx, db.collection(`${CONTENT}_drafts`).where('section', 'in', ids.slice(i, i + 30)));
-    blocks.push(...snap.docs.filter((doc) => doc.data().status === 'dirty' && doc.data().visible !== false));
+    if (snap.docs.some((doc) => doc.data().status === 'dirty' && doc.data().visible !== false)) return true;
   }
-  return blocks.some((doc) => !isStarterContent(doc.data()));
+  return false;
 }
 
 /**

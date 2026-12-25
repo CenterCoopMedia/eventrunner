@@ -350,20 +350,21 @@ describe('the setup stepper', () => {
     const starter = (id) => ({ id: `${id}_main__intro`, section: `${id}_main`, field: 'intro', blockType: 'text', value: '[Replace] Text', visible: true, seeded: true });
     Object.assign(adminDocs, {
       // Help keeps an edit that is not published, so it stays.
-      // So does Rules: its hidden draft also has a new name.
-      cmsPages: [page('faq'), page('travel'), page('conduct'), page('rules'), page('help', { sections: [{ id: 'help_main', label: 'Main' }] })],
+      // So do Guide, whose edit is half finished, and Rules: its hidden draft also has a new name.
+      cmsPages: [page('faq'), page('travel'), page('conduct'), page('rules'), page('guide'), page('help', { sections: [{ id: 'help_main', label: 'Main' }] })],
       // An earlier press saved this one and could not publish it.
       cmsPages_drafts: [page('conduct', { visible: false, status: 'dirty', updatedAt: 7 }),
         page('rules', { visible: false, label: 'House rules', status: 'dirty', updatedAt: 8 })],
-      cmsContent: [...['faq', 'travel', 'conduct', 'rules', 'help'].map(starter),
-        { ...starter('help'), id: 'help_main__wifi', field: 'wifi' }],
-      cmsContent_drafts: [{ ...starter('help'), id: 'help_main__wifi', field: 'wifi', value: 'Ask at the desk.', seeded: undefined, status: 'dirty' }],
+      cmsContent: [...['faq', 'travel', 'conduct', 'rules', 'help', 'guide'].map(starter),
+        ...['help', 'guide'].map((id) => ({ ...starter(id), id: `${id}_main__wifi`, field: 'wifi' }))],
+      cmsContent_drafts: [{ ...starter('help'), id: 'help_main__wifi', field: 'wifi', value: 'Ask at the desk.', seeded: undefined, status: 'dirty' },
+        { ...starter('guide'), id: 'guide_main__wifi', field: 'wifi', value: 'Ask at the desk. [Replace] Password', seeded: undefined, status: 'dirty' }],
     });
     try {
       fetch.mockResolvedValueOnce(okResponse(readiness(ALL_IDS.filter((id) => id !== 'seeded'))));
       await renderSetup('/admin/setup/text');
       const step = await openStep('Replace the placeholder text');
-      fireEvent.click(await within(step).findByText('Show the 6 blocks'));
+      fireEvent.click(await within(step).findByText('Show the 8 blocks'));
       fetch.mockImplementation(async (url, init) => {
         if (String(url).endsWith('cmsPublish')) {
           const { collection, docIds } = JSON.parse(init.body);
@@ -371,8 +372,8 @@ describe('the setup stepper', () => {
         }
         return okResponse(/cms(SavePage|UpdateContent)$/.test(String(url)) ? { savedAt: 5 } : readiness(ALL_IDS));
       });
-      fireEvent.click(within(step).getByRole('button', { name: 'Leave out the 5 blocks nobody edited' }));
-      expect(await screen.findByText(/5 blocks are left out\. These pages have nothing left to show, so they are hidden: conduct, faq\./)).toBeInTheDocument();
+      fireEvent.click(within(step).getByRole('button', { name: 'Leave out the 6 blocks nobody edited' }));
+      expect(await screen.findByText(/6 blocks are left out\. These pages have nothing left to show, so they are hidden: conduct, faq\./)).toBeInTheDocument();
       await screen.findByText('7 of 7 steps done');
       expect(screen.getByText(/so they are hidden: conduct, faq\./)).toBeInTheDocument();
       const sent = fetch.mock.calls.map(([url, init]) => [String(url).split('/').pop(), JSON.parse(init.body ?? '{}')]);

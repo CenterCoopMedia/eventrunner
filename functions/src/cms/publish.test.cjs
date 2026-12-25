@@ -1099,6 +1099,8 @@ test('hiding a page of starter text skips one a colleague wrote on, and leaves n
   for (const result of [
     await hide({ 'cmsContent/faq_main__wifi': { ...words, revision: 3 } }),
     await hide({ 'cmsContent_drafts/faq_main__wifi': { ...words, status: 'dirty' } }),
+    // A half-finished edit is work too.
+    await hide({ 'cmsContent_drafts/faq_main__wifi': { ...words, value: 'Ask at the desk. [Replace] Password', status: 'dirty' } }),
     await hide({}, { ...words, status: 'dirty' }),
     await hide({ 'cmsContent/faq_main__wifi': { ...words, revision: 3 } }, null, true),
   ]) {
