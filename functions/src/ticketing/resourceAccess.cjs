@@ -44,7 +44,7 @@ function currentResources({ control, account, grant }) {
 /**
  * @param {{ control: object|null, account: object|null, grant: object|null,
  *           session: object|null, sessionId: string, interactions?: boolean }} input
- * @returns {{ ok: true } | typeof ACCESS_UPDATING | typeof NOT_INCLUDED}
+ * @returns {{ ok: true } | typeof ACCESS_UPDATING | typeof NOT_INCLUDED | typeof RESOURCE_NOT_INCLUDED}
  */
 function decideSessionGrant({ control, account, grant, session, sessionId, interactions = false }) {
   const { decision, resources } = currentResources({ control, account, grant });
@@ -53,8 +53,8 @@ function decideSessionGrant({ control, account, grant, session, sessionId, inter
   const list = (value) => (Array.isArray(value) ? value : []);
   const covered = sessions?.all === true || list(sessions?.sessionIds).includes(sessionId) ||
     (typeof session?.dayId === 'string' && list(sessions?.dayIds).includes(session.dayId));
-  if (!covered || (interactions && resources.interactions !== true)) return NOT_INCLUDED;
-  return { ok: true };
+  if (!covered) return NOT_INCLUDED;
+  return interactions && resources.interactions !== true ? RESOURCE_NOT_INCLUDED : { ok: true };
 }
 
 /**

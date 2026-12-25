@@ -1111,6 +1111,27 @@ test('an event day cannot be removed while an unpaid order holds seats for it', 
   assert.equal((await removeFriday('released')).statusCode, 200);
 });
 
+test('an event day that published or staged ticket limits name cannot be removed', async () => {
+  const days = ['fri', 'sat', 'sun'].map((id, index) => (
+    { id, label: id, date: `2027-02-0${5 + index}`, startTime: '09:00', endTime: '17:00' }));
+  const limits = (dayIds) => ({ policy: { classes: [{ id: 'one-day', resources: { sessions: { all: false, dayIds, sessionIds: [] } } }] } });
+  const keepSunday = async (control) => {
+    const deps = makeDeps({
+      'config/event': validEvent({ days }),
+      ...(control ? { 'ticket_access_policies/current': control } : {}),
+      'ticket_access_policies/revision-1': limits(['fri']), 'ticket_access_policies/revision-2': limits(['sat']),
+    });
+    const res = makeRes();
+    await createUpdateEventConfigHandler(deps)(makeReq({ event: { days: [days[2]] } }), res);
+    return res;
+  };
+  const refused = await keepSunday({ effectiveRevision: 1, candidateRevision: 2 });
+  assert.equal(refused.statusCode, 400);
+  for (const day of ['fri', 'sat']) assert.ok(refused.body.error.message.includes(`cannot remove ${day} because it is used by the limits on what each ticket opens`));
+  assert.doesNotMatch((await keepSunday({ effectiveRevision: 2, candidateRevision: null })).body.error.message, /remove fri/);
+  for (const control of [null, { effectiveRevision: 0, candidateRevision: null }]) assert.equal((await keepSunday(control)).statusCode, 200);
+});
+
 test('an unused venue place can be removed', async () => {
   const event = validEvent({
     venue: {

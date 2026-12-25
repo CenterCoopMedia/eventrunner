@@ -22,6 +22,10 @@ The attendee feed follows the same modes and exemptions ([#1006](https://github.
 
 In granular mode the same grant and exemptions also decide two read surfaces. Attendees-only directory profiles and attendees-only shared schedules need `directory`. Live updates for attendees need `attendeeUpdates`. Public profiles, public schedules and live updates for everyone stay readable. In legacy mode the attendee check alone decides both.
 
+Two exports read the grant and refuse nobody. A saved session that the ticket does not include stays in the personal schedule PDF and in the private calendar, with the words "Not included with your ticket". While a later sweep runs, neither export adds that label. Session files do not depend on the ticket: a file is public once its embargo ends, and no ticket opens it earlier.
+
+While limits are staged or published, the site refuses to remove an event day that a limit names, because a day ID can be used again for another day. Publish a revision without that day first, or go back to legacy mode. Do not publish the old revision again after that: a new day can have the old ID, and the old limits would then open the new day. Write a new revision from the present days.
+
 ## Before you start
 
 Run the commands from a checkout of `main` after `npm run prepare:functions` and `npm ci`. Use the client project's operator service account. Set the client values in the shell:
@@ -148,7 +152,7 @@ node scripts/ticket-grants.cjs legacy --apply --receipt <legacy-1.json>
 
 With `--apply` the command writes `{ effectiveRevision: 0, candidateRevision: null, cursor: null, processed: 0, remaining: 0 }` to `ticket_access_policies/current` and reads it back. The receipt shows `legacy: true`. A project with no control document is already legacy, and the command does not create one. A running sweep stops with an error after the rollback; that is intended. Stored revisions stay as they are. After rollback, each account's next recompute removes its grant, because legacy mode has no grants.
 
-To activate again, publish (section 3) with `--expected-revision 0`. The same stored revision can be published again; the sweep recomputes every account. If a session or day that the revision names was deleted after it was stored, that revision no longer validates. Publish a new revision number with current references.
+To activate again, publish (section 3) with `--expected-revision 0`. The same stored revision can be published again; the sweep recomputes every account. If a session or day that the revision names was deleted after it was stored, publish a new revision number with current references. The old revision does not validate, or, if a new day has the ID of the deleted one, it opens the wrong day.
 
 ## 7. Stay in legacy mode on purpose
 
