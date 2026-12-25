@@ -1,6 +1,6 @@
 // Reads ticket QR codes with the phone's camera (issue #2687). Each frame is
-// read on the phone: no picture is kept or sent. The reader is the browser's
-// own where it has one; else a small library, loaded when the camera opens.
+// read on the phone: no picture is kept or sent. The reader is a small library,
+// loaded when the camera opens.
 import { useEffect, useRef, useState } from 'react';
 import { secondaryButtonClass } from './formControls.jsx';
 
@@ -8,24 +8,8 @@ const FRAME_MS = 150;
 /** A code stays in view after it is read, so it counts again only after this pause. */
 const SAME_CODE_MS = 4_000;
 
-async function openReader() {
-  const formats = { formats: ['qr_code'] };
-  const own = globalThis.BarcodeDetector;
-  const library = async () => new (await import('qr/decode.js')).BarcodeDetector(formats);
-  let spare = null;
-  let broken = false;
-  if (!own || !(await own.getSupportedFormats().catch(() => [])).includes('qr_code')) return library();
-  const reader = new own(formats);
-  // Some phones offer the browser's reader and then fail at each frame.
-  return { async detect(video) {
-    if (!broken) {
-      try { return await reader.detect(video); } catch { broken = true; }
-    }
-    // Without a network the library does not load, and the camera cannot read anything.
-    spare ??= await library().catch((error) => { throw Object.assign(error, { noReader: true }); });
-    return spare.detect(video);
-  } };
-}
+/** The same reader on every phone, so the tests prove the one that runs at the door (#2770). */
+const openReader = async () => new (await import('qr/decode.js')).BarcodeDetector({ formats: ['qr_code'] });
 
 /** One plain sentence for a camera that did not open. */
 function refusal(error) {
@@ -82,10 +66,8 @@ export default function DoorCamera({ busy = false, paused, onCode, onClose, onRe
         navigator.wakeLock?.request('screen').then((value) => { lock = value; if (!open) value.release().catch(() => {}); }, () => {});
         const look = async () => {
           let codes = [];
-          try { codes = await reader.detect(video); } catch (error) {
-            // One frame that cannot be read is normal; no reader at all is not.
-            if (error?.noReader && open) { stop(); latest.current.onRefused(refusal(error)); }
-          }
+          // One frame that cannot be read is normal.
+          try { codes = await reader.detect(video); } catch { /* the next frame */ }
           if (!open) return;
           const now = Date.now();
           const texts = codes.map(({ rawValue }) => rawValue.trim()).filter(Boolean);

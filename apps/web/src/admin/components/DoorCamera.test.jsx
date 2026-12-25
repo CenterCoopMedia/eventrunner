@@ -3,7 +3,6 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import DoorCamera from './DoorCamera.jsx';
 
 const library = vi.hoisted(() => ({ detect: vi.fn(async () => []), opened: vi.fn() }));
-const failing = () => class { static getSupportedFormats = async () => ['qr_code']; detect = async () => { throw new Error('no service'); }; };
 vi.mock('qr/decode.js', () => ({ BarcodeDetector: class { constructor() { library.opened(); } detect(video) { return library.detect(video); } } }));
 
 describe('the door camera', () => {
@@ -20,15 +19,16 @@ describe('the door camera', () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-  it('uses the reader of the browser and does not load the library', async () => {
-    const detect = vi.fn(seen(' code-1 '));
-    vi.stubGlobal('BarcodeDetector', class { static getSupportedFormats = async () => ['qr_code']; detect = detect; });
+  it('reads with the library, also in a browser with a reader of its own', async () => {
+    const own = vi.fn();
+    vi.stubGlobal('BarcodeDetector', class { static getSupportedFormats = async () => ['qr_code']; detect = own; });
+    library.detect.mockImplementation(seen(' code-1 '));
     const given = props();
     render(<DoorCamera {...given} />);
     await waitFor(() => expect(given.onCode).toHaveBeenCalledWith('code-1'));
-    await waitFor(() => expect(detect.mock.calls.length).toBeGreaterThan(2));
+    await waitFor(() => expect(library.detect.mock.calls.length).toBeGreaterThan(2));
     expect(given.onCode).toHaveBeenCalledTimes(1);
-    expect(library.opened).not.toHaveBeenCalled();
+    expect(own).not.toHaveBeenCalled();
     expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false }));
   });
 
@@ -44,17 +44,15 @@ describe('the door camera', () => {
     expect(given.onCode.mock.calls.flat().sort()).toEqual(['code-a', 'code-b']);
   });
 
-  it('changes to the library when the reader of the browser fails at a frame', async () => {
-    vi.stubGlobal('BarcodeDetector', failing());
-    library.detect.mockImplementation(seen('code-2'));
+  it('goes on after a frame that the reader cannot read', async () => {
+    library.detect.mockRejectedValueOnce(new Error('bad frame')).mockImplementation(seen('code-2'));
     const given = props();
     render(<DoorCamera {...given} />);
     await waitFor(() => expect(given.onCode).toHaveBeenCalledWith('code-2'));
-    expect(library.opened).toHaveBeenCalledTimes(1);
+    expect(given.onRefused).not.toHaveBeenCalled();
   });
 
-  it('closes and says so when neither reader works', async () => {
-    vi.stubGlobal('BarcodeDetector', failing());
+  it('closes and says so when the reader does not load', async () => {
     library.opened.mockImplementationOnce(() => { throw new Error('did not load'); });
     const given = props();
     render(<DoorCamera {...given} />);
