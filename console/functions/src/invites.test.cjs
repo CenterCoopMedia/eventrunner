@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { createHash } = require('node:crypto');
 const { makeFakeDb } = require('./fakes.cjs');
-const { acceptInvite, getInvite, inviteMember } = require('./invites.cjs');
+const { acceptInvite, getInvite, inviteMember, withdrawInvite } = require('./invites.cjs');
+const { getTeam } = require('./organizations.cjs');
 
 const NOW = Date.parse('2026-11-04T15:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -347,4 +348,60 @@ test('a new link for an open invite is a deliberate replace, and only the latest
   assert.equal(again.body.alreadyOpen, true);
   assert.equal(again.body.invite.id, fresh.body.invite.id);
   assert.equal(mailer.sent.length, 2);
+});
+
+test('an Owner withdraws an open invite: its link stops working, and the address can be invited again', async () => {
+  const db = seeded({ 'organizations/o1/members/cy': { uid: 'cy', email: 'cy@example.org', role: 'owner' } });
+  const mailer = fakeMailer();
+  const invite = { body: { orgId: 'o1', email: 'sam@example.org', role: 'editor' }, user: ana };
+  await inviteMember(deps(db, mailer), invite);
+  const first = linkParts(mailer);
+  const before = db.read(`invites/${first.inviteId}`);
+  // Any Owner of the organization may withdraw it, not only the one who sent it.
+  const result = await withdrawInvite(deps(db, mailer, () => NOW + DAY), { body: { orgId: 'o1', inviteId: first.inviteId }, user: { uid: 'cy', email: 'cy@example.org' } });
+  assert.deepEqual(result.body, { inviteId: first.inviteId, withdrawn: true });
+  assert.deepEqual(db.read(`invites/${first.inviteId}`), { ...before, status: 'withdrawn', withdrawnBy: 'cy', withdrawnAt: new Date(NOW + DAY) });
+  assert.deepEqual((await getTeam(deps(db), { body: { orgId: 'o1' }, user: ana })).body.invites, []);
+
+  // A page that still lists it cannot send it again.
+  await assert.rejects(inviteMember(deps(db, mailer), { ...invite, body: { ...invite.body, replaces: first.inviteId } }), { status: 409, code: 'invite-not-open' });
+  assert.equal(mailer.sent.length, 1);
+
+  const again = await inviteMember(deps(db, mailer), invite);
+  assert.equal(again.status, 201);
+  const second = linkParts(mailer);
+  assert.notEqual(second.token, first.token);
+  for (const action of [getInvite, acceptInvite]) {
+    await assert.rejects(action(deps(db), { body: first, user: sam }), { status: 404, code: 'invite-invalid', message: /use the link in it/ });
+  }
+  assert.equal(db.read('organizations/o1/members/sam'), undefined);
+  await acceptInvite(deps(db), { body: second, user: sam });
+  assert.equal(db.read('organizations/o1/members/sam').role, 'editor');
+});
+
+test('withdrawInvite refuses anyone but an Owner of that organization, and an invite that is not open', async () => {
+  const zed = { uid: 'zed', email: 'zed@example.org' };
+  const stored = (status, orgId = 'o1') => ({ orgId, email: 'sam@example.org', role: 'editor', status, expiresAt: new Date(NOW + DAY) });
+  const db = seeded({
+    'organizations/o2': { name: 'Org two' },
+    'organizations/o2/members/zed': { uid: 'zed', email: 'zed@example.org', role: 'owner' },
+    'invites/open': stored('pending'),
+    'invites/used': stored('accepted'),
+    'invites/old': stored('replaced'),
+    'invites/gone': stored('withdrawn'),
+  });
+  for (const [orgId, inviteId, user, refusal] of [
+    ['o1', 'open', ben, { status: 403, code: 'forbidden' }],
+    ['o1', 'open', { uid: 'ops', email: 'ops@ccm.example' }, { status: 404, code: 'not-found' }],
+    ['o1', 'open', zed, { status: 404, code: 'not-found' }],
+    ['o2', 'open', zed, { status: 404, code: 'not-found' }],
+    ['o1', 'missing', ana, { status: 404, code: 'not-found' }],
+    ['o1', 'a/b', ana, { status: 400, code: 'bad-request' }],
+    ['o1', 'used', ana, { status: 410, code: 'invite-used' }],
+    ['o1', 'old', ana, { status: 409, code: 'invite-not-open' }],
+    ['o1', 'gone', ana, { status: 409, code: 'invite-not-open' }],
+  ]) {
+    await assert.rejects(withdrawInvite(deps(db), { body: { orgId, inviteId }, user }), refusal, `${user.uid} ${orgId} ${inviteId}`);
+  }
+  assert.deepEqual(db.writes, []);
 });

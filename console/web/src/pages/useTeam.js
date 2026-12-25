@@ -55,7 +55,7 @@ export function useTeam(orgId) {
 
   const change = useCallback(async (name, body, message) => {
     if (inFlight.current || stale) return false;
-    const key = body.uid || 'invite';
+    const key = body.uid || body.inviteId || 'invite';
     inFlight.current = true;
     setPending(key);
     setOutcome(null);

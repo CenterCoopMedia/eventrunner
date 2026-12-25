@@ -17,7 +17,7 @@ const { consentEventMount, manageEventMount } = require('../console/functions/sr
 const { fakeRouteMap } = require('../console/functions/src/fakeRouteMap.cjs');
 const { validateDeployEnv } = require('../packages/shared/src/config/deploy.cjs');
 const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
-const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
+const { acceptInvite, inviteMember, withdrawInvite } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
 const { getTeam } = require('../console/functions/src/organizations.cjs');
 const { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, connectStripe, connectStripeStopped, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
@@ -2098,7 +2098,7 @@ test('a sync keeps and lists the access of an address whose invite nobody accept
       `team sync: a1 review: ${who}@example.org has site access as operator, but nobody accepted the console invite`));
   }
   // Once the invite is no longer pending, what the console granted ends. Dee's access is not the console's.
-  await fake.db.doc(`invites/${inviteId}`).update({ status: 'withdrawn' });
+  await withdrawInvite({ db: fake.db, now: fake.deps.now }, { body: { orgId: 'o1', inviteId }, user: ANA });
   assert.equal(await syncTeams({ deps: fake.deps }), 0);
   assert.equal(tierOn(fake, 'cara@example.org'), null);
   assert.equal(tierOn(fake, 'dee@example.org'), 'operator');
@@ -2160,6 +2160,50 @@ test('accepting ends the access an earlier invite gave, also when the member is 
   fake.state.clock += 1000;
   await acceptInvite({ db: fake.db, now: fake.deps.now }, { body: sent, user: { uid: 'cara', email: 'cara@example.org' } });
   await removeMember({ db: fake.db }, { body: { orgId: 'o1', uid: 'cara', expectedVersion: await memberVersion(fake.db, 'cara') }, user: ANA });
+  await invite(fake, 'cara@example.org', 'editor');
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(tierOn(fake, 'cara@example.org'), null);
+});
+
+test('a person who accepts while a sync reads the team keeps their access', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const sent = await invite(fake, 'cara@example.org', 'owner');
+  await grantedByInvite(fake, 'cara@example.org');
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  fake.state.clock += 1000;
+
+  const { collection } = fake.db;
+  fake.db.collection = (name) => (name !== 'organizations' ? collection(name) : {
+    doc: (id) => ({
+      collection: (child) => ({
+        // Cara accepts right after the sync has read the members.
+        get: async () => {
+          const members = await collection(name).doc(id).collection(child).get();
+          fake.db.collection = collection;
+          await acceptInvite({ db: fake.db, now: fake.deps.now }, { body: sent, user: { uid: 'cara', email: 'cara@example.org' } });
+          return members;
+        },
+      }),
+    }),
+  });
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(fake.db.collection, collection);
+  assert.equal(tierOn(fake, 'cara@example.org'), 'operator');
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(tierOn(fake, 'cara@example.org'), 'operator');
+});
+
+test('withdrawing ends the access an invite gave, also when the address is invited again before the next sync', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const { inviteId } = await invite(fake, 'cara@example.org', 'owner');
+  await grantedByInvite(fake, 'cara@example.org');
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(tierOn(fake, 'cara@example.org'), 'operator');
+
+  fake.state.clock += 1000;
+  await withdrawInvite({ db: fake.db, now: fake.deps.now }, { body: { orgId: 'o1', inviteId }, user: ANA });
   await invite(fake, 'cara@example.org', 'editor');
   assert.equal(await syncTeams({ deps: fake.deps }), 0);
   assert.equal(tierOn(fake, 'cara@example.org'), null);

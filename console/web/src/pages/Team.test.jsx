@@ -89,6 +89,46 @@ describe('Team', () => {
     expect(callApi).toHaveBeenCalledWith('inviteMember', { orgId: 'o1', email: 'dee@example.org', role: 'editor', replaces: 'i1' });
   });
 
+  it('asks before it withdraws an invite, and Cancel keeps it', async () => {
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw the invite to dee@example.org' }));
+    expect(screen.getByText('Withdraw the invite to dee@example.org? Site access that came with the invite ends too.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Withdraw the invite to dee@example.org' })).toHaveFocus();
+    expect(callApi).not.toHaveBeenCalledWith('withdrawInvite', expect.anything());
+  });
+
+  it('withdraws an invite, and its result takes the place and the focus of the row, for the last one too', async () => {
+    const kim = { id: 'i2', email: 'kim@example.org', role: 'owner', expiresAt: '2026-11-10T12:00:00.000Z' };
+    let invites = [...team().invites, kim];
+    serve(() => team({ invites }), { withdrawInvite: ({ inviteId }) => {
+      invites = invites.filter((invite) => invite.id !== inviteId);
+      return { inviteId, withdrawn: true };
+    } });
+    page();
+    for (const [id, email, rowsAfter] of [['i1', 'dee@example.org', 2], ['i2', 'kim@example.org', 1]]) {
+      fireEvent.click(await screen.findByRole('button', { name: `Withdraw the invite to ${email}` }));
+      fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+      const result = (await screen.findByText(`The invite to ${email} was withdrawn. Its link no longer works.`)).closest('[role="status"]');
+      await waitFor(() => expect(result).toHaveFocus());
+      expect(callApi).toHaveBeenCalledWith('withdrawInvite', { orgId: 'o1', inviteId: id });
+      const rows = within(screen.getByRole('list', { name: 'Pending invites' })).getAllByRole('listitem');
+      expect(rows).toHaveLength(rowsAfter);
+      expect(rows[0]).toContainElement(result);
+      expect(screen.queryByRole('button', { name: `Withdraw the invite to ${email}` })).not.toBeInTheDocument();
+    }
+  });
+
+  it('keeps an invite that could not be withdrawn, with the reason in its row', async () => {
+    serve(team(), { withdrawInvite: () => { throw new Error('This invite was already used.'); } });
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw the invite to dee@example.org' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+    expect((await screen.findByRole('alert')).closest('li')).toHaveTextContent(/dee@example\.org.*This invite was already used\./);
+    expect(screen.getByRole('button', { name: 'Withdraw' })).toBeEnabled();
+  });
+
   it('checks the invite address on submit and focuses the field', async () => {
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Send invite' }));
@@ -146,6 +186,8 @@ describe('Team', () => {
     expect(screen.queryByRole('button', { name: 'Send invite' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Role for/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Pending invites' })).toHaveTextContent('dee@example.org');
+    expect(screen.queryByRole('button', { name: /Withdraw/ })).not.toBeInTheDocument();
   });
 
   it('gives the hosting team a read-only view', async () => {

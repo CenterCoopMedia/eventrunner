@@ -6,9 +6,9 @@
  * `invites/{inviteId}` {
  *   orgId, email (lowercase), role: 'owner'|'editor',
  *   tokenHash,            // sha256 hex of the random token, never the token
- *   status: 'pending'|'accepted'|'replaced',
+ *   status: 'pending'|'accepted'|'replaced'|'withdrawn',
  *   invitedBy, invitedByEmail, createdAt, expiresAt,
- *   acceptedBy?, acceptedAt?
+ *   acceptedBy?, acceptedAt?, withdrawnBy?, withdrawnAt?
  * }
  *
  * The token exists only in the email. The link puts it after `#`, so the
@@ -36,6 +36,8 @@ const INVITES_PER_USER_PER_DAY = 30;
 const TOKEN_MAX_LEN = 200;
 
 const INVALID = 'This invite link is not valid. Ask an Owner to send a new invite.';
+
+const notOpen = () => new ConsoleError(409, 'invite-not-open', 'This invite was already replaced or withdrawn. Reload the page to see the team.');
 
 const hashToken = (token) => createHash('sha256').update(token, 'utf8').digest('hex');
 
@@ -67,6 +69,9 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
   const lockRef = db.collection('invite_locks').doc(createHash('sha256').update(`${orgId}\n${email}`, 'utf8').digest('hex'));
   // A repeat spends no rate slot: the open invite answers it.
   const reusable = async (read) => {
+    // A page that still lists an invite another Owner withdrew must not send it again.
+    const replaced = validOrgId(replaces) ? (await read(db.collection('invites').doc(replaces))).data() : null;
+    if (replaced?.orgId === orgId && replaced.status === 'withdrawn') throw notOpen();
     const lock = await read(lockRef);
     const openId = lock.exists ? lock.data().inviteId : null;
     if (!openId) return null;
@@ -130,19 +135,20 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
 
   // The email went out, so this invite counts, and it replaces only older
   // ones. Two sends to one address that overlap then leave the newer link
-  // working, whichever email finishes first.
-  const open = await db.collection('invites').where('orgId', '==', orgId).where('email', '==', email).get();
+  // working, whichever email finishes first. One transaction, so an older
+  // invite that someone accepts or withdraws meanwhile keeps that status.
   // Created in the same millisecond counts as older, as before this rule.
   const mine = toMillis(invite.createdAt);
   const older = (data) => toMillis(data.createdAt) <= mine;
-  const batch = db.batch();
-  batch.update(inviteRef, { sentAt: new Date(now()) });
-  for (const doc of open.docs) {
-    if (doc.id !== inviteRef.id && doc.data().status === 'pending' && older(doc.data())) {
-      batch.update(doc.ref, { status: 'replaced' });
+  await db.runTransaction(async (tx) => {
+    const open = await tx.get(db.collection('invites').where('orgId', '==', orgId).where('email', '==', email));
+    tx.update(inviteRef, { sentAt: new Date(now()) });
+    for (const doc of open.docs) {
+      if (doc.id !== inviteRef.id && doc.data().status === 'pending' && older(doc.data())) {
+        tx.update(doc.ref, { status: 'replaced' });
+      }
     }
-  }
-  await batch.commit();
+  });
 
   return {
     status: 201,
@@ -191,6 +197,9 @@ function openInvite(snap, token, user, at) {
   if (invite.status === 'replaced') {
     throw new ConsoleError(410, 'invite-replaced', 'A newer invite replaced this one. Use the link in the latest email.');
   }
+  if (invite.status === 'withdrawn') {
+    throw new ConsoleError(404, 'invite-invalid', 'This invite link no longer works. If you have a later invite email, use the link in it. If not, ask an Owner to send a new invite.');
+  }
   if (invite.status !== 'pending') throw new ConsoleError(404, 'invite-invalid', INVALID);
   if (!(toMillis(invite.expiresAt) > at)) {
     throw new ConsoleError(410, 'invite-expired', 'This invite has expired. Ask an Owner to send a new one.');
@@ -236,4 +245,28 @@ async function acceptInvite({ db, now = Date.now }, { body, user }) {
   });
 }
 
-module.exports = { acceptInvite, getInvite, inviteMember, hashToken, sameHash, EXPIRES_IN_DAYS };
+/**
+ * Withdraw an invite that nobody has accepted yet. Owners only. This and
+ * acceptInvite both read the invite in the transaction that writes it, so
+ * when they meet, one runs and the other is refused. An invite's address and
+ * role never change, so its id names exactly what the Owner confirmed.
+ */
+async function withdrawInvite({ db, now = Date.now }, { body, user }) {
+  const { orgId, inviteId } = body;
+  await db.runTransaction(async (tx) => {
+    const get = (ref) => tx.get(ref);
+    await requireOwner(db, orgId, user, undefined, get);
+    if (!validOrgId(inviteId)) throw new ConsoleError(400, 'bad-request', 'Choose an invite.');
+    const inviteRef = db.collection('invites').doc(inviteId);
+    const snap = await get(inviteRef);
+    // Another organization's invite gets the answer of a missing one.
+    if (!snap.exists || snap.data().orgId !== orgId) throw new ConsoleError(404, 'not-found', 'We could not find that invite.');
+    const { status } = snap.data();
+    if (status === 'accepted') throw new ConsoleError(410, 'invite-used', 'This invite was already used. Reload the page to see the team.');
+    if (status !== 'pending') throw notOpen();
+    tx.update(inviteRef, { status: 'withdrawn', withdrawnBy: user.uid, withdrawnAt: new Date(now()) });
+  });
+  return { body: { inviteId, withdrawn: true } };
+}
+
+module.exports = { acceptInvite, getInvite, inviteMember, withdrawInvite, hashToken, sameHash, EXPIRES_IN_DAYS };
