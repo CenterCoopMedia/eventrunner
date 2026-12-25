@@ -60,6 +60,7 @@ Read these fields:
 | Field | Meaning |
 | --- | --- |
 | `policy.issues` | The policy file does not validate against the deployment's days, sessions, provider and event. Fix the file. |
+| `automaticApproval` | The two approval settings of **Features**. When `tickets` is false, staff approve each ticket holder, and staff approval opens the whole event, whatever the ticket says. When `freeTickets` is false, the same is true for the holder of a free or complimentary Stripe ticket. |
 | `tickets.byClass` | Tickets for this provider and event by provider class ID, with the count that are valid. |
 | `tickets.noClassId` | Tickets with no class ID. They grant nothing in granular mode. |
 | `tickets.unmappedClassIds` | Class IDs that the policy does not map. Those tickets grant nothing. |
@@ -69,6 +70,8 @@ Read these fields:
 | `accounts.needGrant` | Approved accounts that are not speakers and not admin-approved. Bootstrap admins and staff are counted here, but they keep full access. |
 | `accounts.currentGrant` | Of those, the accounts with a grant for `candidateRevision`. Before the first sweep this is 0. |
 | `accounts.projectedNoSessions` | Of those, the accounts whose grant under the policy covers no existing session. A day counts only when a session is on that day. These accounts lose new bookmark, reaction and note writes after activation. |
+| `accounts.removedSpeakersNoSessions` | Removed speakers who kept their account and whose tickets cover no existing session. They have the whole event now and lose it after activation. |
+| `accounts.staffApprovedLimited` | Accounts that staff approved and whose own valid tickets would open less than the whole event. Staff approval opens the whole event, so the limits do not apply to them, also after a refund. |
 | `accounts.missingApprovalSource.unresolvedUids` | Approved accounts with no `approvalSource` whose grant does not cover an existing session. With a policy, this is the grant the next sweep or recompute writes, not a stored grant. Without a policy, it is the stored grant. |
 | `activationReady` | True when `unresolvedUids` is empty. |
 
@@ -80,7 +83,9 @@ Repeat the inventory after each correction.
 2. **Imported tickets on a site that sells its own.** The report writes their class IDs as `manual/<id>`. Map each one with `"provider": "manual"` in its mapping: `{ "provider": "manual", "sourceClassId": "<id>", "classId": "<class>" }`. An imported type and a sold type with the same ID are two mappings. An imported ticket with no event ID counts for this event, because the list was for this site.
 3. **Unmapped class IDs.** Add a mapping to the policy, or record that the organizer accepts that the class grants nothing. Check free, sponsor and complimentary classes with the organizer.
 4. **Accounts in `unresolvedUids`.** Each one needs a ticket that maps to a class with sessions, or an explicit approval in Admin, which sets `approvalSource: 'admin'`. Activation does not start until this list is empty (coordinator condition, Nov. 15, 2026).
-5. **`projectedNoSessions`.** Give the organizer the count. Those accounts keep read access but cannot add bookmarks, reactions or notes.
+5. **`automaticApproval`.** Decide it with the organizer before publication. On a site where staff approve every ticket holder, limits do not reach those people. They reach only removed speakers and accounts with no `approvalSource`.
+6. **`projectedNoSessions`.** Give the organizer the count. Those accounts keep read access but cannot add bookmarks, reactions or notes.
+7. **`removedSpeakersNoSessions` and `staffApprovedLimited`.** Give the organizer both counts. Staff can approve a removed speaker who must keep the whole event. For a person who must have the limits of the ticket, staff approval is the wrong tool. A paid ticket approves the account by itself when **Automatic ticket approval** is on, and a free or complimentary Stripe ticket when **Also approve free tickets** is on too. Nothing in Admin turns a staff approval back into a ticket approval: do not revoke a person for this, because a ticket cannot undo a revocation by staff.
 
 There is no fallback from an unknown or unmapped class to full access in granular mode. Do not add a catch-all class to make the counts go down.
 
@@ -103,6 +108,8 @@ Both refuse, before any write, when:
 - the activation condition in section 1 fails. The receipt's `checks` shows the inventory results that the decision used. The dry run stops after the checks.
 
 With `--apply` the command stores the immutable revision, recomputes every account in pages of 100 and then sets the effective revision. The receipt has the sweep result (`sweep`) and the control document read back after it (`readback`). If the sweep stops, the receipt has `progress` and `error`. Correct the cause and run the same command again with the same policy. It continues from the last finished page. A different policy cannot replace an unfinished sweep.
+
+If the command itself was killed, its receipt file is empty. Run the same command with a new receipt name. In a rehearsal on the emulator with 3,014 accounts, a sweep killed after 1,000 accounts went on from there and finished the other 2,014 in 31 seconds. A backfill dry run of the same site took two minutes. A live project answers more slowly than the emulator.
 
 For a later revision, publish at a quiet time. Accounts that need a grant get **Access updating** until the sweep ends.
 

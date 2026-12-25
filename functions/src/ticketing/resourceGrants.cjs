@@ -7,6 +7,7 @@ const { isDeepStrictEqual } = require('node:util');
 const POLICIES = 'ticket_access_policies';
 const GRANTS = 'ticket_access_grants';
 const PAGE_SIZE = 100;
+const AT_ONCE = 10;
 const revisionRef = (db, revision) => db.collection(POLICIES).doc(`revision-${revision}`);
 const controlRef = (db) => db.collection(POLICIES).doc('current');
 const same = isDeepStrictEqual;
@@ -101,9 +102,11 @@ async function publishTicketAccessPolicy({ db, policy, expectedRevision, env = p
       if (state.cursor !== null) query = query.startAfter(state.cursor);
       const page = await query.get();
       const { recomputeEntitlement } = require('./entitlement.cjs');
-      for (const account of page.docs) {
-        const result = await recomputeEntitlement({ db, uid: account.id, env, now });
-        if (result.grantStatus === 'invalid') throw new Error('Ticket resource grant could not be derived; publication remains incomplete.');
+      // Limited accounts wait for the whole sweep of a later revision, so ten go at a time. Each has its own transaction.
+      for (let start = 0; start < page.docs.length; start += AT_ONCE) {
+        const results = await Promise.all(page.docs.slice(start, start + AT_ONCE)
+          .map((account) => recomputeEntitlement({ db, uid: account.id, env, now })));
+        if (results.some(({ grantStatus }) => grantStatus === 'invalid')) throw new Error('Ticket resource grant could not be derived; publication remains incomplete.');
       }
       const cursor = page.docs.at(-1)?.id ?? state.cursor;
       let rest = db.collection('users').orderBy('__name__');

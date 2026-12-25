@@ -62,9 +62,10 @@ it('inventory counts classes, approval sources and the missing-approvalSource ac
   expect(report.tickets).toEqual({ total: 5, noClassId: 1, otherScope: 1, soldForDays: 0, unmappedClassIds: ['vip'],
     byClass: [{ classId: 'day-pass', total: 2, valid: 1 }, { classId: 'vip', total: 1, valid: 1 }] });
   expect(report.accounts).toEqual({ approved: 4, byApprovalSource: { ticket: 2, missing: 1, admin: 1 },
-    speakers: 1, needGrant: 2, currentGrant: 0, projectedNoSessions: 1,
+    speakers: 1, needGrant: 2, currentGrant: 0, projectedNoSessions: 1, removedSpeakersNoSessions: 0, staffApprovedLimited: 0,
     missingApprovalSource: { count: 1, currentGrant: 0, usable: 0, unresolvedUids: ['legacy'] } });
   expect(report.activationReady).toBe(false);
+  expect(report.automaticApproval).toEqual({ tickets: true, freeTickets: false });
   expect((await db.collection('ticket_access_policies').get()).size).toBe(0);
   expect((await db.collection('ticket_access_grants').get()).size).toBe(0);
 });
@@ -81,6 +82,23 @@ it('inventory names imported ticket types with their provider and counts tickets
   expect(tickets.byClass.map(({ classId }) => classId)).toEqual(
     ['comp-pass', 'free-pass', 'friday-pass', 'full-pass', 'gala-pass', 'manual/comp-pass', 'manual/full-pass', 'workshop-pass']);
   expect(tickets).toMatchObject({ noClassId: 0, otherScope: 0, soldForDays: 6, unmappedClassIds: ['gala-pass', 'manual/comp-pass'] });
+});
+
+it('inventory counts each staff-approved person whose own ticket would open less than the whole event', async () => {
+  const policy = structuredClone(POLICY);
+  policy.classes.push({ id: 'whole', resources: { sessions: { all: true, dayIds: [], sessionIds: [] },
+    directory: true, attendeeUpdates: true, interactions: true, protectedMaterials: 'existing-embargo' } });
+  policy.mappings.push({ sourceClassId: 'whole-pass', classId: 'whole' });
+  const limited = async (fields) => {
+    await ticket('t-staffpick', { claimedByUid: 'staffpick', ...fields });
+    return (await inventoryTicketGrants({ db, env: ENV, policyInput: policy })).accounts.staffApprovedLimited;
+  };
+  expect(await limited({ ticketClassId: 'day-pass' })).toBe(1);
+  expect(await limited({ ticketClassId: 'vip' })).toBe(1); // No mapping, so it opens nothing.
+  expect(await limited({ ticketClassId: 'whole-pass', dayIds: ['friday'] })).toBe(1);
+  expect(await limited({ ticketClassId: 'whole-pass', dayIds: ['friday', 'saturday'] })).toBe(0);
+  expect(await limited({ ticketClassId: 'day-pass', status: 'refunded' })).toBe(0);
+  expect(await limited({ ticketClassId: 'day-pass', eventId: 'last-year' })).toBe(0);
 });
 
 it('backfill refuses without a staged revision and still writes its receipt', async () => {
@@ -317,9 +335,9 @@ it('a failed publication keeps its error and progress when the readback fails to
   const unavailable = () => Promise.reject(new Error('14 UNAVAILABLE'));
   // The backend goes away during the sweep and stays away for the readback.
   const flaky = {
-    collection: (name) => (down ? { doc: () => ({ get: unavailable }) } : db.collection(name)),
+    collection: (name) => (down ? { doc: () => ({ get: unavailable }), where: () => ({}) } : db.collection(name)),
     runTransaction: (fn, options) => {
-      if (++calls === 2) { down = true; return unavailable(); }
+      if (++calls >= 2) { down = true; return unavailable(); }
       return db.runTransaction(fn, options);
     },
   };
