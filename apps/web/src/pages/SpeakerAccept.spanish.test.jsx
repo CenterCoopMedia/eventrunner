@@ -25,6 +25,7 @@ const body = () => document.body.textContent.replace(/\s+/g, ' ');
 
 beforeEach(() => {
   vi.resetAllMocks();
+  sessionStorage.clear();
   auth.value = { user: { uid: 'me', email: 'rae@example.org', getIdToken: async () => 't' }, loading: false, signOut: vi.fn(), sendOtpCode: vi.fn() };
   api.validate.mockResolvedValue(INVITE);
 });
@@ -119,9 +120,9 @@ describe('the sign-in form in Spanish', () => {
   });
 
   it.each([
-    [60, /Solicitaste varios códigos hace poco\. Podrás solicitar otro en (1:00|0:59) aproximadamente 1 minuto\./],
-    [null, /Solicitaste varios códigos hace poco\. Espera un momento e inténtalo de nuevo\./],
-  ])('says to wait after too many codes (%s)', async (retryAfterSeconds, words) => {
+    [60, /No podemos enviar un código en este momento\. Podrás solicitar uno en (1:00|0:59) aproximadamente 1 minuto\./],
+    [null, /No podemos enviar un código en este momento\. Inténtalo de nuevo más tarde\./],
+  ])('says to wait when no code can be sent (%s)', async (retryAfterSeconds, words) => {
     auth.value.sendOtpCode.mockRejectedValue(new OtpRequestError({ code: 'rate-limited', status: 429, message: 'English.', retryAfterSeconds }));
     await askForCode();
     await vi.waitFor(() => expect(body()).toMatch(words));

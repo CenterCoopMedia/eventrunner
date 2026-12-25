@@ -56,6 +56,7 @@ async function requestCode(email = 'attendee@example.org') {
 beforeEach(() => {
   registration = undefined;
   profile = null;
+  sessionStorage.clear();
   vi.clearAllMocks();
   globalThis.fetch = vi.fn();
   // Test env runs credential-free (no VITE_FIREBASE_PROJECT_ID),
@@ -300,7 +301,7 @@ describe('emailed-code sign-in', () => {
     const options = within(screen.getByRole('region', { name: 'Sign-in options' }));
     await waitFor(() => {
       const status = options.getByRole('status');
-      expect(status).toHaveTextContent(/request another in/i);
+      expect(status).toHaveTextContent('We cannot send a code right now. You can request one in');
       expect(status).toHaveTextContent('1:30');
     });
     // Not styled or announced as an error, and submit stays available.
@@ -331,7 +332,7 @@ describe('emailed-code sign-in', () => {
     expect(screen.getByLabelText('Six-digit code')).toBeInTheDocument();
   });
 
-  it('shows the server message on a 429 with no retry-after hint', async () => {
+  it('says to try again later on a 429 with no retry-after hint', async () => {
     fetch.mockResolvedValueOnce(
       jsonResponse(429, {
         error: {
@@ -350,7 +351,7 @@ describe('emailed-code sign-in', () => {
 
     const options = within(screen.getByRole('region', { name: 'Sign-in options' }));
     await waitFor(() => {
-      expect(options.getByRole('status')).toHaveTextContent('Too many code requests. Try again later.');
+      expect(options.getByRole('status')).toHaveTextContent('We cannot send a code right now. Try again later.');
     });
   });
 

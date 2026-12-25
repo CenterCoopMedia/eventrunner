@@ -9,6 +9,7 @@ import { openLocalDraft } from '../lib/localDraft.js';
 import { readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { accountHash, chooseKeptSchedule, getKeptSchedule, keepSchedule } from '../lib/keptSchedule.js';
 import { rememberSignedIn } from '../lib/signedInHint.js';
+import { readSignInStep, saveSignInStep, signInStepKey } from '../lib/signInStep.js';
 import { reloadPage } from '../lib/pageReload.js';
 
 const UNVERIFIED = { uid: 'existing-attendee', email: 'attendee@example.test', emailVerified: false };
@@ -114,6 +115,24 @@ describe('same-account OTP credential refresh', () => {
     expect(readStepperDraft('registration', 'earlier-attendee')).toEqual({});
     await act(async () => publishAuth(null));
     expect(readStepperDraft('speaker-profile:s1', UNVERIFIED.uid)).toEqual({});
+  });
+
+  it('forgets a signed-out reader’s code step once they are signed in another way, and every step at a sign-out', async () => {
+    const step = { challengeId: 'c1', email: UNVERIFIED.email, expiresAt: Date.now() + 60_000 };
+    const signedOut = signInStepKey(null, '/signin');
+    const own = signInStepKey(UNVERIFIED.uid, '/ticket/claim');
+    auth.currentUser = null;
+    saveSignInStep(signedOut, step);
+    renderAuth();
+    expect(readSignInStep(signedOut)).toEqual(step);
+    saveSignInStep(own, step);
+    await act(async () => publishAuth({ ...UNVERIFIED }));
+    expect(readSignInStep(signedOut)).toBeNull();
+    expect(readSignInStep(own)).toEqual(step);
+    saveSignInStep(signedOut, step);
+    await act(async () => publishAuth(null));
+    expect(readSignInStep(signedOut)).toBeNull();
+    expect(readSignInStep(own)).toBeNull();
   });
 
   it('takes the kept schedule off this device at a sign-out, and all of it when another account signs in', async () => {
