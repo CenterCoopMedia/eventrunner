@@ -119,7 +119,11 @@ export default defineConfig({
     { name: 'chromium-android-text', use: { ...devices['Pixel 7'], channel: 'chrome', textSettings: 'android-text', reducedMotion: 'reduce' } },
     { name: 'webkit-iphone-text', use: { ...devices['iPhone 15'], textSettings: 'webkit-text', reducedMotion: 'reduce' } },
   ] : [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // Chromium on Linux rounds each letter to whole pixels, which makes a
+    // stand-in font up to 7% wider than its real font, so text wraps a line
+    // more until the real font arrives. Phones do not round. With the flag, a
+    // load-shift test measures the page and not the rounding.
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: { chromiumSandbox: true, args: ['--font-render-hinting=none'] } } },
   ],
   webServer: {
     // --host pins the bind address explicitly. Without it, Vite binds

@@ -18,7 +18,7 @@ const cardClass = 'rounded-brand-lg border-hairline border-rule-hairline bg-surf
 export default function RegistrationReminderCard({ onWaitingChange }) {
   const { user, isAdmin } = useAuth();
   const { text } = usePublicLanguage();
-  const { status, questionCount, targets, saved, unanswered } = useRegistrationTargets(user);
+  const { status, incomplete, questionCount, targets, saved, unanswered } = useRegistrationTargets(user);
   const { eventConfig } = useEventConfig();
   // Once registration has closed the server takes no answers, so the card asks for none.
   const closed = answersClosed(eventConfig, useEventClock(), { isAdmin, targets });
@@ -33,7 +33,7 @@ export default function RegistrationReminderCard({ onWaitingChange }) {
     summary = text('Registration has closed.', 'La inscripción cerró.');
   } else if (status === 'loading') {
     summary = text('Checking your answers…', 'Comprobando tus respuestas…');
-  } else if (status === 'error') {
+  } else if (status === 'error' || (incomplete && !left)) {
     summary = text('Your answers could not be checked.', 'No se pudieron comprobar tus respuestas.');
   } else if (!targets.length) {
     summary = text('There is nothing for you to answer right now.', 'No tienes nada que responder por ahora.');

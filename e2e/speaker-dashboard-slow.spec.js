@@ -67,8 +67,6 @@ for (const width of [390, 1440]) test(`the sessions do not move under the checkl
   }
 
   // A link to the sessions still puts the reader and the keyboard there.
-  // ScrollReset looks for the place for three seconds, so not at 400 ms.
-  await network.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: -1, uploadThroughput: -1 });
   await page.goto('/');
   await page.goto(`/speaker/dashboard?session=${sessionId}&tab=materials#speaker-sessions-heading`);
   await expect(sessions).toBeFocused({ timeout: 20_000 });

@@ -23,6 +23,8 @@ function watchShift() {
   }).observe({ type: 'layout-shift', buffered: true });
 }
 
+const NOTE = 'Ask about the dataset.';
+
 let db;
 let uid;
 let email;
@@ -39,12 +41,18 @@ test.beforeEach(async () => {
     .filter((session) => session.visible && !session.parentId && session.dayId === days[0].id).slice(0, 2);
   expect(saved).toHaveLength(2);
   await db.doc(`users/${uid}`).set({ email, displayName: 'Schedule reader', profileVisibility: 'private', registrationStatus: 'approved', role: 'attendee' });
-  for (const { id } of saved) await db.doc(`users/${uid}/bookmarks/${id}`).set({ bookmarkedAt: new Date() });
+  for (const { id } of saved) {
+    await db.doc(`users/${uid}/bookmarks/${id}`).set({ bookmarkedAt: new Date() });
+    await db.doc(`users/${uid}/sessionNotes/${id}`).set({ text: NOTE });
+  }
 });
 
 test.afterEach(async () => {
   await adminAuth().deleteUser(uid);
-  for (const { id } of saved) await db.doc(`users/${uid}/bookmarks/${id}`).delete();
+  for (const { id } of saved) {
+    await db.doc(`users/${uid}/bookmarks/${id}`).delete();
+    await db.doc(`users/${uid}/sessionNotes/${id}`).delete();
+  }
   await db.doc(`users/${uid}`).delete();
 });
 
@@ -67,7 +75,13 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
         ? page.getByRole('button', { name: 'Bookmarked', exact: true })
         : page.getByLabel('Private note');
       await expect(answered.filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
-      if (path === '/schedule/mine') await expect(page.getByText('Saved.', { exact: true })).toHaveCount(saved.length);
+      if (path === '/schedule/mine') {
+        const notes = page.getByLabel('Private note');
+        await expect(notes).toHaveCount(saved.length);
+        for (const note of await notes.all()) await expect(note).toHaveValue(NOTE);
+        // The page saved nothing, so it says nothing.
+        await expect(page.getByText('Saved.', { exact: true })).toHaveCount(0);
+      }
       await page.evaluate(() => new Promise((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))));
       const { shift, moved } = await page.evaluate(() => ({ shift: globalThis.__shift, moved: globalThis.__moved }));
       console.log(`${path} ${width}px CLS ${shift.toFixed(4)}`);
