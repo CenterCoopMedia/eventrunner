@@ -460,15 +460,15 @@ describe('speaker editor', () => {
   });
 
   it('deletes through the atomic unlink endpoint', async () => {
-    speakerDocs = [RAE];
+    speakerDocs = [{ ...RAE, uid: 'u1' }];
     api.mockResolvedValueOnce(
-      okResponse({ speakerId: 'rae-okonkwo', mode: 'hard', unlinkedSessions: ['s1'], unlinkedDrafts: [] }),
+      okResponse({ speakerId: 'rae-okonkwo', mode: 'hard', unlinkedSessions: ['s1', 's2'], unlinkedDrafts: [], clearedUid: 'u1' }),
     );
     await renderAt('/admin/speakers/rae-okonkwo');
     // Moment 3: the first press states what is lost — the record and every
-    // session link — and sends nothing.
+    // session link — and what the person keeps, and sends nothing.
     fireEvent.click(screen.getByRole('button', { name: 'Delete this speaker' }));
-    expect(screen.getByText(/every session that references them is unlinked/)).toBeInTheDocument();
+    expect(screen.getByText(/every session that references them is unlinked/)).toHaveTextContent('The person keeps their attendee account.');
     expect(api).not.toHaveBeenCalled();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete this speaker' }));
@@ -477,6 +477,7 @@ describe('speaker editor', () => {
     // The editor returns to the list, which asks for its invites on mount,
     // so only the delete call is counted.
     expect(await screen.findByRole('heading', { level: 1, name: 'Speakers' })).toBeInTheDocument();
+    expect(screen.getByText('Speaker deleted and unlinked from 2 sessions. They keep their attendee account.')).toBeInTheDocument();
     const deletes = api.mock.calls.filter(([url]) => String(url).endsWith('/deleteSpeaker'));
     expect(deletes).toHaveLength(1);
     expect(urlOf(0)).toMatch(/deleteSpeaker$/);

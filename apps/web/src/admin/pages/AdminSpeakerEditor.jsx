@@ -393,7 +393,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
           ? 'Speaker marked removed and hidden everywhere. They keep their attendee account.'
           : `Speaker deleted and unlinked from ${
             response.unlinkedSessions.length + response.unlinkedDrafts.length
-          } sessions.`,
+          } sessions.${response.clearedUid ? ' They keep their attendee account.' : ''}`,
       );
       navigate(SPEAKERS_LIST);
     } catch (err) {
@@ -653,7 +653,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
               busyLabel="Deleting the speaker…"
               busy={action === 'delete'}
               disabled={saving}
-              consequence="The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitation records are also deleted."
+              consequence={`The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitation records are also deleted.${speaker.uid ? ' The person keeps their attendee account.' : ''}`}
               permanence="This cannot be undone. To keep the record and only hide it, mark the speaker removed instead."
               seen={version.seen}
               onConfirm={(seen) => remove(false, seen)}

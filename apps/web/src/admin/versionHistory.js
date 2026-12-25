@@ -210,6 +210,6 @@ export function restoreRequestFor(collection, docId, entry, current, { pageId = 
   }
   return {
     endpoint: 'cmsUpdateContent',
-    body: { collection, ...target, fields: { ...fields, ...cleared }, visible },
+    body: { collection, ...target, fields: { ...fields, ...cleared }, visible, restore: true },
   };
 }

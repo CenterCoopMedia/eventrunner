@@ -1153,6 +1153,20 @@ test('cmsDeleteContent on a session made from a pitch clears the pitch\'s conver
   assert.equal(pitch.status, 'accepted');
   assert.equal(pitch.reviewRevision, 4, 'an open review page sees the change');
   assert.ok(db.read('session_pitches', 'p2').conversion, 'another pitch keeps its conversion');
+
+  // Undo puts the session back, so the pitch leads to it again.
+  const restore = { collection: 'cmsSchedule', docId: 'pitch-p1', fields: { title: 'Session' }, restore: true };
+  const back = fakeRes();
+  await createCmsCreateContentHandler(deps(db))(req({ body: restore }), back);
+  assert.equal(back.statusCode, 200, JSON.stringify(back.body));
+  assert.deepEqual(db.read('session_pitches', 'p1').conversion, conversion);
+  assert.equal(db.read('session_pitches', 'p1').reviewRevision, 5);
+
+  // Staff who declined the pitch in between keep that decision.
+  await createCmsDeleteContentHandler(deps(db))(req({ body: { collection: 'cmsSchedule', docId: 'pitch-p1' } }), fakeRes());
+  await db.collection('session_pitches').doc('p1').update({ status: 'declined' });
+  await createCmsCreateContentHandler(deps(db))(req({ body: restore }), fakeRes());
+  assert.equal(db.read('session_pitches', 'p1').conversion, null);
 });
 
 test('cmsDeleteContent rolls back a session and its pitch when a material delete fails', async () => {
@@ -1200,7 +1214,7 @@ test('cmsDeleteContent rolls back a session and its pitch when a material delete
   assert.equal(db.read('cmsSchedule', 's1'), undefined);
   assert.equal(db.read('cmsSchedule_drafts', 's1'), undefined);
   assert.equal(db.read('cmsMeta', 'pending').counts.cmsSchedule, 0);
-  assert.deepEqual(db.read('session_pitches', 'p1'), { status: 'accepted', reviewRevision: 4, conversion: null });
+  assert.deepEqual(db.read('session_pitches', 'p1'), { status: 'accepted', reviewRevision: 4, conversion: null, deletedConversion: { sessionId: 's1' } });
   assert.deepEqual(db.ids('session_materials'), ['other']);
   assert.deepEqual(db.ids('session_materials_public'), ['other']);
 
@@ -1325,6 +1339,43 @@ test('creating a session with a dangling speakerId is REJECTED, naming the id', 
   // Rejected, not silently dropped: nothing was written at all.
   assert.equal(db.read('cmsSchedule_drafts', 'sess-1'), undefined);
 });
+
+// A version names records by id, and staff cannot make a deleted one again.
+for (const [what, handler, stored] of [
+  ['a deleted session', createCmsCreateContentHandler, {}],
+  ['an older version', createCmsUpdateContentHandler, { 'cmsSchedule/sess-1': { title: 'Now', visible: true, revision: 2 } }],
+]) {
+  test(`restoring ${what} leaves out the speakers, room, track and parent that are gone, and names them`, async () => {
+    const db = makeFakeDb({
+      ...SPEAKERS,
+      ...stored,
+      'config/event': { tracks: [{ letter: 'A', name: 'Practice' }], venue: { places: [{ id: 'hall-1', name: 'Hall 1' }] } },
+      'cmsSchedule/block': { title: 'Block', dayId: 'day-2', track: 'A', visible: true, revision: 1 },
+    });
+    const save = async (fields, restore) => {
+      const res = fakeRes();
+      await handler(deps(db))(req({ body: { collection: 'cmsSchedule', docId: 'sess-1', fields, restore } }), res);
+      return res;
+    };
+    const version = { title: 'Panel', speakerIds: ['ghost', 's1'], placeId: 'hall-9', track: 'B', parentId: 'gone' };
+    assert.equal((await save(version)).statusCode, 400, 'an ordinary save is still refused');
+    assert.equal(db.read('cmsSchedule_drafts', 'sess-1'), undefined);
+
+    const res = await save(version, true);
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body.leftOut, { speakers: 1, place: true, track: true, parent: true });
+    const { title, speakerIds, placeId, track, parentId } = db.read('cmsSchedule_drafts', 'sess-1');
+    assert.deepEqual({ title, speakerIds, placeId, track, parentId }, { title: 'Panel', speakerIds: ['s1'], placeId: null, track: null, parentId: null });
+
+    await db.collection('cmsSchedule_drafts').doc('sess-1').delete();
+    const whole = { title: 'Panel', speakerIds: ['s2', 's1'], placeId: 'hall-1', track: 'A', parentId: 'block' };
+    const kept = await save(whole, true);
+    assert.equal(kept.statusCode, 200, JSON.stringify(kept.body));
+    assert.equal('leftOut' in kept.body, false);
+    assert.deepEqual(db.read('cmsSchedule_drafts', 'sess-1').speakerIds, ['s2', 's1']);
+    assert.equal(db.read('cmsSchedule_drafts', 'sess-1').parentId, 'block');
+  });
+}
 
 test('creating a session whose speakerIds all resolve is accepted verbatim', async () => {
   const db = makeFakeDb({ ...SPEAKERS });

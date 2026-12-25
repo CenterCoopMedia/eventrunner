@@ -60,7 +60,7 @@ it.each([
 ])('forgets a speaker staff deleted when the sign-in answer landed %s the account document', async (_order, arrive) => {
   await arrive();
   expect(shown()).toBe('rae');
-  // A delete clears the link and leaves no removedSpeakerId.
+  // For a revoked account a delete only clears the link: it sets no removedSpeakerId.
   await account(null);
   await waitFor(() => expect(shown()).toBe('none'));
 });

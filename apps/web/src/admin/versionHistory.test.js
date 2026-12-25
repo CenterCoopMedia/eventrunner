@@ -92,6 +92,7 @@ describe('restoreRequestFor', () => {
           section: 'hero', field: 'subtitle', blockType: 'text', value: 'Old', order: DELETE_FIELD_SENTINEL,
         },
         visible: true,
+        restore: true,
       },
     });
   });
@@ -114,7 +115,7 @@ describe('restoreRequestFor', () => {
     const current = { id: 's1', title: 'Now', materialCount: 2 };
     for (const key of storeInternals.RESERVED_FIELDS) current[key] = current[key] ?? 'x';
     const { body } = restoreRequestFor('cmsSchedule', 's1', entry({ title: 'Then' }, false), current);
-    expect(body).toEqual({ collection: 'cmsSchedule', docId: 's1', fields: { title: 'Then' }, visible: false });
+    expect(body).toEqual({ collection: 'cmsSchedule', docId: 's1', fields: { title: 'Then' }, visible: false, restore: true });
   });
 
   it('creates a deleted content block with its owning page id', () => {
