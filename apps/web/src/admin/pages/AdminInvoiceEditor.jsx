@@ -107,7 +107,7 @@ export default function AdminInvoiceEditor({ mode }) {
   const [prefillStatus, setPrefillStatus] = useState('');
   const [canVoid, setCanVoid] = useState(false);
   const [canReopen, setCanReopen] = useState(false);
-  // Whether this site makes Stripe card links (#519), from the server's answer.
+  // Whether this site makes Stripe payment links (#519), from the server's answer.
   const [cardPayments, setCardPayments] = useState(null);
   // The issue confirmation: null when closed, else { nextNumber, unsaved }.
   const [issueConfirm, setIssueConfirm] = useState(null);
@@ -403,7 +403,7 @@ export default function AdminInvoiceEditor({ mode }) {
     }
   }
 
-  /** A Stripe card link (#519). The panel states a refusal in place, so this rethrows. */
+  /** A Stripe payment link (#519). The panel states a refusal in place, so this rethrows. */
   async function createPayLink() {
     setBusy('paylink');
     clearError();
@@ -412,8 +412,8 @@ export default function AdminInvoiceEditor({ mode }) {
       const result = await call('invoiceAdmin', { action: 'createPayLink', invoiceId, expectedRevision: revision });
       applyInvoice(result);
       const message = result.repeated
-        ? `The card payment link for ${result.invoice.number} is still open.`
-        : `Made a card payment link for ${result.invoice.number}.`;
+        ? `The payment link for ${result.invoice.number} is still open.`
+        : `Made a payment link for ${result.invoice.number}.`;
       setStatus(message);
       showToast(message, { announce: false });
     } catch (err) {
@@ -434,7 +434,7 @@ export default function AdminInvoiceEditor({ mode }) {
     try {
       const result = await call('invoiceAdmin', { action: 'resolvePaymentReview', invoiceId, reviewId, note });
       applyInvoice(result);
-      const message = `Marked the card payment on ${result.invoice.number} reviewed.`;
+      const message = `Marked the payment on ${result.invoice.number} reviewed.`;
       setStatus(message);
       showToast(message, { announce: false });
     } finally {

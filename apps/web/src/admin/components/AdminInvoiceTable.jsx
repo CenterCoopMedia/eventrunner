@@ -33,7 +33,7 @@ export default function AdminInvoiceTable({ rows, sentence }) {
       <StatusBadge tone={INVOICE_STATUS_TONES[invoice.status] ?? 'neutral'} data-invoice-status={invoice.status}>
         {INVOICE_STATUS_WORDS[invoice.status] ?? 'Unknown'}
       </StatusBadge>
-      {/* A card payment waits for an operator's review (#519). */}
+      {/* A Stripe payment waits for an operator's review (#519). */}
       {invoice.needsReview ? <StatusBadge tone="error" data-invoice-review="">Needs review</StatusBadge> : null}
     </span>
   );

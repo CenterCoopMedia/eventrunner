@@ -1,9 +1,9 @@
 import { plannerError } from '../plannerErrors.js';
 // The record of an issued invoice (issue #209), and what staff can do with
 // it: email it as a PDF (part 4, InvoiceEmailForm), make a Stripe card
-// payment link (part 5, InvoiceCardPayment), mark it paid, duplicate it into
+// payment link (part 5, InvoiceOnlinePayment), mark it paid, duplicate it into
 // a new draft, and, for an operator, void it, reopen a paid one, or close a
-// flagged card payment.
+// flagged payment.
 //
 // Everything here is the server's frozen copy: the number, the issue date
 // and the issuer block were fixed at issue, so later settings edits do not
@@ -40,7 +40,7 @@ import { linkedRefusal, messageOf } from '../invoiceDoc.js';
 import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import InvoiceEmailForm from './InvoiceEmailForm.jsx';
-import { PayByCard, PaymentReviews, openPayLink } from './InvoiceCardPayment.jsx';
+import { PayOnline, PaymentReviews, openPayLink, settlingPayLink } from './InvoiceOnlinePayment.jsx';
 
 const panelClass = 'admin-panel min-w-0 rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md';
 const termClass = 'text-admin-ink-secondary';
@@ -74,7 +74,7 @@ function Row({ term, children }) {
 const PAYMENT_FIELDS = ['paidOn', 'method', 'note'];
 
 /** Mark paid: the date it arrived, how, and an optional note. */
-function MarkPaidForm({ timeZone, busy, onSubmit, onCancel }) {
+function MarkPaidForm({ settling, timeZone, busy, onSubmit, onCancel }) {
   const headingId = useId();
   const sectionRef = useRef(null);
   const [payment, setPayment] = useState(() => ({ paidOn: invoiceDateIn(new Date(), timeZone), method: 'bank-transfer', note: '' }));
@@ -117,6 +117,9 @@ function MarkPaidForm({ timeZone, busy, onSubmit, onCancel }) {
   return (
     <section ref={sectionRef} aria-labelledby={headingId} className="flex flex-col gap-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
       <h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Record a payment</h3>
+      {settling ? (
+        <p className="text-admin-sm text-admin-ink">A bank payment through Stripe is on its way. Record a payment here only if the money came another way. If the bank payment also arrives, it is flagged for review.</p>
+      ) : null}
       <FormErrorSummary formRef={sectionRef} attempt={attempt} active={attempt > 0} />
       <ServerErrorSummary error={serverError} refusedTitle="The payment was not recorded" formRef={sectionRef} />
       <div className="flex flex-wrap items-start gap-sm">
@@ -346,7 +349,7 @@ export default function InvoiceRecord({
           <Row term="Total">{formatMoney(invoice.totals?.total ?? 0, invoice.currency)}</Row>
         </dl>
         <PaymentHistory history={invoice.paymentHistory} />
-        <PayByCard invoice={invoice} cardPayments={cardPayments} timeZone={timeZone} busy={busy} onCreatePayLink={onCreatePayLink} />
+        <PayOnline invoice={invoice} cardPayments={cardPayments} timeZone={timeZone} busy={busy} onCreatePayLink={onCreatePayLink} />
         <EmailHistory sends={invoice.emailSends} />
         {status === 'void' ? (
           <p className="text-admin-sm text-admin-ink-secondary">
@@ -400,6 +403,7 @@ export default function InvoiceRecord({
         ) : null}
         {open === 'paid' && status === 'issued' ? (
           <MarkPaidForm
+            settling={settlingPayLink(invoice) !== null}
             timeZone={timeZone}
             busy={busy === 'paid'}
             onCancel={() => setOpen(null)}
@@ -414,7 +418,8 @@ export default function InvoiceRecord({
             alarm
             title={`Void ${invoice.number}?`}
             explanation={`The invoice stays in the list as Void, and its number is never given to another invoice. A void cannot be undone. To bill again, duplicate it as a new draft.${
-              openPayLink(invoice) ? ' The open card payment link closes too.' : ''}`}
+              openPayLink(invoice) ? ' The open payment link closes too.' : ''}${
+              settlingPayLink(invoice) ? ' A bank payment is on its way and cannot be stopped here. If it arrives, it is flagged for review.' : ''}`}
             label="Reason"
             hint="Required. Kept with the invoice and in the audit log."
             maxLength={INVOICE_LIMITS.voidReason}
@@ -434,7 +439,7 @@ export default function InvoiceRecord({
           <ReasonForm
             title={`Reopen ${invoice.number}?`}
             explanation={`The invoice goes back to Issued, so it can be paid again. The payment is not deleted: it moves to Earlier payments with your reason.${
-              invoice.payment?.via === 'stripe' ? ' The card payment stays in Stripe. Refund it in the Stripe Dashboard if the money goes back.' : ''}`}
+              invoice.payment?.via === 'stripe' ? ' The payment stays in Stripe. Refund it in the Stripe Dashboard if the money goes back.' : ''}`}
             label="Reason for reopening"
             hint="Required. Such as a bounced check. Kept with the payment and in the audit log."
             maxLength={INVOICE_LIMITS.reopenReason}

@@ -27,7 +27,7 @@
 // Event Runner team's work and do not appear here. All server figures come
 // from the same response.
 //
-// INVOICES WITH A PAYMENT TO REVIEW: a card payment that came late or with
+// INVOICES WITH A PAYMENT TO REVIEW: a Stripe payment that came late or with
 // the wrong amount waits on its invoice (functions/src/admin/invoicePayLink.cjs).
 // The status line adds "N invoices have a payment to review", linked to the
 // Invoices list's Needs review filter, only when N is above 0. The count is its own

@@ -192,7 +192,7 @@ function composeInvoiceEmail({ invoice, to, cc, note, config, stream, now = new 
       invoice_summary: summary,
       staff_note: note,
       pay_link_url: payLink ? payLink.url : '',
-      pay_link_end: payLink ? `The card payment link works until ${payLinkExpiryText(payLink.expiresAt, config?.event?.timezone)}.` : '',
+      pay_link_end: payLink ? `The payment link works until ${payLinkExpiryText(payLink.expiresAt, config?.event?.timezone)}.` : '',
     },
     config,
   });

@@ -154,7 +154,7 @@ function publicPayment(payment) {
   return {
     paidOn: dateOrNull(payment.paidOn),
     method: PAYMENT_METHODS.includes(payment.method) ? payment.method : 'other',
-    // A card payment through the Stripe pay link (#519) names its Stripe ids.
+    // A payment through the Stripe pay link (#519) names its Stripe ids.
     via: viaStripe ? 'stripe' : null,
     stripe: viaStripe && payment.stripe && typeof payment.stripe === 'object'
       ? { sessionId: stripeIdOrNull(payment.stripe.sessionId), paymentIntentId: stripeIdOrNull(payment.stripe.paymentIntentId) }
@@ -248,13 +248,14 @@ function publicPayLinks(links) {
       createdAt: iso(link?.createdAt),
       createdBy: uidOrNull(link?.createdBy),
       expiresAt: iso(link?.expiresAt),
+      settlingAt: iso(link?.settlingAt),
       closedAt: iso(link?.closedAt),
       closedReason: typeof link?.closedReason === 'string' ? link.closedReason : null,
       stripeClosed: typeof link?.stripeClosed === 'boolean' ? link.stripeClosed : null,
     };
   });
 }
-/** Card payments that were recorded but not applied, for an operator (#519). */
+/** Stripe payments that were recorded but not applied, for an operator (#519). */
 function publicPaymentReviews(reviews) {
   return (Array.isArray(reviews) ? reviews : []).map((entry) => ({
     reviewId: typeof entry?.reviewId === 'string' ? entry.reviewId : null,
@@ -272,7 +273,7 @@ function publicPaymentReviews(reviews) {
   }));
 }
 
-/** A card payment on the invoice waits for an operator's review (#519). */
+/** A Stripe payment on the invoice waits for an operator's review (#519). */
 function hasOpenReview(stored) {
   return (Array.isArray(stored.paymentReviews) ? stored.paymentReviews : []).some((entry) => entry?.resolved !== true);
 }
@@ -349,7 +350,7 @@ async function listInvoices({ db, body }) {
   const status = body.status || null;
   if (status !== null && !INVOICE_STATUSES.includes(status)) fail(400, 'bad-request', 'Choose a status from the filter.');
   const search = sanitizeInvoiceText(typeof body.search === 'string' ? body.search : '').slice(0, 150).toLowerCase();
-  // The list's "Needs review": invoices with a card payment still to review.
+  // The list's "Needs review": invoices with a Stripe payment still to review.
   const needsReview = body.needsReview === true;
   let query = db.collection(INVOICES).orderBy('listKey', 'desc');
   if (body.cursor !== undefined && body.cursor !== null) {
@@ -579,7 +580,7 @@ async function markPaid({ db, actor, body, now, getPayments, log }) {
     refuseWhileSending(stored, at);
     const verdict = validatePayment(body.payment, { today: invoiceDateIn(at, await eventTimeZone(tx, db)) });
     if (!verdict.ok) invalid('payment', verdict.issues);
-    // A payment recorded by hand closes the card link, so the payer cannot pay twice (#519).
+    // A payment recorded by hand closes the payment link, so the payer cannot pay twice (#519).
     const links = payLinks.closeOpenPayLinks(stored, { at, reason: 'paid' });
     closed = links.closed;
     saved = {
@@ -631,7 +632,7 @@ async function voidInvoice({ db, actor, body, now, getPayments, log }) {
     if (from === 'void') fail(409, 'conflict', 'This invoice is already void.');
     const at = now();
     refuseWhileSending(stored, at);
-    // A void closes the card link (#519). A payment that lands anyway is flagged, never applied.
+    // A void closes the payment link (#519). A payment that lands anyway is flagged, never applied.
     const links = payLinks.closeOpenPayLinks(stored, { at, reason: 'void' });
     closed = links.closed;
     saved = {
@@ -806,8 +807,8 @@ function noMailer() {
   throw new Error('No email provider is configured for invoiceAdmin.');
 }
 
-/** The answer when this site does not take card payments through Stripe (#519). */
-const NO_STRIPE_REASON = 'Card payment links need Stripe. This site does not take card payments through Stripe.';
+/** The answer when this site does not take payments through Stripe (#519). */
+const NO_STRIPE_REASON = 'Payment links need Stripe. This site does not take payments through Stripe.';
 function noPayments() {
   return { available: false, reason: NO_STRIPE_REASON };
 }
@@ -879,7 +880,7 @@ function createInvoiceAdminHandler({
  */
 function stripePayments({ db, getConfig, env }) {
   if ((env.EVENT_TICKETING_PROVIDER || '').trim() !== 'stripe') return noPayments();
-  const notReady = { available: false, reason: 'Card payment links need Stripe, and Stripe is not fully set up on this site. Ask an operator to check the Stripe settings.' };
+  const notReady = { available: false, reason: 'Payment links need Stripe, and Stripe is not fully set up on this site. Ask an operator to check the Stripe settings.' };
   try {
     const { getTicketingProvider } = require('../ticketing/providers/index.cjs');
     const { configuredPublicBase } = require('../ticketing/stripeCommerce.cjs');

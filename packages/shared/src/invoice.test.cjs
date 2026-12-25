@@ -282,7 +282,7 @@ test('a Stripe card payment reads "Card (Stripe)"; a hand-recorded one keeps its
 
 test('each pay link status has words, and a review note is required, one line and cleaned (issue 519)', () => {
   const { PAY_LINK_STATUSES, PAY_LINK_STATUS_WORDS, validateReviewNote } = require('./invoice.cjs');
-  assert.deepEqual(PAY_LINK_STATUSES, ['creating', 'open', 'paid', 'expired', 'cancelled', 'failed']);
+  assert.deepEqual(PAY_LINK_STATUSES, ['creating', 'open', 'settling', 'paid', 'expired', 'cancelled', 'failed']);
   for (const status of PAY_LINK_STATUSES) assert.equal(typeof PAY_LINK_STATUS_WORDS[status], 'string');
   assert.deepEqual(validateReviewNote(' Refunded in Stripe‮ '), { ok: true, issues: [], value: 'Refunded in Stripe' });
   assert.equal(validateReviewNote('').ok, false);

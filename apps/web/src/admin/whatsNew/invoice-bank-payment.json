@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-24",
+  "title": "Invoices paid from a bank account",
+  "summary": "A sponsor can pay an invoice online from a U.S. bank account when ACH Direct Debit is on in your Stripe account. The invoice says when the payment is on its way.",
+  "to": "invoices"
+}

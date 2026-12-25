@@ -413,7 +413,7 @@ function invoiceRecord(id, data) {
       reopenedAt: entry.reopenedAt, reason: entry.reason,
       ...(entry.via ? { via: entry.via } : {}),
     })),
-    // The Stripe pay links (#519) and any card payment flagged for review.
+    // The Stripe pay links (#519) and any payment flagged for review.
     // Like an order, no Stripe id, payment page address or staff account
     // goes: the merchant's Stripe Dashboard is the record of those.
     payLinks: invoice.payLinks.map((link) => ({

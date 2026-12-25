@@ -25,7 +25,7 @@
 // later needs a confirmation, and a void invoice or a draft is refused.
 //
 // Card payment links (part 5, #519): this suite runs the manual ticketing
-// provider, so there is no Stripe. The record says card links need Stripe and
+// provider, so there is no Stripe. The record says payment links need Stripe and
 // the server refuses to make one. A link written the way the server writes
 // it then shows on the record, prints on the PDF and goes in the email; a
 // void closes it, and says Stripe was not told. A card payment flagged for
@@ -418,8 +418,8 @@ test.describe.serial('issued invoices', () => {
     const { number } = stored;
     await page.goto(`/admin/invoices/${id}`);
     await expect(page.getByRole('heading', { level: 1, name: number })).toBeVisible();
-    const card = page.getByRole('region', { name: 'Pay by card' });
-    await expect(card).toContainText('Card payment links need Stripe.');
+    const card = page.getByRole('region', { name: 'Pay online' });
+    await expect(card).toContainText('Payment links need Stripe.');
     await expect(card.getByRole('button', { name: 'Create payment link' })).toHaveCount(0);
     const refused = await callFunction('invoiceAdmin', { action: 'createPayLink', invoiceId: id }, staffToken);
     expect(refused.status).toBe(409);
@@ -436,7 +436,7 @@ test.describe.serial('issued invoices', () => {
       }],
     });
     await page.reload();
-    const link = card.getByRole('link', { name: /Open the card payment link/ });
+    const link = card.getByRole('link', { name: /Open the payment link/ });
     await expect(link).toBeVisible();
     expect(await link.getAttribute('href')).toBe(payUrl);
     await expect(card).toContainText('Works until');
@@ -446,20 +446,40 @@ test.describe.serial('issued invoices', () => {
       page.getByRole('button', { name: 'Download PDF' }).click(),
     ]);
     const lines = pdfText(readFileSync(await download.path())).split('\n');
-    expect(lines).toContain('Pay by card');
+    expect(lines).toContain('Pay online');
     expect(lines).toContain(payUrl);
 
     const since = mailFileSize();
     await page.getByRole('button', { name: 'Email invoice' }).click();
     const form = page.getByRole('region', { name: `Email ${number}` });
     await form.getByRole('button', { name: 'Preview', exact: true }).click();
-    await expect(form.getByRole('region', { name: 'Email preview' })).toContainText('Pay by card');
+    await expect(form.getByRole('region', { name: 'Email preview' })).toContainText('Pay online');
     await form.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: `Emailed ${number} to sponsor@example.test` })).toBeVisible();
     const mail = await waitForTaggedMail(since, 'sponsor@example.test', 'invoice.send');
     const hrefs = [...mail.html.matchAll(/href="([^"]*)"/g)].map(([, value]) => value.replace(/&amp;/g, '&'));
     expect(hrefs).toContain(payUrl);
-    expect(mail.text.split('\n')).toContain(`Pay by card: ${payUrl}`);
+    expect(mail.text.split('\n')).toContain(`Pay online: ${payUrl}`);
+
+    // A bank payment takes days (issue 1816): the record waits for it, then says when the bank refused it.
+    const links = (await db.collection('invoices').doc(id).get()).data().payLinks;
+    for (const [state, patch, words] of [
+      ['settling', { status: 'settling', settlingAt: new Date() }, 'is on its way'],
+      ['refused', { status: 'failed', closedReason: 'bank-refused', closedAt: new Date() }, 'The bank refused the last payment'],
+    ]) {
+      await db.collection('invoices').doc(id).update({ payLinks: [{ ...links[0], ...patch }] });
+      await page.reload();
+      await expect(card).toContainText(words);
+      await expect(card.getByRole('link')).toHaveCount(0);
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await card.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `test-results/admin-visual-evidence/invoice-bank-${state}-${width}.png` });
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
+    }
+    await db.collection('invoices').doc(id).update({ payLinks: links });
+    await page.reload();
 
     // A void closes the link. Stripe is not set up here, so the record says Stripe was not told.
     await page.getByRole('button', { name: 'Void this invoice' }).click();
@@ -468,7 +488,7 @@ test.describe.serial('issued invoices', () => {
     await expect(page.locator('[data-invoice-status="void"]')).toBeVisible();
     await expect(card).toContainText('Cancelled');
     await expect(card).toContainText('Stripe was not told');
-    await expect(card.getByRole('link', { name: /Open the card payment link/ })).toHaveCount(0);
+    await expect(card.getByRole('link', { name: /Open the payment link/ })).toHaveCount(0);
     const voided = (await db.collection('invoices').doc(id).get()).data();
     expect(voided.payLinks[0]).toMatchObject({ status: 'cancelled', closedReason: 'void', stripeClosed: false });
   });
@@ -487,7 +507,7 @@ test.describe.serial('issued invoices', () => {
     await expect(row).toContainText('Needs review');
 
     await page.goto(`/admin/invoices/${FIRST}`);
-    const panel = page.getByRole('region', { name: 'A card payment needs review' });
+    const panel = page.getByRole('region', { name: 'A payment needs review' });
     await expect(panel).toContainText('after it was voided');
     await expect(panel).toContainText('Received');
     const staffResolve = await callFunction('invoiceAdmin', { action: 'resolvePaymentReview', invoiceId: FIRST, reviewId, note: 'x' }, staffToken);
@@ -495,7 +515,7 @@ test.describe.serial('issued invoices', () => {
     await panel.getByRole('button', { name: 'Mark reviewed' }).click();
     await panel.getByLabel('Review note', { exact: true }).fill('Refunded in the Stripe Dashboard');
     await panel.getByRole('button', { name: 'Save review' }).click();
-    await expect(page.getByRole('region', { name: 'A card payment needs review' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'A payment needs review' })).toHaveCount(0);
     await expect(page.getByText('Reviewed: Refunded in the Stripe Dashboard')).toBeVisible();
     const after = (await db.collection('invoices').doc(FIRST).get()).data();
     expect(after.paymentReviews[0]).toMatchObject({ resolved: true, note: 'Refunded in the Stripe Dashboard' });

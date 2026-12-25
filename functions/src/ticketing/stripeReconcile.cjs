@@ -7,7 +7,7 @@
  */
 const { randomUUID } = require('node:crypto');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
-const { TICKET_PAYMENT_METHOD_TYPES, internals: { scopeMatches, metadataMatches, objectId, safeId } } = require('./providers/stripe.cjs');
+const { PAYMENT_METHOD_TYPES, internals: { scopeMatches, metadataMatches, objectId, safeId } } = require('./providers/stripe.cjs');
 const { promoRef, releasedPromoUse } = require('./promoCodes.cjs');
 const { ORDERS, INVENTORY, CURRENT, inventoryTransitionPatch, ticketAddOns, ticketDays, millis } = require('./stripeCommerce.cjs');
 const { internals: { TICKETS } } = require('./index.cjs');
@@ -51,7 +51,7 @@ function validateFinancialState(order, state, provider) {
     (session.total_details?.amount_tax || 0) === (order.taxAmount || 0) &&
     (session.total_details?.amount_shipping || 0) === 0);
   requireMatch(Array.isArray(session.payment_method_types) && session.payment_method_types.length > 0 &&
-    session.payment_method_types.every((type) => TICKET_PAYMENT_METHOD_TYPES.includes(type)), 'unsupported-payment-method',
+    session.payment_method_types.every((type) => PAYMENT_METHOD_TYPES.includes(type)), 'unsupported-payment-method',
   'This order used a payment method the site does not offer.');
   const addOnLines = order.addOnLines || [];
   requireMatch(Array.isArray(order.lines) && order.lines.length > 0 && Array.isArray(addOnLines) &&

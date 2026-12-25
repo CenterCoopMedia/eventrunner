@@ -24,7 +24,7 @@ const html = wrap(
   [
     '<p style="margin:0 0 16px 0;">{{greeting}}</p>',
     '<p style="margin:0 0 16px 0;">{{invoice_summary}}</p>',
-    '{{#if pay_link_url}}<p style="margin:0 0 8px 0;"><a href="{{pay_link_url}}">Pay by card</a> through Stripe.</p>',
+    '{{#if pay_link_url}}<p style="margin:0 0 8px 0;"><a href="{{pay_link_url}}">Pay online</a> through Stripe.</p>',
     '<p style="margin:0 0 16px 0;">{{pay_link_end}}</p>{{/if}}',
     '{{#if staff_note}}<p style="margin:0 0 8px 0;font-weight:bold;">A note from {{issuer_name}}:</p>',
     '<p style="margin:0 0 16px 0;white-space:pre-line;">{{staff_note}}</p>{{/if}}',
@@ -37,7 +37,7 @@ const text = [
   '',
   '{{invoice_summary}}',
   '',
-  '{{#if pay_link_url}}Pay by card: {{pay_link_url}}\n{{pay_link_end}}\n\n{{/if}}' +
+  '{{#if pay_link_url}}Pay online: {{pay_link_url}}\n{{pay_link_end}}\n\n{{/if}}' +
   '{{#if staff_note}}A note from {{issuer_name}}:\n{{staff_note}}\n\n{{/if}}If you have a question about this invoice, reply to this email.',
   '',
   TEXT_FOOTER,

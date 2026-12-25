@@ -47,7 +47,7 @@ const INVOICE_LIMITS = Object.freeze({
 });
 const INVOICE_STATUSES = Object.freeze(['draft', 'issued', 'paid', 'void']);
 const ADJUSTMENT_KINDS = Object.freeze(['discount', 'tax']);
-/** How a payment arrived. `card` is the method the Stripe pay link records (#519). */
+/** How a payment arrived. A Stripe pay link (#519) records `card`, or `bank-transfer` for a bank payment (#1816). */
 const PAYMENT_METHODS = Object.freeze(['bank-transfer', 'check', 'card', 'cash', 'other']);
 const PAYMENT_METHOD_WORDS = Object.freeze({
   'bank-transfer': 'Bank transfer',
@@ -60,12 +60,15 @@ const PAYMENT_METHOD_WORDS = Object.freeze({
  * A Stripe pay link (#519), from the server's first step to its end:
  * `creating` (the request is saved and sent to Stripe), `open` (the payer
  * can use it), then `paid`, `expired` (it ran out), `cancelled` (a void or
- * a payment recorded by hand closed it) or `failed` (Stripe refused it).
+ * a payment recorded by hand closed it) or `failed` (Stripe refused it, or
+ * the bank refused the payment). A bank payment is `settling` for some days
+ * between `open` and `paid` or `failed` (#1816).
  */
-const PAY_LINK_STATUSES = Object.freeze(['creating', 'open', 'paid', 'expired', 'cancelled', 'failed']);
+const PAY_LINK_STATUSES = Object.freeze(['creating', 'open', 'settling', 'paid', 'expired', 'cancelled', 'failed']);
 const PAY_LINK_STATUS_WORDS = Object.freeze({
   creating: 'Being made',
   open: 'Open',
+  settling: 'Bank payment on its way',
   paid: 'Paid',
   expired: 'Ended',
   cancelled: 'Cancelled',
@@ -428,13 +431,13 @@ function validatePayment(input, { today }) {
 }
 
 /**
- * How a payment arrived, in words. A card payment through the Stripe pay
- * link (`via: 'stripe'`, #519) reads "Card (Stripe)".
+ * How a payment arrived, in words. A payment through the Stripe pay link
+ * (`via: 'stripe'`, #519) reads "Card (Stripe)" or "Bank transfer (Stripe)".
  */
 function paymentMethodText(payment) {
   if (!payment || typeof payment !== 'object') return '';
   const words = PAYMENT_METHOD_WORDS[payment.method] ?? 'Other';
-  return payment.via === 'stripe' && payment.method === 'card' ? `${words} (Stripe)` : words;
+  return payment.via === 'stripe' ? `${words} (Stripe)` : words;
 }
 
 /**
@@ -453,7 +456,7 @@ function formatPayLinkEnd(value, timeZone) {
   return `${parts.month} ${parts.day}, ${parts.year}, ${parts.hour}:${parts.minute} ${parts.dayPeriod} ${parts.timeZoneName}`;
 }
 
-/** Why a flagged card payment is closed (#519). Required, one line, cleaned. */
+/** Why a flagged Stripe payment is closed (#519). Required, one line, cleaned. */
 function validateReviewNote(input) {
   const issues = [];
   const value = textField(issues, 'note', input, INVOICE_LIMITS.reviewNote, { required: true, label: 'the review note' });

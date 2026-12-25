@@ -586,9 +586,9 @@ test('the email carries the open pay link and when it ends, in both bodies and i
   assert.equal(sent.statusCode, 200, JSON.stringify(sent.body));
   const shown = preview.body.preview;
   assert.ok(hrefsIn(shown.html).some((href) => href === PAY_URL), shown.html);
-  assert.ok(shown.text.split('\n').some((line) => line === `Pay by card: ${PAY_URL}`), shown.text);
+  assert.ok(shown.text.split('\n').some((line) => line === `Pay online: ${PAY_URL}`), shown.text);
   for (const body of [shown.html, shown.text]) {
-    assert.ok(body.includes('The card payment link works until October 21, 2026, 11:30 AM EDT.'), body);
+    assert.ok(body.includes('The payment link works until October 21, 2026, 11:30 AM EDT.'), body);
   }
   const [mail] = mailer.mail;
   assert.ok(hrefsIn(mail.html).some((href) => href === PAY_URL));
@@ -601,6 +601,6 @@ test('an expired link, or none, leaves the email without one', async () => {
     const preview = await call(db, { action: 'previewSend', invoiceId: ID });
     assert.equal(preview.statusCode, 200);
     assert.equal(hrefsIn(preview.body.preview.html).some((href) => href === PAY_URL), false);
-    assert.equal(preview.body.preview.text.includes('Pay by card'), false);
+    assert.equal(preview.body.preview.text.includes('Pay online'), false);
   }
 });

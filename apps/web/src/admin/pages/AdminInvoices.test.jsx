@@ -947,12 +947,12 @@ describe('paying an invoice by card (issue 519)', () => {
   it('says why there is no card link when Stripe is not set up, and offers none', async () => {
     answers.get = {
       invoice: { ...ISSUED, payLinks: [] }, canVoid: false,
-      cardPayments: { available: false, reason: 'Card payment links need Stripe. This site does not take card payments through Stripe.', testMode: false },
+      cardPayments: { available: false, reason: 'Payment links need Stripe. This site does not take payments through Stripe.', testMode: false },
     };
     await renderAt(`/admin/invoices/${ISSUED.id}`);
     await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
-    const card = screen.getByRole('region', { name: 'Pay by card' });
-    expect(within(card).getByText(/Card payment links need Stripe\./)).toBeInTheDocument();
+    const card = screen.getByRole('region', { name: 'Pay online' });
+    expect(within(card).getByText(/Payment links need Stripe\./)).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: 'Create payment link' })).toBeNull();
   });
 
@@ -961,16 +961,16 @@ describe('paying an invoice by card (issue 519)', () => {
     answers.createPayLink = () => response({ invoice: { ...ISSUED, payLinks: [OPEN] }, repeated: false, canVoid: false, cardPayments: STRIPE });
     await renderAt(`/admin/invoices/${ISSUED.id}`);
     await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
-    const card = screen.getByRole('region', { name: 'Pay by card' });
+    const card = screen.getByRole('region', { name: 'Pay online' });
     expect(within(card).getByText(/Stripe test mode/)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole('button', { name: 'Create payment link' }));
     await waitFor(() => expect(invoiceCalls().at(-1)).toEqual({ action: 'createPayLink', invoiceId: ISSUED.id, expectedRevision: ISSUED.revision }));
-    const link = await within(card).findByRole('link', { name: /Open the card payment link/ });
+    const link = await within(card).findByRole('link', { name: /Open the payment link/ });
     expect(link.getAttribute('href') === PAY_URL).toBe(true);
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(within(card).getByText(/Works until/)).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: 'Create payment link' })).toBeNull();
-    expect(screen.getAllByText('Made a card payment link for INV-0004.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Made a payment link for INV-0004.').length).toBeGreaterThan(0);
   });
 
   it('states a refused link in place', async () => {
@@ -978,7 +978,7 @@ describe('paying an invoice by card (issue 519)', () => {
     answers.createPayLink = () => response({ error: { code: 'stripe-unavailable', message: 'Stripe did not answer. Try again.' } }, 503);
     await renderAt(`/admin/invoices/${ISSUED.id}`);
     await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
-    const card = screen.getByRole('region', { name: 'Pay by card' });
+    const card = screen.getByRole('region', { name: 'Pay online' });
     fireEvent.click(within(card).getByRole('button', { name: 'Create payment link' }));
     expect(await within(card).findByText('Stripe did not answer. Try again.')).toBeInTheDocument();
   });
@@ -997,6 +997,32 @@ describe('paying an invoice by card (issue 519)', () => {
     expect(within(record).queryByRole('button', { name: 'Create payment link' })).toBeNull();
   });
 
+  it('says that a bank payment is on its way, offers no new link, and warns before a payment by hand', async () => {
+    const settling = { ...OPEN, status: 'settling', url: null, settlingAt: '2026-10-20T13:00:00.000Z' };
+    answers.get = { invoice: { ...ISSUED, payLinks: [settling] }, canVoid: true, cardPayments: STRIPE };
+    await renderAt(`/admin/invoices/${ISSUED.id}`);
+    await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
+    const pay = screen.getByRole('region', { name: 'Pay online' });
+    expect(within(pay).getByText(/^A bank payment of .+ is on its way\. .+ up to four business days\. When Stripe confirms it, the invoice is marked paid\./)).toBeInTheDocument();
+    expect(within(pay).queryByRole('button', { name: 'Create payment link' })).toBeNull();
+    expect(within(pay).queryByRole('list')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark paid' }));
+    expect(within(screen.getByRole('region', { name: 'Record a payment' })).getByText(/^A bank payment through Stripe is on its way\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Void this invoice' }));
+    expect(screen.getByText(/A bank payment is on its way and cannot be stopped here\./)).toBeInTheDocument();
+  });
+
+  it('says that the bank refused a payment and offers a new link', async () => {
+    const refused = { ...OPEN, status: 'failed', url: null, closedReason: 'bank-refused', closedAt: '2026-10-23T13:00:00.000Z' };
+    answers.get = { invoice: { ...ISSUED, payLinks: [refused] }, canVoid: false, cardPayments: STRIPE };
+    await renderAt(`/admin/invoices/${ISSUED.id}`);
+    await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
+    const pay = screen.getByRole('region', { name: 'Pay online' });
+    expect(within(pay).getByText(/^The bank refused the last payment/)).toBeInTheDocument();
+    expect(within(pay).getByRole('listitem')).toHaveTextContent(/^Not paid: made .+\. The bank refused the payment\.$/);
+    expect(within(pay).getByRole('button', { name: 'Create payment link' })).toBeEnabled();
+  });
+
   it('flags a card payment for review, and an operator closes it with a note', async () => {
     const review = {
       reviewId: 'rv_0000000000000000000000000001', code: 'invoice-void', sessionId: 'cs_test_0001', paymentIntentId: 'pi_test_0001',
@@ -1010,7 +1036,7 @@ describe('paying an invoice by card (issue 519)', () => {
     });
     await renderAt(`/admin/invoices/${ISSUED.id}`);
     await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
-    const panel = screen.getByRole('region', { name: 'A card payment needs review' });
+    const panel = screen.getByRole('region', { name: 'A payment needs review' });
     expect(within(panel).getByText(/Stripe took \$4,500\.00 for this invoice after it was voided\./)).toBeInTheDocument();
     expect(within(panel).getByText(/Stripe payment reference: pi_test_0001\. Received /)).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole('button', { name: 'Mark reviewed' }));
@@ -1024,7 +1050,7 @@ describe('paying an invoice by card (issue 519)', () => {
     await waitFor(() => expect(invoiceCalls().at(-1)).toEqual({
       action: 'resolvePaymentReview', invoiceId: ISSUED.id, reviewId: review.reviewId, note: 'Refunded in Stripe',
     }));
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'A card payment needs review' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'A payment needs review' })).toBeNull());
     expect(screen.getByText(/Reviewed: Refunded in Stripe/)).toBeInTheDocument();
   });
 
@@ -1036,7 +1062,7 @@ describe('paying an invoice by card (issue 519)', () => {
     answers.get = { invoice: { ...ISSUED, payLinks: [], paymentReviews: [review], needsReview: true }, canVoid: false, cardPayments: STRIPE };
     await renderAt(`/admin/invoices/${ISSUED.id}`);
     await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
-    const panel = screen.getByRole('region', { name: 'A card payment needs review' });
+    const panel = screen.getByRole('region', { name: 'A payment needs review' });
     expect(within(panel).getByText(/in a different currency/)).toBeInTheDocument();
     expect(within(panel).getByText(/Stripe payment reference: pi_test_0001\. Received /)).toBeInTheDocument();
     expect(within(panel).queryByRole('button', { name: 'Mark reviewed' })).toBeNull();
@@ -1048,10 +1074,10 @@ describe('paying an invoice by card (issue 519)', () => {
     answers.get = { invoice: { ...ISSUED, payLinks: [ending] }, canVoid: false, cardPayments: STRIPE };
     await renderAt(`/admin/invoices/${ISSUED.id}`);
     await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
-    const card = screen.getByRole('region', { name: 'Pay by card' });
-    expect(within(card).getByRole('link', { name: /Open the card payment link/ })).toBeInTheDocument();
+    const card = screen.getByRole('region', { name: 'Pay online' });
+    expect(within(card).getByRole('link', { name: /Open the payment link/ })).toBeInTheDocument();
     expect(await within(card).findByRole('button', { name: 'Create payment link' }, { timeout: 4000 })).toBeInTheDocument();
-    expect(within(card).queryByRole('link', { name: /Open the card payment link/ })).toBeNull();
+    expect(within(card).queryByRole('link', { name: /Open the payment link/ })).toBeNull();
   });
 
   it('keeps the amount of a flagged payment in a currency the formatter does not know', async () => {
@@ -1062,7 +1088,7 @@ describe('paying an invoice by card (issue 519)', () => {
     answers.get = { invoice: { ...ISSUED, payLinks: [], paymentReviews: [review], needsReview: true }, canVoid: false, cardPayments: STRIPE };
     await renderAt(`/admin/invoices/${ISSUED.id}`);
     await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
-    const panel = screen.getByRole('region', { name: 'A card payment needs review' });
+    const panel = screen.getByRole('region', { name: 'A payment needs review' });
     expect(within(panel).getByText(/Stripe took 450000 JPY \(in the currency's smallest unit\) for this invoice in a different currency \(JPY\)\./)).toBeInTheDocument();
   });
 

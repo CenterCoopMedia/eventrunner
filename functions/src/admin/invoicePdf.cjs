@@ -12,7 +12,7 @@
  * paid; a void one says VOID and why.
  *
  * An issued invoice with an open Stripe pay link (#519) prints it under
- * "Pay by card", with when it ends on the event clock, as a link a reader
+ * "Pay online", with when it ends on the event clock, as a link a reader
  * can open. A link that has ended, a void invoice and a paid one print none.
  *
  * Reading a PDF writes nothing, so a read-only demo serves it too.
@@ -286,8 +286,8 @@ async function buildInvoicePdf({ invoice, theme = null, now = new Date(), timeZo
   const link = currentPayLink(invoice, now);
   const href = link ? safeUrl(link.url) : null;
   if (href) {
-    heading('Pay by card');
-    paragraph(`Pay ${money(invoice.totals?.total ?? 0)} by card through Stripe at this link. The link works until ${payLinkExpiryText(link.expiresAt, timeZone)}.`);
+    heading('Pay online');
+    paragraph(`Pay ${money(invoice.totals?.total ?? 0)} through Stripe at this link. The link works until ${payLinkExpiryText(link.expiresAt, timeZone)}.`);
     const lines = wrapText({ font: body, text: safe(body, href), size: BODY_SIZE, maxWidth: contentWidth });
     for (const line of lines) {
       ensure(BODY_SIZE + LINE_GAP);
