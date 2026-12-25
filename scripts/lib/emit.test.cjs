@@ -92,6 +92,18 @@ test('a flagged block another actor published loses its seeded flag in the snaps
   assert.doesNotMatch(out, /publishedBy/);
 });
 
+test('a page goes out without what only the page editor reads', () => {
+  const pages = demoSnapshot().pages;
+  const editorOnly = ['description', 'allowedBlocks', 'maxBlocks', 'reorderable', 'defaultBlocks'];
+  const section = pages.flatMap((page) => page.sections ?? []).find((each) => editorOnly.every((field) => field in each));
+  assert.ok(section, 'the snapshot still holds the fields for the editor');
+  const out = emitAll({ ...demoSnapshot(), pages: [{ ...pages[0], description: 'What the page is for.', sections: [{ ...section, hideLabel: true }] }] })['pagesData.js'];
+  assert.doesNotMatch(out, /allowedBlocks|maxBlocks|reorderable|defaultBlocks/);
+  assert.equal(out.match(/description:/g).length, 1, 'the page keeps its own description');
+  assert.match(out, new RegExp(`id: '${section.id}',\\n\\s+label: `));
+  assert.match(out, /hideLabel: true/);
+});
+
 test('a session carries its recording link into the generated snapshot', () => {
   // The emitter is a DENYLIST (STRIPPED_FIELDS), so a new session field
   // reaches the bundle by default rather than by being listed. That is the
