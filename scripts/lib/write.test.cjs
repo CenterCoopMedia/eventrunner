@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 
 const { makeFakeDb } = require('../../functions/src/cms/firestoreFake.cjs');
 const store = require('../../functions/src/cms/store.cjs');
+const { isLegalBlock } = require('shared/settingsContent');
+const { isStarterContent } = require('shared/seed');
 const {
   writeConfigDocs, seedCollection, findPagePathCollisions, findPageSectionCollisions, countSeeded, readConfig,
   removeObsoleteSeeds, withholdUpgradeSeeds,
@@ -348,10 +350,11 @@ test('countSeeded counts the live seeded blocks the readiness table reports', as
   await seedCollection({ db, store, collection: 'cmsContent', docs: content, now });
   // Every seeded block but the two the settings fill: the event name and
   // the dates. The fixture's support address is the seed's fallback, so the
-  // contact links still count.
+  // contact links still count. The legal step holds the finished legal clauses.
   const filled = new Set(['hero__title', 'info__when']);
   assert.ok(content.every((doc) => doc.seeded === true));
-  assert.equal(await countSeeded({ db }), content.filter((doc) => !filled.has(doc.id)).length);
+  const finishedClause = (doc) => isLegalBlock(doc) && !isStarterContent(doc);
+  assert.equal(await countSeeded({ db }), content.filter((doc) => !filled.has(doc.id) && !finishedClause(doc)).length);
 });
 
 // REMOVING A SEED THE PLATFORM NO LONGER SHIPS (Codex review of the

@@ -242,6 +242,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/updateContent',
       'shared/seed',
       'shared/seedCount',
+      'shared/settingsContent',
       'shared/slug',
       'shared/sessionCancelled',
       'shared/nowNext',

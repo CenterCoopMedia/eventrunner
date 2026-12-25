@@ -85,7 +85,8 @@ const DEMO_ORGANIZATIONS = Object.freeze([
 ].map(([id, name, tier, url, description, logoPath], order) => ({ id: `org-${id}`, name, tier, url, description, logoPath, bio: description, supportDescription: `${tier}. Historical role only; this mock-up does not imply endorsement of EventRunner.`, readMorePath: null, visible: true, order, seeded: true })));
 const DEMO_TIMELINE = Object.freeze([]);
 const DEMO_CONTENT = Object.freeze({
-  hero__title: { value: 'North Carolina’s local news community, together.' },
+  // Its own headline, not the event name the seed copies.
+  hero__title: { value: 'North Carolina’s local news community, together.', seeded: false },
   hero__subtitle: { value: 'Explore the sessions and people behind the fifth annual NC News & Information Summit, a day of shared learning about journalism, public information and the communities they serve.' },
   info__when: { label: 'When', note: 'Friday, March 27, 2026 · 8 a.m.–4:30 p.m. Eastern. Past event.' },
   info__where: { label: 'Where', value: 'McKimmon Center', note: '1101 Gorman Street, Raleigh, NC 27606' },

@@ -646,6 +646,8 @@ test('--check gates on the readiness table and exits non-zero while anything is 
 test('--check passes once every row is satisfied', async () => {
   const db = makeFakeDb();
   await quietly(() => runInit({ db, store, bucket: noBucket, args: initArgs(), tierA: TIER_A, env: ENV, now: () => 0 }));
+  // Before the approval: it changes the legal text, which opens the review again.
+  await quietly(() => runAttestAuth({ db, store, dryRun: false, env: ENV, now: () => 0 }));
 
   // Everything a client and the operator would do between init and launch.
   const event = (await db.collection('config').doc('event').get()).data();
@@ -659,7 +661,6 @@ test('--check passes once every row is satisfied', async () => {
       domainVerifiedDomain: String(event.sender.email).split('@')[1],
     },
   });
-  await quietly(() => runAttestAuth({ db, store, dryRun: false, env: ENV, now: () => 0 }));
   const theme = (await db.collection('config').doc('theme').get()).data();
   await db.collection('config').doc('theme').set({ ...theme, logos: { ...theme.logos, mark: 'branding/a1/mark.png', favicon: 'branding/a2/icon.png', ogDefault: 'branding/a3/card.png' } });
   const bootstrap = (await db.collection('config').doc('bootstrap').get()).data();
@@ -695,6 +696,27 @@ test('--attest-auth refreshes the seeded legal copy that describes sign-in', asy
   const after = (await db.collection('cmsContent').doc('privacy_data__signin').get()).data();
   assert.match(after.value, /Google sign-in/);
   assert.equal(after.seeded, true, 'a refreshed template is still sample content');
+});
+
+test('new legal words open an approved legal review again, and a run that changes none keeps the approval', async () => {
+  const db = makeFakeDb();
+  const event = async () => (await db.collection('config').doc('event').get()).data();
+  const attest = () => quietly(() => runAttestAuth({ db, store, dryRun: false, env: ENV, now: () => 0 }));
+  await quietly(() => runInit({ db, store, bucket: noBucket, args: initArgs(), tierA: TIER_A, env: ENV, now: () => 0 }));
+  const approve = async () => db.collection('config').doc('event').set({ legal: { reviewRequired: false } }, { merge: true });
+
+  await approve();
+  const operatorName = (await event()).legal.operatorName;
+  const changed = await attest();
+  assert.match(changed.output, /the legal review is open again/);
+  assert.deepEqual([(await event()).legal.reviewRequired, (await event()).legal.operatorName], [true, operatorName]);
+
+  await approve();
+  await attest();
+  await quietly(() => runInit({
+    db, store, bucket: noBucket, args: initArgs({ force: true }), tierA: TIER_A, env: ENV, now: () => 0,
+  }));
+  assert.equal((await event()).legal.reviewRequired, false);
 });
 
 test('--attest-auth leaves legal copy a client has already edited alone', async () => {

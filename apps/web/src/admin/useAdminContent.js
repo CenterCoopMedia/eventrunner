@@ -9,13 +9,21 @@
 // `{ id, order, status, visible }` — nothing in it is page-specific — so it
 // is reused here rather than re-implemented for cmsContent.
 import { useRevisionPair } from './useRevisionPair.js';
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
+import { withSettings } from 'shared/settingsContent';
+import EventConfigContext from '../contexts/EventConfigContext.jsx';
 import { mergePageRevisions } from './pageDoc.js';
 
 export function useAdminContent() {
   const { live, drafts, error, ready, lastServerRead, stale } = useRevisionPair('cmsContent', 'cmsContent_drafts');
 
-  const rows = useMemo(() => mergePageRevisions(live, drafts), [live, drafts]);
+  const eventConfig = useContext(EventConfigContext)?.eventConfig;
+
+  // A block that reads the event settings shows here what visitors see.
+  const rows = useMemo(() => {
+    const read = (docs) => docs?.map((doc) => withSettings(doc, eventConfig));
+    return mergePageRevisions(read(live), read(drafts));
+  }, [live, drafts, eventConfig]);
 
   return {
     rows,

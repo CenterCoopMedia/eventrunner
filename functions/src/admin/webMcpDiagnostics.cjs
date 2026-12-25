@@ -153,7 +153,7 @@ async function readEventReadiness({ db, getConfig }) {
     bootstrap: config.bootstrap,
     // The counter the setup list and scripts/lib/write.cjs countSeeded use:
     // a filled block built from config/event stays the seed's.
-    seededContentCount: seeded.docs.filter((doc) => countsAsSeeded(doc.data())).length,
+    seededContentCount: seeded.docs.filter((doc) => countsAsSeeded(doc.data(), config.event)).length,
   });
   return {
     ready: allReady(rows),

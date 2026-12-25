@@ -754,6 +754,19 @@ test('cmsUpdateContent forks a draft from the live doc when only the live doc ex
   assert.equal(draft.status, 'dirty');
 });
 
+test('moving a seeded block that reads the settings saves the words visitors see', async () => {
+  const db = makeFakeDb({ 'cmsContent/info__where': {
+    section: 'info', field: 'where', blockType: 'fact', label: 'Where', value: 'Old hall', note: 'Old street', order: 1, visible: true, seeded: true,
+  } });
+  const event = { venue: { name: 'New hall' } };
+  const handler = createCmsUpdateContentHandler(deps(db, { getConfig: async () => ({ ...await getConfig(), event }) }));
+  const res = fakeRes();
+  await handler(req({ body: { section: 'info', field: 'where', fields: { order: 3 } } }), res);
+  assert.equal(res.statusCode, 200);
+  const draft = db.read('cmsContent_drafts', 'info__where');
+  assert.deepEqual([draft.value, 'note' in draft, draft.order, 'seeded' in draft], ['New hall', false, 3, false]);
+});
+
 test('cmsUpdateContent → 404 when neither draft nor live doc exists', async () => {
   const res = fakeRes();
   await createCmsUpdateContentHandler(deps(makeFakeDb()))(
@@ -828,6 +841,22 @@ test('draft recovery preserves the public page until the ordinary Publish flow r
   assert.deepEqual((await publicPageBlocks()).map(({ id, answer }) => [id, answer]), [
     ['faq__existing', 'Use the east entrance.'], ['faq__answer', 'At ten.'], ['faq__parking', 'Lot B.'],
   ]);
+});
+
+test('cmsMoveContent moves a seeded block that reads the settings with the words the list shows', async () => {
+  const db = makeFakeDb({
+    'cmsContent/travel_venue__venue_name': {
+      section: 'travel_venue', field: 'venue_name', blockType: 'text', value: 'Old hall', visible: true, order: 1, seeded: true, revision: 1,
+    },
+    'cmsPages/about': { path: '/about', visible: true, sections: [{ id: 'about_main', label: 'Main', maxBlocks: 20 }] },
+  });
+  const event = { venue: { name: 'New hall' } };
+  const res = fakeRes();
+  await createCmsMoveContentHandler(deps(db, { getConfig: async () => ({ ...await getConfig(), event }), asDraft: true }))(
+    req({ body: { docId: 'travel_venue__venue_name', pageId: 'about', section: 'about_main' } }), res,
+  );
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(db.read('cmsContent_drafts', 'about_main__venue_name').value, 'New hall');
 });
 
 test('cmsMoveContent publishes to the next available destination key and keeps edits private', async () => {

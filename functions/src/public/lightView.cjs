@@ -38,6 +38,7 @@ const { sessionClockMinutes } = require('shared/time');
 const { sessionCancelled } = require('shared/sessionCancelled');
 const { nowAndNext } = require('shared/nowNext');
 const { getEventPhase } = require('shared/config/lifecycle');
+const { withSettings } = require('shared/settingsContent');
 const { resolveMovement, resolveVenuePlaces, sessionRoom, venuePlace } = require('shared/venue');
 const { venueAddress } = require('shared/venueFields');
 const { safeUrlHref } = require('shared/urlSafety');
@@ -156,7 +157,7 @@ async function readContent({ db, event, features }) {
       ...session, startTime: clock24(session.startTime), endTime: clock24(session.endTime),
     })),
     showSchedule, showSpeakers,
-    blocks: blockGroups.flat().map(publicContentDoc).filter((block) => !isStarterContent(block)),
+    blocks: blockGroups.flat().map((doc) => withSettings(publicContentDoc(doc), event)).filter((block) => !isStarterContent(block)),
   };
 }
 

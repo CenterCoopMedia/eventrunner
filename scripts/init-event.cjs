@@ -236,7 +236,7 @@ async function runCheck({ db, seededThreshold }) {
     console.error('config/event is missing — this project has not been initialized. Run init-event.cjs first.');
     return 2;
   }
-  const seededContentCount = await countSeeded({ db });
+  const seededContentCount = await countSeeded({ db, event: config.event });
   const ready = reportReadiness({ ...config, seededContentCount, seededThreshold }, { gate: true });
   if (!ready) {
     console.error('\n--check: not ready to launch. Address the UNMET rows above.');
@@ -245,6 +245,9 @@ async function runCheck({ db, seededThreshold }) {
   console.log('\n--check: ready to launch.');
   return 0;
 }
+
+const LEGAL_REOPENED = 'The privacy policy or the terms have new words, so the legal review is open again. '
+  + 'Read both pages, then approve them on Set up your event.';
 
 async function runAttestAuth({ db, store, dryRun, env = process.env, now = Date.now }) {
   const ref = db.collection('config').doc('event');
@@ -291,6 +294,7 @@ async function runAttestAuth({ db, store, dryRun, env = process.env, now = Date.
     `Legal templates: ${result.refreshed.length + result.created.length} refreshed, ` +
     `${result.skipped.length} left alone (client-edited).`,
   );
+  if (result.legalReopened) console.log(LEGAL_REOPENED);
   return 0;
 }
 
@@ -701,6 +705,10 @@ async function runInit({
     `${contentResult.skipped.length + upgrade.withheld.length} left alone`,
   );
   for (const w of upgrade.withheld) console.log(`    - ${w.id}: not created (${w.reason})`);
+  if (contentResult.legalReopened) {
+    console.log(LEGAL_REOPENED);
+    effective.event = { ...effective.event, legal: { ...effective.event.legal, reviewRequired: true } };
+  }
 
   // (e, continued) UPGRADE CLEANUP. A block this release no longer seeds is
   // still sitting on every site an earlier release initialized: seeding
@@ -790,7 +798,7 @@ async function runInit({
     );
   }
 
-  const seededContentCount = dryRun ? content.filter((doc) => countsAsSeeded(doc)).length : await countSeeded({ db });
+  const seededContentCount = dryRun ? content.filter((doc) => countsAsSeeded(doc)).length : await countSeeded({ db, event: effective.event });
   reportReadiness(
     {
       event: effective.event,

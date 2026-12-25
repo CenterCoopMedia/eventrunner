@@ -10,7 +10,8 @@ vi.mock('./adminSource.js', () => ({
   },
 }));
 
-vi.mock('../contexts/EventConfigContext.jsx', () => ({
+vi.mock('../contexts/EventConfigContext.jsx', async () => ({
+  default: (await import('react')).createContext(null),
   useEventConfig: () => ({ eventConfig: { days: [], timezone: 'UTC' } }),
 }));
 

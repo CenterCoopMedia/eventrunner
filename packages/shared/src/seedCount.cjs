@@ -5,6 +5,7 @@
 // the scripts need this, and the public bundle has a size budget.
 
 const { isStarterContent } = require('./seed.cjs');
+const { isLegalBlock, withSettings } = require('./settingsContent.cjs');
 
 /**
  * The blocks init builds from the event settings on every apply, keyed
@@ -41,15 +42,20 @@ function isConfigSeed(block) {
  * Whether a published block counts toward the launch check's seeded-content
  * row (§5.1.1) and the setup step that names it: still flagged `seeded`,
  * unless init fills it from the settings and it holds neither starter
- * text nor the fallback address (the When fact with dates). A seeded block copied from a template
+ * text nor the fallback address (the When fact with dates), or it is a
+ * finished legal clause, which the legal step holds. A seeded block copied from a template
  * counts until the operator publishes an edit, whatever it says.
  *
- * @param {object|null|undefined} block a live content doc
+ * @param {object|null|undefined} stored a live content doc
+ * @param {object} [event] config/event: a block that reads the settings
+ *   counts by what visitors see
  * @returns {boolean}
  */
-function countsAsSeeded(block) {
-  if (block?.seeded !== true) return false;
-  if (!isConfigSeed(block) || isStarterContent(block)) return true;
+function countsAsSeeded(stored, event) {
+  if (stored?.seeded !== true) return false;
+  const block = withSettings(stored, event);
+  if (isStarterContent(block)) return true;
+  if (!isConfigSeed(block)) return !isLegalBlock(block);
   return Object.values(block).some((value) => typeof value === 'string' && value.includes(SEED_FALLBACK_EMAIL));
 }
 

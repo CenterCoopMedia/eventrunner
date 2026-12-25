@@ -255,7 +255,7 @@ const NO_ERRORS = new Map();
 
 /** Each phase getEventPhase returns, in the words this page shows. */
 const PHASE_WORDS = {
-  draft: 'Draft. The site is not announced yet.',
+  draft: 'Not announced. The home page has no countdown yet.',
   announced: 'Announced. Registration is not open yet.',
   registration_open: 'Registration is open.',
   registration_closed: 'Registration is closed. The event has not started.',
@@ -267,7 +267,7 @@ const PHASE_WORDS = {
 /** The home page's countdown and phases need an announce date, so say so where they are filled in. */
 const DraftNote = ({ canEdit }) => (
   <p className="mb-sm text-admin-sm font-medium text-admin-ink">
-    Your site is in draft, so the home page does not show this.{' '}
+    The event is not announced, so the home page does not show this.{' '}
     {canEdit
       ? <a href="#announced-date" className={linkButtonClass}>Set the Announced date</a>
       : 'Ask an operator to set the Announced date.'}
@@ -1203,7 +1203,7 @@ export default function AdminEventSettings() {
             <SettingsSection id="going-public" label="Going public">
               {/* The lifecycle dates (audit 07 #1). Nothing else sets them, and
                   without an announce date the site stays in draft for good. */}
-              <Panel title="Announce and archive" description="These dates move the site from draft to public, and from public to archived.">
+              <Panel title="Announce and archive" description="These dates start the countdown and archive the event. They do not open or close the site. Use Unpublished changes for that.">
                 <div className="admin-settings-fields">
                   <p className="admin-settings-field--wide text-admin-sm text-admin-ink">
                     <span className="font-semibold">Phase now:</span> {PHASE_WORDS[phase] ?? phase}
@@ -1219,9 +1219,9 @@ export default function AdminEventSettings() {
                           onProblemChange={stampProblem('announcedAt')}
                           showError={showStampErrors || Boolean(errorFor('announcedAt'))}
                           error={errorFor('announcedAt')}
-                          hint="Before this date the site is in draft: no countdown, and registration answers stay open to change."
+                          hint="Before this date the home page has no countdown, and registration answers stay open to change."
                           summaryPrefix="Announced"
-                          emptySummary="Not set. The site stays in draft."
+                          emptySummary="Not set. The home page has no countdown."
                           clearable
                         />
                       </div>
