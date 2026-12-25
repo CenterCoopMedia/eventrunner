@@ -69,7 +69,9 @@ export default function ProfileSidebar() {
     );
   }
 
-  const registrationLabel = features.events === true ? null : waitsForTicket(profile, attendeeAccess) ? NO_TICKET_LABEL : REGISTRATION_STATUS_LABELS[profile?.registrationStatus] ?? null;
+  // A speaker has access with no registration, so nothing of theirs is under review.
+  const noRegistration = profile?.registrationStatus === 'pending' && attendeeAccess;
+  const registrationLabel = features.events === true || noRegistration ? null : waitsForTicket(profile, attendeeAccess) ? NO_TICKET_LABEL : REGISTRATION_STATUS_LABELS[profile?.registrationStatus] ?? null;
   const visibilityLabel = features.events === true ? null : VISIBILITY_LABELS[profile?.profileVisibility] ?? null;
   const predefinedBadgeCount = Array.isArray(profile?.badges) ? profile.badges.length : 0;
   const customBadgeCount = features.customBadges === true

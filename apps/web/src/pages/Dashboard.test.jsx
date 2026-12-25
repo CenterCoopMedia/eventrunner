@@ -165,7 +165,7 @@ describe('the attendee dashboard shell', () => {
     for (const [changes, access] of [[{ speakerId: 'fx-speaker' }, true], [{ role: 'site_team' }, false]]) {
       const other = show(changes, access);
       expect(screen.queryByText(/^Your request to attend arrived/)).not.toBeInTheDocument();
-      expect(screen.getAllByText('Registration under review')).toHaveLength(1); // the profile card
+      expect(screen.queryAllByText('Registration under review')).toHaveLength(access ? 0 : 1); // the profile card
       expect(screen.getByRole('link', { name: 'Your tickets' })).toBeInTheDocument();
       other.unmount();
     }
