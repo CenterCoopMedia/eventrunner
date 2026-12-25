@@ -1419,6 +1419,28 @@ test('a late check-in that is refused names the arrival of its own event day, al
   assert.deepEqual([late.result, late.arrivedAt], ['already_checked_in', '2027-05-13T13:00:00.000Z']);
 });
 
+test('two late scans of one ticket count once for each event day, whatever the time between them', async () => {
+  const send = async (db, instant, scans) => {
+    const answers = [];
+    for (const [scanId, at] of scans) answers.push((await call(checkInAt(db, instant), { ...SCAN, scanId, secondsAgo: (Date.parse(instant) - Date.parse(at)) / 1000 })).body);
+    return answers;
+  };
+  // 5 PM on day one and 9 AM on day two: 16 hours apart, two days.
+  const twoDays = dbFor({ 'config/event': EVENT_DAYS });
+  const both = await send(twoDays, '2027-05-14T14:00:00Z', [[SCAN_ID, '2027-05-13T21:00:00Z'], [OTHER_SCAN_ID, '2027-05-14T13:00:00Z']]);
+  assert.deepEqual(both.map(({ result }) => result), ['checked_in', 'checked_in']);
+  assert.deepEqual(arrivalTimes(twoDays), ['2027-05-13T21:00:00.000Z', '2027-05-14T13:00:00.000Z']);
+  // 4:30 AM and 12:30 AM the next night: 20 hours apart, one event day. The answer names the first scan.
+  const oneDay = dbFor({ 'config/event': EVENT_DAYS });
+  const [first, second] = await send(oneDay, '2027-05-14T05:00:00Z', [[SCAN_ID, '2027-05-13T08:30:00Z'], [OTHER_SCAN_ID, '2027-05-14T04:30:00Z']]);
+  assert.deepEqual([first.result, second.result, second.arrivedScanId], ['checked_in', 'already_checked_in', SCAN_ID]);
+  assert.equal(arrivalTimes(oneDay).length, 1);
+  // 4:40 PM on the main day and 5:10 PM at the evening event of the same date: 30 minutes apart, two event days.
+  const evening = dbFor({ 'config/event': { ...EVENT_DAYS, days: [{ id: 'main', date: '2027-05-13', startTime: '09:00', endTime: '17:00' }, { id: 'evening', date: '2027-05-13', startTime: '17:00', endTime: '22:00' }] } });
+  const visits = await send(evening, '2027-05-13T21:30:00Z', [[SCAN_ID, '2027-05-13T20:40:00Z'], [OTHER_SCAN_ID, '2027-05-13T21:10:00Z']]);
+  assert.deepEqual(visits.map(({ result }) => result), ['checked_in', 'checked_in']);
+});
+
 test('an id or an age that no door phone sends is refused, and so is another ticket or person under one id', async () => {
   const db = doorDb(undefined, { 'tickets/ticket-2': { ...ticket, externalId: 'ticket-2' }, 'ticket_orders/order-1': { ...order, ticketIds: ['ticket-1', 'ticket-2'] } });
   for (const extra of [{ scanId: 'x' }, { scanId: 7 }, { secondsAgo: 5 }, { scanId: SCAN_ID, secondsAgo: -1 }, { scanId: SCAN_ID, secondsAgo: 1.5 }, { scanId: SCAN_ID, secondsAgo: 8 * 86400 }]) {

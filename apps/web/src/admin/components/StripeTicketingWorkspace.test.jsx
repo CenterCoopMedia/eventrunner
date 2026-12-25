@@ -479,34 +479,47 @@ describe('complimentary tickets and online check-in', () => {
         expect(await screen.findByText('2 check-ins are saved on this phone, waiting for network.')).toBeInTheDocument();
       });
 
-      it('saves the same ticket again on another day', async () => {
+      it.each([
+        ['5 PM and 9 AM, on a clock that is 9 hours fast', '2027-05-15T06:00:00Z', 16],
+        ['4:30 AM and 12:30 AM of one event day', '2027-05-14T08:30:00Z', 20],
+        ['4:40 PM and 5:10 PM, when an evening event follows the main day', '2027-05-14T16:40:00Z', 0.5],
+      ])('sends two scans at different times, and warns: %s', async (_, first, hours) => {
         online.mockReturnValue(false);
-        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-05-14T13:00:00Z'));
+        const start = Date.parse(first);
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
         door({ result: 'checked_in', ticket: TICKET }, { result: 'checked_in', ticket: TICKET });
         scan();
         await screen.findByText(CARD);
-        // After midnight the evening is still the same event day.
-        clock.mockReturnValue(Date.parse('2027-05-15T00:10:00Z'));
-        scan();
-        expect(await screen.findByText(/already saved this ticket/)).toBeInTheDocument();
-        clock.mockReturnValue(Date.parse('2027-05-15T13:00:00Z'));
+        clock.mockReturnValue(start + hours * 3_600_000);
         scan();
         expect(await screen.findByText('2 check-ins are saved on this phone, waiting for network.')).toBeInTheDocument();
-        expect(screen.queryByText(/already saved this ticket/)).not.toBeInTheDocument();
+        expect(screen.getByText(/already saved this ticket at .* Do not admit a second person with it/)).toBeInTheDocument();
         await back();
-        await waitFor(() => expect(sentScans().map(({ secondsAgo }) => secondsAgo)).toEqual([86400, 0]));
+        await waitFor(() => expect(sentScans().map(({ secondsAgo }) => secondsAgo)).toEqual([hours * 3600, 0]));
+        expect(new Set(sentScans().map(({ scanId }) => scanId)).size).toBe(2);
+        expect(await screen.findByText('Sent. A ticket counts once for each event day.')).toBeInTheDocument();
         clock.mockRestore();
       });
 
-      it('keeps two days apart on a phone whose clock is a day fast', async () => {
+      it.each([
+        ['is quiet when the later scan met its own first scan', true],
+        ['shows a conflict when the later scan met another phone', false],
+      ])('%s', async (_, own) => {
         online.mockReturnValue(false);
-        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-05-15T13:00:00Z'));
-        door();
+        const start = Date.parse('2027-05-14T12:00:00Z');
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+        const second = { result: 'already_checked_in', arrivedAt: '2027-05-14T12:00:00Z', ticket: TICKET };
+        door({ result: 'checked_in', ticket: TICKET }, second);
         scan();
         await screen.findByText(CARD);
-        clock.mockReturnValue(Date.parse('2027-05-16T13:00:00Z'));
+        clock.mockReturnValue(start + 3 * 3_600_000);
         scan();
-        expect(await screen.findByText('2 check-ins are saved on this phone, waiting for network.')).toBeInTheDocument();
+        await screen.findByText('2 check-ins are saved on this phone, waiting for network.');
+        const [{ id }] = JSON.parse(Object.values({ ...localStorage })[0]);
+        second.arrivedScanId = own ? id : 'c3'.repeat(16);
+        await back();
+        await waitFor(() => expect(screen.queryByText(/waiting for network/)).not.toBeInTheDocument());
+        expect(screen.queryAllByText(/Two people may have used it/)).toHaveLength(own ? 0 : 1);
         clock.mockRestore();
       });
 
