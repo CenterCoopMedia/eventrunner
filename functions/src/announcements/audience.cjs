@@ -43,7 +43,8 @@
  * not in any audience: a pending account has not registered.
  *
  * Language: the account's saved language, else the language the ticket's
- * order was placed in or the list was joined in, else the event default.
+ * order was placed in or the list was joined in, else the language of the
+ * account's first sign-in, else the event default.
  */
 
 const { SUBSCRIBERS, normalizeEmail, suppressionIdFor, readSuppressedIds, internals: suppressionInternals } = require('./suppression.cjs');

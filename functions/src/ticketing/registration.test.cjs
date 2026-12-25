@@ -547,8 +547,12 @@ test('a first sign-in keeps the language of its page, once', async () => {
   const seeded = await signIn({ user: null });
   assert.equal(seeded.signInLanguage, 'es', 'also before the auth trigger made the account');
   assert.equal(seeded.registrationStatus, 'pending');
-  const holder = await signIn({ user: pending, extra: { 'tickets/t1': { email: 'attendee@example.com', status: 'valid', provider: 'manual', claimedByUid: null } } });
-  assert.deepEqual([holder.registrationStatus, holder.signInLanguage], ['ticketed', 'es'], 'also when the sign-in claims a ticket');
+  const ticket = { 'tickets/t1': { email: 'attendee@example.com', status: 'valid', provider: 'manual', claimedByUid: null } };
+  for (const [autoApproveTicketHolders, status] of [[false, 'ticketed'], [true, 'approved']]) {
+    const holder = await signIn({ user: pending, extra: { ...ticket, 'config/features': { autoApproveTicketHolders } } });
+    assert.deepEqual([holder.registrationStatus, holder.signInLanguage], [status, 'es'], 'also when the sign-in claims a ticket');
+  }
+  assert.equal((await signIn({ user: { ...pending, registrationStatus: 'ticketed' } })).signInLanguage, 'es', 'also when the trigger claimed it');
   for (const lang of ['', 'en', 'fr']) {
     assert.equal((await signIn({ user: pending, lang })).signInLanguage, 'en', `the site's own language for "${lang}"`);
   }

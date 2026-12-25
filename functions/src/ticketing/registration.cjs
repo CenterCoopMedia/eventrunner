@@ -260,7 +260,7 @@ async function keepSignInLanguage({ db, decoded, lang }) {
   }
   await db.runTransaction(async (tx) => {
     const account = (await tx.get(ref)).data();
-    // A waiting ticket is claimed just before this, or by the account trigger.
+    // The account trigger can have claimed a waiting ticket before this.
     if (!['pending', 'ticketed'].includes(account?.registrationStatus) || account.signInLanguage) return;
     const policy = await checkDemoWrites({ db, transaction: tx });
     throwIfDemoPolicyUnavailable(policy);
@@ -285,10 +285,11 @@ function createClaimOwnTicketsHandler({ db, auth, env = process.env, log = conso
     if (!email || decoded.email_verified !== true) return forbidden(res, 'Verify your email address before claiming a ticket.');
 
     try {
-      const { speakerId } = await linkSpeakerAtSignIn({ db, decoded });
-      await linkTicketsForAccount({ db, uid: decoded.uid, email, env });
+      // First: a ticket that waits can approve the account at once.
       await keepSignInLanguage({ db, decoded, lang: req.body?.lang })
         .catch((err) => log.error('The language of a new account was not stored.', { code: err?.code || 'internal' }));
+      const { speakerId } = await linkSpeakerAtSignIn({ db, decoded });
+      await linkTicketsForAccount({ db, uid: decoded.uid, email, env });
       return res.status(200).json({ ok: true, speakerId });
     } catch (err) {
       log.error('Automatic account linking is unavailable.', { code: err?.code || 'internal' });
