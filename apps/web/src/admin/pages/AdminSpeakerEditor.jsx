@@ -606,7 +606,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
               busyLabel="Deleting the speaker…"
               busy={action === 'delete'}
               disabled={saving}
-              consequence={`The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitation records are also deleted.${speaker.uid ? ACCOUNT_CONSEQUENCE : ''}`}
+              consequence={`The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitation records and uploaded photos are also deleted.${speaker.uid ? ACCOUNT_CONSEQUENCE : ''}`}
               permanence="This cannot be undone. To keep the record and only hide it, mark the speaker removed instead."
               seen={version.seen}
               onConfirm={(seen) => remove(false, seen)}

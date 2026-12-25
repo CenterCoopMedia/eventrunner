@@ -16,7 +16,7 @@ function world({ env = ENV, seed = {}, requestPublish } = {}) {
   const errors = [];
   let time = NOW;
   const run = createOnSpeakerWritten({
-    db, auth: {}, env, now: () => time, log: { error: (...args) => errors.push(args) },
+    db, auth: {}, getBucket: () => ({ getFiles: async () => [[]] }), env, now: () => time, log: { error: (...args) => errors.push(args) },
     requestPublish: requestPublish ?? (async ({ queueId }) => { asked.push(queueId); }),
   });
   return { db, asked, errors, run: (speakerId, change) => run({ speakerId, ...change }), later: (ms) => { time = new Date(NOW.getTime() + ms); } };

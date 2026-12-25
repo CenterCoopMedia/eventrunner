@@ -16,7 +16,8 @@
  * One direction only: the projection never writes `speakers`, so there is no
  * cycle (the same rule users/projection.cjs applies to attendees). After it,
  * the trigger runs the speaker link rule (accountLink.cjs), which sets `uid`
- * once; the write that makes has nothing left to link.
+ * once; the write that makes has nothing left to link. When the record was
+ * deleted, the trigger also deletes the speaker's photo folder.
  *
  * Only `status: 'approved'` publishes. Every other state — an
  * admin-created `draft`, an outstanding `invited`, an `accepted` speaker
@@ -33,6 +34,7 @@ const { addressesToLink, linkSpeakerForEmail } = require('./accountLink.cjs');
 const {
   REBUILD_WAIT_MS, publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier,
 } = require('../cms/publisher.cjs');
+const { removeObjects } = require('../core/storage.cjs');
 const { buildPublicSpeaker, isPubliclyVisibleSpeaker } = require('shared/speaker');
 
 const SPEAKERS = 'speakers';
@@ -149,13 +151,28 @@ async function rebuildForSpeaker({ db, env, now, log, requestPublish, removed, .
 }
 
 /**
+ * Delete the photos of a deleted speaker, with their display sizes: anyone who
+ * has an address in speaker-photos/ can open it (storage.rules). Only this
+ * speaker's own folder, whatever path the record named, because a shared asset
+ * is never in it. The record is read again, so a late event deletes nothing of
+ * a speaker who was made again with the same id. A failure is thrown: the
+ * trigger runs again, and nothing else would find these files.
+ */
+async function deleteSpeakerPhotos({ db, getBucket, speakerId }) {
+  if ((await db.collection(SPEAKERS).doc(speakerId).get()).exists) return;
+  await removeObjects(getBucket(), `speaker-photos/${speakerId}/`);
+}
+
+/**
  * Core of the trigger: the projection, then the link rule for the addresses
  * this write may have made linkable. `before` and `after` only choose which
  * addresses to look at; the link reads the current records itself. A change
- * the public can see also asks the site publisher for a rebuild.
+ * the public can see also asks the site publisher for a rebuild, and a hard
+ * delete removes the speaker's photos. A soft delete keeps them: it can be
+ * taken back (profile.cjs), and a hard delete cannot.
  */
 function createOnSpeakerWritten({
-  db, auth, now = () => new Date(), log = console,
+  db, auth, getBucket, now = () => new Date(), log = console,
   env = process.env, notifyOperator, requestPublish = requestSitePublish,
 }) {
   const syncSpeakerPublic = createSyncSpeakerPublic({ db, now, log });
@@ -168,6 +185,7 @@ function createOnSpeakerWritten({
     if (removed || projected.action !== 'unchanged') {
       await rebuildForSpeaker({ db, env, now, log, requestPublish, notifyOperator, removed });
     }
+    if (after === null) await deleteSpeakerPhotos({ db, getBucket, speakerId });
     for (const email of addressesToLink(before, after)) await linkSpeakerForEmail({ db, auth, email, now });
     return projected;
   };
@@ -197,10 +215,11 @@ function buildHandlers() {
       secrets: publisherNotificationSecrets(),
     }, async (event) => {
       const { getDb } = require('../core/firestore.cjs');
+      const { getBucket } = require('../core/storage.cjs');
       const { getAuth } = require('firebase-admin/auth');
       const { getEventConfig } = require('../core/config.cjs');
       const db = getDb();
-      await createOnSpeakerWritten(withPublisherNotifier({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }) }))({
+      await createOnSpeakerWritten(withPublisherNotifier({ db, auth: getAuth(), getBucket, getConfig: () => getEventConfig({ db }) }))({
         speakerId: event.params.speakerId,
         before: event.data?.before?.data() ?? null,
         after: event.data?.after?.data() ?? null,
