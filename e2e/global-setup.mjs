@@ -22,10 +22,11 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { isPubliclyVisibleSpeaker } from 'shared/speaker';
 import { serveBundle } from './bundle.mjs';
 import consoleChecks from '../console/functions/src/checks.cjs';
-import { adminDb, publicRecordKeys, SEEDED_RECORDS_FILE } from './helpers.mjs';
+import { adminDb, APP_BASE_URL, publicRecordKeys, SEEDED_RECORDS_FILE } from './helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..');
@@ -70,8 +71,32 @@ function run(script, args) {
   });
 }
 
+// The dev server starts before the seed and compiles the pages meanwhile. A
+// snapshot file that changes while the server reads it for the first time
+// keeps its old text there, because Vite drops only a module it already
+// knows. Every page of the run then painted the demo event first (#2625). So
+// each file is written again until the server gives what it holds.
+async function snapshotServed() {
+  const dir = process.env.E2E_GENERATED_DIR;
+  const deadline = Date.now() + 30_000;
+  const values = async (code) => ({ ...await import(`data:text/javascript,${encodeURIComponent(code)}`) });
+  for (const name of fs.readdirSync(dir).filter((file) => file.endsWith('.js'))) {
+    const file = path.join(dir, name);
+    const source = fs.readFileSync(file, 'utf8');
+    const seeded = await values(source);
+    const address = new URL(`/@fs/${file.split(path.sep).join('/').replace(/^\//, '')}`, APP_BASE_URL);
+    while (!isDeepStrictEqual(await values(await (await fetch(address)).text()), seeded)) {
+      if (Date.now() > deadline) throw new Error(`[e2e global-setup] the dev server still serves an old ${name}.`);
+      console.log(`[e2e global-setup] the dev server had an old ${name}; it reads the file again.`);
+      fs.writeFileSync(file, source);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+}
+
 export default async function globalSetup() {
   await seed();
+  if (process.env.E2E_GENERATED_DIR) await snapshotServed();
   // What fixtures.mjs keeps between spec files.
   fs.mkdirSync(path.dirname(SEEDED_RECORDS_FILE), { recursive: true });
   fs.writeFileSync(SEEDED_RECORDS_FILE, JSON.stringify(await publicRecordKeys()));

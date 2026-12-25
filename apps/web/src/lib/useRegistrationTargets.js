@@ -32,9 +32,12 @@ async function readAllTickets(user) {
 /**
  * `form` is undefined until the first read, and null when no form is stored.
  * `unanswered` says that the server cannot be reached for that read.
+ * `incomplete` says that the read after the sign-in claim failed: `targets`
+ * holds the tickets of the first read, and some may be missing. It stays until
+ * a retry succeeds. `error` is null while the retry runs.
  *
  * @returns {{ status: 'loading'|'ready'|'error', form: object|null|undefined, questionCount: number,
- *   targets: object[], saved: Record<string, object|null>, setSaved: Function, retry: Function, error: string|null, unanswered: boolean }}
+ *   targets: object[], saved: Record<string, object|null>, setSaved: Function, retry: Function, error: string|null, incomplete: boolean, unanswered: boolean }}
  */
 export function useRegistrationTargets(user) {
   const { eventConfig } = useEventConfig();
@@ -61,9 +64,10 @@ export function useRegistrationTargets(user) {
       return undefined;
     }
     let active = true;
-    // A read repeated after the claim leaves the tickets it already shows.
-    const shown = (previous) => previous.claiming === uid && previous.targets.length > 0;
-    setLoad((previous) => (shown(previous) ? previous : { status: 'loading', targets: [], saved: {}, error: null, asked: true }));
+    // A read repeated after the claim leaves the tickets it already shows, and
+    // so does a retry of that read.
+    const shown = (previous) => (previous.claiming === uid || previous.partial === uid) && previous.targets.length > 0;
+    setLoad((previous) => (shown(previous) ? { ...previous, error: null } : { status: 'loading', targets: [], saved: {}, error: null, asked: true }));
     (async () => {
       // The tickets are read beside the catalog, not after it.
       const ticketRead = ticketing?.provider === 'none' ? null : readAllTickets(user);
@@ -85,8 +89,13 @@ export function useRegistrationTargets(user) {
       }));
     }).catch((error) => {
       if (!active) return;
-      setLoad((previous) => (shown(previous) ? { ...previous, claiming: null }
-        : { status: 'error', targets: [], saved: {}, error: error?.message || 'Your registration could not be loaded.', asked: true }));
+      const message = error?.message || 'Your registration could not be loaded.';
+      setLoad((previous) => {
+        if (!shown(previous)) return { status: 'error', targets: [], saved: {}, error: message, asked: true };
+        // An event without tickets has one target, the account, so none is missing.
+        if (previous.targets[0].account) return { ...previous, claiming: null };
+        return { ...previous, claiming: null, partial: uid, error: message };
+      });
     });
     return () => { active = false; };
     // The uid, not the user object: a token refresh must not reload the page.
@@ -120,6 +129,7 @@ export function useRegistrationTargets(user) {
     setSaved,
     retry,
     error: load.error,
+    incomplete: load.partial === uid && uid !== null,
     unanswered: form === undefined && unanswered,
   };
 }

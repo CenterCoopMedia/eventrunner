@@ -10,6 +10,7 @@ import TicketDocuments from '../components/TicketDocuments.jsx';
 import { LoadingStateView } from '../components/LoadingState.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
+import { registrationEnded } from '../lib/registrationAvailability.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
@@ -179,7 +180,7 @@ export default function TicketStatus() {
           </div> : null}
         </section>
         {order.lines?.length ? <section className="space-y-sm no-print"><h2 className="font-heading text-h2">{text('Order details', 'Detalles del pedido')}</h2><ul className="space-y-xs">{order.lines.map((line) => <li key={line.ticketTypeId} className="flex flex-wrap justify-between gap-sm border-b-hairline border-rule-hairline pb-xs"><span>{line.name} × {line.quantity}</span><span className="font-data tabular-nums">{formatTicketMoney(line.lineAmount ?? line.unitAmount * line.quantity, order.currency)}</span></li>)}{(order.addOnLines || []).map((line) => <li key={`addon-${line.addOnId}`} className="flex flex-wrap justify-between gap-sm border-b-hairline border-rule-hairline pb-xs"><span>{line.name} × {line.quantity}</span><span className="font-data tabular-nums">{formatTicketMoney(line.lineAmount, order.currency)}</span></li>)}</ul></section> : null}
-        {showTickets && order.tickets?.length ? <TicketDocuments tickets={order.tickets.map((ticket) => ({ ...ticket, orderId: order.orderId }))} eventName={eventConfig.name} timezone={eventConfig.timezone} days={eventConfig.days} /> : null}
+        {showTickets && order.tickets?.length ? <TicketDocuments tickets={order.tickets.map((ticket) => ({ ...ticket, orderId: order.orderId }))} eventName={eventConfig.name} timezone={eventConfig.timezone} days={eventConfig.days} over={registrationEnded(eventConfig, new Date())} /> : null}
         <section className="space-y-sm no-print">
           <p>{text('Stripe’s payment receipt and this event’s ticket confirmation serve different purposes. Contact the organizers about ticket assignments, cancellations, or refund policy.', 'El recibo de pago de Stripe y la confirmación de entradas de este evento son documentos distintos. Comunícate con los organizadores sobre la asignación de entradas, las cancelaciones o los reembolsos.')}</p>
           <Link to="/tickets/mine" className={secondaryActionClass}>{text('View tickets assigned to you', 'Ver las entradas asignadas a ti')}</Link>

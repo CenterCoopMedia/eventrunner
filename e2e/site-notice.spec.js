@@ -38,7 +38,21 @@ test('a site notice keeps clear of Back to top and the footer', async ({ page })
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect.poll(async () => await end(page.locator('footer').last()) - await top(notices)).toBeLessThanOrEqual(1);
 
-  await notices.locator('.notice-bar').filter({ hasText: message }).getByRole('button').click();
+  // An urgent notice fills its band, and the focus ring shows on it.
+  const urgent = notices.locator('.notice-bar').filter({ hasText: message });
+  const dismiss = urgent.getByRole('button');
+  await dismiss.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(dismiss).toBeFocused();
+  const [band, ring, words, ground] = await dismiss.evaluate((button) => {
+    const style = (node) => window.getComputedStyle(node);
+    return [style(button.closest('.notice-bar')).backgroundColor, style(button).outlineColor, style(button).color, style(document.body).backgroundColor];
+  });
+  expect(band).not.toBe(ground);
+  expect(ring).toBe(ground);
+  expect(words).toBe(ground);
+  await dismiss.click();
   await expect(notices.filter({ hasText: message })).toHaveCount(0);
   await expect(page.locator('#main-content')).toBeFocused();
 });

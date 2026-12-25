@@ -10,7 +10,8 @@ import AdminPageHeader from '../components/adminChrome.jsx';
 import { linkButtonClass, Notice } from '../components/formControls.jsx';
 import StripeCheckInPanel from '../components/StripeCheckInPanel.jsx';
 
-export default function AdminDoor() {
+/** `volunteer` is a person with door access only: no other admin page opens for them. */
+export default function AdminDoor({ volunteer = false }) {
   const call = useAdminApi();
   const { user } = useAuth();
   const { eventConfig } = useEventConfig();
@@ -19,7 +20,7 @@ export default function AdminDoor() {
   return <div className="space-y-md">
     <AdminPageHeader title="Door check-in" />
     {closed ? <Notice message={closed} />
-      : <StripeCheckInPanel key={user?.uid} call={call} timezone={eventConfig.timezone} days={eventConfig.days} />}
-    <p><Link to="/admin/ticketing" className={linkButtonClass}>Look up, change or cancel a ticket</Link></p>
+      : <StripeCheckInPanel key={user?.uid} call={call} timezone={eventConfig.timezone} days={eventConfig.days} volunteer={volunteer} />}
+    {volunteer ? null : <p><Link to="/admin/ticketing" className={linkButtonClass}>Look up, change or cancel a ticket</Link></p>}
   </div>;
 }
