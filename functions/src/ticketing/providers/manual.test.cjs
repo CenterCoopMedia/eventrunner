@@ -60,6 +60,19 @@ test('listTickets serves from the imported tickets set (§3.3), scoped to provid
   assert.equal(stable.eventId, 'evt-1');
 });
 
+test('listTickets returns each ticket of one import once, over all its pages', async () => {
+  const ids = Array.from({ length: 450 }, (_, i) => `tkt-${String(i).padStart(3, '0')}`);
+  const provider = createManualProvider({ db: makeFakeDb(Object.fromEntries(ids.map((id) => [`tickets/${id}`, manualTicket('ord-1', { externalId: id })]))) });
+  const seen = [];
+  let pageToken;
+  do {
+    const page = await provider.listTickets({ pageToken });
+    seen.push(...page.tickets.map((ticket) => ticket.externalId));
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  assert.deepEqual(seen, ids);
+});
+
 test('lookupByOrderNumber is an exact match on imported rows', async () => {
   const db = makeFakeDb({ 'tickets/tkt-1': manualTicket('ord-42') });
   const provider = createManualProvider({ db });

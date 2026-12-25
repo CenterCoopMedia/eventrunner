@@ -343,43 +343,48 @@ function orderPage(query, body) {
   return query.startAfter(at, idOf(id, 'Page reference'));
 }
 
-// The cursor identifies the last examined row, including when filters skip a
-// page. Bounded scans keep admin searches predictable without creating an index
-// for every combination of optional filters. No page claims to count all hits.
+// A read takes MAX_SCAN records, and a search or filter reads on until the page
+// is full or every record is read, so an empty answer means that nobody
+// matches. This needs no index for each combination of filters. The cursor is
+// the last examined row, including when filters skip it.
 async function listCommerce({ db, provider, body, kind }) {
   const limit = body.limit === undefined ? 25 : Number(body.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE) fail(400, 'bad-request', `Choose a page size from 1 to ${MAX_PAGE}.`);
   const isOrders = kind === 'orders';
-  let query = isOrders ? db.collection(ORDERS).where('provider', '==', 'stripe')
-    : db.collection(TICKETS).where('provider', 'in', ['stripe', 'manual']);
-  if (isOrders) query = orderPage(query, body);
-  else {
-    query = query.orderBy('externalId');
-    if (body.cursor) query = query.startAfter(idOf(body.cursor, 'Page reference'));
-  }
-  const snap = await query.limit(MAX_SCAN + 1).get();
+  const pageAfter = (cursor) => {
+    if (isOrders) return orderPage(db.collection(ORDERS).where('provider', '==', 'stripe'), { ...body, cursor });
+    const query = db.collection(TICKETS).where('provider', 'in', ['stripe', 'manual']).orderBy('externalId');
+    return cursor ? query.startAfter(idOf(cursor, 'Page reference')) : query;
+  };
   const rows = [];
-  let examined = 0;
-  let last = null;
+  let last = body.cursor;
+  let more;
   const orderCache = new Map();
-  for (const doc of snap.docs.slice(0, MAX_SCAN)) {
-    const row = { ...doc.data(), id: doc.id };
-    examined += 1;
-    last = isOrders ? { createdAt: iso(row.createdAt), id: doc.id } : row.externalId || doc.id;
-    let inScope = false;
-    if (isOrders) inScope = scopeMatches(row, provider);
-    else if (isImported(row)) inScope = true;
-    else if (safeDocId(row.orderId)) {
-      if (!orderCache.has(row.orderId)) {
-        const parent = await db.collection(ORDERS).doc(row.orderId).get();
-        orderCache.set(row.orderId, parent.exists && scopeMatches(parent.data(), provider));
+  do {
+    const snap = await pageAfter(last).limit(MAX_SCAN + 1).get();
+    let examined = 0;
+    for (const doc of snap.docs.slice(0, MAX_SCAN)) {
+      const row = { ...doc.data(), id: doc.id };
+      examined += 1;
+      last = isOrders ? { createdAt: iso(row.createdAt), id: doc.id } : row.externalId || doc.id;
+      // Before the scope check, which reads the ticket's order.
+      if (!matchesFilters(row, body, kind)) continue;
+      let inScope = false;
+      if (isOrders) inScope = scopeMatches(row, provider);
+      else if (isImported(row)) inScope = true;
+      else if (safeDocId(row.orderId)) {
+        if (!orderCache.has(row.orderId)) {
+          const parent = await db.collection(ORDERS).doc(row.orderId).get();
+          orderCache.set(row.orderId, parent.exists && scopeMatches(parent.data(), provider));
+        }
+        inScope = orderCache.get(row.orderId);
       }
-      inScope = orderCache.get(row.orderId);
+      if (inScope) rows.push(isOrders ? publicOrder(row) : staffTicket(row, doc.id));
+      if (rows.length >= limit) break;
     }
-    if (inScope && matchesFilters(row, body, kind)) rows.push(isOrders ? publicOrder(row) : staffTicket(row, doc.id));
-    if (rows.length >= limit) break;
-  }
-  return { [kind]: rows, nextCursor: snap.docs.length > examined ? last : null };
+    more = snap.docs.length > examined;
+  } while (more && rows.length < limit);
+  return { [kind]: rows, nextCursor: more ? last : null };
 }
 
 // The buyer's organization: the checkout answer of the seats with the buyer's

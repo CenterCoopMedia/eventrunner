@@ -300,7 +300,7 @@ number is assigned only at issue, so `deleteDraft` leaves no gap.
 Every write refuses on a read-only demo, refuses a stale revision with 409, and
 writes its `admin_logs` row (`invoices.*`) in the same transaction. The settings row
 names the fields that changed and never their values. `list` reads newest first on
-`listKey` and examines at most 250 records per page, like the ticketing lists. Text
+`listKey` and examines at most 250 records per page. Text
 is cleaned with `sanitizeInvoiceText` on write and again on read. Responses carry
 `Cache-Control: private, no-store`.
 

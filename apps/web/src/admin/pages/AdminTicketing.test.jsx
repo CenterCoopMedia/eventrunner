@@ -36,10 +36,10 @@ const STATUS = {
   checkedAt: '2026-08-22T00:00:00.000Z',
 };
 
-function csvFile(text) {
-  const file = new File([text], 'tickets.csv', { type: 'text/csv' });
-  // jsdom's File.text() exists in modern jsdom; polyfill just in case.
-  if (typeof file.text !== 'function') file.text = async () => text;
+function csvFile(text, bytes = new TextEncoder().encode(text)) {
+  const file = new File([bytes], 'tickets.csv', { type: 'text/csv' });
+  // jsdom has no File.arrayBuffer().
+  file.arrayBuffer = async () => bytes.buffer;
   return file;
 }
 
@@ -509,11 +509,29 @@ describe('AdminTicketing', () => {
     expect(callMock).not.toHaveBeenCalledWith('ticketingImportCsv', expect.anything());
   });
 
+  it('reads the accents of a file that Excel saved on Windows, and asks staff to check them', async () => {
+    renderTicketing();
+    await screen.findByText('Manual list');
+    const text = 'Email,Order ID,Name\njose@example.com,ord-1,José Peña\n';
+    const windows = Uint8Array.from(text, (letter) => letter.charCodeAt(0));
+    await act(async () => { fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [csvFile(text, windows)] } }); });
+    expect(await screen.findByText(/This file was not saved as CSV UTF-8\. Check the names with accents\./)).toBeInTheDocument();
+    const rows = Array.from({ length: 60 }, (_, index) => ({ index, verdict: 'create', externalId: `ord-${index}`, email: `n${index}@example.com`, firstName: 'José', lastName: `Peña ${index}` }));
+    callMock.mockResolvedValueOnce({ ok: true, dryRun: true, total: 60, summary: { create: 60 }, rows });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
+    await flush();
+    expect(callMock).toHaveBeenCalledWith('ticketingImportCsv', expect.objectContaining({
+      rows: [{ Email: 'jose@example.com', 'Order ID': 'ord-1', Name: 'José Peña' }],
+    }));
+    // Every row is listed, with the name to check.
+    expect(await screen.findByRole('cell', { name: 'José Peña 59' })).toBeInTheDocument();
+  });
+
   it('keeps a file-read failure separate from CSV syntax errors', async () => {
     renderTicketing();
     await screen.findByText('Manual list');
     await act(async () => {
-      fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [{ name: 'unreadable.csv', text: async () => { throw new Error('Device read failed'); } }] } });
+      fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [{ name: 'unreadable.csv', arrayBuffer: async () => { throw new Error('Device read failed'); } }] } });
     });
     expect(await screen.findByRole('alert')).toHaveTextContent('That file could not be read as text.');
     expect(callMock).not.toHaveBeenCalledWith('ticketingImportCsv', expect.anything());
@@ -594,7 +612,7 @@ describe('AdminTicketing', () => {
     await waitFor(() => expect(within(tabs).getByRole('button', { name: 'Refunded' })).toHaveAttribute('aria-pressed', 'true'));
   });
 
-  it('lists every row the import left unchanged, by email and reason, past the first 50', async () => {
+  it('lists every row that is not imported, by email and reason, past the first 50', async () => {
     renderTicketing();
     await screen.findByText('Manual list');
     await act(async () => {
@@ -606,9 +624,13 @@ describe('AdminTicketing', () => {
     rows.push({
       index: 60, verdict: 'conflict', externalId: 'pi-ticket', email: 'buyer@example.com',
       reasons: ['This ticket came from Stripe; the import left it unchanged.'],
+    }, {
+      index: 61, verdict: 'duplicate', externalId: 'ord-1', email: 'twin@example.com', reasons: ['duplicate of row 2'],
+    }, {
+      index: 62, verdict: 'invalid', email: 'joan@example', reasons: ['invalid email address'],
     });
     callMock.mockImplementationOnce(() => Promise.resolve({
-      ok: true, dryRun: true, total: 61, summary: { create: 60, update: 0, conflict: 1, duplicate: 0, invalid: 0 }, rows,
+      ok: true, dryRun: true, total: 63, summary: { create: 60, update: 0, conflict: 1, duplicate: 1, invalid: 1 }, rows,
     }));
     fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
     await flush();
@@ -618,8 +640,10 @@ describe('AdminTicketing', () => {
     expect(row).toHaveTextContent('61');
     expect(row).toHaveTextContent('Left unchanged');
     expect(row).toHaveTextContent('This ticket came from Stripe; the import left it unchanged.');
+    expect(screen.getByText('twin@example.com').closest('tr')).toHaveTextContent('duplicate of row 2');
+    expect(screen.getByText('joan@example').closest('tr')).toHaveTextContent('invalid email address');
     expect(screen.queryByText('n50@example.com')).not.toBeInTheDocument();
-    expect(screen.getByText('Showing 51 of 61 rows, including every row left unchanged.')).toBeInTheDocument();
+    expect(screen.getByText('Showing 53 of 63 rows, including every row that is not imported.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import 60 tickets' })).toBeInTheDocument();
   });
 

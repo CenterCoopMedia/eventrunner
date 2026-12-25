@@ -340,9 +340,9 @@ async function readInvoice({ db, body }) {
 }
 
 // Ordered newest first on `listKey` (created time, then id), so a page
-// boundary never splits two invoices made in the same millisecond. Bounded
-// like the ticketing lists: one page examines at most MAX_SCAN records, and
-// the cursor names the last one examined even when filters skipped it.
+// boundary never splits two invoices made in the same millisecond. One page
+// examines at most MAX_SCAN records, and the cursor names the last one
+// examined even when filters skipped it.
 async function listInvoices({ db, body }) {
   const limit = body.limit === undefined ? 25 : Number(body.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE) fail(400, 'bad-request', `Choose a page size from 1 to ${MAX_PAGE}.`);

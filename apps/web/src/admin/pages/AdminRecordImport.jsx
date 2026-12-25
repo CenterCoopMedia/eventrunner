@@ -25,7 +25,7 @@ import '../plannerFields.css';
 // controls hold their width while their words change.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { parseCsvFile } from '../../lib/csv.js';
+import { parseCsvFile, readCsvText } from '../../lib/csv.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import AdminIcon from '../components/AdminIcon.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -216,9 +216,9 @@ export default function AdminRecordImport() {
       return;
     }
     try {
-      const contents = await file.text();
+      const { text, note } = await readCsvText(file);
       if (revision !== inputRevision.current) return;
-      const { headers, rows } = parseCsvFile(contents);
+      const { headers, rows } = parseCsvFile(text);
       if (rows.length === 0) {
         setNotice({ tone: 'error', message: 'That file has no data rows. The first row must name the columns.' });
         return;
@@ -227,7 +227,7 @@ export default function AdminRecordImport() {
         setNotice({ tone: 'error', message: `That file has ${rows.length} rows. Import at most ${MAX_ROWS} rows at a time. Split the file.` });
         return;
       }
-      setParsed({ headers, rows, fileName: file.name });
+      setParsed({ headers, rows, fileName: file.name, note });
       setMapping(guessMapping(headers, type));
     } catch (err) {
       if (revision !== inputRevision.current) return;
@@ -341,6 +341,7 @@ export default function AdminRecordImport() {
                 {parsed.fileName} · {parsed.rows.length} {parsed.rows.length === 1 ? 'row' : 'rows'}
               </p>
             ) : null}
+            {parsed?.note ? <Notice tone="caution" message={parsed.note} /> : null}
           </div>
         </div>
       </Panel>

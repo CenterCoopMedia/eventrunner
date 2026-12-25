@@ -69,6 +69,38 @@ export function parseCsv(text, delimiter = ',') {
   return rows;
 }
 
+/**
+ * The text of a CSV file a person chose. `note` asks for a check when letters
+ * can be wrong. A file that is not strict UTF-8 but holds a UTF-8 letter above
+ * ASCII is UTF-8 with a damaged letter. Any other file is read as Windows-1252,
+ * which Excel on Windows writes for its plain CSV type. That is a guess,
+ * because Excel on a Mac uses a third encoding.
+ *
+ * @param {Blob} file
+ * @returns {Promise<{ text: string, note: string }>}
+ */
+export async function readCsvText(file) {
+  const bytes = await file.arrayBuffer();
+  let text;
+  let windows = false;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    // The byte order mark stays, because it also shows that the file is UTF-8. parseCsv drops it.
+    text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
+    windows = !/[\u0080-\uFFFC]/.test(text);
+    if (windows) text = new TextDecoder('windows-1252').decode(bytes);
+  }
+  // A zero byte is UTF-16. Windows-1252 does not use the other five.
+  if (text.includes('\0') || (windows && /[\u0081\u008D\u008F\u0090\u009D]/.test(text))) {
+    throw new SyntaxError('Some letters in this file cannot be read. In your spreadsheet, save the file as CSV UTF-8 and choose it again.');
+  }
+  let note = '';
+  if (windows) note = 'This file was not saved as CSV UTF-8. Check the names with accents. If they are wrong, save the file as CSV UTF-8 and choose it again.';
+  else if (text.includes('\uFFFD')) note = 'Some letters in this file are damaged and show as \uFFFD. Look for that sign. To correct them, change the file and choose it again.';
+  return { text, note };
+}
+
 /** The mark between cells: a spreadsheet set to Spanish or German writes ";", and some exports write tabs. */
 function delimiterOf(text) {
   // A mark or a line break inside quotes belongs to the cell.
