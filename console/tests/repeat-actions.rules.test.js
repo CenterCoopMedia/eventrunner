@@ -15,7 +15,7 @@ const { confirmationVersion } = require('../functions/src/confirmation.cjs');
 const { redeploySite } = require('../functions/src/deployments.cjs');
 const { makeFakeSecrets } = require('../functions/src/fakes.cjs');
 const { deleteOrganization } = require('../functions/src/organizationDelete.cjs');
-const { acceptInvite, hashToken, withdrawInvite } = require('../functions/src/invites.cjs');
+const { acceptInvite, hashToken, inviteMember, withdrawInvite } = require('../functions/src/invites.cjs');
 const { removeMember } = require('../functions/src/members.cjs');
 const { closeApplication, declineApplication, launchApplication } = require('../functions/src/reviewDecisions.cjs');
 const { checkSiteErrors, listSiteErrors, readSiteErrors, resolveSiteErrors } = require('../functions/src/siteErrors.cjs');
@@ -232,7 +232,7 @@ describe('a teammate invite', () => {
   const sam = { uid: 'sam', email: 'sam@example.org' };
   const token = 't'.repeat(43);
   const withInvite = () => seed({
-    'invites/i1': { orgId: 'o1', email: sam.email, role: 'editor', tokenHash: hashToken(token), status: 'pending', expiresAt: new Date(NOW + 1000) },
+    'invites/i1': { orgId: 'o1', email: sam.email, role: 'editor', tokenHash: hashToken(token), status: 'pending', createdAt: new Date(NOW - 1000), expiresAt: new Date(NOW + 1000) },
   });
 
   it('is withdrawn once', async () => {
@@ -242,15 +242,14 @@ describe('a teammate invite', () => {
   });
 
   it('is accepted or withdrawn, never both, when the two meet', async () => {
-    for (let round = 0; round < 5; round += 1) {
+    // Each side goes first once.
+    for (const order of [[0, 1], [1, 0]]) {
       await environment.clearFirestore();
       await withInvite();
       const runs = [
         () => press(withdrawInvite, { orgId: 'o1', inviteId: 'i1' }, ana),
         () => press(acceptInvite, { inviteId: 'i1', token }, sam),
       ];
-      // Each side goes first in some rounds.
-      const order = round % 2 ? [1, 0] : [0, 1];
       const both = [];
       await Promise.all(order.map(async (n) => { [both[n]] = await Promise.allSettled([runs[n]()]); }));
       const [withdrawn, accepted] = both.map((result) => result.status === 'fulfilled');
@@ -259,6 +258,44 @@ describe('a teammate invite', () => {
       expect(await exists('organizations/o1/members/sam')).toBe(accepted);
       expect(both.find((result) => result.reason).reason.code).toBe(accepted ? 'invite-used' : 'invite-invalid');
     }
+  });
+
+  it.each([
+    ['withdrawn', () => press(withdrawInvite, { orgId: 'o1', inviteId: 'i1' }, ana)],
+    ['accepted', () => press(acceptInvite, { inviteId: 'i1', token }, sam)],
+  ])('stays %s when a new link to the same address finishes at the same time', async (status, meet) => {
+    await withInvite();
+    // The other action comes in after the new link has read the open invites, and gets time to finish first.
+    let met;
+    const pause = async () => {
+      if (!mailer.sent.length) return;
+      met ??= Promise.allSettled([meet()]);
+      await Promise.race([met, new Promise((resolve) => { setTimeout(resolve, 500); })]);
+    };
+    const slow = new Proxy(db, {
+      get(target, key) {
+        if (key === 'batch') {
+          return () => {
+            const batch = target.batch();
+            const commit = batch.commit.bind(batch);
+            batch.commit = async () => { await pause(); return commit(); };
+            return batch;
+          };
+        }
+        if (key === 'runTransaction') {
+          return (body) => target.runTransaction(async (tx) => {
+            const result = await body(tx);
+            await pause();
+            return result;
+          });
+        }
+        const value = target[key];
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    await inviteMember({ ...deps(), db: slow }, { body: { orgId: 'o1', email: sam.email, role: 'editor', replaces: 'i1' }, user: ana });
+    const [result] = await met;
+    expect((await db.doc('invites/i1').get()).data().status).toBe(result.status === 'fulfilled' ? status : 'replaced');
   });
 });
 

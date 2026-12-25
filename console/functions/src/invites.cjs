@@ -135,19 +135,20 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
 
   // The email went out, so this invite counts, and it replaces only older
   // ones. Two sends to one address that overlap then leave the newer link
-  // working, whichever email finishes first.
-  const open = await db.collection('invites').where('orgId', '==', orgId).where('email', '==', email).get();
+  // working, whichever email finishes first. One transaction, so an older
+  // invite that someone accepts or withdraws meanwhile keeps that status.
   // Created in the same millisecond counts as older, as before this rule.
   const mine = toMillis(invite.createdAt);
   const older = (data) => toMillis(data.createdAt) <= mine;
-  const batch = db.batch();
-  batch.update(inviteRef, { sentAt: new Date(now()) });
-  for (const doc of open.docs) {
-    if (doc.id !== inviteRef.id && doc.data().status === 'pending' && older(doc.data())) {
-      batch.update(doc.ref, { status: 'replaced' });
+  await db.runTransaction(async (tx) => {
+    const open = await tx.get(db.collection('invites').where('orgId', '==', orgId).where('email', '==', email));
+    tx.update(inviteRef, { sentAt: new Date(now()) });
+    for (const doc of open.docs) {
+      if (doc.id !== inviteRef.id && doc.data().status === 'pending' && older(doc.data())) {
+        tx.update(doc.ref, { status: 'replaced' });
+      }
     }
-  }
-  await batch.commit();
+  });
 
   return {
     status: 201,
