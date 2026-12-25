@@ -261,6 +261,24 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
   }
 
   /**
+   * What Postmark counted for this server since a date, on every stream: the
+   * numbers it holds against its limits (issue #671).
+   * @param {{ fromDate: string }} args YYYY-MM-DD, inclusive
+   * @returns {Promise<{ sent: number, bounced: number, complaints: number }>} throws when the answer is unclear
+   */
+  async function getDeliveryCounts({ fromDate }) {
+    const response = await fetchImpl(`${API_BASE}/stats/outbound?${new URLSearchParams({ fromdate: fromDate })}`, {
+      method: 'GET',
+      headers: { 'Accept': 'application/json', 'X-Postmark-Server-Token': serverToken },
+      signal: AbortSignal.timeout(5000),
+    });
+    const body = response.status === 200 ? await response.json() : null;
+    const counts = { sent: body?.Sent, bounced: body?.Bounced, complaints: body?.SpamComplaints };
+    if (!Object.values(counts).every(Number.isInteger)) throw new Error(`postmark stats answered ${response.status}`);
+    return counts;
+  }
+
+  /**
    * Take one address off a stream's suppression list (#2323). Postmark keeps
    * this list itself, and refuses every message to an address on it. A spam
    * complaint is never taken off: the list is read first, and Postmark's
@@ -480,6 +498,7 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
     capabilities: { attachments: true, cc: true },
     attachmentLimits: { maxBytes: MAX_ATTACHMENT_BYTES },
     getMessageStream,
+    getDeliveryCounts,
     removeSuppression,
     verifyDeliveryWebhook,
     parseDeliveryEvent,

@@ -18,6 +18,7 @@ import { Suspense, useState } from 'react';
 import { lazyPage as lazy } from '../lib/routePage.jsx';
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router';
 import { blockEditorPath, pageSectionPath } from '../lib/adminPaths.js';
+import { useLaunchState } from '../lib/launchSource.js';
 import { RouteLoadingContext } from '../lib/routeLoading.jsx';
 import { RouteLoadingReady, useRouteLoadingAttempt } from '../lib/routeLoadingReady.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -231,9 +232,14 @@ export function AdminGate({ children }) {
 export default function AdminApp() {
   const routeAttempt = useRouteLoadingAttempt();
   const { pathname } = useLocation();
+  // A closed site is still being set up, so the admin opens on its steps and
+  // not on a page of zeros. The build may be older than the site's state, so
+  // the redirect waits for the live answer.
+  const { comingSoon, answered } = useLaunchState();
+  const home = comingSoon ? 'setup' : 'overview';
   // The admin index redirects lead into the same pending navigation.
   const key = pathname.replace(/^\/admin(?:\/(reminders))?\/?$/, (_, reminders) =>
-    reminders ? '/admin/reminders/scheduled' : '/admin/overview');
+    reminders ? '/admin/reminders/scheduled' : `/admin/${home}`);
   const [route, setRoute] = useState(() => ({ key, attempt: routeAttempt }));
   if (route.key !== key) setRoute({ key, attempt: routeAttempt });
   const page = (
@@ -249,7 +255,8 @@ export default function AdminApp() {
         <Route path="content/:pageId/:sectionId/:field" element={<ContentLinkRedirect />} />
         <Route element={<AdminLayout />}>
           <Route element={<AdminPageBoundary />}>
-          <Route index element={<Navigate to="overview" replace />} />
+          <Route index element={answered ? <Navigate to={home} replace />
+            : <AdminLoadingState recover label="Loading admin…" routeAttempt={routeAttempt} />} />
           <Route
             path="overview"
             element={<DeferredAdminPage label="overview"><AdminOverview /></DeferredAdminPage>}

@@ -117,7 +117,7 @@ const CONFERENCE_SOURCE_RE = /^(?:speaker|ticketing|attendee|session)-/;
 /** Why a press sent nothing. An email with its own `to` is written again at each send, so it can also have changed. */
 const resendNothing = (row) => (row.resend.to
   ? 'Nothing was sent now. You have the newest text already, or the support email address changed since the log was read.'
-  : 'This email was already sent again. The newest try is at the top of the log.');
+  : 'Nothing was sent now. This email was sent again already, or people can no longer register. Refresh the log to see the newest try.');
 
 export default function AdminEmailLog() {
   const call = useAdminApi();

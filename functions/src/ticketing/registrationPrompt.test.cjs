@@ -263,6 +263,71 @@ for (const [label, makeProvider] of [
 }
 
 // ---------------------------------------------------------------------------
+// The closing date and the end of the event.
+// ---------------------------------------------------------------------------
+
+const SELLERS = [
+  ['eventbrite', (db, getConfig) => eventbrite(getConfig)],
+  ['manual', (db, getConfig) => manual(db, getConfig)],
+  ['stripe', (db, getConfig) => stripe(db, getConfig)],
+];
+
+async function promptAt(makeProvider, at, { event = {}, language = 'en' } = {}) {
+  const db = makeFakeDb({ 'users/uid-ada': user({ registrationLanguage: language }) });
+  const getConfig = async () => baseConfig({
+    event: {
+      timezone: 'America/New_York',
+      announcedAt: '2026-01-01T00:00',
+      days: [{ id: 'd1', date: '2026-10-27', startTime: '09:00', endTime: '17:00' }],
+      contentLanguages: { default: 'en', available: ['en', 'es'] },
+      registration: { externalUrl: 'https://example.org/x', closesAt: '2026-10-20T17:00' },
+      ...event,
+    },
+  });
+  const calls = [];
+  const result = await sendRegistrationPrompt({
+    db, provider: makeProvider(db, getConfig), sendEmail: makeSendEmail(calls), getConfig,
+    uid: 'uid-ada', now: () => new Date(at), log: QUIET,
+  });
+  return { result, message: calls[0] };
+}
+
+for (const [label, makeProvider] of SELLERS) {
+  test(`${label}: the prompt states the closing date in words, on the event's clock, in the reader's language`, async () => {
+    const before = '2026-10-20T20:59:00Z';
+    const english = (await promptAt(makeProvider, before)).message;
+    for (const body of [english.html, english.text]) {
+      assert.ok(body.includes('Registration closes Tuesday, October 20, 2026 at 5:00 PM EDT.'), body);
+    }
+    const spanish = (await promptAt(makeProvider, before, { language: 'es' })).message;
+    for (const body of [spanish.html, spanish.text]) {
+      assert.ok(body.includes('El registro cierra el martes, 20 de octubre de 2026, 5:00 p.m. EDT.'), body);
+    }
+  });
+
+  test(`${label}: no prompt goes after the event ended or was archived`, async () => {
+    const open = { registration: { externalUrl: 'https://example.org/x', closesAt: null } };
+    for (const event of [{}, open, { ...open, announcedAt: null }]) {
+      const { result, message } = await promptAt(makeProvider, '2026-10-27T21:01:00Z', { event });
+      assert.deepEqual(result, { sent: false, reason: 'event-over' });
+      assert.equal(message, undefined);
+    }
+    const archived = await promptAt(makeProvider, '2026-10-01T12:00:00Z', { event: { archivedAt: '2026-09-30T00:00' } });
+    assert.equal(archived.result.reason, 'event-over');
+  });
+}
+
+for (const [label, makeProvider] of SELLERS) {
+  test(`${label}: no prompt goes from the moment registration closes, also while the event runs`, async () => {
+    for (const at of ['2026-10-20T21:00:00Z', '2026-10-27T15:00:00Z']) {
+      const { result, message } = await promptAt(makeProvider, at);
+      assert.deepEqual(result, { sent: false, reason: 'registration-closed' });
+      assert.equal(message, undefined);
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
 // onceKey: exactly one send per uid, even across repeat trigger deliveries.
 // ---------------------------------------------------------------------------
 

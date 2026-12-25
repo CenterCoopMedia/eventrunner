@@ -341,7 +341,7 @@ describe('AdminEmailLog', () => {
     expect(callMock.mock.calls.some(([name]) => name === 'resendFailedEmail')).toBe(false);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send it again to ada@example.test' })));
     expect(callMock).toHaveBeenCalledWith('resendFailedEmail', { id: 'w1', seenRound: 1, confirmed: true });
-    expect(screen.getByText('This email was already sent again. The newest try is at the top of the log.')).toBeInTheDocument();
+    expect(screen.getByText('Nothing was sent now. This email was sent again already, or people can no longer register. Refresh the log to see the newest try.')).toBeInTheDocument();
   });
 
   it('says what Complained and Suppressed mean under the word', async () => {

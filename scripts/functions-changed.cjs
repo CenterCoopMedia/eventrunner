@@ -4,7 +4,7 @@
  * Decide whether a client deploy must deploy its functions. Skip them only
  * when both are unchanged:
  * - code: nothing under the `functions` surface of .github/deploy-surfaces.json
- *   differs between this run's SHA and every SHA that may have written the
+ *   differs between the commit to deploy and every SHA that may have written the
  *   deployed functions (the live SHA and each newer attempted deploy, from
  *   guard-deploy.cjs);
  * - settings: every deployed function carries exactly the EVENT_* env this
@@ -76,7 +76,7 @@ async function main({ env = process.env, run = spawnSync, fetch = globalThis.fet
   try {
     const globs = JSON.parse(readFileSync(path.join(__dirname, '..', '.github', 'deploy-surfaces.json'), 'utf8')).functions;
     const deployedSHAs = (env.EVENT_DEPLOYED_SHAS || '').split(/\s+/).filter(Boolean);
-    reason = codeChange({ deployedSHAs, runSHA: env.GITHUB_SHA, globs, run });
+    reason = codeChange({ deployedSHAs, runSHA: env.EVENT_DEPLOY_SHA, globs, run });
     if (!reason) {
       const projectId = env.EVENT_FIREBASE_PROJECT_ID;
       const token = run('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8' });

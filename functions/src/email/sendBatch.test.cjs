@@ -438,6 +438,20 @@ test('getMessageStream reads type, archive state, and unsubscribe handling with 
   assert.deepEqual(await provider.getMessageStream('missing'), { found: false, status: 404 });
 });
 
+test('getDeliveryCounts reads what the service counted for the whole server, and refuses an unclear answer', async () => {
+  const fetchImpl = fakeFetch([
+    fakeResponse({ jsonBody: { Sent: 615, Bounced: 64, SMTPApiErrors: 25, BounceRate: 10.406, SpamComplaints: 10, SpamComplaintsRate: 1.626 } }),
+    fakeResponse({ jsonBody: { Sent: 615 } }),
+    fakeResponse({ status: 500, jsonBody: {} }),
+  ]);
+  const provider = createPostmarkProvider({ env: { EMAIL_PROVIDER_API_KEY: 'server-token' }, fetchImpl });
+  assert.deepEqual(await provider.getDeliveryCounts({ fromDate: '2026-11-25' }), { sent: 615, bounced: 64, complaints: 10 });
+  assert.equal(fetchImpl.calls[0].url, 'https://api.postmarkapp.com/stats/outbound?fromdate=2026-11-25');
+  assert.equal(fetchImpl.calls[0].init.headers['X-Postmark-Server-Token'], 'server-token');
+  await assert.rejects(provider.getDeliveryCounts({ fromDate: '2026-11-25' }), /stats answered 200/);
+  await assert.rejects(provider.getDeliveryCounts({ fromDate: '2026-11-25' }), /stats answered 500/);
+});
+
 test('removeSuppression frees an address on one stream, and never one with a spam complaint', async () => {
   const row = (EmailAddress, SuppressionReason) => ({ EmailAddress, SuppressionReason, Origin: 'Recipient' });
   const ask = async (...answers) => {

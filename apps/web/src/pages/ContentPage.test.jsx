@@ -266,7 +266,7 @@ describe('ContentPage (catch-all route)', () => {
     publishClientVenue();
     const travel = pagesData.find((p) => p.id === 'travel');
     const mapSection = travel.sections.find((s) => s.id === 'travel_map');
-    expect(mapSection.defaultBlocks).toHaveLength(0);
+    expect(Object.values(siteContent).filter((b) => b.section === 'travel_map')).toHaveLength(0);
     expect(
       await screen.findByRole('heading', { name: mapSection.label }),
     ).toBeInTheDocument();

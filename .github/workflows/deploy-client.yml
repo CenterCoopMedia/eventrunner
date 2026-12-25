@@ -19,6 +19,10 @@ on:
         description: Client GitHub Environment name.
         required: true
         type: string
+      sha:
+        description: Full SHA of a commit on main to deploy. Empty deploys the head of main.
+        type: string
+        default: ''
       provision:
         description: Also deploy firestore:rules, firestore:indexes, and storage (always deployed when needed, whatever this says; see the provision and indexes jobs).
         required: false
@@ -63,6 +67,9 @@ concurrency:
 
 env:
   NODE_VERSION: "22.23.5"
+  # The commit to deploy. The guard job runs from the head of main and checks
+  # it; every other job checks it out.
+  EVENT_DEPLOY_SHA: ${{ inputs.sha || github.sha }}
 
 jobs:
   guard:
@@ -146,6 +153,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.EVENT_DEPLOY_SHA }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -196,6 +204,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EVENT_DEPLOY_SHA }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -224,6 +234,8 @@ jobs:
       publisher-enabled: ${{ steps.validate.outputs.publisher-enabled }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EVENT_DEPLOY_SHA }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -290,6 +302,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EVENT_DEPLOY_SHA }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: shared-workspace-${{ inputs.client }}
@@ -361,6 +375,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EVENT_DEPLOY_SHA }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: shared-workspace-${{ inputs.client }}
@@ -412,6 +428,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EVENT_DEPLOY_SHA }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: shared-workspace-${{ inputs.client }}
@@ -507,6 +525,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EVENT_DEPLOY_SHA }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           # publisher/Dockerfile runs `npm ci` over the whole workspace, and
@@ -566,10 +586,10 @@ jobs:
         run: |
           set -euo pipefail
           region="${EVENT_FIREBASE_REGION:-us-central1}"
-          image="${region}-docker.pkg.dev/${EVENT_FIREBASE_PROJECT_ID}/run-of-show/site-publisher:${GITHUB_SHA}"
+          image="${region}-docker.pkg.dev/${EVENT_FIREBASE_PROJECT_ID}/run-of-show/site-publisher:${EVENT_DEPLOY_SHA}"
           gcloud auth configure-docker "${region}-docker.pkg.dev" --quiet
           # Publish one image version per commit so the registry keeps four rollback images.
-          docker build --provenance=false --sbom=false -f publisher/Dockerfile --build-arg EVENT_BUILD_COMMIT="$GITHUB_SHA" -t "$image" .
+          docker build --provenance=false --sbom=false -f publisher/Dockerfile --build-arg EVENT_BUILD_COMMIT="$EVENT_DEPLOY_SHA" -t "$image" .
           docker push "$image"
           echo "PUBLISHER_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Write the Cloud Run job environment
@@ -715,6 +735,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EVENT_DEPLOY_SHA }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: shared-workspace-${{ inputs.client }}
@@ -763,6 +785,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EVENT_DEPLOY_SHA }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: shared-workspace-${{ inputs.client }}
@@ -782,7 +806,7 @@ jobs:
       - run: npm ci
       - name: Build the web app against the generated snapshot
         env:
-          EVENT_BUILD_COMMIT: ${{ github.sha }}
+          EVENT_BUILD_COMMIT: ${{ env.EVENT_DEPLOY_SHA }}
           GENERATED_DIR: ${{ runner.temp }}/generated
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
@@ -851,6 +875,8 @@ jobs:
       public-url: ${{ vars.EVENT_PUBLIC_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EVENT_DEPLOY_SHA }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-dist-${{ inputs.client }}
@@ -937,6 +963,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EVENT_DEPLOY_SHA }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -957,4 +985,4 @@ jobs:
           --region "${EVENT_FIREBASE_REGION:-us-central1}"
           --project-id "$EVENT_FIREBASE_PROJECT_ID"
           --public-url "$EVENT_PUBLIC_URL"
-          --commit "$GITHUB_SHA"
+          --commit "$EVENT_DEPLOY_SHA"

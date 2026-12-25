@@ -116,7 +116,7 @@ function SetupStep({ steps, index, isOperator, onLegalSaved, headingRef }) {
   const step = steps[index];
   const previous = steps[index - 1];
   const next = steps[index + 1];
-  const showLink = step.link && (!step.link.operator || isOperator);
+  const links = step.links.filter((link) => !link.operator || isOperator);
   const signOff = !step.ready && step.id === 'legal' && isOperator;
   return (
     <section className="admin-setup-detail admin-panel rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md" aria-labelledby="setup-step-heading">
@@ -126,12 +126,12 @@ function SetupStep({ steps, index, isOperator, onLegalSaved, headingRef }) {
         <p className="text-admin-sm text-admin-ink-secondary">Who does this: {OWNER_WORDS[step.owner] ?? OWNER_WORDS.host}</p>
       </div>
       <p className="text-admin-base text-admin-ink">{step.ready ? step.done : step.todo}</p>
-      {!step.ready && step.link && !showLink ? (
+      {!step.ready && step.links.length > 0 && links.length === 0 ? (
         <p className="text-admin-sm text-admin-ink-secondary">An operator completes this step.</p>
       ) : null}
-      {!step.ready && showLink ? (
-        <div>
-          <Link to={step.link.to} className={secondaryButtonClass}>{step.link.label}</Link>
+      {!step.ready && links.length > 0 ? (
+        <div className="flex flex-wrap gap-xs">
+          {links.map((link) => <Link key={link.to} to={link.to} className={secondaryButtonClass}>{link.label}</Link>)}
         </div>
       ) : null}
       {signOff ? <LegalSignOff onSaved={onLegalSaved} /> : null}
@@ -172,7 +172,7 @@ export default function AdminSetup() {
     setBusy(true);
     try {
       const result = await call('webMcpCheckEventReadiness', {});
-      setChecks(Array.isArray(result?.checks?.items) ? result.checks.items : []);
+      setChecks([result?.checks?.items, result?.setup].flatMap((rows) => (Array.isArray(rows) ? rows : [])));
       setMailingAddressReady(typeof result?.mailingAddressReady === 'boolean' ? result.mailingAddressReady : null);
       setError(null);
     } catch {
@@ -197,7 +197,7 @@ export default function AdminSetup() {
   }, [busy, checks]);
 
   const rows = checks ? joinSetupSteps(checks, organization) : [];
-  const steps = rows.filter((row) => row.owner === 'you' || row.owner === 'both');
+  const steps = rows.filter((row) => row.owner === 'you');
   const hosting = rows.filter((row) => row.owner === 'host');
   if (checks) hosting.push({
     id: 'mailing-address',

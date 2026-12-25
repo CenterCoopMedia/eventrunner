@@ -190,6 +190,20 @@ function formatEventDates(event, language = 'en') {
   return spanish ? `del ${start} al ${end}` : `${start} to ${end}`;
 }
 
+/** A moment in words on the event's clock, with the zone's short name: "Tuesday, October 20, 2026 at 5:00 PM EDT". */
+function formatEventTime(instant, timeZone, locale = 'en-US') {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone,
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(instant);
+}
+
 // AP style: March to July are never cut short.
 const ENGLISH_MONTHS = Object.freeze(['Jan.', 'Feb.', 'March', 'April', 'May', 'June', 'July', 'Aug.', 'Sept.', 'Oct.', 'Nov.', 'Dec.']);
 
@@ -607,6 +621,7 @@ module.exports = {
   resolveTemplateSource,
   buildGlobalTokens,
   formatEventDates,
+  formatEventTime,
   monthAndDay,
   GLOBAL_TOKEN_NAMES,
   internals: {

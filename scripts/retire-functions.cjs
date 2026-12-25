@@ -49,7 +49,7 @@ function refuseRetirement({ names, inventory, localFunctions, codebase, env, mai
   if (byHand.length > 0) return `must be deleted by hand, because of their type: ${byHand.map(label).join(', ')}`;
   // An older commit lacks the functions that a newer one added.
   if (env.EVENT_ALLOW_OLDER_SHA !== 'false') return 'a deploy that allows an older commit deletes nothing';
-  if (!/^[0-9a-f]{40}$/.test(env.GITHUB_SHA || '') || env.GITHUB_SHA !== mainHead()) return 'this commit is not the newest one on main';
+  if (!/^[0-9a-f]{40}$/.test(env.EVENT_DEPLOY_SHA || '') || env.EVENT_DEPLOY_SHA !== mainHead()) return 'this commit is not the newest one on main';
   return null;
 }
 

@@ -62,7 +62,7 @@ test('the decision skips only after both checks pass, and anything unreadable de
     const outputs = [];
     const messages = [];
     await main({
-      env: { ...SETTINGS, GITHUB_SHA: RUN, EVENT_DEPLOYED_SHAS: LIVE, GITHUB_OUTPUT: '/out' },
+      env: { ...SETTINGS, EVENT_DEPLOY_SHA: RUN, EVENT_DEPLOYED_SHAS: LIVE, GITHUB_OUTPUT: '/out' },
       run: (command, args) => {
         if (command === 'git') return { status: 0, stdout: '' };
         if (args[0] === 'auth') return { status: 0, stdout: 'token\n' };

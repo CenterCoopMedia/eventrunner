@@ -8,6 +8,7 @@ const SHA = /^[0-9a-f]{40}$/;
 const PAGE = 100;
 const RUN_PAGES = 3;
 const JOB_PAGES = 10;
+const CLIENT_WORKFLOW = '.github/workflows/deploy-client.yml';
 
 // The deploy workflow's own jobs for one environment. Each maps to the deploy
 // step (or steps) whose success is a production write, or '' when the job
@@ -41,11 +42,10 @@ function deployJobs(environment) {
 const CONCLUSIONS = ['success', 'failure', 'cancelled', 'timed_out', 'action_required', 'neutral', 'stale', 'startup_failure'];
 const LIVE_DEPLOY_STEPS = new Set(['Deploy', 'Deploy functions', 'Deploy hosting']);
 
-// A Console run that deployed a requested commit names it in its title. GitHub
-// records the head of main as that run's own commit.
-function sourceSHA(environment, run) {
-  if (environment !== 'console') return run.head_sha;
-  return String(run.display_title || '').match(/^Deploy console ([0-9a-f]{40})$/)?.[1] || run.head_sha;
+// A run that deployed a requested commit names it at the end of its title.
+// GitHub records the head of main as that run's own commit.
+function sourceSHA(run) {
+  return String(run.display_title || '').match(/^Deploy .+ ([0-9a-f]{40})$/)?.[1] || run.head_sha;
 }
 
 // The deploy steps of a job that wrote production: all of them in a successful job.
@@ -85,7 +85,7 @@ async function* environmentJobs({ repository, environment, read, candidateRunId 
         throw new Error('Cannot verify deploy run identity');
       }
       seen.add(run.id);
-      runs.push({ id: run.id, sha: run.head_sha, source: sourceSHA(environment, run), created, latest: run.status === 'completed' ? updated : Infinity });
+      runs.push({ id: run.id, sha: run.head_sha, source: sourceSHA(run), created, latest: run.status === 'completed' ? updated : Infinity });
     }
     complete = rows.length < PAGE;
   }
@@ -198,17 +198,18 @@ function siteHasSHA({ liveSHA, partialSHAs }, sha) {
 
 /** Confirm that the completed deploy checked the served site at its live revision. */
 async function readLiveSiteSHA({ repository, environment, read, run }) {
+  const source = sourceSHA(run);
   const smokeName = `Deploy (${environment}) / Post-deploy smoke test`;
   let siteChecked = false;
   let liveWrite = false;
   for await (const job of environmentJobs({ repository, environment, read, candidateRunId: run.id })) {
     if (wroteProduction(job)) {
-      if (job.head_sha !== run.head_sha) return '';
+      if (job.head_sha !== source) return '';
       if (deployedLiveCode(job)) liveWrite = true;
     }
     if (job.run_id === run.id && job.name === smokeName && job.conclusion === 'success'
         && (job.run_attempt === undefined || job.run_attempt === run.run_attempt)) siteChecked = true;
-    if (siteChecked && liveWrite) return run.head_sha;
+    if (siteChecked && liveWrite) return source;
   }
   return '';
 }
@@ -230,6 +231,13 @@ async function main({ env = process.env, fetch = globalThis.fetch, sleep, runGit
     // A commit that is not in the full checkout of main gives status 128.
     if (runSHA !== mainSHA && runGit('git', ['merge-base', '--is-ancestor', runSHA, mainSHA], { encoding: 'utf8' }).status !== 0) {
       throw new Error(`The requested commit is not on main; main_sha=${mainSHA}`);
+    }
+    // The workflow's steps come from the head of main and its scripts from the
+    // requested commit. If they do not match, a deploy can stop between its writes.
+    if (runSHA !== mainSHA && environment !== 'console') {
+      const { status } = runGit('git', ['diff', '--quiet', runSHA, mainSHA, '--', CLIENT_WORKFLOW], { encoding: 'utf8' });
+      if (status === 1) throw new Error(`${CLIENT_WORKFLOW} changed on main after the requested commit. Release a newer commit, or revert on main; main_sha=${mainSHA}`);
+      if (status !== 0) throw new Error(`Cannot compare ${CLIENT_WORKFLOW} with the requested commit`);
     }
     const allowOlder = env.EVENT_ALLOW_OLDER_SHA === 'true';
     if (!['', 'false', 'true'].includes(env.EVENT_ALLOW_OLDER_SHA || '')) throw new Error('Invalid rollback option');
@@ -301,4 +309,4 @@ if (require.main === module) {
   main().then((code) => { process.exitCode = code; });
 }
 
-module.exports = { deployJobs, main, readLiveSiteSHA, readLiveState, siteHasSHA };
+module.exports = { deployJobs, main, readLiveSiteSHA, readLiveState, siteHasSHA, sourceSHA };

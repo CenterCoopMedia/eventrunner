@@ -19,6 +19,7 @@ const REQUEST_2 = 'request_abcdefgh';
 const CONFIG = {
   event: {
     name: 'Example Summit',
+    timezone: 'America/New_York',
     historicalDemo: false,
     sender: { email: 'events@example.test', name: 'Example Summit' },
     legal: {
@@ -202,6 +203,7 @@ test('a new submission saves revision 1 and sends safely through the real email 
   assert.equal(mail.storeRendered, false);
   assert.doesNotMatch(mail.html, /<img src=x/i);
   assert.match(mail.html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(mail.text, /^Submitted: Friday, November 13, 2026 at 10:00 AM EST$/m);
 
   const audit = db.ids('sent_emails').map((id) => db.read('sent_emails', id));
   assert.equal(audit.length, 1);

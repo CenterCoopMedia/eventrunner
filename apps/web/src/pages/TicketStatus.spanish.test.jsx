@@ -6,6 +6,7 @@ import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageCont
 
 const state = vi.hoisted(() => ({ user: null, event: {} }));
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ user: state.user, loading: false }) }));
+vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => ({ profile: null, attendeeAccess: false }) }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: state.event }) }));
 vi.mock('../components/SignInPanel.jsx', () => ({ default: () => null }));
 vi.mock('../lib/ticketingCommerce.js', async (original) => ({ ...await original(), ticketingRequest: vi.fn() }));

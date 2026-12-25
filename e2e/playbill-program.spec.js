@@ -1,7 +1,10 @@
 // Playbill's schedule as a running order (#550): a title, a dotted line after
 // its last word, then the end time and the room, with long titles too.
+import { createRequire } from 'node:module';
 import { test, expect } from './fixtures.mjs';
 import { adminDb, brokenWords, setBuiltContent } from './helpers.mjs';
+
+const { BUTTON_TEXT_COLORS_FOR } = createRequire(import.meta.url)('../packages/shared/src/buttonStyle.cjs');
 
 test.use({ trace: 'off', screenshot: 'off' });
 
@@ -91,4 +94,19 @@ test('keeps the words of a title whole on the session’s own page', async ({ pa
     await expect(title).toHaveText(LONG);
     await expect.poll(() => brokenWords(title), { message: `${width}px` }).toEqual([]);
   }
+});
+
+test('keeps every button color readable on the title page', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-live-data', 'ready');
+  const low = await page.locator('[data-home-form="title-page"] .event-hero__copy').evaluate((copy, pairs) => {
+    const style = globalThis.getComputedStyle(copy);
+    const token = { ink: 'text-primary', 'ink-muted': 'text-secondary' };
+    const light = (name) => style.getPropertyValue(`--color-${token[name] ?? name}-rgb`).trim().split(/[\s,]+/)
+      .map((part) => part / 255).map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, part, index) => sum + part * [0.2126, 0.7152, 0.0722][index], 0);
+    const ratio = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+    return Object.entries(pairs).flatMap(([ground, words]) => words.map((word) => [`${word} on ${ground}`, ratio(ground, word)])).filter(([, value]) => !(value >= 4.5));
+  }, BUTTON_TEXT_COLORS_FOR);
+  expect(low).toEqual([]);
 });
