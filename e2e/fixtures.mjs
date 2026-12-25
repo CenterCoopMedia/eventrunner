@@ -5,7 +5,7 @@
 //
 // Specs in one shard share one emulator suite, so a document one spec file
 // leaves behind is there for every later file. When the first test of a new
-// file starts, this removes what the previous file left in three kinds of
+// file starts, this removes what the previous file left in four kinds of
 // documents:
 //
 // - Edit holds. Playwright closes a test's pages by closing the context, which
@@ -18,6 +18,7 @@
 //   updates, pages and the other published collections, with their drafts.
 //   A later spec would count them or draw them on a page it measures. A
 //   seeded record that a spec changes is that spec's own to restore.
+// - Tickets. The seed holds none, and the staff screens count every ticket.
 //
 // The new file's beforeAll has already run by then, so only documents that
 // are unchanged since the previous file's last test ended are removed; what
@@ -33,11 +34,12 @@ export * from '@playwright/test';
 
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const isGrowing = (collection) => collection === 'edit_holds' || collection === 'auth_send_ceiling' || collection.endsWith('_rate_limits');
+const isRecord = (collection) => collection === 'tickets' || isPublicRecord(collection);
 
 /** Path → content digest of every document a spec file may have left. */
 async function leftovers() {
   const seeded = new Set(JSON.parse(fs.readFileSync(SEEDED_RECORDS_FILE, 'utf8')));
-  const collections = (await adminDb().listCollections()).filter(({ id }) => isGrowing(id) || isPublicRecord(id));
+  const collections = (await adminDb().listCollections()).filter(({ id }) => isGrowing(id) || isRecord(id));
   const snapshots = await Promise.all(collections.map((collection) => collection.get()));
   return new Map(snapshots.flatMap(({ docs }) => docs)
     .filter(({ ref }) => !(isPublicRecord(ref.parent.id) && seeded.has(recordKey(ref.path))))
@@ -51,7 +53,7 @@ async function removeLeftovers(file, atEnd) {
     if (atEnd.get(docPath) !== value) continue;
     await db.doc(docPath).delete();
     if (docPath.startsWith('edit_holds/')) console.log(`[e2e-state] ${file} left edit hold ${docPath.slice('edit_holds/'.length)}; removed`);
-    else if (isPublicRecord(docPath.split('/')[0])) console.log(`[e2e-state] ${file} left record ${docPath}; removed`);
+    else if (isRecord(docPath.split('/')[0])) console.log(`[e2e-state] ${file} left record ${docPath}; removed`);
     else counters += 1;
   }
   if (counters) console.log(`[e2e-state] ${file} left ${counters} rate-limit documents; removed`);
