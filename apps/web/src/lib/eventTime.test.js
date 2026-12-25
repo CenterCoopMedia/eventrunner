@@ -10,6 +10,7 @@ import {
   formatDayDate,
   formatEventDateRange,
   resolveEventStart,
+  zoneSentence,
   zonedDateTime,
 } from './eventTime.js';
 import { formatSessionStart, formatSessionTimeRange, publicDayName } from './sessionTime.js';
@@ -279,5 +280,25 @@ describe('publicDayName', () => {
   });
   it('calls a day with no label by its hours', () => {
     expect(publicDayName({ ...opening, label: ' ' }, [opening])).toBe('6 to 9 p.m.');
+  });
+});
+
+describe('zoneSentence', () => {
+  const day = new Date('2027-05-01T12:00:00Z');
+  const english = (en) => en;
+  const spanish = (_en, es) => es;
+
+  it.each([
+    ['America/New_York', 'Eastern Time (EDT)', 'hora oriental (EDT)'],
+    ['Asia/Kolkata', 'India Standard Time (GMT+5:30)', 'hora de India (GMT+5:30)'],
+    ['UTC', 'Coordinated Universal Time (UTC)', 'hora universal coordinada (UTC)'],
+    ['Etc/GMT+5', 'GMT-5', 'GMT-5'],
+  ])('names %s in full in both languages', (zone, en, es) => {
+    expect(zoneSentence(zone, day, english)).toBe(`All times are shown in ${en}.`);
+    expect(zoneSentence(zone, day, spanish)).toBe(`Zona horaria del programa: ${es}.`);
+  });
+
+  it('says nothing for a zone that does not exist', () => {
+    expect(zoneSentence('Not/AZone', day, english)).toBeNull();
   });
 });

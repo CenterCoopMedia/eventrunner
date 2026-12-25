@@ -461,7 +461,7 @@ export default function MySchedule() {
           from the profile's, widening asks twice, and the copy link is
           offered at every level because it never lies about what a visitor
           would receive. */}
-      {!rowsWait && user && !kept ? <ShareSchedule uid={user.uid} /> : null}
+      {!rowsWait && user && !kept ? <ShareSchedule uid={user.uid} access={attendeeAccess} /> : null}
 
       {/* Optional Google Calendar sync (issue #177, ADR 0003): the flag
           gates the whole card, and the .ics download above it stays the

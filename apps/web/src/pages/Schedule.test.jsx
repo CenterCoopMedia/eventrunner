@@ -286,7 +286,7 @@ describe('SchedulePage', () => {
 
     // The zone is named — October 15 is daylight time in America/Chicago —
     // both in the orientation line and on the cards.
-    expect(screen.getByText('All times are shown in CDT.')).toBeInTheDocument();
+    expect(screen.getByText('All times are shown in Central Time (CDT).')).toBeInTheDocument();
     expect(screen.getAllByText('CDT').length).toBeGreaterThan(0);
   });
 
