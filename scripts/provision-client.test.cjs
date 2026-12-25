@@ -2364,6 +2364,7 @@ test('with no ticket account nothing moves, and any leftover is deleted', async 
   };
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.state.variables.EVENT_TICKETING_PROVIDER, 'manual');
+  assert.equal(fake.state.variables.EVENT_TICKETING_EVENT_ID, 'nclocal');
   assert.deepEqual(remainingConnectionTokens(fake), []);
   assert.equal(fake.clientSecrets.store.has('TICKETING_API_TOKEN'), false);
   assert.ok(!fake.commands.some((c) => c.args[0].includes('register-ticketing')));

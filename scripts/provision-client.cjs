@@ -1172,7 +1172,10 @@ function ticketing(ctx, choice, connection = {}) {
   if (choice === 'eventbrite') {
     return { EVENT_TICKETING_PROVIDER: choice, EVENT_TICKETING_EVENT_ID: String(connection.event?.id ?? '') };
   }
-  return { EVENT_TICKETING_PROVIDER: choice === 'spreadsheet' ? 'manual' : 'none' };
+  // An imported ticket keeps this ID, and limits on what a ticket opens need it.
+  // It is the ID that Stripe tickets get, so it stays the same after a change to Stripe.
+  if (choice === 'spreadsheet') return { EVENT_TICKETING_PROVIDER: 'manual', EVENT_TICKETING_EVENT_ID: ctx.name };
+  return { EVENT_TICKETING_PROVIDER: 'none' };
 }
 
 /** The connection without its token, which may already have left the console. */

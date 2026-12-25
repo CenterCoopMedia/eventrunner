@@ -237,7 +237,7 @@ the normal main push can start client deployments. Do not print the value or put
 | `EVENT_ALLOWED_ORIGINS` | comma-separated extra CORS origins. Functions and Storage already accept the Hosting site's `web.app` and `firebaseapp.com` addresses and the origin of `EVENT_PUBLIC_URL`; list only other addresses the site is served on, such as its `*.eventrunner.org` address after a move to a custom domain |
 | `EVENT_EMAIL_PROVIDER` | `postmark` \| `webhook`. `console` is valid only when the GitHub Environment name is exactly `demo` |
 | `EVENT_TICKETING_PROVIDER` | `eventbrite` \| `stripe` \| `manual` \| `none` |
-| `EVENT_TICKETING_EVENT_ID` | Eventbrite event ID or stable internal event ID for Stripe; required for either provider |
+| `EVENT_TICKETING_EVENT_ID` | Eventbrite event ID, or a stable internal event ID for Stripe or `manual`; required for Eventbrite and Stripe. Imported tickets store it, and [ticket limits](operator/ticket-resource-grants.md) need it. A site keeps its ID when it changes from `manual` to `stripe` |
 | `EVENT_STRIPE_MODE` | explicit `test` or `live` when using Stripe; begin onboarding in `test` |
 | `EVENT_OPERATOR_NOTIFIER` | `webhook` \| `email` \| `none` |
 | `EVENT_OFFLINE_COPY` | `false` by default. `true` lets phones keep a saved copy of the public pages (§8, saved copies) |
