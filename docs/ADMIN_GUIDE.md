@@ -843,7 +843,7 @@ If a payment response is lost, the purchaser uses **Resume existing checkout** o
 
 ## Invoices
 
-**Invoices** under Registration and tickets is where staff bill sponsors and partners. Write a draft, issue it, download or email its PDF, and record the payment. When the site takes payments through Stripe, the sponsor can also pay by card through a link.
+**Invoices** under Registration and tickets is where staff bill sponsors and partners. Write a draft, issue it, download or email its PDF, and record the payment. When the site takes payments through Stripe, the sponsor can also pay online through a link.
 
 Invoices are private. The database refuses every browser read and write, for operators and staff alike, and every change goes through the server. Each change writes a row to the audit log.
 
@@ -927,7 +927,7 @@ While a link works, the PDF prints it under **Pay online**, and **Email invoice*
 
 When the sponsor pays, Stripe tells the site. The invoice becomes **Paid** on its own, with the method **Card (Stripe)** or **Bank transfer (Stripe)**, the Stripe payment ID and the date Stripe took the payment, on the event's clock. The audit log records it. Nobody needs to select **Mark paid**.
 
-**A bank payment takes up to four business days.** Until then, the invoice stays **Issued**, and **Pay online** says that a bank payment is on its way. No new link can be made, so the sponsor cannot pay twice. Do not select **Mark paid** for this payment. If the bank refuses it, the record says so, and you can make a new link. The site does not email anyone about a refused payment, so look at the invoice after four business days.
+**A bank payment takes up to four business days.** Until then, the invoice stays **Issued**, and **Pay online** says that a bank payment is on its way. No new link can be made. Do not select **Mark paid** for this payment, and do not email the invoice again: the email still asks for payment. If the bank refuses it, the record says so, and you can make a new link. The site does not email anyone about a refused payment, so look at the invoice after four business days.
 
 In Stripe test mode, the record says so, and no real money moves.
 
@@ -937,7 +937,7 @@ If Stripe does not answer when you make a link, the page says so. Select **Creat
 
 **A payment that does not fit is never applied.** Stripe can take a payment the invoice did not expect: after a void, also when a bank payment was already on its way, after the invoice was paid another way, through a closed link, for another amount or currency, or through a payment page the invoice has no record of. The invoice does not change. The payment is recorded on the invoice under **A payment needs review**, the invoice list shows **Needs review**, the Overview's line under the title counts it, and the audit log records it. Check the payment in the Stripe Dashboard, then refund it there or record it another way. Then an operator selects **Mark reviewed**, writes a **Review note** and selects **Save review**. Staff see the review but cannot close it. While a review is open, no new payment link can be made. A payment through a page the invoice has no record of also closes every open link on the invoice.
 
-Refunds and disputes stay in the Stripe Dashboard. A refund does not change the invoice. If the money goes back, an operator reopens the invoice.
+Refunds and disputes stay in the Stripe Dashboard. A bank can also take back a payment that Stripe confirmed; Stripe shows it as a dispute. None of these change the invoice. If the money goes back, an operator reopens the invoice.
 
 ### Mark an invoice paid
 

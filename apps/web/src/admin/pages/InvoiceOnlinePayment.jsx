@@ -165,12 +165,12 @@ export function PayOnline({ invoice, cardPayments, timeZone, busy, onCreatePayLi
       ) : null}
       {settling ? (
         <p className="text-admin-sm text-admin-ink">
-          {`A bank payment of ${total} is on its way. It started ${localTime(settling.settlingAt)} and can take up to four business days. ${issued
+          {`A bank payment of ${total} is on its way. It started ${localTime(settling.settlingAt)} and can take up to four business days. ${issued && !settling.closedReason
             ? 'When Stripe confirms it, the invoice is marked paid. If the bank refuses it, you can make a new link.'
             : 'If it arrives, it is flagged for review here, not applied.'}`}
         </p>
       ) : null}
-      {!settling && issued && bankRefused(links.at(-1)) ? (
+      {!settling && !current && issued && links.some(bankRefused) ? (
         <p className="text-admin-sm font-bold text-admin-ink">The bank refused the last payment, so the invoice is not paid. Tell the billing contact and send a new link.</p>
       ) : null}
       {available && cardPayments.testMode && issued ? (

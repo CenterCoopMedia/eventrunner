@@ -485,9 +485,12 @@ test('a completion read after the money arrived is still a bank transfer', async
   const made = await env.call({ action: 'createPayLink', invoiceId: ID });
   const { sessionId } = made.body.invoice.payLinks[0];
   env.fake.pay(sessionId, { payment_status: 'unpaid' });
-  const completed = env.fake.delivery('evt_bank_1', 'checkout.session.completed', sessionId);
+  const completed = env.fake.delivery('evt_bank_1', 'checkout.session.completed', sessionId, { created: NOW });
+  env.advance(3 * 24 * 60 * 60 * 1000);
   env.fake.pay(sessionId);
   assert.equal((await env.deliver(completed)).body.invoice, 'paid');
+  // Not the day of the checkout: the money came later.
+  assert.equal(env.stored().payment.paidOn, '2026-10-23');
   assert.equal(env.stored().payment.method, 'bank-transfer');
 });
 
@@ -498,7 +501,9 @@ test('a bank payment that arrives after a void or a payment by hand is flagged, 
   ]) {
     const env = setup();
     const sessionId = await bankPaymentStarted(env);
-    const changed = await env.call({ action, invoiceId: ID, expectedRevision: 4, ...body }, user);
+    // A page from before the bank payment must reload first.
+    assert.equal((await env.call({ action, invoiceId: ID, expectedRevision: 4, ...body }, user)).statusCode, 409);
+    const changed = await env.call({ action, invoiceId: ID, expectedRevision: 5, ...body }, user);
     assert.equal(changed.statusCode, 200, JSON.stringify(changed.body));
     // Stripe cannot stop the payment, so the record keeps saying that it is on its way.
     assert.equal(changed.body.invoice.payLinks[0].status, 'settling');
@@ -509,6 +514,24 @@ test('a bank payment that arrives after a void or a payment by hand is flagged, 
     assert.equal(env.stored().paymentReviews[0].code, code);
     assert.equal(env.alerts().length, 1);
   }
+});
+
+test('a bank payment reported after its link was cancelled still blocks a new link, and is flagged when it arrives', async () => {
+  const env = setup();
+  const made = await env.call({ action: 'createPayLink', invoiceId: ID });
+  const { sessionId } = made.body.invoice.payLinks[0];
+  env.fake.pay(sessionId, { payment_status: 'unpaid' });
+  // Staff record a payment before Stripe's event arrives; an operator reopens the invoice.
+  await env.call({ action: 'markPaid', invoiceId: ID, expectedRevision: 4, payment: { paidOn: '2026-10-20', method: 'check', note: '' } });
+  assert.equal((await env.deliver(env.fake.delivery('evt_bank_1', 'checkout.session.completed', sessionId))).body.invoice, 'settling');
+  assert.equal(env.stored().payLinks[0].closedReason, 'paid');
+  const reopened = await env.call({ action: 'reopen', invoiceId: ID, expectedRevision: 6, reason: 'The check bounced' }, 'operator');
+  assert.equal(reopened.statusCode, 200, JSON.stringify(reopened.body));
+  assert.equal((await env.call({ action: 'createPayLink', invoiceId: ID })).body.error.code, 'bank-payment-pending');
+  env.fake.pay(sessionId);
+  const res = await env.deliver(env.fake.delivery('evt_bank_2', 'checkout.session.async_payment_succeeded', sessionId));
+  assert.equal(res.body.invoice, 'flagged');
+  assert.equal(env.stored().paymentReviews[0].code, 'link-cancelled');
 });
 
 test('a bank payment through a link that ran out closes the newer link here and at Stripe', async () => {

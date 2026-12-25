@@ -575,19 +575,24 @@ async function applyInvoiceCheckout({
       }
       const number = typeof stored.number === 'string' ? sanitizeInvoiceText(stored.number) : null;
       if (!paid) {
-        // An event that comes late never reopens a link that has closed. A
-        // link that ran out here can still have been paid just before.
+        // An event that comes late never reopens a paid or refused link. A
+        // link that ran out or was cancelled here can still have been paid
+        // just before. A cancelled one keeps its reason, so the money is
+        // flagged when it arrives and no second link is made until then.
         const from = link?.status;
-        const next = bankRefused && (OPEN.has(from) || from === 'settling') ? 'failed'
-          : bankPayment && !bankRefused && (OPEN.has(from) || from === 'expired') ? 'settling' : null;
-        if (session.status !== 'complete' || !next) return { invoice: 'not-paid' };
+        const next = bankRefused && !['paid', 'failed'].includes(from) ? 'failed'
+          : bankPayment && !bankRefused && !['settling', 'paid', 'failed'].includes(from) ? 'settling' : null;
+        if (!link || session.status !== 'complete' || !next) return { invoice: 'not-paid' };
         Object.assign(link, next === 'failed'
           ? { status: 'failed', closedAt: at, closedReason: 'bank-refused' }
-          : { status: 'settling', settlingAt: at, closedAt: null, closedReason: null });
+          : { status: 'settling', settlingAt: at, ...(from === 'cancelled' ? {} : { closedAt: null, closedReason: null }) });
         delete link.request;
         delete link.idempotencyKey;
         if (next === 'settling') closeOthers(links, link, 'bank-payment', at, closedHere);
-        tx.update(ref, { payLinks: links });
+        // A page that was open before must reload, so staff read that the
+        // payment is on its way before they record or void anything.
+        const seen = Number.isSafeInteger(stored.revision) ? stored.revision : 0;
+        tx.update(ref, { payLinks: links, ...(next === 'settling' ? { revision: seen + 1 } : {}) });
         const action = next === 'settling' ? 'bank-payment-started' : 'bank-payment-refused';
         auditRow(tx, db, {
           actor: null, at, id: invoiceId, action, docId: `invoice_stripe_${hash(`${deliveryId}:${action}`).slice(0, 40)}`,
@@ -611,7 +616,7 @@ async function applyInvoiceCheckout({
       else if (status === 'void') code = 'invoice-void';
       else if (status === 'paid') code = 'invoice-already-paid';
       else if (status !== 'issued') code = 'invoice-not-issued';
-      else if (link.status === 'cancelled' && link.closedReason !== 'replaced') code = 'link-cancelled';
+      else if (link.status === 'cancelled' ? link.closedReason !== 'replaced' : link.status === 'settling' && link.closedReason) code = 'link-cancelled';
 
       if (link) {
         link.status = 'paid';

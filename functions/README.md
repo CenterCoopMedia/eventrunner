@@ -284,7 +284,7 @@ in the shape of `ticketingCommerceAdmin`: `list`, `get`, `settings`, `saveDraft`
 Staff run every action but `saveSettings`, `void`, `reopen` and
 `resolvePaymentReview`, which need an operator: `invoice_settings/current` holds the
 issuer's tax ID and bank details, a void is final, a reopen undoes a recorded payment,
-and a review closes a card payment that was not applied. Every answer that carries an
+and a review closes a Stripe payment that was not applied. Every answer that carries an
 invoice also carries `canVoid`, `canReopen` and `cardPayments` (`{ available, reason,
 testMode }`), so the page offers those controls only where they work.
 
@@ -384,7 +384,7 @@ unless `EVENT_TICKETING_PROVIDER=stripe` and the provider builds with a mode-mat
 key (`getPayments`; no Stripe request). It refuses a draft, void or paid invoice, an
 unsupported currency, a total under Stripe's minimum or over `MAX_AMOUNT` (409
 `amount-out-of-range`), and a read-only demo. In one transaction it freezes a
-hosted, card-only Checkout Session request built from the stored invoice (total,
+hosted Checkout Session request (the ticket payment methods) built from the stored invoice (total,
 currency, `Invoice <number>`, metadata `eventRunnerInvoiceId`, `eventRunnerEventId`,
 `eventRunnerPayLinkId`, a 23-hour `expires_at`, return to the public site root) and an
 idempotency key on the invoice's `payLinks` list (`creating`). The provider's
@@ -393,9 +393,8 @@ answer (503 `stripe-unavailable`) is retried with the same request and key for 2
 a Stripe 4xx closes the attempt (502 `stripe-refused`). A second transaction checks
 Stripe's answer against the attempt (id, https URL, amount, currency, metadata, mode),
 opens the link, drops the frozen request and key, and writes `invoices.pay-link-created`.
-A press while a link has more than 15 minutes left answers it (`repeated: true`); a
-press in its last 15 minutes cancels and expires it and makes a new one, except while an
-email of the invoice is `sending` (409, `refuseWhileSending`). While any `paymentReviews`
+A press while a link is open answers it (`repeated: true`), however close its end is.
+While a link is `settling`, `createPayLink` answers 409 `bank-payment-pending`. While any `paymentReviews`
 entry is unresolved, `createPayLink` answers 409 `payment-review-open`.
 `markPaid` and `void` set an open link to `cancelled` in their own transaction and then
 expire the Session at Stripe; `stripeClosed` records whether Stripe confirmed. The
@@ -407,8 +406,8 @@ Checkout Session event whose metadata names an invoice of this event to
 acknowledges the PaymentIntent, charge, refund and dispute events of an invoice
 without work. `applyInvoiceCheckout` retrieves the Session again, then in one
 transaction creates the `ticket_webhook_deliveries` claim and either marks the
-invoice paid (`payment: { method: 'card', via: 'stripe', stripe: { sessionId,
-paymentIntentId }, recordedBy: null }`, revision + 1, `invoices.paid` with `actor:
+invoice paid (`payment: { method, via: 'stripe', stripe: { sessionId,
+paymentIntentId }, recordedBy: null }`, `method` `card` or `bank-transfer`, revision + 1, `invoices.paid` with `actor:
 'stripe'`) or appends to `paymentReviews` (codes `invoice-void`,
 `invoice-already-paid`, `invoice-not-issued`, `link-cancelled`, `currency-mismatch`,
 `amount-mismatch`, `unknown-session`), writes `invoices.stripe-payment-flagged`, and
@@ -417,7 +416,11 @@ session id>`) so the operator is alerted. An `unknown-session` payment also canc
 open link and expires it at Stripe. `resolvePaymentReview` marks that alert resolved in
 the same transaction. `paidOn` is the Stripe event's `created` time on the event clock
 (`eventCreated` from the provider's verification), never later than processing time;
-`recordedAt` is processing time. A
+`recordedAt` is processing time. A bank payment (ACH Direct Debit) completes the Session
+unpaid: the link becomes `settling` (revision + 1, `invoices.bank-payment-started`), also
+when it was cancelled just before, and every other open link closes. The later event marks
+the invoice paid, flags the money when the link was cancelled, or closes the link as
+`failed` with `bank-refused` (`invoices.bank-payment-refused`). A
 replayed or second event about a recorded session answers `duplicate` or
 `already-recorded`. `invoiceAdmin` binds `TICKETING_API_TOKEN` when the provider is
 Stripe; the webhook secret stays with `ticketingWebhook`.
