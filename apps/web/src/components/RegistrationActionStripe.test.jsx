@@ -23,6 +23,7 @@ function persistentHeader() {
 }
 const UNPUBLISHED = { provider: 'stripe', salesEnabled: false, catalogRevision: null };
 const PUBLISHED = { provider: 'stripe', salesEnabled: true, catalogRevision: 1 };
+const NO_LINK = { registration: { externalUrl: null, actionLabel: null } };
 
 function surface() {
   return <MemoryRouter><RegistrationAction placement="header" /><RegistrationAction placement="lead" /></MemoryRouter>;
@@ -116,6 +117,7 @@ describe('registration provider destination', () => {
   });
 
   it('shows no ticket action before a Stripe catalog is published', async () => {
+    state.eventConfig = NO_LINK;
     // The public catalog read answers catalogRevision null until staff publish.
     ticketingRequest.mockResolvedValue({
       provider: 'stripe', salesEnabled: false, catalogRevision: null, closedReason: 'Tickets are not on sale yet.',
@@ -127,6 +129,7 @@ describe('registration provider destination', () => {
   });
 
   it('asks again on a route change once the cached answer is older than 30 seconds', async () => {
+    state.eventConfig = NO_LINK;
     vi.useFakeTimers({ toFake: ['Date'] });
     ticketingRequest.mockResolvedValueOnce(UNPUBLISHED).mockResolvedValue(PUBLISHED);
     render(persistentHeader());
@@ -211,6 +214,7 @@ describe('registration provider destination', () => {
   });
 
   it('gives up a Stripe site\'s held place when no catalog is published yet', async () => {
+    state.eventConfig = NO_LINK;
     state.ticketing = { provider: 'stripe' };
     ticketingRequest.mockResolvedValue(UNPUBLISHED);
     const { container } = render(surface());
@@ -220,6 +224,7 @@ describe('registration provider destination', () => {
   });
 
   it('holds no place when the deploy found no published catalog, and still shows a catalog published since', async () => {
+    state.eventConfig = NO_LINK;
     state.ticketing = { provider: 'stripe', catalogPublished: false };
     let resolve;
     ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
@@ -249,6 +254,7 @@ describe('registration provider destination', () => {
   });
 
   it('draws no outage link past the wait when the deploy found no published catalog', async () => {
+    state.eventConfig = NO_LINK;
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     state.ticketing = { provider: 'stripe', catalogPublished: false };
     let resolve;
@@ -261,6 +267,7 @@ describe('registration provider destination', () => {
   });
 
   it('ends only a hung lookup after a deploy with no published catalog, at the backstop', async () => {
+    state.eventConfig = NO_LINK;
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     state.ticketing = { provider: 'stripe', catalogPublished: false };
     ticketingRequest.mockImplementation(() => new Promise(() => {}));
@@ -272,6 +279,7 @@ describe('registration provider destination', () => {
   });
 
   it('draws nothing when a slow lookup confirms the deploy\'s unpublished catalog', async () => {
+    state.eventConfig = NO_LINK;
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     state.ticketing = { provider: 'stripe', catalogPublished: false };
     let resolve;
@@ -280,6 +288,41 @@ describe('registration provider destination', () => {
     await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS + 5000); });
     await act(async () => resolve(UNPUBLISHED));
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows the organizer\'s own link on a Stripe site until a catalog is published, from the first paint', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    state.ticketing = { provider: 'stripe', catalogPublished: false };
+    ticketingRequest.mockResolvedValueOnce(UNPUBLISHED).mockResolvedValue(PUBLISHED);
+    render(<><MemoryRouter><RegistrationAction placement="lead" /></MemoryRouter>{persistentHeader()}</>);
+    const own = () => screen.getAllByRole('link', { name: /Register externally/ }).map((link) => link.getAttribute('href'));
+    expect(own()).toEqual(Array(2).fill('https://register.example.test/event'));
+    await waitFor(() => expect(ticketingRequest).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(own()).toHaveLength(2);
+    vi.setSystemTime(Date.now() + 31_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Open FAQ' }));
+    expect(await screen.findByRole('link', { name: 'Get tickets' })).toHaveAttribute('href', '/tickets');
+  });
+
+  it('puts the organizer\'s own link in the held place when the tickets are not published any more', async () => {
+    state.ticketing = { provider: 'stripe', catalogPublished: true };
+    ticketingRequest.mockResolvedValue(UNPUBLISHED);
+    render(surface());
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(await screen.findAllByRole('link', { name: /Register externally/ })).toHaveLength(2);
+  });
+
+  it('shows no link that staff turned off, and none for accounts, on a Stripe site', async () => {
+    state.ticketing = { provider: 'stripe', catalogPublished: false };
+    ticketingRequest.mockResolvedValue(UNPUBLISHED);
+    for (const registerAt of ['none', 'site']) {
+      state.eventConfig = { registration: { externalUrl: 'https://register.example.test/event', registerAt } };
+      const { container, unmount } = render(surface());
+      await act(async () => {});
+      expect(container).toBeEmptyDOMElement();
+      unmount();
+    }
   });
 
   it('still draws the fallback link when the lookup fails after a deploy with no published catalog', async () => {

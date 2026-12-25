@@ -17,7 +17,7 @@ const DENIED = 'You did not connect a Stripe account. Nothing changed.';
 function startNotice({ state, displayName, changes }, isOperator) {
   if (state === 'ended') {
     return { tone: 'caution', message: ['Stripe is not connected. Paid ticket sales are closed. Spreadsheet tickets work as before.',
-      changes ? 'The site still changes to Stripe ticket sales with its next update, and its register button then goes away. To stop that, contact support.' : '',
+      changes ? 'The site still changes to Stripe ticket sales with its next update. People can then no longer register with an account alone. To stop that, contact support.' : '',
       isOperator ? 'To sell with Stripe, connect it again.' : 'An Owner can connect Stripe again.'].filter(Boolean).join(' ') };
   }
   const connected = displayName ? `The Stripe account ${displayName} is connected.` : 'Stripe is connected.';
@@ -117,7 +117,7 @@ export default function StripeFirstConnection({ call, onOpen, goTo }) {
           <ul className="list-disc pl-md">
             <li>Tickets that you imported stay valid at check-in, and you can go on importing spreadsheets.</li>
             <li>Ticket sales stay closed until you add ticket types, publish them and turn on ticket sales. To use only your spreadsheet, leave them off.</li>
-            <li>The site’s register button goes away. A ticket button takes its place when you publish ticket types.</li>
+            <li>People can no longer register with an account alone. A register button that opens another site stays until you publish ticket types.</li>
             <li>You cannot undo this change here.</li>
           </ul>
         </TicketingConfirmation>

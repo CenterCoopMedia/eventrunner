@@ -2076,7 +2076,7 @@ If two Owners are on Stripe's page at the same time, the one who finishes first 
 | `failed` | The run stopped before it changed the site's settings to Stripe. The Owner can select **Connect Stripe** again. |
 | `done` | The site sells with Stripe. |
 
-An Owner who wants to use only the imported list leaves sales off and goes on importing on the Ticketing page. The site's register button and registration with an account stay off, because the site sells with Stripe now. To bring them back, follow **Back to spreadsheet tickets** below.
+An Owner who wants to use only the imported list leaves sales off and goes on importing on the Ticketing page. Registration with an account stays off, because the site sells with Stripe now. A register button that opens another site works until tickets are published. To bring registration with an account back, follow **Back to spreadsheet tickets** below.
 
 If the run stops, the operators get one "Site needs attention" email. Read the run and fix the cause. Then run **Provision client** on `main` with the application id and `connect_stripe`. It is safe to run again. In the state `saved` you can also deploy the site with its next release.
 

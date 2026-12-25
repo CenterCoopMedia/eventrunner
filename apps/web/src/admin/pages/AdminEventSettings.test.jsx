@@ -662,6 +662,37 @@ describe('AdminEventSettings: conflict expectations for a cleared map', () => {
   });
 });
 
+describe('AdminEventSettings: the register button link on a site that sells with Stripe', () => {
+  beforeEach(() => {
+    tier = 'operator'; source = 'live'; features = {}; ticketing.provider = 'stripe';
+    callMock.mockReset().mockResolvedValue({});
+  });
+  afterEach(() => { ticketing.provider = 'manual'; });
+  const field = () => screen.getByLabelText(/^Register button link/);
+  const sent = () => callMock.mock.calls.find(([name]) => name === 'updateEventConfig')[1].event.changes.registration;
+
+  it('is the choice itself, also after the site used another place before', async () => {
+    const link = 'https://register.example.test/event';
+    for (const [stored, shown, typed, changes] of [
+      [{ registerAt: 'site' }, '', link, { registerAt: 'link', externalUrl: link }],
+      [{ registerAt: 'none', externalUrl: 'https://old.example.test/' }, '', link, { registerAt: 'link', externalUrl: link }],
+      [{ externalUrl: link }, link, '', { registerAt: 'none', externalUrl: null }],
+    ]) {
+      callMock.mockClear();
+      eventConfig = storedEvent({ registration: stored });
+      const { unmount } = render(page());
+      expect(screen.queryByLabelText('Where people register')).toBeNull();
+      expect(field()).toHaveValue(shown);
+      fireEvent.change(field(), { target: { value: typed } });
+      expect(field()).toHaveValue(typed);
+      fireEvent.click(within(saveBar()).getByRole('button', { name: /Save/ }));
+      await waitFor(() => expect(callMock).toHaveBeenCalledWith('updateEventConfig', expect.anything()));
+      expect(sent()).toEqual(changes);
+      unmount();
+    }
+  });
+});
+
 describe('AdminEventSettings: an event day with day tickets moves', () => {
   beforeEach(() => {
     tier = 'operator'; source = 'live'; features = {}; ticketing.provider = 'stripe';

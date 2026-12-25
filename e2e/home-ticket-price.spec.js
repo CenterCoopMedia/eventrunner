@@ -84,14 +84,17 @@ test('the home page shows the current price with the regular price struck out', 
 });
 
 // The server puts the present state in the page (functions
-// public/oldCopy.cjs), so a save after the build moves nothing (#2076).
-for (const [name, published] of [['opened', true], ['closed', false]]) {
+// public/oldCopy.cjs), so a save after the build moves nothing (#2076). While
+// no tickets are published, the organizer's own register link shows (#1804).
+for (const [name, published, link] of [['opened', true], ['closed', false], ['closed beside a register link', false, 'https://register.example.test/event']]) {
   test(`ticket sales ${name} since the build move nothing`, async ({ page }) => {
+    const live = { historicalDemo: false, registration: { ...saved.registration, externalUrl: link ?? null, actionLabel: null } };
+    await event().set({ ...saved, ...live });
     await page.addInitScript(watchShift);
     await page.route('**/src/generated/eventConfig.js*', async (route) => {
       const response = await route.fetch();
       const ticketing = { provider: 'stripe', catalogPublished: !published, homePrice: null };
-      await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, { historicalDemo: false });\nObject.assign(ticketing, ${JSON.stringify(ticketing)});` });
+      await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, ${JSON.stringify(live)});\nObject.assign(ticketing, ${JSON.stringify(ticketing)});` });
     });
     await page.addInitScript((content) => {
       new globalThis.MutationObserver((_, observer) => {
@@ -123,8 +126,11 @@ for (const [name, published] of [['opened', true], ['closed', false]]) {
       // of a site with one language has the short label.
       await expect(page.locator('.event-hero').getByRole('link', { name: 'Get tickets', exact: true })).toHaveCount(published ? 1 : 0);
       await expect(page.locator('#site-top .site-header-cta').getByRole('link', { name: width < 640 ? 'Tickets' : 'Get tickets', exact: true })).toHaveCount(published ? 1 : 0);
-      await expect(page.locator('#main-content a[href="/tickets"], .site-header-cta a')).toHaveCount(published ? 2 : 0);
+      const own = page.locator(`.event-hero a[href="${link}"], #site-top .site-header-cta a[href="${link}"]`);
+      await expect(own).toHaveCount(link ? 2 : 0);
+      await expect(page.locator('#main-content a[href="/tickets"], .site-header-cta a')).toHaveCount(published ? 2 : link ? 1 : 0);
       await page.waitForTimeout(500);
+      if (link) await page.screenshot({ path: path.join(EVIDENCE, `home-register-link-${width}.png`), animations: 'disabled' });
       expect(await page.evaluate(() => globalThis.__shift), `load shift at ${width} px`).toBeLessThan(0.005);
     }
   });

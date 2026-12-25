@@ -781,11 +781,11 @@ This guide is for an Owner of a site that imports its ticket list. You can start
 6. **Choose who approves buyers.** If **Automatic ticket approval** is off under **Features**, you approve each buyer under **Attendees**. Turn it on to approve everybody who claimed a paid ticket or an imported ticket. This also approves the people who wait for you now, and approved people can see the attendee list.
 7. **Open sales.** In **Ticket settings**, check **Commercial terms are approved for this event**, turn on **Publish tickets** and **Ticket sales**, then select **Save ticket settings**. The ticket button then shows on your site.
 
-**Your register button.** It goes away when the site changes to Stripe, and people can no longer register with an account alone. The ticket button takes its place after step 7.
+**Your register button.** After the change to Stripe, people can no longer register with an account alone, so a button that goes to the sign-in page goes away. A button that opens another site stays until step 7, and the ticket button then takes its place. You can set it in **Register button link** in your event settings, under **Registration**.
 
 **People with two tickets.** A person with an imported ticket can also buy one. Both tickets are valid. If you cancel or refund one, the other one still lets the person in.
 
-**To use only your list.** You do not have to sell tickets. Leave **Publish tickets** and **Ticket sales** off, and go on importing your list at the end of the same page. If you published tickets already, turn off both and save. **Pause sales** alone leaves the ticket button on your site. You cannot undo the change to Stripe yourself. If you want your register button back, contact support.
+**To use only your list.** You do not have to sell tickets. Leave **Publish tickets** and **Ticket sales** off, and go on importing your list at the end of the same page. If you published tickets already, turn off both and save. **Pause sales** alone leaves the ticket button on your site. For people who register elsewhere, put the address in **Register button link**. You cannot undo the change to Stripe yourself. If people should register with an account on your site again, contact support.
 
 **Two Owners at the same time.** The site keeps the account of the Owner who finishes first and tells the other one.
 
@@ -1343,7 +1343,7 @@ On the site of an organization this page is **Site**. It holds the short name, t
 
 **Times in the visitor's own zone.** The schedule, each session's page and My schedule open in the event's time. A visitor whose clock differs from the event's gets a switch with two choices, such as **Event time (ET)** and **Your time (PT)**. In their own time, a session that falls on another date for them shows its weekday, such as "Fri 2:00 AM". Sessions stay under their event day, in the same order. The printed schedule, the plain text schedule and the PDF stay in event time. Calendar files hold the exact moment, so a calendar shows them in its own zone.
 
-**The register button.** On a site that does not sell tickets through Stripe, **Where people register** under **Registration** sets where the button in the header, on the home page and on the coming-soon page goes.
+**The register button.** On a site that does not sell tickets through Stripe, **Where people register** under **Registration** sets where the button in the header, on the home page and on the coming-soon page goes. A site that sells through Stripe has only **Register button link**. That button shows until you publish tickets, and the ticket button then takes its place.
 
 - **On this site**: the button goes to the sign-in page. The page says that an account is a request to attend and that the organizers approve it. After sign-in, the person goes to the dashboard, which says at the top that the request arrived. You approve each request under **Attendees**. The button shows from **Registration opens** to **Registration closes**, and leaves when the event starts. An empty date sets no limit.
 - **On another site**: the button opens the address in **Register button link** in a new tab. The address must start with `https://`. Registration emails use the same address.
