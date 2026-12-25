@@ -28,7 +28,7 @@ import { useOptionalTheme } from './editorial/Motif.jsx';
 import { inputClass, quietActionClass } from './controlClasses.js';
 import { demoHero } from '../lib/demoHero.js';
 import { IS_DEMO } from '../lib/demoMode.js';
-import { formatDayDate, readerZone, zonedDateTime, zoneLabel, zoneLine } from '../lib/eventTime.js';
+import { formatDayDate, openingDayId, readerZone, zonedDateTime, zoneLabel, zoneLine } from '../lib/eventTime.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { savedChoice } from '../lib/eventBrowserState.js';
 import { resolveTracks } from '../lib/scheduleTracks.js';
@@ -83,7 +83,8 @@ function ScheduleShape({ status }) {
   const visible = scheduleData.filter((session) => session.visible);
   const params = new URLSearchParams(globalThis.location?.search);
   const days = Array.isArray(eventConfig.days) ? eventConfig.days.filter((day) => day && typeof day.id === 'string') : [];
-  const day = days.find((candidate) => candidate.id === params.get('day')) ?? days[0];
+  const day = days.find((candidate) => candidate.id === params.get('day'))
+    ?? days.find((candidate) => candidate.id === openingDayId(days, eventConfig.timezone, new Date()));
   const nameplate = buildNameplate(eventConfig, { language });
   const dateline = [nameplate.dates, nameplate.edition].filter(Boolean).join(' · ');
   const noon = (zone) => zonedDateTime(day?.date, '12:00', zone) ?? undefined;

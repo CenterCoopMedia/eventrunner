@@ -31,6 +31,7 @@ import { VENUE_MAP_RESETTABLE_KEYS } from 'shared/venue';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { withFieldNames } from '../contentError.js';
 import { useSnapshotOrder } from '../adminWriteClock.js';
 import { applySettingsChanges, settingsChanges } from '../settingsChanges.js';
 import { useSavedMessage } from '../useSavedMessage.js';
@@ -336,7 +337,9 @@ function toForm(eventConfig) {
       liveUrl: homePage.liveUrl ?? '',
       recapUrl: homePage.recapUrl ?? '',
       recapLabel: homePage.recapLabel ?? '',
+      recapLabelEs: homePage.recapLabelEs ?? '',
       nextDates: homePage.nextDates ?? '',
+      nextDatesEs: homePage.nextDatesEs ?? '',
       deadlineLabel: homePage.deadline?.label ?? '',
       deadlineLabelEs: homePage.deadline?.labelEs ?? '',
     },
@@ -456,7 +459,9 @@ function toPayload(form, { includeSender = true, includeLifecycle = true } = {})
       liveUrl: orNull(form.homePage.liveUrl),
       recapUrl: orNull(form.homePage.recapUrl),
       recapLabel: orNull(form.homePage.recapLabel),
+      recapLabelEs: orNull(form.homePage.recapLabelEs),
       nextDates: orNull(form.homePage.nextDates),
+      nextDatesEs: orNull(form.homePage.nextDatesEs),
       deadline: [form.homePage.deadlineLabel, form.homePage.deadlineLabelEs, form.deadlineAt].every((value) => orNull(value) === null)
         ? null
         : { label: orNull(form.homePage.deadlineLabel), labelEs: orNull(form.homePage.deadlineLabelEs), at: orNull(form.deadlineAt) },
@@ -864,7 +869,8 @@ export default function AdminEventSettings() {
       showToast(organization ? 'Site settings saved.' : 'Event settings saved.', { announce: false });
     } catch (err) {
       if (captureUnconfirmed(err)) return;
-      setError(err);
+      // The server's path ends in "default", which no organizer can find on this page.
+      setError(withFieldNames(err, { 'contentLanguages.default': 'Language for a new visitor' }));
     } finally {
       setSaving(false);
     }
@@ -910,8 +916,7 @@ export default function AdminEventSettings() {
   const zoneWords = isKnownTimeZone(form.timezone) ? `On the event’s clock (${form.timezone}).` : 'On the event’s clock.';
   const changedSections = new Set(Object.keys(unsaved.changes).map((key) => SECTION_OF_KEY[key]));
   const sections = SECTIONS.filter((section) => !organization || ORGANIZATION_SECTIONS.has(section.id)).map((section) => ({ ...section, changed: changedSections.has(section.id) }));
-  // The server's path ends in "default", which no organizer can find on this page.
-  const firstLanguageError = errorFor('contentLanguages.default')?.replace(/^Default:/, 'Language for a new visitor:');
+  const firstLanguageError = errorFor('contentLanguages.default');
   // That field leaves with Spanish, so its error moves to the checkbox.
   const languagesError = errorFor('contentLanguages') ?? errorFor('contentLanguages.available')
     ?? (form.contentLanguages.available.includes('es') ? null : firstLanguageError);
@@ -941,7 +946,7 @@ export default function AdminEventSettings() {
         <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
           <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
         </div>
-        <ServerErrorSummary error={error} errorRef={errorRef} />
+        <ServerErrorSummary error={error} errorRef={errorRef} formRef={formRef} />
         <FormErrorSummary formRef={formRef} attempt={refusedSave} active={refusedSave > 0} />
 
         <SettingsSection id="basics" label="Basics">
@@ -1183,12 +1188,12 @@ export default function AdminEventSettings() {
                           onChange={setStamp('announcedAt')}
                           onProblemChange={stampProblem('announcedAt')}
                           showError={showStampErrors || Boolean(errorFor('announcedAt'))}
+                          error={errorFor('announcedAt')}
                           hint="Before this date the site is in draft: no countdown, and registration answers stay open to change."
                           summaryPrefix="Announced"
                           emptySummary="Not set. The site stays in draft."
                           clearable
                         />
-                        <FieldError message={errorFor('announcedAt')} />
                       </div>
                       <div className="admin-settings-field--wide">
                         <EventDateTimeField
@@ -1198,12 +1203,12 @@ export default function AdminEventSettings() {
                           onChange={setStamp('archivedAt')}
                           onProblemChange={stampProblem('archivedAt')}
                           showError={showStampErrors || Boolean(errorFor('archivedAt'))}
+                          error={errorFor('archivedAt')}
                           hint="From this date the event reads as archived. Set the announce date first."
                           summaryPrefix="Archived"
                           emptySummary="Not set. The event is not archived."
                           clearable
                         />
-                        <FieldError message={errorFor('archivedAt')} />
                       </div>
                     </>
                   ) : (
@@ -1264,12 +1269,12 @@ export default function AdminEventSettings() {
                     onChange={(instant) => setForm((current) => ({ ...current, deadlineAt: instant ?? '' }))}
                     onProblemChange={stampProblem('deadlineAt')}
                     showError={showStampErrors || Boolean(errorFor('homePage.deadline.at'))}
+                    error={errorFor('homePage.deadline.at')}
                     hint="Use the same moment as the ticket sales end or registration close it names."
                     summaryPrefix={form.announcedAt ? 'Counts down to' : 'Set for'}
                     emptySummary={form.announcedAt ? 'Not set. The page counts down to the event.' : 'Not set.'}
                     clearable
                   />
-                  <FieldError message={errorFor('homePage.deadline.at')} />
                 </div>
               </div>
             </Panel>
@@ -1299,6 +1304,17 @@ export default function AdminEventSettings() {
                   onChange={(value) => setGroup('homePage', { recapLabel: value })}
                   error={errorFor('homePage.recapLabel')}
                 />
+                {form.contentLanguages.available.includes('es') || form.homePage.recapLabelEs ? (
+                  <TextField
+                    label="Recap button text in Spanish"
+                    optional
+                    lang="es"
+                    hint="Leave it empty to show the text above on the Spanish page too."
+                    value={form.homePage.recapLabelEs}
+                    onChange={(value) => setGroup('homePage', { recapLabelEs: value })}
+                    error={errorFor('homePage.recapLabelEs')}
+                  />
+                ) : null}
                 <TextField
                   label="Next event dates"
                   hint="Shown with the thank-you after the event, as you write it. For example: October 14–16, 2027."
@@ -1306,6 +1322,17 @@ export default function AdminEventSettings() {
                   onChange={(value) => setGroup('homePage', { nextDates: value })}
                   error={errorFor('homePage.nextDates')}
                 />
+                {form.contentLanguages.available.includes('es') || form.homePage.nextDatesEs ? (
+                  <TextField
+                    label="Next event dates in Spanish"
+                    optional
+                    lang="es"
+                    hint="Leave it empty to show the dates above on the Spanish page too. For example: 14–16 de octubre de 2027."
+                    value={form.homePage.nextDatesEs}
+                    onChange={(value) => setGroup('homePage', { nextDatesEs: value })}
+                    error={errorFor('homePage.nextDatesEs')}
+                  />
+                ) : null}
               </div>
             </Panel>
           </SettingsSection>

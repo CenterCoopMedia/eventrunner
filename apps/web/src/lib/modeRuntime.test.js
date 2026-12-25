@@ -106,6 +106,14 @@ describe('startModeSync', () => {
     expect(view.listenerCount()).toBe(0);
   });
 
+  it('marks the page only while it follows the reader', () => {
+    const root = document.documentElement;
+    startModeSync('system');
+    expect(root).toHaveAttribute('data-mode-follows');
+    startModeSync('dark');
+    expect(root).not.toHaveAttribute('data-mode-follows');
+  });
+
   it('renders light for a document that predates the mode policy', () => {
     // Existing deployments have no `mode` field, and light is what they
     // already render.

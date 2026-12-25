@@ -84,7 +84,7 @@ function Choice({ type, label, description, error, className = '', tone = 'publi
           />
           <Mark />
         </span>
-        <span className="flex flex-col gap-3xs">
+        <span className="flex min-w-0 flex-col gap-3xs wrap-anywhere">
           <span>{label}</span>
           {description ? (
             <span className="font-data text-caption text-text-secondary">{description}</span>

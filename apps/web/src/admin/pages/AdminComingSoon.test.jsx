@@ -93,12 +93,12 @@ describe('AdminComingSoon', () => {
 
   it('links a field the server refused to the field (issue 2551)', async () => {
     callMock.mockRejectedValue(Object.assign(new Error('refused'), {
-      status: 400, code: 'invalid-argument', fieldErrors: [{ field: 'comingSoonPage.headline', message: 'Too long.' }],
+      status: 400, code: 'invalid-argument', fieldErrors: [{ field: 'comingSoonPage.headline', message: 'Headline: must be at most 120 characters' }],
     }));
     page();
     fireEvent.change(screen.getByLabelText(/^Headline/), { target: { value: 'See you in May' } });
     fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
-    const link = await screen.findByRole('button', { name: 'Check headline and try again.' });
+    const link = await screen.findByRole('button', { name: 'Headline: must be at most 120 characters' });
     fireEvent.click(link);
     expect(screen.getByLabelText(/^Headline/)).toHaveFocus();
   });

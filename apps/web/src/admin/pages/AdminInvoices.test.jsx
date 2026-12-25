@@ -872,6 +872,25 @@ describe('emailing an invoice', () => {
     expect(cc).toHaveFocus();
   });
 
+  it('marks the copy address when the email service cannot send a copy (issue 2622)', async () => {
+    answers.get = { invoice: ISSUED, canVoid: false };
+    const reason = 'This site\'s email provider cannot send a copy. Leave the copy address empty.';
+    answers.previewSend = previewAnswer({ canSend: false, copyRefused: true, cannotSendReason: reason });
+    await renderAt(`/admin/invoices/${ISSUED.id}`);
+    await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Email invoice' }));
+    const form = await screen.findByRole('region', { name: 'Email INV-0004' });
+    const cc = within(form).getByRole('textbox', { name: 'Copy to', exact: true });
+    fireEvent.change(cc, { target: { value: 'finance@example.org' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Preview' }));
+    const link = await within(form).findByRole('button', { name: reason });
+    expect(cc).toHaveAttribute('aria-invalid', 'true');
+    expect(within(form).getByRole('alert')).toHaveTextContent('Fix 1 thing before sending.');
+    expect(within(form).queryByRole('button', { name: 'Send' })).toBeNull();
+    fireEvent.click(link);
+    expect(cc).toHaveFocus();
+  });
+
   it('links the field a refused preview names, in the server\'s words, in one alert', async () => {
     answers.get = { invoice: ISSUED, canVoid: false };
     answers.previewSend = () => serverRefusal('email', validateInvoiceSend({ cc: 'BILLING@example.org', note: '' }, { to: 'billing@example.org' }));

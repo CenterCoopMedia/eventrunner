@@ -123,14 +123,14 @@ function validateUpdateDoc(doc) {
   for (const key of Object.keys(doc)) {
     if (!UPDATE_KEYS.includes(key)) errors.push(`${key}: unknown field`);
   }
-  if (!isNonEmptyString(doc.title)) errors.push('title: must be a non-empty string');
-  if (!isNonEmptyString(doc.body)) errors.push('body: must be a non-empty string');
+  if (!isNonEmptyString(doc.title)) errors.push('title: enter a title.');
+  if (!isNonEmptyString(doc.body)) errors.push('body: enter the text of the update.');
   if (!('publishAt' in doc) || normalizePublishAt(doc.publishAt) === undefined) {
-    errors.push('publishAt: must be null, an ISO-8601 string, or epoch millis');
+    errors.push('publishAt: choose a date and time, or clear it.');
   }
   if (typeof doc.pinned !== 'boolean') errors.push('pinned: must be a boolean');
   if (doc.category !== undefined && doc.category !== null && !validUpdateCategory(doc.category)) {
-    errors.push(`category: must be null or 1 to ${UPDATE_CATEGORY_MAX} characters on one line`);
+    errors.push(`category: use ${UPDATE_CATEGORY_MAX} characters or fewer on one line, or clear it.`);
   }
   if (doc.featured !== undefined && typeof doc.featured !== 'boolean') errors.push('featured: must be a boolean');
   if (doc.featuredImage != null && !validUpdateImage(doc.featuredImage)) errors.push('featuredImage: invalid image');

@@ -542,6 +542,8 @@ describe('the organization editor', () => {
     expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Name')).toHaveAccessibleDescription('Name: must be text');
     expect(screen.getByLabelText('Website')).not.toHaveAttribute('aria-invalid');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Name: must be text' }));
+    expect(screen.getByLabelText('Name')).toHaveFocus();
   });
 
   it('marks the page address when the server says another organization holds it (issue 193)', async () => {

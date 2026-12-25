@@ -10,11 +10,7 @@
 // `wrongDay: { day, reason }` (#2454). Only staff may read it.
 
 const { splitEventDateTime } = require('shared/eventDateTime');
-
-// An evening that runs past midnight counts as the day it started (#2454), so
-// a new date opens at 4:00 AM on the event's clock: after the latest party and
-// before the earliest doors.
-const DAY_OPENS = '04:00';
+const { openDayAt } = require('shared/zoneClock');
 
 /**
  * @param {{ arrivals?: Array<{ at: unknown, byUid: string|null }>, checkedInAt?: unknown, checkedInByUid?: string|null }} ticket
@@ -53,29 +49,10 @@ function hasDayLeft(dayIds, at, event) {
   return eventDays(event).some((day) => dayIds.includes(day.id) && `${day.date}T${day.endTime}` >= `${local.date}T${local.time}`);
 }
 
-/**
- * The event day a moment belongs to, named by the local time the day opens:
- * the latest day that has opened, or the first day before the event. So a
- * one-day event admits a ticket once, also after midnight or when a badge is
- * collected the evening before.
- *
- * A day opens at DAY_OPENS, not at its start time, because people arrive
- * before the start; a day that starts earlier opens at its start. A second
- * day on one date (a main day and an evening event, #1994) opens when the day
- * before it ends. An event without days uses the calendar date.
- *
- * @param {Date} at
- * @param {{ timezone?: string, days?: Array<{ date?: string, startTime?: string, endTime?: string }> }} [event] config/event, days in time order
- * @returns {{ opens: string, id: string|null }} when it opens, YYYY-MM-DDTHH:MM, or the date for an event without days
- */
+/** The event day a moment belongs to (shared/zoneClock openDayAt). */
 function openDay(at, event) {
   const local = localTime(at, event);
-  const days = eventDays(event);
-  const opens = days.map((day, i) => {
-    const time = days[i - 1]?.date === day.date ? days[i - 1].endTime : day.startTime < DAY_OPENS ? day.startTime : DAY_OPENS;
-    return { opens: `${day.date}T${time}`, id: day.id ?? null };
-  });
-  return opens.filter((day) => day.opens <= `${local.date}T${local.time}`).at(-1) ?? opens[0] ?? { opens: local.date, id: null };
+  return openDayAt(`${local.date}T${local.time}`, eventDays(event));
 }
 
 const arrivalDay = (at, event) => openDay(at, event).opens;

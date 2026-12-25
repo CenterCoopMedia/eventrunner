@@ -25,6 +25,7 @@ const PHASES = {
 const HOME_PAGE = {
   liveUrl: 'https://video.example.org/live', recapUrl: '/schedule',
   recapLabel: 'Watch the recordings', nextDates: 'October 13–15, 2027',
+  recapLabelEs: 'Ver las grabaciones', nextDatesEs: '13–15 de octubre de 2027',
   deadline: { label: 'Early-bird price ends', labelEs: 'Termina el precio anticipado', at: `${dayAt(9).date}T23:59:00Z` },
 };
 const LINES = {
@@ -58,7 +59,7 @@ for (const [phase, offsets] of Object.entries(PHASES)) {
     const settings = {
       timezone: 'UTC', announcedAt: '2020-01-01T00:00', archivedAt: null,
       days: offsets.map(dayAt), homePage: HOME_PAGE,
-      ...(phase === 'before' ? { contentLanguages: { default: 'en', available: ['en', 'es'] } } : {}),
+      ...(phase !== 'during' ? { contentLanguages: { default: 'en', available: ['en', 'es'] } } : {}),
     };
     await event().set({ ...saved, ...settings });
     await page.addInitScript(watchShift);
@@ -105,8 +106,12 @@ for (const [phase, offsets] of Object.entries(PHASES)) {
       await page.screenshot({ path: path.join(EVIDENCE, `home-before-${width}-es.png`), animations: 'disabled' });
     }
     if (phase === 'after') {
+      await page.goto('/?lang=es');
+      await expect(hero.getByText('Gracias por acompañarnos. Próximo evento: 13–15 de octubre de 2027', { exact: true })).toBeVisible();
+      await expect(hero.getByRole('link', { name: 'Ver las grabaciones' })).toBeVisible();
+      await page.goto('/?lang=en');
       await recap.click();
-      await expect(page).toHaveURL(/\/schedule$/);
+      await expect(page).toHaveURL(/\/schedule(\?lang=en)?$/);
     }
   });
 }

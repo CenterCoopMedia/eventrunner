@@ -307,7 +307,13 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
     },
   },
   // A snapshot outside the repository (an e2e run's seeded one) is served too.
-  server: { fs: { allow: [searchForWorkspaceRoot(here), generatedDir] } },
+  server: {
+    fs: { allow: [searchForWorkspaceRoot(here), generatedDir] },
+    // The browser suite seeds its data after this server starts. The pages are
+    // compiled in that time, not inside the first spec that opens each one: the
+    // admin then took longer than a spec waits for a page (#2625).
+    ...(process.env.VITE_USE_EMULATORS === 'true' ? { warmup: { clientFiles: ['./src/admin/AdminApp.jsx', './src/admin/pages/!(*.test).jsx', './src/pages/!(*.test).jsx'] } } : {}),
+  },
   resolve: {
     alias: [
       ...(command === 'build' ? [{ find: /^react-router$/, replacement: reactRouterProduction }] : []),

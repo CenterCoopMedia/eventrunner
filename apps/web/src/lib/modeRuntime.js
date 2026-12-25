@@ -110,6 +110,9 @@ export function startModeSync(policy, options = {}) {
   if (!doc) return () => {};
 
   const chosen = policy ?? DEFAULT_MODE_POLICY;
+  // CSS can tell a page that has both modes from one that is always dark,
+  // whose organizer chose the uploaded logos for a dark page.
+  doc.documentElement.toggleAttribute('data-mode-follows', chosen === 'system');
   applyMode(resolveMode(chosen, prefersDark(view)), { doc });
 
   if (chosen !== 'system' || !view || typeof view.matchMedia !== 'function') {

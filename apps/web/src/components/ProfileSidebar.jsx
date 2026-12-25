@@ -105,7 +105,10 @@ export default function ProfileSidebar() {
         {visibilityLabel ? (
           <div>
             <dt className="text-text-secondary">{text('Directory visibility', 'Visibilidad en el directorio')}</dt>
-            <dd className="text-text-primary">{text(...visibilityLabel)}</dd>
+            <dd className="text-text-primary">
+              {/* The choice counts only once the profile is complete. */}
+              {needsProfileSetup && profile?.profileVisibility !== 'private' ? text('Not in the directory yet', 'Todavía no está en el directorio') : text(...visibilityLabel)}
+            </dd>
           </div>
         ) : null}
         {registrationLabel ? (

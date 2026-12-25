@@ -595,7 +595,7 @@ test('validateUpdateDoc refuses a malformed category or featured flag, naming th
   for (const category of [7, '', '   ', 'x'.repeat(25), 'Two\nlines', 'Tab\there', true, ['Travel']]) {
     const { ok, errors } = validateUpdateDoc(validUpdate({ category }));
     assert.equal(ok, false, JSON.stringify(category));
-    assert.deepEqual(errors, ['category: must be null or 1 to 24 characters on one line'], JSON.stringify(category));
+    assert.deepEqual(errors, ['category: use 24 characters or fewer on one line, or clear it.'], JSON.stringify(category));
   }
   for (const featured of ['yes', 1, null]) {
     const { ok, errors } = validateUpdateDoc(validUpdate({ featured }));
@@ -622,7 +622,7 @@ test('cmsSaveUpdate refuses a bad category with 400 naming the field and writes 
   const res = fakeRes();
   await createSaveUpdateHandler(d)(adminReq({ id: 'u1', update: validUpdate({ category: 'x'.repeat(25) }) }), res);
   assert.equal(res.statusCode, 400);
-  assert.equal(res.body.error.message, 'Invalid update: category: must be null or 1 to 24 characters on one line');
+  assert.equal(res.body.error.message, 'Invalid update: category: use 24 characters or fewer on one line, or clear it.');
   assert.equal(d.store.writes.length, 0);
 });
 

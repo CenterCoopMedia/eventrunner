@@ -326,6 +326,16 @@ describe('the Home hero image slot', () => {
     expect(bodyOf(3).fields).toMatchObject({ url: 'cms-images/replacement.jpg', alt: 'A replacement picture' });
   });
 
+  it('links the hero field that the server refuses, by the name in this form (issue 2622)', async () => {
+    fetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ error: { code: 'bad-request', message: 'alt: must be 300 characters or fewer' } }) });
+    const hero = await openHeroSlot();
+    fireEvent.change(hero.getByLabelText('Hero image'), { target: { value: 'cms-images/hero.jpg' } });
+    fireEvent.change(hero.getByLabelText('Alt text'), { target: { value: 'People at the event' } });
+    fireEvent.click(hero.getByRole('button', { name: 'Save draft' }));
+    fireEvent.click(await hero.findByRole('button', { name: 'Alt text: must be 300 characters or fewer' }));
+    expect(hero.getByLabelText('Alt text')).toHaveFocus();
+  });
+
   it.each(['success', 'failure'])('keeps a delayed publish %s after the draft listener adds the image', async (outcome) => {
     let finishPublish;
     const publication = new Promise((resolve) => { finishPublish = resolve; });

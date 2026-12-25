@@ -229,7 +229,7 @@ function validateSessionShape(fields, docId) {
     if (!isValidDocId(parentId)) {
       errors.push(`parentId: must be a session document id, got ${JSON.stringify(parentId)}`);
     } else if (parentId === docId) {
-      errors.push(`parentId: a session cannot be its own parent ("${docId}")`);
+      errors.push(OWN_PARENT);
     }
   }
   return { ok: errors.length === 0, errors };
@@ -468,16 +468,14 @@ async function readChildren({ db, tx, docId }) {
  * @param {{ childTrack: unknown, parent: object, parentId: string }} args
  * @returns {string[]} at most one error
  */
-function checkChildTrack({ childTrack, parent, parentId }) {
+function checkChildTrack({ childTrack, parent }) {
   const child = statedTrack(childTrack);
   if (child === null) return [];
   const parentLine = statedTrack(parent?.track);
   if (child === parentLine) return [];
   return [
-    `track: "${child}" is not the track of its parent "${parentId}" ` +
-    `(${parentLine === null ? 'which runs on no track' : `which runs on "${parentLine}"`}) — ` +
-    'a child session runs on its parent\'s line, so leave its track unset to inherit, ' +
-    'or set it to the same letter',
+    `track: ${describeSession(parent)}, which this session is part of, is in ${parentLine === null ? 'no track' : `track ${parentLine}`}. ` +
+    `Choose ${parentLine === null ? 'no track' : 'the same track, or none'}.`,
   ];
 }
 
@@ -510,36 +508,26 @@ async function checkSessionParent({ db, tx = null, docId, fields, children = nul
   const parentId = fields?.parentId;
   if (typeof parentId !== 'string' || parentId.trim().length === 0) return { ok: true, errors: [] };
   if (parentId === docId) {
-    return { ok: false, errors: [`parentId: a session cannot be its own parent ("${docId}")`] };
+    return { ok: false, errors: [OWN_PARENT] };
   }
 
   const parent = await readSession({ db, tx, docId: parentId });
   if (!parent) {
-    return { ok: false, errors: [`parentId: no session exists with id "${parentId}"`] };
+    return { ok: false, errors: [PARENT_GONE] };
   }
 
   const errors = [];
   if (hasParent(parent)) {
-    errors.push(
-      `parentId: "${parentId}" is itself a child of "${parent.parentId}", ` +
-      'and a session may hold children only one level deep',
-    );
+    errors.push(`parentId: ${describeSession(parent)} is part of another session. Choose a session that is not part of another one.`);
   }
   if (parent.dayId !== fields.dayId) {
-    errors.push(
-      `parentId: "${parentId}" runs on day ${JSON.stringify(parent.dayId)}, ` +
-      `so this session cannot run on day ${JSON.stringify(fields.dayId)} — a child session ` +
-      'runs on its parent\'s day',
-    );
+    errors.push(`parentId: ${describeSession(parent)} is on another day. Choose a session on the same day, or change the day of this one.`);
   }
-  errors.push(...checkChildTrack({ childTrack: fields.track, parent, parentId }));
+  errors.push(...checkChildTrack({ childTrack: fields.track, parent }));
 
   const own = children ?? (await findChildren({ db, tx, docId }));
   if (own.length > 0) {
-    errors.push(
-      `parentId: "${docId}" already has child sessions (${own.map((c) => c.id).join(', ')}), ` +
-      'so it cannot become a child itself',
-    );
+    errors.push(`parentId: ${arePartOf(own)} this session, so this session cannot be part of another one. Move ${own.length === 1 ? 'that session' : 'those sessions'} first.`);
   }
   return { ok: errors.length === 0, errors };
 }
@@ -573,17 +561,9 @@ async function checkSessionChildren({ db, tx = null, docId, fields, children = n
   if (own.length === 0) return { ok: true, errors: [] };
 
   const errors = [];
-  const named = (list) => `${list.length} child session${list.length === 1 ? '' : 's'} ` +
-    `(${list.map((c) => c.id).join(', ')})`;
-
   const offDay = own.filter((child) => child.data?.dayId !== fields?.dayId);
   if (offDay.length > 0) {
-    errors.push(
-      `dayId: this session carries ${named(offDay)} running on ` +
-      `${[...new Set(offDay.map((c) => JSON.stringify(c.data?.dayId)))].join(', ')}, ` +
-      `so it cannot run on day ${JSON.stringify(fields?.dayId)} — a child session runs on ` +
-      'its parent\'s day, so move those children to this day, re-parent them, or delete them first',
-    );
+    errors.push(`dayId: ${arePartOf(offDay)} this session and on another day. Keep this session on that day, or first take ${offDay.length === 1 ? 'that session' : 'those sessions'} out of it.`);
   }
 
   const track = statedTrack(fields?.track);
@@ -592,13 +572,7 @@ async function checkSessionChildren({ db, tx = null, docId, fields, children = n
     return childTrack !== null && childTrack !== track;
   });
   if (offTrack.length > 0) {
-    errors.push(
-      `track: this session carries ${named(offTrack)} on ` +
-      `${[...new Set(offTrack.map((c) => JSON.stringify(statedTrack(c.data?.track))))].join(', ')}, ` +
-      `so it cannot run on ${track === null ? 'no track' : JSON.stringify(track)} — a child ` +
-      'session runs on its parent\'s line, so clear those children\'s tracks to let them ' +
-      'inherit, set them to this one, or re-parent them first',
-    );
+    errors.push(`track: ${arePartOf(offTrack)} this session and in another track. Keep this session in that track, or first clear the track of ${offTrack.length === 1 ? 'that session' : 'those sessions'}.`);
   }
   return { ok: errors.length === 0, errors };
 }
@@ -632,20 +606,12 @@ async function checkSessionChildren({ db, tx = null, docId, fields, children = n
  */
 async function checkSessionDeletable({ db, tx = null, docId }) {
   const { children: editor, published } = await readChildren({ db, tx, docId });
-  const ids = [];
   const seen = new Set();
-  for (const child of [...editor, ...published]) {
-    if (seen.has(child.id)) continue;
-    seen.add(child.id);
-    ids.push(child.id);
-  }
-  if (ids.length === 0) return { ok: true };
+  const children = [...editor, ...published].filter(({ id }) => !seen.has(id) && seen.add(id));
+  if (children.length === 0) return { ok: true };
   return {
     ok: false,
-    message:
-      `Cannot delete session "${docId}": ${ids.length} session${ids.length === 1 ? '' : 's'} ` +
-      `still run${ids.length === 1 ? 's' : ''} inside it (${ids.join(', ')}). ` +
-      'Move those sessions to another parent or delete them first.',
+    message: `${arePartOf(children)} this session. Take ${children.length === 1 ? 'that session' : 'those sessions'} out of it, or delete ${children.length === 1 ? 'it' : 'them'} first.`,
   };
 }
 
@@ -697,13 +663,26 @@ function clockWords(minutes) {
  */
 function sessionName(fields, others) {
   const title = oneSegment(fields?.title);
-  const name = `“${title}”`;
-  if (!others.some((other) => other !== fields && oneSegment(other?.title) === title)) return name;
+  if (!others.some((other) => other !== fields && oneSegment(other?.title) === title)) return `“${title}”`;
+  return describeSession(fields);
+}
+
+/** A session by its title, start time and room: a refusal about one session cannot know who shares its title. */
+function describeSession(fields) {
+  const name = `“${oneSegment(fields?.title)}”`;
   const start = sessionClockMinutes(fields?.startTime);
   const room = typeof fields?.location === 'string' && fields.location.trim() ? oneSegment(fields.location) : null;
   const details = [start === null ? null : clockWords(start), room].filter(Boolean);
   return details.length > 0 ? `${name} (${details.join(', ')})` : name;
 }
+
+/** "“Clinic” (9:30 AM) is part of", or "“Clinic A”, “Clinic B” are part of". */
+function arePartOf(children) {
+  return `${children.map((child) => describeSession(child.data)).join(', ')} ${children.length === 1 ? 'is' : 'are'} part of`;
+}
+
+const OWN_PARENT = 'parentId: a session cannot be part of itself. Choose another session, or none.';
+const PARENT_GONE = 'parentId: the session that this one is part of no longer exists. Choose another session, or none.';
 
 function liveChildPublishErrors(parentDraft, childFields, child) {
   const errors = [];
@@ -775,10 +754,10 @@ async function checkSchedulePublishSet({ db, docIds }) {
     const parentDrafts = await getAllChunked(db, unpublished.map((id) => db.collection(SESSIONS_DRAFTS).doc(id)));
     // Two sessions in one publish can wait for two parents, so each is named.
     const refusalOf = new Map(unpublished.map((id, i) => {
-      const parent = parentDrafts[i].exists ? `“${oneSegment(parentDrafts[i].data()?.title)}”` : null;
+      const parent = parentDrafts[i].exists ? describeSession(parentDrafts[i].data()) : null;
       return [id, parent
         ? `parentId: this session is part of ${parent}, which is not published. Publish ${parent} first, or publish both together.`
-        : 'parentId: the session that this one is part of no longer exists. Choose another session, or none.'];
+        : PARENT_GONE];
     }));
     refusals.push(...[...parentOf.entries()]
       .filter(([, parentId]) => refusalOf.has(parentId))

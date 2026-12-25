@@ -169,17 +169,16 @@ describe('the view in the URL', () => {
       day: 'day-2',
       sort: 'saved',
     };
-    const params = writeScheduleView(view, { firstDayId: 'day-1' });
+    const params = writeScheduleView(view);
     expect(params.toString()).toBe('q=editing&format=workshop&track=B&day=day-2&sort=saved');
     expect(readScheduleView(params, known)).toEqual(view);
   });
 
   it('omits the defaults, so a cleared view keeps a clean URL', () => {
-    const params = writeScheduleView(
-      { q: '', formats: [], tracks: [], day: 'day-1', sort: 'time' },
-      { firstDayId: 'day-1' },
-    );
-    expect(params.toString()).toBe('');
+    const cleared = { q: '', formats: [], tracks: [], day: null, sort: 'time' };
+    expect(writeScheduleView(cleared).toString()).toBe('');
+    // A picked day stays, also the first one: tomorrow the page opens on another day.
+    expect(writeScheduleView({ ...cleared, day: 'day-1' }).toString()).toBe('day=day-1');
   });
 
   it('unknown values fall back to the default', () => {

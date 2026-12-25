@@ -1,3 +1,4 @@
+import { withFieldNames } from '../contentError.js';
 import AdminPendingSave, { useAdminSaveState } from './AdminPendingSave.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { isDrawable } from '../../contexts/ContentContext.jsx';
@@ -22,6 +23,7 @@ import DroppedDarkImageNote from './DroppedDarkImageNote.jsx';
 
 // Both entry points edit cmsContent/hero__<field>. Theme configuration never
 // holds a second copy. Read merged live/draft rows, as the content editor does.
+const FIELD_NAMES = { blockType: 'Hero image', url: 'Hero image', darkUrl: 'Image for dark mode', alt: 'Alt text', caption: 'Caption', credit: 'Credit' };
 const EDITED_FIELDS = ['url', 'darkUrl', 'alt', 'caption', 'credit', 'captionMode', 'captionAlign'];
 
 export default function HomeHeroImageEditor({ page, rows, ready, disabled = false, branding = false, onEditStateChange }) {
@@ -45,6 +47,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
   const { adopt } = editConflict;
   const lastPublish = useRef(false);
   const errorRef = useRef(null);
+  const fieldsRef = useRef(null);
   const values = edit ?? toEditableContent(image?.current, 'image').values;
   const dirty = edit !== null && EDITED_FIELDS.some((field) => edit[field] !== baseline?.[field]);
   const unavailable = !ready || !section || (!image && !section.allowedBlocks?.includes('image'));
@@ -161,7 +164,8 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
     } catch (err) {
       if (captureUnconfirmed(err)) return;
       if (editConflict.capture(err)) return;
-      setError(draftSaved ? { ...err, message: `The image draft is saved, but it was not published. ${err.message}` } : err);
+      const shown = withFieldNames(err, FIELD_NAMES);
+      setError(draftSaved ? { ...shown, message: `The image draft is saved, but it was not published. ${err.message}` } : shown);
     } finally {
       setBusy(false);
     }
@@ -174,6 +178,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
     <EditHold holdKey={heroHold} label="the home page image">
     <Panel title={branding ? 'Homepage hero image' : 'Hero image'}>
       <fieldset
+        ref={fieldsRef}
         disabled={busy || disabled || unavailable}
         className="flex min-w-0 flex-col gap-sm"
         onKeyDown={(event) => {
@@ -271,7 +276,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
           adopt(image?.current);
         }}
       />
-      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The image was not saved or published" />
+      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The image was not saved or published" formRef={fieldsRef} />
       <EditorActionFeedback status={status} error={error} />
     </Panel>
     </EditHold>

@@ -166,6 +166,10 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
       // way: it shows an email that would not be sent. Drop it.
       if (version !== inputVersion.current) return;
       setPreview({ ...result, input: value, sendId: mintSendId() });
+      if (result.copyRefused) {
+        setErrors(new Map([['cc', result.cannotSendReason]]));
+        setAttempt((count) => count + 1);
+      }
       setConfirm(false);
       setConfirmError('');
     } catch (err) {
@@ -208,7 +212,7 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
         <strong className="font-semibold">{to}</strong>
         {'. Preview the email before you send it.'}
       </p>
-      <FormErrorSummary formRef={sectionRef} attempt={attempt} active={attempt > 0} action="previewing" />
+      <FormErrorSummary formRef={sectionRef} attempt={attempt} active={attempt > 0} action={preview?.copyRefused ? 'sending' : 'previewing'} />
       <ServerErrorSummary error={serverError} refusedTitle="The invoice was not emailed" formRef={sectionRef} />
       <TextField
         hint="Optional. One more address that gets the same email, such as your finance team."
@@ -244,7 +248,7 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
       {preview ? (
         <>
           <EmailPreview preview={preview.preview} />
-          {!preview.canSend ? (
+          {!preview.canSend && !preview.copyRefused ? (
             <Notice tone="caution" message={preview.cannotSendReason} />
           ) : null}
           {preview.canSend && preview.recentSend ? (

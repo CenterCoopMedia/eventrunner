@@ -214,7 +214,7 @@ export default function OrganizationProfile() {
     <article className="w-full">
       {organization.logoPath ? (
         <div className="mb-lg max-w-xs">
-          <AssetImage path={organization.logoPath} alt="" decorative style={imageBoxStyle(storedImageSize(organization.logoPath), '6rem')} className="max-h-24 w-auto object-contain" />
+          <AssetImage path={organization.logoPath} alt="" decorative style={imageBoxStyle(storedImageSize(organization.logoPath), '6rem')} className="sponsor-logo max-h-24 w-auto object-contain" />
         </div>
       ) : null}
       <h1 className="font-heading text-h1 font-semibold text-text-primary">{organization.name || organizationId}</h1>

@@ -23,6 +23,7 @@ import { RouteLoadingReady, useRouteLoadingAttempt } from '../lib/routeLoadingRe
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { AdminEmptyState, AdminErrorState, AdminLoadingState } from './components/adminChrome.jsx';
 import AdminLayout from './AdminLayout.jsx';
+import DoorVolunteer from './DoorVolunteer.jsx';
 import WhatsNewHeader from './components/WhatsNewHeader.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import AdminSpeakersList from './pages/AdminSpeakersList.jsx';
@@ -67,6 +68,7 @@ const AdminComingSoon = lazy(() => import('./pages/AdminComingSoon.jsx'), 'Admin
 const AdminFeatureSettings = lazy(() => import('./pages/AdminFeatureSettings.jsx'), 'AdminFeatureSettings');
 // Lazy, as the other large pages: with its sync and account actions the page
 // put the admin entry chunk over the lazy-chunk budget.
+const AdminDoor = lazy(() => import('./pages/AdminDoor.jsx'), 'AdminDoor');
 const AdminTicketing = lazy(() => import('./pages/AdminTicketing.jsx'), 'AdminTicketing');
 const AdminMedia = lazy(() => import('./pages/AdminMedia.jsx'), 'AdminMedia');
 // The block editor carries a form for every block type, and each new type
@@ -208,9 +210,15 @@ export function AdminGate({ children }) {
               exit={{ to: '/', label: 'Go to the event site' }}
             />
           ) : (
-            <AdminEmptyState
-              title="You don’t have admin access"
-              description="This area is limited to the event’s administrators. If you think that’s wrong, ask an organizer to add your address to the admin list."
+            <DoorVolunteer
+              key={user.uid}
+              door={<DeferredAdminPage label="door check-in"><AdminDoor volunteer /></DeferredAdminPage>}
+              denied={(
+                <AdminEmptyState
+                  title="You don’t have admin access"
+                  description="This area is limited to the event’s administrators. If you think that’s wrong, ask an organizer to add your address to the admin list."
+                />
+              )}
             />
           )}
         </div>
@@ -411,6 +419,7 @@ export default function AdminApp() {
             path="ticketing"
             element={<DeferredAdminPage label="ticketing"><AdminTicketing /></DeferredAdminPage>}
           />
+          <Route path="door" element={<DeferredAdminPage label="door check-in"><AdminDoor /></DeferredAdminPage>} />
           <Route
             path="invoices"
             element={<DeferredAdminPage label="invoices"><AdminInvoicesList /></DeferredAdminPage>}
