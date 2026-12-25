@@ -43,7 +43,8 @@
  * repeat (two lunches), so a session also has a key with its day and one with
  * its day, time and room; a repeated person or organization is an error on
  * the later row. A record keeps every key its row had alone in the file, so
- * a second lunch in a later file does not hide the first. Such a file has no
+ * a second lunch in a later file does not hide the first; an outdated key gives
+ * way to another row's current one. Such a file has no
  * new ID to give a record that staff deleted, so the row makes it again, and
  * the preview says so.
  *
@@ -285,7 +286,8 @@ const MADE_AGAIN_NOTE = 'The record from this row was deleted in the admin panel
  * Each row's own references: those of the importer's references that no
  * other row in the file has, widest first. Rows that share one are told apart by what they
  * say, never by their order, so a sorted file cannot move one record's values
- * into another. Every row counts, also one with an error.
+ * into another. Every row counts, also one with an error. `alone` has the
+ * numbers of the references that only this row has.
  */
 function rowReferences({ importer, rows, mapping, context }) {
   const levels = (importer.references ?? []).map((reference) => {
@@ -296,7 +298,10 @@ function rowReferences({ importer, rows, mapping, context }) {
   });
   return rows.map((_, i) => {
     const own = levels.filter(({ written, times }) => written[i] && times.get(written[i]) === 1);
-    return (own.length > 0 ? own : levels.slice(-1)).map(({ written }) => written[i]);
+    return {
+      alone: own.map((level) => levels.indexOf(level)),
+      written: (own.length > 0 ? own : levels.slice(-1)).map(({ written }) => written[i]),
+    };
   });
 }
 
@@ -385,9 +390,12 @@ function requestDigest({ type, mapping, rows }) {
  *                          key when no external ID is mapped, widest first
  *   mapRow({ row, mapping, context, reference })
  *                          { ok: true, externalId, input, notes? } or { ok: false, reasons }
- *   planRow({ db, tx, validationTx, input, key, derived, claimed, context, actor, now, newId })
+ *   planRow({ db, tx, validationTx, input, key, alone, again, derived, claimed, context, actor, now, newId })
  *                          reads only; returns the verdict and, for a write,
  *                          `write(tx)` that applies it after the reads
+ *                          `alone` has the numbers of the references that no
+ *                          other row of the file has; `again` is the ID of
+ *                          this row's deleted record, which it can use again
  *                          `validationTx` checks dependencies in the same
  *                          transaction without fingerprinting their content
  *
@@ -402,7 +410,10 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
   const plan = Array(rows.length).fill(null);
   const trackVersions = dryRun || expectedPlan !== undefined;
   const derived = !mapping.externalId;
-  const references = derived ? rowReferences({ importer, rows, mapping, context }) : [];
+  const references = rowReferences({ importer, rows, mapping, context });
+  const rowOfKey = new Map(derived
+    ? references.flatMap(({ written }, i) => written.map((one) => [importKeyId(type, derivedKey(one)), i]))
+    : []);
 
   for (let index = 0; index < rows.length; index += 1) {
     const label = writtenLabel(rows[index], mapping);
@@ -412,7 +423,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
       results.push({ index, verdict: 'error', externalId, label, reasons: tooLong });
       continue;
     }
-    const mapped = importer.mapRow({ row: rows[index], mapping, context, reference: references[index]?.[0] });
+    const mapped = importer.mapRow({ row: rows[index], mapping, context, reference: derived ? references[index].written[0] : undefined });
     if (!mapped.ok) {
       results.push({ index, verdict: 'error', externalId: derived ? null : mapped.externalId ?? null, label, reasons: mapped.reasons });
       continue;
@@ -433,7 +444,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
     }
     seenAt.set(externalId, index);
 
-    const keyRefs = (derived ? references[index].map(derivedKey) : [externalId])
+    const keyRefs = (derived ? references[index].written.map(derivedKey) : [externalId])
       .map((one) => db.collection(RECORD_IMPORTS).doc(importKeyId(type, one)));
     let rowPlan;
     try {
@@ -454,17 +465,29 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
         const keySnaps = await reader.getAll(...keyRefs);
         // The narrowest key first: it says the most. A record an earlier row
         // of this file took is not this row's too.
-        const newestKey = async (docId, first) => (await reader.get(db.collection(RECORD_IMPORTS).where('docId', '==', docId))).docs
-          .map((doc) => doc.data()).filter((one) => one.type === type)
+        const keysOf = async (docId) => (await reader.get(db.collection(RECORD_IMPORTS).where('docId', '==', docId))).docs
+          .filter((doc) => doc.data().type === type);
+        const newestOf = (docs, first) => docs.map((doc) => doc.data())
           .reduce((newest, one) => (!newest || importedMillis(one) >= importedMillis(newest) ? one : newest), first);
-        const own = keySnaps.findLast((snap) => snap.exists && !taken.has(snap.data().docId))?.data();
         // The last import is on the record's newest key: a time that changed
         // and changed back finds a narrow key an older file wrote.
-        const key = own ? await newestKey(own.docId, own) : null;
-        const planArgs = { db, tx: reader, validationTx: tx, input: mapped.input, derived, claimed, context, actor, now, newId };
+        let key = null;
+        for (const snap of [...keySnaps].reverse()) {
+          const own = snap.exists ? snap.data() : null;
+          if (key || !own || taken.has(own.docId)) continue;
+          const docs = await keysOf(own.docId);
+          const newest = newestOf(docs, own);
+          // An outdated key gives way to a row that has a current one, or
+          // the order of the rows would decide which of them gets the record.
+          const current = docs.some((doc) => !staleKey(doc.data(), newest.values) && (rowOfKey.get(doc.id) ?? index) !== index);
+          if (!current || !staleKey(own, newest.values)) key = newest;
+        }
+        const planArgs = {
+          db, tx: reader, validationTx: tx, input: mapped.input, alone: references[index].alone, derived, claimed, context, actor, now, newId,
+        };
         let planned = await importer.planRow({ ...planArgs, key });
         if (derived && planned.deleted) {
-          planned = await importer.planRow({ ...planArgs, key: null });
+          planned = await importer.planRow({ ...planArgs, key: null, again: planned.docId });
           if (planned.verdict === 'create') planned.notes = [MADE_AGAIN_NOTE, ...(planned.notes ?? [])];
         }
         if (trackVersions) {
@@ -476,7 +499,7 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
         }
         if (dryRun || planned.verdict === 'error') return planned;
         // A new link keeps what earlier imports of the record read.
-        const before = planned.matched ? (await newestKey(planned.docId, null))?.values : null;
+        const before = planned.matched ? newestOf(await keysOf(planned.docId), null)?.values : null;
         if (planned.write) await planned.write(tx);
         const at = new Date(now());
         if (planned.verdict === 'create' || planned.matched) {

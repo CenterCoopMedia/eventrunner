@@ -306,10 +306,15 @@ function slotStart({ row, mapping, context }) {
  * name, so a renamed room, or one set up later, still finds its session.
  */
 const slot = (kind, args, ...parts) => titleKey(args) && `${kind}:${JSON.stringify([titleKey(args), dayKey(args), ...parts])}`;
+const TITLE_DAY = 0;
+const TITLE_TIME = 1;
 const references = [
   (args) => slot('titleDay', args),
   (args) => slot('titleTime', args, slotStart(args)),
-  (args) => slotRoom(args).id && slot('titleRoom', args, slotStart(args), slotRoom(args).id, ...cellKeys(args, ['location'])),
+  // The room alone, so a changed location text still finds the session.
+  (args) => slotRoom(args).id && slot('titleRoom', args, slotStart(args), slotRoom(args).id),
+  (args) => slotRoom(args).name && slot('titleRoomName', args, slotStart(args), slotRoom(args).name),
+  (args) => slotRoom(args).id && slot('titleRoomSlot', args, slotStart(args), slotRoom(args).id, ...cellKeys(args, ['location'])),
   (args) => slot('titleSlot', args, slotStart(args), slotRoom(args).name, ...cellKeys(args, ['location'])),
 ];
 
@@ -468,14 +473,18 @@ async function storedSession({ db, tx, id }) {
  * @returns {Promise<{ ok: true, id: string, matched: boolean, note?: string } |
  *                   { ok: false, reason: string }>}
  */
-async function allocateId({ db, tx, input, derived, claimed }) {
+async function allocateId({ db, tx, input, derived, claimed, alone = [], again }) {
   const linked = (id) => linkedByImport({ db, tx, type: TYPE, docId: id, derived: Boolean(derived) });
+  // The ID of a deleted session stays with the row that made it, or that
+  // row would find the new session here.
+  const deletedOfAnother = async (id) => id !== again && linkedByImport({ db, tx, type: TYPE, docId: id });
   if (input.slug) {
     if (claimed.has(`session:${input.slug}`)) {
       return { ok: false, reason: `slug: an earlier row of this file uses "${input.slug}". Map a different session ID.` };
     }
-    if (!(await storedSession({ db, tx, id: input.slug }))) return { ok: true, id: input.slug, matched: false };
-    if (await linked(input.slug)) {
+    const stored = await storedSession({ db, tx, id: input.slug });
+    if (!stored && !(await deletedOfAnother(input.slug))) return { ok: true, id: input.slug, matched: false };
+    if (!stored || await linked(input.slug)) {
       return {
         ok: false,
         reason: derived
@@ -487,24 +496,40 @@ async function allocateId({ db, tx, input, derived, claimed }) {
   }
   const base = sessionIdFromTitle(input.values.title) || 'session';
   let note;
-  // Sessions of this title and day that no reference has: the one at this
-  // time, or the only one there is.
+  // Sessions of this title and day that no reference has.
   const free = [];
-  const only = () => (free.length === 1 ? { ok: true, id: free[0], matched: true } : null);
+  // The one at this time and in this room. Then the only one at this time or
+  // on this day, when no other row of the file can mean it too: the order of
+  // the rows never decides.
+  const { startTime, placeId, location } = input.values;
+  const match = () => {
+    const atTime = free.filter(({ session }) => startTime && startTime === session.startTime);
+    const inRoom = atTime.find(({ session }) => (placeId
+      ? placeId === session.placeId
+      : location && !session.placeId && lower(location) === lower(session.location)));
+    const found = inRoom
+      ?? (atTime.length === 1 && alone.includes(TITLE_TIME) ? atTime[0] : null)
+      ?? (free.length === 1 && alone.includes(TITLE_DAY) ? free[0] : null);
+    return found && { ok: true, id: found.id, matched: true };
+  };
   for (let n = 1; n <= MAX_ID_SUFFIX; n += 1) {
     const suffix = n === 1 ? '' : `-${n}`;
     const id = `${base.slice(0, MAX_SESSION_ID_LENGTH - suffix.length).replace(/-+$/, '')}${suffix}`;
     if (RESERVED_SESSION_IDS.has(id) || !isValidDocId(id)) continue;
     if (claimed.has(`session:${id}`)) continue;
     const existing = await storedSession({ db, tx, id });
-    if (!existing) return only() ?? { ok: true, id, matched: false, note };
+    if (!existing) {
+      const matched = match();
+      if (matched) return matched;
+      if (await deletedOfAnother(id)) continue;
+      return { ok: true, id, matched: false, note };
+    }
     const sameTitle = lower(existing.title) === lower(input.values.title);
     const dayId = input.values.dayId;
     const sameDay = dayId != null && dayId === existing.dayId;
     const taken = (n === 1 || (sameTitle && sameDay)) && await linked(id);
     if (sameTitle && sameDay && !taken) {
-      if (!input.values.startTime || input.values.startTime === existing.startTime) return { ok: true, id, matched: true };
-      free.push(id);
+      free.push({ id, session: existing });
       continue;
     }
     if (n === 1) {
@@ -540,7 +565,7 @@ async function planRow(args) {
   return planned;
 }
 
-async function planSession({ db, tx, validationTx = tx, input, key, derived, claimed, actor, now }) {
+async function planSession({ db, tx, validationTx = tx, input, key, alone, again, derived, claimed, actor, now }) {
   const incoming = { ...input.values };
   if (input.speakerTokens) {
     const speakers = await resolveSpeakers({ db, tx, tokens: input.speakerTokens });
@@ -562,7 +587,7 @@ async function planSession({ db, tx, validationTx = tx, input, key, derived, cla
   if (incoming.recordingUrl) incoming.recordingUrl = normalizeSessionRecordingUrl(incoming).recordingUrl;
 
   if (!key) {
-    const allocated = await allocateId({ db, tx, input, derived, claimed });
+    const allocated = await allocateId({ db, tx, input, derived, claimed, alone, again });
     if (!allocated.ok) return { verdict: 'error', label: incoming.title ?? null, reasons: [allocated.reason] };
     const docId = allocated.id;
     if (allocated.matched) {

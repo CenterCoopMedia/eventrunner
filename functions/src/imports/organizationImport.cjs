@@ -114,7 +114,7 @@ function normalizedIncoming(values) {
   return { ok: true, fields: out };
 }
 
-async function planRow({ db, tx, input, key, derived, claimed, actor, now }) {
+async function planRow({ db, tx, input, key, again, derived, claimed, actor, now }) {
   const label = input.values.name ?? null;
   const incoming = normalizedIncoming(input.values);
   if (!incoming.ok) return { verdict: 'error', label, reasons: incoming.errors };
@@ -137,6 +137,15 @@ async function planRow({ db, tx, input, key, derived, claimed, actor, now }) {
       return planUpdate({
         db, tx, incoming, label, key: { docId, values: null }, actor, now, matched: true,
       });
+    }
+    // The address of a deleted record stays with the row that made it, or
+    // that row would find the new record here.
+    if (docId !== again && await linkedByImport({ db, tx, type: TYPE, docId })) {
+      return {
+        verdict: 'error',
+        label,
+        reasons: [`slug: "${docId}" was the address of a deleted record from an earlier import. Map a slug column with a different address.`],
+      };
     }
     return {
       verdict: 'create',

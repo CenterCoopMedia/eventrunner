@@ -633,6 +633,61 @@ test('a reference column added later finds the sessions a file without one made'
   assert.notEqual((await run('B')).docId, docId);
 });
 
+const REF_MAPPING = { ...SHEET_MAPPING, externalId: 'Ref' };
+const docIds = ({ commit }) => commit.body.rows.map((r) => r.docId);
+const lunchAt = (Time, more = {}) => ({ ...SHEET[1], Time, ...more });
+
+test('a new session does not take the ID of a deleted one, so the first file still changes nothing', async () => {
+  for (const mapping of [SHEET_MAPPING, REF_MAPPING]) {
+    const db = makeDb();
+    const [first, second] = [{ ...SHEET[1], Ref: 'E1' }, { ...SHEET[3], Ref: 'E2' }];
+    const run = (list, at) => previewAndCommit(db, { ...sheetBody(list), mapping }, { now: () => T0 + at });
+    assert.deepEqual(docIds(await run([first], 0)), ['lunch']);
+    await db.collection('cmsSchedule_drafts').doc('lunch').delete();
+    assert.deepEqual(docIds(await run([second], 1)), ['lunch-2']);
+    const before = db.read('cmsSchedule_drafts', 'lunch-2');
+    await run([first, second], 2);
+    assert.deepEqual(db.read('cmsSchedule_drafts', 'lunch-2'), before);
+    // A row with a reference stays deleted; one without makes its own session again.
+    assert.equal(db.read('cmsSchedule_drafts', 'lunch') === undefined, mapping === REF_MAPPING);
+  }
+});
+
+test('a row at an old time leaves the session to the row at its current time, in any order', async () => {
+  for (const order of [(rows) => rows, (rows) => [...rows].reverse()]) {
+    const db = makeDb();
+    await previewAndCommit(db, sheetBody([lunchAt('12:00 - 12:15')]));
+    await previewAndCommit(db, sheetBody([lunchAt('12:30 - 12:45')]), { now: () => T0 + 1 });
+    await previewAndCommit(db, sheetBody(order([lunchAt('12:00 - 12:15'), lunchAt('12:30 - 12:45')])), { now: () => T0 + 2 });
+    assert.equal(db.read('cmsSchedule_drafts', 'lunch').startTime, '12:30');
+    assert.equal(db.read('cmsSchedule_drafts', 'lunch-2').startTime, '12:00');
+  }
+});
+
+test('a reference column and a second session added together keep the first session, in any order', async () => {
+  for (const order of [(rows) => rows, (rows) => [...rows].reverse()]) {
+    const db = makeDb();
+    await previewAndCommit(db, sheetBody([lunchAt('9:00 - 9:15')]));
+    const rows = order([lunchAt('15:00 - 15:15', { Ref: 'R2' }), lunchAt('9:00 - 9:15', { Ref: 'R1' })]);
+    await previewAndCommit(db, { ...sheetBody(rows), mapping: REF_MAPPING }, { now: () => T0 + 1 });
+    assert.equal(db.read('cmsSchedule_drafts', 'lunch').startTime, '09:00');
+    assert.equal(db.read('cmsSchedule_drafts', 'lunch-2').startTime, '15:00');
+  }
+});
+
+test('sessions at one time are told apart by their rooms: with new location text, and when references go away', async () => {
+  const rows = ['Hall 1', 'room-2'].map((Room, i) => lunchAt('9:00 - 9:15', { Room, Ref: `R${i}`, Where: `Floor ${i}` }));
+  const db = makeDb();
+  const ids = docIds(await previewAndCommit(db, sheetBody(rows)));
+  const located = { ...sheetBody(rows), mapping: { ...SHEET_MAPPING, location: 'Where' } };
+  assert.deepEqual(docIds(await previewAndCommit(db, located, { now: () => T0 + 1 })), ids);
+
+  const other = makeDb();
+  const named = docIds(await previewAndCommit(other, { ...sheetBody(rows), mapping: REF_MAPPING }));
+  const plain = await previewAndCommit(other, sheetBody([...rows].reverse()), { now: () => T0 + 1 });
+  assert.deepEqual(docIds(plain), [...named].reverse());
+});
+
 test('two rows that give one session ID by mistake stay apart, also when the file is imported again', async () => {
   const db = makeDb();
   const rows = [{ ...SHEET[0], Speakers: '', Page: 'keynote' }, { ...SHEET[1], Session: 'Panel', Page: 'keynote' }];
