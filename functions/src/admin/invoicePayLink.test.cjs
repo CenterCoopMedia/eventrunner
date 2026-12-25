@@ -480,16 +480,19 @@ test('a bank payment the bank refuses closes the link with the reason, and a new
   assert.equal(next.body.invoice.payLinks[1].status, 'open');
 });
 
-test('a completion read after the money arrived is still a bank transfer', async () => {
+test('a completion that comes after the money waits for the event that has the day of the payment', async () => {
   const env = setup();
   const made = await env.call({ action: 'createPayLink', invoiceId: ID });
   const { sessionId } = made.body.invoice.payLinks[0];
   env.fake.pay(sessionId, { payment_status: 'unpaid' });
   const completed = env.fake.delivery('evt_bank_1', 'checkout.session.completed', sessionId, { created: NOW });
-  env.advance(3 * 24 * 60 * 60 * 1000);
+  env.advance(5 * 24 * 60 * 60 * 1000);
   env.fake.pay(sessionId);
-  assert.equal((await env.deliver(completed)).body.invoice, 'paid');
-  // Not the day of the checkout: the money came later.
+  assert.equal((await env.deliver(completed)).body.invoice, 'settling');
+  assert.equal(env.stored().status, 'issued');
+  const arrived = env.fake.delivery('evt_bank_2', 'checkout.session.async_payment_succeeded', sessionId, { created: new Date('2026-10-23T12:00:00Z') });
+  assert.equal((await env.deliver(arrived)).body.invoice, 'paid');
+  // Not the day of the checkout, and not the day of the late event.
   assert.equal(env.stored().payment.paidOn, '2026-10-23');
   assert.equal(env.stored().payment.method, 'bank-transfer');
 });
@@ -531,6 +534,20 @@ test('a bank payment reported after its link was cancelled still blocks a new li
   env.fake.pay(sessionId);
   const res = await env.deliver(env.fake.delivery('evt_bank_2', 'checkout.session.async_payment_succeeded', sessionId));
   assert.equal(res.body.invoice, 'flagged');
+  assert.equal(env.stored().paymentReviews[0].code, 'link-cancelled');
+});
+
+test('a bank payment on its way is flagged after a payment by hand and a reopen', async () => {
+  const env = setup();
+  const sessionId = await bankPaymentStarted(env);
+  await env.call({ action: 'markPaid', invoiceId: ID, expectedRevision: 5, payment: { paidOn: '2026-10-20', method: 'check', note: '' } });
+  const reopened = await env.call({ action: 'reopen', invoiceId: ID, expectedRevision: 6, reason: 'The check bounced' }, 'operator');
+  assert.equal(reopened.statusCode, 200, JSON.stringify(reopened.body));
+  assert.deepEqual([reopened.body.invoice.payLinks[0].status, reopened.body.invoice.payLinks[0].closedReason], ['settling', 'paid']);
+  env.fake.pay(sessionId);
+  const res = await env.deliver(env.fake.delivery('evt_bank_2', 'checkout.session.async_payment_succeeded', sessionId));
+  assert.equal(res.body.invoice, 'flagged');
+  assert.equal(env.stored().status, 'issued');
   assert.equal(env.stored().paymentReviews[0].code, 'link-cancelled');
 });
 

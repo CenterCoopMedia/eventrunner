@@ -243,9 +243,15 @@ function auditRow(tx, db, { actor, at, id, action, details, docId = randomUUID()
   });
 }
 
-/** The links with every open one set to cancelled; `closed` lists them. */
+/**
+ * The links with every open one set to cancelled; `closed` lists them. A bank
+ * payment on its way cannot be stopped, so its link stays `settling` and only
+ * takes the reason. The money is then flagged when it arrives, also when the
+ * invoice was reopened in between.
+ */
 function closeOpenPayLinks(stored, { at, reason }) {
-  const payLinks = (Array.isArray(stored?.payLinks) ? stored.payLinks : []).map((link) => ({ ...link }));
+  const payLinks = (Array.isArray(stored?.payLinks) ? stored.payLinks : [])
+    .map((link) => (link.status === 'settling' ? { ...link, closedReason: link.closedReason ?? reason } : { ...link }));
   const closed = [];
   closeOthers(payLinks, null, reason, at, closed);
   return { payLinks, closed };
@@ -508,14 +514,17 @@ async function resolvePaymentReview({ db, actor, body, now }) {
  * webhook answer fields. Throws only for a fault worth a Stripe retry.
  *
  * `bankPayment` and `bankRefused` come from the verified event: a payment
- * that settles after Checkout, and one that the bank refused.
+ * that settles after Checkout, and one that the bank refused. `bankStarted`
+ * is the event that only starts one. It never records the money, also when it
+ * comes late and the Session is paid by then: the event that Stripe sends for
+ * the money has the day of the payment.
  *
  * @param {{ db: object, provider: object, deliveryId: string, invoiceId: string,
- *           sessionId: string, bankPayment?: boolean, bankRefused?: boolean,
+ *           sessionId: string, bankPayment?: boolean, bankRefused?: boolean, bankStarted?: boolean,
  *           now?: () => Date, log?: object }} deps
  */
 async function applyInvoiceCheckout({
-  db, provider, deliveryId, invoiceId, sessionId, eventCreated = null, bankPayment = false, bankRefused = false,
+  db, provider, deliveryId, invoiceId, sessionId, eventCreated = null, bankPayment = false, bankRefused = false, bankStarted = false,
   now = () => new Date(), log = console,
 }) {
   if (!isInvoiceId(invoiceId) || !safeId(sessionId) || !safeId(deliveryId)) return { ignored: 'not_actionable' };
@@ -526,7 +535,7 @@ async function applyInvoiceCheckout({
     log.warn?.('invoice checkout event does not match its session');
     return { ignored: 'wrong_event' };
   }
-  const paid = session.status === 'complete' && session.payment_status === 'paid';
+  const paid = !bankStarted && session.status === 'complete' && session.payment_status === 'paid';
   const ended = session.status === 'expired';
   const ref = db.collection(INVOICES).doc(invoiceId);
   const claimRef = db.collection(DELIVERIES).doc(deliveryId);

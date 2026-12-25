@@ -307,15 +307,14 @@ function createStripeProvider({ env = process.env, db, stripeClient, now = () =>
         const sessionId = safeId(object.id);
         if (!sessionId) return { valid: false, reason: 'wrong_event' };
         // The event time is Stripe's record of when the payment happened.
-        // An unpaid completion only starts a bank payment, so its time is not that.
-        const eventCreated = object.payment_status !== 'unpaid' && Number.isSafeInteger(currentEvent.created) ? currentEvent.created : null;
+        const eventCreated = Number.isSafeInteger(currentEvent.created) ? currentEvent.created : null;
         // Card and Link confirm before Checkout completes. Only a bank
         // payment completes unpaid and is settled by a later event (#1816).
-        const bankPayment = event.type.startsWith('checkout.session.async_payment_')
-          || (event.type === 'checkout.session.completed' && object.payment_status === 'unpaid');
+        const bankStarted = event.type === 'checkout.session.completed' && object.payment_status === 'unpaid';
+        const bankPayment = bankStarted || event.type.startsWith('checkout.session.async_payment_');
         return {
           valid: true, deliveryId, eventType: 'invoice.checkout', resourceId: invoiceId, sessionId, eventCreated,
-          bankPayment, bankRefused: event.type === 'checkout.session.async_payment_failed',
+          bankPayment, bankStarted, bankRefused: event.type === 'checkout.session.async_payment_failed',
         };
       }
       let metadata = object?.metadata;

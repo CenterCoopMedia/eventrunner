@@ -257,7 +257,7 @@ function createTicketingWebhookHandler({ db, provider, now = () => new Date(), l
         outcome = await applyInvoiceCheckout({
           db, provider, deliveryId, invoiceId: verification.resourceId, sessionId: verification.sessionId,
           eventCreated: verification.eventCreated ?? null, bankPayment: verification.bankPayment === true,
-          bankRefused: verification.bankRefused === true, now, log,
+          bankRefused: verification.bankRefused === true, bankStarted: verification.bankStarted === true, now, log,
         });
       } catch (err) {
         log.error('ticketing: invoice payment could not be recorded', { code: err?.code || err?.type || 'internal' });
