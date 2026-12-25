@@ -1,6 +1,6 @@
 // An account page that ends on a way to sign in says so, and the tab names
-// the page while it waits (#957). The Firebase module is held 3 s, so the
-// reader hears "Checking your sign-in…" before auth answers signed out.
+// the page while it waits (#957). The Firebase module is held until the
+// reader has heard the line for the wait, so auth answers signed out after it.
 // Before this change the route then said nothing, and the tab read the
 // bare event name until the page rendered, or for good.
 //
@@ -11,11 +11,13 @@
 /* global window, document, MutationObserver */
 import { test, expect } from './fixtures.mjs';
 
-const HOLD_MS = 3000;
+const CHECKING = 'Checking your sign-in…';
 const EVENT = 'E2E Test Summit';
 const FORM = 'Sign-in options are ready.';
 
-// [path, the tab's page name, the line said when the route settles]
+// [path, the tab's page name, the line said when the route settles, another
+// line it can say while it waits]. The last two load Firebase with the page
+// itself, so they wait for the page or for the sign-in, whichever is slower.
 const CASES = [
   ['/tickets/mine', 'Your tickets', FORM],
   ['/tickets/status', 'Order status', FORM],
@@ -26,15 +28,16 @@ const CASES = [
   ['/registration', 'Complete your registration', FORM],
   ['/profile', 'Your profile', 'Sign in to set up your profile.'],
   ['/dashboard', 'Dashboard', 'Sign in to see your dashboard.'],
-  ['/signin', 'Sign in', FORM],
   ['/attendees', 'Attendees', 'Sign in to see who’s attending.'],
-  ['/ticket/claim?order=e2e-0000', 'Claim your ticket', 'Sign-in options are ready to claim your ticket.'],
+  ['/signin', 'Sign in', FORM, 'Loading sign in…'],
+  ['/ticket/claim?order=e2e-0000', 'Claim your ticket', 'Sign-in options are ready to claim your ticket.', 'Loading ticket claim…'],
 ];
 
 async function hold(page) {
   await page.route('**/google.firestore.v1.Firestore/Listen/**', () => {});
+  const firebase = Promise.withResolvers();
   await page.route(/\/src\/firebase\.js(?:\?|$)/, async (route) => {
-    await new Promise((resolve) => { setTimeout(resolve, HOLD_MS); });
+    await firebase.promise;
     await route.continue();
   });
   // Every line a live region shows, in order, and every tab title.
@@ -52,14 +55,16 @@ async function hold(page) {
     };
     new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true });
   });
+  return firebase.resolve;
 }
 
-for (const [path, name, line] of CASES) {
+for (const [path, name, line, loading = CHECKING] of CASES) {
   test(`${path} names itself while it waits and says what a signed-out reader can do`, async ({ page }) => {
-    await hold(page);
-    await page.goto(path);
-    await page.waitForTimeout(1500);
+    const release = await hold(page);
+    await page.goto(path, { waitUntil: 'commit' });
+    await expect.poll(() => page.evaluate((lines) => window.__spoken.some((said) => lines.includes(said)), [CHECKING, loading]), { timeout: 30_000 }).toBe(true);
     const waiting = await page.title();
+    release();
     await expect.poll(() => page.evaluate(() => window.__spoken), { timeout: 15_000 }).toContain(line);
     await page.waitForTimeout(1000);
     const spoken = await page.evaluate(() => window.__spoken);
@@ -67,7 +72,6 @@ for (const [path, name, line] of CASES) {
     console.log(`settle-and-title ${path}`, JSON.stringify({ waiting, titles, spoken }));
     expect(waiting).toBe(`${name} · ${EVENT}`);
     expect(await page.title()).toBe(`${name} · ${EVENT}`);
-    expect(spoken).toContain('Checking your sign-in…');
     expect(spoken.filter((text) => text === line)).toHaveLength(1);
   });
 }
