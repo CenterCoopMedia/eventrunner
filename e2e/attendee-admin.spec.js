@@ -26,7 +26,7 @@ import {
 
 const HEADER = [
   'Name', 'Email', 'Organization', 'Role', 'Registration status', 'Badges',
-  'Past attendance', 'Social handles', 'Profile visibility', 'Name source', 'Ticket claim',
+  'Past attendance', 'Social handles', 'Profile visibility', 'Name source', 'Ticket claim', 'Ticket holder',
 ];
 
 const STAFF_EMAIL = 'e2e-attendee-staff@example.test';
@@ -170,6 +170,7 @@ test.describe.serial('attendee export and administration', () => {
         'public',
         '',
         '',
+        '',
       ],
     ]);
     for (const secret of ['PRIVATE', uid]) expect(text).not.toContain(secret);
@@ -202,7 +203,7 @@ test.describe.serial('attendee export and administration', () => {
       await expect(row).toContainText('Ticket not yet claimed');
       const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download 1 attendee', exact: true }).click()]);
       const [, line] = parseCsv(fs.readFileSync(await download.path(), 'utf8'));
-      expect(line).toEqual(['Gia Holder', 'gia.holder@example.test', '', '', '', '', '', '', '', 'Ticket holder', 'Ticket not yet claimed']);
+      expect(line).toEqual(['Gia Holder', 'gia.holder@example.test', '', '', '', '', '', '', '', 'Ticket holder', 'Ticket not yet claimed', 'Gia Holder']);
     } finally {
       await ticket.delete();
     }
