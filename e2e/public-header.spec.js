@@ -137,10 +137,11 @@ for (const variant of ['standard', 'masthead', 'compact', 'minimal']) {
             expect(measured.screenReaderOnly).toBe(width === 390 && logo !== 'none');
             if (!measured.screenReaderOnly) {
               expect(measured.titleHeight).toBeGreaterThan(0);
-              expect(measured.titleHeight).toBeLessThanOrEqual(measured.lineHeight * 2 + 1);
+              // The whole name shows, on as many lines as it needs.
+              expect(measured.titleScrollHeight).toBeLessThanOrEqual(measured.titleHeight + measured.lineHeight / 4);
               expect(measured.words.every((word) => word.lines === 1), JSON.stringify(measured.words)).toBe(true);
               expect(measured.titleClientWidth).toBeGreaterThanOrEqual(Math.max(...measured.words.map((word) => word.width)));
-              // The name is one line, so the icon beside it is centred on it,
+              // The icon beside the name is centred on it,
               // or on the name and date column where the two stack beside it.
               if (logo === 'square') expect(Math.abs(measured.logoMid - (measured.stackMid ?? measured.titleMid))).toBeLessThanOrEqual(1);
             }

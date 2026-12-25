@@ -130,7 +130,7 @@ function readSpeakerSettings(body) {
     if (!dueAt) errors.push('dueAt: Give a date and time with a time zone offset, or leave it blank.');
   }
   const topics = readTopics(data.topics);
-  if (!topics) errors.push(`topics: Choose at least one of ${READINESS_ITEMS.join(', ')}.`);
+  if (!topics) errors.push('topics: Choose at least one item.');
   if (errors.length) return { ok: false, errors };
   return { ok: true, value: { offsetsDays, sendTime, dueAt, topics } };
 }

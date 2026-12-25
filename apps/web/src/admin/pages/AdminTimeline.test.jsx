@@ -425,18 +425,20 @@ describe('the timeline entry editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
 
     const summary = await screen.findByRole('alert');
-    expect(summary).toHaveTextContent('Check year and try again.');
+    expect(summary).toHaveTextContent('Year: enter a year from 1900 to 2100 as four digits');
     await waitFor(() => expect(document.activeElement).toBe(summary));
     expect(screen.getByLabelText('Year')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Year')).toHaveAccessibleDescription(
-      expect.stringContaining('Check year and try again.'),
+      expect.stringContaining('Year: enter a year from 1900 to 2100 as four digits'),
     );
     expect(screen.getByLabelText('Title')).not.toHaveAttribute('aria-invalid');
+    fireEvent.click(within(summary).getByRole('button', { name: 'Year: enter a year from 1900 to 2100 as four digits' }));
+    expect(screen.getByLabelText('Year')).toHaveFocus();
     // The page's own list replaces the server's.
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
     expect(screen.getByRole('alert')).toHaveTextContent('Fix 1 thing before saving.');
-    expect(screen.queryByText('Check year and try again.')).toBeNull();
+    expect(screen.queryByText('Year: enter a year from 1900 to 2100 as four digits')).toBeNull();
   });
 
   it('answers a save with an invalid field by moving to it, and sends nothing', async () => {

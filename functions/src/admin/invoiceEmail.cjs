@@ -277,9 +277,12 @@ async function previewSend({ db, getConfig, getMailer, body, now }) {
   const channel = transactionalStream(config);
   const { preview, receipt } = composeInvoiceEmail({ invoice, to, cc, note, config, stream: channel.ok ? channel.stream : null, now: now() });
   let cannotSendReason = channel.ok ? null : channel.reason;
+  let copyRefused = false;
   if (!cannotSendReason) {
     try {
-      cannotSendReason = providerProblem(getMailer().provider, { cc });
+      const { provider } = getMailer();
+      cannotSendReason = providerProblem(provider, { cc });
+      copyRefused = cannotSendReason !== null && providerProblem(provider, { cc: '' }) === null;
     } catch {
       cannotSendReason = 'Email is not set up for this site, so the invoice cannot be emailed. Download the PDF instead.';
     }
@@ -289,6 +292,8 @@ async function previewSend({ db, getConfig, getMailer, body, now }) {
     receipt,
     canSend: cannotSendReason === null,
     cannotSendReason,
+    // The reason is the copy address, so the form marks that field.
+    copyRefused,
     recentSend: recentSendTo(snap.data().sends, [to, cc].filter(Boolean), now().getTime()),
     resendWindowMinutes: RESEND_WINDOW_MS / 60000,
   };
@@ -322,7 +327,7 @@ async function sendInvoice({ db, actor, body, now, getConfig, getMailer, log }) 
   }
   const problem = providerProblem(mailer.provider, { cc });
   if (problem) {
-    if (cc && mailer.provider?.capabilities?.attachments === true) fail(409, 'cc-unsupported', `cc: ${problem}`);
+    if (providerProblem(mailer.provider, { cc: '' }) === null) fail(409, 'cc-unsupported', `cc: ${problem}`);
     fail(409, 'attachments-unsupported', problem);
   }
 

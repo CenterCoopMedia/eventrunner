@@ -9,7 +9,8 @@ import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageCont
 
 let authValue;
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => authValue }));
-vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { id: 'ev' } }) }));
+let event = { id: 'ev' };
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: event }) }));
 vi.mock('../lib/useDocumentTitle.js', () => ({ useDocumentTitle: () => {} }));
 vi.mock('../lib/viewport.js', () => ({ useMediaQuery: () => true, WIDE_VIEWPORT: '' }));
 vi.mock('../components/SignInPanel.jsx', () => ({ default: () => <div data-testid="sign-in-panel" /> }));
@@ -22,7 +23,7 @@ vi.mock('../lib/registrationFormSource.js', () => ({
 let provider;
 vi.mock('../lib/useRegistrationLink.js', () => ({ readTicketingCatalog: () => Promise.resolve({ provider }) }));
 let tickets;
-vi.mock('../lib/ticketingCommerce.js', () => ({ ticketingRequest: () => Promise.resolve({ tickets, nextCursor: null }) }));
+vi.mock('../lib/ticketingCommerce.js', () => ({ ticketingRequest: () => (tickets instanceof Promise ? tickets : tickets instanceof Error ? Promise.reject(tickets) : Promise.resolve({ provider, tickets, nextCursor: null })) }));
 
 const records = {};
 const saveMock = vi.fn();
@@ -88,6 +89,31 @@ describe('CompleteRegistration', () => {
     renderAt();
     expect(await screen.findByRole('heading', { name: 'Nothing to answer' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /dashboard/i })).toHaveAttribute('href', '/dashboard');
+  });
+
+  it('says that a ticket may be missing when the read after the sign-in claim fails, and reads again on request', async () => {
+    authValue = { ...authValue, accountLinks: { pending: true } };
+    tickets = [TICKETS[0]];
+    const page = () => (
+      <MemoryRouter initialEntries={['/registration']}>
+        <Routes>
+          <Route path="/registration" element={<CompleteRegistration />} />
+          <Route path="/registration/:stepSlug" element={<CompleteRegistration />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const { rerender } = render(page());
+    fireEvent.change(await screen.findByLabelText(/Organization/), { target: { value: 'Acme' } });
+    tickets = apiError('network', 'The connection dropped.');
+    authValue = { ...authValue, accountLinks: { pending: false } };
+    rerender(page());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Some of your tickets could not be loaded, so one may be missing here.');
+    expect(screen.getByLabelText(/Organization/)).toHaveValue('Acme');
+    tickets = TICKETS;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getAllByText(/Student for Bo Lee/).length).toBeGreaterThan(0));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText(/Organization/)).toHaveValue('Acme');
   });
 
   it('reattaches a stalled question read without treating it as an empty form', async () => {
@@ -487,6 +513,55 @@ describe('CompleteRegistration', () => {
       expect(link).toHaveAttribute('target', '_blank');
     }
     expect(screen.queryByText(/\[Code of Conduct\]/)).toBeNull();
+  });
+
+  it('asks nothing when it opens after registration has closed (issue 2705)', async () => {
+    provider = 'none';
+    event = { id: 'ev', timezone: 'UTC', announcedAt: '2020-01-01T00:00', registration: { closesAt: '2020-02-01T00:00' } };
+    renderAt();
+    expect(await screen.findByText(/Registration has closed/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Organization (required)')).toBeNull();
+    expect(screen.getByText('No answers were saved.')).toBeInTheDocument();
+    event = { id: 'ev' };
+  });
+
+  it('never says that all answers are saved while it reads the missing tickets again', async () => {
+    authValue = { ...authValue, accountLinks: { pending: true } };
+    tickets = [TICKETS[0]];
+    records.t1 = { answers: { organization: 'Acme' }, formRevision: 2, answerRevision: 1 };
+    const page = () => (
+      <MemoryRouter initialEntries={['/registration/review']}>
+        <Routes><Route path="/registration/:stepSlug" element={<CompleteRegistration />} /></Routes>
+      </MemoryRouter>
+    );
+    const { rerender } = render(page());
+    expect(await screen.findByText(/Your answers are saved/)).toBeInTheDocument();
+    tickets = apiError('network', 'The connection dropped.');
+    authValue = { ...authValue, accountLinks: { pending: false } };
+    rerender(page());
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    tickets = new Promise(() => {});
+    fireEvent.click(retry);
+    expect(screen.getByText('Loading all of your tickets…')).toBeInTheDocument();
+    expect(screen.queryByText(/Your answers are saved/)).toBeNull();
+  });
+
+  it('keeps the focus on the closed page when it reads the missing tickets again', async () => {
+    event = { id: 'ev', timezone: 'UTC', announcedAt: '2020-01-01T00:00', registration: { closesAt: '2020-02-01T00:00' } };
+    authValue = { ...authValue, accountLinks: { pending: true } };
+    const page = () => (
+      <MemoryRouter initialEntries={['/registration']}>
+        <Routes><Route path="/registration" element={<CompleteRegistration />} /></Routes>
+      </MemoryRouter>
+    );
+    const { rerender } = render(page());
+    const note = await screen.findByText(/Registration has closed/);
+    tickets = apiError('network', 'The connection dropped.');
+    authValue = { ...authValue, accountLinks: { pending: false } };
+    rerender(page());
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(note).toHaveFocus();
+    event = { id: 'ev' };
   });
 
   it('turns read-only once registration has closed', async () => {

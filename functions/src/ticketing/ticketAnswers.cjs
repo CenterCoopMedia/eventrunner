@@ -34,7 +34,7 @@ const { normalizeEmail } = require('shared/email');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { isValidDocId, logAdminAction } = require('../cms/store.cjs');
 const { checkAnswers, readRegistrationForm, savedAnswerRecord } = require('shared/registrationForm');
-const { getEventPhase } = require('shared/config');
+const { registrationAnswersClosed } = require('shared/config/lifecycle');
 const { isCommerceOrderId } = require('shared/ticketCommerce');
 const { registrationLanguage, requestLanguage } = require('../email/attendeeLanguage.cjs');
 
@@ -61,7 +61,6 @@ function staffForm(form) {
   const off = (id) => ({ ...form.standard[id], enabled: false, required: false });
   return { ...form, standard: { ...form.standard, directoryListing: off('directoryListing'), photoConsent: off('photoConsent') } };
 }
-const CLOSED_PHASES = Object.freeze(['registration_closed', 'in_progress', 'ended', 'archived']);
 const MAX_BODY_BYTES = 32 * 1024;
 // A form asks at most 10 custom questions plus the standard ones, so a longer list is malformed.
 const MAX_REANSWERED = 20;
@@ -225,7 +224,7 @@ function createSaveTicketAnswersHandler({ db, auth, getConfig, providerName = nu
     // The account form always answers for the caller's own account, so a
     // staff member there is an attendee like any other, closing time included.
     // Staff are exempt only when they correct an attendee's ticket answers.
-    const closed = (forAccount || !caller.staff) && CLOSED_PHASES.includes(getEventPhase(config?.event, at));
+    const closed = (forAccount || !caller.staff) && registrationAnswersClosed(config?.event, at);
     if (closed && !keyed) return sendError(res, 409, 'registration-closed', CLOSED_MESSAGE);
     const target = forAccount ? accountTarget(caller) : ticketTarget(db, caller, ticketId);
     const request = keyed ? {

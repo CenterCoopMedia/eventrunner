@@ -195,6 +195,24 @@ function tierSatisfies(held, required) {
   return held === 'staff' && required === 'staff';
 }
 
+/**
+ * The field on `config/bootstrap` that holds the door volunteers (issue
+ * #2700): a map from a lowercased address to its end time, or to null for no
+ * end time. It is not an admin tier and is on neither admin list, so the
+ * rules, resolveAdminTier and every requireAdmin call refuse a volunteer
+ * unless the call says `door: true`. Only the check-in call says it.
+ */
+const DOOR_ACCESS_FIELD = 'doorAccess';
+
+/** Whether the address is a door volunteer at `nowMs`. An end time that cannot be read is no access. */
+function doorAccessActive(bootstrap, email, nowMs) {
+  const map = bootstrap?.[DOOR_ACCESS_FIELD];
+  if (!isPlainMap(map) || !Object.prototype.hasOwnProperty.call(map, email)) return false;
+  if (map[email] === null) return true;
+  const endsAt = expiryMillis(map[email]);
+  return endsAt !== null && Number.isFinite(nowMs) && nowMs < endsAt;
+}
+
 /** The live read of config/bootstrap failed. requireAdmin answers 500. */
 class BootstrapUnavailableError extends Error {
   constructor(cause) {
@@ -360,11 +378,11 @@ function checkIdToken(auth, req, token) {
  *           getConfig: () => Promise<{ bootstrap: { adminEmails?: string[], staffEmails?: string[] } | null }>,
  *           db?: object, now?: () => number }} deps
  * @param {object} req
- * @param {{ tier?: 'operator'|'staff' }} [options]
- * @returns {Promise<{ ok: true, uid: string, email: string, tier: 'operator'|'staff' } |
+ * @param {{ tier?: 'operator'|'staff', door?: boolean }} [options] `door` also admits a door volunteer, as tier 'door'
+ * @returns {Promise<{ ok: true, uid: string, email: string, tier: 'operator'|'staff'|'door' } |
  *                    { ok: false, status: 401|403|500, code: string, message: string }>}
  */
-async function requireAdmin({ auth, db, getConfig, now = Date.now }, req, { tier = 'operator' } = {}) {
+async function requireAdmin({ auth, db, getConfig, now = Date.now }, req, { tier = 'operator', door = false } = {}) {
   if (!ADMIN_TIERS.includes(tier)) {
     throw new TypeError(`requireAdmin: unknown tier "${tier}" (expected ${ADMIN_TIERS.join(' or ')})`);
   }
@@ -391,6 +409,7 @@ async function requireAdmin({ auth, db, getConfig, now = Date.now }, req, { tier
   const nowMs = clock instanceof Date ? clock.getTime() : typeof clock === 'number' ? clock : Number.NaN;
   const held = resolveAdminTier(bootstrap, email, nowMs);
   if (held === null) {
+    if (door === true && doorAccessActive(bootstrap, email, nowMs)) return { ok: true, uid: decoded.uid, email, tier: 'door' };
     return { ok: false, status: 403, code: 'forbidden', message: 'Admin access required.' };
   }
   if (!tierSatisfies(held, tier)) {
@@ -567,6 +586,8 @@ async function requireAppCheck({ appCheck, enforced = false }, req) {
 
 module.exports = {
   ADMIN_TIERS,
+  DOOR_ACCESS_FIELD,
+  doorAccessActive,
   BOOTSTRAP_UNAVAILABLE,
   BootstrapUnavailableError,
   STAFF_EXPIRY_FIELD,

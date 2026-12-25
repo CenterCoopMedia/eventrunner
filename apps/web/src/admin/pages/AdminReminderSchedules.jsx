@@ -39,8 +39,7 @@ import AttendeeReminderSchedule from '../components/AttendeeReminderSchedule.jsx
 import { RemoveItemButton } from '../components/listItemControls.jsx';
 import Switch from '../components/Switch.jsx';
 import FormErrorSummary from '../components/FormErrorSummary.jsx';
-import { reasonOf } from '../userMessage.js';
-import { UNSAVED_PREVIEW, communicationsError, scheduleError } from '../components/communicationsErrors.js';
+import { SCHEDULE_ACTIONS, UNSAVED_PREVIEW, communicationsError, scheduleError, scheduleProblems } from '../components/communicationsErrors.js';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import {
   CheckboxField,
@@ -193,6 +192,8 @@ function SpeakerSchedule({ call, onSettled }) {
   const [form, setForm] = useState(null);
   const [dueProblem, setDueProblem] = useState(null);
   const [offsetsProblem, setOffsetsProblem] = useState(null);
+  // What the server refused in the other settings; an edit of one clears it.
+  const [refused, setRefused] = useState({});
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(null); // 'save' | 'preview' | 'approve' | 'disable'
   const [result, setResult] = useState(null); // { tone, message, seq }
@@ -217,6 +218,7 @@ function SpeakerSchedule({ call, onSettled }) {
     setForm({ ...formFrom(next), loadedVersion: formRevision.current });
     setDueProblem(null);
     setOffsetsProblem(null);
+    setRefused({});
     setPreviewChecked(false);
     setPreview(null);
     previewRevision.current = null;
@@ -273,6 +275,7 @@ function SpeakerSchedule({ call, onSettled }) {
     if (busyRef.current && busy !== 'preview') return;
     formRevision.current += 1;
     setForm({ ...form, ...patch });
+    setRefused((current) => ({ ...current, ...Object.fromEntries(Object.keys(patch).map((key) => [key, null])) }));
     setPreview(null);
     setResult(null);
   }
@@ -305,11 +308,12 @@ function SpeakerSchedule({ call, onSettled }) {
         edit.readLatest(() => call('reminderSchedules', { action: 'get', schedule: 'speakers' }));
         return;
       }
-      const days = err?.code === 'not-ready' && err.fieldErrors?.find((segment) => segment.field === 'offsetsDays');
-      if (days) {
-        setOffsetsProblem(reasonOf(days));
+      const problems = scheduleProblems(err, SETTING_KEYS);
+      if (problems) {
+        if (problems.offsetsDays) setOffsetsProblem(problems.offsetsDays);
+        setRefused(problems);
         setResult(null);
-        setRefusal((current) => ({ attempt: current.attempt + 1, action: 'approving' }));
+        setRefusal((current) => ({ attempt: current.attempt + 1, action: SCHEDULE_ACTIONS[kind] }));
         return;
       }
       show('error', scheduleError(err, kind));
@@ -458,7 +462,7 @@ function SpeakerSchedule({ call, onSettled }) {
             onChange={(value) => update({ dueAt: value })}
             onProblemChange={setDueProblem}
             showError={refusal.attempt > 0}
-            error={dueMissing}
+            error={dueMissing ?? refused.dueAt}
             summaryPrefix="Due"
             emptySummary="No due date is set."
             clearable
@@ -469,10 +473,11 @@ function SpeakerSchedule({ call, onSettled }) {
             type="time"
             value={form.sendTime}
             onChange={(value) => update({ sendTime: value })}
+            error={refused.sendTime}
             hint={`On the event clock, ${zone}. Nothing sends from 8:00 PM to 8:00 AM; a reminder due then waits for 8:00 AM.`}
           />
 
-          <fieldset aria-label={["Items to remind about "].join('').trim()} aria-describedby={`${topicsId}-hint`} className="flex flex-col gap-xs">
+          <fieldset aria-label={["Items to remind about "].join('').trim()} aria-describedby={refused.topics ? `${topicsId}-hint ${topicsId}-error` : `${topicsId}-hint`} className="flex flex-col gap-xs">
             <legend className="text-admin-base font-semibold text-admin-ink">Items to remind about</legend>
             <p id={`${topicsId}-hint`} className="text-admin-sm text-admin-ink-secondary">
               Each speaker’s message names only the chosen items that speaker still owes.
@@ -490,6 +495,7 @@ function SpeakerSchedule({ call, onSettled }) {
                 }}
               />
             ))}
+            <FieldError id={`${topicsId}-error`} message={refused.topics} />
           </fieldset>
 
           </fieldset>

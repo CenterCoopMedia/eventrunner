@@ -144,6 +144,7 @@ export default function AdminFeatureSettings() {
   const [error, setError] = useState(null);
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   const [status, setStatus] = useSavedMessage(form);
+  const formRef = useRef(null);
   const errorRef = useRef(null);
   const adoptedRef = useRef(sources.features === 'live');
   const baseline = useRef({ form, stored: liveFeatures ?? features });
@@ -246,7 +247,7 @@ export default function AdminFeatureSettings() {
 
   return (
     <EditHold holdKey="config/features">
-    <form id={FORM_ID} className="flex flex-col gap-md" onSubmit={submit}>
+    <form id={FORM_ID} ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
       <AdminPageHeader
         title="Features"
         description={`Choose what visitors can use on your ${organization ? 'site' : 'event site'}.`}
@@ -261,7 +262,7 @@ export default function AdminFeatureSettings() {
         <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
           <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
         </div>
-        <ServerErrorSummary error={error} errorRef={errorRef} />
+        <ServerErrorSummary error={error} errorRef={errorRef} formRef={formRef} />
         {form.customBadges && !badgeReportContact(eventConfig?.legal) ? (
           <Notice
             tone="caution"

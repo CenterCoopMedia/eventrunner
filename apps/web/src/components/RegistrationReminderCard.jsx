@@ -7,25 +7,33 @@ import { useLayoutEffect } from 'react';
 import { PublicLink as Link } from './PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { useEventClock } from '../hooks/useEventClock.js';
+import { answersClosed } from '../lib/registrationAvailability.js';
 import { useRegistrationTargets } from '../lib/useRegistrationTargets.js';
 
 const cardClass = 'rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md';
 
 /** `onWaitingChange` says whether the card still waits to know if the form asks something. */
 export default function RegistrationReminderCard({ onWaitingChange }) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { text } = usePublicLanguage();
-  const { status, questionCount, targets, saved, unanswered } = useRegistrationTargets(user);
+  const { status, incomplete, questionCount, targets, saved, unanswered } = useRegistrationTargets(user);
+  const { eventConfig } = useEventConfig();
+  // Once registration has closed the server takes no answers, so the card asks for none.
+  const closed = answersClosed(eventConfig, useEventClock(), { isAdmin, targets });
   const waiting = status === 'loading' && !questionCount && !unanswered;
   useLayoutEffect(() => {
     onWaitingChange?.(waiting);
   }, [onWaitingChange, waiting]);
   if (!questionCount) return null;
-  const left = targets.filter((target) => !saved[target.id]).length;
+  const left = closed ? 0 : targets.filter((target) => !saved[target.id]).length;
   let summary;
-  if (status === 'loading') {
+  if (closed) {
+    summary = text('Registration has closed.', 'La inscripción cerró.');
+  } else if (status === 'loading') {
     summary = text('Checking your answers…', 'Comprobando tus respuestas…');
-  } else if (status === 'error') {
+  } else if (status === 'error' || (incomplete && !left)) {
     summary = text('Your answers could not be checked.', 'No se pudieron comprobar tus respuestas.');
   } else if (!targets.length) {
     summary = text('There is nothing for you to answer right now.', 'No tienes nada que responder por ahora.');

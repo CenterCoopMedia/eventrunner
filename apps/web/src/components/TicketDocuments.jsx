@@ -9,7 +9,8 @@ import './ticketDocuments.css';
 
 /**
  * The printed credential is an opaque admission ID. It contains no embedded personal data.
- * The code and the name come first: at the door a person needs nothing else.
+ * The QR code and the name come first: at the door, staff scan one and read the other.
+ * The code in words is smaller, for the times when the picture cannot be read.
  * `underPageTitle` hides this heading where the page's own title says the same.
  */
 export default function TicketDocuments({ tickets, eventName, timezone, days, underPageTitle = false }) {
@@ -24,11 +25,11 @@ export default function TicketDocuments({ tickets, eventName, timezone, days, un
           <article key={id} className="ticket-document min-w-0 space-y-sm border-hairline border-rule-hairline bg-surface p-md">
             <h3 className="wrap-anywhere text-body font-semibold">{eventName}</h3>
             {ticket.status === 'valid' ? <TicketQr code={id} /> : null}
-            <dl className="min-w-0 space-y-sm">
-              <div><dt className="font-semibold">{text('Ticket code', 'Código de la entrada')}</dt><dd className="wrap-anywhere font-data text-h3 font-semibold">{id}</dd></div>
-              <div><dt className="font-semibold">{text('Attendee', 'Asistente')}</dt><dd className="wrap-anywhere text-h3">{[ticket.firstName, ticket.lastName].filter(Boolean).join(' ') || text('Not provided', 'Sin nombre')}</dd></div>
-            </dl>
             {ticket.status === 'valid' ? <p className="no-print">{text('Show this code at check-in.', 'Muestra este código al llegar.')}</p> : null}
+            <dl className="min-w-0 space-y-sm">
+              <div><dt className="font-semibold">{text('Attendee', 'Asistente')}</dt><dd className="wrap-anywhere text-h2 font-semibold">{[ticket.firstName, ticket.lastName].filter(Boolean).join(' ') || text('Not provided', 'Sin nombre')}</dd></div>
+              <div><dt className="font-semibold">{text('Ticket code', 'Código de la entrada')}</dt><dd className="wrap-anywhere font-data text-body">{id}</dd></div>
+            </dl>
             <p className="font-semibold">{ticket.ticketClass || text('Event admission', 'Entrada al evento')} · {stateOf(ticket.status)}</p>
             {ticket.dayIds || ticket.addOns?.length ? <dl className="grid min-w-0 gap-sm sm:grid-cols-2">
               {ticket.dayIds ? <div><dt className="font-semibold">{text('Valid on', 'Días de acceso')}</dt><dd>{ticketDaysText(ticket.dayIds, days, language)}</dd></div> : null}

@@ -71,6 +71,7 @@ test('the run gives its app URL, Functions host, browser ports and own TMPDIR to
   assert.equal(added.EVENT_ALLOWED_ORIGINS, `${added.E2E_APP_URL},${added.E2E_BUNDLE_URL}`);
   assert.equal(added.FUNCTIONS_EMULATOR_HOST, `127.0.0.1:${ports.functions}`);
   assert.equal(added.TMPDIR, first);
+  assert.equal(added.FIREBASE_FUNCTIONS_DISCOVERY_OUTPUT_PATH, 'true');
   // A Vite dev server the command starts reads these (firebaseSettings.js, console/web/src/firebase.js).
   assert.equal(added.VITE_AUTH_EMULATOR_PORT, String(ports.auth));
   assert.equal(added.VITE_FIRESTORE_EMULATOR_PORT, String(ports.firestore));

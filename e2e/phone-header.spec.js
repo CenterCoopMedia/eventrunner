@@ -37,10 +37,10 @@ test.afterAll(async () => {
 });
 
 const LAYOUTS = [
-  { choice: 'auto', bilingual: true, selling: true, order: ['Menu', 'Get tickets', 'English', 'Español'] },
+  { choice: 'auto', bilingual: true, selling: true, order: ['Menu', 'Get tickets', 'EN, English', 'ES, español'] },
   { choice: 'auto', bilingual: false, selling: true, order: ['Tickets', 'Menu'] },
   { choice: 'row', bilingual: true, selling: true, order: ['Menu'] },
-  { choice: 'two-rows', bilingual: true, selling: false, order: ['English', 'Español', 'Menu'] },
+  { choice: 'two-rows', bilingual: true, selling: false, order: ['EN, English', 'ES, español', 'Menu'] },
 ];
 
 for (const { choice, bilingual, selling, order } of LAYOUTS) {
@@ -221,5 +221,30 @@ test('a wide logo stays on the page with 200% text, in the footer and on the com
   } finally {
     if (savedLaunch) await launch.set(savedLaunch);
     else await launch.delete();
+  }
+});
+
+test('a long event name is never cut from 640px, and does not move the page', async ({ page }) => {
+  const live = { historicalDemo: false, name: 'North Carolina News, Information and Community Journalism Summit 2027' };
+  await event().set({ ...saved, ...live });
+  await page.addInitScript(() => {
+    globalThis.__shift = 0;
+    new PerformanceObserver((list) => {
+      for (const change of list.getEntries()) if (!change.hadRecentInput) globalThis.__shift += change.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await page.route('**/src/generated/eventConfig.js*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, ${JSON.stringify(live)});` });
+  });
+  for (const width of [640, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/faq');
+    const title = page.locator('.site-header-title').filter({ visible: true }).first();
+    await expect(title).toHaveText(live.name);
+    await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
+    await page.waitForTimeout(500);
+    expect(await title.evaluate((node) => [node.scrollWidth - node.clientWidth, node.scrollHeight - node.clientHeight].every((cut) => cut <= 1)), `the whole name at ${width}px`).toBe(true);
+    expect(await page.evaluate(() => globalThis.__shift), `load shift at ${width}px`).toBeLessThan(0.02);
   }
 });

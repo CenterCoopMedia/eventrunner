@@ -859,12 +859,14 @@ describe('the category and the featured flag (issue 191)', () => {
     await pushUpdates([TAGGED], []);
     await screen.findByRole('heading', { level: 2, name: 'Arrival notes' });
     fetch.mockResolvedValueOnce(response({
-      error: { code: 'invalid-argument', message: 'Invalid update: category: must be null or 1 to 24 characters on one line' },
+      error: { code: 'invalid-argument', message: 'Invalid update: category: use 24 characters or fewer on one line, or clear it.' },
     }, 400));
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
     expect(await screen.findByText('This was not saved')).toBeInTheDocument();
     expect(screen.getByLabelText('Category')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByLabelText('Category')).toHaveAccessibleDescription(/Check category and try again/);
+    expect(screen.getByLabelText('Category')).toHaveAccessibleDescription(/Category: use 24 characters or fewer on one line, or clear it\./);
+    fireEvent.click(screen.getByRole('button', { name: 'Category: use 24 characters or fewer on one line, or clear it.' }));
+    expect(screen.getByLabelText('Category')).toHaveFocus();
     // The page's own list replaces the server's.
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));

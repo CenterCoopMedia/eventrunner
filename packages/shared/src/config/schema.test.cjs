@@ -883,6 +883,7 @@ test('validateEventConfig accepts home page links and text, and names each bad f
     undefined, null, {},
     { liveUrl: null, recapUrl: null, recapLabel: null, nextDates: null },
     { liveUrl: 'https://video.example.org/live', recapUrl: '/recap', recapLabel: 'Watch the recordings', nextDates: 'October 14–16, 2027' },
+    { recapUrl: '/recap', recapLabel: 'Watch the recordings', recapLabelEs: 'Ver las grabaciones', nextDates: 'October 14–16, 2027', nextDatesEs: '14–16 de octubre de 2027' },
   ]) {
     assert.deepEqual(validateEventConfig({ ...VALID_EVENT, homePage }), { ok: true, errors: [] }, JSON.stringify(homePage));
   }

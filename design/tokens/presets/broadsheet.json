@@ -54,7 +54,7 @@
   "shape": { "radius": "sharp", "texture": "flat", "density": "tight" },
   "motifSet": "none",
 
-  "$tokens-note": "Remaps existing tier 2 and tier 3 tokens. The schedule uses tight vertical padding and the data font for folio text. The definition list sets its terms in italic. The pull quote is centred between hairlines with a large opening mark and a small-capitals attribution. The timeline spine is a column rule at the strong width, the progress bar is a hairline-thin ink bar, the notice bar sits on the page ground, and tables take the full hairline grid with small-capitals heads. The avatar and the portraits take square corners with the initial in the full ink, the legend and the byline are set in small capitals, and the standfirst is italic.",
+  "$tokens-note": "Remaps existing tier 2 and tier 3 tokens. The schedule uses tight vertical padding and the data font for folio text. The definition list sets its terms in italic. The pull quote is centred between hairlines with a large opening mark and a small-capitals attribution. The timeline spine is a column rule at the strong width, the progress bar is a hairline-thin ink bar, the notice bar sits on the page ground, and tables take the full hairline grid with small-capitals heads. The avatar and the portraits take square corners with the initial in the full ink, the byline is set in small capitals, and the standfirst is italic.",
   "tokens": {
     "--session-card-pad-block": "var(--space-sm)",
     "--folio-font": "var(--font-data)",
@@ -80,8 +80,6 @@
     "--hero-title-tracking": "-.055em",
     "--avatar-ink": "rgb(var(--color-text-primary-rgb))",
     "--avatar-radius": "0",
-    "--legend-transform": "uppercase",
-    "--legend-tracking": "var(--text-folio-tracking)",
     "--standfirst-style": "italic",
     "--byline-transform": "uppercase",
     "--byline-tracking": "var(--text-folio-tracking)",
