@@ -161,4 +161,17 @@ function registrationAnswersClosed(eventConfig, now = new Date()) {
   return ANSWERS_CLOSED_PHASES.includes(getEventPhase(eventConfig, now));
 }
 
-module.exports = { getEventPhase, registrationAnswersClosed, accountsDeletedOn, accountsDeletedSentence };
+/**
+ * Whether the public can no longer register or start a ticket order: the
+ * closing date has passed or the event is over. Staff can still issue tickets.
+ * An event with no closing date sells tickets on its own days too, which is why
+ * this is not registrationAnswersClosed. The date also counts on a site with no
+ * announced date, because visitors can use such a site.
+ */
+function registrationClosed(eventConfig, now = new Date()) {
+  if (['ended', 'archived'].includes(getEventPhase(eventConfig, now))) return true;
+  // With no days, the closing date decides alone, also while the event runs.
+  return getEventPhase({ ...eventConfig, announcedAt: '1970-01-01T00:00', days: [] }, now) === 'registration_closed';
+}
+
+module.exports = { getEventPhase, registrationAnswersClosed, registrationClosed, accountsDeletedOn, accountsDeletedSentence };

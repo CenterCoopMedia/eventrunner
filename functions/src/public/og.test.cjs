@@ -1322,6 +1322,18 @@ test('buildEventJsonLd: eventStatus reflects archived and historicalDemo states 
   assert.equal('offers' in demo, false);
 });
 
+test('buildEventJsonLd: offers no ticket after registration closes, as checkout does', () => {
+  const at = (now) => buildEventJsonLd({
+    event: { ...SITE_EVENT, registration: { closesAt: '2026-09-01T17:00' } },
+    url: 'https://example.org',
+    ticketing: { catalog: SAMPLE_TICKET_CATALOG, inventory: null, connectionEnded: false, paidConfigured: true },
+    now: () => Date.parse(now),
+  });
+  // 17:00 in New York.
+  assert.equal('offers' in at('2026-09-01T20:59:00Z'), true);
+  assert.equal('offers' in at('2026-09-01T21:00:00Z'), false);
+});
+
 test('buildEventJsonLd: leaves out a ticket whose days are over, as checkout does', () => {
   const [general] = SAMPLE_TICKET_CATALOG.ticketTypes;
   const data = buildEventJsonLd({

@@ -98,7 +98,7 @@ const REGISTER_PLACE_OPTIONS = [
 ];
 const REGISTER_PLACE_HINTS = {
   site: 'The button goes to the sign-in page. Each new account is a request to attend, and you approve it under Attendees. The button shows until registration closes or the event starts.',
-  link: 'The button opens the link below.',
+  link: 'The button opens the link below. It shows until registration closes or the event ends.',
   none: 'The site shows no register button.',
 };
 
@@ -1137,6 +1137,7 @@ export default function AdminEventSettings() {
                   <TextField
                     label="Registration closes"
                     type="datetime-local"
+                    hint={ticketing?.provider === 'stripe' ? 'Public ticket sales also stop at this date. Staff can still issue tickets.' : undefined}
                     value={form.registration.closesAt}
                     onChange={(value) => setGroup('registration', { closesAt: value })}
                     error={errorFor('registration.closesAt')}

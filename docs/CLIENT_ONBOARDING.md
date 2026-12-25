@@ -30,9 +30,9 @@ panel; the client does not fork the repository.
   codes and receipts, and suppress anyone who used the one-click unsubscribe link. The client adds
   SPF, DKIM, and a DMARC policy for the sender domain; without them, emailed codes get quarantined.
 - **Past-event hosting.** Public pages, the schedule and the archive stay online after the event at
-  no extra hosting cost. Event dates do not trigger a site shutdown. Ticket sales close when the
-  event ends; the [handoff](#after-the-event-data-export-and-archive) closes the remaining event
-  forms and makes the past site read-only.
+  no extra hosting cost. Event dates do not trigger a site shutdown. Public ticket sales close when
+  registration closes or the event ends; the [handoff](#after-the-event-data-export-and-archive)
+  closes the remaining event forms and makes the past site read-only.
 
 ## 0. Prerequisites
 

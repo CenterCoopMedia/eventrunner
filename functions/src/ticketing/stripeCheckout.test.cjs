@@ -120,6 +120,41 @@ test('past events close paid and free checkout even when the catalog has no dead
   }
 });
 
+test('the closing date of registration closes public checkout on the event’s clock, and staff can still issue a ticket', async () => {
+  for (const unitAmount of [2500, 0]) {
+    const { deps, db, calls, advance } = setup({
+      // 12:30 in New York is 30 minutes after the test clock starts.
+      seed: { 'config/event': { name: 'Example event', timezone: 'America/New_York', registration: { closesAt: '2026-10-12T12:30' } } },
+      catalogPatch: { ticketTypes: [{ id: 'general', name: 'Pass', capacity: 100, unitAmount }] },
+    });
+    advance(29 * 60 * 1000);
+    assert.equal((await readTicketingCatalog(deps)).salesEnabled, true);
+    const opened = await checkout(deps);
+    assert.equal(opened.statusCode, 200);
+
+    advance(60 * 1000);
+    const shown = await readTicketingCatalog(deps);
+    assert.equal(shown.salesEnabled, false);
+    assert.equal(shown.ticketTypes[0].available, false);
+    const refused = await checkout(deps, request(), 'bob');
+    assert.equal(refused.statusCode, 409);
+    assert.equal(refused.body.error.code, 'sales-closed');
+    assert.equal(db.ids('ticket_orders').length, 1);
+
+    // The buyer who opened a checkout before the date can finish it.
+    const resumed = await checkout(deps, { orderId: opened.body.orderId, resume: true });
+    assert.equal(resumed.statusCode, 200);
+    assert.deepEqual(resumed.body, opened.body);
+    assert.equal(calls.length, unitAmount ? 1 : 0);
+
+    const comp = await createCompOrder({
+      ...deps, actorUid: 'organizer-uid', ticketTypeId: 'general', attendees: [{ ...PERSON, email: 'press@example.org' }],
+      requestId: 'organizer-comp-0001', reason: 'Approved press access',
+    });
+    assert.equal(comp.status, 'free');
+  }
+});
+
 test('an existing order and its tickets remain readable after the event closes new checkout', async () => {
   const { deps, db, calls, advance } = setup({
     seed: { 'config/event': PAST_EVENT },
