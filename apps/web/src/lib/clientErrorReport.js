@@ -140,6 +140,10 @@ export function reportFromWindowErrorEvent(event, deps) {
  */
 export async function reportFromRejectionEvent(event, deps) {
   const reason = event?.reason;
+  // A page that closes ends its reads, and the Firebase SDK does not catch all
+  // of its own. A caught abort never comes here: its caller shows the failure.
+  // Only the name tells it apart, and a sent report has no name to filter by.
+  if (reason?.name === 'AbortError') return null;
   const chunk = isChunkLoadError(reason);
   if (chunk && await recoverChunk()) return null;
   const recoveryFailure = chunk ? chunkRecoveryFailureMessage(reason) : null;
