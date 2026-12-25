@@ -11,6 +11,8 @@
  * stays behind the server-only `users` doc. `refreshUserPublicBadges`
  * re-runs that projection for every account when config/badges changes, so
  * removed badges do not stay readable until each user edits their profile.
+ * `refreshUserPublicFeatures` does the same for the two config/features
+ * switches this projection reads.
  *
  * One direction only: nothing ever writes `users` from `users_public`, so
  * there is no cycle (§4.3 applies the same rule to speakers).
@@ -26,6 +28,11 @@
  * whatever the account chose. The card still exists because it names the
  * photo that photo cleanup compares against. Approval restores the chosen
  * visibility, because the approval write fires this trigger.
+ *
+ * `public` is projected as `attendees_only` while
+ * config/features.publicAttendeeProfiles is off, so turning the feature off
+ * closes the profiles people published while it was on. Their own choice stays
+ * in `users` and returns with the feature.
  *
  * Idempotent and self-limiting: a write that leaves the projection
  * byte-identical (a `lastSeenAt` touch) writes nothing, so trigger retries
@@ -184,6 +191,7 @@ function createSyncUserPublic({
       const previousPhoto = publicSnap.exists ? publicSnap.data()?.photoPath : null;
       const payload = buildPublicProfile(userSnap.data(), badgesConfig, featuresConfig, uid, { removedCustomBadges });
       if (!hasAttendeeAccess(userSnap.data())) payload.profileVisibility = 'private';
+      else if (payload.profileVisibility === 'public' && featuresConfig?.publicAttendeeProfiles !== true) payload.profileVisibility = 'attendees_only';
       if (publicSnap.exists && sameProjection(stripStamps(publicSnap.data()), payload)) {
         return { action: 'unchanged' };
       }
@@ -247,6 +255,11 @@ function createRefreshUserPublicBadges({
   };
 }
 
+/** The config/features switches this projection reads (`customBadges` through buildPublicProfile). */
+const PROJECTED_FEATURES = Object.freeze(['customBadges', 'publicAttendeeProfiles']);
+const projectedFeaturesChanged = (before, after) => PROJECTED_FEATURES
+  .some((key) => (before?.[key] === true) !== (after?.[key] === true));
+
 /** Drop the fields the projection stamps rather than derives. */
 function stripStamps(data) {
   if (!data || typeof data !== 'object') return data;
@@ -292,9 +305,7 @@ function buildHandlers() {
       timeoutSeconds: 540,
       document: 'config/features',
     }, async (event) => {
-      const before = event.data?.before?.data()?.customBadges === true;
-      const after = event.data?.after?.data()?.customBadges === true;
-      if (before === after) return;
+      if (!projectedFeaturesChanged(event.data?.before?.data(), event.data?.after?.data())) return;
       const { getDb } = require('../core/firestore.cjs');
       await createRefreshUserPublicBadges({ db: getDb() })();
     }),
@@ -310,6 +321,7 @@ module.exports = {
   internals: {
     sameProjection,
     replacedOwnPhoto,
+    projectedFeaturesChanged,
     USERS,
     USERS_PUBLIC,
     BADGES_CONFIG,

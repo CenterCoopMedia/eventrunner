@@ -401,11 +401,15 @@ test('the one-time data rewrites run after the functions deploy, never on a boot
     'Remove persisted security exposure from earlier releases',
     'Rewrite pitch declines stored as rejected',
     'Rewrite numeric ticket dates as timestamps',
+    'Apply the public profiles setting to stored directory copies',
   ].map((name) => workflow.indexOf(`      - name: ${name}\n`));
   assert.ok(order.every((at, i) => at !== -1 && (i === 0 || at > order[i - 1])), 'steps missing or out of order');
   const tickets = step('Rewrite numeric ticket dates as timestamps');
   assert.match(tickets, /if: inputs\.bootstrap != true/);
   assert.match(tickets, /run: node scripts\/migrate-ticket-dates\.cjs$/m);
+  const directory = step('Apply the public profiles setting to stored directory copies');
+  assert.match(directory, /if: inputs\.bootstrap != true/);
+  assert.match(directory, /run: node scripts\/migrate-directory-visibility\.cjs$/m);
 });
 
 // ----------------------------------------------------------- firebase.json

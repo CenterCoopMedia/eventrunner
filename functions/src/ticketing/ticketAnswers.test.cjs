@@ -95,11 +95,29 @@ test('neither an old replay nor a different stale request can overwrite a newer 
 });
 
 test('a public directory answer needs the public profiles feature, as the profile page does', async () => {
+  const body = { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, directoryListing: 'public' } };
+  const off = world({ 'users/ada': { uid: 'ada', profileVisibility: 'private' } });
+  await save(off, 'ada', body);
+  assert.equal(off.read('users', 'ada').profileVisibility, 'attendees_only');
+  const on = world({ 'users/ada': { uid: 'ada', profileVisibility: 'private' } });
+  await save(on, 'ada', body, { features: { publicAttendeeProfiles: true } });
+  assert.equal(on.read('users', 'ada').profileVisibility, 'public');
+});
+
+test('a profile hidden on the profile page stays hidden when another answer is edited', async () => {
   const db = world();
-  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, directoryListing: 'public' } });
+  const listed = { ...ANSWERS, directoryListing: 'attendees_only' };
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: listed });
   assert.equal(db.read('users', 'ada').profileVisibility, 'attendees_only');
-  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, directoryListing: 'public' } }, { features: { publicAttendeeProfiles: true } });
-  assert.equal(db.read('users', 'ada').profileVisibility, 'public');
+  await db.collection('users').doc('ada').set({ profileVisibility: 'private' }, { merge: true });
+  // The page sends every saved answer again, the old directory answer included.
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: { ...listed, organization: 'New Desk' } });
+  assert.equal(db.read('ticket_answers', 't-1').answers.organization, 'New Desk');
+  assert.equal(db.read('users', 'ada').profileVisibility, 'private');
+  // A new choice still counts.
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: { ...listed, directoryListing: 'private' } });
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: listed });
+  assert.equal(db.read('users', 'ada').profileVisibility, 'attendees_only');
 });
 
 test('registration answers keep the first valid attendee locale across later edits', async () => {

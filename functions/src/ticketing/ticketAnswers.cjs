@@ -23,9 +23,11 @@
  * attendee sends `{ account: true }` and the answers are stored under
  * `ticket_answers/account-{uid}` with `ticketId: null`. Only then.
  *
- * The directory answer sets the account's `profileVisibility`. `public`
+ * A new or changed directory answer sets the account's `profileVisibility`.
+ * The page sends every saved answer again, so an unchanged one sets nothing:
+ * the person may have hidden their profile on the profile page since. `public`
  * needs config/features.publicAttendeeProfiles, the same rule the profile
- * page follows; without it the answer is stored as "attendees only".
+ * page follows; without it the profile is stored as "attendees only".
  */
 
 const { createHash } = require('node:crypto');
@@ -183,9 +185,11 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
       updatedAt: at, updatedBy: caller.email || caller.uid,
     });
     const profile = {};
-    if (user && checked.answers.directoryListing) {
+    const { directoryListing } = checked.answers;
+    if (user && directoryListing
+      && (directoryListing !== previous?.answers?.directoryListing || reanswered.includes('directoryListing'))) {
       const allowPublic = config?.features?.publicAttendeeProfiles === true;
-      profile.profileVisibility = checked.answers.directoryListing === 'public' && !allowPublic ? 'attendees_only' : checked.answers.directoryListing;
+      profile.profileVisibility = directoryListing === 'public' && !allowPublic ? 'attendees_only' : directoryListing;
     }
     if (user && locale && !user.registrationLanguage) profile.registrationLanguage = locale;
     if (Object.keys(profile).length > 0) tx.set(userRef, { ...profile, updatedAt: at }, { merge: true });
