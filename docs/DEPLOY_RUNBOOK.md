@@ -677,11 +677,15 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   answer where the home page links to it. It does not sign in. The log names each called function
   that was not ready at first, its answers and the time it took. A `FAIL` line that says "had passed
   readiness" means that the function answered once and then failed its one check.
-- To release one commit to several sites, dispatch the rehearsal site first. Then, while `main` is
-  still at that commit, dispatch each client with `after_run: <the rehearsal's run ID>`. Each client
+- To deploy one exact commit, set `sha` to its full SHA. Leave it empty to deploy the head of `main`.
+  The guard refuses a commit that is not on `main`, a commit older than the live site unless
+  `allow_older_sha` is on, and a commit from before the last change to `deploy-client.yml`: the steps
+  come from the head of `main` and the scripts from the requested commit, so they must match. The
+  run's title names the commit, because GitHub records the head of `main` as the run's own commit.
+- To release one commit to several sites, dispatch the rehearsal site first with `sha: <the commit>`.
+  Then dispatch each client with the same `sha` and `after_run: <the rehearsal's run ID>`. Each client
   deploy waits for that run and starts only if it succeeded at the same commit. Any other result
-  stops the client deploy before it writes. A merge to `main` during the rehearsal changes nothing,
-  because each run keeps the commit it was dispatched with.
+  stops the client deploy before it writes. `main` can move on at any time.
 - The Hosting predeploy (`scripts/prepare-hosting-shell.cjs`) reads `asset-files.json` from
   `EVENT_PUBLIC_URL` and ships the previous release's `assets/` files again for 48 hours
   (`scripts/lib/carry-assets.cjs`), so a tab opened before the deploy can still load its lazy
@@ -983,15 +987,16 @@ the public pages (ADR 0009). The Hosting predeploy writes the answer into `offli
 ### Functions
 
 There is no one-click functions rollback the way Hosting has one; the fix is to redeploy the prior
-good ref. Dispatch `deploy.yml` (`workflow_dispatch`, `client: <CLIENT_ENV>`) **from `main` at the
-last-known-good commit** — either revert forward on `main` and dispatch normally, or, if you need
-the exact prior artifact right now, `git checkout <good-sha>` and dispatch the deploy workflow with
-that ref (`gh workflow run deploy.yml --ref <good-sha> -f client=<CLIENT_ENV>`). Recall §1–2: the
-WIF binding only authorizes `refs/heads/main`, so a dispatch against an arbitrary SHA or tag that
-isn't reachable from `main`'s current HEAD, or isn't itself on `refs/heads/main`, fails at the
-token-exchange step — this is a control, not a bug, and it means the practical rollback path is
-"revert on `main`," not "dispatch an old tag directly." Read §5's step ordering again if this is a
-fresh-enough project that `bootstrap` semantics could matter.
+good commit. Either revert on `main` and deploy normally, or dispatch the prior commit itself:
+
+```sh
+gh workflow run deploy.yml --ref main -f client=<CLIENT_ENV> -f sha=<GOOD_SHA> \
+  -f allow_older_sha=true -f rollback_reason="<why>"
+```
+
+The dispatch ref stays `main`: the WIF binding (§1–2) refuses every other ref. The deploy covers
+every surface, not only functions, and the guard refuses a commit from before the last change to
+`deploy-client.yml`; revert on `main` then. Read "When NOT to roll back" below first.
 
 ### Firestore rules and indexes
 

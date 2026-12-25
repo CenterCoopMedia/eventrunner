@@ -25,10 +25,11 @@ test('history maps manual, provisioned and automatic deploys to their actual cli
     return { total_count: 21, workflow_runs: [
       { id: 1, event: 'workflow_dispatch', display_title: 'Deploy nclocal [build 42]', status: 'completed', conclusion: 'success' },
       { id: 2, event: 'push', head_branch: 'main', run_attempt: 1, status: 'completed', conclusion: 'failure' },
+      { id: 3, event: 'workflow_dispatch', display_title: `Deploy nclocal ${'a'.repeat(40)}`, status: 'in_progress', conclusion: null },
     ] };
   });
   const first = await client.list();
-  assert.deepEqual(first.runs.map((r) => r.clients), [['nclocal'], ['nclocal', 'second']]);
+  assert.deepEqual(first.runs.map((r) => r.clients), [['nclocal'], ['nclocal', 'second'], ['nclocal']]);
   assert.equal(first.nextPage, 2);
   const count = calls.length;
   assert.deepEqual(await client.list(), first);

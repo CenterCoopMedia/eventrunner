@@ -1,8 +1,10 @@
 name: Deploy
 
 # scripts/provision-client.cjs finds its own runs again by this title, so it
-# names the client and whether the run is a bootstrap.
-run-name: ${{ format('Deploy {0}{1}{2}', inputs.client, inputs.bootstrap && ' (bootstrap)' || '', inputs.provision_run_id && format(' [build {0}]', inputs.provision_run_id) || '') }}
+# names the client and whether the run is a bootstrap. A requested commit ends
+# the title: scripts/guard-deploy.cjs reads it back, because GitHub records the
+# head of main as the run's own commit.
+run-name: ${{ format('Deploy {0}{1}{2}{3}', inputs.client, inputs.bootstrap && ' (bootstrap)' || '', inputs.provision_run_id && format(' [build {0}]', inputs.provision_run_id) || '', inputs.sha && format(' {0}', inputs.sha) || '') }}
 
 # A client site deploys only when dispatched, one client per run. A merge to
 # main deploys nothing.
@@ -14,6 +16,10 @@ on:
         description: Client GitHub Environment name to deploy.
         required: true
         type: string
+      sha:
+        description: Full SHA of a commit on main to deploy. Empty deploys the head of main.
+        type: string
+        default: ''
       provision_run_id:
         description: Parent provision workflow run, when the site builder starts this deploy.
         required: false
@@ -69,6 +75,7 @@ jobs:
     uses: ./.github/workflows/deploy-client.yml
     with:
       client: ${{ inputs.client }}
+      sha: ${{ inputs.sha }}
       provision: ${{ inputs.provision }}
       bootstrap: ${{ inputs.bootstrap }}
       after_run: ${{ inputs.after_run }}

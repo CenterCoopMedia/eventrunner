@@ -72,7 +72,7 @@ async function changed({ env = process.env, run = spawnSync, fetch = globalThis.
   let reason;
   try {
     const deployedSHAs = (env.EVENT_DEPLOYED_SHAS || '').split(/\s+/).filter(Boolean);
-    reason = codeChange({ deployedSHAs, runSHA: env.GITHUB_SHA, globs: [FILE], run });
+    reason = codeChange({ deployedSHAs, runSHA: env.EVENT_DEPLOY_SHA, globs: [FILE], run });
     if (!reason) {
       const states = await readStates({ projectId: env.EVENT_FIREBASE_PROJECT_ID, run, fetch, sleep });
       const open = declared.find((name) => states.get(name) !== 'READY');

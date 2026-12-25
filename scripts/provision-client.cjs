@@ -64,7 +64,7 @@ const { internals: { WEBHOOK_EVENTS } } = require('../functions/src/ticketing/pr
 const { internals: { stampVerification } } = require('./verify-sender-domain.cjs');
 const { internals: { stampWebhookRegistration } } = require('./register-ticketing-webhook.cjs');
 const { EMAIL_ADDRESS_RE } = require('shared/email');
-const { readLiveSiteSHA, readLiveState, siteHasSHA } = require('./guard-deploy.cjs');
+const { readLiveSiteSHA, readLiveState, siteHasSHA, sourceSHA } = require('./guard-deploy.cjs');
 const {
   PUBLISHER_IMAGE, PUBLISHER_POLICIES, PUBLISHER_REPOSITORY, hasPublisherRetention, retainHostingReleases,
   retainPublisherImages, reviewPublisherCleanup,
@@ -1642,11 +1642,12 @@ async function resumeDeploymentRevision(ctx, headers) {
 }
 
 async function deploymentHasRevision(ctx, run, wanted, headers) {
-  if (!REVISION_RE.test(run?.head_sha || '')) return false;
+  const deployed = run ? sourceSHA(run) : '';
+  if (!REVISION_RE.test(deployed || '')) return false;
   wanted ||= await currentProvisionRevision(ctx, headers);
-  if (run.head_sha === wanted) return true;
+  if (deployed === wanted) return true;
   const compares = ctx.revisionChecks ??= new Map();
-  const range = `${wanted}...${run.head_sha}`;
+  const range = `${wanted}...${deployed}`;
   if (!compares.has(range)) {
     const repository = ctx.deps.env.GITHUB_REPOSITORY;
     const compared = await call(ctx, 'check the deployed code revision', `${GITHUB}/repos/${repository}/compare/${range}?per_page=1`, {
@@ -1657,8 +1658,9 @@ async function deploymentHasRevision(ctx, run, wanted, headers) {
   return compares.get(range);
 }
 
+// A title can end with the site builder's run and then with the requested commit.
 function matchesDeployment(name, title) {
-  return name === title || (name?.startsWith(`${title} [build `) && /^\d+\]$/.test(name.slice(title.length + 8)));
+  return Boolean(name?.startsWith(title)) && /^(?: \[build \d+\])?(?: [0-9a-f]{40})?$/.test(name.slice(title.length));
 }
 
 async function matchesLiveDeployment(ctx, run, headers) {
@@ -1672,7 +1674,7 @@ async function matchesLiveDeployment(ctx, run, headers) {
     });
     ctx.liveDeployment = { id: run.id, attempt: run.run_attempt, sha };
   }
-  return ctx.liveDeployment.sha === run.head_sha;
+  return ctx.liveDeployment.sha === sourceSHA(run);
 }
 
 function deployInputsChangedAt(ctx) {
