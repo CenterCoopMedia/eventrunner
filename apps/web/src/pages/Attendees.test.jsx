@@ -129,6 +129,19 @@ describe('Attendees', () => {
     expect(subscribeDirectoryMock.mock.calls[0][0]).toEqual({ includeAttendeesOnly: true });
   });
 
+  it('says why the list is short when the ticket does not open the full directory, until it does', () => {
+    renderPage();
+    const [, onNext] = subscribeDirectoryMock.mock.calls.at(-1);
+    const words = /^Your ticket does not include the full directory, or your access is updating\. Only public profiles appear here\.$/;
+    act(() => onNext([{ id: 'a', displayName: 'Ada Example' }], true));
+    expect(screen.getByText(words)).toHaveAttribute('role', 'status');
+    expect(screen.getByText('Ada Example')).toBeInTheDocument();
+    act(() => onNext([], true));
+    expect(screen.getByRole('heading', { name: 'No public profiles' })).toBeInTheDocument();
+    act(() => onNext([{ id: 'a', displayName: 'Ada Example' }], false));
+    expect(screen.queryByText(words)).not.toBeInTheDocument();
+  });
+
   it('offers a retry when the public directory listener stalls after an empty cache snapshot', async () => {
     const { subscribeDirectory } = await vi.importActual('../lib/profileSource.js');
     profileValue = { ...profileValue, attendeeAccess: false };

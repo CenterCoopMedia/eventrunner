@@ -10,6 +10,7 @@ const PROFILE = { id: 'ticket-access-directory', displayName: 'Ticket access dir
 const POLICY_PATH = 'ticket_access_policies/current';
 const UPDATING = 'Access updating. Try again in a few minutes.';
 const EXCLUDED = 'Your ticket does not include this session.';
+const NO_REACTIONS = 'Your ticket does not include reactions to this session.';
 const authModule = `/@fs/${resolve('e2e/browser-auth.js').replaceAll('\\', '/')}`;
 const scope = { provider: 'stripe', eventId: 'ticket-access-e2e', dayIds: [KEYNOTE.dayId, WORKSHOP.dayId],
   sessionIds: [KEYNOTE.id, WORKSHOP.id] };
@@ -204,7 +205,7 @@ for (const [device, viewport] of Object.entries({ phone: { width: 390, height: 8
             expect((await adminDb().doc(`users/${uid}/bookmarks/${session.id}`).get()).exists).toBe(true);
             expect((await adminDb().doc(`sessionReactions/${session.id}/users/${uid}`).get()).data()?.emoji).toBe('👍');
           } else {
-            await expect(denial(page, EXCLUDED)).toHaveCount(2);
+            await expect(denial(page, NO_REACTIONS)).toHaveCount(1);
             await expect(reaction(page)).toHaveAttribute('aria-pressed', 'false');
           }
         }
@@ -260,6 +261,23 @@ for (const [device, viewport] of Object.entries({ phone: { width: 390, height: 8
       await page.getByRole('button', { name: 'Save now' }).click();
       await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
       expect((await noteRef.get()).data()?.text).toBe(text);
+    });
+
+    test('the attendee list says why it is short, and is complete again after a new grant', async ({ page }) => {
+      await page.clock.install();
+      const uid = await seedAccount({ name: 'list', types: ['limited'] });
+      await page.goto('/attendees');
+      await signInOnPage(page, uid);
+      const reason = page.getByText(/^Your ticket does not include the full directory, or your access is updating\./);
+      const name = page.getByRole('link', { name: PROFILE.displayName });
+      await expect(reason).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'No public profiles' })).toBeVisible();
+      await expect(name).toHaveCount(0);
+      await page.screenshot({ path: test.info().outputPath(`attendee-list-${device}.png`), animations: 'disabled' });
+      await setGrant(uid, ['full']);
+      await page.clock.fastForward(15_000);
+      await expect(name).toBeVisible();
+      await expect(reason).toHaveCount(0);
     });
 
     test('an open attendee profile loses grant-only access and recovers after repair', async ({ page }) => {

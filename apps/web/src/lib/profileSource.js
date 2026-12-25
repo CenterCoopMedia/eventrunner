@@ -173,8 +173,9 @@ export async function confirmOwnProfileSave(uid, fields) {
  * Subscribe to the attendee directory.
  *
  * @param {{ includeAttendeesOnly: boolean }} options
- * @param {(profiles: Array<object> | null) => void} onNext null clears the
- *   refused full snapshot while waiting for the public directory.
+ * @param {(profiles: Array<object> | null, refused: boolean) => void} onNext
+ *   null clears the refused full snapshot while waiting for the public
+ *   directory. `refused`: these are the public profiles in place of it.
  * @param {(error: unknown) => void} [onFail] called on every listener error,
  *   so the page can show "the directory is unavailable" instead of an empty
  *   directory that looks like nobody signed up.
@@ -192,10 +193,9 @@ export function subscribeDirectory({ includeAttendeesOnly }, onNext, onFail) {
       ...constraints,
     );
     const publicDirectory = query(collection(db, USERS_PUBLIC), where('profileVisibility', '==', 'public'));
-    const emit = (snapshot) => {
-      const { docs, metadata } = snapshot;
+    const emit = (refused) => ({ docs, metadata }) => {
       if (docs.length === 0 && metadata?.fromCache) return;
-      onNext(docs.map((d) => ({ id: d.id, ...d.data() })));
+      onNext(docs.map((d) => ({ id: d.id, ...d.data() })), refused);
     };
 
     function attach(target, onSnapshotNext, onSnapshotError) {
@@ -216,11 +216,11 @@ export function subscribeDirectory({ includeAttendeesOnly }, onNext, onFail) {
     }
 
     // The full directory waits for the server (afterServerConfirms).
-    const listen = (target, onRefused = null) => subscribeWithRetry(
-      (onError) => attach(target, onRefused ? afterServerConfirms(emit) : emit, onError),
+    const listen = (target, onRows, onRefused = null) => subscribeWithRetry(
+      (onError) => attach(target, onRefused ? afterServerConfirms(onRows) : onRows, onError),
       (error) => {
         if (onRefused && error?.code === 'permission-denied') {
-          onNext(null);
+          onNext(null, true);
           onRefused();
           return;
         }
@@ -228,14 +228,14 @@ export function subscribeDirectory({ includeAttendeesOnly }, onNext, onFail) {
         onFail?.(error);
       },
     );
-    if (!includeAttendeesOnly) return listen(publicDirectory);
+    if (!includeAttendeesOnly) return listen(publicDirectory, emit(false));
     // After a ticket resource policy is published, an approved attendee whose
     // grant lacks `directory` may read only public profiles (issue 1004). The
     // grant is server-private, so a refused full directory shows the public
     // profiles until the full query is allowed again.
     return subscribeWithFallback({
-      wide: (onRefused) => listen(fullDirectory(), onRefused),
-      narrow: () => listen(publicDirectory),
+      wide: (onRefused) => listen(fullDirectory(), emit(false), onRefused),
+      narrow: () => listen(publicDirectory, emit(true)),
       probe: (onAllowed, onError) => attach(fullDirectory(limit(1)), onAllowed, onError),
     });
   }, onFail);

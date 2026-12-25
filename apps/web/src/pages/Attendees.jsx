@@ -53,6 +53,7 @@ import { useProfile } from '../contexts/ProfileContext.jsx';
 import { subscribeDirectory } from '../lib/profileSource.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { badgeLabel, visibleBadgeIds } from '../lib/badgeDisplay.js';
+import { DIRECTORY_REFUSED } from '../lib/ticketAccess.js';
 import { collectOrganizations, directorySearchText, matchesDirectoryFilters } from '../lib/directoryView.js';
 import { eventStorageKey } from '../lib/eventBrowserState.js';
 import AttendeeFeed from '../components/AttendeeFeed.jsx';
@@ -133,7 +134,7 @@ export function groupByLetter(sorted) {
 /** The render may run before the effect. A snapshot from another query is hidden. */
 export function visibleDirectorySnapshot(snapshot, directoryKey) {
   if (snapshot.key !== directoryKey) return { profiles: null, failed: false };
-  return { profiles: snapshot.profiles, failed: snapshot.failed };
+  return { profiles: snapshot.profiles, failed: snapshot.failed, refused: snapshot.refused };
 }
 
 const directoryFilterKey = eventStorageKey('eventrunner.directoryFilters');
@@ -397,9 +398,9 @@ export default function Attendees() {
     let current = true;
     const unsubscribe = subscribeDirectory(
       { includeAttendeesOnly: directoryScope.includeAttendeesOnly },
-      (docs) => {
+      (docs, refused) => {
         if (!current) return;
-        setSnapshot({ key: directoryScope, profiles: docs, failed: false });
+        setSnapshot({ key: directoryScope, profiles: docs, failed: false, refused });
       },
       () => {
         if (!current) return;
@@ -561,6 +562,7 @@ export default function Attendees() {
               'Puedes ver a los asistentes con perfil público. El directorio completo se abrirá cuando se apruebe tu inscripción.')}
           </p>
         ) : null}
+        {visible.refused ? <p role="status" className="mt-xs text-body text-text-secondary">{text(...DIRECTORY_REFUSED)}</p> : null}
 
         {peopleFirst ? null : feed}
 
@@ -579,10 +581,10 @@ export default function Attendees() {
           </div>
         ) : sorted.length === 0 ? (
           <div className="mt-lg">
-            <EmptyState
+            {visible.refused ? <EmptyState title={text('No public profiles', 'No hay perfiles públicos')} /> : <EmptyState
               title={text('No attendee profiles yet', 'Aún no hay perfiles de asistentes')}
               description={text('Profiles appear here as attendees complete them.', 'Los perfiles aparecerán aquí a medida que los asistentes los completen.')}
-            />
+            />}
           </div>
         ) : (
           <>

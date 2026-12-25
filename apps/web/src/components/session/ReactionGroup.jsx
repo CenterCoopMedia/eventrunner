@@ -124,7 +124,7 @@ export default function ReactionGroup({ session, removeOnly = false, onWaitingCh
     // server has removed the reaction.
     if (!interactive || !myReaction) return null;
     return (
-      <TicketAccessNote text={ticketState ? ticketAccessText(ticketState, 'session', text) : null}>
+      <TicketAccessNote text={ticketState ? ticketAccessText(ticketState, 'reactions', text) : null}>
         <button
           type="button"
           className={chipActionClass}
@@ -181,5 +181,5 @@ export default function ReactionGroup({ session, removeOnly = false, onWaitingCh
       })}
     </span>
   );
-  return <TicketAccessNote text={ticketState ? ticketAccessText(ticketState, 'session', text) : null}>{group}</TicketAccessNote>;
+  return <TicketAccessNote text={ticketState ? ticketAccessText(ticketState, 'reactions', text) : null}>{group}</TicketAccessNote>;
 }
