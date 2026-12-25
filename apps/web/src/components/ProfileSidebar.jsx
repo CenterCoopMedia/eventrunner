@@ -70,7 +70,9 @@ export default function ProfileSidebar() {
   }
 
   const registrationLabel = features.events === true ? null : REGISTRATION_STATUS_LABELS[profile?.registrationStatus] ?? null;
-  const visibilityLabel = features.events === true ? null : VISIBILITY_LABELS[profile?.profileVisibility] ?? null;
+  // While public profiles are off, attendees alone see a profile set to public (functions/src/users/projection.cjs).
+  const visibility = profile?.profileVisibility === 'public' && !features.publicAttendeeProfiles ? 'attendees_only' : profile?.profileVisibility;
+  const visibilityLabel = features.events === true ? null : VISIBILITY_LABELS[visibility] ?? null;
   const predefinedBadgeCount = Array.isArray(profile?.badges) ? profile.badges.length : 0;
   const customBadgeCount = features.customBadges === true
     ? validateCustomBadges(profile?.customBadges, {

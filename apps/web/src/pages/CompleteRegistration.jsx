@@ -18,6 +18,7 @@ import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { activeQuestions, askedWording, checkAnswers, readRegistrationForm, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { useProfile } from '../contexts/ProfileContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { PageWait } from '../components/routeFrames.jsx';
@@ -133,6 +134,9 @@ export default function CompleteRegistration() {
   const closed = refused || answersClosed(eventConfig, openedAt, { isAdmin, targets: data.targets });
   const [saving, setSaving] = useState(null);
   const [saveUnconfirmed, setSaveUnconfirmed] = useState(null);
+  const { profile } = useProfile();
+  // The directory setting of the last save here, until the account document brings it.
+  const [savedSetting, setSavedSetting] = useState(null);
   const [errorTick, setErrorTick] = useState(0);
   const formRef = useRef(null);
   const saveRef = useRef(null);
@@ -146,6 +150,7 @@ export default function CompleteRegistration() {
   useEffect(() => {
     setSaving(null);
     setSaveUnconfirmed(null);
+    setSavedSetting(null);
     return () => { saveRef.current = null; };
   }, [user?.uid]);
 
@@ -234,13 +239,22 @@ export default function CompleteRegistration() {
     );
   }
 
+  // The directory answer is the account's setting, which the profile page may
+  // have changed since: the page shows that setting, and a save changes it
+  // only when the person chose here.
+  const setting = savedSetting && savedSetting.profile === profile ? savedSetting.value : profile?.profileVisibility;
+  const asSet = (answers) => (setting && Object.hasOwn(answers ?? {}, 'directoryListing') ? { ...answers, directoryListing: setting } : { ...answers });
+  const recordOf = (target) => ({ ...saved[target.id], answers: asSet(saved[target.id].answers) });
   // A consent question reworded since it was answered starts unselected, so
   // agreeing to the new words is a choice (#1520). A choice counts only while
   // the draft records it against the wording now shown. Left unselected, the
   // earlier answer is saved under its earlier words.
   const rewordedFor = (target) => rewordedConsent(form, saved[target.id]);
   const questionById = (id) => activeQuestions(form).find((question) => question.id === id);
-  const chosenFor = (target, draft) => rewordedFor(target)
+  // The questions whose saved answer stands until the person chooses here.
+  const standingFor = (target) => [...new Set([...rewordedFor(target),
+    ...(questionById('directoryListing') && Object.hasOwn(saved[target.id]?.answers ?? {}, 'directoryListing') ? ['directoryListing'] : [])])];
+  const chosenFor = (target, draft) => standingFor(target)
     .filter((id) => draft?.[REANSWERED]?.[id] === wordingOf(questionById(id)));
   // A choice recorded against other wording shows unselected until chosen
   // again (`staleFor`).
@@ -248,7 +262,7 @@ export default function CompleteRegistration() {
     const draft = values[target.id] ?? saved[target.id]?.answers ?? {};
     const reworded = rewordedFor(target);
     const marks = draft[REANSWERED] ?? {};
-    const shown = { ...draft };
+    const shown = marks.directoryListing ? { ...draft } : asSet(draft);
     for (const id of new Set([...reworded, ...Object.keys(marks)])) {
       const question = questionById(id);
       if (question && marks[id] === wordingOf(question)) continue;
@@ -291,7 +305,7 @@ export default function CompleteRegistration() {
         {targets.map((target) => (
           <section key={target.id} className="space-y-sm">
             <h2 className="font-heading text-h3 font-semibold text-text-primary">{text(target.label, target.labelEs)}</h2>
-            {saved[target.id] ? <AnswerList form={form} record={saved[target.id]} /> : <p className="text-body text-text-secondary">{text('No answers were saved.', 'No se guardaron respuestas.')}</p>}
+            {saved[target.id] ? <AnswerList form={form} record={recordOf(target)} /> : <p className="text-body text-text-secondary">{text('No answers were saved.', 'No se guardaron respuestas.')}</p>}
           </section>
         ))}
         {missingTickets}
@@ -362,8 +376,9 @@ export default function CompleteRegistration() {
       // Keep the questions as answered even if the live form has changed,
       // an unchanged answer's earlier question and the snapshots of answers
       // to removed questions, as the server does.
-      const { questions } = savedAnswerRecord(submittedForm, data.saved[target.id], answers, request.reanswered, request.language);
+      const { questions } = savedAnswerRecord(submittedForm, data.saved[target.id], request.answers, request.reanswered, request.language);
       data.setSaved(target.id, { answers, formRevision, answerRevision, questions });
+      if (answers.directoryListing) setSavedSetting({ profile, value: answers.directoryListing });
       // The saved record is now the source, which also empties this target's draft.
       setValues(({ [target.id]: _saved, ...rest }) => rest);
       setErrors((previous) => ({ ...previous, [target.id]: {} }));
@@ -417,7 +432,7 @@ export default function CompleteRegistration() {
       return;
     }
     const reanswered = chosenFor(target, values[target.id]);
-    for (const id of rewordedFor(target)) if (!reanswered.includes(id)) draft[id] = record.answers[id];
+    for (const id of standingFor(target)) if (!reanswered.includes(id)) draft[id] = record.answers[id];
     const checked = checkAnswers(pick(draft, form), form);
     if (!checked.ok) { showErrors(target, checked.errors); return; }
     sendSave({
@@ -456,7 +471,7 @@ export default function CompleteRegistration() {
                 <section key={item.slug} className="space-y-sm">
                   {targets.length > 1 ? <h3 className="font-heading text-h3 font-semibold text-text-primary">{text(item.target.label, item.target.labelEs)}</h3> : null}
                   {saved[item.target.id] ? (
-                    <AnswerList form={form} record={saved[item.target.id]} />
+                    <AnswerList form={form} record={recordOf(item.target)} />
                   ) : (
                     <p className="text-body text-text-secondary">
                       {saveUnknown ? text('No saved answers shown.', 'No se muestran respuestas guardadas.') : text('Not saved yet.', 'Todavía sin guardar.')} <Link to={hrefFor(item)} className="font-medium text-accent hover:underline">{text('Answer these questions', 'Responder estas preguntas')}</Link>

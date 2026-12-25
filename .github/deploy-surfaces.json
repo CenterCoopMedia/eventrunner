@@ -12,6 +12,7 @@
     "scripts/migrate-security-data.cjs",
     "scripts/migrate-pitch-declined.cjs",
     "scripts/migrate-ticket-dates.cjs",
+    "scripts/migrate-directory-visibility.cjs",
     "scripts/migrate-email-logos.cjs",
     ".github/workflows/deploy-client.yml"
   ],
