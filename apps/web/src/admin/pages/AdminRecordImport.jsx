@@ -10,7 +10,7 @@ import '../plannerFields.css';
 // or a mapping that changed after the preview.
 //
 // Everything the import writes is a draft: a speaker in Draft, a session or
-// an organization as a hidden draft. Staff publish from the record's own
+// an organization as a draft. Staff publish from the record's own
 // list. The page says so before and after the import, and it never sends
 // mail.
 //
@@ -59,6 +59,7 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import AdminPageHeader, { StatusBadge } from '../components/adminChrome.jsx';
+import EditorDisclosure from '../components/EditorDisclosure.jsx';
 import RuledTable from '../components/RuledTable.jsx';
 
 /** The most rows the server takes in one import (MAX_IMPORT_ROWS). */
@@ -96,9 +97,9 @@ function rowDetail(row, type) {
 
 function MappingFields({ type, headers, mapping, onChange }) {
   const options = [{ value: '', label: 'Not in this file' }, ...headers.map((h) => ({ value: h, label: type.fields.find((field) => field.id === h || field.header === h)?.label || h }))];
-  return (
+  const grid = (fields) => (
     <div className="planner-fields grid grid-cols-1 gap-sm sm:grid-cols-2">
-      {type.fields.map((field) => (
+      {fields.map((field) => (
         <SelectField
           key={`${type.id}-${field.id}`}
           label={field.required ? `${field.label} (required)` : field.label}
@@ -108,6 +109,17 @@ function MappingFields({ type, headers, mapping, onChange }) {
         />
       ))}
     </div>
+  );
+  const more = type.fields.filter((field) => field.more);
+  return (
+    <>
+      {grid(type.fields.filter((field) => !field.more))}
+      {more.length > 0 ? (
+        <EditorDisclosure key={type.id} title="More columns" description="For a file from another event system." defaultOpen={more.some((field) => mapping[field.id])}>
+          {grid(more)}
+        </EditorDisclosure>
+      ) : null}
+    </>
   );
 }
 
@@ -122,7 +134,7 @@ function PreviewTable({ result, type }) {
         </StatusBadge>
       ),
       externalId: <span className="font-admin-data text-admin-ink-data wrap-anywhere">{row.externalId ?? '—'}</span>,
-      record: <span className="wrap-anywhere">{row.label ?? '—'}</span>,
+      record: <span>{row.label ?? '—'}</span>,
       detail: <span className="text-admin-ink-secondary wrap-anywhere">{rowDetail(row, type)}</span>,
     },
   }));
@@ -294,7 +306,7 @@ export default function AdminRecordImport() {
       <legend className="sr-only">Import inputs </legend>
       <Panel
         title="File"
-        description="Choose the record type, then the CSV file. The first row of the file names the columns."
+        description="Choose what the file lists, then the file. Import speakers before sessions."
       >
         <div className="flex flex-col gap-md">
           <div className="flex flex-wrap items-end gap-sm">
@@ -314,7 +326,7 @@ export default function AdminRecordImport() {
               CSV file
             </label>
             <p id="record-import-file-hint" className={fieldHintClass}>
-              Up to {MAX_ROWS} rows. Use the same reference for each person or item when you import updates.
+              In Excel or Google Sheets, save or download the sheet as CSV. Up to {MAX_ROWS} rows.
             </p>
             <input
               id="record-import-file"
@@ -336,7 +348,7 @@ export default function AdminRecordImport() {
       {parsed ? (
         <Panel
           title="Columns"
-          description={`Choose the file column for each detail. Leave unused details as "Not in this file".`}
+          description="Check that each detail points at the right column of your file."
         >
           <div className="flex flex-col gap-md">
             <MappingFields type={type} headers={parsed.headers} mapping={mapping} onChange={changeMapping} />

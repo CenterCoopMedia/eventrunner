@@ -1340,4 +1340,18 @@ describe('Home in the centered look (issue 2055)', () => {
     eventConfig.days = eventConfig.days.map((day, index) => ({ ...day, label: ['Preconference', 'Day 1'][index] }));
     expect(numbered()).toBe(false);
   });
+
+  it('gives a style the day of the month, and says which names came from setup (issue 1903)', () => {
+    eventConfig.timezone = 'America/New_York';
+    eventConfig.days = [
+      { id: 'a', label: 'Day 1', date: '2026-10-09', startTime: '09:00', endTime: '17:00' },
+      { id: 'b', label: 'Workshops', date: '2026-10-10' },
+      { id: 'c', label: 'Party', date: 'soon' },
+    ];
+    render(<Home />);
+    const days = [...document.querySelectorAll('.home-day')];
+    expect(days.map((day) => day.style.getPropertyValue('--day'))).toEqual(['9', '10', '']);
+    expect(days.map((day) => day.querySelector('h3').hasAttribute('data-setup-label'))).toEqual([true, false, false]);
+    expect(days.map((day) => day.querySelector('time').textContent)).toEqual(['Friday, October 9', 'Saturday, October 10', 'soon']);
+  });
 });

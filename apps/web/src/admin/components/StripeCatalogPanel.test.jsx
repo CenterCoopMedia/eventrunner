@@ -6,8 +6,8 @@ import StripeCatalogPanel from './StripeCatalogPanel.jsx';
 const TYPE = { id: 'general', name: 'General admission', description: '', unitAmount: 2500, capacity: 100, active: true, visibility: 'public', minPerOrder: 1, maxPerOrder: 10, salesStartAt: null, salesEndAt: null };
 const CATALOG = { schemaVersion: 1, revision: 1, published: true, salesPaused: true, currency: 'usd', capacity: 100, maxPerOrder: 10, refundPolicy: 'Contact the organizer.', taxTreatment: 'inclusive', commercialTermsConfirmed: true, salesStartAt: null, salesEndAt: null, ticketTypes: [TYPE] };
 
-function CatalogSurface({ call }) {
-  const [data, setData] = useState({ catalog: CATALOG, mode: 'test' });
+function CatalogSurface({ call, catalog = CATALOG }) {
+  const [data, setData] = useState({ catalog, mode: 'test' });
   return <StripeCatalogPanel call={call} data={data} isOperator timezone="UTC" onSaved={setData} />;
 }
 
@@ -150,6 +150,12 @@ describe('catalog email endings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
     await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' })));
     expect(call.mock.calls.at(-1)[1].catalog.showBeforeSignIn).toBe(true);
+  });
+
+  it('shows public tickets before sign-in for an event with no saved catalog', async () => {
+    const call = vi.fn(async (_name, body) => ({ catalog: { ...body.catalog, revision: body.expectedRevision + 1 }, mode: 'test' }));
+    render(<CatalogSurface call={call} catalog={null} />);
+    expect(screen.getByRole('switch', { name: 'Show public tickets before sign-in' })).toBeChecked();
   });
 
   it('saves the home page price switch and a regular price, and refuses one that is not higher', async () => {

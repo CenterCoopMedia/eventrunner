@@ -34,8 +34,8 @@ const body = (rows, mapping = MAPPING) => ({ type: 'organizations', mapping, row
 /* Mapping                                                          */
 /* ---------------------------------------------------------------- */
 
-test('mappingError: needs the external id and the name', () => {
-  assert.match(organizationImport.mappingError({ name: 'N' }), /^mapping\.externalId/);
+test('mappingError: needs the name; an external id is optional', () => {
+  assert.equal(organizationImport.mappingError({ name: 'N' }), null);
   assert.match(organizationImport.mappingError({ externalId: 'ID' }), /^mapping\.name/);
   assert.equal(organizationImport.mappingError({ externalId: 'ID', name: 'N' }), null);
 });
@@ -51,14 +51,14 @@ test('mapRow: a numeric order becomes a number, blank is none, anything else goe
 /* Create                                                           */
 /* ---------------------------------------------------------------- */
 
-test('a new organization is a hidden draft, with the editor’s canonical link and suggested address', async () => {
+test('a new organization is a draft that shows once published, with the editor’s canonical link and suggested address', async () => {
   const db = makeDb();
   const { preview, commit } = await previewAndCommit(db, body([ROW]));
   assert.equal(preview.body.rows[0].verdict, 'create');
   assert.equal(commit.body.rows[0].docId, 'northwind-press');
 
   const draft = db.read('cmsOrganizations_drafts', 'northwind-press');
-  assert.equal(draft.visible, false);
+  assert.equal(draft.visible, true);
   assert.equal(draft.status, 'dirty');
   assert.equal(draft.name, 'Northwind Press');
   assert.equal(draft.tier, 'Gold');
@@ -82,7 +82,7 @@ test('the organization validator refuses a bad row; its message reaches the prev
 
 test('an organization typed in the editor is matched by its address, not made twice', async () => {
   const db = makeDb({
-    'cmsOrganizations/northwind-press': { name: 'Northwind Press', tier: 'Silver', visible: true, revision: 1 },
+    'cmsOrganizations/northwind-press': { name: 'Northwind Press', tier: 'Silver', visible: false, revision: 1 },
   });
   const { preview, commit } = await previewAndCommit(db, body([ROW]));
   for (const res of [preview, commit]) {
@@ -95,7 +95,7 @@ test('an organization typed in the editor is matched by its address, not made tw
   const draft = db.read('cmsOrganizations_drafts', 'northwind-press');
   assert.equal(draft.tier, 'Silver', 'a value the record has is kept');
   assert.equal(draft.description, 'A press that funds fellowships.', 'an empty field is filled');
-  assert.equal(draft.visible, true, 'the match keeps the visibility');
+  assert.equal(draft.visible, false, 'the match keeps the visibility');
   assert.deepEqual(db.ids('cmsOrganizations_drafts'), ['northwind-press']);
 });
 
@@ -127,10 +127,22 @@ test('importing the same file again changes nothing and writes no draft', async 
   assert.deepEqual(writtenCollections(db, before), ['admin_logs']);
 });
 
+test('a file without references finds an organization by its name and refuses a repeated or blank one', async () => {
+  const db = makeDb();
+  const { externalId: _none, ...mapping } = MAPPING;
+  const { commit } = await previewAndCommit(db, body([ROW, { ...ROW, Company: 'northwind press ' }, { ...ROW, Company: '' }], mapping));
+  assert.deepEqual(commit.body.rows.map((row) => row.verdict), ['create', 'error', 'error']);
+  assert.match(commit.body.rows[1].reasons[0], /^name: this name is on row 1 too/);
+  assert.deepEqual(commit.body.rows[2].reasons, ['name: the row has no name']);
+  const again = await previewAndCommit(db, body([{ ...ROW, Company: 'Northwind, Press.', Level: 'Silver' }], mapping));
+  assert.equal(again.commit.body.rows[0].verdict, 'update');
+  assert.deepEqual(db.ids('cmsOrganizations_drafts'), ['northwind-press']);
+});
+
 test('a changed tier updates the draft only; a logo staff chose survives', async () => {
   const db = makeDb();
   await previewAndCommit(db, body([ROW]));
-  await db.collection('cmsOrganizations_drafts').doc('northwind-press').set({ logoPath: 'media/logo.png', visible: true }, { merge: true });
+  await db.collection('cmsOrganizations_drafts').doc('northwind-press').set({ logoPath: 'media/logo.png', visible: false }, { merge: true });
 
   const { commit } = await previewAndCommit(db, body([{ ...ROW, Level: 'Silver' }]));
   assert.equal(commit.body.rows[0].verdict, 'update');
@@ -138,7 +150,7 @@ test('a changed tier updates the draft only; a logo staff chose survives', async
   const draft = db.read('cmsOrganizations_drafts', 'northwind-press');
   assert.equal(draft.tier, 'Silver');
   assert.equal(draft.logoPath, 'media/logo.png');
-  assert.equal(draft.visible, true);
+  assert.equal(draft.visible, false);
   const { internals: { valueDigest } } = require('./recordImport.cjs');
   assert.equal(db.read('record_imports', importKeyId('organizations', 'ORG-1')).values.tier, valueDigest('Silver'));
 });
@@ -152,4 +164,16 @@ test('a staff edit to a mapped field is kept when the file changes it too', asyn
   assert.equal(commit.body.rows[0].verdict, 'unchanged');
   assert.match(commit.body.rows[0].notes[0], /^description: kept the value in the admin panel/);
   assert.equal(db.read('cmsOrganizations_drafts', 'northwind-press').description, 'Edited by staff.');
+});
+
+test('a new reference makes a deleted organization again, and the old reference cannot change it', async () => {
+  const db = makeDb();
+  await previewAndCommit(db, body([ROW]));
+  await db.collection('cmsOrganizations_drafts').doc('northwind-press').delete();
+  const renewed = { ...ROW, [MAPPING.externalId]: 'ORG-9', Level: 'Silver' };
+  const { commit } = await previewAndCommit(db, body([renewed]));
+  assert.equal(commit.body.rows[0].verdict, 'create');
+  const both = await previewAndCommit(db, body([ROW, renewed]));
+  assert.deepEqual(both.commit.body.rows.map((r) => r.verdict), ['error', 'unchanged']);
+  assert.equal(db.read('cmsOrganizations_drafts', 'northwind-press').tier, 'Silver');
 });

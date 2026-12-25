@@ -176,9 +176,11 @@ describe('SessionDetail', () => {
     // structure, and a changing value (the time) reads in the mono face
     // with tabular figures — never a card, never a colored edge.
     const { container } = renderDetail('fx-early');
-    expect(
-      screen.getByRole('heading', { level: 1, name: '[Fixture] Morning kickoff' }),
-    ).toHaveClass('font-heading', 'text-h1');
+    const title = screen.getByRole('heading', { level: 1, name: '[Fixture] Morning kickoff' });
+    expect(title).toHaveClass('font-heading', 'title-fits-words');
+    // The size gives way to the longest word, "[Fixture]" (index.css).
+    expect(title.style.getPropertyValue('--title-word-chars')).toBe('9');
+    expect(title.parentElement).toHaveClass('[container-type:inline-size]');
     const time = container.querySelector('header time');
     expect(time.closest('.font-mono')).not.toBeNull();
   });

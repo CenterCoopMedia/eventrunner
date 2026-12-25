@@ -9,7 +9,7 @@
 // not drawn: they exist only where an event has formats or tracks.
 import { dayLabel } from 'shared/dayLabel';
 import { getEventPhase } from 'shared/config/lifecycle';
-import { resolveAvatarStyle, resolveFloorPlan } from 'shared/themeAppearance';
+import { resolveAvatarStyle, resolveRoomView } from 'shared/themeAppearance';
 import { useParams } from 'react-router';
 import { speakerShelf } from '@generated/scheduleData.js';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
@@ -114,7 +114,7 @@ function ScheduleShape({ status }) {
   // Rooms are only counted here; lib/scheduleGrid.js names them for the page.
   const rooms = new Set(daySessions.map((session) => session.placeId || words(session.location).trim().toLowerCase()).filter(Boolean)).size;
   const byRoom = rooms > 1 && { room: text('By room', 'Por sala') };
-  const plansRooms = resolveFloorPlan(theme);
+  const plansRooms = resolveRoomView(theme);
   const views = {
     ...(plansRooms && byRoom),
     list: text('List', 'Lista'),

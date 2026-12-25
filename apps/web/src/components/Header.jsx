@@ -174,7 +174,7 @@ export default function Header({
   // site with a logo draws its header as before.
   const centred = markKind === 'icon';
   const wordmark = (
-    <span className={`inline-flex max-w-full ${centred ? 'items-center' : 'items-start'} gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
+    <span className={`site-header-wordmark inline-flex max-w-full ${centred ? 'items-center' : 'items-start'} gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
       {mark}
       {named}
     </span>

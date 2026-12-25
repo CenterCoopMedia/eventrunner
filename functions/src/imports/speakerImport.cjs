@@ -31,7 +31,8 @@
  * A row with no key whose slug belongs to a speaker no import has linked
  * is matched to that speaker (recordImport.cjs), unless the row maps an
  * email address and the speaker has a different one: that is another
- * person with the same name, and the row is an error.
+ * person with the same name, and the row is an error. The same holds for a
+ * row found by its name in a file without references.
  */
 
 const { validateSpeaker, isPubliclyVisibleSpeaker } = require('shared/speaker');
@@ -41,14 +42,16 @@ const {
 } = require('../speakers/profile.cjs');
 const {
   reconcileFields,
-  internals: { cell, externalIdError, conflictNote, isPlainObject, linkedByImport, matchNote, DELETED_NOTE },
+  internals: { cell, externalIdError, conflictNote, isPlainObject, linkedByImport, matchNote, valueDigest, DELETED_NOTE },
 } = require('./recordImport.cjs');
+const { isEmailAddress, normalizeEmail } = require('shared/email');
+const { splitName, textKey, withoutTitle } = require('./writtenValues.cjs');
 
 const TYPE = 'speakers';
 
 /** The fields a column can be mapped to. */
 const FIELDS = Object.freeze([
-  { id: 'externalId', required: true },
+  { id: 'externalId' },
   { id: 'firstName' },
   { id: 'lastName' },
   { id: 'name' },
@@ -63,7 +66,6 @@ const FIELDS = Object.freeze([
 const RECORD_FIELDS = Object.freeze(['firstName', 'lastName', 'slug', 'email', 'organization', 'jobTitle', 'bio']);
 
 function mappingError(mapping) {
-  if (!mapping.externalId) return 'mapping.externalId: map a column to the external ID';
   const hasSplit = Boolean(mapping.firstName && mapping.lastName);
   if (!hasSplit && !mapping.name) {
     return 'mapping.firstName: map the first and last name columns, or a full name column';
@@ -71,31 +73,31 @@ function mappingError(mapping) {
   return null;
 }
 
-/** Split "Ada Lovelace" into its first word and the rest. */
-function splitName(name) {
-  const parts = name.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return { firstName: '', lastName: '' };
-  if (parts.length === 1) return { firstName: parts[0], lastName: '' };
-  return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
+/** The reference a person's name gives. A session names its speakers the same way. */
+function nameReference({ firstName, lastName }) {
+  const key = textKey(withoutTitle(`${firstName} ${lastName}`));
+  return key && `name:${key}`;
 }
+
+function rowName({ row, mapping }) {
+  const firstName = mapping.firstName ? cell(row[mapping.firstName]) : '';
+  const lastName = mapping.lastName ? cell(row[mapping.lastName]) : '';
+  return firstName || lastName || !mapping.name ? { firstName, lastName } : splitName(cell(row[mapping.name]));
+}
+
+const reference = (args) => nameReference(rowName(args));
 
 /**
  * One row as a speaker payload. A blank name is kept blank, so the shared
  * validator names it; a blank slug means "derive it from the name".
  */
-function mapRow({ row, mapping }) {
-  const externalId = cell(row[mapping.externalId]);
-  const idError = externalIdError(externalId);
+function mapRow({ row, mapping, reference = '' }) {
+  const externalId = mapping.externalId ? cell(row[mapping.externalId]) : reference;
+  if (!mapping.externalId && !reference) return { ok: false, reasons: ['name: the row has no name'] };
+  const idError = mapping.externalId ? externalIdError(externalId) : null;
   if (idError) return { ok: false, externalId: externalId || null, reasons: [idError] };
 
-  const payload = {};
-  let firstName = mapping.firstName ? cell(row[mapping.firstName]) : '';
-  let lastName = mapping.lastName ? cell(row[mapping.lastName]) : '';
-  if (!firstName && !lastName && mapping.name) {
-    ({ firstName, lastName } = splitName(cell(row[mapping.name])));
-  }
-  payload.firstName = firstName;
-  payload.lastName = lastName;
+  const payload = rowName({ row, mapping });
   for (const field of ['slug', 'email', 'organization', 'jobTitle', 'bio']) {
     if (mapping[field]) payload[field] = cell(row[mapping[field]]);
   }
@@ -130,7 +132,7 @@ function slugTakenReason(slug) {
 const PUBLISHED_NOTE = 'The changes are pending review, because this speaker is published. Apply or discard them on the Speakers page.';
 const PUBLISHED_SLUG_NOTE = 'slug: kept the page address, because this speaker is published. Change it in the speaker editor.';
 
-async function planCreate({ db, tx, payload, claimed, actor, now, newId }) {
+async function planCreate({ db, tx, payload, derived, claimed, actor, now, newId }) {
   const verdict = validateSpeaker(payload);
   if (!verdict.ok) return { verdict: 'error', label: labelOf(payload), reasons: verdict.errors };
   const fields = { ...newSpeakerDefaults(), ...verdict.fields, status: 'draft' };
@@ -149,11 +151,13 @@ async function planCreate({ db, tx, payload, claimed, actor, now, newId }) {
     if (!ownerSnap.exists) {
       return { verdict: 'error', label: labelOf(fields), reasons: [slugTakenReason(fields.slug)] };
     }
-    if (await linkedByImport({ db, tx, type: TYPE, docId: owner })) {
+    if (await linkedByImport({ db, tx, type: TYPE, docId: owner, derived: derived ? undefined : false })) {
       return {
         verdict: 'error',
         label: labelOf(fields),
-        reasons: [`slug: "${fields.slug}" belongs to a speaker that an earlier import made from another external ID. Check the external ID. For a different person with the same name, map a slug column with a different value.`],
+        reasons: [derived
+          ? `slug: "${fields.slug}" belongs to a speaker that an earlier import made with a reference or with another spelling of the name. Use the same spelling or map the same reference column as before. For a different person with the same name, map a slug column with a different value.`
+          : `slug: "${fields.slug}" belongs to a speaker that an earlier import made with another reference. Map the same reference column as before. For a different person with the same name, map a slug column with a different value.`],
       };
     }
     if (fields.email && ownerEmail && fields.email !== ownerEmail) {
@@ -205,7 +209,7 @@ async function planUpdate({ db, tx, payload, key, claimed, actor, now, matched =
   const ref = db.collection(SPEAKERS).doc(docId);
   const snap = await tx.get(ref);
   if (!snap.exists) {
-    return { verdict: 'unchanged', docId, label: labelOf(payload), notes: [DELETED_NOTE] };
+    return { verdict: 'unchanged', docId, label: labelOf(payload), deleted: true, notes: [DELETED_NOTE] };
   }
   const stored = snap.data();
   const published = isPubliclyVisibleSpeaker(stored);
@@ -280,9 +284,28 @@ async function planUpdate({ db, tx, payload, key, claimed, actor, now, matched =
   };
 }
 
+const ANOTHER_EMAIL = 'Another speaker has this name with a different email address. If it is the same person, change the email on their page first. If not, add this person on the Speakers page.';
+
+/**
+ * Whether a row found by its name alone has an address that is neither the
+ * speaker's nor the one the last import read. The last one is still the same
+ * person, whose address staff changed since.
+ */
+async function isSomebodyElse({ db, tx, payload, key }) {
+  const email = normalizeEmail(payload.email);
+  // A mistyped address is the validator's to name.
+  if (!isEmailAddress(email) || valueDigest(email) === key.values?.email) return false;
+  const stored = (await tx.get(db.collection(SPEAKERS).doc(key.docId))).data();
+  const known = [stored?.email, stored?.pendingEdits?.email].map(normalizeEmail).filter(Boolean);
+  return known.length > 0 && !known.includes(email);
+}
+
 /** Reads only; the returned `write` applies the row after every read. */
-async function planRow({ db, tx, input, key, claimed, actor, now, newId }) {
-  if (!key) return planCreate({ db, tx, payload: input, claimed, actor, now, newId });
+async function planRow({ db, tx, input, key, derived, claimed, actor, now, newId }) {
+  if (key && derived && await isSomebodyElse({ db, tx, payload: input, key })) {
+    return { verdict: 'error', docId: key.docId, label: labelOf(input), reasons: [ANOTHER_EMAIL] };
+  }
+  if (!key) return planCreate({ db, tx, payload: input, derived, claimed, actor, now, newId });
   return planUpdate({ db, tx, payload: input, key, claimed, actor, now });
 }
 
@@ -291,7 +314,8 @@ module.exports = {
   docPath: SPEAKERS,
   fields: FIELDS,
   mappingError,
+  references: [reference],
   mapRow,
   planRow,
-  internals: { RECORD_FIELDS, splitName, incomingValues },
+  internals: { RECORD_FIELDS, incomingValues, nameReference },
 };

@@ -35,8 +35,8 @@ The other percentages use the bundled font's ascender, descender and line
 gap, divided by its em size and the size adjustment ratio. Read the
 `OS/2` typographic values when `USE_TYPO_METRICS` is set and `hhea` otherwise.
 Use Liberation 2 for Arial, Times New Roman and Courier New, with compatible
-metrics. For the narrow faces, use Liberation Sans Narrow Regular and Arial
-Narrow Bold. Use Z003 Medium Italic for Caveat.
+metrics. Measure Archivo Condensed and Caveat against Arial, too: iPhones and
+many computers have no narrow or handwritten face of their own.
 
 A bold face lists the local full names first, such as `Times New Roman
 Bold`, and then the family names, such as `Times New Roman`. Chromium and

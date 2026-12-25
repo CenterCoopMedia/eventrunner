@@ -3,6 +3,8 @@
 const { FONT_SETS } = require('./theme.cjs');
 
 // Measured from the bundled font files and the matching local faces.
+// A local face is one that iPhones and most computers have, so a condensed or a
+// handwritten family has plain Arial at its own width. Android has none of them.
 // Each family lists its local counterpart and glyph range, followed by one
 // tuple per measured face: weight, size, ascent, descent and optional line gap.
 const LATIN = 'U+20-7E,U+A0-AC,U+AE-FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2026';
@@ -12,7 +14,7 @@ const AVARA = 'U+20-7E,U+A1-A3,U+A5-A9,U+AB,U+AE,U+B0-B1,U+B4,U+B6,U+B8,U+BB-CF,
 const FONT_FALLBACKS = {
   'serif-editorial': ['serif', LATIN, [400, 117.1, 88.47, 28.61], [700, 114.41, 90.55, 29.28]],
   'sans-humanist': ['sans', LATIN, [400, 92.09, 111.19, 43.43], [700, 90.61, 113.01, 44.14]],
-  'script-casual': ['script', LATIN, [400, 95.64, 100.38, 31.37]],
+  'script-casual': ['sans', LATIN, [400, 74.46, 128.93, 40.29]],
   'caslon-display': ['serif', LATIN, [400, 92.11, 105.3, 28.88]],
   'caslon-text': ['serif', LATIN, [400, 117.08, 82.85, 22.21], [700, 120.6, 80.43, 21.56]],
   'baskerville': ['serif', LATIN, [400, 125.93, 77.03, 21.44], [700, 122.63, 79.1, 22.02]],
@@ -21,7 +23,7 @@ const FONT_FALLBACKS = {
   'newsreader': ['serif', LATIN, [400, 104.6, 70.27, 25.33], [700, 106.63, 68.93, 24.85]],
   'plex-sans': ['sans', LATIN, [400, 100.17, 102.33, 27.45], [700, 97.8, 104.81, 28.12]],
   'plex-mono': ['mono', LATIN, [400, 99.98, 102.52, 27.5], [600, 99.98, 102.52, 27.5]],
-  'archivo-condensed': ['narrow', LATIN, [400, 94.95, 92.47, 22.12], [700, 94.98, 92.44, 22.11]],
+  'archivo-condensed': ['sans', LATIN, [400, 77.86, 112.77, 26.98], [700, 77.88, 112.73, 26.96]],
   'cabin': ['sans', LATIN, [400, 92.98, 103.79, 26.89], [700, 88.61, 108.9, 28.21]],
   'merriweather': ['serif', LATIN, [400, 117.62, 83.66, 23.21], [700, 114.85, 85.67, 23.77]],
   'public-sans': ['sans', LATIN, [400, 103.03, 92.2, 21.84], [700, 98.35, 96.59, 22.88]],
@@ -42,8 +44,6 @@ const LOCAL_FACES = {
   serif: ['Times New Roman', 'Liberation Serif'],
   sans: ['Arial', 'Liberation Sans'],
   mono: ['Courier New', 'Liberation Mono'],
-  narrow: ['Arial Narrow', 'Liberation Sans Narrow'],
-  script: ['Z003 Medium Italic'],
 };
 
 /**

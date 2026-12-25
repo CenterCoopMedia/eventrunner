@@ -128,6 +128,10 @@ Pull requests run the trust checks (DCO and secret scanning) plus the smallest
 path-selected tier. The repository-owned `scripts/ci/classify-changes.cjs`
 classifier emits the selections; mixed changes take the union of their tiers.
 A pull request runs that classifier from the base commit, so the pull request cannot replace the rules that select the security tiers.
+The browser tests (`e2e`) run in the merge queue, not on each pull request, and
+the queue cannot merge without them. A pull request runs them when it changes
+them, or when it has the `run-e2e` label. After you add the label, push or
+choose "Re-run all jobs".
 The `CI gate` job is the stable aggregate check for branch protection. A job
 that the classifier did not select is expected to be skipped. The gate runs
 with `always()` and rejects cancelled or failed selected tiers. A cancelled
@@ -216,6 +220,9 @@ renders it from the Markdown listed in `scripts/lib/pages-manifest.cjs`, and
 HTML has drifted from a fresh render — the same freshness rule
 `apps/web/src/generated/**` lives under. Edit the Markdown, then run
 `node scripts/build-pages.cjs` and commit both.
+
+In this table, E2E runs in the merge queue, and on a pull request only as
+[Proportional CI](#proportional-ci) says.
 
 | Changed paths | Selected tier |
 |---|---|

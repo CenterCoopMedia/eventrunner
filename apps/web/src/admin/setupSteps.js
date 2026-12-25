@@ -82,7 +82,7 @@ export const SETUP_STEPS = Object.freeze([
     slug: 'tickets',
     title: 'Connect ticket sales',
     owner: 'you',
-    todo: 'Connect your ticket provider in the Event Runner console. The site then checks that orders reach it. Never paste a provider key into this site.',
+    todo: 'Connect your ticket provider in the Event Runner console. The site then checks that orders reach it. Never paste a provider key into this site. With Stripe sales, visitors see a new event’s ticket types and prices before they sign in. The Event Runner team can turn that off for you.',
     done: 'Ticket sales are connected, or the event has no ticket provider.',
     link: { to: '/admin/ticketing', label: 'Open Ticketing' },
   },

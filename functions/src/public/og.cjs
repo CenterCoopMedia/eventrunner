@@ -581,7 +581,8 @@ async function resolveRouteSubject({ db, config, path }) {
   // A system LISTING route: read the document by id, never by path.
   if (systemId && segments.length <= 1) {
     const snap = await db.collection('cmsPages').doc(systemId).get();
-    const page = snap.exists ? snap.data() : null;
+    // The id is the document's own: not every stored record repeats it as a field.
+    const page = snap.exists ? { ...snap.data(), id: snap.id } : null;
     return isPublicPage(page, features) ? { kind: 'page', doc: page } : null;
   }
 
@@ -593,7 +594,7 @@ async function resolveRouteSubject({ db, config, path }) {
   if (!isCanonicalPagePath(path)) return null;
   const snap = await db.collection('cmsPages').where('path', '==', path).limit(1).get();
   const doc = snap.docs[0];
-  const page = doc ? doc.data() : null;
+  const page = doc ? { ...doc.data(), id: doc.id } : null;
   if (!isPublicPage(page, features)) return null;
   // A document that claims to be a system page but was found by path is
   // one whose path drifted onto a generic route. It is not served there —
