@@ -872,15 +872,20 @@ async function applyApplySpeakerPendingEdits({ db, bucket, speakerId, actor, now
  * deliberately NOT bumped: nothing about the published record changed, and
  * that timestamp exists to say when it last did.
  *
- * @param {{ db: object, speakerId: unknown, reviewedAt?: number|null }} args
+ * A photo in the queue is deleted after the commit, best-effort, as an applied
+ * edit deletes the photo it replaces.
+ *
+ * @param {{ db: object, bucket: object, speakerId: unknown, log?: Console,
+ *           reviewedAt?: number|null }} args
  * @returns {Promise<{ ok: true, speakerId: string, docPath: string } |
  *                    { ok: false, status: number, code: string, message: string }>}
  */
-async function applyDiscardSpeakerPendingEdits({ db, speakerId, reviewedAt }) {
+async function applyDiscardSpeakerPendingEdits({ db, bucket, speakerId, log = console, reviewedAt }) {
   if (!isValidDocId(speakerId)) {
     return { ok: false, status: 400, code: 'bad-request', message: 'speakerId: required' };
   }
   const ref = db.collection(SPEAKERS).doc(speakerId);
+  let discardedPhoto = null;
 
   try {
     await db.runTransaction(async (tx) => {
@@ -898,11 +903,31 @@ async function applyDiscardSpeakerPendingEdits({ db, speakerId, reviewedAt }) {
         err.conflict = refusal;
         throw err;
       }
-      tx.set(ref, { pendingEdits: null, pendingEditsAt: null, pendingEditsBy: null }, { merge: true });
+      // A queued edit of the bio alone names the live photo too, which stays.
+      const queuedPhoto = pending.headshotPath;
+      discardedPhoto = typeof queuedPhoto === 'string' && queuedPhoto !== stored.headshotPath
+        && queuedPhoto.startsWith(`speaker-photos/${speakerId}/`) ? queuedPhoto : null;
+      const claims = Array.isArray(stored.headshotDeleteClaims) ? stored.headshotDeleteClaims : [];
+      tx.set(ref, {
+        pendingEdits: null,
+        pendingEditsAt: null,
+        pendingEditsBy: null,
+        // The speaker's open page still holds the path. The claim refuses a
+        // save of it (applyUpdateOwnSpeakerProfile).
+        ...(discardedPhoto ? { headshotDeleteClaims: [...claims, discardedPhoto] } : {}),
+      }, { merge: true });
     });
   } catch (err) {
     if (err?.conflict) return { ok: false, ...err.conflict };
     throw err;
+  }
+
+  if (bucket && discardedPhoto) {
+    try {
+      await bucket.file(discardedPhoto).delete({ ignoreNotFound: true });
+    } catch (err) {
+      log.warn('discardSpeakerPendingEdits: discarded headshot cleanup failed', err);
+    }
   }
 
   return { ok: true, speakerId, docPath: `${SPEAKERS}/${speakerId}` };
@@ -1007,16 +1032,16 @@ function createApplySpeakerPendingEditsHandler({ db, bucket, auth, getConfig, no
 }
 
 /**
- * @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps
+ * @param {{ db, bucket, auth, getConfig, now?: () => number, log?: Console }} deps
  */
-function createDiscardSpeakerPendingEditsHandler({ db, auth, getConfig, now = Date.now, log = console }) {
+function createDiscardSpeakerPendingEditsHandler({ db, bucket, auth, getConfig, now = Date.now, log = console }) {
   return async function discardSpeakerPendingEdits(req, res) {
     const actor = await gateAdminPost({ auth, db, getConfig }, req, res);
     if (!actor) return;
     let result;
     try {
       result = await applyDiscardSpeakerPendingEdits({
-        db, speakerId: req.body?.speakerId, reviewedAt: readReviewedEditsAt(req.body?.pendingEditsAt),
+        db, bucket, speakerId: req.body?.speakerId, log, reviewedAt: readReviewedEditsAt(req.body?.pendingEditsAt),
       });
     } catch (err) {
       log.error('discardSpeakerPendingEdits failed', err);

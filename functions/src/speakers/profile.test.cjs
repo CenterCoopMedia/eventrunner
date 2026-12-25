@@ -1236,6 +1236,36 @@ test('applyDiscardSpeakerPendingEdits clears the queue and leaves the live field
   assert.equal(stored.pendingEditsBy, null);
 });
 
+test('applyDiscardSpeakerPendingEdits deletes the discarded photo, and an open page cannot save it again', async () => {
+  const queued = 'speaker-photos/rae/queued/photo.png';
+  const db = makeSpeakersDb(approvedWorld({
+    headshotPath: 'speaker-photos/rae/live/photo.png',
+    headshotDeleteClaims: ['speaker-photos/rae/older/photo.png'],
+    pendingEdits: { headshotPath: queued },
+  }));
+  const bucket = fakeBucket();
+  assert.equal((await applyDiscardSpeakerPendingEdits({ db, bucket, speakerId: 'rae', reviewedAt: null })).ok, true);
+  assert.deepEqual(bucket.deleted, [queued]);
+  assert.equal(db.read('speakers', 'rae').headshotPath, 'speaker-photos/rae/live/photo.png');
+  assert.deepEqual(db.read('speakers', 'rae').headshotDeleteClaims, ['speaker-photos/rae/older/photo.png', queued]);
+
+  const saved = await applyUpdateOwnSpeakerProfile({
+    db, speakerId: 'rae', uid: SPEAKER_UID, isAdmin: false, payload: { bio: 'new bio', headshotPath: queued }, actor: SPEAKER_ACTOR, now: NOW,
+  });
+  assert.equal(saved.code, 'photo-in-use');
+});
+
+test('applyDiscardSpeakerPendingEdits keeps the live photo and every file outside the speaker’s folder', async () => {
+  const live = 'speaker-photos/rae/live/photo.png';
+  for (const headshotPath of [live, null, 'default-avatars/avatar-01.svg', 'speaker-photos/rae2/live/photo.png', 'cms-images/a1/team.png']) {
+    const db = makeSpeakersDb(approvedWorld({ headshotPath: live, pendingEdits: { bio: 'queued bio', headshotPath } }));
+    const bucket = fakeBucket();
+    assert.equal((await applyDiscardSpeakerPendingEdits({ db, bucket, speakerId: 'rae', reviewedAt: null })).ok, true);
+    assert.deepEqual(bucket.deleted, [], String(headshotPath));
+    assert.equal(db.read('speakers', 'rae').headshotDeleteClaims, undefined);
+  }
+});
+
 test('applyDiscardSpeakerPendingEdits refuses when the edits were already applied or discarded', async () => {
   const db = makeSpeakersDb(approvedWorld());
   const result = await applyDiscardSpeakerPendingEdits({ db, speakerId: 'rae', reviewedAt: null });
@@ -1299,16 +1329,19 @@ test('applySpeakerPendingEdits handler is admin-gated and audits the apply', asy
 });
 
 test('discardSpeakerPendingEdits handler is admin-gated and audits the discard', async () => {
-  const db = makeSpeakersDb(approvedWorld({ pendingEdits: { bio: 'queued bio' } }));
+  const db = makeSpeakersDb(approvedWorld({ pendingEdits: { bio: 'queued bio', headshotPath: 'speaker-photos/rae/queued/photo.png' } }));
+  const bucket = fakeBucket();
   const denied = fakeRes();
-  await createDiscardSpeakerPendingEditsHandler(adminDeps(db, { admin: false }))(
+  await createDiscardSpeakerPendingEditsHandler({ ...adminDeps(db, { admin: false }), bucket })(
     adminReq({ speakerId: 'rae', pendingEditsAt: null }), denied,
   );
   assert.equal(denied.statusCode, 403);
+  assert.deepEqual(bucket.deleted, []);
 
   const ok = fakeRes();
-  await createDiscardSpeakerPendingEditsHandler(adminDeps(db))(adminReq({ speakerId: 'rae', pendingEditsAt: null }), ok);
+  await createDiscardSpeakerPendingEditsHandler({ ...adminDeps(db), bucket })(adminReq({ speakerId: 'rae', pendingEditsAt: null }), ok);
   assert.equal(ok.statusCode, 200);
+  assert.deepEqual(bucket.deleted, ['speaker-photos/rae/queued/photo.png']);
   assert.equal(db.read('speakers', 'rae').bio, 'old bio');
   assert.equal(db.read('speakers', 'rae').pendingEdits, null);
   const logs = db.ids('admin_logs').map((id) => db.read('admin_logs', id));
