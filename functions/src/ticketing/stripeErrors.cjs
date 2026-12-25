@@ -11,4 +11,16 @@ function stripeErrorDetails(error) {
   return details;
 }
 
-module.exports = { stripeErrorDetails };
+/**
+ * A Stripe error that is a final refusal of this request, not a lost answer.
+ * Another request can hold or have used the same idempotency key (409, or an
+ * idempotency error), so that answer says nothing about what exists.
+ */
+function isRefusal(err) {
+  const status = Number(err?.statusCode);
+  if ([408, 409, 429].includes(status) || err?.type === 'StripeIdempotencyError') return false;
+  if (err?.type === 'StripeInvalidRequestError' || err?.type === 'StripeCardError' || err?.type === 'StripePermissionError') return true;
+  return Number.isInteger(status) && status >= 400 && status < 500;
+}
+
+module.exports = { stripeErrorDetails, isRefusal };

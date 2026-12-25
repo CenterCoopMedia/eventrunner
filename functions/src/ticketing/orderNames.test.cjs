@@ -42,10 +42,11 @@ async function paidOrder() {
 
 const refund = (id, amount, status = 'succeeded') => ({ id, amount, status, currency: 'usd', payment_intent: 'pi_1', created: 1 });
 
+const notListed = (order) => Object.keys(order).filter((field) => ![...KEPT, ...REMOVED, 'seats'].includes(field));
+
 test('every field of a paid order is listed as kept or removed', async () => {
   const site = await paidOrder();
-  const listed = new Set([...KEPT, ...REMOVED, 'seats']);
-  assert.deepEqual(Object.keys(site.order()).filter((field) => !listed.has(field)), []);
+  assert.deepEqual(notListed(site.order()), []);
   assert.deepEqual(KEPT.filter((field) => REMOVED.includes(field)), []);
   assert.deepEqual(Object.keys(site.order().seats[0]).filter((field) => !KEPT_ON_SEAT.includes(field)).sort(), ['email', 'firstName', 'lastName']);
 });
@@ -76,6 +77,17 @@ test('an order without names keeps its money, and later refunds and disputes bri
     env: { EVENT_STRIPE_MODE: 'test', EVENT_TICKETING_EVENT_ID: before.eventId, EVENT_STRIPE_ACCOUNT_ID: before.stripeAccountId },
   });
   assert.equal(answer.sent, 0);
+});
+
+test('an order that Stripe refused stays finished without its names', async () => {
+  const { db, deps, provider } = setup({ create() { throw Object.assign(new Error('Refused'), { statusCode: 400, type: 'StripeInvalidRequestError' }); } });
+  assert.equal((await checkout(deps)).body.error.code, 'checkout-refused');
+  const [id] = db.ids('ticket_orders');
+  const order = db.read('ticket_orders', id);
+  assert.equal(isOrderSettled(order), true);
+  assert.deepEqual(notListed(order), []);
+  await db.collection('ticket_orders').doc(id).set(orderWithoutNames(order, AT));
+  assert.equal((await reconcileStripeOrder({ db, orderId: id, provider, now: () => AT })).complete, true);
 });
 
 test('an order waits while its money is not final', () => {

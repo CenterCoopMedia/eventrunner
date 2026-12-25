@@ -201,8 +201,21 @@ function createStripeProvider({ env = process.env, db, stripeClient, now = () =>
           params.automatic_tax?.enabled === true || params.adaptive_pricing?.enabled !== false) {
         throw new Error('Checkout request does not match the configured hosted ticket payment policy.');
       }
-      await assertAccount();
-      return sdk().checkout.sessions.create(params, { idempotencyKey });
+      // The SDK sends a request again after a lost answer, a closed connection even with no retries set.
+      // `sends` tells recoverCheckoutAttempt what an error can say about a payment page.
+      const stripe = sdk();
+      let sends = 0;
+      const count = (sent) => { if (sent.idempotency_key === idempotencyKey) sends += 1; };
+      stripe.on('request', count);
+      try {
+        await assertAccount();
+        return await stripe.checkout.sessions.create(params, { idempotencyKey });
+      } catch (err) {
+        err.sends = sends;
+        throw err;
+      } finally {
+        stripe.off('request', count);
+      }
     },
 
     /** A hosted payment page for one issued invoice (#519); see isInvoiceCheckoutRequest. */

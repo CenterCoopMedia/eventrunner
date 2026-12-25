@@ -16,17 +16,27 @@ const { validateTicketCatalog, hasOpenPaidSales } = require('shared/ticketCommer
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { CATALOG, CONNECTION, CURRENT } = require('./stripeCommerce.cjs');
 
-/** Mark the connection ended once. A later refusal keeps the first record. */
-async function endStripeConnection(db, now) {
+/** Mark the connection ended once, with where a new connection is. A later refusal keeps the first record. */
+async function endStripeConnection(db, now, reconnect = null) {
   return db.runTransaction(async (tx) => {
     const policy = await checkDemoWrites({ db, transaction: tx });
     throwIfDemoPolicyUnavailable(policy);
     if (!policy.ok) return false;
     const ref = db.collection(CATALOG).doc(CONNECTION);
     if ((await tx.get(ref)).data()?.ended === true) return false;
-    tx.set(ref, { ended: true, at: now() });
+    tx.set(ref, { ended: true, at: now(), ...(reconnect ? { reconnect: { state: reconnect, at: now() } } : {}) });
     return true;
   });
+}
+
+/**
+ * After Stripe refused a payment page: close paid sales when Stripe says that
+ * the account takes no payments. confirmStripeConnection then tells the Owners
+ * and opens paid sales again when Stripe allows payments.
+ */
+async function closeWithoutPayments({ db, provider, now }) {
+  const account = await provider.checkAccount();
+  if (account?.chargesEnabled === false) await endStripeConnection(db, now, 'ready');
 }
 
 /**
@@ -114,4 +124,4 @@ async function confirmStripeConnection({ db, provider, notifyOperator, now = () 
   return news === OPEN;
 }
 
-module.exports = { endStripeConnection, alertEndedStripeConnection, confirmStripeConnection };
+module.exports = { endStripeConnection, closeWithoutPayments, alertEndedStripeConnection, confirmStripeConnection };

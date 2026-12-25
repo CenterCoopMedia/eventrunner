@@ -28,6 +28,7 @@ const REFUSALS = Object.freeze({
   'catalog-changed': 'Los precios o las condiciones de las entradas cambiaron. Revísalos antes de continuar.',
   'invalid-checkout': 'Revisa las entradas y los datos de cada asistente e inténtalo de nuevo.',
   'idempotency-conflict': 'Esta solicitud ya pertenece a otro pedido. Reanuda el pedido original.',
+  'checkout-refused': 'Stripe no aceptó este pedido. No se te cobró nada y no tienes entradas reservadas. Inténtalo más tarde o comunícate con los organizadores.',
   'sales-closed': 'La venta de entradas está cerrada en este momento.',
   'sold-out': 'No quedan suficientes entradas o extras para este pedido.',
   'ticket-unavailable': 'Un tipo de entrada que elegiste no está disponible.',

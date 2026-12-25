@@ -80,6 +80,7 @@ const AUDIT_LABELS = {
   'payment-notice-sent': 'Bank payment email sent',
   'payment-notice-needs-attention': 'Bank payment email needs attention',
   'hold-released': 'Held seats released',
+  'checkout-refused': 'Stripe refused the payment page, and the seats went back on sale',
   comp: 'Complimentary tickets issued',
   order_reserved: 'Order placed',
   free_order: 'Free order placed',
