@@ -8,11 +8,12 @@ import ProfileSidebar from '../components/ProfileSidebar.jsx';
 import { waitsForTicket } from '../lib/registrationStatusLabels.js';
 import MyTickets from './MyTickets.jsx';
 
-const site = vi.hoisted(() => ({ ticketing: {}, event: {}, account: {}, auth: { user: { uid: 'reader', emailVerified: true }, loading: false } }));
+const site = vi.hoisted(() => ({ ticketing: {}, account: {}, sale: null, auth: { user: { uid: 'reader', emailVerified: true }, loading: false } }));
 vi.mock('@generated/eventConfig.js', async (original) => ({ ...await original(), ticketing: site.ticketing }));
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => site.auth }));
-vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: site.event, features: {}, badges: {} }) }));
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Test event' }, features: {}, badges: {} }) }));
 vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => site.account }));
+vi.mock('../lib/useRegistrationLink.js', async (original) => ({ ...await original(), useRegistrationLink: () => site.sale }));
 vi.mock('../lib/ticketingCommerce.js', async (original) => ({ ...await original(), ticketingRequest: async () => ({ tickets: [], nextCursor: null }) }));
 
 const account = (changes = {}, attendeeAccess = false) => ({
@@ -20,9 +21,9 @@ const account = (changes = {}, attendeeAccess = false) => ({
 });
 
 beforeEach(() => {
-  Object.assign(site.ticketing, { provider: 'stripe', catalogPublished: true });
-  site.event = { name: 'Test event' };
+  Object.assign(site.ticketing, { provider: 'stripe' });
   site.account = account();
+  site.sale = { url: '/tickets', native: true };
 });
 
 const showTickets = async () => {
@@ -57,9 +58,10 @@ it('leads from the empty tickets page to the ticket sale', async () => {
 });
 
 it.each([
-  ['another ticket service', () => { site.ticketing.provider = 'eventbrite'; }],
-  ['no published tickets', () => { site.ticketing.catalogPublished = false; }],
-  ['an event that is over', () => { site.event = { name: 'Test event', announcedAt: '2019-01-01T00:00', timezone: 'UTC', days: [{ id: 'd', date: '2020-01-01', startTime: '09:00', endTime: '17:00' }] }; }],
+  ['no tickets on sale', () => { site.sale = null; }],
+  ['another ticket service', () => { site.ticketing.provider = 'eventbrite'; site.sale = { url: 'https://tickets.example.test/' }; }],
+  ['a speaker', () => { site.account = account({ speakerId: 'speaker' }, true); }],
+  ['a site team member', () => { site.account = account({ role: 'site_team' }); }],
 ])('offers no ticket sale with %s', async (_name, change) => {
   change();
   await showTickets();
