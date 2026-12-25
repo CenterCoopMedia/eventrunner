@@ -133,6 +133,16 @@ or an unsubscribe on an announcement cannot hold back a sign-in code.
    (`YYYY-MM-DD`). Nothing is held until then, and nothing sent before that date counts. Do it
    after the list is correct. A date more than two days ahead is ignored. If Postmark does not
    answer, sends go on.
+
+   To read a site's numbers without opening its admin (read only; the token is not printed):
+
+   ```sh
+   curl -sS "https://api.postmarkapp.com/stats/outbound?fromdate=$(date -u -d '30 days ago' +%F)" \
+     -H 'Accept: application/json' \
+     -H @<(printf 'X-Postmark-Server-Token: '; gcloud secrets versions access latest \
+       --secret=EMAIL_PROVIDER_API_KEY --project=<GCP_PROJECT_ID>) \
+     | jq '{Sent, Bounced, SpamComplaints}'
+   ```
 5. Register the delivery webhook on this stream too (section 5), with **SubscriptionChange** on as
    well, so a Postmark opt-out also becomes the application's suppression record and the next
    recipient count leaves that address out. The same record takes a person off the event email

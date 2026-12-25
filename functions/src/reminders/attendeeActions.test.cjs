@@ -246,6 +246,22 @@ test('approve refuses when announcement email cannot be sent', async () => {
   assert.equal(db.read(SCHEDULES, 'attendees').enabled, undefined);
 });
 
+test('a hold on announcement email shows its reason and does not stop an approval, which sends nothing (issue 671)', async () => {
+  const db = seed();
+  const provider = {
+    name: 'postmark',
+    async send() { assert.fail('must not send'); },
+    async sendBatch() { assert.fail('must not send'); },
+    async getMessageStream() { return { found: true, archived: false, type: 'Broadcasts', unsubscribeHandling: 'Postmark' }; },
+    async getDeliveryCounts() { return { sent: 100, bounced: 10, complaints: 0 }; },
+  };
+  await approve(db, { provider });
+  assert.equal(db.read(SCHEDULES, 'attendees').enabled, true);
+  const { channel } = (await call(db, { action: 'get' }, { provider })).body;
+  assert.equal(channel.canSend, false);
+  assert.match(channel.blocker, /on hold/);
+});
+
 test('a wording or settings change while on pauses the schedule; turning it off clears the pause', async () => {
   const db = seed();
   await approve(db);
