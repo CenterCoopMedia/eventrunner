@@ -358,3 +358,14 @@ export async function openAdminGroups(page) {
     await closed.first().click();
   }
 }
+
+/** The words of a heading that stand on more than one line. */
+export const brokenWords = (heading) => heading.evaluate((node) => {
+  const text = node.firstChild;
+  return [...text.data.matchAll(/[^\s-]+/g)].filter(({ 0: word, index }) => {
+    const range = globalThis.document.createRange();
+    range.setStart(text, index);
+    range.setEnd(text, index + word.length);
+    return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1;
+  }).map(([word]) => word);
+});

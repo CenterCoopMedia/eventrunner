@@ -1150,23 +1150,24 @@ test('a site draws the phone header it has until its theme names another (issue 
 });
 
 test('a site draws the plain home page until its theme names another look (issue 2055)', () => {
-  const { THEME_HOME_LOOKS, resolveHomeLook, resolveFloorPlan, resolveWallLabel, siteLookInUse } = require('../themeAppearance.cjs');
+  const { THEME_HOME_LOOKS, resolveHomeLook, resolveHomeForm, resolveRoomView, siteLookInUse } = require('../themeAppearance.cjs');
   for (const theme of [undefined, {}, { homeLook: 'plain' }, { homeLook: 'sideways' }]) {
     assert.equal(resolveHomeLook(theme), 'plain');
     assert.equal(siteLookInUse(theme), false, 'a plain site does not download the look stylesheet');
   }
   assert.equal(resolveHomeLook({ homeLook: 'centered' }), 'centered');
   assert.equal(resolveHomeLook({ homeLook: 'left' }), 'left');
-  // Gallery has one arrangement of its own, for both card looks (issue 550).
+  // Gallery and Listings each have one arrangement of their own, for both card
+  // looks (issue 550). The room view follows the schedule's own choice, not the
+  // home page's.
   for (const homeLook of THEME_HOME_LOOKS) {
-    const theme = { preset: 'gallery', homeLook };
-    assert.equal(resolveHomeLook(theme), homeLook === 'plain' ? 'plain' : 'left');
-    assert.equal(resolveWallLabel(theme), homeLook !== 'plain');
-    assert.equal(resolveWallLabel({ preset: 'civic', homeLook }), false);
-    // The floor plan follows the schedule's own choice, not the home page's.
-    assert.equal(resolveFloorPlan(theme), false);
-    assert.equal(resolveFloorPlan({ ...theme, scheduleLayout: 'cards' }), true);
-    assert.equal(resolveFloorPlan({ preset: 'civic', homeLook, scheduleLayout: 'cards' }), false);
+    for (const [preset, form, view] of [['gallery', 'wall-label', 'floor-plan'], ['listings', 'lower-third', 'listings'], ['civic', null, null]]) {
+      const theme = { preset, homeLook };
+      if (form) assert.equal(resolveHomeLook(theme), homeLook === 'plain' ? 'plain' : 'left');
+      assert.equal(resolveHomeForm(theme), homeLook === 'plain' ? null : form);
+      assert.equal(resolveRoomView(theme), null);
+      assert.equal(resolveRoomView({ ...theme, scheduleLayout: 'cards' }), view);
+    }
   }
   assert.equal(siteLookInUse({ homeLook: 'centered' }), true);
   assert.equal(siteLookInUse({ homeLook: 'left' }), true);

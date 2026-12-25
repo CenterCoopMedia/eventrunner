@@ -86,16 +86,24 @@ function Talk({ talk, parent, eventConfig, features, search, language, text }) {
   );
 }
 
+/** "hasta" before an end time: "hasta la 1:00", "hasta las 9:30", and "hasta sáb 1:00" for an end on another day. */
+function untilWord(label) {
+  if (!/^\d/.test(label)) return 'hasta';
+  return /^0?1\D/.test(label) ? 'hasta la' : 'hasta las';
+}
+
 /**
  * @param {{ session: object, eventConfig: object, features?: object,
  *           bookmarked?: boolean, backIssue?: boolean, talks?: object[],
  *           savedCount?: number, state?: 'running' | 'finished' | 'cancelled' | null,
  *           typeSlot?: number, titleLevel?: 3 | 4, room?: string|null,
- *           parent?: object, lead?: import('react').ReactNode, style?: object }} props
+ *           parent?: object, lead?: import('react').ReactNode, underStart?: boolean,
+ *           style?: object }} props
  *   `room` is the room whose heading the card is under, so the card names
  *   its place only where that says more. `parent` is the session it is a
  *   part of, when that one is in another room. `lead` stands above the card's
- *   first line.
+ *   first line. `underStart` is for a card whose start time stands large over
+ *   it: the card's own line then shows the end only.
  */
 export default function SessionTile({
   session,
@@ -111,6 +119,7 @@ export default function SessionTile({
   room: headRoom = null,
   parent = null,
   lead = null,
+  underStart = false,
   style,
 }) {
   const Title = `h${titleLevel}`;
@@ -199,11 +208,16 @@ export default function SessionTile({
             {range ? (
               <span className="session-tile__fact">
                 <ActionIcon name="clock" />
-                <span>
+                {underStart && range.endLabel ? (
+                  <span>
+                    <span className="sr-only"><time dateTime={range.startIso}>{range.startLabel}</time> </span>
+                    {text('to', untilWord(range.endLabel))} <time dateTime={range.endIso}>{range.endLabel}</time>
+                  </span>
+                ) : <span>
                   <time dateTime={range.startIso}>{range.startLabel}</time>
                   {range.endLabel ? <>–<time dateTime={range.endIso}>{range.endLabel}</time></> : null}
                   {range.zone ? ` ${range.zone}` : null}
-                </span>
+                </span>}
               </span>
             ) : (
               <span className="session-tile__fact">

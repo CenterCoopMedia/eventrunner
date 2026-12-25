@@ -46,7 +46,7 @@ describe('EventHero artwork', () => {
   });
 
   it('hangs a wall label beside the picture that repeats the event for the eye only (issue 550)', () => {
-    const hero = (props) => render(<EventHero name="River Summit" dates="March 15–16" place="Millbrook" tagline="Come along" image={IMAGE} wallLabel {...props}><button>Get tickets</button></EventHero>).container;
+    const hero = (props) => render(<EventHero name="River Summit" dates="March 15–16" place="Millbrook" tagline="Come along" image={IMAGE} form="wall-label" {...props}><button>Get tickets</button></EventHero>).container;
     const label = hero().querySelector('.event-hero--label .event-hero__label');
     expect(label).toContainElement(screen.getByRole('button', { name: 'Get tickets' }));
     expect(label).toContainElement(screen.getByText('Come along'));
@@ -55,6 +55,19 @@ describe('EventHero artwork', () => {
     expect(hero({ logo: '/logo.svg', logoPlacement: 'instead' }).querySelector('.event-hero__label [aria-hidden="true"]').textContent).toBe('March 15–16Millbrook');
     // A picture placed elsewhere in Branding keeps that layout.
     expect(hero({ layout: 'banner' }).querySelector('.event-hero__label')).toBeNull();
+  });
+
+  it('sets the name in lines at the picture’s foot and the rest under it (issue 550)', () => {
+    const hero = (props) => render(<EventHero name="River Summit" dates="March 15–16" tagline="Come along" image={IMAGE} form="lower-third" {...props}><button>Get tickets</button></EventHero>).container;
+    const third = hero().querySelector('.event-hero--third');
+    // Each line of the name has its own plate, so the name is one inline box.
+    expect(third.querySelector('.event-hero__title > span')).toHaveTextContent('River Summit');
+    expect(third.querySelector('.event-hero__under')).toContainElement(screen.getByRole('button', { name: 'Get tickets' }));
+    expect(third.querySelector('.event-hero__under')).toHaveTextContent('Come along');
+    // Without a picture the plates stand on the page.
+    expect(hero({ image: null }).querySelector('.event-hero--third .event-hero__title > span')).not.toBeNull();
+    // A picture placed elsewhere in Branding keeps that layout.
+    expect(hero({ layout: 'banner' }).querySelector('.event-hero--third')).toBeNull();
   });
 
   describe('a picture made for dark (issue 2055)', () => {
