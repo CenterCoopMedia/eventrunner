@@ -18,11 +18,13 @@
 // post, and only on the reader's own action.
 //
 // VALIDATION. The shared contract (shared/socialPost) counts the trimmed
-// text in UTF-16 code units. A refused send marks the field and moves focus
-// to it; a refusal that is not about the text moves focus to its message.
+// text in UTF-16 code units. The form shows the count only near the limit,
+// after the buttons, so the count moves nothing under the cursor. A refused
+// send marks the field and moves focus to it; a refusal that is not about
+// the text moves focus to its message.
 // The button stays enabled until a request starts, and is disabled while it
 // runs, so a second press cannot send twice.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   MAX_SOCIAL_REQUEST_BYTES,
   MAX_SOCIAL_TEXT_LENGTH,
@@ -38,6 +40,8 @@ import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
 import BusyLabel from './BusyLabel.jsx';
 
 const LIMIT_TEXT = MAX_SOCIAL_TEXT_LENGTH.toLocaleString('en-US');
+/** From here on the form shows how long the text is. */
+const COUNT_FROM = MAX_SOCIAL_TEXT_LENGTH * 0.9;
 
 /** The field error for `text`, or null when it may be sent. */
 export function draftError(text, parentPostId) {
@@ -63,6 +67,7 @@ export function draftError(text, parentPostId) {
 export default function PostComposer({ user, parentPostId = null, onPosted, onUnavailable, kept = null }) {
   const { text: words } = usePublicLanguage();
   const reply = parentPostId !== null;
+  const countId = useId();
   const formRef = useRef(null);
   const messageRef = useRef(null);
   const alive = useRef(true);
@@ -132,13 +137,13 @@ export default function PostComposer({ user, parentPostId = null, onPosted, onUn
   }
 
   const length = socialTextLength(text);
+  const counted = length >= COUNT_FROM;
   const action = reply ? words('Post reply', 'Publicar respuesta') : words('Post', 'Publicar');
   return (
     <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-xs">
       <TextAreaField
         label={reply ? words('Your reply', 'Tu respuesta') : words('Write a post', 'Escribe una publicación')}
-        hint={words(`Plain text. Up to ${LIMIT_TEXT} characters; ${length.toLocaleString('en-US')} used. Links that start with http:// or https:// open in a new tab.`,
-          `Texto sin formato. Hasta ${LIMIT_TEXT} caracteres; llevas ${length.toLocaleString('en-US')}. Los enlaces que empiezan por http:// o https:// se abren en otra pestaña.`)}
+        noteId={counted ? countId : undefined}
         value={text}
         onChange={(next) => {
           setText(next);
@@ -153,7 +158,7 @@ export default function PostComposer({ user, parentPostId = null, onPosted, onUn
           {words(...postRefusalWords(refusal.message))}
         </p>
       ) : null}
-      <div className="flex flex-wrap gap-xs">
+      <div className="flex flex-wrap items-center gap-xs">
         <button type="submit" className={primaryActionClass} aria-disabled={sending || undefined} aria-busy={sending || undefined}>
           <BusyLabel busy={sending} pending={reply ? words('Sending your reply…', 'Enviando tu respuesta…') : words('Sending your post…', 'Enviando tu publicación…')}>{action}</BusyLabel>
         </button>
@@ -161,6 +166,11 @@ export default function PostComposer({ user, parentPostId = null, onPosted, onUn
           <button type="button" className={secondaryActionClass} onClick={discard}>
             {words('Discard draft', 'Descartar borrador')}
           </button>
+        ) : null}
+        {counted ? (
+          <p id={countId} className="text-caption text-text-secondary">
+            {words(`${length.toLocaleString('en-US')} of ${LIMIT_TEXT} characters`, `${length.toLocaleString('en-US')} de ${LIMIT_TEXT} caracteres`)}
+          </p>
         ) : null}
       </div>
       <p role="status" className="text-caption text-text-secondary">

@@ -52,6 +52,10 @@ const CHOICES = {
     { value: 'save-last', name: 'Save after the description', summary: 'The link to copy stands under the title. Save, calendar and reactions follow the description, as now.', shapes: [[8, 5, 34, 5], [8, 13, 14, 5, 'outline'], [8, 22, 48], [8, 26, 44], [8, 32, 10], [22, 32, 10]] },
     { value: 'save-first', name: 'Save under the title', summary: 'Save is a button under the title, with the calendar and the link to copy beside it. Reactions follow the description.', shapes: [[8, 5, 34, 5], [8, 13, 14, 5, 'outline'], [26, 14, 10], [40, 14, 10], [8, 24, 48], [8, 28, 44], [8, 32, 40]] },
   ],
+  attendeesPage: [
+    { value: 'feed-first', name: 'Feed first', summary: 'The attendee feed is at the top, with the search and the names after it, as now.', shapes: [[4, 4, 36, 10, 'outline'], [4, 16, 10, 3], [4, 23, 36, 4, 'faint'], [4, 30, 30], [4, 34, 26], [46, 4, 14, 32, 'outline']] },
+    { value: 'people-first', name: 'People first', summary: 'The search and the names are at the top. The attendee feed is beside them, or after them on a phone.', shapes: [[4, 4, 36, 4, 'faint'], [4, 12, 30], [4, 17, 26], [4, 22, 32], [4, 27, 24], [4, 32, 28], [46, 4, 14, 10, 'outline'], [46, 18, 14, 10, 'outline'], [46, 30, 7, 3]] },
+  ],
 };
 
 /** Field → legend, in the order the form shows them. */
@@ -64,6 +68,7 @@ export const SITE_STYLE_LEGENDS = Object.freeze({
   headlineAccent: 'Headline accent',
   scheduleLayout: 'Schedule layout',
   sessionPage: 'Session page',
+  attendeesPage: 'Attendees page',
 });
 
 export const SITE_STYLE_CHOICES = Object.freeze(CHOICES);

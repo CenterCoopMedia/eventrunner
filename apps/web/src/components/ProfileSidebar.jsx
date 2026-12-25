@@ -26,8 +26,9 @@ const VISIBILITY_LABELS = {
   private: ['Hidden from the directory', 'Fuera del directorio'],
 };
 
+// In a grid row beside a long page the card is as high as its own text.
 const cardClass =
-  'rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md';
+  'self-start rounded-brand-lg border-hairline border-rule-hairline bg-surface-alt p-md';
 
 // The card's own heading: the section-heading step every other block-level
 // heading on the site uses (EmptyState, SessionMaterialsList).

@@ -22,7 +22,9 @@
 // removed reply is a placeholder with no text and no author.
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
+import { resolveSiteStyle } from 'shared/themeAppearance';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
+import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
@@ -58,10 +60,16 @@ function failedState(prev, key, empty, error) {
 const backLinkClass =
   `${textControlStateClass} touch-target inline-flex items-center font-data text-caption font-medium text-text-primary underline underline-offset-4`;
 
+/** The feed's address. Where people come first, it is the feed's heading: on a phone the names stand above it. */
+function useFeedAddress() {
+  const { theme } = useEventConfig();
+  return resolveSiteStyle(theme).attendeesPage === 'people-first' ? '/attendees#attendee-feed-title' : '/attendees';
+}
+
 function BackToFeed() {
   const { text } = usePublicLanguage();
   return (
-    <Link to="/attendees" className={backLinkClass}>
+    <Link to={useFeedAddress()} className={backLinkClass}>
       {text('Back to the attendee feed', 'Volver al muro de asistentes')}
     </Link>
   );
@@ -69,6 +77,7 @@ function BackToFeed() {
 
 export default function AttendeeThread() {
   const { text } = usePublicLanguage();
+  const feedAddress = useFeedAddress();
   const { postId: rawId } = useParams();
   const postId = isPostId(rawId) ? rawId : null;
   const { access, resolving, compose, feedKey: readerKey, user } = useSocialAccess();
@@ -161,7 +170,7 @@ export default function AttendeeThread() {
       <EmptyState
         title={text('This post link is not valid', 'El enlace a esta publicación no es válido')}
         description={text('Go back to the attendee feed to find the post.', 'Vuelve al muro de asistentes para encontrarla.')}
-        action={<Link to="/attendees" className={primaryActionClass}>{text('Go to the attendee feed', 'Ir al muro de asistentes')}</Link>}
+        action={<Link to={feedAddress} className={primaryActionClass}>{text('Go to the attendee feed', 'Ir al muro de asistentes')}</Link>}
       />
     );
   } else if ((root.root === undefined && root.failed) || (entries === null && thread.failed)) {
@@ -235,7 +244,7 @@ export default function AttendeeThread() {
                   : text('Replies are closed because the original post was removed.', 'Las respuestas están cerradas porque se eliminó la publicación original.')}
               </p>
             ) : compose ? (
-              <Suspense fallback={<LoadingState label={text('Loading the reply form…', 'Cargando el formulario…')} />}>
+              <Suspense fallback={<LoadingState pageLoad label={text('Loading the reply form…', 'Cargando el formulario…')} />}>
                 <PostComposer
                   key={feedKey}
                   user={user}

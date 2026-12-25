@@ -467,6 +467,8 @@ function resolveThemeOptions(theme) {
  *   start times with a filter bar that stays in reach.
  * - sessionPage: today's page with Save after the description, or Save as a
  *   button under the title.
+ * - attendeesPage: today's page with the feed before the directory, or the
+ *   directory first. A new site starts on the second (scripts/lib/theme.cjs).
  */
 const THEME_SITE_STYLE_FIELDS = Object.freeze({
   movement: Object.freeze(['off', 'gentle', 'lively']),
@@ -476,6 +478,7 @@ const THEME_SITE_STYLE_FIELDS = Object.freeze({
   headlineAccent: Object.freeze(['none', 'handwritten']),
   scheduleLayout: Object.freeze(['list', 'cards']),
   sessionPage: Object.freeze(['save-last', 'save-first']),
+  attendeesPage: Object.freeze(['feed-first', 'people-first']),
 });
 
 /**
@@ -485,7 +488,7 @@ const THEME_SITE_STYLE_FIELDS = Object.freeze({
  * @param {object} theme
  * @returns {{ movement: string, loadingScreen: string, cards: string,
  *             buttons: string, headlineAccent: string, scheduleLayout: string,
- *             sessionPage: string }}
+ *             sessionPage: string, attendeesPage: string }}
  */
 function resolveSiteStyle(theme) {
   const out = {};

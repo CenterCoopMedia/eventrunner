@@ -10,13 +10,14 @@ import { onSnapshot } from 'firebase/firestore';
 let features;
 let badgesConfig;
 let eventConfig;
+let theme;
 let profileValue;
 let authValue;
 const subscribeDirectoryMock = vi.fn();
 const reportCustomBadgeMock = vi.fn();
 
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
-  useEventConfig: () => ({ features, badges: badgesConfig, eventConfig }),
+  useEventConfig: () => ({ features, badges: badgesConfig, eventConfig, theme }),
 }));
 vi.mock('../contexts/AuthContext.jsx', async () => {
   const { createContext } = await import('react');
@@ -42,17 +43,20 @@ vi.mock('../contexts/ContentContext.jsx', () => ({
 // this file covers the directory, which the feed leaves unchanged, and the
 // failure the feed reports to the page's route result.
 let feedFails = false;
+let feedOpens = false;
 vi.mock('../components/AttendeeFeed.jsx', async () => {
   const { useLayoutEffect } = await import('react');
   return {
-    default: function AttendeeFeed({ onFailedChange }) {
+    default: function AttendeeFeed({ onFailedChange, onOpenChange }) {
       const failed = feedFails;
+      const open = feedOpens;
+      useLayoutEffect(() => { onOpenChange(open); }, [onOpenChange, open]);
       useLayoutEffect(() => {
         if (!failed) return undefined;
         onFailedChange(true);
         return () => onFailedChange(false);
       }, [failed, onFailedChange]);
-      return null;
+      return open ? <h2>The feed</h2> : null;
     },
   };
 });
@@ -80,6 +84,8 @@ function pushProfiles(profiles) {
 beforeEach(() => {
   sessionStorage.clear();
   feedFails = false;
+  feedOpens = false;
+  theme = {};
   features = { attendeeDirectory: true, publicAttendeeProfiles: false, badges: false };
   badgesConfig = null;
   eventConfig = { legal: { conductEmail: null, supportEmail: null } };
@@ -731,6 +737,42 @@ describe('directory search and organization filter', () => {
     expect(screen.getByRole('link', { name: 'Zeke Alvarez' })).toBeVisible();
   });
 
+  it('offers the organization filter from two organizations on, and forgets a saved one below that', () => {
+    const view = renderPage();
+    pushProfiles(PEOPLE);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Acme News (2)' }));
+
+    view.unmount();
+    renderPage();
+    pushProfiles([PEOPLE[0], { id: 'u4', displayName: 'Zeke Alvarez' }]);
+    expect(screen.queryByRole('group', { name: 'Organization' })).toBeNull();
+    // The saved filter has no control to clear it, so it hides nobody.
+    expect(screen.getByRole('link', { name: 'Zeke Alvarez' })).toBeVisible();
+  });
+
+  it('folds the organization filter behind one line on a phone where people come first, and names what is on', () => {
+    theme = { attendeesPage: 'people-first' };
+    renderPage();
+    pushProfiles(PEOPLE);
+    const line = screen.getByRole('button', { name: 'Organization: all' });
+    const panel = document.getElementById(line.getAttribute('aria-controls'));
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    expect(panel).toHaveClass('max-sm:hidden');
+
+    fireEvent.click(line);
+    expect(line).toHaveAttribute('aria-expanded', 'true');
+    expect(panel).not.toHaveClass('max-sm:hidden');
+    fireEvent.click(within(panel).getByRole('checkbox', { name: 'Acme News (2)' }));
+    expect(line).toHaveTextContent('Organization: Acme News');
+  });
+
+  it('leaves the organization filter open where the feed comes first', () => {
+    renderPage();
+    pushProfiles(PEOPLE);
+    expect(screen.queryByRole('button', { name: /^Organization:/ })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Acme News (2)' })).toBeVisible();
+  });
+
   it('an empty result states what was searched', () => {
     renderPage();
     pushProfiles(PEOPLE);
@@ -738,5 +780,36 @@ describe('directory search and organization filter', () => {
     fireEvent.change(screen.getByLabelText('Search the directory'), { target: { value: 'nobody' } });
     expect(screen.getByRole('heading', { name: 'No attendees match' })).toBeInTheDocument();
     expect(screen.getByText(/Nothing in the directory matches “nobody”/)).toBeInTheDocument();
+  });
+});
+
+describe('what comes first (issue 2745)', () => {
+  const PEOPLE = [{ id: 'u1', displayName: 'Amara Diallo' }];
+
+  it.each([
+    // A site from before the choice existed keeps its page.
+    [{ preset: 'sketchbook' }, false],
+    [{ attendeesPage: 'feed-first' }, false],
+    [{ attendeesPage: 'people-first' }, true],
+  ])('with %o the people come before the feed: %s', (saved, peopleFirst) => {
+    theme = saved;
+    feedOpens = true;
+    renderPage();
+    pushProfiles(PEOPLE);
+    const feed = screen.getByRole('heading', { name: 'The feed' });
+    const person = screen.getByRole('link', { name: 'Amara Diallo' });
+    expect(Boolean(person.compareDocumentPosition(feed) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(peopleFirst);
+    // Beside the people the feed is out of the directory's own column, with a way to it beside the title.
+    expect(screen.getByRole('article').contains(feed)).toBe(!peopleFirst);
+    const jump = screen.queryByRole('link', { name: 'Attendee feed' });
+    if (peopleFirst) expect(jump).toHaveAttribute('href', '/#attendee-feed-title');
+    else expect(jump).toBeNull();
+  });
+
+  it('has no link to a feed that this reader cannot read', () => {
+    theme = { attendeesPage: 'people-first' };
+    renderPage();
+    pushProfiles(PEOPLE);
+    expect(screen.queryByRole('link', { name: 'Attendee feed' })).toBeNull();
   });
 });

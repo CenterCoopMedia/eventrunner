@@ -15,4 +15,11 @@
   .attendee-index__group:focus-within {
     content-visibility: visible;
   }
+  /* The first screen is measured in the frame that draws it. Skipped first, a
+     group and its entries count at their estimates, and the real heights, such
+     as a phone's two-line entries, then move the rest of the page (#2745). */
+  .attendee-index__group:nth-child(-n + 6),
+  .attendee-index__group:nth-child(-n + 6) .attendee-index__entry:nth-child(-n + 12) {
+    content-visibility: visible;
+  }
 }

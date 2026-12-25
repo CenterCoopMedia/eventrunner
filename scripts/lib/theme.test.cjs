@@ -60,6 +60,12 @@ test('a new site starts on session cards, and a theme with no saved layout draws
   assert.equal(resolveSiteStyle(saved).scheduleLayout, 'list');
 });
 
+test('a new site starts with the people on the Attendees page, and a theme with no saved order with the feed (issue 2745)', () => {
+  assert.equal(resolveSiteStyle(defaultTheme()).attendeesPage, 'people-first');
+  const { attendeesPage: _order, ...saved } = defaultTheme();
+  assert.equal(resolveSiteStyle(saved).attendeesPage, 'feed-first');
+});
+
 test('the seed starts on the default preset, with its palette materialized', () => {
   const theme = defaultTheme();
   // Owner review 2026-08-27: Institutional is the style a new deployment

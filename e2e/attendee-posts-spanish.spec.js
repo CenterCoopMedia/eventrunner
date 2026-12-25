@@ -106,7 +106,7 @@ test('an attendee posts, replies and reports in Spanish', async ({ page }) => {
     await expect(main.getByText('Una respuesta', { exact: true })).toBeVisible();
     await measure('thread', width);
     await press(main.getByRole('link', { name: 'Volver al muro de asistentes' }));
-    await expect(page).toHaveURL(/\/attendees\?lang=es$/);
+    await expect(page).toHaveURL(/\/attendees\?lang=es#attendee-feed-title$/);
   }
 
   for (const [name, { moved, shifts }] of Object.entries(results)) expect.soft(moved, `${name}: ${JSON.stringify(shifts)}`).toBeLessThan(0.005);

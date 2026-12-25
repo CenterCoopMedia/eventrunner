@@ -40,6 +40,14 @@ const OLD_LOOK = {
 const THEME = { preset: 'sketchbook', ...KEPT, ...OLD_LOOK };
 
 describe('styleLook', () => {
+  it('leaves the order of the Attendees page to the organizer (issue 2745)', () => {
+    for (const attendeesPage of ['feed-first', 'people-first']) {
+      const { next, changes } = styleLook(toForm({ ...THEME, attendeesPage }));
+      expect(toThemeDoc(next).attendeesPage).toBe(attendeesPage);
+      expect(changes.map((change) => change.field)).not.toContain('attendeesPage');
+    }
+  });
+
   it('sets the style\'s recommended look and keeps the organizer\'s own settings', () => {
     const form = toForm(THEME);
     const { next } = styleLook(form);

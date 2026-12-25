@@ -1,6 +1,6 @@
 // The attendee directory and a profile in Spanish (Refs #2216): labels,
 // keyboard and layout shift at phone and desktop widths.
-/* global document, window */
+/* global document, getComputedStyle, window */
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
@@ -69,9 +69,12 @@ for (const width of [390, 1440]) test(`the attendee directory has Spanish labels
   await expect(main.getByRole('link', { name: 'Ana Prueba' })).toBeVisible();
   await measure('attendees');
   if (width === 1440) {
-    // The card fills its grid cell, as tall as the directory beside it.
-    const gap = await main.getByRole('complementary').evaluate((card) => Math.abs(card.getBoundingClientRect().height - card.closest('.grid').getBoundingClientRect().height));
-    expect(gap).toBeLessThan(1);
+    // The card is as high as its own text, not as the directory beside it.
+    const spare = await main.getByRole('complementary').evaluate((card) => {
+      const style = getComputedStyle(card);
+      return card.getBoundingClientRect().bottom - card.lastElementChild.getBoundingClientRect().bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth);
+    });
+    expect(Math.abs(spare)).toBeLessThan(1);
   }
 
   const search = main.getByRole('searchbox', { name: 'Buscar en el directorio' });
@@ -83,6 +86,11 @@ for (const width of [390, 1440]) test(`the attendee directory has Spanish labels
   await page.keyboard.press('Enter');
   await expect(search).toBeFocused();
   await expect(search).toHaveValue('');
+  if (width === 390) {
+    // A phone folds the filter behind one line where people come first.
+    await main.getByRole('button', { name: 'Organización: todas' }).focus();
+    await page.keyboard.press('Enter');
+  }
   await main.getByRole('checkbox', { name: /Second Desk/ }).focus();
   await page.keyboard.press('Space');
   await expect(main.getByRole('link', { name: 'Ana Prueba' })).toBeHidden();

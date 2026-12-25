@@ -109,8 +109,8 @@ export function TextField({ label, value, onChange, error, reserveError, hint, t
   );
 }
 
-/** A labelled multi-line input. */
-export function TextAreaField({ label, value, onChange, error, reserveError, hint, rows = 3, ...rest }) {
+/** A labelled multi-line input. `noteId` names text outside the field that describes it too. */
+export function TextAreaField({ label, value, onChange, error, reserveError, hint, noteId, rows = 3, ...rest }) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -134,7 +134,7 @@ export function TextAreaField({ label, value, onChange, error, reserveError, hin
           value={value ?? ''}
           onChange={(event) => onChange(event.target.value)}
           aria-invalid={error ? 'true' : undefined}
-          aria-describedby={describedBy(hint, hintId, error, errorId)}
+          aria-describedby={[describedBy(hint, hintId, error, errorId), noteId].filter(Boolean).join(' ') || undefined}
           {...rest}
         />
         <FieldError id={errorId} error={error} reserve={reserveError} />
