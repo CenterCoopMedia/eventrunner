@@ -425,6 +425,9 @@ function buildEvent({ answers, tierA }) {
       // control at all rather than one that goes nowhere.
       externalUrl: orDefault(registration.externalUrl, null),
       actionLabel: orDefault(registration.actionLabel, null),
+      // A new conference that sells no tickets takes registrations itself.
+      registerAt: registration.registerAt !== undefined ? registration.registerAt
+        : tierA?.ticketingProvider === 'none' && !registration.externalUrl && !isPlainObject(answers.organizer) ? 'site' : null,
     },
     venue: {
       name: orDefault(venue.name, ''),

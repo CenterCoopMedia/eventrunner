@@ -12,9 +12,17 @@ import { appCheckHeaders, auth } from '../firebase.js';
 
 // Exercise the existing OTP suite as an ordinary deployed client. The
 // committed snapshot is now explicitly a read-only historical fixture.
+let registration;
 vi.mock('../lib/configSource.js', () => ({
   subscribeConfigDoc: (docId, onNext) => {
-    if (docId === 'event') onNext({ historicalDemo: false });
+    if (docId === 'event') onNext({ historicalDemo: false, ...(registration && { registration, timezone: 'UTC', announcedAt: null, archivedAt: null, days: [] }) });
+    return () => {};
+  },
+}));
+let profile;
+vi.mock('../lib/ownAccount.js', () => ({
+  watchOwnAccount: (uid, onUpdate) => {
+    onUpdate({ uid, seeded: Boolean(profile), complete: Boolean(profile), profile });
     return () => {};
   },
 }));
@@ -46,6 +54,8 @@ async function requestCode(email = 'attendee@example.org') {
 }
 
 beforeEach(() => {
+  registration = undefined;
+  profile = null;
   vi.clearAllMocks();
   globalThis.fetch = vi.fn();
   // Test env runs credential-free (no VITE_FIREBASE_PROJECT_ID),
@@ -212,6 +222,46 @@ describe('emailed-code sign-in', () => {
       screen.queryByRole('button', { name: 'Sign in' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Six-digit code')).not.toBeInTheDocument();
+  });
+
+  it('says what an account is where people register with one, and lands on the dashboard', async () => {
+    registration = { registerAt: 'site', opensAt: null, closesAt: null };
+    fetch
+      .mockResolvedValueOnce(jsonResponse(200, { challengeId: 'chal-1', expiresInMinutes: 10 }))
+      .mockResolvedValueOnce(jsonResponse(200, { token: 'custom-token-abc' }));
+    renderSignIn();
+    const email = await screen.findByLabelText('Email address');
+    const request = screen.getByText(/^To register, sign in below\. This sends a request to attend/);
+    expect(request.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.change(await requestCode(), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await screen.findByRole('heading', { name: /dashboard/i });
+  });
+
+  it.each([
+    ['pending', 'Registration under review'],
+    ['approved', 'Registration approved'],
+  ])('tells a signed-in person that the registration is %s', async (registrationStatus, words) => {
+    registration = { registerAt: 'site', opensAt: null, closesAt: null };
+    profile = { registrationStatus };
+    vi.mocked(onAuthStateChanged).mockImplementationOnce((_auth, next) => { next({ uid: 'one', email: 'person@example.org' }); return () => {}; });
+    renderSignIn();
+    expect(await screen.findByText(words)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Go to your dashboard' })).toHaveAttribute('href', '/dashboard');
+  });
+
+  it('keeps the registration state off the sign-in page of other sites', async () => {
+    profile = { registrationStatus: 'approved' };
+    vi.mocked(onAuthStateChanged).mockImplementationOnce((_auth, next) => { next({ uid: 'one', email: 'person@example.org' }); return () => {}; });
+    renderSignIn();
+    expect(await screen.findByRole('link', { name: 'Go to the home page' })).toBeVisible();
+    expect(screen.queryByText('Registration approved')).toBeNull();
+  });
+
+  it('says nothing about registration on other sites', async () => {
+    renderSignIn();
+    await screen.findByLabelText('Email address');
+    expect(screen.queryByText(/^To register/)).toBeNull();
   });
 
   it('never blocks paste on the code input', async () => {

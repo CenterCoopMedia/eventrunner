@@ -173,6 +173,9 @@ function runEnv(ports, env, appUrlEnv, tmpdir, originsEnv = []) {
   const added = {
     E2E_APP_URL: appUrl,
     E2E_BUNDLE_URL: bundleUrl,
+    // firebase-tools then reads the function list from a file. Without this it
+    // starts a server on all addresses, which could outlive the read.
+    FIREBASE_FUNCTIONS_DISCOVERY_OUTPUT_PATH: 'true',
     FUNCTIONS_EMULATOR_HOST: `127.0.0.1:${ports.functions}`,
     TMPDIR: tmpdir,
     VITE_AUTH_EMULATOR_PORT: String(ports.auth),
