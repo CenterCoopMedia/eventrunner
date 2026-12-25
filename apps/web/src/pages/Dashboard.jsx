@@ -34,7 +34,7 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { text } = usePublicLanguage();
   const { eventConfig, features, featuresStatus } = useEventConfig();
-  const { profile, status, profileUnanswered } = useProfile();
+  const { profile, status, profileUnanswered, attendeeAccess } = useProfile();
 
   const [registrationWaiting, setRegistrationWaiting] = useState(true);
   const [sessionsWaiting, setSessionsWaiting] = useState(true);
@@ -46,8 +46,11 @@ export default function Dashboard() {
   // from its cache, the connection has gone, and no card's answer comes for now.
   const answered = waits.includes(true) && featuresStatus !== 'cached' ? waits.indexOf(true) : waits.length;
   // Where an account is how people register, this is the first page after it.
-  const registration = takesSiteRegistrations(eventConfig, features) ? REGISTRATION_STATUS_LABELS[profile?.registrationStatus] : null;
-  const requested = registration && profile.registrationStatus === 'pending';
+  // Speakers and the site team stay 'pending' and wait for no approval.
+  const registersHere = takesSiteRegistrations(eventConfig, features);
+  const pending = profile?.registrationStatus === 'pending';
+  const requested = registersHere && pending && !attendeeAccess && profile.role !== 'site_team';
+  const registration = registersHere && (requested || !pending) ? REGISTRATION_STATUS_LABELS[profile?.registrationStatus] : null;
   // A drawn card stays drawn: no later wait hides it again.
   const [shown, setShown] = useState(0);
   if (answered > shown) setShown(answered);
