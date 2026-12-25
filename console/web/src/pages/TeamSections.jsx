@@ -1,5 +1,5 @@
-import { ROLE_LABELS, formatDate } from '../text.js';
 import TeamInviteForm from './TeamInviteForm.jsx';
+import TeamInvites from './TeamInvites.jsx';
 import TeamMembers from './TeamMembers.jsx';
 
 /** A recommendation, not a condition: a second Owner keeps one lost inbox from locking the team out. */
@@ -34,27 +34,8 @@ export default function TeamSections({ team, myUid }) {
         outcome={outcome?.key !== 'invite' ? outcome : null} pending={pending} disabled={Boolean(pending) || stale}
         onRefresh={refresh} refreshing={refreshing} />
 
-      {data.invites.length > 0 ? (
-        <>
-          <h2 id="invites-title">Pending invites</h2>
-          <ul className="cards" aria-labelledby="invites-title">
-            {data.invites.map((invite) => (
-              <li key={invite.id} className="card">
-                <span className="card-title">{invite.email}</span>
-                <span className="tag">{ROLE_LABELS[invite.role]}</span>
-                <span className="muted">Link expires {formatDate(invite.expiresAt)}</span>
-                {isOwner ? (
-                  <button type="button" className="button" disabled={Boolean(pending) || stale}
-                    onClick={() => change('inviteMember', { email: invite.email, role: invite.role, replaces: invite.id },
-                      `We sent a new link to ${invite.email}. The earlier link no longer works.`)}>
-                    Send a new link
-                  </button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+      <TeamInvites invites={data.invites} canEdit={isOwner} onChange={change} outcome={outcome} pending={pending}
+        disabled={Boolean(pending) || stale} onRefresh={refresh} refreshing={refreshing} />
 
       {isOwner ? <TeamInviteForm onInvite={change} outcome={outcome?.key === 'invite' ? outcome : null}
         disabled={Boolean(pending) || stale} onRefresh={refresh} refreshing={refreshing} /> : null}

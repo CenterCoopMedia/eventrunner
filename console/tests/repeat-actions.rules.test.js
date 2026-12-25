@@ -15,6 +15,7 @@ const { confirmationVersion } = require('../functions/src/confirmation.cjs');
 const { redeploySite } = require('../functions/src/deployments.cjs');
 const { makeFakeSecrets } = require('../functions/src/fakes.cjs');
 const { deleteOrganization } = require('../functions/src/organizationDelete.cjs');
+const { acceptInvite, hashToken, withdrawInvite } = require('../functions/src/invites.cjs');
 const { removeMember } = require('../functions/src/members.cjs');
 const { closeApplication, declineApplication, launchApplication } = require('../functions/src/reviewDecisions.cjs');
 const { checkSiteErrors, listSiteErrors, readSiteErrors, resolveSiteErrors } = require('../functions/src/siteErrors.cjs');
@@ -224,6 +225,40 @@ describe('an organization', () => {
     ]);
     expect(both.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     expect((await db.collection('organizations/o1/members').get()).size).toBe(1);
+  });
+});
+
+describe('a teammate invite', () => {
+  const sam = { uid: 'sam', email: 'sam@example.org' };
+  const token = 't'.repeat(43);
+  const withInvite = () => seed({
+    'invites/i1': { orgId: 'o1', email: sam.email, role: 'editor', tokenHash: hashToken(token), status: 'pending', expiresAt: new Date(NOW + 1000) },
+  });
+
+  it('is withdrawn once', async () => {
+    await withInvite();
+    await expectOneRuns(() => press(withdrawInvite, { orgId: 'o1', inviteId: 'i1' }, ana), ['invite-not-open']);
+    expect((await db.doc('invites/i1').get()).data()).toMatchObject({ status: 'withdrawn', withdrawnBy: 'ana' });
+  });
+
+  it('is accepted or withdrawn, never both, when the two meet', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      await environment.clearFirestore();
+      await withInvite();
+      const runs = [
+        () => press(withdrawInvite, { orgId: 'o1', inviteId: 'i1' }, ana),
+        () => press(acceptInvite, { inviteId: 'i1', token }, sam),
+      ];
+      // Each side goes first in some rounds.
+      const order = round % 2 ? [1, 0] : [0, 1];
+      const both = [];
+      await Promise.all(order.map(async (n) => { [both[n]] = await Promise.allSettled([runs[n]()]); }));
+      const [withdrawn, accepted] = both.map((result) => result.status === 'fulfilled');
+      expect(withdrawn, String(both.map((result) => result.reason))).toBe(!accepted);
+      expect((await db.doc('invites/i1').get()).data().status).toBe(accepted ? 'accepted' : 'withdrawn');
+      expect(await exists('organizations/o1/members/sam')).toBe(accepted);
+      expect(both.find((result) => result.reason).reason.code).toBe(accepted ? 'invite-used' : 'invite-invalid');
+    }
   });
 });
 

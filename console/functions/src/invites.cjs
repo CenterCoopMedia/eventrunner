@@ -6,9 +6,9 @@
  * `invites/{inviteId}` {
  *   orgId, email (lowercase), role: 'owner'|'editor',
  *   tokenHash,            // sha256 hex of the random token, never the token
- *   status: 'pending'|'accepted'|'replaced',
+ *   status: 'pending'|'accepted'|'replaced'|'withdrawn',
  *   invitedBy, invitedByEmail, createdAt, expiresAt,
- *   acceptedBy?, acceptedAt?
+ *   acceptedBy?, acceptedAt?, withdrawnBy?, withdrawnAt?
  * }
  *
  * The token exists only in the email. The link puts it after `#`, so the
@@ -236,4 +236,30 @@ async function acceptInvite({ db, now = Date.now }, { body, user }) {
   });
 }
 
-module.exports = { acceptInvite, getInvite, inviteMember, hashToken, sameHash, EXPIRES_IN_DAYS };
+/**
+ * Withdraw an invite that nobody has accepted yet. Owners only. This and
+ * acceptInvite both read the invite in the transaction that writes it, so
+ * when they meet, one runs and the other is refused. An invite's address and
+ * role never change, so its id names exactly what the Owner confirmed.
+ */
+async function withdrawInvite({ db, now = Date.now }, { body, user }) {
+  const { orgId, inviteId } = body;
+  await db.runTransaction(async (tx) => {
+    const get = (ref) => tx.get(ref);
+    await requireOwner(db, orgId, user, undefined, get);
+    if (!validOrgId(inviteId)) throw new ConsoleError(400, 'bad-request', 'Choose an invite.');
+    const inviteRef = db.collection('invites').doc(inviteId);
+    const snap = await get(inviteRef);
+    // Another organization's invite gets the answer of a missing one.
+    if (!snap.exists || snap.data().orgId !== orgId) throw new ConsoleError(404, 'not-found', 'We could not find that invite.');
+    const { status } = snap.data();
+    if (status === 'accepted') throw new ConsoleError(410, 'invite-used', 'This invite was already used. Reload the page to see the team.');
+    if (status !== 'pending') {
+      throw new ConsoleError(409, 'invite-not-open', 'This invite was already replaced or withdrawn. Reload the page to see the team.');
+    }
+    tx.update(inviteRef, { status: 'withdrawn', withdrawnBy: user.uid, withdrawnAt: new Date(now()) });
+  });
+  return { body: { inviteId, withdrawn: true } };
+}
+
+module.exports = { acceptInvite, getInvite, inviteMember, withdrawInvite, hashToken, sameHash, EXPIRES_IN_DAYS };

@@ -34,7 +34,7 @@
 const { applyCors, openEndpoint, parseAllowedOrigins, postEndpoint } = require('./http.cjs');
 const { getTeam, listOrganizations } = require('./organizations.cjs');
 const { deleteOrganization } = require('./organizationDelete.cjs');
-const { acceptInvite, getInvite, inviteMember } = require('./invites.cjs');
+const { acceptInvite, getInvite, inviteMember, withdrawInvite } = require('./invites.cjs');
 const { changeMemberRole, removeMember } = require('./members.cjs');
 const { getApplication, listApplications } = require('./applications.cjs');
 const { saveApplicationStep } = require('./applicationSave.cjs');
@@ -87,6 +87,7 @@ const ENDPOINTS = Object.freeze({
   inviteMember: { action: inviteMember, mail: true },
   getInvite: { action: getInvite },
   acceptInvite: { action: acceptInvite },
+  withdrawInvite: { action: withdrawInvite },
   changeMemberRole: { action: changeMemberRole },
   removeMember: { action: removeMember },
   getApplication: { action: getApplication },

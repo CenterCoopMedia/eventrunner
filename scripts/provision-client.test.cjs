@@ -17,7 +17,7 @@ const { consentEventMount, manageEventMount } = require('../console/functions/sr
 const { fakeRouteMap } = require('../console/functions/src/fakeRouteMap.cjs');
 const { validateDeployEnv } = require('../packages/shared/src/config/deploy.cjs');
 const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
-const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
+const { acceptInvite, inviteMember, withdrawInvite } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
 const { getTeam } = require('../console/functions/src/organizations.cjs');
 const { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, connectStripe, connectStripeStopped, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
@@ -2098,7 +2098,7 @@ test('a sync keeps and lists the access of an address whose invite nobody accept
       `team sync: a1 review: ${who}@example.org has site access as operator, but nobody accepted the console invite`));
   }
   // Once the invite is no longer pending, what the console granted ends. Dee's access is not the console's.
-  await fake.db.doc(`invites/${inviteId}`).update({ status: 'withdrawn' });
+  await withdrawInvite({ db: fake.db, now: fake.deps.now }, { body: { orgId: 'o1', inviteId }, user: ANA });
   assert.equal(await syncTeams({ deps: fake.deps }), 0);
   assert.equal(tierOn(fake, 'cara@example.org'), null);
   assert.equal(tierOn(fake, 'dee@example.org'), 'operator');
