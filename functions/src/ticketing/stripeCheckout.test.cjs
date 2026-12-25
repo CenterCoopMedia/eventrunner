@@ -58,6 +58,12 @@ test('a refused key alerts the operator once while paid sales are open', async (
   await closed.db.collection('ticket_catalog').doc('current').set({ salesPaused: true }, { merge: true });
   assert.equal(await alertEndedStripeConnection({ ...closed.deps, notifyOperator }), false);
   assert.equal(alerts.length, 1);
+  // Nor does one that ends after registration closes.
+  const over = setup({ create: refuse });
+  await checkout(over.deps, request({}));
+  await over.db.collection('config').doc('event').set({ timezone: 'UTC', registration: { closesAt: '2026-10-12T00:00' } }, { merge: true });
+  assert.equal(await alertEndedStripeConnection({ ...over.deps, notifyOperator }), false);
+  assert.equal(alerts.length, 1);
 });
 
 const PAST_EVENT = {

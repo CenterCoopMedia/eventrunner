@@ -36,6 +36,13 @@ test('the preview prices the cart with the code and writes no order or use', asy
   assert.equal(db.read('ticket_promo_codes', 'EARLY').used, 0);
 });
 
+test('the preview prices nothing after registration closes, as checkout does', async () => {
+  const { deps } = setup({ seed: { 'ticket_promo_codes/EARLY': EARLY, 'config/event': { name: 'Example event', timezone: 'UTC', registration: { closesAt: '2026-10-12T00:00' } } } });
+  const res = await preview(deps);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, 'sales-closed');
+});
+
 test('the preview needs a verified account and POST', async () => {
   const { deps } = setup({ seed: { 'ticket_promo_codes/EARLY': EARLY } });
   assert.equal((await preview(deps, body(), 'nobody')).statusCode, 401);

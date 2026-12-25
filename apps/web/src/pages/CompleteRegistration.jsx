@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
+import { registrationClosed } from 'shared/config/lifecycle';
 import { activeQuestions, askedWording, checkAnswers, offeredAnswers, readRegistrationForm, registrationAnswered, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -218,11 +219,14 @@ export default function CompleteRegistration() {
 
   const { targets, saved } = data;
   if (!targets.length) {
+    const over = registrationClosed(eventConfig, openedAt);
     return (
       <EmptyState
         page
-        title={text('You need a ticket first', 'Primero necesitas una entrada')}
-        description={text('The questions are answered for each ticket you hold. Claim or buy a ticket, then come back here.', 'Las preguntas se responden para cada entrada que tienes. Reclama o compra una entrada y vuelve aquí.')}
+        title={over ? text('Registration has closed', 'La inscripción cerró') : text('You need a ticket first', 'Primero necesitas una entrada')}
+        description={over
+          ? text('If you already have a ticket, you can still claim it.', 'Si ya tienes una entrada, todavía puedes reclamarla.')
+          : text('The questions are answered for each ticket you hold. Claim or buy a ticket, then come back here.', 'Las preguntas se responden para cada entrada que tienes. Reclama o compra una entrada y vuelve aquí.')}
         action={<Link to="/tickets/mine" className={primaryActionClass}>{text('Go to your tickets', 'Ir a tus entradas')}</Link>}
       />
     );

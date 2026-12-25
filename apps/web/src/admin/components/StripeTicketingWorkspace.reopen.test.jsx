@@ -122,8 +122,9 @@ describe('after the closing date of registration', () => {
     render(<StripeTicketingWorkspace call={call} />, { wrapper: MemoryRouter });
     expect(await screen.findByText('New sales closed')).toBeInTheDocument();
     expect(screen.queryByText('New sales enabled')).not.toBeInTheDocument();
-    expect(screen.getByText(/^The “Registration closes” date has passed, so visitors cannot buy tickets\. Staff can still issue tickets\./)).toBeInTheDocument();
+    expect(screen.getByText(/^The “Registration closes” date has passed, so visitors cannot buy tickets\. An operator can still issue complimentary tickets\./)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Event settings' })).toHaveAttribute('href', '/admin/settings');
+    expect(screen.queryByText(/^Disconnecting Stripe/)).not.toBeInTheDocument();
   });
 
   it('does not promise new sales when staff reopen them', async () => {

@@ -76,9 +76,9 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
     <button type="button" className={secondaryButtonClass} onClick={() => { setError(''); bump(); }}>Retry Stripe ticketing</button>
   </div> : <AdminLoadingState label="Loading Stripe ticketing…" onRetry={bump} />;
   const { catalog, connectionEnded } = data;
-  const hasPaidSales = hasOpenPaidSales(catalog);
-  const chargesDisabled = !connectionEnded && hasPaidSales && chargesEnabled === false;
   const closed = registrationClosed(eventConfig);
+  const hasPaidSales = !closed && hasOpenPaidSales(catalog);
+  const chargesDisabled = !connectionEnded && hasPaidSales && chargesEnabled === false;
   const closedByDate = closed && !registrationEnded(eventConfig);
   const salesStatus = !catalog?.published ? 'Tickets not published'
     : catalog.salesPaused ? 'New sales paused'
@@ -103,8 +103,8 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
         <span>Visitors cannot buy tickets. Off in Ticket settings:</span>
         {switchesOff.map(([name, label]) => isOperator ? <button key={name} type="button" className={linkButtonClass} onClick={() => showSwitch(name)}>{label}</button> : <span key={name}>{label}</span>)}
       </div> : null}
-      {closedByDate ? <div className="mt-sm"><Notice message="The “Registration closes” date has passed, so visitors cannot buy tickets. Staff can still issue tickets.">{' '}<Link to="/admin/settings" className={linkButtonClass}>Open Event settings</Link></Notice></div> : null}
-      <StripeReconnect call={call} data={data} isOperator={isOperator} tierKnown={adminTier !== 'unknown'} onData={setData} onRefresh={bump} />
+      {closedByDate ? <div className="mt-sm"><Notice message="The “Registration closes” date has passed, so visitors cannot buy tickets. An operator can still issue complimentary tickets.">{' '}<Link to="/admin/settings" className={linkButtonClass}>Open Event settings</Link></Notice></div> : null}
+      <StripeReconnect call={call} data={data} closed={closed} isOperator={isOperator} tierKnown={adminTier !== 'unknown'} onData={setData} onRefresh={bump} />
       {chargesDisabled ? <div className="mt-sm"><Notice tone="caution" message="Stripe has disabled payments on this account. Check your Stripe Dashboard, then refresh this page." /></div> : null}
       {warnAboutDisconnect ? <div className="mt-sm"><Notice tone="caution" message="Disconnecting Stripe in the console stops open and scheduled paid ticket sales. An Owner can connect the same Stripe account again on this page." /></div> : null}
       {data.inventory ? <dl className="mt-sm grid gap-sm sm:grid-cols-3"><div><dt className="text-admin-base font-semibold">Event capacity</dt><dd className="font-admin-data">{data.catalog?.capacity ?? 'Not configured'}</dd></div><div><dt className="text-admin-base font-semibold">Seats reserved in checkout</dt><dd className="font-admin-data">{data.inventory.held || 0}</dd></div><div><dt className="text-admin-base font-semibold">Seats issued</dt><dd className="font-admin-data">{data.inventory.sold || 0}</dd></div></dl> : null}

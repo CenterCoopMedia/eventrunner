@@ -152,6 +152,15 @@ test('registrationClosed: the closing date ends public registration, also on the
   for (const event of [null, undefined, {}]) assert.equal(registrationClosed(event), false);
 });
 
+test('registration that closed stays closed on the night the clocks change', () => {
+  const { registrationClosed } = require('./lifecycle.cjs');
+  const states = (timezone, closesAt, instants) => instants.map((at) => registrationClosed({ timezone, registration: { closesAt } }, new Date(at)));
+  // 1:30 comes at 05:30Z and again at 06:30Z. The clock reads 1:00 at 06:00Z.
+  assert.deepEqual(states('America/New_York', '2026-11-01T01:30', ['2026-11-01T05:29:00Z', '2026-11-01T05:30:00Z', '2026-11-01T06:00:00Z', '2026-11-01T06:30:00Z']), [false, true, true, true]);
+  // The clock goes from 2:00 to 3:00, so 2:30 never comes.
+  assert.deepEqual(states('America/New_York', '2026-03-08T02:30', ['2026-03-08T06:59:00Z', '2026-03-08T07:00:00Z']), [false, true]);
+});
+
 test('a site takes no people from the day it deleted its accounts until it has a later event', () => {
   const { accountsDeletedOn, accountsDeletedSentence } = require('./lifecycle.cjs');
   const site = (days, on = '2027-10-21') => ({ days: days.map((date) => ({ date })), accountsDeletedOn: on });

@@ -168,6 +168,16 @@ describe('CompleteRegistration', () => {
     expect(screen.getByRole('link', { name: /your tickets/i })).toHaveAttribute('href', '/tickets/mine');
   });
 
+  it('sends nobody to buy a ticket after registration has closed', async () => {
+    tickets = [];
+    event = { id: 'ev', timezone: 'UTC', registration: { closesAt: '2020-02-01T00:00' } };
+    renderAt();
+    expect(await screen.findByRole('heading', { name: 'Registration has closed' })).toBeInTheDocument();
+    expect(screen.getByText('If you already have a ticket, you can still claim it.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /your tickets/i })).toHaveAttribute('href', '/tickets/mine');
+    event = { id: 'ev' };
+  });
+
   it('gives the route no result for the ticket refusal, and a result for the form (issue 957)', async () => {
     const renderWithAttempt = () => {
       const attempt = createRouteAttempt({ startedAt: 0 });

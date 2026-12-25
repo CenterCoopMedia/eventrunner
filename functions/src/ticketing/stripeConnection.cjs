@@ -10,6 +10,7 @@
  * confirmStripeConnection takes the state away.
  */
 const { validateTicketCatalog, hasOpenPaidSales } = require('shared/ticketCommerce');
+const { registrationClosed } = require('shared/config/lifecycle');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { CATALOG, CONNECTION, CURRENT } = require('./stripeCommerce.cjs');
 
@@ -42,7 +43,8 @@ async function alertEndedStripeConnection({ db, provider, notifyOperator, now = 
     const connection = connectionSnap.data();
     if (connection?.ended !== true || connection.alertedAt) return null;
     const catalog = validateTicketCatalog(catalogSnap.exists ? catalogSnap.data() : null);
-    if (!catalog.ok || !hasOpenPaidSales(catalog.value, now())) return null;
+    if (!catalog.ok || !hasOpenPaidSales(catalog.value, now())
+        || registrationClosed((await tx.get(db.collection('config').doc('event'))).data(), now())) return null;
     tx.set(connectionRef, { alertedAt: now() }, { merge: true });
     return connection;
   });

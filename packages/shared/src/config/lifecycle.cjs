@@ -10,10 +10,10 @@
  * "we are done with this site".
  *
  * All config timestamps (announcedAt, archivedAt, registration.opensAt /
- * closesAt, day boundaries) are naive event-local ISO strings. They are
- * compared lexicographically against {@link nowInZone} output with both
- * sides truncated to "YYYY-MM-DDTHH:MM", so mixed second/no-second
- * precision cannot skew a boundary.
+ * closesAt, day boundaries) are naive event-local ISO strings, truncated to
+ * "YYYY-MM-DDTHH:MM", so mixed second/no-second precision cannot skew a
+ * boundary. A timestamp is compared as an instant; a day boundary is compared
+ * lexicographically against {@link nowInZone} output.
  *
  * Totality: any malformed or missing field degrades safely — a malformed
  * timestamp is treated as null, unparseable days[] as empty, and a missing
@@ -21,7 +21,7 @@
  * accident). Nothing here throws.
  */
 
-const { nowInZone } = require('../zoneClock.cjs');
+const { nowInZone, zonedDateTime } = require('../zoneClock.cjs');
 
 // Full naive ISO datetime, minute precision or better.
 const ISO_MINUTE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -99,11 +99,19 @@ function getEventPhase(eventConfig, now = new Date()) {
   // No usable clock ⇒ no boundary is decidable; fail closed into draft.
   if (!nowLocal) return 'draft';
 
+  // On the night the clocks go back, an hour comes twice on the wall clock but
+  // once as an instant, so a date that has passed stays passed. A time that the
+  // clocks skip in the spring names no instant.
+  const reached = (local) => {
+    const instant = zonedDateTime(local.slice(0, 10), local.slice(11), eventConfig.timezone);
+    return instant ? instant <= now : nowLocal >= local;
+  };
+
   const archivedAt = toMinuteIso(eventConfig.archivedAt);
-  if (archivedAt !== null && nowLocal >= archivedAt) return 'archived';
+  if (archivedAt !== null && reached(archivedAt)) return 'archived';
 
   const announcedAt = toMinuteIso(eventConfig.announcedAt);
-  if (announcedAt === null || nowLocal < announcedAt) return 'draft';
+  if (announcedAt === null || !reached(announcedAt)) return 'draft';
 
   const days = validDays(eventConfig);
   if (days.length > 0) {
@@ -122,10 +130,8 @@ function getEventPhase(eventConfig, now = new Date()) {
   const opensAt = toMinuteIso(registration.opensAt);
   const closesAt = toMinuteIso(registration.closesAt);
 
-  if ((opensAt === null || nowLocal >= opensAt) && (closesAt === null || nowLocal < closesAt)) {
-    return 'registration_open';
-  }
-  if (closesAt !== null && nowLocal >= closesAt) return 'registration_closed';
+  if (closesAt !== null && reached(closesAt)) return 'registration_closed';
+  if (opensAt === null || reached(opensAt)) return 'registration_open';
 
   return 'announced';
 }
@@ -163,7 +169,8 @@ function registrationAnswersClosed(eventConfig, now = new Date()) {
 
 /**
  * Whether the public can no longer register or start a ticket order: the
- * closing date has passed or the event is over. Staff can still issue tickets.
+ * closing date has passed or the event is over. An operator can still issue
+ * complimentary tickets.
  * An event with no closing date sells tickets on its own days too, which is why
  * this is not registrationAnswersClosed. The date also counts on a site with no
  * announced date, because visitors can use such a site.

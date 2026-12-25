@@ -33,6 +33,7 @@ vi.mock('../lib/registrationFormSource.js', () => ({
   subscribeRegistrationForm: (onNext) => { state.pushForm = onNext; onNext(state.form); return () => {}; },
 }));
 vi.mock('../lib/ticketingCommerce.js', async (original) => ({ ...await original(), ticketingRequest: vi.fn() }));
+import { ticketing } from '@generated/eventConfig.js';
 import { ticketingRequest, TicketingRequestError } from '../lib/ticketingCommerce.js';
 import { readCheckoutAttempt } from '../lib/ticketingDetails.js';
 import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageContext.jsx';
@@ -485,6 +486,15 @@ describe('attendee ticket selection', () => {
     english.unmount();
     render(<LanguageContext.Provider value={{ ...englishLanguage, language: 'es', text: (_english, spanish) => spanish }}>{ticketRoute()}</LanguageContext.Provider>);
     expect(screen.getByText('La inscripción cerró.')).toBeInTheDocument();
+  });
+  it('offers no ticket to claim after the closing date on a site with no ticket provider', () => {
+    state.event.registration = { closesAt: '2025-03-01T18:00' };
+    const { provider } = ticketing;
+    ticketing.provider = 'none';
+    mount();
+    ticketing.provider = provider;
+    expect(screen.getByText('Registration has closed.')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
   it.each([
     ['the event', { announcedAt: '2025-01-01T00:00', days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }] }],

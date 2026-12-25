@@ -1137,7 +1137,7 @@ export default function AdminEventSettings() {
                   <TextField
                     label="Registration closes"
                     type="datetime-local"
-                    hint={ticketing?.provider === 'stripe' ? 'Public ticket sales also stop at this date. Staff can still issue tickets.' : undefined}
+                    hint={ticketing?.provider === 'stripe' ? 'Public ticket sales also stop at this date. An operator can still issue complimentary tickets.' : undefined}
                     value={form.registration.closesAt}
                     onChange={(value) => setGroup('registration', { closesAt: value })}
                     error={errorFor('registration.closesAt')}
