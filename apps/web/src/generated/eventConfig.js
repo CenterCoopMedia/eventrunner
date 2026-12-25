@@ -181,6 +181,7 @@ export const theme = {
   radius: 'editorial',
   density: 'comfortable',
   mode: 'light',
+  scheduleLayout: 'list',
   header: 'masthead',
   logos: {
     primary: 'branding/nclocal-logo.png',
