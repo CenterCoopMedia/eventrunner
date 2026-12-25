@@ -27,7 +27,7 @@ export default function TeamInvites({ invites, canEdit, onChange, outcome, pendi
             </button>
             {removal.confirming === invite.id ? (
               <span className="confirm" role="group" aria-label={`Withdraw the invite to ${invite.email}`}>
-                <span>Withdraw the invite to {invite.email}?</span>
+                <span>Withdraw the invite to {invite.email}? Site access that came with the invite ends too.</span>
                 <BusyButton className="button danger" busy={busy} disabled={disabled && !busy} pending="Withdrawing…"
                   onClick={() => removal.remove(invite.id, index, () => onChange('withdrawInvite', { inviteId: invite.id },
                     `The invite to ${invite.email} was withdrawn. Its link no longer works.`))}>

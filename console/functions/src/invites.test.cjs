@@ -363,12 +363,16 @@ test('an Owner withdraws an open invite: its link stops working, and the address
   assert.deepEqual(db.read(`invites/${first.inviteId}`), { ...before, status: 'withdrawn', withdrawnBy: 'cy', withdrawnAt: new Date(NOW + DAY) });
   assert.deepEqual((await getTeam(deps(db), { body: { orgId: 'o1' }, user: ana })).body.invites, []);
 
+  // A page that still lists it cannot send it again.
+  await assert.rejects(inviteMember(deps(db, mailer), { ...invite, body: { ...invite.body, replaces: first.inviteId } }), { status: 409, code: 'invite-not-open' });
+  assert.equal(mailer.sent.length, 1);
+
   const again = await inviteMember(deps(db, mailer), invite);
   assert.equal(again.status, 201);
   const second = linkParts(mailer);
   assert.notEqual(second.token, first.token);
   for (const action of [getInvite, acceptInvite]) {
-    await assert.rejects(action(deps(db), { body: first, user: sam }), { status: 404, code: 'invite-invalid' });
+    await assert.rejects(action(deps(db), { body: first, user: sam }), { status: 404, code: 'invite-invalid', message: /use the link in it/ });
   }
   assert.equal(db.read('organizations/o1/members/sam'), undefined);
   await acceptInvite(deps(db), { body: second, user: sam });

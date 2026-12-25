@@ -37,6 +37,8 @@ const TOKEN_MAX_LEN = 200;
 
 const INVALID = 'This invite link is not valid. Ask an Owner to send a new invite.';
 
+const notOpen = () => new ConsoleError(409, 'invite-not-open', 'This invite was already replaced or withdrawn. Reload the page to see the team.');
+
 const hashToken = (token) => createHash('sha256').update(token, 'utf8').digest('hex');
 
 function sameHash(a, b) {
@@ -67,6 +69,9 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
   const lockRef = db.collection('invite_locks').doc(createHash('sha256').update(`${orgId}\n${email}`, 'utf8').digest('hex'));
   // A repeat spends no rate slot: the open invite answers it.
   const reusable = async (read) => {
+    // A page that still lists an invite another Owner withdrew must not send it again.
+    const replaced = validOrgId(replaces) ? (await read(db.collection('invites').doc(replaces))).data() : null;
+    if (replaced?.orgId === orgId && replaced.status === 'withdrawn') throw notOpen();
     const lock = await read(lockRef);
     const openId = lock.exists ? lock.data().inviteId : null;
     if (!openId) return null;
@@ -191,6 +196,9 @@ function openInvite(snap, token, user, at) {
   if (invite.status === 'replaced') {
     throw new ConsoleError(410, 'invite-replaced', 'A newer invite replaced this one. Use the link in the latest email.');
   }
+  if (invite.status === 'withdrawn') {
+    throw new ConsoleError(404, 'invite-invalid', 'This invite link no longer works. If you have a later invite email, use the link in it. If not, ask an Owner to send a new invite.');
+  }
   if (invite.status !== 'pending') throw new ConsoleError(404, 'invite-invalid', INVALID);
   if (!(toMillis(invite.expiresAt) > at)) {
     throw new ConsoleError(410, 'invite-expired', 'This invite has expired. Ask an Owner to send a new one.');
@@ -254,9 +262,7 @@ async function withdrawInvite({ db, now = Date.now }, { body, user }) {
     if (!snap.exists || snap.data().orgId !== orgId) throw new ConsoleError(404, 'not-found', 'We could not find that invite.');
     const { status } = snap.data();
     if (status === 'accepted') throw new ConsoleError(410, 'invite-used', 'This invite was already used. Reload the page to see the team.');
-    if (status !== 'pending') {
-      throw new ConsoleError(409, 'invite-not-open', 'This invite was already replaced or withdrawn. Reload the page to see the team.');
-    }
+    if (status !== 'pending') throw notOpen();
     tx.update(inviteRef, { status: 'withdrawn', withdrawnBy: user.uid, withdrawnAt: new Date(now()) });
   });
   return { body: { inviteId, withdrawn: true } };

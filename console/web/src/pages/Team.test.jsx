@@ -92,7 +92,7 @@ describe('Team', () => {
   it('asks before it withdraws an invite, and Cancel keeps it', async () => {
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Withdraw the invite to dee@example.org' }));
-    expect(screen.getByText('Withdraw the invite to dee@example.org?')).toBeInTheDocument();
+    expect(screen.getByText('Withdraw the invite to dee@example.org? Site access that came with the invite ends too.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Withdraw the invite to dee@example.org' })).toHaveFocus();
