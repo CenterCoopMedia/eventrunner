@@ -95,7 +95,7 @@ export default function Dashboard() {
           {features.events === true ? null : text(' This is your place at the event.', ' Aquí tienes todo lo tuyo en el evento.')}
         </p>
         {registration ? (
-          <div className="mt-md max-w-prose text-body">
+          <div className="mt-md text-body">
             <p className="font-semibold text-text-primary">{text(...registration)}</p>
             {requested ? (
               <p className="mt-3xs text-text-secondary">
