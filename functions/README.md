@@ -248,7 +248,9 @@ succeeded partial refund. A claimed or checked-in ticket cannot change its email
 An operator must cancel an already used ticket. All admission changes retain the
 historical paid amount and sold capacity. There is no API that sends a money refund.
 
-`ticketingCheckIn` admits staff for atomic online check-in. Staff can undo their
+`ticketingCheckIn` admits staff for atomic online check-in. A door
+phone sends a `scanId` with each check-in and repeats it until an answer comes; the id names
+the history entry, so it counts once. `secondsAgo` is the age of a scan that waited on the phone. Staff can undo their
 own check-in with confirmation while it is the latest one on a valid ticket. Undo of
 another person's check-in requires an operator, confirmation, and reason. Invalid/refunded/cancelled tickets and explicit account
 revocations fail closed; duplicate scans make only one audit entry.
