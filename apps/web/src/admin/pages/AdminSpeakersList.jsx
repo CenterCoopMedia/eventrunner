@@ -237,6 +237,9 @@ export default function AdminSpeakersList({ creating = false }) {
 
   function rowActions(speaker) {
     const pending = pendingFieldsOf(speaker).length > 0;
+    // The queue names the live photo too, and a default picture is no upload.
+    const queuedPhoto = speaker.pendingEdits?.headshotPath;
+    const deletesPhoto = queuedPhoto !== speaker.headshotPath && Boolean(queuedPhoto?.startsWith(`speaker-photos/${speaker.id}/`));
     return (
       <>
         {speaker.status === 'draft' ? actionButton(speaker, 'invite', 'Invite', 'Inviting the speaker…', (event) => run(event.currentTarget, 'invite', 'sendSpeakerInvite', speaker)) : null}
@@ -260,7 +263,7 @@ export default function AdminSpeakersList({ creating = false }) {
                 trigger="Discard changes"
                 title={`Discard changes from ${nameOf(speaker)}`}
                 confirmLabel="Discard pending changes"
-                consequence="The speaker’s pending edits are removed. The published profile stays unchanged."
+                consequence={`The speaker’s pending edits are removed. ${deletesPhoto ? 'The photo they sent is deleted for good. ' : ''}The published profile stays unchanged.`}
                 busy={busy === `${speaker.id}:discard`}
                 busyLabel="Discarding the changes…"
                 disabled={busy !== null}

@@ -79,8 +79,8 @@ test('a soft-deleted speaker is removed from the public surface', async () => {
   assert.notEqual(db.read('speakers', 's1'), undefined, 'the canonical record survives a soft delete');
 });
 
-/** Cloud Storage, as far as the photo cleanup uses it. */
-function photoBucket(paths) {
+/** Cloud Storage, as far as the photo cleanup uses it. `added` holds the time of a file where a test reads it. */
+function photoBucket(paths, added = {}) {
   const files = new Set(paths);
   const bucket = {
     files,
@@ -88,6 +88,7 @@ function photoBucket(paths) {
     async getFiles({ prefix }) {
       return [[...files].filter((name) => name.startsWith(prefix)).map((name) => ({
         name,
+        metadata: { timeCreated: added[name] },
         async delete() {
           if (bucket.failDeleteOnce) {
             bucket.failDeleteOnce = false;
@@ -109,8 +110,8 @@ const RAE_PHOTOS = [
 ];
 const OTHER_FILES = ['speaker-photos/s10/live/lee.png', 'profile-photos/s1/a/photo.webp', 'cms-images/s1/team.png'];
 
-function onWritten(db, bucket) {
-  return createOnSpeakerWritten({ db, auth: {}, getBucket: () => bucket, now: () => NOW, env: {} });
+function onWritten(db, bucket, auth = {}) {
+  return createOnSpeakerWritten({ db, auth, getBucket: () => bucket, now: () => NOW, env: {} });
 }
 
 test('a hard delete removes the whole photo folder of that speaker and nothing else, and a failure is retried', async () => {
@@ -123,14 +124,45 @@ test('a hard delete removes the whole photo folder of that speaker and nothing e
   assert.deepEqual([...bucket.files], OTHER_FILES);
 });
 
-test('a speaker record that is there keeps its photos: a soft delete, or an id made again before the trigger ran', async () => {
+test('a soft delete keeps the photos', async () => {
   const removed = speakerDoc({ email: null, status: 'removed' });
-  for (const [stored, after] of [[removed, removed], [speakerDoc({ email: null }), null]]) {
-    const { db } = build({ 'speakers/s1': stored });
-    const bucket = photoBucket(RAE_PHOTOS);
-    await onWritten(db, bucket)({ speakerId: 's1', before: speakerDoc({ email: null }), after });
-    assert.deepEqual([...bucket.files], RAE_PHOTOS);
+  const { db } = build({ 'speakers/s1': removed });
+  const bucket = photoBucket(RAE_PHOTOS);
+  await onWritten(db, bucket)({ speakerId: 's1', before: speakerDoc({ email: null }), after: removed });
+  assert.deepEqual([...bucket.files], RAE_PHOTOS);
+});
+
+test('a hard delete keeps a photo that another speaker record names, with its display sizes', async () => {
+  const { db } = build({ 'speakers/s2': speakerDoc({ email: null, slug: 'lee', headshotPath: RAE_PHOTOS[0] }) });
+  const bucket = photoBucket([...RAE_PHOTOS, ...OTHER_FILES]);
+  await onWritten(db, bucket)({ speakerId: 's1', before: speakerDoc({ email: null }), after: null });
+  assert.deepEqual([...bucket.files], [...RAE_PHOTOS.slice(0, 3), ...OTHER_FILES]);
+});
+
+test('an id made again before the trigger ran keeps the photos it names and those added since the delete', async () => {
+  const [live, , , queued] = RAE_PHOTOS;
+  const fresh = 'speaker-photos/s1/fresh/rae.png';
+  const changedAt = Date.parse('2026-08-21T11:00:00Z');
+  const added = { [live]: '2026-08-01T00:00:00Z', [queued]: '2026-08-02T00:00:00Z', [fresh]: '2026-08-21T11:00:05Z' };
+  for (const [headshotPath, kept] of [[null, [fresh]], [live, [live, fresh]]]) {
+    const { db } = build({ 'speakers/s1': speakerDoc({ email: null, headshotPath }) });
+    const bucket = photoBucket(Object.keys(added), added);
+    await onWritten(db, bucket)({ speakerId: 's1', before: speakerDoc({ email: null }), after: null, changedAt });
+    assert.deepEqual([...bucket.files], kept);
   }
+});
+
+test('the speaker left at an address joins the account also while Storage fails', async () => {
+  const { db } = build({
+    'config/event': {},
+    'speakers/keep': speakerDoc({ slug: 'keep', uid: null }),
+    'users/u1': { uid: 'u1', registrationStatus: 'pending', speakerId: null },
+  });
+  const bucket = photoBucket(RAE_PHOTOS);
+  bucket.failDeleteOnce = true;
+  const auth = { getUserByEmail: async (email) => ({ uid: 'u1', email, emailVerified: true, disabled: false }) };
+  await assert.rejects(onWritten(db, bucket, auth)({ speakerId: 's1', before: speakerDoc({ uid: null }), after: null }), /storage unavailable/);
+  assert.equal(db.read('users', 'u1').speakerId, 'keep');
 });
 
 test('only approved speakers get a projection', async () => {

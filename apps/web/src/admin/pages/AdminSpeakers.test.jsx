@@ -1084,12 +1084,16 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
     expect(table().getByText(/changes are now live/)).toBeInTheDocument();
   });
 
-  it('posts discardSpeakerPendingEdits and confirms the discard', async () => {
-    speakerDocs = [{ ...RAE, id: 'rae-okonkwo', pendingEdits: { bio: 'new bio' } }];
+  it.each([
+    ['a photo they sent', 'speaker-photos/rae-okonkwo/new/rae.png', 'The speaker’s pending edits are removed. The photo they sent is deleted for good. The published profile stays unchanged.'],
+    ['the live photo', RAE.headshotPath, 'The speaker’s pending edits are removed. The published profile stays unchanged.'],
+  ])('posts discardSpeakerPendingEdits and confirms the discard of edits with %s', async (_photo, headshotPath, consequence) => {
+    speakerDocs = [{ ...RAE, id: 'rae-okonkwo', pendingEdits: { bio: 'new bio', headshotPath } }];
     routePendingFetch({ action: () => okResponse({ speakerId: 'rae-okonkwo' }) });
     await renderAt('/admin/speakers');
 
     fireEvent.click(table().getByRole('button', { name: 'Discard changes' }));
+    expect(table().getByText(consequence)).toBeInTheDocument();
     expect(callTo('discardSpeakerPendingEdits')).toBeFalsy();
     await act(async () => {
       fireEvent.click(table().getByRole('button', { name: 'Discard pending changes' }));

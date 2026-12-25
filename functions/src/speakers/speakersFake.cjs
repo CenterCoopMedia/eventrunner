@@ -10,7 +10,7 @@
  *   • doc get/set (with and without { merge })/create/update/delete and
  *     getAll;
  *   • `where('field','==',v)`, `where('speakerIds','array-contains',v)`,
- *     `in` and `!=` queries with `.limit()` and `.select()`, readable both
+ *     `in`, `!=`, `>=` and `<` queries with `.limit()` and `.select()`, readable both
  *     directly and through a
  *     transaction (`tx.get(query)` — the Admin SDK affordance the atomic
  *     unlink is built on);
@@ -56,6 +56,9 @@ function matches(data, filter) {
   // (announcements/audience.cjs), which reads with `in` and `!=`.
   if (filter.op === 'in') return filter.value.includes(value);
   if (filter.op === '!=') return value !== undefined && value !== null && value !== filter.value;
+  // A path prefix (the photos of a deleted speaker, projection.cjs).
+  if (filter.op === '>=') return typeof value === 'string' && value >= filter.value;
+  if (filter.op === '<') return typeof value === 'string' && value < filter.value;
   return value === filter.value;
 }
 

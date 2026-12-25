@@ -33,7 +33,8 @@ async function waitForManifest(manifestPath, timeoutMs = 40_000) {
 test.describe('image sizes', () => {
   const stamp = Date.now();
   const speakerId = `e2e-sizes-${stamp}`;
-  const displayName = `Sized Photo ${stamp}`;
+  const lastName = `Photo ${stamp}`;
+  const displayName = `Sized ${lastName}`;
   let headshotPath;
   let originalBytes;
 
@@ -42,6 +43,12 @@ test.describe('image sizes', () => {
     const bytes = fs.readFileSync(FIXTURE);
     originalBytes = bytes.length;
     const token = await adminIdToken();
+    // The upload needs the speaker record. The projection makes the public copy.
+    const speaker = adminDb().collection('speakers').doc(speakerId);
+    await speaker.set({
+      firstName: 'Sized', lastName, slug: speakerId, status: 'approved', uid: null, email: null,
+      jobTitle: 'Editor', organization: 'NC Local', bio: '', headshotPath: null, socialHandles: {},
+    });
     const upload = await callFunction('speakerPhotoUpload', {
       speakerId,
       contentType: 'image/webp',
@@ -59,21 +66,12 @@ test.describe('image sizes', () => {
     expect(manifest.sizes.map((size) => [size.target, size.width])).toEqual([[320, 320], [640, 640]]);
     expect(manifest.sizes.every((size) => size.path.startsWith(`${dir}/_sizes/${manifest.sourceGeneration}/`))).toBe(true);
 
-    await adminDb().collection('speakers_public').doc(speakerId).set({
-      displayName,
-      slug: speakerId,
-      jobTitle: 'Editor',
-      organization: 'NC Local',
-      bio: '',
-      headshotPath,
-      firstName: 'Sized',
-      lastName: 'Photo',
-      socialHandles: {},
-    });
+    await speaker.update({ headshotPath });
+    await expect.poll(async () => (await adminDb().collection('speakers_public').doc(speakerId).get()).data()?.headshotPath, { timeout: 20_000 }).toBe(headshotPath);
   });
 
   test.afterAll(async () => {
-    await adminDb().collection('speakers_public').doc(speakerId).delete();
+    await adminDb().collection('speakers').doc(speakerId).delete();
   });
 
   for (const viewport of [
