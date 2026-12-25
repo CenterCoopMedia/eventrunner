@@ -425,6 +425,25 @@ test('a channel that cannot send announcements stops the run before any record o
   assert.equal(db.read(RUNS, 'attendees').lastRun.error.code, 'unsupported-provider');
 });
 
+test('a site with too many bounces sends no reminder, and the operator finds the reason in System errors (issue 671)', async () => {
+  const db = seed();
+  const provider = {
+    name: 'postmark',
+    async send() { assert.fail('must not send'); },
+    async sendBatch() { assert.fail('must not send'); },
+    async getMessageStream() { return { found: true, archived: false, type: 'Broadcasts', unsubscribeHandling: 'Postmark' }; },
+    async getDeliveryCounts() { return { sent: 100, bounced: 10, complaints: 0 }; },
+  };
+  for (const clock of [IN_7D, IN_7D + HOUR]) {
+    const result = await run(db, clock, { provider });
+    assert.equal(result.error.code, 'mail-held');
+  }
+  assert.equal(db.ids('announcement_sends').length, 0);
+  assert.equal(claims(db), 0);
+  assert.equal(db.ids('system_errors').length, 1);
+  assert.equal(db.read('system_errors', db.ids('system_errors')[0]).kind, 'mail-hold');
+});
+
 test('nothing runs while off, paused, on a historical demo, after the event, or outside a window', async () => {
   const box = mailbox();
   assert.deepEqual(await run(seed({}, { scheduleOverrides: { enabled: false } }), IN_7D, { box }), { outcome: 'skipped', reason: 'off' });
