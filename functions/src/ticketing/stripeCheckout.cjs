@@ -10,18 +10,18 @@ const {
 const { answeredQuestions, checkAnswers, readRegistrationForm } = require('shared/registrationForm');
 const { getEventPhase } = require('shared/config');
 const { verifyAuthToken } = require('../core/auth.cjs');
-const { promoRef, takePromoCheck } = require('./promoCodes.cjs');
+const { promoRef, releasedPromoUse, takePromoCheck } = require('./promoCodes.cjs');
 const { requireSeen } = require('../core/confirmation.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { hasDayLeft } = require('./ticketArrivals.cjs');
 const { accountsDeletedOn } = require('shared/config/lifecycle');
-const { stripeErrorDetails } = require('./stripeErrors.cjs');
+const { stripeErrorDetails, isRefusal } = require('./stripeErrors.cjs');
 const { sendError, methodNotAllowed } = require('../core/errors.cjs');
 const {
   CATALOG, CONNECTION, INVENTORY, ORDERS, ATTEMPTS, CURRENT, HOLD_MS, SAFE_RETRY_MS,
   CommerceError, orderIdFor, attemptIdFor, requestFingerprint, providerScope, assertOrderScope,
   normalizeInventory, reserveInventory, priceSelections, makeSeats, ticketsForFreeOrder,
-  configuredPublicBase, checkoutRequestFor, addOnViews, millis, iso,
+  configuredPublicBase, checkoutRequestFor, addOnViews, millis, iso, inventoryTransitionPatch,
 } = require('./stripeCommerce.cjs');
 
 const ATTEMPT_LEASE_MS = 30 * 1000;
@@ -56,6 +56,31 @@ function addFreeClaim(held, { dayIds }) {
   if (!held) return dayIds ? { dayIds } : {};
   if (!held.dayIds || !dayIds || dayIds.some((id) => held.dayIds.includes(id))) return null;
   return { dayIds: [...held.dayIds, ...dayIds] };
+}
+
+/** What a purchaser (`budget`) or an attendee (`recipient`) has of the free tickets. */
+const freeRef = (db, kind, eventId, email) => db.collection(INVENTORY).doc(`free_${kind}_${orderIdFor(eventId, email.trim().toLowerCase()).slice(4)}`);
+
+/** The writes that give back what a refused order's free tickets took. Reads first. */
+async function freeSeatsBack({ db, tx, order, at }) {
+  const seats = order.seats.filter((seat) => order.lines[seat.lineIndex].unitAmount === 0);
+  if (!seats.length) return [];
+  const budgetRef = freeRef(db, 'budget', order.eventId, order.purchaserEmail);
+  const days = new Map();
+  for (const seat of seats) {
+    const recipient = seat.email.trim().toLowerCase();
+    days.set(recipient, [...(days.get(recipient) || []), ...(seat.dayIds || [])]);
+  }
+  const taken = [...days].map(([recipient, dayIds]) => ({ ref: freeRef(db, 'recipient', order.eventId, recipient), dayIds }));
+  const [budget, ...claims] = await tx.getAll(budgetRef, ...taken.map(({ ref }) => ref));
+  return [
+    ...(budget.exists ? [() => tx.set(budgetRef, { allocated: Math.max(0, budget.data().allocated - seats.length), updatedAt: at })] : []),
+    ...taken.map(({ ref, dayIds }, index) => () => {
+      const left = claims[index].data()?.dayIds?.filter((id) => !dayIds.includes(id));
+      if (left?.length) tx.set(ref, { ...claims[index].data(), dayIds: left });
+      else tx.delete(ref);
+    }),
+  ];
 }
 
 /** The ticket type a comp asks for, as the catalog has it now. */
@@ -334,13 +359,13 @@ async function reserveCommerceOrder({
     // These private, durable allocation records deliberately outlive the hourly
     // order window and user profiles. A new request ID or recreated account
     // with the same verified email must not replenish permanent free inventory.
+    // Only an order that Stripe refused gives them back: it never had a payment page.
     const freeSeats = comp ? [] : seats.filter((seat) => priced.lines[seat.lineIndex].unitAmount === 0);
     let freeBudgetRef;
     let freeBudget;
     let freeClaims = [];
     if (freeSeats.length) {
-      const email = actor.email.trim().toLowerCase();
-      freeBudgetRef = db.collection(INVENTORY).doc(`free_budget_${orderIdFor(scope.eventId, email).slice(4)}`);
+      freeBudgetRef = freeRef(db, 'budget', scope.eventId, actor.email);
       const claimed = new Map();
       for (const seat of freeSeats) {
         const recipient = seat.email.trim().toLowerCase();
@@ -348,7 +373,7 @@ async function reserveCommerceOrder({
         if (!claim) throw new CommerceError('duplicate-free-recipient', 'Each free ticket needs a different attendee email.', 400);
         claimed.set(recipient, claim);
       }
-      const recipientRefs = [...claimed.keys()].map((recipient) => db.collection(INVENTORY).doc(`free_recipient_${orderIdFor(scope.eventId, recipient).slice(4)}`));
+      const recipientRefs = [...claimed.keys()].map((recipient) => freeRef(db, 'recipient', scope.eventId, recipient));
       const [budgetSnap, ...recipientSnaps] = await tx.getAll(freeBudgetRef, ...recipientRefs);
       const allocated = budgetSnap.exists ? budgetSnap.data().allocated : 0;
       if (!Number.isSafeInteger(allocated) || allocated < 0) {
@@ -538,18 +563,25 @@ async function recoverCheckoutAttempt({ db, provider, orderId, now = () => new D
   const policy = await checkDemoWrites({ db });
   if (!policy.ok) throw new CommerceError(policy.code, policy.message, policy.status);
   let session = null;
+  let refused = false;
+  let unsent = false;
   try {
     session = await provider.createCheckoutSession(lease.attempt.stripeRequest, { idempotencyKey: lease.attempt.idempotencyKey });
   } catch (err) {
     log.error('Stripe checkout creation failed', stripeErrorDetails(err));
     // A lost/failed response cannot establish that Stripe did not create the
     // session. Keep inventory held and keep the same key and request forever.
+    // A refusal of the first try is different: this key was never sent before,
+    // so no payment page exists and the seats go back on sale below.
+    const neverSent = lease.attempt.state === 'prepared';
+    refused = neverSent && !(err?.sends > 1) && isRefusal(err);
+    unsent = neverSent && err?.sends === 0;
     // Stripe refusing the key says the client ended the connection, so paid
     // tickets close for the next buyer. docs/DEPLOY_RUNBOOK.md §12.5 reopens them.
-    if (err?.statusCode === 401) {
-      const { endStripeConnection } = require('./stripeConnection.cjs');
-      await endStripeConnection(db, now).catch(() => {});
-    }
+    // Any other refusal can mean that the account takes no payments.
+    const connection = require('./stripeConnection.cjs');
+    if (err?.statusCode === 401) await connection.endStripeConnection(db, now).catch(() => {});
+    else if (isRefusal(err)) await connection.closeWithoutPayments({ db, provider, now }).catch(() => {});
   }
   return db.runTransaction(async (tx) => {
     const attemptRef = db.collection(ATTEMPTS).doc(lease.order.attemptId);
@@ -562,9 +594,28 @@ async function recoverCheckoutAttempt({ db, provider, orderId, now = () => new D
     // A webhook may have completed this order while the API response was in
     // flight. Never regress it or allow a stale lease to erase a newer result.
     if (order.status !== 'pending' || order.stripeSessionId || attempt?.leaseToken !== lease.leaseToken) return order;
+    if (refused) {
+      const inventoryRef = db.collection(INVENTORY).doc(CURRENT);
+      const inventorySnap = await tx.get(inventoryRef);
+      const promoSnap = order.promo?.code ? await tx.get(promoRef(db, order.promo.code)) : null;
+      const transition = inventoryTransitionPatch({ order, inventory: inventorySnap.data(), to: 'released' });
+      const promoUse = releasedPromoUse(promoSnap, order, at);
+      const giveBack = await freeSeatsBack({ db, tx, order, at });
+      const patch = { ...transition.orderPatch, status: 'expired', paymentStatus: 'expired', checkoutRefused: true, updatedAt: at };
+      tx.set(inventoryRef, { ...transition.inventory, updatedAt: at });
+      if (promoUse) tx.set(promoRef(db, order.promo.code), promoUse, { merge: true });
+      for (const write of giveBack) write();
+      tx.set(orderRef, patch, { merge: true });
+      tx.set(attemptRef, { state: 'refused', leaseUntil: null, updatedAt: at }, { merge: true });
+      tx.create(db.collection('admin_logs').doc(`ticketing_refused_${order.id}`), {
+        action: 'ticketing.checkout-refused', actorUid: null, uid: null, orderId: order.id, ticketIds: order.ticketIds,
+        docPath: `${ORDERS}/${order.id}`, at,
+      });
+      return { ...order, ...patch };
+    }
     if (!session) {
       tx.set(attemptRef, {
-        state: 'unknown', leaseUntil: null, retryNotBefore: new Date(at.getTime() + RETRY_BACKOFF_MS), updatedAt: at,
+        state: unsent ? 'prepared' : 'unknown', leaseUntil: null, retryNotBefore: new Date(at.getTime() + RETRY_BACKOFF_MS), updatedAt: at,
       }, { merge: true });
       return order;
     }
@@ -670,6 +721,9 @@ function createTicketingCheckoutHandler(deps) {
       let order = reserved.order;
       if (order.totalAmount > 0 && order.status === 'pending') {
         order = await recoverCheckoutAttempt({ ...deps, orderId: order.id });
+      }
+      if (order.checkoutRefused) {
+        throw new CommerceError('checkout-refused', 'Stripe did not accept this order. You were not charged, and no tickets are reserved for you. Try again later, or contact the organizers.');
       }
       res.status(order.status === 'pending' && !order.checkoutUrl ? 202 : 200).json(checkoutResponse(order));
     } catch (err) { handleError(res, err, deps.log); }

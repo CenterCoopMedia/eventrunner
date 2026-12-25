@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { reconcileStripeOrder } = require('./stripeReconcile.cjs');
 const {
   createTicketingCatalogHandler, reserveCommerceOrder, recoverCheckoutAttempt, createCompOrder: issueComp, readTicketingCatalog,
 } = require('./stripeCheckout.cjs');
@@ -64,6 +65,111 @@ test('a refused key alerts the operator once while paid sales are open', async (
     assert.equal(await alertEndedStripeConnection({ ...again.deps, notifyOperator }), false, state);
   }
   assert.equal(alerts.length, 1);
+});
+
+const stripeSays = (statusCode, type) => Object.assign(new Error('private refusal text'), { statusCode, type });
+const general = async (deps) => (await readTicketingCatalog(deps)).ticketTypes.find((type) => type.id === 'general').available;
+
+test('a payment page that Stripe refuses gives its seats and its promo use back, and the buyer can order again', async () => {
+  const answers = [stripeSays(400, 'StripeInvalidRequestError'), stripeSays(403, 'StripePermissionError'), stripeSays(401, 'StripeAuthenticationError')];
+  for (const refusal of answers) {
+    const seed = { 'ticket_promo_codes/EARLY': { code: 'EARLY', kind: 'percent', value: 20, ticketTypeIds: [], maxUses: null, maxPerOrder: null, startsAt: null, endsAt: null, active: true, used: 4 } };
+    const { deps, db, calls } = setup({ seed, create({ params, calls: seen }) {
+      if (seen.length === 1) throw refusal;
+      return makeSession(params);
+    } });
+    const refused = await checkout(deps, request({ promoCode: 'early' }));
+    assert.deepEqual([refused.statusCode, refused.body.error.code], [409, 'checkout-refused']);
+    assert.doesNotMatch(JSON.stringify(refused.body), /private/);
+    const [id] = db.ids('ticket_orders');
+    const { status: orderStatus, paymentStatus, inventoryState } = db.read('ticket_orders', id);
+    assert.deepEqual([orderStatus, paymentStatus, inventoryState], ['expired', 'expired', 'released']);
+    assert.deepEqual([db.read('ticket_inventory', 'current').held, db.read('ticket_inventory', 'current').types.general.held], [0, 0]);
+    assert.equal(db.read('ticket_promo_codes', 'EARLY').used, 4);
+    assert.equal(db.read('admin_logs', `ticketing_refused_${id}`).action, 'ticketing.checkout-refused');
+    // The same request, from a double click or a lost answer, hears the same and asks Stripe nothing.
+    assert.equal((await checkout(deps, request({ promoCode: 'early' }))).body.error.code, 'checkout-refused');
+    assert.equal(calls.length, 1);
+    const queued = await reconcileStripeOrder({ db, provider: deps.provider, orderId: id, now: deps.now, log: QUIET });
+    assert.equal(queued.complete, true, 'the queue has nothing left to do');
+    assert.equal(calls.length, 1);
+    if (refusal.statusCode === 401) continue;
+    const again = await checkout(deps, request({ requestId: 'checkout-request-0002' }));
+    assert.equal(again.statusCode, 200);
+    assert.equal(db.read('ticket_inventory', 'current').held, 1);
+  }
+});
+
+test('the free tickets of a refused order can be ordered again, and other free tickets stay counted', async () => {
+  const DAYS = ['day-one', 'day-two'];
+  const type = (id, unitAmount, dayIds) => ({ id, name: id, unitAmount, capacity: 100, ...(dayIds ? { dayIds } : {}) });
+  const line = (ticketTypeId, ...emails) => ({ ticketTypeId, quantity: emails.length, attendees: emails.map((email) => ({ ...PERSON, email })) });
+  const refusing = async (types) => {
+    let refuse = true;
+    const context = setup({ catalogPatch: { ticketTypes: [type('general', 1000), ...types] }, create({ params }) {
+      if (refuse) throw stripeSays(400, 'StripeInvalidRequestError');
+      return makeSession(params);
+    } });
+    await context.db.collection('config').doc('event').set({ days: DAYS.map((id, index) => ({ id, date: `2026-10-${17 + index}`, label: id })) }, { merge: true });
+    const order = async (requestId, ...lines) => (await checkout(context.deps, request({ requestId, lines }))).statusCode;
+    const free = () => Object.fromEntries(context.db.ids('ticket_inventory').filter((id) => id.startsWith('free_'))
+      .map((id) => [id.split('_')[1], context.db.read('ticket_inventory', id)]).map(([kind, doc]) => [kind, kind === 'budget' ? doc.allocated : doc.dayIds]));
+    return { order, free, allow: () => { refuse = false; } };
+  };
+  const whole = await refusing([type('guest', 0)]);
+  const cart = [line('general', 'ada@example.com'), line('guest', 'guest@example.com')];
+  assert.equal(await whole.order('refused-free-order-1', ...cart), 409);
+  assert.deepEqual(whole.free(), { budget: 0 });
+  whole.allow();
+  assert.equal(await whole.order('refused-free-order-2', ...cart), 200);
+  assert.deepEqual(whole.free(), { budget: 1, recipient: undefined });
+
+  // The same guest has a free ticket for the first day already.
+  const daily = await refusing([type('first', 0, ['day-one']), type('second', 0, ['day-two'])]);
+  assert.equal(await daily.order('free-day-one-order-1', line('first', 'guest@example.com')), 200);
+  assert.equal(await daily.order('refused-day-two-0001', line('general', 'ada@example.com'), line('second', 'guest@example.com')), 409);
+  assert.deepEqual(daily.free(), { budget: 1, recipient: ['day-one'] });
+});
+
+test('seats stay held while a payment page can exist', async () => {
+  // Another request holds or used the key, or Stripe did not decide.
+  const sentAgain = Object.assign(stripeSays(400, 'StripeInvalidRequestError'), { sends: 2 });
+  for (const answer of [stripeSays(409, 'StripeInvalidRequestError'), stripeSays(400, 'StripeIdempotencyError'), stripeSays(429, 'StripeRateLimitError'), stripeSays(500, 'StripeAPIError'), sentAgain]) {
+    const { deps, db } = setup({ create() { throw answer; } });
+    assert.equal((await checkout(deps)).statusCode, 202);
+    assert.equal(db.read('ticket_inventory', 'current').held, 1);
+  }
+  // A lost answer first: the refusal of the second try does not say what the first one made.
+  const answers = [new Error('Lost creation response'), stripeSays(400, 'StripeInvalidRequestError')];
+  const { deps, db, calls, advance } = setup({ create() { throw answers.shift(); } });
+  await checkout(deps);
+  advance(6000);
+  assert.equal((await checkout(deps)).statusCode, 202);
+  assert.equal(calls.length, 2);
+  assert.equal(db.read('ticket_inventory', 'current').held, 1);
+});
+
+test('a try that never reached Stripe does not hold the seats after a refusal', async () => {
+  // The check of the account failed twice, so the first request for a payment page is the refused one.
+  const unsent = () => Object.assign(new Error('No answer about the account'), { sends: 0 });
+  const answers = [unsent(), unsent(), Object.assign(stripeSays(400, 'StripeInvalidRequestError'), { sends: 1 })];
+  const { deps, db, advance } = setup({ create() { throw answers.shift(); } });
+  for (const [status, held] of [[202, 1], [202, 1], [409, 0]]) {
+    assert.equal((await checkout(deps)).statusCode, status);
+    assert.equal(db.read('ticket_inventory', 'current').held, held);
+    advance(6000);
+  }
+});
+
+test('a refusal closes paid tickets only when Stripe says that the account takes no payments', async () => {
+  for (const [account, closed] of [[{ chargesEnabled: false }, true], [{ chargesEnabled: true }, false], [null, false]]) {
+    const { deps, db } = setup({ create() { throw stripeSays(400, 'StripeInvalidRequestError'); } });
+    deps.provider.checkAccount = async () => account;
+    await checkout(deps);
+    assert.equal(await general(deps), !closed);
+    // The two-minute job tells the Owners and opens sales again (stripeReconnect.test.cjs).
+    assert.deepEqual(db.read('ticket_catalog', 'connection'), closed ? { ended: true, at: START, reconnect: { state: 'ready', at: START } } : undefined);
+  }
 });
 
 const PAST_EVENT = {

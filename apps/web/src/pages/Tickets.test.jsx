@@ -812,6 +812,23 @@ describe('attendee ticket selection', () => {
     expect(await screen.findByLabelText('Quantity — General admission')).toBeInTheDocument();
     expect(sessionStorage.getItem('eventrunner.ticket-checkout.purchaser-a')).toBeNull();
   });
+  it('keeps the cart and starts a new order after Stripe refused the payment page', async () => {
+    let calls = 0;
+    ticketingRequest.mockImplementation(async (name) => {
+      if (name === 'ticketingCatalog') return CATALOG;
+      calls += 1;
+      throw new TicketingRequestError('checkout-refused', 'Stripe did not accept this order. You were not charged.', 409);
+    });
+    mount(); await fill();
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
+    await screen.findByText('Stripe did not accept this order. You were not charged.');
+    expect(screen.getByText('attendee-1@example.test')).toBeInTheDocument();
+    expect(sessionStorage.getItem('eventrunner.ticket-checkout.purchaser-a')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /Continue to Stripe/ }));
+    await waitFor(() => expect(calls).toBe(2));
+    const sent = ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout').map(([, options]) => options.body.requestId);
+    expect(new Set(sent).size).toBe(2);
+  });
   it('clears a first-submission profile refusal so reload returns to ticket selection', async () => {
     ticketingRequest.mockImplementation(async (name) => {
       if (name === 'ticketingCatalog') return CATALOG;

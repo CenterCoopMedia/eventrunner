@@ -18,7 +18,7 @@
 const KEPT = Object.freeze([
   'id', 'orderId', 'provider', 'eventId', 'stripeAccountId', 'livemode', 'attemptId', 'source', 'catalogRevision',
   'currency', 'currencyExponent', 'lines', 'addOnLines', 'promo', 'subtotalAmount', 'totalAmount', 'discountAmount', 'taxAmount', 'feeAmount',
-  'taxTreatment', 'refundPolicy', 'ticketIds', 'status', 'paymentStatus', 'checkoutStatus', 'inventoryState',
+  'taxTreatment', 'refundPolicy', 'ticketIds', 'status', 'paymentStatus', 'checkoutStatus', 'checkoutRefused', 'inventoryState',
   'stripeSessionId', 'stripePaymentIntentId', 'stripeChargeId', 'refunds', 'disputes', 'refundStatus', 'refundedAmount', 'refundAllocations',
   'reconciliationException', 'reconciledAt', 'paidAt', 'expiresAt', 'createdAt', 'updatedAt', 'compCsv', 'confirmationResends', 'namesDeletedAt',
 ]);

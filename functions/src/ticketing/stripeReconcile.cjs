@@ -247,7 +247,9 @@ async function reconcileStripeOrder({ db, provider, orderId, now = () => new Dat
           : null;
         const finished = await finishException({ db, ref, order, provider, leaseId, exception, now });
         if (!finished) return retry;
-        return { orderId, externalEventId: provider.externalEventId, complete: Boolean(exception), tickets: [], exception };
+        // Stripe refused the payment page, so the seats are back and nothing is left to do.
+        const complete = Boolean(exception) || order.checkoutRefused === true;
+        return { orderId, externalEventId: provider.externalEventId, complete, tickets: [], exception };
       }
     }
     if (!await writesAllowed(db)) return blocked;
