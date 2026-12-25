@@ -71,15 +71,21 @@ test('labels and missing, foreign or malformed identities cannot acquire a mappe
   for (const candidate of [
     ticket(null, { ticketClass: 'paid-full' }),
     ticket('unknown', { ticketClass: 'Full event' }),
-    ticket('paid-full', { eventId: null }),
+    ticket('paid-full', { eventId: 'bad/event' }),
     ticket('paid-full', { eventId: 'another-event' }),
     ticket('paid-full', { provider: 'eventbrite' }),
     ticket('../paid-full'),
   ]) assert.equal(resolveTicketClassGrant(policy(), candidate, context), null);
   const original = resolveTicketClassGrant(policy(), ticket('day-pass', { ticketClass: 'Full event' }), context);
   assert.deepEqual(resolveTicketClassGrant(policy(), ticket('day-pass', { ticketClass: 'A renamed ticket' }), context), original);
-  assert.equal(ticketClassIdentity(ticket(null, { ticketTypeId: 'paid-full' })), null, 'manual IDs never fall back to a Stripe field');
+  assert.equal(ticketClassIdentity(ticket(null, { ticketTypeId: 'paid-full' }), context.eventId), null, 'manual IDs never fall back to a Stripe field');
   assert.equal(normalizeTicketClassId({ id: 'paid-full' }), null);
+});
+
+test('an import from before the site had an event ID is a ticket of this site', () => {
+  for (const eventId of [null, undefined]) {
+    assert.equal(resolveTicketClassGrant(policy(), ticket('day-pass', { eventId }), context).classId, 'one-day');
+  }
 });
 
 test('Stripe keeps its existing native type identity for paid, free and comp records', () => {
@@ -88,8 +94,9 @@ test('Stripe keeps its existing native type identity for paid, free and comp rec
   for (const source of ['checkout', 'free', 'comp']) {
     const native = { provider: 'stripe', eventId: context.eventId, ticketTypeId: 'workshop-pass',
       ticketClass: 'Full event', ticketClassId: 'paid-full', source };
-    assert.deepEqual(ticketClassIdentity(native), { provider: 'stripe', eventId: context.eventId, classId: 'workshop-pass' });
+    assert.deepEqual(ticketClassIdentity(native, context.eventId), { provider: 'stripe', eventId: context.eventId, classId: 'workshop-pass' });
     assert.equal(resolveTicketClassGrant(input, native, scope).classId, 'workshop');
+    assert.equal(resolveTicketClassGrant(input, { ...native, eventId: null }, scope), null, 'a sold ticket always has its event');
   }
 });
 
@@ -183,4 +190,31 @@ test('the current claimed set unions independent contributions and settles unres
   assert.deepEqual(revoked.classIds, []);
   assert.equal(revoked.resources.directory, false);
   assert.deepEqual(derive([...Array(50).fill(day), workshop]), derive([workshop, day]), 'no truncation, duplicate or order-dependent rights');
+});
+
+test('a ticket sold for certain days opens only those days, and keeps the sessions its class names', () => {
+  const sessionsOf = (id, dayIds) => resolveTicketClassGrant(policy(), ticket(id, { dayIds }), context).resources.sessions;
+  const all = { all: true, dayIds: [], sessionIds: [] };
+  for (const whole of [undefined, null]) assert.deepEqual(sessionsOf('paid-full', whole), all, 'no days means the whole event');
+  assert.deepEqual(sessionsOf('paid-full', ['saturday', 'friday']), partial(['friday', 'saturday']));
+  assert.deepEqual(sessionsOf('paid-full', ['saturday']), partial(['saturday']));
+  assert.deepEqual(sessionsOf('combined-pass', ['saturday']), partial([], ['awards']));
+  for (const closed of [[], ['a-removed-day'], 'saturday']) assert.deepEqual(sessionsOf('paid-full', closed), partial());
+});
+
+test('tickets imported beside the site\u2019s own need a mapping that names their provider', () => {
+  const scope = { ...context, provider: 'stripe' };
+  const input = { ...policy(), provider: 'stripe' };
+  const imported = (id) => ticket(id);
+  assert.equal(resolveTicketClassGrant(input, imported('paid-full'), scope), null, 'an equal ID of another provider is not a mapping');
+  input.mappings.push({ provider: 'manual', sourceClassId: 'paid-full', classId: 'one-day' });
+  assert.equal(resolveTicketClassGrant(input, imported('paid-full'), scope).classId, 'one-day');
+  assert.equal(resolveTicketClassGrant(input, { ...imported(), provider: 'stripe', ticketTypeId: 'paid-full' }, scope).classId, 'full');
+  assert.equal(resolveTicketClassGrant(input, { ...imported('paid-full'), eventId: 'another-event' }, scope), null);
+  const refused = (mapping, base = input) => validateTicketAccessPolicy({ ...base, mappings: [...base.mappings, mapping] },
+    base === input ? scope : context).ok;
+  assert.equal(refused({ provider: 'manual', sourceClassId: 'paid-full', classId: 'full' }), false, 'one mapping for each ticket type');
+  assert.equal(refused({ provider: 'eventbrite', sourceClassId: 'other', classId: 'full' }), false);
+  assert.equal(refused({ provider: undefined, sourceClassId: 'other', classId: 'full' }), false);
+  assert.equal(refused({ provider: 'manual', sourceClassId: 'other', classId: 'full' }, policy()), false, 'a list-only site needs no provider name');
 });

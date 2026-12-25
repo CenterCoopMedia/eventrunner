@@ -37,7 +37,7 @@
 
 const { readFileSync, writeFileSync } = require('node:fs');
 const { isDeepStrictEqual } = require('node:util');
-const { ticketClassIdentity, validateTicketAccessPolicy, deriveTicketResourceGrant } = require('shared/ticketAccess');
+const { IMPORTED_PROVIDER, ticketClassIdentity, validateTicketAccessPolicy, deriveTicketResourceGrant } = require('shared/ticketAccess');
 const { readTicketResourcePolicy, publishTicketAccessPolicy, internals: { POLICIES, GRANTS, policyContext, storedPolicy } } = require('../functions/src/ticketing/resourceGrants.cjs');
 const { recomputeEntitlement } = require('../functions/src/ticketing/entitlement.cjs');
 
@@ -121,24 +121,30 @@ async function inventoryTicketGrants({ db, env = process.env, policyInput }) {
   const canonical = await canonicalSessions(db);
   if (!context.provider || !context.eventId) throw new Error('EVENT_TICKETING_PROVIDER and EVENT_TICKETING_EVENT_ID are required.');
   const revision = policy?.revision ?? stagedRevision(control);
-  const mapped = new Set((policy?.mappings ?? []).map((entry) => entry.sourceClassId));
+  // A ticket type of an imported list is named with its provider: it is not the site's own type with the same ID.
+  const typeName = (ticketProvider, classId) => (ticketProvider === context.provider ? classId : `${ticketProvider}/${classId}`);
+  const mapped = new Set((policy?.mappings ?? []).map((entry) => typeName(entry.provider ?? context.provider, entry.sourceClassId)));
 
   const classes = new Map();
   const claimed = new Map();
-  const tickets = { total: 0, noClassId: 0, otherScope: 0, byClass: [], unmappedClassIds: [] };
+  const tickets = { total: 0, noClassId: 0, otherScope: 0, soldForDays: 0, byClass: [], unmappedClassIds: [] };
   await eachDoc(db, 'tickets', (doc) => {
     const ticket = doc.data();
     tickets.total += 1;
     if (typeof ticket.claimedByUid === 'string' && ticket.claimedByUid) {
       claimed.set(ticket.claimedByUid, [...(claimed.get(ticket.claimedByUid) ?? []), ticket]);
     }
-    const identity = ticketClassIdentity(ticket);
+    const identity = ticketClassIdentity(ticket, context.eventId);
     if (!identity) { tickets.noClassId += 1; return; }
-    if (identity.provider !== context.provider || identity.eventId !== context.eventId) { tickets.otherScope += 1; return; }
-    const entry = classes.get(identity.classId) ?? { classId: identity.classId, total: 0, valid: 0 };
+    if (![context.provider, IMPORTED_PROVIDER].includes(identity.provider) || identity.eventId !== context.eventId) { tickets.otherScope += 1; return; }
+    const classId = typeName(identity.provider, identity.classId);
+    const entry = classes.get(classId) ?? { classId, total: 0, valid: 0 };
     entry.total += 1;
-    if (ticket.status === 'valid') entry.valid += 1;
-    classes.set(identity.classId, entry);
+    if (ticket.status === 'valid') {
+      entry.valid += 1;
+      if (ticket.dayIds) tickets.soldForDays += 1;
+    }
+    classes.set(classId, entry);
   });
   tickets.byClass = [...classes.values()].sort((a, b) => a.classId.localeCompare(b.classId));
   if (policy) tickets.unmappedClassIds = tickets.byClass.map((entry) => entry.classId).filter((id) => !mapped.has(id));

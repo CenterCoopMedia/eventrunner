@@ -34,6 +34,18 @@ A class's closed resources map contains:
 | interactions | Contribution to existing protected attendee interactions; existing feature and audience gates still apply |
 | protectedMaterials | Fixed `existing-embargo`; tickets create no early-material privilege |
 
+A ticket can be sold for certain event days (#2454). It opens only those days,
+whatever its class opens, and it keeps the sessions that its class names. Two
+buyers of one ticket type can hold different days, because a sold ticket keeps
+the days it was sold with.
+
+A site that sells its own tickets can also hold an imported list (#1804). A
+mapping with `provider: "manual"` is for a ticket type of that list. Without that
+mapping, an imported ticket contributes nothing, even when its type ID is equal to
+the ID of a type that the site sells. An imported ticket with no event ID is a ticket
+of this event: a site without its own sales can store imports before it has an event
+ID, and an import is always for the site that holds it.
+
 Day and session selectors combine as a union. Server validators receive canonical
 day/session IDs loaded for this event, never browser-supplied membership. Request
 checks in #557 resolve a session's current canonical day; callers cannot submit a

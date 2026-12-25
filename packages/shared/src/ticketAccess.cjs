@@ -20,6 +20,8 @@ const MAX_POLICY_BYTES = 128 * 1024;
 const MAX_CLASS_MAPPINGS = 500;
 const MAX_RESOURCE_REFS = 1000;
 const TICKET_ACCESS_PROVIDERS = Object.freeze(['stripe', 'eventbrite', 'manual']);
+// A site that sells its own tickets can also hold an imported list (#1804).
+const IMPORTED_PROVIDER = 'manual';
 
 function plain(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -35,10 +37,18 @@ function normalizeTicketClassId(value) {
   return id && id.length <= 200 && !/[\u0000-\u001f\u007f/]/.test(id) && !['.', '..'].includes(id) ? id : null;
 }
 
-/** An absent historical ID stays unknown. Stripe already persists ticketTypeId. */
-function ticketClassIdentity(ticket) {
+/**
+ * The event of one ticket on the site of `siteEventId`. An import from before
+ * the site had an event ID kept none, and an import is always for this site.
+ */
+function ticketEventId(ticket, siteEventId) {
+  return normalizeTicketClassId(ticket.eventId ?? (ticket.provider === IMPORTED_PROVIDER ? siteEventId : null));
+}
+
+/** An absent historical class ID stays unknown. Stripe already persists ticketTypeId. */
+function ticketClassIdentity(ticket, siteEventId) {
   if (!plain(ticket) || !TICKET_ACCESS_PROVIDERS.includes(ticket.provider)) return null;
-  const eventId = normalizeTicketClassId(ticket.eventId);
+  const eventId = ticketEventId(ticket, siteEventId);
   const classId = normalizeTicketClassId(ticket.provider === 'stripe' ? ticket.ticketTypeId : ticket.ticketClassId);
   return eventId && classId ? { provider: ticket.provider, eventId, classId } : null;
 }
@@ -129,13 +139,18 @@ function validateTicketAccessPolicy(input, context) {
   } else {
     input.mappings.forEach((entry, index) => {
       const path = `mappings.${index}`;
-      if (!exact(entry, ['sourceClassId', 'classId'], path)) return;
-      if (!normalizeTicketClassId(entry.sourceClassId) || normalizeTicketClassId(entry.sourceClassId) !== entry.sourceClassId || sourceIds.has(entry.sourceClassId)) {
+      if (!exact(entry, ['provider', 'sourceClassId', 'classId'], path)) return;
+      const imported = Object.hasOwn(entry, 'provider');
+      if (imported && (entry.provider !== IMPORTED_PROVIDER || input.provider === IMPORTED_PROVIDER)) {
+        problem(`${path}.provider`, 'Name a provider only for tickets imported beside the site\'s own, and use manual.');
+      }
+      const source = `${imported}/${entry.sourceClassId}`;
+      if (!normalizeTicketClassId(entry.sourceClassId) || normalizeTicketClassId(entry.sourceClassId) !== entry.sourceClassId || sourceIds.has(source)) {
         problem(`${path}.sourceClassId`, 'Use a unique exact provider class ID.');
       }
-      sourceIds.add(entry.sourceClassId);
+      sourceIds.add(source);
       if (!classIds.has(entry.classId)) problem(`${path}.classId`, 'The mapped class must exist in this policy.');
-      mappings.push({ sourceClassId: entry.sourceClassId, classId: entry.classId });
+      mappings.push({ ...(imported ? { provider: entry.provider } : {}), sourceClassId: entry.sourceClassId, classId: entry.classId });
     });
   }
   const value = {
@@ -145,20 +160,39 @@ function validateTicketAccessPolicy(input, context) {
   return { ok: issues.length === 0, value: issues.length ? null : value, issues };
 }
 
+/** The class that a checked policy gives one ticket, or null. */
+function mappedClass(policy, ticket, context) {
+  const identity = ticketClassIdentity(ticket, context.eventId);
+  if (!identity || identity.eventId !== context.eventId) return null;
+  const mapping = policy.mappings.find((entry) => (entry.provider ?? policy.provider) === identity.provider &&
+    entry.sourceClassId === identity.classId);
+  return mapping ? policy.classes.find((entry) => entry.id === mapping.classId) : null;
+}
+
 /**
- * Resolve a class definition, not an attendee entitlement. #556 must first
+ * The sessions one ticket opens. A ticket sold for certain event days (#2454)
+ * opens no other day, whatever its class opens: two buyers of one type can
+ * hold different days, because a sold ticket keeps the days it was sold with.
+ * A session that the class names stays, because staff chose that session.
+ */
+function ticketSessions(sessions, ticket, context) {
+  if (ticket.dayIds === undefined || ticket.dayIds === null) return sessions;
+  const sold = Array.isArray(ticket.dayIds) ? ticket.dayIds : [];
+  const opened = sessions.all ? context.dayIds : sessions.dayIds;
+  return { all: false, dayIds: opened.filter((id) => sold.includes(id)).sort(), sessionIds: sessions.sessionIds };
+}
+
+/**
+ * What one ticket would open, not an attendee entitlement. #556 must first
  * select current valid claimed tickets and preserve admin approval/revocation.
  * Missing, malformed, unmapped or wrong-event identities return no contribution.
  */
 function resolveTicketClassGrant(policy, ticket, context) {
   const checked = validateTicketAccessPolicy(policy, context);
-  const identity = ticketClassIdentity(ticket);
-  if (!checked.ok || !identity || identity.provider !== context.provider || identity.eventId !== context.eventId) return null;
-  const mapping = checked.value.mappings.find((entry) => entry.sourceClassId === identity.classId);
-  if (!mapping) return null;
-  const selected = checked.value.classes.find((entry) => entry.id === mapping.classId);
-  return { schemaVersion: TICKET_ACCESS_VERSION, policyRevision: checked.value.revision,
-    classId: selected.id, resources: selected.resources };
+  const selected = checked.ok ? mappedClass(checked.value, ticket, context) : null;
+  if (!selected) return null;
+  return { schemaVersion: TICKET_ACCESS_VERSION, policyRevision: checked.value.revision, classId: selected.id,
+    resources: { ...selected.resources, sessions: ticketSessions(selected.resources.sessions, ticket, context) } };
 }
 
 /** Complete current claimed set; pending/unknown tickets contribute nothing. */
@@ -167,24 +201,20 @@ function deriveTicketResourceGrant({ policy, context, tickets, uid, registration
   if (!checked.ok || typeof uid !== 'string' || !uid || !Array.isArray(tickets)) return null;
   const resources = { sessions: { all: false, dayIds: [], sessionIds: [] },
     directory: false, attendeeUpdates: false, interactions: false, protectedMaterials: 'existing-embargo' };
-  const classes = new Map(checked.value.classes.map((entry) => [entry.id, entry.resources]));
-  const mappings = new Map(checked.value.mappings.map((entry) => [entry.sourceClassId, entry.classId]));
   const classIds = new Set();
   const days = new Set();
   const sessions = new Set();
   const explicitlyRevoked = registration?.registrationStatus === 'revoked' && registration?.revocationReason !== 'entitlement_lost';
   for (const ticket of explicitlyRevoked ? [] : tickets) {
     if (ticket?.claimedByUid !== uid || ticket?.status !== 'valid') continue;
-    const identity = ticketClassIdentity(ticket);
-    if (!identity || identity.provider !== context.provider || identity.eventId !== context.eventId) continue;
-    const classId = mappings.get(identity.classId);
-    const contribution = classes.get(classId);
-    if (!contribution) continue;
-    classIds.add(classId);
-    resources.sessions.all ||= contribution.sessions.all;
-    for (const day of contribution.sessions.dayIds) days.add(day);
-    for (const session of contribution.sessions.sessionIds) sessions.add(session);
-    for (const field of ['directory', 'attendeeUpdates', 'interactions']) resources[field] ||= contribution[field];
+    const selected = mappedClass(checked.value, ticket, context);
+    if (!selected) continue;
+    classIds.add(selected.id);
+    const opened = ticketSessions(selected.resources.sessions, ticket, context);
+    resources.sessions.all ||= opened.all;
+    for (const day of opened.dayIds) days.add(day);
+    for (const session of opened.sessionIds) sessions.add(session);
+    for (const field of ['directory', 'attendeeUpdates', 'interactions']) resources[field] ||= selected.resources[field];
   }
   if (!resources.sessions.all) {
     resources.sessions.dayIds = [...days].sort();
@@ -196,6 +226,6 @@ function deriveTicketResourceGrant({ policy, context, tickets, uid, registration
 
 module.exports = {
   TICKET_ACCESS_VERSION, MAX_POLICY_BYTES, MAX_CLASS_MAPPINGS, MAX_RESOURCE_REFS,
-  TICKET_ACCESS_PROVIDERS, normalizeTicketClassId, ticketClassIdentity,
+  TICKET_ACCESS_PROVIDERS, IMPORTED_PROVIDER, normalizeTicketClassId, ticketClassIdentity,
   validateTicketAccessPolicy, resolveTicketClassGrant, deriveTicketResourceGrant,
 };
