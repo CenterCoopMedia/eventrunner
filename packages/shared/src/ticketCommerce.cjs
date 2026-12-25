@@ -142,8 +142,8 @@ function validateTicketCatalog(input) {
     published: input.published ?? false,
     salesPaused: input.salesPaused ?? false,
     commercialTermsConfirmed: input.commercialTermsConfirmed ?? false,
-    // Lets signed-out visitors see the public ticket types (#2016). Off
-    // unless an organizer turns it on.
+    // Lets signed-out visitors see the public ticket types (#2016). A new event's
+    // form starts with it on (#2759). A saved catalog without the field stays hidden.
     showBeforeSignIn: input.showBeforeSignIn ?? false,
     // Puts the price on sale beside the home page's ticket button (#1739).
     showHomePrice: input.showHomePrice ?? false,
