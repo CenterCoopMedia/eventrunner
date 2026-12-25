@@ -11,9 +11,10 @@ import './ticketDocuments.css';
  * The printed credential is an opaque admission ID. It contains no embedded personal data.
  * The QR code and the name come first: at the door, staff scan one and read the other.
  * The code in words is smaller, for the times when the picture cannot be read.
+ * `over` leaves out the words about the door, because the event has ended.
  * `underPageTitle` hides this heading where the page's own title says the same.
  */
-export default function TicketDocuments({ tickets, eventName, timezone, days, underPageTitle = false }) {
+export default function TicketDocuments({ tickets, eventName, timezone, days, over = false, underPageTitle = false }) {
   const { text, language } = usePublicLanguage();
   const stateOf = (status) => ticketStateWords(status, text);
   return (
@@ -25,7 +26,7 @@ export default function TicketDocuments({ tickets, eventName, timezone, days, un
           <article key={id} className="ticket-document min-w-0 space-y-sm border-hairline border-rule-hairline bg-surface p-md">
             <h3 className="wrap-anywhere text-body font-semibold">{eventName}</h3>
             {ticket.status === 'valid' ? <TicketQr code={id} /> : null}
-            {ticket.status === 'valid' ? <p className="no-print">{text('Show this code at check-in.', 'Muestra este código al llegar.')}</p> : null}
+            {ticket.status === 'valid' && !over ? <p className="no-print">{text('Show this code at check-in.', 'Muestra este código al llegar.')}</p> : null}
             <dl className="min-w-0 space-y-sm">
               <div><dt className="font-semibold">{text('Attendee', 'Asistente')}</dt><dd className="wrap-anywhere text-h2 font-semibold">{[ticket.firstName, ticket.lastName].filter(Boolean).join(' ') || text('Not provided', 'Sin nombre')}</dd></div>
               <div><dt className="font-semibold">{text('Ticket code', 'Código de la entrada')}</dt><dd className="wrap-anywhere font-data text-body">{id}</dd></div>
@@ -45,7 +46,7 @@ export default function TicketDocuments({ tickets, eventName, timezone, days, un
         );
       })}
       <div className="no-print space-y-sm">
-        <p>{text('A printed copy works too. Staff can also find your ticket by its code or your name.', 'También sirve una copia impresa. El equipo puede buscar tu entrada por el código o por tu nombre.')}</p>
+        {over ? null : <p>{text('A printed copy works too. Staff can also find your ticket by its code or your name.', 'También sirve una copia impresa. El equipo puede buscar tu entrada por el código o por tu nombre.')}</p>}
         <button type="button" className={secondaryActionClass} onClick={() => window.print()}>{text('Print tickets', 'Imprimir entradas')}</button>
       </div>
     </section>

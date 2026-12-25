@@ -118,6 +118,19 @@ describe('authoritative order status and attendee confirmation', () => {
     expect(ticketingRequest).toHaveBeenCalledTimes(1);
     expect(ticketingRequest).toHaveBeenCalledWith('ticketingOrderStatus', expect.objectContaining({ query: { orderId: 'order-synthetic' }, user: state.auth.user }));
   });
+  it('leaves out the words about the door once the event has ended (issue 2684)', async () => {
+    const event = state.event;
+    const { unmount } = render(surface());
+    expect(await screen.findByText('Show this code at check-in.')).toBeInTheDocument();
+    unmount();
+    state.event = { ...event, timezone: 'UTC', announcedAt: '2020-01-01T00:00', days: [{ id: 'sat', label: 'Saturday', date: '2020-02-01', startTime: '09:00', endTime: '17:00' }] };
+    const { container } = render(surface());
+    expect(await screen.findByText(TICKET.externalId)).toBeInTheDocument();
+    expect(container.querySelector('.ticket-qr')).toBeInTheDocument();
+    expect(screen.queryByText('Show this code at check-in.')).toBeNull();
+    expect(screen.queryByText(/A printed copy works too/)).toBeNull();
+    state.event = event;
+  });
   it('confirms a validated free order without describing its payment as a card charge', async () => {
     ticketingRequest.mockResolvedValue({ ...ORDER, status: 'free', totalAmount: 0, subtotalAmount: 0 });
     render(surface());
