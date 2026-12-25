@@ -1505,6 +1505,22 @@ describe('the back issue', () => {
     expect(screen.queryByText(/add to calendar/i)).toBeNull();
   });
 
+  it('waits for an evening session that ends after the day’s end time', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2020-10-15T22:01:00Z') }); // 17:01 in Chicago
+    try {
+      const { container } = renderSchedule({
+        eventConfig: pastEvent,
+        scheduleData: [{ ...pastSessions[0], startTime: '17:30', endTime: '20:00' }],
+        features: { schedule: true, sessionBookmarks: true, icsExport: true },
+      });
+      expect(container.querySelector('section[data-back-issue]')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Bookmark' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add to calendar' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('marks a live day as no such thing', () => {
     // A far-future day, so the real clock can never make it a past day.
     const liveEvent = { ...fixtureConfig, days: [{ id: 'fx-day-1', label: 'Day one', date: '2999-10-15' }] };

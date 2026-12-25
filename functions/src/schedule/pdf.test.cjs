@@ -372,6 +372,48 @@ test('long text wraps in its own column, on both PDFs and in both languages', as
   }
 });
 
+test('a long event name, venue line, owner name and day label wrap inside the margins and move the page down', async () => {
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  const body = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const event = {
+    ...EVENT,
+    name: '2027 New Jersey Civic Information and Community Media Summit',
+    venue: { name: 'The Fixture Conference Center at Testville College', city: 'Testville', region: 'ST' },
+    days: [{ ...THREE_DAYS[0], label: 'Day one, with the community workshops, the evening program and the reception by the river' }],
+  };
+  const ownerName = 'Maria Alexandra Fernandez-Lopez Placeholder';
+  const sessions = Array.from({ length: 30 }, (_, index) => session({ id: `s${index}`, title: `Session ${index}` }));
+  const mine = { ownerName, onlySessionIds: sessions.map(({ id }) => id), language: 'es' };
+  const venue = `${EVENT.tagline} · ${event.venue.name}, Testville, ST`;
+  for (const [extra, sub] of [[{}, venue], [mine, `${venue} · Programa personal de ${ownerName}`]]) {
+    const pieces = await drawnText(await buildSchedulePdf({ event, theme: THEME, sessions, ...extra }));
+    const pages = new Set(pieces.map(({ page }) => page));
+    assert.ok(pages.size > 1);
+    for (const page of pages) {
+      const onPage = pieces.filter((piece) => piece.page === page);
+      const header = onPage.slice(0, onPage.findIndex(({ text }) => /^(All times|Las horas|9:30 AM)/.test(text)));
+      for (const { x, size, text } of header) {
+        assert.ok(x + (size === 10 ? body : bold).widthOfTextAtSize(text, size) <= 612 - 48, `${text} runs past the margin`);
+      }
+      const words = (size) => header.filter((piece) => piece.size === size).map(({ text }) => text).join(' ');
+      assert.equal(words(20), event.name);
+      assert.equal(words(10), sub);
+      assert.ok(words(12).startsWith(event.days[0].label));
+      // Every line has its own place, and the first session is under them all.
+      const ys = onPage.slice(0, header.length + 1).map(({ y }) => y);
+      ys.slice(1).forEach((y, at) => assert.ok(ys[at] - y >= 13, `${y} under ${ys[at]}`));
+    }
+  }
+});
+
+test('an event name longer than a page still gives a PDF', async () => {
+  const event = { ...EVENT, name: 'Summit '.repeat(300), days: THREE_DAYS.slice(0, 1) };
+  const pages = await pageTexts(await buildSchedulePdf({ event, theme: THEME, sessions: [session({ title: 'Welcome' })] }));
+  assert.match(pages.join(''), /Welcome/);
+});
+
 test('a session that fits on a page never splits across two', async () => {
   const sessions = Array.from({ length: 30 }, (_, index) => session({
     id: `s${index}`, title: `Start${index} ${'and a longer title for the session '.repeat(8)}End${index}`,

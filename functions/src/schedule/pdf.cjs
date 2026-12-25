@@ -253,23 +253,13 @@ async function buildSchedulePdf({
   const safeBody = (text) => sanitizeForFont(bodyFont, text);
   const safeBold = (text) => sanitizeForFont(boldFont, text);
 
-  /** Draw the shared header band; returns the y coordinate to start content at. */
+  /**
+   * Draw the shared header band; returns the y coordinate to start content at.
+   * `HEADER_HEIGHT` holds one line of each text. Every further line makes the
+   * band taller and moves what follows down.
+   */
   function drawHeader(page, dayLabel) {
     const [width, height] = [PAGE_SIZE[0], PAGE_SIZE[1]];
-    page.drawRectangle({
-      x: 0,
-      y: height - HEADER_HEIGHT,
-      width,
-      height: HEADER_HEIGHT,
-      color: toColor(colors.primary),
-    });
-    page.drawText(safeBold(branding.name), {
-      x: MARGIN,
-      y: height - 40,
-      size: 20,
-      font: boldFont,
-      color: toColor(colors.surface),
-    });
     // Whose personal copy this is, on the same line as the venue and the
     // tagline — the slot below carries the day label on every page, and a
     // personal document must keep naming its days too.
@@ -280,25 +270,21 @@ async function buildSchedulePdf({
     ]
       .filter(isNonEmptyString)
       .join(' · ');
-    if (sub) {
-      page.drawText(safeBody(sub), {
-        x: MARGIN,
-        y: height - 62,
-        size: 10,
-        font: bodyFont,
-        color: toColor(colors.surface),
-      });
-    }
-    if (dayLabel) {
-      page.drawText(safeBold(dayLabel), {
-        x: MARGIN,
-        y: height - 82,
-        size: 12,
-        font: boldFont,
-        color: toColor(colors.accent),
-      });
-    }
-    return height - HEADER_HEIGHT - 24;
+    let bandHeight = HEADER_HEIGHT;
+    const lines = [
+      { text: safeBold(branding.name), top: 40, size: 20, leading: 24, font: boldFont, color: toColor(colors.surface) },
+      { text: safeBody(sub), top: 62, size: 10, leading: 13, font: bodyFont, color: toColor(colors.surface) },
+      { text: safeBold(dayLabel), top: 82, size: 12, leading: 15, font: boldFont, color: toColor(colors.accent) },
+    ].flatMap(({ text, top, leading, ...style }) =>
+      wrapText({ font: style.font, text, size: style.size, maxWidth: contentWidth }).map((line, at) => {
+        if (at > 0) bandHeight += leading;
+        return { line, y: height - top - (bandHeight - HEADER_HEIGHT), ...style };
+      }));
+    page.drawRectangle({ x: 0, y: height - bandHeight, width, height: bandHeight, color: toColor(colors.primary) });
+    for (const { line, ...at } of lines) page.drawText(line, { x: MARGIN, ...at });
+    // Never under the bottom margin: a session finds no room there on any page,
+    // and the build would add pages without end.
+    return Math.max(height - bandHeight - 24, MARGIN);
   }
 
   const zoneNote = eventZoneNote(event, spanish);

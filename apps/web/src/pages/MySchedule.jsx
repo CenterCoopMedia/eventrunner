@@ -255,7 +255,7 @@ export default function MySchedule() {
   const keptMissing = kept ? kept.ids.filter((id) => !scheduleData.some((session) => session.id === id)).length : 0;
 
   /** One row of a day's list, with the walk into it from the session before it. */
-  const sessionRow = (day, list, session) => {
+  const sessionRow = (backIssue, list, session) => {
     // The move INTO this session, from the one the reader
     // attends before it. `null` for the first of the day —
     // arriving is not transferring — and null wherever the
@@ -283,7 +283,7 @@ export default function MySchedule() {
           readOnly={Boolean(kept)}
           bookmarked
           state={sessionStateOf(eventConfig, session, now)}
-          backIssue={isBackIssue(day, eventConfig, now)}
+          backIssue={backIssue}
           // The attendee's private note on this session
           // (issue #170): the row is theirs, and so is the
           // text under it. The public page passes nothing.
@@ -406,6 +406,7 @@ export default function MySchedule() {
           // opened are one line, so what is running is on top. Their notes stay inside.
           const over = list.filter((session) => sessionOver(eventConfig, session, openedAt));
           const finished = over.length < list.length ? over : [];
+          const backIssue = isBackIssue(day, eventConfig, now, scheduleData);
           return (
             // The Atlas sheet, on the one surface that holds a programme
             // (owner review, 2026-08-27). See Schedule.jsx for the rule.
@@ -433,11 +434,11 @@ export default function MySchedule() {
                       ? text('1 finished session', '1 sesión finalizada')
                       : text(`${finished.length} finished sessions`, `${finished.length} sesiones finalizadas`)}
                   </summary>
-                  <ul>{finished.map((session) => sessionRow(day, list, session))}</ul>
+                  <ul>{finished.map((session) => sessionRow(backIssue, list, session))}</ul>
                 </details>
               ) : null}
               <ul className="mt-sm">
-                {list.filter((session) => !finished.includes(session)).map((session) => sessionRow(day, list, session))}
+                {list.filter((session) => !finished.includes(session)).map((session) => sessionRow(backIssue, list, session))}
               </ul>
             </section>
           );

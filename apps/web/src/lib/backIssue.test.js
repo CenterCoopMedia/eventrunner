@@ -37,6 +37,32 @@ describe('dayHasPassed', () => {
     expect(dayHasPassed(open, EVENT, new Date('2026-10-16T06:00:00Z'))).toBe(true);
   });
 
+  describe('with a session after the day’s end time', () => {
+    const reception = { id: 'reception', dayId: 'day-1', startTime: '17:30', endTime: '20:00', visible: true };
+    const atHalfPastFive = new Date('2026-10-15T22:30:00Z');
+
+    it('waits until that session is over', () => {
+      expect(dayHasPassed(DAY, EVENT, atHalfPastFive, [reception])).toBe(false);
+      expect(dayHasPassed(DAY, EVENT, new Date('2026-10-16T00:59:00Z'), [reception])).toBe(false);
+      expect(dayHasPassed(DAY, EVENT, new Date('2026-10-16T01:00:00Z'), [reception])).toBe(true);
+    });
+
+    it('reads the older clock and an end after midnight', () => {
+      const party = { ...reception, startTime: '9:00 PM', endTime: '12:30 AM' };
+      expect(dayHasPassed(DAY, EVENT, new Date('2026-10-16T05:29:00Z'), [party])).toBe(false);
+      expect(dayHasPassed(DAY, EVENT, new Date('2026-10-16T05:30:00Z'), [party])).toBe(true);
+    });
+
+    it.each([
+      ['a cancelled session', { cancelled: true }],
+      ['an unpublished session', { visible: false }],
+      ['a session with no end time', { endTime: undefined }],
+      ['a session on another day', { dayId: 'day-2' }],
+    ])('does not wait for %s', (_name, change) => {
+      expect(dayHasPassed(DAY, EVENT, atHalfPastFive, [{ ...reception, ...change }])).toBe(true);
+    });
+  });
+
   it('says no where the day cannot be resolved at all', () => {
     expect(dayHasPassed({ id: 'x', date: 'someday' }, EVENT, new Date())).toBe(false);
     expect(dayHasPassed(null, EVENT, new Date())).toBe(false);

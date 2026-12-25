@@ -125,7 +125,7 @@ export default function SessionDetail() {
     : null;
   // Same rule as the schedule list. A past day or an archived event keeps
   // the recording and drops the controls that act on a live event.
-  const backIssue = day ? isBackIssue(day, eventConfig, now) : eventIsArchived(eventConfig, now);
+  const backIssue = day ? isBackIssue(day, eventConfig, now, scheduleData) : eventIsArchived(eventConfig, now);
 
   return (
     <article>

@@ -411,6 +411,18 @@ describe('MySchedule', () => {
     expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
   });
 
+  it('keeps live controls after the day’s end time while a session is still to come', () => {
+    clockHolder.now = new Date('2099-10-15T18:10:00Z'); // 13:10 in Chicago
+    const [first, second] = fixtureConfig.days;
+    renderMySchedule({
+      bookmarkedIds: new Set(['fx-late']),
+      features: { schedule: true, sessionBookmarks: true, icsExport: true },
+      eventConfig: { ...fixtureConfig, days: [{ ...first, startTime: '09:00', endTime: '13:00' }, second] },
+    });
+    expect(screen.getByRole('button', { name: 'Bookmarked' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add to calendar' })).toBeInTheDocument();
+  });
+
   it('opens on the day that is left, marks its sessions, and prints in program order (issue 2685)', () => {
     clockHolder.now = new Date('2099-10-16T05:30:00Z');
     const { container } = renderMySchedule({ bookmarkedIds: new Set(['fx-late', 'fx-d2']) });

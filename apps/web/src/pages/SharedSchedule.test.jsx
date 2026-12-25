@@ -54,6 +54,14 @@ const SESSIONS = [
     title: '[Fixture] Hidden from the share',
     visible: false,
   },
+  {
+    id: 'fx-reception',
+    dayId: 'fx-evening',
+    startTime: '17:30',
+    endTime: '20:00',
+    title: '[Fixture] Evening reception',
+    visible: true,
+  },
 ];
 
 function sharedTree({ share, error = false, auth = { user: null, isAdmin: false, loading: false }, profile = { attendeeAccess: false }, features = { schedule: true, sessionBookmarks: true }, eventConfig = EVENT, language = englishLanguage } = {}) {
@@ -93,6 +101,8 @@ function sharedTree({ share, error = false, auth = { user: null, isAdmin: false,
 
 function renderShared(options) { return render(sharedTree(options)); }
 
+const VIEWER = { user: { uid: 'viewer-1' }, isAdmin: false, loading: false };
+
 describe('the shared schedule page', () => {
   beforeEach(() => {
     clockHolder.now = new Date('2099-10-15T16:00:00Z');
@@ -112,6 +122,17 @@ describe('the shared schedule page', () => {
     expect(screen.getByRole('heading', { level: 3, name: '[Fixture] Morning kickoff' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
     expect(screen.queryByRole('button', { name: /bookmark/i })).toBeNull();
+  });
+
+  it('keeps row controls after the day’s end time while an evening session is still to come', () => {
+    clockHolder.now = new Date('2099-10-15T22:01:00Z'); // 17:01 in Chicago
+    renderShared({
+      share: { scheduleVisibility: 'public', displayName: 'Alex', sessionIds: ['fx-reception'] },
+      features: { schedule: true, sessionBookmarks: true, icsExport: true },
+      eventConfig: { ...EVENT, days: [{ id: 'fx-evening', label: 'Day one', date: '2099-10-15', startTime: '09:00', endTime: '17:00' }] },
+    });
+    expect(screen.getByRole('button', { name: 'Bookmark' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add to calendar' })).toBeInTheDocument();
   });
 
   it('keeps a saved session on a past day and takes off the live controls', () => {
@@ -143,17 +164,29 @@ describe('the shared schedule page', () => {
   });
 
   it('a private schedule states the reason, as privacy rather than as failure', () => {
-    renderShared({ share: { scheduleVisibility: 'private', displayName: 'Alex', sessionIds: ['fx-s1'] } });
+    renderShared({ share: { scheduleVisibility: 'private', displayName: 'Alex', sessionIds: ['fx-s1'] }, auth: VIEWER });
     expect(screen.getByRole('heading', { name: 'This schedule is private' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
   });
 
-  it('an attendees-only schedule asks a signed-out viewer to sign in', () => {
-    renderShared({
-      share: { scheduleVisibility: 'attendees_only', displayName: 'Alex', sessionIds: ['fx-s1'] },
+  // The rules refuse a signed-out reader all three in the same way, so the
+  // first case is what the page gets. The others hold the words to that.
+  it('tells a signed-out viewer the same thing for every schedule that is not public', () => {
+    const answers = [
+      { error: true },
+      { share: null },
+      { share: { scheduleVisibility: 'private', displayName: 'Alex', sessionIds: ['fx-s1'] } },
+      { share: { scheduleVisibility: 'attendees_only', displayName: 'Alex', sessionIds: ['fx-s1'] } },
+    ].map((options) => {
+      const { container, unmount } = renderShared(options);
+      expect(screen.getByRole('heading', { level: 1, name: 'You may need to sign in to see this schedule' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Email address')).toBeInTheDocument();
+      const words = container.textContent;
+      unmount();
+      return words;
     });
-    expect(screen.getByRole('heading', { name: 'This schedule is shared with attendees' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin');
+    expect(new Set(answers).size).toBe(1);
+    expect(answers[0]).not.toMatch(/Alex|private/);
   });
 
   it('an attendees-only schedule opens for a signed-in attendee with access', () => {
@@ -166,12 +199,12 @@ describe('the shared schedule page', () => {
   });
 
   it('an owner who never consented renders nothing at all', () => {
-    const { container } = renderShared({ share: null });
+    const { container } = renderShared({ share: null, auth: VIEWER });
     expect(container).toBeEmptyDOMElement();
   });
 
   it('a refusal from the rules reads as privacy, never as the sessions', () => {
-    renderShared({ share: null, error: true });
+    renderShared({ share: null, error: true, auth: VIEWER });
     expect(screen.getByRole('heading', { name: 'This schedule is private' })).toBeInTheDocument();
   });
 
@@ -185,7 +218,7 @@ describe('the shared schedule page', () => {
 
 it('retries a denied subscription when the viewer signs in with attendee access', () => {
   const { rerender } = renderShared({ error: true });
-  expect(screen.getByRole('heading', { name: 'This schedule is private' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'You may need to sign in to see this schedule' })).toBeInTheDocument();
   rerender(sharedTree({
     share: { scheduleVisibility: 'attendees_only', displayName: 'Alex', sessionIds: ['fx-s1'] },
     auth: { user: { uid: 'viewer-1' }, isAdmin: false, loading: false },
@@ -251,15 +284,14 @@ const SPANISH = { ...englishLanguage, language: 'es', text: (_english, spanish) 
 
 describe('the shared schedule in Spanish', () => {
   const alex = { displayName: '[Fixture] Alex Rivera', sessionIds: ['fx-s1'] };
-  const viewer = { user: { uid: 'viewer-1' }, isAdmin: false, loading: false };
   it.each([
     ['a public schedule', { share: { ...alex, scheduleVisibility: 'public' } }, 'Programa de [Fixture] Alex Rivera', 'Las sesiones que esta persona guardó y decidió compartir.'],
     ['an owner with no name', { share: { sessionIds: ['fx-s1'], scheduleVisibility: 'public' } }, 'Programa de una persona que asiste', 'Las sesiones que esta persona guardó y decidió compartir.'],
     ['no saved sessions', { share: { ...alex, sessionIds: [], scheduleVisibility: 'public' } }, 'No hay sesiones guardadas para mostrar', 'Esta persona todavía no guardó ninguna sesión publicada.'],
-    ['a private schedule', { share: { ...alex, scheduleVisibility: 'private' } }, 'Este programa es privado', 'La persona que compartió este enlace mantiene su programa en privado.'],
-    ['a refused read', { error: true }, 'Este programa es privado', 'La persona que compartió este enlace mantiene su programa en privado.'],
-    ['a signed-out reader', { share: { ...alex, scheduleVisibility: 'attendees_only' } }, 'Este programa se comparte con asistentes', 'Inicia sesión con tu cuenta de asistente para verlo.'],
-    ['a reader with no access', { share: { ...alex, scheduleVisibility: 'attendees_only' }, auth: viewer }, 'Este programa se comparte con asistentes', 'Tu inscripción no tiene acceso de asistente, así que este programa no se comparte contigo.'],
+    ['a private schedule', { share: { ...alex, scheduleVisibility: 'private' }, auth: VIEWER }, 'Este programa es privado', 'La persona que compartió este enlace mantiene su programa en privado.'],
+    ['a refused read', { error: true, auth: VIEWER }, 'Este programa es privado', 'La persona que compartió este enlace mantiene su programa en privado.'],
+    ['a signed-out reader', { error: true }, 'Es posible que debas iniciar sesión para ver este programa', 'Algunos programas se comparten solo con asistentes. Si este es uno de ellos, inicia sesión abajo con tu cuenta de asistente para verlo.'],
+    ['a reader with no access', { share: { ...alex, scheduleVisibility: 'attendees_only' }, auth: VIEWER }, 'Este programa se comparte con asistentes', 'Tu inscripción no tiene acceso de asistente, así que este programa no se comparte contigo.'],
     ['an event with no schedule', { features: { schedule: false } }, 'Este evento no tiene un programa público', 'Encontrarás todo lo demás del evento en la página de inicio.'],
   ])('reads in Spanish for %s', (_name, options, heading, words) => {
     renderShared({ ...options, language: SPANISH });

@@ -548,7 +548,7 @@ export default function Schedule() {
   // to the archive tokens, the day head says so, and the controls that act
   // on a live event go away because there is nothing left to act on.
   const archived = eventIsArchived(eventConfig);
-  const backIssue = activeDay ? isBackIssue(activeDay, eventConfig) : false;
+  const backIssue = activeDay ? isBackIssue(activeDay, eventConfig, new Date(), scheduleData) : false;
   const hasAnySession = sessionsByDay.size > 0;
   const activeDayDate = activeDay ? formatDayDate(activeDay, eventConfig.timezone, language) : null;
   // Only a whole word: "Thurs" is the organizer's own label, not the date's.
