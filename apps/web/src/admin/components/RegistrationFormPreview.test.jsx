@@ -37,6 +37,15 @@ describe('RegistrationFormPreview', () => {
     expect(screen.getByText('These answers pass. An attendee could continue.')).toBeInTheDocument();
   });
 
+  it('drops a tried choice that the editor then renames, so the check can pass', () => {
+    const optional = (choices) => ({ ...FORM, custom: [{ ...FORM.custom[0], kind: 'many_choices', choices, required: false }] });
+    const { rerender } = render(<RegistrationFormPreview form={optional(['S', 'M'])} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'M' }));
+    rerender(<RegistrationFormPreview form={optional(['S', 'Medium'])} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Check answers' }));
+    expect(screen.getByText('These answers pass. An attendee could continue.')).toBeInTheDocument();
+  });
+
   it('focuses the Other description, not the choices, when the description is refused', () => {
     render(<RegistrationFormPreview form={{ revision: 1, standard: { dietary: { enabled: true, required: false } }, custom: [] }} />);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Other' }));

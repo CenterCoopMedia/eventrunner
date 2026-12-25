@@ -7,7 +7,7 @@
 // The controls work, so an operator can try an answer, and "Check answers"
 // runs the same shared check the server will. Nothing here is saved.
 import { useRef, useState } from 'react';
-import { DIRECTORY_CHOICES, LIMITS, activeQuestions, checkAnswers, dietaryOtherError } from 'shared/registrationForm';
+import { DIRECTORY_CHOICES, LIMITS, activeQuestions, checkAnswers, dietaryOtherError, offeredAnswers } from 'shared/registrationForm';
 import QuestionHelp from '../../components/registration/QuestionHelp.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { FieldError, Notice, TextAreaField, TextField, fieldHintClass, fieldLabelClass, secondaryButtonClass } from './formControls.jsx';
@@ -102,7 +102,7 @@ export default function RegistrationFormPreview({ form }) {
   }
   function check() {
     const answers = Object.fromEntries(questions.map((question) => [question.id, answerOf(question, values[question.id])]));
-    const result = checkAnswers(answers, form);
+    const result = checkAnswers(offeredAnswers(answers, form).answers, form);
     setErrors(result.ok ? {} : result.errors);
     if (!result.ok) setRefusedCheck((count) => count + 1);
   }

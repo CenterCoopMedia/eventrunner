@@ -1,5 +1,6 @@
 'use strict';
 
+const { normalizeEmail } = require('./email.cjs');
 const { safeUrlHref } = require('./urlSafety.cjs');
 
 /**
@@ -57,6 +58,9 @@ const STANDARD_QUESTIONS = Object.freeze([
   { id: 'directoryListing', name: 'Attendee directory', kind: 'directory', label: 'Attendee directory', help: 'You can change this later on your profile.' },
 ]);
 const STANDARD_IDS = Object.freeze(STANDARD_QUESTIONS.map((question) => question.id));
+
+/** Only the signed-in ticket holder may answer these: being photographed and being listed are their own consent. */
+const HOLDER_QUESTIONS = Object.freeze(['photoConsent', 'directoryListing']);
 
 // The Spanish of each standard question's own words. Wording that staff wrote
 // stays as written. The photo and directory words are consents; their Spanish
@@ -358,6 +362,13 @@ function activeQuestions(form) {
   return [...standard, ...custom].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 }
 
+/** The form as a buyer or staff may answer it for somebody else: without the questions only the holder can answer. */
+function formForOthers(form) {
+  const read = readRegistrationForm(form);
+  const off = HOLDER_QUESTIONS.map((id) => [id, { ...read.standard[id], enabled: false, required: false }]);
+  return { ...read, standard: { ...read.standard, ...Object.fromEntries(off) } };
+}
+
 function isBlank(value) {
   return value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
 }
@@ -459,6 +470,52 @@ function checkAnswers(source, form) {
     else if (checked.value !== null) answers[question.id] = checked.value;
   }
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, answers };
+}
+
+/**
+ * Answers given earlier, as the form can take them now: without the questions
+ * it no longer asks and the choices it no longer offers. The page draws no
+ * control for such a choice, so nobody could clear it there. `withdrawn`
+ * lists the questions that lost a choice.
+ *
+ * @returns {{ answers: Record<string, unknown>, withdrawn: string[] }}
+ */
+function offeredAnswers(source, form) {
+  const given = isPlainObject(source) ? source : {};
+  const answers = {};
+  const withdrawn = [];
+  for (const question of activeQuestions(form)) {
+    const value = given[question.id];
+    if (value === undefined) continue;
+    const offered = (choice) => question.choices.includes(choice);
+    if (question.kind === 'many_choices' && Array.isArray(value)) {
+      answers[question.id] = value.filter(offered);
+      if (!value.every(offered)) withdrawn.push(question.id);
+    } else if (question.kind === 'one_choice' && !isBlank(value) && !offered(value)) {
+      withdrawn.push(question.id);
+    } else {
+      answers[question.id] = value;
+    }
+  }
+  return { answers, withdrawn };
+}
+
+/**
+ * Whether a stored answer record still answers the form: it passes the check,
+ * and the holder has been asked the questions only they can answer. `holder`
+ * is the signed-in account, `{ uid, email }`.
+ *
+ * A claim or an import writes a record the holder never saw. A save counts
+ * `answerRevision`; one from before revisions names the holder in `updatedBy`.
+ */
+function registrationAnswered(record, form, holder) {
+  if (!record) return false;
+  const { answers } = offeredAnswers(record.answers, form);
+  if (!checkAnswers(answers, form).ok) return false;
+  const savedByHolder = record.answerRevision > 0
+    || [holder?.uid, normalizeEmail(holder?.email)].some((id) => id && id === record.updatedBy);
+  return savedByHolder || activeQuestions(form)
+    .every((question) => !HOLDER_QUESTIONS.includes(question.id) || Object.hasOwn(answers, question.id));
 }
 
 /**
@@ -759,6 +816,7 @@ module.exports = {
   standardWords,
   questionIn,
   STANDARD_IDS,
+  HOLDER_QUESTIONS,
   CUSTOM_KINDS,
   emptyForm,
   readRegistrationForm,
@@ -766,6 +824,9 @@ module.exports = {
   activeQuestions,
   questionOrder,
   helpTextParts,
+  formForOthers,
   checkAnswers,
+  offeredAnswers,
+  registrationAnswered,
   dietaryOtherError,
 };
