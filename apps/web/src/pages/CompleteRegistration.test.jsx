@@ -582,7 +582,7 @@ describe('CompleteRegistration', () => {
   it('never says that all answers are saved while it reads the missing tickets again', async () => {
     authValue = { ...authValue, accountLinks: { pending: true } };
     tickets = [TICKETS[0]];
-    records.t1 = { answers: { organization: 'Acme' }, formRevision: 2, answerRevision: 1 };
+    records.t1 = { answers: { organization: 'Acme' }, formRevision: 2, answerRevision: 1, holderAsked: ['photoConsent'] };
     const page = () => (
       <MemoryRouter initialEntries={['/registration/review']}>
         <Routes><Route path="/registration/:stepSlug" element={<CompleteRegistration />} /></Routes>

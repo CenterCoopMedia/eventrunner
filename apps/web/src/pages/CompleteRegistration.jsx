@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { activeQuestions, askedWording, checkAnswers, offeredAnswers, readRegistrationForm, registrationAnswered, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
+import { activeQuestions, askedWording, checkAnswers, holderQuestionsOn, offeredAnswers, readRegistrationForm, registrationAnswered, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
@@ -373,7 +373,7 @@ export default function CompleteRegistration() {
       // an unchanged answer's earlier question and the snapshots of answers
       // to removed questions, as the server does.
       const { questions } = savedAnswerRecord(submittedForm, data.saved[target.id], request.answers, request.reanswered, request.language);
-      data.setSaved(target.id, { answers, formRevision, answerRevision, questions });
+      data.setSaved(target.id, { answers, formRevision, answerRevision, questions, holderAsked: holderQuestionsOn(submittedForm) });
       if (answers.directoryListing) setSavedSetting({ profile, value: answers.directoryListing });
       // The saved record is now the source, which also empties this target's draft.
       setValues(({ [target.id]: _saved, ...rest }) => rest);

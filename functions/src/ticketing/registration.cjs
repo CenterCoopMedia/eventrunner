@@ -169,6 +169,8 @@ async function claimTicket({ db, externalId, uid, email = null, language, automa
         tx.create(hold.answersRef, {
           ticketId: id, uid, answers: hold.data.answers, formRevision: hold.data.formRevision ?? null,
           questions: Array.isArray(hold.data.questions) ? hold.data.questions : [],
+          // Staff can hold the ticket they answered for, so `updatedBy` does not show that the holder was asked.
+          holderAsked: [],
           ticketStatus: data.status, updatedAt: at, updatedBy: hold.data.updatedBy ?? 'import',
         });
       }

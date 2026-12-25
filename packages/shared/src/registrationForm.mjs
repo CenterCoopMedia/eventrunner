@@ -30,6 +30,8 @@ export const {
   formForOthers,
   checkAnswers,
   offeredAnswers,
+  holderQuestionsOn,
+  holderAskedIn,
   registrationAnswered,
   dietaryOtherError,
 } = registrationForm;
