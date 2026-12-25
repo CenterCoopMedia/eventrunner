@@ -30,7 +30,7 @@ const { confirmationVersion, requireConfirmation, ConfirmationConflict } = requi
 const { checkAccountsOpen } = require('../core/demoWrites.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const {
-  internals: { TICKETS, isSafeDocId, TICKET_STATUSES },
+  internals: { TICKETS, isSafeDocId, SPREADSHEET_NUMBER_RE, SPREADSHEET_NUMBER_REASON, TICKET_STATUSES },
 } = require('./index.cjs');
 const {
   ticketForUpdate, ownedByOtherProvider, upsertTicket, writeTicket, internals: { normalizeTicket },
@@ -168,6 +168,7 @@ function mapRow({ row, mapping }) {
   const rawId = cell(row[mapping.id]);
   if (!rawId) reasons.push('missing order/ticket id');
   else if (!isSafeDocId(rawId)) reasons.push('order/ticket id is not usable as an identifier');
+  else if (SPREADSHEET_NUMBER_RE.test(rawId)) reasons.push(SPREADSHEET_NUMBER_REASON);
 
   if (reasons.length > 0) return { ok: false, reasons };
 

@@ -146,6 +146,14 @@ test('mapRow: an id containing a slash is not usable as a document id', () => {
   assert.ok(mapped.reasons[0].includes('not usable'));
 });
 
+test('mapRow: a code that a spreadsheet rounded to a number is refused; a real code with an E is not', () => {
+  const read = (id) => mapRow({ row: { Email: 'a@example.com', 'Order ID': id }, mapping: MAPPING });
+  for (const id of ['2.09876543210988E+024', '2.09877E+24', '2,09877E+24', '1e+17']) {
+    assert.match(read(id).reasons?.[0] ?? '', /spreadsheet changed this ticket reference/, id);
+  }
+  for (const id of ['2098765432109876543210001', '12E45', '1E17', 'ABCD-1234', '0012345678']) assert.equal(read(id).ok, true, id);
+});
+
 test('mapRow: a name column splits into first/last when firstName/lastName are not mapped', () => {
   const mapped = mapRow({
     row: { Email: 'a@example.com', 'Order ID': 'ord-1', Name: 'Ada Lovelace' },

@@ -30,7 +30,7 @@ const { EMAIL_ADDRESS_RE } = require('shared/email');
 const {
   activeQuestions, answeredQuestions, answerFromText, checkAnswers, readRegistrationForm,
 } = require('shared/registrationForm');
-const { internals: { isSafeDocId } } = require('../ticketing/index.cjs');
+const { internals: { isSafeDocId, SPREADSHEET_NUMBER_RE, SPREADSHEET_NUMBER_REASON } } = require('../ticketing/index.cjs');
 const { checkAccountsOpen } = require('../core/demoWrites.cjs');
 const { ANSWERS, HOLDS } = require('../ticketing/ticketAnswers.cjs');
 const {
@@ -93,6 +93,7 @@ function mapRow({ row, mapping, context }) {
   const idError = externalIdError(externalId);
   if (idError) reasons.push(idError);
   else if (!isSafeDocId(externalId)) reasons.push('externalId: a ticket ID cannot contain "/" and cannot be "." or ".."');
+  else if (SPREADSHEET_NUMBER_RE.test(externalId)) reasons.push(`externalId: ${SPREADSHEET_NUMBER_REASON}`);
   const email = cell(row[mapping.email]).toLowerCase();
   if (!EMAIL_ADDRESS_RE.test(email)) reasons.push('email: enter a valid email address');
 
