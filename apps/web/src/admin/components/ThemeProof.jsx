@@ -653,7 +653,8 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
     };
   }, [realContent, realConfig]);
   const previewConfig = useMemo(
-    () => ({ ...(stress ? stressConfig : realConfig), theme: themeDoc }),
+    // The draft stands in for the published theme too: the session page reads that one.
+    () => ({ ...(stress ? stressConfig : realConfig), theme: themeDoc, publicTheme: themeDoc }),
     [realConfig, stress, stressConfig, themeDoc],
   );
 
