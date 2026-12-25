@@ -24,14 +24,19 @@ describe('AcceptInvite', () => {
     expect(callsTo('acceptInvite')).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Join team' }));
     expect(await screen.findByText('You joined Local News Lab as an Owner.')).toBeInTheDocument();
+    expect(screen.getByText('If your event site is already built, your access to it starts in about 20 minutes.')).toBeInTheDocument();
     expect(callsTo('acceptInvite')).toEqual([{ inviteId: 'i1', token: 'tok123' }]);
     expect(screen.getByRole('link', { name: 'Go to the team' })).toHaveAttribute('href', '/organizations/o1/team');
   });
 
-  it('tells a member they keep their role', async () => {
-    serveApi({ getInvite: { organization: { name: 'Local News Lab' }, role: 'editor', member: true } });
+  it('tells a member they keep their role, and promises no new access', async () => {
+    serveApi({ getInvite: { organization: { name: 'Local News Lab' }, role: 'editor', member: true },
+      acceptInvite: { organization: { id: 'o1', name: 'Local News Lab' }, role: 'editor' } });
     page();
     expect(await screen.findByText('You are already on the Local News Lab team as an Editor. Joining keeps that role.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Join team' }));
+    expect(await screen.findByText('You joined Local News Lab as an Editor.')).toBeInTheDocument();
+    expect(screen.queryByText(/your access to it starts/)).not.toBeInTheDocument();
   });
 
   it.each([

@@ -67,6 +67,7 @@ describe('Team', () => {
     serve(team(), { inviteMember: () => ({ invite: { id: 'i2' } }) });
     page();
     fireEvent.change(await screen.findByLabelText('Email address'), { target: { value: 'sam@example.org' } });
+    expect(screen.getByText('A teammate gets access to your event site after they accept. Invites expire after 7 days.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: /Owner/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Send invite' }));
     expect(await screen.findByText('We sent an invite to sam@example.org.')).toBeInTheDocument();
