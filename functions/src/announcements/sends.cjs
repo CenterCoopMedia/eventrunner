@@ -65,7 +65,7 @@
  * progress before its next chunk. Near the event an Owner may answer with
  * `sendOverHold`, at the start or to continue: the record keeps
  * `sentOverHold`, so the rest of that one send goes out, and support is told.
- * A test email still goes: it is one copy to the site team.
+ * The test email of a send over the hold goes too: one copy to the site team.
  *
  * HISTORY AND DETAIL (issue #497). The list is a summary: the subject, the
  * audience, the counts and the actor, never a recipient address or the
