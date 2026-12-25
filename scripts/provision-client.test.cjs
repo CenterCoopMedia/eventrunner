@@ -2165,6 +2165,21 @@ test('accepting ends the access an earlier invite gave, also when the member is 
   assert.equal(tierOn(fake, 'cara@example.org'), null);
 });
 
+test('withdrawing ends the access an invite gave, also when the address is invited again before the next sync', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const { inviteId } = await invite(fake, 'cara@example.org', 'owner');
+  await grantedByInvite(fake, 'cara@example.org');
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(tierOn(fake, 'cara@example.org'), 'operator');
+
+  fake.state.clock += 1000;
+  await withdrawInvite({ db: fake.db, now: fake.deps.now }, { body: { orgId: 'o1', inviteId }, user: ANA });
+  await invite(fake, 'cara@example.org', 'editor');
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(tierOn(fake, 'cara@example.org'), null);
+});
+
 test('the build masks each team address in the Actions log, invited ones too', async (t) => {
   const fake = setup({ env: { GITHUB_ACTIONS: 'true' } });
   await invite(fake, 'cara@example.org', 'owner');

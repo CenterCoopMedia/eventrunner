@@ -1821,14 +1821,14 @@ async function seedSupportAdmins(ctx, db) {
  * The console team's Owners and Editors: the people who joined. `invited`
  * lists the addresses of pending invites, open or past their end time, that
  * nobody has accepted: they grant nothing new, and they take nothing away.
- * `accepted` tells when an address accepted an earlier invite, which ends the
- * access it had before that. `readAt` is from before the reads, so an
- * acceptance during them counts as later.
+ * `ended` tells when an address accepted an invite or an Owner withdrew it,
+ * which ends the access it had before that. `readAt` is from before the reads,
+ * so an end during them counts as later.
  */
 async function consoleTeam(db, orgId, now) {
   const readAt = now();
   const { members, invites } = await readTeam(db, orgId, 0);
-  const accepted = await db.collection('invites').where('orgId', '==', orgId).where('status', '==', 'accepted').get();
+  const ended = await db.collection('invites').where('orgId', '==', orgId).where('status', 'in', ['accepted', 'withdrawn']).get();
   const holding = (role) => normalizeEmails(members.filter((member) => member.role === role).map((member) => member.email));
   const owners = holding('owner');
   const editors = holding('editor').filter((email) => !owners.includes(email));
@@ -1837,7 +1837,7 @@ async function consoleTeam(db, orgId, now) {
     owners,
     editors,
     invited: normalizeEmails(invites.map((invite) => invite.email)).filter((email) => !joined.includes(email)),
-    accepted: accepted.docs.map((doc) => ({ email: doc.data().email, at: toMillis(doc.data().acceptedAt) })),
+    ended: ended.docs.map((doc) => doc.data()).map((invite) => ({ email: invite.email, at: toMillis(invite.acceptedAt ?? invite.withdrawnAt) })),
     readAt,
   };
 }
@@ -1855,11 +1855,11 @@ async function consoleTeam(db, orgId, now) {
  * listed for an operator to review. They are not among the console grants, so
  * one who accepts is added like any new teammate, and a member who was removed
  * and invited again is not held. One an operator takes off the site leaves the
- * list, and so does one who accepts, even when the team removes and invites
- * them again before the next sync. A record without the list has them among the
- * console grants, so its next sync moves every invited address over, removes
- * none of them, and keeps the time as `consoleInvitedSince`: only a later
- * acceptance ends what that sync kept.
+ * list. So does one who accepts, or whose invite an Owner withdraws, even when
+ * the team invites them again before the next sync. A record without the list
+ * has them among the console grants, so its next sync moves every invited
+ * address over, removes none of them, and keeps the time as
+ * `consoleInvitedSince`: only a later end takes away what that sync kept.
  *
  * Support accounts are never added or removed. A change that would leave no
  * operator outside the support accounts is not written. A site's first sync
@@ -1887,8 +1887,8 @@ async function syncTeamAccess({ db, team, support, now, beforeWrite }) {
     const listed = Array.isArray(stored.consoleInvitedEmails);
     const heldBefore = listed ? client(normalizeEmails(stored.consoleInvitedEmails)) : invited([...recorded.admin, ...recorded.staff]);
     const since = listed ? stored.consoleInvitedSince : new Date(team.readAt).toISOString();
-    const joinedSince = normalizeEmails(team.accepted.filter(({ at }) => at > Date.parse(since)).map(({ email }) => email));
-    const held = without(invited(heldBefore), joinedSince).filter((email) => admins.includes(email) || staff.includes(email));
+    const endedSince = normalizeEmails(team.ended.filter(({ at }) => at > Date.parse(since)).map(({ email }) => email));
+    const held = without(invited(heldBefore), endedSince).filter((email) => admins.includes(email) || staff.includes(email));
     const prev = { admin: without(recorded.admin, heldBefore), staff: without(recorded.staff, heldBefore) };
     const next = { admin: client(team.owners), staff: client(team.editors) };
     const tierIn = (operators, staffList, email) => (operators.includes(email) ? 'operator' : staffList.includes(email) ? 'staff' : null);
