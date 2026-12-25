@@ -271,6 +271,16 @@ describe('complimentary tickets and online check-in', () => {
       expect(screen.getByLabelText('Name or ticket code')).toHaveFocus();
     });
 
+    it('says why a ticket is refused', async () => {
+      door({ result: 'invalid', why: 'cancelled', ticket: FRIDAY }, { result: 'invalid', why: 'unpaid', ticket: FRIDAY }, { result: 'invalid', why: 'something-new', ticket: FRIDAY });
+      scan();
+      expect(await screen.findByText('Do not admit. This ticket was canceled.')).toBeInTheDocument();
+      scan();
+      expect(await screen.findByText('Do not admit. The order for this ticket is not paid.')).toBeInTheDocument();
+      scan();
+      expect(await screen.findByText('Do not admit. This ticket is not valid.')).toBeInTheDocument();
+    });
+
     it('takes one word as a code first and then as a name', async () => {
       door({ result: 'invalid', ticket: null }, { today: 'sat', more: true, people: [person()] }, { result: 'invalid', ticket: null }, { today: 'sat', more: false, people: [] });
       type('nunez');

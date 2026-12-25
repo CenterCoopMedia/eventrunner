@@ -906,6 +906,22 @@ describe('event settings', () => {
     expect(registration.actionLabel).toBeNull();
   });
 
+  it('shows the place that an older site has, and sends a new choice alone', async () => {
+    await renderAt('/admin/settings');
+    await pushConfig('event', LIVE_EVENT);
+    const place = getByLabelText('Where people register');
+    expect(place).toHaveValue('none');
+    expect(screen.queryByLabelText(/^Register button/)).toBeNull();
+
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+    fireEvent.change(place, { target: { value: 'site' } });
+    expect(screen.queryByLabelText(/^Register button link/)).toBeNull();
+    expect(getByLabelText(/^Register button says/)).toBeInTheDocument();
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).event.changes).toEqual({ registration: { registerAt: 'site' } });
+  });
+
   it('marks the registration fields the server refused, each against its own control', async () => {
     await renderAt('/admin/settings');
     await pushConfig('event', LIVE_EVENT);
@@ -918,6 +934,7 @@ describe('event settings', () => {
           'registration.actionLabel: must be null or a nonempty string',
       ),
     );
+    fireEvent.change(getByLabelText('Where people register'), { target: { value: 'link' } });
     fireEvent.change(getByLabelText(/^Register button link/), {
       target: { value: 'http://register.example.org' },
     });

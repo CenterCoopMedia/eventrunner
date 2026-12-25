@@ -93,8 +93,8 @@ const adminLogs = (db) => db.ids('admin_logs').map((id) => db.read('admin_logs',
 
 // ---------------------------------------------------------------- pure parts
 
-test('ACCESS_TIERS is the two admin tiers plus none', () => {
-  assert.deepEqual([...ACCESS_TIERS], ['operator', 'staff', 'none']);
+test('ACCESS_TIERS is the two admin tiers, door access and none', () => {
+  assert.deepEqual([...ACCESS_TIERS], ['operator', 'staff', 'door', 'none']);
 });
 
 test('readEmail trims, lowercases, and refuses anything that is not an address', () => {
@@ -464,9 +464,9 @@ test('setAdminAccess: a bad end time is refused before anything is written', asy
   const { db, deps } = world();
   const cases = [
     // Operator access never ends, so it cannot take an end time.
-    [{ email: DEMO, tier: 'operator', expiresAt: iso(inHours(1)) }, /only staff access can end/],
+    [{ email: DEMO, tier: 'operator', expiresAt: iso(inHours(1)) }, /only staff and door access can end/],
     // Removing access takes none either.
-    [{ email: STAFF, tier: 'none', expiresAt: iso(inHours(1)) }, /only staff access can end/],
+    [{ email: STAFF, tier: 'none', expiresAt: iso(inHours(1)) }, /only staff and door access can end/],
     [{ email: DEMO, tier: 'staff', expiresAt: 'tomorrow' }, /expiresAt/],
     // No offset: the server would read it in its own zone, so it is refused.
     [{ email: DEMO, tier: 'staff', expiresAt: '2026-09-24T12:00' }, /expiresAt/],
@@ -1099,4 +1099,53 @@ test('setAdminAccess: a page that shows an older role or end time changes nothin
   const twice = await press({ tier: 'staff', expected: { tier: null, expiresAt: null }, expiresAt: ends });
   assert.equal(twice.statusCode, 200);
   assert.equal(twice.body.changed, false);
+});
+
+// ------------------------------------------- door volunteers (issue 2700)
+
+test('door access is given with an end time, listed last, mailed with the door address, and kept off both admin lists', async () => {
+  const { db, deps, messages } = world();
+  const ends = inHours(24);
+  const res = await grant(deps, { email: 'Demo@Example.org', tier: 'door', expiresAt: iso(ends) });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.deepEqual([res.body.tier, res.body.previousTier, res.body.expiresAt], ['door', null, iso(ends)]);
+  assert.deepEqual(bootstrapOf(db), { adminEmails: [OPS, SECOND_OPS], staffEmails: [STAFF], doorAccess: { [DEMO]: ends }, createdAt: 'seeded' });
+  assert.deepEqual((await list(deps)).body.accounts.at(-1), { email: DEMO, tier: 'door', expiresAt: iso(ends), expiryState: 'active' });
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].html, /href="https:\/\/summit\.example\.org\/admin\/door"/);
+  assert.match(messages[0].text, /You have door check-in access/);
+  // The same access again changes nothing.
+  assert.equal((await grant(deps, { email: DEMO, tier: 'door', expiresAt: iso(ends) })).body.changed, false);
+  // A volunteer cannot read or change the list.
+  const volunteer = { ...deps, auth: demoAuth };
+  assert.equal((await list(volunteer, 'demo')).statusCode, 403);
+  assert.equal((await grant(volunteer, { email: DEMO, tier: 'operator' }, 'demo')).statusCode, 403);
+});
+
+test('an address holds one access: door to staff and back, no end time, then removed', async () => {
+  const { db, deps } = world();
+  await grant(deps, { email: DEMO, tier: 'door' });
+  assert.deepEqual(bootstrapOf(db).doorAccess, { [DEMO]: null });
+  const staff = await grant(deps, { email: DEMO, tier: 'staff' });
+  assert.equal(staff.body.previousTier, 'door');
+  assert.deepEqual([bootstrapOf(db).staffEmails, bootstrapOf(db).doorAccess], [[STAFF, DEMO], undefined]);
+  await grant(deps, { email: DEMO, tier: 'door' });
+  assert.deepEqual([bootstrapOf(db).staffEmails, bootstrapOf(db).doorAccess], [[STAFF], { [DEMO]: null }]);
+  const removed = await grant(deps, { email: DEMO, tier: 'none' });
+  assert.equal(removed.body.previousTier, 'door');
+  assert.equal(bootstrapOf(db).doorAccess, undefined);
+  // A page that still showed the old access is told what it is now.
+  await grant(deps, { email: DEMO, tier: 'door' });
+  const stale = await grant(deps, { email: DEMO, tier: 'staff', expected: { tier: null, expiresAt: null } });
+  assert.equal(stale.statusCode, 409);
+  assert.match(stale.body.error.message, /has door access with no end time now/);
+});
+
+test('endExpiredStaffAccess: ended door access leaves the list too, and the rest stays', async () => {
+  const seed = { adminEmails: [OPS], staffEmails: [STAFF], doorAccess: { [DEMO]: inHours(1), 'demo2@example.org': inHours(3), 'open@example.org': null, 'odd@example.org': 'soon' } };
+  const db = makeFakeDb({ 'config/bootstrap': seed });
+  assert.deepEqual(await endExpiredStaffAccess({ db, now: () => inHours(1).getTime(), log: QUIET }), { removed: [DEMO] });
+  const { [DEMO]: _ended, ...left } = seed.doorAccess;
+  assert.deepEqual(bootstrapOf(db), { ...seed, doorAccess: left });
+  assert.equal(sweepLogs(db).length, 1);
 });

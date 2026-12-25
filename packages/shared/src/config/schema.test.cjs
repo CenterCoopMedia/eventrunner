@@ -155,6 +155,14 @@ test('validateEventConfig: a stored registration label is never empty', () => {
   assert.ok(result.errors.some((e) => e.includes('registration.actionLabel')));
 });
 
+test('validateEventConfig: where people register is a known place, and another site needs its link', () => {
+  const errors = (registration) => validateEventConfig({ ...VALID_EVENT, registration }).errors;
+  for (const registerAt of [undefined, null, 'site', 'none']) assert.deepEqual(errors({ registerAt }), []);
+  assert.deepEqual(errors({ registerAt: 'link', externalUrl: 'https://register.example.org' }), []);
+  assert.match(errors({ registerAt: 'link' })[0], /^registration\.externalUrl: add the link/);
+  assert.match(errors({ registerAt: 'email' })[0], /^registration\.registerAt: must be site, link, none or null/);
+});
+
 test('validateEventConfig applies the ticket button label and style limits', () => {
   const validate = (settings) => validateEventConfig({
     ...VALID_EVENT,

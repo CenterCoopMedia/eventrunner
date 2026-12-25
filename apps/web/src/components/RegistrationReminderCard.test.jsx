@@ -60,6 +60,12 @@ describe('RegistrationReminderCard', () => {
     expect(screen.getByText('The organizers have a few questions for you.')).toBeInTheDocument();
   });
 
+  it('never says that every question is answered when a ticket may be missing', () => {
+    state = { ...state, saved: { t1: { answers: {} }, t2: { answers: {} } }, incomplete: true };
+    renderCard();
+    expect(screen.getByText('Your answers could not be checked.')).toBeInTheDocument();
+  });
+
   it('is hidden until the form is known and when it asks nothing', () => {
     state = { status: 'loading', questionCount: 0, targets: [], saved: {} };
     const waiting = vi.fn();

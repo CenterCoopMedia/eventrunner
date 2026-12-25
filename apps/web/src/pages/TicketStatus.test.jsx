@@ -111,10 +111,42 @@ describe('authoritative order status and attendee confirmation', () => {
     expect(await screen.findByRole('heading', { name: 'Your order is confirmed' })).toBeInTheDocument();
     expect(screen.getByText(TICKET.externalId)).toBeInTheDocument();
     expect(container.querySelector('.ticket-qr')).toBeInTheDocument();
+    // Staff read the name, so it comes before the code in words (issue 2684).
+    expect([...container.querySelectorAll('.ticket-document dt')].slice(0, 2).map((term) => term.textContent)).toEqual(['Attendee', 'Ticket code']);
     expect(screen.getByRole('button', { name: 'Print tickets' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Claim this ticket with the attendee’s account' })).toHaveAttribute('href', '/ticket/claim?order=order-synthetic');
     expect(ticketingRequest).toHaveBeenCalledTimes(1);
     expect(ticketingRequest).toHaveBeenCalledWith('ticketingOrderStatus', expect.objectContaining({ query: { orderId: 'order-synthetic' }, user: state.auth.user }));
+  });
+  it('shows the short form of a sold code and keeps the full code one press away (issue 2684)', async () => {
+    const sold = `ord_${'9f3a'.repeat(9)}b1c2_0_1`;
+    ticketingRequest.mockResolvedValue({ ...ORDER, tickets: [{ ...TICKET, externalId: sold }] });
+    const { container } = render(surface());
+    expect(await screen.findByText('3ab1c2_0_1')).toBeInTheDocument();
+    const fold = screen.getByText('Show full code').closest('details');
+    expect(fold.open).toBe(false);
+    expect(fold).toHaveTextContent(sold);
+    // Paper has nothing to press, so it carries the full code.
+    expect(container.querySelector('dd .print\\:inline')).toHaveTextContent(sold);
+  });
+  it('puts a valid ticket before a cancelled one', async () => {
+    ticketingRequest.mockResolvedValue({ ...ORDER, tickets: [{ ...TICKET, externalId: 'a-cancelled', status: 'cancelled' }, { ...TICKET, externalId: 'b-valid' }] });
+    render(surface());
+    const valid = await screen.findByText('b-valid');
+    expect(valid.compareDocumentPosition(screen.getByText('a-cancelled'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  it('leaves out the words about the door once the event has ended (issue 2684)', async () => {
+    const event = state.event;
+    const { unmount } = render(surface());
+    expect(await screen.findByText('Show this code at check-in.')).toBeInTheDocument();
+    unmount();
+    state.event = { ...event, timezone: 'UTC', announcedAt: '2020-01-01T00:00', days: [{ id: 'sat', label: 'Saturday', date: '2020-02-01', startTime: '09:00', endTime: '17:00' }] };
+    const { container } = render(surface());
+    expect(await screen.findByText(TICKET.externalId)).toBeInTheDocument();
+    expect(container.querySelector('.ticket-qr')).toBeInTheDocument();
+    expect(screen.queryByText('Show this code at check-in.')).toBeNull();
+    expect(screen.queryByText(/A printed copy works too/)).toBeNull();
+    state.event = event;
   });
   it('confirms a validated free order without describing its payment as a card charge', async () => {
     ticketingRequest.mockResolvedValue({ ...ORDER, status: 'free', totalAmount: 0, subtotalAmount: 0 });

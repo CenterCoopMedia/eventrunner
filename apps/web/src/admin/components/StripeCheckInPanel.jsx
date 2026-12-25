@@ -11,8 +11,17 @@ const RESULT_MESSAGES = {
   checked_in: 'Checked in. Admit this attendee.',
   already_checked_in: 'This attendee is already checked in for this event day.',
   wrong_day: 'Wrong day. This ticket is not valid today. Nobody is checked in yet.',
-  invalid: 'Do not admit. This ticket is invalid, canceled, refunded, or unavailable.',
+  invalid: 'Do not admit. This ticket is not valid.',
   corrected: 'Check-in undone. The ticket can be checked in again if it remains valid.',
+};
+
+// The server's reason for a ticket it refuses. The words are short, for reading in a queue.
+const REFUSED = {
+  cancelled: 'Do not admit. This ticket was canceled.',
+  refunded: 'Do not admit. This ticket was refunded.',
+  unpaid: 'Do not admit. The order for this ticket is not paid.',
+  pending_info: 'Do not admit yet. This ticket still waits for a payment or for the attendee’s details.',
+  revoked: 'Do not admit. This person’s registration was withdrawn. Ask a member of staff.',
 };
 
 // A write whose answer was lost and that the server already ran. The door asks
@@ -67,7 +76,7 @@ function FoundPeople({ found, busy, timezone, onCheckIn }) {
   </div>;
 }
 
-export default function StripeCheckInPanel({ call, timezone, days = [] }) {
+export default function StripeCheckInPanel({ call, timezone, days = [], volunteer = false }) {
   const [ticketId, setTicketId] = useState('');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -255,7 +264,7 @@ export default function StripeCheckInPanel({ call, timezone, days = [] }) {
     {found ? <FoundPeople found={found} busy={busy} timezone={timezone} onCheckIn={checkPerson} /> : null}
     {result ? <div className="mt-md space-y-sm">
       <div className={`space-y-xs rounded-admin border-admin-strong p-md ${CARD_TONES[tone]}`}>
-        <p role={tone === 'error' ? 'alert' : 'status'} className="text-admin-base font-bold">{(recovered && RECOVERED_MESSAGE) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'}</p>
+        <p role={tone === 'error' ? 'alert' : 'status'} className="text-admin-base font-bold">{(recovered && RECOVERED_MESSAGE) || (result.result === 'invalid' && REFUSED[result.why]) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'}</p>
         {result.ticket ? <>
           <p className="wrap-anywhere text-admin-title font-bold">{result.ticket.firstName} {result.ticket.lastName}</p>
           <p className="wrap-anywhere text-admin-lg font-semibold">{result.ticket.ticketClass}</p>
@@ -283,11 +292,11 @@ export default function StripeCheckInPanel({ call, timezone, days = [] }) {
           <Notice message={`This person also has a ticket that is valid today: ${result.otherTicket.ticketClass}.`} />
           <button type="button" className={primaryButtonClass} aria-busy={busy} aria-disabled={busy} onClick={checkOther}>Check in with {result.otherTicket.ticketClass}</button>
         </div> : null}
-        <TextAreaField label="Reason to admit on the wrong day" hint="Saved with your name and the time. Admins can see it on the order." value={wrongDayReason} error={wrongDayError || undefined} onChange={(value) => { setWrongDayReason(value); setWrongDayError(''); }} required maxLength={500} />
+        {volunteer ? <Notice message="To admit this person today, ask a member of staff." /> : <><TextAreaField label="Reason to admit on the wrong day" hint="Saved with your name and the time. Admins can see it on the order." value={wrongDayReason} error={wrongDayError || undefined} onChange={(value) => { setWrongDayReason(value); setWrongDayError(''); }} required maxLength={500} />
         <div className="flex flex-wrap gap-sm">
           <button type="button" className={secondaryButtonClass} aria-busy={busy} aria-disabled={busy} onClick={admitWrongDay}>Admit with this reason</button>
           <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => { setResult(null); clearWrongDay(); setError(''); focusCode(); }}>Do not admit</button>
-        </div>
+        </div></>}
       </div> : null}
     </div> : null}
     {correction ? <TicketingConfirmation title="Undo this check-in?" confirmLabel="Undo recorded check-in" busyLabel="Undoing the check-in…" destructive busy={busy} error={error} onClose={() => setCorrection(null)} onConfirm={undo}>

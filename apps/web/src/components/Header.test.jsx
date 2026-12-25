@@ -110,10 +110,8 @@ describe('Header treatments', () => {
     expect(screen.getByRole('link', { name: '2027 NC News & Information Summit', exact: true })).toHaveAttribute('href', '/');
   });
 
-  it.each(['standard', 'masthead'])('%s centres the icon on the one-line name', (variant) => {
-    // From 640px the header name never wraps: it truncates to one line, so
-    // the icon is centred on that line (on a phone it may take two lines,
-    // and the icon is centred on both). #252's start alignment is for a name that wraps,
+  it.each(['standard', 'masthead'])('%s centres the icon on the name', (variant) => {
+    // The icon is centred on the header name, however many lines it takes. #252's start alignment is for a name that wraps,
     // which only the page's own Nameplate does (Nameplate.test.jsx).
     // jsdom lays flex out only through the class, so the classes are what is
     // asserted; e2e/public-header.spec.js measures the rendered boxes.
@@ -124,7 +122,7 @@ describe('Header treatments', () => {
     expect(row, 'the wordmark is not one flex row').toBeTruthy();
     expect(row.className).toContain('items-center');
     expect(row.className).not.toContain('items-start');
-    expect(row.querySelector('.site-header-title')).toHaveClass('truncate');
+    expect(row.querySelector('.site-header-title')).toBeTruthy();
   });
 
   it.each([...THEME_HEADERS].filter((variant) => variant !== 'minimal'))('%s keeps the mark beside the first line when the wordmark wraps', (variant) => {
@@ -185,10 +183,10 @@ describe('Header treatments', () => {
     expect(container.querySelector('.site-header-identity span.inline-flex img')).toBeTruthy();
   });
 
-  it.each([...THEME_HEADERS])('%s lets a long name take two lines on a phone, then an ellipsis', (variant) => {
+  it.each([...THEME_HEADERS])('%s never cuts a long name', (variant) => {
     const { container } = renderHeader({ variant, name: 'New Jersey Local News Day' });
     const title = container.querySelector('.site-header-title');
-    expect(title).toHaveClass('truncate', 'max-sm:whitespace-normal', 'max-sm:line-clamp-2');
+    expect(title.className).not.toMatch(/truncate|line-clamp|overflow-hidden/);
   });
 
   describe('the name yields to the navigation from 1024px', () => {
@@ -300,7 +298,7 @@ describe('Header treatments', () => {
     expect(container.querySelector('.site-header-title')).toHaveClass('font-bold');
   });
 
-  it('centres the icon on the one-line name in the compact bar', () => {
+  it('centres the icon on the name in the compact bar', () => {
     // The compact bar reuses the Nameplate row. A page's own Nameplate keeps
     // items-start for #252; the header asks for a one-line row.
     const { container } = renderHeader({ variant: 'compact', markKind: 'icon', mark: <img src="/branding/mark.svg" alt="" /> });
@@ -309,7 +307,7 @@ describe('Header treatments', () => {
     expect(row.querySelector('img')).toBeTruthy();
     expect(row.className).toContain('items-center');
     expect(row.className).not.toContain('items-start');
-    expect(row.querySelector('.site-header-title')).toHaveClass('truncate');
+    expect(row.querySelector('.site-header-title')).toBeTruthy();
   });
 
   it('renders no dateline at all rather than an empty line', () => {

@@ -22,6 +22,14 @@ const REGISTRATION_STATUSES = ['pending', 'ticketed', 'approved', 'revoked'];
 const DEFAULT_TICKET_BUTTON_LABEL = 'Get tickets';
 const MAX_TICKET_BUTTON_LABEL_LENGTH = 30;
 
+/**
+ * Where people register when the site sells no tickets
+ * (`config/event.registration.registerAt`): with an account on this site, at
+ * `externalUrl`, or nowhere. Null is a site from before the choice: its button
+ * follows `externalUrl` alone.
+ */
+const REGISTER_PLACES = ['site', 'link', 'none'];
+
 // Transition table, keyed "from->to" with the triggers that
 // permit each edge. `null` from-state is account creation.
 const TRANSITIONS = [
@@ -89,6 +97,11 @@ function hasAttendeeAccess(profile) {
   return profile.role === 'admin' || profile.role === 'super_admin';
 }
 
+/** Whether people register with an account on this site. */
+function registersOnSite(eventConfig) {
+  return eventConfig?.registration?.registerAt === 'site';
+}
+
 /**
  * The event's configured registration action (M7 issue 8), or null when
  * there is nowhere to send anybody.
@@ -121,11 +134,15 @@ function hasAttendeeAccess(profile) {
  * states its own default rather than inheriting one from here. What they
  * must agree on is the destination, and that is what this returns.
  *
+ * A link that stays stored after staff chose this site or no button is not an
+ * action: neither a page nor an email sends anyone there.
+ *
  * @param {object|null|undefined} eventConfig the config/event document
  * @returns {{ url: string, label: string|null } | null}
  */
 function resolveRegistrationAction(eventConfig) {
   const registration = eventConfig?.registration;
+  if (registersOnSite(eventConfig) || registration?.registerAt === 'none') return null;
   const url = httpsUrlHref(registration?.externalUrl);
   if (!url) return null;
   const stated = registration?.actionLabel;
@@ -154,6 +171,8 @@ module.exports = {
   REGISTRATION_STATUSES,
   DEFAULT_TICKET_BUTTON_LABEL,
   MAX_TICKET_BUTTON_LABEL_LENGTH,
+  REGISTER_PLACES,
+  registersOnSite,
   isValidTransition,
   computeEntitlement,
   hasAttendeeAccess,

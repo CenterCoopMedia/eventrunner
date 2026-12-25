@@ -16,10 +16,16 @@
 // to zero. Busy workers are never stopped. Each worker still loads only its
 // own function (FUNCTION_TARGET), as in production.
 //
+// A worker also loads the parts of the Firebase CLI that deploy functions and
+// extensions, which it never calls. That was most of its start: on a busy
+// machine a first call took up to 10 seconds, longer than a spec waits for a
+// page (#2625). In a worker those parts load only when something reads them.
+//
 // Every node process that run-e2e.sh starts loads this file; only the
-// firebase-tools CLI process changes anything.
+// firebase-tools CLI process and its workers change anything.
 
 const fs = require('node:fs');
+const Module = require('node:module');
 const path = require('node:path');
 
 // A worker holds about 100 MB on a hosted runner, so idle workers stay under
@@ -63,9 +69,28 @@ function capIdleWorkers(RuntimeWorkerPool, max = MAX_IDLE_WORKERS) {
   };
 }
 
+const WORKER = path.join('firebase-tools', 'lib', 'emulator', 'functionsEmulatorRuntime');
+const WORKER_SHARED = path.join('firebase-tools', 'lib', 'emulator', 'functionsEmulatorShared.js');
+
+function isWorker(argv1) {
+  return Boolean(argv1) && argv1.replace(/\.js$/, '').endsWith(WORKER);
+}
+
+/** Loads what functionsEmulatorShared.js requires from the CLI at its first use. */
+function loadCliOnUse() {
+  const load = Module._load;
+  Module._load = function loadOnUse(request, parent, ...rest) {
+    if (!request.startsWith('.') || !parent?.filename?.endsWith(WORKER_SHARED)) {
+      return load.call(this, request, parent, ...rest);
+    }
+    return new Proxy({}, { get: (_, key) => load.call(this, request, parent, ...rest)[key] });
+  };
+}
+
+if (isWorker(process.argv[1])) loadCliOnUse();
 if (isFirebaseCli(process.argv[1])) {
   const cli = fs.realpathSync(process.argv[1]);
   capIdleWorkers(require(path.join(cli, '..', '..', 'emulator', 'functionsRuntimeWorker.js')).RuntimeWorkerPool);
 }
 
-module.exports = { MAX_IDLE_WORKERS, capIdleWorkers, isFirebaseCli };
+module.exports = { MAX_IDLE_WORKERS, capIdleWorkers, isFirebaseCli, isWorker };
