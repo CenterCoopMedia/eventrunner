@@ -62,7 +62,7 @@ The reference implementation is the [2026 Collaborative Journalism Summit](https
 - Transactional email through a provider adapter (Postmark is the reference)
 - Announcement email to registered attendees, approved attendees, or speakers, with a preview, a test send, a confirmation of the recipient count, a separate broadcast stream, and one-click unsubscribe
 - Scheduled reminders ([ADR 0006](docs/adr/0006-scheduled-reminders.md)) and live updates
-- Sponsor invoices with a PDF, email, and an optional card payment link
+- Sponsor invoices with a PDF, email, and an optional online payment link
 - Import of speakers, sessions, organizations, and registrations from CSV files, and spreadsheet exports, including speaker logistics
 - An event data package for the handoff after the event
 - A "Report a problem" button in the admin and the console that sends the report to the hosting team

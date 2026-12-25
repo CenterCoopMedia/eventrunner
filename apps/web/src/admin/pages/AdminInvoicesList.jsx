@@ -33,7 +33,7 @@ import AdminPageHeader, {
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 // "Needs review" is not a status: it asks the server for invoices with a
-// card payment still waiting for review, the rows the list badges "Needs
+// Stripe payment still waiting for review, the rows the list badges "Needs
 // review" (the Overview links here with it).
 export const NEEDS_REVIEW = 'review';
 

@@ -303,7 +303,7 @@ test('an invoice Checkout Session is one fixed amount for one invoice of this ev
   for (const change of [
     { ui_mode: 'embedded_page' }, { mode: 'subscription' },
     { allowed_payment_method_types: ['card', 'link', 'affirm'] }, { allowed_payment_method_types: [] },
-    // An invoice link takes no bank debit that settles later.
+    // A bank account is verified at once, or not offered.
     { allowed_payment_method_types: ['card', 'link', 'us_bank_account'] },
     { allowed_payment_method_types: undefined }, { payment_method_types: ['card', 'link'] },
     { adaptive_pricing: { enabled: true } },
@@ -324,9 +324,13 @@ test('an invoice Checkout Session is one fixed amount for one invoice of this ev
   // The ticket policy refuses an invoice request, and the invoice policy refuses a ticket request.
   await assert.rejects(provider.createCheckoutSession(invoiceParams(), { idempotencyKey: 'same' }));
   assert.equal(calls.create.length, 1);
+  await provider.createInvoiceCheckoutSession(invoiceParams({
+    allowed_payment_method_types: ['card', 'link', 'us_bank_account'], payment_method_options: { us_bank_account: { verification_method: 'instant' } },
+  }), { idempotencyKey: 'with-bank' });
+  assert.equal(calls.create.length, 2);
   // A link request saved under the earlier card-only list replays unchanged.
   await provider.createInvoiceCheckoutSession(invoiceParams({ allowed_payment_method_types: ['card'] }), { idempotencyKey: 'saved-link-key' });
-  assert.equal(calls.create.length, 2);
+  assert.equal(calls.create.length, 3);
 });
 
 test('a Session event for an invoice routes to the invoice, and its PaymentIntent events are acknowledged only', async () => {

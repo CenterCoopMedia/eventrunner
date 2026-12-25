@@ -275,8 +275,8 @@ async function linkTargets(bytes) {
 test('an open pay link prints with its end time on the event clock, as a link that opens it', async () => {
   const bytes = await buildInvoicePdf({ invoice: publicInvoice(withLink(), ID), theme: THEME, now: NOW, timeZone: 'America/New_York' });
   const drawn = drawnText(bytes);
-  assert.ok(drawn.includes('Pay by card'), JSON.stringify(drawn));
-  assert.ok(drawn.includes('Pay $4,815.00 by card through Stripe at this link. The link works until October 21, 2026, 11:30 AM EDT.'), JSON.stringify(drawn));
+  assert.ok(drawn.includes('Pay online'), JSON.stringify(drawn));
+  assert.ok(drawn.includes('Pay $4,815.00 through Stripe at this link. The link works until October 21, 2026, 11:30 AM EDT.'), JSON.stringify(drawn));
   // The address wraps by character; every part of it is drawn, in order.
   const start = drawn.findIndex(startsTheLink);
   assert.ok(start >= 0);
@@ -301,7 +301,7 @@ test('no pay link prints once it has run out, after a void, after payment, or wh
   for (const [stored, now] of cases) {
     const bytes = await buildInvoicePdf({ invoice: publicInvoice(stored, ID), theme: THEME, now, timeZone: 'America/New_York' });
     const drawn = drawnText(bytes);
-    assert.equal(drawn.includes('Pay by card'), false, stored.status);
+    assert.equal(drawn.includes('Pay online'), false, stored.status);
     assert.equal(drawn.some(startsTheLink), false);
     assert.deepEqual(await linkTargets(bytes), []);
   }
@@ -313,5 +313,5 @@ test('the PDF endpoint prints the open link on the event clock', async () => {
   const db = dbFor({ [`invoices/${ID}`]: withLink({}, { expiresAt: new Date(Date.now() + 60 * 60 * 1000) }) });
   const res = await call(db, { invoiceId: ID }, 'staff', 'POST', { event: { historicalDemo: false, timezone: 'America/New_York' } });
   assert.equal(res.statusCode, 200);
-  assert.ok(drawnText(res.sent).includes('Pay by card'));
+  assert.ok(drawnText(res.sent).includes('Pay online'));
 });

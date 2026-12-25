@@ -1,22 +1,22 @@
 'use strict';
 
 /**
- * Pay an issued invoice by card through a Stripe pay link (issue #519; the
- * scope is the amendment to ADR 0004). Two invoiceAdmin actions and one
- * webhook step:
+ * Pay an issued invoice online, by card or bank account, through a Stripe
+ * pay link (issues #519 and #1816; ADR 0004). Two invoiceAdmin actions and
+ * one webhook step:
  *
  *   createPayLink         staff. A Stripe-hosted Checkout Session for the
  *                         invoice total, in the invoice currency, built on
  *                         the server from the frozen invoice. The request
  *                         carries no amount, currency or description.
- *   resolvePaymentReview  operator. Closes a flagged card payment with a note.
+ *   resolvePaymentReview  operator. Closes a flagged payment with a note.
  *   applyInvoiceCheckout  called by the ticketing webhook (webhook.cjs) for a
  *                         signed, account-verified Checkout Session event
  *                         whose metadata names an invoice.
  *
  * ONLY WITH STRIPE. Links exist only when EVENT_TICKETING_PROVIDER=stripe
  * and the Stripe account, mode and key are set (`getPayments`). Otherwise
- * the record says card links need Stripe, and nothing else changes.
+ * the record says payment links need Stripe, and nothing else changes.
  *
  * ONE LINK AT A TIME. The invoice keeps every link it had in `payLinks`,
  * oldest first; only the last can be open. A press while a link is open
@@ -38,8 +38,16 @@
  * claim, a paid session that matches a stored link (by session id, or by
  * the link id in its metadata when the create answer was lost), the invoice
  * total and the invoice currency marks an issued invoice paid, method
- * `card` via `stripe`, with the session and PaymentIntent ids, and writes
- * the admin_logs row.
+ * `card` or `bank-transfer` via `stripe`, with the session and
+ * PaymentIntent ids, and writes the admin_logs row.
+ *
+ * A BANK PAYMENT TAKES DAYS (#1816). ACH Direct Debit completes Checkout
+ * unpaid. The link becomes `settling`: its page can take no second payment,
+ * and no new link is made, so nobody pays twice. A later event marks the
+ * invoice paid as above, or, when the bank refuses, closes the link with the
+ * reason `bank-refused`, and staff can make a new one. Void and a payment
+ * recorded by hand leave a settling link as it is, because Stripe cannot
+ * stop the payment; if it then arrives, it is flagged as below.
  *
  * NEVER APPLIED QUIETLY. A paid session for a void or already paid invoice,
  * through a cancelled link, for another amount or currency, or through a
@@ -64,7 +72,7 @@ const {
 } = require('shared/invoice');
 const { CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, MAX_AMOUNT } = require('shared/ticketCommerce');
 const { requireSeen } = require('../core/confirmation.cjs');
-const { INVOICE_PAYMENT_METHOD_TYPES } = require('../ticketing/providers/stripe.cjs');
+const { PAYMENT_METHOD_TYPES, PAYMENT_METHOD_OPTIONS } = require('../ticketing/providers/stripe.cjs');
 
 const INVOICES = 'invoices';
 const AUDIT = 'admin_logs';
@@ -84,7 +92,7 @@ const MAX_REVIEWS = 25;
 const OPEN = new Set(['creating', 'open']);
 const SAFE_ID = /^[A-Za-z0-9_-]{1,160}$/;
 
-/** Why a card payment was not applied, in words for the operator and the record. */
+/** Why a Stripe payment was not applied, in words for the operator and the record. */
 const REVIEW_WORDS = Object.freeze({
   'invoice-void': 'the invoice was void',
   'invoice-already-paid': 'the invoice was already paid',
@@ -152,7 +160,7 @@ function currentPayLink(invoice, at = new Date()) {
 }
 
 /**
- * What the record says about card payments on this site. Never throws: a
+ * What the record says about online payments on this site. Never throws: a
  * Stripe setup fault reads as "not available".
  */
 function cardPaymentsStatus(getPayments) {
@@ -166,7 +174,7 @@ function cardPaymentsStatus(getPayments) {
     return { available: false, reason: NOT_SET_UP, testMode: false };
   }
 }
-const NOT_SET_UP = 'Card payment links need Stripe, and Stripe is not fully set up on this site. Ask an operator to check the Stripe settings.';
+const NOT_SET_UP = 'Payment links need Stripe, and Stripe is not fully set up on this site. Ask an operator to check the Stripe settings.';
 
 /** The Checkout Session request for one invoice, from the frozen record only. */
 function invoiceCheckoutRequest({ id, stored, linkId, publicBase, eventId, at }) {
@@ -178,7 +186,8 @@ function invoiceCheckoutRequest({ id, stored, linkId, publicBase, eventId, at })
   return {
     mode: 'payment',
     ui_mode: 'hosted_page',
-    allowed_payment_method_types: [...INVOICE_PAYMENT_METHOD_TYPES],
+    allowed_payment_method_types: [...PAYMENT_METHOD_TYPES],
+    payment_method_options: PAYMENT_METHOD_OPTIONS,
     adaptive_pricing: { enabled: false },
     automatic_tax: { enabled: false },
     allow_promotion_codes: false,
@@ -205,16 +214,16 @@ function linkRefusal(stored) {
   if (status === 'draft') return [409, 'conflict', 'Issue the invoice first. A draft cannot be paid.'];
   if (status === 'void') return [409, 'conflict', 'A void invoice cannot be paid. Duplicate it as a new draft to bill again.'];
   if (status === 'paid') return [409, 'conflict', 'This invoice is already paid.'];
-  if (status !== 'issued') return [409, 'conflict', 'Only an issued invoice can have a card payment link.'];
+  if (status !== 'issued') return [409, 'conflict', 'Only an issued invoice can have a payment link.'];
   if (!Object.hasOwn(CURRENCY_EXPONENTS, stored.currency)) {
-    return [409, 'conflict', 'Stripe card links support this site\'s ticket currencies only. This invoice\'s currency is not one of them.'];
+    return [409, 'conflict', 'Stripe payment links support this site\'s ticket currencies only. This invoice\'s currency is not one of them.'];
   }
   const total = stored.totals?.total;
   if (!Number.isSafeInteger(total) || total < CURRENCY_MINIMUMS[stored.currency]) {
-    return [409, 'amount-out-of-range', 'This total is below the smallest card payment Stripe takes, so it has no card link.'];
+    return [409, 'amount-out-of-range', 'This total is below the smallest payment Stripe takes, so it has no payment link.'];
   }
   if (total > MAX_AMOUNT) {
-    return [409, 'amount-out-of-range', 'This total is above the largest card payment a link can take. Use the payment instructions instead.'];
+    return [409, 'amount-out-of-range', 'This total is above the largest payment a link can take. Use the payment instructions instead.'];
   }
   return null;
 }
@@ -234,19 +243,17 @@ function auditRow(tx, db, { actor, at, id, action, details, docId = randomUUID()
   });
 }
 
-/** The links with every open one set to cancelled; `closed` lists them. */
+/**
+ * The links with every open one set to cancelled; `closed` lists them. A bank
+ * payment on its way cannot be stopped, so its link stays `settling` and only
+ * takes the reason. The money is then flagged when it arrives, also when the
+ * invoice was reopened in between.
+ */
 function closeOpenPayLinks(stored, { at, reason }) {
-  const payLinks = (Array.isArray(stored?.payLinks) ? stored.payLinks : []).map((link) => ({ ...link }));
+  const payLinks = (Array.isArray(stored?.payLinks) ? stored.payLinks : [])
+    .map((link) => (link.status === 'settling' ? { ...link, closedReason: link.closedReason ?? reason } : { ...link }));
   const closed = [];
-  for (const link of payLinks) {
-    if (!OPEN.has(link.status)) continue;
-    link.status = 'cancelled';
-    link.closedAt = at;
-    link.closedReason = reason;
-    delete link.request;
-    delete link.idempotencyKey;
-    closed.push(link);
-  }
+  closeOthers(payLinks, null, reason, at, closed);
   return { payLinks, closed };
 }
 
@@ -328,13 +335,16 @@ async function createPayLink({ db, actor, body, now, getPayments, log }) {
       current: revision,
       now: () => `The invoice total is ${formatMoney(stored.totals.total, stored.currency)} now. Check the invoice, then try again.`,
     });
-    // A card payment the invoice did not expect may mean a page it does not
+    // A payment the invoice did not expect may mean a page it does not
     // know about is in use. No new link until an operator has reviewed it.
     if ((Array.isArray(stored.paymentReviews) ? stored.paymentReviews : []).some((entry) => entry?.resolved !== true)) {
-      fail(409, 'payment-review-open', 'A card payment on this invoice needs review, so no new card link is made. An operator reviews it first.');
+      fail(409, 'payment-review-open', 'A payment on this invoice needs review, so no new payment link is made. An operator reviews it first.');
     }
     const at = now();
     const links = (Array.isArray(stored.payLinks) ? stored.payLinks : []).map((link) => ({ ...link }));
+    if (links.some((link) => link.status === 'settling')) {
+      fail(409, 'bank-payment-pending', 'A bank payment for this invoice is on its way, so no new payment link is made. It can take up to four business days.');
+    }
     settleEnded(links, at);
     const last = links.at(-1);
     // An open link is handed out again until it ends, however close its end
@@ -352,7 +362,7 @@ async function createPayLink({ db, actor, body, now, getPayments, log }) {
       delete last.request;
     }
     if (links.length >= MAX_LINKS) {
-      fail(429, 'rate-limited', `This invoice already had ${links.length} card payment links. Use the payment instructions instead.`);
+      fail(429, 'rate-limited', `This invoice already had ${links.length} payment links. Use the payment instructions instead.`);
     }
     const linkId = `pl_${randomBytes(12).toString('hex')}`;
     const request = invoiceCheckoutRequest({ id, stored, linkId, publicBase, eventId: provider.externalEventId, at });
@@ -374,7 +384,7 @@ async function createPayLink({ db, actor, body, now, getPayments, log }) {
     log.error('invoice pay link request failed', { type: err?.type || 'Error' });
     if (isRefusal(err)) {
       await closeAttempt({ db, ref, linkId: attempt.linkId, reason: 'refused', now });
-      fail(502, 'stripe-refused', 'Stripe refused the card payment link. Check the Stripe account settings, then try again.');
+      fail(502, 'stripe-refused', 'Stripe refused the payment link. Check the Stripe account settings, then try again.');
     }
     fail(503, 'stripe-unavailable', 'Stripe did not answer, so the link may not exist yet. Try again. The same request is sent again, so no second link is made.');
   }
@@ -399,7 +409,7 @@ async function createPayLink({ db, actor, body, now, getPayments, log }) {
     if (link.status === 'open' && link.sessionId && link.sessionId === sessionId) return { stored, repeated: true };
     // A payment through this session can beat its create answer; the
     // webhook then recorded it. Answer the invoice as it is.
-    if (link.status === 'paid' || link.status === 'expired') return { stored, repeated: true };
+    if (['settling', 'paid', 'expired'].includes(link.status)) return { stored, repeated: true };
     const at = now();
     if (sessionId) link.sessionId = sessionId;
     delete link.request;
@@ -503,11 +513,19 @@ async function resolvePaymentReview({ db, actor, body, now }) {
  * Apply one verified Checkout Session event about an invoice. Returns the
  * webhook answer fields. Throws only for a fault worth a Stripe retry.
  *
+ * `bankPayment` and `bankRefused` come from the verified event: a payment
+ * that settles after Checkout, and one that the bank refused. `bankStarted`
+ * is the event that only starts one. It never records the money, also when it
+ * comes late and the Session is paid by then: the event that Stripe sends for
+ * the money has the day of the payment.
+ *
  * @param {{ db: object, provider: object, deliveryId: string, invoiceId: string,
- *           sessionId: string, now?: () => Date, log?: object }} deps
+ *           sessionId: string, bankPayment?: boolean, bankRefused?: boolean, bankStarted?: boolean,
+ *           now?: () => Date, log?: object }} deps
  */
 async function applyInvoiceCheckout({
-  db, provider, deliveryId, invoiceId, sessionId, eventCreated = null, now = () => new Date(), log = console,
+  db, provider, deliveryId, invoiceId, sessionId, eventCreated = null, bankPayment = false, bankRefused = false, bankStarted = false,
+  now = () => new Date(), log = console,
 }) {
   if (!isInvoiceId(invoiceId) || !safeId(sessionId) || !safeId(deliveryId)) return { ignored: 'not_actionable' };
   const session = await provider.retrieveCheckoutSession(sessionId);
@@ -517,7 +535,7 @@ async function applyInvoiceCheckout({
     log.warn?.('invoice checkout event does not match its session');
     return { ignored: 'wrong_event' };
   }
-  const paid = session.status === 'complete' && session.payment_status === 'paid';
+  const paid = !bankStarted && session.status === 'complete' && session.payment_status === 'paid';
   const ended = session.status === 'expired';
   const ref = db.collection(INVOICES).doc(invoiceId);
   const claimRef = db.collection(DELIVERIES).doc(deliveryId);
@@ -540,7 +558,7 @@ async function applyInvoiceCheckout({
         // Money for an invoice that is gone: there is no record to flag, so the operator is told directly.
         if (paid) {
           tx.create(db.collection(ALERTS).doc(alertIdFor(sessionId)), alertRow({
-            at, message: `A Stripe card payment for invoice ${invoiceId} needs review: the invoice no longer exists. Check payment ${paymentIntentId || sessionId} in the Stripe Dashboard.`, invoiceId,
+            at, message: `A Stripe payment for invoice ${invoiceId} needs review: the invoice no longer exists. Check payment ${paymentIntentId || sessionId} in the Stripe Dashboard.`, invoiceId,
           }));
           return { invoice: 'flagged' };
         }
@@ -564,7 +582,33 @@ async function applyInvoiceCheckout({
         }
         return { invoice: 'expired' };
       }
-      if (!paid) return { invoice: 'not-paid' };
+      const number = typeof stored.number === 'string' ? sanitizeInvoiceText(stored.number) : null;
+      if (!paid) {
+        // An event that comes late never reopens a paid or refused link. A
+        // link that ran out or was cancelled here can still have been paid
+        // just before. A cancelled one keeps its reason, so the money is
+        // flagged when it arrives and no second link is made until then.
+        const from = link?.status;
+        const next = bankRefused && !['paid', 'failed'].includes(from) ? 'failed'
+          : bankPayment && !bankRefused && !['settling', 'paid', 'failed'].includes(from) ? 'settling' : null;
+        if (!link || session.status !== 'complete' || !next) return { invoice: 'not-paid' };
+        Object.assign(link, next === 'failed'
+          ? { status: 'failed', closedAt: at, closedReason: 'bank-refused' }
+          : { status: 'settling', settlingAt: at, ...(from === 'cancelled' ? {} : { closedAt: null, closedReason: null }) });
+        delete link.request;
+        delete link.idempotencyKey;
+        if (next === 'settling') closeOthers(links, link, 'bank-payment', at, closedHere);
+        // A page that was open before must reload, so staff read that the
+        // payment is on its way before they record or void anything.
+        const seen = Number.isSafeInteger(stored.revision) ? stored.revision : 0;
+        tx.update(ref, { payLinks: links, ...(next === 'settling' ? { revision: seen + 1 } : {}) });
+        const action = next === 'settling' ? 'bank-payment-started' : 'bank-payment-refused';
+        auditRow(tx, db, {
+          actor: null, at, id: invoiceId, action, docId: `invoice_stripe_${hash(`${deliveryId}:${action}`).slice(0, 40)}`,
+          details: { number, linkId: link.linkId, sessionId, paymentIntentId, amount: session.amount_total ?? null, currency: session.currency ?? null },
+        });
+        return { invoice: next === 'settling' ? 'settling' : 'bank-refused' };
+      }
 
       const reviews = (Array.isArray(stored.paymentReviews) ? stored.paymentReviews : []).map((entry) => ({ ...entry }));
       const history = Array.isArray(stored.paymentHistory) ? stored.paymentHistory : [];
@@ -581,7 +625,7 @@ async function applyInvoiceCheckout({
       else if (status === 'void') code = 'invoice-void';
       else if (status === 'paid') code = 'invoice-already-paid';
       else if (status !== 'issued') code = 'invoice-not-issued';
-      else if (link.status === 'cancelled' && link.closedReason !== 'replaced') code = 'link-cancelled';
+      else if (link.status === 'cancelled' ? link.closedReason !== 'replaced' : link.status === 'settling' && link.closedReason) code = 'link-cancelled';
 
       if (link) {
         link.status = 'paid';
@@ -589,19 +633,9 @@ async function applyInvoiceCheckout({
         delete link.request;
         delete link.idempotencyKey;
       }
-      const number = typeof stored.number === 'string' ? sanitizeInvoiceText(stored.number) : null;
-      if (code === 'unknown-session') {
-        // A page this invoice has no record of took money: close every open
-        // link here and at Stripe until an operator has looked.
-        for (const other of links) {
-          if (OPEN.has(other.status)) {
-            Object.assign(other, { status: 'cancelled', closedAt: at, closedReason: 'suspended' });
-            delete other.request;
-            delete other.idempotencyKey;
-            closedHere.push(other);
-          }
-        }
-      }
+      // A page this invoice has no record of took money: close every open
+      // link here and at Stripe until an operator has looked.
+      if (code === 'unknown-session') closeOthers(links, null, 'suspended', at, closedHere);
       if (code) {
         const reviewId = `rv_${hash(sessionId).slice(0, 32)}`;
         reviews.push({
@@ -615,22 +649,16 @@ async function applyInvoiceCheckout({
         });
         tx.create(db.collection(ALERTS).doc(alertIdFor(sessionId)), alertRow({
           at, invoiceId,
-          message: `A Stripe card payment for invoice ${number || invoiceId} needs review: ${REVIEW_WORDS[code]}. It was recorded on the invoice and not applied.`,
+          message: `A Stripe payment for invoice ${number || invoiceId} needs review: ${REVIEW_WORDS[code]}. It was recorded on the invoice and not applied.`,
         }));
         return { invoice: 'flagged' };
       }
 
       const timeZone = eventSnap.exists ? eventSnap.data().timezone : null;
       const revision = Number.isSafeInteger(stored.revision) ? stored.revision : 0;
+      const method = bankPayment ? 'bank-transfer' : 'card';
       // Any other open link closes with the payment, and is ended at Stripe below.
-      for (const other of links) {
-        if (other !== link && OPEN.has(other.status)) {
-          Object.assign(other, { status: 'cancelled', closedAt: at, closedReason: 'paid' });
-          delete other.request;
-          delete other.idempotencyKey;
-          closedHere.push(other);
-        }
-      }
+      closeOthers(links, link, 'paid', at, closedHere);
       tx.update(ref, {
         status: 'paid',
         payment: {
@@ -638,7 +666,7 @@ async function applyInvoiceCheckout({
           // on the event clock. A late or retried delivery keeps that day;
           // `recordedAt` is when this site recorded it.
           paidOn: invoiceDateIn(paidAtOf(eventCreated, at), typeof timeZone === 'string' ? timeZone : null),
-          method: 'card', via: 'stripe', note: '',
+          method, via: 'stripe', note: '',
           stripe: { sessionId, paymentIntentId },
           recordedAt: at, recordedBy: null,
         },
@@ -650,7 +678,7 @@ async function applyInvoiceCheckout({
       auditRow(tx, db, {
         actor: null, at, id: invoiceId, action: 'paid', docId: `invoice_stripe_${hash(`${deliveryId}:paid`).slice(0, 40)}`,
         details: {
-          revision: revision + 1, number, method: 'card', via: 'stripe', sessionId, paymentIntentId,
+          revision: revision + 1, number, method, via: 'stripe', sessionId, paymentIntentId,
           amount: session.amount_total, currency: session.currency,
         },
       });
@@ -661,12 +689,23 @@ async function applyInvoiceCheckout({
     if (isDuplicateClaim(err)) return { duplicate: true };
     throw err;
   }
-  if ((outcome?.invoice === 'paid' || outcome?.invoice === 'flagged') && closedHere.length) {
+  if (closedHere.length) {
     await expireClosedLinksAtStripe({
       db, id: invoiceId, closed: closedHere, getPayments: () => ({ available: true, provider }), now, log,
     });
   }
   return outcome;
+}
+
+/** Close every open link but `keep`, in place, and list them in `closed`. */
+function closeOthers(links, keep, reason, at, closed) {
+  for (const other of links) {
+    if (other === keep || !OPEN.has(other.status)) continue;
+    Object.assign(other, { status: 'cancelled', closedAt: at, closedReason: reason });
+    delete other.request;
+    delete other.idempotencyKey;
+    closed.push(other);
+  }
 }
 
 /** Stripe's event time (Unix seconds), never later than now; else now. */
