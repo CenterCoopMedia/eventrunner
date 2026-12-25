@@ -475,6 +475,28 @@ test('ticketingImportCsv: a row naming a Stripe or Eventbrite ticket leaves it u
   }
 });
 
+test('ticketingImportCsv: a new email leaves a claimed ticket with its account, and the row says why', async () => {
+  const claimed = ticket({ eventId: 'server-event', claimedByUid: 'uid-1', claimedAt: T0 });
+  const db = makeFakeDb({ 'tickets/passed-on': claimed, 'tickets/kept': claimed, 'tickets/ended': claimed });
+  const handler = createTicketingImportCsvHandler({ db, ...makeAuthDeps(), eventId: 'server-event', now: () => T0, log: QUIET });
+  const mapping = { ...MAPPING, name: 'Name', status: 'Status' };
+  const rows = [['passed-on', 'second@example.com', ''], ['kept', claimed.email.toUpperCase(), 'paid'], ['ended', 'second@example.com', 'cancelled']]
+    .map(([id, Email, Status]) => ({ 'Order ID': id, Email, Status, Name: 'Grace Hopper' }));
+  const preview = makeRes();
+  await handler(req({ body: { mapping, rows, dryRun: true } }), preview);
+  const res = await commitPreviewed(handler, { mapping, rows });
+  assert.deepEqual(res.body.rows, preview.body.rows);
+  assert.deepEqual(res.body.rows.map(({ verdict, reasons }) => [verdict, reasons]), [
+    ['conflict', ['An account claimed this ticket, so an import cannot change its email. This row changes nothing. To pass the ticket on, give this row the status cancelled and add a row with a new ticket ID. If staff approved the first person, also revoke that account in Attendees.']],
+    ['update', undefined], ['update', undefined]]);
+  assert.deepEqual(db.read('tickets', 'passed-on'), claimed);
+  const { email, firstName, claimedByUid } = db.read('tickets', 'kept');
+  assert.deepEqual([email, firstName, claimedByUid], [claimed.email, 'Grace', 'uid-1']);
+  // The first person still sees this ticket, so it never takes the second one's name or email.
+  const ended = db.read('tickets', 'ended');
+  assert.deepEqual([ended.status, ended.email, ended.firstName, ended.lastName], ['cancelled', claimed.email, claimed.firstName, claimed.lastName]);
+});
+
 test('ticketingImportCsv: each mapping projects the values a re-import stores', async (t) => {
   const externalId = 'ticket-1';
   const original = {

@@ -33,7 +33,7 @@ const {
   internals: { TICKETS, isSafeDocId, SPREADSHEET_NUMBER_RE, SPREADSHEET_NUMBER_REASON, TICKET_STATUSES },
 } = require('./index.cjs');
 const {
-  ticketForUpdate, ownedByOtherProvider, upsertTicket, writeTicket, internals: { normalizeTicket },
+  ticketForUpdate, importRefusal, upsertTicket, writeTicket, internals: { normalizeTicket },
 } = require('./sync.cjs');
 const { iso } = require('./stripeCommerce.cjs');
 const { normalizeTicketClassId } = require('shared/ticketAccess');
@@ -216,8 +216,11 @@ function mapRow({ row, mapping }) {
   };
 }
 
-/** Why a row whose ticket another provider owns was left unchanged. */
-function conflictReason(current) {
+/** What staff read about a row that changed nothing. */
+function conflictReason(current, ticket) {
+  if (importRefusal(current, ticket) === 'claimed') {
+    return 'An account claimed this ticket, so an import cannot change its email. This row changes nothing. To pass the ticket on, give this row the status cancelled and add a row with a new ticket ID. If staff approved the first person, also revoke that account in Attendees.';
+  }
   return `This ticket came from ${PROVIDER_LABELS[current.provider] ?? current.provider}; the import left it unchanged.`;
 }
 
@@ -282,18 +285,18 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
     }
     if (commitAt) {
       saved = tx
-        ? writeTicket({ tx, snap: snapshots[candidateIndex], ticket, at: commitAt(), unmappedCsvFields, keepOtherProvider: true })
-        : await upsertTicket({ db, ticket, now: commitAt, unmappedCsvFields, keepOtherProvider: true });
+        ? writeTicket({ tx, snap: snapshots[candidateIndex], ticket, at: commitAt(), unmappedCsvFields, fromFile: true })
+        : await upsertTicket({ db, ticket, now: commitAt, unmappedCsvFields, fromFile: true });
     } else {
       const snap = snapshots[candidateIndex];
       const current = snap.exists ? snap.data() : null;
       if (!current) saved = { action: 'created', ticket };
-      else if (ownedByOtherProvider(current, ticket)) saved = { action: 'conflict', current };
-      else saved = { action: 'updated', ticket: ticketForUpdate(current, ticket, unmappedCsvFields) };
+      else if (importRefusal(current, ticket)) saved = { action: 'conflict', current };
+      else saved = { action: 'updated', ticket: ticketForUpdate(current, ticket, unmappedCsvFields, true) };
     }
     if (saved.action === 'conflict') {
       results.push({
-        index, verdict: 'conflict', externalId: ticket.externalId, email: ticket.email, reasons: [conflictReason(saved.current)],
+        index, verdict: 'conflict', externalId: ticket.externalId, email: ticket.email, reasons: [conflictReason(saved.current, ticket)],
       });
       continue;
     }
