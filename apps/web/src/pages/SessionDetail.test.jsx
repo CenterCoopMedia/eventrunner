@@ -311,6 +311,17 @@ describe('SessionDetail', () => {
     expect(screen.queryByRole('button', { name: /bookmark/i })).toBeNull();
   });
 
+  it('keeps live controls after the day’s end time while the session is still to come', () => {
+    clockHolder.now = new Date('2099-10-15T22:01:00Z'); // 17:01 in Chicago
+    renderDetail('fx-reception', {
+      eventConfig: { ...fixtureConfig, days: [{ ...fixtureConfig.days[0], startTime: '09:00', endTime: '17:00' }] },
+      scheduleData: [{ ...fixtureSessions[0], id: 'fx-reception', startTime: '17:30', endTime: '20:00' }],
+      features: { schedule: true, sessionBookmarks: true, icsExport: true },
+    });
+    expect(screen.getByRole('button', { name: 'Bookmark' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add to calendar' })).toBeInTheDocument();
+  });
+
   it('puts the reactions on the session\u2019s own page, where a row never had them', () => {
     renderDetail('fx-early', {
       features: { schedule: true, sessionReactions: true },

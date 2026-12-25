@@ -8,14 +8,17 @@
 // rendered as the same ruled rows the schedule draws. Anyone else gets the
 // reason, stated as the privacy fact it is.
 //
-// NOTHING AT ALL FOR THE UNCONSENTED. A uid with no projection document —
-// an owner who never consented, a mistyped link, an account that does not
-// exist — renders no schedule and no reason: an empty page cannot confirm
-// that the account exists, and an answer that reads as privacy for the
-// denied case would read as a fact about the owner for this one. The
-// listener's refusal (the rules deny a read the projection withholds)
-// lands on the same denial path as a private schedule: the reason, never
-// the sessions.
+// ONE ANSWER FOR THE SIGNED OUT. The rules refuse a signed-out reader a
+// private schedule, an attendees-only one and one that does not exist in the
+// same way, so the page cannot know which it is. It says that signing in may
+// help, and offers it here. The words are the same for all three, so they
+// cannot confirm that the account exists.
+//
+// ONE ANSWER FOR A REFUSED READER. The rules also refuse a signed-in reader
+// all three, unless the reader is an approved attendee and the schedule is
+// shared with attendees. So the page says only that the schedule is not shared
+// with this reader. An owner with no projection document can read that there is
+// none, and sees an empty page.
 import { dayLabel } from 'shared/dayLabel';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
@@ -32,13 +35,14 @@ import { subscribeScheduleShare } from '../lib/scheduleShareSource.js';
 import EmptyState from '../components/EmptyState.jsx';
 import { PageWait } from '../components/routeFrames.jsx';
 import SessionCard from '../components/SessionCard.jsx';
+import SignInPanel from '../components/SignInPanel.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import { isBackIssue } from '../lib/backIssue.js';
 import { formatDayDate } from '../lib/eventTime.js';
 import { sortSessions } from '../lib/scheduleView.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { primaryActionClass } from '../components/controlClasses.js';
-import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
+import { useRouteResult } from '../lib/routeResult.js';
 import { useContentPending } from '../components/useContentWait.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 
@@ -108,8 +112,6 @@ export default function SharedSchedule() {
 
   useRouteResult(features.schedule && Boolean(share) && !denied
     && (share.scheduleVisibility === 'public' || (share.scheduleVisibility === 'attendees_only' && Boolean(user) && Boolean(attendeeAccess))));
-  useRouteSignIn(features.schedule && Boolean(share) && !denied && share.scheduleVisibility === 'attendees_only' && !user,
-    text('This schedule is shared with attendees. Sign in with your attendee account to see it.', 'Este programa se comparte con asistentes. Inicia sesión con tu cuenta de asistente para verlo.'));
   const { pending: schedulePending, onRetry: retrySchedule } = useContentPending('cmsSchedule');
 
   if (!features.schedule) {
@@ -137,21 +139,33 @@ export default function SharedSchedule() {
     );
   }
 
-  // No projection document: an owner who never consented, a mistyped link,
-  // or an account that does not exist — all render nothing at all, so the
-  // page cannot confirm that the account exists.
+  if (!user && (denied || share?.scheduleVisibility !== 'public')) {
+    // Inline, like the speaker profile: signing in reads the schedule again here.
+    return (
+      <article className="mx-auto max-w-md">
+        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('You may need to sign in to see this schedule', 'Es posible que debas iniciar sesión para ver este programa')}</h1>
+        <p className="mt-xs text-body text-text-secondary text-pretty">
+          {text('Some schedules are shared only with attendees. If this is one of them, sign in below with your attendee account to see it.', 'Algunos programas se comparten solo con asistentes. Si este es uno de ellos, inicia sesión abajo con tu cuenta de asistente para verlo.')}
+        </p>
+        <div className="mt-lg"><SignInPanel /></div>
+      </article>
+    );
+  }
+
+  // No projection document. The rules answer this only to the owner; anybody
+  // else is refused below.
   if (share === null) {
     return null;
   }
 
-  // A refusal from the rules is privacy's own answer, whatever the
-  // document would have said.
+  // The rules refuse a private schedule, a missing one and one shared with
+  // attendees that this account may not see, all in the same way.
   if (denied || share === undefined) {
     return (
       <EmptyState
         page
-        title={text('This schedule is private', 'Este programa es privado')}
-        description={text('The person who shared this link has kept their schedule private.', 'La persona que compartió este enlace mantiene su programa en privado.')}
+        title={text('This schedule is not shared with you', 'Este programa no se comparte contigo')}
+        description={text('It may be private, or shared only with attendees whose registration is approved.', 'Puede ser privado o compartirse solo con asistentes que tienen la inscripción aprobada.')}
       />
     );
   }
@@ -169,17 +183,8 @@ export default function SharedSchedule() {
         title={visibility === 'attendees_only' ? text('This schedule is shared with attendees', 'Este programa se comparte con asistentes') : text('This schedule is private', 'Este programa es privado')}
         description={
           visibility === 'attendees_only'
-            ? user
-              ? text('Your registration does not have attendee access, so this schedule is not shared with you.', 'Tu inscripción no tiene acceso de asistente, así que este programa no se comparte contigo.')
-              : text('Sign in with your attendee account to see it.', 'Inicia sesión con tu cuenta de asistente para verlo.')
+            ? text('Your registration does not have attendee access, so this schedule is not shared with you.', 'Tu inscripción no tiene acceso de asistente, así que este programa no se comparte contigo.')
             : text('The person who shared this link has kept their schedule private.', 'La persona que compartió este enlace mantiene su programa en privado.')
-        }
-        action={
-          visibility === 'attendees_only' && !user ? (
-            <Link to="/signin" className={primaryActionClass}>
-              {text('Sign in', 'Iniciar sesión')}
-            </Link>
-          ) : null
         }
       />
     );
@@ -187,6 +192,7 @@ export default function SharedSchedule() {
 
   const ownerName = typeof share.displayName === 'string' && share.displayName ? share.displayName : null;
   const sharedDays = days.filter((day) => (byDay.get(day.id) ?? []).length > 0);
+  const pastDays = new Set(sharedDays.filter((day) => isBackIssue(day, eventConfig, now, scheduleData)));
 
   // Saved sessions that the schedule has not answered for yet wait for it.
   const waitingSchedule = schedulePending && sharedDays.length === 0 && share.sessionIds?.length > 0;
@@ -238,7 +244,7 @@ export default function SharedSchedule() {
                   eventConfig={eventConfig}
                   features={features}
                   bookmarked={bookmarkedIds.has(session.id)}
-                  backIssue={isBackIssue(day, eventConfig, now)}
+                  backIssue={pastDays.has(day)}
                 />
               ))}
             </ul>

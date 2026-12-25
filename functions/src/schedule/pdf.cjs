@@ -55,6 +55,8 @@ const {
 const PAGE_SIZE = [612, 792]; // US Letter, points (pdf-lib default unit)
 const MARGIN = 48;
 const HEADER_HEIGHT = 96;
+/** The most lines one header text takes, so that every page keeps room for its sessions. */
+const HEADER_LINES = 3;
 const ROW_MIN_HEIGHT = 26;
 // Column widths of a session row, each with its gap to the next column.
 const COLUMN_GAP = 10;
@@ -253,23 +255,22 @@ async function buildSchedulePdf({
   const safeBody = (text) => sanitizeForFont(bodyFont, text);
   const safeBold = (text) => sanitizeForFont(boldFont, text);
 
-  /** Draw the shared header band; returns the y coordinate to start content at. */
+  function headerLines(font, text, size) {
+    const lines = wrapText({ font, text, size, maxWidth: contentWidth });
+    if (lines.length <= HEADER_LINES) return lines;
+    let last = lines[HEADER_LINES - 1];
+    while (font.widthOfTextAtSize(`${last}…`, size) > contentWidth) last = last.slice(0, -1);
+    return [...lines.slice(0, HEADER_LINES - 1), `${last}…`];
+  }
+
+  /**
+   * Draw the shared header band; returns the y coordinate to start content at.
+   * `HEADER_HEIGHT` holds one line of each text. Every further line makes the
+   * band taller and moves what follows down. A text longer than `HEADER_LINES`
+   * ends in an ellipsis.
+   */
   function drawHeader(page, dayLabel) {
     const [width, height] = [PAGE_SIZE[0], PAGE_SIZE[1]];
-    page.drawRectangle({
-      x: 0,
-      y: height - HEADER_HEIGHT,
-      width,
-      height: HEADER_HEIGHT,
-      color: toColor(colors.primary),
-    });
-    page.drawText(safeBold(branding.name), {
-      x: MARGIN,
-      y: height - 40,
-      size: 20,
-      font: boldFont,
-      color: toColor(colors.surface),
-    });
     // Whose personal copy this is, on the same line as the venue and the
     // tagline — the slot below carries the day label on every page, and a
     // personal document must keep naming its days too.
@@ -280,25 +281,19 @@ async function buildSchedulePdf({
     ]
       .filter(isNonEmptyString)
       .join(' · ');
-    if (sub) {
-      page.drawText(safeBody(sub), {
-        x: MARGIN,
-        y: height - 62,
-        size: 10,
-        font: bodyFont,
-        color: toColor(colors.surface),
-      });
-    }
-    if (dayLabel) {
-      page.drawText(safeBold(dayLabel), {
-        x: MARGIN,
-        y: height - 82,
-        size: 12,
-        font: boldFont,
-        color: toColor(colors.accent),
-      });
-    }
-    return height - HEADER_HEIGHT - 24;
+    let bandHeight = HEADER_HEIGHT;
+    const lines = [
+      { text: safeBold(branding.name), top: 40, size: 20, leading: 24, font: boldFont, color: toColor(colors.surface) },
+      { text: safeBody(sub), top: 62, size: 10, leading: 13, font: bodyFont, color: toColor(colors.surface) },
+      { text: safeBold(dayLabel), top: 82, size: 12, leading: 15, font: boldFont, color: toColor(colors.accent) },
+    ].flatMap(({ text, top, leading, ...style }) =>
+      headerLines(style.font, text, style.size).map((line, at) => {
+        if (at > 0) bandHeight += leading;
+        return { line, y: height - top - (bandHeight - HEADER_HEIGHT), ...style };
+      }));
+    page.drawRectangle({ x: 0, y: height - bandHeight, width, height: bandHeight, color: toColor(colors.primary) });
+    for (const { line, ...at } of lines) page.drawText(line, { x: MARGIN, ...at });
+    return height - bandHeight - 24;
   }
 
   const zoneNote = eventZoneNote(event, spanish);

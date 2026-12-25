@@ -13,7 +13,7 @@
 // direction that can surprise the owner later.
 //
 // THE COPY LINK IS HONEST. It is offered at every level — a private
-// schedule's link simply shows the private answer — so the control never
+// schedule's link never shows the sessions — so the control never
 // disappears and never lies about what a visitor would receive.
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -34,7 +34,7 @@ const RANK = Object.freeze({ private: 0, attendees_only: 1, public: 2 });
 const LEVEL_COPY = Object.freeze({
   private: {
     label: ['Nobody', 'Nadie'],
-    description: ['Only you can see your saved sessions. A shared link says the schedule is private.', 'Solo tú puedes ver tus sesiones guardadas. El enlace compartido dice que el programa es privado.'],
+    description: ['Only you can see your saved sessions. A shared link does not show them.', 'Solo tú puedes ver tus sesiones guardadas. El enlace compartido no las muestra.'],
   },
   attendees_only: {
     label: ['Attendees', 'Asistentes'],
