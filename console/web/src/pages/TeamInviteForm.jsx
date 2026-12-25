@@ -34,7 +34,7 @@ export default function TeamInviteForm({ onInvite, outcome, disabled, onRefresh,
   return (
     <section aria-labelledby="invite-title" className="section">
       <h2 id="invite-title">Invite a teammate</h2>
-      <p className="muted">Invites expire after 7 days.</p>
+      <p className="muted">A teammate gets access to your event site after they accept. Invites expire after 7 days.</p>
       <form noValidate onSubmit={onSubmit} className="stack">
         <div className="field">
           <label htmlFor="invite-email">Email address</label>

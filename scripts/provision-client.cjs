@@ -1813,23 +1813,17 @@ async function seedSupportAdmins(ctx, db) {
 }
 
 /**
- * The console team's Owners and Editors, open invites included. A member's
- * role wins over an invite. `expired` lists pending invites past their end
- * time: they grant nothing new, and they take nothing away.
+ * The console team's Owners and Editors: the people who joined. `invited`
+ * lists the addresses of pending invites, open or past their end time, that
+ * nobody has accepted: they grant nothing new, and they take nothing away.
  */
-async function consoleTeam(db, orgId, at) {
+async function consoleTeam(db, orgId) {
   const { members, invites } = await readTeam(db, orgId, 0);
-  const roles = new Map();
-  const expired = new Set();
-  for (const person of [...invites, ...members]) {
-    const [email] = normalizeEmails([person.email]);
-    if (!email) continue;
-    roles.set(email, person.role);
-    if (person.expiresAt && Date.parse(person.expiresAt) <= at) expired.add(email);
-    else expired.delete(email);
-  }
-  const holding = (role) => [...roles].filter(([email, held]) => held === role && !expired.has(email)).map(([email]) => email);
-  return { owners: holding('owner'), editors: holding('editor'), expired: [...expired] };
+  const holding = (role) => normalizeEmails(members.filter((member) => member.role === role).map((member) => member.email));
+  const owners = holding('owner');
+  const editors = holding('editor').filter((email) => !owners.includes(email));
+  const joined = [...owners, ...editors];
+  return { owners, editors, invited: normalizeEmails(invites.map((invite) => invite.email)).filter((email) => !joined.includes(email)) };
 }
 
 /**
@@ -1838,8 +1832,9 @@ async function consoleTeam(db, orgId, at) {
  * at the last sync, so only console changes are applied: an address a site
  * operator changed on the Access page stays as they left it until its console
  * role changes. A person removed from the team, or whose invite was
- * withdrawn, loses both tiers. An expired invite keeps what the last sync
- * granted. Support accounts are never added or removed. A change that would
+ * withdrawn, loses both tiers. Access that an earlier sync granted to an
+ * address whose invite nobody accepted stays, and is listed for an operator
+ * to review. Support accounts are never added or removed. A change that would
  * leave no operator outside the support accounts is not written. A site's
  * first sync only records the console team: an earlier Access page removal
  * cannot be told apart from a late console change, so it is not undone, and
@@ -1859,24 +1854,27 @@ async function syncTeamAccess({ db, team, support, now, beforeWrite }) {
     const without = (list, drop) => list.filter((email) => !drop.includes(email));
     const first = !Array.isArray(stored.consoleAdminEmails) && !Array.isArray(stored.consoleStaffEmails);
     const prev = { admin: client(normalizeEmails(stored.consoleAdminEmails)), staff: client(normalizeEmails(stored.consoleStaffEmails)) };
-    const held = (list) => list.filter((email) => team.expired.includes(email));
+    const held = (list) => list.filter((email) => team.invited.includes(email));
     const next = { admin: client([...team.owners, ...held(prev.admin)]), staff: client([...team.editors, ...held(prev.staff)]) };
     const admins = normalizeEmails(stored.adminEmails);
     const staff = normalizeEmails(stored.staffEmails);
     const tierIn = (operators, staffList, email) => (operators.includes(email) ? 'operator' : staffList.includes(email) ? 'staff' : null);
     const review = [];
     if (first) {
-      // An expired invite grants nothing and takes nothing away, so it is not listed.
       const consoleRole = (email) => (next.admin.includes(email) ? 'owner' : next.staff.includes(email) ? 'editor' : 'none');
       const expected = { owner: 'operator', editor: 'staff', none: null };
       for (const email of client([...new Set([...next.admin, ...next.staff, ...admins, ...staff])])) {
         const role = consoleRole(email);
         // The access core/auth.cjs grants, so a staff grant it refuses reads as none.
         const tier = resolveAdminTier(stored, email, now());
-        if (team.expired.includes(email) || expected[role] === tier) continue;
+        if (team.invited.includes(email) || expected[role] === tier) continue;
         review.push((name) => `${name(email)} console ${role}, site ${tier || 'none'}`);
       }
       Object.assign(prev, next);
+    }
+    for (const email of team.invited) {
+      const tier = supportSet.has(email) ? null : resolveAdminTier(stored, email, now());
+      if (tier) review.push((name) => `${name(email)} has site access as ${tier}, but nobody accepted the console invite`);
     }
     const gone = without([...prev.admin, ...prev.staff], [...next.admin, ...next.staff]);
     const addAdmin = without(next.admin, prev.admin);
@@ -1943,8 +1941,7 @@ async function stepSeed(ctx) {
   const { frozen, name, domain, deps: { clientDb, runCommand, writeAnswers } } = ctx;
   const db = clientDb(ctx.projectId);
   const notes = [];
-  // Open invites count, so an invited Owner who accepts after the build already has access.
-  const team = await consoleTeam(ctx.deps.db, ctx.app.orgId, ctx.deps.now());
+  const team = await consoleTeam(ctx.deps.db, ctx.app.orgId);
   const event = await db.collection('config').doc('event').get();
   if (event.data()?.sender?.domainVerified !== true) {
     await noteDeployInputChange(ctx);
@@ -3250,7 +3247,7 @@ async function syncTeams({ deps }) {
         log.warn(`team sync: ${app.id} skipped: the build record has no project`);
         continue;
       }
-      const team = await consoleTeam(db, app.data().orgId, now());
+      const team = await consoleTeam(db, app.data().orgId);
       const { result, review } = await syncTeamAccess({ db: clientDb(projectId), team, support, now });
       logTeamReview(deps, app.id, review);
       if (result === 'no-site') {

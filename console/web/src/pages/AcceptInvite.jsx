@@ -81,6 +81,7 @@ export default function AcceptInvite() {
         <p className="message success" role="status">
           You joined {joined.organization.name} as {withArticle(joined.role)}.
         </p>
+        <p>If your event site is already built, your access to it starts in about 20 minutes.</p>
         <p><Link to={`/organizations/${joined.organization.id}/team`}>Go to the team</Link></p>
       </Panel>
     );
