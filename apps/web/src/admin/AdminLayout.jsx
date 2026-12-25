@@ -818,11 +818,13 @@ function AdminDesk() {
 
         {/* A closed <details> kept VoiceOver on its hidden list after Escape
             (#1932), so the phone sheet is a button and renders only while open. */}
-        <div className="admin-mobile-docket relative max-w-[65%] shrink-0 self-center lg:static lg:flex lg:min-h-0 lg:max-w-none lg:flex-1 lg:flex-col lg:self-auto">
+        <div className="admin-mobile-docket relative flex max-w-[65%] shrink-0 items-center self-center lg:static lg:min-h-0 lg:max-w-none lg:flex-1 lg:flex-col lg:items-stretch lg:self-auto">
+          {/* Beside the button: text inside it would have to be in its name. */}
+          {unreadNews && !wide && !mobileDocketOpen ? <UnreadMark /> : null}
           <button
             ref={mobileMenuRef}
             type="button"
-            className="admin-mobile-docket__toggle admin-target flex h-14 cursor-pointer items-center gap-2xs px-xs font-semibold text-admin-rail-ink lg:hidden"
+            className="admin-mobile-docket__toggle admin-target flex h-14 min-w-0 cursor-pointer items-center gap-2xs px-xs font-semibold text-admin-rail-ink lg:hidden"
             aria-label={`${activeSection?.label ?? 'Admin sections'}, ${mobileDocketOpen ? 'close' : 'open'} menu`}
             aria-expanded={mobileDocketOpen}
             aria-controls="admin-docket"
@@ -837,8 +839,6 @@ function AdminDesk() {
             </span>
             <AdminIcon name={mobileDocketOpen ? 'close' : 'menu'} className="shrink-0" />
           </button>
-          {/* Beside the button: text inside it would have to be in its name. */}
-          {unreadNews && !wide && !mobileDocketOpen ? <UnreadMark corner /> : null}
           {wide || mobileDocketOpen ? <div
             id="admin-docket"
             hidden={railHidden}
