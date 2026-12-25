@@ -37,7 +37,8 @@
 
 const { readFileSync, writeFileSync } = require('node:fs');
 const { isDeepStrictEqual } = require('node:util');
-const { IMPORTED_PROVIDER, ticketClassIdentity, validateTicketAccessPolicy, deriveTicketResourceGrant } = require('shared/ticketAccess');
+const { hasAttendeeAccess } = require('shared/registration');
+const { IMPORTED_PROVIDER, ticketClassIdentity, ticketEventId, validateTicketAccessPolicy, deriveTicketResourceGrant } = require('shared/ticketAccess');
 const { readTicketResourcePolicy, publishTicketAccessPolicy, internals: { POLICIES, GRANTS, policyContext, storedPolicy } } = require('../functions/src/ticketing/resourceGrants.cjs');
 const { recomputeEntitlement } = require('../functions/src/ticketing/entitlement.cjs');
 
@@ -66,23 +67,18 @@ function stagedRevision(control) {
   return Number.isSafeInteger(revision) && revision >= 1 ? revision : null;
 }
 
-/** Existing sessions and the days that have one, as decideSessionGrant reads them. */
-async function canonicalSessions(db) {
-  const ids = new Set();
-  const days = new Set();
-  for (const doc of (await db.collection('cmsSchedule').get()).docs) {
-    ids.add(doc.id);
-    if (typeof doc.data().dayId === 'string') days.add(doc.data().dayId);
-  }
-  return { ids, days };
-}
+/** Every session with its day, as decideSessionGrant reads them. */
+const canonicalSessions = async (db) => (await db.collection('cmsSchedule').get()).docs.map((doc) => ({ id: doc.id, dayId: doc.data().dayId }));
 
-const coversSessions = (grant, canonical) => {
+/** Whether a grant covers one session. */
+const covers = (grant) => {
   const sessions = grant?.resources?.sessions;
   const list = (value) => (Array.isArray(value) ? value : []);
-  return (sessions?.all === true && canonical.ids.size > 0) || list(sessions?.sessionIds).some((id) => canonical.ids.has(id)) ||
-    list(sessions?.dayIds).some((id) => canonical.days.has(id));
+  return ({ id, dayId }) => sessions?.all === true || list(sessions?.sessionIds).includes(id) || list(sessions?.dayIds).includes(dayId);
 };
+const coversSessions = (grant, canonical) => canonical.some(covers(grant));
+const opensEverything = (grant, canonical) => canonical.every(covers(grant)) &&
+  ['directory', 'attendeeUpdates', 'interactions'].every((name) => grant.resources[name]);
 
 /**
  * The policy to project: an operator policy wins, else the staged or effective
@@ -150,19 +146,33 @@ async function inventoryTicketGrants({ db, env = process.env, policyInput }) {
   if (policy) tickets.unmappedClassIds = tickets.byClass.map((entry) => entry.classId).filter((id) => !mapped.has(id));
 
   const accounts = { approved: 0, byApprovalSource: {}, speakers: 0, needGrant: 0, currentGrant: 0,
-    projectedNoSessions: policy ? 0 : null };
+    projectedNoSessions: policy ? 0 : null, removedSpeakersNoSessions: policy ? 0 : null, staffApprovedLimited: policy ? 0 : null };
   const missing = { count: 0, currentGrant: 0, usable: 0, unresolvedUids: [] };
-  await eachDoc(db, 'users', async (doc) => {
+  const features = (await db.collection('config').doc('features').get()).data();
+  const grants = new Map();
+  await eachDoc(db, GRANTS, (doc) => grants.set(doc.id, doc.data()));
+  await eachDoc(db, 'users', (doc) => {
     const account = doc.data();
-    if (account.registrationStatus !== 'approved') return;
+    const projected = policy && deriveTicketResourceGrant({ policy, context,
+      tickets: claimed.get(doc.id) ?? [], uid: doc.id, registration: account });
+    if (account.registrationStatus !== 'approved') {
+      // A removed speaker keeps the account (#1815), but only a ticket opens sessions for it now.
+      const kept = account.removedSpeakerId != null && account.speakerId == null && hasAttendeeAccess(account);
+      if (policy && kept && !coversSessions(projected, canonical)) accounts.removedSpeakersNoSessions += 1;
+      return;
+    }
     accounts.approved += 1;
     const sourceName = typeof account.approvalSource === 'string' ? account.approvalSource : 'missing';
     accounts.byApprovalSource[sourceName] = (accounts.byApprovalSource[sourceName] ?? 0) + 1;
     // The exemptions decideSessionGrant applies before it reads a grant.
     if (account.speakerId != null) { accounts.speakers += 1; return; }
-    if (account.approvalSource === 'admin') return;
+    if (account.approvalSource === 'admin') {
+      const holdsTicket = claimed.get(doc.id)?.some((ticket) => ticket.status === 'valid' && ticketEventId(ticket, context.eventId) === context.eventId);
+      if (projected && holdsTicket && !opensEverything(projected, canonical)) accounts.staffApprovedLimited += 1;
+      return;
+    }
     accounts.needGrant += 1;
-    const stored = (await db.collection(GRANTS).doc(doc.id).get()).data() ?? null;
+    const stored = grants.get(doc.id);
     const current = revision !== null && stored?.policyRevision === revision ? stored : null;
     if (current) accounts.currentGrant += 1;
     // The grant in place after the next sweep. A sweep writes the projected
@@ -170,8 +180,7 @@ async function inventoryTicketGrants({ db, env = process.env, policyInput }) {
     // or before its cursor (uids are ASCII, so this order is Firestore's), and
     // those keep the stored grant. Without a policy, the stored grant decides.
     const resumed = control?.candidateRevision === revision && typeof control.cursor === 'string' && doc.id <= control.cursor;
-    const next = policy && !resumed ? deriveTicketResourceGrant({ policy, context,
-      tickets: claimed.get(doc.id) ?? [], uid: doc.id, registration: account }) : current;
+    const next = policy && !resumed ? projected : current;
     if (policy && !coversSessions(next, canonical)) accounts.projectedNoSessions += 1;
     if (sourceName !== 'missing') return;
     missing.count += 1;
@@ -185,6 +194,8 @@ async function inventoryTicketGrants({ db, env = process.env, policyInput }) {
     scope: { provider: context.provider, eventId: context.eventId },
     candidateRevision: revision,
     policy: { source, issues },
+    // With either one off, staff approve those holders, and staff approval opens the whole event.
+    automaticApproval: { tickets: features?.autoApproveTicketHolders === true, freeTickets: features?.autoApproveFreeTickets === true },
     tickets,
     accounts: { ...accounts, missingApprovalSource: missing },
     // Coordinator condition, Nov. 15, 2026 (#1008).
