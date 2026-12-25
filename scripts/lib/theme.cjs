@@ -262,6 +262,9 @@ function defaultTheme() {
     phoneHeader: 'auto',
     // The same for the home page below the hero (#2055).
     homeLook: 'centered',
+    // The same for the schedule (#2745): session cards put the first session
+    // higher on the first screen than the list and its controls.
+    scheduleLayout: 'cards',
     logos: { ...PLACEHOLDER_LOGOS },
   };
 }

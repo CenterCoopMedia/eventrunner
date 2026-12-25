@@ -114,7 +114,9 @@ export async function callAdminEndpoint(name, body, getIdToken, { alreadyDone, s
   let token;
   try {
     token = await getIdToken();
-  } catch {
+  } catch (error) {
+    // Without a network an old sign-in token cannot be renewed. The session is still good.
+    if (error?.code === 'auth/network-request-failed') throw new AdminApiError({ code: 'unreachable', status: 0, message: UNREACHABLE_MESSAGE });
     throw new AdminApiError({
       code: 'unauthenticated',
       status: 401,
@@ -185,13 +187,13 @@ function conflictOf(error) {
 export function useAdminApi() {
   const { user } = useAuth();
   return useCallback(
-    (name, body, { freshToken = false, alreadyDone } = {}) =>
+    (name, body, { freshToken = false, alreadyDone, signal } = {}) =>
       callAdminEndpoint(name, body, () => {
         if (!user || typeof user.getIdToken !== 'function') {
           return Promise.reject(new Error('not signed in'));
         }
         return freshToken ? user.getIdToken(true) : user.getIdToken();
-      }, { alreadyDone }),
+      }, { alreadyDone, signal }),
     [user],
   );
 }

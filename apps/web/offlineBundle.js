@@ -65,9 +65,10 @@ export function offlineBundle({ root, generatedDir, project }) {
           if (url.startsWith(base)) files.add(url.slice(base.length));
         }
         // The look stylesheet is linked at run time too, when the live theme
-        // turns a look option on before the next build (siteLookSheet.js).
+        // turns a look option on before the next build (siteLookSheet.js), and so
+        // is the sheet of a style that has its own.
         for (const file of Object.keys(bundle)) {
-          if (/(^|\/)siteLook-[\w-]+\.css$/.test(file)) files.add(file);
+          if (/(^|\/)siteLook[A-Z]?[a-z]*-[\w-]+\.css$/.test(file)) files.add(file);
         }
         const css = readFileSync(path.join(generatedDir, 'theme.css'), 'utf8');
         const { theme } = await import(/* @vite-ignore */ pathToFileURL(path.join(generatedDir, 'eventConfig.js')).href);

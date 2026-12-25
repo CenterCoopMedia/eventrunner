@@ -239,9 +239,6 @@ export default function SponsorWall({
             <NameTag className="mt-2xs font-heading text-body font-semibold text-text-primary text-pretty">
               <SponsorName org={org} search={search} />
             </NameTag>
-            <Link to={{ pathname: `/sponsors/${encodeURIComponent(org.id)}`, search }} className="mt-xs inline-block font-data text-caption text-accent hover:underline">
-              {text('Read more', 'Leer más')}<span className="sr-only"> {text('about', 'sobre')} {org.name}</span>
-            </Link>
             {/* `arrangement` (brief §6.1) decides how much of a supporter
                 the wall says: `list` is the reading wall, with each
                 organization's description under its mark; `grid` is the
@@ -253,6 +250,9 @@ export default function SponsorWall({
                 {org.description}
               </p>
             )}
+            <Link to={{ pathname: `/sponsors/${encodeURIComponent(org.id)}`, search }} className="mt-xs inline-block font-data text-caption text-accent hover:underline">
+              {text('Read more', 'Leer más')}<span className="sr-only"> {text('about', 'sobre')} {org.name}</span>
+            </Link>
           </li>
         ))}
       </ul>

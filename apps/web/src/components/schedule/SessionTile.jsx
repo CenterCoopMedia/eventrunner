@@ -86,16 +86,25 @@ function Talk({ talk, parent, eventConfig, features, search, language, text }) {
   );
 }
 
+/** "hasta" before an end time: "hasta la 1:00", "hasta las 9:30", and "hasta sáb 1:00" for an end on another day. */
+function untilWord(label) {
+  if (!/^\d/.test(label)) return 'hasta';
+  return /^0?1\D/.test(label) ? 'hasta la' : 'hasta las';
+}
+
 /**
  * @param {{ session: object, eventConfig: object, features?: object,
  *           bookmarked?: boolean, backIssue?: boolean, talks?: object[],
  *           savedCount?: number, state?: 'running' | 'finished' | 'cancelled' | null,
  *           typeSlot?: number, titleLevel?: 3 | 4, room?: string|null,
- *           parent?: object, lead?: import('react').ReactNode, style?: object }} props
+ *           parent?: object, lead?: import('react').ReactNode, underStart?: boolean, credit?: boolean,
+ *           style?: object }} props
  *   `room` is the room whose heading the card is under, so the card names
  *   its place only where that says more. `parent` is the session it is a
  *   part of, when that one is in another room. `lead` stands above the card's
- *   first line.
+ *   first line. `underStart` is for a card whose start time stands large over
+ *   it: the card's own line then shows the end only. `credit` sets
+ *   that line beside the title, for a style that draws the day as a program.
  */
 export default function SessionTile({
   session,
@@ -111,6 +120,8 @@ export default function SessionTile({
   room: headRoom = null,
   parent = null,
   lead = null,
+  underStart = false,
+  credit = false,
   style,
 }) {
   const Title = `h${titleLevel}`;
@@ -124,6 +135,34 @@ export default function SessionTile({
   const long = typeof session.description === 'string' && session.description.length > CLAMP_CHARACTERS;
   const track = resolveTracks(eventConfig).find(
     (column) => column.letter === String(session.track ?? '').trim().toUpperCase(),
+  );
+
+  const whenAndWhere = (
+    <>
+      {range ? (
+        <span className="session-tile__fact">
+          <ActionIcon name="clock" />
+          {underStart && range.endLabel ? (
+            <span>
+              <span className="sr-only"><time dateTime={range.startIso}>{range.startLabel}</time> </span>
+              {text('to', untilWord(range.endLabel))} <time dateTime={range.endIso}>{range.endLabel}</time>
+            </span>
+          ) : <span>
+            <time dateTime={range.startIso}>{range.startLabel}</time>
+            {range.endLabel ? <>–<time dateTime={range.endIso}>{range.endLabel}</time></> : null}
+            {range.zone ? ` ${range.zone}` : null}
+          </span>}
+        </span>
+      ) : (
+        <span className="session-tile__fact">
+          <ActionIcon name="clock" />
+          <span>{text('Time to be announced', 'Hora por confirmar')}</span>
+        </span>
+      )}
+      {room && room !== headRoom ? (
+        <span className="session-tile__fact"><ActionIcon name="pin" /><span>{room}</span></span>
+      ) : null}
+    </>
   );
 
   return (
@@ -146,6 +185,7 @@ export default function SessionTile({
               <SessionTitle session={session} />
             </Link>
           </Title>
+          {credit ? <p className="session-tile__credit font-data text-text-secondary">{whenAndWhere}</p> : null}
           {!backIssue && features.sessionBookmarks ? (
             <span className="session-tile__keep"><BookmarkAction session={session} bookmarked={bookmarked} iconOnly /></span>
           ) : null}
@@ -196,24 +236,7 @@ export default function SessionTile({
             card's foot, so cards side by side end on one line. */}
         <div className="session-tile__foot">
           <div className="session-tile__meta font-data text-caption text-text-secondary">
-            {range ? (
-              <span className="session-tile__fact">
-                <ActionIcon name="clock" />
-                <span>
-                  <time dateTime={range.startIso}>{range.startLabel}</time>
-                  {range.endLabel ? <>–<time dateTime={range.endIso}>{range.endLabel}</time></> : null}
-                  {range.zone ? ` ${range.zone}` : null}
-                </span>
-              </span>
-            ) : (
-              <span className="session-tile__fact">
-                <ActionIcon name="clock" />
-                <span>{text('Time to be announced', 'Hora por confirmar')}</span>
-              </span>
-            )}
-            {room && room !== headRoom ? (
-              <span className="session-tile__fact"><ActionIcon name="pin" /><span>{room}</span></span>
-            ) : null}
+            {credit ? null : whenAndWhere}
             {track ? (
               <span className="session-tile__fact"><ActionIcon name="track" /><span>{text('Track', 'Tema')} {track.letter} · {track.name}</span></span>
             ) : null}

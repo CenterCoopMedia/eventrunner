@@ -68,7 +68,7 @@ import { sessionStateOf } from '../lib/scheduleState.js';
  * every desktop reader to the session page to find out whether a recording
  * existed at all.
  */
-function GridEntry({ entry, room = null, eventConfig, countsById, now }) {
+function GridEntry({ entry, room = null, eventConfig, countsById, now, typeSlots }) {
   const { language, text } = usePublicLanguage();
   const recordingUrl = sessionRecordingUrl(entry.session);
   const { search } = useLocation();
@@ -87,7 +87,7 @@ function GridEntry({ entry, room = null, eventConfig, countsById, now }) {
     ];
   }
   return (
-    <div className="schedule-grid__entry">
+    <div className="schedule-grid__entry" data-type-slot={typeSlots?.get(entry.session.type)}>
       <div className="flex flex-wrap items-baseline gap-x-sm gap-y-3xs">
         <h3 id={entry.session.id} lang={entry.session.publicLanguage} className="font-heading text-h3 font-semibold text-text-primary">
           <Link
@@ -145,9 +145,10 @@ function GridEntry({ entry, room = null, eventConfig, countsById, now }) {
  *   eventConfig: object,
  *   countsById?: Map<string, number>,
  *   now?: Date,
+ *   typeSlots?: Map<string, number>,
  * }} props
  */
-export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, countsById, now = null }) {
+export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, countsById, now = null, typeSlots }) {
   const { language, text } = usePublicLanguage();
   // Two states, because the reader is doing two things. `focused` is the
   // preview that follows the keyboard; `pinned` is the choice a press
@@ -223,6 +224,7 @@ export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, 
                       eventConfig={eventConfig}
                       countsById={countsById}
                       now={now}
+                      typeSlots={typeSlots}
                     />
                   ))}
                 </td>
@@ -242,6 +244,7 @@ export default function ScheduleGrid({ day, entries, by = 'track', eventConfig, 
                       eventConfig={eventConfig}
                       countsById={countsById}
                       now={now}
+                      typeSlots={typeSlots}
                     />
                     ))}
                   </td>

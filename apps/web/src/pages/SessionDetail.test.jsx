@@ -90,6 +90,7 @@ function detailElement(
     profile = { attendeeAccess: false },
     search = '',
     theme = {},
+    publicTheme = theme,
   } = {},
 ) {
   return (
@@ -97,7 +98,7 @@ function detailElement(
       initialEntries={[`/schedule/${sessionId}${search}`]}
     >
       <EventConfigContext.Provider
-        value={{ eventConfig, features, theme, badges: null, source: 'snapshot' }}
+        value={{ eventConfig, features, theme, publicTheme, badges: null, source: 'snapshot' }}
       >
         <AuthContext.Provider value={auth}>
           <ProfileContext.Provider value={{ status: auth.user ? 'ready' : 'signed-out', profileConfirmed: Boolean(auth.user), profileReady: Boolean(auth.user), ...profile }}>
@@ -342,6 +343,18 @@ describe('SessionDetail', () => {
     expect(save.classList.contains('border-control')).toBe(first);
     expect(copy.classList.contains('border-control')).toBe(!first);
     expect(head).not.toContainElement(screen.getByRole('group', { name: /session reactions/i }));
+  });
+
+  it('keeps Save last on a site that took the choice back after its last build', () => {
+    renderDetail('fx-early', {
+      theme: { preset: 'civic', sessionPage: 'save-first' },
+      publicTheme: { preset: 'civic' },
+      features: { schedule: true, sessionBookmarks: true },
+      auth: { user: { uid: 'u1' } },
+      profile: { attendeeAccess: true },
+    });
+    const head = screen.getByRole('heading', { level: 1 }).closest('header');
+    expect(head).not.toContainElement(screen.getByRole('button', { name: 'Bookmark' }));
   });
 
   it('renders no materials section when the session has no approved materials', () => {

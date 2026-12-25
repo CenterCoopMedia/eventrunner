@@ -42,8 +42,8 @@ function speakerByExternalId(db, externalId) {
 /* Mapping                                                          */
 /* ---------------------------------------------------------------- */
 
-test('mappingError: needs the external id and either both name columns or a full name', () => {
-  assert.match(speakerImport.mappingError({ firstName: 'F', lastName: 'L' }), /^mapping\.externalId/);
+test('mappingError: needs both name columns or a full name; an external id is optional', () => {
+  assert.equal(speakerImport.mappingError({ firstName: 'F', lastName: 'L' }), null);
   assert.match(speakerImport.mappingError({ externalId: 'ID', firstName: 'F' }), /^mapping\.firstName/);
   assert.equal(speakerImport.mappingError({ externalId: 'ID', name: 'Name' }), null);
   assert.equal(speakerImport.mappingError({ externalId: 'ID', firstName: 'F', lastName: 'L' }), null);
@@ -132,7 +132,7 @@ test('a slug held by another person, by another external ID, or by an earlier ro
   await previewAndCommit(linked, body([ROW]));
   const { commit: second } = await previewAndCommit(linked, body([{ ...ROW, 'Speaker ID': 'SPK-9' }]));
   assert.equal(second.body.rows[0].verdict, 'error');
-  assert.match(second.body.rows[0].reasons[0], /an earlier import made from another external ID/);
+  assert.match(second.body.rows[0].reasons[0], /an earlier import made with another reference/);
   assert.equal(linked.ids('speakers').length, 1);
 
   const twin = makeDb();
@@ -345,4 +345,50 @@ test('a re-import keeps the slug of a published speaker, and a pending edit by t
   const notes = commit.body.rows[0].notes.join(' ');
   assert.match(notes, /^bio: kept the value in the admin panel/);
   assert.match(notes, /slug: kept the page address/);
+});
+
+test('a file with no IDs never gives a speaker the address of another person with the same name', async () => {
+  const db = makeDb();
+  const row = (Email, Job = 'Editor') => ({ type: 'speakers', mapping: { name: 'Speaker', email: 'Email', jobTitle: 'Job' }, rows: [{ Speaker: 'Maria Garcia', Email, Job }] });
+  const run = async (...args) => (await previewAndCommit(db, row(...args))).commit.body.rows[0];
+  const { docId } = await run('Maria1@example.com');
+  const speaker = () => db.read('speakers', docId);
+
+  const other = await run('maria2@example.com', 'Reporter');
+  assert.equal(other.verdict, 'error');
+  assert.match(other.reasons[0], /^Another speaker has this name with a different email address\./);
+  assert.deepEqual([speaker().email, speaker().jobTitle], ['maria1@example.com', 'Editor']);
+  assert.match((await run('n/a')).reasons[0], /^email: /);
+  // No address on the row, or the same one, is an update as before.
+  assert.equal((await run('', 'Reporter')).verdict, 'update');
+  assert.equal((await run('maria1@example.com', 'Producer')).verdict, 'update');
+  // Staff changed the address: the file that still has the old one is the same person.
+  await db.collection('speakers').doc(docId).set({ email: 'maria@example.com' }, { merge: true });
+  assert.notEqual((await run('maria1@example.com', 'Producer')).verdict, 'error');
+  assert.equal(speaker().email, 'maria@example.com');
+});
+
+test('a file with no IDs keeps each speaker by name, refuses a repeated person, and makes a deleted one again', async () => {
+  const db = makeDb();
+  const input = {
+    type: 'speakers',
+    mapping: { name: 'Speaker', email: 'Email' },
+    rows: [{ Speaker: 'Lovelace, Ada', Email: 'ada@example.com' }, { Speaker: 'Alan Turing, PhD', Email: '' }, { Speaker: 'Dr. ada  lovelace', Email: '' }],
+  };
+  const { commit } = await previewAndCommit(db, input);
+  assert.deepEqual(commit.body.rows.map((r) => [r.verdict, r.label ?? null]), [
+    ['create', 'Ada Lovelace'], ['create', 'Alan Turing, PhD'], ['error', 'Dr. ada  lovelace'],
+  ]);
+  assert.match(commit.body.rows[2].reasons[0], /^name: this name is on row 1 too/);
+
+  const { docId } = commit.body.rows[0];
+  // A reference column added later links the same speaker, once.
+  const withRef = (Ref) => ({ ...input, mapping: { ...input.mapping, externalId: 'Ref' }, rows: [{ ...input.rows[0], Ref }] });
+  assert.equal((await previewAndCommit(db, withRef('A'))).commit.body.rows[0].docId, docId);
+  assert.equal((await previewAndCommit(db, withRef('B'))).commit.body.rows[0].verdict, 'error');
+  await db.collection('speakers').doc(docId).delete();
+  await db.collection('speaker_slugs').doc('ada-lovelace').delete();
+  const again = await previewAndCommit(db, input);
+  assert.deepEqual(again.commit.body.rows.map((r) => r.verdict), ['create', 'unchanged', 'error']);
+  assert.match(again.commit.body.rows[0].notes[0], /was deleted in the admin panel. The import makes it again/);
 });

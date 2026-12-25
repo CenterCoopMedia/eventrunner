@@ -33,6 +33,7 @@ jobs:
       contents: read
       statuses: read
       actions: read
+      pull-requests: read
     # PRs and merge groups select tiers by changed paths. Manual runs use all
     # tiers. Main pushes use all tiers less those a run of the tree passed.
     outputs:
@@ -90,7 +91,18 @@ jobs:
         id: classify
         # Load the security tier rules from the base for both PRs and merge groups.
         # Main pushes and manual runs use the checked-out file.
+        # The merge queue runs the browser tests. A pull request runs them when it
+        # changes them or has the run-e2e label, which is read now so that a
+        # re-run of this workflow sees a new label.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            RUN_E2E=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq 'any(.labels[]; .name == "run-e2e")') ||
+              echo "::warning::Labels unavailable; the changed paths select the browser tests."
+            export RUN_E2E
+          fi
           script=scripts/ci/classify-changes.cjs
           if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
             script="$RUNNER_TEMP/classify-changes.cjs"

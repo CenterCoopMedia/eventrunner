@@ -12,9 +12,10 @@ import { validateTicketCatalog, normalizeEmailEndings } from 'shared/ticketComme
 import FormErrorSummary from './FormErrorSummary.jsx';
 import { FieldError, Notice, Panel, primaryButtonClass, secondaryButtonClass, ServerErrorSummary, TextAreaField, TextField, SelectField } from './formControls.jsx';
 
+// The first catalog of an event. A saved catalog never passes through here, so one without showBeforeSignIn stays hidden.
 function emptyCatalog() {
   return { schemaVersion: 1, revision: 0, published: false, salesPaused: true, currency: 'usd', capacity: 100, maxPerOrder: 10,
-    refundPolicy: '', stripeDescription: '', taxTreatment: 'not_collected', commercialTermsConfirmed: false, showBeforeSignIn: false, showHomePrice: false, salesStartAt: null, salesEndAt: null,
+    refundPolicy: '', stripeDescription: '', taxTreatment: 'not_collected', commercialTermsConfirmed: false, showBeforeSignIn: true, showHomePrice: false, salesStartAt: null, salesEndAt: null,
     ticketTypes: [{ id: 'general', name: 'General admission', description: '', unitAmount: 0, capacity: 100, active: true,
       visibility: 'public', minPerOrder: 1, maxPerOrder: 10, salesStartAt: null, salesEndAt: null }], addOns: [] };
 }
@@ -277,7 +278,7 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, d
         <Switch name="published" label="Publish tickets" checked={draft.published} onChange={(value) => changed('published', value)} error={issue('published')} />
         <Switch name="salesPaused" label="Ticket sales" checked={!draft.salesPaused} onChange={(value) => changed('salesPaused', !value)} />
         <Switch label="Show public tickets before sign-in" checked={draft.showBeforeSignIn === true} onChange={(value) => changed('showBeforeSignIn', value)} error={issue('showBeforeSignIn')}
-          hint="Visitors who are not signed in see each public ticket type’s name, price, eligibility and availability. They still sign in to buy. Hidden and inactive ticket types are never shown." />
+          hint="Visitors who are not signed in see each public ticket type’s name, price, eligibility and availability. They still sign in to buy. Hidden and inactive ticket types are never shown. On for a new event." />
         <Switch label="Show the price on the home page" checked={draft.showHomePrice === true} onChange={(value) => changed('showHomePrice', value)} error={issue('showHomePrice')}
           hint="Beside the ticket button, visitors see the name and price of the cheapest paid ticket on sale that anyone can buy. It changes by itself when an early-bird sale ends." />
         <div className="space-y-md">

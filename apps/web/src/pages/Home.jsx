@@ -18,7 +18,7 @@ import EventHero from '../components/EventHero.jsx';
 import { demoHero } from '../lib/demoHero.js';
 import { uploadedBrandingSrc } from '../lib/mediaSource.js';
 import { storedImageSize } from '../lib/storedImageSize.js';
-import { THEME_HERO_LOGOS, resolveHeroLayout, resolveHomeLook, resolveWallLabel, resolveSiteStyle } from 'shared/themeAppearance';
+import { THEME_HERO_LOGOS, resolveHeroLayout, resolveHomeLook, resolveHomeForm, resolveSiteStyle } from 'shared/themeAppearance';
 import { buildNameplate } from '../components/editorial/Nameplate.jsx';
 import LiveUpdatesCard from '../components/LiveUpdatesCard.jsx';
 import {
@@ -98,23 +98,30 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
         <section aria-labelledby="event-days" data-reveal="">
           <SectionHead level={2} id="event-days" title={text('Dates', 'Fechas')} />
           <ul className={cards ? 'home-days' : 'mt-sm'} data-numbered={(cards && daysAreNumbered(days)) || undefined}>
-            {days.map((day) => (
+            {days.map((day) => {
+              // A style can draw the day of the month as a figure, over the
+              // weekday and in place of the name that setup gave the day.
+              const date = formatDayDate(day, timezone, language);
+              const [weekday, ...rest] = (date ?? `${day.date ?? ''}`).split(/(?=,)/);
+              return (
               <li
                 key={day.id}
                 className={cards ? 'site-card home-day' : 'flex flex-wrap items-baseline justify-between gap-x-md gap-y-3xs border-t-hairline border-t-rule-hairline py-sm'}
+                style={cards && date ? { '--day': Number(day.date.slice(8, 10)) } : undefined}
               >
-                <h3 className="font-heading text-h3 font-semibold text-text-primary">
+                <h3 className="font-heading text-h3 font-semibold text-text-primary" data-setup-label={(cards && dayLabel(day.label, 'es') !== day.label) || undefined}>
                   {dayLabel(day.label, language)}
                 </h3>
                 <p className={cards ? 'text-body text-text-secondary' : 'font-mono text-caption text-text-secondary'}>
-                  <time dateTime={day.date}>{formatDayDate(day, timezone, language) ?? day.date}</time>
+                  <time dateTime={day.date}>{weekday}<span>{rest}</span></time>
                   {cards ? <br /> : null}
                   {day.startTime && day.endTime
                     ? `${cards ? '' : ' · '}${formatDayHours(day.startTime, day.endTime, language) ?? `${day.startTime}–${day.endTime}`}`
                     : null}
                 </p>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       )}
@@ -344,7 +351,7 @@ export default function Home() {
   const heroSection = (page?.sections ?? []).find((section) => section?.id === 'hero');
   const plate = buildNameplate(eventConfig, { language });
   const homeLook = resolveHomeLook(theme);
-  const wallLabel = resolveWallLabel(theme);
+  const homeForm = resolveHomeForm(theme);
 
   // The content-specific signal distinguishes the cmsContent listener
   // from other live collections that may still show snapshot text.
@@ -367,7 +374,7 @@ export default function Home() {
       data-content-source={source}
       data-cms-content-source={contentSource}
       data-home-look={homeLook === 'plain' ? undefined : homeLook}
-      data-home-form={wallLabel ? 'wall-label' : undefined}
+      data-home-form={homeForm ?? undefined}
     >
       <section
         {...(leadTitle ? { 'aria-labelledby': 'hero-title' } : { 'aria-label': 'Introduction' })}
@@ -388,7 +395,7 @@ export default function Home() {
           siteStyle={resolveSiteStyle(theme)}
           accentWords={theme?.headlineAccentWords}
           accentOwnLine={theme?.headlineAccentOwnLine}
-          wallLabel={wallLabel}
+          form={homeForm}
           scrollCueTarget="home-content"
         >
           {homePhase.line ? <p className="mt-md text-body font-semibold text-text-primary text-pretty">{homePhase.line}</p> : null}

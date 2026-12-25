@@ -132,7 +132,6 @@ function editorSnapshot(form) {
 function validateForm(form) {
   const errors = new Map();
   if (!form.title.trim()) errors.set('title', 'Enter a public title.');
-  if (!form.description.trim()) errors.set('description', 'Enter a public description.');
   if (!form.dayId) errors.set('dayId', 'Select an event day.');
   if (!form.startTime) errors.set('startTime', 'Enter a start time.');
   if (!form.endTime) errors.set('endTime', 'Enter an end time.');
@@ -770,7 +769,6 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
           value={form.description}
           onChange={(value) => set({ description: value })}
           error={errorFor('description')}
-          required
         />
         <ContentTranslations kind="session" record={form} onChange={(translations) => set({ translations })}
           labels={{ title: 'public title', description: 'public description' }} errorFor={errorFor} />

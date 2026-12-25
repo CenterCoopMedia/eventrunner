@@ -94,9 +94,9 @@ for (const kind of ['page', 'invoice', 'session']) {
         })));
       }
       if (kind === 'session') {
-        await page.getByLabel('Public description', { exact: true }).fill('');
+        await page.getByLabel('Public title', { exact: true }).fill('');
         await page.getByRole('button', { name: 'Save draft', exact: true }).click();
-        await expect(page.getByLabel('Public description', { exact: true })).toBeFocused();
+        await expect(page.getByLabel('Public title', { exact: true })).toBeFocused();
         await expect.poll(() => focusGeometry(page)).toMatchObject({ clear: true });
       }
       const directory = path.resolve('test-results/admin-focus-evidence');

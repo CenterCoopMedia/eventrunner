@@ -56,4 +56,15 @@ describe('parseCsvFile', () => {
     const { rows } = parseCsvFile('Email,Order ID,Name\na@example.com,ord-1');
     expect(rows).toEqual([{ Email: 'a@example.com', 'Order ID': 'ord-1', Name: '' }]);
   });
+
+  it('skips a title above the column names, and reads a sheet saved with semicolons or tabs', () => {
+    const rows = [{ Name: 'Ada', Org: 'Press, Inc' }];
+    expect(parseCsvFile('Speaker list (draft 3),\n,\nName,Org\nAda,"Press, Inc"\n').rows).toEqual(rows);
+    expect(parseCsvFile('Name;Org\nAda;Press, Inc\n').rows).toEqual(rows);
+    expect(parseCsvFile('Name\tOrg\nAda\tPress, Inc\n').rows).toEqual(rows);
+    expect(parseCsvFile('Speakers, 2026\nName;Org\nAda;Press, Inc\n').rows).toEqual(rows);
+    expect(parseCsvFile(',Name\n1,Ada\n').rows).toEqual([{ '': '1', Name: 'Ada' }]);
+    expect(parseCsvFile('Email\na@example.com\n').headers).toEqual(['Email']);
+    expect(parseCsvFile('Name,Bio\nAda,"a;b\nc;d\ne;f\ng;h"\n').rows).toEqual([{ Name: 'Ada', Bio: 'a;b\nc;d\ne;f\ng;h' }]);
+  });
 });

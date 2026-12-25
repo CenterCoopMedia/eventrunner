@@ -383,7 +383,7 @@ test('all eight styles are first-class, in picker order, led by the default', ()
   // because a fresh deployment starts there.
   assert.deepEqual(
     [...THEME_PRESET_IDS],
-    ['civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'sketchbook', 'gallery', 'nclocal'],
+    ['civic', 'newsroom', 'broadsheet', 'atlas', 'field-guide', 'zine', 'sketchbook', 'gallery', 'listings', 'playbill', 'mosaic', 'nclocal'],
   );
   assert.equal(THEME_PRESET_IDS[0], DEFAULT_PRESET_ID);
   assert.equal(DEFAULT_PRESET_ID, 'civic');
@@ -422,13 +422,14 @@ test('every style ships one recommended configuration that clears contrast in bo
   }
   assert.equal(recommendedConfiguration('not-a-style'), null);
   // Only Sketchbook turns the site style on; every other style writes
-  // today's look, each field's first value. Gallery has session cards too,
-  // because its schedule is a floor plan (issue 550), and Save at the top of
-  // a session's page (issue 2745).
-  const gallery = { scheduleLayout: 'cards', sessionPage: 'save-first' };
+  // today's look, each field's first value. Gallery, Listings, Playbill
+  // and Mosaic have session cards too, because each draws its own schedule
+  // (issue 550). Gallery has Save at the top of a session's page (issue 2745).
+  const cards = { scheduleLayout: 'cards' };
+  const picks = { gallery: { ...cards, sessionPage: 'save-first' }, listings: cards, playbill: cards, mosaic: cards };
   for (const id of THEME_PRESET_IDS.filter((presetId) => presetId !== 'sketchbook')) {
     for (const [field, allowed] of Object.entries(THEME_SITE_STYLE_FIELDS)) {
-      const own = (id === 'gallery' && gallery[field]) || allowed[0];
+      const own = picks[id]?.[field] ?? allowed[0];
       assert.equal(recommendedConfiguration(id)[field], own, `${id} keeps today's ${field}`);
     }
   }
@@ -903,6 +904,9 @@ test('the look stylesheet is in use only when a look option differs from today\'
   assert.equal(siteLookInUse({}), false);
   assert.equal(siteLookInUse(undefined), false);
   assert.equal(siteLookInUse({ preset: 'gallery' }), true, 'its header mark is in the look stylesheet');
+  assert.equal(siteLookInUse({ preset: 'listings' }), true);
+  assert.equal(siteLookInUse({ preset: 'playbill' }), true);
+  assert.equal(siteLookInUse({ preset: 'mosaic' }), true);
   assert.equal(siteLookInUse({ preset: 'civic' }), false);
   assert.equal(siteLookInUse({ movement: 'lively', loadingScreen: 'logo', texture: 'paper' }), false);
   for (const theme of [{ cards: 'sketch' }, { cards: 'soft-shadow' }, { buttons: 'offset' }, { headlineAccent: 'handwritten' }, { scheduleLayout: 'cards' }, { texture: 'parchment' }, { texture: 'grid' }]) {

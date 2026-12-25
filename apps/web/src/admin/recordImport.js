@@ -1,5 +1,6 @@
 // The record import page's vocabulary (functions/src/imports/): the four
-// record types, the fields a CSV column can be mapped to, the template each
+// record types, the fields a CSV column can be mapped to ("more" marks the
+// ones most files do not have), the template each
 // type downloads, and the words each preview verdict is set in.
 //
 // The server owns the field list. recordImport.test.js reads each
@@ -20,15 +21,15 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     previewNote: 'New speakers are saved as drafts. A change to a published speaker waits for review on the Speakers page. Nothing is published and no email is sent.',
     doneNote: 'New speakers are drafts. Invite or approve them on the Speakers page. A change to a published speaker waits there for review.',
     fields: [
-      { id: 'externalId', label: 'Reference', required: true, header: 'external_id', example: 'SPK-001' },
+      { id: 'externalId', also: ['id'], label: 'Reference', more: true, header: 'external_id', example: 'SPK-001' },
       { id: 'firstName', label: 'First name', header: 'first_name', example: 'Ada' },
-      { id: 'lastName', label: 'Last name', header: 'last_name', example: 'Lovelace' },
-      { id: 'name', label: 'Full name', header: 'name', example: '', template: false },
-      { id: 'slug', label: 'Page link', header: 'slug', example: '' },
-      { id: 'email', label: 'Email address', header: 'email', example: 'ada@example.com' },
-      { id: 'organization', label: 'Organization', header: 'organization', example: 'Example Newsroom' },
-      { id: 'jobTitle', label: 'Job title', header: 'job_title', example: 'Data editor' },
-      { id: 'bio', label: 'Bio', header: 'bio', example: 'Ada edits the data desk.' },
+      { id: 'lastName', also: ['surname', 'apellido', 'apellidos'], label: 'Last name', header: 'last_name', example: 'Lovelace' },
+      { id: 'name', also: ['speaker name', 'presenter name', 'speaker', 'presenter', 'nombre completo', 'nombre'], label: 'Full name', header: 'name', example: '', template: false },
+      { id: 'slug', label: 'Page link', more: true, header: 'slug', example: '' },
+      { id: 'email', also: ['e-mail address', 'contact email', 'speaker email', 'correo', 'correo electronico'], label: 'Email address', header: 'email', example: 'ada@example.com' },
+      { id: 'organization', also: ['org', 'company', 'affiliation', 'employer', 'outlet', 'newsroom', 'organizacion'], label: 'Organization', header: 'organization', example: 'Example Newsroom' },
+      { id: 'jobTitle', also: ['title', 'role', 'position', 'job', 'cargo', 'puesto'], label: 'Job title', header: 'job_title', example: 'Data editor' },
+      { id: 'bio', also: ['biography', 'short bio', 'speaker bio', 'biografia'], label: 'Bio', header: 'bio', example: 'Ada edits the data desk.' },
     ],
   },
   {
@@ -36,22 +37,22 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     label: 'Sessions',
     noun: 'session',
     plural: 'sessions',
-    previewNote: 'New sessions are saved as hidden drafts. Changed sessions get a new draft. Nothing is published and no email is sent.',
-    doneNote: 'The new and changed sessions are drafts. Publish them from the Sessions page.',
+    previewNote: 'New sessions are saved as drafts. Changed sessions get a new draft. Nothing is published and no email is sent.',
+    doneNote: 'The new and changed sessions are drafts. Check them, then publish them all from Unpublished changes.',
     fields: [
-      { id: 'externalId', label: 'Reference', required: true, header: 'external_id', example: 'SES-001' },
-      { id: 'title', label: 'Title', required: true, header: 'title', example: 'Opening keynote' },
-      { id: 'description', label: 'Description', header: 'description', example: 'The year in local news.' },
-      { id: 'day', label: 'Event day', header: 'day', example: 'Day one' },
-      { id: 'startTime', label: 'Start time', header: 'start_time', example: '09:00' },
-      { id: 'endTime', label: 'End time', header: 'end_time', example: '09:45' },
+      { id: 'externalId', also: ['id'], label: 'Reference', more: true, header: 'external_id', example: 'SES-001' },
+      { id: 'title', also: ['session title', 'session name', 'session', 'talk', 'titulo', 'sesion', 'name'], label: 'Title', required: true, header: 'title', example: 'Opening keynote' },
+      { id: 'description', also: ['abstract', 'summary', 'details', 'session description', 'descripcion'], label: 'Description', header: 'description', example: 'The year in local news.' },
+      { id: 'day', also: ['date', 'session date', 'dia', 'fecha'], label: 'Event day', header: 'day', example: 'Day one' },
+      { id: 'startTime', also: ['time', 'start', 'starts', 'begins', 'times', 'hora', 'inicio'], label: 'Start time', header: 'start_time', example: '09:00' },
+      { id: 'endTime', also: ['end', 'ends', 'finish', 'fin'], label: 'End time', header: 'end_time', example: '09:45' },
       { id: 'track', label: 'Track', header: 'track', example: '' },
-      { id: 'place', label: 'Room', header: 'place', example: '' },
-      { id: 'location', label: 'Public location text', header: 'location', example: '' },
-      { id: 'recordingUrl', label: 'Recording link', header: 'recording_url', example: '' },
-      { id: 'materialsNotNeeded', label: 'Needs no slides or other materials (yes or no)', header: 'materials_not_needed', example: 'no' },
-      { id: 'speakers', label: 'Speaker references (separate with a semicolon)', header: 'speakers', example: 'SPK-001' },
-      { id: 'slug', label: 'Page link (new sessions only)', header: 'session_id', example: '' },
+      { id: 'place', also: ['hall', 'stage', 'venue', 'sala', 'lugar'], label: 'Room', header: 'place', example: '' },
+      { id: 'location', more: true, label: 'Public location text', header: 'location', example: '' },
+      { id: 'recordingUrl', more: true, label: 'Recording link', header: 'recording_url', example: '' },
+      { id: 'materialsNotNeeded', more: true, label: 'Needs no slides or other materials (yes or no)', header: 'materials_not_needed', example: 'no' },
+      { id: 'speakers', also: ['speaker', 'presenter', 'presenters', 'panelists', 'speaker names', 'ponentes', 'ponente'], label: 'Speakers', header: 'speakers', example: 'Ada Lovelace' },
+      { id: 'slug', label: 'Page link (new sessions only)', more: true, header: 'session_id', example: '' },
     ],
   },
   {
@@ -59,16 +60,16 @@ export const RECORD_IMPORT_TYPES = Object.freeze([
     label: 'Organizations',
     noun: 'organization',
     plural: 'organizations',
-    previewNote: 'New organizations are saved as hidden drafts. Changed organizations get a new draft. Nothing is published and no email is sent.',
-    doneNote: 'The new and changed organizations are drafts. Publish them from the Organizations page.',
+    previewNote: 'New organizations are saved as drafts. Changed organizations get a new draft. Nothing is published and no email is sent.',
+    doneNote: 'The new and changed organizations are drafts. Check them, then publish them all from Unpublished changes.',
     fields: [
-      { id: 'externalId', label: 'Reference', required: true, header: 'external_id', example: 'ORG-001' },
-      { id: 'name', label: 'Name', required: true, header: 'name', example: 'Example Foundation' },
-      { id: 'slug', label: 'Page address (new organizations only)', header: 'slug', example: '' },
-      { id: 'tier', label: 'Tier', header: 'tier', example: 'Presenting' },
-      { id: 'url', label: 'Website', header: 'website', example: 'https://foundation.example.org' },
-      { id: 'description', label: 'Description', header: 'description', example: 'Funds local reporting.' },
-      { id: 'order', label: 'Order on the sponsors page', header: 'order', example: '1' },
+      { id: 'externalId', also: ['id'], label: 'Reference', more: true, header: 'external_id', example: 'ORG-001' },
+      { id: 'name', also: ['organization name', 'sponsor name', 'organization', 'organisation', 'sponsor', 'company', 'partner', 'nombre'], label: 'Name', required: true, header: 'name', example: 'Example Foundation' },
+      { id: 'slug', label: 'Page address (new organizations only)', more: true, header: 'slug', example: '' },
+      { id: 'tier', also: ['level', 'sponsor level', 'category', 'package', 'nivel'], label: 'Tier', header: 'tier', example: 'Presenting' },
+      { id: 'url', also: ['url', 'link', 'web site', 'homepage', 'sitio web'], label: 'Website', header: 'website', example: 'https://foundation.example.org' },
+      { id: 'description', also: ['about', 'summary', 'descripcion'], label: 'Description', header: 'description', example: 'Funds local reporting.' },
+      { id: 'order', more: true, label: 'Order on the sponsors page', header: 'order', example: '1' },
     ],
   },
   {
@@ -135,28 +136,35 @@ export const VERDICT_TONES = Object.freeze({
   error: 'error',
 });
 
-const squash = (text) => String(text ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const squash = (text) => String(text ?? '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /**
  * Point each field at a header that names it: the template header, the
- * field id, or the label, compared without case, spaces or punctuation.
- * A header is used once.
+ * field id or the label, then the words people use for it (`also`), compared
+ * without case, accents, spaces or punctuation. A header is used once.
  *
  * @param {string[]} headers
- * @param {{ fields: Array<{ id: string, label: string, header: string }> }} type
+ * @param {{ fields: Array<{ id: string, label: string, header: string, also?: string[] }> }} type
  * @returns {Record<string, string>}
  */
 export function guessMapping(headers, type) {
   const mapping = {};
   const used = new Set();
-  for (const field of type.fields) {
-    const names = new Set([squash(field.id), squash(field.header), squash(field.label)]);
-    const hit = headers.find((header) => !used.has(header) && names.has(squash(header)));
-    if (hit) {
-      mapping[field.id] = hit;
-      used.add(hit);
-    }
-  }
+  const match = (field, names) => {
+    if (mapping[field.id]) return;
+    const hit = names.map(squash).flatMap((name) => headers.filter((header) => !used.has(header) && squash(header) === name))[0];
+    if (!hit) return;
+    mapping[field.id] = hit;
+    used.add(hit);
+  };
+  for (const field of type.fields) match(field, [field.header, field.id, field.label]);
+  // A split name leaves no use for a full name column, and a full name none for a last name.
+  for (const field of type.fields) if (!(field.id === 'name' && mapping.firstName && mapping.lastName)) match(field, field.also ?? []);
+  // "Name, Surname": beside a last name, the name column is the first name.
+  if (/^(name|nombre)$/.test(squash(mapping.name ?? '')) && mapping.lastName && !mapping.firstName) {
+    mapping.firstName = mapping.name;
+    delete mapping.name;
+  } else if (mapping.name && !mapping.firstName) delete mapping.lastName;
   return mapping;
 }
 

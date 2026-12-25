@@ -262,7 +262,7 @@ describe('the built stylesheet', () => {
 
   it('keeps shared responsive utilities after base utilities in deferred styles', () => {
     for (const [scope, base, variant] of [
-      [':where(html:has(.admin-room))', 'grid-cols-2', 'sm\\:grid-cols-4'],
+      [':where(html:has(.admin-room))', 'grid-cols-2', 'sm\\:grid-cols-3'],
       [':where(html:has(.specimen-book))', 'flex-col', 'lg\\:flex-row'],
     ]) {
       const order = [];

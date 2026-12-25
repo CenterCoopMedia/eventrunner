@@ -86,6 +86,12 @@ describe('Profile', () => {
     ).toBeInTheDocument();
   });
 
+  it('asks for the name, its one required field, before the photo (issue 2745)', () => {
+    renderPage();
+    const [first] = document.querySelectorAll('form input, form button, form textarea');
+    expect(first).toBe(screen.getByLabelText('Name'));
+  });
+
   it('lets a person on an organization site keep their profile private, in words without a directory', () => {
     features = { ...features, events: true };
     renderPage();

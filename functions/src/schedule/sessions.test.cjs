@@ -56,7 +56,7 @@ test('the reserved-id check runs through validateSessionStructure too, and repor
   assert.match(result.message, /docId: "mine" is reserved/);
 });
 
-test('a session requires its public text, day, and times in order', () => {
+test('a session requires its title, day, and times in order; a lunch has no description', () => {
   const { ok, errors } = validateSessionShape(session({
     title: ' ',
     description: '',
@@ -65,12 +65,20 @@ test('a session requires its public text, day, and times in order', () => {
     endTime: '14:00',
   }), 'session-1');
   assert.equal(ok, false);
-  assert.deepEqual(errors.slice(0, 5), [
+  assert.deepEqual(errors.slice(0, 4), [
     'title: must be a non-empty public title',
-    'description: must be a non-empty public description',
     'dayId: must name an event day',
     'endTime: must be after startTime',
   ]);
+});
+
+test('a session description may be absent or empty, but a supplied one must be text', () => {
+  for (const description of [undefined, null, '', 'A talk.']) {
+    assert.equal(validateSessionShape(session({ description }), 'session-1').ok, true);
+  }
+  for (const description of [{ text: 'Abstract' }, ['Abstract'], 5]) {
+    assert.deepEqual(validateSessionShape(session({ description }), 'session-1').errors, ['description: must be text']);
+  }
 });
 
 test('legacy 12-hour session clocks compare by time instead of by string', () => {

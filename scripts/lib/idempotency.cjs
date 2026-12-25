@@ -136,7 +136,7 @@ function decideConfigWrite({ docId, existing, next, force = false }) {
   if (docId === 'theme') {
     // The seed holds the defaults of a NEW site. A site that exists keeps its
     // choice, and one that never chose keeps the look it has (#2055).
-    for (const key of ['phoneHeader', 'homeLook']) {
+    for (const key of ['phoneHeader', 'homeLook', 'scheduleLayout']) {
       if (Object.hasOwn(existing, key)) value[key] = existing[key];
       else delete value[key];
     }
