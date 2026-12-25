@@ -4,12 +4,12 @@
 // must not show: an empty date, "Event" as a name, or a conference link.
 import { expect, test } from '@playwright/test';
 import path from 'node:path';
+import { CONFERENCE_WORDS } from './conference-words.js';
 import { ADMIN_EMAIL, adminAuth, adminDb, ensureUser } from './helpers.mjs';
 
 const NAME = 'Example Press Club';
 const CONFERENCE_LINK = /^\/(schedule|speakers?|sponsors|attendees|pitch|registration|tickets?|updates|travel)(\/|$|\?|#)/;
 const EMPTY_VALUE = /\bundefined\b|\bnull\b|\bNaN\b|Invalid Date|\(\s*\)/;
-const CONFERENCE_WORDS = /\b(attendees?|speakers?|sponsors?|sessions|tickets?|schedule|registration|this event|the event)\b/i;
 
 // Admin lines that name a conference or a sponsor on purpose.
 const ADMIN_LINES = new Set([
