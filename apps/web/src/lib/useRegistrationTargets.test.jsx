@@ -10,8 +10,9 @@ const ticketingRequestMock = vi.fn(async () => ({ tickets: [{ id: 't-1', status:
 vi.mock('./ticketingCommerce.js', () => ({ ticketingRequest: (...args) => ticketingRequestMock(...args) }));
 vi.mock('./useRegistrationLink.js', () => ({ readTicketingCatalog: () => catalogRead }));
 let accountLinks;
+const ownAnswersMock = vi.fn(async () => null);
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ accountLinks }) }));
-vi.mock('./registrationAnswersApi.js', async (importOriginal) => ({ ...(await importOriginal()), readOwnAnswers: async () => null }));
+vi.mock('./registrationAnswersApi.js', async (importOriginal) => ({ ...(await importOriginal()), readOwnAnswers: () => ownAnswersMock() }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { id: 'event' } }) }));
 
 const { useRegistrationTargets } = await import('./useRegistrationTargets.js');
@@ -84,5 +85,38 @@ describe('useRegistrationTargets', () => {
     await waitFor(() => expect(result.current.targets.map((target) => target.id)).toEqual(['t-1', 't-2']));
     expect(result.current.saved).toEqual({ 't-1': { answers: { organization: 'Example' } }, 't-2': null });
     expect(ticketingRequestMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the tickets it shows when the read after the claim fails, says so, and reads them again on request', async () => {
+    accountLinks = { pending: true };
+    const { result, rerender } = renderHook(() => useRegistrationTargets(user));
+    await act(async () => pushForm({ revision: 1, standard: { organization: { enabled: true } }, custom: [] }));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    ticketingRequestMock.mockRejectedValueOnce(new Error('The connection dropped.'));
+    accountLinks = { pending: false };
+    rerender();
+    await waitFor(() => expect(result.current.error).toBe('The connection dropped.'));
+    expect(result.current.status).toBe('ready');
+    expect(result.current.targets.map((target) => target.id)).toEqual(['t-1']);
+    ticketingRequestMock.mockImplementation(async (name) => (name === 'ticketingCatalog' ? { provider: 'manual' }
+      : { tickets: ['t-1', 't-2'].map((id) => ({ id, status: 'valid', ticketClass: 'General' })), nextCursor: null }));
+    act(() => result.current.retry());
+    expect(result.current).toMatchObject({ status: 'ready', error: null, incomplete: true });
+    await waitFor(() => expect(result.current.targets.map((target) => target.id)).toEqual(['t-1', 't-2']));
+    expect(result.current.incomplete).toBe(false);
+  });
+
+  it('names no missing ticket at an event without tickets, when the read after the claim fails', async () => {
+    accountLinks = { pending: true };
+    catalogRead = Promise.resolve({ provider: 'none' });
+    const { result, rerender } = renderHook(() => useRegistrationTargets(user));
+    await act(async () => pushForm({ revision: 1, standard: { organization: { enabled: true } }, custom: [] }));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    const reads = ownAnswersMock.mock.calls.length;
+    ownAnswersMock.mockRejectedValueOnce(new Error('unavailable'));
+    accountLinks = { pending: false };
+    await act(async () => rerender());
+    await waitFor(() => expect(ownAnswersMock.mock.calls.length).toBe(reads + 1));
+    expect(result.current).toMatchObject({ status: 'ready', error: null, incomplete: false, targets: [{ account: true }] });
   });
 });

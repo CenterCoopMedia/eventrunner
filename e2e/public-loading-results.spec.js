@@ -22,8 +22,8 @@ const CORS = {
 // The waiting stages count from navigation start (useLoadingStage.js), and
 // a running fake clock spends that time while the dev server serves a cold
 // page. Past 10 s the wait opens at its late stage and the first line is never
-// said (#2286). Each test pauses the clock here and resumes it once its
-// navigation returns, so the load's time is not counted.
+// said (#2286). Each test pauses the clock here. expectStages lets it go on
+// once the page says its first line, so the load's time is not counted.
 async function installClock(page) {
   const now = Date.now();
   await page.clock.install({ time: now });
@@ -97,7 +97,14 @@ async function expectSpokenStatus(status, text) {
 }
 
 async function expectStages(page, label, busy) {
-  await expect(page.locator('.loading-status__label').filter({ hasText: label }).or(busy.getByText(label))).toBeVisible();
+  const first = page.locator('.loading-status__label').filter({ hasText: label }).or(busy.getByText(label));
+  // A slow computer can need more than the 10 s for the page's code alone. The
+  // paused clock gets small steps, for the timers that the page waits for.
+  await expect.poll(async () => {
+    await page.clock.runFor(25);
+    return first.isVisible();
+  }, { intervals: [100], timeout: 30_000 }).toBe(true);
+  await page.clock.resume();
   await expect(busy).toHaveAttribute('aria-busy', 'true');
   await page.clock.fastForward(1100);
   await expectSpokenStatus(statusLine(page, label), label);
@@ -164,7 +171,6 @@ test.describe('public wait results', () => {
     const auth = await holdRequest(page, (url) => url.pathname.endsWith('/accounts:lookup'),
       (request) => request.method() === 'POST');
     await page.goto('/signin');
-    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Sign-in options' });
     await expectStages(page, 'Checking your sign-in…', busy);
     await auth.seen;
@@ -183,7 +189,6 @@ test.describe('public wait results', () => {
     const auth = await holdRequest(page, (url) => url.pathname.endsWith('/accounts:lookup'),
       (request) => request.method() === 'POST');
     await page.goto('/signin');
-    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Sign-in options' });
     await expectStages(page, 'Checking your sign-in…', busy);
     await auth.seen;
@@ -204,7 +209,6 @@ test.describe('public wait results', () => {
     await installClock(page);
     const auth = await holdRequest(page, '**/src/firebase.js*', () => true);
     await page.goto('/signin', { waitUntil: 'commit' });
-    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Sign-in options' });
     await expectStages(page, 'Checking your sign-in…', busy);
     await auth.seen;
@@ -217,7 +221,6 @@ test.describe('public wait results', () => {
     await installClock(page);
     const auth = await holdRequest(page, '**/src/firebase.js*', () => true);
     await page.goto(CLAIM, { waitUntil: 'commit' });
-    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Ticket claim', exact: true });
     await expectStages(page, 'Checking your sign-in…', busy);
     await auth.seen;
@@ -232,7 +235,6 @@ test.describe('public wait results', () => {
     await installClock(page);
     const profile = await holdFirestoreDoc(page, `users/${uid}`);
     await page.goto(CLAIM);
-    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Ticket claim', exact: true });
     await expectStages(page, 'Setting up your account…', busy);
     await profile.seen;
@@ -255,7 +257,6 @@ test.describe('public wait results', () => {
       await installClock(page);
       const read = await holdEndpoint(page, endpoint, body);
       await page.goto(url);
-      await page.clock.resume();
       const busy = page.getByRole('region', { name, exact: true });
       await expectStages(page, label, busy);
       await read.seen;
@@ -270,7 +271,6 @@ test.describe('public wait results', () => {
     await installClock(page);
     const catalog = await holdEndpoint(page, 'ticketingCatalog', { provider: 'none' });
     await page.goto('/tickets');
-    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Ticket information' });
     await expectStages(page, 'Loading ticket information…', busy);
     await catalog.seen;
@@ -307,7 +307,6 @@ test.describe('public wait results', () => {
     const catalog = await holdEndpoint(page, 'ticketingCatalog', STRIPE_CATALOG);
     const form = await holdFirestoreDoc(page, 'config/registration_form');
     await page.goto('/tickets');
-    await page.clock.resume();
     const busy = page.getByRole('region', { name: 'Ticket information' });
     await expectStages(page, 'Loading ticket information…', busy);
     await catalog.seen;
@@ -360,7 +359,6 @@ test.describe('public wait results', () => {
     await installClock(page);
     const checklistRead = await holdEndpoint(page, 'listSessionMaterials', { materials: [] });
     await page.goto('/speaker/dashboard');
-    await page.clock.resume();
     const checklist = page.getByRole('region', { name: 'Speaker checklist' });
     await expectStages(page, 'Checking your next steps…', checklist);
     await checklistRead.seen;

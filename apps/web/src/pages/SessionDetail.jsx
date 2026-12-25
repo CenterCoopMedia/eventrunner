@@ -197,7 +197,8 @@ export default function SessionDetail() {
 
       {/* While it is held, it marks the page as loading, so the footer stays
           back (index.css). A link to the materials does not wait: ScrollReset
-          looks for that place for a short time only. */}
+          opens the page at its top when that place is not there after three
+          seconds. */}
       <div hidden={held && !hash} data-page-load={held ? '' : undefined} data-loading-stage={held ? 'initial' : undefined}>
         <SessionMaterialsList session={session} features={features} onWaitingChange={setMaterialsWaiting} />
       </div>

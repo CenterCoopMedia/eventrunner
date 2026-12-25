@@ -127,6 +127,12 @@ function decideConfigWrite({ docId, existing, next, force = false }) {
       else delete value[key];
     }
   }
+  if (docId === 'event' && value.registration) {
+    // "On this site" is the default of a NEW site. A site that exists keeps its
+    // choice, and one that never chose keeps following its link (#2721).
+    const stored = existing.registration?.registerAt ?? null;
+    value.registration.registerAt = stored === 'link' && !value.registration.externalUrl ? null : stored;
+  }
   if (docId === 'theme') {
     // The seed holds the defaults of a NEW site. A site that exists keeps its
     // choice, and one that never chose keeps the look it has (#2055).

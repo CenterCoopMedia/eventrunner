@@ -8,6 +8,7 @@ const {
   computeEntitlement,
   hasAttendeeAccess,
   resolveRegistrationAction,
+  registersOnSite,
   homeTicketPrice,
 } = require('./registration.cjs');
 
@@ -95,6 +96,18 @@ test('resolveRegistrationAction: an https destination, with the label the client
     }),
     { url: 'https://register.example.org/summit', label: 'Get a ticket' },
   );
+});
+
+test('resolveRegistrationAction: a stored link is no action once staff chose this site or no button', () => {
+  const externalUrl = 'https://register.example.org/';
+  for (const [registerAt, onSite, url] of [
+    [undefined, false, externalUrl], [null, false, externalUrl], ['link', false, externalUrl],
+    ['site', true, undefined], ['none', false, undefined],
+  ]) {
+    const eventConfig = { registration: { registerAt, externalUrl } };
+    assert.equal(registersOnSite(eventConfig), onSite, String(registerAt));
+    assert.equal(resolveRegistrationAction(eventConfig)?.url, url, String(registerAt));
+  }
 });
 
 test('resolveRegistrationAction: no label of its own, so each surface states its default', () => {

@@ -266,18 +266,35 @@ export default function CompleteRegistration() {
       return question && marks[id] !== wordingOf(question);
     });
   };
-  const allSaved = targets.every((target) => saved[target.id]);
+  const allSaved = !data.incomplete && targets.every((target) => saved[target.id]);
+  let missingTickets = null;
+  if (data.incomplete && data.error) {
+    missingTickets = (
+      <div role="alert" className="space-y-xs">
+        <p className={noteClass}>{text('Some of your tickets could not be loaded, so one may be missing here.', 'No se pudieron cargar todas tus entradas, así que puede faltar alguna aquí.')}</p>
+        <button type="button" className={secondaryActionClass} onClick={() => {
+          // The button goes away while the tickets are read, so the focus moves
+          // to the step heading, or to the note that registration has closed.
+          headingRef.current?.focus();
+          data.retry();
+        }}>{text('Try again', 'Inténtalo de nuevo')}</button>
+      </div>
+    );
+  } else if (data.incomplete) {
+    missingTickets = <p role="status" className={noteClass}>{text('Loading all of your tickets…', 'Cargando todas tus entradas…')}</p>;
+  }
 
   if (closed) {
     return (
       <Shell>
-        <p role="status" className={noteClass}>{text('Registration has closed, so answers can no longer be changed. These are the answers the organizers have.', 'La inscripción cerró y ya no se pueden cambiar las respuestas. Estas son las respuestas que tienen los organizadores.')}</p>
+        <p ref={headingRef} tabIndex={-1} role="status" className={noteClass}>{text('Registration has closed, so answers can no longer be changed. These are the answers the organizers have.', 'La inscripción cerró y ya no se pueden cambiar las respuestas. Estas son las respuestas que tienen los organizadores.')}</p>
         {targets.map((target) => (
           <section key={target.id} className="space-y-sm">
             <h2 className="font-heading text-h3 font-semibold text-text-primary">{text(target.label, target.labelEs)}</h2>
             {saved[target.id] ? <AnswerList form={form} record={saved[target.id]} /> : <p className="text-body text-text-secondary">{text('No answers were saved.', 'No se guardaron respuestas.')}</p>}
           </section>
         ))}
+        {missingTickets}
       </Shell>
     );
   }
@@ -475,6 +492,7 @@ export default function CompleteRegistration() {
           />
         </section>
       </div>
+      {missingTickets}
     </Shell>
   );
 }
