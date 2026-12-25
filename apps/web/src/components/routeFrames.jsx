@@ -1,12 +1,14 @@
 import { useContext } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { pageHeading } from 'shared/page';
+import { VENUE_MAP_PAGE_ID } from 'shared/venue';
 import { siteHasRoute } from 'shared/routing';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
 import { useContent } from '../contexts/ContentContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
+import { longestWord } from '../lib/longestWord.js';
 import { registrationEnded } from '../lib/registrationAvailability.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { RouteWaitContext } from '../lib/routeLoading.jsx';
@@ -14,6 +16,7 @@ import { imageBoxStyle, storedImageSize } from '../lib/storedImageSize.js';
 import LoadingState from './LoadingState.jsx';
 import SystemPage from './SystemPage.jsx';
 import { Bar, Control, Label } from './PageShape.jsx';
+import { usePageLook } from './homeLook.js';
 
 export { default as PageShape, PAGE_SHAPES } from './PageShape.jsx';
 import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
@@ -89,9 +92,11 @@ function SessionFrame({ children }) {
   return (
     <article>
       <Back text={text('← Back to the schedule', '← Volver al programa')} />
-      <header>
-        <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs"><Title className={`wrap-anywhere ${H1}`} text={session?.title} /></div>
-        <Line />
+      <header className="session-head">
+        <div className="[container-type:inline-size] flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
+          <div style={{ '--title-word-chars': longestWord(session?.title) }} className="title-fits-words font-heading font-semibold">{session?.title ? <Label text={session.title} /> : <Bar wide />}</div>
+        </div>
+        <Line className="session-head__when mt-2xs min-w-40 font-data text-caption" />
       </header>
       <Below>{children}</Below>
     </article>
@@ -103,9 +108,9 @@ function UpdateFrame({ children }) {
   const { text } = usePublicLanguage();
   const { id } = useParams();
   return (
-    <article>
+    <article className="reading-page">
       <Back text={text('← Back to updates', '← Volver a novedades')} />
-      <header><Title text={updates.find((update) => update.id === id)?.title} /><Line /></header>
+      <header className="reading-head"><Title text={updates.find((update) => update.id === id)?.title} /><Line className="mt-2xs min-w-40 font-data text-caption" /></header>
       <Below>{children}</Below>
     </article>
   );
@@ -116,7 +121,7 @@ function UpdatesFrame({ children }) {
   const { text } = usePublicLanguage();
   const page = getPage?.('updates');
   return (
-    <SystemPage pageId="updates" aboveOnly>
+    <SystemPage pageId="updates" aboveOnly className="reading-page">
       <h1 lang={page?.publicLanguage} className={H1}>{updatesTitle(page, text)}</h1>
       <div className="update-feed mt-lg">{children}</div>
     </SystemPage>
@@ -126,9 +131,10 @@ function UpdatesFrame({ children }) {
 function SponsorsFrame({ children }) {
   const { getPage } = usePublicContent();
   const { text } = usePublicLanguage();
+  const look = usePageLook();
   const page = getPage?.('sponsors');
   return (
-    <SystemPage pageId="sponsors" aboveOnly>
+    <SystemPage pageId="sponsors" aboveOnly data-page-look={look}>
       <h1 lang={page?.publicLanguage} className={H1}>{pageHeading(page) || text('Sponsors', 'Patrocinadores')}</h1>
       {children}
     </SystemPage>
@@ -141,10 +147,10 @@ function SponsorFrame({ children }) {
   const { slug } = useParams();
   const org = organizationsData.find((item) => item.id === slug);
   return (
-    <article>
+    <article className="reading-page">
       <span className="font-data text-caption"><Label text={`← ${backToSponsors(getPage?.('sponsors'), text)}`} /></span>
-      <header className="mt-lg">
-        {org?.logoPath ? <div className="mb-lg max-w-sm"><div className="max-h-40 bg-surface-alt" style={imageBoxStyle(storedImageSize(org.logoPath), '10rem') ?? { height: '10rem' }} /></div> : null}
+      <header className="reading-head mt-lg">
+        {org?.logoPath ? <div className="mb-lg max-w-sm"><div className="sponsor-logo max-h-40 bg-surface-alt" style={imageBoxStyle(storedImageSize(org.logoPath), '10rem') ?? { width: '100%', height: '10rem' }} /></div> : null}
         <Title text={org?.name} />
       </header>
       <Below>{children}</Below>
@@ -158,8 +164,9 @@ function ContentFrame({ children }) {
   const { getPublicPage } = usePublicContent();
   const { features } = useEventConfig();
   const { pathname } = useLocation();
+  const look = usePageLook();
   const page = getPublicPage?.(pathname, features);
-  return page ? <article><h1 lang={page.publicLanguage} className={`pb-lg ${H1}`}>{pageHeading(page)}</h1>{children}</article> : children;
+  return page ? <article className="reading-page" data-page-look={page.id === VENUE_MAP_PAGE_ID ? look : undefined}><h1 lang={page.publicLanguage} className={`pb-lg ${H1}`}>{pageHeading(page)}</h1>{children}</article> : children;
 }
 
 // An account page whose fixed intro and refresh button sit above its wait.
@@ -196,8 +203,9 @@ function ProfileFrame({ children }) {
 function TicketsFrame({ children }) {
   const { eventConfig } = useEventConfig();
   const { text } = usePublicLanguage();
-  if (!isReadOnlyDemo(eventConfig) && registrationEnded(eventConfig, new Date())) return <article className="space-y-md"><h1 className={H1}>{text('Tickets', 'Entradas')}</h1>{children}</article>;
-  return <article className="space-y-md"><div className="space-y-xs"><h1 className={H1}>{text('Get tickets', 'Obtén entradas')}</h1></div>{children}</article>;
+  const look = usePageLook();
+  if (!isReadOnlyDemo(eventConfig) && registrationEnded(eventConfig, new Date())) return <article className="space-y-md" data-page-look={look}><h1 className={H1}>{text('Tickets', 'Entradas')}</h1>{children}</article>;
+  return <article className="space-y-md" data-page-look={look}><div className="space-y-xs"><h1 className={H1}>{text('Get tickets', 'Obtén entradas')}</h1></div>{children}</article>;
 }
 
 function MyScheduleFrame({ children }) {

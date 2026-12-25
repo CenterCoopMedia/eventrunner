@@ -175,7 +175,7 @@
   /* ---- A session's own page */
   [data-theme='playbill'] .session-head { display: grid; justify-items: center; text-align: center; }
   [data-theme='playbill'] .session-head > :first-child { justify-self: stretch; flex-direction: column; align-items: center; row-gap: var(--space-sm); }
-  [data-theme='playbill'] .session-head h1 { font-size: min(clamp(2.25rem, 4.6vw, 3.75rem), max(1.25rem, 100cqi / (var(--title-word-chars, 1) * .6))); line-height: 1.1; text-wrap: balance; }
+  [data-theme='playbill'] .session-head > :first-child > :first-child { font-size: min(clamp(2.25rem, 4.6vw, 3.75rem), max(1.25rem, 100cqi / (var(--title-word-chars, 1) * .6))); line-height: 1.1; text-wrap: balance; }
   [data-theme='playbill'] .session-head > .session-head__when { font-size: 1.125rem; color: rgb(var(--color-text-primary-rgb)); }
   [data-theme='playbill'] .session-head__when .font-mono { font-family: inherit; }
   /* Under a centered heading a short line is in the middle. A text that fills
@@ -193,7 +193,7 @@
   [data-theme='playbill'] .reading-head ~ section > h2 { justify-content: center; text-align: center; text-wrap: balance; }
   [data-theme='playbill'] .reading-page .section-head:not(:has(> .folio)) > [aria-hidden] { display: none; }
   [data-theme='playbill'] .reading-page > :is(.reading-head, .person-head) { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; text-wrap: balance; }
-  [data-theme='playbill'] .reading-head > div:has(> .sponsor-logo) { display: grid; justify-items: center; }
+  [data-theme='playbill'] .reading-head > div:has(> .sponsor-logo) { display: grid; justify-items: center; inline-size: 100%; }
   [data-theme='playbill'] .reading-head .definition-list { inline-size: 100%; }
   [data-theme='playbill'] .reading-head .definition-list__pair { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 var(--space-sm); }
   [data-theme='playbill'] :is(.reading-head, .person-head) ~ p,

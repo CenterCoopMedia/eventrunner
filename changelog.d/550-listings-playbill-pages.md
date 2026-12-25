@@ -16,3 +16,5 @@
 - In Playbill and Listings, show no white box in the dark for a sponsor whose logo
   cannot load (#550).
 - In Playbill, keep each date on the home page on one line on a phone (#550).
+- A page's title stays in one place while the page loads, on sites with their titles
+  in the middle (#550).

@@ -214,9 +214,9 @@
   [data-theme='listings'] .session-head { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; }
   [data-theme='listings'] .session-head > * { flex: 0 0 100%; order: 3; }
   [data-theme='listings'] .session-head > :first-child { display: contents; }
-  [data-theme='listings'] .session-head h1 { flex: 0 0 100%; padding: .16em .3em .2em; background-color: var(--line-label); border: var(--line-label-edge); color: var(--line-label-ink); font-size: min(clamp(2.25rem, 4.4vw, 3.5rem), max(1.25rem, 100cqi / (var(--title-word-chars, 1) * .6))); line-height: 1.05; }
+  [data-theme='listings'] .session-head > :first-child > :first-child { flex: 0 0 100%; padding: .16em .3em .2em; background-color: var(--line-label); border: var(--line-label-edge); color: var(--line-label-ink); font-size: min(clamp(2.25rem, 4.4vw, 3.5rem), max(1.25rem, 100cqi / (var(--title-word-chars, 1) * .6))); line-height: 1.05; }
   /* A tag stands clear of the strip, and at the text's edge on a line of its own. */
-  [data-theme='listings'] .session-head > :first-child > :not(h1) { order: 2; margin: var(--space-2xs) var(--space-sm) var(--space-2xs) 0; }
+  [data-theme='listings'] .session-head > :first-child > :not(:first-child) { order: 2; margin: var(--space-2xs) var(--space-sm) var(--space-2xs) 0; }
   [data-theme='listings'] .session-head > .session-head__when:not(:has(~ .session-head__when)) { margin-inline-end: var(--space-sm); }
   [data-theme='listings'] .session-head > .session-head__when {
     flex: 0 1 auto;
