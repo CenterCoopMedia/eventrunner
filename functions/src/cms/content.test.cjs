@@ -235,7 +235,7 @@ test('cmsCreateContent rejects required rich text emptied by sanitization', asyn
     res,
   );
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /^value: is required/);
+  assert.match(res.body.error.message, /^value: this cannot be empty/);
   assert.equal(db.read('cmsContent_drafts', 'info__body'), undefined);
 });
 
@@ -305,7 +305,7 @@ test('cmsCreateContent refuses a missing page, a removed section, and a disallow
       section: 'sponsors',
       field: 'image',
       fields: { blockType: 'image', url: 'https://example.org/image.jpg', alt: 'Example' },
-    }, /^allowedBlocks:/],
+    }, /^blockType: this section cannot show that type/],
   ]) {
     const db = makeFakeDb({
       'cmsPages/home': {
@@ -348,7 +348,7 @@ test('cmsCreateContent uses the current page draft block limit', async () => {
     res,
   );
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /^maxBlocks:/);
+  assert.match(res.body.error.message, /^blockType: this section already has its maximum of \d blocks/);
 });
 
 test('cmsCreateContent places the home hero lead image beside a full hero, and refuses a second image', async () => {
@@ -365,7 +365,7 @@ test('cmsCreateContent places the home hero lead image beside a full hero, and r
   const second = fakeRes();
   await createCmsCreateContentHandler(deps(db))(req({ body: { ...image, field: 'image2' }, rawBody: true }), second);
   assert.equal(second.statusCode, 400);
-  assert.match(second.body.error.message, /^maxBlocks: the home hero shows one picture/);
+  assert.match(second.body.error.message, /^blockType: the home hero shows one picture/);
 });
 
 test('cmsCreateContent keeps the hero picture place for a published image whose draft changes type', async () => {
@@ -381,7 +381,7 @@ test('cmsCreateContent keeps the hero picture place for a published image whose 
     rawBody: true,
   }), res);
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /^maxBlocks:/);
+  assert.match(res.body.error.message, /^blockType: the home hero shows one picture/);
 });
 
 test('cmsCreateContent serializes concurrent creates at maxBlocks', async () => {
@@ -409,7 +409,7 @@ test('cmsCreateContent serializes concurrent creates at maxBlocks', async () => 
 
   assert.equal(second.statusCode, 200);
   assert.equal(first.statusCode, 400);
-  assert.match(first.body.error.message, /^maxBlocks:/);
+  assert.match(first.body.error.message, /^blockType: this section already has its maximum of \d blocks/);
   assert.deepEqual(db.ids('cmsContent_drafts'), ['hero__second']);
 });
 
@@ -436,7 +436,7 @@ test('cmsCreateContent serializes one section namespace across different pages',
 
   assert.equal(second.statusCode, 200);
   assert.equal(first.statusCode, 400);
-  assert.match(first.body.error.message, /^maxBlocks:/);
+  assert.match(first.body.error.message, /^blockType: this section already has its maximum of \d blocks/);
   assert.deepEqual(db.ids('cmsContent_drafts'), ['hero__second']);
 });
 
@@ -456,7 +456,7 @@ test('content create and update enforce required block fields on the server', as
     res,
   );
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /^alt: is required for block type "image"/);
+  assert.match(res.body.error.message, /^alt: this cannot be empty/);
 
   res = fakeRes();
   await createCmsUpdateContentHandler(deps(db))(
@@ -466,7 +466,7 @@ test('content create and update enforce required block fields on the server', as
     res,
   );
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /^alt: is required for block type "image"/);
+  assert.match(res.body.error.message, /^alt: this cannot be empty/);
   assert.equal(db.read('cmsContent_drafts', 'hero__image').alt, 'Example');
 });
 
@@ -686,7 +686,7 @@ test('cmsUpdateContent applies rich-text deletion before required validation and
     res,
   );
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /^answer: is required/);
+  assert.match(res.body.error.message, /^answer: this cannot be empty/);
   assert.deepEqual(db.read('cmsContent_drafts', 'faq__answer'), original);
 });
 
@@ -1185,10 +1185,9 @@ test('cmsDeleteContent refuses to orphan a session’s children, naming them', a
     res,
   );
   assert.equal(res.statusCode, 409);
-  assert.match(res.body.error.message, /Cannot delete session "session-parent": 2 sessions still run inside it/);
-  assert.match(res.body.error.message, /session-clinic/);
-  assert.match(res.body.error.message, /session-lab/);
-  assert.match(res.body.error.message, /Move those sessions to another parent or delete them first\./);
+  assert.match(res.body.error.message, /are part of this session\. Take those sessions out of it, or delete them first\.$/);
+  assert.match(res.body.error.message, /“Clinic”/);
+  assert.match(res.body.error.message, /“Lab”/);
   // Nothing was deleted, and no materials cascade ran on a refused delete.
   assert.notEqual(db.read('cmsSchedule', 'session-parent'), undefined);
   assert.notEqual(db.read('cmsSchedule', 'session-clinic'), undefined);
@@ -1600,7 +1599,7 @@ test('a session save rejects a parent that does not exist, naming the id', async
     res,
   );
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /no session exists with id "session-ghost"/);
+  assert.match(res.body.error.message, /^parentId: the session that this one is part of no longer exists/);
 });
 
 test('a session save rejects a track the event does not define, naming the ones it does', async () => {
@@ -1656,7 +1655,7 @@ test('a session save rejects a child on a different line from its parent', async
     res,
   );
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /^track: "A" is not the track of its parent "session-parent"/);
+  assert.match(res.body.error.message, /^track: “Workshop”, which this session is part of, is in track B/);
   assert.equal(db.read('cmsSchedule_drafts', 'session-child'), undefined);
 });
 
@@ -1693,7 +1692,7 @@ test('an update is judged on the MERGED session, not the payload alone', async (
     res,
   );
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /a child session\s+runs on its parent's day|child session/);
+  assert.match(res.body.error.message, /^parentId: .* is on another day/);
   assert.equal(db.read('cmsSchedule_drafts', 'session-child').dayId, 'day-2');
 });
 
@@ -1708,7 +1707,7 @@ test('moving a parent session strands nothing: the edit is rejected, naming the 
     res,
   );
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /carries 1 child session \(session-clinic\)/);
+  assert.match(res.body.error.message, /^dayId: “Clinic” is part of this session and on another day/);
   assert.equal(db.read('cmsSchedule_drafts', 'session-parent'), undefined);
 });
 
@@ -2231,7 +2230,7 @@ test('cmsCreateContent keeps built-in restrictions even when stored allowedBlock
   const res = fakeRes();
   await createCmsCreateContentHandler(deps(db))(req({ body: { pageId: 'home', section: 'hero', field: 'body', fields: { blockType: 'richtext', value: '<p>Body</p>' } }, rawBody: true }), res);
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /^allowedBlocks:/);
+  assert.match(res.body.error.message, /^blockType: this section cannot show that type/);
 });
 
 

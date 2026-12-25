@@ -40,6 +40,7 @@ import {
   formatPublishedAt,
   toMillis,
 } from '../versionHistory.js';
+import { deadMatter } from '../recordState.js';
 import { removedVersionRecords } from '../removedVersions.js';
 
 import AdminIconControl from '../components/AdminIconControl.jsx';
@@ -96,7 +97,7 @@ export default function AdminVersionRecords() {
   const removedHeadingRef = useRef(null);
   const history = useAdminVersions(collection, records.ready);
   const removed = useMemo(() => removedVersionRecords(collection, history.entries ?? [], records.rows)
-    .map((entry) => ({ ...entry, name: versionRecordName(collection, entry.fields), publishedMs: toMillis(entry.publishedAt) }))
+    .map((entry) => ({ ...entry, name: versionRecordName(collection, entry.fields), fullName: versionRecordName(collection, entry.fields, { full: true }), publishedMs: toMillis(entry.publishedAt) }))
     .filter((entry) => !needle || entry.name.toLowerCase().includes(needle))
     .sort(sort === 'name' ? byName : byPublished), [collection, history.entries, records.rows, needle, sort]);
   const removedCount = `${count(removed.length)} removed ${removed.length === 1 ? 'record' : 'records'}`;
@@ -110,6 +111,7 @@ export default function AdminVersionRecords() {
         .map((row) => ({
           id: row.id,
           name: versionRecordName(collection, row.current),
+          fullName: versionRecordName(collection, row.current, { full: true }),
           state: row.state,
           live: row.live,
           publishedMs: toMillis(row.live?.publishedAt),
@@ -157,7 +159,7 @@ export default function AdminVersionRecords() {
   }
 
   const recordName = (row) => (
-    <Link to={versionRecordPath(collection, row.id, searchParams)} data-version-record={row.id} className={`${rowTitleLinkClass} wrap-anywhere`}>{row.name}</Link>
+    <Link to={versionRecordPath(collection, row.id, searchParams)} state={{ recordName: row.fullName, recordState: row.state }} data-version-record={row.id} className={`${rowTitleLinkClass} wrap-anywhere`}>{row.name}</Link>
   );
   const recordState = (row) => <RecordState state={row.state} />;
   const liveVersion = (row) => (typeof row.live?.revision === 'number'
@@ -296,7 +298,7 @@ export default function AdminVersionRecords() {
               <ul className="divide-y divide-admin-rule-hairline">
                 {removed.map((entry) => (
                   <li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-xs py-sm">
-                    <Link to={versionRecordPath(collection, entry.id, searchParams)} data-version-record={entry.id} className={`${rowTitleLinkClass} min-w-0 wrap-anywhere`}>{entry.name}</Link>
+                    <Link to={versionRecordPath(collection, entry.id, searchParams)} state={{ recordName: entry.fullName, recordState: deadMatter('Removed') }} data-version-record={entry.id} className={`${rowTitleLinkClass} min-w-0 wrap-anywhere`}>{entry.name}</Link>
                     <span className="text-admin-sm text-admin-ink-secondary">{`Version ${entry.revision} · ${formatPublishedAt(entry.publishedMs, timeZone) ?? 'Publish time not recorded'}`}</span>
                   </li>
                 ))}

@@ -4,7 +4,10 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 let state;
-vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ user: { uid: 'u1' } }) }));
+let event;
+let isAdmin;
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: event }) }));
+vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ user: { uid: 'u1' }, isAdmin }) }));
 vi.mock('../lib/useRegistrationTargets.js', () => ({ useRegistrationTargets: () => state }));
 const { default: RegistrationReminderCard } = await import('./RegistrationReminderCard.jsx');
 
@@ -12,6 +15,8 @@ const TARGETS = [{ id: 't1', label: 'Ticket: General for Ada' }, { id: 't2', lab
 const renderCard = () => render(<MemoryRouter><RegistrationReminderCard /></MemoryRouter>);
 
 beforeEach(() => {
+  event = { id: 'ev' };
+  isAdmin = false;
   state = { status: 'ready', questionCount: 3, targets: TARGETS, saved: { t1: { answers: {} }, t2: null } };
 });
 
@@ -23,10 +28,42 @@ describe('RegistrationReminderCard', () => {
     expect(screen.getByRole('link', { name: 'Answer the questions' })).toHaveAttribute('href', '/registration');
   });
 
+  it('asks for nothing once registration has closed (issue 2705)', () => {
+    event = { id: 'ev', timezone: 'UTC', announcedAt: '2020-01-01T00:00', registration: { closesAt: '2020-02-01T00:00' } };
+    renderCard();
+    expect(screen.getByRole('heading', { name: 'Your registration' })).toBeInTheDocument();
+    expect(screen.getByText('Registration has closed.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Answer the questions' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open your registration' })).toHaveAttribute('href', '/registration');
+  });
+
+  it('still asks staff for the answers of their ticket, because the server takes them, but not of their account', () => {
+    isAdmin = true;
+    event = { id: 'ev', timezone: 'UTC', announcedAt: '2020-01-01T00:00', registration: { closesAt: '2020-02-01T00:00' } };
+    const { unmount } = renderCard();
+    expect(screen.getByRole('link', { name: 'Answer the questions' })).toBeInTheDocument();
+    unmount();
+    const ready = state;
+    state = { ...ready, status: 'loading', targets: [], saved: {} };
+    const loading = renderCard();
+    expect(screen.getByText('Checking your answers…')).toBeInTheDocument();
+    loading.unmount();
+    state = ready;
+    state = { ...state, targets: [{ id: 'account-u1', account: true, label: 'Your registration' }], saved: {} };
+    renderCard();
+    expect(screen.getByText('Registration has closed.')).toBeInTheDocument();
+  });
+
   it('words a single registration plainly', () => {
     state = { ...state, targets: [{ id: 'account-u1', account: true, label: 'Your registration' }], saved: {} };
     renderCard();
     expect(screen.getByText('The organizers have a few questions for you.')).toBeInTheDocument();
+  });
+
+  it('never says that every question is answered when a ticket may be missing', () => {
+    state = { ...state, saved: { t1: { answers: {} }, t2: { answers: {} } }, incomplete: true };
+    renderCard();
+    expect(screen.getByText('Your answers could not be checked.')).toBeInTheDocument();
   });
 
   it('is hidden until the form is known and when it asks nothing', () => {

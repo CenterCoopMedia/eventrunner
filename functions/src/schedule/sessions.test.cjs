@@ -431,7 +431,7 @@ test('a parentId must be a document id, and never the session itself', () => {
   }
   const self = validateSessionShape(session({ parentId: 'session-1' }), 'session-1');
   assert.equal(self.ok, false);
-  assert.match(self.errors[0], /cannot be its own parent \("session-1"\)/);
+  assert.match(self.errors[0], /^parentId: a session cannot be part of itself/);
 });
 
 test('any session that can be created can be named as a parent', async () => {
@@ -452,7 +452,7 @@ test('any session that can be created can be named as a parent', async () => {
   }
 });
 
-test('an orphan parent is rejected, naming the id', async () => {
+test('an orphan parent is rejected, on the field that names it', async () => {
   const db = makeFakeDb();
   const verdict = await checkSessionParent({
     db,
@@ -460,7 +460,7 @@ test('an orphan parent is rejected, naming the id', async () => {
     fields: session({ parentId: 'session-ghost' }),
   });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.errors[0], /no session exists with id "session-ghost"/);
+  assert.match(verdict.errors[0], /parentId: the session that this one is part of no longer exists/);
 });
 
 test('a live parent is enough, and so is a draft-only one', async () => {
@@ -488,19 +488,19 @@ test('the draft revision is what a parent is judged by', async () => {
     fields: session({ parentId: 'session-parent', dayId: 'day-2' }),
   });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.errors[0], /runs on day "day-3"/);
+  assert.match(verdict.errors[0], /^parentId: “Untitled” is on another day/);
 });
 
-test('a child runs on its parent’s day, and a mismatch names both days', async () => {
-  const db = makeFakeDb({ 'cmsSchedule/session-parent': { dayId: 'day-1' } });
+test('a child runs on its parent’s day, and a mismatch names the parent by title, time and room', async () => {
+  const db = makeFakeDb({ 'cmsSchedule/session-parent': { dayId: 'day-1', title: 'Workshop', startTime: '09:30', location: 'Room B' } });
   const verdict = await checkSessionParent({
     db,
     docId: 'session-child',
     fields: session({ parentId: 'session-parent', dayId: 'day-3' }),
   });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.errors[0], /"day-1"/);
-  assert.match(verdict.errors[0], /"day-3"/);
+  assert.equal(verdict.errors[0],
+    'parentId: “Workshop” (9:30 AM, Room B) is on another day. Choose a session on the same day, or change the day of this one.');
 });
 
 test('children are one level deep: a child cannot be a parent', async () => {
@@ -514,14 +514,14 @@ test('children are one level deep: a child cannot be a parent', async () => {
     fields: session({ parentId: 'session-middle' }),
   });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.errors[0], /is itself a child of "session-top"/);
+  assert.match(verdict.errors[0], /^parentId: “Untitled” is part of another session/);
 });
 
 test('a session that already has children cannot become a child — no cycles', async () => {
   // The second half of every cycle: A → B is already stored, so B → A is
   // the write that would close the loop, and it is refused.
   const db = makeFakeDb({
-    'cmsSchedule/session-a': { dayId: 'day-2', parentId: 'session-b' },
+    'cmsSchedule/session-a': { dayId: 'day-2', parentId: 'session-b', title: 'Clinic' },
     'cmsSchedule/session-b': { dayId: 'day-2' },
   });
   const verdict = await checkSessionParent({
@@ -531,7 +531,7 @@ test('a session that already has children cannot become a child — no cycles', 
   });
   assert.equal(verdict.ok, false);
   // Both halves are named: the parent is a child, and this session is a parent.
-  assert.ok(verdict.errors.some((e) => e.includes('already has child sessions (session-a)')));
+  assert.ok(verdict.errors.some((e) => e.startsWith('parentId: “Clinic” is part of this session')));
 });
 
 test('a draft child counts too — an unpublished child still makes this a parent', async () => {
@@ -546,7 +546,7 @@ test('a draft child counts too — an unpublished child still makes this a paren
     fields: session({ parentId: 'session-c' }),
   });
   assert.equal(verdict.ok, false);
-  assert.ok(verdict.errors.some((e) => e.includes('already has child sessions')));
+  assert.ok(verdict.errors.some((e) => e.includes('is part of this session')));
 });
 
 // --- a child runs on its parent's line (design brief §4.6) ------------------
@@ -579,8 +579,7 @@ test('a child on another line is rejected, naming both tracks', async () => {
     fields: session({ parentId: 'session-parent', track: 'A' }),
   });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.errors[0], /^track: "A" is not the track of its parent "session-parent"/);
-  assert.match(verdict.errors[0], /which runs on "B"/);
+  assert.equal(verdict.errors[0], 'track: “Untitled”, which this session is part of, is in track B. Choose the same track, or none.');
 });
 
 test('a track on a child of a parent that runs on none is rejected too', async () => {
@@ -591,7 +590,7 @@ test('a track on a child of a parent that runs on none is rejected too', async (
     fields: session({ parentId: 'session-parent', track: 'A' }),
   });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.errors[0], /which runs on no track/);
+  assert.match(verdict.errors[0], /is in no track\. Choose no track\.$/);
 });
 
 test('a session with no parent never reads anything', async () => {
@@ -610,11 +609,11 @@ test('a session with no children is judged on itself alone', async () => {
   );
 });
 
-test('moving a parent to another day is rejected, with the child count and the rule', async () => {
+test('moving a parent to another day is rejected, naming the children by title', async () => {
   const db = makeFakeDb({
     'cmsSchedule/session-parent': { dayId: 'day-2' },
-    'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-parent' },
-    'cmsSchedule/clinic-b': { dayId: 'day-2', parentId: 'session-parent' },
+    'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-parent', title: 'Clinic A' },
+    'cmsSchedule/clinic-b': { dayId: 'day-2', parentId: 'session-parent', title: 'Clinic B' },
   });
   const verdict = await checkSessionChildren({
     db,
@@ -622,23 +621,21 @@ test('moving a parent to another day is rejected, with the child count and the r
     fields: session({ dayId: 'day-3' }),
   });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.errors[0], /^dayId: this session carries 2 child sessions \(clinic-a, clinic-b\)/);
-  assert.match(verdict.errors[0], /running on "day-2"/);
-  assert.match(verdict.errors[0], /cannot run on day "day-3"/);
-  assert.match(verdict.errors[0], /a child session runs on its parent's day/);
+  assert.equal(verdict.errors[0],
+    'dayId: “Clinic A”, “Clinic B” are part of this session and on another day. Keep this session on that day, or first take those sessions out of it.');
 });
 
-test('one child reads as one child, not "1 child sessions"', async () => {
+test('one child reads as one session', async () => {
   const db = makeFakeDb({
     'cmsSchedule/session-parent': { dayId: 'day-2' },
-    'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-parent' },
+    'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-parent', title: 'Clinic A' },
   });
   const verdict = await checkSessionChildren({
     db,
     docId: 'session-parent',
     fields: session({ dayId: 'day-3' }),
   });
-  assert.match(verdict.errors[0], /carries 1 child session \(clinic-a\)/);
+  assert.match(verdict.errors[0], /^dayId: “Clinic A” is part of this session and on another day.* that session out of it\.$/);
 });
 
 test('an unpublished child counts, and its draft revision is what it is judged by', async () => {
@@ -646,7 +643,7 @@ test('an unpublished child counts, and its draft revision is what it is judged b
     'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-parent' },
     // The draft has already moved with its parent; the live doc has not.
     'cmsSchedule_drafts/clinic-a': { dayId: 'day-3', parentId: 'session-parent' },
-    'cmsSchedule_drafts/clinic-b': { dayId: 'day-2', parentId: 'session-parent' },
+    'cmsSchedule_drafts/clinic-b': { dayId: 'day-2', parentId: 'session-parent', title: 'Clinic B' },
   });
   const verdict = await checkSessionChildren({
     db,
@@ -654,7 +651,7 @@ test('an unpublished child counts, and its draft revision is what it is judged b
     fields: session({ dayId: 'day-3' }),
   });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.errors[0], /carries 1 child session \(clinic-b\)/);
+  assert.match(verdict.errors[0], /^dayId: “Clinic B” is part of/);
 });
 
 test('a draft that changed parent replaces the stale live child', async () => {
@@ -666,8 +663,8 @@ test('a draft that changed parent replaces the stale live child', async () => {
     'cmsSchedule/session-new': { dayId: 'day-2' },
     'cmsSchedule/session-top': { dayId: 'day-2' },
     'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-old' },
-    'cmsSchedule_drafts/clinic-a': { dayId: 'day-2', parentId: 'session-new' },
-    'cmsSchedule/clinic-b': { dayId: 'day-2', parentId: 'session-old' },
+    'cmsSchedule_drafts/clinic-a': { dayId: 'day-2', parentId: 'session-new', title: 'Clinic A' },
+    'cmsSchedule/clinic-b': { dayId: 'day-2', parentId: 'session-old', title: 'Clinic B' },
   });
 
   const moved = await checkSessionChildren({
@@ -676,8 +673,8 @@ test('a draft that changed parent replaces the stale live child', async () => {
     fields: session({ dayId: 'day-3' }),
   });
   assert.equal(moved.ok, false);
-  assert.match(moved.errors[0], /1 child session \(clinic-b\)/);
-  assert.equal(moved.errors[0].includes('clinic-a'), false);
+  assert.match(moved.errors[0], /^dayId: “Clinic B” is part of/);
+  assert.equal(moved.errors[0].includes('Clinic A'), false);
 
   const held = await checkSessionChildren({
     db,
@@ -685,7 +682,7 @@ test('a draft that changed parent replaces the stale live child', async () => {
     fields: session({ dayId: 'day-3' }),
   });
   assert.equal(held.ok, false);
-  assert.match(held.errors[0], /1 child session \(clinic-a\)/);
+  assert.match(held.errors[0], /^dayId: “Clinic A” is part of/);
 
   const cycle = await checkSessionParent({
     db,
@@ -693,8 +690,8 @@ test('a draft that changed parent replaces the stale live child', async () => {
     fields: session({ parentId: 'session-top' }),
   });
   assert.equal(cycle.ok, false);
-  assert.ok(cycle.errors.some((e) => e.includes('already has child sessions (clinic-b)')));
-  assert.equal(cycle.errors.some((e) => e.includes('clinic-a')), false);
+  assert.ok(cycle.errors.some((e) => e.startsWith('parentId: “Clinic B” is part of this session')));
+  assert.equal(cycle.errors.some((e) => e.includes('Clinic A')), false);
 
   await db.runTransaction(async (tx) => {
     const inside = await checkSessionChildren({
@@ -703,14 +700,14 @@ test('a draft that changed parent replaces the stale live child', async () => {
       docId: 'session-new',
       fields: session({ dayId: 'day-3' }),
     });
-    assert.match(inside.errors[0], /1 child session \(clinic-a\)/);
+    assert.match(inside.errors[0], /^dayId: “Clinic A” is part of/);
   });
 });
 
 test('moving a parent to another line is rejected by the children that state one', async () => {
   const db = makeFakeDb({
     'cmsSchedule/inherits': { dayId: 'day-2', parentId: 'session-parent' },
-    'cmsSchedule/states-b': { dayId: 'day-2', track: 'B', parentId: 'session-parent' },
+    'cmsSchedule/states-b': { dayId: 'day-2', track: 'B', parentId: 'session-parent', title: 'States B' },
   });
   const verdict = await checkSessionChildren({
     db,
@@ -720,14 +717,14 @@ test('moving a parent to another line is rejected by the children that state one
   assert.equal(verdict.ok, false);
   // The child that states nothing inherits the new line; only the one that
   // states B is stranded by the move.
-  assert.match(verdict.errors[0], /^track: this session carries 1 child session \(states-b\) on "B"/);
-  assert.match(verdict.errors[0], /cannot run on "A"/);
+  assert.equal(verdict.errors[0],
+    'track: “States B” is part of this session and in another track. Keep this session in that track, or first clear the track of that session.');
   assert.equal(verdict.errors.length, 1);
 });
 
 test('clearing a parent’s track strands the children that named it', async () => {
   const db = makeFakeDb({
-    'cmsSchedule/states-b': { dayId: 'day-2', track: 'B', parentId: 'session-parent' },
+    'cmsSchedule/states-b': { dayId: 'day-2', track: 'B', parentId: 'session-parent', title: 'States B' },
   });
   const verdict = await checkSessionChildren({
     db,
@@ -735,13 +732,13 @@ test('clearing a parent’s track strands the children that named it', async () 
     fields: session({ dayId: 'day-2' }),
   });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.errors[0], /cannot run on no track/);
+  assert.match(verdict.errors[0], /^track: “States B” is part of this session and in another track/);
 });
 
 test('a parent that changes neither day nor line keeps its children', async () => {
   const db = makeFakeDb({
     'cmsSchedule/inherits': { dayId: 'day-2', parentId: 'session-parent' },
-    'cmsSchedule/states-b': { dayId: 'day-2', track: 'B', parentId: 'session-parent' },
+    'cmsSchedule/states-b': { dayId: 'day-2', track: 'B', parentId: 'session-parent', title: 'States B' },
   });
   assert.deepEqual(
     await checkSessionChildren({
@@ -799,12 +796,12 @@ test('an empty publish set reads nothing', async () => {
 test('deleting a parent still honors a live child whose draft moved', async () => {
   const db = makeFakeDb({
     'cmsSchedule/session-old': { dayId: 'day-2', title: 'Workshop' },
-    'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-old' },
+    'cmsSchedule/clinic-a': { dayId: 'day-2', parentId: 'session-old', title: 'Clinic A' },
     'cmsSchedule_drafts/clinic-a': { dayId: 'day-2', parentId: 'session-new' },
   });
   const verdict = await checkSessionDeletable({ db, docId: 'session-old' });
   assert.equal(verdict.ok, false);
-  assert.match(verdict.message, /clinic-a/);
+  assert.match(verdict.message, /^“Clinic A” is part of this session/);
 });
 
 test('publishing a parent change leaves a moved live child behind unless its draft is in the set', async () => {
@@ -912,7 +909,7 @@ test('one save reports everything wrong with it: track AND parent', async () => 
   });
   assert.equal(verdict.ok, false);
   assert.match(verdict.message, /track: "Z" is not one of this event's tracks/);
-  assert.match(verdict.message, /no session exists with id "session-ghost"/);
+  assert.match(verdict.message, /parentId: the session that this one is part of no longer exists/);
 });
 
 test('cancelled is true, false or absent, and anything else is refused by name', () => {

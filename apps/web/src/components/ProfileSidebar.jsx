@@ -17,22 +17,13 @@ import { useProfile } from '../contexts/ProfileContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
 import LoadingState from './LoadingState.jsx';
+import { REGISTRATION_STATUS_LABELS } from '../lib/registrationStatusLabels.js';
 
 // [English, Spanish].
 const VISIBILITY_LABELS = {
   public: ['Visible to anyone', 'Visible para cualquier persona'],
   attendees_only: ['Visible to attendees', 'Visible para asistentes'],
   private: ['Hidden from the directory', 'Fuera del directorio'],
-};
-
-// Owner-facing copy for the four §3.4 statuses. Neutral about the reason:
-// the account owner is told what is true and what happens next, never why a
-// decision went the way it did.
-const STATUS_LABELS = {
-  pending: ['Registration under review', 'Inscripción en revisión'],
-  ticketed: ['Ticket confirmed', 'Entrada confirmada'],
-  approved: ['Registration approved', 'Inscripción aprobada'],
-  revoked: ['Registration not active', 'Inscripción no activa'],
 };
 
 const cardClass =
@@ -78,7 +69,7 @@ export default function ProfileSidebar() {
     );
   }
 
-  const registrationLabel = features.events === true ? null : STATUS_LABELS[profile?.registrationStatus] ?? null;
+  const registrationLabel = features.events === true ? null : REGISTRATION_STATUS_LABELS[profile?.registrationStatus] ?? null;
   const visibilityLabel = features.events === true ? null : VISIBILITY_LABELS[profile?.profileVisibility] ?? null;
   const predefinedBadgeCount = Array.isArray(profile?.badges) ? profile.badges.length : 0;
   const customBadgeCount = features.customBadges === true
@@ -105,7 +96,10 @@ export default function ProfileSidebar() {
         {visibilityLabel ? (
           <div>
             <dt className="text-text-secondary">{text('Directory visibility', 'Visibilidad en el directorio')}</dt>
-            <dd className="text-text-primary">{text(...visibilityLabel)}</dd>
+            <dd className="text-text-primary">
+              {/* The choice counts only once the profile is complete. */}
+              {needsProfileSetup && profile?.profileVisibility !== 'private' ? text('Not in the directory yet', 'Todavía no está en el directorio') : text(...visibilityLabel)}
+            </dd>
           </div>
         ) : null}
         {registrationLabel ? (

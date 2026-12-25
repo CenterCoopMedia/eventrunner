@@ -19,7 +19,7 @@ const DEMO_ANSWERS = Object.freeze({
     name: 'NC News & Information Summit', shortName: 'NC Local', tagline: 'Historical 2026 program · EventRunner demo', timezone: 'America/New_York',
     days: [{ id: 'day-1', label: 'Friday', date: '2026-03-27', startTime: '08:00', endTime: '16:30' }],
     tracks: [{ letter: 'A', name: 'Reporting & public information' }, { letter: 'B', name: 'Community & collaboration' }],
-    registration: { opensAt: null, closesAt: null, externalUrl: null, actionLabel: null },
+    registration: { opensAt: null, closesAt: null, externalUrl: null, actionLabel: null, registerAt: null },
     venue: {
       name: 'McKimmon Center', addressLine1: '1101 Gorman Street', addressLine2: null, city: 'Raleigh', region: 'NC', postalCode: '27606', country: 'US',
       mapUrl: 'https://www.openstreetmap.org/search?query=1101%20Gorman%20Street%20Raleigh%20NC%2027606',

@@ -10,6 +10,7 @@ import { formatPublishedAt } from '../versionHistory.js';
 export const TIER_WORDS = Object.freeze({
   operator: { label: 'Operator', tone: 'info' },
   staff: { label: 'Staff', tone: 'neutral' },
+  door: { label: 'Door', tone: 'neutral' },
 });
 
 export function formatEndTime(iso, timeZone) {
@@ -17,9 +18,12 @@ export function formatEndTime(iso, timeZone) {
   return formatPublishedAt(ms, timeZone) ?? 'an unreadable time';
 }
 
-/** Whether an account row holds a staff grant with an end time (readable or not). */
+/** Staff and door access can end; operator access never does. */
+export const canEnd = (tier) => tier === 'staff' || tier === 'door';
+
+/** Whether an account row holds access with an end time (readable or not). */
 export function isTemporary(account) {
-  return Boolean(account) && account.tier === 'staff' && typeof account.expiryState === 'string';
+  return Boolean(account) && canEnd(account.tier) && typeof account.expiryState === 'string';
 }
 
 /**
@@ -74,7 +78,7 @@ export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, l
         {accounts.map((account) => {
           const isSelf = account.email === callerEmail;
           const word = TIER_WORDS[account.tier] ?? { label: 'Team member', tone: 'neutral' };
-          const otherTier = account.tier === 'operator' ? 'staff' : 'operator';
+          const otherTier = account.tier === 'staff' ? 'operator' : 'staff';
           const otherWord = TIER_WORDS[otherTier].label.toLowerCase();
           return (
             <tr

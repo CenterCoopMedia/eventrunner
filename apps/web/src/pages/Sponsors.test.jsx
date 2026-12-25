@@ -146,7 +146,7 @@ describe('Sponsors', () => {
     const { container } = renderSponsors();
     pageDoc = null;
     expect(screen.queryByText('What they do')).toBeNull();
-    expect(container.querySelector('.logo-wall__mark')).toBeInTheDocument();
+    expect(container.querySelector('.logo-wall > li')).toBeInTheDocument();
 
     renderSponsors();
     expect(screen.getByText('What they do')).toBeInTheDocument();

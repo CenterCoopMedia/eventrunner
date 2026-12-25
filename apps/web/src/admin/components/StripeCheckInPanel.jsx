@@ -2,7 +2,7 @@ import { reasonOf } from '../userMessage.js';
 import { plannerMessage } from '../plannerErrors.js';
 import { useEffect, useRef, useState } from 'react';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
-import { addOnLabel, formatTicketTime, ticketArrivals, validOnText } from '../../lib/ticketingDetails.js';
+import { addOnLabel, formatTicketTime, ticketArrivals, ticketStatusLabel, validOnText } from '../../lib/ticketingDetails.js';
 import { StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, primaryButtonClass, secondaryButtonClass, ServerErrorSummary, TextAreaField, TextField } from './formControls.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
@@ -11,23 +11,79 @@ const RESULT_MESSAGES = {
   checked_in: 'Checked in. Admit this attendee.',
   already_checked_in: 'This attendee is already checked in for this event day.',
   wrong_day: 'Wrong day. This ticket is not valid today. Nobody is checked in yet.',
-  invalid: 'Do not admit. This ticket is invalid, canceled, refunded, or unavailable.',
-  corrected: 'Check-in corrected. The ticket can be checked in again if it remains valid.',
+  invalid: 'Do not admit. This ticket is not valid.',
+  corrected: 'Check-in undone. The ticket can be checked in again if it remains valid.',
+};
+
+// The server's reason for a ticket it refuses. The words are short, for reading in a queue.
+const REFUSED = {
+  cancelled: 'Do not admit. This ticket was canceled.',
+  refunded: 'Do not admit. This ticket was refunded.',
+  unpaid: 'Do not admit. The order for this ticket is not paid.',
+  pending_info: 'Do not admit yet. This ticket still waits for a payment or for the attendee’s details.',
+  revoked: 'Do not admit. This person’s registration was withdrawn. Ask a member of staff.',
 };
 
 // A write whose answer was lost and that the server already ran. The door asks
 // again instead of reloading the page, so staff learn who to admit.
 const ALREADY_RAN = 'already-done';
+// No ticket has the typed text as its code, so it can be a name.
+const UNKNOWN_CODE = Symbol('unknown code');
+const NOBODY = 'No ticket has this name or code. Check the spelling, or type only the last name.';
 const NO_ANSWER = 'No answer came back, so this check-in may or may not be recorded. Check the same ticket again: one event day is never counted twice.';
 
 const RECOVERED_MESSAGE = 'The connection dropped, but this ticket is checked in for this event day. Compare the time below before you admit this attendee.';
 
-export default function StripeCheckInPanel({ call, isOperator, timezone, days = [], onChanged }) {
+// The whole card has one color, so a person two steps away can read the result.
+const CARD_TONES = {
+  ok: 'border-admin-state-ok bg-admin-state-ok text-admin-ink-inverse',
+  caution: 'border-admin-state-caution bg-admin-ground-proof text-admin-ink',
+  error: 'border-admin-state-error bg-admin-state-error text-admin-ink-inverse',
+  neutral: 'border-admin-rule-hairline bg-admin-ground-raised text-admin-ink',
+};
+
+/** The time alone for a check-in today, with the date for any other day. */
+function arrivalTime(at, timezone) {
+  const day = (value) => new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone: timezone }).format(value);
+  const when = new Date(at);
+  return day(when) === day(new Date()) ? new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: timezone }).format(when) : formatTicketTime(at, timezone);
+}
+
+/** One row for each person, with everything staff need to tell two people with one name apart. */
+function FoundPeople({ found, busy, timezone, onCheckIn }) {
+  const clock = (at) => new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: timezone }).format(new Date(at));
+  const looks = (person) => JSON.stringify([person.firstName, person.lastName, person.ticketClass, person.emailStart]);
+  const shared = (person) => found.people.filter((other) => looks(other) === looks(person)).length > 1;
+  return <div className="mt-md">
+    <p role="status" className="text-admin-sm text-admin-ink-secondary">{found.more ? `The first ${found.people.length} people. Type more of the name to find the others.`
+      : `${found.people.length} ${found.people.length === 1 ? 'person' : 'people'} found.`}</p>
+    <ul className="mt-xs">{found.people.map((person) => {
+      const name = `${person.firstName} ${person.lastName}`.trim() || 'No name';
+      // Two rows that read the same show their ticket codes, which are on the person's ticket.
+      const code = shared(person) ? person.id : '';
+      return <li key={person.id} className="flex items-center justify-between gap-sm border-t-admin-hairline border-admin-rule-hairline py-sm">
+        <div className="min-w-0">
+          <p className="wrap-anywhere text-admin-lg font-bold">{name}</p>
+          <p className="wrap-anywhere text-admin-sm text-admin-ink-secondary">{[person.ticketClass, person.emailStart && `${person.emailStart}…`].filter(Boolean).join(' · ')}</p>
+          {code ? <p className="wrap-anywhere font-admin-data text-admin-sm">{code}</p> : null}
+          {person.status === 'valid' && !person.arrivedAt && !person.validToday ? <p className="text-admin-sm text-admin-ink-secondary">Not valid today</p> : null}
+        </div>
+        {person.status !== 'valid' ? <StatusBadge tone="caution">{ticketStatusLabel(person.status)}</StatusBadge>
+          : person.arrivedAt ? <StatusBadge tone="ok">In at {clock(person.arrivedAt)}</StatusBadge>
+            : <button type="button" className={`${primaryButtonClass} shrink-0`} aria-label={`Check in ${[name, person.ticketClass, code].filter(Boolean).join(', ')}`} aria-disabled={busy} onClick={() => onCheckIn(person.id)}>Check in</button>}
+      </li>;
+    })}</ul>
+  </div>;
+}
+
+export default function StripeCheckInPanel({ call, timezone, days = [], volunteer = false }) {
   const [ticketId, setTicketId] = useState('');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   // A refusal of the code itself (issue #2622): it marks the box, and the summary links to it.
   const [codeRefusal, setCodeRefusal] = useState(null);
+  // The people whose name holds the typed words.
+  const [found, setFound] = useState(null);
   const [busy, setBusy] = useState(false);
   const [correction, setCorrection] = useState(null);
   const [reason, setReason] = useState('');
@@ -44,6 +100,9 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
   useFocusFirstError(formRef, refusedCheck);
   const [refusedReason, setRefusedReason] = useState(0);
   useFocusFirstError(wrongDayRef, refusedReason);
+
+  // A scanner types into the field, so it is ready when the page opens.
+  useEffect(() => { formRef.current?.querySelector('input')?.focus(); }, []);
 
   // A door phone can stay on this page overnight, so the day is read again
   // when the page comes back into view.
@@ -79,28 +138,56 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
     }
   }
 
-  async function run(request) {
+  function refuseCode(status, message) {
+    setCodeRefusal({ status, message, fieldErrors: [{ field: 'ticketId', message }] });
+    setRefusedCheck((count) => count + 1);
+  }
+
+  /** Show the people whose name, email or code holds this text. */
+  async function find(search) {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    setError('');
+    setCodeRefusal(null);
+    setResult(null);
+    setFound(null);
+    clearWrongDay();
+    try {
+      const answer = await call('ticketingCheckIn', { action: 'findAtDoor', search });
+      if (answer.people.length) setFound(answer);
+      else refuseCode(404, NOBODY);
+      return true;
+    } catch (err) {
+      const refused = err.fieldErrors?.find((segment) => segment.field === 'ticketId');
+      if (refused) refuseCode(err.status, reasonOf(refused));
+      else setError(plannerMessage(err.message));
+      return false;
+    } finally { busyRef.current = false; setBusy(false); }
+  }
+
+  async function run(request, { lookup = false } = {}) {
     busyRef.current = true;
     setBusy(true);
     setError('');
     setCodeRefusal(null);
     try {
       const response = await request();
+      if (lookup && response.result === 'invalid' && !response.ticket) return UNKNOWN_CODE;
       setResult(response);
+      setFound(null);
       if (response.today) setToday(response.today);
       setCorrection(null);
       setReason('');
       clearWrongDay();
-      onChanged();
       return true;
     } catch (err) {
       const refused = err.fieldErrors?.find((segment) => segment.field === 'ticketId');
+      if (refused && lookup) return UNKNOWN_CODE;
       if (refused && !correction) {
-        const message = reasonOf(refused);
         setResult(null);
         clearWrongDay();
-        setCodeRefusal({ status: err.status, message, fieldErrors: [{ field: 'ticketId', message }] });
-        setRefusedCheck((count) => count + 1);
+        refuseCode(err.status, reasonOf(refused));
       } else if (err.code === 'stale-confirmation' && !correction) {
         setResult(null);
         clearWrongDay();
@@ -115,13 +202,20 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
     if (busyRef.current) return false;
     if (!code) {
       setCodeRefusal(null);
-      setError('Enter or scan the ticket code.');
+      setError('Enter a name, or scan a ticket code.');
       setRefusedCheck((count) => count + 1);
       return false;
     }
-    const answered = await run(() => send({ ticketId: code, action: 'checkIn' }));
+    if (/\s/.test(code)) return find(code);
+    const answered = await run(() => send({ ticketId: code, action: 'checkIn' }), { lookup: true });
+    if (answered === UNKNOWN_CODE) return find(code);
     if (answered) codeField()?.select();
     return answered;
+  }
+
+  async function checkPerson(id) {
+    if (busyRef.current) return;
+    if (await run(() => send({ ticketId: id, action: 'checkIn' }))) { setTicketId(''); focusCode(); }
   }
 
   async function checkOther() {
@@ -145,63 +239,71 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, days = 
 
   async function undo() {
     if (busyRef.current) return;
-    if (!reason.trim()) { setError('Enter a reason for the check-in correction.'); return; }
-    await run(() => call('ticketingCheckIn', { ticketId: correction.externalId || correction.id, action: 'undo', reason: reason.trim(), confirmed: true, expectedVersion: correction.confirmationVersion }));
+    const own = correction.undo === 'own';
+    if (!own && !reason.trim()) { setError('Enter a reason for the check-in correction.'); return; }
+    await run(() => call('ticketingCheckIn', {
+      ticketId: correction.externalId || correction.id, action: 'undo', ...(own ? {} : { reason: reason.trim() }), confirmed: true, expectedVersion: correction.confirmationVersion,
+    }));
   }
 
   const wrongDay = result?.result === 'wrong_day';
   const recovered = result?.recovered && result.result === 'already_checked_in';
-  const tone = result?.result === 'invalid' ? 'error' : wrongDay || result?.result === 'already_checked_in' ? 'caution' : 'ok';
+  const tone = result?.result === 'invalid' ? 'error' : result?.result === 'corrected' ? 'neutral'
+    : wrongDay || result?.result === 'already_checked_in' ? 'caution' : 'ok';
   const todayText = today ? validOnText([today], days) : null;
-  return <Panel title="Online check-in" description="Scan or enter a ticket code to check in an attendee.">
+  return <Panel title="Check in a person" description="Scan a ticket, or type a name.">
     {severalDays ? <p className="mb-sm text-admin-sm text-admin-ink-secondary">{today === null
       ? 'Today’s event day could not be loaded. Check-in still uses the event’s own clock.'
       : <>Today counts as <span className="font-semibold text-admin-ink">{todayText || '…'}</span>.</>}</p> : null}
     <form ref={formRef} className="space-y-sm" onSubmit={(event) => { event.preventDefault(); check(); }}>
-      <TextField label="Ticket code for check-in" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={codeRefusal?.message ?? (error && !correction && !ticketId.trim() ? error : undefined)} onChange={(value) => { setTicketId(value); setResult(null); setCodeRefusal(null); clearWrongDay(); }} />
-      <button type="submit" className={primaryButtonClass} aria-busy={busy} aria-disabled={busy}>{busy ? 'Checking ticket…' : 'Check in attendee'}</button>
+      <TextField label="Name or ticket code" value={ticketId} autoComplete="off" autoCapitalize="none" spellCheck={false} error={codeRefusal?.message ?? (error && !correction && !ticketId.trim() ? error : undefined)} onChange={(value) => { setTicketId(value); setResult(null); setFound(null); setCodeRefusal(null); clearWrongDay(); }} />
+      <button type="submit" className={primaryButtonClass} aria-busy={busy} aria-disabled={busy}>{busy ? 'Checking the ticket…' : 'Check in or find'}</button>
     </form>
     {codeRefusal ? <div className="mt-sm"><ServerErrorSummary error={codeRefusal} title="The ticket was not checked in" formRef={formRef} /></div> : null}
     {error && !correction ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}
+    {found ? <FoundPeople found={found} busy={busy} timezone={timezone} onCheckIn={checkPerson} /> : null}
     {result ? <div className="mt-md space-y-sm">
-      <Notice tone={tone} message={(recovered && RECOVERED_MESSAGE) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'} />
-      {result.ticket ? <div className="space-y-xs">
-        <p className="wrap-anywhere text-admin-base font-bold">{result.ticket.firstName} {result.ticket.lastName} · {result.ticket.ticketClass}</p>
-        <p className="wrap-anywhere font-admin-data text-admin-sm">{result.ticket.externalId || result.ticket.id}</p>
-        {wrongDay || result.ticket.dayIds ? <dl className="grid gap-xs text-admin-sm sm:grid-cols-2">
-          <div><dt className="font-semibold">Valid on</dt><dd>{validOnText(result.ticket.dayIds, days)}</dd></div>
-          {wrongDay ? <div><dt className="font-semibold">Today</dt><dd>{validOnText([result.today], days)}</dd></div> : null}
-        </dl> : null}
-        {result.ticket.addOns?.length ? <div className="flex flex-wrap items-center gap-xs">
-          <span className="text-admin-sm font-semibold">Add-ons</span>
-          <ul className="flex flex-wrap gap-xs">{result.ticket.addOns.map((addOn) => <li key={addOn.id}><StatusBadge tone={addOn.status === 'valid' ? 'ok' : 'caution'}>{addOnLabel(addOn)}</StatusBadge></li>)}</ul>
-        </div> : null}
-        {ticketArrivals(result.ticket).map((at) => {
-          const wrong = result.ticket.wrongDays?.find((entry) => entry.at === at);
-          return <div key={at} className="space-y-3xs text-admin-sm">
-            <p className="font-admin-data">Checked in {formatTicketTime(at, timezone)}.</p>
-            {wrong ? <p className="wrap-anywhere text-admin-ink-secondary">Wrong day. Reason: {wrong.reason}</p> : null}
-          </div>;
-        })}
-        {isOperator && result.ticket.checkedInAt ? <button type="button" className={secondaryButtonClass} onClick={() => { setCorrection({ ...result.ticket }); setReason(''); setError(''); }}>Undo check-in</button> : null}
-      </div> : null}
+      <div className={`space-y-xs rounded-admin border-admin-strong p-md ${CARD_TONES[tone]}`}>
+        <p role={tone === 'error' ? 'alert' : 'status'} className="text-admin-base font-bold">{(recovered && RECOVERED_MESSAGE) || (result.result === 'invalid' && REFUSED[result.why]) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'}</p>
+        {result.ticket ? <>
+          <p className="wrap-anywhere text-admin-title font-bold">{result.ticket.firstName} {result.ticket.lastName}</p>
+          <p className="wrap-anywhere text-admin-lg font-semibold">{result.ticket.ticketClass}</p>
+          {ticketArrivals(result.ticket).map((at) => {
+            const wrong = result.ticket.wrongDays?.find((entry) => entry.at === at);
+            return <div key={at}>
+              <p className="text-admin-lg">Checked in {arrivalTime(at, timezone)}</p>
+              {wrong ? <p className="wrap-anywhere text-admin-sm">Wrong day. Reason: {wrong.reason}</p> : null}
+            </div>;
+          })}
+          {wrongDay || result.ticket.dayIds ? <dl className="grid gap-xs text-admin-sm sm:grid-cols-2">
+            <div><dt className="font-semibold">Valid on</dt><dd>{validOnText(result.ticket.dayIds, days)}</dd></div>
+            {wrongDay ? <div><dt className="font-semibold">Today</dt><dd>{validOnText([result.today], days)}</dd></div> : null}
+          </dl> : null}
+          {result.ticket.addOns?.length ? <div className="flex flex-wrap items-center gap-xs">
+            <span className="text-admin-sm font-semibold">Add-ons</span>
+            <ul className="flex flex-wrap gap-xs">{result.ticket.addOns.map((addOn) => <li key={addOn.id}><StatusBadge tone={addOn.status === 'valid' ? 'ok' : 'caution'}>{addOnLabel(addOn)}</StatusBadge></li>)}</ul>
+          </div> : null}
+          <p className="wrap-anywhere font-admin-data text-admin-sm">{result.ticket.externalId || result.ticket.id}</p>
+        </> : null}
+      </div>
+      {result.ticket?.undo ? <button type="button" className={secondaryButtonClass} onClick={() => { setCorrection({ ...result.ticket }); setReason(''); setError(''); }}>Undo check-in</button> : null}
       {wrongDay ? <div ref={wrongDayRef} className="space-y-md">
         {result.otherTicket ? <div className="space-y-sm">
           <Notice message={`This person also has a ticket that is valid today: ${result.otherTicket.ticketClass}.`} />
           <button type="button" className={primaryButtonClass} aria-busy={busy} aria-disabled={busy} onClick={checkOther}>Check in with {result.otherTicket.ticketClass}</button>
         </div> : null}
-        <TextAreaField label="Reason to admit on the wrong day" hint="Saved with your name and the time. Admins can see it on the order." value={wrongDayReason} error={wrongDayError || undefined} onChange={(value) => { setWrongDayReason(value); setWrongDayError(''); }} required maxLength={500} />
+        {volunteer ? <Notice message="To admit this person today, ask a member of staff." /> : <><TextAreaField label="Reason to admit on the wrong day" hint="Saved with your name and the time. Admins can see it on the order." value={wrongDayReason} error={wrongDayError || undefined} onChange={(value) => { setWrongDayReason(value); setWrongDayError(''); }} required maxLength={500} />
         <div className="flex flex-wrap gap-sm">
           <button type="button" className={secondaryButtonClass} aria-busy={busy} aria-disabled={busy} onClick={admitWrongDay}>Admit with this reason</button>
           <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => { setResult(null); clearWrongDay(); setError(''); focusCode(); }}>Do not admit</button>
-        </div>
+        </div></>}
       </div> : null}
     </div> : null}
     {correction ? <TicketingConfirmation title="Undo this check-in?" confirmLabel="Undo recorded check-in" busyLabel="Undoing the check-in…" destructive busy={busy} error={error} onClose={() => setCorrection(null)} onConfirm={undo}>
       <p>{correction.firstName} {correction.lastName} — {correction.ticketClass}.</p>
       <p className="wrap-anywhere font-admin-data text-admin-sm">Ticket: {correction.externalId || correction.id}</p>
       <p>This removes only the check-in recorded at {formatTicketTime(correction.checkedInAt, timezone)}. A valid ticket can then be admitted again. It does not refund or change ticket ownership.</p>
-      <TextAreaField hint="The reason stays in the ticket history." label="Reason for check-in correction" value={reason} onChange={setReason} required maxLength={500} />
+      {correction.undo === 'own' ? null : <TextAreaField hint="The reason stays in the ticket history." label="Reason for check-in correction" value={reason} onChange={setReason} required maxLength={500} />}
     </TicketingConfirmation> : null}
   </Panel>;
 }

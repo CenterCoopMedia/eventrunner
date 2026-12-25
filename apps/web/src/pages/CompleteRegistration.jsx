@@ -17,6 +17,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { activeQuestions, askedWording, checkAnswers, readRegistrationForm, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { PageWait } from '../components/routeFrames.jsx';
@@ -31,6 +32,7 @@ import { answerWords, notSavedWords, questionWords } from '../lib/ticketingSpani
 import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
+import { answersClosed } from '../lib/registrationAvailability.js';
 import { useRegistrationTargets } from '../lib/useRegistrationTargets.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { isUnconfirmedError } from '../lib/authedWrite.js';
@@ -111,7 +113,7 @@ export default function CompleteRegistration() {
   const { language, text } = usePublicLanguage();
   const say = (words) => (words ? text(...words) : null);
   useDocumentTitle(text('Complete your registration', 'Completa tu inscripción'));
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const navigate = useNavigate();
   const { stepSlug } = useParams();
   const wide = useMediaQuery(WIDE_VIEWPORT);
@@ -123,7 +125,12 @@ export default function CompleteRegistration() {
   const [errors, setErrors] = useState({});
   const [notice, setNotice] = useState(null);
   const [failure, setFailure] = useState(null);
-  const [closed, setClosed] = useState(false);
+  // A page that opens after registration has closed asks nothing. On a page that is
+  // already open the server decides, so entries do not go away while somebody types.
+  const { eventConfig } = useEventConfig();
+  const [openedAt] = useState(() => new Date());
+  const [refused, setClosed] = useState(false);
+  const closed = refused || answersClosed(eventConfig, openedAt, { isAdmin, targets: data.targets });
   const [saving, setSaving] = useState(null);
   const [saveUnconfirmed, setSaveUnconfirmed] = useState(null);
   const [errorTick, setErrorTick] = useState(0);
@@ -259,18 +266,35 @@ export default function CompleteRegistration() {
       return question && marks[id] !== wordingOf(question);
     });
   };
-  const allSaved = targets.every((target) => saved[target.id]);
+  const allSaved = !data.incomplete && targets.every((target) => saved[target.id]);
+  let missingTickets = null;
+  if (data.incomplete && data.error) {
+    missingTickets = (
+      <div role="alert" className="space-y-xs">
+        <p className={noteClass}>{text('Some of your tickets could not be loaded, so one may be missing here.', 'No se pudieron cargar todas tus entradas, así que puede faltar alguna aquí.')}</p>
+        <button type="button" className={secondaryActionClass} onClick={() => {
+          // The button goes away while the tickets are read, so the focus moves
+          // to the step heading, or to the note that registration has closed.
+          headingRef.current?.focus();
+          data.retry();
+        }}>{text('Try again', 'Inténtalo de nuevo')}</button>
+      </div>
+    );
+  } else if (data.incomplete) {
+    missingTickets = <p role="status" className={noteClass}>{text('Loading all of your tickets…', 'Cargando todas tus entradas…')}</p>;
+  }
 
   if (closed) {
     return (
       <Shell>
-        <p role="status" className={noteClass}>{text('Registration has closed, so answers can no longer be changed. These are the answers the organizers have.', 'La inscripción cerró y ya no se pueden cambiar las respuestas. Estas son las respuestas que tienen los organizadores.')}</p>
+        <p ref={headingRef} tabIndex={-1} role="status" className={noteClass}>{text('Registration has closed, so answers can no longer be changed. These are the answers the organizers have.', 'La inscripción cerró y ya no se pueden cambiar las respuestas. Estas son las respuestas que tienen los organizadores.')}</p>
         {targets.map((target) => (
           <section key={target.id} className="space-y-sm">
             <h2 className="font-heading text-h3 font-semibold text-text-primary">{text(target.label, target.labelEs)}</h2>
             {saved[target.id] ? <AnswerList form={form} record={saved[target.id]} /> : <p className="text-body text-text-secondary">{text('No answers were saved.', 'No se guardaron respuestas.')}</p>}
           </section>
         ))}
+        {missingTickets}
       </Shell>
     );
   }
@@ -468,6 +492,7 @@ export default function CompleteRegistration() {
           />
         </section>
       </div>
+      {missingTickets}
     </Shell>
   );
 }

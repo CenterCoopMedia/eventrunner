@@ -2,6 +2,7 @@
 // summary panel saves a new catalog revision, and the open catalog editor
 // must follow it when it holds no unsaved edits.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ isOperator: true, user: { uid: 'operator-synthetic' } }) }));
@@ -37,7 +38,7 @@ beforeEach(() => {
 });
 
 async function reopenSales() {
-  render(<StripeTicketingWorkspace call={call} />);
+  render(<StripeTicketingWorkspace call={call} />, { wrapper: MemoryRouter });
   await screen.findByRole('heading', { name: 'Stripe sales' });
   fireEvent.click(screen.getByRole('button', { name: 'Reopen sales' }));
   const dialog = screen.getByRole('dialog', { name: 'Reopen new ticket sales?' });
@@ -64,7 +65,7 @@ describe('catalog editor after a sales change', () => {
   });
 
   it('keeps the warning and the unsaved edits when the editor holds real changes', async () => {
-    render(<StripeTicketingWorkspace call={call} />);
+    render(<StripeTicketingWorkspace call={call} />, { wrapper: MemoryRouter });
     await screen.findByRole('heading', { name: 'Stripe sales' });
     fireEvent.change(screen.getByLabelText('Ticket name'), { target: { value: 'Unsaved early bird' } });
     fireEvent.click(screen.getByRole('button', { name: 'Reopen sales' }));
@@ -78,7 +79,7 @@ describe('catalog editor after a sales change', () => {
   });
 
   it('treats an edit typed back to the saved value as no edit', async () => {
-    render(<StripeTicketingWorkspace call={call} />);
+    render(<StripeTicketingWorkspace call={call} />, { wrapper: MemoryRouter });
     await screen.findByRole('heading', { name: 'Stripe sales' });
     fireEvent.change(screen.getByLabelText('Price (USD)'), { target: { value: '30' } });
     fireEvent.change(screen.getByLabelText('Price (USD)'), { target: { value: '25' } });
@@ -99,7 +100,7 @@ it('sends the revision the question was asked about, and shows the refusal with 
     if (body.action === 'pauseSales') throw Object.assign(new Error(message), { status: 409, code: 'stale-confirmation' });
     return answer(name, body);
   });
-  render(<StripeTicketingWorkspace call={call} />);
+  render(<StripeTicketingWorkspace call={call} />, { wrapper: MemoryRouter });
   await screen.findByRole('heading', { name: 'Stripe sales' });
   fireEvent.click(screen.getByRole('button', { name: 'Reopen sales' }));
   const dialog = screen.getByRole('dialog', { name: 'Reopen new ticket sales?' });
@@ -119,7 +120,7 @@ describe('ticket switches that are off', () => {
     [{ published: true, salesPaused: false }, []],
   ])('are named and open at the switch for %o', async (switches, off) => {
     saved = { ...CATALOG, ...switches };
-    render(<StripeTicketingWorkspace call={call} />);
+    render(<StripeTicketingWorkspace call={call} />, { wrapper: MemoryRouter });
     await screen.findByText('Test mode');
     expect(screen.queryAllByText(/Visitors cannot buy tickets/)).toHaveLength(off.length ? 1 : 0);
     for (const label of ['Publish tickets', 'Ticket sales']) {

@@ -129,6 +129,19 @@ describe('speaker email wording', () => {
     expect(invite.getByLabelText('Invitation')).toHaveFocus();
   });
 
+  it('lists the field that a refused preview names, linked to the field (issue 2622)', async () => {
+    serve({ preview: new AdminApiError({ code: 'bad-request', status: 400, message: 'invitation: unknown token {{nope}}' }) });
+    renderPage();
+    const invite = await invitationForm();
+    fireEvent.change(invite.getByLabelText('Invitation'), { target: { value: 'Join us {{nope}}' } });
+    fireEvent.click(invite.getByRole('button', { name: 'Preview' }));
+    const link = await invite.findByRole('button', { name: 'Invitation: unknown token {{nope}}' });
+    expect(invite.getByRole('alert')).toHaveTextContent('The preview was not prepared');
+    invite.getByLabelText('Subject').focus();
+    fireEvent.click(link);
+    expect(invite.getByLabelText('Invitation')).toHaveFocus();
+  });
+
   it('marks the field the server refused for an unknown token, moves focus there, and stores nothing', async () => {
     serve({
       saveTemplate: new AdminApiError({ code: 'bad-request', status: 400, message: 'invitation: unknown token {{nope}}' }),

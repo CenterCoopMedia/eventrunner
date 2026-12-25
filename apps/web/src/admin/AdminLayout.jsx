@@ -201,6 +201,7 @@ export const DOCKET = Object.freeze([
     items: [
       { to: 'attendees', label: 'Attendees', organizationLabel: 'Accounts', tier: 'staff' },
       { to: 'ticketing', label: 'Ticketing', tier: 'staff', conference: true },
+      { to: 'door', label: 'Door check-in', tier: 'staff', conference: true },
       { to: 'registration-form', label: 'Registration form', tier: 'operator', conference: true },
       { to: 'invoices', label: 'Invoices', tier: 'staff' },
       { to: 'badges', label: 'Badges', tier: 'staff', conference: true },
