@@ -118,8 +118,7 @@ export default function FooterLinkGroups({ label, groups, linkClass }) {
   if (groups.length === 0) return null;
   return (
     <nav aria-label={label} className="mt-sm">
-      {/* No more columns than groups, so a link has the room that is there. */}
-      <div className={`grid gap-sm sm:grid-cols-2 lg:gap-md ${groups.length > 3 ? 'lg:grid-cols-4' : groups.length > 2 ? 'lg:grid-cols-3' : ''}`}>
+      <div className="footer-groups grid gap-sm lg:gap-md">
         {groups.map(([name, links]) => (
           <FooterGroup key={name || 'ungrouped'} name={name} links={links} linkClass={linkClass} />
         ))}

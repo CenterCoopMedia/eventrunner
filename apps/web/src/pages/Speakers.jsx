@@ -81,9 +81,8 @@ export default function Speakers() {
               <LoadingState pageLoad label={text('Loading speakers…', 'Cargando…')} recover onRetry={onRetry} />
             </div>
           ) : speakers.length === 0 ? (
-            <div className="mt-lg">
+            <div className={look === 'centered' ? 'mt-lg text-center text-balance [--motif-side:center]' : 'mt-lg'}>
               <EmptyState
-                centered={look === 'centered'}
                 title={text('Speakers have not been announced yet', 'Todavía no se anunciaron ponentes')}
                 description={text('Speaker profiles appear here once they are published.', 'Los perfiles aparecerán aquí cuando se publiquen.')}
               />

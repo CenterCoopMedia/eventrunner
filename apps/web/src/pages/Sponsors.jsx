@@ -59,9 +59,8 @@ export default function Sponsors() {
               <LoadingState pageLoad label={text('Loading sponsors…', 'Cargando…')} recover onRetry={onRetry} />
             </div>
           ) : visible.length === 0 ? (
-            <div className="mt-lg">
+            <div className={look === 'centered' ? 'mt-lg text-center text-balance [--motif-side:center]' : 'mt-lg'}>
               <EmptyState
-                centered={look === 'centered'}
                 title={text('Sponsors have not been announced yet', 'Todavía no se anunciaron patrocinadores')}
                 description={text('Supporting organizations appear here once they are published.', 'Las organizaciones que apoyan el evento aparecerán aquí cuando se publiquen.')}
               />
