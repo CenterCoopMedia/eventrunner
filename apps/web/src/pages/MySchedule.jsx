@@ -325,8 +325,8 @@ export default function MySchedule() {
                 'Your account could not be loaded. Sessions saved to it are not shown here yet.',
                 'No se pudo cargar tu cuenta. Las sesiones guardadas en ella todavía no aparecen aquí.',
               ) : waitsForTicket(profile, attendeeAccess) ? text(
-                'This account has no ticket yet. Sessions you save stay on this device until it has one.',
-                'Esta cuenta todavía no tiene entrada. Las sesiones que guardes se quedan en este dispositivo hasta que la tenga.',
+                'This account has no ticket yet, so sessions you save stay on this device.',
+                'Esta cuenta todavía no tiene entrada, así que las sesiones que guardes se quedan en este dispositivo.',
               ) : text(
                 'This account does not have attendee access. Your browser saves stay on this device.',
                 'Esta cuenta no tiene acceso de asistente. Las sesiones guardadas en el navegador se quedan en este dispositivo.',
