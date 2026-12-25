@@ -708,6 +708,25 @@ test('routeMeta: direct language URLs use approved page and session text and rec
   assert.doesNotMatch(hidden.sent, /Privado|canonical|hreflang=/);
 });
 
+test('a built-in page has its Spanish name when its stored record has no id field (issue 2775)', async () => {
+  const event = { ...SITE_EVENT, contentLanguages: { default: 'en', available: ['en', 'es'] } };
+  const titleOf = async (path, id, changes = {}) => {
+    const { id: _id, ...record } = { ...SITE_DOCS[`cmsPages/${id}`], ...changes };
+    const handler = createRouteMetaHandler({
+      db: makeFakeDb({ ...SITE_DOCS, [`cmsPages/${id}`]: record }),
+      getConfig: async () => siteConfig({ event, features: { schedule: true, sponsors: true } }),
+      fetchTemplateFn,
+    });
+    const res = fakeRes();
+    await handler({ method: 'GET', path, originalUrl: `${path}?lang=es` }, res);
+    return res.sent.match(/<title>([^<]*) · /)?.[1];
+  };
+  assert.equal(await titleOf('/schedule', 'schedule'), 'Programa');
+  assert.equal(await titleOf('/sponsors', 'sponsors'), 'Patrocinadores');
+  assert.equal(await titleOf('/faq', 'faq'), 'Preguntas frecuentes');
+  assert.equal(await titleOf('/schedule', 'schedule', { label: 'What is on' }), 'What is on');
+});
+
 test('speaker, sponsor and update cards say English, because those records have no Spanish text', async () => {
   const docs = {
     ...SITE_DOCS,

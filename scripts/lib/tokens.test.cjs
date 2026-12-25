@@ -469,7 +469,7 @@ test('the bundled library retains 23 families and adds Cabin, Young Serif and Pl
   }
 });
 
-test('Young Serif is a bundled single-file set that no preset defaults to', () => {
+test('Young Serif is a bundled single-file set that only Playbill defaults to', () => {
   assert.ok(THEME_FONT_SET_IDS.includes('young-serif'));
   // One static file claims 400 700, so a bold heading uses its glyphs, never a synthesized bold.
   assert.deepEqual(FONT_SETS['young-serif'].faces, [{ file: 'young-serif-latin', weight: '400 700' }]);
@@ -486,10 +486,7 @@ test('Young Serif is a bundled single-file set that no preset defaults to', () =
   assert.match(bundled[0], /src: url\('\/fonts\/young-serif-latin\.woff2'\) format\('woff2'\);/);
   const file = path.join(__dirname, '..', '..', 'apps', 'web', 'public', 'fonts', 'young-serif-latin.woff2');
   assert.ok(fs.statSync(file).size < 60 * 1024, 'the Latin subset is under 60KB');
-  // Default themes and presets are unchanged: none names the new set.
-  for (const id of THEME_PRESET_IDS) {
-    assert.ok(!Object.values(getPreset(id).fonts || {}).includes('young-serif'), `${id} keeps its type map`);
-  }
+  assert.deepEqual(THEME_PRESET_IDS.filter((id) => Object.values(getPreset(id).fonts || {}).includes('young-serif')), ['playbill']);
 });
 
 test('every face a preset or an option names is a bundled set with a real file', () => {

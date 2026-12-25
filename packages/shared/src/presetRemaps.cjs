@@ -56,6 +56,7 @@ const PRESET_REMAPS = Object.freeze({
     '--hero-copy-border-inline-start': '0 solid transparent',
     '--hero-copy-pad-block-end': 'var(--space-2xl)',
     '--hero-title-size': 'clamp(2.7rem, 5.8vw, 5.75rem)',
+    '--hero-title-fit': '13cqi',
     '--hero-title-advance': '0.62',
     '--hero-title-style': 'normal',
     '--hero-title-weight': 'var(--weight-bold)',
@@ -1657,6 +1658,550 @@ const PRESET_REMAPS = Object.freeze({
             tokens: {
               '--nameplate-align': 'start',
               '--nameplate-rule-width': 'var(--rule-strong-width)',
+              '--nameplate-meta-placement': 'inline',
+            },
+          },
+          'stacked-with-deck': {
+            tokens: {
+              '--nameplate-align': 'start',
+              '--nameplate-rule-width': 'var(--rule-hairline-width)',
+              '--nameplate-meta-placement': 'block',
+              '--nameplate-gap': 'var(--space-xs)',
+            },
+          },
+        },
+        component: {
+          'hairline-row': {
+            tokens: {
+              '--session-card-lead-scale': '1',
+              '--session-card-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+          'lead-and-rest': {
+            tokens: {
+              '--session-card-lead-scale': '1.35',
+              '--session-card-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+        },
+        longReadOpening: {
+          'drop-cap': {
+            tokens: {
+              '--drop-cap-float': 'left',
+              '--drop-cap-size': '3.1em',
+              '--drop-cap-pad-inline-end': 'var(--space-xs)',
+            },
+          },
+          standfirst: {
+            tokens: {
+              '--long-read-opening-size': 'var(--text-lead)',
+              '--long-read-opening-leading': 'var(--text-lead-leading)',
+            },
+          },
+          plain: {
+            tokens: {
+              '--drop-cap-float': 'none',
+            },
+          },
+        },
+        quote: {
+          'ruled-with-mark': {
+            tokens: {
+              '--pull-quote-rule-block-width': 'var(--rule-strong-width)',
+            },
+          },
+          'side-rule': {
+            tokens: {
+              '--pull-quote-rule-block-width': '0',
+              '--pull-quote-rule-inline-width': 'var(--rule-strong-width)',
+              '--pull-quote-pad-inline': 'var(--space-md)',
+              '--pull-quote-mark-display': 'none',
+              '--pull-quote-quotes-display': 'inline',
+            },
+          },
+          'mark-only': {
+            tokens: {
+              '--pull-quote-rule-block-width': '0',
+            },
+          },
+        },
+        directory: {
+          'portrait-shelf': {
+            tokens: {
+              '--directory-portrait-aspect': '1 / 1',
+            },
+          },
+          'tall-portraits': {
+            tokens: {
+              '--directory-portrait-aspect': '3 / 4',
+            },
+          },
+        },
+        sectionBoundary: {
+          'rule-and-folio': {
+            tokens: {
+              '--section-folio-display': 'inline',
+            },
+          },
+          'rule-only': {
+            tokens: {
+              '--section-folio-display': 'none',
+            },
+          },
+          'folio-in-margin': {
+            tokens: {
+              '--section-folio-placement': 'margin',
+            },
+          },
+        },
+        tableRules: {
+          'hairline-rows': {
+            tokens: {
+              '--table-head-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+          'ruled-head': {
+            tokens: {
+              '--table-head-rule-width': 'var(--rule-strong-width)',
+            },
+          },
+          'full-grid': {
+            tokens: {
+              '--table-column-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+        },
+      },
+    },
+    listings: {
+      tokens: {
+        '--folio-font': 'var(--font-data)',
+        '--section-rule-width': 'var(--rule-strong-width)',
+        '--definition-list-term-width': '10rem',
+        '--pull-quote-mark-display': 'block',
+        '--pull-quote-quotes-display': 'none',
+        '--pull-quote-pad-block': 'var(--space-lg)',
+        '--notice-bar-urgent-rule-width': 'var(--rule-nameplate-width)',
+        '--hero-title-weight': 'var(--weight-bold)',
+        '--hero-title-tracking': '-.01em',
+        '--hero-title-size': 'clamp(2.75rem, 6vw, 5.75rem)',
+        '--hero-title-advance': '.43',
+        '--hero-rule-block-start': '0 solid transparent',
+        '--hero-veil-background': 'none',
+        '--hero-art-width': '56%',
+        '--standfirst-font': 'var(--font-body)',
+        '--standfirst-weight': 'var(--weight-regular)',
+        '--home-heading-tracking': '-.005em',
+        '--home-heading-size': 'clamp(2.25rem, 3.4vw, 3rem)',
+        '--home-heading-leading': '1',
+        '--home-band-ground': 'transparent',
+        '--home-grid-image': 'none',
+        '--home-card-edge-width': '0px',
+        '--home-card-radius': '0',
+        '--home-card-shadow': 'none',
+        '--home-figure-font': 'var(--font-heading)',
+        '--home-figure-weight': '700',
+        '--home-figure-tracking': '-.01em',
+        '--home-figure-color': 'rgb(var(--color-text-primary-rgb))',
+        '--home-figure-size': '3.25rem',
+        '--home-figure-leading': '1',
+        '--home-timeline-line-width': '0px',
+        '--home-timeline-stop-display': 'none',
+        '--home-day-figure-size': '2.5rem',
+      },
+      options: {
+        headingFace: {
+          'archivo-condensed': {
+            fonts: {
+              heading: 'archivo-condensed',
+            },
+          },
+          'plex-sans': {
+            fonts: {
+              heading: 'plex-sans',
+            },
+          },
+          overpass: {
+            fonts: {
+              heading: 'overpass',
+            },
+          },
+        },
+        nameplate: {
+          'rule-bounded-bar': {
+            tokens: {
+              '--nameplate-align': 'start',
+              '--nameplate-rule-width': 'var(--rule-strong-width)',
+              '--nameplate-meta-placement': 'inline',
+            },
+          },
+          'open-bar': {
+            tokens: {
+              '--nameplate-align': 'start',
+              '--nameplate-rule-width': '0',
+              '--nameplate-meta-placement': 'inline',
+            },
+          },
+          'stacked-with-deck': {
+            tokens: {
+              '--nameplate-align': 'start',
+              '--nameplate-rule-width': 'var(--rule-hairline-width)',
+              '--nameplate-meta-placement': 'block',
+              '--nameplate-gap': 'var(--space-xs)',
+            },
+          },
+        },
+        component: {
+          'hairline-row': {
+            tokens: {
+              '--session-card-lead-scale': '1',
+              '--session-card-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+          'lead-and-rest': {
+            tokens: {
+              '--session-card-lead-scale': '1.35',
+              '--session-card-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+        },
+        longReadOpening: {
+          'drop-cap': {
+            tokens: {
+              '--drop-cap-float': 'left',
+              '--drop-cap-size': '3.1em',
+              '--drop-cap-pad-inline-end': 'var(--space-xs)',
+            },
+          },
+          standfirst: {
+            tokens: {
+              '--long-read-opening-size': 'var(--text-lead)',
+              '--long-read-opening-leading': 'var(--text-lead-leading)',
+            },
+          },
+          plain: {
+            tokens: {
+              '--drop-cap-float': 'none',
+            },
+          },
+        },
+        quote: {
+          'ruled-with-mark': {
+            tokens: {
+              '--pull-quote-rule-block-width': 'var(--rule-strong-width)',
+            },
+          },
+          'side-rule': {
+            tokens: {
+              '--pull-quote-rule-block-width': '0',
+              '--pull-quote-rule-inline-width': 'var(--rule-strong-width)',
+              '--pull-quote-pad-inline': 'var(--space-md)',
+              '--pull-quote-mark-display': 'none',
+              '--pull-quote-quotes-display': 'inline',
+            },
+          },
+          'mark-only': {
+            tokens: {
+              '--pull-quote-rule-block-width': '0',
+            },
+          },
+        },
+        directory: {
+          'portrait-shelf': {
+            tokens: {
+              '--directory-portrait-aspect': '1 / 1',
+            },
+          },
+          'tall-portraits': {
+            tokens: {
+              '--directory-portrait-aspect': '3 / 4',
+            },
+          },
+        },
+        sectionBoundary: {
+          'rule-and-folio': {
+            tokens: {
+              '--section-folio-display': 'inline',
+            },
+          },
+          'rule-only': {
+            tokens: {
+              '--section-folio-display': 'none',
+            },
+          },
+          'folio-in-margin': {
+            tokens: {
+              '--section-folio-placement': 'margin',
+            },
+          },
+        },
+        tableRules: {
+          'hairline-rows': {
+            tokens: {
+              '--table-head-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+          'ruled-head': {
+            tokens: {
+              '--table-head-rule-width': 'var(--rule-strong-width)',
+            },
+          },
+          'full-grid': {
+            tokens: {
+              '--table-column-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+        },
+      },
+    },
+    playbill: {
+      tokens: {
+        '--folio-font': 'var(--font-data)',
+        '--section-rule-width': 'var(--rule-hairline-width)',
+        '--definition-list-term-width': '10rem',
+        '--pull-quote-mark-display': 'block',
+        '--pull-quote-quotes-display': 'none',
+        '--pull-quote-pad-block': 'var(--space-lg)',
+        '--notice-bar-urgent-rule-width': 'var(--rule-nameplate-width)',
+        '--hero-title-weight': 'var(--weight-regular)',
+        '--hero-title-tracking': '-.01em',
+        '--hero-title-size': 'clamp(2.5rem, 5.4vw, 5rem)',
+        '--hero-title-advance': '.54',
+        '--hero-rule-block-start': '0 solid transparent',
+        '--hero-veil-background': 'none',
+        '--hero-art-width': '56%',
+        '--standfirst-font': 'var(--font-body)',
+        '--standfirst-weight': 'var(--weight-regular)',
+        '--home-heading-tracking': '-.005em',
+        '--home-heading-size': 'clamp(2rem, 3.4vw, 2.875rem)',
+        '--home-heading-leading': '1.1',
+        '--home-band-ground': 'transparent',
+        '--home-grid-image': 'none',
+        '--home-card-edge-width': '0px',
+        '--home-card-radius': '0',
+        '--home-card-shadow': 'none',
+        '--home-figure-font': 'var(--font-heading)',
+        '--home-figure-weight': '400',
+        '--home-figure-tracking': '0',
+        '--home-figure-color': 'rgb(var(--color-text-primary-rgb))',
+        '--home-figure-size': '3.25rem',
+        '--home-figure-leading': '1',
+        '--home-timeline-line-width': '0px',
+        '--home-timeline-stop-display': 'none',
+        '--home-day-figure-size': '2.25rem',
+      },
+      options: {
+        headingFace: {
+          'young-serif': {
+            fonts: {
+              heading: 'young-serif',
+            },
+          },
+          'caslon-display': {
+            fonts: {
+              heading: 'caslon-display',
+            },
+          },
+          baskerville: {
+            fonts: {
+              heading: 'baskerville',
+            },
+          },
+        },
+        nameplate: {
+          'centered-title': {
+            tokens: {
+              '--nameplate-align': 'center',
+              '--nameplate-rule-width': 'var(--rule-hairline-width)',
+              '--nameplate-meta-placement': 'block',
+              '--nameplate-gap': 'var(--space-xs)',
+            },
+          },
+          'rule-bounded-bar': {
+            tokens: {
+              '--nameplate-align': 'start',
+              '--nameplate-rule-width': 'var(--rule-strong-width)',
+              '--nameplate-meta-placement': 'inline',
+            },
+          },
+          'open-bar': {
+            tokens: {
+              '--nameplate-align': 'start',
+              '--nameplate-rule-width': '0',
+              '--nameplate-meta-placement': 'inline',
+            },
+          },
+        },
+        component: {
+          'hairline-row': {
+            tokens: {
+              '--session-card-lead-scale': '1',
+              '--session-card-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+          'lead-and-rest': {
+            tokens: {
+              '--session-card-lead-scale': '1.35',
+              '--session-card-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+        },
+        longReadOpening: {
+          'drop-cap': {
+            tokens: {
+              '--drop-cap-float': 'left',
+              '--drop-cap-size': '3.1em',
+              '--drop-cap-pad-inline-end': 'var(--space-xs)',
+            },
+          },
+          standfirst: {
+            tokens: {
+              '--long-read-opening-size': 'var(--text-lead)',
+              '--long-read-opening-leading': 'var(--text-lead-leading)',
+            },
+          },
+          plain: {
+            tokens: {
+              '--drop-cap-float': 'none',
+            },
+          },
+        },
+        quote: {
+          'ruled-with-mark': {
+            tokens: {
+              '--pull-quote-rule-block-width': 'var(--rule-strong-width)',
+            },
+          },
+          'side-rule': {
+            tokens: {
+              '--pull-quote-rule-block-width': '0',
+              '--pull-quote-rule-inline-width': 'var(--rule-strong-width)',
+              '--pull-quote-pad-inline': 'var(--space-md)',
+              '--pull-quote-mark-display': 'none',
+              '--pull-quote-quotes-display': 'inline',
+            },
+          },
+          'mark-only': {
+            tokens: {
+              '--pull-quote-rule-block-width': '0',
+            },
+          },
+        },
+        directory: {
+          'portrait-shelf': {
+            tokens: {
+              '--directory-portrait-aspect': '1 / 1',
+            },
+          },
+          'tall-portraits': {
+            tokens: {
+              '--directory-portrait-aspect': '3 / 4',
+            },
+          },
+        },
+        sectionBoundary: {
+          'rule-and-folio': {
+            tokens: {
+              '--section-folio-display': 'inline',
+            },
+          },
+          'rule-only': {
+            tokens: {
+              '--section-folio-display': 'none',
+            },
+          },
+          'folio-in-margin': {
+            tokens: {
+              '--section-folio-placement': 'margin',
+            },
+          },
+        },
+        tableRules: {
+          'hairline-rows': {
+            tokens: {
+              '--table-head-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+          'ruled-head': {
+            tokens: {
+              '--table-head-rule-width': 'var(--rule-strong-width)',
+            },
+          },
+          'full-grid': {
+            tokens: {
+              '--table-column-rule-width': 'var(--rule-hairline-width)',
+            },
+          },
+        },
+      },
+    },
+    mosaic: {
+      tokens: {
+        '--folio-font': 'var(--font-data)',
+        '--section-rule-width': '0px',
+        '--definition-list-term-width': '10rem',
+        '--pull-quote-mark-display': 'block',
+        '--pull-quote-quotes-display': 'none',
+        '--pull-quote-pad-block': 'var(--space-lg)',
+        '--notice-bar-urgent-rule-width': 'var(--rule-nameplate-width)',
+        '--hero-title-weight': 'var(--weight-bold)',
+        '--hero-title-tracking': '-.015em',
+        '--hero-title-size': 'clamp(3.25rem, 7.4vw, 7rem)',
+        '--hero-title-advance': '.43',
+        '--hero-rule-block-start': '0 solid transparent',
+        '--hero-veil-background': 'none',
+        '--hero-art-width': '56%',
+        '--standfirst-font': 'var(--font-body)',
+        '--standfirst-weight': 'var(--weight-regular)',
+        '--home-heading-tracking': '-.01em',
+        '--home-heading-size': 'clamp(2.4rem, 4vw, 3.4rem)',
+        '--home-heading-leading': '.98',
+        '--home-band-ground': 'transparent',
+        '--home-grid-image': 'none',
+        '--home-card-edge-width': '0px',
+        '--home-card-radius': '0',
+        '--home-card-shadow': 'none',
+        '--home-figure-font': 'var(--font-heading)',
+        '--home-figure-weight': '700',
+        '--home-figure-tracking': '-.01em',
+        '--home-figure-color': 'rgb(var(--color-text-primary-rgb))',
+        '--home-figure-size': '3.25rem',
+        '--home-figure-leading': '1',
+        '--home-timeline-line-width': '0px',
+        '--home-timeline-stop-display': 'none',
+        '--home-day-figure-size': '3.5rem',
+        '--hero-title-fit': '15cqi',
+      },
+      options: {
+        headingFace: {
+          'archivo-condensed': {
+            fonts: {
+              heading: 'archivo-condensed',
+            },
+          },
+          'libre-franklin': {
+            fonts: {
+              heading: 'libre-franklin',
+            },
+          },
+          overpass: {
+            fonts: {
+              heading: 'overpass',
+            },
+          },
+        },
+        nameplate: {
+          'rule-bounded-bar': {
+            tokens: {
+              '--nameplate-align': 'start',
+              '--nameplate-rule-width': 'var(--rule-strong-width)',
+              '--nameplate-meta-placement': 'inline',
+            },
+          },
+          'open-bar': {
+            tokens: {
+              '--nameplate-align': 'start',
+              '--nameplate-rule-width': '0',
               '--nameplate-meta-placement': 'inline',
             },
           },

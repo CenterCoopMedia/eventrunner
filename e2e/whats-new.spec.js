@@ -24,6 +24,12 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
       await endTour.click();
       if (width < 1024) {
         await expect(menu).toHaveAccessibleDescription('New features to read');
+        // The mark stands inside the bar, beside the button and not over it.
+        const mark = await page.locator('.admin-mobile-docket .admin-unread-mark').boundingBox();
+        const [button, bar] = [await menu.boundingBox(), await page.locator('.admin-rail').boundingBox()];
+        expect(mark.x + mark.width).toBeLessThanOrEqual(button.x);
+        expect(mark.y).toBeGreaterThanOrEqual(bar.y + 4);
+        expect(mark.y + mark.height).toBeLessThanOrEqual(bar.y + bar.height - 4);
         await menu.click();
       }
       await expect(news).toHaveAccessibleDescription('New features to read');

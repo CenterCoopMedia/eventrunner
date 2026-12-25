@@ -13,6 +13,7 @@ const {
   getPreset,
   resolveLegacyColors,
   resolveShape,
+  resolveSiteStyle,
 } = require('shared/theme');
 
 test('the default theme passes the real config/theme validator', () => {
@@ -51,6 +52,12 @@ test('a new site starts on the phone header that follows its languages (issue 20
 
 test('a new site starts on the centered home page (issue 2055)', () => {
   assert.equal(defaultTheme().homeLook, 'centered');
+});
+
+test('a new site starts on session cards, and a theme with no saved layout draws the list (issue 2745)', () => {
+  assert.equal(resolveSiteStyle(defaultTheme()).scheduleLayout, 'cards');
+  const { scheduleLayout: _layout, ...saved } = defaultTheme();
+  assert.equal(resolveSiteStyle(saved).scheduleLayout, 'list');
 });
 
 test('the seed starts on the default preset, with its palette materialized', () => {

@@ -186,6 +186,75 @@ const PRESET_APPEARANCE = Object.freeze({
     },
     homeForm: 'wall-label',
   },
+  listings: {
+    id: 'listings',
+    shape: {
+      radius: 'sharp',
+      texture: 'flat',
+      density: 'tight',
+    },
+    motifSet: 'none',
+    optionDefaults: {
+      headingFace: 'archivo-condensed',
+      nameplate: 'rule-bounded-bar',
+      component: 'hairline-row',
+      longReadOpening: 'standfirst',
+      quote: 'side-rule',
+      directory: 'portrait-shelf',
+      sectionBoundary: 'rule-only',
+      tableRules: 'ruled-head',
+    },
+    siteStyle: {
+      scheduleLayout: 'cards',
+    },
+    homeForm: 'lower-third',
+  },
+  playbill: {
+    id: 'playbill',
+    shape: {
+      radius: 'sharp',
+      texture: 'flat',
+      density: 'airy',
+    },
+    motifSet: 'none',
+    optionDefaults: {
+      headingFace: 'young-serif',
+      nameplate: 'centered-title',
+      component: 'hairline-row',
+      longReadOpening: 'standfirst',
+      quote: 'side-rule',
+      directory: 'portrait-shelf',
+      sectionBoundary: 'rule-only',
+      tableRules: 'ruled-head',
+    },
+    siteStyle: {
+      scheduleLayout: 'cards',
+    },
+    homeForm: 'title-page',
+  },
+  mosaic: {
+    id: 'mosaic',
+    shape: {
+      radius: 'sharp',
+      texture: 'flat',
+      density: 'comfortable',
+    },
+    motifSet: 'none',
+    optionDefaults: {
+      headingFace: 'archivo-condensed',
+      nameplate: 'open-bar',
+      component: 'hairline-row',
+      longReadOpening: 'standfirst',
+      quote: 'side-rule',
+      directory: 'portrait-shelf',
+      sectionBoundary: 'rule-only',
+      tableRules: 'ruled-head',
+    },
+    siteStyle: {
+      scheduleLayout: 'cards',
+    },
+    homeForm: 'tiles',
+  },
   nclocal: {
     id: 'nclocal',
     shape: {

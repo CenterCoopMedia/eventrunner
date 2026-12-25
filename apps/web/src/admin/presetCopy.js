@@ -1168,6 +1168,435 @@ export const PRESET_COPY = Object.freeze({
       },
     },
   },
+  listings: {
+    label: 'Listings',
+    summary: 'A broadcast guide: Condensed bold headlines on solid plates, and every block set as a line with its label at the left.',
+    bestFor: 'Use this style for media events, broadcast conferences and public media gatherings.',
+    options: {
+      headingFace: {
+        label: 'Heading face',
+        prompt: 'Choose the headline typeface.',
+        choices: {
+          'archivo-condensed': {
+            label: 'Archivo bold condensed',
+            why: 'Uses the condensed sans-serif of broadcast graphics. A long name then fits on its plate.',
+          },
+          'plex-sans': {
+            label: 'IBM Plex Sans',
+            why: 'Uses the same sans-serif as the text, for a quieter guide.',
+          },
+          overpass: {
+            label: 'Overpass',
+            why: 'Uses the wide sans-serif of road signs for short names.',
+          },
+        },
+      },
+      nameplate: {
+        label: 'Header style',
+        prompt: 'Choose the header layout.',
+        choices: {
+          'rule-bounded-bar': {
+            label: 'Rule-bounded bar',
+            why: 'Places the event name at the left and dates at the right. A strong rule closes the header.',
+          },
+          'open-bar': {
+            label: 'Open bar',
+            why: 'Places the event name at the left with no rule below the header.',
+          },
+          'stacked-with-deck': {
+            label: 'Stacked with a deck',
+            why: 'Places the event name above a short factual description. A hairline rule closes the header.',
+          },
+        },
+      },
+      component: {
+        label: 'Schedule style',
+        prompt: 'Choose the schedule row style.',
+        choices: {
+          'hairline-row': {
+            label: 'Hairline row',
+            why: 'Uses one row for the title, time, track, and speaker. Hairline rules separate the rows.',
+          },
+          'lead-and-rest': {
+            label: 'Lead and rest',
+            why: 'Makes the first session larger than the remaining sessions. Use it when one session must lead the list.',
+          },
+        },
+      },
+      longReadOpening: {
+        label: 'Long read opening',
+        prompt: 'Choose how the first paragraph of a Long read page opens.',
+        choices: {
+          'drop-cap': {
+            label: 'Drop cap',
+            why: 'Enlarges the first letter of the first paragraph to the height of three lines, in the heading typeface.',
+          },
+          standfirst: {
+            label: 'Standfirst',
+            why: 'Sets the first paragraph at the lead size, as a summary of the page.',
+          },
+          plain: {
+            label: 'Plain',
+            why: 'Keeps the first paragraph at body size with no drop cap.',
+          },
+        },
+      },
+      quote: {
+        label: 'Quote device',
+        prompt: 'Choose how a quoted sentence is set.',
+        choices: {
+          'ruled-with-mark': {
+            label: 'Ruled with an opening mark',
+            why: 'Sets the quote between strong rules with a large opening mark in the heading typeface.',
+          },
+          'side-rule': {
+            label: 'Side rule',
+            why: 'Sets the quote beside one strong rule with no rules above or below; the quotation marks sit inline around the sentence.',
+          },
+          'mark-only': {
+            label: 'Opening mark only',
+            why: 'Sets the quote with the large opening mark and no rules.',
+          },
+        },
+      },
+      directory: {
+        label: 'Directory style',
+        prompt: 'Choose how the speaker shelf and the attendee index are set.',
+        choices: {
+          'portrait-shelf': {
+            label: 'Portrait shelf',
+            why: 'Sets square portraits on the alternate ground, ruled at the hairline.',
+          },
+          'tall-portraits': {
+            label: 'Tall portraits',
+            why: 'Sets portraits at three by four, like a profile picture in a print feature.',
+          },
+        },
+      },
+      sectionBoundary: {
+        label: 'Section boundary',
+        prompt: 'Choose how a section heading is ruled and labelled.',
+        choices: {
+          'rule-and-folio': {
+            label: 'Rule and folio',
+            why: 'Draws the section rule with the folio at the far end of the heading line.',
+          },
+          'rule-only': {
+            label: 'Rule only',
+            why: 'Draws the section rule and hides the folio beside the heading.',
+          },
+          'folio-in-margin': {
+            label: 'Folio in the margin',
+            why: 'Places the folio where the margin column opens beside the text measure on wide screens. On narrow screens it returns to the end of the line.',
+          },
+        },
+      },
+      tableRules: {
+        label: 'Table rules',
+        prompt: 'Choose how a table is ruled.',
+        choices: {
+          'hairline-rows': {
+            label: 'Hairline rows',
+            why: 'Rules the rows and the head at the hairline and draws no column rules.',
+          },
+          'ruled-head': {
+            label: 'Ruled head',
+            why: 'Closes the head with a strong rule and rules the rows at the hairline, with no column rules.',
+          },
+          'full-grid': {
+            label: 'Full grid',
+            why: 'Rules the rows and the columns at the hairline, with the head closed at the width the style sets.',
+          },
+        },
+      },
+    },
+  },
+  playbill: {
+    label: 'Playbill',
+    summary: 'A theater program: A centered title page in a warm serif beside the picture, and the event as a running order with dotted lines.',
+    bestFor: 'Use this style for performing arts events, festivals, awards evenings and community celebrations.',
+    options: {
+      headingFace: {
+        label: 'Heading face',
+        prompt: 'Choose the headline typeface.',
+        choices: {
+          'young-serif': {
+            label: 'Young Serif',
+            why: 'Uses the heavy, warm serif of a playhouse poster.',
+          },
+          'caslon-display': {
+            label: 'Caslon display',
+            why: 'Uses a fine serif with strong contrast for a formal evening.',
+          },
+          baskerville: {
+            label: 'Baskerville',
+            why: 'Uses a wide, even serif for short names.',
+          },
+        },
+      },
+      nameplate: {
+        label: 'Header style',
+        prompt: 'Choose the header layout.',
+        choices: {
+          'centered-title': {
+            label: 'Centered title',
+            why: 'Centers the event name above its dates. A hairline rule closes the header.',
+          },
+          'rule-bounded-bar': {
+            label: 'Rule-bounded bar',
+            why: 'Places the event name at the left and dates at the right. A strong rule closes the header.',
+          },
+          'open-bar': {
+            label: 'Open bar',
+            why: 'Places the event name at the left with no rule below the header.',
+          },
+        },
+      },
+      component: {
+        label: 'Schedule style',
+        prompt: 'Choose the schedule row style.',
+        choices: {
+          'hairline-row': {
+            label: 'Hairline row',
+            why: 'Uses one row for the title, time, track, and speaker. Hairline rules separate the rows.',
+          },
+          'lead-and-rest': {
+            label: 'Lead and rest',
+            why: 'Makes the first session larger than the remaining sessions. Use it when one session must lead the list.',
+          },
+        },
+      },
+      longReadOpening: {
+        label: 'Long read opening',
+        prompt: 'Choose how the first paragraph of a Long read page opens.',
+        choices: {
+          'drop-cap': {
+            label: 'Drop cap',
+            why: 'Enlarges the first letter of the first paragraph to the height of three lines, in the heading typeface.',
+          },
+          standfirst: {
+            label: 'Standfirst',
+            why: 'Sets the first paragraph at the lead size, as a summary of the page.',
+          },
+          plain: {
+            label: 'Plain',
+            why: 'Keeps the first paragraph at body size with no drop cap.',
+          },
+        },
+      },
+      quote: {
+        label: 'Quote device',
+        prompt: 'Choose how a quoted sentence is set.',
+        choices: {
+          'ruled-with-mark': {
+            label: 'Ruled with an opening mark',
+            why: 'Sets the quote between strong rules with a large opening mark in the heading typeface.',
+          },
+          'side-rule': {
+            label: 'Side rule',
+            why: 'Sets the quote beside one strong rule with no rules above or below; the quotation marks sit inline around the sentence.',
+          },
+          'mark-only': {
+            label: 'Opening mark only',
+            why: 'Sets the quote with the large opening mark and no rules.',
+          },
+        },
+      },
+      directory: {
+        label: 'Directory style',
+        prompt: 'Choose how the speaker shelf and the attendee index are set.',
+        choices: {
+          'portrait-shelf': {
+            label: 'Portrait shelf',
+            why: 'Sets square portraits on the alternate ground, ruled at the hairline.',
+          },
+          'tall-portraits': {
+            label: 'Tall portraits',
+            why: 'Sets portraits at three by four, like a profile picture in a print feature.',
+          },
+        },
+      },
+      sectionBoundary: {
+        label: 'Section boundary',
+        prompt: 'Choose how a section heading is ruled and labelled.',
+        choices: {
+          'rule-and-folio': {
+            label: 'Rule and folio',
+            why: 'Draws the section rule with the folio at the far end of the heading line.',
+          },
+          'rule-only': {
+            label: 'Rule only',
+            why: 'Draws the section rule and hides the folio beside the heading.',
+          },
+          'folio-in-margin': {
+            label: 'Folio in the margin',
+            why: 'Places the folio where the margin column opens beside the text measure on wide screens. On narrow screens it returns to the end of the line.',
+          },
+        },
+      },
+      tableRules: {
+        label: 'Table rules',
+        prompt: 'Choose how a table is ruled.',
+        choices: {
+          'hairline-rows': {
+            label: 'Hairline rows',
+            why: 'Rules the rows and the head at the hairline and draws no column rules.',
+          },
+          'ruled-head': {
+            label: 'Ruled head',
+            why: 'Closes the head with a strong rule and rules the rows at the hairline, with no column rules.',
+          },
+          'full-grid': {
+            label: 'Full grid',
+            why: 'Rules the rows and the columns at the hairline, with the head closed at the width the style sets.',
+          },
+        },
+      },
+    },
+  },
+  mosaic: {
+    label: 'Mosaic',
+    summary: 'A wall of flat color tiles drawn from the event\'s own colors, with condensed bold headlines and square corners.',
+    bestFor: 'Use this style for festivals, community events and build weeks, also when you have no photos.',
+    options: {
+      headingFace: {
+        label: 'Heading face',
+        prompt: 'Choose the headline typeface.',
+        choices: {
+          'archivo-condensed': {
+            label: 'Archivo bold condensed',
+            why: 'Uses a condensed bold sans-serif. A long name then stays large beside the tiles.',
+          },
+          'libre-franklin': {
+            label: 'Libre Franklin',
+            why: 'Uses the same sans-serif as the text, for a calmer page.',
+          },
+          overpass: {
+            label: 'Overpass',
+            why: 'Uses the wide, round sans-serif of road signs for short names.',
+          },
+        },
+      },
+      nameplate: {
+        label: 'Header style',
+        prompt: 'Choose the header layout.',
+        choices: {
+          'rule-bounded-bar': {
+            label: 'Rule-bounded bar',
+            why: 'Places the event name at the left and dates at the right. A strong rule closes the header.',
+          },
+          'open-bar': {
+            label: 'Open bar',
+            why: 'Places the event name at the left with no rule below the header.',
+          },
+          'stacked-with-deck': {
+            label: 'Stacked with a deck',
+            why: 'Places the event name above a short factual description. A hairline rule closes the header.',
+          },
+        },
+      },
+      component: {
+        label: 'Schedule style',
+        prompt: 'Choose the schedule row style.',
+        choices: {
+          'hairline-row': {
+            label: 'Hairline row',
+            why: 'Uses one row for the title, time, track, and speaker. Hairline rules separate the rows.',
+          },
+          'lead-and-rest': {
+            label: 'Lead and rest',
+            why: 'Makes the first session larger than the remaining sessions. Use it when one session must lead the list.',
+          },
+        },
+      },
+      longReadOpening: {
+        label: 'Long read opening',
+        prompt: 'Choose how the first paragraph of a Long read page opens.',
+        choices: {
+          'drop-cap': {
+            label: 'Drop cap',
+            why: 'Enlarges the first letter of the first paragraph to the height of three lines, in the heading typeface.',
+          },
+          standfirst: {
+            label: 'Standfirst',
+            why: 'Sets the first paragraph at the lead size, as a summary of the page.',
+          },
+          plain: {
+            label: 'Plain',
+            why: 'Keeps the first paragraph at body size with no drop cap.',
+          },
+        },
+      },
+      quote: {
+        label: 'Quote device',
+        prompt: 'Choose how a quoted sentence is set.',
+        choices: {
+          'ruled-with-mark': {
+            label: 'Ruled with an opening mark',
+            why: 'Sets the quote between strong rules with a large opening mark in the heading typeface.',
+          },
+          'side-rule': {
+            label: 'Side rule',
+            why: 'Sets the quote beside one strong rule with no rules above or below; the quotation marks sit inline around the sentence.',
+          },
+          'mark-only': {
+            label: 'Opening mark only',
+            why: 'Sets the quote with the large opening mark and no rules.',
+          },
+        },
+      },
+      directory: {
+        label: 'Directory style',
+        prompt: 'Choose how the speaker shelf and the attendee index are set.',
+        choices: {
+          'portrait-shelf': {
+            label: 'Portrait shelf',
+            why: 'Sets square portraits on the alternate ground, ruled at the hairline.',
+          },
+          'tall-portraits': {
+            label: 'Tall portraits',
+            why: 'Sets portraits at three by four, like a profile picture in a print feature.',
+          },
+        },
+      },
+      sectionBoundary: {
+        label: 'Section boundary',
+        prompt: 'Choose how a section heading is ruled and labelled.',
+        choices: {
+          'rule-and-folio': {
+            label: 'Rule and folio',
+            why: 'Draws the section rule with the folio at the far end of the heading line.',
+          },
+          'rule-only': {
+            label: 'Rule only',
+            why: 'Draws the section rule and hides the folio beside the heading.',
+          },
+          'folio-in-margin': {
+            label: 'Folio in the margin',
+            why: 'Places the folio where the margin column opens beside the text measure on wide screens. On narrow screens it returns to the end of the line.',
+          },
+        },
+      },
+      tableRules: {
+        label: 'Table rules',
+        prompt: 'Choose how a table is ruled.',
+        choices: {
+          'hairline-rows': {
+            label: 'Hairline rows',
+            why: 'Rules the rows and the head at the hairline and draws no column rules.',
+          },
+          'ruled-head': {
+            label: 'Ruled head',
+            why: 'Closes the head with a strong rule and rules the rows at the hairline, with no column rules.',
+          },
+          'full-grid': {
+            label: 'Full grid',
+            why: 'Rules the rows and the columns at the hairline, with the head closed at the width the style sets.',
+          },
+        },
+      },
+    },
+  },
   nclocal: {
     label: 'NC Local',
     summary: 'NC Local\'s own look: deep teal, soft lavender, warm surfaces and broad serif headlines beside a large photo.',

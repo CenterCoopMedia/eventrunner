@@ -357,7 +357,8 @@ function MoreMenu({ items, active, label }) {
 export default function Layout() {
   const { eventConfig, features, theme } = useEventConfig();
   const lookInUse = siteLookInUse(theme);
-  useLayoutEffect(() => { if (lookInUse) linkSiteLook(); }, [lookInUse]);
+  const preset = theme?.preset;
+  useLayoutEffect(() => { if (lookInUse) linkSiteLook(preset); }, [lookInUse, preset]);
   const { pages, getPage, getSectionBlocks } = usePublicContent();
   const { available, language, text } = usePublicLanguage();
   const { user, loading: authLoading, authStalled } = useAuth();
