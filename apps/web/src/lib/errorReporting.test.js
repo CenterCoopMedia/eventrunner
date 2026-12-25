@@ -246,6 +246,16 @@ describe('reportFromRejectionEvent', () => {
     await reportFromRejectionEvent({ reason: { code: 42 } }, { env: ENV, fetchImpl });
     expect(JSON.parse(fetchImpl.calls[1].init.body).message).toBe('Unhandled promise rejection');
   });
+
+  it('does not report a request that ended with its page, by the name of the error and not its text', async () => {
+    const fetchImpl = fakeFetch();
+    const text = 'The user aborted a request.';
+    await reportFromRejectionEvent({ reason: new DOMException(text, 'AbortError') }, { env: ENV, fetchImpl });
+    expect(fetchImpl.calls).toHaveLength(0);
+
+    await reportFromRejectionEvent({ reason: new Error(text) }, { env: ENV, fetchImpl });
+    expect(JSON.parse(fetchImpl.calls[0].init.body).message).toBe(text);
+  });
 });
 
 // --- initErrorReporting -------------------------------------------------------------
