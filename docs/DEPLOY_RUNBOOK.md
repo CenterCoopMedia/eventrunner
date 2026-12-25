@@ -2447,10 +2447,11 @@ collection, and each function that changes public content replaces the version i
 the same commit. A build stores the versions with its copy of the content, and a
 page reads a collection only when its version is different. A build uses the
 versions only while `tracked` is set, so the saving starts with the first build
-after this step. A rollback to a release without this step (§8) covers every
-surface, so its pages read every collection again. Do not deploy older functions
-alone: they do not replace the versions, and pages of a newer build would keep
-their copy.
+after this step. Before functions from a release without this step take over (a
+revert on `main`), delete the document `config/content_versions`. Those functions
+do not replace the versions, and a page that is open would keep its copy. After
+the delete, open pages read every collection again, and builds stop using the
+versions until this step runs again.
 
 New client builds and retries dispatch both provisioning and deployment from `main`.
 A previous successful deployment is reusable only when GitHub proves that its commit

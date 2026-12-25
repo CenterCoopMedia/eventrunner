@@ -106,6 +106,20 @@ describe('published reads against the content versions', () => {
     expect(pages.confirmed).toHaveBeenLastCalledWith(true);
   });
 
+  it('leads to the documents the device may hold when it last knew a newer version', () => {
+    start('cmsPages');
+    start('cmsContent');
+    record({ cmsPages: 'p2' }, true);
+    expect(open()).toEqual([RECORD, 'cmsPages']);
+  });
+
+  it('reads the collections of an open page when the record is deleted', () => {
+    start('cmsPages');
+    record({ cmsPages: 'p1' });
+    record(null);
+    expect(open()).toEqual(['cmsPages']);
+  });
+
   it('leaves draft reads, and callers that need the documents, on the collection', () => {
     stops.push(subscribeContentCollection('cmsPages', 'draft', vi.fn(), undefined, undefined, vi.fn()));
     stops.push(subscribeContentCollection('cmsPages', 'published', vi.fn()));

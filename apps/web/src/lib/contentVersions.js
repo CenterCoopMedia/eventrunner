@@ -37,8 +37,11 @@ let detach = null;
 let last = null;
 
 function answer(watcher) {
-  if (last.fromCache) watcher.onCached();
-  else if (last.versions && same(last.versions, watcher.name)) watcher.onCurrent();
+  const current = last.versions && same(last.versions, watcher.name);
+  // Offline, a version known to be newer still leads to the collection: the
+  // device may hold its documents.
+  if (last.fromCache && (current || !last.versions)) watcher.onCached();
+  else if (current) watcher.onCurrent();
   else {
     watchers.delete(watcher);
     watcher.onChanged();
@@ -61,7 +64,7 @@ function stopWhenUnused() {
 /**
  * Compare one collection with the record, now and at each change of it.
  * `onChanged` is called once and ends the watch: the caller then reads the
- * collection. `onCached` says the device lost the server.
+ * collection. `onCached` says the device lost the server and knows no newer version.
  *
  * @param {string} name
  * @param {{ onCurrent: () => void, onChanged: () => void, onCached: () => void }} handlers
