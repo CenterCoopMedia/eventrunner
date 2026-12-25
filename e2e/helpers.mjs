@@ -42,7 +42,7 @@ export const MAIL_FILE = process.env.E2E_MAIL_FILE || null;
 
 /** One shared Admin SDK app for the whole worker (Playwright forks one Node process per worker). */
 export function adminApp() {
-  return getApps()[0] || initializeApp({ projectId: PROJECT_ID });
+  return getApps().find((app) => app.name === '[DEFAULT]') || initializeApp({ projectId: PROJECT_ID });
 }
 
 export function adminDb() {

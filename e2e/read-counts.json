@@ -1,0 +1,28 @@
+{
+  "idle Console job": {
+    "runApplicationRetention": 4,
+    "runBuildWatch": 2,
+    "runEmailReconcileDispatch": 1,
+    "runSiteHealth": 12,
+    "runTeamSyncDispatch": 1
+  },
+  "idle site job": {
+    "cleanupExpiredAuthChallenges": 5,
+    "cleanupStrandedPublishRows": 8,
+    "endExpiredStaffAccess": 1,
+    "processTicketSyncQueue": 2,
+    "processTicketSyncQueue, Stripe connected": 4,
+    "publishActiveAnnouncements": 2,
+    "runScheduledReminders": 22,
+    "webAddressCheck": 1
+  },
+  "site": {
+    "admin, open one text": 151,
+    "admin, publish one text": 24,
+    "admin, save one text": 4,
+    "admin, the open editor during that save and publish": 58,
+    "home page, first view": 9,
+    "home page, first view after one edit": 61,
+    "home page, its HTML from a cold server": 49
+  }
+}
