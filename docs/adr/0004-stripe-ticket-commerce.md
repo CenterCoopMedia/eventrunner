@@ -10,7 +10,9 @@
   a method from that set only when the organizer's account has it on. No card or bank data enters
   Event Runner.
 - An ACH payment settles days after Checkout completes. Its seats stay held until it settles and
-  are released if the bank refuses it. Invoice pay links take only methods that confirm at once.
+  are released if the bank refuses it. Ticket Checkout leaves ACH out when the first day that the
+  tickets admit is within five business days. Invoice pay links take only methods that confirm at
+  once.
 - The server is the only pricing authority. It prices tickets, add-ons and Event Runner promo
   codes from its private catalog inside the reservation transaction. Stripe's adaptive pricing,
   automatic tax and promotion codes stay off, and no client amount or Price ID is trusted.

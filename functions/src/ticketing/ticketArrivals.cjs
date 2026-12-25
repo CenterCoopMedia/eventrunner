@@ -49,6 +49,24 @@ function hasDayLeft(dayIds, at, event) {
   return eventDays(event).some((day) => dayIds.includes(day.id) && `${day.date}T${day.endTime}` >= `${local.date}T${local.time}`);
 }
 
+// A bank payment takes up to four business days to clear. The fifth covers a bank holiday.
+const BANK_BUSINESS_DAYS = 5;
+
+/**
+ * Whether a bank payment made at `at` clears before any of these seats first
+ * admits. Each seat has the days of its type; without `dayIds` it admits on
+ * every day of the event.
+ */
+function bankPaymentClears(seats, at, event) {
+  const last = new Date(`${localTime(at, event).date}T00:00:00Z`);
+  for (let left = BANK_BUSINESS_DAYS; left > 0;) {
+    last.setUTCDate(last.getUTCDate() + 1);
+    if (![0, 6].includes(last.getUTCDay())) left -= 1;
+  }
+  const until = last.toISOString().slice(0, 10);
+  return !eventDays(event).some((day) => day.date <= until && seats.some((seat) => !seat.dayIds || seat.dayIds.includes(day.id)));
+}
+
 /** The event day a moment belongs to (shared/zoneClock openDayAt). */
 function openDay(at, event) {
   const local = localTime(at, event);
@@ -71,4 +89,4 @@ function arrivalOnDay(ticket, at, event) {
   return arrivalsOf(ticket).find((arrival) => arrivalDay(dateOf(arrival.at), event) === day);
 }
 
-module.exports = { arrivalsOf, arrivalPatch, arrivalOnDay, dateOf, eventDayId, hasDayLeft, internals: { arrivalDay } };
+module.exports = { arrivalsOf, arrivalPatch, arrivalOnDay, bankPaymentClears, dateOf, eventDayId, hasDayLeft, internals: { arrivalDay } };

@@ -161,6 +161,35 @@ test('a try that never reached Stripe does not hold the seats after a refusal', 
   }
 });
 
+test('a refusal says when the request left no order or hold, and only then', async () => {
+  const types = [
+    { id: 'general', name: 'Free pass', unitAmount: 0, capacity: 100 },
+    { id: 'staff', name: 'Staff pass', unitAmount: 0, capacity: 1, emailEndings: ['example.org'] },
+    { id: 'paid', name: 'Paid pass', unitAmount: 1000, capacity: 100 },
+  ];
+  const line = (ticketTypeId, ...emails) => ({ ticketTypeId, quantity: emails.length, attendees: emails.map((email) => ({ ...PERSON, email })) });
+  const answers = [stripeSays(400, 'StripeInvalidRequestError'), new Error('Lost creation response')];
+  const { deps, db } = setup({ catalogPatch: { maxPerOrder: 2, ticketTypes: types }, create() { throw answers.shift(); } });
+  const refusalOf = async (body) => { const { error } = (await checkout(deps, body)).body; return [error.code, error.nothingHeld]; };
+  assert.deepEqual(await refusalOf(request({ lines: [line('general', 'a@example.com', 'a@example.com')] })), ['duplicate-free-recipient', true]);
+  assert.deepEqual(await refusalOf(request({ lines: [line('staff', 'a@example.com')] })), ['email-ending-required', true]);
+  assert.deepEqual(await refusalOf(request({ lines: [line('staff', 'a@example.org', 'b@example.org')] })), ['sold-out', true]);
+  assert.deepEqual(await refusalOf(request({ catalogRevision: 9 })), ['catalog-changed', true]);
+  assert.deepEqual(await refusalOf(request({ lines: [] })), ['invalid-checkout', true]);
+  assert.equal(db.ids('ticket_orders').length, 0);
+  assert.equal((await checkout(deps, request({ lines: [line('general', 'a@example.com', 'b@example.com')] }))).statusCode, 200);
+  assert.deepEqual(await refusalOf(request({ requestId: 'checkout-request-0002', lines: [line('general', 'c@example.com')] })), ['free-seat-limit', true]);
+  // Stripe refused the payment page, so this order gave its seats back. A repeat hears the same.
+  const paid = (requestId) => request({ requestId, lines: [line('paid', 'c@example.com')] });
+  assert.deepEqual(await refusalOf(paid('checkout-request-0003')), ['checkout-refused', true]);
+  assert.deepEqual(await refusalOf(paid('checkout-request-0003')), ['checkout-refused', true]);
+  // An order that is still held, another order under this request, and an order that a resume cannot see.
+  assert.equal((await checkout(deps, paid('checkout-request-0004'))).statusCode, 202);
+  assert.deepEqual(await refusalOf(paid('checkout-request-0005')), ['purchase-in-progress', undefined]);
+  assert.deepEqual(await refusalOf(request()), ['idempotency-conflict', undefined]);
+  assert.deepEqual(await refusalOf({ requestId: 'checkout-request-0006', resume: true }), ['not-found', undefined]);
+});
+
 test('a refusal closes paid tickets only when Stripe says that the account takes no payments', async () => {
   for (const [account, closed] of [[{ chargesEnabled: false }, true], [{ chargesEnabled: true }, false], [null, false]]) {
     const { deps, db } = setup({ create() { throw stripeSays(400, 'StripeInvalidRequestError'); } });

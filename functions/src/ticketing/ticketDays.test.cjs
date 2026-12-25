@@ -98,3 +98,28 @@ test('one email holds one free ticket for each day, and none beside a free ticke
   const whole = buyer();
   assert.deepEqual([await whole.order('whole'), await whole.order('sat')], ['ok', refused]);
 });
+
+test('bank payment is offered only while it can clear before the first day that the tickets admit', async () => {
+  const types = [['fri', ['fri']], ['sat', ['sat']], ['whole', null]].map(([id, dayIds]) => ({ ...catalog().ticketTypes[0], id, name: id, dayIds }));
+  // Friday, October 16 is five business days after Friday, October 9.
+  for (const [bought, lines, offered] of [
+    ['2026-10-08T16:00:00Z', ['whole'], true],
+    ['2026-10-09T02:00:00Z', ['fri'], true], // Thursday evening on the event's clock
+    ['2026-10-09T16:00:00Z', ['fri'], false],
+    ['2026-10-09T16:00:00Z', ['whole'], false],
+    ['2026-10-09T16:00:00Z', ['sat'], true],
+    ['2026-10-09T16:00:00Z', ['fri', 'sat'], false],
+    ['2026-10-10T16:00:00Z', ['sat'], true], // The weekend before does not count
+    ['2026-10-12T16:00:00Z', ['sat'], false],
+    ['2026-10-16T16:00:00Z', ['whole'], false],
+  ]) {
+    const { deps, calls, advance } = setup({ catalogPatch: { ticketTypes: types }, seed: { 'config/event': EVENT } });
+    advance(Date.parse(bought) - deps.now().getTime());
+    const placed = await checkout(deps, request({ lines: lines.map((ticketTypeId) => ({ ticketTypeId, quantity: 1, attendees: [PERSON] })) }));
+    assert.equal(placed.statusCode, 200, JSON.stringify(placed.body));
+    const { allowed_payment_method_types: methods, payment_method_options: options } = calls[0].params;
+    assert.deepEqual([methods, options], offered
+      ? [['card', 'link', 'us_bank_account'], { us_bank_account: { verification_method: 'instant' } }]
+      : [['card', 'link'], undefined], `${bought} ${lines}`);
+  }
+});

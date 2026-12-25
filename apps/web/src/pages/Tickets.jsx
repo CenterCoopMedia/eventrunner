@@ -80,13 +80,10 @@ const QUESTIONS_STEP = STEPS[2];
 const REVIEW_STEP = STEPS[3];
 const hrefFor = (step) => `/tickets?step=${step.slug}`;
 const hasErrors = (found) => Object.keys(found).length > 0;
-// Definite refusals: no order was created, or Stripe refused it and its seats
-// went back on sale, so the saved attempt goes.
-// A refused promo code is refused before any order exists (ADR 0004).
 const PROMO_CODES_REFUSED = ['promo-invalid', 'promo-not-applicable', 'promo-order-limit', 'promo-exhausted'];
-const NO_ORDER_CODES = ['checkout-refused', 'invalid-checkout', 'quantity-out-of-range', 'amount-out-of-range', 'amount-too-small', 'sales-closed', 'sold-out', 'ticket-unavailable', 'rate-limited', 'add-on-unavailable', 'add-on-acknowledgement-required', ...PROMO_CODES_REFUSED];
-// Refusals about the chosen tickets send the buyer back to choose again.
-const BACK_TO_SELECTION_CODES = ['quantity-out-of-range', 'sold-out', 'ticket-unavailable'];
+// Refusals about the chosen tickets, or about who they are for, send the buyer back to that step.
+const BACK_TO_SELECTION_CODES = ['quantity-out-of-range', 'sold-out', 'ticket-unavailable', 'free-seat-limit'];
+const BACK_TO_ATTENDEES_CODES = ['duplicate-free-recipient', 'email-ending-required'];
 
 /** Only the answers the form still asks, so a removed question is never sent. */
 function pickAsked(values, form) {
@@ -574,18 +571,14 @@ export default function Tickets() {
           return;
         }
         const missingSavedCheckout = body.resume === true && err.status === 404 && err.code === 'not-found';
-        // A missing profile rejects a first submission before reservation. A
-        // retry can already hold seats from an earlier uncertain response.
-        const profileRejectedBeforeCreation = startingNewCheckout && err.code === 'account-not-ready';
-        // The gate refuses before the server reads the order. As above, a retry
-        // can already have one.
+        // The gate refuses before the server reads the order. A retry can
+        // already hold seats from an earlier uncertain response.
         const refusedAtGate = startingNewCheckout && err.code === SECURITY_CHECK;
         const catalogChanged = err.code === 'catalog-changed';
-        // Both refuse the answers before any order exists.
         const formChanged = err.code === 'form-changed';
         // stripeCheckout refuses bad answers as invalid-checkout.
         const answerErrors = err.code === 'invalid-checkout' && body.resume !== true ? answerErrorsOf(err.message, body.lines, sentForm) : null;
-        if (missingSavedCheckout || profileRejectedBeforeCreation || refusedAtGate || catalogChanged || formChanged || answerErrors || NO_ORDER_CODES.includes(err.code)) {
+        if (missingSavedCheckout || refusedAtGate || err.nothingHeld) {
           forgetCheckoutAttempt(uid);
           requestRef.current = null;
           setSaved({ uid, attempt: null });
@@ -618,7 +611,8 @@ export default function Tickets() {
           return;
         }
         if (BACK_TO_SELECTION_CODES.includes(err.code)) moveWithError(STEPS[0]);
-        if (!profileRejectedBeforeCreation && (err.code === 'network' || err.code === 'unknown' || err.status >= 500)) {
+        if (BACK_TO_ATTENDEES_CODES.includes(err.code)) moveWithError(STEPS[1]);
+        if (!err.nothingHeld && (err.code === 'network' || err.code === 'unknown' || err.status >= 500)) {
           setCheckoutUnconfirmed(true);
         }
         const words = refusalWords(err);
