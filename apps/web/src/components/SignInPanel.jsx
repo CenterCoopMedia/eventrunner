@@ -322,7 +322,8 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
 
   return (
     <div className={keepCodeStepRoom && allowEmailCode ? CODE_STEP_ROOM[allowGoogle ? 'google' : 'code'] : undefined}>
-    <div className={card ? 'site-card space-y-lg' : 'space-y-lg border-hairline border-rule-hairline bg-surface-alt p-lg'}>
+    {/* One field and one button: the box is as wide as on the sign-in page, on every page that shows it. */}
+    <div className={card ? 'site-card max-w-md space-y-lg' : 'max-w-md space-y-lg border-hairline border-rule-hairline bg-surface-alt p-lg'}>
       {error?.field === null && (
         <FormError id="signin-error" message={text(error.message, error.spanish)} errorRef={errorRef} />
       )}

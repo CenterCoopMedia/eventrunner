@@ -420,8 +420,10 @@
      check), it sat on the first screen and the arriving content pushed it
      down. An action's loading state on a drawn page leaves the footer. A
      stalled load (the one-minute stage, with its retry) shows the footer
-     again, for its support links. */
-  .page-surface:has(#main-content [data-page-load][data-loading-stage]:not([data-loading-stage='prolonged'])) > #site-footer {
+     again, for its support links. The page's own sections under the wait
+     follow the same rule: a list that ends empty is shorter than its wait. */
+  .page-surface:has(#main-content [data-page-load][data-loading-stage]:not([data-loading-stage='prolonged'])) > #site-footer,
+  :not(.page-section):has([data-page-load][data-loading-stage]:not([data-loading-stage='prolonged'])) ~ .page-section {
     display: none;
   }
   /* --paper-dot lets a style set the dot per mode; unset, it is the ink
@@ -1546,7 +1548,7 @@
     display: block;
     block-size: 8rem;
     inline-size: 100%;
-    object-position: left center;
+    object-position: var(--motif-side, left) center;
   }
   /* The nameplate mark is a box holding the drawing and, for a set that
      draws it apart, its tail (Motif.jsx). The box takes the size; both
@@ -1640,8 +1642,8 @@
     display: block;
     block-size: 8rem;
     inline-size: 100%;
-    -webkit-mask-position: left center;
-    mask-position: left center;
+    -webkit-mask-position: var(--motif-side, left) center;
+    mask-position: var(--motif-side, left) center;
     -webkit-mask-image: var(--motif-empty-state);
     mask-image: var(--motif-empty-state);
   }

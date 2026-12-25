@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
-import { adminDb, setBuiltContent } from './helpers.mjs';
+import { PORTS, adminDb, setBuiltContent } from './helpers.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
 
@@ -28,7 +28,7 @@ test.afterAll(async () => {
   await theme().set(savedTheme);
 });
 
-async function open(page, route, look, width, mode = 'light') {
+async function open(page, route, look, width, mode = 'light', catalog = CATALOG) {
   await theme().set({ ...savedTheme, homeLook: look, mode });
   await page.addInitScript(() => {
     globalThis.__shift = 0;
@@ -41,7 +41,7 @@ async function open(page, route, look, width, mode = 'light') {
     const body = (await response.text()).replace(/(export const ticketing = \{\s*provider: )"manual"/, '$1"stripe"');
     await request.fulfill({ response, body: `${body}\neventConfig.historicalDemo = false;\ntheme.homeLook = '${look}';` });
   });
-  await page.route('**/ticketingCatalog**', (request) => request.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: CATALOG }));
+  await page.route('**/ticketingCatalog**', (request) => request.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: catalog }));
   await page.setViewportSize({ width, height: 2400 });
   await page.goto(route);
 }
@@ -154,6 +154,50 @@ test('the box of a single sponsor with a short name keeps its width when the log
     return [empty, width()];
   });
   expect(before).toBe(after);
+});
+
+test('a page with one sentence keeps it under the centered title', async ({ page }) => {
+  await open(page, '/tickets', 'centered', 1440, 'light', { provider: 'manual' });
+  await expect(page.getByText('Tickets are not sold on this site.')).toBeVisible({ timeout: 20_000 });
+  const middles = await page.locator('article[data-page-look] :is(h1, [role="region"] p)').evaluateAll((lines) => lines.map((line) => {
+    const words = globalThis.document.createRange();
+    words.selectNodeContents(line);
+    const box = words.getBoundingClientRect();
+    return box.left + box.width / 2;
+  }));
+  expect(middles.length).toBeGreaterThan(2);
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
+});
+
+test('the sign-in box on Your tickets is as wide as on the sign-in page', async ({ page }) => {
+  await open(page, '/tickets/mine', 'plain', 1440);
+  const width = async () => (await page.locator('form:has(#signin-email)').boundingBox()).width;
+  await expect(page.locator('#signin-email')).toBeVisible({ timeout: 20_000 });
+  const here = await width();
+  await page.goto('/signin');
+  await expect(page.locator('#signin-email')).toBeVisible({ timeout: 20_000 });
+  expect(here).toBe(await width());
+});
+
+test('a section under the list of sponsors waits for the list', async ({ page }) => {
+  const edits = {
+    organizationsData: 'organizationsData.length = 0;',
+    pagesData: "pagesData.find(({ id }) => id === 'sponsors').sections = [{ id: 'e2e_packages', label: 'Packages', order: 0 }];",
+    siteContent: "siteContent.e2e_packages__text = { section: 'e2e_packages', field: 'text', blockType: 'text', value: 'Pick a package.', visible: true, order: 0 };",
+  };
+  for (const [name, edit] of Object.entries(edits)) {
+    await page.route(`**/src/generated/${name}.js*`, async (request) => {
+      const response = await request.fetch();
+      await request.fulfill({ response, body: `${await response.text()}\n${edit}` });
+    });
+  }
+  // The live answer does not come, so the page stays at its wait.
+  await page.route((url) => url.port === String(PORTS.firestore), () => {});
+  await open(page, '/sponsors', 'plain', 1440);
+  await expect(page.locator('#main-content [data-page-load]')).toBeVisible({ timeout: 20_000 });
+  const section = page.locator('.page-section', { hasText: 'Pick a package.' });
+  await expect(section).toBeAttached({ timeout: 20_000 });
+  await expect(section).toBeHidden();
 });
 
 test('a plain site has no cards on these pages', async ({ page }) => {

@@ -61,6 +61,7 @@ export default function Sponsors() {
           ) : visible.length === 0 ? (
             <div className="mt-lg">
               <EmptyState
+                centered={look === 'centered'}
                 title={text('Sponsors have not been announced yet', 'Todavía no se anunciaron patrocinadores')}
                 description={text('Supporting organizations appear here once they are published.', 'Las organizaciones que apoyan el evento aparecerán aquí cuando se publiquen.')}
               />

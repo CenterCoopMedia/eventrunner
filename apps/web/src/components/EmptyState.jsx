@@ -22,19 +22,20 @@
 //
 // `page` says that the block is the whole page, so its title is the page's one
 // h1. Inside a page with its own h1 the title is an h2. Both look the same.
+// `centered` is for a page that centers its own title (components/homeLook.js).
 import { useState } from 'react';
 import Motif, { useMotifArt } from './editorial/Motif.jsx';
 import Plate from './editorial/Plate.jsx';
 import Rule from './editorial/Rule.jsx';
 
-export default function EmptyState({ title, description, action = null, page = false }) {
+export default function EmptyState({ title, description, action = null, page = false, centered = false }) {
   const Title = page ? 'h1' : 'h2';
   const art = useMotifArt('empty-state');
   // The saved copy of the site holds no drawing, so a block that opens with no
   // signal has none. It gets none later either: that would move the page.
   const [drawn] = useState(() => navigator.onLine !== false);
   return (
-    <div className="py-lg">
+    <div className={centered ? 'py-lg text-center text-balance [--motif-side:center]' : 'py-lg'}>
       <Rule />
       <Plate className="mt-lg">
         {drawn ? <Motif slot="empty-state" src={art} /> : null}

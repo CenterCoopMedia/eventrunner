@@ -636,8 +636,10 @@ export default function Tickets() {
   // Without an answer the buyer gets the saved order with its own way out.
   const showSavedOrder = () => setSaved((current) => ({ ...current, checking: false }));
   const retryForm = () => setFormRead((value) => value + 1);
+  // A page with a sentence and a link keeps them under its centered title.
+  const underTitle = look === 'centered' ? ' text-center text-balance' : '';
   if (demo) return (
-    <article className="space-y-md" data-page-look={look}>
+    <article className={`space-y-md${underTitle}`} data-page-look={look}>
       {heading}
       {banded(<>
         <p>{text('This is an event demo. Ticket sales and payments are unavailable.', 'Esta es una demostración del evento. La venta de entradas y los pagos no están disponibles.')}</p>
@@ -1077,7 +1079,7 @@ export default function Tickets() {
         recover
         onRetry={catalogPending ? retryCatalog : checkingSaved ? showSavedOrder : formPending ? retryForm : undefined}
       />
-      <div role="region" aria-label={text('Ticket information', 'Información de las entradas')} aria-busy={Boolean(waitLabel)} className={`${stripeCatalog ? 'space-y-lg' : 'space-y-md'}${waitLabel ? '' : ticketBand}`}>
+      <div role="region" aria-label={text('Ticket information', 'Información de las entradas')} aria-busy={Boolean(waitLabel)} className={`${stripeCatalog ? 'space-y-lg' : `space-y-md${underTitle}`}${waitLabel ? '' : ticketBand}`}>
         {loadError ? (
           <>
             <p role="alert" className="text-danger">{say(loadError)}</p>
