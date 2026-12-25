@@ -24,14 +24,14 @@ vi.mock('../../lib/clipboard.js', () => ({
 }));
 const copyMock = { lastText: '' };
 
-function renderPanel({ user = { uid: 'u1' }, share = null, language = englishLanguage } = {}) {
+function renderPanel({ user = { uid: 'u1' }, share = null, access = true, language = englishLanguage } = {}) {
   subscribeMock.mockImplementation((_uid, onNext) => {
     onNext(share);
     return () => {};
   });
   return render(
     <AuthContext.Provider value={{ user }}>
-      <LanguageContext.Provider value={language}><ShareSchedule uid={user.uid} /></LanguageContext.Provider>
+      <LanguageContext.Provider value={language}><ShareSchedule uid={user.uid} access={access} /></LanguageContext.Provider>
     </AuthContext.Provider>,
   );
 }
@@ -53,6 +53,18 @@ describe('ShareSchedule', () => {
     renderPanel({ share: null });
     expect(screen.getByRole('radio', { name: /Nobody/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Anyone/ })).not.toBeChecked();
+  });
+
+  it('is not there for an account without access, whose sessions stay on the device', () => {
+    const { container } = renderPanel({ share: { scheduleVisibility: 'private', sessionIds: [] }, access: false });
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('lets an account that lost its access end the sharing', async () => {
+    renderPanel({ share: { scheduleVisibility: 'public', sessionIds: ['s1'] }, access: false });
+    fireEvent.click(screen.getByRole('radio', { name: /Nobody/ }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Nobody/ })).toBeChecked());
+    expect(setVisibilityMock.mock.calls[0][0].visibility).toBe('private');
   });
 
   it('applies a narrowing choice at once', async () => {
