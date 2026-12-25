@@ -326,7 +326,7 @@ test.describe('public wait results', () => {
     const checkout = `${FUNCTIONS_ORIGIN}/ticketingCheckout`;
     await page.route(checkout, (route) => route.request().method() === 'OPTIONS'
       ? route.fulfill({ status: 204, headers: CORS })
-      : route.fulfill({ status: 409, headers: CORS, json: { error: { code: 'form-changed', message: 'The registration questions changed.' } } }));
+      : route.fulfill({ status: 409, headers: CORS, json: { error: { nothingHeld: true, code: 'form-changed', message: 'The registration questions changed.' } } }));
     await installClock(page);
     await page.goto('/tickets');
     await page.clock.resume();

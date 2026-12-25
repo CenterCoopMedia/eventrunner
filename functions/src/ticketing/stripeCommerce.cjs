@@ -374,8 +374,9 @@ const stripeText = (value) => (typeof value === 'string' ? value.trim().slice(0,
 /**
  * The Checkout Session for a paid order. Metadata carries only event and order
  * facts the organizer can filter on in Stripe, never attendee details (#1516).
+ * `bankPayment: false` leaves out the method that settles days later.
  */
-function checkoutRequestFor(order, publicBase, { stripeDescription = '', eventName = '', siteId = '' } = {}) {
+function checkoutRequestFor(order, publicBase, { stripeDescription = '', eventName = '', siteId = '', bankPayment = true } = {}) {
   const description = stripeText(stripeDescription) || stripeText(eventName);
   const ticketTypes = [...new Set(order.lines.map((line) => line.name))].join(', ');
   const metadata = {
@@ -390,10 +391,10 @@ function checkoutRequestFor(order, publicBase, { stripeDescription = '', eventNa
   return {
     mode: 'payment',
     ui_mode: 'hosted_page',
-    allowed_payment_method_types: [...PAYMENT_METHOD_TYPES],
+    allowed_payment_method_types: PAYMENT_METHOD_TYPES.filter((type) => bankPayment || type !== 'us_bank_account'),
     // Instant bank verification only. Microdeposit verification would leave a
     // completed Session waiting days on the buyer before the debit starts.
-    payment_method_options: PAYMENT_METHOD_OPTIONS,
+    ...(bankPayment ? { payment_method_options: PAYMENT_METHOD_OPTIONS } : {}),
     adaptive_pricing: { enabled: false },
     automatic_tax: { enabled: false },
     allow_promotion_codes: false,

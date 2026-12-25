@@ -10,6 +10,8 @@ One deployment serves one event, one organizer-owned Stripe account, one explici
 
 Ticket checkout offers cards, including card wallets such as Apple Pay and Google Pay, Link, and ACH Direct Debit. Invoice pay links offer the same methods. Each method appears only when the organizer has it on in the Stripe Dashboard under **Settings > Payment methods**. An ACH payment takes up to four business days to clear: the buyer gets a "payment processing" email, the seats stay held, and the tickets are issued when Stripe reports the payment succeeded. If the bank refuses it, the order shows **Payment failed**, its seats are released, and the buyer gets an email asking them to order again. The site offers no other method, so buy-now-pay-later methods such as Klarna and Affirm stay off even when the account has them on. Link can still offer Klarna as a funding source, and no Checkout setting turns that off, so in both test and live mode clear **Pay later with Klarna** in the Stripe Dashboard under **Settings > Link**. Refunds for every offered method are made in the Stripe Dashboard.
 
+Ticket checkout offers ACH only when a payment started just before the hold ends has at least five full business days to clear before the first remaining day the tickets admit.
+
 | Responsibility | Owner and access |
 | --- | --- |
 | Merchant account, receipts, payout destination, refunds, disputes, and payment support | The organizer's authorized Stripe account administrator and finance contact. Record named primary and backup contacts. |

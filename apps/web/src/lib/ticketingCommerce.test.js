@@ -39,6 +39,13 @@ describe('ticketing commerce transport and credentials', () => {
     await expect(ticketingRequest('ticketingOrderStatus', { query: { orderId: 'missing' } })).rejects.toMatchObject({ status: 404, message: expect.stringContaining('not available to this account') });
     await expect(ticketingRequest('ticketingOrderStatus', { query: { orderId: 'missing' } })).rejects.not.toMatchObject({ message: expect.stringContaining('Private purchaser data') });
   });
+  it('passes on that a refused request left no order, and only when the server says so', async () => {
+    const answer = (error) => fetch.mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: { code: 'sold-out', message: 'x', ...error } }) });
+    answer({ nothingHeld: true });
+    await expect(ticketingRequest('ticketingCheckout', { body: {} })).rejects.toMatchObject({ code: 'sold-out', nothingHeld: true });
+    answer({});
+    await expect(ticketingRequest('ticketingCheckout', { body: {} })).rejects.not.toHaveProperty('nothingHeld');
+  });
   it('refuses to fetch when the caller cannot obtain a fresh sign-in token', async () => {
     await expect(ticketingRequest('ticketingCheckout', { user: { getIdToken: async () => { throw new Error('expired'); } }, body: {} })).rejects.toMatchObject({ code: 'unauthenticated' });
     expect(fetch).not.toHaveBeenCalled();

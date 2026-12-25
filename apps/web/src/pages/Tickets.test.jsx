@@ -54,6 +54,8 @@ const FORM = {
   custom: [],
   revision: 4,
 };
+/** A refusal that the server marks as one that left no order. */
+const refusal = (...args) => Object.assign(new TicketingRequestError(...args), { nothingHeld: true });
 const checkoutCalls = () => ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout');
 function next(title) { fireEvent.click(screen.getByRole('button', { name: `Next: ${title}` })); }
 async function choose(quantity = 1) {
@@ -311,7 +313,7 @@ describe('attendee ticket selection', () => {
     let checkoutCalls = 0;
     ticketingRequest.mockImplementation(async (name) => {
       if (name === 'ticketingCatalog') return ++catalogCalls === 1 ? CATALOG : changed;
-      if (++checkoutCalls === 1) throw new TicketingRequestError(code, 'Review the available tickets and try again.', code === 'account-not-ready' ? 503 : code === 'rate-limited' ? 429 : 409);
+      if (++checkoutCalls === 1) throw refusal(code, 'Review the available tickets and try again.', code === 'account-not-ready' ? 503 : code === 'rate-limited' ? 429 : 409);
       return { orderId: 'order-synthetic', checkoutUrl: null };
     });
     mount(); await fill();
@@ -790,7 +792,7 @@ describe('attendee ticket selection', () => {
         catalogCalls += 1;
         return catalogCalls === 1 ? Promise.resolve(CATALOG) : new Promise((resolve) => { refresh = resolve; });
       }
-      if (body.catalogRevision === 1) return Promise.reject(new TicketingRequestError('catalog-changed', 'Ticket prices or terms have changed. Review the updated catalog before continuing.', 409));
+      if (body.catalogRevision === 1) return Promise.reject(refusal('catalog-changed', 'Ticket prices or terms have changed. Review the updated catalog before continuing.', 409));
       return Promise.resolve({ orderId: 'order-synthetic', checkoutUrl: null });
     });
     mount(); await fill();
@@ -825,7 +827,7 @@ describe('attendee ticket selection', () => {
   it('returns to selection on a definite no-order capacity refusal', async () => {
     ticketingRequest.mockImplementation(async (name) => {
       if (name === 'ticketingCatalog') return CATALOG;
-      throw new TicketingRequestError('sold-out', 'The last seat was purchased.', 409);
+      throw refusal('sold-out', 'The last seat was purchased.', 409);
     });
     mount(); await fill();
     fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
@@ -838,7 +840,7 @@ describe('attendee ticket selection', () => {
     ticketingRequest.mockImplementation(async (name) => {
       if (name === 'ticketingCatalog') return CATALOG;
       calls += 1;
-      throw new TicketingRequestError('checkout-refused', 'Stripe did not accept this order. You were not charged.', 409);
+      throw refusal('checkout-refused', 'Stripe did not accept this order. You were not charged.', 409);
     });
     mount(); await fill();
     fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
@@ -850,10 +852,41 @@ describe('attendee ticket selection', () => {
     const sent = ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout').map(([, options]) => options.body.requestId);
     expect(new Set(sent).size).toBe(2);
   });
+  it.each([
+    ['duplicate-free-recipient', 400, 'Name each attendee'],
+    ['email-ending-required', 400, 'Name each attendee'],
+    ['free-seat-limit', 403, 'Choose your tickets'],
+    ['inventory-invalid', 503, 'Review your total'],
+    ['a-code-this-page-does-not-know', 409, 'Review your total'],
+  ])('keeps the typed details after a %s refusal and opens the step to correct', async (code, status, heading) => {
+    let calls = 0;
+    ticketingRequest.mockImplementation(async (name) => {
+      if (name === 'ticketingCatalog') return CATALOG;
+      if (++calls === 1) throw refusal(code, 'The server refused this order.', status);
+      return { orderId: 'order-synthetic', checkoutUrl: null };
+    });
+    mount(); await fill(2);
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
+    const alert = await screen.findByText('The server refused this order.');
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+    await waitFor(() => expect(alert).toHaveFocus());
+    if (heading === 'Name each attendee') {
+      expect(ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCatalog')).toHaveLength(1);
+    }
+    expect(screen.queryByRole('button', { name: 'Resume existing checkout' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/We don’t know whether checkout was completed/)).not.toBeInTheDocument();
+    expect(readCheckoutAttempt('purchaser-a')).toBeNull();
+    toReview();
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
+    await screen.findByText('Location: /tickets/status?orderId=order-synthetic');
+    const [first, second] = checkoutCalls().map(([, { body }]) => body);
+    expect(second.lines).toEqual(first.lines);
+    expect(second.requestId).not.toBe(first.requestId);
+  });
   it('clears a first-submission profile refusal so reload returns to ticket selection', async () => {
     ticketingRequest.mockImplementation(async (name) => {
       if (name === 'ticketingCatalog') return CATALOG;
-      throw new TicketingRequestError('account-not-ready', 'Your account is still being set up. Wait a moment and try again.', 503);
+      throw refusal('account-not-ready', 'Your account is still being set up. Wait a moment and try again.', 503);
     });
     const view = mount(); await fill();
     fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
@@ -1189,7 +1222,7 @@ describe('registration questions in the ticket stepper', () => {
     ticketingRequest.mockImplementation(async (name) => {
       if (name === 'ticketingCatalog') return CATALOG;
       checkouts += 1;
-      if (checkouts === 1) throw new TicketingRequestError('form-changed', 'The registration questions changed.', 409);
+      if (checkouts === 1) throw refusal('form-changed', 'The registration questions changed.', 409);
       return { orderId: 'order-synthetic', checkoutUrl: null };
     });
     mount();
@@ -1234,7 +1267,7 @@ describe('registration questions in the ticket stepper', () => {
     state.form = { ...FORM, standard: {} };
     ticketingRequest.mockImplementation(async (name) => {
       if (name === 'ticketingCatalog') return CATALOG;
-      throw new TicketingRequestError('form-changed', 'The registration questions changed.', 409);
+      throw refusal('form-changed', 'The registration questions changed.', 409);
     });
     mount();
     await fill();
@@ -1255,7 +1288,7 @@ describe('registration questions in the ticket stepper', () => {
     // The catalog lists VIP first; the server numbers lines sorted by id, so line 0 is general.
     ticketingRequest.mockImplementation(async (name) => {
       if (name === 'ticketingCatalog') return { ...CATALOG, maxPerOrder: 6, ticketTypes: [VIP, ...CATALOG.ticketTypes] };
-      throw new TicketingRequestError('invalid-checkout', 'lines.0.attendees.1.answers.organization: Use at most 200 characters.; lines.1.attendees.0.answers.organization: Answer this question.', 400);
+      throw refusal('invalid-checkout', 'lines.0.attendees.1.answers.organization: Use at most 200 characters.; lines.1.attendees.0.answers.organization: Answer this question.', 400);
     });
     mount();
     await screen.findByLabelText('Quantity — VIP');
@@ -1445,7 +1478,7 @@ describe('promo codes on the review step', () => {
     mount(); await fill(2);
     await apply('EARLY');
     await screen.findByText('Promo code EARLY');
-    checkoutError = new TicketingRequestError('promo-exhausted', 'This code has no uses left.', 409);
+    checkoutError = refusal('promo-exhausted', 'This code has no uses left.', 409);
     fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $40' }));
     expect(await screen.findAllByText('This code has no uses left.')).not.toHaveLength(0);
     expect(screen.queryByText('Promo code EARLY')).not.toBeInTheDocument();
@@ -1484,7 +1517,7 @@ describe('promo codes on the review step', () => {
     let catalogCalls = 0;
     ticketingRequest.mockImplementation(async (name, { body } = {}) => {
       if (name === 'ticketingCatalog') { catalogCalls += 1; return catalogCalls === 1 ? { ...CATALOG, addOns: [reception] } : changed; }
-      if (body.catalogRevision === 1) throw new TicketingRequestError('catalog-changed', 'Ticket prices or terms have changed. Review the updated catalog before continuing.', 409);
+      if (body.catalogRevision === 1) throw refusal('catalog-changed', 'Ticket prices or terms have changed. Review the updated catalog before continuing.', 409);
       return { orderId: 'order-synthetic', status: 'pending', paymentStatus: 'pending', checkoutUrl: null };
     });
     mount();

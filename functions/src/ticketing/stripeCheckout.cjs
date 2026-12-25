@@ -12,7 +12,7 @@ const { verifyAuthToken } = require('../core/auth.cjs');
 const { promoRef, releasedPromoUse, takePromoCheck } = require('./promoCodes.cjs');
 const { requireSeen } = require('../core/confirmation.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
-const { hasDayLeft } = require('./ticketArrivals.cjs');
+const { bankPaymentClears, hasDayLeft } = require('./ticketArrivals.cjs');
 const { accountsDeletedOn, registrationClosed } = require('shared/config/lifecycle');
 const { stripeErrorDetails, isRefusal } = require('./stripeErrors.cjs');
 const { holderAnswers } = require('./ticketAnswers.cjs');
@@ -134,18 +134,28 @@ async function verifiedPurchaser(auth, req) {
   return { uid: decoded.uid, email };
 }
 
+/**
+ * Marks a refusal after which the request has no order that holds seats or can
+ * take a payment. The ticket page then keeps the typed details and lets the
+ * buyer send a new request.
+ */
+function nothingHeld(err) {
+  return Object.assign(err, { nothingHeld: true });
+}
+
 function handleError(res, err, log = console) {
   if (err instanceof CommerceError) {
+    const held = err.nothingHeld ? { nothingHeld: true } : {};
     if (err.status === 429 && Number.isInteger(err.retryAfterSeconds)) {
       res.set('Retry-After', String(err.retryAfterSeconds));
-      res.status(429).json({ error: { code: err.code, message: err.message, retryAfterSeconds: err.retryAfterSeconds } });
+      res.status(429).json({ error: { ...held, code: err.code, message: err.message, retryAfterSeconds: err.retryAfterSeconds } });
       return;
     }
     if (err.code === 'purchase-in-progress' && isCommerceOrderId(err.existingOrderId)) {
       res.status(err.status).json({ error: { code: err.code, message: err.message, existingOrderId: err.existingOrderId } });
       return;
     }
-    sendError(res, err.status, err.code, err.message);
+    sendError(res, err.status, err.code, err.message, held);
     return;
   }
   // Never serialize Stripe payloads, attendee assignments, or provider error text.
@@ -456,6 +466,7 @@ async function reserveCommerceOrder({
         stripeDescription: catalog.stripeDescription,
         eventName: config?.event?.name,
         siteId: env.EVENT_FIREBASE_PROJECT_ID || env.GCLOUD_PROJECT,
+        bankPayment: bankPaymentClears(seats, at, new Date(order.expiresAt), eventSnap.data()),
       }) : null,
       stripeSessionId: null, requestFingerprint: fingerprint,
       createdAt: at, updatedAt: at, lastTriedAt: null, leaseUntil: null, retryNotBefore: null,
@@ -711,21 +722,35 @@ function createTicketingCheckoutHandler(deps) {
   return async function ticketingCheckout(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     res.set('Cache-Control', 'no-store');
+    let actor;
     try {
-      const actor = await verifiedPurchaser(deps.auth, req);
+      actor = await verifiedPurchaser(deps.auth, req);
       const parsed = validateCheckoutRequest(req.body);
       if (!parsed.ok) throw new CommerceError('invalid-checkout', parsed.issues[0].message, 400);
-      if (parsed.value.promoCode) await takePromoCheck({ db: deps.db, uid: actor.uid, at: (deps.now || (() => new Date()))() });
+      if (parsed.value.promoCode) {
+        await takePromoCheck({ db: deps.db, uid: actor.uid, at: (deps.now || (() => new Date()))() });
+      }
       const reserved = await reserveCommerceOrder({ ...deps, actor, request: parsed.value });
       let order = reserved.order;
       if (order.totalAmount > 0 && order.status === 'pending') {
         order = await recoverCheckoutAttempt({ ...deps, orderId: order.id });
       }
       if (order.checkoutRefused) {
-        throw new CommerceError('checkout-refused', 'Stripe did not accept this order. You were not charged, and no tickets are reserved for you. Try again later, or contact the organizers.');
+        throw nothingHeld(new CommerceError('checkout-refused', 'Stripe did not accept this order. You were not charged, and no tickets are reserved for you. Try again later, or contact the organizers.'));
       }
       res.status(order.status === 'pending' && !order.checkoutUrl ? 202 : 200).json(checkoutResponse(order));
-    } catch (err) { handleError(res, err, deps.log); }
+    } catch (err) {
+      // Validation and promo throttling can refuse a retry before it reads the
+      // order. Confirm that this buyer has no order for this exact request.
+      const { requestId, resume } = req.body ?? {};
+      if (actor && resume !== true && isCommerceRequestId(requestId)
+          && err instanceof CommerceError && !err.nothingHeld && err.code !== 'purchase-in-progress') {
+        const id = orderIdFor(actor.uid, requestId);
+        const order = await deps.db.collection(ORDERS).doc(id).get().catch(() => null);
+        if (order?.exists === false) nothingHeld(err);
+      }
+      handleError(res, err, deps.log);
+    }
   };
 }
 
