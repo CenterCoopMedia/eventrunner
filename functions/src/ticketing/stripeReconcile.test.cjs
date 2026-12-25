@@ -106,6 +106,38 @@ test('successful full refund invalidates every seat, keeps sold capacity, and pr
   assert.deepEqual(db.read('ticket_access_grants', 'press').classIds, []);
 });
 
+// #1804: a site that imported its list before it sold tickets.
+test('a person with an imported ticket buys a second one, and keeps access until both are gone', async () => {
+  const { db, provider, reconcile } = fixture();
+  const imported = { externalId: 'SHEET-7', orderId: 'SHEET-7', provider: 'manual', eventId: null, ticketClass: 'Member', email: 'attendee@example.org',
+    firstName: 'First', lastName: 'Guest', status: 'valid', claimedByUid: 'attendee', checkedInAt: null, createdAt: T0, updatedAt: T0 };
+  await db.collection('tickets').doc('SHEET-7').set(imported);
+  await db.collection('users').doc('attendee').set({ registrationStatus: 'ticketed', approvalSource: null });
+  const access = async () => {
+    await recomputeEntitlement({ db, uid: 'attendee' });
+    return db.read('users', 'attendee').registrationStatus;
+  };
+  await reconcile();
+  await db.collection('tickets').doc(ORDER.ticketIds[0]).set({ claimedByUid: 'attendee' }, { merge: true });
+  assert.equal(db.ids('tickets').length, 3);
+  assert.deepEqual(db.read('tickets', 'SHEET-7'), imported, 'the sale changes nothing on the imported ticket');
+  assert.equal(await access(), 'ticketed');
+
+  // The money for the bought one goes back.
+  provider.readFinancialState = async () => ({ ...state(), refunds: [refund()] });
+  await reconcile();
+  assert.equal(db.read('tickets', ORDER.ticketIds[0]).status, 'refunded');
+  assert.deepEqual(db.read('tickets', 'SHEET-7'), imported);
+  assert.equal(await access(), 'ticketed');
+
+  // The other way round: staff cancel the imported one, and the bought one is valid.
+  await db.collection('tickets').doc('SHEET-7').set({ status: 'cancelled' }, { merge: true });
+  await db.collection('tickets').doc(ORDER.ticketIds[0]).set({ status: 'valid' }, { merge: true });
+  assert.equal(await access(), 'ticketed');
+  await db.collection('tickets').doc(ORDER.ticketIds[0]).set({ status: 'cancelled' }, { merge: true });
+  assert.equal(await access(), 'revoked');
+});
+
 test('a successful full refund supersedes old failed refund attention but retains history and disputes', async () => {
   const { db, provider, reconcile } = fixture();
   const refunds = [refund({ id: 're_old', status: 'failed' }), refund({ id: 're_retry' })];

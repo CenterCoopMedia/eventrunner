@@ -17,7 +17,7 @@ const DENIED = 'You did not connect a Stripe account. Nothing changed.';
 function startNotice({ state, displayName, changes }, isOperator) {
   if (state === 'ended') {
     return { tone: 'caution', message: ['Stripe is not connected. Paid ticket sales are closed. Spreadsheet tickets work as before.',
-      changes ? 'The site still changes to Stripe ticket sales with its next update. To keep spreadsheet tickets, contact support.' : '',
+      changes ? 'The site still changes to Stripe ticket sales with its next update, and its register button then goes away. To stop that, contact support.' : '',
       isOperator ? 'To sell with Stripe, connect it again.' : 'An Owner can connect Stripe again.'].filter(Boolean).join(' ') };
   }
   const connected = displayName ? `The Stripe account ${displayName} is connected.` : 'Stripe is connected.';
@@ -85,7 +85,7 @@ export default function StripeFirstConnection({ call, onOpen, goTo }) {
   const failure = error && !asking && (canStart || code === 'another-account') ? error : '';
   const notice = state && !(failure && canStart) ? startNotice(data.start, isOperator) : null;
   return (
-    <Panel title="Sell tickets with Stripe" description="Take payments on this site with your own Stripe account, in place of spreadsheet tickets.">
+    <Panel title="Sell tickets with Stripe" description="Take payments on this site with your own Stripe account. Tickets that you imported stay valid.">
       {busy === 'finish' ? <AdminLoadingState label="Connecting Stripe…" />
         : loadError && !data ? <div className="flex flex-col items-start gap-sm">
           <Notice tone="error" message={plannerMessage(loadError.message)} />
@@ -115,10 +115,10 @@ export default function StripeFirstConnection({ call, onOpen, goTo }) {
         >
           <p>The site changes from spreadsheet tickets to Stripe after you approve on Stripe’s page.</p>
           <ul className="list-disc pl-md">
-            <li>Tickets that you imported stay valid at check-in.</li>
-            <li>You can no longer import a spreadsheet, so import your last file first.</li>
-            <li>Ticket sales stay closed until you add ticket types, publish them and turn on ticket sales.</li>
-            <li>You cannot change back to spreadsheet tickets here.</li>
+            <li>Tickets that you imported stay valid at check-in, and you can go on importing spreadsheets.</li>
+            <li>Ticket sales stay closed until you add ticket types, publish them and turn on ticket sales. To use only your spreadsheet, leave them off.</li>
+            <li>The site’s register button goes away. A ticket button takes its place when you publish ticket types.</li>
+            <li>You cannot undo this change here.</li>
           </ul>
         </TicketingConfirmation>
       ) : null}

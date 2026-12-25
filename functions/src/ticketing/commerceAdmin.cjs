@@ -210,12 +210,18 @@ async function readImportedTicket({ db, ticketId }) {
 }
 
 async function readCatalog({ db, provider }) {
-  const [catalogSnap, inventorySnap, connectionSnap] = await db.getAll(
-    db.collection(CATALOG).doc('current'), db.collection(INVENTORY).doc('current'),
-    db.collection(CATALOG).doc(CONNECTION),
-  );
+  const [[catalogSnap, inventorySnap, connectionSnap], ...imported] = await Promise.all([
+    db.getAll(
+      db.collection(CATALOG).doc('current'), db.collection(INVENTORY).doc('current'),
+      db.collection(CATALOG).doc(CONNECTION),
+    ),
+    // The capacity counts what this site sold, so an organizer must see how many people the list adds.
+    // One count for each status: two equal signs need no index of their own.
+    ...ADMITTING.map((status) => db.collection(TICKETS).where('provider', '==', 'manual').where('status', '==', status).count().get()),
+  ]);
   const { ended, reconnect } = connectionSnap.data() || {};
   return {
+    importedTickets: imported.reduce((sum, snap) => sum + snap.data().count, 0),
     provider: provider.name, mode: provider.livemode ? 'live' : 'test',
     connectionEnded: ended === true,
     // `ready` waits for the next two-minute check, which is still the same step for an organizer.
@@ -877,7 +883,7 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
  */
 async function ticketForDay(db, tx, ticket, today, arrived) {
   if (!ticket.email) return null;
-  const nameOf = (row) => `${row.firstName} ${row.lastName}`.trim().toLowerCase();
+  const nameOf = (row) => [row.firstName, row.lastName].filter(Boolean).join(' ').toLowerCase();
   const rows = await tx.get(db.collection(TICKETS).where('email', '==', ticket.email).limit(MAX_PAGE));
   const other = rows.docs.map((snap) => ({ ...snap.data(), id: snap.id })).find((row) => row.id !== ticket.externalId
     && (isImported(row) || (row.provider === 'stripe' && row.eventId === ticket.eventId)) && row.status === 'valid' && nameOf(row) === nameOf(ticket)

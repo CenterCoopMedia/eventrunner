@@ -381,6 +381,22 @@ test('ticketingImportCsv: commit idempotence — re-importing the same file is a
   assert.equal(db.ids('tickets').length, 1); // no duplicate document
 });
 
+test('ticketingImportCsv: a re-import after the first Stripe connection keeps what the file leaves out', async () => {
+  // A spreadsheet site has no event ID. The connection gives it one.
+  const before = ticket({ eventId: null, ticketClassId: 'workshop-only', purchasedAt: '2026-05-01', status: 'pending_info' });
+  const db = makeFakeDb({ 'tickets/ord-1': before });
+  const handler = createTicketingImportCsvHandler({ db, ...makeAuthDeps(), eventId: 'riverside-press', now: () => T0, log: QUIET });
+  const body = { mapping: { email: 'Email', id: 'Order ID' }, rows: [{ Email: 'new@example.com', 'Order ID': 'ord-1' }] };
+  const preview = makeRes();
+  await handler(req({ body: { ...body, dryRun: true } }), preview);
+  const res = makeRes();
+  await handler(req({ body: { ...body, dryRun: false, expectedVersion: preview.body.confirmationVersion } }), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.rows, preview.body.rows);
+  const { externalId, raw, ...after } = db.read('tickets', 'ord-1');
+  assert.deepEqual(after, { ...before, email: 'new@example.com', eventId: 'riverside-press' });
+});
+
 test('ticketingImportCsv: re-import preserves unmapped class and status in the same ticket scope', async () => {
   const eventId = 'server-event';
   const claimed = ticket({ eventId, ticketClassId: 'workshop-only', claimedByUid: 'uid-1' });
