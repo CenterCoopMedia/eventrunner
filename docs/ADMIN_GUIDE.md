@@ -1116,6 +1116,10 @@ With both types of handling, the site leaves that address out of every later ann
 
 **When the composer cannot send.** A notice names the reason. The usual ones: The deployment uses the webhook relay, which has no batch send or unsubscribe support yet; the Postmark broadcast stream is not set up (see `docs/POSTMARK_PROVISIONING.md`, section 2a); or this is the historical demo, which is read-only. You can still preview.
 
+**Announcement email on hold.** The email service can stop all email from your site when 10% of it bounces or 0.1% is reported as spam. To prevent that, the site stops its own announcements first. It counts the last 30 days, and it needs at least 10 bounced emails or 3 spam reports, so one wrong address does not stop a small event. The notice shows the numbers. Sign-in codes, tickets, receipts and invoices still go out. Scheduled attendee reminders stop too, and you can still approve them. A reminder that is due goes out if the hold ends before the next reminder day and before the event starts. If not, it is skipped, so send an announcement in its place. A send in progress stops at the next group of 200, and nobody gets a second copy when it goes on. Support hears of a hold on its own. Contact support to end it.
+
+From the day before the event through the last event day, an Owner can send without that wait. The preview then has **Send anyway to N recipients**, and a send that stopped part way has **Send the rest anyway** in the history. Both ask first, because more bounces or spam reports can stop your sign-in codes and tickets too. Each choice is for one send, and support is told at once. An Editor cannot do this.
+
 Every send, test send, and restored address writes an `admin_logs` row with your address. An unsubscribe writes a row without the person's address.
 
 ## Live updates

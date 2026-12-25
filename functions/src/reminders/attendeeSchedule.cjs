@@ -78,6 +78,7 @@ const {
   markStopped,
   runChunk,
 } = require('../announcements/sendRunner.cjs');
+const { reportHold } = require('../announcements/mailHold.cjs');
 const core = require('./scheduleCore.cjs');
 
 const { SCHEDULES, LEDGER, SCHEDULE_ACTOR, plainObject, scheduleState, eventTimeZone } = core;
@@ -532,6 +533,7 @@ async function sendDue({ db, getConfig, provider, emailCore, notifyOperator, now
   // The stream is checked before any record or claim, as a staff send does.
   const channel = await resolveChannel({ provider, config });
   if (!channel.ok) {
+    if (channel.hold) await reportHold({ db, hold: channel.hold, now, log });
     await notifyOperator({
       kind: 'warning',
       title: 'Scheduled attendee reminders cannot send',

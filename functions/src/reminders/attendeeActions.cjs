@@ -35,6 +35,7 @@ const {
   senderOf,
   unsubscribeNote,
 } = require('../announcements/compose.cjs');
+const { channelUnderHold } = require('../announcements/mailHold.cjs');
 const { fail, requireWritable } = require('../speakers/reminderCore.cjs');
 const core = require('./scheduleCore.cjs');
 const {
@@ -81,11 +82,16 @@ function factsOut(facts, schedule) {
   };
 }
 
-/** Whether announcement email can be sent now, and why not. */
-async function channelState({ db, provider, config }) {
+/**
+ * Whether announcement email can be sent now, and why not. A hold (issue #671)
+ * stops a send, not an approval: `approving` looks past it, and the run asks
+ * again before it sends.
+ */
+async function channelState({ db, provider, config, approving = false }) {
   const policy = await checkDemoWrites({ db });
   if (!policy.ok) return { canSend: false, blocker: policy.message, mode: null, stream: null };
-  const channel = await resolveChannel({ provider, config });
+  const found = await resolveChannel({ provider, config });
+  const channel = approving ? channelUnderHold(found) : found;
   return channel.ok
     ? { canSend: true, blocker: null, mode: channel.mode, stream: channel.stream }
     : { canSend: false, blocker: channel.message, mode: null, stream: null };
@@ -252,7 +258,7 @@ async function previewAction({ db, getConfig, provider, now, actor, body }) {
   if (!facts.ok) fail(409, 'not-ready', facts.error);
   const plan = planFor(schedule, facts, timeZone, nowMs);
   if (!plan.ok) fail(409, 'not-ready', plan.error);
-  const channel = await channelState({ db, provider, config });
+  const channel = await channelState({ db, provider, config, approving: true });
   const { count, suppressed, unusable, problem } = await reachNow(db);
   const samples = plan.windows.map((window) => {
     // The days a run would render when the window opens, which is after
@@ -301,7 +307,7 @@ async function approveAction({ db, getConfig, provider, now, log, actor, body })
   if (facts.version !== body.factsVersion) {
     fail(409, 'stale-preview', 'The event start, the venue or the ticket link changed after the preview. Preview again, then approve.');
   }
-  const channel = await resolveChannel({ provider, config });
+  const channel = channelUnderHold(await resolveChannel({ provider, config }));
   if (!channel.ok) fail(409, channel.code, channel.message);
   const timeZone = eventTimeZone(config);
   const ref = db.collection(SCHEDULES).doc(SCHEDULE_ID);
