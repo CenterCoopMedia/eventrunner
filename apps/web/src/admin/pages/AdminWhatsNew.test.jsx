@@ -9,6 +9,7 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => 
 
 import AdminWhatsNew from './AdminWhatsNew.jsx';
 import { hasUnreadWhatsNew } from '../whatsNewSeen.js';
+import { CONFERENCE_WORDS } from '../../../../../e2e/conference-words.js';
 
 const open = (url = '/admin/whats-new') => render(
   <MemoryRouter initialEntries={[url]}><AdminWhatsNew /></MemoryRouter>,
@@ -53,6 +54,19 @@ describe('AdminWhatsNew', () => {
     expect(row('Session reactions')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Public schedule' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Banner block' })).toBeNull();
+  });
+
+  // e2e/organization-walk.js finds this too, 20 minutes into CI.
+  it('uses no conference word on a site with no conference', () => {
+    state.config.features.events = true;
+    open();
+    const entries = [...document.querySelectorAll('li[data-entry]')];
+    expect(entries.length).toBeGreaterThan(0);
+    const found = entries.flatMap((entry) => [...entry.querySelectorAll('h2, p')].flatMap((line) => {
+      const word = line.textContent.replaceAll('Event Runner', '').match(CONFERENCE_WORDS)?.[0];
+      return word ? [`${entry.dataset.entry}.json: "${word}"`] : [];
+    }));
+    expect(found, 'Use another word, or add "conference": true to an entry that only helps a conference.').toEqual([]);
   });
 
   it('leaves out of that view what the organizer cannot act on', () => {
