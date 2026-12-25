@@ -87,7 +87,9 @@ export function useDoorQueue({ call, uid }) {
         let problem = null;
         try {
           const answer = await send(entry);
-          if (answer.result !== 'checked_in') {
+          // A later scan that met this phone's own earlier one: staff were warned at the scan.
+          const known = answer.result === 'already_checked_in' && entry.earlier?.includes(answer.arrivedScanId);
+          if (answer.result !== 'checked_in' && !known) {
             const { firstName = '', lastName = '' } = answer.ticket ?? {};
             // The server says which arrival this scan met: a ticket for several days holds others too.
             problem = { result: answer.result, why: answer.why ?? null, name: `${firstName} ${lastName}`.trim(), arrivedAt: answer.arrivedAt ?? null };

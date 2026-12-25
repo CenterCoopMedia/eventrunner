@@ -1,6 +1,5 @@
 import { reasonOf } from '../userMessage.js';
 import { plannerMessage } from '../plannerErrors.js';
-import { nowInZone, openDayAt } from 'shared/zoneClock';
 import { useEffect, useRef, useState } from 'react';
 import { askInTime, isUnsent, useDoorQueue } from '../doorQueue.js';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
@@ -41,8 +40,8 @@ const UNDO_NO_ANSWER = 'No answer came back. Close this and find the person by n
 // Every code sold here has a digit; for an imported code without one, the volunteer says that it is a code.
 const LOOKS_LIKE_CODE = /\d/;
 
-/** Two scans of one event day are never further apart. */
-const SAME_DAY_MS = 20 * 60 * 60 * 1000;
+/** A scan this soon after a saved one is the same visit. Later, only the server can tell the event day (#2769). */
+const SAME_VISIT_MS = 60 * 60 * 1000;
 // What a ticket code can be: the server's rule (ticketing/index.cjs isSafeDocId).
 // eslint-disable-next-line no-control-regex
 const CAN_BE_CODE = /^[^/\u0000-\u001f\u007f]{1,200}$/;
@@ -53,6 +52,12 @@ function problemText({ result, why, arrivedAt, message }, timezone) {
   if (result === 'corrected') return 'It was recorded, and then someone undid this check-in.';
   const cause = message || (result === 'wrong_day' ? 'This ticket was not valid on that day.' : why ? REFUSED[why] || 'This ticket is not valid.' : 'No ticket has this code.');
   return `${cause} This check-in is not recorded.`;
+}
+
+/** A card whose saved check-in was sent since. */
+function sentText({ again, sameVisit }) {
+  if (!again) return 'Sent. The check-in is recorded.';
+  return sameVisit ? RESULT_MESSAGES.already_checked_in : 'Sent. A ticket counts once for each event day.';
 }
 
 /** How many check-ins this phone still holds. */
@@ -178,14 +183,15 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
 
   /** Send one check-in, or keep it on this phone when no answer comes. The same id makes a repeat safe. */
   async function send(body, { typed = false, entry = queue.start(body) } = {}) {
-    // On another event day, by the server's rule, the same ticket is a new check-in.
-    // The time between the scans is right also on a phone whose clock is wrong.
-    const dated = days.filter((day) => day.date);
-    const eventDay = (at) => openDayAt(nowInZone(timezone, new Date(at)), dated).opens;
-    const saved = queue.waiting.find((entry) => entry.body.ticketId === body.ticketId && eventDay(entry.at) === eventDay(Date.now()) && Date.now() - entry.at < SAME_DAY_MS);
-    if (saved) {
+    const earlier = queue.waiting.filter((saved) => saved.body.ticketId === body.ticketId);
+    const last = earlier.at(-1);
+    if (last) {
+      // The time between two scans is right also on a phone whose clock is wrong.
+      const sameVisit = Math.abs(entry.at - last.at) < SAME_VISIT_MS;
+      // Behind the first one, so the server gets them in the order of the scans.
+      if (!sameVisit) queue.save({ ...entry, earlier: earlier.map(({ id }) => id) });
       queue.flush();
-      return { result: 'saved', again: true, id: saved.id, at: saved.at, code: body.ticketId };
+      return { result: 'saved', again: true, sameVisit, id: sameVisit ? last.id : entry.id, at: last.at, code: body.ticketId };
     }
     try {
       return await queue.send(entry).catch((err) => {
@@ -371,9 +377,9 @@ export default function StripeCheckInPanel({ call, timezone, days = [], voluntee
     {found ? <FoundPeople found={found} busy={busy} timezone={timezone} onCheckIn={checkPerson} /> : null}
     {result && !sentRefused ? <div className="mt-md space-y-sm">
       <div className={`space-y-xs rounded-admin border-admin-strong p-md ${CARD_TONES[tone]}`}>
-        <p role={tone === 'error' ? 'alert' : 'status'} className="text-admin-base font-bold">{(sent && (again ? RESULT_MESSAGES.already_checked_in : 'Sent. The check-in is recorded.')) || (result.result === 'invalid' && REFUSED[result.why] && `Do not admit. ${REFUSED[result.why]}`) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'}</p>
+        <p role={tone === 'error' ? 'alert' : 'status'} className="text-admin-base font-bold">{(sent && sentText(result)) || (result.result === 'invalid' && REFUSED[result.why] && `Do not admit. ${REFUSED[result.why]}`) || RESULT_MESSAGES[result.result] || 'Check the ticket status before admitting this attendee.'}</p>
         {result.result === 'saved' ? <>
-          {again ? <p className="text-admin-lg">This phone already saved this ticket at {arrivalTime(result.at, timezone)}. Do not admit a second person with it.</p> : null}
+          {again ? <p className="text-admin-lg">This phone already saved this ticket at {arrivalTime(result.at, timezone)}. Do not admit a second person with it{severalDays && !result.sameVisit ? ' on the same event day' : ''}.</p> : null}
           <p className="wrap-anywhere font-admin-data text-admin-sm">{result.code}</p>
         </> : null}
         {result.ticket ? <>

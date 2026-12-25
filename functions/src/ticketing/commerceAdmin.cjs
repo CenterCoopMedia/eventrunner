@@ -1031,7 +1031,7 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         const today = eventDayId(at, event);
         // First, so a repeat of any check-in, also one on the wrong day, adds no arrival.
         const met = arrivalOnDay(ticket, at, event);
-        if (met) return { result: 'already_checked_in', ticket: dto, today, arrivedAt: iso(met.at) };
+        if (met) return { result: 'already_checked_in', ticket: dto, today, arrivedAt: iso(met.at), arrivedScanId: met.scanId ?? null };
         const wrongDay = Boolean(ticket.dayIds) && !ticket.dayIds.includes(today);
         if (wrongDay && body.reason === undefined) {
           return { result: 'wrong_day', ticket: dto, today, otherTicket: await ticketForDay(db, tx, ticket, today, (row) => arrivalOnDay(row, at, event)) };
