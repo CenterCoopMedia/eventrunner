@@ -14,6 +14,7 @@ import { usePublicContent as useContent } from '../contexts/PublicLanguageProvid
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
+import { waitsForTicket } from '../lib/registrationStatusLabels.js';
 import { useEventClock } from '../hooks/useEventClock.js';
 import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
 import { useMaterialsSettled } from '../hooks/useSessionMaterials.js';
@@ -76,7 +77,7 @@ export default function MySchedule() {
   const { timeConfig, zoneSwitch } = useScheduleZone(eventConfig);
   const { scheduleData } = useContent();
   const { user, loading: authLoading } = useAuth();
-  const { attendeeAccess, profileReady, profileFailed } = useProfile();
+  const { profile, attendeeAccess, profileReady, profileFailed } = useProfile();
   const { bookmarkedIds: accountBookmarkedIds, loading: bookmarksLoading, unread: bookmarksUnread } = useMyBookmarks();
   const device = useDeviceBookmarks();
   // After a failed account read, saves in this browser can still be shown. With
@@ -323,6 +324,9 @@ export default function MySchedule() {
               {accountUnread ? text(
                 'Your account could not be loaded. Sessions saved to it are not shown here yet.',
                 'No se pudo cargar tu cuenta. Las sesiones guardadas en ella todavía no aparecen aquí.',
+              ) : waitsForTicket(profile, attendeeAccess) ? text(
+                'This account has no ticket yet. Sessions you save stay on this device until it has one.',
+                'Esta cuenta todavía no tiene entrada. Las sesiones que guardes se quedan en este dispositivo hasta que la tenga.',
               ) : text(
                 'This account does not have attendee access. Your browser saves stay on this device.',
                 'Esta cuenta no tiene acceso de asistente. Las sesiones guardadas en el navegador se quedan en este dispositivo.',

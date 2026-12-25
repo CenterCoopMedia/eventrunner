@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ticketing } from '@generated/eventConfig.js';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -7,8 +8,9 @@ import SignInPanel from '../components/SignInPanel.jsx';
 import TicketDocuments from '../components/TicketDocuments.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import { takeMyTicketsRead, useInitialMyTicketsRead } from '../components/MyTicketsRoute.jsx';
-import { secondaryActionClass } from '../components/controlClasses.js';
+import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { registrationEnded } from '../lib/registrationAvailability.js';
+import { ticketButtonCopy } from '../lib/ticketButtonCopy.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { useRouteSignIn } from '../lib/routeResult.js';
@@ -28,6 +30,8 @@ export default function MyTickets() {
   const { user } = useAuth();
   const { eventConfig } = useEventConfig();
   const demo = isReadOnlyDemo(eventConfig);
+  const [{ catalogPublished }] = useState(ticketButtonCopy);
+  const sellsTickets = ticketing?.provider === 'stripe' && catalogPublished !== false && !registrationEnded(eventConfig, new Date());
   const initialRead = useInitialMyTicketsRead();
   const [read, setLoaded] = useState(null);
   // Tickets read earlier in this tab show at once. At a door the new read can take long, or never end.
@@ -107,7 +111,7 @@ export default function MyTickets() {
       onRetry={retryTickets}
     />
     <section aria-label={text('Tickets', 'Tus entradas')} aria-busy={busy || loadingTickets} className="space-y-lg">
-    {tickets?.length ? <TicketDocuments tickets={tickets} eventName={eventConfig.name} timezone={eventConfig.timezone} days={eventConfig.days} over={registrationEnded(eventConfig, new Date())} underPageTitle /> : tickets ? <section className="space-y-sm"><h2 className="font-heading text-h2">{text('No tickets found for this account', 'No encontramos entradas en esta cuenta')}</h2><p>{text('Use the email assigned by the purchaser. If you have an order reference, you can check it through the ticket claim form.', 'Usa el correo que indicó la persona que compró la entrada. Si tienes un número de pedido, puedes comprobarlo en el formulario para reclamar entradas.')}</p><Link to="/ticket/claim" className={secondaryActionClass}>{text('Claim an existing ticket', 'Reclamar una entrada')}</Link></section> : null}
+    {tickets?.length ? <TicketDocuments tickets={tickets} eventName={eventConfig.name} timezone={eventConfig.timezone} days={eventConfig.days} over={registrationEnded(eventConfig, new Date())} underPageTitle /> : tickets ? <section className="space-y-sm"><h2 className="font-heading text-h2">{text('No tickets found for this account', 'No encontramos entradas en esta cuenta')}</h2><p>{text('Use the email assigned by the purchaser. If you have an order reference, you can check it through the ticket claim form.', 'Usa el correo que indicó la persona que compró la entrada. Si tienes un número de pedido, puedes comprobarlo en el formulario para reclamar entradas.')}</p><div className="flex flex-wrap gap-sm">{sellsTickets ? <Link to="/tickets" className={primaryActionClass}>{text('Get tickets', 'Obtén entradas')}</Link> : null}<Link to="/ticket/claim" className={secondaryActionClass}>{text('Claim an existing ticket', 'Reclamar una entrada')}</Link></div></section> : null}
     {loaded && user && loaded.uid === user.uid && loaded.nextCursor ? <button type="button" className={`${secondaryActionClass} no-print`} aria-busy={busy} aria-disabled={busy} onClick={() => loadMore()}>{busy ? text('Loading tickets…', 'Cargando entradas…') : text('Load more tickets', 'Cargar más entradas')}</button> : null}
     {tickets?.length ? <p role={noAnswer ? 'alert' : undefined} className="no-print text-text-secondary">{text(`Saved at ${savedTime(loaded.at, language)}.`, `Guardado: ${savedTime(loaded.at, language)}.`)}{noAnswer ? text(' No connection.', ' Sin conexión.') : null}</p> : null}
     </section>
