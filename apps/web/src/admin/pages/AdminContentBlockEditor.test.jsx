@@ -981,6 +981,35 @@ describe('content editing workspace', () => {
     expect(JSON.parse(creates[1][1].body).fields.label).toBe('Join us');
   });
 
+  it('saves a new block again after a lost answer, and offers their version when someone changed it since', async () => {
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
+    await chooseBlockType('Button');
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Join us' } });
+    fireEvent.change(screen.getByLabelText('Destination'), { target: { value: 'https://example.org/join' } });
+    fetch.mockImplementationOnce(() => Promise.resolve({ ok: false, status: 504, json: async () => ({}) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText(/could not tell if this was saved/i);
+    const saved = { id: 'hero__join-us', section: 'hero', field: 'join-us', blockType: 'cta', url: 'https://example.org/join', order: 3, visible: true };
+    await act(async () => {
+      adminSubscriptions.get('cmsContent')([...contentLive, { ...saved, label: 'Their label' }]);
+    });
+
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Join us now' } });
+    fetch.mockImplementationOnce(() => Promise.resolve({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: { code: 'edit-conflict', message: 'label: changed.', fields: ['label'] } }),
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    fireEvent.click(await screen.findByText('See their version'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save mine anyway' }));
+    const updates = () => fetch.mock.calls.filter(([url]) => String(url).includes('cmsUpdateContent')).map(([, init]) => JSON.parse(init.body));
+    await waitFor(() => expect(updates()).toHaveLength(2));
+    expect(updates()[0]).toMatchObject({ field: 'join-us', fields: { label: 'Join us now' }, expected: { label: 'Join us' } });
+    expect(updates()[1]).toMatchObject({ field: 'join-us', fields: { label: 'Join us now' }, expected: { label: 'Their label' } });
+    expect(fetch.mock.calls.filter(([url]) => String(url).includes('cmsCreateContent'))).toHaveLength(1);
+  });
+
   it('on the creation route, a conflict after the first save uses the saved block', async () => {
     await renderAt('/admin/pages/home/sections/hero/blocks/_new');
     await chooseBlockType('Button');

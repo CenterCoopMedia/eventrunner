@@ -76,7 +76,7 @@ function EditReview({ organizationId, request, current, draftSavedAt, isUnsaved,
     setBusy('apply');
     setError(null);
     try {
-      const result = await call(ENDPOINT, { action: 'apply', organizationId, reviewed, ...(overwrite ? { overwrite: true } : {}) });
+      const result = await call(ENDPOINT, { action: 'apply', organizationId, reviewed, ...(overwrite ? { overwrite: true } : {}) }, { alreadyDone: 'unconfirmed' });
       // What the server wrote, not this page's copy of the edit: a retried
       // apply reads the queue again and can write a newer edit.
       const applied = result?.applied && typeof result.applied === 'object' ? result.applied : {};
@@ -95,7 +95,7 @@ function EditReview({ organizationId, request, current, draftSavedAt, isUnsaved,
     setBusy('discard');
     setError(null);
     try {
-      await call(ENDPOINT, { action: 'discard', organizationId, reviewed: { submittedAt: reviewed.submittedAt } });
+      await call(ENDPOINT, { action: 'discard', organizationId, reviewed: { submittedAt: reviewed.submittedAt } }, { alreadyDone: 'unconfirmed' });
       onResult({ tone: 'ok', message: 'Edit discarded. The organization did not change.' });
     } catch (err) {
       setError(plannerError(err));
@@ -204,7 +204,7 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
     setFieldError(null);
     setError(null);
     try {
-      const result = await call(ENDPOINT, { action: 'grant', organizationId, email: address });
+      const result = await call(ENDPOINT, { action: 'grant', organizationId, email: address }, { alreadyDone: 'unconfirmed' });
       setEmail('');
       const words = result?.waiting === true
         ? ['This address already waits for sign-in.', 'Representative added. Their access starts when they sign in with the sign-in link. Copy it from the list and send it to them.']
@@ -227,7 +227,7 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
     setBusy(grant.id);
     setError(null);
     try {
-      await call(ENDPOINT, { action: 'revoke', uid: grant.uid ?? grant.id });
+      await call(ENDPOINT, { action: 'revoke', uid: grant.uid ?? grant.id }, { alreadyDone: 'unconfirmed' });
       onResult({
         tone: 'ok',
         message: grant.waiting

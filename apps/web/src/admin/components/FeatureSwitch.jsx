@@ -45,7 +45,7 @@ export default function FeatureSwitch({ featureKeys }) {
           changes: { [featureKey]: checked },
           expected: { [featureKey]: (liveFeatures ?? features)?.[featureKey] ?? null },
         },
-      });
+      }, { alreadyDone: 'unconfirmed' });
       setAwaiting({ key: featureKey, enabled: checked });
       setSaved(`${FEATURE_CHOICES[featureKey].label} setting saved.`);
     } catch (err) {
@@ -68,7 +68,7 @@ export default function FeatureSwitch({ featureKeys }) {
             label={label}
             checked={enabled}
             onChange={(checked) => change(key, checked)}
-            disabled={!ready || saving || unconfirmed || Boolean(awaiting)}
+            disabled={!ready || saving || Boolean(awaiting)}
             aria-busy={saving || undefined}
             hint={saving ? 'Saving the setting…' : !ready || awaiting ? 'Waiting for the current settings…' : 'Changes save immediately.'}
           />

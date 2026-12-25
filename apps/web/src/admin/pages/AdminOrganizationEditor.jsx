@@ -158,7 +158,9 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
   // Keep the creation lock through the edit route that creation opens.
   const saveScope = docId === createdId ? null : docId;
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline, isCurrentRecord } = useAdminSaveState(null, saveScope);
-  const saving = action !== null || unconfirmedSave;
+  // A new organization's id is its address, so a second create after a lost answer could make a second organization.
+  const held = creating && unconfirmedSave;
+  const saving = action !== null || held;
 
   // Each record is adopted only after BOTH listeners have reported:
   // a row built before the drafts arrive is the live doc alone, and a form
@@ -283,7 +285,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       let saved;
       if (creating) {
         id = form.slug;
-        saved = await call('cmsCreateContent', { ...body, docId: id });
+        saved = await call('cmsCreateContent', { ...body, docId: id }, { alreadyDone: 'unconfirmed' });
         if (isCurrentRecord()) adopt(fields);
         // Created: this form never creates again, and the page moves to the
         // record's own address before the publish runs.
@@ -297,7 +299,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       } else {
         editConflict.refuseReverts(fields, row?.current);
         const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
-        saved = await call('cmsUpdateContent', { ...body, docId: id, ...(expected ? { expected } : {}) });
+        saved = await call('cmsUpdateContent', { ...body, docId: id, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
         if (isCurrentRecord()) {
           merge(fields);
           editConflict.clear();
@@ -310,7 +312,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
-        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [id], reviewedAt: savedStamp(COLLECTION, id, saved) });
+        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [id], reviewedAt: savedStamp(COLLECTION, id, saved) }, { alreadyDone: 'unconfirmed' });
         const verdict = summarizePublish(response, COLLECTION, [id], 'organizations');
         if (!verdict.ok) throw new Error(verdict.message);
         if (isCurrentRecord()) version.published();
@@ -422,7 +424,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
         noValidate
         onSubmit={(event) => { event.preventDefault(); save(); }}
       >
-        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={creating ? '/admin/organizations' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={creating ? '/admin/organizations' : '.'} unconfirmed={unconfirmedSave} offline={offline} startOver={held ? 'reload this page' : undefined} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={attempted} />
         <EditConflictNotice

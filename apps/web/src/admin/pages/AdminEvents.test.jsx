@@ -372,6 +372,37 @@ describe('the event editor', () => {
     await waitFor(() => expect(currentPath).toBe('/admin/events/clinic-day'));
   });
 
+  it('does not send a new event twice after a lost answer, because its id follows the title', async () => {
+    await renderAt('/admin/events/new/event');
+    await screen.findByRole('heading', { level: 2, name: 'New event' });
+    await pushEvents([], []);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic' } });
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => ({}) });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    expect(await screen.findByText(/copy your text, then reload this page and start again/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic day' } });
+    expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the form after a lost answer to a new address, and goes on at the address the list shows', async () => {
+    await renderAt('/admin/events/clinic');
+    const draft = event('clinic', { title: 'Clinic', status: 'dirty' });
+    await pushEvents([], [draft]);
+    fireEvent.change(await screen.findByLabelText('Page address'), { target: { value: 'clinic-day' } });
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => ({}) });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await screen.findByText(/could not tell if this was saved/i);
+    await pushEvents([], [{ ...draft, id: 'clinic-day' }]);
+    expect(screen.getByLabelText('Page address')).toHaveValue('clinic-day');
+
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic day' } });
+    fetch.mockResolvedValueOnce(response({ docId: 'clinic-day' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(currentPath).toBe('/admin/events/clinic-day'));
+    expect(bodyOf(1)).toEqual({ collection: 'cmsEvents', docId: 'clinic-day', fields: { title: 'Clinic day' }, expected: { title: 'Clinic' } });
+  });
+
   it('makes one link for a repeated clock time with no choice made', async () => {
     await renderAt('/admin/events/new/event');
     await screen.findByRole('heading', { level: 2, name: 'New event' });

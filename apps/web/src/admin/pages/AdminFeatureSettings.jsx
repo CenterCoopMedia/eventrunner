@@ -162,8 +162,8 @@ export default function AdminFeatureSettings() {
     if (error) errorRef.current?.focus();
   }, [error]);
 
-  // The save bar goes while a save's answer is lost; the focus goes to the
-  // notice that says how to check.
+  // When a save's answer is lost, the focus goes to the notice that says
+  // what to do.
   const pendingRef = useRef(null);
   useEffect(() => {
     if (unconfirmedSave) pendingRef.current?.focus();
@@ -222,7 +222,7 @@ export default function AdminFeatureSettings() {
     setError(null);
     setStatus('');
     try {
-      await call('updateFeatures', { features: edit });
+      await call('updateFeatures', { features: edit }, { alreadyDone: 'unconfirmed' });
       if (baseline.current === loaded) {
         baseline.current = { form, stored: applySettingsChanges(loaded.stored, edit.changes) };
       }
@@ -299,10 +299,8 @@ export default function AdminFeatureSettings() {
         ))}
       </SettingsLayout>
 
-      {/* A save whose answer was lost holds the draft (AdminPendingSave says
-          how to check), so the bar goes, as the old Save button was held. */}
       <SaveBar
-        count={saveBarCount(changedKeys.length, { saving, unconfirmed: unconfirmedSave })}
+        count={saveBarCount(changedKeys.length, { saving })}
         where="in features"
         form={FORM_ID}
         onDiscard={discard}

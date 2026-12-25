@@ -250,7 +250,7 @@ export default function AssetModal({
       footer={editable ? (
         <>
           {status ? <SaveStatus message={status} /> : null}
-          <button type="submit" form={formId} className={`${primaryButtonClass} ms-auto self-end`} aria-disabled={busy || unconfirmed || undefined} aria-busy={action === 'save' || undefined}>
+          <button type="submit" form={formId} className={`${primaryButtonClass} ms-auto self-end`} aria-disabled={busy || undefined} aria-busy={action === 'save' || undefined}>
             <BusyLabel busy={action === 'save'} pending="Saving the file details…">Save</BusyLabel>
           </button>
         </>

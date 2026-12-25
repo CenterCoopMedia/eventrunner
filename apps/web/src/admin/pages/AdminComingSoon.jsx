@@ -267,7 +267,7 @@ export default function AdminComingSoon() {
     setError(null);
     setStatus('');
     try {
-      await call('updateEventConfig', { event: edit });
+      await call('updateEventConfig', { event: edit }, { alreadyDone: 'unconfirmed' });
       if (baseline.current === loaded) {
         baseline.current = { form: saved, stored: applySettingsChanges(loaded.stored, edit.changes) };
         if (saved !== form) setForm((current) => (current === form ? saved : current));
@@ -490,7 +490,7 @@ export default function AdminComingSoon() {
         </div>
 
         <SaveBar
-          count={saveBarCount(changedCount, { saving, unconfirmed: unconfirmedSave })}
+          count={saveBarCount(changedCount, { saving })}
           where="on the coming-soon page"
           form={FORM_ID}
           onDiscard={discard}

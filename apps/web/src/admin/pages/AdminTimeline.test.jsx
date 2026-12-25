@@ -68,6 +68,9 @@ function refusal(status, message, code = 'bad-request') {
   return { ok: false, status, json: async () => ({ error: { code, message } }) };
 }
 
+// An answer that does not say if the change was stored.
+const LOST_ANSWER = { ok: false, status: 504, json: async () => ({}) };
+
 function published(ids) {
   return response({ results: { cmsTimeline: { published: ids, skipped: [] } } });
 }
@@ -416,6 +419,29 @@ describe('the timeline entry editor', () => {
     expect(bodyOf(2).docId).toBe(bodyOf(0).docId);
     expect(bodyOf(2).fields).toEqual({});
     expect(bodyOf(3).docIds).toEqual([bodyOf(0).docId]);
+  });
+
+  it.each([
+    ['landed', ['cmsCreateContent', 'cmsUpdateContent'], () => response({ status: 'dirty' })],
+    ['did not land', ['cmsCreateContent', 'cmsUpdateContent', 'cmsCreateContent'], () => refusal(404, 'No such document; use cmsCreateContent.', 'not-found')],
+  ])('saves a new entry again under the same id after a lost answer to a create that %s', async (_outcome, endpoints, answer) => {
+    await openNewEntry();
+    fetch
+      .mockResolvedValueOnce(LOST_ANSWER)
+      .mockImplementationOnce(async () => answer())
+      .mockImplementationOnce(async () => response({ status: 'dirty' }));
+    fillNewEntry();
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await screen.findByText(/could not tell if this was saved/i);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A better title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+
+    const id = bodyOf(0).docId;
+    await waitFor(() => expect(currentPath).toBe(`/admin/timeline/${id}`));
+    expect(fetch.mock.calls.map((_, index) => endpointOf(index))).toEqual(endpoints);
+    // The second save names what the first one sent, so a teammate's change since is refused.
+    expect(bodyOf(1)).toMatchObject({ docId: id, fields: { title: 'A better title' }, expected: { title: 'A new edition' } });
+    expect(bodyOf(endpoints.length - 1)).toMatchObject({ docId: id, fields: { title: 'A better title' } });
   });
 
   it('marks the year when the server refuses it, and moves focus to the summary', async () => {

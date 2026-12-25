@@ -530,6 +530,17 @@ describe('the organization editor', () => {
     expect(bodyOf(2).docId).toBe('example-fund');
   });
 
+  it('does not send a new organization twice after a lost answer, because its id follows the name', async () => {
+    await openNewOrganization();
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => ({}) });
+    await fillNewOrganization();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/copy your text, then reload this page and start again/)).toBeInTheDocument();
+    await fillNewOrganization('Example Foundation');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('marks the name when the server refuses it, and moves focus to the summary', async () => {
     await openNewOrganization();
     fetch.mockResolvedValueOnce(refusal(400, 'name: must be text'));

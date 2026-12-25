@@ -20,6 +20,7 @@ import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
+import { createContent } from '../contentCreate.js';
 import { contentError, isFieldRefusal } from '../contentError.js';
 import { summarizePublish } from '../publishResult.js';
 import { nowhereNote } from '../siteVisibility.js';
@@ -122,7 +123,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
   const version = useOpenedVersion(row);
   const { open: openVersion } = version;
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline, isCurrentRecord } = useAdminSaveState(null, docId);
-  const saving = action !== null || unconfirmedSave;
+  const saving = action !== null;
 
   // Start from the merged row and keep untouched fields current as the
   // listeners report newer values.
@@ -221,7 +222,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     try {
       let saved;
       if (creating) {
-        saved = await call('cmsCreateContent', body);
+        saved = await createContent(call, body, editConflict.expected(Object.keys(fields)));
         // Created: this form never creates again.
         if (isCurrentRecord()) {
           adoptedRef.current = docId;
@@ -231,7 +232,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
       } else {
         editConflict.refuseReverts(fields, row?.current);
         const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
-        saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) });
+        saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       }
       if (isCurrentRecord()) {
         if (creating) adopt(fields);
@@ -245,7 +246,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
-        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [docId], reviewedAt: savedStamp(COLLECTION, docId, saved) });
+        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [docId], reviewedAt: savedStamp(COLLECTION, docId, saved) }, { alreadyDone: 'unconfirmed' });
         const verdict = summarizePublish(response, COLLECTION, [docId], 'timeline entries');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
         if (isCurrentRecord()) version.published();
@@ -258,9 +259,20 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
         navigate(`${TIMELINE_LIST}/${encodeURIComponent(docId)}`, { replace: true, state: { keepScroll: true } });
       }
     } catch (err) {
-      if (captureUnconfirmed(err)) return;
+      if (captureUnconfirmed(err)) {
+        if (creating && isCurrentRecord()) adopt(fields);
+        return;
+      }
       if (!isCurrentRecord()) return;
-      if (editConflict.capture(err)) return;
+      if (editConflict.capture(err)) {
+        // The record is there, so this form updates it from now on.
+        if (creating) {
+          adoptedRef.current = docId;
+          observedRef.current = form;
+          setCreatedId(docId);
+        }
+        return;
+      }
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: FIELD_LABELS }));
     } finally {

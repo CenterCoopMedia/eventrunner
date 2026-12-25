@@ -9,6 +9,7 @@
 // panel ends with "Where this shows" and Delete.
 import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import { createContent } from '../contentCreate.js';
 import { isFieldRefusal } from '../contentError.js';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
@@ -279,7 +280,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   // Keep the creation lock through the edit address that creation opens.
   const saveScope = currentId === createdId ? null : currentId;
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline, isCurrentRecord } = useAdminSaveState(null, saveScope);
-  const saving = action !== null || unconfirmedSave;
+  const saving = action !== null;
   const [status, setStatus] = useState('');
   const errorRef = useRef(null);
   const formRef = useRef(null);
@@ -516,7 +517,6 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     if (nextForm !== form) setForm(nextForm);
     setSpeakerToAdd('');
     const docId = creating ? nextForm.id : currentId;
-    const endpoint = creating ? 'cmsCreateContent' : 'cmsUpdateContent';
     if (!beginSave(publish ? 'publish' : 'draft')) return;
     setSaveAttempted(false);
     lastPublishRef.current = publish;
@@ -524,8 +524,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     setErrorTitle(undefined);
     setStatus('');
     let stage = 'save';
+    const fields = sessionFields(nextForm);
     try {
-      const fields = sessionFields(nextForm);
       // Keep translation edits saved by another organizer after this form opened.
       if (!creating && editorSnapshot(nextForm.translations) === editorSnapshot(savedForm?.translations)) {
         delete fields.translations;
@@ -534,14 +534,11 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       if (creating || editorSnapshot(nextForm.speakerIds) !== editorSnapshot(savedForm?.speakerIds)) {
         fields.speakerIds = nextForm.speakerIds;
       }
-      const expected = creating ? undefined : editConflict.expected(Object.keys(fields));
-      const saved = await call(endpoint, {
-        collection: 'cmsSchedule',
-        docId,
-        fields,
-        visible: nextForm.visible,
-        ...(expected ? { expected } : {}),
-      });
+      const expected = editConflict.expected(Object.keys(fields));
+      const body = { collection: 'cmsSchedule', docId, fields, visible: nextForm.visible };
+      const saved = creating
+        ? await createContent(call, body, expected)
+        : await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       if (isCurrentRecord()) {
         if (creating) adopt(fields);
         else {
@@ -571,7 +568,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
             ...savedStamp('cmsSchedule', docId, saved).cmsSchedule,
           },
         };
-        const response = await call('cmsPublish', { collection: 'cmsSchedule', docIds: ids, reviewedAt: stamps });
+        const response = await call('cmsPublish', { collection: 'cmsSchedule', docIds: ids, reviewedAt: stamps }, { alreadyDone: 'unconfirmed' });
         const verdict = summarizePublish(response, 'cmsSchedule', ids, 'sessions');
         if (!verdict.ok) throw new Error(verdict.message);
         if (isCurrentRecord()) version.published();
@@ -584,9 +581,20 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
         navigate(`${sessionPath(docId)}${search}`, { replace: true, state: { keepScroll: true } });
       }
     } catch (err) {
-      if (captureUnconfirmed(err)) return;
+      if (captureUnconfirmed(err)) {
+        if (creating && isCurrentRecord()) adopt(fields);
+        return;
+      }
       if (!isCurrentRecord()) return;
-      if (editConflict.capture(err)) return;
+      if (editConflict.capture(err)) {
+        // The record is there, so this form updates it from now on.
+        if (creating) {
+          adoptedRef.current = docId;
+          setCreatedId(docId);
+          onCreated?.(docId);
+        }
+        return;
+      }
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(plannerError(err));
     } finally {

@@ -37,6 +37,7 @@ import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import ContentTranslations from '../components/ContentTranslations.jsx';
 import RichTextField from '../components/RichTextField.jsx';
+import { createContent } from '../contentCreate.js';
 import { contentError, isFieldRefusal } from '../contentError.js';
 import { useAdminPages } from '../useAdminPages.js';
 import { useAdminContent } from '../useAdminContent.js';
@@ -686,7 +687,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   }
 
   const isExisting = mode === 'edit' || savedDocId !== null;
-  const currentRow = existingRow;
+  const currentRow = existingRow ?? contentRows.find((row) => row.id === savedDocId) ?? null;
   const currentFieldId = isExisting ? fieldParam ?? fieldId : fieldId;
 
   function changeBlockType(nextType) {
@@ -760,7 +761,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   }
 
   async function save({ publish }) {
-    if (busy !== null || unconfirmedSave) return;
+    if (busy !== null) return;
     const textDraftsAtSave = { ...textDraftsRef.current };
     setStatus('');
     // Give immediate field feedback before the server repeats the same
@@ -806,7 +807,6 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       setContent(savedContent);
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
-    const endpoint = isExisting ? 'cmsUpdateContent' : 'cmsCreateContent';
     // cmsUpdateContent merges submitted fields onto the prior draft/live
     // doc's fields (functions/src/cms/content.cjs), so switching block
     // types here would otherwise leave the OLD type's now-stale fields
@@ -828,16 +828,16 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       field: nextFieldId,
       visible: savedContent.visible,
     };
+    const expected = editConflict.expected(Object.keys(fields));
     if (!isExisting) request.pageId = pageId;
-    else {
-      const expected = editConflict.expected(Object.keys(fields));
-      if (expected) request.expected = expected;
-    }
+    else if (expected) request.expected = expected;
     lastPublishRef.current = publish;
     let stage = 'save';
     try {
       // An already-ran save is reported, so the form stays (#1790).
-      const response = await call(endpoint, request, { alreadyDone: 'report' });
+      const response = isExisting
+        ? await call('cmsUpdateContent', request, { alreadyDone: 'report' })
+        : await createContent(call, request, expected);
       if (!mountedRef.current) return;
       const docId = response.docId ?? `${sectionId}__${nextFieldId}`;
       if (!isExisting) setSavedDocId(docId);
@@ -867,13 +867,23 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         collection: 'cmsContent',
         docIds: [docId],
         reviewedAt: savedStamp('cmsContent', docId, response),
-      });
+      }, { alreadyDone: 'unconfirmed' });
       if (!mountedRef.current) return;
       reportPublish(publishResponse, [docId]);
     } catch (err) {
       if (!mountedRef.current) return;
-      if (captureUnconfirmed(err)) return;
-      if (editConflict.capture(err)) return;
+      if (captureUnconfirmed(err)) {
+        if (!isExisting) {
+          adopt(fields);
+          savedBlockTypeRef.current = savedContent.blockType;
+        }
+        return;
+      }
+      if (editConflict.capture(err)) {
+        // The block is there, so this form updates it from now on.
+        if (!isExisting) setSavedDocId(`${sectionId}__${nextFieldId}`);
+        return;
+      }
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, ...errorWords(content.blockType) }));
       if (err?.queueId) setResumeQueueId(err.queueId);
@@ -1083,13 +1093,13 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
             <Link to={pageSectionPath(pageId, sectionId)} className={linkButtonClass}>
               Back to the page
             </Link>
-            <button type="submit" className={secondaryButtonClass} disabled={unconfirmedSave || busy !== null} aria-busy={busy === 'draft' || undefined}>
+            <button type="submit" className={secondaryButtonClass} disabled={busy !== null} aria-busy={busy === 'draft' || undefined}>
               <BusyLabel busy={busy === 'draft'} pending="Saving the draft…">Save draft</BusyLabel>
             </button>
             <button
               type="button"
               className={primaryButtonClass}
-              disabled={unconfirmedSave || busy !== null}
+              disabled={busy !== null}
               aria-busy={busy === 'publish' || undefined}
               onClick={() => save({ publish: true })}
             >
@@ -1109,7 +1119,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         latest={currentRow?.current}
         labels={Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)]))}
         timeZone={eventConfig?.timezone}
-        busy={unconfirmedSave || busy !== null}
+        busy={busy !== null}
         onSaveMine={() => {
           if (!currentRow) return;
           editConflict.overrule(currentRow.current);

@@ -33,7 +33,7 @@ describe('in-page feature saves', () => {
     expect(call).toHaveBeenCalledTimes(1);
     expect(call).toHaveBeenCalledWith('updateFeatures', {
       features: { changes: { badges: true }, expected: { badges: false } },
-    });
+    }, { alreadyDone: 'unconfirmed' });
     await act(async () => resolve({ docPath: 'config/features' }));
     expect(badges).not.toBeChecked();
     expect(custom).toBeDisabled();

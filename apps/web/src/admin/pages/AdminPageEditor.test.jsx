@@ -830,6 +830,19 @@ describe('page editor', () => {
     expect(screen.getByLabelText('Path')).toHaveValue('/scholarships');
   });
 
+  it('does not send a new page twice after a create ran and its answer was lost', async () => {
+    fetch
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(errorResponse(409, 'already-done', 'This request already ran.'));
+    await renderAt('/admin/pages/new');
+    fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: 'Scholarships' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText(/copy your text, then reload this page and start again/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save and publish' })).toBeDisabled();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('does not give a new page the id new', async () => {
     fetch.mockResolvedValueOnce(okResponse({ id: 'new-2', status: 'dirty' }));
     await renderAt('/admin/pages/new');

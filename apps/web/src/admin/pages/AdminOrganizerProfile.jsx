@@ -52,7 +52,7 @@ export default function AdminOrganizerProfile() {
   const edit = useEditConflict();
   const { adopt } = edit;
   const { action, set: setAction, begin, capture, unconfirmed, offline } = useAdminSaveState(null);
-  const saving = action !== null || unconfirmed;
+  const saving = action !== null;
 
   useEffect(() => subscribeAdminDoc('config/organizer', (doc) => { setStored(doc); setFailed(false); }, () => setFailed(true)), []);
   const opened = useRef(false);
@@ -94,7 +94,7 @@ export default function AdminOrganizerProfile() {
     const { organizer } = validateOrganizer(toDoc(form));
     try {
       const expected = edit.expectedWhole(organizer);
-      await call('updateOrganizer', { organizer, ...(expected ? { expected } : {}) });
+      await call('updateOrganizer', { organizer, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       adopt(organizer);
       edit.clear();
       setEditor((current) => ({ form: same(current.form, form) ? toForm(organizer) : current.form, saved: toForm(organizer) }));

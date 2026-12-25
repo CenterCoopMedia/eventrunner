@@ -11,6 +11,9 @@ import { subscribeAdminCollection } from '../../admin/adminSource.js';
 import { useAdminApi } from '../../admin/adminApi.js';
 import { fileToBase64 } from '../../lib/mediaUpload.js';
 
+// The library also opens inside an editor. A reload would drop that form's text.
+const KEEP_PAGE = { alreadyDone: 'unconfirmed' };
+
 /** Newest first — an upload is nearly always the thing you came to use. */
 function byNewest(a, b) {
   return millis(b.createdAt) - millis(a.createdAt);
@@ -76,14 +79,14 @@ export function useMediaLibrary({ folder = null } = {}) {
         title,
         caption,
         credit,
-      });
+      }, KEEP_PAGE);
       return response?.asset ?? null;
     },
     [call],
   );
 
   const updateMetadata = useCallback(
-    (metadata) => call('mediaUpdateMetadata', metadata),
+    (metadata) => call('mediaUpdateMetadata', metadata, KEEP_PAGE),
     [call],
   );
 
@@ -93,11 +96,11 @@ export function useMediaLibrary({ folder = null } = {}) {
    * carried on the error, rather than this hook deciding for them.
    */
   const remove = useCallback(
-    ({ assetId, force = false, reviewedUsage }) => call('mediaDelete', { assetId, force, ...(reviewedUsage ? { reviewedUsage } : {}) }),
+    ({ assetId, force = false, reviewedUsage }) => call('mediaDelete', { assetId, force, ...(reviewedUsage ? { reviewedUsage } : {}) }, KEEP_PAGE),
     [call],
   );
   const replace = useCallback(
-    (requestId, mediaReplacement) => call('cmsPublish', { requestId, mediaReplacement }),
+    (requestId, mediaReplacement) => call('cmsPublish', { requestId, mediaReplacement }, KEEP_PAGE),
     [call],
   );
 

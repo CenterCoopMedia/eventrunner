@@ -127,7 +127,9 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const { open: openVersion } = version;
   // One save state for the whole create: its id changes while the title is typed.
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed, offline, isCurrentRecord } = useAdminSaveState(null, mode === 'edit' ? eventId : 'new');
-  const saving = action !== null || unconfirmed;
+  // A new event's id follows its title, so a second create after a lost answer could make a second event.
+  const held = creating && unconfirmed;
+  const saving = action !== null || held;
 
   const source = mode === 'create' && from && !copy ? findRow(from) : null;
   useEffect(() => {
@@ -166,6 +168,15 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     setStatus('');
   }, [mode, docId, ready, row, saving, adopt, merge, openVersion]);
 
+  // The answer to a move was lost, and the list shows that it was stored: this form goes on at the new address.
+  const moved = moving && unconfirmed && !row && Boolean(findRow(slug));
+  useEffect(() => {
+    if (!moved) return;
+    adoptedRef.current = slug;
+    setGiven({ route: eventId, id: slug });
+    setTypedSlug(null);
+  }, [moved, slug, eventId]);
+
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useFocusFirstError(formRef, focusRequest);
 
@@ -178,9 +189,9 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const serverErrors = useMemo(() => new Map((error?.fieldErrors ?? []).map((item) => [item.field, item.message])), [error]);
   const errorFor = (field) => (attempted ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
   const editedFields = changedSmallEventFields(form, savedForm);
-  // While a new address is saved, the list can lose the old one first.
+  // While a new address is saved, or its answer is lost, the list can lose the old one first.
   const copying = mode === 'create' && Boolean(from) && !copy;
-  const missing = (copying && ready && !source) || (mode === 'edit' && !givenId && ready && !row && !saving);
+  const missing = (copying && ready && !source) || (mode === 'edit' && !givenId && ready && !row && !saving && !unconfirmed);
   const unsaved = !missing && (editedFields.size > 0 || moving || (creating && typedSlug !== null));
   const leaveGuard = useUnsavedNavigation(unsaved || meeting.unsaved || meeting.saving, { blocked: action !== null || meeting.saving });
   const close = () => leaveGuard.leave(LIST, { state: { keepScroll: true } });
@@ -230,7 +241,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     try {
       let saved;
       if (creating) {
-        saved = await call('cmsCreateContent', body);
+        saved = await call('cmsCreateContent', body, { alreadyDone: 'unconfirmed' });
         if (isCurrentRecord()) {
           observedRef.current = form;
         }
@@ -242,7 +253,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}),
           // A publish follows, and it must not take along a draft that was not shown here.
           ...(publish ? { reviewedAt: Math.max(reviewedAt(COLLECTION, [docId], row ? [row] : [])[COLLECTION][docId] ?? 0, savedAtRef.current ?? 0) || null } : {}),
-        });
+        }, { alreadyDone: 'unconfirmed' });
       }
       savedAtRef.current = saved?.savedAt ?? null;
       if (isCurrentRecord()) {
@@ -267,7 +278,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
-        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [slug], reviewedAt: savedStamp(COLLECTION, slug, saved) });
+        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [slug], reviewedAt: savedStamp(COLLECTION, slug, saved) }, { alreadyDone: 'unconfirmed' });
         const verdict = summarizePublish(response, COLLECTION, [slug], 'events');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
         if (isCurrentRecord()) version.published();
@@ -347,7 +358,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       leaveGuard={leaveGuard} onPublish={() => save({ publish: true })} onClose={close}
     >
       <form id={formId} ref={formRef} className="flex flex-col gap-md" noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
-        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={slug === eventId ? '.' : LIST} unconfirmed={unconfirmed} offline={offline} />
+        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={slug === eventId ? '.' : LIST} unconfirmed={unconfirmed} offline={offline} startOver={held ? 'reload this page' : undefined} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={attempted !== null} />
         <EditConflictNotice conflict={editConflict.conflict} latest={row?.current} labels={LABELS} busy={saving}

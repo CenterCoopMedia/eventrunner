@@ -588,7 +588,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
     setBusy('test');
     setError(null);
     try {
-      const response = await call('sendAnnouncementTest', { draft: draftBody(preview.draft), ...(testTo ? { to: testTo } : {}) });
+      const response = await call('sendAnnouncementTest', { draft: draftBody(preview.draft), ...(testTo ? { to: testTo } : {}) }, { alreadyDone: 'unconfirmed' });
       showToast(`Test email sent to ${response.sentTo}.`);
     } catch (err) {
       setError(err);
@@ -732,7 +732,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
     if (restoring) return;
     setRestoring(true);
     try {
-      const response = await call('removeEmailSuppression', { email: restoreEmail });
+      const response = await call('removeEmailSuppression', { email: restoreEmail }, { alreadyDone: 'unconfirmed' });
       if (response.removed) {
         showToast('This address gets announcement email again.');
         setRestoreEmail('');

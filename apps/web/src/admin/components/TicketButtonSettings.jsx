@@ -112,7 +112,7 @@ export default function TicketButtonSettings({ call, provider }) {
     const patch = Object.fromEntries(Object.entries(draft).map(([field, next]) => [field, next.trim() || null]));
     try {
       const sent = { changes: { registration: patch }, expected: { registration: expected } };
-      await call('updateEventConfig', { event: sent });
+      await call('updateEventConfig', { event: sent }, { alreadyDone: 'unconfirmed' });
       saveCount.current += 1;
       setOutcome({
         key: saveCount.current,
@@ -163,7 +163,7 @@ export default function TicketButtonSettings({ call, provider }) {
         </p>
         <TicketButtonPreview action={action} />
         <div>
-          <button type="submit" className={primaryButtonClass} disabled={locked || unconfirmed || Object.keys(draft).length === 0}>
+          <button type="submit" className={primaryButtonClass} disabled={locked || Object.keys(draft).length === 0}>
             <BusyLabel busy={saving} pending="Saving ticket button…">Save ticket button</BusyLabel>
           </button>
         </div>

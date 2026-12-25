@@ -9,7 +9,11 @@ export function isReplyLost(error) {
   return !error?.queueId && (isUnconfirmedError(error) || [408, 502, 504].includes(error?.status));
 }
 
-/** Keep a write locked while awaiting its reply or after losing its reply. */
+/**
+ * Keep a write locked while awaiting its reply. After a lost reply the next
+ * write may start, and starting it clears `unconfirmed`. An action that could
+ * then store a second record must check `unconfirmed` itself.
+ */
 export function useAdminSaveState(idle, recordId) {
   const [saves, setSaves] = useState(() => new Map());
   const current = useRef(saves);
@@ -40,12 +44,12 @@ export function useAdminSaveState(idle, recordId) {
 
   function begin(next) {
     const save = current.current.get(recordId);
-    if (save && (save.action !== idle || save.unconfirmed)) return false;
+    if (save && save.action !== idle) return false;
     if (navigator.onLine === false) {
       update({ offline: true });
       return false;
     }
-    update({ action: next, offline: false });
+    update({ action: next, offline: false, unconfirmed: false });
     return true;
   }
 
@@ -68,14 +72,17 @@ function SavedChangesLink({ to }) {
   );
 }
 
-export default function AdminPendingSave({ busy, to, unconfirmed = false, offline = false }) {
+/** `startOver` says how to leave a form that must not save again after a lost reply. */
+export default function AdminPendingSave({ busy, to, unconfirmed = false, offline = false, startOver }) {
   const late = useBusyLate(busy);
   if (offline) return <Notice tone="caution" message="The save was held while you were offline. Reconnect and submit your changes again." />;
   if (!late && !unconfirmed) return null;
   return (
-    <Notice tone="caution" message={unconfirmed
-      ? 'We could not tell if this was saved. Your changes are still on this screen. Check the saved version in a new tab before you save again. '
-      : 'We have not heard back about this save yet. Keep this tab open. '}>
+    <Notice tone="caution" message={!unconfirmed
+      ? 'We have not heard back about this save yet. Keep this tab open. '
+      : startOver
+        ? `We could not tell if this was saved. Check in a new tab before you save it again. If it is not there, copy your text, then ${startOver} and start again. `
+        : 'We could not tell if this was saved. Save again, or check the saved version in a new tab first. '}>
       <SavedChangesLink to={to} />
     </Notice>
   );

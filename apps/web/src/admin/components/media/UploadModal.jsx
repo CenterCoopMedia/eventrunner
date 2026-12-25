@@ -64,7 +64,8 @@ export default function UploadModal({ folder, onClose, onUploaded, upload, retur
       setError(problem);
       return;
     }
-    if (!beginSave(true)) return;
+    // Each upload is a new file, so a second one after a lost answer could store it twice.
+    if (unconfirmed || !beginSave(true)) return;
     setError(null);
     try {
       const asset = await upload({ file, folder, alt: alt.trim(), title: title.trim(), ...(showsCaption ? { caption: caption.trim(), credit: credit.trim() } : {}) });
@@ -145,7 +146,7 @@ export default function UploadModal({ folder, onClose, onUploaded, upload, retur
         {/* The one thing on this surface that can be rejected, so it carries
             the announcement a ServerErrorSummary would carry on a page with
             several fields. */}
-        <AdminPendingSave busy={busy} unconfirmed={unconfirmed} to="/admin/media" offline={offline} />
+        <AdminPendingSave busy={busy} unconfirmed={unconfirmed} to="/admin/media" offline={offline} startOver="close this window" />
         <FieldError id="media-upload-error" role="alert" message={error} />
 
         <div className="flex flex-wrap gap-xs">

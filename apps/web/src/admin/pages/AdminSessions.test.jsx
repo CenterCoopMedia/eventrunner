@@ -656,6 +656,26 @@ describe('admin Sessions workspace', () => {
     expect(bodyOf(1).fields.title).toBe('Welcome remarks');
   });
 
+  it('saves a new session again under the same id after a lost answer, over what it sent before', async () => {
+    await renderAt('/admin/sessions/new/session');
+    await screen.findByRole('heading', { name: 'New session' });
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => ({}) });
+    fireEvent.change(screen.getByLabelText('Public title'), { target: { value: 'Opening session' } });
+    fireEvent.change(screen.getByLabelText('Public description'), { target: { value: 'Welcome everyone.' } });
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: 'day-1' } });
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } });
+    fireEvent.change(screen.getByLabelText('End time'), { target: { value: '10:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText(/could not tell if this was saved/i);
+
+    fetch.mockResolvedValueOnce(response({ docId: 'opening-session', status: 'dirty' }));
+    fireEvent.change(screen.getByLabelText('Public title'), { target: { value: 'Welcome remarks' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(String(fetch.mock.calls[1][0])).toMatch(/\/cmsUpdateContent$/);
+    expect(bodyOf(1)).toMatchObject({ docId: 'opening-session', fields: { title: 'Welcome remarks' }, expected: { title: 'Opening session' } });
+  });
+
   it('updates the already-created draft after its first publish fails', async () => {
     await renderAt('/admin/sessions/new/session');
     await screen.findByRole('heading', { name: 'New session' });

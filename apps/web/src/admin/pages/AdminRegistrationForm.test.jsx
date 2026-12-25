@@ -195,7 +195,7 @@ describe('AdminRegistrationForm', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Job title' }));
     save();
     await screen.findByText('Registration form saved.');
-    expect(callMock).toHaveBeenCalledWith('updateRegistrationForm', expect.objectContaining({ expectedRevision: 3 }));
+    expect(callMock).toHaveBeenCalledWith('updateRegistrationForm', expect.objectContaining({ expectedRevision: 3 }), { alreadyDone: 'unconfirmed' });
   });
 
   it('keeps a saved change when the listener is failing, with no conflict to load over it', async () => {
@@ -218,7 +218,7 @@ describe('AdminRegistrationForm', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Job title' }));
     save();
     await screen.findByText('Registration form saved.');
-    expect(callMock).toHaveBeenLastCalledWith('updateRegistrationForm', expect.objectContaining({ expectedRevision: 3 }));
+    expect(callMock).toHaveBeenLastCalledWith('updateRegistrationForm', expect.objectContaining({ expectedRevision: 3 }), { alreadyDone: 'unconfirmed' });
   });
 
   it('never saves the form when Enter is pressed in a preview answer', async () => {

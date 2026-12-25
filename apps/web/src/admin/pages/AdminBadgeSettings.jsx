@@ -106,8 +106,8 @@ export default function AdminBadgeSettings() {
     if (error) errorRef.current?.focus();
   }, [error]);
 
-  // The save bar goes while a save's answer is lost; the focus goes to the
-  // notice that says how to check.
+  // When a save's answer is lost, the focus goes to the notice that says
+  // what to do.
   useEffect(() => {
     if (unconfirmedSave) pendingRef.current?.focus();
   }, [unconfirmedSave]);
@@ -207,7 +207,7 @@ export default function AdminBadgeSettings() {
     try {
       // The whole doc is replaced, so every key opened or sent is checked.
       const expected = edit.expectedWhole(doc);
-      await call('updateBadges', { badges: doc, ...(expected ? { expected } : {}) });
+      await call('updateBadges', { badges: doc, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       edit.adopt(doc);
       setSaved(sent);
       const prior = toForm(expected);
@@ -378,10 +378,8 @@ export default function AdminBadgeSettings() {
         {errorFor('badges') ? <div className="mt-sm"><FieldError message={errorFor('badges')} /></div> : null}
       </Panel>
 
-      {/* A save whose answer was lost holds the draft (AdminPendingSave says
-          how to check), so the bar goes, as the old Save button was held. */}
       <SaveBar
-        count={saveBarCount(changeCount, { saving, unconfirmed: unconfirmedSave })}
+        count={saveBarCount(changeCount, { saving })}
         where="in badges"
         form={FORM_ID}
         onDiscard={discard}
