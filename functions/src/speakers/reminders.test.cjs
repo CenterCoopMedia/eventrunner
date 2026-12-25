@@ -199,10 +199,11 @@ test('the readiness CSV has one row per speaker and escapes formula cells', () =
       materialsSessions: [{ id: 's1', title: '@Panel' }, { id: 's2', title: 'Two' }],
       pendingMaterialsSessions: [{ id: 's3', title: '-Pending' }],
     },
-    lastRemindedAt: null,
-  }], stores);
+    // 9:30 PM on October 18 in New York.
+    lastRemindedAt: '2026-10-19T01:30:00.000Z',
+  }], stores, { timezone: 'America/New_York' });
   const [header, row, end] = csv.split('\r\n');
-  assert.equal(header, '"Name","Email","Status","Missing","Sessions without a description","Sessions without materials","Sessions with materials waiting for review","Last reminded"');
-  assert.equal(row, `"'+Sum","'=cmd@example.test","accepted","Biography; Materials","","'@Panel; Two","'-Pending",""`);
+  assert.equal(header, '"Name","Email","Status","Missing","Sessions without a description","Sessions without materials","Sessions with materials waiting for review","Last reminded (America/New_York)"');
+  assert.equal(row, `"'+Sum","'=cmd@example.test","accepted","Biography; Materials","","'@Panel; Two","'-Pending","2026-10-18 21:30:00"`);
   assert.equal(end, '');
 });

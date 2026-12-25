@@ -33,6 +33,7 @@ const CONFIG = {
     name: 'Example Event',
     sender: { email: 'events@example.test', name: 'Example Event' },
     legal: { postalAddressHtml: 'Example Org<br>1 Main St', supportEmail: 'help@example.test' },
+    timezone: 'America/New_York',
     days: [],
     social: { handles: [] },
   },
@@ -513,7 +514,7 @@ describe('readiness export', () => {
     expect(res.body.rowCount).toBe(1);
     expect(res.body.filename).toMatch(/^speaker-readiness-materialsPending-\d{4}-\d{2}-\d{2}\.csv$/);
     const [header, row] = res.body.csv.trim().split('\r\n');
-    expect(header).toContain('"Sessions without materials","Sessions with materials waiting for review","Last reminded"');
+    expect(header).toContain('"Sessions without materials","Sessions with materials waiting for review","Last reminded (America/New_York)"');
     expect(row).toContain('"Ben Ode","ben@example.test","approved","Session description; Materials","Workshop","Panel <one>","Workshop",""');
     expect((await adminLogs('exportSpeakerReadiness'))[0].details).toEqual({ group: 'materialsPending', rowCount: 1 });
 

@@ -106,7 +106,7 @@ function datasetFile(path, name, description) {
     format: 'csv',
     description,
     build: (ctx) => dataset.read({ ...ctx, liveOnly: true }),
-    toCsv: (rows) => buildDatasetCsv(dataset, rows, Infinity),
+    toCsv: (rows, ctx) => buildDatasetCsv(dataset, rows, ctx.config?.event, Infinity),
   };
 }
 
@@ -346,7 +346,7 @@ function buildReadme({ manifest }) {
     '## Formats',
     '',
     '- A JSON file is one array of records (`content/config.json` is one object). Every record has an `id`: the Firestore document id. Times are ISO 8601 strings in UTC. A session\'s `startTime` and `endTime` are wall-clock times in the event\'s time zone (`content/config.json`, `event.timezone`).',
-    '- A CSV file starts with a UTF-8 byte-order mark, quotes every cell, and ends each row with CRLF. A cell that starts with =, +, - or @ gains a leading apostrophe, so a spreadsheet shows it as text and does not run it.',
+    '- A CSV file starts with a UTF-8 byte-order mark, quotes every cell, and ends each row with CRLF. A cell that starts with =, +, - or @ gains a leading apostrophe, so a spreadsheet shows it as text and does not run it. Times are on the event\'s clock, and the column header names the time zone.',
     '- Order amounts in JSON are integers in the currency\'s minor unit. Divide by 10 to the power of `currencyExponent`.',
     '',
     '## Relationships',

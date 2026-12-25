@@ -84,6 +84,7 @@ const {
 } = require('../email/templateWording.cjs');
 const crypto = require('node:crypto');
 const { logAdminAction, isValidDocId } = require('../cms/store.cjs');
+const { eventClock } = require('../admin/exportRecords.cjs');
 const { speakerDisplayName } = require('shared/speaker');
 const {
   READINESS_ITEMS,
@@ -309,12 +310,13 @@ async function sendAction({ db, getConfig, sendEmail, now, log, actor, body }) {
 
 const CSV_HEADERS = Object.freeze([
   'Name', 'Email', 'Status', 'Missing', 'Sessions without a description', 'Sessions without materials',
-  'Sessions with materials waiting for review', 'Last reminded',
+  'Sessions with materials waiting for review',
 ]);
 
-function csvForRows(rows, stores) {
+function csvForRows(rows, stores, event) {
   const { internals: { escapeCell } } = require('../users/export.cjs');
-  const lines = [CSV_HEADERS.map(escapeCell).join(',')];
+  const { zone, at } = eventClock(event);
+  const lines = [[...CSV_HEADERS, `Last reminded (${zone})`].map(escapeCell).join(',')];
   for (const row of rows) {
     const speaker = stores.speakers.get(row.id) ?? {};
     lines.push([
@@ -325,16 +327,16 @@ function csvForRows(rows, stores) {
       row.readiness.descriptionSessions.map((session) => session.title).join('; '),
       row.readiness.materialsSessions.map((session) => session.title).join('; '),
       (row.readiness.pendingMaterialsSessions ?? []).map((session) => session.title).join('; '),
-      row.lastRemindedAt ?? '',
+      at(row.lastRemindedAt) ?? '',
     ].map(escapeCell).join(','));
   }
   return `${lines.join('\r\n')}\r\n`;
 }
 
-async function exportAction({ db, now, actor, body }) {
+async function exportAction({ db, getConfig, now, actor, body }) {
   const group = body?.group ?? 'any';
   if (!EXPORT_GROUPS.includes(group)) fail(400, 'bad-request', `group: Must be one of ${EXPORT_GROUPS.join(', ')}.`);
-  const stores = await loadReadinessStores(db);
+  const [stores, config] = await Promise.all([loadReadinessStores(db), getConfig()]);
   const nowMs = now();
   const rows = remindableEntries(stores)
     .map(({ id, speaker }) => listRow(id, speaker, stores, nowMs))
@@ -345,7 +347,7 @@ async function exportAction({ db, now, actor, body }) {
       return row.readiness.missing.includes(group);
     })
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const csv = csvForRows(rows, stores);
+  const csv = csvForRows(rows, stores, config?.event);
   // An egress, not a mutation: no audit row, no file (users/export.cjs).
   try {
     await db.collection(ADMIN_LOGS).doc().set({

@@ -589,7 +589,7 @@ Every reminder goes through the event's email provider and appears in the Email 
 
 Saving or resetting the wording pauses scheduled reminders until you approve them again (see **Scheduled reminders** below). The panel says so above **Save wording**.
 
-**Export this list as CSV** saves the speakers the current **Show** choice lists, one row per speaker, with the name, the email address, the status, the missing items, the sessions without a description, the sessions without materials, the sessions with materials waiting for review, and the last reminder. Use it with your own mailing tool. A cell that starts like a spreadsheet formula is escaped. Each export writes an admin log entry first. If that entry cannot be written, no file is made.
+**Export this list as CSV** saves the speakers the current **Show** choice lists, one row per speaker, with the name, the email address, the status, the missing items, the sessions without a description, the sessions without materials, the sessions with materials waiting for review, and the time of the last reminder on the event's clock. Use it with your own mailing tool. A cell that starts like a spreadsheet formula is escaped. Each export writes an admin log entry first. If that entry cannot be written, no file is made.
 
 ### Scheduled reminders
 
@@ -684,11 +684,11 @@ Select a person's row to open their record in a side panel. The current status d
 
 Approve and revoke always go through the server endpoints. Every registration field involved is server-owned and not editable directly, even for the account's own owner.
 
-**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV has one row per account in the order the page lists it. One row for each unclaimed ticket whose holder has no account comes after them. Eleven columns come before the registration answer columns.
+**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV has one row per account in the order the page lists it. An account with answers on several valid tickets has one row for each of those tickets, because a ticket can be for a guest. Each of these rows has the ticket holder's name, and the columns from **Email** to **Ticket claim** repeat the account's details, apart from **Name source**. To count accounts, count each email address once. One row for each unclaimed ticket whose holder has no account comes after them. Eleven columns come before the registration answer columns.
 
 | Column | What it holds |
 |---|---|
-| Name | The profile name or, for a blank profile, the ticket holder name |
+| Name | The profile name. For a blank profile, or an account with several rows, the ticket holder name |
 | Email | The sign-in address |
 | Organization | The organization on the profile |
 | Role | The role on the profile (the job title, not an access level) |
@@ -700,7 +700,7 @@ Approve and revoke always go through the server endpoints. Every registration fi
 | Name source | `Ticket holder` when the name comes from a ticket |
 | Ticket claim | The page's label for a ticket nobody has claimed, such as `Ticket not yet claimed`, or blank |
 
-The remaining columns show the questions from **Registration and tickets → Registration form** in the order attendees see them. Their headers start with `Answer:`, as in `Answer: Dietary needs`. The file includes saved answers from unclaimed tickets. When an account has several tickets, the export prefers a valid ticket and then a claimed ticket. These columns include diet and access needs. Keep the file private.
+The remaining columns show the questions from **Registration and tickets → Registration form** in the order attendees see them. Their headers start with `Answer:`, as in `Answer: Dietary needs`. The file includes saved answers from unclaimed tickets. When an account has answers on several valid tickets, each ticket has its own row. Answers on a cancelled or refunded ticket are in the file only when the account has none on a valid ticket. These columns include diet and access needs. Keep the file private.
 
 A cell with more than one entry joins them with a semicolon. The file carries no account id, pronouns, bio, photo, or dates. The status and visibility columns keep the stored words, so a spreadsheet filter on them stays stable.
 
@@ -1247,7 +1247,7 @@ Every publish keeps a version of the record. A version holds the record's conten
 
 The event's records as spreadsheets, and the event data package for the handoff after an event. Open it from the Operations group on the rail. Every export writes an admin log entry before the file is sent; if the entry cannot be written, no file is made. The server keeps no copy of any file.
 
-**Spreadsheets.** Each row saves one CSV file named for its list and the date, such as `sessions-2026-10-01.csv`. The file shows the current version of every record and its state (Draft, Live, or Live with unpublished changes), so a draft is in the file too. The sessions and organizations files also have a **Hidden** column: `yes` for a record the site does not show. A cell that starts with `=`, `+`, `-`, or `@` gains a leading apostrophe, as in the attendee export, so a spreadsheet shows it as text.
+**Spreadsheets.** Each row saves one CSV file named for its list and the date, such as `sessions-2026-10-01.csv`. The file shows the current version of every record and its state (Draft, Live, or Live with unpublished changes), so a draft is in the file too. The sessions and organizations files also have a **Hidden** column: `yes` for a record the site does not show. A cell that starts with `=`, `+`, `-`, or `@` gains a leading apostrophe, as in the attendee export, so a spreadsheet shows it as text. A date with a time is on the event's clock, as on the ticket list, and the column's header names the time zone, such as `Checked in (America/New_York)`.
 
 | Spreadsheet | Tier | Columns |
 |---|---|---|

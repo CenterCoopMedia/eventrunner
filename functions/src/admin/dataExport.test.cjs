@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
-const { createExportEventDataHandler, internals: { DATASETS, DATASET_NAMES, amount, readRequest } } = require('./dataExport.cjs');
+const { createExportEventDataHandler, internals: { DATASETS, DATASET_NAMES, amount, buildCsv, readRequest } } = require('./dataExport.cjs');
 const { ADMIN, STAFF, BOOTSTRAP_DOC, FORBIDDEN, FORBIDDEN_VALUES, exportSeed } = require('./exportFixture.cjs');
 
 const QUIET = { warn() {}, error() {}, info() {} };
@@ -210,18 +210,45 @@ test('orders: an operator gets amounts in major units and no provider ids, check
   assertNoSecrets(res.body.csv);
 });
 
-test('admissions: the days a ticket is for, and an arrival on the wrong day with its reason', async () => {
+test('admissions: the days a ticket is for, and each arrival on the event\'s clock, with the reason for a wrong day', async () => {
+  // 5:40 PM on May 13 in Los Angeles is May 14 in UTC.
+  const [evening, morning] = [new Date('2027-05-14T00:40:00.000Z'), new Date('2027-05-14T16:05:00.000Z')];
   const tickets = [
-    { externalId: 'a', provider: 'stripe', dayIds: ['two'], checkedInAt: '2027-05-13T13:00:00.000Z',
-      arrivals: [{ at: '2027-05-13T13:00:00.000Z', byUid: 'staff', wrongDay: { day: 'one', reason: 'Workshop was full.' } }] },
-    { externalId: 'b', provider: 'stripe' },
+    { externalId: 'a', provider: 'stripe', dayIds: ['two'], purchasedAt: '2027-05-01T02:00:00Z', checkedInAt: morning,
+      arrivals: [{ at: evening, byUid: 'staff', wrongDay: { day: 'one', reason: 'Workshop was full.' } }, { at: morning, byUid: 'staff' }] },
+    // An imported ticket list can hold a date with no time. It stays that date.
+    { externalId: 'b', provider: 'manual', purchasedAt: '2027-05-01' },
   ];
   const db = makeFakeDb(Object.fromEntries(tickets.map((ticket) => [`tickets/${ticket.externalId}`, ticket])));
-  const config = { event: { days: [{ id: 'one', date: '2027-05-13' }, { id: 'two', date: '2027-05-14' }] } };
-  const rows = await DATASETS.admissions.read({ db, config, counter: { read: 0 }, maxDocs: 10 });
-  const cells = (header) => rows.map((row) => DATASETS.admissions.columns.find((column) => column.header === header).value(row));
+  const event = { timezone: 'America/Los_Angeles', days: [{ id: 'one', date: '2027-05-13' }, { id: 'two', date: '2027-05-14' }] };
+  const rows = await DATASETS.admissions.read({ db, config: { event }, counter: { read: 0 }, maxDocs: 10 });
+  const table = asObjects(parseCsv(buildCsv(DATASETS.admissions, rows, event)));
+  const cells = (header) => table.map((row) => row[header]);
   assert.deepEqual(cells('Valid on'), ['Friday, May 14', 'Whole event']);
-  assert.deepEqual(cells('Admitted on the wrong day'), ['2027-05-13T13:00:00.000Z: Workshop was full.', '']);
+  assert.deepEqual(cells('Checked in (America/Los_Angeles)'), ['2027-05-13 17:40:00; 2027-05-14 09:05:00', '']);
+  assert.deepEqual(cells('Admitted on the wrong day (America/Los_Angeles)'), ['2027-05-13 17:40:00: Workshop was full.', '']);
+  assert.deepEqual(cells('Purchased (America/Los_Angeles)'), ['2027-04-30 19:00:00', '2027-05-01']);
+  // An event with no readable time zone keeps UTC, and the header says so.
+  assert.equal(asObjects(parseCsv(buildCsv(DATASETS.admissions, rows, { timezone: 'Nowhere' })))[0]['Purchased (UTC)'], '2027-05-01 02:00:00');
+});
+
+test('every time a spreadsheet holds is on the event\'s clock, under a header that names the zone', async () => {
+  const { db, handler } = setup();
+  // 9:30 PM on September 30 in New York, the fixture's time zone.
+  const late = new Date('2026-10-01T01:30:00.000Z');
+  await db.collection('ticket_orders').doc('ord_fixture1').set({ createdAt: late }, { merge: true });
+  await db.collection('speaker_logistics').doc('speaker-ada').set({ updatedAt: late }, { merge: true });
+  await db.collection('invoices').doc('inv_fixture0000000000000001').set({ createdAt: late }, { merge: true });
+  await db.collection('organization_representatives').doc('uid-ada').set({ email: 'ada@example.com', organizationId: 'org-ledger', grantedAt: late });
+  await db.collection('contact_messages').doc('m-1').set({ email: 'ada@example.com', topic: 'press', message: 'Hello', createdAt: late });
+  await db.collection('feedback').doc('feedback-1').set({ category: 'bug', status: 'new', message: 'Hello', createdAt: late });
+  for (const [dataset, header] of [
+    ['orders', 'Created'], ['speakerLogistics', 'Updated'], ['invoices', 'Created'], ['organizationRepresentatives', 'Added'], ['contactMessages', 'Sent'], ['feedback', 'Sent'],
+  ]) {
+    const res = await run(handler, 'admin', { dataset });
+    assert.equal(asObjects(parseCsv(res.body.csv))[0][`${header} (America/New_York)`], '2026-09-30 21:30:00', dataset);
+    assert.doesNotMatch(res.body.csv, /\dT\d\d:/, `${dataset} holds no other form of a time`);
+  }
 });
 
 test('admissions: holder, status and check-in, an escaped name, and no raw provider record', async () => {
@@ -232,9 +259,7 @@ test('admissions: holder, status and check-in, an escaped name, and no raw provi
   const two = rows.find((row) => row['Ticket ID'] === 'ord_fixture1_0_1');
   assert.equal(two['First name'], '\'=Cy');
   assert.equal(two['Claimed by an account'], 'yes');
-  assert.equal(two['Checked in'], '2026-03-27T14:00:00.000Z');
-  const twoDays = DATASETS.admissions.columns.find((column) => column.header === 'Checked in');
-  assert.equal(twoDays.value({ arrivals: ['2026-03-27T14:00:00.000Z', '2026-03-28T14:00:00.000Z'] }), '2026-03-27T14:00:00.000Z; 2026-03-28T14:00:00.000Z');
+  assert.equal(two['Checked in (America/New_York)'], '2026-03-27 10:00:00');
   assert.ok(!res.body.csv.includes('uid-cy'));
   const synced = rows.find((row) => row['Ticket ID'] === 'eb-ticket-7');
   assert.equal(synced.Provider, 'eventbrite');
@@ -248,7 +273,7 @@ test('invoices: staff get the number, status, parties, dates and totals in major
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.filename, 'invoices-2026-10-01.csv');
   const rows = parseCsv(res.body.csv);
-  assert.deepEqual(rows[0], DATASETS.invoices.columns.map((c) => c.header));
+  assert.deepEqual(rows[0], DATASETS.invoices.columns.map((c) => (c.header === 'Created' ? 'Created (America/New_York)' : c.header)));
   const [paid, voided] = asObjects(rows);
   assert.equal(paid['Invoice ID'], 'inv_fixture0000000000000001');
   assert.equal(paid.Number, 'INV-0001');
@@ -296,11 +321,11 @@ test('organization representatives: who may edit which organization, and who wai
   await grants.doc('waiting-0a1b').set({ waiting: true, email: 'dee@example.com', organizationId: 'tide-media', grantedAt: T0, grantedBy: STAFF });
   const res = await run(handler, 'staff', { dataset: 'organizationRepresentatives' });
   assert.equal(res.body.filename, 'organization-representatives-2026-10-01.csv');
-  const same = { 'Organization ID': 'tide-media', Organization: 'Tide Media', Added: T0.toISOString() };
+  const same = { 'Organization ID': 'tide-media', Organization: 'Tide Media', 'Added (America/New_York)': '2026-10-01 08:00:00' };
   assert.deepEqual(asObjects(parseCsv(res.body.csv)), [
     { ...same, Email: 'ada@example.com', Access: 'Yes' },
     { ...same, Email: 'dee@example.com', Access: 'Waiting for sign-in' },
-  ].map(({ 'Organization ID': id, Organization, Email, Access, Added }) => ({ 'Organization ID': id, Organization, Email, Access, Added })));
+  ]);
   for (const hidden of ['uid-ada', '0a1b', STAFF]) assert.equal(res.body.csv.includes(hidden), false, hidden);
 });
 
@@ -312,8 +337,8 @@ test('contact messages and feedback: who wrote, when and what, and nothing about
   const files = [await run(handler, 'admin', { dataset: 'contactMessages' }), await run(handler, 'staff', { dataset: 'feedback' })];
   assert.deepEqual(files.map((res) => res.body.filename), ['contact-messages-2026-10-01.csv', 'feedback-2026-10-01.csv']);
   assert.deepEqual(files.flatMap((res) => asObjects(parseCsv(res.body.csv))), [
-    { 'Message ID': 'm-1', Sent: T0.toISOString(), Email: 'ada@example.com', Topic: 'Press', Message: "'=1+1" },
-    { 'Feedback ID': 'feedback-1', Sent: T0.toISOString(), Email: '', Category: 'bug', Status: 'reviewed', Message: 'The map, too small' },
+    { 'Message ID': 'm-1', 'Sent (America/New_York)': '2026-10-01 08:00:00', Email: 'ada@example.com', Topic: 'Press', Message: "'=1+1" },
+    { 'Feedback ID': 'feedback-1', 'Sent (America/New_York)': '2026-10-01 08:00:00', Email: '', Category: 'bug', Status: 'reviewed', Message: 'The map, too small' },
   ]);
 });
 

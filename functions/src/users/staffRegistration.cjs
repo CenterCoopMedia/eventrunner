@@ -63,7 +63,7 @@ function unclaimedRecord({ id, ticket, uid }, order, hold) {
   if (!Object.keys(answers).length) return null;
   const questions = (Array.isArray(source.questions) ? source.questions : [])
     .filter((question) => Object.hasOwn(answers, question?.id));
-  return { id, uid, answers, questions, ticketStatus: ticket.status, unclaimed: true };
+  return { id, uid, name: ticketName(ticket), answers, questions, ticketStatus: ticket.status, unclaimed: true };
 }
 
 /**
@@ -146,7 +146,7 @@ async function readStaffRegistration({ db, accounts, ticketIds = [], includeAnsw
     const records = savedAnswers.flatMap(({ id, data }) => {
       const ticket = ticketsById.get(id)?.data;
       if (!data.answers || (ticket && ticket.claimedByUid !== data.uid)) return [];
-      return [{ id, uid: data.uid, answers: data.answers, questions: data.questions, ticketStatus: ticket?.status ?? data.ticketStatus }];
+      return [{ id, uid: data.uid, name: ticket ? ticketName(ticket) : '', answers: data.answers, questions: data.questions, ticketStatus: ticket?.status ?? data.ticketStatus }];
     });
     const holds = await documentsById(tx, db.collection(HOLDS), waiting.map(({ id }) => id));
     for (const link of waiting) {

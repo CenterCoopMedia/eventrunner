@@ -556,3 +556,31 @@ test('the export adds one column per registration question, filled from each acc
   assert.deepEqual(ada.slice(-4), ["'+44 20 7946 0958", 'Vegan; Other: Low sodium', '', 'M']);
   assert.deepEqual(bo.slice(-4), ['', '', '', 'Yes']);
 });
+
+test('an account with answers on several valid tickets has a row for each, under its own ticket holder', async () => {
+  const claimed = (firstName, lastName, status = 'valid') => ({ email: 'ada@example.com', firstName, lastName, status, claimedByUid: 'uid-ada' });
+  const db = makeFakeDb({
+    'users/uid-ada': fullAccount(),
+    'users/uid-bo': fullAccount({ uid: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' }),
+    'config/registration_form': { revision: 1, standard: { dietary: { enabled: true }, accessNeeds: { enabled: true } }, custom: [] },
+    // The guest's ticket sorts first, so its answers must not read as Ada's.
+    'tickets/t-1': claimed('Ben', '=Ode'),
+    'ticket_answers/t-1': { ticketId: 't-1', uid: 'uid-ada', answers: { dietary: { choices: ['Other'], other: 'Nut allergy' }, accessNeeds: '=Ramp' } },
+    'tickets/t-2': claimed('ada', 'quill'),
+    'ticket_answers/t-2': { ticketId: 't-2', uid: 'uid-ada', answers: { dietary: { choices: ['Vegan'] } } },
+    'tickets/t-3': claimed('Cy', 'Park', 'refunded'),
+    'ticket_answers/t-3': { ticketId: 't-3', uid: 'uid-ada', answers: { dietary: { choices: ['Halal'] } } },
+    // A valid ticket with no answers adds no row.
+    'tickets/t-4': claimed('Dee', 'Lowe'),
+  });
+  const res = await run(db, req('admin', { uids: ['uid-ada', 'uid-bo'], filter: FILTER }));
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const [header, ...rows] = parseCsv(res.body.csv);
+  const cells = (name) => rows.map((row) => row[header.indexOf(name)]);
+  assert.deepEqual(cells('Name'), ['Ben =Ode', 'Ada Quill', 'Bo Reyes']);
+  assert.deepEqual(cells('Name source'), ['Ticket holder', '', '']);
+  assert.deepEqual(cells('Email'), ['ada@example.com', 'ada@example.com', 'bo@example.com']);
+  assert.deepEqual(cells('Answer: Dietary needs'), ['Other: Nut allergy', 'Vegan', '']);
+  assert.deepEqual(cells('Answer: Access needs'), ["'=Ramp", '', '']);
+  assert.deepEqual([res.body.rowCount, res.body.skipped, adminLogs(db)[0].details.rowCount], [3, 0, 3]);
+});

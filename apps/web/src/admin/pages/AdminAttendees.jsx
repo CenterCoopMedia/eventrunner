@@ -404,7 +404,9 @@ export default function AdminAttendees() {
         filter: { status: view.filter, searched: view.searched },
       });
       saveTextFile(result.filename, result.csv);
-      const exported = `Exported ${attendeeCount(result.rowCount)} to ${result.filename}.`;
+      const attendees = view.shown.length - result.skipped;
+      const exported = `Exported ${attendeeCount(attendees)} to ${result.filename}.${result.rowCount > attendees
+        ? ` The file has ${result.rowCount} rows, because an attendee with answers on more than one ticket has a row for each of them.` : ''}`;
       setExportResult(result.skipped > 0
         ? {
           tone: 'caution',

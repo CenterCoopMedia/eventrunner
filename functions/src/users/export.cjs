@@ -25,7 +25,9 @@
  * The client sends the uids on screen, in screen order, then the ids of the
  * unclaimed tickets on screen whose holder has no account (#1776), and the
  * server re-reads each one. The file therefore matches the screen by
- * construction, with no second copy of the page's filter. The search text
+ * construction, with no second copy of the page's filter. An account with
+ * answers on several valid tickets has one row for each of them, because a
+ * ticket can be another person's (answersByUid). The search text
  * is never sent: it can hold a person's name or address, and an audit row
  * outlives the account it names. The row records the status filter and
  * whether a search narrowed the list, and nothing else.
@@ -48,7 +50,7 @@ const { readStaffRegistration, ticketClaimLabel } = require('./staffRegistration
 const USERS = 'users';
 const ADMIN_LOGS = 'admin_logs';
 
-/** Most rows one export may carry. */
+/** Most attendees one export may name. */
 const MAX_EXPORT_ROWS = 10000;
 
 /**
@@ -231,18 +233,21 @@ function csvLine(user, config, questions = [], record = null, ticketName = '', t
 }
 
 /**
- * The registration answer record of each of these accounts, by uid. An
- * account that holds more than one ticket shows a valid ticket's answers
- * first, then the first ticket by id.
+ * The registration answer records the file shows for each account, by uid:
+ * one for each valid ticket, a claimed one first, then by id. An account
+ * with answers on no valid ticket shows the first of the others.
  */
 function answersByUid(records) {
-  const byUid = new Map();
   const invalid = (record) => (record.ticketStatus ?? 'valid') !== 'valid';
   const sorted = [...records].sort((a, b) => (invalid(a) - invalid(b)) || (Boolean(a.unclaimed) - Boolean(b.unclaimed)) ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  for (const record of sorted) if (!byUid.has(record.uid)) byUid.set(record.uid, record);
+  const byUid = Map.groupBy(sorted, ({ uid }) => uid);
+  for (const [uid, held] of byUid) byUid.set(uid, held.filter((record, index) => index === 0 || !invalid(record)));
   return byUid;
 }
+
+/** Whether two names read as one person's. */
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The byte-order mark, the lines, CRLF line ends. */
 function joinCsv(lines) {
@@ -313,7 +318,7 @@ function readExportRequest(body) {
 
 /**
  * Read the accounts in request order, a getAll chunk at a time, and turn
- * each into its line as it arrives, so no whole account document outlives
+ * each into its lines as it arrives, so no whole account document outlives
  * its chunk. An absent account is skipped and counted. The file is refused
  * as soon as it would pass `maxBytes`.
  *
@@ -347,7 +352,15 @@ async function buildExport({ db, uids, ticketIds = [], config, maxBytes = MAX_EX
         skipped += 1;
         continue;
       }
-      add(csvLine(snap.data() || {}, config, questions, answers.get(snap.id) ?? null, names.get(snap.id) || '', ticketClaimLabel(claims.get(snap.id))));
+      const user = snap.data() || {};
+      const claim = ticketClaimLabel(claims.get(snap.id));
+      const held = answers.get(snap.id) ?? [null];
+      for (const record of held) {
+        // Several answered tickets can be several people's, so each row names
+        // its own ticket's holder and no answer reads as the wrong person's.
+        const holder = held.length > 1 && record.name && !sameName(record.name, asText(user.displayName)) ? record.name : '';
+        add(csvLine(holder ? { ...user, displayName: '' } : user, config, questions, record, holder || names.get(snap.id) || '', claim));
+      }
     }
   }
   // Holders with no account follow, one line for each unclaimed ticket. A
