@@ -18,7 +18,8 @@
  *                it picks up corrected copy and config-derived values
  *                (venue, dates) after an answers-file fix.
  *   - edited   → skip, and report it. Any doc without `seeded: true` was
- *                either edited or authored by a client.
+ *                either edited or authored by a client. The one exception
+ *                is finished words that only the seed wrote (isSeedWork).
  *
  * Config documents follow the same spirit at document granularity, with
  * one addition from §5.1 step a: init REFUSES to run at all against a
@@ -33,6 +34,17 @@ const { isSeedOwned, SEED_ACTOR } = require('shared/seed');
 const { APPROVAL_FEATURE_KEYS } = require('shared/config');
 
 /** @typedef {'create'|'overwrite'|'skip'} SeedAction */
+
+/**
+ * Seed-owned, or words the seed wrote as finished ones (`seeded: false`, the
+ * demo's headline). Only the seed's own recorded name makes those its own.
+ */
+function isSeedWork(doc) {
+  if (isSeedOwned(doc)) return true;
+  const writers = [doc?.updatedBy, doc?.publishedBy].filter((who) => who != null);
+  return doc?.seeded === false && writers.length > 0
+    && writers.every((who) => who === SEED_ACTOR.uid || who === SEED_ACTOR.email);
+}
 
 /**
  * What to do with one seeded document.
@@ -61,11 +73,11 @@ function decideSeedWrite(existing, opts = {}) {
   // An edited draft protects the document whether or not the live copy
   // still looks seeded — including the case where no live doc exists yet
   // (a seeded page whose first draft was rewritten before any publish).
-  if (draft != null && !isSeedOwned(draft)) {
+  if (draft != null && !isSeedWork(draft)) {
     return { action: 'skip', reason: 'unpublished editor draft' };
   }
   if (existing == null) return { action: 'create', reason: 'absent' };
-  if (isSeedOwned(existing)) {
+  if (isSeedWork(existing)) {
     return { action: 'overwrite', reason: 'still seeded (unedited)' };
   }
   if (opts.force === true) {

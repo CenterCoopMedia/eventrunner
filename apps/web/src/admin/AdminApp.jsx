@@ -14,7 +14,7 @@
 // from answering before the probe has. Which TIER the admin holds is
 // AdminLayout's concern: each docket item declares the tier it needs, and
 // the layout hides the rest and refuses their routes (issue #186).
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { lazyPage as lazy } from '../lib/routePage.jsx';
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router';
 import { blockEditorPath, pageSectionPath } from '../lib/adminPaths.js';
@@ -229,12 +229,26 @@ export function AdminGate({ children }) {
   return children;
 }
 
+/** How long /admin waits for the live site state before it uses the last known one. */
+const LANDING_WAIT_MS = 3000;
+
+/** /admin: on to the first page. Without a connection no live answer comes. */
+function AdminLanding({ home, answered, routeAttempt }) {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), LANDING_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return answered || waited ? <Navigate to={home} replace />
+    : <AdminLoadingState recover label="Loading admin…" routeAttempt={routeAttempt} />;
+}
+
 export default function AdminApp() {
   const routeAttempt = useRouteLoadingAttempt();
   const { pathname } = useLocation();
   // A closed site is still being set up, so the admin opens on its steps and
   // not on a page of zeros. The build may be older than the site's state, so
-  // the redirect waits for the live answer.
+  // the redirect waits a moment for the live answer.
   const { comingSoon, answered } = useLaunchState();
   const home = comingSoon ? 'setup' : 'overview';
   // The admin index redirects lead into the same pending navigation.
@@ -255,8 +269,7 @@ export default function AdminApp() {
         <Route path="content/:pageId/:sectionId/:field" element={<ContentLinkRedirect />} />
         <Route element={<AdminLayout />}>
           <Route element={<AdminPageBoundary />}>
-          <Route index element={answered ? <Navigate to={home} replace />
-            : <AdminLoadingState recover label="Loading admin…" routeAttempt={routeAttempt} />} />
+          <Route index element={<AdminLanding home={home} answered={answered} routeAttempt={routeAttempt} />} />
           <Route
             path="overview"
             element={<DeferredAdminPage label="overview"><AdminOverview /></DeferredAdminPage>}

@@ -216,6 +216,14 @@ test('a flagged doc another actor published or drafted is the client’s', () =>
   );
 });
 
+test('finished words are the seed’s only when every recorded writer is the seed', () => {
+  const written = { seeded: false, updatedBy: 'init-event-script' };
+  assert.equal(decideSeedWrite(null, { draft: written }).action, 'create');
+  assert.equal(decideSeedWrite({ seeded: false, publishedBy: 'init-event-script' }, { draft: written }).action, 'overwrite');
+  assert.equal(decideSeedWrite({ seeded: false, publishedBy: 'admin-uid' }, { draft: written }).action, 'skip');
+  assert.equal(decideSeedWrite({ seeded: false, publishedBy: 'init-event-script' }, { draft: { ...written, updatedBy: 'editor@example.org' } }).action, 'skip');
+});
+
 test('a build that runs again keeps the organizer profile that staff edited', () => {
   const existing = { name: 'Example Press Club', summary: 'Edited by staff.' };
   const next = { name: 'Example Press Club', summary: 'From signup.' };

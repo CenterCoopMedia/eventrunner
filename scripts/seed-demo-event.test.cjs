@@ -195,6 +195,15 @@ test('the demo past editions are seeded and published from the same fixture the 
   }
 });
 
+test('a demo seed that stopped before its publish shows the headline after the next run', async () => {
+  const db = makeFakeDb();
+  await runSeed(db);
+  const { value } = db.read('cmsContent', 'hero__title');
+  await db.collection('cmsContent').doc('hero__title').delete();
+  await runSeed(db);
+  assert.equal(db.read('cmsContent', 'hero__title')?.value, value);
+});
+
 test('a demo dry run writes no past editions', async () => {
   const db = makeFakeDb();
   await runSeed(db, { 'dry-run': true });

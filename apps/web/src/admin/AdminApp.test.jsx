@@ -34,7 +34,7 @@ vi.mock('./pages/AdminOverview.jsx', async (importOriginal) => {
 vi.mock('../lib/configSource.js', () => ({
   subscribeConfigDoc: (id, onData, _onStatus, onSettled) => {
     if (id === 'launch' && siteClosed) onData({ comingSoon: true });
-    onSettled?.();
+    if (!launchUnanswered) onSettled?.();
     return () => {};
   },
 }));
@@ -85,6 +85,7 @@ const permissionDenied = () => Object.assign(new Error('Missing or insufficient 
 // in which the auth handshake has finished but admin-ness is still unknown.
 /** While true, config/launch says the site is closed. */
 let siteClosed = false;
+let launchUnanswered = false;
 let pendingProbe = null;
 // When set, the TIER probe hangs while the drafts probe answers at once —
 // the window in which admin-ness is known but the tier is not.
@@ -380,6 +381,18 @@ describe('admin route gating', () => {
       siteClosed = false;
     }
   });
+
+  it('opens without a live answer, by the last known state', async () => {
+    launchUnanswered = true;
+    siteClosed = true;
+    try {
+      await renderAt('/admin');
+      expect(await screen.findByRole('heading', { level: 1, name: 'Set up your event' })).toBeInTheDocument();
+    } finally {
+      launchUnanswered = false;
+      siteClosed = false;
+    }
+  }, 15_000);
 
   it('keeps unknown admin routes inside the admin shell', async () => {
     await renderAt('/admin/nope');
