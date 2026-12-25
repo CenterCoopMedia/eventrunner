@@ -20,8 +20,8 @@
  * Dry runs and commits share validation, normalization and deduplication.
  * Both project the same ticket fields. A dry run reads each valid ticket
  * once. A commit gets its result from the shared ticket upsert transaction,
- * which reads the current state again and preserves claim state and creation
- * time (§4.2).
+ * which reads the current state again and preserves creation time (§4.2),
+ * and claim state while the ticket keeps its address.
  */
 
 const { requireAdmin } = require('../core/auth.cjs');
@@ -33,7 +33,7 @@ const {
   internals: { TICKETS, isSafeDocId, TICKET_STATUSES },
 } = require('./index.cjs');
 const {
-  ticketForUpdate, ownedByOtherProvider, upsertTicket, writeTicket, internals: { normalizeTicket },
+  ticketForUpdate, hasNewHolder, ownedByOtherProvider, upsertTicket, writeTicket, internals: { normalizeTicket },
 } = require('./sync.cjs');
 const { iso } = require('./stripeCommerce.cjs');
 const { normalizeTicketClassId } = require('shared/ticketAccess');
@@ -221,6 +221,8 @@ function conflictReason(current) {
   return `This ticket came from ${PROVIDER_LABELS[current.provider] ?? current.provider}; the import left it unchanged.`;
 }
 
+const NEW_HOLDER_NOTE = 'This row gives the ticket to a new person. The current account loses the ticket and the answers saved with it.';
+
 /**
  * Validate and dedupe rows, then preview or apply each surviving row.
  *
@@ -268,14 +270,14 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
     let saved;
     if (commitAt) {
       saved = tx
-        ? writeTicket({ tx, snap: snapshots[candidateIndex], ticket, at: commitAt(), unmappedCsvFields, keepOtherProvider: true })
+        ? writeTicket({ db, tx, snap: snapshots[candidateIndex], ticket, at: commitAt(), unmappedCsvFields, keepOtherProvider: true })
         : await upsertTicket({ db, ticket, now: commitAt, unmappedCsvFields, keepOtherProvider: true });
     } else {
       const snap = snapshots[candidateIndex];
       const current = snap.exists ? snap.data() : null;
       if (!current) saved = { action: 'created', ticket };
       else if (ownedByOtherProvider(current, ticket)) saved = { action: 'conflict', current };
-      else saved = { action: 'updated', ticket: ticketForUpdate(current, ticket, unmappedCsvFields) };
+      else saved = { action: 'updated', ticket: ticketForUpdate(current, ticket, unmappedCsvFields), current };
     }
     if (saved.action === 'conflict') {
       results.push({
@@ -284,6 +286,7 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
       continue;
     }
     const effective = saved.ticket;
+    const accountLosesTicket = saved.current?.claimedByUid && hasNewHolder(saved.current, effective);
     results.push({
       index,
       verdict: saved.action === 'updated' ? 'update' : 'create',
@@ -297,6 +300,7 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
       purchasedAt: effective.purchasedAt,
       status: effective.status,
       quantity: effective.quantity,
+      ...(accountLosesTicket ? { notes: [NEW_HOLDER_NOTE] } : {}),
     });
   }
 

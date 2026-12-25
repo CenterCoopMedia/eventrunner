@@ -346,7 +346,7 @@ test("an order for a different event is dropped, not retried", async () => {
   assert.equal(db.read('tickets', 'tkt-1'), undefined);
 });
 
-test('the upsert is idempotent and never unclaims a ticket', async () => {
+test('the upsert is idempotent and never unclaims a ticket that keeps its address', async () => {
   const db = makeFakeDb();
   const record = { ...fakeTicket(), ticketClassId: 'class-7', eventId: 'evt-1' };
 
@@ -375,6 +375,29 @@ test('the upsert is idempotent and never unclaims a ticket', async () => {
   assert.deepEqual(ticket.claimPromptSentAt, T0);
   assert.deepEqual(ticket.createdAt, T0);
   assert.deepEqual(ticket.updatedAt, later);
+});
+
+test('a sync gives a ticket to a new person only when the provider names another address', async () => {
+  const claimed = { ...fakeTicket({ email: 'Ada@Example.com' }), claimedByUid: 'uid-ada', claimedAt: T0 };
+  const answers = { ticketId: 'tkt-1', uid: 'uid-ada', answers: { phone: '555 0100' } };
+  const db = makeFakeDb({ 'tickets/tkt-1': claimed, 'ticket_answers/tkt-1': answers });
+  const sync = (email) => upsertTickets({ db, tickets: [fakeTicket({ email })], providerName: 'eventbrite', now: () => T0, log: QUIET });
+
+  // The same address in another form, then an attendee the provider sends without one.
+  for (const email of [' ada@example.COM ', null, 'Info Requested', 'ada@example.com']) {
+    await sync(email);
+    const ticket = db.read('tickets', 'tkt-1');
+    assert.equal(ticket.claimedByUid, 'uid-ada', `claim after ${email}`);
+    assert.equal(ticket.email.toLowerCase(), 'ada@example.com', `address after ${email}`);
+    assert.deepEqual(db.read('ticket_answers', 'tkt-1'), answers);
+  }
+
+  await sync('grace@example.com');
+  const ticket = db.read('tickets', 'tkt-1');
+  assert.equal(ticket.email, 'grace@example.com');
+  assert.equal(ticket.claimedByUid, null);
+  assert.equal(ticket.claimedAt, null);
+  assert.equal(db.read('ticket_answers', 'tkt-1'), undefined);
 });
 
 for (const terminal of ['refunded', 'cancelled']) {

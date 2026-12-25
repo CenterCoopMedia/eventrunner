@@ -243,7 +243,7 @@ function SyncAllTickets({ call, providerLabel, onSynced }) {
           onConfirm={() => run(undefined)}
         >
           <p>Event Runner reads every ticket from {providerLabel} and updates the tickets here. Use this when ticket updates were missed.</p>
-          <p>Claimed tickets stay claimed. Refunded and canceled tickets stay refunded or canceled.</p>
+          <p>Claimed tickets stay claimed while their email stays the same. Refunded and canceled tickets stay refunded or canceled.</p>
           <p>The sync starts from the beginning and can take several minutes. Keep this page open until it finishes. If the sync stops before it reaches every ticket, select Continue sync.</p>
           {busy ? <AdminLoadingState label="Syncing tickets…" /> : null}
         </TicketingConfirmation>
@@ -368,8 +368,8 @@ function PreviewTicketDetails({ row }) {
 }
 
 function PreviewTable({ preview }) {
-  // Every row left unchanged stays listed, so staff can see each one.
-  const rows = preview.rows.filter((row, i) => i < 50 || row.verdict === 'conflict');
+  // Every row left unchanged or with a note stays listed, so staff can see each one.
+  const rows = preview.rows.filter((row, i) => i < 50 || row.verdict === 'conflict' || row.notes);
   return (
     <div className="flex flex-col gap-sm">
       <div className="flex flex-wrap items-center gap-xs">
@@ -402,6 +402,7 @@ function PreviewTable({ preview }) {
 
                 <td className="px-sm py-xs font-admin-data text-admin-ink-data">{row.email ?? '—'}</td>
                 <td className="px-sm py-xs text-admin-ink-secondary">
+                  {row.notes ? <p>{row.notes.join(' ')}</p> : null}
                   {row.verdict === 'create' || row.verdict === 'update'
                     ? <PreviewTicketDetails row={row} />
                     : (row.reasons ?? []).join('; ') || '—'}
@@ -413,7 +414,7 @@ function PreviewTable({ preview }) {
       </AdminTableScroll>
       {preview.rows.length > rows.length ? (
         <p className="text-admin-sm text-admin-ink-secondary">
-          Showing {rows.length} of {preview.rows.length} rows, including every row left unchanged.
+          Showing {rows.length} of {preview.rows.length} rows, including every row left unchanged{preview.rows.some((row) => row.notes) ? ' or given to a new person' : ''}.
         </p>
       ) : null}
     </div>

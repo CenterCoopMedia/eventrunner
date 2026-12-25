@@ -10,6 +10,7 @@ const { makeFakeDb: makeBareFakeDb } = require('../cms/firestoreFake.cjs');
 // file builds carries the document the file's getConfig describes.
 const BOOTSTRAP_DOC = { adminEmails: ['admin@example.com'] };
 const makeFakeDb = (seed = {}) => makeBareFakeDb({ 'config/bootstrap': BOOTSTRAP_DOC, ...seed });
+const { createOnTicketWritten } = require('./entitlement.cjs');
 const {
   createTicketingImportCsvHandler,
   createTicketingListTicketsHandler,
@@ -351,6 +352,72 @@ test('ticketingImportCsv: commit idempotence — re-importing the same file is a
   assert.equal(after.claimedByUid, 'uid-1'); // survived the re-import
   assert.deepEqual(after.createdAt, firstCreatedAt); // createdAt survives too
   assert.equal(db.ids('tickets').length, 1); // no duplicate document
+});
+
+/** Ada and Grace have verified accounts, and Grace takes Ada's place in the file. */
+function newHolderFixture(ticketOverrides, docs) {
+  const people = { 'ada@example.com': 'uid-ada', 'grace@example.com': 'uid-grace' };
+  const auth = {
+    ...makeAuthDeps().auth,
+    async getUserByEmail(email) { return { uid: people[email], email, emailVerified: true }; },
+  };
+  const db = makeFakeDb({
+    'config/event': { historicalDemo: false },
+    'users/uid-ada': { email: 'ada@example.com', registrationStatus: 'pending', approvalSource: null },
+    'users/uid-grace': { email: 'grace@example.com', registrationStatus: 'pending', approvalSource: null },
+    'tickets/T-1': ticket({ externalId: 'T-1', email: 'ada@example.com', ...ticketOverrides }),
+    ...docs,
+  });
+  const handler = createTicketingImportCsvHandler({ db, auth, getConfig: makeAuthDeps().getConfig, now: () => T0, log: QUIET });
+  const trigger = createOnTicketWritten({ db, auth, env: {}, now: () => T0, log: QUIET });
+  const body = { mapping: MAPPING, rows: [{ Email: 'grace@example.com', 'Order ID': 'T-1', Name: 'Grace Hopper' }] };
+  return { db, handler, trigger, body };
+}
+
+test('ticketingImportCsv: a ticket with a new email waits for that person, and access follows it', async () => {
+  const { db, handler, trigger, body } = newHolderFixture({ claimedByUid: 'uid-ada', claimedAt: T0 }, {
+    'users/uid-ada': { email: 'ada@example.com', registrationStatus: 'approved', approvalSource: 'ticket' },
+    'ticket_answers/T-1': { ticketId: 'T-1', uid: 'uid-ada', answers: { phone: '555 0100' }, ticketStatus: 'valid' },
+  });
+  const before = db.read('tickets', 'T-1');
+  const preview = makeRes();
+  await handler(req({ body: { ...body, dryRun: true } }), preview);
+  assert.deepEqual(preview.body.rows[0].notes, [
+    'This row gives the ticket to a new person. The current account loses the ticket and the answers saved with it.',
+  ]);
+  assert.deepEqual(db.read('tickets', 'T-1'), before);
+  const committed = await commitPreviewed(handler, body);
+  assert.equal(committed.statusCode, 200);
+  assert.deepEqual(committed.body.rows, preview.body.rows);
+
+  const waiting = db.read('tickets', 'T-1');
+  assert.equal(waiting.email, 'grace@example.com');
+  assert.equal(waiting.claimedByUid, null);
+  assert.equal(waiting.claimedAt, null);
+  assert.equal(db.read('ticket_answers', 'T-1'), undefined);
+
+  await trigger({ before, after: waiting });
+  assert.equal(db.read('tickets', 'T-1').claimedByUid, 'uid-grace');
+  assert.equal(db.read('users', 'uid-ada').registrationStatus, 'revoked');
+  await trigger({ before: waiting, after: db.read('tickets', 'T-1') });
+  assert.equal(db.read('users', 'uid-grace').registrationStatus, 'ticketed');
+  assert.equal(db.read('ticket_answers', 'T-1'), undefined);
+});
+
+test('ticketingImportCsv: answers waiting with a ticket stay with the person they were given for', async () => {
+  const { db, handler, trigger, body } = newHolderFixture({}, {
+    // The hold as the registration import writes it.
+    'ticket_answer_holds/T-1': { ticketId: 'T-1', answers: { phone: '555 0100' }, questions: [], formRevision: 1, ticketStatus: 'valid', updatedBy: 'import' },
+  });
+  const before = db.read('tickets', 'T-1');
+  const committed = await commitPreviewed(handler, body);
+  assert.equal(committed.statusCode, 200);
+  assert.equal(committed.body.rows[0].notes, undefined, 'no account loses this ticket');
+  await trigger({ before, after: db.read('tickets', 'T-1') });
+
+  assert.equal(db.read('tickets', 'T-1').claimedByUid, 'uid-grace');
+  assert.equal(db.read('ticket_answers', 'T-1'), undefined);
+  assert.equal(db.read('ticket_answer_holds', 'T-1'), undefined);
 });
 
 test('ticketingImportCsv: re-import preserves unmapped class and status in the same ticket scope', async () => {

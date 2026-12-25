@@ -623,6 +623,30 @@ describe('AdminTicketing', () => {
     expect(screen.getByRole('button', { name: 'Import 60 tickets' })).toBeInTheDocument();
   });
 
+  it('lists every row that gives a ticket to a new person, past the first 50', async () => {
+    renderTicketing();
+    await screen.findByText('Manual list');
+    await act(async () => {
+      fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [csvFile('Email,Order ID\na@example.com,ord-1\n')] } });
+    });
+    await screen.findByText(/1 row/);
+
+    const note = 'This row gives the ticket to a new person. The current account loses the ticket and the answers saved with it.';
+    const rows = Array.from({ length: 61 }, (_, index) => ({ index, verdict: 'update', externalId: `ord-${index}`, email: `n${index}@example.com` }));
+    rows[60].notes = [note];
+    callMock.mockImplementationOnce(() => Promise.resolve({
+      ok: true, dryRun: true, total: 61, summary: { create: 0, update: 61, conflict: 0, duplicate: 0, invalid: 0 }, rows,
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
+    await flush();
+
+    const row = (await screen.findByText('n60@example.com')).closest('tr');
+    expect(row).toHaveTextContent('Update existing');
+    expect(row).toHaveTextContent(note);
+    expect(screen.getAllByText(note)).toHaveLength(1);
+    expect(screen.getByText('Showing 51 of 61 rows, including every row left unchanged or given to a new person.')).toBeInTheDocument();
+  });
+
   it('surfaces a preview error verbatim, without writing anything', async () => {
     renderTicketing();
     await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
@@ -773,7 +797,7 @@ describe('AdminTicketing sync all tickets', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Sync all tickets?' });
     expect(dialog).toHaveTextContent('Event Runner reads every ticket from Eventbrite and updates the tickets here.');
-    expect(dialog).toHaveTextContent('Claimed tickets stay claimed.');
+    expect(dialog).toHaveTextContent('Claimed tickets stay claimed while their email stays the same.');
     expect(callMock).not.toHaveBeenCalledWith('ticketingSync', expect.anything());
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sync all tickets' }));

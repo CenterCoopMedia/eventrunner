@@ -2,10 +2,11 @@
 
 const { TICKET_TERMINAL_STATUSES } = require('shared/ticketCommerce');
 const { normalizeTicketClassId } = require('shared/ticketAccess');
-const { normalizeEmail } = require('shared/email');
+const { isEmailAddress, normalizeEmail } = require('shared/email');
 const { randomUUID } = require('node:crypto');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { millis } = require('./stripeCommerce.cjs');
+const { ANSWERS, HOLDS } = require('./ticketAnswers.cjs');
 
 /**
  * The sync queue and the ticket upsert (ADR 0001, decision 7).
@@ -141,15 +142,28 @@ function ticketForUpdate(current, ticket, unmappedCsvFields) {
   if (TICKET_TERMINAL_STATUSES.includes(current.status) && !TICKET_TERMINAL_STATUSES.includes(updated.status)) {
     updated.status = current.status;
   }
+  // A provider can send an attendee with no address yet. That names nobody, so the ticket keeps the one it has.
+  if (!isEmailAddress(updated.email)) updated.email = current.email ?? null;
   return updated;
 }
 
+/** The address is the identity link between a ticket and a person, so another address is a new person. */
+function hasNewHolder(current, updated) {
+  const stored = normalizeEmail(current.email);
+  return stored !== '' && stored !== normalizeEmail(updated.email);
+}
+
 /**
- * Upsert one ticket. Idempotent by construction and claim-preserving: the
- * claim fields (`claimedByUid`, `claimedAt`, `claimPromptSentAt`) are
- * initialized only when the document is created, so a re-sync of an
- * already-claimed ticket can never unclaim it. `createdAt` survives for
- * the same reason.
+ * Upsert one ticket. Idempotent by construction and claim-preserving: a
+ * re-sync of an already-claimed ticket for the same address keeps its claim
+ * fields (`claimedByUid`, `claimedAt`, `claimPromptSentAt`). `createdAt`
+ * always survives.
+ *
+ * Another address is a new person (hasNewHolder): the claim is cleared, so
+ * the ticket waits for them, and the answers saved with the ticket are
+ * deleted. Those are keyed by the ticket, so a record left in place would
+ * stand in for the new person's own. onTicketWritten then recomputes the
+ * access of the account that held the ticket.
  *
  * The read and the write are one transaction so that a concurrent claim
  * (registration.cjs) either happens entirely before or entirely after this
@@ -165,19 +179,19 @@ function ticketForUpdate(current, ticket, unmappedCsvFields) {
  *
  * @param {{ db: object, ticket: object, now?: () => Date, respectDemoPolicy?: boolean, unmappedCsvFields?: string[],
  *           keepOtherProvider?: boolean }} deps
- * @returns {Promise<{ action: 'created'|'updated', ticket: object } | { action: 'conflict', current: object } |
- *                   { action: 'blocked' }>}
+ * @returns {Promise<{ action: 'created', ticket: object } | { action: 'updated', ticket: object, current: object } |
+ *                   { action: 'conflict', current: object } | { action: 'blocked' }>}
  */
 async function upsertTicket({ db, ticket, now = () => new Date(), respectDemoPolicy = false, unmappedCsvFields = [], keepOtherProvider = false }) {
   const ref = db.collection(TICKETS).doc(ticket.externalId);
   return db.runTransaction(async (tx) => {
     if (respectDemoPolicy && await refusalCode(db, { transaction: tx, people: true })) return { action: 'blocked' };
     const snap = await tx.get(ref);
-    return writeTicket({ tx, snap, ticket, at: now(), unmappedCsvFields, keepOtherProvider });
+    return writeTicket({ db, tx, snap, ticket, at: now(), unmappedCsvFields, keepOtherProvider });
   });
 }
 
-function writeTicket({ tx, snap, ticket, at, unmappedCsvFields, keepOtherProvider = false }) {
+function writeTicket({ db, tx, snap, ticket, at, unmappedCsvFields, keepOtherProvider = false }) {
   if (!snap.exists) {
     tx.set(snap.ref, {
       ...ticket,
@@ -192,8 +206,10 @@ function writeTicket({ tx, snap, ticket, at, unmappedCsvFields, keepOtherProvide
   const current = snap.data();
   if (keepOtherProvider && ownedByOtherProvider(current, ticket)) return { action: 'conflict', current };
   const updated = ticketForUpdate(current, ticket, unmappedCsvFields);
-  tx.set(snap.ref, { ...updated, updatedAt: at }, { merge: true });
-  return { action: 'updated', ticket: updated };
+  const newHolder = hasNewHolder(current, updated);
+  tx.set(snap.ref, { ...updated, ...(newHolder ? { claimedByUid: null, claimedAt: null } : {}), updatedAt: at }, { merge: true });
+  if (newHolder) for (const store of [ANSWERS, HOLDS]) tx.delete(db.collection(store).doc(snap.id));
+  return { action: 'updated', ticket: updated, current };
 }
 
 /**
@@ -627,6 +643,7 @@ module.exports = {
   writeTicket,
   upsertTickets,
   ticketForUpdate,
+  hasNewHolder,
   ownedByOtherProvider,
   get handlers() {
     return buildHandlers();
