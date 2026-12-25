@@ -333,7 +333,7 @@ async function pageTexts(bytes) {
 async function drawnText(bytes) {
   return (await pageTexts(bytes)).flatMap((content, page) => content.split('BT').slice(1).map((block) => {
     const [, x, y] = block.match(/([\d.]+) ([\d.]+) Tm/).map(Number);
-    return { page, x, y, size: Number(block.match(/ ([\d.]+) Tf/)[1]), text: block.match(/ Tm\n([^\n]*)\n/)[1].replace(/\x96/g, '–') };
+    return { page, x, y, size: Number(block.match(/ ([\d.]+) Tf/)[1]), text: block.match(/ Tm\n([^\n]*)\n/)[1].replace(/\x96/g, '–').replace(/\x85/g, '…') };
   }));
 }
 
@@ -408,10 +408,21 @@ test('a long event name, venue line, owner name and day label wrap inside the ma
   }
 });
 
-test('an event name longer than a page still gives a PDF', async () => {
-  const event = { ...EVENT, name: 'Summit '.repeat(300), days: THREE_DAYS.slice(0, 1) };
-  const pages = await pageTexts(await buildSchedulePdf({ event, theme: THEME, sessions: [session({ title: 'Welcome' })] }));
-  assert.match(pages.join(''), /Welcome/);
+test('a header text of any length leaves the page to its sessions', async () => {
+  const event = {
+    ...EVENT,
+    name: 'Summit '.repeat(300),
+    tagline: 'Workshops '.repeat(300),
+    days: [{ ...THREE_DAYS[0], label: 'Dayone'.repeat(300) }],
+  };
+  const pieces = await drawnText(await buildSchedulePdf({ event, theme: THEME, sessions: [session({ title: 'Welcome' })] }));
+  for (const size of [20, 10, 12]) {
+    const lines = pieces.filter((piece) => piece.size === size && /Summit|Workshops|one/.test(piece.text));
+    assert.equal(lines.length, 3);
+    assert.match(lines.at(-1).text, /…$/);
+  }
+  assert.ok(pieces.every(({ page }) => page === pieces[0].page));
+  assert.ok(pieces.find(({ text }) => text === 'Welcome').y > 792 / 2);
 });
 
 test('a session that fits on a page never splits across two', async () => {
