@@ -17,7 +17,7 @@
  */
 
 const { isCalendarDate } = require('shared/eventDateTime');
-const { clock24, getDay, resolveSessionInstants } = require('shared/time');
+const { clock24, getDay } = require('shared/time');
 const { speakerDisplayName } = require('shared/speaker');
 const { sessionRoom } = require('shared/venue');
 
@@ -46,24 +46,21 @@ function formatSessionTime(eventConfig, session) {
 }
 
 /**
- * The named time in the words of the email, on the event's clock:
- * "2026-12-01 · 09:00–10:00" becomes
- * "Tuesday, December 1, 2026 · 9:00 AM–10:00 AM EST". A clock that cannot be
- * read stays as staff wrote it. The stored slot keeps its own form, so a
- * changed language is not a changed slot.
+ * The named time in the words of the email: "2026-12-01 · 09:00–10:00" becomes
+ * "Tuesday, December 1, 2026 · 9:00 AM–10:00 AM". A clock that cannot be read
+ * stays as staff wrote it. The stored slot keeps its own form, so a changed
+ * language is not a changed slot. It names no time zone: a corrected zone is
+ * not a changed slot either, so no new confirmation could correct the email.
  */
-function sessionTimeWords(time, timeZone, language) {
+function sessionTimeWords(time, language) {
   const [date, clock = ''] = String(time ?? '').split(' · ');
-  const [startTime, endTime] = clock.split('–');
-  const format = (options) => new Intl.DateTimeFormat(language === 'es' ? 'es-US' : 'en-US', options);
-  const day = isCalendarDate(date)
-    ? format({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
-    : date;
-  const { start, end } = resolveSessionInstants({ timezone: timeZone, days: [{ id: 'day', date }] }, { dayId: 'day', startTime, endTime });
-  if (!start || (endTime && !end)) return [day, clock].filter(Boolean).join(' · ');
-  const at = { hour: 'numeric', minute: '2-digit', timeZone };
-  const last = format({ ...at, timeZoneName: 'short' }).format(end ?? start);
-  return `${day} · ${end ? `${format(at).format(start)}–${last}` : last}`;
+  const words = (iso, options) => new Intl.DateTimeFormat(language === 'es' ? 'es-US' : 'en-US', { ...options, timeZone: 'UTC' }).format(new Date(iso));
+  const day = isCalendarDate(date) ? words(`${date}T00:00Z`, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : date;
+  const clocks = clock.split('–').map((value) => {
+    const read = clock24(value);
+    return /^\d{2}:\d{2}$/.test(read) ? words(`2000-01-01T${read}Z`, { hour: 'numeric', minute: '2-digit' }) : value;
+  });
+  return [day, clocks.join('–')].filter(Boolean).join(' · ');
 }
 
 /**
@@ -130,7 +127,7 @@ async function renderConfirmation({ db, config, speaker, named }) {
       speaker_name: speakerDisplayName(speaker),
       session_title: named.title,
       // Staff wording renders in English, so its date stays English too.
-      session_time: sessionTimeWords(named.time, config?.event?.timezone, override ? 'en' : language),
+      session_time: sessionTimeWords(named.time, override ? 'en' : language),
       session_room: named.room,
       admin_contact_email: typeof config?.event?.legal?.supportEmail === 'string'
         ? config.event.legal.supportEmail

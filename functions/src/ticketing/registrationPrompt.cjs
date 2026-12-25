@@ -84,6 +84,18 @@ function registrationCloses(event) {
 }
 
 /**
+ * Why a prompt no longer helps, or null: the event is over, or registration has
+ * closed. A person who has a ticket can still claim it after registration
+ * closes. Visitors can use a site with no announced date, so its days count too.
+ */
+function promptOver(templateId, event, at) {
+  if (templateId !== 'ticket.get_ticket' && templateId !== 'ticket.claim_prompt') return null;
+  if (['ended', 'archived'].includes(getEventPhase({ ...event, announcedAt: '1970-01-01T00:00' }, at))) return 'event-over';
+  const closes = registrationCloses(event);
+  return templateId === 'ticket.get_ticket' && closes && closes <= at ? 'registration-closed' : null;
+}
+
+/**
  * Whether `uid` has ever claimed a ticket — the second universal skip every
  * provider's `getRegistrationPrompt` applies (§3.5). A `limit(1)` existence
  * probe, the same shape `entitlement.cjs`'s `recomputeEntitlement` uses for
@@ -186,15 +198,8 @@ async function sendRegistrationPrompt({
   const { formatEventTime } = require('../email/render.cjs');
 
   const config = await getConfig();
-  const at = now();
-  // Visitors can use a site with no announced date, so its days count too.
-  if (['ended', 'archived'].includes(getEventPhase({ ...config?.event, announcedAt: '1970-01-01T00:00' }, at))) {
-    return { sent: false, reason: 'event-over' };
-  }
-  const closes = registrationCloses(config?.event);
-  if (prompt.templateId === 'ticket.get_ticket' && closes && closes <= at) {
-    return { sent: false, reason: 'registration-closed' };
-  }
+  const over = promptOver(prompt.templateId, config?.event, now());
+  if (over) return { sent: false, reason: over };
 
   const template = getDefaultTemplate(prompt.templateId);
   if (!template) {
@@ -217,6 +222,7 @@ async function sendRegistrationPrompt({
     provider_note: promptText(prompt.bodyNote, bodyLanguage),
   };
   if (prompt.templateId === 'ticket.get_ticket') {
+    const closes = registrationCloses(config?.event);
     tokenValues.registration_closes = closes
       ? formatEventTime(closes, config.event.timezone, bodyLanguage === 'es' ? 'es-US' : 'en-US') : '';
   }
@@ -330,6 +336,7 @@ function buildHandlers() {
 }
 
 module.exports = {
+  promptOver,
   sendRegistrationPrompt,
   createOnUserRegistrationPromptCreated,
   get handlers() {

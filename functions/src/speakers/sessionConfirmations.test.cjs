@@ -18,7 +18,6 @@ const RECORD_ID = 'sess-1__rae';
 const CONFIG = {
   event: {
     name: 'Example Summit',
-    timezone: 'America/New_York',
     days: [{ id: 'day-1', date: '2027-05-13' }],
     sender: { email: 's@example.org', name: 'Example Summit' },
     legal: { postalAddressHtml: 'Example Org<br>1 Main St', supportEmail: 'help@example.org' },
@@ -106,7 +105,7 @@ test('a preview renders the email and writes nothing', async () => {
   assert.equal(preview.to, 'rae@example.org');
   assert.equal(preview.subject, 'Your session at Example Summit is confirmed: Reporting on Deadline');
   assert.ok(preview.text.includes('Room B'));
-  assert.ok(preview.text.includes('Thursday, May 13, 2027 · 10:00 AM–10:45 AM EDT'));
+  assert.ok(preview.text.includes('Thursday, May 13, 2027 · 10:00 AM–10:45 AM'));
   assert.deepEqual(preview.named, NAMED);
   assert.equal(preview.changedSinceLastSend, false);
   assert.equal(preview.previous, null);

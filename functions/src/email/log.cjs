@@ -147,7 +147,7 @@ function toMillis(v) {
 const str = (v) => (typeof v === 'string' ? v : null);
 
 /** One list row: named fields only, so a new stored field never leaks by default. */
-function toRow(doc, nowMs) {
+function toRow(doc, nowMs, event) {
   const data = doc.data() || {};
   return {
     id: doc.id,
@@ -167,17 +167,17 @@ function toRow(doc, nowMs) {
     bodyTruncated: data.bodyTruncated === true,
     sendId: str(data.sendId),
     // How staff can send a failed email again, and whether they already did.
-    resend: resendOf(data, nowMs),
+    resend: resendOf(data, nowMs, event),
     triedAgain: data.resend?.state === 'done',
     tryStarted: data.resend?.state === 'started',
   };
 }
 
 /** One row for the preview: the list fields plus the bodies and the provider fields. */
-function toDetail(doc, nowMs) {
+function toDetail(doc, nowMs, event) {
   const data = doc.data() || {};
   return {
-    ...toRow(doc, nowMs),
+    ...toRow(doc, nowMs, event),
     html: str(data.html),
     text: str(data.text),
     providerMessageId: str(data.providerMessageId),
@@ -273,7 +273,8 @@ function createListSentEmailsHandler({ db, auth, getConfig, now = Date.now, log 
       log.error('listSentEmails query failed', err);
       return internal(res, 'The email log is temporarily unavailable. Keep this page open and contact support for help.');
     }
-    const all = snap.docs.map((doc) => toRow(doc, now()));
+    const { event } = await getConfig();
+    const all = snap.docs.map((doc) => toRow(doc, now(), event));
     try {
       await finishDiscussionRows({ db, entries: all.map((row, index) => ({ row, data: snap.docs[index].data() })), nowMs: now() });
     } catch (err) {
@@ -333,7 +334,7 @@ function createGetSentEmailHandler({ db, auth, getConfig, now = Date.now, log = 
       now,
       log,
     });
-    return res.status(200).json({ row: toDetail(snap, now()) });
+    return res.status(200).json({ row: toDetail(snap, now(), (await getConfig()).event) });
   };
 }
 
