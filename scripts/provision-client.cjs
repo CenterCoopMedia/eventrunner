@@ -1832,15 +1832,23 @@ async function consoleTeam(db, orgId) {
  * at the last sync, so only console changes are applied: an address a site
  * operator changed on the Access page stays as they left it until its console
  * role changes. A person removed from the team, or whose invite was
- * withdrawn, loses both tiers. Access that an earlier sync granted to an
- * address whose invite nobody accepted stays, and is listed for an operator
- * to review. Support accounts are never added or removed. A change that would
- * leave no operator outside the support accounts is not written. A site's
- * first sync only records the console team: an earlier Access page removal
- * cannot be told apart from a late console change, so it is not undone, and
- * each address whose console role and site tier differ is listed for an
- * operator to review (#848). New staff that a `staffExpiry` which is not a
- * plain map refuses are listed too (#849).
+ * withdrawn, loses both tiers.
+ *
+ * `consoleInvitedEmails` holds the addresses that got access from an invite
+ * nobody has accepted. They keep it while the invite is pending, and are
+ * listed for an operator to review. They are not among the console grants, so
+ * one who accepts is added like any new teammate, and a member who was removed
+ * and invited again is not held. One an operator takes off the site leaves the
+ * list. A record without the list has them among the console grants, so its
+ * next sync moves every invited address over and removes none of them.
+ *
+ * Support accounts are never added or removed. A change that would leave no
+ * operator outside the support accounts is not written. A site's first sync
+ * only records the console team: an earlier Access page removal cannot be
+ * told apart from a late console change, so it is not undone, and each
+ * address whose console role and site tier differ is listed for an operator
+ * to review (#848). New staff that a `staffExpiry` which is not a plain map
+ * refuses are listed too (#849).
  * @returns {Promise<{ result: 'changed'|'unchanged'|'no-site'|'last-operator', review: ((name: (email: string) => string) => string)[] }>}
  */
 async function syncTeamAccess({ db, team, support, now, beforeWrite }) {
@@ -1853,11 +1861,16 @@ async function syncTeamAccess({ db, team, support, now, beforeWrite }) {
     const client = (list) => list.filter((email) => !supportSet.has(email));
     const without = (list, drop) => list.filter((email) => !drop.includes(email));
     const first = !Array.isArray(stored.consoleAdminEmails) && !Array.isArray(stored.consoleStaffEmails);
-    const prev = { admin: client(normalizeEmails(stored.consoleAdminEmails)), staff: client(normalizeEmails(stored.consoleStaffEmails)) };
-    const held = (list) => list.filter((email) => team.invited.includes(email));
-    const next = { admin: client([...team.owners, ...held(prev.admin)]), staff: client([...team.editors, ...held(prev.staff)]) };
     const admins = normalizeEmails(stored.adminEmails);
     const staff = normalizeEmails(stored.staffEmails);
+    const recorded = { admin: client(normalizeEmails(stored.consoleAdminEmails)), staff: client(normalizeEmails(stored.consoleStaffEmails)) };
+    const invited = (list) => list.filter((email) => team.invited.includes(email));
+    const heldBefore = Array.isArray(stored.consoleInvitedEmails)
+      ? client(normalizeEmails(stored.consoleInvitedEmails))
+      : invited([...recorded.admin, ...recorded.staff]);
+    const held = invited(heldBefore).filter((email) => admins.includes(email) || staff.includes(email));
+    const prev = { admin: without(recorded.admin, heldBefore), staff: without(recorded.staff, heldBefore) };
+    const next = { admin: client(team.owners), staff: client(team.editors) };
     const tierIn = (operators, staffList, email) => (operators.includes(email) ? 'operator' : staffList.includes(email) ? 'staff' : null);
     const review = [];
     if (first) {
@@ -1872,11 +1885,11 @@ async function syncTeamAccess({ db, team, support, now, beforeWrite }) {
       }
       Object.assign(prev, next);
     }
-    for (const email of team.invited) {
-      const tier = supportSet.has(email) ? null : resolveAdminTier(stored, email, now());
+    const gone = [...without([...prev.admin, ...prev.staff], [...next.admin, ...next.staff]), ...without(heldBefore, held)];
+    for (const email of without(client(team.invited), gone)) {
+      const tier = resolveAdminTier(stored, email, now());
       if (tier) review.push((name) => `${name(email)} has site access as ${tier}, but nobody accepted the console invite`);
     }
-    const gone = without([...prev.admin, ...prev.staff], [...next.admin, ...next.staff]);
     const addAdmin = without(next.admin, prev.admin);
     const addStaff = without(next.staff, prev.staff);
     const dropAdmin = [...without(prev.admin, next.admin), ...gone];
@@ -1894,7 +1907,7 @@ async function syncTeamAccess({ db, team, support, now, beforeWrite }) {
     const staffExpiry = isMap ? Object.fromEntries(Object.entries(expiry).filter(([email]) => !addStaff.includes(email))) : expiry;
     const refused = expiry === undefined || isMap ? [] : addStaff.filter((email) => staffEmails.includes(email));
     if (refused.length > 0) review.push((name) => `staffExpiry is not a map; new staff ${refused.map(name).join(', ')} are refused`);
-    const fields = { adminEmails, staffEmails, consoleAdminEmails: next.admin, consoleStaffEmails: next.staff, staffExpiry };
+    const fields = { adminEmails, staffEmails, consoleAdminEmails: next.admin, consoleStaffEmails: next.staff, consoleInvitedEmails: held, staffExpiry };
     if (Object.entries(fields).every(([field, value]) => JSON.stringify(stored[field]) === JSON.stringify(value))) return { result: 'unchanged', review };
     beforeWrite?.();
     const written = { ...stored, ...fields, updatedAt: new Date(now()), updatedBy: SEED_ACTOR.email };
@@ -1949,7 +1962,7 @@ async function stepSeed(ctx) {
     if (answers.event.sender.email !== senderAddress(name)) throw new Error('the sender address does not match the web address');
     // init-event prints its operator checklist into public Actions logs.
     if (ctx.deps.env.GITHUB_ACTIONS === 'true') {
-      for (const email of [...team.owners, ...team.editors]) console.log(`::add-mask::${email}`);
+      for (const email of [...team.owners, ...team.editors, ...team.invited]) console.log(`::add-mask::${email}`);
     }
     const file = await writeAnswers({ ...answers, providers: {
       email: { announcementStream: ANNOUNCEMENT_STREAM },

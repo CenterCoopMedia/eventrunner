@@ -2014,6 +2014,19 @@ async function join(fake, email, role) {
   await acceptInvite({ db: fake.db, now: fake.deps.now }, { body: sent, user: { uid: email.split('@')[0], email } });
 }
 
+/** The site record of a sync from before `consoleInvitedEmails`, which gave access to an invited Owner. */
+async function grantedByInvite(fake, ...emails) {
+  const ref = fake.clientFirestore.doc('config/bootstrap');
+  const { consoleInvitedEmails, ...older } = (await ref.get()).data();
+  await ref.set({ ...older, adminEmails: [...older.adminEmails, ...emails], consoleAdminEmails: [...older.consoleAdminEmails, ...emails] });
+}
+
+/** An operator takes the address off on the site's Access page. */
+async function takeOffSite(fake, email) {
+  const ref = fake.clientFirestore.doc('config/bootstrap');
+  await ref.update({ adminEmails: (await ref.get()).data().adminEmails.filter((held) => held !== email) });
+}
+
 const tierOn = (fake, email) => resolveAdminTier(fake.clientFirestore.read('config/bootstrap'), email, fake.state.clock);
 
 test('an invite gives site access when the person accepts it, at the build and after it', async () => {
@@ -2069,12 +2082,9 @@ test('a sync keeps and lists the access of an address whose invite nobody accept
   const { inviteId } = await invite(fake, 'cara@example.org', 'owner');
   await invite(fake, 'dee@example.org', 'owner');
   // Cara got access from the console before anyone accepted, and an operator added Dee by hand, as on NC Local.
+  await grantedByInvite(fake, 'cara@example.org');
   const ref = fake.clientFirestore.doc('config/bootstrap');
-  const { adminEmails, consoleAdminEmails } = (await ref.get()).data();
-  await ref.update({
-    adminEmails: [...adminEmails, 'cara@example.org', 'dee@example.org'],
-    consoleAdminEmails: [...consoleAdminEmails, 'cara@example.org'],
-  });
+  await ref.update({ adminEmails: [...(await ref.get()).data().adminEmails, 'dee@example.org'] });
   const warnings = [];
   fake.deps.log = { ...fake.deps.log, warn: (line) => warnings.push(line) };
   // While the invites are open, and after they expire.
@@ -2092,6 +2102,56 @@ test('a sync keeps and lists the access of an address whose invite nobody accept
   assert.equal(await syncTeams({ deps: fake.deps }), 0);
   assert.equal(tierOn(fake, 'cara@example.org'), null);
   assert.equal(tierOn(fake, 'dee@example.org'), 'operator');
+});
+
+test('a person an operator took off before they accepted gets access when they accept', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const people = ['cara', 'dee'].map((uid) => ({ uid, email: `${uid}@example.org` }));
+  const sent = [];
+  for (const { email } of people) sent.push(await invite(fake, email, 'owner'));
+  await grantedByInvite(fake, ...people.map(({ email }) => email));
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  for (const [n, user] of people.entries()) {
+    await takeOffSite(fake, user.email);
+    // Cara accepts after a sync, Dee before one.
+    if (n === 0) assert.equal(await syncTeams({ deps: fake.deps }), 0);
+    assert.equal(tierOn(fake, user.email), null);
+    await acceptInvite({ db: fake.db, now: fake.deps.now }, { body: sent[n], user });
+    assert.equal(await syncTeams({ deps: fake.deps }), 0);
+    assert.equal(tierOn(fake, user.email), 'operator', user.email);
+  }
+  // From then on it is a member's access: an operator's change stays.
+  await takeOffSite(fake, 'cara@example.org');
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(tierOn(fake, 'cara@example.org'), null);
+});
+
+test('a member removed and invited again before the next sync has no access until they accept', async () => {
+  // A record without `consoleInvitedEmails` cannot tell this person from one who never joined: that sync keeps and lists them.
+  for (const older of [false, true]) {
+    const fake = setup();
+    assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+    await join(fake, 'cara@example.org', 'owner');
+    assert.equal(await syncTeams({ deps: fake.deps }), 0);
+    await removeMember({ db: fake.db }, { body: { orgId: 'o1', uid: 'cara', expectedVersion: await memberVersion(fake.db, 'cara') }, user: ANA });
+    await invite(fake, 'cara@example.org', 'editor');
+    if (older) await grantedByInvite(fake);
+    const warnings = [];
+    fake.deps.log = { ...fake.deps.log, warn: (line) => warnings.push(line) };
+    assert.equal(await syncTeams({ deps: fake.deps }), 0);
+    assert.equal(tierOn(fake, 'cara@example.org'), older ? 'operator' : null);
+    assert.deepEqual(warnings, older ? ['team sync: a1 review: cara@example.org has site access as operator, but nobody accepted the console invite'] : []);
+  }
+});
+
+test('the build masks each team address in the Actions log, invited ones too', async (t) => {
+  const fake = setup({ env: { GITHUB_ACTIONS: 'true' } });
+  await invite(fake, 'cara@example.org', 'owner');
+  const printed = t.mock.method(console, 'log', () => {});
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const lines = printed.mock.calls.map((call) => call.arguments[0]);
+  for (const who of ['ana', 'ben', 'cara']) assert.ok(lines.includes(`::add-mask::${who}@example.org`), who);
 });
 
 test('the first sync on an older site does not undo an Access page removal', async () => {
