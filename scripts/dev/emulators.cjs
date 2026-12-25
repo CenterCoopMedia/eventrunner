@@ -166,6 +166,19 @@ function runTmpdir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'eventrunner-emulators-'));
 }
 
+/**
+ * The folder for this repository's emulator files. In its default folder,
+ * which every project of an account shares, firebase-tools deletes each other
+ * version after a download, so two projects with different pins would download
+ * about 130 MB at every switch. A GitHub job has one project, and the
+ * workflows cache the default folder.
+ */
+function emulatorFolderEnv(env = process.env) {
+  if (env.FIREBASE_EMULATORS_PATH) return { FIREBASE_EMULATORS_PATH: env.FIREBASE_EMULATORS_PATH };
+  if (env.GITHUB_ACTIONS) return {};
+  return { FIREBASE_EMULATORS_PATH: path.join(os.homedir(), '.cache', 'firebase', 'emulators-eventrunner') };
+}
+
 /** The variables the run adds for the emulators and the command. */
 function runEnv(ports, env, appUrlEnv, tmpdir, originsEnv = []) {
   const appUrl = env.E2E_APP_URL || `http://127.0.0.1:${ports.app}`;
@@ -219,7 +232,7 @@ async function exec(argv) {
     const firebase = require.resolve('firebase-tools/lib/bin/firebase.js', { paths: [ROOT] });
     const child = spawn(process.execPath, [firebase, '--config', configFile, 'emulators:exec', '--only', only, '--project', project, command], {
       cwd: ROOT,
-      env: { ...process.env, ...runEnv(ports, process.env, appUrlEnv, tmpdir, originsEnv) },
+      env: { ...process.env, ...emulatorFolderEnv(), ...runEnv(ports, process.env, appUrlEnv, tmpdir, originsEnv) },
       stdio: 'inherit',
     });
     const forward = (signal) => () => { if (child.exitCode === null) child.kill(signal); };
@@ -237,7 +250,7 @@ async function exec(argv) {
   }
 }
 
-module.exports = { PIN_VARIABLES, PORT_SLOTS, freePorts, parseArgs, runAppUrl, runConfig, runEnv, runPorts, runTmpdir };
+module.exports = { PIN_VARIABLES, PORT_SLOTS, emulatorFolderEnv, freePorts, parseArgs, runAppUrl, runConfig, runEnv, runPorts, runTmpdir };
 
 if (require.main === module) {
   exec(process.argv.slice(2)).then(
