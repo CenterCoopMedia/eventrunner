@@ -1,5 +1,6 @@
 'use strict';
 
+const { REVIEW_MARKER, UNREVIEWED_SENTENCE } = require('shared/settingsContent');
 const { WEB_VITALS_NOTICE } = require('shared/webVitals');
 
 /**
@@ -30,9 +31,6 @@ const { WEB_VITALS_NOTICE } = require('shared/webVitals');
  *
  * Pure: returns block definitions, writes nothing.
  */
-
-/** Marker text repeated on every clause needing counsel's attention. */
-const REVIEW_MARKER = '[Client legal review required]';
 
 /** How each ticketing provider is described, or null for "do not mention". */
 const TICKETING_DISCLOSURE = Object.freeze({
@@ -99,7 +97,7 @@ function buildPrivacyBlocks(ctx) {
       blockType: 'richtext',
       value: clause(
         `${operator} operates this ${ctx.organizationSite ? 'site' : 'event site'} and is responsible for the personal information ` +
-        'described here. This template describes how the site works today; it has not been reviewed by counsel.',
+        `described here. ${UNREVIEWED_SENTENCE}`,
       ),
     },
     {
@@ -203,8 +201,8 @@ function buildTermsBlocks(ctx) {
       field: 'summary',
       blockType: 'richtext',
       value: clause(
-        `These terms cover the use of this ${ctx.organizationSite ? 'site' : 'event site'}, operated by ${operator}. This template ` +
-        'describes how the site works today; it has not been reviewed by counsel.',
+        `These terms cover the use of this ${ctx.organizationSite ? 'site' : 'event site'}, operated by ${operator}. ` +
+        UNREVIEWED_SENTENCE,
       ),
     },
     {

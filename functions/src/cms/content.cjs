@@ -33,6 +33,7 @@ const { draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
 const { MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } = require('shared/update');
 const { builtInSectionBlockTypes, heldBlockTypes, sectionBlockTypes, sectionHasRoom } = require('shared/pageEditing');
 const { captionPlacementErrors } = require('shared/imageCaption');
+const { readsSettings, withSettings } = require('shared/settingsContent');
 const {
   writeDraft,
   deleteBoth,
@@ -751,6 +752,11 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
     const moving = moveTo !== undefined && moveTo !== docId;
     const savedId = moving ? moveTo : docId;
 
+    // A seeded block that reads the settings is saved with the words visitors
+    // see now. The save makes it the client's, and it stops reading them.
+    const event = collection === 'cmsContent' && readsSettings(extraFields)
+      ? (await getConfig({ forceRefresh: true })).event : null;
+
     // ONE transaction: the merge base, the speaker-reference reads, and the
     // draft write (see checkSpeakerReferences).
     let docPath;
@@ -787,6 +793,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           }
           stored = liveSnap.data();
         }
+        if (event) stored = withSettings(stored, event);
         const base = contentFieldsOf(stored);
         const blockType = checked.fields.blockType ?? stored.blockType;
         const fields = mergeOpenedFields({
@@ -964,6 +971,8 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
     const sourceLiveRef = liveCollection.doc(docId);
     const sourceDraftRef = draftCollection.doc(docId);
     const queueRef = asDraft ? null : db.collection('cmsPublishQueue').doc();
+    // A move keeps the words the block list shows (cmsUpdateContent says why).
+    const { event } = await getConfig({ forceRefresh: true });
     let destinationId;
     try {
       if (!asDraft) await ensureSectionToken(db);
@@ -1025,7 +1034,7 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
           return Number.isSafeInteger(value) ? Math.max(last, value) : last;
         }, 0) + 1;
         const moved = { section, field, order };
-        const fields = sanitizeRichTextFields(withoutSeedFlag({ ...source, ...moved }));
+        const fields = sanitizeRichTextFields(withoutSeedFlag({ ...withSettings(source, event), ...moved }));
 
         // The destination uses the normal section/field key so edits,
         // ordering and deletion keep working after the move.
@@ -1049,7 +1058,7 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
           tx.create(liveCollection.doc(newId), publication.live);
           tx.update(tokenSnap.ref, { updatedAt: publishedAt });
           tx.create(draftCollection.doc(newId), {
-            ...(keepDraft ? withoutSeedFlag({ ...draft, ...moved }) : {
+            ...(keepDraft ? withoutSeedFlag({ ...withSettings(draft, event), ...moved }) : {
               ...publication.version.fields,
               visible: publication.version.visible,
               status: 'clean',
@@ -1224,7 +1233,7 @@ function buildHandlers() {
     const { getAuth } = require('firebase-admin/auth');
     const { getEventConfig } = require('../core/config.cjs');
     const db = getDb();
-    return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }), now: Date.now, log: console };
+    return { db, auth: getAuth(), getConfig: ({ forceRefresh = false } = {}) => getEventConfig({ db, forceRefresh }), now: Date.now, log: console };
   };
 
   const { withEventCors } = require('../core/http.cjs');

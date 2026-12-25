@@ -27,6 +27,7 @@ const { syncSectionContent } = require('../../functions/src/cms/sectionVisibilit
 // read it back to decide whose a document is (adversarial review, 2026-09-24).
 const { SEED_ACTOR } = require('shared/seed');
 const { countsAsSeeded } = require('shared/seedCount');
+const { isLegalBlock } = require('shared/settingsContent');
 
 /**
  * Write the `config/*` documents (§5.1 steps b–c).
@@ -110,11 +111,14 @@ function addedAccounts(existing, merged) {
  * site's own state. It also passes `showNow`: a stored page without that key
  * has it off, and stays off. A created document takes the seed's value.
  *
+ * New words in the privacy policy or the terms are words nobody approved, so
+ * an approved legal review opens again before they are published.
+ *
  * @param {{ db: object, store: object, collection: string, docs: object[],
  *           dryRun?: boolean, now?: () => number, force?: boolean,
  *           keepStored?: readonly string[] }} args
  * @returns {Promise<{ created: string[], refreshed: string[],
- *                     skipped: Array<{ id: string, reason: string }> }>}
+ *                     skipped: Array<{ id: string, reason: string }>, legalReopened: boolean }>}
  */
 async function seedCollection({
   db, store, collection, docs, dryRun = false, now = Date.now, force = false, keepStored = [],
@@ -123,6 +127,7 @@ async function seedCollection({
   const refreshed = [];
   const skipped = [];
   const toPublish = [];
+  let legalChanged = false;
 
   const draftCollection = draftCollectionFor(collection);
   for (const doc of docs) {
@@ -143,6 +148,7 @@ async function seedCollection({
     }
     if (decision.action === 'create') created.push(id);
     else refreshed.push(id);
+    if (collection === 'cmsContent' && isLegalBlock(seedFields) && existing?.value !== seedFields.value) legalChanged = true;
     if (dryRun) continue;
     const stored = existing ?? draft;
     const fields = { ...seedFields };
@@ -164,6 +170,13 @@ async function seedCollection({
     toPublish.push(id);
   }
 
+  let legalReopened = false;
+  if (legalChanged) {
+    const eventRef = db.collection('config').doc('event');
+    legalReopened = (await eventRef.get()).data()?.legal?.reviewRequired === false;
+    if (legalReopened && !dryRun) await eventRef.set({ legal: { reviewRequired: true } }, { merge: true });
+  }
+
   if (!dryRun && toPublish.length > 0) {
     // Seeds are published immediately: a fresh deployment whose pages sit
     // unpublished renders an empty site, and the operator's next step
@@ -173,7 +186,7 @@ async function seedCollection({
     // is on again follows it, as in the CMS publish (functions publish.cjs).
     if (collection === 'cmsPages') await syncSectionContent({ db });
   }
-  return { created, refreshed, skipped };
+  return { created, refreshed, skipped, legalReopened };
 }
 
 /**
@@ -538,12 +551,12 @@ async function seedEmailTemplateOverrides({ db, docs, dryRun = false, now = Date
  * config/event (the When fact, the venue) stays the seed's on purpose:
  * editing it would stop the home page reading the dates live (#2007 review).
  *
- * @param {{ db: object, collection?: string }} args
+ * @param {{ db: object, event?: object, collection?: string }} args
  * @returns {Promise<number>}
  */
-async function countSeeded({ db, collection = 'cmsContent' }) {
+async function countSeeded({ db, event, collection = 'cmsContent' }) {
   const snap = await db.collection(collection).where('seeded', '==', true).get();
-  return snap.docs.filter((doc) => countsAsSeeded(doc.data())).length;
+  return snap.docs.filter((doc) => countsAsSeeded(doc.data(), event)).length;
 }
 
 /**

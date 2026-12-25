@@ -183,7 +183,6 @@ export const siteContent = {
     value: 'North Carolina’s local news community, together.',
     visible: true,
     order: 0,
-    seeded: true,
   },
   highlights__afterparty: {
     section: 'highlights',

@@ -106,7 +106,7 @@ function ContentGate({ children }) {
     searchParams.get('preview') === '1' && isAdmin ? 'draft' : 'published';
 
   return (
-    <ContentProvider readSource={readSource} pathname={pathname} search={search} publicTools={IS_DEMO || features.webmcpPublic === true}
+    <ContentProvider eventConfig={eventConfig} readSource={readSource} pathname={pathname} search={search} publicTools={IS_DEMO || features.webmcpPublic === true}
       languageNeedsSchedule={features.schedule && mayHaveSpanish(eventConfig)}
       eventRunning={features.schedule && getEventPhase(eventConfig, now) === 'in_progress'}
       homeFigures={features.schedule && resolveHomeLook(theme) !== 'plain'}>

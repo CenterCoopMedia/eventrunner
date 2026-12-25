@@ -21,11 +21,11 @@ import BlockPlacement from './BlockPlacement.jsx';
 export default function SetupPlaceholderBlocks() {
   const blocks = useAdminRecords('cmsContent');
   const pages = useAdminPages();
-  const { features } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   const failed = Boolean(blocks.error || pages.error);
   const ready = blocks.ready && pages.ready;
   const seeded = ready ? blocks.rows
-    .filter((row) => countsAsSeeded(row.live))
+    .filter((row) => countsAsSeeded(row.live, eventConfig))
     .map((row) => {
       const doc = row.current ?? row.live;
       const block = { id: row.id, section: doc.section, field: doc.field };

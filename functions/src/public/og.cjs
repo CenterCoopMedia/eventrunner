@@ -310,6 +310,7 @@ const {
 } = require('shared/contentLanguages');
 const { resolveDisplayVariant } = require('shared/builtInSpanish');
 const { withContentLanguage } = require('shared/languageUrls');
+const { withSettings } = require('shared/settingsContent');
 const { isValidDocId } = require('../cms/store.cjs');
 const { readComingSoon } = require('../cms/launch.cjs');
 const {
@@ -1630,7 +1631,8 @@ function createRouteMetaHandler({
           if (subject?.kind === 'page' && path === '/') {
             const blocks = db.collection('cmsContent');
             const snapshots = await db.getAll(blocks.doc('hero__title'), blocks.doc('hero__subtitle'));
-            homeBlocks = snapshots.filter((snap) => snap.exists).map((snap) => snap.data());
+            // A seeded title reads the event name, as the page itself does.
+            homeBlocks = snapshots.filter((snap) => snap.exists).map((snap) => withSettings(snap.data(), config.event));
           }
         } catch (err) {
           degraded = true;

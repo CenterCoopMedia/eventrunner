@@ -249,7 +249,8 @@ panel shows a persistent banner and the public pages carry a visible notice. The
 this step — it is a human sign-off: the client's counsel reviews the seeded pages (edited in the
 admin page editor like any other page) and an operator clears `legal.reviewRequired` from **admin
 → Set up your event** once they're comfortable (a confirmation box, then **Mark the review
-complete**). Nothing in the platform ever asserts another organization's
+complete**). Run `--attest-auth` before this sign-off. When a later run changes the words of either
+page, it opens the review again and says so. Nothing in the platform ever asserts another organization's
 terms on the client's behalf; the templates are a starting point, not a finished document.
 
 The Privacy policy has conditional clauses for **Field performance monitoring**, which is on by

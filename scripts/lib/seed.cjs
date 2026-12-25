@@ -599,7 +599,8 @@ const CONFIG_SEEDS = Object.freeze({
   // and delete. The When fact is seeded with the range so the stored block
   // is right, and the home page reads the range LIVE from config/event for
   // as long as the block is still the seed's (pages/Home.jsx
-  // withLiveDates), so a moved day never leaves a stale fact.
+  // withLiveDates), so a moved day never leaves a stale fact. The name and the venue
+  // are read live the same way (shared/settingsContent).
   'info.when': ({ event }) => ({
     label: 'When',
     value: eventDateRange(event) || SEED_WHEN_PLACEHOLDER,

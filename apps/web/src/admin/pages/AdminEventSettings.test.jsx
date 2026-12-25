@@ -133,10 +133,10 @@ afterEach(() => {
 describe('AdminEventSettings: announce and archive', () => {
   it('shows an operator two clearable date fields and the phase the site is in now', () => {
     render(page());
-    expect(within(panel()).getByText(/Phase now:/).closest('p').textContent).toBe('Phase now: Draft. The site is not announced yet.');
+    expect(within(panel()).getByText(/Phase now:/).closest('p').textContent).toBe('Phase now: Not announced. The home page has no countdown yet.');
     const announced = dateTimeInputs('Announced');
-    expect(within(announced.group).getByText(/Before this date the site is in draft/)).toBeTruthy();
-    expect(within(announced.group).getByText('Not set. The site stays in draft.')).toBeTruthy();
+    expect(within(announced.group).getByText(/Before this date the home page has no countdown/)).toBeTruthy();
+    expect(within(announced.group).getByText('Not set. The home page has no countdown.')).toBeTruthy();
     expect(dateTimeInputs('Archived').date).toBeTruthy();
     expect(within(panel()).queryByText(/Our team sets these dates/)).toBeNull();
   });
@@ -524,7 +524,7 @@ describe('AdminEventSettings: live changes while editing', () => {
     expect(within(dateTimeInputs('Deadline').group).queryByText(/Counts down to/)).toBeNull();
     fireEvent.change(dateTimeInputs('Announced').date, { target: { value: '2026-11-01' } });
     fireEvent.change(dateTimeInputs('Announced').time, { target: { value: '09:30' } });
-    expect(screen.queryByText(/Your site is in draft/)).toBeNull();
+    expect(screen.queryByText(/The event is not announced/)).toBeNull();
     expect(within(dateTimeInputs('Deadline').group).getByText(/^Counts down to/)).toBeTruthy();
   });
 

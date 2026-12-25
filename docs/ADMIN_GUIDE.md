@@ -98,12 +98,12 @@ This is the whole visual setup, start to finish. It takes about twenty minutes a
 
 In **Event settings**, under **Registration and deadlines**, the **Announce and archive** panel shows the phase the site is in now. An operator sets two dates on the event's clock:
 
-- **Announced.** Before this date the site is in draft: the home page shows no countdown, and attendees can change their registration answers at any time. From this date the site follows its dates: registration opens and closes, and the event starts and ends. After registration closes, attendees cannot change their answers.
+- **Announced.** Before this date the home page shows no countdown, and attendees can change their registration answers at any time. From this date the site follows its dates: registration opens and closes, and the event starts and ends. After registration closes, attendees cannot change their answers.
 - **Archived.** From this date the event reads as archived. Every day is shown as a back issue, live controls go away, and scheduled reminders stop. Set the announce date first. The archive date cannot be before it.
 
 Leave a date empty, or use the clear control beside it, to remove it. Staff see both dates as text.
 
-A new site has no announce date, so it starts in draft. Set **Announced** when the event goes public.
+A new site has no announce date. Set **Announced** when the event goes public. This date does not open the site. For that, use **Open the site** under **Unpublished changes**.
 
 ## Launch early with tickets and pitches only
 

@@ -47,6 +47,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { isStarterContent, publicContentDoc } from 'shared/seed';
+import { withSettings } from 'shared/settingsContent';
 import snapshotSiteContent from '@generated/siteContent.js';
 import snapshotScheduleData from '@generated/scheduleData.js';
 import snapshotOrganizationsData from '@generated/organizationsData.js';
@@ -156,7 +157,7 @@ export function prepareTimelineDocs(docs) {
     );
 }
 
-export function ContentProvider({ readSource = 'published', pathname, search = '', publicTools = IS_DEMO, languageNeedsSchedule = false, eventRunning = false, homeFigures = false, children }) {
+export function ContentProvider({ readSource = 'published', pathname, search = '', publicTools = IS_DEMO, languageNeedsSchedule = false, eventRunning = false, homeFigures = false, eventConfig, children }) {
   // One overlay slot per collection; null = no runtime result yet, so the
   // committed snapshot stands (fail-soft first paint).
   const [storedOverlay, setOverlay] = useState({ readSource, ...EMPTY_OVERLAY });
@@ -195,10 +196,11 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
     // public endpoint give: `seeded` states ownership by who published, so
     // an operator's edit wins on a deployment from before the CMS cleared
     // the flag, and the publisher's uid stays off the page.
-    const siteContent =
+    const storedContent =
       overlay.cmsContent != null
-        ? Object.fromEntries(overlay.cmsContent.map((doc) => [doc.id, publicContentDoc(doc)]))
-        : snapshotSiteContent;
+        ? overlay.cmsContent.map((doc) => [doc.id, publicContentDoc(doc)])
+        : Object.entries(snapshotSiteContent);
+    const siteContent = Object.fromEntries(storedContent.map(([id, block]) => [id, withSettings(block, eventConfig)]));
     // A switched-off section and its blocks are not part of the public site.
     // Live documents already hold its blocks (functions/src/cms/
     // sectionVisibility.cjs); a draft preview reads the editors' own copies,
@@ -308,7 +310,7 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
       getPage,
       getPublicPage,
     };
-  }, [readSource, overlay, snapshotSpeakers, languageNeedsSchedule, publicPagesConfirmed]);
+  }, [readSource, overlay, snapshotSpeakers, languageNeedsSchedule, publicPagesConfirmed, eventConfig]);
 
   // Subscribe as soon as the page has a Timeline block, even while it has
   // no entries to render. The placement comes from raw content, independently
