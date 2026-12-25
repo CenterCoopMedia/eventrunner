@@ -40,8 +40,9 @@ const UNDO_NO_ANSWER = 'No answer came back. Close this and find the person by n
 // Every code sold here has a digit; for an imported code without one, the volunteer says that it is a code.
 const LOOKS_LIKE_CODE = /\d/;
 
-/** A scan this soon after a saved one is the same visit. Later, only the server can tell the event day (#2769). */
-const SAME_VISIT_MS = 60 * 60 * 1000;
+/** A scan this soon after a saved one is the same visit. Later, only the server can tell the event day (#2769):
+ * an evening event can start minutes after the main day ends. */
+const SAME_VISIT_MS = 60 * 1000;
 // What a ticket code can be: the server's rule (ticketing/index.cjs isSafeDocId).
 // eslint-disable-next-line no-control-regex
 const CAN_BE_CODE = /^[^/\u0000-\u001f\u007f]{1,200}$/;

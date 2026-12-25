@@ -1435,6 +1435,10 @@ test('two late scans of one ticket count once for each event day, whatever the t
   const [first, second] = await send(oneDay, '2027-05-14T05:00:00Z', [[SCAN_ID, '2027-05-13T08:30:00Z'], [OTHER_SCAN_ID, '2027-05-14T04:30:00Z']]);
   assert.deepEqual([first.result, second.result, second.arrivedScanId], ['checked_in', 'already_checked_in', SCAN_ID]);
   assert.equal(arrivalTimes(oneDay).length, 1);
+  // 4:40 PM on the main day and 5:10 PM at the evening event of the same date: 30 minutes apart, two event days.
+  const evening = dbFor({ 'config/event': { ...EVENT_DAYS, days: [{ id: 'main', date: '2027-05-13', startTime: '09:00', endTime: '17:00' }, { id: 'evening', date: '2027-05-13', startTime: '17:00', endTime: '22:00' }] } });
+  const visits = await send(evening, '2027-05-13T21:30:00Z', [[SCAN_ID, '2027-05-13T20:40:00Z'], [OTHER_SCAN_ID, '2027-05-13T21:10:00Z']]);
+  assert.deepEqual(visits.map(({ result }) => result), ['checked_in', 'checked_in']);
 });
 
 test('an id or an age that no door phone sends is refused, and so is another ticket or person under one id', async () => {

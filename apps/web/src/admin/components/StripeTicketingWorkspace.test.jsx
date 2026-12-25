@@ -482,7 +482,8 @@ describe('complimentary tickets and online check-in', () => {
       it.each([
         ['5 PM and 9 AM, on a clock that is 9 hours fast', '2027-05-15T06:00:00Z', 16],
         ['4:30 AM and 12:30 AM of one event day', '2027-05-14T08:30:00Z', 20],
-      ])('sends two scans that are hours apart, and warns: %s', async (_, first, hours) => {
+        ['4:40 PM and 5:10 PM, when an evening event follows the main day', '2027-05-14T16:40:00Z', 0.5],
+      ])('sends two scans at different times, and warns: %s', async (_, first, hours) => {
         online.mockReturnValue(false);
         const start = Date.parse(first);
         const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
