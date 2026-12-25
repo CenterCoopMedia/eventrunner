@@ -1,6 +1,6 @@
 {
   "date": "2026-12-24",
   "title": "Name first on the profile form",
-  "summary": "The profile form of an attendee now starts with the name, its one required field, and the photo comes next. On the Sponsors page, the text about an organization now comes before its “Read more” link. Both are the same on every site.",
+  "summary": "The form where people fill in their own profile now starts with the name, its one required field. The photo comes next. This is the same on every site.",
   "to": "attendees"
 }

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "title": "Sponsor text before its link",
+  "summary": "On the Sponsors page, the text about an organization now comes before its “Read more” link. This is the same on every site.",
+  "to": "organizations",
+  "conference": true
+}
