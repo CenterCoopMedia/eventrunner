@@ -11,6 +11,8 @@
  * stays behind the server-only `users` doc. `refreshUserPublicBadges`
  * re-runs that projection for every account when config/badges changes, so
  * removed badges do not stay readable until each user edits their profile.
+ * `refreshUserPublicFeatures` does the same for the two config/features
+ * switches this projection reads.
  *
  * One direction only: nothing ever writes `users` from `users_public`, so
  * there is no cycle (§4.3 applies the same rule to speakers).
@@ -26,6 +28,11 @@
  * whatever the account chose. The card still exists because it names the
  * photo that photo cleanup compares against. Approval restores the chosen
  * visibility, because the approval write fires this trigger.
+ *
+ * `public` is projected as `attendees_only` while
+ * config/features.publicAttendeeProfiles is off, so turning the feature off
+ * closes the profiles people published while it was on. Their own choice stays
+ * in `users` and returns with the feature.
  *
  * Idempotent and self-limiting: a write that leaves the projection
  * byte-identical (a `lastSeenAt` touch) writes nothing, so trigger retries
@@ -142,20 +149,25 @@ function createSyncUserPublic({
     const result = await db.runTransaction(async (tx) => {
       let badgesConfig = null;
       let featuresConfig = null;
+      let badgesUnread = false;
+      // Read both documents in the projection transaction. Config trigger
+      // deliveries can arrive out of order, so an event snapshot or cached
+      // config could let an older delivery restore a removed badge. Each has
+      // its own guard: a badge failure must not hide a public profile.
       try {
-        // Read config/badges (and config/features, for the custom-badge
-        // flag) in the projection transaction. Config trigger deliveries
-        // can arrive out of order, so an event snapshot or cached config
-        // could let an older delivery restore a removed badge.
         badgesConfig = await readBadgesConfig(tx);
+      } catch (err) {
+        if (!failClosedOnConfigError) throw err;
+        // An unreadable config must not publish an unvalidated badge set, and
+        // must not stop the rest of the profile from being projected.
+        badgesUnread = true;
+        log.error('syncUserPublic: badge settings unavailable; projecting no badges, no custom badges', err);
+      }
+      try {
         featuresConfig = await readFeaturesConfig(tx);
       } catch (err) {
         if (!failClosedOnConfigError) throw err;
-        // Fail closed on badges only: an unreadable config must not publish
-        // an unvalidated badge set, and must not stop the rest of the
-        // profile (display name, visibility) from being projected. An
-        // unreadable features doc also means custom badges do not project.
-        log.error('syncUserPublic: config unavailable; projecting no badges, no custom badges', err);
+        log.error('syncUserPublic: feature settings unavailable; projecting no custom badges and no public profile', err);
       }
       const [userSnap, publicSnap] = await Promise.all([tx.get(userRef), tx.get(publicRef)]);
       // The account's removal decisions, read in the same transaction so a
@@ -182,8 +194,11 @@ function createSyncUserPublic({
       }
 
       const previousPhoto = publicSnap.exists ? publicSnap.data()?.photoPath : null;
-      const payload = buildPublicProfile(userSnap.data(), badgesConfig, featuresConfig, uid, { removedCustomBadges });
+      // Without the block list no custom badge can be checked (ADR 0011, decision 5).
+      const badgeFeatures = badgesUnread ? null : featuresConfig;
+      const payload = buildPublicProfile(userSnap.data(), badgesConfig, badgeFeatures, uid, { removedCustomBadges });
       if (!hasAttendeeAccess(userSnap.data())) payload.profileVisibility = 'private';
+      else if (payload.profileVisibility === 'public' && featuresConfig?.publicAttendeeProfiles !== true) payload.profileVisibility = 'attendees_only';
       if (publicSnap.exists && sameProjection(stripStamps(publicSnap.data()), payload)) {
         return { action: 'unchanged' };
       }
@@ -247,6 +262,11 @@ function createRefreshUserPublicBadges({
   };
 }
 
+/** The config/features switches this projection reads (`customBadges` through buildPublicProfile). */
+const PROJECTED_FEATURES = Object.freeze(['customBadges', 'publicAttendeeProfiles']);
+const projectedFeaturesChanged = (before, after) => PROJECTED_FEATURES
+  .some((key) => (before?.[key] === true) !== (after?.[key] === true));
+
 /** Drop the fields the projection stamps rather than derives. */
 function stripStamps(data) {
   if (!data || typeof data !== 'object') return data;
@@ -292,9 +312,7 @@ function buildHandlers() {
       timeoutSeconds: 540,
       document: 'config/features',
     }, async (event) => {
-      const before = event.data?.before?.data()?.customBadges === true;
-      const after = event.data?.after?.data()?.customBadges === true;
-      if (before === after) return;
+      if (!projectedFeaturesChanged(event.data?.before?.data(), event.data?.after?.data())) return;
       const { getDb } = require('../core/firestore.cjs');
       await createRefreshUserPublicBadges({ db: getDb() })();
     }),
@@ -310,6 +328,7 @@ module.exports = {
   internals: {
     sameProjection,
     replacedOwnPhoto,
+    projectedFeaturesChanged,
     USERS,
     USERS_PUBLIC,
     BADGES_CONFIG,

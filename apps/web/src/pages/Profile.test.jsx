@@ -242,14 +242,22 @@ describe('Profile', () => {
     expect(screen.getByRole('radio', { name: /Anyone/ })).toBeInTheDocument();
   });
 
-  it('keeps showing a profile already stored as public even with the flag off', () => {
+  it('keeps showing a profile already stored as public even with the flag off, and says who sees it then', () => {
     profileValue = {
       profile: { ...SEEDED_PROFILE, profileVisibility: 'public' },
       status: 'ready',
       needsProfileSetup: false,
     };
-    renderPage();
+    const { unmount } = renderPage();
     expect(screen.getByRole('radio', { name: /Anyone/ })).toBeChecked();
+    expect(screen.getByText(/^Public profiles are turned off for this event, so only approved attendees and speakers/)).toBeVisible();
+    expect(screen.queryByText(/readable by anyone/)).toBeNull();
+    unmount();
+
+    features = { ...features, events: true };
+    renderPage();
+    expect(screen.getByText(/^Public profiles are turned off on this site, so only people whose account is approved/)).toBeVisible();
+    expect(screen.queryByText(/^Anyone can read/)).toBeNull();
   });
 
   it('offers the configured badge set only when the badges feature is on', async () => {

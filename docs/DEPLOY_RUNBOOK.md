@@ -2415,6 +2415,14 @@ The step writes each one as a timestamp for the same moment and changes nothing
 else. Add `--dry-run` to count without writing. The marker is
 `data_migrations/ticket-dates-2026-11-09`, and the log shows only counts.
 
+Then it runs `scripts/migrate-directory-visibility.cjs` once per project. While
+**Public attendee profiles** is off, the directory copy of a profile that was set
+to public says "attendees only". This step rewrites the copies that an earlier
+release left public. It does not change what the person chose, so their choice
+returns when the feature is turned on. Add `--dry-run` to count without writing.
+The marker is `data_migrations/directory-visibility-2026-12-24`, and the log
+shows only counts.
+
 Then it runs `scripts/migrate-email-logos.cjs`. Emails show small copies of the
 logo (PNG) and of the header picture (JPEG), and the upload trigger makes them
 for every new branding and media library upload. An earlier upload has none, so

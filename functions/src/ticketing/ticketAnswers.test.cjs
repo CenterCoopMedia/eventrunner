@@ -94,12 +94,44 @@ test('neither an old replay nor a different stale request can overwrite a newer 
   assert.equal(db.read('users', 'ada').profileVisibility, 'attendees_only');
 });
 
-test('a public directory answer needs the public profiles feature, as the profile page does', async () => {
+test('a public directory answer is stored as chosen, also while public profiles are off', async () => {
+  for (const publicAttendeeProfiles of [false, true]) {
+    const db = world({ 'users/ada': { uid: 'ada', profileVisibility: 'private' } });
+    await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, directoryListing: 'public' } }, { features: { publicAttendeeProfiles } });
+    assert.equal(db.read('users', 'ada').profileVisibility, 'public');
+  }
+});
+
+test('the same directory answer sets the profile when it is chosen again, and otherwise takes the profile setting', async () => {
   const db = world();
-  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, directoryListing: 'public' } });
-  assert.equal(db.read('users', 'ada').profileVisibility, 'attendees_only');
-  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, directoryListing: 'public' } }, { features: { publicAttendeeProfiles: true } });
+  const body = { ticketId: 't-1', formRevision: 4, answers: ANSWERS };
+  const publish = () => db.collection('users').doc('ada').set({ profileVisibility: 'public' }, { merge: true });
+  await save(db, 'ada', body);
+  await publish();
+  await save(db, 'ada', { ...body, reanswered: ['directoryListing'] });
+  assert.equal(db.read('users', 'ada').profileVisibility, 'private');
+  await publish();
+  // A page opened before the profile changed sends the old answer again.
+  const repeated = await save(db, 'ada', body);
+  assert.equal(repeated.body.answers.directoryListing, 'public');
+  assert.equal(db.read('ticket_answers', 't-1').answers.directoryListing, 'public');
   assert.equal(db.read('users', 'ada').profileVisibility, 'public');
+});
+
+test('a profile hidden on the profile page stays hidden when another answer is edited', async () => {
+  const db = world();
+  const listed = { ...ANSWERS, directoryListing: 'attendees_only' };
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: listed });
+  assert.equal(db.read('users', 'ada').profileVisibility, 'attendees_only');
+  await db.collection('users').doc('ada').set({ profileVisibility: 'private' }, { merge: true });
+  // The page sends every saved answer again, the old directory answer included.
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: { ...listed, organization: 'New Desk' } });
+  assert.equal(db.read('ticket_answers', 't-1').answers.organization, 'New Desk');
+  assert.equal(db.read('users', 'ada').profileVisibility, 'private');
+  // A new choice still counts.
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: { ...listed, directoryListing: 'private' } });
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: listed });
+  assert.equal(db.read('users', 'ada').profileVisibility, 'attendees_only');
 });
 
 test('registration answers keep the first valid attendee locale across later edits', async () => {

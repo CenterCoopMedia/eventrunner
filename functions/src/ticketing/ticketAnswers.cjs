@@ -23,9 +23,12 @@
  * attendee sends `{ account: true }` and the answers are stored under
  * `ticket_answers/account-{uid}` with `ticketId: null`. Only then.
  *
- * The directory answer sets the account's `profileVisibility`. `public`
- * needs config/features.publicAttendeeProfiles, the same rule the profile
- * page follows; without it the answer is stored as "attendees only".
+ * A directory answer that is new, changed or in `reanswered` sets the
+ * account's `profileVisibility`. The page sends every saved answer again, so
+ * any other one sets nothing: the person may have changed the setting on the
+ * profile page since, and the record takes that setting. `public` is stored as
+ * chosen while config/features.publicAttendeeProfiles is off, because
+ * users/projection.cjs then shows the profile to attendees only.
  */
 
 const { createHash } = require('node:crypto');
@@ -36,6 +39,7 @@ const { isValidDocId, logAdminAction } = require('../cms/store.cjs');
 const { checkAnswers, readRegistrationForm, savedAnswerRecord } = require('shared/registrationForm');
 const { registrationAnswersClosed } = require('shared/config/lifecycle');
 const { isCommerceOrderId } = require('shared/ticketCommerce');
+const { isValidProfileVisibility } = require('shared/profile');
 const { registrationLanguage, requestLanguage } = require('../email/attendeeLanguage.cjs');
 
 const ANSWERS = 'ticket_answers';
@@ -175,6 +179,10 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
     // that question since, and an answer to a removed question stays. The
     // words are kept in the language the page showed them in.
     const stored = savedAnswerRecord(form, previous, checked.answers, reanswered, requestLanguage(config?.event, language));
+    const { directoryListing } = checked.answers;
+    const directoryChosen = directoryListing !== previous?.answers?.directoryListing || reanswered.includes('directoryListing');
+    // After savedAnswerRecord: the setting was not chosen under this form's words, so the earlier ones stay.
+    if (directoryListing && !directoryChosen && isValidProfileVisibility(user?.profileVisibility)) stored.answers.directoryListing = user.profileVisibility;
     tx.set(answersRef, {
       ...owner.fields, ...(owner.uid ? { uid: owner.uid } : {}), answers: stored.answers, formRevision, answerRevision,
       ...(request ? { answerRequest: request } : {}),
@@ -183,10 +191,7 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
       updatedAt: at, updatedBy: caller.email || caller.uid,
     });
     const profile = {};
-    if (user && checked.answers.directoryListing) {
-      const allowPublic = config?.features?.publicAttendeeProfiles === true;
-      profile.profileVisibility = checked.answers.directoryListing === 'public' && !allowPublic ? 'attendees_only' : checked.answers.directoryListing;
-    }
+    if (user && directoryListing && directoryChosen) profile.profileVisibility = directoryListing;
     if (user && locale && !user.registrationLanguage) profile.registrationLanguage = locale;
     if (Object.keys(profile).length > 0) tx.set(userRef, { ...profile, updatedAt: at }, { merge: true });
     // The stored answers, as a replay of this save returns them.

@@ -502,6 +502,14 @@ jobs:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/migrate-ticket-dates.cjs
 
+      # Runs after the functions deploy, so no profile copy is written in the
+      # old form again. Runs once (marker).
+      - name: Apply the public profiles setting to stored directory copies
+        if: inputs.bootstrap != true
+        env:
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+        run: node scripts/migrate-directory-visibility.cjs
+
       # Runs after the functions deploy, so the email code that reads the copy
       # is live. Additive; it skips an upload that has its copies (#2091, #2343).
       - name: Add the email copies of logos and pictures

@@ -47,6 +47,17 @@ describe('the profile form in Spanish', () => {
     expect(container.textContent).not.toMatch(ENGLISH);
   });
 
+  it('says who sees a public profile while public profiles are off', () => {
+    state.features = { publicAttendeeProfiles: false };
+    state.profile = { ...state.profile, profileVisibility: 'public' };
+    const { container, rerender } = render(page(spanish));
+    expect(screen.getByText(/^Los perfiles públicos están desactivados para este evento, así que solo asistentes y ponentes/)).toBeInTheDocument();
+    state.features = { ...state.features, events: true };
+    rerender(page({ ...spanish }));
+    expect(screen.getByText(/^Los perfiles públicos están desactivados en este sitio, así que solo las personas con una cuenta aprobada/)).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(ENGLISH);
+  });
+
   it('asks a signed-out visitor to sign in', () => {
     state.user = null;
     const { container } = render(page(spanish));
