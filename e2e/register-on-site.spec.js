@@ -95,10 +95,7 @@ test('the button tells a signed-in person where the registration stands', async 
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await status('pending');
-    await page.goto('/?lang=en');
-    // The language of the address is in each link once the choice shows.
-    await expect(page.locator('#site-top').getByRole('button', { name: 'English' })).toBeVisible();
-    await page.locator('.event-hero').getByRole('link', { name: 'Register', exact: true }).click();
+    await page.goto('/signin?lang=en');
     await expect(page.getByText('Registration under review', { exact: true })).toBeVisible();
     const button = page.getByRole('link', { name: 'Go to your dashboard' });
     const place = await button.boundingBox();
@@ -144,6 +141,36 @@ test('a person who just registered reads where the registration stands before an
   }
 });
 
+test('the register button becomes the way to the registration', async ({ page }) => {
+  await show(page, REGISTRATION);
+  const email = 'own-registration@example.test';
+  const uid = await ensureUser(email);
+  await adminDb().doc(`users/${uid}`).set({ displayName: 'Rosa Registrant', registrationStatus: 'pending', profileVisibility: 'attendees_only' }, { merge: true });
+  await page.addInitScript(() => {
+    globalThis.__shift = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) if (!entry.hadRecentInput) globalThis.__shift += entry.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await signIn(page, email);
+  for (const [width, kind, own, register] of [
+    [390, 'en', 'Your registration', 'Register'],
+    [1280, 'es', 'Tu inscripción', 'Inscribirse'],
+    [1280, 'en', 'Your registration', 'Register'],
+  ]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/?lang=${kind}`);
+    const button = page.locator('.event-hero').getByRole('link', { name: own, exact: true });
+    await expect(button).toBeVisible();
+    await expect(page.getByRole('link', { name: register, exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => globalThis.__shift), `load shift on the ${kind} home page at ${width}px`).toBeLessThan(0.005);
+    await shot(page, `own-registration-${kind}`, width);
+    await button.click();
+    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page.locator('#site-top').getByRole('link', { name: own, exact: true })).toHaveCount(0);
+  }
+});
+
 test('no page asks a registered person for a ticket', async ({ page }) => {
   await show(page, REGISTRATION);
   const email = 'registered-no-ticket@example.test';
@@ -152,8 +179,6 @@ test('no page asks a registered person for a ticket', async ({ page }) => {
   await signIn(page, email);
   await page.goto('/schedule/mine?lang=en');
   await expect(page.getByText('Your request to attend waits for the organizers, so sessions you save stay on this device.')).toBeVisible();
-  await page.goto('/?lang=en');
-  await expect(page.locator('.event-hero').getByRole('link', { name: 'Register', exact: true })).toBeVisible();
   await adminDb().doc(`users/${uid}`).update({ registrationStatus: 'approved' });
   await page.goto('/dashboard?lang=en');
   await expect(page.locator('main header').getByText('Registration approved', { exact: true })).toBeVisible();
