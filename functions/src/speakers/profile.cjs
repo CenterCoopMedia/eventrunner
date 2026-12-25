@@ -745,7 +745,15 @@ async function applyUpdateOwnSpeakerProfile({ db, speakerId, uid, isAdmin, paylo
           { merge: true },
         );
       } else {
-        tx.set(ref, { ...verdict.fields, updatedAt: at, updatedBy: actor.email }, { merge: true });
+        const patch = { ...verdict.fields, updatedAt: at, updatedBy: actor.email };
+        // An older queued value of a field saved here would replace the newer one on Apply.
+        if (isPlainObject(stored.pendingEdits)) {
+          const left = Object.entries(stored.pendingEdits).filter(([field]) => !(field in verdict.fields));
+          if (left.length > 0) patch.pendingEdits = Object.fromEntries(left);
+          else Object.assign(patch, { pendingEdits: null, pendingEditsAt: null, pendingEditsBy: null });
+        }
+        // An update replaces the queue. A merged set would keep the removed fields in it.
+        tx.update(ref, patch);
       }
     });
   } catch (err) {
@@ -768,7 +776,7 @@ async function applyUpdateOwnSpeakerProfile({ db, speakerId, uid, isAdmin, paylo
  * @param {{ db: object, bucket: object, speakerId: unknown,
  *           actor: { uid: string, email: string }, now?: () => number,
  *           log?: Console, reviewedAt?: number|null }} args
- * @returns {Promise<{ ok: true, speakerId: string, docPath: string, appliedFields: string[] } |
+ * @returns {Promise<{ ok: true, speakerId: string, docPath: string, appliedFields: string[], savedAt: number } |
  *                    { ok: false, status: number, code: string, message: string }>}
  */
 /**
@@ -861,7 +869,7 @@ async function applyApplySpeakerPendingEdits({ db, bucket, speakerId, actor, now
     }
   }
 
-  return { ok: true, speakerId, docPath: `${SPEAKERS}/${speakerId}`, appliedFields };
+  return { ok: true, speakerId, docPath: `${SPEAKERS}/${speakerId}`, appliedFields, savedAt: at.getTime() };
 }
 
 /**
@@ -1000,6 +1008,7 @@ function createApplySpeakerPendingEditsHandler({ db, bucket, auth, getConfig, no
       speakerId: result.speakerId,
       docPath: result.docPath,
       appliedFields: result.appliedFields,
+      savedAt: result.savedAt,
     });
   };
 }

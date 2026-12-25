@@ -249,7 +249,7 @@ export const ROUTE_FRAMES = {
   order: { Frame: AccountFrame(['Order status', 'Estado del pedido']), rows: 0 },
   myTickets: { Frame: AccountFrame(['Your tickets', 'Tus entradas']), rows: 0 },
   changeRequests: { Frame: AccountFrame(['Your change requests', 'Tus solicitudes de cambio'], ['Only you and the event team can see these requests.', 'Solo tú y el equipo del evento pueden ver estas solicitudes.'], ['Refresh', 'Actualizar']), rows: 0 },
-  speakerProfile: { Frame: StepsFrame('Your speaker profile', 'This is what appears on the public programme once an organizer approves it. Each step saves when you move on.', 'Tu perfil de ponente', 'Esto es lo que aparece en el programa público cuando el equipo del evento lo aprueba. Cada paso se guarda cuando avanzas.') },
+  speakerProfile: { Frame: StepsFrame('Your speaker profile', 'This is what appears on the public programme once an organizer approves it. Each step saves when you select Next.', 'Tu perfil de ponente', 'Esto es lo que aparece en el programa público cuando el equipo del evento lo aprueba. Cada paso se guarda cuando eliges Siguiente.') },
   registration: { Frame: StepsFrame('Complete your registration', 'The organizers ask everyone attending a few questions. Each step saves when you move on.', 'Completa tu inscripción', 'Los organizadores hacen algunas preguntas a cada asistente. Cada paso se guarda cuando avanzas.') },
   profile: { Frame: ProfileFrame },
   organization: { Frame: ({ children }) => <article className="w-full"><Title /><Line className="mt-xs text-body" /><Below>{children}</Below></article> },

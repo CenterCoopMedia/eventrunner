@@ -402,7 +402,9 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
     setErrorTitle(undefined);
     setStatus('');
     try {
-      await call(kind === 'apply' ? 'applySpeakerPendingEdits' : 'discardSpeakerPendingEdits', { speakerId, pendingEditsAt });
+      const resolved = await call(kind === 'apply' ? 'applySpeakerPendingEdits' : 'discardSpeakerPendingEdits', { speakerId, pendingEditsAt });
+      // A discard leaves the version of the record as it is.
+      if (kind === 'apply') version.saved(resolved.savedAt);
       setStatus(kind === 'apply' ? 'Changes applied. The public directory updates within moments.' : 'Changes discarded. The profile stays as it was.');
     } catch (err) {
       setError(plannerError(err));

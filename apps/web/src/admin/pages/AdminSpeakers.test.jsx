@@ -1155,6 +1155,36 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
     expect(table().getByRole('button', { name: /^Rae Okonkwo/ })).toHaveFocus();
   });
 
+  it('deletes the version its own Apply stored', async () => {
+    const at = (ms) => ({ toMillis: () => ms });
+    const queued = { ...RAE, updatedAt: at(1_000), pendingEdits: { bio: 'new bio' }, pendingEditsAt: at(2_000) };
+    speakerDocs = [queued];
+    routePendingFetch({ action: () => okResponse({ speakerId: 'rae-okonkwo', appliedFields: ['bio'], savedAt: 3_000 }) });
+    await renderAt('/admin/speakers/rae-okonkwo');
+    await act(async () => { fireEvent.click(within(review()).getByRole('button', { name: 'Apply changes' })); });
+    act(() => pushSpeakers([{ ...queued, bio: 'new bio', updatedAt: at(3_000), pendingEdits: null, pendingEditsAt: null }]));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this speaker' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete this speaker' })); });
+    expect(JSON.parse(callTo('deleteSpeaker')[1].body)).toEqual({ speakerId: 'rae-okonkwo', soft: false, expected: { updatedAt: 3_000 } });
+  });
+
+  it('says that the changes are discarded and puts focus on that message', async () => {
+    const queued = { ...RAE, pendingEdits: { bio: 'new bio' }, pendingEditsAt: { toMillis: () => 1 } };
+    speakerDocs = [queued];
+    routePendingFetch({ action: () => okResponse({ speakerId: 'rae-okonkwo' }) });
+    await renderAt('/admin/speakers/rae-okonkwo');
+    fireEvent.click(within(review()).getByRole('button', { name: 'Discard changes' }));
+    const discard = within(review()).getByRole('button', { name: 'Discard pending changes' });
+    discard.focus();
+    await act(async () => { fireEvent.click(discard); });
+    act(() => pushSpeakers([{ ...queued, pendingEdits: null, pendingEditsAt: null }]));
+
+    expect(screen.queryByRole('region', { name: 'Changes to review' })).toBeNull();
+    expect(screen.getByLabelText('Bio')).toHaveValue('Community reporter.');
+    expect(document.activeElement).toHaveTextContent(/^Changes discarded\. The profile stays as it was\.$/);
+  });
+
   it('names the fields before a discard, and discards only the changes the question named', async () => {
     const queued = { ...RAE, pendingEdits: { bio: 'new bio', headshotPath: null, firstName: 'Rae' }, pendingEditsAt: { toMillis: () => 1 } };
     speakerDocs = [queued];
