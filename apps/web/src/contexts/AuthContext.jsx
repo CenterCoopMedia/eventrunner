@@ -158,8 +158,11 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!user?.emailVerified) return undefined;
     const controller = new AbortController();
+    // A site in two languages has the reader's language in each address. A new
+    // account keeps it for its emails (keepSignInLanguage on the server).
+    const lang = new URLSearchParams(globalThis.location.search).get('lang');
     import('../lib/ticketingCommerce.js')
-      .then(({ ticketingRequest }) => ticketingRequest('ticketingClaimOwnTickets', { user, body: {}, signal: controller.signal }))
+      .then(({ ticketingRequest }) => ticketingRequest('ticketingClaimOwnTickets', { user, body: lang ? { lang } : {}, signal: controller.signal }))
       .catch(() => null) // Account access stays available while linking recovers on the next sign-in.
       .then((answer) => {
         if (!controller.signal.aborted) setLinks({ user, speakerId: typeof answer?.speakerId === 'string' ? answer.speakerId : null });

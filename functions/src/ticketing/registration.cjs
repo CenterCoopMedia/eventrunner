@@ -1,6 +1,6 @@
 'use strict';
 
-const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
+const { registrationLanguage, attendeeLanguage } = require('../email/attendeeLanguage.cjs');
 
 /**
  * Ticketing → registration orchestration (ADR 0001, decision 6).
@@ -237,6 +237,36 @@ async function linkTicketsForEmail({ db, auth, email, env = process.env, now = (
 }
 
 /**
+ * Keep the language a person registers in (issue #2801), so the approval email
+ * uses it also when they never save the profile form. `lang` is the language
+ * in the address of the page they signed in on.
+ *
+ * Only for an account that waits for approval and has no language yet: the
+ * first one stays. The site's own language is not stored, because an email
+ * with no stored language uses it, and the profile form can still store
+ * another one.
+ */
+async function keepSignInLanguage({ db, decoded, lang }) {
+  if (typeof lang !== 'string') return;
+  const event = (await db.collection('config').doc('event').get()).data();
+  const language = registrationLanguage(event, lang);
+  if (!language || language === attendeeLanguage(null, event)) return;
+  const ref = db.collection(USERS).doc(decoded.uid);
+  // The auth trigger seeds the account a moment after a first sign-in.
+  if (!(await ref.get()).exists) {
+    const { createSignedInAccount } = require('../speakers/accountLink.cjs');
+    await createSignedInAccount({ db, decoded });
+  }
+  await db.runTransaction(async (tx) => {
+    const account = (await tx.get(ref)).data();
+    if (account?.registrationStatus !== 'pending' || account.registrationLanguage) return;
+    const policy = await checkDemoWrites({ db, transaction: tx });
+    throwIfDemoPolicyUnavailable(policy);
+    if (policy.ok) tx.update(ref, { registrationLanguage: language });
+  });
+}
+
+/**
  * What a verified sign-in links: the account's speaker record (#1778) and
  * its tickets (#1775). `speakerId` is the record the account holds, so the
  * speaker pages open without waiting for the account listener.
@@ -255,6 +285,9 @@ function createClaimOwnTicketsHandler({ db, auth, env = process.env, log = conso
     try {
       const { speakerId } = await linkSpeakerAtSignIn({ db, decoded });
       await linkTicketsForAccount({ db, uid: decoded.uid, email, env });
+      // After the tickets: the language of the person's own order comes first.
+      await keepSignInLanguage({ db, decoded, lang: req.body?.lang })
+        .catch((err) => log.error('The language of a new account was not stored.', { code: err?.code || 'internal' }));
       return res.status(200).json({ ok: true, speakerId });
     } catch (err) {
       log.error('Automatic account linking is unavailable.', { code: err?.code || 'internal' });
