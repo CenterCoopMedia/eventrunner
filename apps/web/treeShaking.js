@@ -32,17 +32,30 @@ export function sharedModuleAsEsm(code) {
 }
 
 /**
- * React Router's production file without the names it sets for React's
- * developer tools, and with its component wrappers marked as free of side
- * effects. Without this the bundler keeps the wrappers no page imports.
+ * React Router's production file without the code this app cannot reach. The
+ * app mounts the plain browser and hash routers, so what serves only a data
+ * router (`RouterProvider`) or the server framework never draws: the route
+ * error screens and the prefetch of a link's page. `Link` and the route
+ * renderer name that code, so the bundler would keep it.
+ *
+ * The names that React's developer tools read go too, and the component
+ * wrappers and classes are marked as free of side effects. Without that the
+ * bundler keeps the ones no page imports.
  *
  * @param {string} code
  * @returns {string}
  */
-export function pureRouterComponents(code) {
+export function plainRouter(code) {
   return code
     .replace(/^\w+\.displayName = "[^"]*";$/gm, '')
-    .replace(/^(var \w+ = )(React\d*\.(?:forwardRef|createContext|memo)\()/gm, '$1/* @__PURE__ */ $2');
+    .replace(/^(var \w+ = )(React\d*\.(?:forwardRef|createContext|memo)\()/gm, '$1/* @__PURE__ */ $2')
+    .replace(/^(var \w+ = class extends )(React\d*\.Component)(?= \{$)/gm, '$1(/* @__PURE__ */ (() => $2)())')
+    .replace(/^RenderErrorBoundary\.contextType = \w+;$/m, '')
+    .replace(' || defaultErrorElement;', ';')
+    .replace(/return dataRouterState && \(match\.route\.ErrorBoundary [^?]*\? [\s\S]*?\n {6}\) : getChildren\(\);/, 'return getChildren();')
+    .replace('let dataRouterState = dataRouterOpts?.state;\n  if (matches == null)', 'const dataRouterState = null;\n  if (matches == null)')
+    .replace(/^function PrefetchPageLinks\(/m, 'function PrefetchPageLinks() {\n  return null;\n}\nfunction FrameworkPrefetchPageLinks(')
+    .replace(/^function usePrefetchBehavior\(/m, 'function usePrefetchBehavior() {\n  return [false, null, {}];\n}\nfunction useFrameworkPrefetchBehavior(');
 }
 
 export function treeShaking() {
@@ -66,7 +79,7 @@ export function treeShaking() {
     },
     transform: {
       filter: { id: /\/react-router\/dist\/production\/.+\.mjs$/ },
-      handler: (code) => ({ code: pureRouterComponents(code), map: null }),
+      handler: (code) => ({ code: plainRouter(code), map: null }),
     },
   };
 }

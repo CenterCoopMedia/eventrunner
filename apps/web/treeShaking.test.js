@@ -3,7 +3,7 @@ import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { pureRouterComponents, sharedModuleAsEsm } from './treeShaking.js';
+import { plainRouter, sharedModuleAsEsm } from './treeShaking.js';
 
 const require = createRequire(import.meta.url);
 const shared = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../packages/shared/src');
@@ -48,13 +48,33 @@ export default { a, own, renamed: c, all, d };
   });
 });
 
-describe('pureRouterComponents', () => {
+describe('plainRouter', () => {
+  const dist = path.join(path.dirname(require.resolve('react-router/package.json')), 'dist/production');
+  const source = globSync('*.mjs', { cwd: dist }).map((file) => readFileSync(path.join(dist, file), 'utf8')).find((code) => code.includes('var Form = '));
+  const code = plainRouter(source);
+
   it('matches the installed React Router, so an upgrade cannot undo it unseen', () => {
-    const dist = path.join(path.dirname(require.resolve('react-router/package.json')), 'dist/production');
-    const source = globSync('*.mjs', { cwd: dist }).map((file) => readFileSync(path.join(dist, file), 'utf8')).find((code) => code.includes('var Form = '));
-    const code = pureRouterComponents(source);
     expect(code).toMatch(/^var Form = \/\* @__PURE__ \*\/ React\d*\.forwardRef\($/m);
     expect(code).not.toMatch(/^Form\.displayName/m);
     expect(code).toContain('function useNavigate()');
+    expect(code).toMatch(/^var RemixErrorBoundary = class extends \(\/\* @__PURE__ \*\/ \(\(\) => React\d*\.Component\)\(\)\) \{$/m);
+    expect(code).not.toMatch(/class extends React\d*\.Component \{/);
+    expect(code).toMatch(/^function PrefetchPageLinks\(\) \{\n {2}return null;\n\}$/m);
+    expect(code).toMatch(/^function usePrefetchBehavior\(\) \{\n {2}return \[false, null, \{\}\];\n\}$/m);
+    const renderer = code.slice(code.indexOf('function _renderMatches('), code.indexOf('function getDataRouterConsoleError('));
+    expect(renderer).toContain('const dataRouterState = null;');
+    expect(renderer).toContain('return getChildren();');
+    expect(renderer).not.toMatch(/RenderErrorBoundary|defaultErrorElement/);
+    expect(code).not.toMatch(/^RenderErrorBoundary\./m);
+  });
+
+  it('leaves out only what a data router or the server framework needs, and the app has neither', () => {
+    const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'src');
+    const users = globSync('**/*.{js,jsx}', { cwd: src }).filter((file) => !/\.test\.jsx?$/.test(file)).filter((file) => {
+      const text = readFileSync(path.join(src, file), 'utf8');
+      const imported = [...text.matchAll(/import \{([^}]*)\} from 'react-router[^']*'/g)].map((match) => match[1]).join();
+      return /RouterProvider|create\w*Router\b|HydratedRouter|ServerRouter|PrefetchPageLinks|useLoaderData|useRouteError|useFetcher|useBlocker/.test(imported) || (imported && /\bprefetch=/.test(text));
+    });
+    expect(users).toEqual([]);
   });
 });
