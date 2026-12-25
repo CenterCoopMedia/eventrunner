@@ -584,3 +584,56 @@ test('an account with answers on several valid tickets has a row for each, under
   assert.deepEqual(cells('Answer: Access needs'), ["'=Ramp", '', '']);
   assert.deepEqual([res.body.rowCount, res.body.skipped, adminLogs(db)[0].details.rowCount], [3, 0, 3]);
 });
+
+// Each case is one account: its profile name, then its tickets as
+// [holder, answer, ticket fields]. A row is [name, name source, claim, answer].
+async function rowsOfAccount(displayName, tickets, more = {}) {
+  const docs = tickets.flatMap(([holder, answer, fields = {}], index) => {
+    const [id, [firstName, lastName]] = [`t-${index}`, holder.split(' ')];
+    const ticket = { email: 'ada@example.com', firstName, lastName, status: 'valid', claimedByUid: 'uid-ada', ...fields };
+    const answers = { accessNeeds: answer };
+    return [[`tickets/${id}`, ticket], ...(!answer ? [] : ticket.claimedByUid
+      ? [[`ticket_answers/${id}`, { ticketId: id, uid: 'uid-ada', answers }]] : [[`ticket_answer_holds/${id}`, { answers }]])];
+  });
+  const res = await run(makeFakeDb({
+    'users/uid-ada': fullAccount({ displayName }),
+    'config/registration_form': { revision: 1, standard: { accessNeeds: { enabled: true } }, custom: [] },
+    ...Object.fromEntries(docs), ...more,
+  }), req('admin'));
+  const [header, ...rows] = parseCsv(res.body.csv);
+  assert.equal(res.body.rowCount, rows.length);
+  assert.ok(rows.every((row) => row[1] === 'ada@example.com'));
+  return rows.map((row) => ['Name', 'Name source', 'Ticket claim', 'Answer: Access needs'].map((name) => row[header.indexOf(name)]));
+}
+
+test('one answered ticket of several has its row under its own holder, and the account has its own row', async () => {
+  const ben = ['Ben Ode', 'Ticket holder', '', 'Ramp'];
+  const ada = ['Ada Quill', '', '', ''];
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill'], ['Ben Ode', 'Ramp']]), [ada, ben]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill'], ['Ben Ode', 'Ramp', { status: 'refunded' }]]), [ada, ben]);
+  assert.deepEqual(await rowsOfAccount('', [['Ada Quill'], ['Ben Ode', 'Ramp']]), [['', '', '', ''], ben]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill'], ['Ben Ode', 'Ramp'], ['Cy Park', 'Lift']]),
+    [ada, ben, ['Cy Park', 'Ticket holder', '', 'Lift']]);
+  // Nobody is left out, so there is no more row.
+  assert.deepEqual(await rowsOfAccount('', [['Ada Quill', 'Lift'], ['Ben Ode', 'Ramp']]), [['Ada Quill', 'Ticket holder', '', 'Lift'], ben]);
+  assert.deepEqual(await rowsOfAccount('Ána  Quill', [['Ana Quill', 'Lift'], ['Ben Ode', 'Ramp']]), [['Ána  Quill', '', '', 'Lift'], ben]);
+  // Answers saved for the account, before the event had tickets, are its own.
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ben Ode', 'Ramp'], ['Cy Park']],
+    { 'ticket_answers/account-uid-ada': { ticketId: 'account-uid-ada', uid: 'uid-ada', answers: { accessNeeds: 'Lift' } } }), [['Ada Quill', '', '', 'Lift'], ben]);
+});
+
+test('a ticket with no name, one of several, leaves the name blank', async () => {
+  const nameless = ['', '', '', 'Lift'];
+  assert.deepEqual(await rowsOfAccount('', [['Ben Ode', 'Ramp'], ['', 'Lift']]), [['Ben Ode', 'Ticket holder', '', 'Ramp'], nameless]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill', 'Ramp'], ['', 'Lift']]), [['Ada Quill', '', '', 'Ramp'], nameless]);
+});
+
+test('the claim label on the row of one ticket is for that ticket, and no label is lost', async () => {
+  const waits = { claimedByUid: null };
+  const label = 'Ticket not yet claimed';
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill', 'Lift'], ['Ben Ode', 'Ramp', waits]]),
+    [['Ada Quill', '', '', 'Lift'], ['Ben Ode', 'Ticket holder', label, 'Ramp']]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill', 'Lift'], ['Ben Ode', '', waits]]),
+    [['Ada Quill', '', label, ''], ['Ada Quill', '', '', 'Lift']]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill', '', waits], ['Ben Ode', '', waits]]), [['Ada Quill', '', label, '']]);
+});

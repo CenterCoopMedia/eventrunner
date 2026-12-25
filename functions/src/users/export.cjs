@@ -25,12 +25,18 @@
  * The client sends the uids on screen, in screen order, then the ids of the
  * unclaimed tickets on screen whose holder has no account (#1776), and the
  * server re-reads each one. The file therefore matches the screen by
- * construction, with no second copy of the page's filter. An account with
- * answers on several valid tickets has one row for each of them, because a
- * ticket can be another person's (answersByUid). The search text
+ * construction, with no second copy of the page's filter. The search text
  * is never sent: it can hold a person's name or address, and an audit row
  * outlives the account it names. The row records the status filter and
  * whether a search narrowed the list, and nothing else.
+ *
+ * WHOSE ROW IT IS (accountRows). For an account with one ticket or none, the
+ * row is the account's. For an account with several tickets, whatever their
+ * status, a ticket can be another person's, so each answered ticket has a row
+ * under its own holder. The account then has a row too, with no answers, when
+ * no ticket row has its name, or when a ticket waits for a claim and no ticket
+ * row says so. An account with no name gets that row when one of its valid
+ * tickets has no answers.
  *
  * The file lives only in the response body. It is never written to
  * Firestore or Storage (storage.rules makes `exports/` world-readable).
@@ -46,6 +52,7 @@ const {
 } = require('./approval.cjs');
 const { isValidDocId } = require('../cms/store.cjs');
 const { readStaffRegistration, ticketClaimLabel } = require('./staffRegistration.cjs');
+const { textKey } = require('../imports/writtenValues.cjs');
 
 const USERS = 'users';
 const ADMIN_LOGS = 'admin_logs';
@@ -246,8 +253,31 @@ function answersByUid(records) {
   return byUid;
 }
 
-/** Whether two names read as one person's. */
-const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/**
+ * The rows of one account, as csvLine's arguments. `sharedName` is the one
+ * name on its valid tickets, which the page shows for a blank profile.
+ * `held` is the account's part of answersByUid.
+ */
+function accountRows({ user, sharedName, tickets, held, unclaimed }) {
+  const own = { user, ticketName: sharedName };
+  if (tickets.length < 2) return (held.length ? held : [null]).map((record) => ({ ...own, record, claim: ticketClaimLabel(unclaimed) }));
+
+  const name = asText(user.displayName).trim() || sharedName;
+  // Answers with no ticket were given for the account itself.
+  const isOwn = (record) => !tickets.some(({ id }) => id === record.id) || textKey(record.name) === textKey(name);
+  const hasNoRow = ({ id }) => !held.some((record) => record.id === id);
+  const rows = held.map((record) => ({
+    ...(isOwn(record) ? own : { user: { ...user, displayName: '' }, ticketName: record.name }),
+    record,
+    claim: ticketClaimLabel(unclaimed.filter(({ id }) => id === record.id)),
+  }));
+  const waiting = unclaimed.filter(hasNoRow);
+  const leftOut = name ? !held.some(isOwn) : tickets.some((ticket) => ticket.status === 'valid' && hasNoRow(ticket));
+  if (!rows.length || leftOut || (waiting.length && !rows.some(({ claim }) => claim))) {
+    rows.unshift({ ...own, record: null, claim: ticketClaimLabel(waiting) });
+  }
+  return rows;
+}
 
 /** The byte-order mark, the lines, CRLF line ends. */
 function joinCsv(lines) {
@@ -344,23 +374,20 @@ async function buildExport({ db, uids, ticketIds = [], config, maxBytes = MAX_EX
     const refs = chunk.map((uid) => db.collection(USERS).doc(uid));
     const snaps = await db.getAll(...refs);
     const accounts = snaps.filter((snap) => snap.exists).map((snap) => ({ id: snap.id, data: snap.data() }));
-    const { names, records, unclaimed } = await readStaffRegistration({ db, accounts, includeAnswers });
+    const { names, tickets, records, unclaimed } = await readStaffRegistration({ db, accounts, includeAnswers });
     const answers = answersByUid(records);
+    const ticketsByUid = Map.groupBy(tickets, ({ uid }) => uid);
     const claims = Map.groupBy(unclaimed, ({ uid }) => uid);
     for (const snap of snaps) {
       if (!snap.exists) {
         skipped += 1;
         continue;
       }
-      const user = snap.data() || {};
-      const claim = ticketClaimLabel(claims.get(snap.id));
-      const held = answers.get(snap.id) ?? [null];
-      for (const record of held) {
-        // Several answered tickets can be several people's, so each row names
-        // its own ticket's holder and no answer reads as the wrong person's.
-        const holder = held.length > 1 && record.name && !sameName(record.name, asText(user.displayName)) ? record.name : '';
-        add(csvLine(holder ? { ...user, displayName: '' } : user, config, questions, record, holder || names.get(snap.id) || '', claim));
-      }
+      const rows = accountRows({
+        user: snap.data() || {}, sharedName: names.get(snap.id) || '', tickets: ticketsByUid.get(snap.id) ?? [],
+        held: answers.get(snap.id) ?? [], unclaimed: claims.get(snap.id) ?? [],
+      });
+      for (const { user, record, ticketName, claim } of rows) add(csvLine(user, config, questions, record, ticketName, claim));
     }
   }
   // Holders with no account follow, one line for each unclaimed ticket. A

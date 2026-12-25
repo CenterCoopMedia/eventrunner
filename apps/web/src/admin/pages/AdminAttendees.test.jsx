@@ -394,14 +394,14 @@ describe('AdminAttendees export', () => {
     expect(exportStatus()).toHaveTextContent('Exported 3 attendees');
   });
 
-  it('counts attendees, not rows, when an attendee has a row for each answered ticket', async () => {
+  it('counts attendees, not rows, when the file has more rows than attendees', async () => {
     callMock.mockClear();
     callMock.mockResolvedValueOnce({ filename: 'attendees.csv', csv: 'x', rowCount: 4, skipped: 0 });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     await pushRows(three());
     await act(async () => { fireEvent.click(exportButton()); });
     expect(screen.getAllByRole('status').find((el) => el.textContent.startsWith('Exported'))).toHaveTextContent(
-      'Exported 3 attendees to attendees.csv. The file has 4 rows, because an attendee with answers on more than one ticket has a row for each of them.',
+      'Exported 3 attendees to attendees.csv. The file has 4 rows, because an attendee with more than one ticket can have several rows.',
     );
   });
 

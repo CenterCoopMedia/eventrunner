@@ -40,6 +40,8 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { eventClock } = require('../admin/exportRecords.cjs');
+const { draftCollectionFor } = require('../cms/blockTypes.cjs');
 const { internals: { escapeCell } } = require('../users/export.cjs');
 const { SMALL_EVENTS_COLLECTION, smallEventSlugError } = require('shared/smallEvent');
 const { SIGNUPS, TOTALS } = require('./signup.cjs');
@@ -63,15 +65,18 @@ async function readSignups(db, eventId, noticeOf = () => null) {
   }).sort((a, b) => a.registeredAt.localeCompare(b.registeredAt) || a.id.localeCompare(b.id));
 }
 
-const COLUMNS = Object.freeze([
+const columnsOn = ({ zone, at }) => [
   ['Name', ({ name }) => name],
   ['Email', ({ email }) => email],
   ['Status', ({ status }) => (status === 'registered' ? 'Signed up' : 'Cancelled')],
-  ['Signed up at (UTC)', ({ registeredAt }) => registeredAt],
-  ['Cancelled at (UTC)', ({ cancelledAt }) => cancelledAt ?? ''],
-]);
+  [`Signed up at (${zone})`, ({ registeredAt }) => at(registeredAt)],
+  [`Cancelled at (${zone})`, ({ cancelledAt }) => at(cancelledAt) ?? ''],
+];
 
-const csvOf = (signups) => csvFile([COLUMNS.map(([header]) => header), ...signups.map((signup) => COLUMNS.map(([, value]) => value(signup)))]);
+function csvOf(signups, clock) {
+  const columns = columnsOn(clock);
+  return csvFile([columns.map(([header]) => header), ...signups.map((signup) => columns.map(([, value]) => value(signup)))]);
+}
 
 /** @param {string[][]} lines the header row and one row for each person */
 function csvFile(lines) {
@@ -117,14 +122,18 @@ function createGetEventSignupsHandler({ now = Date.now, ...deps }) {
 /** @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps */
 function createExportEventSignupsHandler({ now = Date.now, ...deps }) {
   return staffHandler(deps, 'The file could not be made. Try again.', async ({ res, gate, eventId }) => {
-    const signups = await readSignups(deps.db, eventId);
+    const [signups, config, live, draft] = await Promise.all([
+      readSignups(deps.db, eventId), deps.getConfig(),
+      ...[SMALL_EVENTS_COLLECTION, draftCollectionFor(SMALL_EVENTS_COLLECTION)].map((name) => deps.db.collection(name).doc(eventId).get()),
+    ]);
+    const clock = eventClock({ timezone: (live.data() ?? draft.data())?.timezone || config?.event?.timezone });
     const at = new Date(now());
     await deps.db.collection(ADMIN_LOGS).doc().set({
       action: 'export-event-signups', docPath: `${SMALL_EVENTS_COLLECTION}/${eventId}`, uid: gate.uid, email: gate.email, at,
       details: { rowCount: signups.length },
     });
     return res.status(200).json({
-      filename: `signups-${eventId}-${at.toISOString().slice(0, 10)}.csv`, csv: csvOf(signups), rowCount: signups.length,
+      filename: `signups-${eventId}-${at.toISOString().slice(0, 10)}.csv`, csv: csvOf(signups, clock), rowCount: signups.length,
     });
   });
 }
