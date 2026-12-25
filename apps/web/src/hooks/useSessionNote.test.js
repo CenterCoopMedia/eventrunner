@@ -51,6 +51,8 @@ describe('useSessionNote', () => {
     });
     expect(result.current.draft).toBe('From the document');
     expect(result.current.saved).toBe('From the document');
+    // Nobody saved anything, so the page must not say that it did.
+    expect(result.current.state).toBe('idle');
   });
 
   it('saves the draft after the debounce, not per keystroke', async () => {
@@ -252,7 +254,7 @@ describe('useSessionNote', () => {
     rerender({ uid: 'u2', sessionId: 's2' });
     expect(result.current.saved).toBe('');
     expect(result.current.draft).toBe('');
-    expect(result.current.state).toBe('saved');
+    expect(result.current.state).toBe('idle');
 
     act(() => {
       oldOnNext('old listener text');
@@ -264,7 +266,7 @@ describe('useSessionNote', () => {
     });
     expect(result.current.saved).toBe('');
     expect(result.current.draft).toBe('');
-    expect(result.current.state).toBe('saved');
+    expect(result.current.state).toBe('idle');
   });
 
   it('cancels a pending save when the identity changes', async () => {
@@ -296,7 +298,7 @@ describe('useSessionNote', () => {
     act(() => {
       subscribeMock.mock.calls[0][2]('Recovered text');
     });
-    expect(result.current.state).toBe('saved');
+    expect(result.current.state).toBe('idle');
     expect(result.current.saved).toBe('Recovered text');
     expect(result.current.draft).toBe('Recovered text');
   });
@@ -728,6 +730,6 @@ describe('useSessionNote', () => {
       await clearing.promise;
     });
     expect(again.result.current.draft).toBe('');
-    expect(again.result.current.state).toBe('saved');
+    expect(again.result.current.state).toBe('idle');
   });
 });

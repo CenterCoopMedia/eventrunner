@@ -393,15 +393,17 @@ test('check-in is atomic under concurrent scans and only writes one admission au
   assert.equal((await db.collection('admin_logs').get()).size, 1);
 });
 
-test('invalid, unpaid, refunded, and explicitly revoked admission is refused', async () => {
-  for (const extra of [
-    { 'tickets/ticket-1': { ...ticket, status: 'cancelled' } },
-    { 'tickets/ticket-1': { ...ticket, status: 'refunded' } },
-    { 'ticket_orders/order-1': { ...order, paymentStatus: 'unpaid' } },
-    { 'tickets/ticket-1': { ...ticket, claimedByUid: 'revoked' }, 'users/revoked': { registrationStatus: 'revoked' } },
-  ]) {
+test('invalid, unpaid, refunded, and explicitly revoked admission is refused, and says why', async () => {
+  for (const [why, extra] of Object.entries({
+    cancelled: { 'tickets/ticket-1': { ...ticket, status: 'cancelled' } },
+    refunded: { 'tickets/ticket-1': { ...ticket, status: 'refunded' } },
+    unknown: { 'tickets/ticket-1': { ...ticket, status: null } },
+    unpaid: { 'ticket_orders/order-1': { ...order, paymentStatus: 'unpaid' } },
+    revoked: { 'tickets/ticket-1': { ...ticket, claimedByUid: 'revoked' }, 'users/revoked': { registrationStatus: 'revoked' } },
+  })) {
     const db = dbFor(extra);
-    assert.equal((await call(checkIn(db), { action: 'checkIn', ticketId: 'ticket-1' })).body.result, 'invalid');
+    const { result, why: given } = (await call(checkIn(db), { action: 'checkIn', ticketId: 'ticket-1' })).body;
+    assert.deepEqual([result, given], ['invalid', why]);
     assert.equal((await db.collection('admin_logs').get()).size, 0);
   }
 });
@@ -1345,6 +1347,14 @@ test('the door finds people by name with what tells them apart, and never a full
   assert.equal((await find('nobody')).body.people.length, 0);
   assert.equal((await find(' - ')).statusCode, 400);
   assert.equal((await find('ana', 'stranger')).statusCode, 403);
+});
+
+test('the door finds the short form of a code that a ticket shows', async () => {
+  // TicketDocuments.jsx shows `3ab1c2_0_1` for this code, and staff type what they see.
+  const sold = `ord_${'9f3a'.repeat(9)}b1c2_0_1`;
+  const db = dbFor({ [`tickets/${sold}`]: { ...ticket, externalId: sold, eventId: provider.externalEventId, email: 'ana@example.org' } });
+  const { body } = await call(checkIn(db), { action: 'findAtDoor', search: '3ab1c2_0_1' });
+  assert.deepEqual(body.people.map((row) => row.id), [sold]);
 });
 
 test('the door reads every ticket of a large event', async () => {

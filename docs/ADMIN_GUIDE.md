@@ -816,6 +816,8 @@ A ticket can be valid for certain event days only. When the event has more than 
 - Write a reason and select **Admit with this reason**. A volunteer with Door access cannot do this and asks a member of staff. The reason, the staff member's email address and the time stay on the order, under **Audit trail**, and the ticket list marks the arrival with **wrong day**. The admissions export lists the reason too. Attendees do not see it.
 - Select **Do not admit**.
 
+If a ticket does not admit anyone, the page says why: the ticket was canceled or refunded, the order is not paid, the ticket still waits for a payment or details, or the person's registration was withdrawn.
+
 If the connection drops during a check-in, check the same ticket again. A ticket never gets two arrivals for one event day.
 
 If a payment response is lost, the purchaser uses **Resume existing checkout** or **Recover existing checkout**. A declined attempt can continue through its existing open Stripe session. Returning from Stripe, closing its window, or seeing a local countdown does not fulfill or cancel an order. Use the [support matrix](operator/stripe-ticketing.md#6-support-the-payment-and-the-attendee-separately) before suggesting another payment, refund, resend, or admission change.
@@ -1278,7 +1280,13 @@ On the site of an organization this page is **Site**. It holds the short name, t
 
 **Times in the visitor's own zone.** The schedule, each session's page and My schedule open in the event's time. A visitor whose clock differs from the event's gets a switch with two choices, such as **Event time (ET)** and **Your time (PT)**. In their own time, a session that falls on another date for them shows its weekday, such as "Fri 2:00 AM". Sessions stay under their event day, in the same order. The printed schedule, the plain text schedule and the PDF stay in event time. Calendar files hold the exact moment, so a calendar shows them in its own zone.
 
-**The register control.** For external registration providers, the **external registration URL** and **register button label** configure the action in the home lead and site header. It opens the provider's HTTPS page in a new tab; the default label is "Register". Leave the URL empty when there is no external destination. These providers read the same field for their registration emails.
+**The register button.** On a site that does not sell tickets through Stripe, **Where people register** under **Registration** sets where the button in the header, on the home page and on the coming-soon page goes.
+
+- **On this site**: the button goes to the sign-in page. The page says that an account is a request to attend and that the organizers approve it. After sign-in, the person's dashboard shows where the request stands. You approve each request under **Attendees**. The button shows from **Registration opens** to **Registration closes**, and leaves when the event starts. An empty date sets no limit.
+- **On another site**: the button opens the address in **Register button link** in a new tab. The address must start with `https://`. Registration emails use the same address.
+- **No button**: the site shows no register button. People can still sign in.
+
+**Register button says** changes the words on the button. Leave it empty for "Register", which is "Inscribirse" on the Spanish page. A new conference site without ticket sales starts with **On this site**. A site from before this choice keeps the button it has until you change it.
 
 **Automatic ticket approval.** New Stripe sites turn this on under **Features**. A claimed, paid Stripe ticket grants attendee access automatically. Free and complimentary Stripe tickets need organizer approval unless **Also approve free tickets** is on as well. With both on, every claimed ticket grants access, so anyone who claims a free ticket can see the attendee list. **Also approve free tickets** does nothing while automatic approval is off. Turning a setting on also approves the accounts it covers that are already waiting. Turning off **Automatic ticket approval** returns every ticket-based approval to organizer review. Turning off only **Also approve free tickets** returns ticket-approved accounts that hold only free or complimentary tickets to review; holders of a paid ticket and accounts an organizer approved stay approved. New manual and Eventbrite sites start with organizer review. Existing sites keep their saved setting, and templates use the new site's provider default unless its own answers specify a choice.
 

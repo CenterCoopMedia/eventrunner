@@ -128,6 +128,38 @@ describe('RegistrationAction', () => {
   });
 });
 
+describe('registration with an account on this site', () => {
+  const DAY = { id: 'one', date: '2099-05-02', startTime: '09:00', endTime: '17:00' };
+  const event = (registration, more) => ({
+    timezone: 'UTC', announcedAt: '2020-01-01T00:00', days: [DAY], ...more,
+    registration: { registerAt: 'site', externalUrl: 'https://register.example.org/', ...registration },
+  });
+
+  it('goes to the sign-in page in this tab, in both places', () => {
+    for (const placement of ['lead', 'header']) {
+      const { unmount } = renderAction(event(), placement);
+      const link = screen.getByRole('link', { name: 'Register' });
+      expect(link).toHaveAttribute('href', '/signin');
+      expect(link).not.toHaveAttribute('target');
+      unmount();
+    }
+    renderAction(event({ actionLabel: 'Join us' }), 'lead');
+    expect(screen.getByRole('link', { name: 'Join us' })).toHaveAttribute('href', '/signin');
+  });
+
+  it.each([
+    ['before registration opens', event({ opensAt: '2098-01-01T00:00' })],
+    ['after registration closed', event({ closesAt: '2021-01-01T00:00' })],
+    ['while the event runs', event({}, { days: [{ ...DAY, date: '2020-05-02' }, { ...DAY, id: 'two' }] })],
+    ['after the event', event({}, { days: [{ ...DAY, date: '2020-05-02' }] })],
+    ['on a demo that takes no accounts', event({}, { historicalDemo: true })],
+    ['after registration closes on a site with no announced date', { ...event({ closesAt: '2020-01-01T00:00' }), announcedAt: null }],
+    ['when staff chose no button', event({ registerAt: 'none' })],
+  ])('has no button %s', (_, config) => {
+    expect(renderAction(config, 'lead').container).toBeEmptyDOMElement();
+  });
+});
+
 describe('resolveRegistrationLink', () => {
   it('reports absence as absence, so a caller can leave its own row out', () => {
     expect(resolveRegistrationLink(undefined)).toBeNull();
