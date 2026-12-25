@@ -489,6 +489,15 @@ test('staff and the audited export share ticket names and unclaimed answers with
   assert.equal(staff.statusCode, 200);
   assert.equal(staff.headers['Cache-Control'], 'no-store');
   assert.equal(staff.body.names['uid-ada'], 'Ada Ticket Name');
+  // The page says on its approve button that an approval lifts ticket limits, so it learns whether there are any.
+  const limits = [staff.body.ticketLimits];
+  for (const [effectiveRevision, candidateRevision] of [[0, null], [0, 1], [1, null], [1, 2]]) {
+    await db.collection('ticket_access_policies').doc('current').set({ effectiveRevision, candidateRevision });
+    const again = makeRes();
+    await read(req('admin'), again);
+    limits.push(again.body.ticketLimits);
+  }
+  assert.deepEqual(limits, [false, false, true, true, true]);
   assert.deepEqual(staff.body.records.find(({ id }) => id === ticketId).answers, { accessNeeds: 'Ramp request' });
   assert.equal(staff.body.records.find(({ id }) => id === 'import-no-account').uid, null);
 

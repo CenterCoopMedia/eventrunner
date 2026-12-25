@@ -68,6 +68,7 @@
   "getSessionMaterialUrl": "./src/materials/access.cjs",
   "getSpeakerDiscussionPoints": "./src/speakers/discussionPoints.cjs",
   "getSystemError": "./src/telemetry/systemErrorsAdmin.cjs",
+  "getTicketAccess": "./src/ticketing/ticketAccessView.cjs",
   "getTicketingStatus": "./src/ticketing/index.cjs",
   "importRecordsCsv": "./src/imports/recordImport.cjs",
   "importSessionPitches": "./src/sessions/pitchQueue.cjs",

@@ -513,6 +513,8 @@ export default function AdminAttendees() {
     // A ticket-approved row already has access. Its approve keeps that access
     // through a refund (approvalSource becomes 'admin'), so the button says so.
     const ticketApproved = row.registrationStatus === 'approved' && row.approvalSource === 'ticket';
+    // Where tickets have limits (#557), an approval by staff lifts them. After a failed read they may exist.
+    const approve = registration?.ticketLimits ?? registrationError !== null ? 'Approve whole event' : ticketApproved ? 'Keep after refund' : 'Approve';
     return (
       <>
         {emailProblem(row) ? (
@@ -523,11 +525,11 @@ export default function AdminAttendees() {
           <button
             type="button"
             className={secondaryButtonClass}
-            aria-label={ticketApproved ? `Keep after refund for ${name}` : `Approve ${name}`}
+            aria-label={approve === 'Approve' ? `Approve ${name}` : `${approve} for ${name}`}
             onClick={() => act('approveUser', row)}
             disabled={busyUid === row.id}
           >
-            {ticketApproved ? 'Keep after refund' : 'Approve'}
+            {approve}
           </button>
         ) : null}
         {canDecline(row) ? (
@@ -605,7 +607,7 @@ export default function AdminAttendees() {
         identifiers={attendeesLoaded ? attendeeCount(sorted.length, organization ? 'account' : 'attendee') : organization ? 'Counting accounts…' : 'Counting attendees…'}
         description={organization
           ? 'People who signed in to your site, without your team. Open an account to delete it when the person asks.'
-          : 'Approve access, revoke it, and download the list. Organizer approvals stay in place after refunds. Downloads include private registration answers; keep these files secure.'}
+          : `Approve access, revoke it, and download the list. ${registration?.ticketLimits ? 'Your approval opens the whole event, not only the days and sessions of the person’s ticket. ' : ''}Organizer approvals stay in place after refunds. Downloads include private registration answers; keep these files secure.`}
         actions={organization ? null : (<>
           <button type="button" className={secondaryButtonClass} disabled={registrationLoading}
             onClick={() => setRegistrationRun((run) => run + 1)}>
