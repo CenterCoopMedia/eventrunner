@@ -34,11 +34,6 @@ on:
         required: false
         type: boolean
         default: false
-      after_run:
-        description: Run ID of the rehearsal deploy to wait for. This deploy starts only if that run succeeds at the same commit.
-        required: false
-        type: string
-        default: ''
       allow_older_sha:
         description: Intentionally roll back to an older SHA; requires rollback_reason.
         type: boolean
@@ -78,7 +73,6 @@ jobs:
       sha: ${{ inputs.sha }}
       provision: ${{ inputs.provision }}
       bootstrap: ${{ inputs.bootstrap }}
-      after_run: ${{ inputs.after_run }}
       allow_older_sha: ${{ inputs.allow_older_sha }}
       rollback_reason: ${{ inputs.rollback_reason }}
       same_version: ${{ inputs.same_version }}

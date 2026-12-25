@@ -683,9 +683,8 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   come from the head of `main` and the scripts from the requested commit, so they must match. The
   run's title names the commit, because GitHub records the head of `main` as the run's own commit.
 - To release one commit to several sites, dispatch the rehearsal site first with `sha: <the commit>`.
-  Then dispatch each client with the same `sha` and `after_run: <the rehearsal's run ID>`. Each client
-  deploy waits for that run and starts only if it succeeded at the same commit. Any other result
-  stops the client deploy before it writes. `main` can move on at any time.
+  When that run has passed and the site works, dispatch each client with the same `sha`. The fleet
+  command `jawn-ops eventrunner release` does this. `main` can move on at any time.
 - The Hosting predeploy (`scripts/prepare-hosting-shell.cjs`) reads `asset-files.json` from
   `EVENT_PUBLIC_URL` and ships the previous release's `assets/` files again for 48 hours
   (`scripts/lib/carry-assets.cjs`), so a tab opened before the deploy can still load its lazy

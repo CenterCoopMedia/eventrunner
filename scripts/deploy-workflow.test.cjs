@@ -56,17 +56,12 @@ test('deploy validation receives the selected client, not a project id', () => {
   assert.equal(validation.includes('vars.EVENT_DEPLOY_CLIENT'), false);
 });
 
-test('a client deploy waits for its rehearsal run before any other job starts', () => {
-  const guard = job('guard');
-  assert.ok(guard.indexOf('node scripts/wait-for-rehearsal.cjs') < guard.indexOf('node scripts/guard-deploy.cjs'));
-  assert.match(step('Wait for the rehearsal deploy of this commit'), /if: inputs\.after_run != ''[\s\S]*EVENT_AFTER_RUN: \$\{\{ inputs\.after_run \}\}/);
+test('no job of a client deploy starts before the guard', () => {
   const jobs = [...workflow.slice(workflow.indexOf('jobs:\n')).matchAll(/\n {2}([a-z0-9-]+):\n/g)].map((match) => match[1]);
   const needs = (name) => (job(name).match(/\n {4}needs: \[?([^\]\n]+)/)?.[1] ?? '').split(',').map((need) => need.trim()).filter(Boolean);
   const reachesGuard = (name) => name === 'guard' || needs(name).some(reachesGuard);
   assert.ok(jobs.length > 5);
-  for (const name of jobs) assert.ok(reachesGuard(name), `${name} can start before the wait`);
-  const dispatch = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'deploy.yml'), 'utf8');
-  assert.match(dispatch, /after_run: \$\{\{ inputs\.after_run \}\}/);
+  for (const name of jobs) assert.ok(reachesGuard(name), `${name} can start before the guard`);
 });
 
 test('every job after the guard checks out the requested commit, and nothing else reads the head of main', () => {
