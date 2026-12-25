@@ -459,12 +459,16 @@ test('a record answers the form once it passes the check and its holder was aske
   const answers = { organization: 'Example News' };
   assert.equal(registrationAnswered(null, form, holder), false);
   assert.equal(registrationAnswered({ answers: { photoConsent: true }, answerRevision: 2 }, form, holder), false);
-  assert.equal(registrationAnswered({ answers, answerRevision: 1, updatedBy: 'staff@example.test' }, form, holder), true);
+  assert.equal(registrationAnswered({ answers, answerRevision: 1, updatedBy: 'staff@example.test' }, form, holder), false);
+  // The list of what the holder was asked decides, whoever saved last.
+  assert.equal(registrationAnswered({ answers, holderAsked: ['photoConsent'], updatedBy: 'staff@example.test' }, form, holder), true);
+  assert.equal(registrationAnswered({ answers, holderAsked: [], updatedBy: 'ada@example.test' }, form, holder), false);
+  // Without the list, only a last save by the holder shows that they were asked.
   for (const [updatedBy, answered] of [['checkout', false], ['import', false], ['staff@example.test', false], ['ada@example.test', true], ['ada', true]]) {
     assert.equal(registrationAnswered({ answers, updatedBy }, form, holder), answered, updatedBy);
   }
   assert.equal(registrationAnswered({ answers, updatedBy: 'checkout' }, { standard: { organization: { enabled: true } } }, holder), true);
   // Answers to other questions, or a choice that is gone, do not reopen a ticket.
   const custom = [{ id: 'q_works', kind: 'many_choices', label: 'Workshops', choices: ['Audio', 'Video'] }];
-  assert.equal(registrationAnswered({ answers: { ...answers, jobTitle: 'Editor', q_works: ['Film'] }, answerRevision: 1 }, { ...form, custom }, holder), true);
+  assert.equal(registrationAnswered({ answers: { ...answers, jobTitle: 'Editor', q_works: ['Film'] }, holderAsked: ['photoConsent'] }, { ...form, custom }, holder), true);
 });

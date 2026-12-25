@@ -18,6 +18,8 @@
  * The record carries `uid` so firestore.rules can let the holder read their
  * own answers, and so deleteAttendee removes them with the account
  * (users/records.cjs PER_ACCOUNT_STORES). Answers never reach users_public.
+ * `holderAsked` lists the photo and directory questions that were on the form
+ * when the holder saved, so the page can ask one they have not seen.
  *
  * An event with no ticketing provider (`none`) has no tickets, so the
  * attendee sends `{ account: true }` and the answers are stored under
@@ -36,7 +38,7 @@ const { BOOTSTRAP_UNAVAILABLE, BootstrapUnavailableError, loadBootstrap, resolve
 const { normalizeEmail } = require('shared/email');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { isValidDocId, logAdminAction } = require('../cms/store.cjs');
-const { HOLDER_QUESTIONS, checkAnswers, formForOthers, readRegistrationForm, savedAnswerRecord } = require('shared/registrationForm');
+const { HOLDER_QUESTIONS, checkAnswers, formForOthers, holderAskedIn, holderQuestionsOn, readRegistrationForm, savedAnswerRecord } = require('shared/registrationForm');
 const { registrationAnswersClosed } = require('shared/config/lifecycle');
 const { isCommerceOrderId } = require('shared/ticketCommerce');
 const { isValidProfileVisibility } = require('shared/profile');
@@ -121,7 +123,7 @@ function ticketTarget(db, caller, ticketId) {
         };
       }
       // Kept in step with the ticket by syncAnswerStatus.
-      return { uid: ticket.claimedByUid, fields: { ticketId, ticketStatus: ticket.status } };
+      return { uid: ticket.claimedByUid, email: ticket.email, fields: { ticketId, ticketStatus: ticket.status } };
     },
   };
 }
@@ -177,8 +179,9 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
     const directoryChosen = directoryListing !== previous?.answers?.directoryListing || reanswered.includes('directoryListing');
     // After savedAnswerRecord: the setting was not chosen under this form's words, so the earlier ones stay.
     if (directoryListing && !directoryChosen && isValidProfileVisibility(user?.profileVisibility)) stored.answers.directoryListing = user.profileVisibility;
+    const holderAsked = owner.uid === caller.uid ? holderQuestionsOn(form) : holderAskedIn(previous, owner);
     tx.set(answersRef, {
-      ...owner.fields, ...(owner.uid ? { uid: owner.uid } : {}), answers: stored.answers, formRevision, answerRevision,
+      ...owner.fields, ...(owner.uid ? { uid: owner.uid, holderAsked } : {}), answers: stored.answers, formRevision, answerRevision,
       ...(request ? { answerRequest: request } : {}),
       questions: stored.questions,
       ...(recordedLocale ? { registrationLanguage: recordedLocale } : {}),

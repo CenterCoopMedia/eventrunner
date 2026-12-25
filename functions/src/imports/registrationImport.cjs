@@ -28,7 +28,7 @@
 
 const { EMAIL_ADDRESS_RE } = require('shared/email');
 const {
-  activeQuestions, answeredQuestions, answerFromText, checkAnswers, readRegistrationForm,
+  activeQuestions, answeredQuestions, answerFromText, checkAnswers, holderAskedIn, readRegistrationForm,
 } = require('shared/registrationForm');
 const { internals: { isSafeDocId } } = require('../ticketing/index.cjs');
 const { checkAccountsOpen } = require('../core/demoWrites.cjs');
@@ -138,14 +138,15 @@ function labelOf(values) {
  * The answer document as the import writes it: a hold, or the account's
  * record. `kept` holds the saved question for each answer this import did
  * not change, so an answer stays readable after its question changes.
+ * `holderAsked` stays as the holder's own save left it.
  */
-function answerRecord({ ticketId, uid, answers, form, status, at, kept = null }) {
+function answerRecord({ ticketId, uid, holderAsked, answers, form, status, at, kept = null }) {
   const current = new Map(answeredQuestions(form, answers).map((question) => [question.id, question]));
   // An unchanged answer keeps its stored question; one stored without a
   // question keeps none, so its wording stays not recorded (#1519).
   const questions = Object.keys(answers).map((id) => (kept?.has(id) ? kept.get(id) : current.get(id))).filter(Boolean);
   return {
-    ticketId, ...(uid ? { uid } : {}), answers, formRevision: form.revision,
+    ticketId, ...(uid ? { uid, holderAsked } : {}), answers, formRevision: form.revision,
     questions, ticketStatus: status, updatedAt: at, updatedBy: 'import',
   };
 }
@@ -253,7 +254,8 @@ async function planRow({ db, tx, validationTx = tx, input, key, context, now }) 
         const stored = new Map((Array.isArray(answersSnap.data()?.questions) ? answersSnap.data().questions : [])
           .filter((question) => question?.id).map((question) => [question.id, question]));
         const kept = new Map(Object.keys(storedAnswers).filter((key) => !changed.has(key)).map((key) => [key, stored.get(key)]));
-        writeTx.set(answersRef, answerRecord({ ticketId: id, uid: claimedBy, answers, form: context.form, status: ticket.status, at, kept }));
+        const holderAsked = holderAskedIn(answersSnap.data(), { uid: claimedBy, email: ticket.email });
+        writeTx.set(answersRef, answerRecord({ ticketId: id, uid: claimedBy, holderAsked, answers, form: context.form, status: ticket.status, at, kept }));
       }
     },
   };

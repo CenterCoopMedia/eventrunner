@@ -500,22 +500,34 @@ function offeredAnswers(source, form) {
   return { answers, withdrawn };
 }
 
+/** The questions on this form that only the holder can answer: what a save by the holder stores as `holderAsked`. */
+function holderQuestionsOn(form) {
+  return activeQuestions(form).map((question) => question.id).filter((id) => HOLDER_QUESTIONS.includes(id));
+}
+
+/**
+ * The holder questions that were on the form when the holder last saved
+ * `record`. A claim, an import or a staff correction asks the holder nothing,
+ * so each of those keeps this list as it was. A record from before the list
+ * has only `updatedBy`: saved last by the holder, it counts as asked.
+ * `holder` is the account that holds the ticket, `{ uid, email }`.
+ */
+function holderAskedIn(record, holder) {
+  if (Array.isArray(record?.holderAsked)) return record.holderAsked;
+  const byHolder = [holder?.uid, normalizeEmail(holder?.email)].some((id) => id && id === record?.updatedBy);
+  return byHolder ? [...HOLDER_QUESTIONS] : [];
+}
+
 /**
  * Whether a stored answer record still answers the form: it passes the check,
- * and the holder has been asked the questions only they can answer. `holder`
- * is the signed-in account, `{ uid, email }`.
- *
- * A claim or an import writes a record the holder never saw. A save counts
- * `answerRevision`; one from before revisions names the holder in `updatedBy`.
+ * and each question only the holder can answer has an answer or was asked.
  */
 function registrationAnswered(record, form, holder) {
   if (!record) return false;
   const { answers } = offeredAnswers(record.answers, form);
   if (!checkAnswers(answers, form).ok) return false;
-  const savedByHolder = record.answerRevision > 0
-    || [holder?.uid, normalizeEmail(holder?.email)].some((id) => id && id === record.updatedBy);
-  return savedByHolder || activeQuestions(form)
-    .every((question) => !HOLDER_QUESTIONS.includes(question.id) || Object.hasOwn(answers, question.id));
+  const asked = holderAskedIn(record, holder);
+  return holderQuestionsOn(form).every((id) => asked.includes(id) || Object.hasOwn(answers, id));
 }
 
 /**
@@ -827,6 +839,8 @@ module.exports = {
   formForOthers,
   checkAnswers,
   offeredAnswers,
+  holderQuestionsOn,
+  holderAskedIn,
   registrationAnswered,
   dietaryOtherError,
 };

@@ -82,7 +82,11 @@ describe('RegistrationReminderCard', () => {
     const { unmount } = renderCard();
     expect(screen.getByRole('link', { name: 'Answer the questions' })).toBeInTheDocument();
     unmount();
-    state = { ...state, saved: { t1: { ...record, answerRevision: 1, updatedBy: 'u1' } } };
+    state = { ...state, saved: { t1: { ...record, answerRevision: 1, updatedBy: 'staff@example.test' } } };
+    const corrected = renderCard();
+    expect(screen.getByRole('link', { name: 'Answer the questions' })).toBeInTheDocument();
+    corrected.unmount();
+    state = { ...state, saved: { t1: { ...record, answerRevision: 2, holderAsked: ['photoConsent'], updatedBy: 'staff@example.test' } } };
     renderCard();
     expect(screen.getByText('You answered the organizers’ questions.')).toBeInTheDocument();
   });

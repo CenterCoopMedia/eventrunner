@@ -263,9 +263,42 @@ test('a claimed ticket with checkout or staff answers still asks its holder the 
   for (const id of [seat(0), seat(1)]) {
     assert.deepEqual(await claimTicket({ db, externalId: id, uid: 'bo', email: 'bo@example.test' }), { claimed: true });
     assert.equal(registrationAnswered(db.read('ticket_answers', id), FORM, holder), false, id);
+    assert.equal((await save(db, 'staff', { ticketId: id, formRevision: 4, answers: given })).statusCode, 200);
+    assert.equal(registrationAnswered(db.read('ticket_answers', id), FORM, holder), false, 'a staff correction asks the holder nothing');
     assert.equal((await save(db, 'bo', { ticketId: id, formRevision: 4, answers: given })).statusCode, 200);
     assert.equal(registrationAnswered(db.read('ticket_answers', id), FORM, holder), true, 'the holder left it blank');
   }
+});
+
+test('staff who claim a ticket they answered for are still asked the directory question', async () => {
+  const { directoryListing: _holderOnly, ...given } = ANSWERS;
+  const db = world({
+    'config/event': { historicalDemo: false },
+    'users/staff': { uid: 'staff' },
+    'tickets/t-open': { externalId: 't-open', status: 'valid', claimedByUid: null, email: 'staff@example.test' },
+  });
+  await save(db, 'staff', { ticketId: 't-open', formRevision: 4, answers: given });
+  assert.deepEqual(await claimTicket({ db, externalId: 't-open', uid: 'staff', email: 'staff@example.test' }), { claimed: true });
+  assert.equal(registrationAnswered(db.read('ticket_answers', 't-open'), FORM, { uid: 'staff', email: 'staff@example.test' }), false);
+});
+
+test('a holder question that staff turn on later is asked, and a staff correction keeps what the holder was asked', async () => {
+  const holder = { uid: 'ada', email: 'ada@example.test' };
+  const answers = { organization: 'Example News' };
+  const answered = (db, form) => registrationAnswered(db.read('ticket_answers', 't-1'), form, holder);
+  const before = { ...FORM, standard: { ...FORM.standard, directoryListing: { enabled: false } } };
+  const db = world({ 'config/registration_form': before });
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers });
+  assert.equal(answered(db, before), true);
+  assert.equal(answered(db, FORM), false);
+  await db.collection('config').doc('registration_form').set(FORM);
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers });
+  await save(db, 'staff', { ticketId: 't-1', formRevision: 4, answers });
+  assert.equal(answered(db, FORM), true);
+  // A record from before the list, saved by the holder.
+  const old = world({ 'ticket_answers/t-1': { ticketId: 't-1', uid: 'ada', answers, answerRevision: 1, updatedBy: 'ada@example.test' } });
+  await save(old, 'staff', { ticketId: 't-1', formRevision: 4, answers });
+  assert.equal(answered(old, FORM), true);
 });
 
 test('staff answers held for one email never pass to another', async () => {

@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const { runImport } = require('./recordImport.cjs');
 const registrationImport = require('./registrationImport.cjs');
 const { claimTicket } = require('../ticketing/registration.cjs');
+const { registrationAnswered } = require('shared/registrationForm');
 const { makeDb, previewAndCommit, callImport, writtenCollections } = require('./importTestKit.cjs');
 
 const FORM = {
@@ -118,6 +119,25 @@ test('a re-import changes nothing; a new file value lands unless the attendee ch
   assert.ok(row.notes.some((note) => /answer:organization/.test(note)), JSON.stringify(row.notes));
   assert.deepEqual(db.read('ticket_answers', 'REG-1').answers, { organization: 'Courier', q_meal: 'Vegetable' });
   assert.equal(db.read('ticket_answers', 'REG-1').uid, 'uid-ada');
+}));
+
+test('a re-import keeps a ticket finished when its holder left photo consent blank', withProvider('manual', async () => {
+  const form = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false } } };
+  const holder = { uid: 'uid-ada', email: 'ada@example.org' };
+  const answered = (db) => registrationAnswered(db.read('ticket_answers', 'REG-1'), form, holder);
+  // Saved by the holder: with the list of what they were asked, and from before that list.
+  for (const [saved, expected] of [[{ holderAsked: ['photoConsent'] }, true], [{}, true], [{ holderAsked: [] }, false]]) {
+    const db = dbWithForm({ 'config/registration_form': form });
+    await previewAndCommit(db, body());
+    await claimTicket({ db, externalId: 'REG-1', uid: 'uid-ada', email: 'ada@example.org' });
+    assert.equal(answered(db), false);
+    const { holderAsked: _claimed, ...record } = db.read('ticket_answers', 'REG-1');
+    await db.collection('ticket_answers').doc('REG-1').set({ ...record, answerRevision: 1, updatedBy: 'ada@example.org', ...saved });
+    const { commit } = await previewAndCommit(db, body([{ ...ROW, Lunch: 'Vegetable' }]));
+    assert.equal(commit.body.rows[0].verdict, 'update');
+    assert.equal(db.read('ticket_answers', 'REG-1').answers.q_meal, 'Vegetable');
+    assert.equal(answered(db), expected);
+  }
 }));
 
 test('an import keeps a ticket and its answers intact when the row names a different address', withProvider('manual', async () => {
