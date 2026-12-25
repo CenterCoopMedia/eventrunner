@@ -567,7 +567,7 @@ describe('sign-ups in the admin', () => {
     let dialog = await screen.findByRole('alertdialog', { name: 'People have signed up' });
     const email = within(dialog).getByLabelText('Email the 24 people who signed up about this change');
     expect(email).not.toBeChecked();
-    expect(email).toHaveAccessibleDescription(/Tick this if people need the new text, such as a new passcode\./);
+    expect(email).toHaveAccessibleDescription(/^“How to join” changed\. Tick this if people need the new text, such as a new passcode\./);
     fireEvent.click(email);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save meeting details' }));
     expect(await within(section).findByText('Meeting details saved.')).toBeInTheDocument();

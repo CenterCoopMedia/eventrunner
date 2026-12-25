@@ -10,9 +10,9 @@
  * WHEN. The reminders are a branch of the hourly reminder job
  * (reminders/run.cjs). A change goes out at once: `onEventPublished` and
  * `onEventMeetingSaved` run the same pass for that one event, and the hourly
- * branch takes what they did not finish. Joining details that a publish saved
- * wait for the end of that publish, so one email has them and the new date
- * (meeting.cjs).
+ * branch takes what they did not finish. While a publish that saved joining
+ * details is under way (meeting.cjs), every pass leaves that event alone, so
+ * one email has the details and the new date.
  *
  * NO QUEUE. A sign-up's `told` holds the last news its holder got, and
  * `newsKey` gives the news as it is now (eventEmail.cjs). A pass looks at the
@@ -45,7 +45,7 @@
 
 const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
-const { EVENT_PRIVATE } = require('./meeting.cjs');
+const { EVENT_PRIVATE, publishUnderWay } = require('./meeting.cjs');
 const { SIGNUPS, freshNews } = require('./signup.cjs');
 const { TOTALS } = require('./noticeChoice.cjs');
 const { eventNews, meetingNews, newsKey, eventEmailProblem, sendEventEmail } = require('./eventEmail.cjs');
@@ -63,12 +63,17 @@ const PHASES = ['planned', 'day', 'soon'];
 function templateFor(told, news, event, meeting) {
   const [toldPhase, toldDetails, toldLink] = told.split(':');
   const [phase, details, link] = news.split(':');
+  // A deploy replaces the triggers before the publish and the save (scripts/deploy-functions.cjs), so for some minutes
+  // the earlier version stores a "no", as `quietEvent` and `quietLink`. Remove both when every site has this version and
+  // its events from before it have ended.
+  const quietBefore = meeting?.quietEvents === undefined && meeting?.quietEvent === eventNews(event);
   const quietEvents = meeting?.quietEvents ?? [];
   // The cancellation is the only email left to send, so a quiet one is quiet for everybody, also for a person who missed an earlier change.
-  const loudEvent = details !== toldDetails && !(event.cancelled ? quietEvents.length > 0 : quietEvents.includes(toldDetails ?? 'cancelled'));
+  const loudEvent = details !== toldDetails && !quietBefore && !(event.cancelled ? quietEvents.length > 0 : quietEvents.includes(toldDetails ?? 'cancelled'));
   if (event.cancelled) return loudEvent ? 'event.cancelled' : null;
   // A person told that it is cancelled has no link to compare.
-  const loudLink = Boolean(toldLink) && link !== toldLink && event.format !== 'in_person' && !meeting?.quietLinks?.includes(toldLink);
+  const loudLink = Boolean(toldLink) && link !== toldLink && event.format !== 'in_person'
+    && !meeting?.quietLinks?.includes(toldLink) && meeting?.quietLink !== true;
   if (loudEvent || loudLink) return 'event.changed';
   return PHASES.indexOf(phase) > Math.max(0, PHASES.indexOf(toldPhase)) ? 'event.reminder' : null;
 }
@@ -120,6 +125,8 @@ async function tellPerson(deps, { ref, eventRef, meetingRef, lastTry = false }) 
     if (!signup.missed) return 'sent';
     return signup.missed.unknown ? 'unknown' : 'refused';
   }
+  // The end of the publish starts the pass that sends it.
+  if (publishUnderWay(meeting, now())) return 'sending';
   const templateId = templateFor(signup.told, news, event, meeting);
   // Stored as told with no email, so this person does not take a place in the
   // batch of every later pass: no news to send, or a reminder after the start.
@@ -215,7 +222,7 @@ async function runEventNotices({ db, getConfig, sendEmail, canAttach = false, ev
     if (!total.data()?.registered) continue;
     const meetingRef = db.collection(EVENT_PRIVATE).doc(eventId);
     const [eventSnap, meetingSnap] = await db.getAll(eventRef, meetingRef);
-    if (!eventSnap.exists) continue;
+    if (!eventSnap.exists || publishUnderWay(meetingSnap.data(), now())) continue;
     const news = newsKey(eventSnap.data(), meetingSnap.exists ? meetingSnap.data() : null, now());
     // Somebody whose email was refused stays behind until the next pass, so
     // each batch asks for that many more.

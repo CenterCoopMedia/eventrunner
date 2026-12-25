@@ -46,25 +46,38 @@ it('signs a person up once however often the button is pressed, and says where t
   await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus());
 });
 
-it('tells a second person to use an address of their own, and refuses the one this page just used', async () => {
+it('tells everybody to use an address of their own, and refuses the one this page just used with another name', async () => {
   post.mockResolvedValue({ ok: true, emailed: true });
   open();
-  expect(screen.queryByText(/Each person needs/)).toBeNull();
+  expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Each person needs their own email address.');
   type('Name', 'Ada');
   type('Email', 'family@example.org');
   press();
   await screen.findByText(/^You are signed up/);
   press('Sign up another person');
-  expect(screen.getByText(/Each person needs their own email address\./)).toBeInTheDocument();
   type('Name', 'Bo');
   type('Email', 'Family@example.org');
   press();
   await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus());
-  expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(/You just used this address for another person\. Enter a different one\./);
+  expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(/You just used this address with another name\. Enter a different address\./);
   expect(post).toHaveBeenCalledTimes(1);
   type('Email', 'bo@example.org');
   press();
   await screen.findByText('You are signed up. We sent the details to bo@example.org.');
+});
+
+it('sends the email again to a person who lost it and signs up again on the same page', async () => {
+  post.mockResolvedValue({ ok: true, emailed: true });
+  open();
+  for (const name of ['Ada Lin', 'ada lin']) {
+    type('Name', name);
+    type('Email', 'ada@example.org');
+    press();
+    await screen.findByText('You are signed up. We sent the details to ada@example.org.');
+    press('Sign up another person');
+  }
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(keys()[1]).not.toBe(keys()[0]);
 });
 
 it('marks the field that the server refuses, and does not blame the connection', async () => {

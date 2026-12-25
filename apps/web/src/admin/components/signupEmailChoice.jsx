@@ -27,7 +27,7 @@ function SignupEmailDialog({ signups, confirmLabel, onAnswer }) {
       <div className="grid gap-md">
         <h2 ref={headingRef} id={headingId} tabIndex={-1} className="font-admin-ui text-admin-lg font-bold text-admin-ink">People have signed up</h2>
         <CheckboxField label={words(signups)} hint={notesOnly
-          ? 'Only “How to join” changed. Tick this if people need the new text, such as a new passcode.'
+          ? '“How to join” changed. Tick this if people need the new text, such as a new passcode.'
           : 'Clear this to make the change without an email.'} checked={email} onChange={setEmail} />
         <div className="flex flex-wrap gap-xs">
           <button type="button" className={primaryButtonClass} onClick={() => onAnswer(email)}>{confirmLabel}</button>

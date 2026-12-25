@@ -26,8 +26,9 @@
  *
  * WITH A PUBLISH. One press of Publish saves these details and then the event.
  * `publishFollows` stores `waitsForPublish`, so this write starts no email with
- * the old date, and the publish ends the wait. If no publish comes, the hourly
- * pass sends the email (events/notices.cjs).
+ * the old date, and the publish ends the wait. If no publish comes, the wait
+ * ends after PUBLISH_WAIT_MS, and the next hourly pass sends the email
+ * (events/notices.cjs).
  */
 
 const crypto = require('node:crypto');
@@ -35,6 +36,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const {
   sendError, badRequest, notFound, methodNotAllowed, internal,
 } = require('../core/errors.cjs');
+const { leaseIsLive } = require('../core/lease.cjs');
 const { SMALL_EVENTS_COLLECTION, smallEventSlugError } = require('shared/smallEvent');
 const { safeUrlHref } = require('shared/urlSafety');
 const { draftCollectionFor } = require('../cms/blockTypes.cjs');
@@ -46,6 +48,7 @@ const ADMIN_LOGS = 'admin_logs';
 const MAX_URL_LENGTH = 2000;
 const MAX_NOTES_LENGTH = 1000;
 const REVISION_RE = /^[0-9a-f]{16}$/;
+const PUBLISH_WAIT_MS = 15 * 60 * 1000;
 
 /** @param {unknown} body */
 function readMeetingRequest(body) {
@@ -106,7 +109,8 @@ function createSaveEventMeetingHandler({ db, auth, getConfig, now = Date.now, lo
         const at = new Date(now());
         const revision = crypto.randomBytes(8).toString('hex');
         const emailNotes = !newLink && request.emailSignups === true;
-        const quietLinks = request.emailSignups === false ? [...(stored.quietLinks ?? []), meetingNews(stored)] : null;
+        // With no answer, nobody was asked, because this save alone reaches nobody. The publish that changes that asks.
+        const quietLinks = request.emailSignups === true ? null : [...(stored.quietLinks ?? []), meetingNews(stored)];
         tx.set(ref, {
           joinUrl, joinNotes, revision, quietEvents: stored.quietEvents,
           quietLinks: newLink || emailNotes ? quietLinks : stored.quietLinks,
@@ -130,6 +134,11 @@ function createSaveEventMeetingHandler({ db, auth, getConfig, now = Date.now, lo
     }
     return res.status(200).json({ joinUrl, joinNotes, revision: outcome.revision });
   };
+}
+
+/** Whether the publish that these details were saved for can still come. */
+function publishUnderWay(meeting, nowMs) {
+  return meeting?.waitsForPublish === true && leaseIsLive({ startedAt: meeting.updatedAt }, nowMs, PUBLISH_WAIT_MS);
 }
 
 /** The emails about details that were saved for this publish can leave. */
@@ -158,5 +167,6 @@ module.exports = {
   get handlers() { return buildHandlers(); },
   createSaveEventMeetingHandler,
   endPublishWait,
+  publishUnderWay,
   EVENT_PRIVATE,
 };

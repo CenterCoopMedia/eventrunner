@@ -128,6 +128,8 @@ test('details that nobody gets an email about need no answer', async () => {
   for (const [event, registered] of [[live, 0], [{ ...live, cancelled: true }, 3], [{ ...live, format: 'in_person' }, 3], [{ ...live, endsAt: '2020-01-01T00:00:00.000Z' }, 3]]) {
     const db = eventDb({ 'cmsEvents/webinar': event, 'event_signup_totals/webinar': { registered } });
     const { revision } = (await save(db, { joinUrl: LINK })).body;
+    // So a publish that puts the event online asks, and its "no" holds for the link too.
+    assert.deepEqual(db.read('event_private', 'webinar').quietLinks, [meetingNews(null)]);
     assert.equal((await save(db, { joinUrl: LINK, joinNotes: 'Passcode 9', expectedRevision: revision })).statusCode, 200);
   }
 });

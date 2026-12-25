@@ -439,6 +439,45 @@ test('new joining notes go out when the organizer chose to email them', async ()
   assert.match(site.sent[0].text, /Passcode 3333/);
 });
 
+test('every pass leaves an event alone while a publish is under way, and sends the news when none comes', async () => {
+  const two = { joinUrl: 'https://meet.example.org/two', waitsForPublish: true, updatedAt: new Date(START - 4 * DAY) };
+  const site = await setup();
+  await site.meeting(two);
+  assert.deepEqual(await site.run(), []);
+  await site.edit({ startsAt: '2027-01-14T17:00:00.000Z' });
+  assert.deepEqual(await site.run(), []);
+  await site.meeting({ waitsForPublish: false });
+  assert.deepEqual(await site.run(), ['Changed: Records clinic']);
+  assert.match(site.sent[0].text, /12:00 PM[\s\S]*meet\.example\.org\/two/);
+
+  // The publish was refused after the link was saved, and staff left.
+  const left = await setup();
+  await left.meeting(two);
+  left.at(START - 4 * DAY + HOUR);
+  assert.deepEqual([...await left.run(), ...await left.run()], ['Changed: Records clinic']);
+
+  // The link is saved while a pass is already sending an earlier change.
+  const late = await setup();
+  await late.edit({ venueName: 'Library', format: 'hybrid' });
+  const getConfig = async () => { await late.meeting(two); return late.deps.getConfig(); };
+  assert.deepEqual(await late.run({ getConfig }), []);
+  await late.meeting({ waitsForPublish: false });
+  assert.deepEqual(await late.run(), ['Changed: Records clinic']);
+});
+
+test('a "no" that the earlier version stored during a deploy sends nothing, and the next choice replaces it', async () => {
+  const site = await setup();
+  const library = { format: 'hybrid', venueName: 'Library' };
+  await site.edit(library);
+  await site.meeting({ joinUrl: 'https://meet.example.org/two', quietEvent: eventNews({ ...EVENT, ...library }), quietLink: true });
+  assert.deepEqual(await site.run(), []);
+  await site.meeting({ quietEvents: null });
+  for (const venueName of ['Town hall', 'Library']) {
+    await site.edit({ venueName });
+    assert.deepEqual(await site.run(), ['Changed: Records clinic']);
+  }
+});
+
 test('two passes at once send one email, also when a reminder comes due in between', async () => {
   const site = await setup();
   let left;
@@ -577,6 +616,17 @@ test('a press while the email about newer news is leaving does not send that ema
   assert.deepEqual(await pass, ['Changed: Records clinic']);
   assert.deepEqual(answer, [200, 'sending']);
   assert.equal(site.sent.length, 1);
+  assert.equal(await staff.notice(), null);
+});
+
+test('a press while a publish is under way sends nothing, and the end of the publish does', async () => {
+  const { site, staff } = await missedCancellation();
+  site.provider(ACCEPTED);
+  await site.meeting({ joinUrl: 'https://meet.example.org/two', waitsForPublish: true, updatedAt: new Date(START - 4 * DAY) });
+  assert.deepEqual(await staff.resend(), [200, 'sending']);
+  assert.deepEqual(site.sent, []);
+  await site.meeting({ waitsForPublish: false });
+  assert.deepEqual(await site.run(), ['Cancelled: Records clinic']);
   assert.equal(await staff.notice(), null);
 });
 
