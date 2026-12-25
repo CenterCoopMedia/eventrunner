@@ -61,6 +61,13 @@ function isSafeDocId(value) {
   return !/[\u0000-\u001f\u007f]/.test(trimmed);
 }
 
+/**
+ * A spreadsheet opens a long number code as a number and saves it rounded, such as
+ * 2.09876543210988E+024. Two tickets can then share one ID, and no old QR code matches it.
+ */
+const SPREADSHEET_NUMBER_RE = /^\d(?:[.,]\d+)?E\+\d+$/i;
+const SPREADSHEET_NUMBER_REASON = 'a spreadsheet changed this ticket reference to a rounded number. Import the original file, or set this column to text before you open the file in a spreadsheet';
+
 /** @param {unknown} value @returns {string|null} the trimmed id, or null */
 function safeDocId(value) {
   return isSafeDocId(value) ? value.trim() : null;
@@ -251,6 +258,8 @@ module.exports = {
   internals: {
     createLazyTicketingNotifier,
     isSafeDocId,
+    SPREADSHEET_NUMBER_RE,
+    SPREADSHEET_NUMBER_REASON,
     safeDocId,
     TICKETS,
     WEBHOOK_DELIVERIES,

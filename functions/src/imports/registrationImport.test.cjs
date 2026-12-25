@@ -164,14 +164,22 @@ test('bad cells, unknown questions and bad ids are row errors that name the fiel
     { ...ROW, Lunch: 'Soup' },
     { ...ROW, Ticket: 'REG-2', Email: 'not-an-email' },
     { ...ROW, Ticket: 'bad/id' },
+    { ...ROW, Ticket: '2.09877E+24' },
   ]), dryRun: true });
   const reasons = res.body.rows.map((row) => row.reasons.join(' '));
   assert.match(reasons[0], /answer:q_meal/);
   assert.match(reasons[1], /email/);
   assert.match(reasons[2], /externalId/);
+  assert.match(reasons[3], /externalId: a spreadsheet changed this ticket reference/);
   const unknown = await callImport(db, { ...body([ROW], { ...MAPPING, 'answer:q_gone': 'Lunch' }), dryRun: true });
   assert.equal(unknown.statusCode, 200);
   assert.match(unknown.body.rows[0].reasons.join(' '), /answer:q_gone: the registration form does not ask this question/);
+}));
+
+test('a ticket already stored under a rounded reference still takes changes', withProvider('manual', async () => {
+  const db = dbWithForm({ 'tickets/2.09877E+24': { provider: 'manual', email: ROW.Email.toLowerCase(), status: 'valid' } });
+  const res = await callImport(db, { ...body([{ ...ROW, Ticket: '2.09877E+24' }]), dryRun: true });
+  assert.equal(res.body.rows[0].verdict, 'update');
 }));
 
 test('another ticketing provider refuses every row and writes nothing', withProvider('stripe', async () => {

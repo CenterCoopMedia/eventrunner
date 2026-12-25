@@ -30,7 +30,7 @@ const { confirmationVersion, requireConfirmation, ConfirmationConflict } = requi
 const { checkAccountsOpen } = require('../core/demoWrites.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const {
-  internals: { TICKETS, isSafeDocId, TICKET_STATUSES },
+  internals: { TICKETS, isSafeDocId, SPREADSHEET_NUMBER_RE, SPREADSHEET_NUMBER_REASON, TICKET_STATUSES },
 } = require('./index.cjs');
 const {
   ticketForUpdate, ownedByOtherProvider, upsertTicket, writeTicket, internals: { normalizeTicket },
@@ -244,7 +244,10 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
         index,
         verdict: 'duplicate',
         externalId: ticket.externalId,
-        reasons: [`duplicate of row ${seenAt.get(ticket.externalId) + 1}`],
+        reasons: [
+          `duplicate of row ${seenAt.get(ticket.externalId) + 1}`,
+          ...(SPREADSHEET_NUMBER_RE.test(ticket.externalId) ? [SPREADSHEET_NUMBER_REASON] : []),
+        ],
       });
       return;
     }
@@ -266,6 +269,11 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
 
   for (const [candidateIndex, { index, ticket, unmappedCsvFields }] of candidates.entries()) {
     let saved;
+    // A ticket already stored under a rounded reference still takes changes, such as a cancellation.
+    if (snapshots && !snapshots[candidateIndex].exists && SPREADSHEET_NUMBER_RE.test(ticket.externalId)) {
+      results.push({ index, verdict: 'invalid', reasons: [SPREADSHEET_NUMBER_REASON] });
+      continue;
+    }
     if (commitAt) {
       saved = tx
         ? writeTicket({ tx, snap: snapshots[candidateIndex], ticket, at: commitAt(), unmappedCsvFields, keepOtherProvider: true })

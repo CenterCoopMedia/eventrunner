@@ -207,6 +207,33 @@ test('validateImportRequest: dryRun defaults true, only an explicit false commit
 /* processImport                                                     */
 /* ---------------------------------------------------------------- */
 
+test('a new ticket whose reference a spreadsheet rounded is refused; a real code with an E is not', async () => {
+  const db = makeFakeDb();
+  const handler = createTicketingImportCsvHandler({ db, ...makeAuthDeps(), now: () => T0.getTime(), log: QUIET });
+  const rounded = ['2.09876543210988E+024', '2.09877E+24', '2,09877E+24', '1e+17'];
+  const kept = ['2098765432109876543210001', '12E45', '1E17', 'ABCD-1234', '0012345678'];
+  const rows = [...rounded, ...kept, rounded[0]].map((id) => ({ Email: 'a@example.test', 'Order ID': id }));
+  const res = await commitPreviewed(handler, { mapping: MAPPING, rows });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(db.ids('tickets').sort(), [...kept].sort());
+  const { results } = await processImport({ db, mapping: MAPPING, rows });
+  for (const row of results.slice(0, rounded.length)) {
+    assert.equal(row.verdict, 'invalid');
+    assert.match(row.reasons[0], /spreadsheet changed this ticket reference/);
+  }
+  assert.equal(results.at(-1).verdict, 'duplicate');
+  assert.match(results.at(-1).reasons[1], /spreadsheet changed this ticket reference/);
+});
+
+test('a ticket already stored under a rounded reference can still be cancelled by import', async () => {
+  const id = '2.09877E+24';
+  const db = makeFakeDb({ [`tickets/${id}`]: { provider: 'manual', email: 'a@example.test', status: 'valid' } });
+  const handler = createTicketingImportCsvHandler({ db, ...makeAuthDeps(), now: () => T0.getTime(), log: QUIET });
+  const res = await commitPreviewed(handler, { mapping: MAPPING, rows: [{ Email: 'a@example.test', 'Order ID': id, Status: 'cancelled' }] });
+  assert.equal(res.body.updated, 1);
+  assert.equal((await db.collection('tickets').doc(id).get()).data().status, 'cancelled');
+});
+
 test('processImport: classifies create, update, duplicate, and invalid rows', async () => {
   const db = makeFakeDb({
     'tickets/ord-existing': { email: 'existing@example.com', provider: 'manual', status: 'valid' },
