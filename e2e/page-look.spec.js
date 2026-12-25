@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
 import { adminDb, setBuiltContent } from './helpers.mjs';
+import { expectPageFits, setReflowProfile } from './reflow.mjs';
 
 test.use({ trace: 'off', screenshot: 'off' });
 
@@ -104,6 +105,15 @@ for (const [mode, ground] of [['system', 'rgb(255, 255, 255)'], ['dark', 'rgba(0
     return globalThis.getComputedStyle(wall.lastElementChild.querySelector('img')).backgroundColor;
   });
   expect(drawn).toBe(ground);
+});
+
+test('a long address in a list of page text breaks on a small phone with 200% text', async ({ page }) => {
+  await open(page, '/sponsors', 'centered', 390);
+  const wall = page.locator('.logo-wall').first();
+  await expect(wall).toBeVisible({ timeout: 20_000 });
+  await wall.evaluate((node) => node.insertAdjacentHTML('beforebegin', '<div class="rich-text"><ul><li><a href="#x">volunteer-questions@example.test</a></li></ul></div>'));
+  await setReflowProfile(page, { width: 320, rootSize: 32 });
+  await expectPageFits(page);
 });
 
 test('a photo on a speaker card has the corner of the card and shows the upper middle', async ({ page }) => {

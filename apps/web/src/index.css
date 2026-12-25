@@ -1694,6 +1694,7 @@
   .rich-text {
     @apply text-body text-text-primary;
     text-wrap: pretty;
+    overflow-wrap: break-word;
   }
   .rich-text p,
   .rich-text ul,

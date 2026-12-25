@@ -88,7 +88,7 @@ export default function SectionHead({
           className={
             isFolioHead
               ? 'folio wrap-anywhere font-medium'
-              : 'font-heading text-h2 font-semibold text-text-primary'
+              : 'wrap-anywhere font-heading text-h2 font-semibold text-text-primary'
           }
         >
           {title}

@@ -299,9 +299,6 @@
   letter-spacing: var(--home-heading-tracking, var(--text-h2-tracking));
   text-transform: var(--home-heading-transform, none);
 }
-/* A long word breaks rather than running out of the window when the text is
-   at twice its size. */
-[data-home-look] .section-boundary h2 { overflow-wrap: anywhere; }
 /* The grounds run past the stage to the window's edges. */
 .page-surface:has([data-home-look]) { overflow-x: clip; }
 #main-content:has([data-home-look] > .page-section:last-child) { padding-block-end: 0; }
