@@ -17,7 +17,7 @@ import { useProfile } from '../contexts/ProfileContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
 import LoadingState from './LoadingState.jsx';
-import { REGISTRATION_STATUS_LABELS } from '../lib/registrationStatusLabels.js';
+import { NO_TICKET_LABEL, REGISTRATION_STATUS_LABELS, waitsForTicket } from '../lib/registrationStatusLabels.js';
 
 // [English, Spanish].
 const VISIBILITY_LABELS = {
@@ -35,7 +35,7 @@ const headingClass = 'font-heading text-h3 font-semibold text-text-primary';
 
 export default function ProfileSidebar() {
   const { features, badges: badgesConfig } = useEventConfig();
-  const { profile, status, needsProfileSetup, profileUnanswered } = useProfile();
+  const { profile, status, needsProfileSetup, profileUnanswered, attendeeAccess } = useProfile();
   const { text } = usePublicLanguage();
 
   if (status === 'signed-out') {
@@ -69,7 +69,7 @@ export default function ProfileSidebar() {
     );
   }
 
-  const registrationLabel = features.events === true ? null : REGISTRATION_STATUS_LABELS[profile?.registrationStatus] ?? null;
+  const registrationLabel = features.events === true ? null : waitsForTicket(profile, attendeeAccess) ? NO_TICKET_LABEL : REGISTRATION_STATUS_LABELS[profile?.registrationStatus] ?? null;
   const visibilityLabel = features.events === true ? null : VISIBILITY_LABELS[profile?.profileVisibility] ?? null;
   const predefinedBadgeCount = Array.isArray(profile?.badges) ? profile.badges.length : 0;
   const customBadgeCount = features.customBadges === true

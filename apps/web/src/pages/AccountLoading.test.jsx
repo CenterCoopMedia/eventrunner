@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({ user: null, loading: false, tickets: vi.fn(), 
 vi.mock('../contexts/AuthContext.jsx', async (original) => ({
   ...await original(), useAuth: () => ({ user: state.user, loading: state.loading }),
 }));
+vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => ({ profile: null, attendeeAccess: false }) }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig: { historicalDemo: false, name: 'Test event', timezone: 'UTC' }, features: { changeRequests: true } }),
 }));
