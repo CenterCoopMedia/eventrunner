@@ -144,7 +144,8 @@ function ticketForUpdate(current, ticket, unmappedCsvFields, fromFile = false) {
   if (fromFile && namesAnotherPerson(current, ticket)) {
     for (const field of ['email', 'firstName', 'lastName']) updated[field] = current[field] ?? null;
   }
-  const sameScope = current.provider === ticket.provider && (current.eventId ?? null) === ticket.eventId;
+  // A ticket without an event ID is of this event: a spreadsheet site gets the ID when it connects Stripe.
+  const sameScope = current.provider === ticket.provider && (current.eventId ?? ticket.eventId) === ticket.eventId;
   if (sameScope) {
     for (const field of unmappedCsvFields) {
       if (field === 'status' && !TICKET_STATUSES.includes(current.status)) continue;

@@ -2076,15 +2076,17 @@ If two Owners are on Stripe's page at the same time, the one who finishes first 
 | `failed` | The run stopped before it changed the site's settings to Stripe. The Owner can select **Connect Stripe** again. |
 | `done` | The site sells with Stripe. |
 
+An Owner who wants to use only the imported list leaves sales off and goes on importing on the Ticketing page. The site's register button and registration with an account stay off, because the site sells with Stripe now. To bring them back, follow **Back to spreadsheet tickets** below.
+
 If the run stops, the operators get one "Site needs attention" email. Read the run and fix the cause. Then run **Provision client** on `main` with the application id and `connect_stripe`. It is safe to run again. In the state `saved` you can also deploy the site with its next release.
 
 If the Owner disconnects Stripe on the Console before the site changes over, the Ticketing page says that Stripe is not connected and that paid ticket sales are closed, with **Connect Stripe again**. In the states `changing` and `saved` the site still changes over. After the change, the page says the same, and the Owner connects the same account again (12.5.1). To keep the site on spreadsheet tickets instead, set `EVENT_TICKETING_PROVIDER` back to `manual` in the site's GitHub environment before its next deploy.
 
-**Another account after the change-over.** The Console then takes only the same account. If Stripe refuses that account for good, the Ticketing page says "Stripe does not accept this account" and tells the Owner to contact support. To let the Owner use another account:
+**Back to spreadsheet tickets, or another account, after the change-over.** The Console then takes only the same account. If Stripe refuses that account for good, the Ticketing page says "Stripe does not accept this account" and tells the Owner to contact support. The way back is the same for both:
 
-1. Check in Stripe and in **Orders** that the site sold nothing with the old account.
-2. Set `EVENT_TICKETING_PROVIDER` to `manual` in the site's GitHub environment and deploy the site. It uses its spreadsheet tickets again.
-3. Set `stripeStart.state` on the application to `failed`. The Owner can then select **Connect Stripe** and choose another account.
+1. Check in Stripe and in **Orders** that the site has no paid order. A site on `manual` does not read payments or refunds from Stripe.
+2. Set `EVENT_TICKETING_PROVIDER` to `manual` in the site's GitHub environment and deploy the site. It uses its spreadsheet tickets again, with its register button.
+3. Set `stripeStart.state` on the application to `failed`, and delete `ticket_catalog/start` in the site's Firestore. The Ticketing page then offers **Connect Stripe** again, also for another account.
 
 Nobody has done this on a live site. Do it on the rehearsal site first.
 

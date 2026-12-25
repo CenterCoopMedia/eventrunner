@@ -783,11 +783,10 @@ export default function AdminTicketing() {
   const confirmedProvider = !statusBusy && statusError === null ? status?.provider : null;
   // The ticket button panel saves config/event, not provider data, so a
   // status refresh (a sync finishing, Refresh) must not unmount it and drop
-  // an unsaved edit: it keeps the last provider a status confirmed.
+  // an unsaved edit: it keeps the last provider a status confirmed. Set while
+  // rendering: an effect draws the panels below it first, and then moves them.
   const [buttonProvider, setButtonProvider] = useState(null);
-  useEffect(() => {
-    if (confirmedProvider) setButtonProvider(confirmedProvider);
-  }, [confirmedProvider]);
+  if (confirmedProvider && confirmedProvider !== buttonProvider) setButtonProvider(confirmedProvider);
 
   return (
     <div className="flex flex-col gap-md">
@@ -800,7 +799,9 @@ export default function AdminTicketing() {
       {buttonProvider ? <TicketButtonSettings call={call} provider={buttonProvider} /> : null}
       {confirmedProvider === 'stripe' ? <>
         <Suspense fallback={<AdminLoadingState recover label="Loading Stripe ticketing…" />}>
-          <StripeTicketingWorkspace call={call} account={status.stripeAccount} />
+          <StripeTicketingWorkspace call={call} account={status.stripeAccount} refreshToken={refreshToken}>
+            <ImportPanel call={call} onImported={onImported} />
+          </StripeTicketingWorkspace>
         </Suspense>
       </> : ['eventbrite', 'manual', 'none'].includes(confirmedProvider) ? <>
         <ImportPanel call={call} onImported={onImported} />
