@@ -39,6 +39,7 @@
 
 const { sectionStates } = require('shared/page');
 const { isStarterContent } = require('shared/seed');
+const { raiseContentVersions } = require('./contentVersions.cjs');
 
 const PAGES = 'cmsPages';
 const CONTENT = 'cmsContent';
@@ -206,6 +207,7 @@ async function syncSectionContent({ db }) {
     if (changes.length === 0) return { held, released };
     const batch = db.batch();
     for (const { doc, fields } of changes) batch.update(doc.ref, fields, { lastUpdateTime: doc.updateTime });
+    raiseContentVersions(batch, db, CONTENT);
     bindToSectionToken(batch, token);
     try {
       await batch.commit();

@@ -26,6 +26,7 @@
  */
 
 const { randomBytes } = require('node:crypto');
+const { requireRaisedVersions } = require('./contentVersionsFake.cjs');
 const { Filter } = require('firebase-admin/firestore');
 
 /** Structured clone that keeps Date instances as Dates. */
@@ -404,6 +405,7 @@ function makeFakeDb(seed = {}) {
           if (attempt >= maxAttempts) throw new Error('ABORTED: too much contention');
           continue;
         }
+        requireRaisedVersions(ops, (col, id) => colMap(col).has(id));
         for (const op of ops) applyWrite(op);
         return result;
       }
@@ -441,6 +443,7 @@ function makeFakeDb(seed = {}) {
               }
             }
           }
+          requireRaisedVersions(ops, (col, id) => colMap(col).has(id));
           for (const op of ops) applyWrite(op);
         },
       };

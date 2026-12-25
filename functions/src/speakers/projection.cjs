@@ -33,6 +33,7 @@ const { addressesToLink, linkSpeakerForEmail } = require('./accountLink.cjs');
 const {
   REBUILD_WAIT_MS, publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier,
 } = require('../cms/publisher.cjs');
+const { raiseContentVersions } = require('../cms/contentVersions.cjs');
 const { buildPublicSpeaker, isPubliclyVisibleSpeaker } = require('shared/speaker');
 
 const SPEAKERS = 'speakers';
@@ -99,6 +100,7 @@ function createSyncSpeakerPublic({ db, now = () => new Date(), log = console }) 
       if (!speakerSnap.exists || !isPubliclyVisibleSpeaker(speakerSnap.data())) {
         if (!publicSnap.exists) return { action: 'unchanged' };
         tx.delete(publicRef);
+        raiseContentVersions(tx, db, SPEAKERS_PUBLIC);
         return { action: 'deleted' };
       }
 
@@ -107,6 +109,7 @@ function createSyncSpeakerPublic({ db, now = () => new Date(), log = console }) 
         return { action: 'unchanged' };
       }
       tx.set(publicRef, { ...payload, speakerId, updatedAt: now() });
+      raiseContentVersions(tx, db, SPEAKERS_PUBLIC);
       return { action: 'written' };
     });
   };

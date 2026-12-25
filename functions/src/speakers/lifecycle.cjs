@@ -43,6 +43,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs');
 const { logAdminAction, isValidDocId, draftStamp } = require('../cms/store.cjs');
+const { raiseContentVersions } = require('../cms/contentVersions.cjs');
 const { SPEAKER_INVITES, invalidateInviteInTx } = require('./inviteTokens.cjs');
 
 const SPEAKERS = 'speakers';
@@ -53,12 +54,13 @@ const SESSION_DRAFTS = 'cmsSchedule_drafts';
 const USERS = 'users';
 
 /**
- * Firestore's per-transaction write ceiling. Reserve five writes for the
- * user link, projection, speaker record, logistics, and slug reservation.
+ * Firestore's per-transaction write ceiling. Reserve six writes for the
+ * user link, projection, speaker record, logistics, slug reservation, and
+ * content versions.
  * Sessions and invitation records share the remaining budget.
  */
 const MAX_TRANSACTION_WRITES = 500;
-const MAX_RELATED_WRITES = MAX_TRANSACTION_WRITES - 5;
+const MAX_RELATED_WRITES = MAX_TRANSACTION_WRITES - 6;
 
 /**
  * Read the account a speaker is linked to, INSIDE `tx`, so a caller can
@@ -256,6 +258,7 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, seen, actor, no
         if (Object.keys(clear).length) tx.set(userRef, { ...clear, updatedAt: at }, { merge: true });
       }
       tx.delete(publicRef);
+      raiseContentVersions(tx, db, SPEAKERS_PUBLIC, ...(sessions.length > 0 ? [SESSIONS] : []));
       tx.delete(speakerRef);
       tx.delete(db.collection('speaker_logistics').doc(speakerId));
       // Release the slug reservation (see profile.cjs findSlugOwner): a

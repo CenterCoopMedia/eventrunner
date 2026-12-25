@@ -33,6 +33,7 @@ const { sanitizeRichTextVariants } = require('./richText.cjs');
 const {
   ownVisible, liveSectionStates, holdsBlock, pageChangeHolds, holdsWork, sectionTokenRef, ensureSectionToken, bindToSectionToken,
 } = require('./sectionVisibility.cjs');
+const { raiseContentVersions } = require('./contentVersions.cjs');
 const { requireAvailableMediaReferences } = require('../media/referenceWrites.cjs');
 const {
   countsAfterPublish,
@@ -47,9 +48,10 @@ const { randomUUID } = require('node:crypto');
 
 const MAX_WRITES_PER_BATCH = 400;
 const WRITES_PER_DOC = 3; // live set + draft update + version-history append
-// The queue progress row, the pending-count row and, for pages and content
-// blocks, the section token write (sectionVisibility.cjs) may ride in the batch.
-const FIXED_WRITES_PER_CHUNK = 3;
+// The queue progress row, the pending-count row, the content versions and, for
+// pages and content blocks, the section token write (sectionVisibility.cjs)
+// may ride in the batch.
+const FIXED_WRITES_PER_CHUNK = 4;
 const DOCS_PER_CHUNK = Math.floor((MAX_WRITES_PER_BATCH - FIXED_WRITES_PER_CHUNK) / WRITES_PER_DOC);
 // Firestore's own cap. A page commits with the holds of the sections it
 // switches off (sectionVisibility.cjs), so pages publish one at a time and
@@ -338,6 +340,7 @@ async function deleteBoth({ db, tx = null, collection, docId, verify, actor, now
   await writePendingDelta({ db, tx, collection, delta: wasDirty ? -1 : 0, now });
   tx.delete(liveRef);
   tx.delete(draftRef);
+  if (liveSnap.exists) raiseContentVersions(tx, db, collection);
   const queueId = writeRemoval({ db, tx, collection, docId, live: liveSnap.data(), actor, at: new Date(now()) });
   // `existed` false: an earlier press already deleted both, so the caller
   // answers the same success and records nothing (#1790).
@@ -681,6 +684,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       }
 
       try {
+        if (chunkPublished.length > 0) raiseContentVersions(batch, db, collection, ...(holds.length > 0 ? ['cmsContent'] : []));
         if (token && chunkPublished.length > 0) bindToSectionToken(batch, token, offSections ? { offSections } : {});
         if (starterOnly) {
           await db.runTransaction(async (tx) => {

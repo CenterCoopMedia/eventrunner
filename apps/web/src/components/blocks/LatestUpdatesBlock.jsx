@@ -1,3 +1,4 @@
+import { updatesData } from '@generated/updatesData.js';
 import { DEFAULT_LATEST_UPDATES_COUNT, validLatestUpdatesCount } from 'shared/update';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { subscribeContentCollection } from '../../lib/contentSource.js';
@@ -10,14 +11,15 @@ const linkClass = 'break-words underline underline-offset-4';
 export function subscribeLatestUpdates(onNext, onSettled) {
   // Draft pages also link to published posts. One listener supplies all
   // Latest updates blocks on the current page.
-  return subscribeContentCollection('cmsUpdates', 'published', (docs) => {
+  const deliver = (docs) => {
     const updates = latestPublishedUpdates(docs);
     onNext((block) => {
       if (!updates.length) return [];
       const count = validLatestUpdatesCount(block.count) ? block.count : DEFAULT_LATEST_UPDATES_COUNT;
       return [{ ...block, updates: updates.slice(0, count) }];
     });
-  }, undefined, onSettled);
+  };
+  return subscribeContentCollection('cmsUpdates', 'published', deliver, undefined, onSettled, () => deliver(updatesData));
 }
 
 export default function LatestUpdatesBlock({ block }) {

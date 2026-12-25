@@ -176,6 +176,7 @@ const EXCLUDED_REASONS = Object.freeze({
 const EXCLUDED_CONFIG = Object.freeze({
   bootstrap: 'admin allowlist',
   providers: 'provider selection is Tier A for the new project',
+  content_versions: 'operational records',
 });
 
 // A Storage object, by download URL or by a path in one of the bucket's

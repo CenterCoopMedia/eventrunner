@@ -69,7 +69,8 @@ export default function TimelineDetails({ timeline, className }) {
     // History and other Timeline placements can link to a session from a
     // route that doesn't read the schedule. Listen only while that link is in use.
     if (!needsSchedule) return undefined;
-    return subscribeContentCollection('cmsSchedule', 'published', setLiveSchedule);
+    // `scheduleData` below is the built-in copy while that is current.
+    return subscribeContentCollection('cmsSchedule', 'published', setLiveSchedule, undefined, undefined, () => {});
   }, [needsSchedule]);
 
   const content = { readSource, getPublicPage, scheduleData: (needsSchedule && liveSchedule) || scheduleData };

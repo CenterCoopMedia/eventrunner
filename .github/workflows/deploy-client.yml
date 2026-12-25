@@ -502,6 +502,13 @@ jobs:
           EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}
         run: node scripts/migrate-email-logos.cjs
 
+      # Runs after the functions deploy, so every function that changes public
+      # content raises its version before a build trusts the versions.
+      - name: Let builds use the content versions
+        env:
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+        run: node scripts/track-content-versions.cjs
+
   publisher:
     name: Update the site-publisher Cloud Run job
     needs: [guard, shared, validate-env]

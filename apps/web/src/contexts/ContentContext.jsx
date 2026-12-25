@@ -33,6 +33,10 @@
 //     like every collection above, so an entry published from the admin
 //     appears without a rebuild.
 //
+// A collection that did not change after the build is not read at all
+// (lib/contentVersions.js). Its overlay slot stays null and its name is in
+// `current`: the snapshot is then the live answer.
+//
 // `loading` stays false for snapshot-first consumers. `isPending(stream)`
 // says a route's live answer has not arrived yet, so a page whose snapshot
 // lacks what it shows waits for Firestore instead of drawing an empty or
@@ -64,11 +68,27 @@ const ContentContext = createContext(null);
 
 const EMPTY_OVERLAY = {
   cmsContent: null, cmsPages: null, cmsUpdates: null, cmsSchedule: null,
-  cmsOrganizations: null, cmsTimeline: null, speakers: null, settled: [],
+  cmsOrganizations: null, cmsTimeline: null, speakers: null, settled: [], current: [],
 };
 
 // The overlay slot a stream fills.
 const overlayKey = (name) => (name === 'speakers_public' ? 'speakers' : name);
+
+/** Whether a stream has its live answer: its documents, or word that the copy is current. */
+const hasAnswer = (overlay, name) => overlay[overlayKey(name)] != null || overlay.current.includes(name);
+
+// Firestore answers in document id order, and where a page does not sort (the
+// schedule's format filters) or two orders tie, that order shows. The copy is
+// put in the same order, so it reads as the live answer does. The demo has no
+// live answer and keeps the order of its files.
+const byId = (a, b) => (a < b ? -1 : 1);
+const inLiveOrder = (docs) => (IS_DEMO ? docs : [...docs].sort((a, b) => byId(a.id, b.id)));
+const copiedContent = Object.entries(snapshotSiteContent);
+if (!IS_DEMO) copiedContent.sort(([a], [b]) => byId(a, b));
+const copiedPages = inLiveOrder(snapshotPages);
+const copiedUpdates = inLiveOrder(snapshotUpdates);
+const copiedSchedule = inLiveOrder(snapshotScheduleData);
+const copiedOrganizations = inLiveOrder(snapshotOrganizationsData);
 
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
 
@@ -199,24 +219,24 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
     const storedContent =
       overlay.cmsContent != null
         ? overlay.cmsContent.map((doc) => [doc.id, publicContentDoc(doc)])
-        : Object.entries(snapshotSiteContent);
+        : copiedContent;
     const siteContent = Object.fromEntries(storedContent.map(([id, block]) => [id, withSettings(block, eventConfig)]));
     // A switched-off section and its blocks are not part of the public site.
     // Live documents already hold its blocks (functions/src/cms/
     // sectionVisibility.cjs); a draft preview reads the editors' own copies,
     // so the blocks are dropped here too. publicContentDoc drops the section.
     const offSections = offSectionIds(overlay.cmsPages ?? []);
-    const pages = (overlay.cmsPages != null ? overlay.cmsPages.map(publicContentDoc) : snapshotPages)
+    const pages = (overlay.cmsPages != null ? overlay.cmsPages.map(publicContentDoc) : copiedPages)
       .slice()
       .sort(byOrder);
-    const updates = (overlay.cmsUpdates ?? (readSource === 'published' ? snapshotUpdates : []))
+    const updates = (overlay.cmsUpdates ?? (readSource === 'published' ? copiedUpdates : []))
       .slice()
       .sort(byOrder);
-    const scheduleData = overlay.cmsSchedule != null ? overlay.cmsSchedule : snapshotScheduleData;
+    const scheduleData = overlay.cmsSchedule != null ? overlay.cmsSchedule : copiedSchedule;
     const organizationsData =
       overlay.cmsOrganizations != null
         ? sanitizeOrganizationDocs(overlay.cmsOrganizations)
-        : snapshotOrganizationsData;
+        : copiedOrganizations;
     // Same != null rule as every other overlay: an empty live result is a
     // real answer (every speaker was removed or unapproved) and must empty
     // the directory; only "no result yet" or a listener error keeps the
@@ -232,14 +252,8 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
     const blocks = Object.values(siteContent).filter((block) => !offSections.has(block?.section));
     const pageHasTimelineBlock = (page) => blocks.some((block) => block?.blockType === 'timeline'
       && isDrawable(block) && page?.sections?.some((section) => section?.id === block.section));
-    const live = Boolean(
-      overlay.cmsContent != null ||
-        overlay.cmsPages != null ||
-        overlay.cmsSchedule != null ||
-        overlay.cmsOrganizations != null ||
-        overlay.cmsTimeline != null ||
-        overlay.speakers != null,
-    );
+    const live = ['cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline', 'speakers_public']
+      .some((name) => hasAnswer(overlay, name));
 
     const getBlock = (section, field) => {
       const block = offSections.has(section) ? null : siteContent[`${section}__${field}`] ?? null;
@@ -294,9 +308,9 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
       readSource,
       publicPagesConfirmed: readSource === 'published' && publicPagesConfirmed,
       source: live ? 'live' : 'snapshot',
-      contentSource: overlay.cmsContent != null ? 'live' : 'snapshot',
-      languageRecordsReady: overlay.cmsPages != null && overlay.cmsContent != null
-        && (!languageNeedsSchedule || overlay.cmsSchedule != null),
+      contentSource: hasAnswer(overlay, 'cmsContent') ? 'live' : 'snapshot',
+      languageRecordsReady: hasAnswer(overlay, 'cmsPages') && hasAnswer(overlay, 'cmsContent')
+        && (!languageNeedsSchedule || hasAnswer(overlay, 'cmsSchedule')),
       siteContent,
       pages,
       updates,
@@ -350,9 +364,14 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
           prev.settled.includes(name) ? prev : { ...prev, settled: [...prev.settled, name] }
         ));
       };
+      const onCurrent = () => {
+        if (active && session.active) setOverlay((prev) => (
+          prev.current.includes(name) ? prev : { ...prev, current: [...prev.current, name] }
+        ));
+      };
       const unsubscribe = name === 'speakers_public'
-        ? subscribeSpeakersPublic(onNext, onSettled)
-        : subscribeContentCollection(name, readSource, onNext, onConfirmed, onSettled);
+        ? subscribeSpeakersPublic(onNext, onSettled, onCurrent)
+        : subscribeContentCollection(name, readSource, onNext, onConfirmed, onSettled, onCurrent);
       session.subscriptions.set(name, () => {
         active = false;
         unsubscribe?.();
@@ -381,7 +400,7 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
       && pageCollections.every((name) => !streamAnswers(name) || overlay.settled.includes(name)),
     setLatestUpdatesPending,
     isPending: (name) => neededCollections.includes(name) && streamAnswers(name)
-      && overlay[overlayKey(name)] == null,
+      && !hasAnswer(overlay, name),
     retry: (name) => sessionRef.current.retry(name),
   }), [value, pageCollections, neededCollections, overlay, latestUpdatesPending]);
 

@@ -14,6 +14,8 @@
 import { subscribeToFirebase } from './firebaseLoader.js';
 import { SERVER_CONFIRMATION, skipEmptyCache, subscribeWithRetry } from './retrySubscription.js';
 import { IS_DEMO } from './demoMode.js';
+import { copyMayBeCurrent, watchContentVersion } from './contentVersions.js';
+import { loadSpeakerSnapshot } from './speakerSnapshot.js';
 import { recordPublicRead, readSavedPublicBuild } from './savedPublicBuild.js';
 
 // Static demo build: report local updates and keep other snapshots in charge.
@@ -39,6 +41,39 @@ export const streamAnswers = (name) => (IS_DEMO
   : !(readSavedPublicBuild() && globalThis.navigator?.onLine === false));
 
 /**
+ * Read a published collection only when it changed after the page was built.
+ * `onCurrent` says that the built-in copy is the published content; a caller
+ * without it always reads the collection. A later change attaches the
+ * collection for the rest of the subscription.
+ */
+function subscribeWhenChanged(name, attach, { onCurrent, onConfirmed, onSettled, load, saved }) {
+  if (!onCurrent || !copyMayBeCurrent(name)) return attach();
+  let active = true;
+  let stop = null;
+  const read = () => { if (active) stop ??= attach(); };
+  const current = () => {
+    if (!active || stop) return;
+    if (saved) recordPublicRead(name, 'server');
+    onCurrent();
+    onConfirmed?.(true);
+    onSettled?.();
+  };
+  const unwatch = watchContentVersion(name, {
+    onCurrent: () => { if (load) load().then(current, read); else current(); },
+    onChanged: read,
+    onCached: () => {
+      if (saved) recordPublicRead(name, 'cache');
+      onConfirmed?.(false);
+    },
+  });
+  return () => {
+    active = false;
+    unwatch();
+    stop?.();
+  };
+}
+
+/**
  * Subscribe to `speakers_public`, the one-way projection of the canonical
  * speaker store (ADR 0001, decision 8).
  *
@@ -53,11 +88,13 @@ export const streamAnswers = (name) => (IS_DEMO
  * draft revision of a speaker to preview.
  *
  * @param {(docs: Array<object>) => void} onNext receives `{ id, ...data }`
+ * @param {() => void} [onSettled]
+ * @param {() => void} [onCurrent] see subscribeWhenChanged; the copy is loaded by then
  */
-export function subscribeSpeakersPublic(onNext, onSettled) {
+export function subscribeSpeakersPublic(onNext, onSettled, onCurrent) {
   if (IS_DEMO) return NO_OVERLAY;
   const saved = Boolean(readSavedPublicBuild());
-  return subscribeToFirebase(({ db, collection, onSnapshot }) => {
+  const attach = () => subscribeToFirebase(({ db, collection, onSnapshot }) => {
     // Every answer reports its read status; only the content is guarded.
     const deliver = skipEmptyCache((snapshot) => {
       if (saved && snapshot.metadata?.fromCache === true) return;
@@ -78,6 +115,7 @@ export function subscribeSpeakersPublic(onNext, onSettled) {
       },
     );
   }, onSettled);
+  return subscribeWhenChanged('speakers_public', attach, { onCurrent, onSettled, load: loadSpeakerSnapshot, saved });
 }
 
 /**
@@ -95,8 +133,10 @@ export function subscribeSpeakersPublic(onNext, onSettled) {
  * @param {'published'|'draft'} readSource
  * @param {(docs: Array<object>) => void} onNext
  * @param {(confirmed: boolean) => void} [onConfirmed]
+ * @param {() => void} [onSettled]
+ * @param {() => void} [onCurrent] see subscribeWhenChanged; published reads only
  */
-export function subscribeContentCollection(name, readSource, onNext, onConfirmed, onSettled) {
+export function subscribeContentCollection(name, readSource, onNext, onConfirmed, onSettled, onCurrent) {
   if (IS_DEMO) {
     if (!streamAnswers(name)) return NO_OVERLAY;
     let active = true;
@@ -114,7 +154,7 @@ export function subscribeContentCollection(name, readSource, onNext, onConfirmed
     return () => { active = false; };
   }
   const saved = readSource === 'published' && Boolean(readSavedPublicBuild());
-  return subscribeToFirebase(({ db, collection, onSnapshot, query, where }) => {
+  const attach = () => subscribeToFirebase(({ db, collection, onSnapshot, query, where }) => {
     const target =
       readSource === 'draft'
         ? collection(db, `${name}_drafts`)
@@ -149,4 +189,6 @@ export function subscribeContentCollection(name, readSource, onNext, onConfirmed
       },
     );
   }, onSettled);
+  return readSource === 'published'
+    ? subscribeWhenChanged(name, attach, { onCurrent, onConfirmed, onSettled, saved }) : attach();
 }

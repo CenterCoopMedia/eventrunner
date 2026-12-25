@@ -264,7 +264,7 @@ function buildOgHtml({ template, meta }) {
   // pattern and inject the matched text instead of itself.
   html = TITLE_RE.test(html) ? html.replace(TITLE_RE, () => `<title>${title}</title>`) : html;
   const metaOnly = tags.replace(/^<title>.*<\/title>\n\s*/, '') + oldCopyTag(meta.oldCopy)
-    + pitchCallTag(meta.pitchCall, escapeHtml) + ticketButtonTag(meta.ticketButton, escapeHtml) + liveUpdatesTag(meta.hasLiveUpdates);
+    + contentVersionsTag(meta.contentVersions, escapeHtml) + pitchCallTag(meta.pitchCall, escapeHtml) + ticketButtonTag(meta.ticketButton, escapeHtml) + liveUpdatesTag(meta.hasLiveUpdates);
   html = HEAD_CLOSE_RE.test(html)
     ? html.replace(HEAD_CLOSE_RE, () => `    ${metaOnly}\n  </head>`)
     : `${html}\n${metaOnly}`;
@@ -314,7 +314,7 @@ const { withSettings } = require('shared/settingsContent');
 const { isValidDocId } = require('../cms/store.cjs');
 const { readComingSoon } = require('../cms/launch.cjs');
 const {
-  readOldCopy, oldCopyTag, readNewerPitchCall, pitchCallTag, readTicketButton, ticketButtonTag, readHasLiveUpdates, liveUpdatesTag,
+  readOldCopy, oldCopyTag, readContentVersions, contentVersionsTag, readNewerPitchCall, pitchCallTag, readTicketButton, ticketButtonTag, readHasLiveUpdates, liveUpdatesTag,
 } = require('./oldCopy.cjs');
 
 /**
@@ -371,8 +371,9 @@ function createUpdatesMetaHandler({
       meta.icon = resolveIcon({ config, publicBase });
 
       const template = withLoadingScreen(await fetchTemplateFn({ publicBase, now }), { config, mount });
-      [meta.oldCopy, meta.pitchCall, meta.ticketButton, meta.hasLiveUpdates] = await Promise.all([
-        readOldCopy({ db, template, log }), readNewerPitchCall({ db, template, log }),
+      const oldCopy = readOldCopy({ db, template, log });
+      [meta.oldCopy, meta.contentVersions, meta.pitchCall, meta.ticketButton, meta.hasLiveUpdates] = await Promise.all([
+        oldCopy, oldCopy.then((mark) => readContentVersions({ db, oldCopy: mark, log })), readNewerPitchCall({ db, template, log }),
         readTicketButton({ db, config, now, log }), readHasLiveUpdates({ db, config, log }),
       ]);
       const html = buildOgHtml({ template, meta });
@@ -1469,6 +1470,7 @@ function buildRouteHtml({ template, meta }) {
     tags.push(`<link rel="alternate" hreflang="${escapeHtml(locale)}" href="${escapeHtml(href)}">`);
   }
   if (meta.oldCopy) tags.push(oldCopyTag(meta.oldCopy));
+  if (meta.contentVersions) tags.push(contentVersionsTag(meta.contentVersions, escapeHtml));
   if (meta.pitchCall) tags.push(pitchCallTag(meta.pitchCall, escapeHtml));
   if (meta.ticketButton) tags.push(ticketButtonTag(meta.ticketButton, escapeHtml));
   if (meta.hasLiveUpdates) tags.push(liveUpdatesTag(true));
@@ -1615,6 +1617,7 @@ function createRouteMetaHandler({
 
       // Beside the route's own reads; neither rejects.
       const oldCopy = readOldCopy({ db, template, log });
+      const contentVersions = oldCopy.then((mark) => readContentVersions({ db, oldCopy: mark, log }));
       const pitchCall = readNewerPitchCall({ db, template, log });
       const ticketButton = readTicketButton({ db, config, now, log });
       const hasLiveUpdates = readHasLiveUpdates({ db, config, log });
@@ -1665,6 +1668,7 @@ function createRouteMetaHandler({
         now,
       });
       meta.oldCopy = await oldCopy;
+      meta.contentVersions = await contentVersions;
       meta.pitchCall = await pitchCall;
       meta.ticketButton = await ticketButton;
       meta.hasLiveUpdates = await hasLiveUpdates;

@@ -37,6 +37,7 @@ const { ConfirmationConflict, mergeOpenedFields } = require('../core/confirmatio
 const { isKnownBlockType } = require('shared/blockTypes');
 const { isAlreadyExistsError, requireSeenRecord } = require('./store.cjs');
 const { publisherNotificationSecrets, requestRemovalRebuild, withPublisherNotifier } = require('./publisher.cjs');
+const { raiseContentVersions } = require('./contentVersions.cjs');
 const { pageChangeHolds, sectionTokenRef, ensureSectionToken } = require('./sectionVisibility.cjs');
 const { PAGE_TEMPLATE_IDS, isKnownPageTemplate } = require('shared/pageTemplates');
 const { requireAdmin } = require('../core/auth.cjs');
@@ -572,6 +573,7 @@ function createDeletePageHandler({
           now,
         });
         for (const { doc, fields } of holds) tx.update(doc.ref, fields);
+        if (holds.length > 0) raiseContentVersions(tx, db, 'cmsContent');
         tx.update(token.ref, { updatedAt: new Date(now()), ...(offSections ? { offSections } : {}) });
         return result;
       });

@@ -10,6 +10,7 @@
  * A current copy gets no mark, so it paints as fast as before.
  */
 
+const { COPIED_COLLECTIONS, contentVersionsRef } = require('../cms/contentVersions.cjs');
 const { publicPitchCall } = require('shared/pitch');
 const { ticketButtonCopy } = require('shared/ticketCommerce');
 
@@ -45,6 +46,26 @@ async function readOldCopy({ db, template, log = console }) {
     return [publishes, speakers].some(({ docs }) => toMillis(docs[0]?.data().updatedAt) > copiedAt) ? 'content' : null;
   } catch (err) {
     log.error('could not compare the built-in copy with the site', err);
+    return null;
+  }
+}
+
+/**
+ * The present content versions for a page whose copy is old, so the page reads
+ * only the collections that changed, and reads them at once
+ * (apps/web/src/lib/contentVersions.js). Null for a current copy, or a site
+ * that does not track them.
+ *
+ * @param {{ db: object, oldCopy: string|null, log?: { error: Function } }} deps
+ */
+async function readContentVersions({ db, oldCopy, log = console }) {
+  if (!oldCopy) return null;
+  try {
+    const data = (await contentVersionsRef(db).get()).data();
+    if (data?.tracked !== true) return null;
+    return Object.fromEntries(COPIED_COLLECTIONS.filter((name) => data[name]).map((name) => [name, data[name]]));
+  } catch (err) {
+    log.error('could not read the content versions', err);
     return null;
   }
 }
@@ -108,6 +129,10 @@ async function readHasLiveUpdates({ db, config, log = console }) {
 /** The mark for the served head, or '' for none. */
 const oldCopyTag = (oldCopy) => (oldCopy ? `<meta name="eventrunner-old-copy" content="${oldCopy}">` : '');
 
+/** The content versions for the served head, or '' for none. */
+const contentVersionsTag = (versions, escape) => (versions
+  ? `<meta name="eventrunner-content-versions" content="${escape(JSON.stringify(versions))}">` : '');
+
 /** The current call for the served head, or '' for none. `escape` makes an attribute value. */
 const pitchCallTag = (call, escape) => (call
   ? `<meta name="eventrunner-pitch-call" content="${escape(JSON.stringify(call))}">` : '');
@@ -120,5 +145,5 @@ const ticketButtonTag = (button, escape) => (button
 const liveUpdatesTag = (has) => (has ? '<meta name="eventrunner-live-updates" content="yes">' : '');
 
 module.exports = {
-  readOldCopy, oldCopyTag, readNewerPitchCall, pitchCallTag, readTicketButton, ticketButtonTag, readHasLiveUpdates, liveUpdatesTag,
+  readOldCopy, oldCopyTag, readContentVersions, contentVersionsTag, readNewerPitchCall, pitchCallTag, readTicketButton, ticketButtonTag, readHasLiveUpdates, liveUpdatesTag,
 };
