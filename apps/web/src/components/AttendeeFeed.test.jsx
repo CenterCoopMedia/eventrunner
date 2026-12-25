@@ -853,6 +853,18 @@ describe('the post composer', () => {
     expect(screen.queryByText('Loading the post form…')).not.toBeInTheDocument();
   });
 
+  it('counts the characters from 1,800 on, and names the count from the field', async () => {
+    renderFeed();
+    await openFeedAs(makeUser('ada'));
+    const field = await screen.findByRole('textbox', { name: 'Write a post' });
+    expect(field).not.toHaveAccessibleDescription();
+    type(field, 'x'.repeat(1799));
+    expect(screen.queryByText(/of 2,000 characters/)).toBeNull();
+    type(field, 'x'.repeat(1800));
+    expect(screen.getByText('1,800 of 2,000 characters')).toBeInTheDocument();
+    expect(field).toHaveAccessibleDescription('1,800 of 2,000 characters');
+  });
+
   it('refuses blank and over-limit text in the form, keeps the draft, and moves focus to the field', async () => {
     renderFeed();
     await openFeedAs(makeUser('ada'));
@@ -1137,6 +1149,13 @@ describe('the thread page', () => {
       { orderBy: ['createdAt', 'asc'] },
       { limit: 50 },
     ]);
+  });
+
+  it('leads back to the feed itself where people come first', async () => {
+    renderThread();
+    await openFeedAs(makeUser('ada'));
+    pushDoc('config/theme', { attendeesPage: 'people-first' });
+    expect(screen.getByRole('link', { name: 'Back to the attendee feed' })).toHaveAttribute('href', '/attendees#attendee-feed-title');
   });
 
   it('an active thread: Report on every entry, removed replies as placeholders, and a reply that names its parent', async () => {

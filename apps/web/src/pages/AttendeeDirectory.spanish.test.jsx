@@ -30,7 +30,7 @@ const { default: AuthContext } = await import('../contexts/AuthContext.jsx');
 
 const SPANISH = { ...englishLanguage, language: 'es', available: ['en', 'es'], text: (_english, spanish) => spanish };
 const ana = { id: 'ana', displayName: 'Ana Prueba', organization: 'Example Desk', speakerId: 's1', customBadges: ['Night owl'], profileVisibility: 'public' };
-const beto = { id: 'beto', displayName: 'Beto Prueba', profileVisibility: 'public' };
+const beto = { id: 'beto', displayName: 'Beto Prueba', organization: 'Second Desk', profileVisibility: 'public' };
 
 function open(path, { on = {}, people = [ana, beto], who = {} } = {}) {
   event.value = {

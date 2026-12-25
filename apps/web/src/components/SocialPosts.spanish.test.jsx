@@ -28,6 +28,7 @@ describe('attendee posts in Spanish', () => {
     fireEvent.click(button);
     expect(await screen.findByText('Escribe algo antes de enviar.')).toBeInTheDocument();
     fireEvent.change(field, { target: { value: 'x'.repeat(2001) } });
+    expect(screen.getByText('2,001 de 2,000 caracteres')).toBeInTheDocument();
     fireEvent.click(button);
     expect(await screen.findByText('Acorta el texto a 2,000 caracteres o menos. Tiene 2,001.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Descartar borrador' }));

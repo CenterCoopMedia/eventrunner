@@ -183,6 +183,7 @@ export const theme = {
   density: 'comfortable',
   mode: 'light',
   scheduleLayout: 'list',
+  attendeesPage: 'feed-first',
   header: 'masthead',
   logos: {
     primary: 'branding/nclocal-logo.png',

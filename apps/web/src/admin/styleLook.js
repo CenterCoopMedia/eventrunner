@@ -42,7 +42,9 @@ export function styleLook(form) {
   const recommended = recommendedConfiguration(form.preset);
   if (!recommended) return null;
   const { optionPicks } = recommended;
-  const siteStyle = Object.fromEntries(Object.keys(THEME_SITE_STYLE_FIELDS).map((field) => [field, recommended[field]]));
+  // What comes first on the Attendees page is no part of a look.
+  const siteStyle = Object.fromEntries(Object.keys(THEME_SITE_STYLE_FIELDS)
+    .filter((field) => field !== 'attendeesPage').map((field) => [field, recommended[field]]));
   const set = { ...siteStyle, ...LOOK_RESETS };
   const changes = [];
   if (!samePicks(form.optionPicks, optionPicks)) changes.push({ field: 'optionPicks', value: optionPicks });

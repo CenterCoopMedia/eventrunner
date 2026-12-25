@@ -36,11 +36,13 @@ function FormReady({ onReady }) {
 }
 
 /**
- * @param {{ onFailedChange?: (failed: boolean) => void, onWaitingChange?: (waiting: boolean) => void }} props
+ * @param {{ onFailedChange?: (failed: boolean) => void, onWaitingChange?: (waiting: boolean) => void,
+ *           onOpenChange?: (open: boolean) => void }} props
  *   `onWaitingChange` says whether the feed still waits for the reader's
- *   access, its first posts or its form (#2385).
+ *   access, its first posts or its form (#2385); `onOpenChange` whether this
+ *   reader may read it.
  */
-export default function AttendeeFeed({ onFailedChange, onWaitingChange }) {
+export default function AttendeeFeed({ onFailedChange, onWaitingChange, onOpenChange }) {
   const { text } = usePublicLanguage();
   const { access, resolving, compose, feedKey, user, activeKey } = useSocialAccess();
   const [formReady, setFormReady] = useState(false);
@@ -69,6 +71,10 @@ export default function AttendeeFeed({ onFailedChange, onWaitingChange }) {
   useLayoutEffect(() => {
     onWaitingChange?.(waiting);
   }, [onWaitingChange, waiting]);
+  const open = access === 'open';
+  useLayoutEffect(() => {
+    onOpenChange?.(open);
+  }, [onOpenChange, open]);
 
   useEffect(() => {
     if (feedKey === null) return undefined;

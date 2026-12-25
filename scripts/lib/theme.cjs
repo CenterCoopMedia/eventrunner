@@ -265,6 +265,8 @@ function defaultTheme() {
     // The same for the schedule (#2745): session cards put the first session
     // higher on the first screen than the list and its controls.
     scheduleLayout: 'cards',
+    // The same for the Attendees page (#2745): people open it to find a person.
+    attendeesPage: 'people-first',
     logos: { ...PLACEHOLDER_LOGOS },
   };
 }

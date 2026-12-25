@@ -32,13 +32,21 @@
 // the letter heads are the same folio-on-a-rule standing head the schedule
 // gives a day.
 //
+// WHAT COMES FIRST is the organizer's choice (config/theme.attendeesPage,
+// #2745). People first: the index leads, and the private feed is beside it
+// under the reader's own card, or after both on a narrow screen, where a link
+// beside the title leads to it. Feed first is the page of a site that never
+// chose: the feed stands over the index in the one column.
+//
 // Custom badge reports (ADR 0011 section 6, issue #1534): as on a profile,
 // a signed-in viewer gets a "Report" control after each custom badge of
 // someone else's entry when a report there is stored, and the run-time
 // report address shows once above the index.
-import { memo, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useContext, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { canStoreCustomBadgeReport, validateCustomBadges } from 'shared/badges';
+import { resolveSiteStyle } from 'shared/themeAppearance';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
@@ -59,7 +67,8 @@ import SearchField from '../components/forms/SearchField.jsx';
 import FilterGroup from '../components/forms/FilterGroup.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import Tag from '../components/editorial/Tag.jsx';
-import { primaryActionClass, textControlStateClass } from '../components/controlClasses.js';
+import { primaryActionClass, quietActionClass, textControlStateClass } from '../components/controlClasses.js';
+import { rowActionClass } from '../components/session/sessionActionClass.js';
 import AuthContext from '../contexts/AuthContext.jsx';
 import CustomBadgeReportPanel from '../components/CustomBadgeReportPanel.jsx';
 import { badgeReportContact } from '../lib/badgeReportContact.js';
@@ -159,7 +168,7 @@ function useDirectoryFilters(scope) {
 
 /** The longest the profile card waits for the list on a narrow screen. */
 const CARD_WAIT_MS = 10_000;
-/** The longest the directory or the feed above it waits for the other (#2385). */
+/** The longest one of the directory and the feed waits for the other (#2385). */
 const PAIR_WAIT_MS = 3_000;
 
 /**
@@ -317,9 +326,33 @@ const DirectoryIndex = memo(function DirectoryIndex({ profiles, badgesConfig, sh
   );
 });
 
+/**
+ * A filter that a phone folds behind one line with its value, so the first
+ * names stay on the first screen. From 640px on it stands open as it is.
+ */
+function PhoneFold({ folds, label, value, children }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  if (!folds) return <div className="flex-1">{children}</div>;
+  return (
+    <div className="w-full sm:w-auto sm:flex-1">
+      <button type="button" className={`${quietActionClass} w-full sm:hidden`} aria-expanded={open} aria-controls={id} onClick={() => setOpen((shown) => !shown)}>
+        <span className="line-clamp-2 min-w-0 flex-1 text-start [overflow-wrap:anywhere]">{label}: {value}</span>
+        <svg className={`h-[1em] w-[1em] flex-none${open ? ' rotate-180' : ''}`} aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <path d="m4 6 4 4 4-4" />
+        </svg>
+      </button>
+      {/* The line above names the group on a phone, so its own name is for a screen reader there. */}
+      <div id={id} className={`max-sm:[&>fieldset]:border-t-0 max-sm:[&_legend]:sr-only ${open ? 'motion-enter' : 'max-sm:hidden'}`}>{children}</div>
+    </div>
+  );
+}
+
 export default function Attendees() {
   const { text } = usePublicLanguage();
-  const { features, badges: badgesConfig, eventConfig } = useEventConfig();
+  const { search } = useLocation();
+  const { features, badges: badgesConfig, eventConfig, theme } = useEventConfig();
+  const peopleFirst = resolveSiteStyle(theme).attendeesPage === 'people-first';
   const { uid, status, attendeeAccess } = useProfile();
   // Outside an AuthProvider (isolated tests) there is no reporter.
   const authUser = useContext(AuthContext)?.user ?? null;
@@ -338,6 +371,7 @@ export default function Attendees() {
   // A failed attendee feed keeps the route from saying it finished loading.
   const [feedFailed, setFeedFailed] = useState(false);
   const [feedWaiting, setFeedWaiting] = useState(false);
+  const [feedOpen, setFeedOpen] = useState(false);
   // Once the page has drawn, a later access change never hides it again.
   const [drawn, setDrawn] = useState(false);
 
@@ -407,10 +441,15 @@ export default function Attendees() {
   );
   const reportContact = anyCustomBadge ? badgeReportContact(eventConfig?.legal) : null;
   // A saved selection may refer to a group that has since disappeared.
+  // One organization is no choice, so the filter starts at two.
+  const filtersOrganizations = organizationOptions.length > 1;
   const organizations = useMemo(
-    () => filters.organizations.filter((value) => organizationOptions.some((option) => option.value === value)),
-    [filters.organizations, organizationOptions],
+    () => (filtersOrganizations ? filters.organizations.filter((value) => organizationOptions.some((option) => option.value === value)) : []),
+    [filters.organizations, filtersOrganizations, organizationOptions],
   );
+  const organizationsOn = organizations.length === 0 ? text('all', 'todas')
+    : organizations.length === 1 ? organizationOptions.find((option) => option.value === organizations[0]).label
+      : text(`${organizations.length} on`, `${organizations.length} activas`);
   // The folded search text, rebuilt only when the directory changes — not
   // per keystroke.
   const searchIndex = useMemo(() => {
@@ -429,9 +468,10 @@ export default function Attendees() {
   // Conflating them tells a visitor nobody signed up while the query is
   // still in flight.
   const loading = profiles === null && !failed;
-  // The feed sits above the directory, so the two are drawn together: a feed
-  // that came later would push down the names a reader is about to select.
-  const holdForFeed = !drawn && feedWaiting;
+  // A feed above the directory is drawn together with it: a feed that came
+  // later would push down the names a reader is about to select. Beside or
+  // after the directory it moves nothing, so the names never wait for it.
+  const holdForFeed = !peopleFirst && !drawn && feedWaiting;
   useEffect(() => {
     if (drawn || (loading && feedWaiting)) return undefined;
     if (!loading && !feedWaiting) {
@@ -446,10 +486,12 @@ export default function Attendees() {
   useRouteResult(directoryEnabled && !signedOutWithNothingToSee && !failed && !feedFailed);
   useRouteSignIn(directoryEnabled && signedOutWithNothingToSee, text('Sign in to see who’s attending.', 'Inicia sesión para ver quién asiste.'));
 
+  const title = <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Attendees', 'Asistentes')}</h1>;
+
   if (!directoryEnabled) {
     return (
       <>
-      <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Attendees', 'Asistentes')}</h1>
+      {title}
       <EmptyState
         title={text('This event doesn’t have an attendee directory', 'Este evento no tiene un directorio de asistentes')}
         description={text('Everything else about the event is on the home page.', 'Encontrarás todo lo demás del evento en la página de inicio.')}
@@ -462,7 +504,7 @@ export default function Attendees() {
   if (signedOutWithNothingToSee) {
     return (
       <>
-      <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Attendees', 'Asistentes')}</h1>
+      {title}
       <EmptyState
         title={text('Sign in to see who’s attending', 'Inicia sesión para ver quién asiste')}
         description={text('The attendee directory is open to registered attendees and speakers.', 'El directorio está abierto a asistentes con inscripción y a ponentes.')}
@@ -476,10 +518,38 @@ export default function Attendees() {
     );
   }
 
+  // The private feed (issue #788). It renders nothing, and asks for nothing,
+  // unless the feature is live and this reader has a current grant; the
+  // directory is unchanged either way. While the drawn directory waits for it,
+  // it marks the page as loading, so the footer stays back (index.css).
+  const feedHeld = !drawn && (feedWaiting || (loading && !peopleFirst));
+  const holdsFooter = feedHeld && !loading;
+  const feed = (
+    <div hidden={feedHeld} data-page-load={holdsFooter ? '' : undefined} data-loading-stage={holdsFooter ? 'initial' : undefined}>
+      <AttendeeFeed onFailedChange={setFeedFailed} onWaitingChange={setFeedWaiting} onOpenChange={setFeedOpen} />
+    </div>
+  );
+  // On a narrow screen the card, and a feed after it, sit below the list, and
+  // the loading rows are shorter than most lists: shown early, they would move.
+  // `hidden`, so a link to the feed lands once the feed has its place too
+  // (ScrollReset waits for a target that is not drawn).
+  const holdBelow = holdCard && (loading || holdForFeed) ? 'max-lg:hidden' : '';
+
   return (
     <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
       <SystemPage pageId="attendees">
-        <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Attendees', 'Asistentes')}</h1>
+        {/* The link's box is higher than its words. It gives that height back,
+            so the title's line is as high with the link as without it. */}
+        {peopleFirst ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-x-md">
+            {title}
+            {feedOpen ? (
+              <Link to={{ search, hash: '#attendee-feed-title' }} className={`${rowActionClass} no-print -mb-md -mt-sm underline lg:hidden`}>
+                {text('Attendee feed', 'Ir al muro')}
+              </Link>
+            ) : null}
+          </div>
+        ) : title}
         {IS_DEMO ? (
           <p className="mt-xs text-body text-text-secondary">
             {text('A sample of fictional attendees. These profiles show how the directory works.', 'Una muestra de asistentes ficticios. Estos perfiles muestran cómo funciona el directorio.')}
@@ -492,10 +562,7 @@ export default function Attendees() {
           </p>
         ) : null}
 
-        {/* The private feed (issue #788). It renders nothing, and asks for
-            nothing, unless the feature is live and this reader has a
-            current grant; the directory below is unchanged either way. */}
-        <div hidden={!drawn && (loading || feedWaiting)}><AttendeeFeed onFailedChange={setFeedFailed} onWaitingChange={setFeedWaiting} /></div>
+        {peopleFirst ? null : feed}
 
         {loading || holdForFeed ? (
           // The route's loading frame drew this same index (PageShape.jsx).
@@ -522,7 +589,7 @@ export default function Attendees() {
             {/* The controls that narrow the index (issue #174). They sit
                 above the letter groups, and the groups are derived from the
                 narrowed list, so the index is always in step with them. */}
-            <div className="no-print mt-lg flex flex-wrap items-start gap-lg">
+            <div className={`no-print mt-lg flex flex-wrap items-start gap-lg${peopleFirst ? ' max-sm:gap-xs' : ''}`}>
               <div className="w-full max-w-md lg:w-auto lg:flex-1">
                 <SearchField
                   label={text('Search the directory', 'Buscar en el directorio')}
@@ -537,8 +604,8 @@ export default function Attendees() {
                   placeholder={text('Name, organization, role…', 'Nombre, organización, cargo…')}
                 />
               </div>
-              {organizationOptions.length > 0 ? (
-                <div className="flex-1">
+              {filtersOrganizations ? (
+                <PhoneFold folds={peopleFirst} label={text('Organization', 'Organización')} value={organizationsOn}>
                   <FilterGroup
                     legend={text('Organization', 'Organización')}
                     options={organizationOptions}
@@ -546,7 +613,7 @@ export default function Attendees() {
                     onChange={(nextOrganizations) => updateFilters({ organizations: nextOrganizations })}
                     clearLabel={text('Clear organization filter', 'Quitar el filtro de organización')}
                   />
-                </div>
+                </PhoneFold>
               ) : null}
             </div>
             {reportContact ? (
@@ -583,10 +650,10 @@ export default function Attendees() {
           </>
         )}
       </SystemPage>
-      {/* On a narrow screen the card sits below the list, and the loading rows
-          are shorter than most lists: shown early, it would move. From lg up
-          the wrapper is no box, so the card itself fills the grid cell. */}
-      <div className={`lg:contents${holdCard && (loading || holdForFeed) ? ' max-lg:invisible' : ''}`}><ProfileSidebar /></div>
+      <div className={`min-w-0 ${holdBelow}`}>
+        <ProfileSidebar />
+        {peopleFirst ? feed : null}
+      </div>
     </div>
   );
 }
