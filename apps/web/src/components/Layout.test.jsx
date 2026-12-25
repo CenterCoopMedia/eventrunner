@@ -2446,10 +2446,10 @@ describe('the look stylesheet (issue 2055)', () => {
     expect(links).toHaveLength(1);
   });
 
-  it('brings the sheet of a style that has one, after its own, and of no other style (issue 550)', () => {
-    renderShell({}, { themeDoc: { preset: 'listings' } });
+  it.each(['listings', 'playbill'])('brings the sheet of %s after its own, and of no other style (issue 550)', (preset) => {
+    renderShell({}, { themeDoc: { preset } });
     const sheets = () => [...document.head.querySelectorAll('link[data-site-look]')].map((link) => link.dataset.siteLook);
-    expect(sheets()).toEqual(['', 'listings']);
+    expect(sheets()).toEqual(['', preset]);
     document.head.querySelectorAll('link[data-site-look]').forEach((link) => link.remove());
     renderShell({}, { themeDoc: { preset: 'gallery' } });
     expect(sheets()).toEqual(['']);

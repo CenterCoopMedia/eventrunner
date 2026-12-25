@@ -30,14 +30,14 @@ test.afterAll(async () => {
 });
 
 // The card edges of the look itself, which Sketchbook has, and of each style that states its own.
-const EDGES = { sketchbook: ['2px'], broadsheet: ['1px', '0px'], atlas: ['1px'], zine: ['3px'], civic: ['1px 0px', '0px 0px 1px', '1px'], newsroom: ['1px', '0px'], 'field-guide': ['1px'], nclocal: ['0px', '1px'], gallery: ['0px'], listings: ['0px'] };
-// A style with a home arrangement of its own draws it as "left" for both card looks.
-const OWN_FORM = ['gallery', 'listings'];
+const EDGES = { sketchbook: ['2px'], broadsheet: ['1px', '0px'], atlas: ['1px'], zine: ['3px'], civic: ['1px 0px', '0px 0px 1px', '1px'], newsroom: ['1px', '0px'], 'field-guide': ['1px'], nclocal: ['0px', '1px'], gallery: ['0px'], listings: ['0px'], playbill: ['0px'] };
+// A style with a home arrangement of its own draws one look for both card looks.
+const OWN_FORM = { gallery: 'left', listings: 'left', playbill: 'centered' };
 // The styles with a stylesheet of their own (siteLookSheet.js).
-const OWN_SHEET = { listings: 'siteLookListings' };
+const OWN_SHEET = { listings: 'siteLookListings', playbill: 'siteLookPlaybill' };
 const RUNS = [['centered', 1440, 3600], ['centered', 390, 5200], ['left', 1440, 3600], ['left', 390, 5200]].flatMap((run) => (
-  run[0] === 'centered' ? Object.keys(EDGES).filter((style) => !OWN_FORM.includes(style)).map((style) => [...run, style])
-    : ['sketchbook', ...OWN_FORM].map((style) => [...run, style])));
+  [...(run[0] === 'centered' ? Object.keys(EDGES).filter((style) => !OWN_FORM[style]) : ['sketchbook']),
+    ...Object.keys(OWN_FORM).filter((style) => OWN_FORM[style] === run[0])].map((style) => [...run, style])));
 for (const [look, width, height, style] of RUNS) {
   test(`${look} in ${style} stands still while it loads and fits at ${width}px`, async ({ page }) => {
     await event().set({ ...saved, historicalDemo: false });
@@ -83,9 +83,10 @@ for (const [look, width, height, style] of RUNS) {
     test.info().annotations.push({ type: 'load shift', description: String(shift) });
     expect(shift, 'load shift').toBeLessThan(0.005);
 
-    // A fact's label is above its text.
+    // A fact's label is above its text; on a wide program it is before it.
     const [term, value] = await Promise.all(['dt', 'dd'].map((tag) => home.locator(`.info-cards ${tag}`).first().boundingBox()));
-    expect(value.y).toBeGreaterThanOrEqual(term.y + term.height);
+    if (style === 'playbill' && width > 390) expect(value.x).toBeGreaterThanOrEqual(term.x + term.width);
+    else expect(value.y).toBeGreaterThanOrEqual(term.y + term.height);
     // "left" puts the figures beside the heading, and on a phone under it.
     const top = async (selector) => Math.round((await home.locator(selector).boundingBox()).y);
     const [heading, figures, days] = [await top('#event-days'), await top('.home-figures'), await top('.home-days')];

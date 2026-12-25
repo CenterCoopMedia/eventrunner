@@ -292,12 +292,15 @@ const THEME_HOME_LOOKS = Object.freeze(['plain', 'centered', 'left']);
 
 /**
  * The home look a site draws. A style with a home arrangement of its own
- * (homeForm in its preset) has headings at the text edge on every page that
- * follows the look, whichever card look the site picked.
+ * (homeForm in its preset) has one place for the headings on every page that
+ * follows the look, whichever card look the site picked: the text edge, or the
+ * middle for a title page.
  */
 function resolveHomeLook(theme) {
   const look = THEME_HOME_LOOKS.includes(theme?.homeLook) ? theme.homeLook : THEME_HOME_LOOKS[0];
-  return look !== 'plain' && presetAppearance(themePresetId(theme))?.homeForm ? 'left' : look;
+  const form = presetAppearance(themePresetId(theme))?.homeForm;
+  if (look === 'plain' || !form) return look;
+  return form === 'title-page' ? 'centered' : 'left';
 }
 
 /** The home arrangement a style has of its own, or null: only a card look draws it. */
@@ -314,6 +317,11 @@ const ROOM_VIEWS = Object.freeze({ 'wall-label': 'floor-plan', 'lower-third': 'l
  */
 function resolveRoomView(theme) {
   return resolveSiteStyle(theme).scheduleLayout === 'cards' ? ROOM_VIEWS[presetAppearance(themePresetId(theme))?.homeForm] ?? null : null;
+}
+
+/** Whether the session cards are the lines of a program, as Playbill draws them. */
+function isRunningOrder(theme) {
+  return resolveSiteStyle(theme).scheduleLayout === 'cards' && presetAppearance(themePresetId(theme))?.homeForm === 'title-page';
 }
 
 /** The stored hero layout and fade, or the defaults for anything else. */
@@ -597,6 +605,7 @@ module.exports = {
   resolveHomeLook,
   resolveHomeForm,
   resolveRoomView,
+  isRunningOrder,
   DEFAULT_HERO_FADE,
   resolveHeroLayout,
   resolveHeaderLogo,

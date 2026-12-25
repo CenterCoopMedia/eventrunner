@@ -2,6 +2,7 @@
 // snapshot-first rendering, config doc overlays via fake onSnapshot
 // callbacks, the runtime theme style element, and feature-driven nav.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEffect } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
@@ -62,6 +63,23 @@ describe('EventConfigProvider', () => {
     expect(screen.getByTestId('historical-demo')).toHaveTextContent('true');
     act(() => subscriptions.get('event')({ name: 'Ordinary client' }));
     expect(screen.getByTestId('historical-demo')).toHaveTextContent('false');
+  });
+  it('writes the style, mode and texture on the root before the first paint', () => {
+    // A child's passive effect runs before its parent's, so it sees only what
+    // the provider wrote before the paint.
+    const seen = {};
+    function FirstPaint() {
+      useEffect(() => {
+        Object.assign(seen, document.documentElement.dataset);
+      }, []);
+      return null;
+    }
+    const { dataset } = document.documentElement;
+    for (const name of ['theme', 'mode', 'texture']) delete dataset[name];
+    render(<EventConfigProvider><FirstPaint /></EventConfigProvider>);
+    expect(seen.theme).toBe(snapshotTheme.preset);
+    expect(seen.mode).toBe('light');
+    expect(seen.texture).toBe(resolveShape(snapshotTheme).texture);
   });
   it('serves the snapshot first and subscribes to the four config docs', () => {
     render(

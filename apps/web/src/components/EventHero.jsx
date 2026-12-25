@@ -57,6 +57,8 @@ export default function EventHero({
   // stand above the picture, and the rest hangs beside it on a label that names
   // the event again, for the eye only. 'lower-third', Listings: the name and
   // dates stand on solid plates at the picture's foot, the rest under them.
+  // 'title-page', Playbill: all the words are on a page of their own beside the
+  // picture, as in an open program.
   form = null,
   // config/theme.mode: a dark page shows the block's darkUrl (#2055).
   modePolicy,
@@ -96,9 +98,10 @@ export default function EventHero({
   const fullImage = shownLayout === 'image';
   const label = form === 'wall-label' && shownLayout === 'split';
   const third = form === 'lower-third' && shownLayout === 'split';
+  const titlePage = form === 'title-page' && shownLayout === 'split';
   // Over a full-width photo a caption is plain text below it: hover and
   // overlay captions stay with the split layout.
-  const placement = (shownLayout !== 'split' || third) && ['hover', 'overlay'].includes(image?.captionMode)
+  const placement = (shownLayout !== 'split' || third || titlePage) && ['hover', 'overlay'].includes(image?.captionMode)
     ? { ...image, captionMode: 'below' } : image;
   const rootRef = useRef(null);
   const scrim = useOverlayOpacity(rootRef, fade, fullImage);
@@ -155,6 +158,7 @@ export default function EventHero({
         LAYOUT_CLASSES[shownLayout] ?? '',
         label ? 'event-hero--label' : '',
         third ? 'event-hero--third' : '',
+        titlePage ? 'event-hero--page' : '',
       ].filter(Boolean).join(' ')}
     >
       {fullImage ? <div className="event-hero__scrim" aria-hidden="true" style={{ opacity: scrim }} />

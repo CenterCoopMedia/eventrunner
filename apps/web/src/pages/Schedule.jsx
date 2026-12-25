@@ -42,7 +42,7 @@ import ListingsGrid from '../components/schedule/ListingsGrid.jsx';
 import { SessionTypeIcon } from '../components/schedule/SessionTypeChip.jsx';
 import { sessionFormatWord, sessionTypeLabel, sessionTypeSlots } from '../lib/sessionTypes.js';
 import ActionIcon, { iconActionClass } from '../components/session/ActionIcon.jsx';
-import { resolveRoomView, resolveSiteStyle } from 'shared/themeAppearance';
+import { isRunningOrder, resolveRoomView, resolveSiteStyle } from 'shared/themeAppearance';
 import SchedulePrint from '../components/SchedulePrint.jsx';
 import HorizontalScrollRegion from '../components/HorizontalScrollRegion.jsx';
 import { scheduleViewOptions } from '../lib/scheduleGrid.js';
@@ -1117,6 +1117,7 @@ export default function Schedule() {
                   now={now}
                   typeSlots={typeSlots}
                   ranked={sort !== 'time'}
+                  program={isRunningOrder(theme)}
                 />
               ) : (
                 // The time-ordered list. It is the other first-class view,
