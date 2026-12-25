@@ -36,7 +36,8 @@ const PREVIEW = {
 
 function csvFile(text, name = 'speakers.csv') {
   const file = new File([text], name, { type: 'text/csv' });
-  if (typeof file.text !== 'function') file.text = async () => text;
+  // jsdom has no File.arrayBuffer().
+  file.arrayBuffer = async () => new TextEncoder().encode(text).buffer;
   return file;
 }
 
@@ -178,7 +179,7 @@ describe('AdminRecordImport', () => {
   it('ignores an earlier file read after another file is selected', async () => {
     let finish;
     const older = csvFile(SPEAKER_CSV, 'older.csv');
-    older.text = () => new Promise((resolve) => { finish = resolve; });
+    older.arrayBuffer = () => new Promise((resolve) => { finish = (text) => resolve(new TextEncoder().encode(text).buffer); });
     renderPage();
     fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [older] } });
     await chooseFile('external_id,first_name\nNEW,Newer\n');
@@ -234,14 +235,14 @@ describe('AdminRecordImport', () => {
 
   it('refuses a file over the size limit without reading it', async () => {
     renderPage();
-    const text = vi.fn(async () => '');
+    const arrayBuffer = vi.fn();
     const input = screen.getByLabelText('CSV file');
     await act(async () => {
-      fireEvent.change(input, { target: { files: [{ name: 'huge.csv', size: 6 * 1024 * 1024, text }] } });
+      fireEvent.change(input, { target: { files: [{ name: 'huge.csv', size: 6 * 1024 * 1024, arrayBuffer }] } });
       await Promise.resolve();
     });
     expect(await screen.findByRole('alert')).toHaveTextContent('That file is larger than 5 MB. Split the file.');
-    expect(text).not.toHaveBeenCalled();
+    expect(arrayBuffer).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -259,7 +260,7 @@ describe('AdminRecordImport', () => {
   it('keeps the file-read refusal separate from CSV syntax errors', async () => {
     renderPage();
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [{ name: 'unreadable.csv', size: 100, text: async () => { throw new Error('Device read failed'); } }] } });
+      fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [{ name: 'unreadable.csv', size: 100, arrayBuffer: async () => { throw new Error('Device read failed'); } }] } });
     });
     expect(await screen.findByRole('alert')).toHaveTextContent('That file could not be read as text.');
     expect(callMock).not.toHaveBeenCalled();

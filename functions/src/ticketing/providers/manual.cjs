@@ -23,7 +23,7 @@ const { PROMPT_COPY } = require('../promptCopy.cjs');
  *     there is no webhook to verify, ever — capability-gated provisioning
  *     (`registerWebhook` absent) skips registration entirely.
  *   • listTickets     → `tickets/{externalId}` where `provider == 'manual'`,
- *     paginated by `createdAt`. A full sync (`ticketingSync`) walking this
+ *     paginated by `externalId`. A full sync (`ticketingSync`) walking this
  *     provider is therefore a no-op confirmation, never a duplicate import.
  *   • lookupByOrderNumber → exact match on `orderId` among manual tickets
  *     that are still valid (§3.3). A refunded, cancelled, or undecided row
@@ -136,35 +136,22 @@ function createManualProvider({ env = process.env, db = null, getConfig = null }
     },
 
     /**
-     * Paginated by `createdAt` — a real field on every `tickets/{externalId}`
-     * row (§4.2), and one both the real SDK and the in-memory test fake
-     * (cms/firestoreFake.cjs) can order and `startAfter()` on. The page
-     * token is the last row's `createdAt` as an ISO string; an unparsable
-     * or absent token is treated as "start from the first page" rather than
-     * thrown on, since a caller round-tripping a stale/garbled token should
-     * degrade to a fresh sync, not fail one.
+     * Paginated by `externalId`, which is on every `tickets/{externalId}`
+     * row (§4.2) and is different on each: an import gives many tickets one
+     * `createdAt`. The page token is the last row's `externalId`.
      *
      * @param {{ since?: string, pageToken?: string }} [opts]
      */
     async listTickets(opts = {}) {
       let query = ticketsCollection()
         .where('provider', '==', PROVIDER_NAME)
-        .orderBy('createdAt')
+        .orderBy('externalId')
         .limit(LIST_PAGE_SIZE);
       const pageToken = typeof opts?.pageToken === 'string' ? opts.pageToken.trim() : '';
-      const cursor = pageToken ? new Date(pageToken) : null;
-      if (cursor && !Number.isNaN(cursor.getTime())) query = query.startAfter(cursor);
+      if (pageToken) query = query.startAfter(pageToken);
       const snap = await query.get();
       const tickets = snap.docs.map(ticketRecordFromDoc);
-      let nextPageToken = null;
-      if (snap.docs.length === LIST_PAGE_SIZE) {
-        const last = snap.docs[snap.docs.length - 1].data() || {};
-        const createdAt = last.createdAt instanceof Date
-          ? last.createdAt
-          : (typeof last.createdAt?.toDate === 'function' ? last.createdAt.toDate() : null);
-        nextPageToken = createdAt ? createdAt.toISOString() : null;
-      }
-      return { tickets, nextPageToken };
+      return { tickets, nextPageToken: snap.docs.length === LIST_PAGE_SIZE ? snap.docs.at(-1).id : null };
     },
 
     /** @param {string} orderNumber @returns {Promise<object[]|null>} */

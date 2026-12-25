@@ -235,23 +235,29 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
   rows.forEach((row, index) => {
     const mapped = mapRow({ row, mapping });
     if (!mapped.ok) {
-      results.push({ index, verdict: 'invalid', reasons: mapped.reasons });
+      results.push({ index, verdict: 'invalid', email: cell(row[mapping.email]) || null, reasons: mapped.reasons });
       return;
     }
     const { ticket, unmappedCsvFields } = mapped;
-    if (seenAt.has(ticket.externalId)) {
+    const first = seenAt.get(ticket.externalId);
+    if (first) {
+      // An order number used as the ticket reference gives a whole group one reference.
+      const same = ['email', 'firstName', 'lastName'].every((field) => first.ticket[field] === ticket[field]);
+      const rounded = SPREADSHEET_NUMBER_RE.test(ticket.externalId);
       results.push({
         index,
         verdict: 'duplicate',
         externalId: ticket.externalId,
+        email: ticket.email,
         reasons: [
-          `duplicate of row ${seenAt.get(ticket.externalId) + 1}`,
-          ...(SPREADSHEET_NUMBER_RE.test(ticket.externalId) ? [SPREADSHEET_NUMBER_REASON] : []),
+          same || rounded ? `duplicate of row ${first.index + 1}`
+            : `row ${first.index + 1} has this ticket reference with another name or email address; for Ticket reference, choose a column that is different for each ticket`,
+          ...(rounded ? [SPREADSHEET_NUMBER_REASON] : []),
         ],
       });
       return;
     }
-    seenAt.set(ticket.externalId, index);
+    seenAt.set(ticket.externalId, { index, ticket });
     candidates.push({ index, ticket: normalizeTicket(ticket, PROVIDER_NAME, eventId), unmappedCsvFields });
   });
 
@@ -271,7 +277,7 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
     let saved;
     // A ticket already stored under a rounded reference still takes changes, such as a cancellation.
     if (snapshots && !snapshots[candidateIndex].exists && SPREADSHEET_NUMBER_RE.test(ticket.externalId)) {
-      results.push({ index, verdict: 'invalid', reasons: [SPREADSHEET_NUMBER_REASON] });
+      results.push({ index, verdict: 'invalid', email: ticket.email, reasons: [SPREADSHEET_NUMBER_REASON] });
       continue;
     }
     if (commitAt) {
@@ -398,7 +404,9 @@ const MAX_LIST_LIMIT = 100;
  * which firestore.rules denies to every client (`allow read, write: if
  * false`, same reasoning as the other two ticketing collections). Mirrors
  * `listSpeakerInvites` (speakers/invites.cjs): admin-gated POST, filtered
- * and capped IN THE QUERY, ordered newest first.
+ * and capped IN THE QUERY, ordered newest first, with the document id
+ * breaking ties: an import gives many tickets one creation time. The cursor
+ * is { createdAt, id } of the last row.
  *
  * "Searchable" here means exact-match, not full text — Firestore has no
  * text search, and an admin support flow ("does this attendee's address
@@ -436,14 +444,17 @@ function createTicketingListTicketsHandler({ db, auth, getConfig, log = console 
     const limit = Number.isInteger(body.limit) && body.limit > 0
       ? Math.min(body.limit, MAX_LIST_LIMIT)
       : MAX_LIST_LIMIT;
-    const cursor = typeof body.cursor === 'string' && body.cursor.trim() ? new Date(body.cursor.trim()) : null;
-    if (cursor && Number.isNaN(cursor.getTime())) return badRequest(res, 'cursor: not a valid timestamp');
+    const cursor = body.cursor || null;
+    const cursorAt = new Date(typeof cursor?.createdAt === 'string' ? cursor.createdAt : NaN);
+    if (cursor && (Number.isNaN(cursorAt.getTime()) || !isSafeDocId(cursor.id))) {
+      return badRequest(res, 'cursor: must come from the previous page');
+    }
 
     let query = db.collection(TICKETS);
     if (email) query = query.where('email', '==', email);
     if (status) query = query.where('status', '==', status);
-    query = query.orderBy('createdAt', 'desc').limit(limit);
-    if (cursor) query = query.startAfter(cursor);
+    query = query.orderBy('createdAt', 'desc').orderBy('__name__', 'desc').limit(limit);
+    if (cursor) query = query.startAfter(cursorAt, cursor.id);
 
     let snap;
     try {
@@ -454,8 +465,8 @@ function createTicketingListTicketsHandler({ db, auth, getConfig, log = console 
     }
 
     const tickets = snap.docs.map((doc) => ({ id: doc.id, ...rowOf(doc.data()) }));
-    const last = snap.docs[snap.docs.length - 1]?.data();
-    const nextCursor = snap.docs.length === limit ? iso(last?.createdAt) : null;
+    const last = tickets.at(-1);
+    const nextCursor = tickets.length === limit ? { createdAt: last.createdAt, id: last.id } : null;
     res.status(200).json({ tickets, nextCursor });
   };
 }

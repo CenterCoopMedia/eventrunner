@@ -4,7 +4,8 @@ import TextDisclosure from './TextDisclosure.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { PITCH_COLUMNS, PITCH_IMPORT_FIELDS, inspectPitchCsv, readPitchCsv } from '../pitchCsv.js';
 import { guessMapping } from '../recordImport.js';
-import { Panel, SaveStatus, TextField, SelectField, CheckboxField, ServerErrorSummary, primaryButtonClass } from './formControls.jsx';
+import { readCsvText } from '../../lib/csv.js';
+import { Notice, Panel, SaveStatus, TextField, SelectField, CheckboxField, ServerErrorSummary, primaryButtonClass } from './formControls.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 const MATCH_HINTS = {
@@ -56,10 +57,10 @@ export default function ImportPitches({ call }) {
     if (!chosen) return;
     try {
       if (chosen.size > 512 * 1024) throw new Error('Use a CSV smaller than 512 KB.');
-      const text = await chosen.text();
+      const { text, note } = await readCsvText(chosen);
       if (version !== readVersion.current) return;
       const info = inspectPitchCsv(text);
-      setFile({ ...info, text, name: chosen.name });
+      setFile({ ...info, text, note, name: chosen.name });
       setMapping(guessMapping(info.headers, { fields: PITCH_IMPORT_FIELDS }));
     } catch (err) { if (version === readVersion.current) setError(err); }
     finally { if (version === readVersion.current) setReading(false); }
@@ -97,6 +98,7 @@ export default function ImportPitches({ call }) {
         {file ? <section aria-label="Match proposal columns" className="space-y-sm">
           <h3 className="font-admin-ui text-admin-lg font-bold">Match columns</h3>
           <p className="break-words text-admin-sm">{file.name} · {file.count} {file.count === 1 ? 'proposal' : 'proposals'}</p>
+          {file.note ? <Notice tone="caution" message={file.note} /> : null}
           <p className="text-admin-sm text-admin-ink-secondary">Check each match. A file column can be used once. Organization and format can be left out.</p>
           <ColumnMatches fields={MAIN_FIELDS} headers={file.headers} mapping={mapping} onChange={changeMapping} />
           <TextDisclosure title="Other proposal answers" className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold">

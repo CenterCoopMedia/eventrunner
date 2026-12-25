@@ -25,7 +25,7 @@ import '../plannerFields.css';
 // refuses that device by name): the word carries the meaning and the tint
 // agrees with it.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { parseCsvFile } from '../../lib/csv.js';
+import { parseCsvFile, readCsvText } from '../../lib/csv.js';
 import { useAdminApi } from '../adminApi.js';
 import AdminIcon from '../components/AdminIcon.jsx';
 import RecordList from '../components/RecordList.jsx';
@@ -368,8 +368,8 @@ function PreviewTicketDetails({ row }) {
 }
 
 function PreviewTable({ preview }) {
-  // Every row left unchanged stays listed, so staff can see each one.
-  const rows = preview.rows.filter((row, i) => i < 50 || row.verdict === 'conflict');
+  // Every row that is not imported stays listed, so staff can see each one.
+  const rows = preview.rows.filter((row, i) => i < 50 || !['create', 'update'].includes(row.verdict));
   return (
     <div className="flex flex-col gap-sm">
       <div className="flex flex-wrap items-center gap-xs">
@@ -413,7 +413,7 @@ function PreviewTable({ preview }) {
       </AdminTableScroll>
       {preview.rows.length > rows.length ? (
         <p className="text-admin-sm text-admin-ink-secondary">
-          Showing {rows.length} of {preview.rows.length} rows, including every row left unchanged.
+          Showing {rows.length} of {preview.rows.length} rows, including every row that is not imported.
         </p>
       ) : null}
     </div>
@@ -421,7 +421,7 @@ function PreviewTable({ preview }) {
 }
 
 function ImportPanel({ call, onImported }) {
-  const [parsed, setParsed] = useState(null); // { headers, rows, fileName }
+  const [parsed, setParsed] = useState(null); // { headers, rows, fileName, note }
   const [mapping, setMapping] = useState({});
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -436,13 +436,13 @@ function ImportPanel({ call, onImported }) {
     setParsed(null);
     setMapping({});
     try {
-      const text = await file.text();
+      const { text, note } = await readCsvText(file);
       const { headers, rows } = parseCsvFile(text);
       if (rows.length === 0) {
         setNotice({ kind: 'error', message: 'That file has no data rows.' });
         return;
       }
-      setParsed({ headers, rows, fileName: file.name });
+      setParsed({ headers, rows, fileName: file.name, note });
       // Best-effort auto-mapping: an exact (case-insensitive) header match
       // saves the obvious case from being mapped by hand.
       const guess = {};
@@ -516,6 +516,7 @@ function ImportPanel({ call, onImported }) {
               {parsed.fileName} · {parsed.rows.length} row{parsed.rows.length === 1 ? '' : 's'}
             </p>
           ) : null}
+          {parsed?.note ? <Notice tone="caution" message={parsed.note} /> : null}
         </div>
 
         {parsed ? (

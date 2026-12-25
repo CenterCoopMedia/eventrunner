@@ -739,6 +739,36 @@ test('filtered pagination advances through examined rows without leaking another
   }
 });
 
+test('a search reads every order and ticket before it answers', async () => {
+  const seed = {};
+  for (let i = 0; i < 600; i += 1) {
+    const n = String(i).padStart(3, '0');
+    const last = i === 599;
+    seed[`ticket_orders/sale-${n}`] = { ...order, id: `sale-${n}`, purchaserEmail: last ? 'late@example.org' : 'crowd@example.org', createdAt: new Date(NOW.getTime() - i * 1000) };
+    seed[`tickets/seat-${n}`] = { ...ticket, externalId: `seat-${n}`, orderId: `sale-${n}`, email: last ? 'nunez@example.org' : 'crowd@example.org', firstName: last ? 'Ana' : 'Guest', lastName: last ? 'Núñez' : 'Crowd' };
+  }
+  const db = dbFor(seed);
+  const find = async (action, body) => (await call(admin(db), { action, ...body })).body;
+  for (const search of ['nunez ana', 'nunez@example.org', 'seat-599', 'sale-599']) {
+    const { tickets, nextCursor } = await find('tickets', { search });
+    assert.deepEqual([tickets.map((row) => row.id), nextCursor], [['seat-599'], null], search);
+  }
+  for (const search of ['late@example.org', 'sale-599']) {
+    const { orders, nextCursor } = await find('orders', { search });
+    assert.deepEqual([orders.map((row) => row.id), nextCursor], [['sale-599'], null], search);
+  }
+  assert.deepEqual(await find('tickets', { search: 'nobody' }), { tickets: [], nextCursor: null });
+  // A search with many matches still answers one page at a time, each ticket once.
+  const ids = [];
+  let cursor;
+  do {
+    const page = await find('tickets', { search: 'crowd', limit: 50, ...(cursor ? { cursor } : {}) });
+    ids.push(...page.tickets.map((row) => row.id));
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.deepEqual([ids.length, new Set(ids).size], [599, 599]);
+});
+
 test('My tickets requires verified identity and returns only that identity without purchaser data', async () => {
   const db = dbFor({ 'tickets/ticket-1': { ...ticket, claimedByUid: 'first' }, 'tickets/ticket-2': { ...ticket, externalId: 'ticket-2', claimedByUid: 'second' } });
   const handler = createTicketingMyTicketsHandler({ db, provider, auth });

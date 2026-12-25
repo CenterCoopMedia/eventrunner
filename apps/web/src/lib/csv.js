@@ -69,6 +69,33 @@ export function parseCsv(text, delimiter = ',') {
   return rows;
 }
 
+/**
+ * The text of a CSV file a person chose. Excel on Windows saves its plain CSV
+ * type as Windows-1252, so that is the second reading of a file that is not
+ * UTF-8. It is a guess, because Excel on a Mac uses a third encoding: `note`
+ * then asks for a check of the names. It is empty for UTF-8.
+ *
+ * @param {Blob} file
+ * @returns {Promise<{ text: string, note: string }>}
+ */
+export async function readCsvText(file) {
+  const bytes = await file.arrayBuffer();
+  let text;
+  let note = '';
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    text = new TextDecoder('windows-1252').decode(bytes);
+    note = 'This file was not saved as CSV UTF-8. Check the names with accents. If they are wrong, save the file as CSV UTF-8 and choose it again.';
+  }
+  // A lost letter, or a sign that the file is in neither encoding: a zero byte
+  // (UTF-16) or a byte that Windows-1252 does not use.
+  if (text.includes('\0') || /[\u0081\u008D\u008F\u0090\u009D\uFFFD]/.test(text)) {
+    throw new SyntaxError('Some letters in this file cannot be read. In your spreadsheet, save the file as CSV UTF-8 and choose it again.');
+  }
+  return { text, note };
+}
+
 /** The mark between cells: a spreadsheet set to Spanish or German writes ";", and some exports write tabs. */
 function delimiterOf(text) {
   // A mark or a line break inside quotes belongs to the cell.

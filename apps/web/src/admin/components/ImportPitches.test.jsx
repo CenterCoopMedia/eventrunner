@@ -6,7 +6,7 @@ import airtableCsv from '../../../../../e2e/fixtures/airtable-pitches.csv?raw';
 const CSV = 'externalId,email,title,description,organization,format,consent\nrec-17,one@example.test,Local together,Serve readers.,,Panel,checked';
 const ACKNOWLEDGEMENT = 'I reviewed these proposals and verified consent in the source form';
 function file(text, name = 'proposals.csv') {
-  return { name, size: text.length, text: async () => text };
+  return { name, size: text.length, arrayBuffer: async () => new TextEncoder().encode(text).buffer };
 }
 async function choose(chosen) {
   await act(async () => { fireEvent.change(screen.getByLabelText('Proposal CSV'), { target: { files: [chosen] } }); });
@@ -71,7 +71,7 @@ describe('guided proposal import', () => {
   it('keeps the later file when an earlier read completes last', async () => {
     start();
     let finishFirst;
-    const first = { name: 'first.csv', size: 100, text: () => new Promise((resolve) => { finishFirst = resolve; }) };
+    const first = { name: 'first.csv', size: 100, arrayBuffer: () => new Promise((resolve) => { finishFirst = (text) => resolve(new TextEncoder().encode(text).buffer); }) };
     await choose(first);
     await choose(file(CSV.replace('rec-17', 'rec-18'), 'second.csv'));
     await act(async () => { finishFirst(CSV); });

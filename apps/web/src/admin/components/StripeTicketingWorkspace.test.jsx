@@ -117,7 +117,7 @@ describe('complimentary tickets and online check-in', () => {
     const input = screen.getByLabelText('Complimentary ticket CSV');
     const load = (body) => {
       const text = `firstName,lastName,email,ticketType\n${body}`;
-      fireEvent.change(input, { target: { files: [{ size: text.length, text: async () => text }] } });
+      fireEvent.change(input, { target: { files: [{ size: text.length, arrayBuffer: async () => new TextEncoder().encode(text).buffer }] } });
     };
     load('Synthetic,Guest,not-an-email,\nGuest,One,guest@example.org,speaker pass\nGuest,One,GUEST@EXAMPLE.ORG,Speaker pass\nGuest,Two,two@example.org,board\nGuest,Three,three@example.org,\nGuest,Four,four@example.org,id:speaker');
     await screen.findByText(/Row 2: Enter a first name/);

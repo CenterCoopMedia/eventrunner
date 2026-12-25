@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCsv, parseCsvFile } from './csv.js';
+import { parseCsv, parseCsvFile, readCsvText } from './csv.js';
 
 describe('parseCsv', () => {
   it('splits a plain comma-separated file into rows of cells', () => {
@@ -66,5 +66,26 @@ describe('parseCsvFile', () => {
     expect(parseCsvFile(',Name\n1,Ada\n').rows).toEqual([{ '': '1', Name: 'Ada' }]);
     expect(parseCsvFile('Email\na@example.com\n').headers).toEqual(['Email']);
     expect(parseCsvFile('Name,Bio\nAda,"a;b\nc;d\ne;f\ng;h"\n').rows).toEqual([{ Name: 'Ada', Bio: 'a;b\nc;d\ne;f\ng;h' }]);
+  });
+});
+
+describe('readCsvText', () => {
+  const read = (bytes) => readCsvText({ arrayBuffer: async () => Uint8Array.from(bytes).buffer });
+  const latin = (text) => [...text].map((letter) => letter.charCodeAt(0));
+
+  it('reads UTF-8, and a Windows file with a note to check the names', async () => {
+    expect(await read(new TextEncoder().encode('José Peña'))).toEqual({ text: 'José Peña', note: '' });
+    // 0x92 is the curly apostrophe of Windows-1252.
+    const { text, note } = await read([...latin('José Peña, O'), 0x92, ...latin('Brien')]);
+    expect(text).toBe('José Peña, O’Brien');
+    expect(note).toMatch(/Check the names with accents/);
+  });
+
+  it.each([
+    ['a letter that was already lost', new TextEncoder().encode('Jos\uFFFD')],
+    ['a UTF-16 file', [0xff, 0xfe, 0x4a, 0, 0xe9, 0]],
+    ['a byte that Windows-1252 does not use', [...latin('Fran'), 0x8d, ...latin('ois')]],
+  ])('refuses %s and says how to save the file', async (_name, bytes) => {
+    await expect(read(bytes)).rejects.toThrow(new SyntaxError('Some letters in this file cannot be read. In your spreadsheet, save the file as CSV UTF-8 and choose it again.'));
   });
 });

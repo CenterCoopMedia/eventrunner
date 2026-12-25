@@ -220,6 +220,7 @@ test('a new ticket whose reference a spreadsheet rounded is refused; a real code
   for (const row of results.slice(0, rounded.length)) {
     assert.equal(row.verdict, 'invalid');
     assert.match(row.reasons[0], /spreadsheet changed this ticket reference/);
+    assert.equal(row.email, 'a@example.test');
   }
   assert.equal(results.at(-1).verdict, 'duplicate');
   assert.match(results.at(-1).reasons[1], /spreadsheet changed this ticket reference/);
@@ -570,6 +571,24 @@ test('ticketingImportCsv: too many rows is refused with a clear cap message', as
   assert.match(res.body.error.message, /rows/);
 });
 
+test('processImport: names the person in each skipped row, and says when a reference is not a repeat of the same person', async () => {
+  const rows = [
+    { Email: 'ada@example.com', 'Order ID': 'group-1', Name: 'Ada Lovelace' },
+    { Email: 'ada@example.com', 'Order ID': 'group-1', Name: 'Ada Lovelace' },
+    { Email: 'Grace@example.com', 'Order ID': 'group-1', Name: 'Grace Hopper' },
+    { Email: 'ada@example.com', 'Order ID': 'group-1', Name: 'Ada Guest' },
+    { Email: 'Joan@example', 'Order ID': 'ord-2', Name: 'Joan Clarke' },
+  ];
+  const { results } = await processImport({ db: makeFakeDb(), mapping: MAPPING, rows });
+  const other = 'row 1 has this ticket reference with another name or email address; for Ticket reference, choose a column that is different for each ticket';
+  assert.deepEqual(results.slice(1).map((row) => [row.verdict, row.email, row.reasons]), [
+    ['duplicate', 'ada@example.com', ['duplicate of row 1']],
+    ['duplicate', 'grace@example.com', [other]],
+    ['duplicate', 'ada@example.com', [other]],
+    ['invalid', 'Joan@example', ['invalid email address']],
+  ]);
+});
+
 /* ---------------------------------------------------------------- */
 /* ticketingListTickets handler                                      */
 /* ---------------------------------------------------------------- */
@@ -642,7 +661,29 @@ test('ticketingListTickets: a stored Firestore Timestamp reads as an ISO string 
   assert.equal(res.body.tickets[0].createdAt, T0.toISOString());
   assert.equal(res.body.tickets[0].updatedAt, T0.toISOString());
   assert.equal(res.body.tickets[0].claimedAt, T0.toISOString());
-  assert.equal(res.body.nextCursor, T0.toISOString());
+  assert.deepEqual(res.body.nextCursor, { createdAt: T0.toISOString(), id: 'tkt-1' });
+});
+
+test('ticketingListTickets: tickets with one creation time are each on exactly one page', async () => {
+  const ids = Array.from({ length: 7 }, (_, i) => `tkt-${i}`);
+  const db = makeFakeDb(Object.fromEntries(ids.map((id) => [`tickets/${id}`, ticket()])));
+  const handler = createTicketingListTicketsHandler({ db, ...makeAuthDeps(), log: QUIET });
+  const list = async (body) => {
+    const res = makeRes();
+    await handler(req({ body }), res);
+    return res;
+  };
+  const seen = [];
+  let cursor = null;
+  do {
+    const { body } = await list({ limit: 3, cursor });
+    seen.push(...body.tickets.map((row) => row.id));
+    cursor = body.nextCursor;
+  } while (cursor);
+  assert.deepEqual(seen, ids.toReversed());
+  for (const bad of [T0.toISOString(), { createdAt: 'later', id: 'tkt-1' }, { createdAt: T0.toISOString(), id: 'a/b' }]) {
+    assert.equal((await list({ cursor: bad })).statusCode, 400);
+  }
 });
 
 test('ticketingListTickets: an invalid status is a 400', async () => {

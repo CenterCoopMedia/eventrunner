@@ -4,6 +4,7 @@ import AdminIconControl from './AdminIconControl.jsx';
 import { RemoveItemButton } from './listItemControls.jsx';
 import { useMemo, useRef, useState } from 'react';
 import { MAX_ORDER_SEATS, normalizeAttendee } from 'shared/ticketCommerce';
+import { readCsvText } from '../../lib/csv.js';
 import { newTicketingRequestId, validOnText } from '../../lib/ticketingDetails.js';
 import { formatTicketMoney } from '../../lib/ticketMoney.js';
 import { COMP_CSV_BATCH, compCsvResults, compCsvTemplate, readCompCsv, ticketTypeLabel } from '../compCsv.js';
@@ -21,7 +22,7 @@ export default function StripeCompPanel({ call, catalog, days = [], onComplete }
   const busyRef = useRef(false);
   const [notice, setNotice] = useState('');
   const [uploadMode, setUploadMode] = useState(false);
-  const [csvText, setCsvText] = useState(null);
+  const [csv, setCsv] = useState(null); // { text, note }
   const [progress, setProgress] = useState('');
   const [outcome, setOutcome] = useState(null);
   const inputRef = useRef(null);
@@ -30,24 +31,24 @@ export default function StripeCompPanel({ call, catalog, days = [], onComplete }
   const maximum = Math.min(catalog?.maxPerOrder || MAX_ORDER_SEATS, type?.maxPerOrder || MAX_ORDER_SEATS, MAX_ORDER_SEATS);
   const ticketTypes = useMemo(() => catalog?.ticketTypes || [], [catalog]);
   const upload = useMemo(() => {
-    if (csvText === null) return null;
-    try { return readCompCsv(csvText, ticketTypes, ticketTypeId); }
+    if (csv === null) return null;
+    try { return readCompCsv(csv.text, ticketTypes, ticketTypeId); }
     catch (err) { return { failure: err.message }; }
-  }, [csvText, ticketTypes, ticketTypeId]);
+  }, [csv, ticketTypes, ticketTypeId]);
 
   async function loadCsv(file) {
     const version = ++uploadVersion.current;
-    setCsvText(null);
+    setCsv(null);
     setOutcome(null);
     setError('');
     setNotice('');
     if (!file) return;
     if (file.size > 256 * 1024) { setError('Choose a CSV file under 256 KB.'); return; }
-    let text;
-    try { text = await file.text(); }
-    catch { if (version === uploadVersion.current) setError('The CSV file could not be read.'); return; }
+    let read;
+    try { read = await readCsvText(file); }
+    catch (err) { if (version === uploadVersion.current) setError(err instanceof SyntaxError ? err.message : 'The CSV file could not be read.'); return; }
     if (version !== uploadVersion.current) return;
-    setCsvText(text);
+    setCsv(read);
   }
 
   function review(event) {
@@ -110,7 +111,7 @@ export default function StripeCompPanel({ call, catalog, days = [], onComplete }
     }
     setProgress('');
     setConfirmation(null);
-    setCsvText(null);
+    setCsv(null);
     if (inputRef.current) inputRef.current.value = '';
     setReason('');
     const count = (status) => results.filter((result) => result.status === status).length;
@@ -133,6 +134,7 @@ export default function StripeCompPanel({ call, catalog, days = [], onComplete }
           <input ref={inputRef} className="block max-w-full" type="file" accept=".csv,text/csv" onChange={(event) => loadCsv(event.target.files?.[0])} />
         </label>
         <p>Each row issues one ticket. Name an active ticket type in the ticketType column, or leave it blank to use the comp ticket type above. Uploading the same rows again never issues a second ticket.</p>
+        {csv?.note ? <Notice tone="caution" message={csv.note} /> : null}
         {upload?.failure ? <Notice tone="error" message={upload.failure} /> : null}
         {upload?.errors?.length ? <ul aria-label="CSV row errors">{upload.errors.map(({ row, message }) => <li key={row}>Row {row}: {message}</li>)}</ul> : null}
         {upload?.rows ? <p role="status">{upload.rows.length} valid {upload.rows.length === 1 ? 'row' : 'rows'}.</p> : null}
