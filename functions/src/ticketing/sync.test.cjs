@@ -364,7 +364,7 @@ test('the upsert is idempotent and never unclaims a ticket that keeps its addres
     log: QUIET,
   });
 
-  assert.deepEqual(counts, { created: 0, updated: 1, skipped: 0 });
+  assert.deepEqual(counts, { created: 0, updated: 1, skipped: 0, released: [] });
   assert.equal(db.ids('tickets').length, 1);
   const ticket = db.read('tickets', 'tkt-1');
   assert.equal(ticket.status, 'refunded');
@@ -398,6 +398,47 @@ test('a sync gives a ticket to a new person only when the provider names another
   assert.equal(ticket.claimedByUid, null);
   assert.equal(ticket.claimedAt, null);
   assert.equal(db.read('ticket_answers', 'tkt-1'), undefined);
+});
+
+test('a stored address that is not a plain one never makes its holder a new person', async () => {
+  const answers = { ticketId: 'tkt-1', uid: 'uid-ada', answers: { phone: '555 0100' } };
+  for (const stored of ['info requested', null, 'ada@example.com\u200b', '<ada@example.com>', 'mailto:ada@example.com']) {
+    const db = makeFakeDb({
+      'tickets/tkt-1': { ...fakeTicket({ email: stored }), claimedByUid: 'uid-ada', claimedAt: T0 },
+      'ticket_answers/tkt-1': answers,
+    });
+    const { released } = await upsertTickets({ db, tickets: [fakeTicket({ email: 'ada@example.com' })], providerName: 'eventbrite', now: () => T0, log: QUIET });
+    assert.equal(db.read('tickets', 'tkt-1').claimedByUid, 'uid-ada', `claim after ${stored}`);
+    assert.equal(db.read('tickets', 'tkt-1').email, 'ada@example.com');
+    assert.deepEqual(db.read('ticket_answers', 'tkt-1'), answers);
+    assert.deepEqual(released, []);
+  }
+});
+
+test('an attendee sent without a usable address keeps the name on the ticket too', async () => {
+  const db = makeFakeDb({ 'tickets/tkt-1': fakeTicket({ email: 'ada@example.com' }), 'tickets/tkt-2': fakeTicket({ externalId: 'tkt-2', email: null }) });
+  await upsertTickets({ db, providerName: 'eventbrite', now: () => T0, log: QUIET, tickets: [
+    fakeTicket({ email: 'Info Requested', firstName: 'Info Requested', lastName: 'Info Requested' }),
+    // An event that collects no address can still correct a name.
+    fakeTicket({ externalId: 'tkt-2', email: null, firstName: 'Augusta' }),
+  ] });
+  const { email, firstName, lastName } = db.read('tickets', 'tkt-1');
+  assert.deepEqual({ email, firstName, lastName }, { email: 'ada@example.com', firstName: 'Ada', lastName: 'Lovelace' });
+  assert.equal(db.read('tickets', 'tkt-2').firstName, 'Augusta');
+});
+
+test('a full sync counts each account that lost a ticket and logs ticket ids without an address', async () => {
+  const held = (externalId, uid) => ({ ...fakeTicket({ externalId, email: `${uid}@example.com` }), claimedByUid: uid, claimedAt: T0 });
+  const db = makeFakeDb({ 'tickets/a': held('a', 'ada'), 'tickets/b': held('b', 'ada'), 'tickets/c': held('c', 'cy'), 'tickets/d': fakeTicket({ externalId: 'd', email: 'dee@example.com' }) });
+  const page = (ids) => ({ tickets: ids.map((externalId) => fakeTicket({ externalId, email: 'new@example.com' })) });
+  const provider = createFakeTicketingProvider({ pages: [page(['a']), page(['b', 'c', 'd'])] });
+  const lines = [];
+  const totals = await runFullSync({ db, provider, now: () => T0, log: { ...QUIET, warn: (line) => lines.push(line) } });
+  assert.equal(totals.updated, 4);
+  assert.equal(totals.accountsLosingTicket, 2);
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /: a$/);
+  assert.doesNotMatch(lines.join('\n'), /@/);
 });
 
 for (const terminal of ['refunded', 'cancelled']) {
@@ -450,7 +491,7 @@ test('unkeyable tickets are counted as skipped, not written under a made-up id',
   const counts = await upsertTickets({
     db, tickets: [fakeTicket(), { email: 'x@y.z' }], providerName: 'manual', now: () => T0, log: QUIET,
   });
-  assert.deepEqual(counts, { created: 1, updated: 0, skipped: 1 });
+  assert.deepEqual(counts, { created: 1, updated: 0, skipped: 1, released: [] });
   assert.deepEqual(db.ids('tickets'), ['tkt-1']);
 });
 

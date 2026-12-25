@@ -2,7 +2,7 @@
 
 const { TICKET_TERMINAL_STATUSES } = require('shared/ticketCommerce');
 const { normalizeTicketClassId } = require('shared/ticketAccess');
-const { isEmailAddress, normalizeEmail } = require('shared/email');
+const { isBareEmailAddress, normalizeEmail } = require('shared/email');
 const { randomUUID } = require('node:crypto');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { millis } = require('./stripeCommerce.cjs');
@@ -87,6 +87,14 @@ function backoffMsFor(attempts) {
 }
 
 /**
+ * The address on a ticket, or in a cell for one. A spreadsheet or a web page
+ * can leave characters nobody sees in it, and they never make another person.
+ */
+function ticketEmail(value) {
+  return normalizeEmail(typeof value === 'string' ? value.replace(/\p{Cf}/gu, '') : value);
+}
+
+/**
  * Normalize one provider TicketRecord into the `tickets/{externalId}`
  * shape (§3.3, §4.2). Returns null for a record with no usable dedup key —
  * a ticket we cannot key is a ticket we cannot upsert idempotently, and
@@ -104,7 +112,7 @@ function backoffMsFor(attempts) {
 function normalizeTicket(record, providerName, eventId = null) {
   const externalId = safeDocId(record?.externalId);
   if (!externalId) return null;
-  const email = normalizeEmail(record?.email);
+  const email = ticketEmail(record?.email);
   const quantity = Number.isInteger(record?.quantity) && record.quantity > 0 ? record.quantity : 1;
   const status = TICKET_STATUSES.includes(record?.status) ? record.status : 'pending_info';
   const str = (v) => (typeof v === 'string' && v.trim().length > 0 ? v.trim() : null);
@@ -130,11 +138,28 @@ function ownedByOtherProvider(current, ticket) {
   return Boolean(current.provider) && current.provider !== ticket.provider;
 }
 
-function ticketForUpdate(current, ticket, unmappedCsvFields) {
+const NAME_FIELDS = ['firstName', 'lastName'];
+
+/** The address is the identity link between a ticket and a person, so another address is a new person. */
+function hasNewHolder(current, updated) {
+  const stored = ticketEmail(current.email);
+  // A stored placeholder names nobody, so it cannot show that the person changed.
+  return isBareEmailAddress(stored) && stored !== ticketEmail(updated.email);
+}
+
+function ticketForUpdate(current, ticket, unmappedCsvFields = []) {
   const updated = { ...ticket };
+  // A provider can send an attendee with no address yet. That names nobody, so the ticket keeps the person it has.
+  if (!isBareEmailAddress(updated.email)) {
+    updated.email = current.email ?? null;
+    if (isBareEmailAddress(ticketEmail(current.email))) for (const field of NAME_FIELDS) updated[field] = current[field] ?? null;
+  }
   const sameScope = current.provider === ticket.provider && (current.eventId ?? null) === ticket.eventId;
   if (sameScope) {
+    const newHolder = hasNewHolder(current, updated);
     for (const field of unmappedCsvFields) {
+      // The stored name is the earlier holder's.
+      if (newHolder && NAME_FIELDS.includes(field)) continue;
       if (field === 'status' && !TICKET_STATUSES.includes(current.status)) continue;
       if (Object.hasOwn(current, field)) updated[field] = current[field];
     }
@@ -142,15 +167,12 @@ function ticketForUpdate(current, ticket, unmappedCsvFields) {
   if (TICKET_TERMINAL_STATUSES.includes(current.status) && !TICKET_TERMINAL_STATUSES.includes(updated.status)) {
     updated.status = current.status;
   }
-  // A provider can send an attendee with no address yet. That names nobody, so the ticket keeps the one it has.
-  if (!isEmailAddress(updated.email)) updated.email = current.email ?? null;
   return updated;
 }
 
-/** The address is the identity link between a ticket and a person, so another address is a new person. */
-function hasNewHolder(current, updated) {
-  const stored = normalizeEmail(current.email);
-  return stored !== '' && stored !== normalizeEmail(updated.email);
+/** Where the answers given with a ticket are: the holder's record, and the ones that wait for a claim. */
+function answerRefsOf(db, ticketId) {
+  return [ANSWERS, HOLDS].map((store) => db.collection(store).doc(ticketId));
 }
 
 /**
@@ -174,24 +196,20 @@ function hasNewHolder(current, updated) {
  * cannot restore access or hold ticket-derived revocation. Check inside
  * the transaction so a racing terminal write also survives a retry.
  *
- * `keepOtherProvider` (CSV import only) leaves a ticket another provider
- * owns untouched and answers `conflict` with the stored ticket.
- *
- * @param {{ db: object, ticket: object, now?: () => Date, respectDemoPolicy?: boolean, unmappedCsvFields?: string[],
- *           keepOtherProvider?: boolean }} deps
- * @returns {Promise<{ action: 'created', ticket: object } | { action: 'updated', ticket: object, current: object } |
- *                   { action: 'conflict', current: object } | { action: 'blocked' }>}
+ * @param {{ db: object, ticket: object, now?: () => Date, respectDemoPolicy?: boolean }} deps
+ * @returns {Promise<{ action: 'created' } | { action: 'updated', current: object, newHolder: boolean } | { action: 'blocked' }>}
  */
-async function upsertTicket({ db, ticket, now = () => new Date(), respectDemoPolicy = false, unmappedCsvFields = [], keepOtherProvider = false }) {
+async function upsertTicket({ db, ticket, now = () => new Date(), respectDemoPolicy = false }) {
   const ref = db.collection(TICKETS).doc(ticket.externalId);
   return db.runTransaction(async (tx) => {
     if (respectDemoPolicy && await refusalCode(db, { transaction: tx, people: true })) return { action: 'blocked' };
     const snap = await tx.get(ref);
-    return writeTicket({ db, tx, snap, ticket, at: now(), unmappedCsvFields, keepOtherProvider });
+    return writeTicket({ tx, snap, ticket, at: now(), answerRefs: answerRefsOf(db, snap.id) });
   });
 }
 
-function writeTicket({ db, tx, snap, ticket, at, unmappedCsvFields, keepOtherProvider = false }) {
+/** `answerRefs` are the answer records to delete when the ticket gets a new holder. */
+function writeTicket({ tx, snap, ticket, at, unmappedCsvFields, answerRefs }) {
   if (!snap.exists) {
     tx.set(snap.ref, {
       ...ticket,
@@ -201,15 +219,19 @@ function writeTicket({ db, tx, snap, ticket, at, unmappedCsvFields, keepOtherPro
       createdAt: at,
       updatedAt: at,
     });
-    return { action: 'created', ticket };
+    return { action: 'created' };
   }
   const current = snap.data();
-  if (keepOtherProvider && ownedByOtherProvider(current, ticket)) return { action: 'conflict', current };
   const updated = ticketForUpdate(current, ticket, unmappedCsvFields);
   const newHolder = hasNewHolder(current, updated);
-  tx.set(snap.ref, { ...updated, ...(newHolder ? { claimedByUid: null, claimedAt: null } : {}), updatedAt: at }, { merge: true });
-  if (newHolder) for (const store of [ANSWERS, HOLDS]) tx.delete(db.collection(store).doc(snap.id));
-  return { action: 'updated', ticket: updated, current };
+  if (newHolder) {
+    // Not a merge: that would leave fields of the earlier holder's row in `raw`.
+    tx.set(snap.ref, { ...current, ...updated, claimedByUid: null, claimedAt: null, updatedAt: at });
+    for (const ref of answerRefs) tx.delete(ref);
+  } else {
+    tx.set(snap.ref, { ...updated, updatedAt: at }, { merge: true });
+  }
+  return { action: 'updated', current, newHolder };
 }
 
 /**
@@ -218,12 +240,14 @@ function writeTicket({ db, tx, snap, ticket, at, unmappedCsvFields, keepOtherPro
  *
  * @param {{ db: object, tickets: object[], providerName: string, eventId?: string|null,
  *           now?: () => Date, log?: Pick<Console,'warn'> }} deps
- * @returns {Promise<{ created: number, updated: number, skipped: number }>}
+ * @returns {Promise<{ created: number, updated: number, skipped: number, released: string[] }>}
+ *   `released` names the account behind each claim that a new address ended.
  */
 async function upsertTickets({ db, tickets, providerName, eventId = null, now = () => new Date(), log = console, respectDemoPolicy = false }) {
   let created = 0;
   let updated = 0;
   let skipped = 0;
+  const released = [];
   for (const record of Array.isArray(tickets) ? tickets : []) {
     const normalized = normalizeTicket(record, providerName, eventId);
     if (!normalized) {
@@ -231,12 +255,21 @@ async function upsertTickets({ db, tickets, providerName, eventId = null, now = 
       log.warn('ticketing: skipped a ticket with no usable externalId');
       continue;
     }
-    const { action } = await upsertTicket({ db, ticket: normalized, now, respectDemoPolicy });
-    if (action === 'blocked') return { created, updated, skipped, blocked: true };
+    const { action, current, newHolder } = await upsertTicket({ db, ticket: normalized, now, respectDemoPolicy });
+    if (action === 'blocked') return { created, updated, skipped, released, blocked: true };
     if (action === 'created') created += 1;
     else updated += 1;
+    if (newHolder && current.claimedByUid) {
+      released.push(current.claimedByUid);
+      logReleased(log, [normalized.externalId]);
+    }
   }
-  return { created, updated, skipped };
+  return { created, updated, skipped, released };
+}
+
+/** The only server record of a claim that a sync or an import ended. Ticket ids only: an address is private. */
+function logReleased(log, ticketIds) {
+  log.warn(`ticketing: a new email ended the claim and removed the answers of: ${ticketIds.join(', ')}`);
 }
 
 
@@ -450,7 +483,8 @@ async function drainTicketSyncQueue({
  *           now?: () => Date, log?: object }} deps
  */
 async function runFullSync({ db, provider, since, cursor, now = () => new Date(), log = console }) {
-  const totals = { created: 0, updated: 0, skipped: 0, pages: 0, truncated: false, nextCursor: null };
+  const totals = { created: 0, updated: 0, skipped: 0, accountsLosingTicket: 0, pages: 0, truncated: false, nextCursor: null };
+  const released = new Set();
   const startedAt = now().getTime();
   const shouldStop = () => now().getTime() - startedAt >= SYNC_TIME_BUDGET_MS;
   let pageToken = cursor || undefined;
@@ -481,6 +515,8 @@ async function runFullSync({ db, provider, since, cursor, now = () => new Date()
           totals.created += counts.created;
           totals.updated += counts.updated;
           totals.skipped += counts.skipped;
+          for (const uid of counts.released) released.add(uid);
+          totals.accountsLosingTicket = released.size;
           if (counts.blocked) return { ...totals, skippedReason: await refusalCode(db, { people }) };
         }
       }
@@ -644,6 +680,9 @@ module.exports = {
   upsertTickets,
   ticketForUpdate,
   hasNewHolder,
+  ticketEmail,
+  answerRefsOf,
+  logReleased,
   ownedByOtherProvider,
   get handlers() {
     return buildHandlers();

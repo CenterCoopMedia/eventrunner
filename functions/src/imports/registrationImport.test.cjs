@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { runImport } = require('./recordImport.cjs');
+const { runImport, internals: { valueDigest } } = require('./recordImport.cjs');
 const registrationImport = require('./registrationImport.cjs');
 const { claimTicket } = require('../ticketing/registration.cjs');
 const { registrationAnswered } = require('shared/registrationForm');
@@ -219,6 +219,28 @@ test('a new email on an unclaimed ticket drops the old answers: a new email is a
   await previewAndCommit(db, body([{ ...ROW, Ticket: 'REG-2' }]));
   await previewAndCommit(db, body([{ ...ROW, Ticket: 'REG-2', Email: 'dee@example.org', Newsroom: '', Lunch: 'Vegetable' }]));
   assert.deepEqual(db.read('ticket_answer_holds', 'REG-2').answers, { q_meal: 'Vegetable' });
+}));
+
+test('an email cell with characters nobody sees is the same person, and one with anything else is refused', withProvider('manual', async () => {
+  const db = dbWithForm();
+  await previewAndCommit(db, body());
+  await db.collection('ticket_answer_holds').doc('REG-1').set({ answers: { organization: 'Herald' } }, { merge: true });
+  const onlyEmail = (Email) => body([{ Ticket: 'REG-1', Email }], { externalId: 'Ticket', email: 'Email' });
+  const held = db.read('ticket_answer_holds', 'REG-1');
+  await previewAndCommit(db, onlyEmail('ada@example.org\u200b'));
+  assert.deepEqual(db.read('ticket_answer_holds', 'REG-1'), held);
+  // A ticket, and its import record, stored before such characters were left out.
+  await db.collection('tickets').doc('REG-1').set({ email: 'ada@example.org\u200b' }, { merge: true });
+  const [key] = db.ids('record_imports');
+  await db.collection('record_imports').doc(key).set({ values: { email: valueDigest('ada@example.org\u200b') } }, { merge: true });
+  await previewAndCommit(db, onlyEmail('ada@example.org\u200b'));
+  assert.equal(db.read('tickets', 'REG-1').email, 'ada@example.org');
+  assert.deepEqual(db.read('ticket_answer_holds', 'REG-1'), held);
+  for (const cell of ['<ada@example.org>', 'mailto:ada@example.org', 'ada@example.org,']) {
+    const refused = await previewAndCommit(db, onlyEmail(cell));
+    assert.deepEqual(refused.preview.body.rows[0].reasons, ['email: enter a valid email address'], cell);
+  }
+  assert.deepEqual(db.read('ticket_answer_holds', 'REG-1'), held);
 }));
 
 test('the directory question cannot be imported: the attendee chooses their listing', withProvider('manual', async () => {

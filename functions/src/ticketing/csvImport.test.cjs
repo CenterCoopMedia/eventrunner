@@ -141,6 +141,16 @@ test('mapRow: an invalid email shape is rejected', () => {
   assert.deepEqual(mapped.reasons, ['invalid email address']);
 });
 
+test('mapRow: a cell with anything beside one address is refused, and characters nobody sees are left out', () => {
+  const read = (Email) => mapRow({ row: { Email, 'Order ID': 'ord-1' }, mapping: MAPPING });
+  for (const cell of ['ada@example.com,', '<ada@example.com>', 'mailto:ada@example.com', 'Ada <ada@example.com>', 'ada@example.com;grace@example.com']) {
+    assert.deepEqual(read(cell).reasons, ['invalid email address'], cell);
+  }
+  for (const cell of ['ada@example.com\u200b', '\ufeffAda@example.com', '\u200e ada@example.com \u2060', 'ada@exam\u00adple.com']) {
+    assert.equal(read(cell).ticket?.email, 'ada@example.com', JSON.stringify(cell));
+  }
+});
+
 test('mapRow: an id containing a slash is not usable as a document id', () => {
   const mapped = mapRow({ row: { Email: 'a@example.com', 'Order ID': 'a/b' }, mapping: MAPPING });
   assert.equal(mapped.ok, false);
@@ -215,7 +225,7 @@ test('processImport: classifies create, update, duplicate, and invalid rows', as
   const rows = [
     { Email: 'a@example.com', 'Order ID': 'ord-new' }, // create
     { Email: 'b@example.com', 'Order ID': 'ord-existing' }, // update
-    { Email: 'c@example.com', 'Order ID': 'ord-new' }, // duplicate of row 0
+    { Email: 'A@example.com', 'Order ID': 'ord-new' }, // duplicate of row 0
     { Email: 'not-an-email', 'Order ID': 'ord-bad' }, // invalid
   ];
   const preview = await processImport({ db, mapping: MAPPING, rows });
@@ -225,8 +235,8 @@ test('processImport: classifies create, update, duplicate, and invalid rows', as
   assert.equal(preview.results[1].verdict, 'update');
   assert.equal(preview.results[2].verdict, 'duplicate');
   assert.equal(preview.results[3].verdict, 'invalid');
-  const committed = await processImport({ db, mapping: MAPPING, rows, commitAt: () => T0 });
   const { confirmationVersion, ...planned } = preview;
+  const committed = await db.runTransaction((tx) => processImport({ db, tx, mapping: MAPPING, rows, commitAt: () => T0, expectedVersion: confirmationVersion }));
   assert.match(confirmationVersion, /^[a-f0-9]{64}$/);
   assert.deepEqual(committed, planned);
   assert.deepEqual(db.ids('tickets').sort(), ['ord-existing', 'ord-new']);
@@ -368,14 +378,15 @@ function newHolderFixture(ticketOverrides, docs) {
     'tickets/T-1': ticket({ externalId: 'T-1', email: 'ada@example.com', ...ticketOverrides }),
     ...docs,
   });
-  const handler = createTicketingImportCsvHandler({ db, auth, getConfig: makeAuthDeps().getConfig, now: () => T0, log: QUIET });
+  const lines = [];
+  const handler = createTicketingImportCsvHandler({ db, auth, getConfig: makeAuthDeps().getConfig, now: () => T0, log: { ...QUIET, warn: (line) => lines.push(line) } });
   const trigger = createOnTicketWritten({ db, auth, env: {}, now: () => T0, log: QUIET });
   const body = { mapping: MAPPING, rows: [{ Email: 'grace@example.com', 'Order ID': 'T-1', Name: 'Grace Hopper' }] };
-  return { db, handler, trigger, body };
+  return { db, handler, trigger, body, lines };
 }
 
 test('ticketingImportCsv: a ticket with a new email waits for that person, and access follows it', async () => {
-  const { db, handler, trigger, body } = newHolderFixture({ claimedByUid: 'uid-ada', claimedAt: T0 }, {
+  const { db, handler, trigger, body, lines } = newHolderFixture({ claimedByUid: 'uid-ada', claimedAt: T0 }, {
     'users/uid-ada': { email: 'ada@example.com', registrationStatus: 'approved', approvalSource: 'ticket' },
     'ticket_answers/T-1': { ticketId: 'T-1', uid: 'uid-ada', answers: { phone: '555 0100' }, ticketStatus: 'valid' },
   });
@@ -385,10 +396,15 @@ test('ticketingImportCsv: a ticket with a new email waits for that person, and a
   assert.deepEqual(preview.body.rows[0].notes, [
     'This row gives the ticket to a new person. The current account loses the ticket and the answers saved with it.',
   ]);
+  assert.equal(preview.body.accountsLosingTicket, 1);
   assert.deepEqual(db.read('tickets', 'T-1'), before);
   const committed = await commitPreviewed(handler, body);
   assert.equal(committed.statusCode, 200);
   assert.deepEqual(committed.body.rows, preview.body.rows);
+  assert.equal(committed.body.accountsLosingTicket, 1);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /: T-1$/);
+  assert.doesNotMatch(lines[0], /@/);
 
   const waiting = db.read('tickets', 'T-1');
   assert.equal(waiting.email, 'grace@example.com');
@@ -412,12 +428,87 @@ test('ticketingImportCsv: answers waiting with a ticket stay with the person the
   const before = db.read('tickets', 'T-1');
   const committed = await commitPreviewed(handler, body);
   assert.equal(committed.statusCode, 200);
-  assert.equal(committed.body.rows[0].notes, undefined, 'no account loses this ticket');
+  assert.equal(committed.body.accountsLosingTicket, 0);
+  assert.deepEqual(committed.body.rows[0].notes, [
+    'This row gives the ticket to a new person. The answers waiting with the ticket are removed.',
+  ]);
   await trigger({ before, after: db.read('tickets', 'T-1') });
 
   assert.equal(db.read('tickets', 'T-1').claimedByUid, 'uid-grace');
   assert.equal(db.read('ticket_answers', 'T-1'), undefined);
   assert.equal(db.read('ticket_answer_holds', 'T-1'), undefined);
+});
+
+test('ticketingImportCsv: answers saved after the preview refuse a commit that would remove them', async () => {
+  const { db, handler, body } = newHolderFixture({}, {});
+  const preview = makeRes();
+  await handler(req({ body: { ...body, dryRun: true } }), preview);
+  assert.equal(preview.body.rows[0].notes, undefined);
+  const hold = { ticketId: 'T-1', holderEmail: 'ada@example.com', answers: { phone: '555 0100' } };
+  await db.collection('ticket_answer_holds').doc('T-1').set(hold);
+  const res = makeRes();
+  await handler(req({ body: { ...body, dryRun: false, expectedVersion: preview.body.confirmationVersion } }), res);
+  assert.equal(res.body.error.code, 'stale-confirmation');
+  assert.equal(db.read('tickets', 'T-1').email, 'ada@example.com');
+  assert.deepEqual(db.read('ticket_answer_holds', 'T-1'), hold);
+});
+
+test('ticketingImportCsv: rows that name different people for one ticket leave it unchanged', async () => {
+  const answers = { ticketId: 'T-1', uid: 'uid-ada', answers: { phone: '555 0100' }, ticketStatus: 'valid' };
+  const row = (Email, id = 'T-1') => ({ Email, 'Order ID': id, Name: 'Grace Hopper' });
+  const { db, handler } = newHolderFixture({ claimedByUid: 'uid-ada', claimedAt: T0 }, { 'ticket_answers/T-1': answers });
+  const before = db.read('tickets', 'T-1');
+  const res = await commitPreviewed(handler, { mapping: MAPPING, rows: [
+    row('grace@example.com'), row('ada@example.com'), row('grace@example.com'),
+    // A new ticket is not made for one of two people either. An address that cannot be read may be the other one.
+    row('grace@example.com', 'T-2'), row('ada@example.com,', 'T-2'),
+    // A row with no address names nobody.
+    row('grace@example.com', 'T-3'), row('', 'T-3'),
+  ] });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.rows.map(({ verdict }) => verdict), ['conflict', 'conflict', 'conflict', 'conflict', 'invalid', 'create', 'invalid']);
+  assert.deepEqual(res.body.rows.slice(0, 4).map(({ reasons }) => reasons[0]), [2, 1, 2, 5].map((n) =>
+    `Row ${n} has another email for this ticket; the import left it unchanged.`));
+  assert.deepEqual(db.read('tickets', 'T-1'), before);
+  assert.deepEqual(db.read('ticket_answers', 'T-1'), answers);
+  assert.deepEqual(db.ids('tickets').sort(), ['T-1', 'T-3']);
+});
+
+test('ticketingImportCsv: a new holder does not get the name or the row of the earlier one', async () => {
+  const { db, handler } = newHolderFixture({ claimedByUid: 'uid-ada', claimedAt: T0, raw: { Phone: '555 0100', Email: 'ada@example.com' } }, {});
+  const row = { Email: 'grace@example.com', 'Order ID': 'T-1' };
+  const res = await commitPreviewed(handler, { mapping: { email: 'Email', id: 'Order ID' }, rows: [row] });
+  assert.equal(res.body.rows[0].firstName, null);
+  const stored = db.read('tickets', 'T-1');
+  assert.equal(stored.firstName, null);
+  assert.equal(stored.lastName, null);
+  assert.deepEqual(stored.raw, row);
+  assert.equal(stored.ticketClass, 'General');
+  assert.deepEqual(stored.createdAt, T0);
+});
+
+test('ticketingImportCsv: a file whose changes do not fit in one transaction is refused at preview', async () => {
+  const importOf = async (count) => {
+    const ids = Array.from({ length: count }, (_, i) => `T-${i}`);
+    const db = makeFakeDb(Object.fromEntries(ids.flatMap((id) => [
+      [`tickets/${id}`, ticket({ externalId: id, claimedByUid: `uid-${id}` })],
+      [`ticket_answers/${id}`, { ticketId: id, answers: {} }],
+    ])));
+    const handler = createTicketingImportCsvHandler({ db, ...makeAuthDeps(), now: () => T0, log: QUIET });
+    const body = { mapping: MAPPING, rows: ids.map((id) => ({ Email: `new-${id}@example.com`, 'Order ID': id })) };
+    const res = makeRes();
+    await handler(req({ body: { ...body, dryRun: true } }), res);
+    return { db, handler, body, res };
+  };
+  // Each row writes its ticket and deletes one answer record.
+  const over = await importOf(251);
+  assert.equal(over.res.statusCode, 400);
+  assert.match(over.res.body.error.message, /Split it into smaller files/);
+  const full = await importOf(250);
+  assert.equal(full.res.statusCode, 200);
+  const writes = full.db.writes.length;
+  assert.equal((await commitPreviewed(full.handler, full.body)).statusCode, 200);
+  assert.equal(full.db.writes.length - writes, 501, 'the import, and the log entry after it');
 });
 
 test('ticketingImportCsv: re-import preserves unmapped class and status in the same ticket scope', async () => {
@@ -553,7 +644,8 @@ test('ticketingImportCsv: each mapping projects the values a re-import stores', 
     for (const [field, value] of Object.entries(expected)) {
       assert.equal(stored[field], value, field);
     }
-    assert.deepEqual(stored.raw, { Previous: 'retained', ...row });
+    // The earlier row belongs to the earlier holder.
+    assert.deepEqual(stored.raw, expected.email === before.email ? { Previous: 'retained', ...row } : row);
   }
 
   for (const [field, value, mapped, empty] of cases) {
@@ -565,7 +657,7 @@ test('ticketingImportCsv: each mapping projects the values a re-import stores', 
   }
 
   await t.test('email updates while the ticket ID selects the record', async () => {
-    await verify(required, { ...cells, Email: 'GRACE@example.com' }, { ...original, email: 'grace@example.com' });
+    await verify(required, { ...cells, Email: 'GRACE@example.com' }, { ...original, email: 'grace@example.com', firstName: null, lastName: null });
     const db = makeFakeDb({ [`tickets/${externalId}`]: original });
     const handler = createTicketingImportCsvHandler({ db, ...makeAuthDeps(), log: QUIET });
     for (const [field, column] of Object.entries(required)) {

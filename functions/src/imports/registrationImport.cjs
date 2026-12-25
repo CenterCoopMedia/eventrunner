@@ -26,13 +26,14 @@
  * person is their own choice.
  */
 
-const { EMAIL_ADDRESS_RE } = require('shared/email');
+const { isBareEmailAddress } = require('shared/email');
 const {
   activeQuestions, answeredQuestions, answerFromText, checkAnswers, holderAskedIn, readRegistrationForm,
 } = require('shared/registrationForm');
 const { internals: { isSafeDocId } } = require('../ticketing/index.cjs');
 const { checkAccountsOpen } = require('../core/demoWrites.cjs');
 const { ANSWERS, HOLDS } = require('../ticketing/ticketAnswers.cjs');
+const { hasNewHolder, ticketEmail } = require('../ticketing/sync.cjs');
 const {
   reconcileFields,
   internals: { cell, cellOrNull, externalIdError, conflictNote, matchNote, DELETED_NOTE },
@@ -93,8 +94,8 @@ function mapRow({ row, mapping, context }) {
   const idError = externalIdError(externalId);
   if (idError) reasons.push(idError);
   else if (!isSafeDocId(externalId)) reasons.push('externalId: a ticket ID cannot contain "/" and cannot be "." or ".."');
-  const email = cell(row[mapping.email]).toLowerCase();
-  if (!EMAIL_ADDRESS_RE.test(email)) reasons.push('email: enter a valid email address');
+  const email = ticketEmail(cell(row[mapping.email]));
+  if (!isBareEmailAddress(email)) reasons.push('email: enter a valid email address');
 
   const values = { email };
   for (const field of ['firstName', 'lastName', 'ticketClass']) {
@@ -217,7 +218,7 @@ async function planRow({ db, tx, validationTx = tx, input, key, context, now }) 
   // A new email on an unclaimed ticket is a new person: answers given for
   // the first one never pass to them (as commerceAdmin correctAttendee).
   // The hold is replaced by this row's own answers, or removed.
-  const newPerson = !claimedBy && Object.prototype.hasOwnProperty.call(patch, 'email');
+  const newPerson = !claimedBy && Object.prototype.hasOwnProperty.call(patch, 'email') && hasNewHolder(ticket, patch);
   if (newPerson) {
     for (const field of Object.keys(patch)) if (isAnswerField(field)) delete patch[field];
     for (const field of Object.keys(values)) if (isAnswerField(field) && values[field] !== null) patch[field] = values[field];

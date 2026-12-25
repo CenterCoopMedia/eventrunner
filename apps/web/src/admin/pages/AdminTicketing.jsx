@@ -114,6 +114,13 @@ function counted(n, singular, plural) {
   return `${n} ${n === 1 ? singular : plural}`;
 }
 
+/** What a sync or an import took from accounts, or nothing. */
+function lostTicketsSentence(accounts) {
+  return accounts
+    ? ` ${counted(accounts, 'account lost its ticket', 'accounts lost their ticket')} and the answers saved with it, because of a new email on the ticket.`
+    : '';
+}
+
 const STOP_SENTENCES = {
   'time-limit': 'The sync stopped at its time limit before it reached every ticket.',
   'page-limit': 'The sync stopped at its page limit before it reached every ticket.',
@@ -131,14 +138,15 @@ function syncResultNotice(progress) {
   const skipped = progress.skipped
     ? ` ${counted(progress.skipped, 'record had', 'records had')} no ticket reference and Event Runner skipped ${progress.skipped === 1 ? 'it' : 'them'}.`
     : '';
+  const lost = lostTicketsSentence(progress.accountsLosingTicket);
   if (result.skippedReason === 'read-only-demo') {
     return { tone: 'caution', message: (progress.created || progress.updated)
-      ? `This historical demo is read-only. The sync stopped after it saved ${created} and checked ${checked}.`
+      ? `This historical demo is read-only. The sync stopped after it saved ${created} and checked ${checked}.${lost}`
       : 'This historical demo is read-only. No tickets changed.' };
   }
   if (result.skippedReason === 'accounts-deleted') {
     return { tone: 'caution', message: `This event is over and its attendee data was deleted, so the site takes no tickets. ${progress.created || progress.updated
-      ? `The sync stopped after it saved ${created} and checked ${checked}.`
+      ? `The sync stopped after it saved ${created} and checked ${checked}.${lost}`
       : 'No tickets changed.'}` };
   }
   if (result.truncated) {
@@ -146,10 +154,10 @@ function syncResultNotice(progress) {
     const next = result.nextCursor
       ? 'Select Continue sync to go on from where it stopped.'
       : 'Select Sync all tickets to start again from the beginning.';
-    return { tone: 'caution', message: `${stopped} So far the sync saved ${created} and checked ${checked}.${skipped} ${next}` };
+    return { tone: 'caution', message: `${stopped} So far the sync saved ${created} and checked ${checked}.${lost}${skipped} ${next}` };
   }
   const across = runs > 1 ? `Across ${runs} runs it` : 'It';
-  return { tone: 'ok', message: `Sync finished. ${across} saved ${created} and checked ${checked}.${skipped}` };
+  return { tone: 'ok', message: `Sync finished. ${across} saved ${created} and checked ${checked}.${lost}${skipped}` };
 }
 
 /** Words for a failed sync. The upsert is idempotent, so a new run is safe. */
@@ -188,11 +196,12 @@ function SyncAllTickets({ call, providerLabel, onSynced }) {
       const result = await call('ticketingSync', fresh ? {} : { cursor });
       setOpen(false);
       setProgress((prev) => {
-        const base = fresh || !prev ? { created: 0, updated: 0, skipped: 0, runs: 0 } : prev;
+        const base = fresh || !prev ? { created: 0, updated: 0, skipped: 0, accountsLosingTicket: 0, runs: 0 } : prev;
         return {
           created: base.created + (result.created || 0),
           updated: base.updated + (result.updated || 0),
           skipped: base.skipped + (result.skipped || 0),
+          accountsLosingTicket: base.accountsLosingTicket + (result.accountsLosingTicket || 0),
           runs: base.runs + 1,
           result,
         };
@@ -243,7 +252,7 @@ function SyncAllTickets({ call, providerLabel, onSynced }) {
           onConfirm={() => run(undefined)}
         >
           <p>Event Runner reads every ticket from {providerLabel} and updates the tickets here. Use this when ticket updates were missed.</p>
-          <p>Claimed tickets stay claimed while their email stays the same. Refunded and canceled tickets stay refunded or canceled.</p>
+          <p>Claimed tickets stay claimed while their email stays the same. If a ticket has a new email, the current account loses the ticket and the answers saved with it. Refunded and canceled tickets stay refunded or canceled.</p>
           <p>The sync starts from the beginning and can take several minutes. Keep this page open until it finishes. If the sync stops before it reaches every ticket, select Continue sync.</p>
           {busy ? <AdminLoadingState label="Syncing tickets…" /> : null}
         </TicketingConfirmation>
@@ -414,7 +423,7 @@ function PreviewTable({ preview }) {
       </AdminTableScroll>
       {preview.rows.length > rows.length ? (
         <p className="text-admin-sm text-admin-ink-secondary">
-          Showing {rows.length} of {preview.rows.length} rows, including every row left unchanged{preview.rows.some((row) => row.notes) ? ' or given to a new person' : ''}.
+          Showing {rows.length} of {preview.rows.length} rows, including every row left unchanged{preview.rows.some((row) => row.notes) ? ' or with a note' : ''}.
         </p>
       ) : null}
     </div>
@@ -448,7 +457,8 @@ function ImportPanel({ call, onImported }) {
       // saves the obvious case from being mapped by hand.
       const guess = {};
       for (const field of MAPPING_FIELDS) {
-        const hit = headers.find((h) => h.toLowerCase() === field.id.toLowerCase() ||
+        // An exact name wins: a file can also have a column for the buyer's email.
+        const hit = headers.find((h) => h.toLowerCase() === field.id.toLowerCase()) ?? headers.find((h) =>
           (field.id === 'email' && /e-?mail/i.test(h)) ||
           (field.id === 'id' && !/ticket.*(?:class|type).*id/i.test(h) && /order.*id|ticket.*id|order.*#/i.test(h)));
         if (hit) guess[field.id] = hit;
@@ -482,7 +492,7 @@ function ImportPanel({ call, onImported }) {
       const result = await call('ticketingImportCsv', { mapping, rows: parsed.rows, dryRun: false, expectedVersion: preview?.confirmationVersion });
       setNotice({
         kind: 'ok',
-        message: `Imported: ${result.created} new, ${result.updated} updated. ${result.summary.invalid} rows skipped as invalid, ${result.summary.duplicate} as duplicates, ${result.summary.conflict ?? 0} left unchanged.`,
+        message: `Imported: ${result.created} new, ${result.updated} updated. ${result.summary.invalid} rows skipped as invalid, ${result.summary.duplicate} as duplicates, ${result.summary.conflict ?? 0} left unchanged.${lostTicketsSentence(result.accountsLosingTicket)}`,
       });
       setPreview(result);
       setParsed(null);
@@ -525,7 +535,7 @@ function ImportPanel({ call, onImported }) {
               setMapping(next);
               setPreview(null);
             }} />
-            <div className="flex flex-wrap gap-xs">
+            <div className="flex flex-wrap items-center gap-xs">
               <button
                 type="button"
                 className={secondaryButtonClass}
@@ -535,9 +545,15 @@ function ImportPanel({ call, onImported }) {
                 <BusyLabel busy={busy === 'preview'} pending="Checking the file…">Preview import</BusyLabel>
               </button>
               {preview ? (
-                <button type="button" className={primaryButtonClass} onClick={commit} disabled={busy}>
+                <button type="button" className={primaryButtonClass} onClick={commit} disabled={busy}
+                  aria-describedby={preview.accountsLosingTicket ? 'ticketing-import-loss' : undefined}>
                   <BusyLabel busy={busy === 'import'} pending="Importing tickets…">{`Import ${preview.summary.create + preview.summary.update} tickets`}</BusyLabel>
                 </button>
+              ) : null}
+              {preview?.accountsLosingTicket ? (
+                <p id="ticketing-import-loss" className="text-admin-sm text-admin-ink">
+                  {counted(preview.accountsLosingTicket, 'account loses its ticket', 'accounts lose their ticket')} and the answers saved with it.
+                </p>
               ) : null}
             </div>
           </>

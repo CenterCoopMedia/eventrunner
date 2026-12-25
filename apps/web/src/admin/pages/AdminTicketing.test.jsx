@@ -493,6 +493,43 @@ describe('AdminTicketing', () => {
     expect(screen.getByRole('button', { name: 'Import 1 tickets' })).toBeInTheDocument();
   });
 
+  it('chooses a column named Email before another email column', async () => {
+    renderTicketing();
+    await screen.findByText('Manual list');
+    await act(async () => {
+      fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [csvFile('Order ID,Buyer Email,Attendee email,Email\nord-1,b@example.com,a@example.com,a@example.com\n')] } });
+    });
+    expect(await screen.findByRole('combobox', { name: 'Email address (required)' })).toHaveValue('Email');
+    expect(screen.getByRole('combobox', { name: 'Ticket reference (required)' })).toHaveValue('Order ID');
+  });
+
+  it('says beside the import button, and after the import, how many accounts lose their ticket', async () => {
+    renderTicketing();
+    await screen.findByText('Manual list');
+    await act(async () => {
+      fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [csvFile('Email,Order ID\na@example.com,ord-1\n')] } });
+    });
+    await screen.findByText(/1 row/);
+    const result = (accountsLosingTicket) => ({
+      ok: true, total: 1, created: 0, updated: 1, accountsLosingTicket, summary: { create: 0, update: 1, conflict: 0, duplicate: 0, invalid: 0 },
+      rows: [{ index: 0, verdict: 'update', externalId: 'ord-1', email: 'a@example.com' }],
+    });
+    const preview = async (accounts) => {
+      callMock.mockImplementationOnce(() => Promise.resolve(result(accounts)));
+      fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
+      await flush();
+      return screen.getByRole('button', { name: 'Import 1 tickets' });
+    };
+    expect(await preview(0)).not.toHaveAccessibleDescription();
+    expect(await preview(1)).toHaveAccessibleDescription('1 account loses its ticket and the answers saved with it.');
+    const button = await preview(3);
+    expect(button).toHaveAccessibleDescription('3 accounts lose their ticket and the answers saved with it.');
+    expect(screen.getByText('3 accounts lose their ticket and the answers saved with it.')).toBeInTheDocument();
+    callMock.mockImplementationOnce(() => Promise.resolve(result(3)));
+    fireEvent.click(button);
+    expect(await screen.findByText(/0 left unchanged\. 3 accounts lost their ticket and the answers saved with it, because of a new email on the ticket\.$/)).toBeInTheDocument();
+  });
+
   it.each([
     ['"unclosed', 'CSV has an unclosed quoted field.'],
     ['John "JJ" Smith', 'CSV quotes must enclose the whole field.'],
@@ -623,7 +660,7 @@ describe('AdminTicketing', () => {
     expect(screen.getByRole('button', { name: 'Import 60 tickets' })).toBeInTheDocument();
   });
 
-  it('lists every row that gives a ticket to a new person, past the first 50', async () => {
+  it('lists every row with a note, past the first 50', async () => {
     renderTicketing();
     await screen.findByText('Manual list');
     await act(async () => {
@@ -644,7 +681,7 @@ describe('AdminTicketing', () => {
     expect(row).toHaveTextContent('Update existing');
     expect(row).toHaveTextContent(note);
     expect(screen.getAllByText(note)).toHaveLength(1);
-    expect(screen.getByText('Showing 51 of 61 rows, including every row left unchanged or given to a new person.')).toBeInTheDocument();
+    expect(screen.getByText('Showing 51 of 61 rows, including every row left unchanged or with a note.')).toBeInTheDocument();
   });
 
   it('surfaces a preview error verbatim, without writing anything', async () => {
@@ -797,7 +834,7 @@ describe('AdminTicketing sync all tickets', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Sync all tickets?' });
     expect(dialog).toHaveTextContent('Event Runner reads every ticket from Eventbrite and updates the tickets here.');
-    expect(dialog).toHaveTextContent('Claimed tickets stay claimed while their email stays the same.');
+    expect(dialog).toHaveTextContent('Claimed tickets stay claimed while their email stays the same. If a ticket has a new email, the current account loses the ticket and the answers saved with it.');
     expect(callMock).not.toHaveBeenCalledWith('ticketingSync', expect.anything());
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sync all tickets' }));
@@ -820,7 +857,7 @@ describe('AdminTicketing sync all tickets', () => {
 
   it('offers Continue sync after a stopped run and adds up the runs until the sync is complete', async () => {
     const runs = [
-      () => Promise.resolve({ ok: true, created: 2, updated: 40, skipped: 0, pages: 9, truncated: true, stoppedReason: 'time-limit', nextCursor: 'page-10' }),
+      () => Promise.resolve({ ok: true, created: 2, updated: 40, skipped: 0, accountsLosingTicket: 1, pages: 9, truncated: true, stoppedReason: 'time-limit', nextCursor: 'page-10' }),
       () => continued.promise,
     ];
     const continued = deferred();
@@ -828,7 +865,7 @@ describe('AdminTicketing sync all tickets', () => {
     renderTicketing();
     await startSync();
 
-    expect(await screen.findByText('The sync stopped at its time limit before it reached every ticket. So far the sync saved 2 new tickets and checked 40 existing tickets. Select Continue sync to go on from where it stopped.')).toBeInTheDocument();
+    expect(await screen.findByText('The sync stopped at its time limit before it reached every ticket. So far the sync saved 2 new tickets and checked 40 existing tickets. 1 account lost its ticket and the answers saved with it, because of a new email on the ticket. Select Continue sync to go on from where it stopped.')).toBeInTheDocument();
     expect(screen.queryByText(/contact support to sync/i)).not.toBeInTheDocument();
     expect(callMock.mock.calls.filter(([name]) => name === 'ticketingSync')[0][1]).toEqual({});
 
@@ -839,8 +876,8 @@ describe('AdminTicketing sync all tickets', () => {
     expect(callMock.mock.calls.filter(([name]) => name === 'ticketingSync')).toHaveLength(2);
     expect(callMock).toHaveBeenLastCalledWith('ticketingSync', { cursor: 'page-10' });
 
-    await act(async () => continued.resolve({ ok: true, created: 1, updated: 5, skipped: 0, pages: 2, truncated: false, nextCursor: null }));
-    expect(await screen.findByText('Sync finished. Across 2 runs it saved 3 new tickets and checked 45 existing tickets.')).toBeInTheDocument();
+    await act(async () => continued.resolve({ ok: true, created: 1, updated: 5, skipped: 0, accountsLosingTicket: 2, pages: 2, truncated: false, nextCursor: null }));
+    expect(await screen.findByText('Sync finished. Across 2 runs it saved 3 new tickets and checked 45 existing tickets. 3 accounts lost their ticket and the answers saved with it, because of a new email on the ticket.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Continue sync' })).not.toBeInTheDocument();
   });
 

@@ -18,10 +18,10 @@
  * a distinct order column.
  *
  * Dry runs and commits share validation, normalization and deduplication.
- * Both project the same ticket fields. A dry run reads each valid ticket
- * once. A commit gets its result from the shared ticket upsert transaction,
- * which reads the current state again and preserves creation time (§4.2),
- * and claim state while the ticket keeps its address.
+ * Both read the tickets, and the answers a new holder ends, and project the
+ * same fields. A commit reads them again in the transaction that writes, and
+ * keeps the creation time (§4.2), and claim state while the ticket keeps its
+ * address.
  */
 
 const { requireAdmin } = require('../core/auth.cjs');
@@ -33,7 +33,8 @@ const {
   internals: { TICKETS, isSafeDocId, TICKET_STATUSES },
 } = require('./index.cjs');
 const {
-  ticketForUpdate, hasNewHolder, ownedByOtherProvider, upsertTicket, writeTicket, internals: { normalizeTicket },
+  ticketForUpdate, hasNewHolder, ticketEmail, answerRefsOf, logReleased, ownedByOtherProvider, writeTicket,
+  internals: { normalizeTicket },
 } = require('./sync.cjs');
 const { iso } = require('./stripeCommerce.cjs');
 const { normalizeTicketClassId } = require('shared/ticketAccess');
@@ -41,8 +42,7 @@ const { normalizeTicketClassId } = require('shared/ticketAccess');
 const PROVIDER_NAME = 'manual';
 const PROVIDER_LABELS = { stripe: 'Stripe', eventbrite: 'Eventbrite' };
 
-/** The shared address check auth/otp.cjs and shared/speaker.cjs use. */
-const { EMAIL_ADDRESS_RE: EMAIL_RE, normalizeEmail } = require('shared/email');
+const { isBareEmailAddress, normalizeEmail } = require('shared/email');
 
 /** A CSV pasted from a full platform export can be large; bound it. */
 const MAX_IMPORT_ROWS = 500;
@@ -57,6 +57,8 @@ const MAX_CELL_LENGTH = 500;
  * file that cannot commit is never offered for confirmation.
  */
 const MAX_COMMIT_BYTES = 8 * 1024 * 1024;
+/** Firestore's per-transaction write ceiling. A ticket with a new holder also deletes its answers. */
+const MAX_COMMIT_WRITES = 500;
 // The document name, provider fields and timestamps writeTicket adds.
 const TICKET_OVERHEAD_BYTES = 1024;
 const commitBytes = (ticket) => 3 * (Buffer.byteLength(JSON.stringify(ticket)) + TICKET_OVERHEAD_BYTES);
@@ -161,9 +163,9 @@ function splitName(name) {
 function mapRow({ row, mapping }) {
   const reasons = [];
 
-  const email = cell(row[mapping.email]).toLowerCase();
+  const email = ticketEmail(cell(row[mapping.email]));
   if (!email) reasons.push('missing email');
-  else if (!EMAIL_RE.test(email)) reasons.push('invalid email address');
+  else if (!isBareEmailAddress(email)) reasons.push('invalid email address');
 
   const rawId = cell(row[mapping.id]);
   if (!rawId) reasons.push('missing order/ticket id');
@@ -222,15 +224,35 @@ function conflictReason(current) {
 }
 
 const NEW_HOLDER_NOTE = 'This row gives the ticket to a new person. The current account loses the ticket and the answers saved with it.';
+const WAITING_ANSWERS_NOTE = 'This row gives the ticket to a new person. The answers waiting with the ticket are removed.';
+
+/** Each ticket id in the file, with every address its rows name and the first row of each. */
+function addressesByTicket(rows, mapping) {
+  const addresses = new Map();
+  rows.forEach((row, index) => {
+    const id = cell(row[mapping.id]);
+    // An address that cannot be read counts too: it may name someone else.
+    const email = ticketEmail(cell(row[mapping.email]));
+    if (!email) return;
+    if (!addresses.has(id)) addresses.set(id, new Map());
+    if (!addresses.get(id).has(email)) addresses.get(id).set(email, index);
+  });
+  return addresses;
+}
 
 /**
- * Validate and dedupe rows, then preview or apply each surviving row.
+ * Validate and dedupe rows, then preview or apply each surviving row. A
+ * commit passes `commitAt` and the transaction it runs in. `released` names
+ * each claimed ticket that gets a new holder, and the account that loses it.
  *
- * @param {{ db: object, mapping: Record<string,string>, rows: object[], eventId?: string|null, commitAt?: () => Date }} args
- * @returns {Promise<{ results: object[], summary: Record<string, number> }>}
+ * @param {{ db: object, mapping: Record<string,string>, rows: object[], eventId?: string|null,
+ *           commitAt?: () => Date, tx?: object, expectedVersion?: string }} args
+ * @returns {Promise<{ results: object[], summary: Record<string, number>, released: { externalId: string, uid: string }[] } |
+ *                   { refusal: { status: number, code: string, message: string } }>}
  */
 async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, expectedVersion }) {
   const seenAt = new Map();
+  const addresses = addressesByTicket(rows, mapping);
   const results = [];
   const candidates = [];
 
@@ -241,55 +263,70 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
       return;
     }
     const { ticket, unmappedCsvFields } = mapped;
-    if (seenAt.has(ticket.externalId)) {
+    const { externalId, email } = ticket;
+    // The file does not say who has this ticket, so no row of it applies.
+    const other = [...addresses.get(externalId)].find(([address]) => address !== email);
+    if (other) {
       results.push({
-        index,
-        verdict: 'duplicate',
-        externalId: ticket.externalId,
-        reasons: [`duplicate of row ${seenAt.get(ticket.externalId) + 1}`],
+        index, verdict: 'conflict', externalId, email,
+        reasons: [`Row ${other[1] + 1} has another email for this ticket; the import left it unchanged.`],
       });
       return;
     }
-    seenAt.set(ticket.externalId, index);
+    if (seenAt.has(externalId)) {
+      results.push({
+        index,
+        verdict: 'duplicate',
+        externalId,
+        reasons: [`duplicate of row ${seenAt.get(externalId) + 1}`],
+      });
+      return;
+    }
+    seenAt.set(externalId, index);
     candidates.push({ index, ticket: normalizeTicket(ticket, PROVIDER_NAME, eventId), unmappedCsvFields });
   });
 
-  let previewVersion;
-  let snapshots;
-  if (!commitAt || tx) {
-    const refs = candidates.map(({ ticket }) => db.collection(TICKETS).doc(ticket.externalId));
-    const reader = tx ?? db;
-    snapshots = refs.length ? await reader.getAll(...refs) : [];
-    const state = snapshots.map((snap) => snap.data() ?? null);
-    // A commit confirms the preview it was shown; the preview confirms nothing.
-    if (commitAt) requireConfirmation(expectedVersion, mapping, rows, state);
-    else previewVersion = confirmationVersion(mapping, rows, state);
+  const reader = tx ?? db;
+  const readAll = async (refs) => (refs.length ? reader.getAll(...refs) : []);
+  const snapshots = await readAll(candidates.map(({ ticket }) => db.collection(TICKETS).doc(ticket.externalId)));
+  const state = snapshots.map((snap) => snap.data() ?? null);
+  const plans = candidates.map(({ ticket, unmappedCsvFields }, i) => {
+    const current = state[i];
+    if (!current) return { action: 'created', ticket };
+    if (ownedByOtherProvider(current, ticket)) return { action: 'conflict', current };
+    const updated = ticketForUpdate(current, ticket, unmappedCsvFields);
+    return { action: 'updated', ticket: updated, current, newHolder: hasNewHolder(current, updated) };
+  });
+  // The answers the import would delete, so the preview can name them and the commit confirms them.
+  const answers = (await readAll(plans.flatMap(({ newHolder }, i) => (newHolder ? answerRefsOf(db, snapshots[i].id) : []))))
+    .filter((snap) => snap.exists);
+  const reviewed = [mapping, rows, state, answers.map((snap) => [snap.ref.path, snap.data()])];
+  // A commit confirms the preview it was shown; the preview confirms nothing.
+  if (commitAt) requireConfirmation(expectedVersion, ...reviewed);
+
+  const written = plans.filter(({ action }) => action !== 'conflict').map(({ ticket }) => ticket);
+  const bytes = [...written, ...answers.map((snap) => snap.data())].reduce((sum, doc) => sum + commitBytes(doc), 0);
+  if (written.length + answers.length > MAX_COMMIT_WRITES || bytes > MAX_COMMIT_BYTES) {
+    return { refusal: { status: 400, code: 'bad-request', message: TOO_LARGE_MESSAGE } };
   }
 
-  for (const [candidateIndex, { index, ticket, unmappedCsvFields }] of candidates.entries()) {
-    let saved;
-    if (commitAt) {
-      saved = tx
-        ? writeTicket({ db, tx, snap: snapshots[candidateIndex], ticket, at: commitAt(), unmappedCsvFields, keepOtherProvider: true })
-        : await upsertTicket({ db, ticket, now: commitAt, unmappedCsvFields, keepOtherProvider: true });
-    } else {
-      const snap = snapshots[candidateIndex];
-      const current = snap.exists ? snap.data() : null;
-      if (!current) saved = { action: 'created', ticket };
-      else if (ownedByOtherProvider(current, ticket)) saved = { action: 'conflict', current };
-      else saved = { action: 'updated', ticket: ticketForUpdate(current, ticket, unmappedCsvFields), current };
-    }
-    if (saved.action === 'conflict') {
+  const released = [];
+  plans.forEach(({ action, ticket: effective, current, newHolder }, i) => {
+    const { index, ticket, unmappedCsvFields } = candidates[i];
+    if (action === 'conflict') {
       results.push({
-        index, verdict: 'conflict', externalId: ticket.externalId, email: ticket.email, reasons: [conflictReason(saved.current)],
+        index, verdict: 'conflict', externalId: ticket.externalId, email: ticket.email, reasons: [conflictReason(current)],
       });
-      continue;
+      return;
     }
-    const effective = saved.ticket;
-    const accountLosesTicket = saved.current?.claimedByUid && hasNewHolder(saved.current, effective);
+    const answerRefs = answers.filter((snap) => snap.id === ticket.externalId).map((snap) => snap.ref);
+    if (commitAt) writeTicket({ tx, snap: snapshots[i], ticket, at: commitAt(), unmappedCsvFields, answerRefs });
+    const accountLosesTicket = newHolder && current.claimedByUid;
+    if (accountLosesTicket) released.push({ externalId: ticket.externalId, uid: current.claimedByUid });
+    const note = accountLosesTicket ? NEW_HOLDER_NOTE : answerRefs.length > 0 ? WAITING_ANSWERS_NOTE : null;
     results.push({
       index,
-      verdict: saved.action === 'updated' ? 'update' : 'create',
+      verdict: action === 'updated' ? 'update' : 'create',
       externalId: effective.externalId,
       email: effective.email,
       orderId: effective.orderId,
@@ -300,15 +337,15 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
       purchasedAt: effective.purchasedAt,
       status: effective.status,
       quantity: effective.quantity,
-      ...(accountLosesTicket ? { notes: [NEW_HOLDER_NOTE] } : {}),
+      ...(note ? { notes: [note] } : {}),
     });
-  }
+  });
 
   results.sort((a, b) => a.index - b.index);
   const summary = { create: 0, update: 0, conflict: 0, duplicate: 0, invalid: 0 };
   for (const row of results) summary[row.verdict] += 1;
 
-  return { results, summary, ...(previewVersion === undefined ? {} : { confirmationVersion: previewVersion }) };
+  return { results, summary, released, ...(commitAt ? {} : { confirmationVersion: confirmationVersion(...reviewed) }) };
 }
 
 /** Shared admin-POST preamble, mirroring speakers/invites.cjs's gateAdminPost. */
@@ -342,12 +379,12 @@ function createTicketingImportCsvHandler({ db, auth, getConfig, eventId = null, 
       // Read in the transaction, so an import cannot store people while the site deletes them.
       const open = dryRun ? await checkAccountsOpen({ db }) : null;
       result = dryRun
-        ? open.ok && await processImport(args)
+        ? (open.ok ? await processImport(args) : { refusal: open })
         : await db.runTransaction(async (tx) => {
           const policy = await checkAccountsOpen({ db, transaction: tx });
           return policy.ok ? processImport({ ...args, tx, expectedVersion }) : { refusal: policy };
         });
-      const refusal = dryRun ? (open.ok ? null : open) : result.refusal;
+      const { refusal } = result;
       if (refusal) return sendError(res, refusal.status, refusal.code, refusal.message);
     } catch (err) {
       if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
@@ -357,13 +394,16 @@ function createTicketingImportCsvHandler({ db, auth, getConfig, eventId = null, 
         : 'The import could not be committed. Keep this page open and contact support for help.');
     }
 
+    const accountsLosingTicket = new Set(result.released.map(({ uid }) => uid)).size;
     if (dryRun) {
       res.status(200).json({
-        ok: true, dryRun: true, total: rows.length, summary: result.summary, rows: result.results,
+        ok: true, dryRun: true, total: rows.length, summary: result.summary, accountsLosingTicket, rows: result.results,
         confirmationVersion: result.confirmationVersion,
       });
       return;
     }
+
+    if (result.released.length) logReleased(log, result.released.map(({ externalId }) => externalId));
 
     await logAdminAction({
       db,
@@ -381,6 +421,7 @@ function createTicketingImportCsvHandler({ db, auth, getConfig, eventId = null, 
       summary: result.summary,
       created: result.summary.create,
       updated: result.summary.update,
+      accountsLosingTicket,
       rows: result.results,
     });
   };
@@ -517,7 +558,6 @@ module.exports = {
   },
   internals: {
     PROVIDER_NAME,
-    EMAIL_RE,
     MAX_IMPORT_ROWS,
     MAX_CELL_LENGTH,
     MAX_LIST_LIMIT,
