@@ -153,6 +153,22 @@ test('readiness counts seeded blocks, except a filled one built from the setting
   assert.equal(held.ready, false);
 });
 
+test('the setup steps for the program and the opening do not hold the launch check', async () => {
+  const states = async (docs, features) => {
+    const current = config();
+    const result = await internals.readEventReadiness({
+      db: makeFakeDb({ ...seed(), 'config/launch': { comingSoon: true }, ...docs }),
+      getConfig: async () => ({ ...current, features: { ...current.features, ...features } }),
+    });
+    assert.equal(result.checks.items.some((item) => ['program', 'open'].includes(item.name)), false);
+    return result.setup.map((item) => item.state);
+  };
+  assert.deepEqual(await states({ 'config/launch': { comingSoon: false }, 'cmsSchedule/talk': { visible: true } }), ['ready', 'ready']);
+  // A site of small events counts its events, not a session.
+  assert.deepEqual(await states({ 'cmsSchedule/talk': { visible: true } }, { events: true }), ['action-required', 'action-required']);
+  assert.deepEqual(await states({ 'cmsEvents/webinar': { visible: true } }, { events: true }), ['ready', 'action-required']);
+});
+
 test('readiness reads the config fresh, not from the container cache', async () => {
   // The setup page (ADR 0007) checks again right after a save. A cached
   // config (core/config.cjs, five minutes) would show the old state.
