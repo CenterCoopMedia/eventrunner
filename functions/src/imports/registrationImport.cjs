@@ -204,7 +204,7 @@ async function planRow({ db, tx, validationTx = tx, input, key, context, now }) 
   if (claimedBy && Object.prototype.hasOwnProperty.call(patch, 'email')) {
     return {
       verdict: 'error', docId: id, label,
-      reasons: ['email: this ticket is claimed by an account, so its email cannot change by import. Change it on the attendee record.'],
+      reasons: ['email: this ticket is claimed by an account, so its email cannot change by import. To pass it on, cancel this ticket with a ticket import on the Ticketing page, and give the other person a row with a new ticket ID.'],
     };
   }
   // The other fields in the row belong to the address in the file.

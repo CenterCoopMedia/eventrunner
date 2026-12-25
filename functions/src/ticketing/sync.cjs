@@ -124,13 +124,26 @@ function normalizeTicket(record, providerName, eventId = null) {
   };
 }
 
-/** A stored ticket that names a provider other than the incoming one. */
-function ownedByOtherProvider(current, ticket) {
-  return Boolean(current.provider) && current.provider !== ticket.provider;
+/** The file names another person than the account that claimed this ticket. The email links the two. */
+const namesAnotherPerson = (current, ticket) => Boolean(current.claimedByUid) && normalizeEmail(current.email) !== ticket.email;
+
+/**
+ * Why a file leaves a stored ticket unchanged, or null: another provider owns
+ * the ticket, or an account claimed it under another email. A new email would
+ * leave the ticket with the first person and keep the second one out (#2820).
+ * A cancelled or refunded status is stored whatever the email says, so that
+ * access still ends, and the ticket keeps the person who claimed it.
+ */
+function importRefusal(current, ticket) {
+  if (current.provider && current.provider !== ticket.provider) return 'other-provider';
+  return namesAnotherPerson(current, ticket) && !TICKET_TERMINAL_STATUSES.includes(ticket.status) ? 'claimed' : null;
 }
 
-function ticketForUpdate(current, ticket, unmappedCsvFields) {
+function ticketForUpdate(current, ticket, unmappedCsvFields, fromFile = false) {
   const updated = { ...ticket };
+  if (fromFile && namesAnotherPerson(current, ticket)) {
+    for (const field of ['email', 'firstName', 'lastName']) updated[field] = current[field] ?? null;
+  }
   const sameScope = current.provider === ticket.provider && (current.eventId ?? null) === ticket.eventId;
   if (sameScope) {
     for (const field of unmappedCsvFields) {
@@ -160,24 +173,24 @@ function ticketForUpdate(current, ticket, unmappedCsvFields) {
  * cannot restore access or hold ticket-derived revocation. Check inside
  * the transaction so a racing terminal write also survives a retry.
  *
- * `keepOtherProvider` (CSV import only) leaves a ticket another provider
- * owns untouched and answers `conflict` with the stored ticket.
+ * `fromFile` (CSV import only) leaves a ticket that importRefusal names
+ * untouched and answers `conflict` with the stored ticket.
  *
  * @param {{ db: object, ticket: object, now?: () => Date, respectDemoPolicy?: boolean, unmappedCsvFields?: string[],
- *           keepOtherProvider?: boolean }} deps
+ *           fromFile?: boolean }} deps
  * @returns {Promise<{ action: 'created'|'updated', ticket: object } | { action: 'conflict', current: object } |
  *                   { action: 'blocked' }>}
  */
-async function upsertTicket({ db, ticket, now = () => new Date(), respectDemoPolicy = false, unmappedCsvFields = [], keepOtherProvider = false }) {
+async function upsertTicket({ db, ticket, now = () => new Date(), respectDemoPolicy = false, unmappedCsvFields = [], fromFile = false }) {
   const ref = db.collection(TICKETS).doc(ticket.externalId);
   return db.runTransaction(async (tx) => {
     if (respectDemoPolicy && await refusalCode(db, { transaction: tx, people: true })) return { action: 'blocked' };
     const snap = await tx.get(ref);
-    return writeTicket({ tx, snap, ticket, at: now(), unmappedCsvFields, keepOtherProvider });
+    return writeTicket({ tx, snap, ticket, at: now(), unmappedCsvFields, fromFile });
   });
 }
 
-function writeTicket({ tx, snap, ticket, at, unmappedCsvFields, keepOtherProvider = false }) {
+function writeTicket({ tx, snap, ticket, at, unmappedCsvFields, fromFile = false }) {
   if (!snap.exists) {
     tx.set(snap.ref, {
       ...ticket,
@@ -190,8 +203,8 @@ function writeTicket({ tx, snap, ticket, at, unmappedCsvFields, keepOtherProvide
     return { action: 'created', ticket };
   }
   const current = snap.data();
-  if (keepOtherProvider && ownedByOtherProvider(current, ticket)) return { action: 'conflict', current };
-  const updated = ticketForUpdate(current, ticket, unmappedCsvFields);
+  if (fromFile && importRefusal(current, ticket)) return { action: 'conflict', current };
+  const updated = ticketForUpdate(current, ticket, unmappedCsvFields, fromFile);
   tx.set(snap.ref, { ...updated, updatedAt: at }, { merge: true });
   return { action: 'updated', ticket: updated };
 }
@@ -627,7 +640,7 @@ module.exports = {
   writeTicket,
   upsertTickets,
   ticketForUpdate,
-  ownedByOtherProvider,
+  importRefusal,
   get handlers() {
     return buildHandlers();
   },

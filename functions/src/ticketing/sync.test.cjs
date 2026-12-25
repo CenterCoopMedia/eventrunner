@@ -355,6 +355,10 @@ test('the upsert is idempotent and never unclaims a ticket', async () => {
     { claimedByUid: 'uid-1', claimedAt: T0, claimPromptSentAt: T0 }, { merge: true },
   );
 
+  // The provider owns its tickets, so a sync follows it where a file is refused.
+  await upsertTickets({ db, tickets: [{ ...record, email: 'new@example.com' }], providerName: 'eventbrite', now: () => T0, log: QUIET });
+  assert.equal(db.read('tickets', 'tkt-1').email, 'new@example.com');
+
   const later = new Date(T0.getTime() + 3_600_000);
   const counts = await upsertTickets({
     db,
