@@ -53,6 +53,7 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import CreateAccountFromTicket, { canCreateAccountFromTicket } from '../components/CreateAccountFromTicket.jsx';
 import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
+const TicketAccessPanel = lazy(() => import('../components/TicketAccessPanel.jsx'));
 const StripeTicketingWorkspace = lazy(() => import('../components/StripeTicketingWorkspace.jsx'));
 
 const MAPPING_FIELDS = [
@@ -796,6 +797,11 @@ export default function AdminTicketing() {
 
       <StatusCard status={status} error={statusError} onRefresh={refreshStatus} busy={statusBusy} call={call} />
       {buttonProvider ? <TicketButtonSettings call={call} provider={buttonProvider} /> : null}
+      {['stripe', 'eventbrite', 'manual'].includes(buttonProvider) ? (
+        <Suspense fallback={<AdminLoadingState recover label="Loading what each ticket opens…" />}>
+          <TicketAccessPanel key={buttonProvider} call={call} provider={buttonProvider} refreshToken={`${refreshToken} ${status?.checkedAt}`} />
+        </Suspense>
+      ) : null}
       {confirmedProvider === 'stripe' ? <>
         <Suspense fallback={<AdminLoadingState recover label="Loading Stripe ticketing…" />}>
           <StripeTicketingWorkspace call={call} chargesEnabled={status.chargesEnabled} />

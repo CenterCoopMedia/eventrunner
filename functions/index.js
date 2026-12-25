@@ -97,6 +97,7 @@ const MODULES = [
   './src/ticketing/ticketAnswers.cjs',
   './src/ticketing/csvImport.cjs',
   './src/ticketing/entitlement.cjs',
+  './src/ticketing/ticketAccessView.cjs',
   './src/ticketing/registrationPrompt.cjs',
   './src/ticketing/commerceHttp.cjs',
   './src/ticketing/commerceAdmin.cjs',

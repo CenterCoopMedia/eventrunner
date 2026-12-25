@@ -117,9 +117,10 @@ For a later revision, publish at a quiet time. Accounts that need a grant get **
 
 1. Run the inventory again without `--policy`. Check that `control` is `{ "effectiveRevision": N, "candidateRevision": null }`, `accounts.currentGrant` equals `accounts.needGrant` and the command exits 0.
 2. Run a backfill dry run (section 5). Check that `grantWrites` and `accountWrites` are 0.
-3. Sign in with a limited test pass and confirm that a covered session accepts a bookmark and an uncovered session says the ticket does not include it.
-4. With a pass that has no `interactions`, confirm that the attendee feed says the ticket does not include it. With a pass that has `interactions`, confirm that the post form appears.
-5. With a pass that has no `directory` or `attendeeUpdates`, confirm that the attendee directory shows only public profiles and the live updates card shows only updates for everyone.
+3. Open **Admin → Ticketing** and compare **What each ticket opens** with the mappings that the organizer approved. The panel uses the same checks as the site and only reads.
+4. Sign in with a limited test pass and confirm that a covered session accepts a bookmark and an uncovered session says the ticket does not include it.
+5. With a pass that has no `interactions`, confirm that the attendee feed says the ticket does not include it. With a pass that has `interactions`, confirm that the post form appears.
+6. With a pass that has no `directory` or `attendeeUpdates`, confirm that the attendee directory shows only public profiles and the live updates card shows only updates for everyone.
 
 ## 5. Backfill grants
 

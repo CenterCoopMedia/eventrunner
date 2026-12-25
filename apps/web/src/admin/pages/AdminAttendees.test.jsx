@@ -2,7 +2,7 @@ import { MemoryRouter } from 'react-router';
 // AdminAttendees — the registration tab (issue #32). Mocks
 // adminApi and adminSource directly, same convention as AdminFeedback.test.jsx.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 let rowsCallback;
 let rowsErrorCallback;
@@ -176,6 +176,23 @@ describe('AdminAttendees', () => {
     await pushRows([row({ registrationStatus: 'revoked' })]);
     expect(table().getByRole('button', { name: 'Approve Ada Lovelace' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Revoke access' })).toBeNull();
+  });
+
+  it('says on the button that an approval opens the whole event where tickets have limits', async () => {
+    registrationMock.mockResolvedValue({ ticketLimits: true, names: {}, records: [], form: null });
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    for (const state of [{}, { registrationStatus: 'approved', approvalSource: 'ticket' }]) {
+      await pushRows([row(state)]);
+      expect(table().getByRole('button', { name: 'Approve whole event for Ada Lovelace' })).toHaveTextContent('Approve whole event');
+    }
+    expect(screen.getByText(/Your approval opens the whole event, not only the days and sessions of the person’s ticket\./)).toBeInTheDocument();
+  });
+
+  it('says the same on the button when it cannot tell whether tickets have limits', async () => {
+    registrationMock.mockRejectedValue(new Error('unavailable'));
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row({})]);
+    await waitFor(() => expect(table().getByRole('button', { name: 'Approve whole event for Ada Lovelace' })).toBeInTheDocument());
   });
 
   it('lets an organizer keep a refunded account blocked before another purchase', async () => {

@@ -15,8 +15,9 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig: { name: 'Synthetic event', timezone: 'UTC' } }),
 }));
 
-// It has its own tests, and its own calls.
+// These have their own tests, and their own calls.
 vi.mock('../components/StripeFirstConnection.jsx', () => ({ default: () => <p>First Stripe account</p> }));
+vi.mock('../components/TicketAccessPanel.jsx', () => ({ default: ({ provider, refreshToken }) => <p data-refresh={refreshToken}>What each {provider} ticket opens</p> }));
 
 import { MemoryRouter } from 'react-router';
 import AdminTicketing from './AdminTicketing.jsx';
@@ -112,6 +113,22 @@ describe('AdminTicketing', () => {
     await act(async () => resolveStatus({ ...STATUS, provider: 'stripe' }));
     expect(await screen.findByRole('heading', { name: 'Stripe sales' })).toBeInTheDocument();
     expect(callMock).not.toHaveBeenCalledWith('ticketingListTickets', expect.anything());
+  });
+
+  it.each(['manual', 'eventbrite', 'stripe', 'none'])('shows what each ticket opens where the site has tickets: %s', async (provider) => {
+    let checked = 0;
+    callMock.mockImplementation((name) => Promise.resolve(name === 'getTicketingStatus' ? { ...STATUS, provider, checkedAt: `check ${checked += 1}` } : { tickets: [] }));
+    renderTicketing();
+    const refresh = await screen.findByRole('button', { name: 'Refresh' });
+    await waitFor(() => expect(refresh).toBeEnabled());
+    if (provider === 'none') {
+      expect(screen.queryByText(/^What each/)).not.toBeInTheDocument();
+      return;
+    }
+    const panel = await screen.findByText(`What each ${provider} ticket opens`);
+    const first = panel.dataset.refresh;
+    fireEvent.click(refresh);
+    await waitFor(() => expect(panel.dataset.refresh).not.toBe(first));
   });
 
   it('previews and saves only the ticket button fields under event registration', async () => {
