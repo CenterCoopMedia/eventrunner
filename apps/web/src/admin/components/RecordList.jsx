@@ -45,6 +45,7 @@ function sameRows(before, after) {
                     className?: string }>,
  *   search?: { placeholder: string, text: (item: object) => string },
  *   filters?: Array<{ id: string, label: string, match: (item: object) => boolean }>,
+ *   initialFilter?: string,
  *   describe?: (counts: { shown: number, total: number, filter: string }) => string,
  *   onOpen?: (item: object) => void,
  *   openKey?: string | null,
@@ -58,11 +59,11 @@ function sameRows(before, after) {
  * }} props
  */
 export default function RecordList({
-  name, noun, items, getKey, itemName, columns, search, filters, describe, onOpen, openKey = null,
+  name, noun, items, getKey, itemName, columns, search, filters, initialFilter = 'all', describe, onOpen, openKey = null,
   rowActions, bulkActions, canSelect = () => true, sortedBy, onShownChange, card, empty, quiet = false,
 }) {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState(initialFilter);
   const [sort, setSort] = useState(null);
   const [selected, setSelected] = useState(() => new Set());
   const allBoxes = useRef([]);

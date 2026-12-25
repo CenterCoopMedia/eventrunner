@@ -20,6 +20,9 @@
  * retention branches (maintenance/signupRetention.cjs and
  * conferenceRetention.cjs) work the same way. They email the Owners before
  * old personal data goes, and each is off until an operator turns it on.
+ *
+ * The requests branch (users/requestNotice.cjs) tells the Owners, at most once
+ * a day, that people asked to attend.
  */
 
 const { runSpeakerSchedule } = require('./speakerSchedule.cjs');
@@ -27,6 +30,7 @@ const { runAttendeeSchedule } = require('./attendeeSchedule.cjs');
 const { runEventNotices } = require('../events/notices.cjs');
 const { runSignupRetention } = require('../maintenance/signupRetention.cjs');
 const { runConferenceRetention } = require('../maintenance/conferenceRetention.cjs');
+const { runRequestNotice } = require('../users/requestNotice.cjs');
 
 /** Each schedule the runner serves, in run order. */
 const BRANCHES = Object.freeze([
@@ -35,6 +39,7 @@ const BRANCHES = Object.freeze([
   { id: 'events', run: ({ provider, ...deps }) => runEventNotices({ ...deps, canAttach: provider?.capabilities?.attachments === true }) },
   { id: 'retention', run: runSignupRetention },
   { id: 'conference', run: runConferenceRetention },
+  { id: 'requests', run: runRequestNotice },
 ]);
 
 /**

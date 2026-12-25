@@ -49,14 +49,14 @@
  *
  * No admin_logs row: this is a read of counts, like listSystemErrors and
  * ticketingListTickets. No cache and no paging: the page calls on mount and
- * on Refresh only, so one press costs twenty-nine aggregates.
+ * on Refresh only, so one press costs thirty-nine aggregates.
  */
 
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('../cms/blockTypes.cjs');
 const { internals: { TICKETS, TICKET_STATUSES } } = require('../ticketing/index.cjs');
-const { REGISTRATION_STATUSES } = require('shared/registration');
+const { REGISTRATION_STATUSES, isWaitingRequest } = require('shared/registration');
 const { SPEAKER_STATUSES } = require('shared/speaker');
 const { readUnclaimedTickets } = require('../users/staffRegistration.cjs');
 const { SITE_TEAM } = require('../users/lifecycle.cjs');
@@ -83,6 +83,10 @@ function aggregatePlan(db) {
   for (const status of REGISTRATION_STATUSES) {
     addAccounts(['registrations', 'byStatus', status], users.where('registrationStatus', '==', status));
   }
+  // shared/registration isWaitingRequest, as a query. readEventStats takes off
+  // the removed speakers. The page shows it only where a new account is a
+  // request to attend.
+  addAccounts(['registrations', 'waiting'], users.where('registrationStatus', '==', 'pending').where('speakerId', '==', null));
   addAccounts(['registrations', 'profileComplete'], users.where('profileComplete', '==', true));
 
   const tickets = db.collection(TICKETS);
@@ -136,10 +140,13 @@ async function readEventStats({ db, now = Date.now }) {
   // ticketed to approved between two counts was counted twice, and a funnel
   // stage could exceed its total (connector review of PR 272). A read-only
   // transaction takes no locks and never retries for contention.
-  const [snapshots, unclaimed] = await db.runTransaction(
+  const [snapshots, unclaimed, removedSpeakers] = await db.runTransaction(
     (tx) => Promise.all([
       Promise.all(plan.map(({ query }) => tx.get(query.count()))),
       readUnclaimedTickets({ db, tx }),
+      // The few removed speakers are read, not counted: a count of them by
+      // status would need a composite index.
+      tx.get(db.collection('users').where('removedSpeakerId', '!=', null)),
     ]),
     { readOnly: true },
   );
@@ -149,6 +156,9 @@ async function readEventStats({ db, now = Date.now }) {
     const count = countOf(snapshots[index]);
     setPath(stats, path, subtract ? path.reduce((node, key) => node[key], stats) - count : count);
   });
+  stats.registrations.waiting -= removedSpeakers.docs.map((doc) => doc.data())
+    .filter((account) => account.role !== SITE_TEAM && account.speakerId === null
+      && isWaitingRequest({ ...account, removedSpeakerId: null })).length;
   const accounts = (tickets) => new Set(tickets.filter(({ uid }) => uid).map(({ uid }) => uid)).size;
   stats.registrations.pendingClaim = accounts(unclaimed);
   stats.registrations.pendingPaidClaim = accounts(unclaimed.filter(({ paid }) => paid));

@@ -4,6 +4,8 @@ export {
   MAX_TICKET_BUTTON_LABEL_LENGTH,
   REGISTER_PLACES,
   registersOnSite,
+  takesRequestsToAttend,
+  isWaitingRequest,
   isValidTransition,
   computeEntitlement,
   hasAttendeeAccess,

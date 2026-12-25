@@ -171,6 +171,16 @@ afterEach(() => {
 });
 
 describe('the admin overview', () => {
+  it('names the requests that wait, where people register with an account', async () => {
+    fetch.mockResolvedValue(okResponse({ ...STATS, registrations: { ...STATS.registrations, waiting: 3 } }));
+    await renderAt('/admin');
+    await figuresLoaded();
+    expect(screen.queryByText(/wait for approval/)).toBeNull();
+    await pushEvent({ registration: { registerAt: 'site' } });
+    expect(await screen.findByRole('link', { name: '3 people wait for approval' })).toHaveAttribute('href', '/admin/attendees?status=pending');
+    expect(breakdown('Attendees')).toEqual(['3 waiting for approval', '30 ticketed', '250 approved', '12 declined or revoked']);
+  });
+
   it('opens at /admin and groups every server figure into labeled actionable cards', async () => {
     fetch.mockResolvedValueOnce(okResponse({
       ...STATS, registrations: { ...STATS.registrations, pendingClaim: 3, pendingPaidClaim: 2 },

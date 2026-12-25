@@ -342,6 +342,7 @@ function toForm(eventConfig) {
       closesAt: registration.closesAt ?? '',
       // A site from before the choice shows the place that its link gives.
       registerAt: registration.registerAt ?? (registration.externalUrl ? 'link' : 'none'),
+      requestEmails: registration.requestEmails === true,
       externalUrl: registration.externalUrl ?? '',
       actionLabel: registration.actionLabel ?? '',
       goal: registration.goal == null ? '' : String(registration.goal),
@@ -465,6 +466,7 @@ function toPayload(form, { includeSender = true, includeLifecycle = true } = {})
       opensAt: orNull(form.registration.opensAt),
       closesAt: orNull(form.registration.closesAt),
       registerAt: form.registration.registerAt,
+      requestEmails: form.registration.requestEmails,
       externalUrl: orNull(form.registration.externalUrl),
       actionLabel: orNull(form.registration.actionLabel),
       goal: goalPayload(form.registration.goal),
@@ -1157,6 +1159,16 @@ export default function AdminEventSettings() {
                       error={errorFor('registration.registerAt')}
                     />
                   )}
+                  {ticketing?.provider !== 'stripe' && form.registration.registerAt === 'site' ? (
+                    <div className="admin-settings-field--wide">
+                      <CheckboxField
+                        label="Email the Owners about new requests"
+                        hint="At most one email a day, to each Owner, when people asked to attend. None after the event ends."
+                        checked={form.registration.requestEmails}
+                        onChange={(value) => setGroup('registration', { requestEmails: value })}
+                      />
+                    </div>
+                  ) : null}
                   {ticketing?.provider === 'stripe' || form.registration.registerAt === 'link' ? (
                     <div className="admin-settings-field--wide">
                       <TextField

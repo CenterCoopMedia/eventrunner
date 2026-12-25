@@ -212,6 +212,39 @@ test('revoking a pending account is refused — the table has no such edge', asy
   assert.equal(db.read('users', 'uid-ada').registrationStatus, 'pending');
 });
 
+test('staff decline a request to attend without approving it, and no email goes out', async () => {
+  const requests = async () => ({ ...(await getConfig()), event: { registration: { registerAt: 'site' } } });
+  const handler = (db, config, emails = []) => fromCurrentList(approval.createRevokeUserHandler)({
+    db, auth, getConfig: config, sendEmail: async (message) => { emails.push(message); return { status: 'sent' }; }, now: () => T0, log: QUIET,
+  });
+  const db = seeded({ speakerId: null });
+  const emails = [];
+  const res = makeRes();
+  await handler(db, requests, emails)(req('admin'), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.changed, true);
+  const account = db.read('users', 'uid-ada');
+  assert.deepEqual([account.registrationStatus, account.revocationReason, account.approvalSource], ['revoked', 'declined', null]);
+  assert.deepEqual(emails, []);
+
+  // Staff can still change their mind.
+  const again = makeRes();
+  await approve(db)(req('admin'), again);
+  assert.equal(db.read('users', 'uid-ada').registrationStatus, 'approved');
+
+  // A speaker's account is not a request, and neither is one on an organization site.
+  for (const [overrides, config] of [
+    [{ speakerId: 'spk-1' }, requests],
+    [{ speakerId: null }, async () => ({ ...(await requests()), features: { events: true } })],
+  ]) {
+    const other = seeded(overrides);
+    const refused = makeRes();
+    await handler(other, config)(req('admin'), refused);
+    assert.equal(refused.statusCode, 409);
+    assert.equal(other.read('users', 'uid-ada').registrationStatus, 'pending');
+  }
+});
+
 test('a pending removed speaker can be revoked without being approved first', async () => {
   const db = seeded({ registrationStatus: 'pending', removedSpeakerId: 'spk-1' });
   const res = makeRes();

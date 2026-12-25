@@ -9,6 +9,8 @@ const {
   hasAttendeeAccess,
   resolveRegistrationAction,
   registersOnSite,
+  takesRequestsToAttend,
+  isWaitingRequest,
   homeTicketPrice,
 } = require('./registration.cjs');
 
@@ -25,6 +27,7 @@ test('every allowed transition in the spec table', () => {
     ['ticketed', 'approved', 'auto_approve'],
     ['approved', 'ticketed', 'auto_approval_disabled'],
     ['pending', 'approved', 'admin_approval'],
+    ['pending', 'revoked', 'admin_decline'],
     ['approved', 'revoked', 'admin_revocation'],
     ['approved', 'revoked', 'entitlement_lost'],
     ['ticketed', 'revoked', 'admin_revocation'],
@@ -108,6 +111,21 @@ test('resolveRegistrationAction: a stored link is no action once staff chose thi
     assert.equal(registersOnSite(eventConfig), onSite, String(registerAt));
     assert.equal(resolveRegistrationAction(eventConfig)?.url, url, String(registerAt));
   }
+});
+
+test('a new account is a request only where people register with an account', () => {
+  const site = { registration: { registerAt: 'site' } };
+  assert.equal(takesRequestsToAttend(site), true);
+  assert.equal(takesRequestsToAttend(site, { features: {}, ticketingProvider: 'none' }), true);
+  assert.equal(takesRequestsToAttend(site, { ticketingProvider: 'stripe' }), false);
+  assert.equal(takesRequestsToAttend(site, { features: { events: true } }), false);
+  assert.equal(takesRequestsToAttend({ ...site, historicalDemo: true }), false);
+  for (const other of [undefined, null, {}, { registration: { registerAt: 'link' } }]) assert.equal(takesRequestsToAttend(other), false);
+  assert.equal(isWaitingRequest({ registrationStatus: 'pending', speakerId: null }), true);
+  assert.equal(isWaitingRequest({ registrationStatus: 'pending', speakerId: 'spk_1' }), false);
+  assert.equal(isWaitingRequest({ registrationStatus: 'pending', speakerId: null, removedSpeakerId: 'spk_1' }), false);
+  assert.equal(isWaitingRequest({ registrationStatus: 'approved' }), false);
+  assert.equal(isWaitingRequest(null), false);
 });
 
 test('resolveRegistrationAction: no label of its own, so each surface states its default', () => {

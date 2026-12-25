@@ -208,13 +208,15 @@ After you open the site, the admin opens here, for staff and operators alike. Th
 
 | Sentence | What it counts |
 |---|---|
-| Accounts | Every account, then the accounts at each registration status: no ticket, ticketed, approved, and revoked. No ticket means the person signed in but holds no ticket and has no approval. **Ticket not yet claimed** counts the accounts whose email matches a valid ticket nobody has claimed, and how many of those tickets are paid. |
+| Accounts | Every account, then the accounts at each registration status: no ticket, ticketed, approved, and revoked. No ticket means the person signed in but holds no ticket and has no approval. Where people register with an account on your site, these are **waiting for approval** instead, and the last number is **declined or revoked**. **Ticket not yet claimed** counts the accounts whose email matches a valid ticket nobody has claimed, and how many of those tickets are paid. |
 | Profiles complete | The accounts with a complete profile, out of all accounts. |
 | Tickets | Every stored ticket record, then valid, refunded, cancelled, and waiting for details. Native Stripe issues one record per seat; other providers retain their source ticket model. The line below counts the valid tickets nobody has claimed, and how many of them are for people with no account. |
 | Speakers | Every speaker record, by stage: Draft, invited, accepted, approved, and removed. |
 | Sessions | The sessions on the site, and the sessions with unpublished changes. A new session that was never published counts as one with unpublished changes. |
 
 **Emails that failed.** A line near the top says how many emails failed in the last 7 days, or that none failed. An email failed when the mail service refused it, or when it bounced later. Select the line to open the Email log showing only those emails, with the person's address and the kind of email.
+
+**Requests to attend.** Where people register with an account on your site, the next line says how many people wait for approval. Select it to open the attendee list showing only them.
 
 **Invoices with a payment to review.** When a card payment for an invoice needs review, the line under the title also says how many invoices have a payment to review. Select it to open the Invoices list showing only those invoices.
 
@@ -676,11 +678,17 @@ Every valid ticket that nobody has claimed shows here, whoever sold it and whate
 
 Select a person's row to open their record in a side panel. The current status determines the available action.
 
-- **No ticket** → Approve. The person signed in but holds no ticket and no approval. It is not a request waiting for you.
+- **No ticket** → Approve. The person signed in but holds no ticket and no approval. It is not a request waiting for you. A site where people register with an account shows **Waiting for approval** instead.
+- **Waiting for approval** → Approve or Decline. The person asked to attend (see **Requests to attend** below).
 - **Ticketed** → Approve or Revoke access
 - **Approved** → Revoke. Approving again is available only when the original approval came from a ticket; re-approving records the approval as an admin decision so a later revoke behaves correctly.
 - **Ticket access ended** → Approve or Revoke access. This means no valid claimed ticket remains. A new valid claimed ticket restores ticket access, under the current automatic-approval policy. Select Revoke access to keep the account blocked after another purchase.
+- **Declined** → Approve. You declined this person's request to attend.
 - **Revoked** → Approve. An explicit organizer revocation stays blocked until an organizer approves the account again.
+
+**Requests to attend.** When **Where people register** in Event settings is **On this site**, each new account is a request to attend. The list calls it **Waiting for approval**. Select **Approve**, and the site emails the person that they are registered. Select **Decline**, and the person gets no access to the attendee-only pages. The site does not email a person you decline, so tell them yourself. Their dashboard says that the registration is not active. You can still approve them later. The **Declined or revoked** tab shows the people you declined.
+
+The Overview always shows how many people wait. The site can also email each Owner when people asked to attend: at most one email a day, and none after the event ends. **Email the Owners about new requests** in Event settings, below **Where people register**, turns it on or off. A new site starts with it on. A site from before this choice sends no such email until somebody turns it on. A speaker does not need an approval, so a speaker's account says **Speaker access**. So does the account of a person you removed as a speaker, until you select **Revoke access**.
 
 **An approval email that failed.** The first time you approve a person, the site emails them. If that email does not go out, the person is still approved, the page names them above the list, and their row says **Did not get the approval email**. Press **Send again** on the row. If the first email may have arrived, the page asks before it sends a second one. A person whose access is revoked gets no email.
 

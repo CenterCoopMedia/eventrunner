@@ -37,6 +37,8 @@ const TRANSITIONS = [
   { from: 'pending', to: 'ticketed', triggers: ['ticket_claimed'] },
   { from: 'ticketed', to: 'approved', triggers: ['admin_approval', 'auto_approve'] },
   { from: 'pending', to: 'approved', triggers: ['admin_approval'] },
+  // Only where a new account is a request to attend (takesRequestsToAttend).
+  { from: 'pending', to: 'revoked', triggers: ['admin_decline'] },
   { from: 'approved', to: 'ticketed', triggers: ['auto_approval_disabled'] },
   { from: 'approved', to: 'revoked', triggers: ['admin_revocation', 'entitlement_lost'] },
   { from: 'ticketed', to: 'revoked', triggers: ['admin_revocation', 'entitlement_lost'] },
@@ -53,7 +55,8 @@ const TRANSITIONS = [
  * @param {string} to - proposed status
  * @param {string} trigger - one of: 'account_created', 'ticket_claimed',
  *   'admin_approval', 'auto_approve', 'admin_revocation',
- *   'entitlement_lost', 'admin_reapproval', 'auto_approval_disabled'
+ *   'entitlement_lost', 'admin_reapproval', 'auto_approval_disabled',
+ *   'admin_decline'
  * @returns {boolean}
  */
 function isValidTransition(from, to, trigger) {
@@ -100,6 +103,26 @@ function hasAttendeeAccess(profile) {
 /** Whether people register with an account on this site. */
 function registersOnSite(eventConfig) {
   return eventConfig?.registration?.registerAt === 'site';
+}
+
+/**
+ * Whether a new account is a request to attend that staff approve or decline.
+ * A site that sells tickets through Stripe registers by ticket, and an
+ * organization site registers for each event (ADR 0012), also when the choice
+ * is still stored. A read-only demo takes nobody.
+ */
+function takesRequestsToAttend(eventConfig, { features, ticketingProvider } = {}) {
+  return registersOnSite(eventConfig) && eventConfig.historicalDemo !== true
+    && features?.events !== true && ticketingProvider !== 'stripe';
+}
+
+/**
+ * Whether this account's request waits for staff. A speaker, and a removed
+ * speaker who kept the account (#1815), has access without an approval, so
+ * that account is not a request.
+ */
+function isWaitingRequest(account) {
+  return account?.registrationStatus === 'pending' && account.speakerId == null && account.removedSpeakerId == null;
 }
 
 /**
@@ -173,6 +196,8 @@ module.exports = {
   MAX_TICKET_BUTTON_LABEL_LENGTH,
   REGISTER_PLACES,
   registersOnSite,
+  takesRequestsToAttend,
+  isWaitingRequest,
   isValidTransition,
   computeEntitlement,
   hasAttendeeAccess,

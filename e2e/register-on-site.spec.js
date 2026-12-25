@@ -187,6 +187,10 @@ test('staff choose where people register', async ({ page }) => {
   await place.selectOption('site');
   await expect(page.getByLabel(/^Register button link/)).toHaveCount(0);
   await expect(page.getByText('Each new account is a request to attend')).toBeVisible();
+  // An older site sends the Owners no email about requests until staff turn it on.
+  const emails = page.getByLabel('Email the Owners about new requests', { exact: true });
+  await expect(emails).not.toBeChecked();
+  await emails.check();
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await place.scrollIntoViewIfNeeded();
@@ -194,4 +198,48 @@ test('staff choose where people register', async ({ page }) => {
   }
   await page.getByRole('button', { name: /^Save/ }).first().click();
   await expect.poll(async () => (await event().get()).data().registration.registerAt).toBe('site');
+  expect((await event().get()).data().registration.requestEmails).toBe(true);
+});
+
+test('staff see the request, decline it and can still approve it', async ({ page }) => {
+  test.setTimeout(120_000);
+  await show(page, REGISTRATION);
+  const email = 'request-to-attend@example.test';
+  const uid = await ensureUser(email);
+  const account = adminDb().doc(`users/${uid}`);
+  await account.set({
+    uid, email, displayName: 'Rosa Request', organization: '', registrationStatus: 'pending', approvalSource: null, speakerId: null,
+    role: 'attendee', profileComplete: false,
+  }, { merge: true });
+  await signIn(page, ADMIN_EMAIL);
+  await endTourAt(page, '/admin/overview');
+  const waiting = page.getByRole('link', { name: /wait(s)? for approval$/ });
+  await expect(waiting).toBeVisible();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await shot(page, 'overview', width);
+  }
+  await waiting.click();
+  await expect(page.getByRole('button', { name: /^Waiting for approval/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('searchbox', { name: 'Search attendees' }).fill(email);
+  // The list is a table at 1280 px and cards at 390 px; one of the two shows.
+  const decline = page.getByRole('button', { name: 'Decline', exact: true }).filter({ visible: true });
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(decline).toHaveCount(1);
+    await decline.scrollIntoViewIfNeeded();
+    await shot(page, 'request', width);
+    await decline.click();
+    await page.getByRole('button', { name: 'Decline this request' }).filter({ visible: true }).scrollIntoViewIfNeeded();
+    await shot(page, 'decline', width);
+    if (width === 390) await page.getByRole('button', { name: 'Keep it' }).filter({ visible: true }).click();
+  }
+  await page.getByRole('button', { name: 'Decline this request' }).filter({ visible: true }).click();
+  await expect(page.getByText('The request from Rosa Request is declined.')).toBeVisible();
+  await expect.poll(async () => (await account.get()).data().revocationReason).toBe('declined');
+  await page.getByRole('button', { name: /^Declined or revoked/ }).click();
+  await expect(page.getByText('Declined', { exact: true }).filter({ visible: true })).toBeVisible();
+  await shot(page, 'declined', 1280);
+  await page.getByRole('button', { name: 'Approve Rosa Request' }).filter({ visible: true }).click();
+  await expect.poll(async () => (await account.get()).data().registrationStatus).toBe('approved');
 });

@@ -159,6 +159,8 @@ test('validateEventConfig: where people register is a known place, and another s
   const errors = (registration) => validateEventConfig({ ...VALID_EVENT, registration }).errors;
   for (const registerAt of [undefined, null, 'site', 'none']) assert.deepEqual(errors({ registerAt }), []);
   assert.deepEqual(errors({ registerAt: 'link', externalUrl: 'https://register.example.org' }), []);
+  for (const requestEmails of [undefined, null, true, false]) assert.deepEqual(errors({ requestEmails }), []);
+  assert.match(errors({ requestEmails: 'yes' })[0], /^registration\.requestEmails: must be true, false or null/);
   assert.match(errors({ registerAt: 'link' })[0], /^registration\.externalUrl: add the link/);
   assert.match(errors({ registerAt: 'email' })[0], /^registration\.registerAt: must be site, link, none or null/);
 });

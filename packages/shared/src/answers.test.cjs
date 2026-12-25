@@ -76,6 +76,12 @@ test('only a new conference without ticket sales starts with registration on its
   assert.equal(place('none', { organizer: { name: 'Example News' } }), null);
 });
 
+test('a new site starts with the email about requests to attend on, unless the answers turn it off', () => {
+  const emails = (registration) => buildEvent({ answers: { event: { registration } }, tierA: { ticketingProvider: 'none' } }).registration.requestEmails;
+  assert.equal(emails({}), true);
+  assert.equal(emails({ requestEmails: false }), false);
+});
+
 test('only a new Stripe configuration defaults to automatic ticket approval', () => {
   assert.equal(buildFeatures({}, { ticketingProvider: 'stripe' }).features.autoApproveTicketHolders, true);
   for (const ticketingProvider of ['manual', 'eventbrite', 'none']) {
