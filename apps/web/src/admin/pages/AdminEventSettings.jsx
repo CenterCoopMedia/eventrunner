@@ -602,8 +602,8 @@ export default function AdminEventSettings() {
     if (error) errorRef.current?.focus();
   }, [error]);
 
-  // The save bar goes while a save's answer is lost; the focus goes to the
-  // notice that says how to check, not to the page.
+  // When a save's answer is lost, the focus goes to the notice that says
+  // what to do.
   const pendingRef = useRef(null);
   useEffect(() => {
     if (unconfirmedSave) pendingRef.current?.focus();
@@ -822,7 +822,7 @@ export default function AdminEventSettings() {
         : null;
     }
     try {
-      const response = await call('updateEventConfig', { event: edit });
+      const response = await call('updateEventConfig', { event: edit }, { alreadyDone: 'unconfirmed' });
       {
         // The saved fields carry the same saved marks the rows get below,
         // so Discard can return to them. A live document merged while the
@@ -959,7 +959,7 @@ export default function AdminEventSettings() {
         <p className="admin-settings-status" role="status">
           {status || 'Changes show on the site as soon as you save them.'}
         </p>
-        {/* Takes the focus when a lost answer takes the save bar away. */}
+        {/* Takes the focus when a save's answer is lost. */}
         <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
           <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
         </div>
@@ -1510,11 +1510,8 @@ export default function AdminEventSettings() {
         </SettingsSection>}
       </SettingsLayout>
 
-      {/* A save whose answer was lost holds the draft for comparison
-          (AdminPendingSave says how to check), so the bar goes, as the old
-          Save button was held. */}
       <SaveBar
-        count={saveBarCount(unsaved.count, { saving, unconfirmed: unconfirmedSave })}
+        count={saveBarCount(unsaved.count, { saving })}
         where={organization ? 'in site settings' : 'in event settings'}
         form={FORM_ID}
         onDiscard={discard}

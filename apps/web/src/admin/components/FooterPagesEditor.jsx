@@ -82,7 +82,7 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
       const sent = settingsChanges(
         loaded.form, { footerPageGroup: next, lightViewPageIds: lightPageIds }, loaded.stored,
       );
-      await call('updateEventConfig', { event: sent });
+      await call('updateEventConfig', { event: sent }, { alreadyDone: 'unconfirmed' });
       setSaved({ base: stored, group: next, lightBase: storedLight, lightPageIds });
       setDraft(null);
       saveCount.current += 1;

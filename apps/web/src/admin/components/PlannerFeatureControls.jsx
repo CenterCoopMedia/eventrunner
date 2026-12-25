@@ -39,7 +39,7 @@ export default function PlannerFeatureControls({ choices }) {
           changes: { [key]: enabled },
           expected: { [key]: (liveFeatures ?? features)?.[key] ?? null },
         },
-      });
+      }, { alreadyDone: 'unconfirmed' });
       setAwaiting((current) => ({ ...current, [key]: enabled }));
       setNotice({ tone: 'ok', message: 'Updated.' });
     } catch (error) {

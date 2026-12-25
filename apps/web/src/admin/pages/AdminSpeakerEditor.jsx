@@ -230,7 +230,9 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   const [error, setError] = useState(null);
   const [errorTitle, setErrorTitle] = useState(undefined);
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(null);
-  const saving = action !== null || unconfirmedSave;
+  // A new speaker has no id until the server answers, so a second create after a lost answer could make a second speaker.
+  const held = mode === 'create' && unconfirmedSave;
+  const saving = action !== null || held;
   // A create lands here on the new record's own address, so its result
   // arrives with the navigation.
   const [status, setStatus] = useState(arrival?.created ? 'Speaker added. Add a headshot now that the record exists.' : '');
@@ -321,7 +323,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       setTakingOff(baseline);
       return;
     }
-    if (!beginSave('draft')) return;
+    if (held || !beginSave('draft')) return;
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
@@ -329,13 +331,13 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       if (mode === 'create') {
         const response = await call('createSpeaker', {
           speaker: { ...profileFields(form, { includeHeadshot: false }), status: form.status },
-        });
+        }, { alreadyDone: 'unconfirmed' });
         navigate(`/admin/speakers/${encodeURIComponent(response.speakerId)}`, { replace: true, state: { created: true, keepScroll: true } });
       } else {
         const body = editPayload(form, baseline);
         if (Object.keys(body.speaker).length > 0) {
           conflict.refuseReverts(body.speaker, speaker);
-          const saved = await call('updateSpeaker', { speakerId, ...body, expected: conflict.expected(Object.keys(body.speaker)) });
+          const saved = await call('updateSpeaker', { speakerId, ...body, expected: conflict.expected(Object.keys(body.speaker)) }, { alreadyDone: 'unconfirmed' });
           merge(body.speaker);
           version.saved(saved.savedAt);
         }
@@ -466,7 +468,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
           onApply={(seen) => resolveEdits('apply', seen)} onDiscard={(seen) => resolveEdits('discard', seen)} />
       ) : null}
       <form id={formId} ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
-        <AdminPendingSave busy={action === 'draft'} to={mode === 'create' ? '/admin/speakers' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <AdminPendingSave busy={action === 'draft'} to={mode === 'create' ? '/admin/speakers' : '.'} unconfirmed={unconfirmedSave} offline={offline} startOver={held ? 'reload this page' : undefined} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <EditConflictNotice
           conflict={conflict.conflict}

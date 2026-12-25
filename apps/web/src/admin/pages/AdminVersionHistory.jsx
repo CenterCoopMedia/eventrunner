@@ -56,6 +56,7 @@ import {
 } from '../versionHistory.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { savedStamp } from '../publishStamps.js';
+import { publishRefusal } from '../userMessage.js';
 
 const PAGE_SIZE = 20;
 /** A non-destructive restore confirmation when no unpublished work is lost. */
@@ -327,7 +328,7 @@ export default function AdminVersionHistory() {
         setNotice((current) => ({ ...current, publishError: verdict.message }));
       }
     } catch (err) {
-      if (isCurrent()) setNotice((current) => ({ ...current, publishError: err?.contentPublishResult ? err.message : 'The restored version could not be published. Try again.' }));
+      if (isCurrent()) setNotice((current) => ({ ...current, publishError: err?.contentPublishResult ? err.message : publishRefusal(err) ?? 'The restored version could not be published. Try again.' }));
     } finally {
       if (isCurrent()) {
         mutationRef.current = null;

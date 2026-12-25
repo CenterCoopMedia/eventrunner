@@ -1104,6 +1104,23 @@ describe('the Unpublished changes page', () => {
     expect(await within(main()).findByText('The changes could not be published. Try again.')).toBeInTheDocument();
   });
 
+  it('says which draft stops Publish all, and hides a diagnostic', async () => {
+    await renderAt('/admin/unpublished');
+    pushDrafts({ cmsContent: [block('subtitle')] });
+    fetch.mockResolvedValueOnce(refused(400, { error: {
+      code: 'bad-request',
+      message: '“Spring social”: enter when the event starts; “Spring social”: choose a time zone',
+    } }));
+    fireEvent.click(within(main()).getByRole('button', { name: 'Publish all (1)' }));
+    expect(await within(main()).findByText(
+      'Not published yet. “Spring social”: enter when the event starts; “Spring social”: choose a time zone.',
+    )).toBeInTheDocument();
+
+    fetch.mockResolvedValueOnce(refused(400, { error: { code: 'bad-request', message: 'cmsSchedule/child: schemaVersion is missing' } }));
+    fireEvent.click(within(main()).getByRole('button', { name: 'Publish all (1)' }));
+    expect(await within(main()).findByText('The changes could not be published. Try again.')).toBeInTheDocument();
+  });
+
   it('reads an answer that skipped a change as a problem, naming it', async () => {
     await renderAt('/admin/unpublished');
     pushDrafts({ cmsContent: [block('subtitle'), block('title')] });

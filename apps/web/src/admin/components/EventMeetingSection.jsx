@@ -82,7 +82,7 @@ export default function EventMeetingSection({ actionsRef, eventId, linkMissing, 
     try {
       const stored = await call('saveEventMeeting', {
         eventId: id, ...form, expectedRevision: revision, ...(publish ? { stageForPublish: true } : {}),
-      });
+      }, { alreadyDone: 'unconfirmed' });
       const finish = () => {
         setEditor((current) => ({ ...current, form: same(current.form, form) ? textOf(stored) : current.form, saved: textOf(stored), revision: stored.revision }));
         setResult({ tone: 'ok', message: 'Meeting details saved.' });

@@ -5,6 +5,7 @@ import AssetImage from '../../../components/media/AssetImage.jsx';
 import BusyLabel from '../../../components/BusyLabel.jsx';
 import { CheckboxField, DestructiveConfirm, Notice, SaveStatus, primaryButtonClass, secondaryButtonClass } from '../formControls.jsx';
 import { mediaErrorMessage } from './mediaErrors.js';
+import { isUnconfirmedError } from '../../../lib/authedWrite.js';
 import { subscribeAdminDoc } from '../../adminSource.js';
 
 const REPLACEMENT_ERRORS = {
@@ -83,7 +84,8 @@ export default function AssetReplacement({ asset, scanUsage, replace, renderPick
         request.current = null;
         setPlaces(err.usage);
       }
-      if (err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429) request.current = null;
+      // An unconfirmed run keeps its id, so the next press cannot start a second one.
+      if (!isUnconfirmedError(err) && err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429) request.current = null;
       setError(mediaErrorMessage(err, REPLACEMENT_ERRORS[err.code] ?? 'The replacement could not finish. Try again.'));
     } finally {
       inFlight.current = false;

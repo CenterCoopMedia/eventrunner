@@ -215,7 +215,7 @@ export default function AdminEmailDesign() {
   const edit = useEditConflict();
   const { adopt } = edit;
   const { action, set: setAction, begin, capture, unconfirmed, offline } = useAdminSaveState(null);
-  const saving = action !== null || unconfirmed;
+  const saving = action !== null;
 
   // The listener and the reply to a save can cross; the newer one stays.
   const isNewer = useSnapshotOrder();
@@ -279,7 +279,7 @@ export default function AdminEmailDesign() {
     const sent = draft;
     try {
       // The stored choice can hold a field that somebody else changed meanwhile.
-      const answer = await call('updateEmailDesign', { email: sent, expected: edit.expectedWhole(sent) });
+      const answer = await call('updateEmailDesign', { email: sent, expected: edit.expectedWhole(sent) }, { alreadyDone: 'unconfirmed' });
       if (isNewer(answer.updatedAt)) setStored(answer.saved);
       setDraft((now) => (sameChoice(now, sent) ? null : now));
       showToast('Changes saved. Every email uses them within five minutes.');

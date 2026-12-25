@@ -65,6 +65,7 @@ import '../components/draftRows.css';
 import RunRow from '../components/PublishRunRow.jsx';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
 import { reviewedAtOfGroups } from '../publishStamps.js';
+import { publishRefusal } from '../userMessage.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 /** cmsPublish takes at most this many ids for one collection (publish.cjs MAX_DOC_IDS). */
@@ -86,7 +87,7 @@ const PART_WAY =
 const STILL_RUNNING =
   'These changes are still publishing. Wait for the publish to finish, then try again.';
 
-/** Give a recovery action without exposing server diagnostics. */
+/** Say what stopped the publish, or give a recovery action, without exposing server diagnostics. */
 function errorText(err) {
   if (err?.contentPublishResult) return err.message;
   if (err?.queueId) return PART_WAY;
@@ -94,7 +95,7 @@ function errorText(err) {
   if (err?.code === 'stale-confirmation') return DRAFT_CHANGED;
   if (err?.code === 'resume-unavailable') return 'This publish can no longer be resumed. Publish the changes again.';
   if (err?.status === 409) return STILL_RUNNING;
-  return 'The changes could not be published. Try again.';
+  return publishRefusal(err) ?? 'The changes could not be published. Try again.';
 }
 
 // A publish's result line, said once its run has ended. The words for what

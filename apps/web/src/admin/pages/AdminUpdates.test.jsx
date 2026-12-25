@@ -679,7 +679,7 @@ describe('the update editor', () => {
       if (outcome === 'already lost reply') {
         await act(async () => finishFirstSave());
         expect(screen.getByText(unknownMessage)).toBeInTheDocument();
-        expect(saveButton()).toBeDisabled();
+        expect(saveButton()).toBeEnabled();
       }
 
       fireEvent.click(screen.getByRole('link', { name: 'Open published update' }));
@@ -700,7 +700,13 @@ describe('the update editor', () => {
       if (outcome !== 'late success') {
         fireEvent.click(screen.getByRole('link', { name: 'Open edited update' }));
         expect(await screen.findByText(unknownMessage)).toBeInTheDocument();
-        expect(saveButton()).toBeDisabled();
+        // The person may save again. The save names what the form opened, so
+        // the server can refuse to overwrite a newer change.
+        fetch.mockResolvedValueOnce(response({ id: EDITED_DRAFT.id, status: 'dirty' }));
+        fireEvent.click(saveButton());
+        await screen.findByText(savedMessage, { selector: '[role="status"]' });
+        expect(screen.queryByText(unknownMessage)).not.toBeInTheDocument();
+        expect(bodyOf(callsTo('cmsSaveUpdate').at(-1))).toMatchObject({ id: EDITED_DRAFT.id, expected: { title: EDITED_DRAFT.title } });
       }
     },
   );

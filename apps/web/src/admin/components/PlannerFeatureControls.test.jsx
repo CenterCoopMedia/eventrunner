@@ -37,7 +37,7 @@ describe('page feature switches', () => {
     await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
     expect(call.mock.calls[1]).toEqual(['updateFeatures', {
       features: { changes: { sessionBookmarks: true }, expected: { sessionBookmarks: false } },
-    }]);
+    }, { alreadyDone: 'unconfirmed' }]);
     await act(async () => {});
     features = { ...features, schedule: true };
     rerender(<PlannerFeatureControls choices={choices} />);
@@ -70,6 +70,6 @@ describe('page feature switches', () => {
     await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
     expect(call).toHaveBeenCalledWith('updateFeatures', {
       features: { changes: { sessionBookmarks: false }, expected: { sessionBookmarks: true } },
-    });
+    }, { alreadyDone: 'unconfirmed' });
   });
 });

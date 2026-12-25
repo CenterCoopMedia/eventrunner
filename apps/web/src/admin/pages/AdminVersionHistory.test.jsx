@@ -799,6 +799,18 @@ describe('restoring a version', () => {
     expect(screen.getByRole('button', { name: 'Publish now' })).toBeInTheDocument();
   });
 
+  it('says why the server refused to publish the restored version', async () => {
+    const { AdminApiError } = await vi.importActual('../adminApi.js');
+    await renderPage(undefined, { others: { cmsUpdateContent: { status: 'dirty' }, cmsPublish: new AdminApiError({
+      status: 400, code: 'bad-request', message: 'startsAt: enter when the event starts; endsAt: enter when the event ends',
+    }) } });
+    reportRecord();
+    fireEvent.click(within(versionItem(1)).getByRole('button', { name: 'Restore version 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore as draft' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish now' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Not published yet. Enter when the event starts; enter when the event ends.'));
+  });
+
   it('recreates a deleted content block as a draft with its owning page id', async () => {
     await renderPage(undefined, { others: { cmsCreateContent: { status: 'dirty' } } });
     reportRecord({ live: [], drafts: [] });

@@ -143,7 +143,7 @@ describe('AdminAnnouncements', () => {
         endsAt: '2026-10-02T16:00:00.000Z',
         link: { url: 'https://example.org/details', label: 'Read details' },
       },
-    });
+    }, { alreadyDone: 'unconfirmed' });
   });
 
   it('refuses to save a banner without a start and focuses the start', () => {
@@ -253,7 +253,7 @@ describe('AdminAnnouncements', () => {
     expect(screen.queryByText('Reading their version…')).toBeNull();
     expect(message).toHaveValue('Keep these updates.');
     fireEvent.click(screen.getByRole('button', { name: 'Save as new announcement' }));
-    expect(call.mock.calls[1]).toEqual(['saveAnnouncement', { announcement: call.mock.calls[0][1].announcement }]);
+    expect(call.mock.calls[1]).toEqual(['saveAnnouncement', { announcement: call.mock.calls[0][1].announcement }, { alreadyDone: 'unconfirmed' }]);
     await waitFor(() => expect(message).toHaveValue(''));
   });
 

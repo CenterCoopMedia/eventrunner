@@ -888,7 +888,7 @@ export default function AdminBranding() {
     try {
       // The whole doc is replaced, so every key opened or sent is checked.
       const expected = edit.expectedWhole(theme);
-      await call('updateTheme', { theme, ...(expected ? { expected } : {}) });
+      await call('updateTheme', { theme, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       setPublished({ previous: storedTheme, doc: theme });
       adoptTheme(theme);
       publishCount.current += 1;
@@ -975,7 +975,7 @@ export default function AdminBranding() {
         )}
         // One filled action; Discard sits in the more menu (direction: page anatomy).
         actions={
-          <button type="submit" className={primaryButtonClass} disabled={saving || undoing || unconfirmedSave}>
+          <button type="submit" className={primaryButtonClass} disabled={saving || undoing}>
             <BusyLabel busy={saving} pending="Publishing the theme…">Publish the theme</BusyLabel>
           </button>
         }

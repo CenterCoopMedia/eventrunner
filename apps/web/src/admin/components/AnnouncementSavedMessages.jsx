@@ -86,6 +86,10 @@ export default function AnnouncementSavedMessages({
   const [listError, setListError] = useState(null);
   const [name, setName] = useState('');
   const { action: busy, set: setBusy, begin: beginSave, capture: captureUnconfirmed, unconfirmed, offline } = useAdminSaveState(null);
+  // A new message has no id until the server answers, and a rename does not say which name it replaces,
+  // so after either loses its answer nothing here saves again.
+  const [mayRepeat, setMayRepeat] = useState(true);
+  const held = unconfirmed && !mayRepeat;
   const [error, setError] = useState(null);
   // The one open question: { kind: 'replace'|'rename'|'remove', id, name }.
   const [question, setQuestion] = useState(null);
@@ -145,7 +149,8 @@ export default function AnnouncementSavedMessages({
   };
 
   async function save(id) {
-    if (!beginSave(id ? 'update' : 'save')) return;
+    if (held || !beginSave(id ? 'update' : 'save')) return;
+    setMayRepeat(Boolean(id));
     setError(null);
     const sentName = name;
     try {
@@ -155,7 +160,7 @@ export default function AnnouncementSavedMessages({
         name,
         draft: draftBody(draft),
         ...(id ? { expected: openedExpected() } : {}),
-      });
+      }, { alreadyDone: 'unconfirmed' });
       const saved = response.message;
       const sent = flat(saved.name, draftBody(draft));
       // An update keeps someone else's change to a field this editor left
@@ -249,10 +254,11 @@ export default function AnnouncementSavedMessages({
     event.preventDefault();
     if (busy) return;
     const { id } = question;
-    if (!beginSave(`rename:${id}`)) return;
+    if (held || !beginSave(`rename:${id}`)) return;
+    setMayRepeat(false);
     setError(null);
     try {
-      const response = await call('announcementMessages', { action: 'rename', id, name: newName });
+      const response = await call('announcementMessages', { action: 'rename', id, name: newName }, { alreadyDone: 'unconfirmed' });
       const renamed = response.message;
       setList((current) => ({
         ...current,
@@ -279,7 +285,7 @@ export default function AnnouncementSavedMessages({
     try {
       // The version the list showed: a message changed since is not removed.
       const shown = list?.messages?.find((m) => m.id === id);
-      await call('announcementMessages', { action: 'remove', id, expectedVersion: shown?.confirmationVersion });
+      await call('announcementMessages', { action: 'remove', id, expectedVersion: shown?.confirmationVersion }, { alreadyDone: 'unconfirmed' });
       setList((current) => ({ ...current, messages: current.messages.filter((m) => m.id !== id) }));
       onRemoved(id);
       setQuestion(null);
@@ -303,7 +309,7 @@ export default function AnnouncementSavedMessages({
         description="Save messages you send often and reuse them in a new email."
       >
         <div className="flex flex-col gap-sm">
-          <AdminPendingSave busy={saving} unconfirmed={unconfirmed} offline={offline} />
+          <AdminPendingSave busy={saving} unconfirmed={unconfirmed} offline={offline} startOver={held ? 'reload this page' : undefined} />
           <EditConflictNotice
             conflict={edit.conflict}
             read={edit.read}
@@ -329,7 +335,7 @@ export default function AnnouncementSavedMessages({
               type="button"
               className={secondaryButtonClass}
               aria-busy={busy === 'save' ? 'true' : undefined}
-              aria-disabled={busy || unconfirmed || full ? 'true' : undefined}
+              aria-disabled={busy || held || full ? 'true' : undefined}
               onClick={() => { if (!full) save(null); }}
             >
               <BusyLabel busy={busy === 'save'} pending="Saving the new message…">Save new message</BusyLabel>
@@ -339,7 +345,7 @@ export default function AnnouncementSavedMessages({
                 type="button"
                 className={secondaryButtonClass}
                 aria-busy={busy === 'update' ? 'true' : undefined}
-                aria-disabled={busy || unconfirmed ? 'true' : undefined}
+                aria-disabled={busy || held ? 'true' : undefined}
                 onClick={() => save(loaded.id)}
               >
                 <BusyLabel busy={busy === 'update'} pending="Saving the message…">Save changes</BusyLabel>

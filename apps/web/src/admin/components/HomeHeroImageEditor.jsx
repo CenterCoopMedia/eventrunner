@@ -1,3 +1,4 @@
+import { createContent } from '../contentCreate.js';
 import { withFieldNames } from '../contentError.js';
 import AdminPendingSave, { useAdminSaveState } from './AdminPendingSave.jsx';
 import { useEffect, useRef, useState } from 'react';
@@ -133,19 +134,21 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
     // A save with no edit sends the values on screen, which are the latest.
     if (edit === null) adopt(image?.current);
     const existingField = image?.current?.field ?? savedField;
-    const expected = existingField ? editConflict.expected(Object.keys(fields)) : undefined;
     const field = existingField ?? uniqueEditorialId('image', blocks.map((row) => row.current.field));
+    const body = {
+      section: 'hero',
+      field,
+      // A partial update preserves the crop and order. A picture saved here
+      // is meant to show, so a hidden one is shown again.
+      fields: existingField ? fields : { blockType: 'image', ...fields, order: nextStoredOrder(blocks) },
+      ...(!existingField ? { pageId: page.id, visible: true } : image?.current?.visible === false ? { visible: true } : {}),
+    };
+    const expected = editConflict.expected(Object.keys(body.fields));
     let draftSaved = false;
     try {
-      const response = await call(existingField ? 'cmsUpdateContent' : 'cmsCreateContent', {
-        section: 'hero',
-        field,
-        // A partial update preserves the crop and order. A picture saved here
-        // is meant to show, so a hidden one is shown again.
-        fields: existingField ? fields : { blockType: 'image', ...fields, order: nextStoredOrder(blocks) },
-        ...(!existingField ? { pageId: page.id, visible: true } : image?.current?.visible === false ? { visible: true } : {}),
-        ...(expected ? { expected } : {}),
-      });
+      const response = existingField
+        ? await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' })
+        : await createContent(call, body, expected);
       editConflict.merge(fields);
       editConflict.clear();
       setSavedField(field);
@@ -157,12 +160,15 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         return;
       }
       const docId = response.docId ?? `hero__${field}`;
-      const result = await call('cmsPublish', { collection: 'cmsContent', docIds: [docId], reviewedAt: savedStamp('cmsContent', docId, response) });
+      const result = await call('cmsPublish', { collection: 'cmsContent', docIds: [docId], reviewedAt: savedStamp('cmsContent', docId, response) }, { alreadyDone: 'unconfirmed' });
       const verdict = summarizePublish(result, 'cmsContent', [docId]);
       if (!verdict.ok) throw new Error(verdict.message);
       setStatus(verdict.message);
     } catch (err) {
-      if (captureUnconfirmed(err)) return;
+      if (captureUnconfirmed(err)) {
+        if (!existingField) adopt(body.fields);
+        return;
+      }
       if (editConflict.capture(err)) return;
       const shown = withFieldNames(err, FIELD_NAMES);
       setError(draftSaved ? { ...shown, message: `The image draft is saved, but it was not published. ${err.message}` } : shown);
@@ -248,10 +254,10 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         ) : null}
         <ImagePlacementPreview image={{ ...values, ...(droppedDark ? { darkUrl: '' } : {}), descriptionOverride: image?.current?.descriptionOverride }} hero="home" eventName={eventConfig.name} />
         <div className="flex flex-wrap gap-xs">
-          <button type="button" className={secondaryButtonClass} disabled={unconfirmed} onClick={() => save(false)}>
+          <button type="button" className={secondaryButtonClass} onClick={() => save(false)}>
             <BusyLabel busy={busy} pending="Saving the draft…">Save draft</BusyLabel>
           </button>
-          <button type="button" className={primaryButtonClass} disabled={unconfirmed} onClick={() => save(true)}>
+          <button type="button" className={primaryButtonClass} onClick={() => save(true)}>
             Publish
           </button>
         </div>
@@ -265,7 +271,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         latest={image?.current}
         labels={{ url: branding ? 'Homepage hero image' : 'Hero image', darkUrl: 'Image for dark mode', alt: 'Alt text', caption: 'Caption (optional)', credit: 'Credit (optional)' }}
         timeZone={eventConfig?.timezone}
-        busy={busy || unconfirmed}
+        busy={busy}
         onSaveMine={() => {
           editConflict.overrule(image?.current);
           save(lastPublish.current);

@@ -147,8 +147,8 @@ export default function AdminRegistrationForm() {
   // The first snapshot seeds the editor; later ones only raise the notice.
   useEffect(() => { if (live !== undefined && draft === null) setDraft(toDraft(live)); }, [live, draft]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
-  // The save bar goes while a save's answer is lost; the focus goes to the
-  // notice that says how to check.
+  // When a save's answer is lost, the focus goes to the notice that says
+  // what to do.
   useEffect(() => { if (unconfirmedSave) pendingRef.current?.focus(); }, [unconfirmedSave]);
   const changes = live !== undefined && draft !== null ? changeCount(toForm(draft), toForm(toDraft(live))) : 0;
   const leaveGuard = useUnsavedNavigation(changes > 0 || busy, { blocked: busy });
@@ -228,7 +228,7 @@ export default function AdminRegistrationForm() {
     setError(null);
     setResult('');
     try {
-      const response = await call('updateRegistrationForm', { expectedRevision: draft.revision, form: checked.form });
+      const response = await call('updateRegistrationForm', { expectedRevision: draft.revision, form: checked.form }, { alreadyDone: 'unconfirmed' });
       setDraft((previous) => ({ ...previous, revision: response.revision }));
       // The stored form is now what was saved, whether or not the listener
       // has delivered it: a listener that is failing must not leave the page
@@ -351,10 +351,9 @@ export default function AdminRegistrationForm() {
       </div>
 
       {/* The bar submits the editor form by its id: the preview sits outside
-          it, so Enter in a preview answer can never save the form. A save
-          whose answer was lost holds the draft, so the bar goes. */}
+          it, so Enter in a preview answer can never save the form. */}
       <SaveBar
-        count={saveBarCount(changes, { saving: busy, unconfirmed: unconfirmedSave })}
+        count={saveBarCount(changes, { saving: busy })}
         where="in the registration form"
         form={FORM_ID}
         onDiscard={discard}
