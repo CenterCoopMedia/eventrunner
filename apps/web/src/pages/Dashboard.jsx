@@ -25,14 +25,16 @@ import MySessionsCard from '../components/dashboard/MySessionsCard.jsx';
 import NotificationInbox from '../components/dashboard/NotificationInbox.jsx';
 import ResourceCards from '../components/dashboard/ResourceCards.jsx';
 import { primaryActionClass } from '../components/controlClasses.js';
+import { REGISTRATION_STATUS_LABELS } from '../lib/registrationStatusLabels.js';
+import { takesSiteRegistrations } from '../lib/useRegistrationLink.js';
 import { useRouteResult, useRouteSignIn } from '../lib/routeResult.js';
 
 export default function Dashboard() {
   const accountViews = useOutletContext();
   const { user } = useAuth();
   const { text } = usePublicLanguage();
-  const { features, featuresStatus } = useEventConfig();
-  const { profile, status, profileUnanswered } = useProfile();
+  const { eventConfig, features, featuresStatus } = useEventConfig();
+  const { profile, status, profileUnanswered, attendeeAccess } = useProfile();
 
   const [registrationWaiting, setRegistrationWaiting] = useState(true);
   const [sessionsWaiting, setSessionsWaiting] = useState(true);
@@ -43,6 +45,12 @@ export default function Dashboard() {
   // The site listens to its settings on every page. When the browser gives them
   // from its cache, the connection has gone, and no card's answer comes for now.
   const answered = waits.includes(true) && featuresStatus !== 'cached' ? waits.indexOf(true) : waits.length;
+  // Where an account is how people register, this is the first page after it.
+  // Speakers and the site team stay 'pending' and wait for no approval.
+  const registersHere = takesSiteRegistrations(eventConfig, features);
+  const pending = profile?.registrationStatus === 'pending';
+  const requested = registersHere && pending && !attendeeAccess && profile.role !== 'site_team';
+  const registration = registersHere && (requested || !pending) ? REGISTRATION_STATUS_LABELS[profile?.registrationStatus] : null;
   // A drawn card stays drawn: no later wait hides it again.
   const [shown, setShown] = useState(0);
   if (answered > shown) setShown(answered);
@@ -83,11 +91,21 @@ export default function Dashboard() {
             greeting, because the dashboard is where they are sent to fix
             that. */}
         <p className="mt-xs text-body text-text-secondary">
-          {text('Welcome back', 'Hola de nuevo')}{profile?.displayName ? `, ${profile.displayName}` : ''}.
+          {requested ? text('Welcome', 'Hola') : text('Welcome back', 'Hola de nuevo')}{profile?.displayName ? `, ${profile.displayName}` : ''}.
           {features.events === true ? null : text(' This is your place at the event.', ' Aquí tienes todo lo tuyo en el evento.')}
         </p>
-        {/* At the door this is the page a person opens to reach the ticket code. */}
-        {siteHasRoute('tickets/mine', features) ? <Link to="/tickets/mine" className={`${primaryActionClass} mt-md`}>{text('Your tickets', 'Tus entradas')}</Link> : null}
+        {registration ? (
+          <div className="mt-md text-body">
+            <p className="font-semibold text-text-primary">{text(...registration)}</p>
+            {requested ? (
+              <p className="mt-3xs text-text-secondary">
+                {text('Your request to attend arrived. You get an email when the organizers approve it.', 'Recibimos tu solicitud para asistir. Te llegará un correo cuando el equipo organizador la apruebe.')}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {/* At the door this is the page a person opens to reach the ticket code. A request has no ticket. */}
+        {!requested && siteHasRoute('tickets/mine', features) ? <Link to="/tickets/mine" className={`${primaryActionClass} mt-md`}>{text('Your tickets', 'Tus entradas')}</Link> : null}
         <AdminEntryLink account={accountViews} />
       </header>
 

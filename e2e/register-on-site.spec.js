@@ -112,6 +112,44 @@ test('the button tells a signed-in person where the registration stands', async 
   }
 });
 
+test('a person who just registered reads where the registration stands before anything else', async ({ page }) => {
+  await show(page, REGISTRATION);
+  const email = 'new-registrant@example.test';
+  const uid = await ensureUser(email);
+  // As the first sign-in leaves the account: no name yet.
+  await adminDb().doc(`users/${uid}`).set({ displayName: '', registrationStatus: 'pending', profileVisibility: 'attendees_only' }, { merge: true });
+  await page.addInitScript(() => {
+    globalThis.__shift = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) if (!entry.hadRecentInput) globalThis.__shift += entry.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await signIn(page, email);
+  for (const [width, kind, state, next, link] of [
+    [390, 'en', 'Registration under review', 'Your request to attend arrived. You get an email when the organizers approve it.', 'Go to your dashboard'],
+    [1280, 'es', 'Inscripción en revisión', 'Recibimos tu solicitud para asistir. Te llegará un correo cuando el equipo organizador la apruebe.', 'Ir a tu panel'],
+  ]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/signin?lang=${kind}`);
+    await expect(page.getByText(state, { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: link }).click();
+    await expect(page.getByText(next)).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page.locator('main').getByRole('link', { name: kind === 'es' ? 'Tus entradas' : 'Your tickets', exact: true })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('link', { name: kind === 'es' ? 'Completa tu perfil' : 'Complete your profile' })).toBeVisible();
+    await expect(page.getByText(next)).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => globalThis.__shift), `load shift on the ${kind} dashboard at ${width}px`).toBeLessThan(0.005);
+    await shot(page, `new-registrant-${kind}`, width);
+  }
+  await page.goto('/?lang=en');
+  await expect(page.locator('.event-hero').getByRole('link', { name: 'Register', exact: true })).toBeVisible();
+  await adminDb().doc(`users/${uid}`).update({ registrationStatus: 'approved' });
+  await page.goto('/dashboard?lang=en');
+  await expect(page.locator('main header').getByText('Registration approved', { exact: true })).toBeVisible();
+  await expect(page.getByText('Your request to attend arrived.')).toHaveCount(0);
+});
+
 test('the button leaves when registration closes, and with "No button"', async ({ page }) => {
   for (const registration of [{ ...REGISTRATION, closesAt: '2026-02-01T00:00' }, { ...REGISTRATION, registerAt: 'none' }]) {
     await show(page, registration);

@@ -1306,7 +1306,7 @@ On the site of an organization this page is **Site**. It holds the short name, t
 
 **The register button.** On a site that does not sell tickets through Stripe, **Where people register** under **Registration** sets where the button in the header, on the home page and on the coming-soon page goes.
 
-- **On this site**: the button goes to the sign-in page. The page says that an account is a request to attend and that the organizers approve it. After sign-in, the person's dashboard shows where the request stands. You approve each request under **Attendees**. The button shows from **Registration opens** to **Registration closes**, and leaves when the event starts. An empty date sets no limit.
+- **On this site**: the button goes to the sign-in page. The page says that an account is a request to attend and that the organizers approve it. After sign-in, the person goes to the dashboard, which says at the top that the request arrived. You approve each request under **Attendees**. The button shows from **Registration opens** to **Registration closes**, and leaves when the event starts. An empty date sets no limit.
 - **On another site**: the button opens the address in **Register button link** in a new tab. The address must start with `https://`. Registration emails use the same address.
 - **No button**: the site shows no register button. People can still sign in.
 

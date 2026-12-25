@@ -66,6 +66,7 @@ function renderDashboard({
   bookmarkedIds = new Set(['fx-s1', 'fx-s2']),
   pages = FIXTURE_PAGES,
   featuresStatus = 'confirmed',
+  registerAt = null,
 } = {}) {
   holder.bookmarkedIds = bookmarkedIds;
   return render(
@@ -74,6 +75,7 @@ function renderDashboard({
           value={{
             eventConfig: {
               timezone: 'America/Chicago',
+              registration: { registerAt },
               days: [{ id: 'fx-day-1', label: 'Day one', date: '2026-10-15' }],
             },
             features,
@@ -148,6 +150,25 @@ describe('the attendee dashboard shell', () => {
     unmount();
     renderDashboard({ features: { events: true } });
     expect(screen.queryByRole('link', { name: 'Your tickets' })).not.toBeInTheDocument();
+  });
+
+  it('says that a request to attend arrived, only to a person who waits for the approval (issue 2786)', () => {
+    const show = (changes, attendeeAccess = false) => renderDashboard({
+      registerAt: 'site',
+      profile: { profile: { ...READY_PROFILE, registrationStatus: 'pending', ...changes }, status: 'ready', needsProfileSetup: false, attendeeAccess },
+    });
+    const waiting = show({});
+    expect(screen.getByText(/^Your request to attend arrived/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Your tickets' })).not.toBeInTheDocument();
+    waiting.unmount();
+    // A speaker has access without an approval, and nobody approves the site team.
+    for (const [changes, access] of [[{ speakerId: 'fx-speaker' }, true], [{ role: 'site_team' }, false]]) {
+      const other = show(changes, access);
+      expect(screen.queryByText(/^Your request to attend arrived/)).not.toBeInTheDocument();
+      expect(screen.getAllByText('Registration under review')).toHaveLength(1); // the profile card
+      expect(screen.getByRole('link', { name: 'Your tickets' })).toBeInTheDocument();
+      other.unmount();
+    }
   });
 
   it('carries the live updates card where the event runs one', () => {

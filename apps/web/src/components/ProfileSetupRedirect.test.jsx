@@ -7,8 +7,9 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 let profileValue;
 let authValue;
 let features;
+let eventConfig;
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
-  useEventConfig: () => ({ features }),
+  useEventConfig: () => ({ eventConfig, features }),
 }));
 vi.mock('../contexts/AuthContext.jsx', () => ({
   useAuth: () => authValue,
@@ -37,6 +38,7 @@ function renderAt(path) {
 
 beforeEach(() => {
   features = {};
+  eventConfig = {};
   authValue = { adminStatus: 'denied' };
   profileValue = { status: 'ready', needsProfileSetup: true };
 });
@@ -51,6 +53,12 @@ describe('ProfileSetupRedirect', () => {
     features = { events: true };
     renderAt('/');
     expect(screen.getByText('path:/')).toBeInTheDocument();
+  });
+
+  it.each(['/', '/signin'])('leaves a new account at %s where people register with an account (issue 2786)', (path) => {
+    eventConfig = { registration: { registerAt: 'site' } };
+    renderAt(path);
+    expect(screen.getByText(`path:${path}`)).toBeInTheDocument();
   });
 
   it('leaves an admin on the site they opened', () => {
