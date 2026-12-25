@@ -48,6 +48,7 @@ const {
 } = require('./approval.cjs');
 const { isValidDocId } = require('../cms/store.cjs');
 const { readStaffRegistration, ticketClaimLabel } = require('./staffRegistration.cjs');
+const { textKey } = require('../imports/writtenValues.cjs');
 
 const USERS = 'users';
 const ADMIN_LOGS = 'admin_logs';
@@ -237,21 +238,26 @@ function csvLine(user, config, questions = [], record = null, ticket = {}) {
 
 /**
  * The rows of one account, as csvLine's last two arguments: one for each valid
- * ticket, a claimed one first, then one for answers saved without a ticket. An
- * account with none of these shows the answers of its ended tickets.
+ * ticket, a claimed one first, then one for answers saved without a ticket,
+ * unless the account's person has answered on a ticket since. An account with
+ * none of these shows the answers of its ended tickets.
  * `sharedName` is the one name on its valid tickets, which the page shows for
  * a blank profile.
  */
-function accountRows({ sharedName, tickets, records, unclaimed }) {
+function accountRows({ user, sharedName, tickets, records, unclaimed }) {
   const waiting = new Map(unclaimed.map((ticket) => [ticket.id, ticket]));
   const answers = new Map(records.map((record) => [record.id, record]));
   const known = new Set(tickets.map(({ id }) => id));
   const rows = [
     ...tickets.toSorted((a, b) => (waiting.has(a.id) - waiting.has(b.id)) || (a.id < b.id ? -1 : 1))
-      .map(({ id, name, status }) => ({ record: answers.get(id) ?? null, status, holder: name, waits: waiting.get(id) })),
+      .map(({ id, name, status }) => ({ ticket: true, record: answers.get(id) ?? null, status, holder: name, waits: waiting.get(id) })),
     ...records.filter(({ id }) => !known.has(id)).map((record) => ({ record, status: record.ticketStatus ?? 'valid', holder: '' })),
   ];
-  const valid = rows.filter(({ status }) => status === 'valid');
+  const name = textKey(asText(user.displayName).trim() || sharedName);
+  const onlyTicket = tickets.filter(({ status }) => status === 'valid').length === 1;
+  const answeredSince = rows.some(({ record, status, holder, ticket }) =>
+    ticket && record && status === 'valid' && (holder ? textKey(holder) === name : onlyTicket));
+  const valid = rows.filter(({ status, ticket }) => status === 'valid' && (ticket || !answeredSince));
   const shown = valid.length ? valid : rows.filter(({ record }) => record);
   return (shown.length ? shown : [{ record: null, holder: '' }]).map(({ record, holder, waits }) => ({
     record, ticket: { ticketName: sharedName, ticketHolder: holder, ticketClaim: waits ? ticketClaimLabel([waits]) : '' },
@@ -361,7 +367,7 @@ async function buildExport({ db, uids, ticketIds = [], config, maxBytes = MAX_EX
         continue;
       }
       const rows = accountRows({
-        sharedName: names.get(snap.id) || '', tickets: ticketsOf.get(snap.id) ?? [],
+        user: snap.data() || {}, sharedName: names.get(snap.id) || '', tickets: ticketsOf.get(snap.id) ?? [],
         records: recordsOf.get(snap.id) ?? [], unclaimed: unclaimedOf.get(snap.id) ?? [],
       });
       for (const { record, ticket } of rows) add(csvLine(snap.data() || {}, config, questions, record, ticket));

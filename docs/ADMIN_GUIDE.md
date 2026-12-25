@@ -684,7 +684,7 @@ Select a person's row to open their record in a side panel. The current status d
 
 Approve and revoke always go through the server endpoints. Every registration field involved is server-owned and not editable directly, even for the account's own owner.
 
-**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV lists the accounts in the order of the page. The columns from **Name** to **Profile visibility** are the account's. An account can hold tickets for guests, so it has one row for each valid ticket, and **Ticket holder** names the person whose answers the row has. Answers that a person saved before the account had a ticket have a row with no ticket holder. An account with none of these has one row. To count accounts, count each email address once. One row for each unclaimed ticket whose holder has no account comes after them. Twelve columns come before the registration answer columns.
+**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV lists the accounts in the order of the page. The columns from **Name** to **Profile visibility** are the account's. An account can hold tickets for guests, so it has one row for each valid ticket, and **Ticket holder** names the person whose answers the row has. Answers that a person saved before the account had a ticket have a row with no ticket holder, until the person answers on a ticket. An account with none of these has one row. To count accounts, count each email address once. One row for each unclaimed ticket whose holder has no account comes after them. Twelve columns come before the registration answer columns.
 
 | Column | What it holds |
 |---|---|

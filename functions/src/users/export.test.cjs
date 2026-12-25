@@ -611,6 +611,10 @@ test('answers saved for the account, before it had a ticket, have a row with no 
   const own = ['Ada Quill', '', '', '', 'Lift'];
   assert.deepEqual(await rowsOfAccount('Ada Quill', [], saved), [own]);
   assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ben Ode', 'Ramp']], saved), [['Ada Quill', '', '', 'Ben Ode', 'Ramp'], own]);
+  // Answers on the person's own ticket are the later ones.
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['ada quill', 'Ramp']], saved), [['Ada Quill', '', '', 'ada quill', 'Ramp']]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['', 'Ramp']], saved), [['Ada Quill', '', '', '', 'Ramp']]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill', '']], saved), [['Ada Quill', '', '', 'Ada Quill', ''], own]);
 });
 
 test('the claim label is for the ticket of its row, and an unclaimed ticket comes after the claimed ones', async () => {
