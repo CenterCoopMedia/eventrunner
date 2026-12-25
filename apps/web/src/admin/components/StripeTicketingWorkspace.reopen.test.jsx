@@ -1,12 +1,13 @@
 // The Stripe workspace as an operator sees it: a sales change from the
 // summary panel saves a new catalog revision, and the open catalog editor
 // must follow it when it holds no unsaved edits.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ isOperator: true, user: { uid: 'operator-synthetic' } }) }));
-vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Synthetic event', timezone: 'UTC' } }) }));
+const event = vi.hoisted(() => ({ registration: {} }));
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Synthetic event', timezone: 'UTC', ...event } }) }));
 
 vi.mock('../../lib/errorReporting.js', async (importOriginal) => ({ ...(await importOriginal()), isClientErrorReportingEnabled: () => true }));
 vi.mock('../../lib/clientErrorReport.js', async (importOriginal) => ({ ...(await importOriginal()), reportClientError: vi.fn(async () => true) }));
@@ -163,6 +164,27 @@ it('sends the revision the question was asked about, and shows the refusal with 
   expect(await within(dialog).findByText(message)).toBeInTheDocument();
   expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', { action: 'pauseSales', paused: false, expectedRevision: 1, reason: 'Launch approved.' });
   await waitFor(() => expect(call.mock.calls.filter(([, body]) => body.action === 'catalog').length).toBeGreaterThan(reads));
+});
+
+describe('after the closing date of registration', () => {
+  beforeEach(() => { event.registration = { closesAt: '2025-03-01T18:00' }; });
+  afterEach(() => { event.registration = {}; });
+
+  it('says that the date closes sales, not that new sales are enabled', async () => {
+    saved = { ...CATALOG, salesPaused: false };
+    render(<StripeTicketingWorkspace call={call} />, { wrapper: MemoryRouter });
+    expect(await screen.findByText('New sales closed')).toBeInTheDocument();
+    expect(screen.queryByText('New sales enabled')).not.toBeInTheDocument();
+    expect(screen.getByText(/^The “Registration closes” date has passed, so visitors cannot buy tickets\. Staff can still issue tickets\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Event settings' })).toHaveAttribute('href', '/admin/settings');
+  });
+
+  it('does not promise new sales when staff reopen them', async () => {
+    render(<StripeTicketingWorkspace call={call} />, { wrapper: MemoryRouter });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reopen sales' }));
+    const dialog = screen.getByRole('dialog', { name: 'Reopen new ticket sales?' });
+    expect(within(dialog).getByText('Visitors still cannot buy tickets, because registration has closed.')).toBeInTheDocument();
+  });
 });
 
 describe('ticket switches that are off', () => {

@@ -128,6 +128,14 @@ test('a new account is a request only where people register with an account', ()
   assert.equal(isWaitingRequest(null), false);
 });
 
+test('resolveRegistrationAction: a link is no action once registration closed on this site', () => {
+  const eventConfig = {
+    timezone: 'America/New_York', registration: { registerAt: 'link', externalUrl: 'https://register.example.org/', closesAt: '2027-06-01T17:00' },
+  };
+  assert.equal(resolveRegistrationAction(eventConfig, new Date('2027-06-01T20:59:00Z'))?.url, 'https://register.example.org/');
+  assert.equal(resolveRegistrationAction(eventConfig, new Date('2027-06-01T21:00:00Z')), null);
+});
+
 test('resolveRegistrationAction: no label of its own, so each surface states its default', () => {
   for (const registration of [
     { externalUrl: 'https://register.example.org' },

@@ -4,10 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { readStamp } from '../adminWriteClock.js';
 import { useListenerFailureReport } from '../useListenerFailureReport.js';
+import { registrationClosed } from 'shared/config/lifecycle';
 import { hasOpenPaidSales } from 'shared/ticketCommerce';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { isReadOnlyDemo } from '../../lib/readOnlyDemo.js';
+import { registrationEnded } from '../../lib/registrationAvailability.js';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { linkButtonClass, Notice, Panel, secondaryButtonClass, TextAreaField } from './formControls.jsx';
 import StripeCatalogPanel from './StripeCatalogPanel.jsx';
@@ -94,12 +96,15 @@ export default function StripeTicketingWorkspace({ call, account, refreshToken =
   </div> : <AdminLoadingState label="Loading Stripe ticketing…" onRetry={bump} />;
   const { catalog, connectionEnded } = data;
   const hasPaidSales = hasOpenPaidSales(catalog);
+  const closed = registrationClosed(eventConfig);
   const chargesDisabled = !connectionEnded && hasPaidSales && payments?.chargesEnabled === false;
+  const closedByDate = closed && !registrationEnded(eventConfig);
   const salesStatus = !catalog?.published ? 'Tickets not published'
     : catalog.salesPaused ? 'New sales paused'
-      : connectionEnded ? 'Paid sales closed'
-        : chargesDisabled ? 'Paid sales unavailable'
-          : chargesUnverified ? 'Paid sales unverified' : 'New sales enabled';
+      : closed ? 'New sales closed'
+        : connectionEnded ? 'Paid sales closed'
+          : chargesDisabled ? 'Paid sales unavailable'
+            : chargesUnverified ? 'Paid sales unverified' : 'New sales enabled';
   const switchesOff = [!catalog?.published && ['published', 'Publish tickets'], (catalog?.salesPaused ?? true) && ['salesPaused', 'Ticket sales']].filter(Boolean);
   const showSwitch = (name) => {
     settingsRef.current.open = true;
@@ -118,6 +123,7 @@ export default function StripeTicketingWorkspace({ call, account, refreshToken =
         <span>Visitors cannot buy tickets. Off in Ticket settings:</span>
         {switchesOff.map(([name, label]) => isOperator ? <button key={name} type="button" className={linkButtonClass} onClick={() => showSwitch(name)}>{label}</button> : <span key={name}>{label}</span>)}
       </div> : null}
+      {closedByDate ? <div className="mt-sm"><Notice message="The “Registration closes” date has passed, so visitors cannot buy tickets. Staff can still issue tickets.">{' '}<Link to="/admin/settings" className={linkButtonClass}>Open Event settings</Link></Notice></div> : null}
       <StripeReconnect call={call} data={data} isOperator={isOperator} tierKnown={adminTier !== 'unknown'} onData={setData} onRefresh={checkConnection} />
       {chargesDisabled ? <div className="mt-sm"><Notice tone="caution" message="Stripe does not allow payments on this account, so visitors cannot buy paid tickets. "><StripeMissing missing={account.missing} isOperator={isOperator} /> Then refresh this page.</Notice></div> : null}
       {warnAboutDisconnect ? <div className="mt-sm"><Notice tone="caution" message="Disconnecting Stripe in the console stops open and scheduled paid ticket sales. An Owner can connect the same Stripe account again on this page." /></div> : null}
@@ -136,8 +142,12 @@ export default function StripeTicketingWorkspace({ call, account, refreshToken =
     {isOperator ? <details className="rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md"><summary className="min-h-admin-control cursor-pointer text-admin-lg font-bold text-admin-ink">Issue complimentary admission</summary><div className="mt-md"><StripeCompPanel call={call} catalog={data.catalog} days={eventConfig.days} onComplete={(id) => { if (id) setOrderId(id); bump(); }} /></div></details> : null}
     {children}
     {pause !== null ? <TicketingConfirmation title={pause.paused ? 'Pause new ticket sales?' : 'Reopen new ticket sales?'} confirmLabel={pause.paused ? 'Pause new sales' : 'Reopen new sales'} busyLabel={pause.paused ? 'Pausing new sales…' : 'Reopening new sales…'} busy={busy} error={error} onClose={() => { setPause(null); setError(''); }} onConfirm={changeSales}>
+<<<<<<< HEAD
       <p>{pause.paused ? 'Attendees will not be able to start new purchases. Purchases already in progress can finish. Refunds and check-in remain available.' : 'Available ticket types will be offered for sale.'}</p>
       {!pause.paused && (connectionEnded || payments?.chargesEnabled === false) ? <p>Paid tickets stay closed for now. The Stripe sales panel says why.</p> : null}
+=======
+      <p>{pause.paused ? 'Attendees will not be able to start new purchases. Purchases already in progress can finish. Refunds and check-in remain available.' : closed ? 'Visitors still cannot buy tickets, because registration has closed.' : 'Available ticket types will be offered for sale.'}</p>
+>>>>>>> e55d4e94 (fix(ticketing): stop public ticket sales when registration closes)
       <p>{data.mode === 'live' ? 'These sales collect real payments.' : 'These sales use test payments.'}</p>
       <TextAreaField label="Reason for changing sales" value={reason} onChange={setReason} required maxLength={500} />
     </TicketingConfirmation> : null}

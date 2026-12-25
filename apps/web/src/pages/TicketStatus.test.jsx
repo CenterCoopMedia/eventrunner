@@ -216,6 +216,13 @@ describe('authoritative order status and attendee confirmation', () => {
     expect(screen.getByRole('button', { name: 'Choose tickets for a new order' })).toBeInTheDocument();
     expect(screen.queryByText(/Contact the organizers before trying to pay again/)).not.toBeInTheDocument();
   });
+  it('offers no new order once registration has closed', async () => {
+    state.event = { ...state.event, registration: { closesAt: '2025-03-01T18:00' } };
+    ticketingRequest.mockResolvedValue({ ...ORDER, status: 'failed', paymentStatus: 'failed', checkoutUrl: null, canRecoverCheckout: false, tickets: [] });
+    render(surface());
+    expect(await screen.findByText(/were released\. Registration has closed, so contact the organizers\.$/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Choose tickets for a new order' })).not.toBeInTheDocument();
+  });
   it('recovers a pending order by its owner-scoped reference on a different device', async () => {
     ticketingRequest.mockResolvedValue({ ...ORDER, status: 'pending', paymentStatus: 'pending', tickets: [], checkoutUrl: null, canRecoverCheckout: true });
     render(surface());

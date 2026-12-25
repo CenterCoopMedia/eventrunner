@@ -475,11 +475,22 @@ describe('attendee ticket selection', () => {
     expect(screen.getByRole('link', { name: 'View your tickets' })).toHaveAttribute('href', '/tickets/mine');
     expect(ticketingRequest).not.toHaveBeenCalled();
   });
-  it('keeps the order status and resume controls for a saved order after the event', async () => {
-    Object.assign(state.event, {
-      announcedAt: '2025-01-01T00:00',
-      days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
-    });
+  it('says that registration has closed after the closing date, in both languages, and offers no other way to register', () => {
+    state.event.registration = { closesAt: '2025-03-01T18:00', externalUrl: 'https://register.example.test/event' };
+    const english = mount();
+    expect(screen.getByRole('heading', { name: 'Tickets', level: 1 })).toBeInTheDocument();
+    expect(screen.getByText('Registration has closed.')).toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/tickets/mine', '/ticket/claim']);
+    expect(ticketingRequest).not.toHaveBeenCalled();
+    english.unmount();
+    render(<LanguageContext.Provider value={{ ...englishLanguage, language: 'es', text: (_english, spanish) => spanish }}>{ticketRoute()}</LanguageContext.Provider>);
+    expect(screen.getByText('La inscripción cerró.')).toBeInTheDocument();
+  });
+  it.each([
+    ['the event', { announcedAt: '2025-01-01T00:00', days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }] }],
+    ['the closing date', { registration: { closesAt: '2025-03-01T18:00' } }],
+  ])('keeps the order status and resume controls for a saved order after %s', async (_label, event) => {
+    Object.assign(state.event, event);
     const orderId = 'saved-order-123456789';
     sessionStorage.setItem('eventrunner.ticket-checkout.purchaser-a', JSON.stringify({ orderId }));
     ticketingRequest.mockResolvedValue({ orderId });
