@@ -139,7 +139,7 @@ async function readStaffRegistration({ db, accounts, ticketIds = [], includeAnsw
     const links = attendeeTicketLinks(usersForMatching, [...ticketsById.values()])
       .filter(({ id, uid }) => !selected || selected.has(uid) || namedTickets.has(id));
     const names = ticketHolderNames(links);
-    const held = links.map(({ id, uid, ticket }) => ({ id, uid, status: ticket.status }));
+    const held = links.map(({ id, uid, ticket }) => ({ id, uid, name: ticketName(ticket), status: ticket.status }));
     const waiting = links.filter(({ ticket }) => !ticket.claimedByUid);
     const orders = await unclaimedOrders(db, tx, waiting);
     const unclaimed = unclaimedTickets(waiting, orders, siteTeamKeys(usersForMatching));

@@ -406,7 +406,7 @@ export default function AdminAttendees() {
       saveTextFile(result.filename, result.csv);
       const attendees = view.shown.length - result.skipped;
       const exported = `Exported ${attendeeCount(attendees)} to ${result.filename}.${result.rowCount > attendees
-        ? ` The file has ${result.rowCount} rows, because an attendee with more than one ticket can have several rows.` : ''}`;
+        ? ` The file has ${result.rowCount} rows, because an attendee with more than one ticket has a row for each.` : ''}`;
       setExportResult(result.skipped > 0
         ? {
           tone: 'caution',

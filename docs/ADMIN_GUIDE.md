@@ -684,11 +684,11 @@ Select a person's row to open their record in a side panel. The current status d
 
 Approve and revoke always go through the server endpoints. Every registration field involved is server-owned and not editable directly, even for the account's own owner.
 
-**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV lists the accounts in the order of the page. An account with one ticket or none has one row, and the row is the account's. An account with several tickets can hold tickets for guests, so each answered ticket has a row under its own holder. Cancelled and refunded tickets count as tickets here. The account also has a row with no answers when no ticket row has its name, or when a ticket waits for a claim and no ticket row says so. An account with no name gets that row when one of its valid tickets has no answers. The columns from **Email** to **Profile visibility** repeat the account's details on each of its rows. To count accounts, count each email address once. One row for each unclaimed ticket whose holder has no account comes after them. Eleven columns come before the registration answer columns.
+**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV lists the accounts in the order of the page. The columns from **Name** to **Profile visibility** are the account's. An account can hold tickets for guests, so it has one row for each valid ticket, and **Ticket holder** names the person whose answers the row has. Answers that a person saved before the account had a ticket have a row with no ticket holder. An account with none of these has one row. To count accounts, count each email address once. One row for each unclaimed ticket whose holder has no account comes after them. Twelve columns come before the registration answer columns.
 
 | Column | What it holds |
 |---|---|
-| Name | The profile name, or the ticket holder name for a blank profile. On the row of one of several tickets, that ticket's holder. It is blank when the ticket has no name |
+| Name | The profile name. For a blank profile, the name on its valid tickets when they all have the same one |
 | Email | The sign-in address |
 | Organization | The organization on the profile |
 | Role | The role on the profile (the job title, not an access level) |
@@ -698,9 +698,10 @@ Approve and revoke always go through the server endpoints. Every registration fi
 | Social handles | `label: handle` pairs, sorted by label |
 | Profile visibility | The stored value: `public`, `attendees_only`, or `private` |
 | Name source | `Ticket holder` when the name comes from a ticket |
-| Ticket claim | The page's label for a ticket nobody has claimed, such as `Ticket not yet claimed`, or blank. On the row of one of several tickets, the label is for that ticket only |
+| Ticket claim | The page's label when nobody has claimed the ticket of this row, such as `Ticket not yet claimed`, or blank |
+| Ticket holder | The name on the ticket of this row |
 
-The remaining columns show the questions from **Registration and tickets → Registration form** in the order attendees see them. Their headers start with `Answer:`, as in `Answer: Dietary needs`. The file includes saved answers from unclaimed tickets. Answers on a cancelled or refunded ticket are in the file only when the account has none on a valid ticket. These columns include diet and access needs. Keep the file private.
+The remaining columns show the questions from **Registration and tickets → Registration form** in the order attendees see them. Their headers start with `Answer:`, as in `Answer: Dietary needs`. The file includes saved answers from unclaimed tickets. A cancelled or refunded ticket is in the file only when it has answers and the account has no valid ticket. These columns include diet and access needs. Keep the file private.
 
 A cell with more than one entry joins them with a semicolon. The file carries no account id, pronouns, bio, photo, or dates. The status and visibility columns keep the stored words, so a spreadsheet filter on them stays stable.
 

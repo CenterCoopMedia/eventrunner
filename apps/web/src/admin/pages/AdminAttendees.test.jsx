@@ -401,7 +401,7 @@ describe('AdminAttendees export', () => {
     await pushRows(three());
     await act(async () => { fireEvent.click(exportButton()); });
     expect(screen.getAllByRole('status').find((el) => el.textContent.startsWith('Exported'))).toHaveTextContent(
-      'Exported 3 attendees to attendees.csv. The file has 4 rows, because an attendee with more than one ticket can have several rows.',
+      'Exported 3 attendees to attendees.csv. The file has 4 rows, because an attendee with more than one ticket has a row for each.',
     );
   });
 

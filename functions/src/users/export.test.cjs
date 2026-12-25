@@ -22,7 +22,7 @@ const T0 = new Date('2026-09-23T22:30:00.000Z');
 
 const HEADER = [
   'Name', 'Email', 'Organization', 'Role', 'Registration status', 'Badges',
-  'Past attendance', 'Social handles', 'Profile visibility', 'Name source', 'Ticket claim',
+  'Past attendance', 'Social handles', 'Profile visibility', 'Name source', 'Ticket claim', 'Ticket holder',
 ];
 
 const BADGES_CONFIG = {
@@ -150,7 +150,7 @@ async function run(db, request, { getConfig = configWith(), now = () => T0, maxE
 // The file: exactly the approved field set.
 // ---------------------------------------------------------------------------
 
-test('the columns are the approved fields, name source and ticket claim, in order', () => {
+test('the columns are the approved fields, name source, ticket claim and ticket holder, in order', () => {
   assert.deepEqual(EXPORT_COLUMNS.map((column) => column.header), HEADER);
 });
 
@@ -192,8 +192,9 @@ test('the real file carries exactly the approved fields: the header and every ro
       'attendees_only',
       '',
       '',
+      '',
     ],
-    ['Bo Reyes', 'bo@example.com', '', '', 'pending', '', '', '', 'private', '', ''],
+    ['Bo Reyes', 'bo@example.com', '', '', 'pending', '', '', '', 'private', '', '', ''],
   ]);
 
   // Not one private value reaches the file, in any cell.
@@ -293,6 +294,7 @@ test('every exported field is escaped in the real file, and a list cell is escap
     `'=2024; =2025`,
     `'=label: =handle`,
     `'\rpublic`,
+    '',
     '',
     '',
   ]);
@@ -506,6 +508,7 @@ test('staff and the audited export share ticket names and unclaimed answers with
   assert.equal(guest[1], 'guest@example.com');
   assert.equal(guest[header.indexOf('Registration status')], '');
   assert.equal(guest[header.indexOf('Answer: Access needs')], 'Level access');
+  assert.equal(bo[header.indexOf('Ticket holder')], 'Robert');
   assert.equal(ada[0], 'Ada Ticket Name');
   assert.equal(ada[header.indexOf('Name source')], 'Ticket holder');
   assert.equal(ada[header.indexOf('Answer: Access needs')], 'Ramp request');
@@ -557,36 +560,9 @@ test('the export adds one column per registration question, filled from each acc
   assert.deepEqual(bo.slice(-4), ['', '', '', 'Yes']);
 });
 
-test('an account with answers on several valid tickets has a row for each, under its own ticket holder', async () => {
-  const claimed = (firstName, lastName, status = 'valid') => ({ email: 'ada@example.com', firstName, lastName, status, claimedByUid: 'uid-ada' });
-  const db = makeFakeDb({
-    'users/uid-ada': fullAccount(),
-    'users/uid-bo': fullAccount({ uid: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' }),
-    'config/registration_form': { revision: 1, standard: { dietary: { enabled: true }, accessNeeds: { enabled: true } }, custom: [] },
-    // The guest's ticket sorts first, so its answers must not read as Ada's.
-    'tickets/t-1': claimed('Ben', '=Ode'),
-    'ticket_answers/t-1': { ticketId: 't-1', uid: 'uid-ada', answers: { dietary: { choices: ['Other'], other: 'Nut allergy' }, accessNeeds: '=Ramp' } },
-    'tickets/t-2': claimed('ada', 'quill'),
-    'ticket_answers/t-2': { ticketId: 't-2', uid: 'uid-ada', answers: { dietary: { choices: ['Vegan'] } } },
-    'tickets/t-3': claimed('Cy', 'Park', 'refunded'),
-    'ticket_answers/t-3': { ticketId: 't-3', uid: 'uid-ada', answers: { dietary: { choices: ['Halal'] } } },
-    // A valid ticket with no answers adds no row.
-    'tickets/t-4': claimed('Dee', 'Lowe'),
-  });
-  const res = await run(db, req('admin', { uids: ['uid-ada', 'uid-bo'], filter: FILTER }));
-  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
-  const [header, ...rows] = parseCsv(res.body.csv);
-  const cells = (name) => rows.map((row) => row[header.indexOf(name)]);
-  assert.deepEqual(cells('Name'), ['Ben =Ode', 'Ada Quill', 'Bo Reyes']);
-  assert.deepEqual(cells('Name source'), ['Ticket holder', '', '']);
-  assert.deepEqual(cells('Email'), ['ada@example.com', 'ada@example.com', 'bo@example.com']);
-  assert.deepEqual(cells('Answer: Dietary needs'), ['Other: Nut allergy', 'Vegan', '']);
-  assert.deepEqual(cells('Answer: Access needs'), ["'=Ramp", '', '']);
-  assert.deepEqual([res.body.rowCount, res.body.skipped, adminLogs(db)[0].details.rowCount], [3, 0, 3]);
-});
-
 // Each case is one account: its profile name, then its tickets as
-// [holder, answer, ticket fields]. A row is [name, name source, claim, answer].
+// [holder, answer, ticket fields]. A row is
+// [name, name source, ticket claim, ticket holder, answer].
 async function rowsOfAccount(displayName, tickets, more = {}) {
   const docs = tickets.flatMap(([holder, answer, fields = {}], index) => {
     const [id, [firstName, lastName]] = [`t-${index}`, holder.split(' ')];
@@ -600,40 +576,49 @@ async function rowsOfAccount(displayName, tickets, more = {}) {
     'config/registration_form': { revision: 1, standard: { accessNeeds: { enabled: true } }, custom: [] },
     ...Object.fromEntries(docs), ...more,
   }), req('admin'));
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   const [header, ...rows] = parseCsv(res.body.csv);
   assert.equal(res.body.rowCount, rows.length);
   assert.ok(rows.every((row) => row[1] === 'ada@example.com'));
-  return rows.map((row) => ['Name', 'Name source', 'Ticket claim', 'Answer: Access needs'].map((name) => row[header.indexOf(name)]));
+  return rows.map((row) => ['Name', 'Name source', 'Ticket claim', 'Ticket holder', 'Answer: Access needs'].map((name) => row[header.indexOf(name)]));
 }
 
-test('one answered ticket of several has its row under its own holder, and the account has its own row', async () => {
-  const ben = ['Ben Ode', 'Ticket holder', '', 'Ramp'];
-  const ada = ['Ada Quill', '', '', ''];
-  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill'], ['Ben Ode', 'Ramp']]), [ada, ben]);
-  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill'], ['Ben Ode', 'Ramp', { status: 'refunded' }]]), [ada, ben]);
-  assert.deepEqual(await rowsOfAccount('', [['Ada Quill'], ['Ben Ode', 'Ramp']]), [['', '', '', ''], ben]);
-  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill'], ['Ben Ode', 'Ramp'], ['Cy Park', 'Lift']]),
-    [ada, ben, ['Cy Park', 'Ticket holder', '', 'Lift']]);
-  // Nobody is left out, so there is no more row.
-  assert.deepEqual(await rowsOfAccount('', [['Ada Quill', 'Lift'], ['Ben Ode', 'Ramp']]), [['Ada Quill', 'Ticket holder', '', 'Lift'], ben]);
-  assert.deepEqual(await rowsOfAccount('Ána  Quill', [['Ana Quill', 'Lift'], ['Ben Ode', 'Ramp']]), [['Ána  Quill', '', '', 'Lift'], ben]);
-  // Answers saved for the account, before the event had tickets, are its own.
-  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ben Ode', 'Ramp'], ['Cy Park']],
-    { 'ticket_answers/account-uid-ada': { ticketId: 'account-uid-ada', uid: 'uid-ada', answers: { accessNeeds: 'Lift' } } }), [['Ada Quill', '', '', 'Lift'], ben]);
+test('an account has a row for each valid ticket, and each row names the ticket holder whose answers it has', async () => {
+  // The guest's ticket sorts first, so its answers must not read as Ada's.
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ben =Ode', '=Ramp'], ['Ada Quill', 'Lift'], ['Dee Lowe']]), [
+    ['Ada Quill', '', '', 'Ben =Ode', "'=Ramp"],
+    ['Ada Quill', '', '', 'Ada Quill', 'Lift'],
+    ['Ada Quill', '', '', 'Dee Lowe', ''],
+  ]);
+  // One ticket, in the name of a guest.
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ben Ode', 'Ramp']]), [['Ada Quill', '', '', 'Ben Ode', 'Ramp']]);
+  // A blank profile takes the name of its tickets only when they agree on one.
+  assert.deepEqual(await rowsOfAccount('', [['Ada Quill', 'Lift']]), [['Ada Quill', 'Ticket holder', '', 'Ada Quill', 'Lift']]);
+  assert.deepEqual(await rowsOfAccount('', [['Ada Quill', 'Lift'], ['Ben Ode']]), [['', '', '', 'Ada Quill', 'Lift'], ['', '', '', 'Ben Ode', '']]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', []), [['Ada Quill', '', '', '', '']]);
 });
 
-test('a ticket with no name, one of several, leaves the name blank', async () => {
-  const nameless = ['', '', '', 'Lift'];
-  assert.deepEqual(await rowsOfAccount('', [['Ben Ode', 'Ramp'], ['', 'Lift']]), [['Ben Ode', 'Ticket holder', '', 'Ramp'], nameless]);
-  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill', 'Ramp'], ['', 'Lift']]), [['Ada Quill', '', '', 'Ramp'], nameless]);
+test('an ended ticket has a row only when the account has no valid ticket and answered on it', async () => {
+  const refunded = { status: 'refunded' };
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill'], ['Ben Ode', 'Ramp', refunded]]), [['Ada Quill', '', '', 'Ada Quill', '']]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ben Ode', 'Ramp', refunded], ['Ada Quill', 'Lift', refunded], ['Cy Park', '', refunded]]),
+    [['Ada Quill', '', '', 'Ben Ode', 'Ramp'], ['Ada Quill', '', '', 'Ada Quill', 'Lift']]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Cy Park', '', refunded]]), [['Ada Quill', '', '', '', '']]);
 });
 
-test('the claim label on the row of one ticket is for that ticket, and no label is lost', async () => {
+test('answers saved for the account, before it had a ticket, have a row with no ticket holder', async () => {
+  const saved = { 'ticket_answers/account-uid-ada': { ticketId: null, account: true, uid: 'uid-ada', ticketStatus: 'valid', answers: { accessNeeds: 'Lift' } } };
+  const own = ['Ada Quill', '', '', '', 'Lift'];
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [], saved), [own]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ben Ode', 'Ramp']], saved), [['Ada Quill', '', '', 'Ben Ode', 'Ramp'], own]);
+});
+
+test('the claim label is for the ticket of its row, and an unclaimed ticket comes after the claimed ones', async () => {
   const waits = { claimedByUid: null };
   const label = 'Ticket not yet claimed';
-  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill', 'Lift'], ['Ben Ode', 'Ramp', waits]]),
-    [['Ada Quill', '', '', 'Lift'], ['Ben Ode', 'Ticket holder', label, 'Ramp']]);
-  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill', 'Lift'], ['Ben Ode', '', waits]]),
-    [['Ada Quill', '', label, ''], ['Ada Quill', '', '', 'Lift']]);
-  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ada Quill', '', waits], ['Ben Ode', '', waits]]), [['Ada Quill', '', label, '']]);
+  assert.deepEqual(await rowsOfAccount('Ada Quill', [['Ben Ode', 'Ramp', waits], ['Ada Quill', 'Lift'], ['Cy Park', '', waits]]), [
+    ['Ada Quill', '', '', 'Ada Quill', 'Lift'],
+    ['Ada Quill', '', label, 'Ben Ode', 'Ramp'],
+    ['Ada Quill', '', label, 'Cy Park', ''],
+  ]);
 });

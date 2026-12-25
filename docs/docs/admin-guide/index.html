@@ -612,14 +612,14 @@
           </ul>
           <p><strong>An approval email that failed.</strong> The first time you approve a person, the site emails them. If that email does not go out, the person is still approved, the page names them above the list, and their row says <strong>Did not get the approval email</strong>. Press <strong>Send again</strong> on the row. If the first email may have arrived, the page asks before it sends a second one. A person whose access is revoked gets no email.</p>
           <p>Approve and revoke always go through the server endpoints. Every registration field involved is server-owned and not editable directly, even for the account&#39;s own owner.</p>
-          <p><strong>Export the list.</strong> Select <strong>Download</strong> in the title band to save the rows on screen after your search and status tab. The CSV lists the accounts in the order of the page. An account with one ticket or none has one row, and the row is the account&#39;s. An account with several tickets can hold tickets for guests, so each answered ticket has a row under its own holder. Cancelled and refunded tickets count as tickets here. The account also has a row with no answers when no ticket row has its name, or when a ticket waits for a claim and no ticket row says so. An account with no name gets that row when one of its valid tickets has no answers. The columns from <strong>Email</strong> to <strong>Profile visibility</strong> repeat the account&#39;s details on each of its rows. To count accounts, count each email address once. One row for each unclaimed ticket whose holder has no account comes after them. Eleven columns come before the registration answer columns.</p>
+          <p><strong>Export the list.</strong> Select <strong>Download</strong> in the title band to save the rows on screen after your search and status tab. The CSV lists the accounts in the order of the page. The columns from <strong>Name</strong> to <strong>Profile visibility</strong> are the account&#39;s. An account can hold tickets for guests, so it has one row for each valid ticket, and <strong>Ticket holder</strong> names the person whose answers the row has. Answers that a person saved before the account had a ticket have a row with no ticket holder. An account with none of these has one row. To count accounts, count each email address once. One row for each unclaimed ticket whose holder has no account comes after them. Twelve columns come before the registration answer columns.</p>
           <div class="table-scroll" data-scroll-region data-scroll-label="Table">
           <table>
           <thead>
           <tr><th>Column</th><th>What it holds</th></tr>
           </thead>
           <tbody>
-          <tr><td>Name</td><td>The profile name, or the ticket holder name for a blank profile. On the row of one of several tickets, that ticket&#39;s holder. It is blank when the ticket has no name</td></tr>
+          <tr><td>Name</td><td>The profile name. For a blank profile, the name on its valid tickets when they all have the same one</td></tr>
           <tr><td>Email</td><td>The sign-in address</td></tr>
           <tr><td>Organization</td><td>The organization on the profile</td></tr>
           <tr><td>Role</td><td>The role on the profile (the job title, not an access level)</td></tr>
@@ -629,11 +629,12 @@
           <tr><td>Social handles</td><td><code>label: handle</code> pairs, sorted by label</td></tr>
           <tr><td>Profile visibility</td><td>The stored value: <code>public</code>, <code>attendees_only</code>, or <code>private</code></td></tr>
           <tr><td>Name source</td><td><code>Ticket holder</code> when the name comes from a ticket</td></tr>
-          <tr><td>Ticket claim</td><td>The page&#39;s label for a ticket nobody has claimed, such as <code>Ticket not yet claimed</code>, or blank. On the row of one of several tickets, the label is for that ticket only</td></tr>
+          <tr><td>Ticket claim</td><td>The page&#39;s label when nobody has claimed the ticket of this row, such as <code>Ticket not yet claimed</code>, or blank</td></tr>
+          <tr><td>Ticket holder</td><td>The name on the ticket of this row</td></tr>
           </tbody>
           </table>
           </div>
-          <p>The remaining columns show the questions from <strong>Registration and tickets → Registration form</strong> in the order attendees see them. Their headers start with <code>Answer:</code>, as in <code>Answer: Dietary needs</code>. The file includes saved answers from unclaimed tickets. Answers on a cancelled or refunded ticket are in the file only when the account has none on a valid ticket. These columns include diet and access needs. Keep the file private.</p>
+          <p>The remaining columns show the questions from <strong>Registration and tickets → Registration form</strong> in the order attendees see them. Their headers start with <code>Answer:</code>, as in <code>Answer: Dietary needs</code>. The file includes saved answers from unclaimed tickets. A cancelled or refunded ticket is in the file only when it has answers and the account has no valid ticket. These columns include diet and access needs. Keep the file private.</p>
           <p>A cell with more than one entry joins them with a semicolon. The file carries no account id, pronouns, bio, photo, or dates. The status and visibility columns keep the stored words, so a spreadsheet filter on them stays stable.</p>
           <p><strong>Formulas stay text.</strong> A spreadsheet runs a cell that starts with <code>=</code>, <code>+</code>, <code>-</code>, or <code>@</code> as a formula. In the file, such a cell starts with an apostrophe, and so does a cell that starts with a tab or a carriage return, or with spaces and then one of those four characters. The spreadsheet shows the value as text.</p>
           <p><strong>Every export is recorded.</strong> The server writes an admin log entry with your address, the number of rows, the status filter, and whether a search narrowed the list. It never records the search text, because that text can name a person. If the entry cannot be written, the server refuses the export and makes no file. The server keeps no copy of the file. One export holds at most 10,000 attendees and 10 MB; a larger one is refused before anything is recorded, and the message asks you to narrow the filter.</p>
