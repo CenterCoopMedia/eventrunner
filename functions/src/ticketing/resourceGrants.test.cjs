@@ -234,3 +234,23 @@ test('real free and comp persistence contributes only the selected Stripe classe
   assert.equal(db.read('users', ADA.uid).registrationStatus, 'ticketed');
   assert.equal(db.read('users', ADA.uid).approvalSource, null);
 });
+
+test('every account in the shared table keeps its status and opens exactly what the table says', async () => {
+  const table = require('./__fixtures__/ticketAccessAccounts.cjs');
+  const { decideSessionGrant, decideResourceGrant, readGrantContext } = require('./resourceAccess.cjs');
+  const { hasAttendeeAccess } = require('shared/registration');
+  const db = makeFakeDb(table.accessDocuments());
+  for (const { name, uid, account: before, admitted, opens } of table.accounts) {
+    await recomputeEntitlement({ db, uid, env: table.ENV, now: () => T0 });
+    const stored = db.read('users', uid);
+    assert.equal(stored.registrationStatus, before.registrationStatus, name);
+    assert.equal(hasAttendeeAccess(stored), admitted, name);
+    if (!admitted) continue;
+    const access = await db.runTransaction((tx) => readGrantContext({ db, tx, uid }));
+    const opened = [
+      ...Object.entries(table.sessions).filter(([sessionId, session]) => decideSessionGrant({ ...access, session, sessionId }).ok),
+      ...['directory', 'attendeeUpdates', 'interactions'].map((id) => [id]).filter(([resource]) => decideResourceGrant({ ...access, resource }).ok),
+    ].map(([id]) => id);
+    assert.deepEqual(opened, opens, name);
+  }
+});

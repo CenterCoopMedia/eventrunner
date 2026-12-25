@@ -35,6 +35,8 @@ export GOOGLE_APPLICATION_CREDENTIALS=<operator key file>
 
 With no key file, an operator whose saved `gcloud` login may impersonate the project's service account can set `EVENT_GCLOUD_TOKEN=<service account email>` instead of `GOOGLE_APPLICATION_CREDENTIALS`. The script then asks `gcloud` for short-lived tokens and keeps them in memory.
 
+A site that only imports tickets can have no event ID. Set `EVENT_TICKETING_EVENT_ID` in its GitHub Environment to the client slug and deploy before the first inventory. An ID that is only in your shell passes every check here, but the site itself then cannot derive a grant, and its ticket holders read **Access updating** with no end.
+
 The provider and event ID must be the deployment's own values. A backfill refuses to run when they do not match the stored policy revision.
 
 Reports and receipts contain counts, class IDs and account uids. They do not contain email addresses or names. Keep them with the project's operator records. A command never overwrites an existing file.
@@ -57,6 +59,7 @@ Read these fields:
 | `tickets.byClass` | Tickets for this provider and event by provider class ID, with the count that are valid. |
 | `tickets.noClassId` | Tickets with no class ID. They grant nothing in granular mode. |
 | `tickets.unmappedClassIds` | Class IDs that the policy does not map. Those tickets grant nothing. |
+| `tickets.soldForDays` | Valid tickets that were sold for certain event days. Each opens sessions on its own days only, whatever its class opens, and the sessions that its class names. |
 | `tickets.otherScope` | Tickets for another provider or event. They grant nothing. |
 | `accounts.byApprovalSource` | Approved accounts by `approvalSource`. `missing` is an account with no `approvalSource`. |
 | `accounts.needGrant` | Approved accounts that are not speakers and not admin-approved. Bootstrap admins and staff are counted here, but they keep full access. |
@@ -69,10 +72,11 @@ Read these fields:
 
 Repeat the inventory after each correction.
 
-1. **Tickets with no class ID.** For Eventbrite, run a ticket sync: it stores each attendee's `ticket_class_id`. For CSV imports, import the same file again with a `ticketClassId` column. Use only the provider's own records or an import the organizer approved. Do not derive a class ID from a ticket name.
-2. **Unmapped class IDs.** Add a mapping to the policy, or record that the organizer accepts that the class grants nothing. Check free, sponsor and complimentary classes with the organizer.
-3. **Accounts in `unresolvedUids`.** Each one needs a ticket that maps to a class with sessions, or an explicit approval in Admin, which sets `approvalSource: 'admin'`. Activation does not start until this list is empty (coordinator condition, Nov. 15, 2026).
-4. **`projectedNoSessions`.** Give the organizer the count. Those accounts keep read access but cannot add bookmarks, reactions or notes.
+1. **Tickets with no class ID.** For Eventbrite, run a ticket sync: it stores each attendee's `ticket_class_id`. For CSV imports, import the same file again with a `ticketClassId` column. Use only the provider's own records or an import the organizer approved. Do not derive a class ID from a ticket name. A site that sells its own tickets has no import form. There, issue a complimentary ticket of a mapped type to the holder of an imported ticket with no class ID, or approve the account in Admin, which opens the whole event.
+2. **Imported tickets on a site that sells its own.** The report writes their class IDs as `manual/<id>`. Map each one with `"provider": "manual"` in its mapping: `{ "provider": "manual", "sourceClassId": "<id>", "classId": "<class>" }`. An imported type and a sold type with the same ID are two mappings. An imported ticket with no event ID counts for this event, because the list was for this site.
+3. **Unmapped class IDs.** Add a mapping to the policy, or record that the organizer accepts that the class grants nothing. Check free, sponsor and complimentary classes with the organizer.
+4. **Accounts in `unresolvedUids`.** Each one needs a ticket that maps to a class with sessions, or an explicit approval in Admin, which sets `approvalSource: 'admin'`. Activation does not start until this list is empty (coordinator condition, Nov. 15, 2026).
+5. **`projectedNoSessions`.** Give the organizer the count. Those accounts keep read access but cannot add bookmarks, reactions or notes.
 
 There is no fallback from an unknown or unmapped class to full access in granular mode. Do not add a catch-all class to make the counts go down.
 

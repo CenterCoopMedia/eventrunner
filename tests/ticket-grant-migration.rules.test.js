@@ -10,6 +10,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 
 const require = createRequire(import.meta.url);
 const POLICY = require('../functions/src/ticketing/__fixtures__/resource-policy.json');
+const table = require('../functions/src/ticketing/__fixtures__/ticketAccessAccounts.cjs');
 const { publishTicketAccessPolicy } = require('../functions/src/ticketing/resourceGrants.cjs');
 const { inventoryTicketGrants, backfillTicketGrants, run } = require('../scripts/ticket-grants.cjs');
 const ENV = { EVENT_TICKETING_PROVIDER: 'manual', EVENT_TICKETING_EVENT_ID: POLICY.eventId };
@@ -58,7 +59,7 @@ it('inventory counts classes, approval sources and the missing-approvalSource ac
   expect(report.control).toBeNull();
   expect(report.candidateRevision).toBe(1);
   expect(report.policy).toEqual({ source: 'file', issues: [] });
-  expect(report.tickets).toEqual({ total: 5, noClassId: 1, otherScope: 1, unmappedClassIds: ['vip'],
+  expect(report.tickets).toEqual({ total: 5, noClassId: 1, otherScope: 1, soldForDays: 0, unmappedClassIds: ['vip'],
     byClass: [{ classId: 'day-pass', total: 2, valid: 1 }, { classId: 'vip', total: 1, valid: 1 }] });
   expect(report.accounts).toEqual({ approved: 4, byApprovalSource: { ticket: 2, missing: 1, admin: 1 },
     speakers: 1, needGrant: 2, currentGrant: 0, projectedNoSessions: 1,
@@ -66,6 +67,20 @@ it('inventory counts classes, approval sources and the missing-approvalSource ac
   expect(report.activationReady).toBe(false);
   expect((await db.collection('ticket_access_policies').get()).size).toBe(0);
   expect((await db.collection('ticket_access_grants').get()).size).toBe(0);
+});
+
+it('inventory names imported ticket types with their provider and counts tickets sold for certain days', async () => {
+  await testEnv.clearFirestore();
+  const { [`ticket_access_policies/revision-${table.policy.revision}`]: stored, 'ticket_access_policies/current': control, ...site } = table.accessDocuments();
+  expect(control.effectiveRevision).toBe(stored.policy.revision);
+  const batch = db.batch();
+  for (const [path, data] of Object.entries(site)) batch.set(db.doc(path), data);
+  await batch.commit();
+  const { tickets, policy } = await inventoryTicketGrants({ db, env: table.ENV, policyInput: structuredClone(table.policy) });
+  expect(policy.issues).toEqual([]);
+  expect(tickets.byClass.map(({ classId }) => classId)).toEqual(
+    ['comp-pass', 'free-pass', 'friday-pass', 'full-pass', 'gala-pass', 'manual/comp-pass', 'manual/full-pass', 'workshop-pass']);
+  expect(tickets).toMatchObject({ noClassId: 0, otherScope: 0, soldForDays: 6, unmappedClassIds: ['gala-pass', 'manual/comp-pass'] });
 });
 
 it('backfill refuses without a staged revision and still writes its receipt', async () => {
