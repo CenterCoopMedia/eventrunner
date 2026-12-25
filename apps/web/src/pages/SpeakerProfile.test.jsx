@@ -220,6 +220,86 @@ describe('SpeakerProfile', () => {
     expect(screen.queryByRole('button', { name: 'Submit profile' })).not.toBeInTheDocument();
   });
 
+  it('offers to save an edit made after the submit, when the speaker leaves the step by the step list', async () => {
+    getOwnSpeakerProfileMock.mockResolvedValue({ ...SEEDED_SPEAKER, profileSubmittedAt: '2026-11-01T14:00:00.000Z' });
+    renderPage('/speaker/profile/bio');
+    fireEvent.change(await screen.findByLabelText('Biography'), { target: { value: 'Corrected after the submit.' } });
+    fireEvent.click(screen.getAllByRole('link', { name: /Review/ })[0]);
+    expect(await screen.findByText(/The organizers do not have your latest changes yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/you do not need to submit again/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/you do not need to submit again/)).toBeInTheDocument();
+    expect(updateOwnSpeakerProfileMock).toHaveBeenCalledTimes(1);
+    expect(updateOwnSpeakerProfileMock.mock.calls[0][0].fields).toEqual({ bio: 'Corrected after the submit.', headshotPath: null });
+    expect(submitOwnSpeakerProfileMock).not.toHaveBeenCalled();
+    expect(screen.queryByText(/The organizers do not have your latest changes yet/)).not.toBeInTheDocument();
+  });
+
+  it('says once what a save of several steps did, and that profile changes wait for review', async () => {
+    getOwnSpeakerProfileMock.mockResolvedValue({ ...SEEDED_SPEAKER, status: 'approved', profileSubmittedAt: '2026-11-01T14:00:00.000Z' });
+    updateOwnSpeakerProfileMock.mockResolvedValue({ ok: true, staged: true });
+    renderPage('/speaker/profile/bio');
+    fireEvent.change(await screen.findByLabelText('Biography'), { target: { value: 'New bio.' } });
+    fireEvent.click(screen.getAllByRole('link', { name: /Logistics/ })[0]);
+    fireEvent.change(await screen.findByLabelText('Accessibility needs (optional)'), { target: { value: 'A seat on stage.' } });
+    fireEvent.click(screen.getAllByRole('link', { name: /Review/ })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/^Saved for review\./)).toBeInTheDocument();
+    expect(saveOwnSpeakerLogisticsMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/^Saved\./)).not.toBeInTheDocument();
+  });
+
+  it('does not say Saved beside the warning when a later step could not be saved', async () => {
+    getOwnSpeakerProfileMock.mockResolvedValue({ ...SEEDED_SPEAKER, profileSubmittedAt: '2026-11-01T14:00:00.000Z' });
+    saveOwnSpeakerLogisticsMock.mockRejectedValue(new Error('offline'));
+    renderPage('/speaker/profile/bio');
+    fireEvent.change(await screen.findByLabelText('Biography'), { target: { value: 'New bio.' } });
+    fireEvent.click(screen.getAllByRole('link', { name: /Logistics/ })[0]);
+    fireEvent.change(await screen.findByLabelText('Travel (optional)'), { target: { value: 'Car' } });
+    fireEvent.click(screen.getAllByRole('link', { name: /Review/ })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(showToastMock).toHaveBeenCalled());
+    expect(updateOwnSpeakerProfileMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/The organizers do not have your latest changes yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Saved/)).not.toBeInTheDocument();
+  });
+
+  it('asks for the missing half of a link, on Next and from Review after the submit', async () => {
+    getOwnSpeakerProfileMock.mockResolvedValue({ ...SEEDED_SPEAKER, profileSubmittedAt: '2026-11-01T14:00:00.000Z' });
+    renderPage('/speaker/profile/links');
+    fireEvent.change(await screen.findByLabelText('Platform'), { target: { value: 'Mastodon' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Logistics' }));
+    const handle = screen.getByLabelText('Handle or URL');
+    expect(handle).toHaveFocus();
+    expect(handle).toHaveAccessibleDescription('Enter a handle or full address for this link, or remove it.');
+
+    fireEvent.click(screen.getAllByRole('link', { name: /Review/ })[0]);
+    expect(await screen.findByText(/The organizers do not have your latest changes yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/Changes you save are kept/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Links' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Handle or URL')).toBeInvalid();
+    expect(updateOwnSpeakerProfileMock).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Handle or URL'), { target: { value: '@rae' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Logistics' }));
+    await waitFor(() => expect(updateOwnSpeakerProfileMock.mock.calls[0]?.[0].fields).toEqual({ socialHandles: { Mastodon: '@rae' } }));
+  });
+
+  it('asks for another name when two links have the same platform, which would keep only one', async () => {
+    getOwnSpeakerProfileMock.mockResolvedValue({ ...SEEDED_SPEAKER, socialHandles: { Website: 'https://one.example.org' } });
+    renderPage('/speaker/profile/links');
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add another link' }));
+    const second = screen.getAllByLabelText('Platform')[1];
+    fireEvent.change(second, { target: { value: 'Website ' } });
+    fireEvent.change(screen.getAllByLabelText('Handle or URL')[1], { target: { value: 'https://two.example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Logistics' }));
+    expect(second).toHaveFocus();
+    expect(second).toHaveAccessibleDescription(/^Another link has the same platform\./);
+    expect(updateOwnSpeakerProfileMock).not.toHaveBeenCalled();
+  });
+
   it('moves on without saving a step nobody changed, so an approved speaker queues no empty edit', async () => {
     getOwnSpeakerProfileMock.mockResolvedValue({ ...SEEDED_SPEAKER, status: 'approved' });
     renderPage('/speaker/profile/about');

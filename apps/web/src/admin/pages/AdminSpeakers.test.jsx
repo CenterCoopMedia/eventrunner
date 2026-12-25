@@ -12,6 +12,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, useLocation } from 'react-router';
+import { SELF_EDITABLE_SPEAKER_FIELDS } from 'shared/speaker';
 
 vi.mock('../../lib/configSource.js', () => ({ subscribeConfigDoc: () => () => {} }));
 vi.mock('../../lib/contentSource.js', () => ({
@@ -376,6 +377,22 @@ describe('speaker editor', () => {
     });
     await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).speaker.pronouns).toBe('they/them');
+  });
+
+  it('shows staff the discussion points the speaker saved last, and when', async () => {
+    speakerDocs = [{
+      ...RAE,
+      // Saved within 15 minutes of an earlier save, so no email brought this text.
+      discussionPoints: { text: 'Ask about Topic B.\nNot Topic A.', revision: 2, submittedAt: new Date('2026-11-03T15:00:00Z'), notification: { state: 'omitted' } },
+    }];
+    await renderAt('/admin/speakers/rae-okonkwo');
+
+    const panel = within(screen.getByRole('heading', { name: 'Discussion points' }).closest('section'));
+    expect(panel.getByText(/^Ask about Topic B\.\s+Not Topic A\.$/)).toBeInTheDocument();
+    expect(panel.getByText(/^Saved Nov 3, 2026, \d{1,2}:00 [AP]M [A-Z]{2,4}\.$/)).toBeInTheDocument();
+
+    act(() => pushSpeakers([RAE]));
+    expect(panel.getByText('The speaker has not saved any discussion points yet.')).toBeInTheDocument();
   });
 
   it('saves a chosen default avatar and keeps that choice when the save fails', async () => {
@@ -1045,54 +1062,146 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
   }
   const callTo = (name) => fetch.mock.calls.find(([url]) => String(url).endsWith(`/${name}`));
 
-  it('shows a chip and the queued field names for an approved speaker with pendingEdits', async () => {
+  const review = () => screen.getByRole('region', { name: 'Changes to review' });
+  /** The words under one field's label: its name, current value and proposed value. */
+  const fieldRow = (label) => within(review()).getByText(label, { selector: 'dt' }).parentElement;
+
+  it('shows a chip, the number of changes and a way to read them, and no blind Apply or Discard', async () => {
     speakerDocs = [
-      { ...RAE, id: 'rae-okonkwo', pendingEdits: { bio: 'new bio', organization: 'New Org' } },
+      // The step that queued the new organization queued the unchanged name with it.
+      { ...RAE, id: 'rae-okonkwo', pendingEdits: { bio: 'new bio', organization: 'New Org', firstName: 'Rae' } },
     ];
     routePendingFetch();
     await renderAt('/admin/speakers');
 
     expect(table().getByText('Live, changes to review')).toBeInTheDocument();
     expect(table().getByText('2 profile changes from the speaker')).toBeInTheDocument();
+    expect(table().queryByRole('button', { name: /^(Apply|Discard) changes/ })).not.toBeInTheDocument();
+    fireEvent.click(table().getByRole('link', { name: 'Review changes Rae Okonkwo' }));
+    expect(within(await screen.findByRole('dialog', { name: 'Rae Okonkwo' })).getByRole('region', { name: 'Changes to review' })).toBeInTheDocument();
   });
 
   it('offers no pending-edit affordance when there is nothing queued', async () => {
     speakerDocs = [{ ...RAE, id: 'rae-okonkwo' }];
     routePendingFetch();
-    await renderAt('/admin/speakers');
+    await renderAt('/admin/speakers/rae-okonkwo');
 
     expect(table().queryByText('Live, changes to review')).not.toBeInTheDocument();
-    expect(table().queryByRole('button', { name: /^Apply changes/ })).not.toBeInTheDocument();
-    expect(table().queryByRole('button', { name: /^Discard changes/ })).not.toBeInTheDocument();
+    expect(table().queryByRole('link', { name: /^Review changes/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Changes to review' })).not.toBeInTheDocument();
   });
 
-  it('posts applySpeakerPendingEdits and confirms the changes are live', async () => {
-    speakerDocs = [{ ...RAE, id: 'rae-okonkwo', pendingEdits: { bio: 'new bio' }, pendingEditsAt: { toMillis: () => 1_700_000_000_000 } }];
+  it('shows the current and the proposed value of every field a speaker or an import can queue', async () => {
+    const proposed = {
+      firstName: 'Raeanne', lastName: 'Example', pronouns: 'they/them', email: 'new@example.org',
+      bio: 'A new bio.\nIn two lines.', headshotPath: 'default-avatars/avatar-02.svg', organization: 'New Org', jobTitle: 'Publisher',
+      socialHandles: { Website: 'https://example.org/rae', Mastodon: '@rae@example.org' },
+    };
+    expect(Object.keys(proposed)).toEqual(expect.arrayContaining([...SELF_EDITABLE_SPEAKER_FIELDS]));
+    speakerDocs = [{
+      ...RAE, pronouns: 'she/her', socialHandles: { Website: 'https://example.org/old' },
+      pendingEdits: proposed, pendingEditsBy: 'rae@example.org', pendingEditsAt: new Date('2026-11-03T15:00:00Z'),
+    }];
+    routePendingFetch();
+    await renderAt('/admin/speakers/rae-okonkwo');
+
+    expect(review()).toHaveTextContent(/Last sent by rae@example\.org on Nov 3, 2026, \d{1,2}:00 [AP]M [A-Z]{2,4}\./);
+    const rows = [
+      ['First name', 'Rae', 'Raeanne'], ['Last name', 'Okonkwo', 'Example'], ['Pronouns', 'she/her', 'they/them'],
+      ['Email', 'rae@example.org', 'new@example.org'], ['Bio', 'Community reporter.', 'A new bio. In two lines.'],
+      ['Organization', '[Demo] Cooperative', 'New Org'], ['Job title', 'Editor', 'Publisher'],
+      ['Links', 'Website: https://example.org/old', 'Mastodon: @rae@example.org Website: https://example.org/rae'],
+    ];
+    for (const [label, current, next] of rows) {
+      expect(fieldRow(label)).toHaveTextContent(`${label}Current${current}Proposed${next}`);
+    }
+    const photos = within(fieldRow('Headshot'));
+    expect(photos.getByAltText('Current photo of Rae Okonkwo').src).toContain(encodeURIComponent('speakers/rae.jpg'));
+    expect(photos.getByAltText('Proposed default avatar')).toHaveAttribute('src', expect.stringContaining('avatar-02.svg'));
+  });
+
+  it('says in words which fields a change empties and which stay the same', async () => {
+    speakerDocs = [{ ...RAE, pendingEdits: { bio: '', headshotPath: null, firstName: 'Rae', lastName: 'Okonkwo', pronouns: '' } }];
+    routePendingFetch();
+    await renderAt('/admin/speakers/rae-okonkwo');
+
+    for (const label of ['Bio', 'Headshot']) expect(fieldRow(label)).toHaveTextContent(/ProposedEmpty\. Apply clears the field\.$/);
+    expect(within(review()).getByText('No change in First name, Last name and Pronouns.')).toBeInTheDocument();
+  });
+
+  it('applies the changes the panel shows, then puts focus on the result and back on the row', async ({ onTestFinished }) => {
+    // Without matchMedia the shell keeps its phone menu open over an inert list.
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    const queued = { ...RAE, pendingEdits: { bio: 'new bio' }, pendingEditsAt: { toMillis: () => 1_700_000_000_000 } };
+    speakerDocs = [queued];
     routePendingFetch({ action: () => okResponse({ speakerId: 'rae-okonkwo', appliedFields: ['bio'] }) });
     await renderAt('/admin/speakers');
+    fireEvent.click(table().getByRole('link', { name: 'Review changes Rae Okonkwo' }));
 
-    await act(async () => {
-      fireEvent.click(table().getByRole('button', { name: 'Apply changes Rae Okonkwo' }));
-    });
-
+    const apply = within(await screen.findByRole('region', { name: 'Changes to review' })).getByRole('button', { name: 'Apply changes' });
+    apply.focus();
+    await act(async () => { fireEvent.click(apply); });
     await waitFor(() => expect(callTo('applySpeakerPendingEdits')).toBeTruthy());
     expect(JSON.parse(callTo('applySpeakerPendingEdits')[1].body)).toEqual({ speakerId: 'rae-okonkwo', pendingEditsAt: 1_700_000_000_000 });
-    expect(table().getByText(/changes are now live/)).toBeInTheDocument();
+
+    act(() => pushSpeakers([{ ...queued, bio: 'new bio', pendingEdits: null, pendingEditsAt: null }]));
+    expect(screen.queryByRole('region', { name: 'Changes to review' })).toBeNull();
+    expect(screen.getByLabelText('Bio')).toHaveValue('new bio');
+    expect(document.activeElement).toHaveTextContent(/^Changes applied\./);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(table().getByRole('button', { name: /^Rae Okonkwo/ })).toHaveFocus();
   });
 
-  it('posts discardSpeakerPendingEdits and confirms the discard', async () => {
-    speakerDocs = [{ ...RAE, id: 'rae-okonkwo', pendingEdits: { bio: 'new bio' } }];
-    routePendingFetch({ action: () => okResponse({ speakerId: 'rae-okonkwo' }) });
-    await renderAt('/admin/speakers');
+  it('deletes the version its own Apply stored', async () => {
+    const at = (ms) => ({ toMillis: () => ms });
+    const queued = { ...RAE, updatedAt: at(1_000), pendingEdits: { bio: 'new bio' }, pendingEditsAt: at(2_000) };
+    speakerDocs = [queued];
+    routePendingFetch({ action: () => okResponse({ speakerId: 'rae-okonkwo', appliedFields: ['bio'], savedAt: 3_000 }) });
+    await renderAt('/admin/speakers/rae-okonkwo');
+    await act(async () => { fireEvent.click(within(review()).getByRole('button', { name: 'Apply changes' })); });
+    act(() => pushSpeakers([{ ...queued, bio: 'new bio', updatedAt: at(3_000), pendingEdits: null, pendingEditsAt: null }]));
 
-    fireEvent.click(table().getByRole('button', { name: 'Discard changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this speaker' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete this speaker' })); });
+    expect(JSON.parse(callTo('deleteSpeaker')[1].body)).toEqual({ speakerId: 'rae-okonkwo', soft: false, expected: { updatedAt: 3_000 } });
+  });
+
+  it('says that the changes are discarded and puts focus on that message', async () => {
+    const queued = { ...RAE, pendingEdits: { bio: 'new bio' }, pendingEditsAt: { toMillis: () => 1 } };
+    speakerDocs = [queued];
+    routePendingFetch({ action: () => okResponse({ speakerId: 'rae-okonkwo' }) });
+    await renderAt('/admin/speakers/rae-okonkwo');
+    fireEvent.click(within(review()).getByRole('button', { name: 'Discard changes' }));
+    const discard = within(review()).getByRole('button', { name: 'Discard pending changes' });
+    discard.focus();
+    await act(async () => { fireEvent.click(discard); });
+    act(() => pushSpeakers([{ ...queued, pendingEdits: null, pendingEditsAt: null }]));
+
+    expect(screen.queryByRole('region', { name: 'Changes to review' })).toBeNull();
+    expect(screen.getByLabelText('Bio')).toHaveValue('Community reporter.');
+    expect(document.activeElement).toHaveTextContent(/^Changes discarded\. The profile stays as it was\.$/);
+  });
+
+  it('names the fields before a discard, and discards only the changes the question named', async () => {
+    const queued = { ...RAE, pendingEdits: { bio: 'new bio', headshotPath: null, firstName: 'Rae' }, pendingEditsAt: { toMillis: () => 1 } };
+    speakerDocs = [queued];
+    routePendingFetch({ action: () => errorResponse(409, 'stale-confirmation', 'The speaker changed these edits after you opened them. Review them again.') });
+    await renderAt('/admin/speakers/rae-okonkwo');
+
+    fireEvent.click(within(review()).getByRole('button', { name: 'Discard changes' }));
+    expect(within(review()).getByText(/^This removes the proposed changes to Bio and Headshot\. The profile stays as it is\./)).toBeInTheDocument();
     expect(callTo('discardSpeakerPendingEdits')).toBeFalsy();
+    // The speaker sends a newer change while the question is open.
+    act(() => pushSpeakers([{ ...queued, pendingEditsAt: { toMillis: () => 2 } }]));
     await act(async () => {
-      fireEvent.click(table().getByRole('button', { name: 'Discard pending changes' }));
+      fireEvent.click(within(review()).getByRole('button', { name: 'Discard pending changes' }));
     });
 
     await waitFor(() => expect(callTo('discardSpeakerPendingEdits')).toBeTruthy());
-    expect(JSON.parse(callTo('discardSpeakerPendingEdits')[1].body)).toEqual({ speakerId: 'rae-okonkwo', pendingEditsAt: null });
-    expect(table().getByText(/pending changes were discarded/)).toBeInTheDocument();
+    expect(JSON.parse(callTo('discardSpeakerPendingEdits')[1].body)).toEqual({ speakerId: 'rae-okonkwo', pendingEditsAt: 1 });
+    expect(screen.getByRole('alert')).toHaveTextContent('Review them again.');
   });
 });

@@ -85,8 +85,10 @@ function BioFields({ form, setField, user, speakerId }) {
   );
 }
 
-function LinksFields({ form, setSocialRow, addSocialRow, removeSocialRow }) {
+function LinksFields({ form, setSocialRow, addSocialRow, removeSocialRow, linkError }) {
   const { text } = usePublicLanguage();
+  const errorProps = (index, field) => (linkError?.index === index && linkError.field === field
+    ? { 'aria-invalid': 'true', 'aria-describedby': 'speaker-link-error' } : {});
   return (
     <fieldset>
       <legend className="font-semibold text-text-primary">{text('Social links', 'Enlaces a redes')}</legend>
@@ -95,10 +97,11 @@ function LinksFields({ form, setSocialRow, addSocialRow, removeSocialRow }) {
         {form.socialRows.map((row, index) => (
           <div key={index} className="flex flex-wrap items-center gap-xs">
             <label className="sr-only" htmlFor={`social-label-${index}`}>{text('Platform', 'Plataforma')}</label>
-            <input id={`social-label-${index}`} className={`${inputClass} w-32`} placeholder={text('Platform, e.g. twitter', 'Plataforma, p. ej., twitter')} value={row.label} onChange={(e) => setSocialRow(index, 'label', e.target.value)} />
+            <input id={`social-label-${index}`} className={`${inputClass} w-32`} placeholder={text('Platform, e.g. twitter', 'Plataforma, p. ej., twitter')} value={row.label} onChange={(e) => setSocialRow(index, 'label', e.target.value)} {...errorProps(index, 'label')} />
             <label className="sr-only" htmlFor={`social-handle-${index}`}>{text('Handle or URL', 'Usuario o dirección')}</label>
-            <input id={`social-handle-${index}`} className={`${inputClass} flex-1`} placeholder={text('@you or a full URL', '@usuario o una dirección completa')} value={row.handle} onChange={(e) => setSocialRow(index, 'handle', e.target.value)} />
+            <input id={`social-handle-${index}`} className={`${inputClass} flex-1`} placeholder={text('@you or a full URL', '@usuario o una dirección completa')} value={row.handle} onChange={(e) => setSocialRow(index, 'handle', e.target.value)} {...errorProps(index, 'handle')} />
             <button type="button" className="touch-target rounded-brand px-sm py-xs font-data text-caption text-text-secondary underline hover:bg-surface-alt" onClick={() => removeSocialRow(index)}>{text('Remove', 'Quitar')}</button>
+            {linkError?.index === index ? <p id="speaker-link-error" role="alert" className="w-full font-data text-caption text-danger">{text(...linkError.words)}</p> : null}
           </div>
         ))}
       </div>

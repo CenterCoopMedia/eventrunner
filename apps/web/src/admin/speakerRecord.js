@@ -14,6 +14,23 @@ export function pendingFieldsOf(speaker) {
   return pending && typeof pending === 'object' ? Object.keys(pending) : [];
 }
 
+/** A profile field as text, '' when it is empty. Links read one per line. */
+export function speakerFieldText(value) {
+  if (value && typeof value === 'object') {
+    return Object.entries(value).map(([label, handle]) => `${label}: ${handle}`).sort().join('\n');
+  }
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * The queued fields that differ from the profile. A step of the speaker's
+ * form queues all of its fields, so one new job title queues the name too.
+ */
+export function changedFieldsOf(speaker) {
+  return pendingFieldsOf(speaker)
+    .filter((field) => speakerFieldText(speaker.pendingEdits[field]) !== speakerFieldText(speaker[field]));
+}
+
 /**
  * The speaker's record state in the admin's three words (brief §5.2). A
  * speaker is public only once approved; an approved speaker with edits

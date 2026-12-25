@@ -46,6 +46,7 @@ import { speakerRefusalWords } from '../lib/speakerSpanish.js';
 import { useOwnSpeaker } from '../lib/useOwnSpeaker.js';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
+import { useFocusFirstError } from '../lib/focusFirstError.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import BusyLabel from '../components/BusyLabel.jsx';
 import { useRouteResult } from '../lib/routeResult.js';
@@ -124,6 +125,14 @@ const PENDING_EDITS_NOTE = [
   'Tienes cambios en espera de revisión. El formulario de abajo los muestra. La página pública sigue como se aprobó la última vez hasta que el equipo del evento los aplique.',
 ];
 
+// What a save did. One save can hold several steps and shows one note: the
+// first of these that applies.
+const SAVED_NOTES = Object.freeze({
+  review: ['Saved for review. An organizer reviews changes before they replace your public profile.', 'Guardado para revisión. El equipo del evento revisa los cambios antes de que reemplacen tu perfil público.'],
+  profile: ['Saved.', 'Guardado.'],
+  organizers: ['Saved. Only the organizers see these answers.', 'Guardado. Solo el equipo del evento ve estas respuestas.'],
+});
+
 /** One `label: handle` pair per row, matching Object.entries(socialHandles). */
 function handlesToRows(handles) {
   const source = handles && typeof handles === 'object' ? handles : {};
@@ -141,6 +150,17 @@ function rowsToHandles(rows) {
   return out;
 }
 
+/** The first link row that cannot be saved as it is, with the field to fix, or null. Links are saved by platform. */
+function linkProblem(rows) {
+  const labels = rows.map((row) => row.label.trim());
+  for (const [index, label] of labels.entries()) {
+    const handle = rows[index].handle.trim();
+    if (label && !handle) return { index, field: 'handle', words: ['Enter a handle or full address for this link, or remove it.', 'Escribe el usuario o la dirección completa de este enlace, o quítalo.'] };
+    if (handle && !label) return { index, field: 'label', words: ['Enter the platform for this link, or remove it.', 'Escribe la plataforma de este enlace, o quítalo.'] };
+    if (label && labels.indexOf(label) < index) return { index, field: 'label', words: ['Another link has the same platform. Enter a different platform name, or remove this link.', 'Otro enlace tiene la misma plataforma. Escribe otro nombre de plataforma, o quita este enlace.'] };
+  }
+  return null;
+}
 
 /** Logistics as the server stores them: trimmed, with empty answers as null. */
 function logisticsPayload(logistics) {
@@ -196,6 +216,7 @@ export default function SpeakerProfile() {
   const [savedNote, setSavedNote] = useState(null);
   const [submitted, setSubmitted] = useState(null);
   const [nameError, setNameError] = useState(null);
+  const [linkError, setLinkError] = useState(null);
   const [saving, setSaving] = useState(false);
   // The drafted values as the server last had them (lib/stepperDraft.js),
   // with the account and speaker they were loaded for.
@@ -203,6 +224,8 @@ export default function SpeakerProfile() {
   const draftFlow = draftFlowFor(speakerId);
   const draftOwner = user ? `${user.uid}:${draftFlow}` : null;
   const nameRef = useRef(null);
+  const formRef = useRef(null);
+  useFocusFirstError(formRef, linkError);
   // What each step last saved (or loaded with). Next on an unchanged step
   // moves on without a save, so an approved speaker walking through the
   // steps queues no empty edit for staff to review.
@@ -361,10 +384,14 @@ export default function SpeakerProfile() {
   if (unknown) return <Navigate to="/speaker/profile" replace />;
   const step = SPEAKER_STEPS[current];
   const review = step.slug === 'review';
+  // Steps with an edit the server does not have: Back and the step list leave a step without saving it.
+  const unsaved = STEP_SAVES.filter((slug) => savedPayloadsRef.current[slug] !== stepPayloadKey(slug, form, logistics)
+    || (slug === 'links' && linkProblem(form.socialRows)));
+  const behind = review && Boolean(submitted) && unsaved.length > 0;
   const steps = SPEAKER_STEPS.map((item) => ({
     ...item,
     title: text(item.title, item.titleEs),
-    state: item.slug !== 'review' && (saved.includes(item.slug) || submitted) ? 'done' : 'todo',
+    state: item.slug !== 'review' && (saved.includes(item.slug) || submitted) && !unsaved.includes(item.slug) ? 'done' : 'todo',
   }));
 
   const statusNote = STATUS_COPY[load.speaker.status] ?? null;
@@ -372,20 +399,24 @@ export default function SpeakerProfile() {
 
   const setField = (key, value) => setForm((previous) => ({ ...previous, [key]: value }));
   const setLogistics = (key, value) => setLogisticsState((previous) => ({ ...previous, [key]: value }));
-  const setSocialRow = (index, key, value) =>
+  const setSocialRow = (index, key, value) => {
+    setLinkError(null);
     setForm((previous) => ({
       ...previous,
       socialRows: previous.socialRows.map((row, i) => (i === index ? { ...row, [key]: value } : row)),
     }));
+  };
   const addSocialRow = () =>
     setForm((previous) => ({ ...previous, socialRows: [...previous.socialRows, { label: '', handle: '' }] }));
-  const removeSocialRow = (index) =>
+  const removeSocialRow = (index) => {
+    setLinkError(null);
     setForm((previous) => ({
       ...previous,
       socialRows: previous.socialRows.length > 1
         ? previous.socialRows.filter((_, i) => i !== index)
         : [{ label: '', handle: '' }],
     }));
+  };
 
   function nameMissing() {
     const missing = form.firstName.trim().length === 0 || form.lastName.trim().length === 0;
@@ -394,23 +425,30 @@ export default function SpeakerProfile() {
     return missing;
   }
 
+  /** True when a step cannot be saved as it is. It then shows the error on the field. */
+  function needsFix(slug) {
+    if (slug === 'about') return nameMissing();
+    if (slug !== 'links') return false;
+    const problem = linkProblem(form.socialRows);
+    setLinkError(problem);
+    return Boolean(problem);
+  }
+
   /**
    * Save one step's answers when they changed. An unchanged step is not
-   * sent. @returns {Promise<boolean>} false when the step needs a fix first
+   * sent. @returns {Promise<string|null>} its key in SAVED_NOTES, or null when nothing was sent
    */
   async function saveSlug(slug) {
-    if (slug === 'about' && nameMissing()) return false;
     const key = stepPayloadKey(slug, form, logistics);
     const markSaved = () => setDraftBaseline((previous) => ({
       ...previous, values: { ...previous.values, ...savedValues(form, logistics, [slug]) },
     }));
-    if (savedPayloadsRef.current[slug] === key) { markSaved(); return true; }
+    if (savedPayloadsRef.current[slug] === key) { markSaved(); return null; }
     if (slug === 'logistics') {
       await saveOwnSpeakerLogistics({ user, speakerId, logistics });
       savedPayloadsRef.current.logistics = key;
       markSaved();
-      setSavedNote(['Saved. Only the organizers see these answers.', 'Guardado. Solo el equipo del evento ve estas respuestas.']);
-      return true;
+      return 'organizers';
     }
     const fields = fieldsFor(slug, form);
     const result = await updateOwnSpeakerProfile({ user, speakerId, fields });
@@ -437,22 +475,54 @@ export default function SpeakerProfile() {
       photoBaselineRef.current = newPath;
       if (!staged) livePhotoPathRef.current = newPath;
     }
-    setSavedNote(staged
-      ? ['Saved for review. An organizer reviews changes before they replace your public profile.', 'Guardado para revisión. El equipo del evento revisa los cambios antes de que reemplacen tu perfil público.']
-      : ['Saved.', 'Guardado.']);
-    return true;
+    return staged ? 'review' : 'profile';
+  }
+
+  /**
+   * Save the changed steps among `slugs`, with one note once all are saved.
+   * @returns {Promise<string|null>} the step that needs a fix first, which stops the save
+   */
+  async function saveSteps(slugs) {
+    setSavedNote(null);
+    const saves = [];
+    for (const slug of slugs) {
+      if (needsFix(slug)) return slug;
+      saves.push(await saveSlug(slug));
+    }
+    const note = Object.keys(SAVED_NOTES).find((key) => saves.includes(key));
+    if (note) setSavedNote(SAVED_NOTES[note]);
+    return null;
   }
 
   async function goNext() {
     // Checked before the form is disabled for the save: a disabled field loses the focus.
-    if (saving || (step.slug === 'about' && nameMissing())) return;
+    if (saving || needsFix(step.slug)) return;
     setSaving(true);
     try {
-      if (!(await saveSlug(step.slug))) return;
+      await saveSteps([step.slug]);
       setSaved((previous) => (previous.includes(step.slug) ? previous : [...previous, step.slug]));
       navigate(hrefFor(SPEAKER_STEPS[current + 1]));
     } catch (err) {
       showToast(text(...speakerRefusalWords(err, 'This step could not be saved. Your answers are still here.', 'No se pudo guardar este paso. Tus respuestas siguen aquí.')), { tone: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Save every changed step. @returns {Promise<boolean>} false when it opened a step that needs a fix first */
+  async function saveChangedSteps() {
+    const stopped = await saveSteps(STEP_SAVES);
+    if (stopped) navigate(hrefFor(SPEAKER_STEPS.find((item) => item.slug === stopped)));
+    return !stopped;
+  }
+
+  async function saveChanges() {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await saveChangedSteps();
+    } catch (err) {
+      showToast(text(...speakerRefusalWords(err, 'Your changes could not be saved. Your answers are still here.', 'No se pudieron guardar los cambios. Tus respuestas siguen aquí.')), { tone: 'error' });
     } finally {
       setSaving(false);
     }
@@ -465,15 +535,9 @@ export default function SpeakerProfile() {
       // A step left by Back or the step list keeps its edits only on this
       // page, and Review shows them. Save every changed step first, so what
       // is submitted is what Review showed.
-      for (const slug of STEP_SAVES) {
-        if (!(await saveSlug(slug))) {
-          navigate(hrefFor(SPEAKER_STEPS.find((item) => item.slug === slug)));
-          return;
-        }
-      }
+      if (!(await saveChangedSteps())) return;
       const result = await submitOwnSpeakerProfile({ user, speakerId, lang: language });
-      // Submitting finishes the profile: no unsaved copy outlives it, even a
-      // half-filled link row the save dropped.
+      // Submitting finishes the profile: no unsaved copy outlives it.
       writeStepperDraft(draftFlow, user.uid, {});
       setSubmitted(new Date().toISOString());
       setSavedNote(result?.emailed
@@ -486,22 +550,33 @@ export default function SpeakerProfile() {
     }
   }
 
-  const submitControl = submitted ? (
-    <p role="status" className="font-data text-caption text-text-secondary">
-      {text('Submitted. Changes you save are kept; you do not need to submit again.', 'Enviado. Los cambios que guardes se conservan. No necesitas enviarlo de nuevo.')}
-    </p>
-  ) : (
-    <button type="button" className={primaryActionClass} onClick={submit} disabled={saving} aria-busy={saving || undefined}>
-      <BusyLabel busy={saving} pending={text('Submitting your profile…', 'Enviando tu perfil…')}>{text('Submit profile', 'Enviar el perfil')}</BusyLabel>
-    </button>
-  );
+  let submitControl;
+  if (!submitted) {
+    submitControl = (
+      <button type="button" className={primaryActionClass} onClick={submit} disabled={saving} aria-busy={saving || undefined}>
+        <BusyLabel busy={saving} pending={text('Submitting your profile…', 'Enviando tu perfil…')}>{text('Submit profile', 'Enviar el perfil')}</BusyLabel>
+      </button>
+    );
+  } else if (unsaved.length) {
+    submitControl = (
+      <button type="button" className={primaryActionClass} onClick={saveChanges} disabled={saving} aria-busy={saving || undefined}>
+        <BusyLabel busy={saving} pending={text('Saving your changes…', 'Guardando los cambios…')}>{text('Save changes', 'Guardar los cambios')}</BusyLabel>
+      </button>
+    );
+  } else {
+    submitControl = (
+      <p role="status" className="font-data text-caption text-text-secondary">
+        {text('Submitted. Changes you save are kept; you do not need to submit again.', 'Enviado. Los cambios que guardes se conservan. No necesitas enviarlo de nuevo.')}
+      </p>
+    );
+  }
 
   return (
     <article className="w-full space-y-lg">
       <header className="space-y-xs">
         <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Your speaker profile', 'Tu perfil de ponente')}</h1>
         <p className="text-body text-text-secondary">
-          {text('This is what appears on the public programme once an organizer approves it. Each step saves when you move on.', 'Esto es lo que aparece en el programa público cuando el equipo del evento lo aprueba. Cada paso se guarda cuando avanzas.')}
+          {text('This is what appears on the public programme once an organizer approves it. Each step saves when you select Next.', 'Esto es lo que aparece en el programa público cuando el equipo del evento lo aprueba. Cada paso se guarda cuando eliges Siguiente.')}
         </p>
         {statusNote ? (
           <p role="status" className="border-hairline border-rule-hairline bg-surface-alt px-sm py-xs font-data text-caption text-text-primary">
@@ -518,8 +593,13 @@ export default function SpeakerProfile() {
         <StepList steps={steps} current={current} hrefFor={hrefFor} wide={wide} text={text} label={text('Speaker profile steps', 'Pasos del perfil de ponente')} />
         <section className="min-w-0 space-y-md border-hairline border-rule-hairline bg-surface-alt p-md sm:p-lg" aria-labelledby="speaker-step-heading">
           <StepHeading index={current} total={SPEAKER_STEPS.length} title={steps[current].title} text={text} headingRef={headingRef} headingId="speaker-step-heading" />
-          {savedNote ? <p role="status" className="font-data text-caption text-text-secondary">{text(...savedNote)}</p> : null}
-          <form noValidate className="space-y-lg" onSubmit={(e) => { e.preventDefault(); if (review) submit(); else goNext(); }}>
+          {savedNote && !behind ? <p role="status" className="font-data text-caption text-text-secondary">{text(...savedNote)}</p> : null}
+          {behind ? (
+            <p role="status" className="border-hairline border-warning/40 bg-warning/10 px-sm py-xs font-data text-caption text-warning">
+              {text('The organizers do not have your latest changes yet. Select “Save changes” to send them.', 'El equipo del evento todavía no tiene tus últimos cambios. Elige “Guardar los cambios” para enviarlos.')}
+            </p>
+          ) : null}
+          <form ref={formRef} noValidate className="space-y-lg" onSubmit={(e) => { e.preventDefault(); if (!review) goNext(); else if (submitted) saveChanges(); else submit(); }}>
             <fieldset disabled={saving} className="min-w-0 space-y-lg">
               <SpeakerProfileFields
                 slug={step.slug}
@@ -527,6 +607,7 @@ export default function SpeakerProfile() {
                 setField={setField}
                 nameError={nameError}
                 nameRef={nameRef}
+                linkError={linkError}
                 user={user}
                 speakerId={speakerId}
                 setSocialRow={setSocialRow}
