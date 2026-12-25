@@ -65,6 +65,7 @@ const {
 const { CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, MAX_AMOUNT } = require('shared/ticketCommerce');
 const { requireSeen } = require('../core/confirmation.cjs');
 const { INVOICE_PAYMENT_METHOD_TYPES } = require('../ticketing/providers/stripe.cjs');
+const { isRefusal } = require('../ticketing/stripeErrors.cjs');
 
 const INVOICES = 'invoices';
 const AUDIT = 'admin_logs';
@@ -217,13 +218,6 @@ function linkRefusal(stored) {
     return [409, 'amount-out-of-range', 'This total is above the largest card payment a link can take. Use the payment instructions instead.'];
   }
   return null;
-}
-
-/** A Stripe error that is a final refusal of this request, not a lost answer. */
-function isRefusal(err) {
-  const status = Number(err?.statusCode);
-  if (err?.type === 'StripeInvalidRequestError' || err?.type === 'StripeCardError' || err?.type === 'StripePermissionError') return true;
-  return Number.isInteger(status) && status >= 400 && status < 500 && ![408, 409, 429].includes(status);
 }
 
 function auditRow(tx, db, { actor, at, id, action, details, docId = randomUUID() }) {
@@ -699,5 +693,5 @@ module.exports = {
   cardPaymentsStatus,
   invoiceCheckoutRequest,
   REVIEW_WORDS,
-  internals: { LINK_LIFETIME_MS, RETRY_WINDOW_MS, MAX_LINKS, safeUrl, isRefusal, linkRefusal },
+  internals: { LINK_LIFETIME_MS, RETRY_WINDOW_MS, MAX_LINKS, safeUrl, linkRefusal },
 };

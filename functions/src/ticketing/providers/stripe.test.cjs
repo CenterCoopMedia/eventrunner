@@ -22,6 +22,9 @@ const ORDER = {
 const METADATA = { eventRunnerOrderId: ORDER.id, eventRunnerEventId: ORDER.eventId, eventRunnerAttemptId: ORDER.attemptId };
 const EVENT = { id: 'evt_fixture', object: 'event', type: 'checkout.session.completed', livemode: false,
   data: { object: { id: 'cs_test_fixture', object: 'checkout.session', metadata: METADATA } } };
+const PAYMENT_PAGE = { mode: 'payment', ui_mode: 'hosted_page', allowed_payment_method_types: ['card', 'link', 'us_bank_account'],
+  payment_method_options: { us_bank_account: { verification_method: 'instant' } },
+  adaptive_pricing: { enabled: false }, metadata: METADATA, payment_intent_data: { metadata: METADATA } };
 const sdk = new Stripe('sk_test_fixture');
 
 function signed(event = EVENT) {
@@ -35,6 +38,7 @@ function fixture({ order = ORDER, event = EVENT, accountId = ENV.EVENT_STRIPE_AC
     [`ticket_payment_attempts/${ORDER.attemptId}`]: { id: ORDER.attemptId, orderId: ORDER.id } });
   const calls = { events: [], create: [] };
   const stripeClient = {
+    on() {}, off() {},
     webhooks: sdk.webhooks,
     accounts: { retrieve: async () => ({ id: accountId }) },
     events: { retrieve: async (id) => { calls.events.push(id); return event; } },
@@ -242,9 +246,7 @@ test('refund deliveries follow their PaymentIntent metadata, not an arbitrary ca
 
 test('hosted creation offers exactly the site payment methods, uses current SDK v23 parameters and persisted idempotency key', async () => {
   const { provider, calls } = fixture();
-  const params = { mode: 'payment', ui_mode: 'hosted_page', allowed_payment_method_types: ['card', 'link', 'us_bank_account'],
-    payment_method_options: { us_bank_account: { verification_method: 'instant' } },
-    adaptive_pricing: { enabled: false }, metadata: METADATA, payment_intent_data: { metadata: METADATA } };
+  const params = PAYMENT_PAGE;
   await provider.createCheckoutSession(params, { idempotencyKey: 'order-attempt-key' });
   assert.deepEqual(calls.create, [[params, { idempotencyKey: 'order-attempt-key' }]]);
   for (const change of [
@@ -262,6 +264,31 @@ test('hosted creation offers exactly the site payment methods, uses current SDK 
   const saved = { ...params, allowed_payment_method_types: ['card'] };
   await provider.createCheckoutSession(saved, { idempotencyKey: 'saved-attempt-key' });
   assert.deepEqual(calls.create[1], [saved, { idempotencyKey: 'saved-attempt-key' }]);
+});
+
+test('an error says how often the Stripe client sent the request', async () => {
+  const answer = (status, body) => ({ getStatusCode: () => status, getHeaders: () => ({}), getRawResponse: () => ({}), toJSON: async () => body });
+  const refusal = answer(400, { error: { type: 'invalid_request_error', message: 'refused' } });
+  // The client sends again after a closed connection, and after a server error.
+  const closed = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+  const failure = answer(500, { error: { type: 'api_error' } });
+  for (const [answers, sends, account = answer(200, { id: ENV.EVENT_STRIPE_ACCOUNT_ID, object: 'account' })] of [[[refusal], 1], [[closed, refusal], 2], [[failure, refusal], 2], [[], 0, refusal]]) {
+    const stripeClient = new Stripe('sk_test_fixture', { maxNetworkRetries: 1, httpClient: {
+      getClientName: () => 'fixture',
+      async makeRequest(host, port, path, method) {
+        if (method === 'GET') return account;
+        const next = answers.shift();
+        if (next instanceof Error) throw next;
+        return next;
+      },
+    } });
+    const provider = createStripeProvider({ env: ENV, db: makeFakeDb({}), stripeClient });
+    await assert.rejects(provider.createCheckoutSession(PAYMENT_PAGE, { idempotencyKey: 'order-attempt-key' }), (err) => {
+      assert.deepEqual([err.statusCode, err.sends], [400, sends]);
+      return true;
+    });
+    assert.equal(answers.length, 0);
+  }
 });
 
 test('webhook verification requires a precreated endpoint and never discards a generated secret', async () => {
