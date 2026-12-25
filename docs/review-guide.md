@@ -35,6 +35,9 @@ for the coordinator, not a code finding.
 - Public input: registration forms, report forms and public endpoints.
 - Deletion of client data or saved organizer work.
 - A deleted or weakened test with no other coverage.
+- Work without an event. A new timer, polling loop or always-on instance, or a
+  full read of a collection for one changed item, is a finding unless the pull
+  request names the real event or person that needs it.
 
 ## What is not a finding here
 
