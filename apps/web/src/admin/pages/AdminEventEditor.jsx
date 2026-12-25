@@ -9,6 +9,7 @@ import { EVENTS_PATH } from 'shared/smallEvent';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
+import { useComingSoon } from '../../lib/launchSource.js';
 import { useAdminApi } from '../adminApi.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { contentError, isFieldRefusal } from '../contentError.js';
@@ -77,6 +78,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
   const { eventConfig } = useEventConfig();
+  const comingSoon = useComingSoon();
   // Spanish fields only while the site offers Spanish (#2440).
   const spanishOn = contentLanguages(eventConfig).available.includes('es');
   const { rows, ready, error: listenerError, findRow } = events;
@@ -271,7 +273,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         const verdict = summarizePublish(response, COLLECTION, [slug], 'events');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
         if (isCurrentRecord()) version.published();
-        message = 'Published.';
+        message = comingSoon && form.visible ? 'Published. Visitors see it when you open the site.' : 'Published.';
         // The first publish fixes the address.
         if (isCurrentRecord()) setTypedSlug(null);
       }
@@ -342,7 +344,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       holdKey={creating ? null : `${COLLECTION}/${docId}`}
       title={creating ? 'New event' : form.title.trim() || 'Untitled event'}
       state={row ? row.state : null}
-      previewTo={row && !row.current.linkUrl ? `${EVENTS_PATH}/${encodeURIComponent(docId)}?preview=1` : null}
+      viewTo={row?.live?.visible === true && !row.live.linkUrl ? `${EVENTS_PATH}/${encodeURIComponent(docId)}` : null}
+      previewTo={row && (row.state.id !== 'live' || row.live.visible !== true) && !row.current.linkUrl ? `${EVENTS_PATH}/${encodeURIComponent(docId)}?preview=1` : null}
       formId={formId} unsaved={unsaved || meeting.unsaved} action={action} saving={saving} status={status} error={error} errorTitle={errorTitle}
       leaveGuard={leaveGuard} onPublish={() => save({ publish: true })} onClose={close}
     >

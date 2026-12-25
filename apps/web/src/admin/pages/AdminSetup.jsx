@@ -10,7 +10,9 @@
 // (../setupSteps.js). `init-event.cjs --check` stays the launch gate.
 // The mailing-address status is advisory and does not enter that gate.
 //
-// THE ONE WRITE on this page is the legal sign-off: an operator confirms
+// TWO WRITES on this page. The placeholder step hides starter blocks and the
+// pages they leave empty (SetupPlaceholderBlocks.jsx). The legal sign-off: an
+// operator confirms
 // that counsel approved the privacy policy and terms, and the page saves
 // `legal.reviewRequired: false` through updateEventConfig, the endpoint the
 // Event settings form uses. config/event merges, so the save changes only
@@ -112,7 +114,7 @@ function LegalSignOff({ onSaved }) {
 }
 
 /** One step: its place, title, state, owner, what to do, and where to go. */
-function SetupStep({ steps, index, isOperator, onLegalSaved, headingRef }) {
+function SetupStep({ steps, index, isOperator, onSaved, headingRef }) {
   const step = steps[index];
   const previous = steps[index - 1];
   const next = steps[index + 1];
@@ -134,8 +136,8 @@ function SetupStep({ steps, index, isOperator, onLegalSaved, headingRef }) {
           {links.map((link) => <Link key={link.to} to={link.to} className={secondaryButtonClass}>{link.label}</Link>)}
         </div>
       ) : null}
-      {signOff ? <LegalSignOff onSaved={onLegalSaved} /> : null}
-      {!step.ready && step.id === 'seeded' ? <SetupPlaceholderBlocks /> : null}
+      {signOff ? <LegalSignOff onSaved={onSaved} /> : null}
+      {!step.ready && step.id === 'seeded' ? <SetupPlaceholderBlocks onChanged={onSaved} /> : null}
       <StepPager
         previous={previous}
         next={next}
@@ -157,6 +159,8 @@ export default function AdminSetup() {
   const [checks, setChecks] = useState(null);
   const [mailingAddressReady, setMailingAddressReady] = useState(null);
   const [error, setError] = useState(null);
+  // What the placeholder step left out. The step drops its list when it is done.
+  const [leftOut, setLeftOut] = useState(null);
   // Busy from the first frame, so the status line says so before the mount
   // effect starts the check.
   const [busy, setBusy] = useState(true);
@@ -256,6 +260,7 @@ export default function AdminSetup() {
           </button>
         </Notice>
       ) : null}
+      {leftOut ? <Notice tone="ok" message={leftOut} /> : null}
       {allDone ? (
         <Notice tone="ok" message="Your setup tasks and launch checks are ready. Your site is ready to share." />
       ) : null}
@@ -270,7 +275,10 @@ export default function AdminSetup() {
             steps={steps}
             index={current}
             isOperator={isOperator}
-            onLegalSaved={refresh}
+            onSaved={(message) => {
+              setLeftOut(message ?? null);
+              return refresh();
+            }}
             headingRef={headingRef}
           />
         </div>

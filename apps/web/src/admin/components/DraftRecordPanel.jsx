@@ -19,6 +19,7 @@ export const panelSectionTitleClass = 'font-admin-ui text-admin-lg font-bold tex
  * @param {{
  *   title: string,
  *   state: { id: string, label: string }|null,
+ *   viewTo?: string|null,
  *   previewTo?: string|null,
  *   formId: string,
  *   unsaved: boolean,
@@ -35,7 +36,7 @@ export const panelSectionTitleClass = 'font-admin-ui text-admin-lg font-bold tex
  * }} props
  */
 export default function DraftRecordPanel({
-  title, state, previewTo = null, formId, unsaved, action, saving, status, error, errorTitle,
+  title, state, viewTo = null, previewTo = null, formId, unsaved, action, saving, status, error, errorTitle,
   leaveGuard, onPublish, onClose, holdKey = null, children,
 }) {
   return (
@@ -48,6 +49,12 @@ export default function DraftRecordPanel({
         <span className="flex flex-wrap items-center gap-xs">
           <RecordState state={state} />
           {unsaved ? <UnsavedEditBadge /> : null}
+          {viewTo ? (
+            <Link to={viewTo} target="_blank" rel="noreferrer" className={linkButtonClass}>
+              View page
+              <NewTabNote />
+            </Link>
+          ) : null}
           {previewTo ? (
             <Link to={previewTo} target="_blank" rel="noreferrer" className={linkButtonClass}>
               Preview draft

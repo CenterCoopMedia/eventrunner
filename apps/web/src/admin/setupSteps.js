@@ -59,7 +59,7 @@ export const SETUP_STEPS = Object.freeze([
     slug: 'text',
     title: 'Replace the placeholder text',
     owner: 'you',
-    todo: 'Some published content blocks still show placeholder text that starts with [Replace]. Edit each one and publish it.',
+    todo: 'Some content blocks still hold the text your site started with.',
     done: 'No placeholder text is left.',
     links: [{ to: '/admin/pages', label: 'Open Pages' }],
   },

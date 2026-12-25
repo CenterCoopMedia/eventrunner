@@ -55,6 +55,10 @@ export default function PhotoCrop({
   const dragRef = useRef(null);
   const frameRef = useRef(null);
   const openRef = useRef(null); // the address of the picture in the frame
+  const stepRef = useRef(null);
+
+  // The form cannot be saved until the crop is used, so the crop must be seen.
+  useEffect(() => { stepRef.current?.scrollIntoView?.({ block: 'center' }); }, [file, failed]);
 
   useEffect(() => {
     // A second photo starts over: nothing of the first can be saved for it.
@@ -204,7 +208,7 @@ export default function PhotoCrop({
   }
 
   return (
-    <div className="mt-sm flex flex-col gap-sm">
+    <div ref={stepRef} className="mt-sm flex flex-col gap-sm">
       <LoadingState active={!image} label={text('Loading the image…', 'Cargando la imagen…')} completion={text('The image is ready to crop.', 'La imagen está lista para recortar.')} rows={0} />
       <div className="flex flex-wrap items-start gap-md">
         {/* The frame. One tab stop; the instructions are its accessible

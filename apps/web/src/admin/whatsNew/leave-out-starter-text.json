@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-24",
+  "title": "Leave out the starter text you do not need",
+  "summary": "One button in the setup steps hides every starter block nobody edited, and each page with nothing left to show. You can show them again on the Pages screen.",
+  "to": "setup/text"
+}

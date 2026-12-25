@@ -33,6 +33,7 @@ const { draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
 const { MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } = require('shared/update');
 const { builtInSectionBlockTypes, heldBlockTypes, sectionBlockTypes, sectionHasRoom } = require('shared/pageEditing');
 const { captionPlacementErrors } = require('shared/imageCaption');
+const { isStarterContent } = require('shared/seed');
 const { readsSettings, withSettings } = require('shared/settingsContent');
 const {
   writeDraft,
@@ -792,6 +793,12 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
             throw new RequestError(404, 'not-found', 'No such document; use cmsCreateContent.');
           }
           stored = liveSnap.data();
+        }
+        // "Leave out the blocks nobody edited" hides starter text only, and a
+        // colleague may have published real words since the list was read.
+        if (req.body?.starterOnly === true
+          && !isStarterContent((await tx.get(db.collection(collection).doc(docId))).data())) {
+          throw new RequestError(409, 'stale-confirmation', DRAFTS_CHANGED);
         }
         if (event) stored = withSettings(stored, event);
         const base = contentFieldsOf(stored);

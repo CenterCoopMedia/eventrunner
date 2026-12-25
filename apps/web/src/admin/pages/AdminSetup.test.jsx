@@ -1,6 +1,6 @@
 // "Set up your event" (ADR 0007): every step's state is the state
-// webMcpCheckEventReadiness answered, and the only write is the operator's
-// legal sign-off through updateEventConfig.
+// webMcpCheckEventReadiness answered, and it writes only the operator's
+// legal sign-off and the starter blocks a person leaves out.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -308,8 +308,7 @@ describe('the setup stepper', () => {
       fetch.mockResolvedValueOnce(okResponse(readiness(ALL_IDS.filter((id) => id !== 'seeded'))));
       await renderSetup('/admin/setup/text');
       const step = await openStep('Replace the placeholder text');
-      expect(within(step).getByText(/Edit each one and publish it\./)).toBeInTheDocument();
-      expect(within(step).getByText(/This check reads the published text\./)).toBeInTheDocument();
+      expect(within(step).getByText(/leave out the rest\./)).toBeInTheDocument();
       fireEvent.click(await within(step).findByText('Show the 4 blocks'));
       const list = within(step).getByRole('list', { name: 'Blocks with placeholder text' });
       const items = within(list).getAllByRole('listitem');
@@ -327,6 +326,59 @@ describe('the setup stepper', () => {
       expect(parking).toHaveTextContent('Edited. Publish it to clear this.');
       expect(within(list).queryByText(/Is lunch served/)).toBeNull();
       expect(within(list).queryByText(/June 1–2|When/)).toBeNull();
+
+      // One press hides every untouched [Replace] block, and nothing else:
+      // not the edited one, and not text a visitor reads now.
+      fetch.mockImplementation(async (url) => okResponse(String(url).endsWith('cmsPublish')
+        ? { results: { cmsContent: { published: ['stats__attendees', 'hero__subtitle'], skipped: [] } } }
+        : String(url).endsWith('cmsUpdateContent') ? { savedAt: 5 } : readiness(ALL_IDS)));
+      fireEvent.click(within(step).getByRole('button', { name: 'Leave out the 2 blocks nobody edited' }));
+      await waitFor(() => expect(endpoints().at(-1)).toBe('webMcpCheckEventReadiness'));
+      const sent = fetch.mock.calls.map(([url, init]) => [String(url).split('/').pop(), JSON.parse(init.body ?? '{}')]);
+      expect(sent.filter(([name]) => name === 'cmsUpdateContent').map(([, body]) => [`${body.section}__${body.field}`, body.visible]).sort())
+        .toEqual([['hero__subtitle', false], ['stats__attendees', false]]);
+      expect(sent.find(([name]) => name === 'cmsPublish')[1]).toMatchObject({
+        docIds: ['hero__subtitle', 'stats__attendees'], reviewedAt: { cmsContent: { hero__subtitle: 5, stats__attendees: 5 } },
+      });
+    } finally {
+      for (const key of Object.keys(adminDocs)) delete adminDocs[key];
+    }
+  });
+
+  it('hides a page the button empties, keeps Travel, retries a hidden page draft, and still names the pages when the step is done', async () => {
+    const page = (id, extra) => ({ id, label: id, title: id, path: `/${id}`, order: 1, systemPage: false, visible: true, sections: [{ id: `${id}_main`, label: 'Main' }], ...extra });
+    const starter = (id) => ({ id: `${id}_main__intro`, section: `${id}_main`, field: 'intro', blockType: 'text', value: '[Replace] Text', visible: true, seeded: true });
+    Object.assign(adminDocs, {
+      // Help keeps an edit that is not published, so it stays.
+      // So do Guide, whose edit is half finished, and Rules: its hidden draft also has a new name.
+      cmsPages: [page('faq'), page('travel'), page('conduct'), page('rules'), page('guide'), page('help', { sections: [{ id: 'help_main', label: 'Main' }] })],
+      // An earlier press saved this one and could not publish it.
+      cmsPages_drafts: [page('conduct', { visible: false, status: 'dirty', updatedAt: 7 }),
+        page('rules', { visible: false, label: 'House rules', status: 'dirty', updatedAt: 8 })],
+      cmsContent: [...['faq', 'travel', 'conduct', 'rules', 'help', 'guide'].map(starter),
+        ...['help', 'guide'].map((id) => ({ ...starter(id), id: `${id}_main__wifi`, field: 'wifi' }))],
+      cmsContent_drafts: [{ ...starter('help'), id: 'help_main__wifi', field: 'wifi', value: 'Ask at the desk.', seeded: undefined, status: 'dirty' },
+        { ...starter('guide'), id: 'guide_main__wifi', field: 'wifi', value: 'Ask at the desk. [Replace] Password', seeded: undefined, status: 'dirty' }],
+    });
+    try {
+      fetch.mockResolvedValueOnce(okResponse(readiness(ALL_IDS.filter((id) => id !== 'seeded'))));
+      await renderSetup('/admin/setup/text');
+      const step = await openStep('Replace the placeholder text');
+      fireEvent.click(await within(step).findByText('Show the 8 blocks'));
+      fetch.mockImplementation(async (url, init) => {
+        if (String(url).endsWith('cmsPublish')) {
+          const { collection, docIds } = JSON.parse(init.body);
+          return okResponse({ results: { [collection]: { published: docIds, skipped: [] } } });
+        }
+        return okResponse(/cms(SavePage|UpdateContent)$/.test(String(url)) ? { savedAt: 5 } : readiness(ALL_IDS));
+      });
+      fireEvent.click(within(step).getByRole('button', { name: 'Leave out the 6 blocks nobody edited' }));
+      expect(await screen.findByText(/6 blocks are left out\. These pages have nothing left to show, so they are hidden: conduct, faq\./)).toBeInTheDocument();
+      await screen.findByText('7 of 7 steps done');
+      expect(screen.getByText(/so they are hidden: conduct, faq\./)).toBeInTheDocument();
+      const sent = fetch.mock.calls.map(([url, init]) => [String(url).split('/').pop(), JSON.parse(init.body ?? '{}')]);
+      expect(sent.filter(([name]) => name === 'cmsSavePage').map(([, body]) => [body.page.id, body.page.visible])).toEqual([['faq', false]]);
+      expect(sent.find(([name]) => name === 'cmsPublish')[1]).toMatchObject({ collection: 'cmsPages', docIds: ['conduct', 'faq'], starterOnly: true, reviewedAt: { cmsPages: { faq: 5, conduct: 7 } } });
     } finally {
       for (const key of Object.keys(adminDocs)) delete adminDocs[key];
     }
