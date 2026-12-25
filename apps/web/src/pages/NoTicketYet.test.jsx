@@ -8,10 +8,10 @@ import ProfileSidebar from '../components/ProfileSidebar.jsx';
 import { waitsForTicket } from '../lib/registrationStatusLabels.js';
 import MyTickets from './MyTickets.jsx';
 
-const site = vi.hoisted(() => ({ ticketing: {}, account: {}, sale: null, auth: { user: { uid: 'reader', emailVerified: true }, loading: false } }));
+const site = vi.hoisted(() => ({ ticketing: {}, account: {}, sale: null, registration: null, auth: { user: { uid: 'reader', emailVerified: true }, loading: false } }));
 vi.mock('@generated/eventConfig.js', async (original) => ({ ...await original(), ticketing: site.ticketing }));
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => site.auth }));
-vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Test event' }, features: {}, badges: {} }) }));
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Test event', registration: site.registration }, features: {}, badges: {} }) }));
 vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => site.account }));
 vi.mock('../lib/useRegistrationLink.js', async (original) => ({ ...await original(), useRegistrationLink: () => site.sale }));
 vi.mock('../lib/ticketingCommerce.js', async (original) => ({ ...await original(), ticketingRequest: async () => ({ tickets: [], nextCursor: null }) }));
@@ -24,12 +24,13 @@ beforeEach(() => {
   Object.assign(site.ticketing, { provider: 'stripe' });
   site.account = account();
   site.sale = { url: '/tickets', native: true };
+  site.registration = null;
 });
 
-const showTickets = async () => {
+const showTickets = async (title = 'No tickets found for this account') => {
   const view = render(<MemoryRouter><MyTicketsRoute component={MyTickets} label="your tickets" routeKey="/tickets/mine" /></MemoryRouter>);
   await act(() => new Promise((resolve) => setTimeout(resolve)));
-  expect(screen.getByText('No tickets found for this account')).toBeVisible();
+  expect(screen.getByRole('heading', { level: 2, name: title })).toBeVisible();
   return view;
 };
 
@@ -66,4 +67,20 @@ it.each([
   change();
   await showTickets();
   expect(screen.queryByRole('link', { name: 'Get tickets' })).toBeNull();
+});
+
+it('says where the registration stands at an event where people register with an account (issue 2819)', async () => {
+  site.ticketing.provider = 'none';
+  site.sale = null;
+  site.registration = { registerAt: 'site' };
+  const waiting = await showTickets('Registration under review');
+  expect(screen.getByText(/^Your request to attend arrived/)).toBeVisible();
+  waiting.unmount();
+  site.account = account({ registrationStatus: 'approved' }, true);
+  const approved = await showTickets('You are registered');
+  expect(screen.getByRole('link', { name: 'Claim an existing ticket' })).toBeVisible();
+  approved.unmount();
+  // A speaker asked for nothing.
+  site.account = account({ speakerId: 'speaker' }, true);
+  await showTickets();
 });

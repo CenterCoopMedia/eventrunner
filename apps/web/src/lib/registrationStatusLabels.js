@@ -21,3 +21,17 @@ export function waitsForTicket(profile, attendeeAccess) {
   return ticketing?.provider === 'stripe' && profile?.registrationStatus === 'pending'
     && !attendeeAccess && profile.role !== 'site_team';
 }
+
+export const REQUEST_ARRIVED = [
+  'Your request to attend arrived. You get an email when the organizers approve it.',
+  'Recibimos tu solicitud para asistir. Te llegará un correo cuando el equipo organizador la apruebe.',
+];
+
+/**
+ * Whether the organizers still have to approve this account, on a site where
+ * people register with one (`registersHere`, from takesSiteRegistrations).
+ * Speakers and the site team stay 'pending' and wait for no approval.
+ */
+export function waitsForApproval(profile, attendeeAccess, registersHere) {
+  return registersHere && profile?.registrationStatus === 'pending' && !attendeeAccess && profile.role !== 'site_team';
+}
