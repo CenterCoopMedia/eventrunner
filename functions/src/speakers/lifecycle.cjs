@@ -45,6 +45,7 @@ const { sendError, badRequest, notFound, methodNotAllowed, internal } = require(
 const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs');
 const { logAdminAction, isValidDocId, draftStamp } = require('../cms/store.cjs');
 const { SPEAKER_INVITES, invalidateInviteInTx } = require('./inviteTokens.cjs');
+const { hasAttendeeAccess } = require('shared/registration');
 
 const SPEAKERS = 'speakers';
 const SPEAKERS_PUBLIC = 'speakers_public';
@@ -72,14 +73,14 @@ const MAX_RELATED_WRITES = MAX_TRANSACTION_WRITES - 5;
  * every write, so the read has to be visible at the call site.
  *
  * @param {{ tx: object, db: object, speaker: object }} args
- * @returns {Promise<{ uid: string, ref: object }|null>}
+ * @returns {Promise<{ uid: string, ref: object, user: object }|null>}
  */
 async function readLinkedUser({ tx, db, speaker }) {
   const uid = typeof speaker?.uid === 'string' && speaker.uid ? speaker.uid : null;
   if (!uid) return null;
   const ref = db.collection(USERS).doc(uid);
   const snap = await tx.get(ref);
-  return snap.exists ? { uid, ref } : null;
+  return snap.exists ? { uid, ref, user: snap.data() || {} } : null;
 }
 
 /**
@@ -139,8 +140,9 @@ function speakerNow(speaker) {
  *           actor: { uid: string, email: string }, now?: () => number }} args
  * @returns {Promise<{ ok: true, mode: 'hard'|'soft', speakerId: string,
  *                     unlinkedSessions: string[], unlinkedDrafts: string[],
- *                     clearedUid: string|null, already?: true } |
+ *                     clearedUid: string|null, keptAccess?: boolean, already?: true } |
  *                    { ok: false, status: number, code: string, message: string }>}
+ *   `keptAccess` is whether the linked account still has attendee access
  */
 async function applyDeleteSpeaker({ db, speakerId, soft = false, seen, actor, now = Date.now }) {
   if (!isValidDocId(speakerId)) {
@@ -193,12 +195,14 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, seen, actor, no
           { ...invalidation, status: 'removed', ...(linked ? {} : { uid: null }), updatedAt: at, updatedBy: actor.email },
           { merge: true },
         );
-        if (linked) tx.set(linked.ref, { speakerId: null, removedSpeakerId: speakerId, updatedAt: at }, { merge: true });
+        const patch = { speakerId: null, removedSpeakerId: speakerId };
+        if (linked) tx.set(linked.ref, { ...patch, updatedAt: at }, { merge: true });
         return {
           mode: 'soft',
           unlinkedSessions: [],
           unlinkedDrafts: [],
           clearedUid: linked?.uid ?? null,
+          keptAccess: linked !== null && hasAttendeeAccess({ ...linked.user, ...patch }),
         };
       }
 
@@ -250,8 +254,9 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, seen, actor, no
       // As in the soft delete above, the person loses the speaker listing and
       // not their attendee access (#1815), so `removedSpeakerId` stays after
       // the record is gone. It is only a mark: nothing looks the record up by
-      // it. A revoked account gets no mark, and an account that now holds
-      // another speaker has its access from that one.
+      // it. A revoked account gets no mark, also when a refund revoked it, and
+      // an account that now holds another speaker has its access from that one.
+      let keptAccess = false;
       if (userRef && userSnap?.exists) {
         const user = userSnap.data() || {};
         const linked = user.speakerId === speakerId;
@@ -261,6 +266,7 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, seen, actor, no
           patch.removedSpeakerId = speakerId;
         } else if (marked) patch.removedSpeakerId = null;
         if (Object.keys(patch).length) tx.set(userRef, { ...patch, updatedAt: at }, { merge: true });
+        keptAccess = hasAttendeeAccess({ ...user, ...patch });
       }
       tx.delete(publicRef);
       tx.delete(speakerRef);
@@ -280,6 +286,7 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, seen, actor, no
         unlinkedSessions: sessions.map((s) => s.id),
         unlinkedDrafts: drafts.map((s) => s.id),
         clearedUid: userSnap?.exists ? linkedUid : null,
+        keptAccess,
       };
     });
   } catch (err) {
@@ -431,6 +438,7 @@ function createDeleteSpeakerHandler({ db, auth, getConfig, now = Date.now, log =
       unlinkedSessions: result.unlinkedSessions,
       unlinkedDrafts: result.unlinkedDrafts,
       clearedUid: result.clearedUid,
+      keptAccess: result.keptAccess,
     });
   };
 }

@@ -53,6 +53,19 @@ import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import SpeakerOffConfirmation from '../components/SpeakerOffConfirmation.jsx';
 import { useOpenedVersion } from '../openedVersion.js';
 
+// What a linked person keeps when a delete or a removal ends their speaker
+// access. The page cannot read the account or the ticket rules, so it names
+// the two cases in which attendee access ends too or gets smaller.
+const ACCOUNT_CONSEQUENCE = ' The person keeps their attendee account. They lose its access if Attendees shows Ticket access ended or Revoked for them. If tickets on your site open only some sessions or pages, they keep only what their own ticket opens. To keep their full access, approve them in Attendees.';
+
+/** What the server says about the linked account after the delete, or '' without one. */
+function accountResult({ clearedUid, keptAccess }) {
+  if (!clearedUid) return '';
+  return keptAccess
+    ? ' They keep their attendee account.'
+    : ' Their attendee account stays, but it has no access now. To give access back, approve them in Attendees.';
+}
+
 const STATUS_OPTIONS = [
   { value: 'draft', label: 'Draft' },
   { value: 'approved', label: 'Published' },
@@ -359,10 +372,10 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       const response = await call('deleteSpeaker', { speakerId, soft, expected });
       showToast(
         soft
-          ? 'Speaker marked removed and hidden everywhere. They keep their attendee account.'
+          ? `Speaker marked removed and hidden everywhere.${accountResult(response)}`
           : `Speaker deleted and unlinked from ${
             response.unlinkedSessions.length + response.unlinkedDrafts.length
-          } sessions.${response.clearedUid ? ' They keep their attendee account.' : ''}`,
+          } sessions.${accountResult(response)}`,
       );
       navigate(SPEAKERS_LIST);
     } catch (err) {
@@ -593,7 +606,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
               busyLabel="Deleting the speaker…"
               busy={action === 'delete'}
               disabled={saving}
-              consequence={`The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitation records are also deleted.${speaker.uid ? ' The person keeps their attendee account.' : ''}`}
+              consequence={`The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitation records are also deleted.${speaker.uid ? ACCOUNT_CONSEQUENCE : ''}`}
               permanence="This cannot be undone. To keep the record and only hide it, mark the speaker removed instead."
               seen={version.seen}
               onConfirm={(seen) => remove(false, seen)}
@@ -612,7 +625,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
                   busyLabel="Marking as removed…"
                   busy={action === 'delete'}
                   disabled={saving}
-                  consequence="The record stays and keeps every field. The speaker listing disappears from the public directory and from every public surface, and the sessions that reference them are left alone. The person keeps their attendee account. Setting the speaker back to Draft gives their speaker access back without a new invitation."
+                  consequence={`The record stays and keeps every field. The speaker listing disappears from the public directory and from every public surface, and the sessions that reference them are left alone.${speaker.uid ? ACCOUNT_CONSEQUENCE : ''} Setting the speaker back to Draft gives their speaker access back without a new invitation.`}
                   seen={version.seen}
                   onConfirm={(seen) => remove(true, seen)}
                 />

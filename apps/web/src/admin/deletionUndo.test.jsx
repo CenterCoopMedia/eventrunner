@@ -73,11 +73,11 @@ describe('the result after a published delete', () => {
 
   it('says what a session came back without', async () => {
     call.mockImplementation(async (endpoint) => (endpoint === 'cmsGetVersionHistory'
-      ? { entries: [version] } : { status: 'dirty', leftOut: { speakers: 1 } }));
+      ? { entries: [version] } : { status: 'dirty', leftOut: { speakers: 1, place: true, location: 'Hall 9' } }));
     open({ ...base, collection: 'cmsSchedule', docId: 'session', removedMaterials: 0, editorPath: '/admin/sessions/session' });
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
     await screen.findByRole('link', { name: 'Open draft' });
-    expect(screen.getByRole('status')).toHaveTextContent('The session is back as a draft. Publish it to show it on the site. Restored without 1 speaker who was deleted.');
+    expect(screen.getByRole('status')).toHaveTextContent('The session is back as a draft. Publish it to show it on the site. Restored without 1 speaker who was deleted and a room that was removed. The session’s location text still says “Hall 9”.');
   });
 
   it('states busy work and prevents another press while restoration is pending', async () => {

@@ -132,8 +132,13 @@ export function registrationState(status, reason) {
   return { id: status ?? 'pending', label: REGISTRATION_LABELS[status] ?? status ?? REGISTRATION_LABELS.pending };
 }
 
-/** Who granted an approved account its access, in the organizer's words. */
-export function approvedBy(row) {
+/** Where an account's access comes from, in the organizer's words. */
+function accessFrom(row) {
+  // The status alone gives no access here. The mark stays after the speaker
+  // record is deleted, so no other page can explain the access.
+  if (['pending', 'ticketed'].includes(row.registrationStatus) && row.speakerId == null && row.removedSpeakerId != null) {
+    return 'Has access as a former speaker';
+  }
   if (!row.approvalSource) return null;
   return row.approvalSource === 'admin' ? 'Approved by an organizer' : 'Approved by ticket';
 }
@@ -538,7 +543,7 @@ export default function AdminAttendees() {
       {row.ticketClaim ? <StatusBadge tone="info">{row.ticketClaim}</StatusBadge> : null}
       {row.registrationStatus === 'revoked' && row.revocationReason === 'entitlement_lost'
         ? <span className="text-admin-sm text-admin-ink-secondary">{ENTITLEMENT_LOST_NOTE}</span>
-        : approvedBy(row) ? <span className="text-admin-sm text-admin-ink-secondary">{approvedBy(row)}</span> : null}
+        : accessFrom(row) ? <span className="text-admin-sm text-admin-ink-secondary">{accessFrom(row)}</span> : null}
       {emailProblem(row) ? <StatusBadge tone={EMAIL_WORDS[emailProblem(row)].tone}>{EMAIL_WORDS[emailProblem(row)].words}</StatusBadge> : null}
     </span>
   );
@@ -688,7 +693,7 @@ export default function AdminAttendees() {
               {accessState(openRow) ? <RecordState state={accessState(openRow)} /> : null}
               {openRow.ticketClaim ? <StatusBadge tone="info">{openRow.ticketClaim}</StatusBadge> : null}
               {openRow.ticketHolderName ? <span>Name from ticket</span> : null}
-              {approvedBy(openRow) ? <span>{approvedBy(openRow)}</span> : null}
+              {accessFrom(openRow) ? <span>{accessFrom(openRow)}</span> : null}
             </span>
           )}
           busy={panelBusy}

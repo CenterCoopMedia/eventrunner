@@ -1094,11 +1094,13 @@ test('cmsDeleteContent on an organization removes its representatives and its qu
 // that session is how staff undo the conversion, so the pitch's decision
 // can change again.
 test('cmsDeleteContent on a session made from a pitch clears the pitch\'s conversion', async () => {
-  const conversion = { sessionId: 'pitch-p1', speakerId: 'pitch-p1', speakerIds: ['pitch-p1'], createdSpeakerIds: ['pitch-p1'], revision: 3 };
+  const conversion = { sessionId: 'pitch-p1', speakerId: 'pitch-p1', speakerIds: ['pitch-p1', 'known'], createdSpeakerIds: ['pitch-p1'], revision: 3 };
   const db = makeFakeDb({
     'cmsSchedule_drafts/pitch-p1': { title: 'Session', visible: false, status: 'dirty', basedOnRevision: null },
     'session_pitches/p1': { title: 'Session', status: 'accepted', reviewRevision: 3, conversion },
     'session_pitches/p2': { title: 'Other', status: 'accepted', reviewRevision: 1, conversion: { ...conversion, sessionId: 'pitch-p2' } },
+    'speakers/known': { firstName: 'Rae' },
+    'speakers/pitch-p1': { firstName: 'Sam' },
   });
   const res = fakeRes();
   await createCmsDeleteContentHandler(deps(db))(req({ body: { collection: 'cmsSchedule', docId: 'pitch-p1' } }), res);
@@ -1116,6 +1118,12 @@ test('cmsDeleteContent on a session made from a pitch clears the pitch\'s conver
   assert.equal(back.statusCode, 200, JSON.stringify(back.body));
   assert.deepEqual(db.read('session_pitches', 'p1').conversion, conversion);
   assert.equal(db.read('session_pitches', 'p1').reviewRevision, 5);
+
+  // A speaker deleted in between has no draft to review.
+  await createCmsDeleteContentHandler(deps(db))(req({ body: { collection: 'cmsSchedule', docId: 'pitch-p1' } }), fakeRes());
+  await db.collection('speakers').doc('pitch-p1').delete();
+  await createCmsCreateContentHandler(deps(db))(req({ body: restore }), fakeRes());
+  assert.deepEqual(db.read('session_pitches', 'p1').conversion, { ...conversion, speakerId: 'known', speakerIds: ['known'], createdSpeakerIds: [] });
 
   // Staff who declined the pitch in between keep that decision.
   await createCmsDeleteContentHandler(deps(db))(req({ body: { collection: 'cmsSchedule', docId: 'pitch-p1' } }), fakeRes());
@@ -1312,13 +1320,13 @@ for (const [what, handler, stored] of [
       await handler(deps(db))(req({ body: { collection: 'cmsSchedule', docId: 'sess-1', fields, restore } }), res);
       return res;
     };
-    const version = { title: 'Panel', speakerIds: ['ghost', 's1'], placeId: 'hall-9', track: 'B', parentId: 'gone' };
+    const version = { title: 'Panel', speakerIds: ['ghost', 's1'], placeId: 'hall-9', location: ' Hall 9 ', track: 'B', parentId: 'gone' };
     assert.equal((await save(version)).statusCode, 400, 'an ordinary save is still refused');
     assert.equal(db.read('cmsSchedule_drafts', 'sess-1'), undefined);
 
     const res = await save(version, true);
     assert.equal(res.statusCode, 200, JSON.stringify(res.body));
-    assert.deepEqual(res.body.leftOut, { speakers: 1, place: true, track: true, parent: true });
+    assert.deepEqual(res.body.leftOut, { speakers: 1, place: true, location: 'Hall 9', track: true, parent: true });
     const { title, speakerIds, placeId, track, parentId } = db.read('cmsSchedule_drafts', 'sess-1');
     assert.deepEqual({ title, speakerIds, placeId, track, parentId }, { title: 'Panel', speakerIds: ['s1'], placeId: null, track: null, parentId: null });
 
