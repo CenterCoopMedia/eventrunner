@@ -22,7 +22,7 @@ function runStep(step, answer, { status = 200, env = {} } = {}) {
   const bin = path.join(dir, 'bin');
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(dir, 'answer'), typeof answer === 'string' ? answer : JSON.stringify(answer));
-  fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOME/gh"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'curl'), `#!/bin/bash
 case "$*" in *audience=*) echo '{"value":"oidc-token"}'; exit 0 ;; esac
 printf '%s\\n' "$*" > "$HOME/call"
@@ -36,7 +36,7 @@ printf ${status}
     env: {
       PATH: `${bin}:${process.env.PATH}`, HOME: dir, CONSOLE_PUBLIC_URL: 'https://console.example.org/', GITHUB_REPOSITORY: 'owner/repo',
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'r', ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.example.org/?v=1',
-      GITHUB_STEP_SUMMARY: path.join(dir, 'summary'), DRY_RUN: 'false', START_FROM: '', ...env,
+      GITHUB_STEP_SUMMARY: path.join(dir, 'summary'), DRY_RUN: 'false', START_FROM: '', CLOSES_SINCE: '', ...env,
     },
   });
   return { ...result, log: result.stdout + result.stderr, read: (name) => fs.readFileSync(path.join(dir, name), 'utf8') };
@@ -76,6 +76,18 @@ test('a refused email check logs only its status', () => {
   assert.equal(run.status, 1);
   assert.doesNotMatch(run.log, /event-a/);
   assert.match(run.log, /\(HTTP 503\)/);
+});
+
+test('the console names the start of the read, and without it the run reads 30 days', () => {
+  const clean = { misses: [], skipped: [], alerted: [], unsent: [] };
+  const later = runStep(emails, clean, { env: { CLOSES_SINCE: '2026-12-25T11:50:00.123Z' } });
+  assert.equal(later.status, 0, later.log);
+  assert.match(later.read('gh'), /&since=2026-12-25T11:50:00Z&/);
+  assert.equal(JSON.parse(later.read('reconcile.json')).closesSince, '2026-12-25T11:50:00.123Z');
+  const all = runStep(emails, clean);
+  const since = Date.parse(all.read('gh').match(/&since=([^&]+)&/)[1]);
+  assert.ok(Math.abs(Date.now() - 30 * 86400000 - since) < 3 * 3600000);
+  assert.equal(JSON.parse(all.read('reconcile.json')).closesSince, undefined);
 });
 
 test('a clean run stays green', () => {

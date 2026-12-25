@@ -124,4 +124,18 @@ async function confirmStripeConnection({ db, provider, notifyOperator, now = () 
   return news === OPEN;
 }
 
-module.exports = { endStripeConnection, closeWithoutPayments, alertEndedStripeConnection, confirmStripeConnection };
+/**
+ * The scheduled checks of an ended connection. One read says that a connection
+ * is not ended, and then there is nothing to check. A failure of the first
+ * check does not skip the alert.
+ */
+async function checkStripeConnection(deps) {
+  const { db, provider, log = console } = deps;
+  if (provider?.name !== 'stripe') return;
+  if ((await db.collection(CATALOG).doc(CONNECTION).get()).data()?.ended !== true) return;
+  await confirmStripeConnection(deps)
+    .catch((err) => log.error('ticketing: the new Stripe key could not be checked', { code: err?.code || 'internal' }));
+  await alertEndedStripeConnection(deps);
+}
+
+module.exports = { endStripeConnection, closeWithoutPayments, alertEndedStripeConnection, checkStripeConnection, confirmStripeConnection };

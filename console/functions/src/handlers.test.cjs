@@ -13,7 +13,8 @@ const { STRIPE_WEBHOOK_FUNCTION } = require('./stripeWebhooks.cjs');
 
 const firebaseJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'firebase.json'), 'utf8'));
 const REPORT_ALERT = 'onProblemReportOperatorAlert';
-const ALL_FUNCTIONS = [...Object.keys(ENDPOINTS), ...Object.keys(SITE_ENDPOINTS), REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, EMAIL_RECONCILE_FUNCTION, REPORT_CHECK_FUNCTION, SITE_ERRORS_FUNCTION, STRIPE_WEBHOOK_FUNCTION, REPORT_ALERT, ...Object.keys(SCHEDULED)].sort();
+const TEAM_CHANGE = 'onTeamChange';
+const ALL_FUNCTIONS = [...Object.keys(ENDPOINTS), ...Object.keys(SITE_ENDPOINTS), REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, EMAIL_RECONCILE_FUNCTION, REPORT_CHECK_FUNCTION, SITE_ERRORS_FUNCTION, STRIPE_WEBHOOK_FUNCTION, REPORT_ALERT, TEAM_CHANGE, ...Object.keys(SCHEDULED)].sort();
 const HTTP_FUNCTIONS = [...Object.keys(ENDPOINTS), ...Object.keys(SITE_ENDPOINTS), REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, EMAIL_RECONCILE_FUNCTION, REPORT_CHECK_FUNCTION, SITE_ERRORS_FUNCTION];
 
 test('every endpoint is an onRequest function with a Hosting rewrite at /api/<name>', () => {
@@ -53,6 +54,13 @@ test('only Cloud Scheduler jobs that use GitHub get the GitHub App key', () => {
   }
   assert.equal(handlers.runEmailReconcileDispatch.__endpoint.scheduleTrigger.schedule, 'every 10 minutes');
   assert.equal(handlers.runTeamSyncDispatch.__endpoint.scheduleTrigger.schedule, 'every 15 minutes');
+});
+
+test('a team change starts the sync from its own write, with the GitHub App key', () => {
+  const started = buildHandlers()[TEAM_CHANGE].__endpoint;
+  assert.equal(started.eventTrigger.eventType, 'google.cloud.firestore.document.v1.written');
+  assert.equal(started.eventTrigger.eventFilters.document, require('./teamSync.cjs').STATE_DOCUMENT);
+  assert.ok(started.secretEnvironmentVariables.some(({ key }) => key === 'CONSOLE_GITHUB_APP_PRIVATE_KEY'));
 });
 
 test('problem report email runs on receipt creation and has no public route', () => {

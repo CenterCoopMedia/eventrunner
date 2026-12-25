@@ -4,8 +4,10 @@
  * Proves from end to end that each problem report email went out, after
  * the fact (issue #1543). The `email-reconcile.yml` workflow calls
  * `emailReconcile` every 10 minutes with its GitHub OIDC token and the
- * report issues closed in the last two days. The token must come from that
- * workflow on `main` in CONSOLE_GITHUB_REPOSITORY.
+ * report issues closed since `closesSince`, the end of the last run that left
+ * nothing owed. Once a day it sends every close of the last 30 days
+ * (startEmailReconcile). The token must come from that workflow on `main` in
+ * CONSOLE_GITHUB_REPOSITORY.
  *
  * A miss is a record older than 10 minutes whose email was not accepted:
  *   - a receipt without a sent "received" email;
@@ -30,7 +32,8 @@
  * the workflow fails on either of the last two.
  *
  * `email_reconcile_state/cursor` keeps `checkedThrough`, the end of the last
- * run that left nothing owed. Each run checks back to the earlier of that and
+ * run that left nothing owed, and `allClosesAt`, when the last such run with
+ * every close ran. Each run checks back to the earlier of `checkedThrough` and
  * two days ago, so runs GitHub never started are covered by the next one.
  * Without a cursor a run is a dry run over every receipt still kept
  * (RECEIPT_TTL_MS), so no trigger can alert before an operator has read one.
@@ -57,6 +60,7 @@ const CURSOR = ['email_reconcile_state', 'cursor'];
 const GRACE_MS = 10 * 60 * 1000;
 const WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
 const RECEIPT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const ALL_CLOSES_EVERY_MS = 24 * 60 * 60 * 1000;
 // One deadline from the start of each run, for discovery and alerts together:
 // half of the function's 120 seconds, so the run always answers the workflow.
 const RUN_BUDGET_MS = 60 * 1000;
@@ -306,7 +310,14 @@ async function wouldAlert(db, found) {
   return { misses: [...misses.values()], wouldAlert: [...new Set([...pending, ...fresh].map((miss) => miss.errorId))] };
 }
 
-async function reconcileEmails(deps, { closedIssues, orderCheckToken, dryRun = false, startFrom }) {
+/** Starts the workflow. It reads every close when no run did so without a miss owed in the last day. */
+async function startEmailReconcile({ db, now = Date.now, dispatchWorkflow }) {
+  const { checkedThrough, allClosesAt } = (await db.collection(CURSOR[0]).doc(CURSOR[1]).get()).data() || {};
+  const recent = now() - toMillis(allClosesAt) < ALL_CLOSES_EVERY_MS;
+  await dispatchWorkflow('emailReconcile', recent ? new Date(toMillis(checkedThrough)).toISOString() : undefined);
+}
+
+async function reconcileEmails(deps, { closedIssues, closesSince, orderCheckToken, dryRun = false, startFrom }) {
   const started = deps.now();
   const until = started - GRACE_MS;
   let cursor = await readCursor(deps.db);
@@ -327,7 +338,10 @@ async function reconcileEmails(deps, { closedIssues, orderCheckToken, dryRun = f
   }
   const { misses, alerted, unsent } = await alertMisses(deps, all, started);
   // A miss not yet stored is owed and in unsent, so the cursor waits for it.
-  if (!unsent.length) await deps.db.collection(CURSOR[0]).doc(CURSOR[1]).set({ checkedThrough: new Date(until) }, { merge: true });
+  if (!unsent.length) {
+    await deps.db.collection(CURSOR[0]).doc(CURSOR[1])
+      .set({ checkedThrough: new Date(until), ...(closesSince ? {} : { allClosesAt: new Date(started) }) }, { merge: true });
+  }
   return { misses, skipped: found.skipped, alerted, unsent };
 }
 
@@ -359,9 +373,9 @@ function emailReconcileHandler(deps) {
     }
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     res.status(200).json(await reconcileEmails(deps, {
-      closedIssues: body.closedIssues, orderCheckToken: body.orderCheckToken, dryRun: body.dryRun === true, startFrom: body.startFrom,
+      closedIssues: body.closedIssues, closesSince: body.closesSince, orderCheckToken: body.orderCheckToken, dryRun: body.dryRun === true, startFrom: body.startFrom,
     }));
   };
 }
 
-module.exports = { AUDIENCE, emailReconcileHandler, reconcileEmails };
+module.exports = { AUDIENCE, emailReconcileHandler, reconcileEmails, startEmailReconcile };

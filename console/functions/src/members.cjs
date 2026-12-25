@@ -11,6 +11,7 @@
 const { ConsoleError } = require('./http.cjs');
 const { requireConfirmation } = require('./confirmation.cjs');
 const { ROLES, requireOwner, validOrgId } = require('./access.cjs');
+const { markTeamChange } = require('./teamSync.cjs');
 
 const LAST_OWNER = 'An organization needs at least one Owner. Make another member an Owner first.';
 
@@ -34,6 +35,7 @@ async function withTeam(db, { orgId, uid, user, expectedVersion }, change) {
     requireConfirmation(expectedVersion, snap.docs.find((doc) => doc.id === uid));
     const after = change({ tx, ref: membersRef.doc(uid), members, target });
     if (!after.some((m) => m.role === 'owner')) throw new ConsoleError(409, 'last-owner', LAST_OWNER);
+    markTeamChange(db, tx);
   });
 }
 

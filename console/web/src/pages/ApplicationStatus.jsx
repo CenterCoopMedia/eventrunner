@@ -248,12 +248,23 @@ export default function ApplicationStatus() {
     if (!status || [...CONSOLE_REQUEST_GROUPS.built, ...CONSOLE_REQUEST_GROUPS.closed, 'archived'].includes(status)) return undefined;
     const delay = !buildFailed && !buildWaiting && CONSOLE_REQUEST_GROUPS.building.includes(status) ? BUILD_REFRESH_MS : REFRESH_MS;
     let live = true;
+    let timer;
+    const wait = () => {
+      clearTimeout(timer);
+      if (live && document.visibilityState === 'visible') timer = setTimeout(poll, delay);
+    };
     const poll = async () => {
       await load();
-      if (live) timer = setTimeout(poll, delay);
+      wait();
     };
-    let timer = setTimeout(poll, delay);
-    return () => { live = false; clearTimeout(timer); };
+    // A hidden tab reads nothing. A person who comes back sees the current step at once.
+    const seen = () => {
+      clearTimeout(timer);
+      if (document.visibilityState === 'visible') poll();
+    };
+    wait();
+    document.addEventListener('visibilitychange', seen);
+    return () => { live = false; clearTimeout(timer); document.removeEventListener('visibilitychange', seen); };
   }, [load, status, buildFailed, buildWaiting]);
 
   const runStartedAt = app?.build?.startedAt;

@@ -257,6 +257,33 @@ describe('ApplicationStatus', () => {
     }
   });
 
+  it('reads nothing in a hidden tab, and reads at once when the person comes back', async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const show = async (state) => {
+      visibility.mockReturnValue(state);
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    };
+    serveStatus({ status: 'building', canEdit: false, canWithdraw: false, build: progressAt(3) });
+    const mounted = page();
+    try {
+      await act(async () => {});
+      await advanceClock(5000);
+      const reads = callsTo('getApplication').length;
+      await show('hidden');
+      await advanceClock(3_600_000);
+      expect(callsTo('getApplication')).toHaveLength(reads);
+      await show('visible');
+      expect(callsTo('getApplication')).toHaveLength(reads + 1);
+      await advanceClock(5000);
+      expect(callsTo('getApplication')).toHaveLength(reads + 2);
+    } finally {
+      mounted.unmount();
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('ignores an old in-flight poll after the reader opens another request', async () => {
     vi.useFakeTimers();
     let reads = 0;

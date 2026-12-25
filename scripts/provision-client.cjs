@@ -49,6 +49,7 @@ const { stripeErrorDetails } = require('../functions/src/ticketing/stripeErrors.
 const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { historyEntry } = require('../console/functions/src/applications.cjs');
 const { readTeam } = require('../console/functions/src/organizations.cjs');
+const { markTeamChange, readChange, recordTeamSync } = require('../console/functions/src/teamSync.cjs');
 const { ConsoleError } = require('../console/functions/src/http.cjs');
 const { CONSOLE_REQUEST_GROUPS } = require('shared/consoleRequest');
 const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
@@ -2129,6 +2130,8 @@ async function moveStatus(ctx, from, to) {
       updatedBy: BY,
       history: [...(Array.isArray(data.history) ? data.history : []), historyEntry(to, at, BY)],
     });
+    // The team sync skips a site that is not built, so a change during the build is still owed.
+    if (CONSOLE_REQUEST_GROUPS.built.includes(to)) markTeamChange(db, tx);
     return true;
   });
 }
@@ -3258,10 +3261,11 @@ async function syncOwners({ deps }) {
 }
 
 /**
- * The scheduled team sync (#839): each built site gets its console team's
+ * The team sync (#839): each built site gets its console team's
  * changes since the build, without a rebuild. A site with no project or no
  * config/bootstrap is skipped with a warning. Any other failure does not
- * stop the others, and fails the run so an operator sees it.
+ * stop the others, and fails the run so an operator sees it. The sync then
+ * stays owed (console/functions/src/teamSync.cjs), and the console starts it again.
  * @returns {Promise<number>} the exit code
  */
 async function syncTeams({ deps }) {
@@ -3272,6 +3276,8 @@ async function syncTeams({ deps }) {
     log.error('team sync: the run has no value for EVENT_SUPPORT_ADMIN_EMAILS');
     return 2;
   }
+  // Before the reads: a change saved during this run is then still owed.
+  const change = await readChange(db);
   const built = await Promise.all(CONSOLE_REQUEST_GROUPS.built.map((status) => db.collection('applications').where('status', '==', status).get()));
   let failed = 0;
   for (const app of built.flatMap((snap) => snap.docs)) {
@@ -3295,6 +3301,7 @@ async function syncTeams({ deps }) {
       log.error(`team sync: ${app.id} failed:`, err.message);
     }
   }
+  if (failed === 0) await recordTeamSync(db, change, new Date(now()));
   return failed > 0 ? 1 : 0;
 }
 

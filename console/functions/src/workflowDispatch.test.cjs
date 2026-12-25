@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { generateKeyPairSync } = require('node:crypto');
-const { createWorkflowDispatcher, dispatchJob } = require('./workflowDispatch.cjs');
+const { createWorkflowDispatcher } = require('./workflowDispatch.cjs');
 
 const { privateKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -30,16 +30,18 @@ function fakeGithub({ dispatchStatus = 204 } = {}) {
 test('the email reconcile job dispatches its workflow on main with an actions-write token for one repository', async () => {
   const { fetch, calls } = fakeGithub();
   const dispatchWorkflow = createWorkflowDispatcher({ env: ENV, privateKey, fetch, now: () => NOW });
-  await dispatchJob('emailReconcile')({ dispatchWorkflow });
+  await dispatchWorkflow('emailReconcile');
   assert.deepEqual(calls[0].body, { repositories: ['repo'], permissions: { actions: 'write' } });
   assert.equal(calls[1].url, 'https://api.github.com/repos/owner/repo/actions/workflows/email-reconcile.yml/dispatches');
   assert.equal(calls[1].headers.Authorization, 'Bearer ghs_token_value');
   assert.deepEqual(calls[1].body, { ref: 'main', inputs: {} });
+  await dispatchWorkflow('emailReconcile', '2026-12-25T11:50:00.000Z');
+  assert.deepEqual(calls[3].body, { ref: 'main', inputs: { closes_since: '2026-12-25T11:50:00.000Z' } });
 });
 
-test('the team sync job dispatches provision-client with team_sync and no application', async () => {
+test('the team sync dispatches provision-client with team_sync and no application', async () => {
   const { fetch, calls } = fakeGithub();
-  await dispatchJob('teamSync')({ dispatchWorkflow: createWorkflowDispatcher({ env: ENV, privateKey, fetch, now: () => NOW }) });
+  await createWorkflowDispatcher({ env: ENV, privateKey, fetch, now: () => NOW })('teamSync');
   assert.equal(calls[1].url, 'https://api.github.com/repos/owner/repo/actions/workflows/provision-client.yml/dispatches');
   assert.deepEqual(calls[1].body, { ref: 'main', inputs: { team_sync: 'true' } });
 });
@@ -47,7 +49,7 @@ test('the team sync job dispatches provision-client with team_sync and no applic
 test('connecting Stripe again dispatches one application, and never without its id', async () => {
   const { fetch, calls } = fakeGithub();
   const dispatchWorkflow = createWorkflowDispatcher({ env: ENV, privateKey, fetch, now: () => NOW });
-  await assert.rejects(dispatchWorkflow('connectStripe'), /connectStripe needs an application/);
+  await assert.rejects(dispatchWorkflow('connectStripe'), /connectStripe needs application_id/);
   assert.equal(calls.length, 0);
   await dispatchWorkflow('connectStripe', 'a1');
   assert.equal(calls[1].url, 'https://api.github.com/repos/owner/repo/actions/workflows/provision-client.yml/dispatches');

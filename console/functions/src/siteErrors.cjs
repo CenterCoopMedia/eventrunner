@@ -27,6 +27,7 @@ const crypto = require('node:crypto');
 const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
 const { toIso, toMillis } = require('./access.cjs');
 const { requestTitle } = require('./answers.cjs');
+const { startEmailReconcile } = require('./emailReconcile.cjs');
 const { ConsoleError } = require('./http.cjs');
 const { clientSites } = require('./problemReports.cjs');
 const { requireOperator, reviewedAnswers, siteNameOf } = require('./reviewAccess.cjs');
@@ -235,7 +236,7 @@ async function checkSiteErrors({ db, now = Date.now, log, dispatchWorkflow }, { 
   });
   if (fresh) {
     try {
-      await dispatchWorkflow('emailReconcile');
+      await startEmailReconcile({ db, now, dispatchWorkflow });
     } catch (err) {
       // The sites stay marked as due, so the next scheduled run reads them.
       log.error('site errors: the check did not start', err?.message);
@@ -272,7 +273,7 @@ async function resolveSiteErrors({ db, now = Date.now, log, dispatchWorkflow }, 
   });
   if (added) {
     // The request is stored, so when this start fails the next scheduled run carries it.
-    await dispatchWorkflow('emailReconcile').catch((err) => log.error('site errors: the resolve run did not start', err?.message));
+    await startEmailReconcile({ db, now, dispatchWorkflow }).catch((err) => log.error('site errors: the resolve run did not start', err?.message));
   }
   return { body: { requested: true } };
 }

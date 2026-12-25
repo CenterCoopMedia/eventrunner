@@ -55,7 +55,8 @@ const { reportSilentBuilds, retryBuild } = require('./buildRetry.cjs');
 const { deploymentHistory, listDeployments, redeploySite, stopBuild } = require('./deployments.cjs');
 const { createDeploymentRuns } = require('./deploymentRuns.cjs');
 const { checkSiteHealth } = require('./siteHealth.cjs');
-const { createWorkflowDispatcher, dispatchJob } = require('./workflowDispatch.cjs');
+const { createWorkflowDispatcher } = require('./workflowDispatch.cjs');
+const { STATE_DOCUMENT, startOwedTeamSync } = require('./teamSync.cjs');
 const {
   chooseEventbriteEvent, completeConnection, disconnectAccount, listEventbriteEvents, startConnection, stripeDisconnectContext,
 } = require('./connections.cjs');
@@ -63,7 +64,7 @@ const { connectionsAvailable, createConnectors } = require('./connectors.cjs');
 const { REPORT_ALLOWED_HEADERS, reportOriginAllowed, reportProblemHandler, sendReportArrivalMail } = require('./problemReports.cjs');
 const { getProblemReportReceipts, readProblemReportScreenshot } = require('./problemReportReceipts.cjs');
 const { reportOutcomeHandler } = require('./problemReportOutcome.cjs');
-const { emailReconcileHandler } = require('./emailReconcile.cjs');
+const { emailReconcileHandler, startEmailReconcile } = require('./emailReconcile.cjs');
 const { checkSiteErrors, listSiteErrors, resolveSiteErrors, siteErrorsHandler } = require('./siteErrors.cjs');
 const { googleTokenVerifier } = require('./siteIdentity.cjs');
 const { finishSiteStripe, siteStripeReturn, siteStripeStarted, siteStripeState, startSiteStripe } = require('./siteStripe.cjs');
@@ -153,8 +154,8 @@ const SCHEDULED = Object.freeze({
   runBuildWatch: { job: reportSilentBuilds, schedule: BUILD_WATCH_SCHEDULE, mail: true, inspectRun: true },
   runSiteHealth: { job: checkSiteHealth, schedule: 'every 15 minutes', mail: true, timeoutSeconds: 540 },
   // GitHub's cron drops most frequent runs, so Cloud Scheduler starts these (workflowDispatch.cjs).
-  runEmailReconcileDispatch: { job: dispatchJob('emailReconcile'), schedule: 'every 10 minutes', github: true },
-  runTeamSyncDispatch: { job: dispatchJob('teamSync'), schedule: 'every 15 minutes', github: true },
+  runEmailReconcileDispatch: { job: startEmailReconcile, schedule: 'every 10 minutes', github: true },
+  runTeamSyncDispatch: { job: startOwedTeamSync, schedule: 'every 15 minutes', github: true },
 });
 
 // "Report a problem" answers the console and every client site's admin
@@ -185,7 +186,7 @@ function adminServices() {
 /** `startBuild({ orgId, appId })` defaults to the GitHub dispatch; a test can give its own. */
 function buildHandlers({ startBuild } = {}) {
   const { onRequest } = require('firebase-functions/v2/https');
-  const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+  const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
   const { onSchedule } = require('firebase-functions/v2/scheduler');
   const { defineSecret } = require('firebase-functions/params');
   const { createPostmarkMailer } = require('./mailer.cjs');
@@ -399,6 +400,10 @@ function buildHandlers({ startBuild } = {}) {
     const { db } = adminServices();
     const deps = { db, mailer: lazyMailer(), log: console, publicUrl: publicUrl() };
     await sendReportArrivalMail(deps, ref);
+  });
+  // Not in the request: the person who saves a team change does not wait for GitHub.
+  handlers.onTeamChange = onDocumentWritten({ document: STATE_DOCUMENT, region, secrets: [githubAppKey] }, async () => {
+    await startOwedTeamSync({ db: adminServices().db, dispatchWorkflow: workflowDispatcher() });
   });
   for (const [name, spec] of Object.entries(SCHEDULED)) {
     const secrets = [

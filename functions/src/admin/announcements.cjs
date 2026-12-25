@@ -5,6 +5,7 @@
  * mutations use authenticated Functions endpoints and write admin_logs.
  */
 const crypto = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const { mergeOpenedFields, requireOpened, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
@@ -77,7 +78,8 @@ function publicDoc(db) {
 /**
  * Rebuild the one public document from canonical rows whose window contains
  * `now`. The read and the write commit together, so a slower rebuild cannot
- * replace a newer save or delete.
+ * replace a newer save or delete. An equal document is not written again: this
+ * runs each minute.
  *
  * @param {{ db: object, now?: Date }} args
  * @returns {Promise<object[]>}
@@ -87,10 +89,10 @@ async function syncPublicAnnouncements({ db, now = new Date() }) {
   return db.runTransaction(async (tx) => {
     // Read the public document first. A commit that changes it retries this
     // body, so an older snapshot cannot overwrite a newer rebuild.
-    await tx.get(publicDoc(db));
+    const current = await tx.get(publicDoc(db));
     const snap = await tx.get(activeAnnouncementQuery(db, now));
     const announcements = projectAnnouncements(snap.docs, nowMs);
-    tx.set(publicDoc(db), { announcements });
+    if (!isDeepStrictEqual(current.data()?.announcements, announcements)) tx.set(publicDoc(db), { announcements });
     return announcements;
   });
 }

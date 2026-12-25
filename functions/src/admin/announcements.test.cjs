@@ -17,6 +17,7 @@ function fakeDb(seed = {}) {
     docs,
     failPublicWrite: false,
     transactionReads: [],
+    transactionWrites: [],
     collection(name) {
       const filters = [];
       const query = {
@@ -71,6 +72,7 @@ function fakeDb(seed = {}) {
           if (db.failPublicWrite && target._key === 'announcements_public/current') {
             throw new Error('projection failed');
           }
+          db.transactionWrites.push(target._key);
           staged.push(() => target.set(data));
         },
         delete(target) { staged.push(() => target.delete()); },
@@ -235,6 +237,12 @@ test('syncPublicAnnouncements adds a row when its window opens and drops it when
     now: new Date('2026-10-02T16:00:00.000Z'),
   });
   assert.deepEqual(after, []);
+  // The first run, the start and the end each write once. A minute without a change writes nothing.
+  assert.equal(db.transactionWrites.length, 3);
+  for (let minute = 1; minute <= 60; minute += 1) {
+    await syncPublicAnnouncements({ db, now: new Date(Date.parse('2026-10-02T16:00:00.000Z') + minute * 60_000) });
+  }
+  assert.equal(db.transactionWrites.length, 3);
   assert.ok(db.transactionReads.includes('announcements_public/current'));
 });
 

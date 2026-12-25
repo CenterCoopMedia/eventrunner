@@ -67,6 +67,17 @@ test('a refused key alerts the operator once while paid sales are open', async (
   assert.equal(alerts.length, 1);
 });
 
+test('a run with a working connection reads its state once and stops there', async () => {
+  const { checkStripeConnection } = require('./stripeConnection.cjs');
+  const reads = [];
+  const db = {
+    collection: (name) => ({ doc: (id) => ({ get: async () => { reads.push(`${name}/${id}`); return { data: () => undefined }; } }) }),
+    runTransaction: async () => assert.fail('nothing to check'),
+  };
+  await checkStripeConnection({ db, provider: { name: 'stripe' }, notifyOperator: async () => assert.fail('nothing to say') });
+  assert.deepEqual(reads, ['ticket_catalog/connection']);
+});
+
 const stripeSays = (statusCode, type) => Object.assign(new Error('private refusal text'), { statusCode, type });
 const general = async (deps) => (await readTicketingCatalog(deps)).ticketTypes.find((type) => type.id === 'general').available;
 

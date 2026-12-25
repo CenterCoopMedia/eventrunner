@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const { createTicketingCommerceAdminHandler } = require('../functions/src/ticketing/commerceAdmin.cjs');
 const { createTicketingImportCsvHandler } = require('../functions/src/ticketing/csvImport.cjs');
 const { reportStripeStart } = require('../functions/src/ticketing/stripeReconnect.cjs');
-const { alertEndedStripeConnection, confirmStripeConnection } = require('../functions/src/ticketing/stripeConnection.cjs');
+const { checkStripeConnection } = require('../functions/src/ticketing/stripeConnection.cjs');
 const { reconcileStripeOrder } = require('../functions/src/ticketing/stripeReconcile.cjs');
 const { catalog, checkout, makeSession, request, response } = require('../functions/src/ticketing/commerceTestKit.cjs');
 const siteStripe = require('../console/functions/src/siteStripe.cjs');
@@ -87,8 +87,7 @@ async function job(provider) {
   const consoleDeps = { fetchImpl, consoleOrigin: CONSOLE, log: quiet };
   const notifyOperator = async ({ kind }) => { mails.push(kind); return { delivered: true }; };
   await reportStripeStart({ db: site, provider, now, consoleDeps }).catch(() => {});
-  await confirmStripeConnection({ db: site, provider, now, notifyOperator, log: quiet });
-  await alertEndedStripeConnection({ db: site, provider, now, notifyOperator, log: quiet });
+  await checkStripeConnection({ db: site, provider, now, notifyOperator, log: quiet });
 }
 
 const buy = (provider, requestId) => checkout({
