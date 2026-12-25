@@ -1816,14 +1816,25 @@ async function seedSupportAdmins(ctx, db) {
  * The console team's Owners and Editors: the people who joined. `invited`
  * lists the addresses of pending invites, open or past their end time, that
  * nobody has accepted: they grant nothing new, and they take nothing away.
+ * `accepted` tells when an address accepted an earlier invite, which ends the
+ * access it had before that. `readAt` is from before the reads, so an
+ * acceptance during them counts as later.
  */
-async function consoleTeam(db, orgId) {
+async function consoleTeam(db, orgId, now) {
+  const readAt = now();
   const { members, invites } = await readTeam(db, orgId, 0);
+  const accepted = await db.collection('invites').where('orgId', '==', orgId).where('status', '==', 'accepted').get();
   const holding = (role) => normalizeEmails(members.filter((member) => member.role === role).map((member) => member.email));
   const owners = holding('owner');
   const editors = holding('editor').filter((email) => !owners.includes(email));
   const joined = [...owners, ...editors];
-  return { owners, editors, invited: normalizeEmails(invites.map((invite) => invite.email)).filter((email) => !joined.includes(email)) };
+  return {
+    owners,
+    editors,
+    invited: normalizeEmails(invites.map((invite) => invite.email)).filter((email) => !joined.includes(email)),
+    accepted: accepted.docs.map((doc) => ({ email: doc.data().email, at: toMillis(doc.data().acceptedAt) })),
+    readAt,
+  };
 }
 
 /**
@@ -1839,8 +1850,11 @@ async function consoleTeam(db, orgId) {
  * listed for an operator to review. They are not among the console grants, so
  * one who accepts is added like any new teammate, and a member who was removed
  * and invited again is not held. One an operator takes off the site leaves the
- * list. A record without the list has them among the console grants, so its
- * next sync moves every invited address over and removes none of them.
+ * list, and so does one who accepts, even when the team removes and invites
+ * them again before the next sync. A record without the list has them among the
+ * console grants, so its next sync moves every invited address over, removes
+ * none of them, and keeps the time as `consoleInvitedSince`: only a later
+ * acceptance ends what that sync kept.
  *
  * Support accounts are never added or removed. A change that would leave no
  * operator outside the support accounts is not written. A site's first sync
@@ -1865,10 +1879,11 @@ async function syncTeamAccess({ db, team, support, now, beforeWrite }) {
     const staff = normalizeEmails(stored.staffEmails);
     const recorded = { admin: client(normalizeEmails(stored.consoleAdminEmails)), staff: client(normalizeEmails(stored.consoleStaffEmails)) };
     const invited = (list) => list.filter((email) => team.invited.includes(email));
-    const heldBefore = Array.isArray(stored.consoleInvitedEmails)
-      ? client(normalizeEmails(stored.consoleInvitedEmails))
-      : invited([...recorded.admin, ...recorded.staff]);
-    const held = invited(heldBefore).filter((email) => admins.includes(email) || staff.includes(email));
+    const listed = Array.isArray(stored.consoleInvitedEmails);
+    const heldBefore = listed ? client(normalizeEmails(stored.consoleInvitedEmails)) : invited([...recorded.admin, ...recorded.staff]);
+    const since = listed ? stored.consoleInvitedSince : new Date(team.readAt).toISOString();
+    const joinedSince = normalizeEmails(team.accepted.filter(({ at }) => at > Date.parse(since)).map(({ email }) => email));
+    const held = without(invited(heldBefore), joinedSince).filter((email) => admins.includes(email) || staff.includes(email));
     const prev = { admin: without(recorded.admin, heldBefore), staff: without(recorded.staff, heldBefore) };
     const next = { admin: client(team.owners), staff: client(team.editors) };
     const tierIn = (operators, staffList, email) => (operators.includes(email) ? 'operator' : staffList.includes(email) ? 'staff' : null);
@@ -1907,7 +1922,7 @@ async function syncTeamAccess({ db, team, support, now, beforeWrite }) {
     const staffExpiry = isMap ? Object.fromEntries(Object.entries(expiry).filter(([email]) => !addStaff.includes(email))) : expiry;
     const refused = expiry === undefined || isMap ? [] : addStaff.filter((email) => staffEmails.includes(email));
     if (refused.length > 0) review.push((name) => `staffExpiry is not a map; new staff ${refused.map(name).join(', ')} are refused`);
-    const fields = { adminEmails, staffEmails, consoleAdminEmails: next.admin, consoleStaffEmails: next.staff, consoleInvitedEmails: held, staffExpiry };
+    const fields = { adminEmails, staffEmails, consoleAdminEmails: next.admin, consoleStaffEmails: next.staff, consoleInvitedEmails: held, consoleInvitedSince: since, staffExpiry };
     if (Object.entries(fields).every(([field, value]) => JSON.stringify(stored[field]) === JSON.stringify(value))) return { result: 'unchanged', review };
     beforeWrite?.();
     const written = { ...stored, ...fields, updatedAt: new Date(now()), updatedBy: SEED_ACTOR.email };
@@ -1954,7 +1969,7 @@ async function stepSeed(ctx) {
   const { frozen, name, domain, deps: { clientDb, runCommand, writeAnswers } } = ctx;
   const db = clientDb(ctx.projectId);
   const notes = [];
-  const team = await consoleTeam(ctx.deps.db, ctx.app.orgId);
+  const team = await consoleTeam(ctx.deps.db, ctx.app.orgId, ctx.deps.now);
   const event = await db.collection('config').doc('event').get();
   if (event.data()?.sender?.domainVerified !== true) {
     await noteDeployInputChange(ctx);
@@ -3260,7 +3275,7 @@ async function syncTeams({ deps }) {
         log.warn(`team sync: ${app.id} skipped: the build record has no project`);
         continue;
       }
-      const team = await consoleTeam(db, app.data().orgId);
+      const team = await consoleTeam(db, app.data().orgId, now);
       const { result, review } = await syncTeamAccess({ db: clientDb(projectId), team, support, now });
       logTeamReview(deps, app.id, review);
       if (result === 'no-site') {
