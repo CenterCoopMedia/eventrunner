@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures.mjs';
 import { adminDb, ensureUser, signIn } from './helpers.mjs';
+import { expectPageFits, setReflowProfile } from './reflow.mjs';
 
 const BILINGUAL = { default: 'en', available: ['en', 'es'] };
 const ORDER_READS = /\/ticketingOrderStatus(\?|$)/;
@@ -50,7 +51,7 @@ test.describe.serial('attendee forms in Spanish', () => {
     originalCall = (await callRef().get()).data() ?? null;
     await callRef().set({ enabled: true, closesAt: '2030-11-30T23:59:59Z', externalFormUrl: null });
     originalForm = (await formRef().get()).data() ?? null;
-    await adminDb().doc('config/features').set({ schedule: true, sessionBookmarks: true, sessionMaterials: true, feedbackInbox: true, changeRequests: true }, { merge: true });
+    await adminDb().doc('config/features').set({ schedule: true, sessionBookmarks: true, sessionMaterials: true, feedbackInbox: true, changeRequests: true, customBadges: true }, { merge: true });
     await eventRef().set({ contentLanguages: BILINGUAL, historicalDemo: false }, { merge: true });
     await formRef().set({ revision: 1, standard: { organization: { enabled: true, required: true }, photoConsent: { enabled: true, required: false } }, custom: [] });
   });
@@ -190,6 +191,15 @@ test.describe.serial('attendee forms in Spanish', () => {
     await expectStill(page, `profile-es-${width}`);
     await assertPageFits(page);
     await screenshot(page, `profile-es-${width}-1-form`);
+    // The longest word of a heading must break on a small phone with 200% text.
+    const size = page.viewportSize();
+    const badges = page.getByRole('heading', { name: 'Insignias personalizadas' });
+    await expect(badges).toBeVisible();
+    await setReflowProfile(page, { width: 320, rootSize: 32 });
+    await expectPageFits(page);
+    await badges.scrollIntoViewIfNeeded();
+    await screenshot(page, `profile-es-${width}-1-large-text`);
+    await setReflowProfile(page, size);
     const save = page.getByRole('button', { name: 'Guardar perfil' });
     await name.fill('');
     await pressKey(save);
