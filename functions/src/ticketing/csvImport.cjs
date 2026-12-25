@@ -168,7 +168,6 @@ function mapRow({ row, mapping }) {
   const rawId = cell(row[mapping.id]);
   if (!rawId) reasons.push('missing order/ticket id');
   else if (!isSafeDocId(rawId)) reasons.push('order/ticket id is not usable as an identifier');
-  else if (SPREADSHEET_NUMBER_RE.test(rawId)) reasons.push(SPREADSHEET_NUMBER_REASON);
 
   if (reasons.length > 0) return { ok: false, reasons };
 
@@ -245,7 +244,10 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
         index,
         verdict: 'duplicate',
         externalId: ticket.externalId,
-        reasons: [`duplicate of row ${seenAt.get(ticket.externalId) + 1}`],
+        reasons: [
+          `duplicate of row ${seenAt.get(ticket.externalId) + 1}`,
+          ...(SPREADSHEET_NUMBER_RE.test(ticket.externalId) ? [SPREADSHEET_NUMBER_REASON] : []),
+        ],
       });
       return;
     }
@@ -267,6 +269,11 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
 
   for (const [candidateIndex, { index, ticket, unmappedCsvFields }] of candidates.entries()) {
     let saved;
+    // A ticket already stored under a rounded reference still takes changes, such as a cancellation.
+    if (snapshots && !snapshots[candidateIndex].exists && SPREADSHEET_NUMBER_RE.test(ticket.externalId)) {
+      results.push({ index, verdict: 'invalid', reasons: [SPREADSHEET_NUMBER_REASON] });
+      continue;
+    }
     if (commitAt) {
       saved = tx
         ? writeTicket({ tx, snap: snapshots[candidateIndex], ticket, at: commitAt(), unmappedCsvFields, keepOtherProvider: true })

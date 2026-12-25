@@ -93,7 +93,6 @@ function mapRow({ row, mapping, context }) {
   const idError = externalIdError(externalId);
   if (idError) reasons.push(idError);
   else if (!isSafeDocId(externalId)) reasons.push('externalId: a ticket ID cannot contain "/" and cannot be "." or ".."');
-  else if (SPREADSHEET_NUMBER_RE.test(externalId)) reasons.push(`externalId: ${SPREADSHEET_NUMBER_REASON}`);
   const email = cell(row[mapping.email]).toLowerCase();
   if (!EMAIL_ADDRESS_RE.test(email)) reasons.push('email: enter a valid email address');
 
@@ -161,6 +160,8 @@ async function planRow({ db, tx, validationTx = tx, input, key, context, now }) 
   const label = labelOf(values);
   if (!ticketSnap.exists) {
     if (key) return { verdict: 'unchanged', docId: id, label, notes: [DELETED_NOTE] };
+    // A ticket already stored under a rounded reference still takes changes.
+    if (SPREADSHEET_NUMBER_RE.test(id)) return { verdict: 'error', docId: id, label, reasons: [`externalId: ${SPREADSHEET_NUMBER_REASON}`] };
     const answers = answersFrom(values);
     return {
       verdict: 'create',
