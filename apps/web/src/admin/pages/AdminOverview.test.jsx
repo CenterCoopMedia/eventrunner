@@ -8,8 +8,9 @@ import { MemoryRouter } from 'react-router';
 const configSubscriptions = new Map();
 vi.mock('../../lib/clientErrorReport.js', async (importOriginal) => ({ ...(await importOriginal()), reportClientError: vi.fn() }));
 vi.mock('../../lib/configSource.js', () => ({
-  subscribeConfigDoc: (docId, onNext) => {
+  subscribeConfigDoc: (docId, onNext, _onStatus, onSettled) => {
     configSubscriptions.set(docId, onNext);
+    onSettled?.();
     return () => configSubscriptions.delete(docId);
   },
 }));

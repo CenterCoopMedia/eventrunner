@@ -664,7 +664,8 @@ function AdminDesk() {
   // Run 0 is the first visit and takes no focus; each "Take the tour" is a
   // new run, so it starts again at step 1 with the focus on its heading.
   // Ending it stores the mark and gives the focus back to the rail button.
-  const onSetup = /^\/admin\/setup(\/|$)/.test(pathname);
+  // The bare /admin address has not opened a page yet; it can still be setup.
+  const onSetup = /^\/admin(\/setup(\/.*)?|\/?)$/.test(pathname);
   // Decided in the first render, so the tour and the page paint together.
   const [tour, setTour] = useState(() => (readTourDone(uid) || onSetup ? null : 0));
   const takeTourRef = useRef(null);
@@ -692,7 +693,7 @@ function AdminDesk() {
   // (ADR 0007): a new client opens there from the welcome email, and the
   // checklist, not the tour, is what they came for. The tour opens on the
   // next admin page. A run the reader started (run > 0) is never closed here.
-  useEffect(() => {
+  useLayoutEffect(() => {
     setTour((run) => (run !== null && run > 0 ? run : readTourDone(uid) || onSetup ? null : 0));
   }, [uid, onSetup]);
   useLayoutEffect(() => {
@@ -817,11 +818,13 @@ function AdminDesk() {
 
         {/* A closed <details> kept VoiceOver on its hidden list after Escape
             (#1932), so the phone sheet is a button and renders only while open. */}
-        <div className="admin-mobile-docket relative max-w-[65%] shrink-0 self-center lg:static lg:flex lg:min-h-0 lg:max-w-none lg:flex-1 lg:flex-col lg:self-auto">
+        <div className="admin-mobile-docket relative flex max-w-[65%] shrink-0 items-center self-center lg:static lg:min-h-0 lg:max-w-none lg:flex-1 lg:flex-col lg:items-stretch lg:self-auto">
+          {/* Beside the button: text inside it would have to be in its name. */}
+          {unreadNews && !wide && !mobileDocketOpen ? <UnreadMark /> : null}
           <button
             ref={mobileMenuRef}
             type="button"
-            className="admin-mobile-docket__toggle admin-target flex h-14 cursor-pointer items-center gap-2xs px-xs font-semibold text-admin-rail-ink lg:hidden"
+            className="admin-mobile-docket__toggle admin-target flex h-14 min-w-0 cursor-pointer items-center gap-2xs px-xs font-semibold text-admin-rail-ink lg:hidden"
             aria-label={`${activeSection?.label ?? 'Admin sections'}, ${mobileDocketOpen ? 'close' : 'open'} menu`}
             aria-expanded={mobileDocketOpen}
             aria-controls="admin-docket"
@@ -836,8 +839,6 @@ function AdminDesk() {
             </span>
             <AdminIcon name={mobileDocketOpen ? 'close' : 'menu'} className="shrink-0" />
           </button>
-          {/* Beside the button: text inside it would have to be in its name. */}
-          {unreadNews && !wide && !mobileDocketOpen ? <UnreadMark corner /> : null}
           {wide || mobileDocketOpen ? <div
             id="admin-docket"
             hidden={railHidden}

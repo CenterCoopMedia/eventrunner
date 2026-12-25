@@ -17,7 +17,7 @@ async function wait(answers, env = {}) {
   const left = [...answers];
   const code = await main({
     env: {
-      GITHUB_REPOSITORY: 'CenterCoopMedia/eventrunner', GITHUB_SHA: SHA, GITHUB_TOKEN: 'test-token',
+      GITHUB_REPOSITORY: 'CenterCoopMedia/eventrunner', EVENT_DEPLOY_SHA: SHA, GITHUB_TOKEN: 'test-token',
       EVENT_AFTER_RUN: '77', EVENT_DEPLOY_ENVIRONMENT: 'ncsummit', ...env,
     },
     fetch: async (url, options) => {
@@ -43,6 +43,14 @@ test('the client waits for the rehearsal run to end, however long it takes', asy
   assert.equal(text.match(/Waiting for the rehearsal deploy/g).length, 1);
 });
 
+test('a rehearsal of a requested commit counts as that commit, not as the head of main', async () => {
+  const head = 'b'.repeat(40);
+  assert.equal((await wait([rehearsal({ display_title: `Deploy rehearsal-nov4 ${SHA}`, head_sha: head })])).code, 0);
+  const other = await wait([rehearsal({ display_title: `Deploy rehearsal-nov4 ${head}` })]);
+  assert.equal(other.code, 1);
+  assert.match(other.text, /the rehearsal deployed b{40}, not this commit/);
+});
+
 test('a short GitHub outage does not end the wait', async () => {
   assert.equal((await wait([502, 503, rehearsal()])).code, 0);
 });
@@ -59,6 +67,7 @@ for (const [name, answer, expected] of [
   ['another commit', rehearsal({ head_sha: 'b'.repeat(40) }), /the rehearsal deployed b{40}, not this commit/],
   ['another client', rehearsal({ display_title: 'Deploy ncsummit' }), /not a deploy of rehearsal-nov4/],
   ['a bootstrap deploy, which skips the smoke job', rehearsal({ display_title: 'Deploy rehearsal-nov4 (bootstrap)' }), /not a deploy of rehearsal-nov4/],
+  ['a bootstrap deploy of this commit', rehearsal({ display_title: `Deploy rehearsal-nov4 (bootstrap) ${SHA}` }), /not a deploy of rehearsal-nov4/],
   ['another workflow', rehearsal({ path: '.github/workflows/ci.yml' }), /not a deploy of rehearsal-nov4/],
   ['another branch', rehearsal({ head_branch: 'feature' }), /not a deploy of rehearsal-nov4/],
   ['a run that does not exist', 404, /GitHub answered HTTP 404/],

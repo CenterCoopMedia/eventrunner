@@ -32,6 +32,9 @@ const STRIPPED_FIELDS = Object.freeze([
   'updatedAt', 'updatedBy', 'seededAt',
 ]);
 
+/** What only the page editor reads of a section. The editor loads the page from the database. */
+const EDITOR_SECTION_FIELDS = Object.freeze(['description', 'allowedBlocks', 'maxBlocks', 'reorderable', 'defaultBlocks']);
+
 const IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 /**
@@ -275,8 +278,21 @@ function emitSiteContent(contentDocs, imageDimensions = {}, imageSizes = {}) {
   ].join('\n');
 }
 
+/** A page as a visitor's browser needs it. */
+function publicPage(page) {
+  const doc = stripBookkeeping(page);
+  if (!Array.isArray(doc.sections)) return doc;
+  return {
+    ...doc,
+    sections: doc.sections.map((section) => Object.fromEntries(
+      Object.entries(section).filter(([key]) => !EDITOR_SECTION_FIELDS.includes(key)),
+    )),
+  };
+}
+
 /**
- * pagesData.js — published cmsPages docs, ordered by `order`.
+ * pagesData.js — published cmsPages docs, ordered by `order`, without the
+ * section fields that only the page editor reads.
  *
  * @param {object[]} pages
  * @returns {string}
@@ -289,7 +305,8 @@ function emitPagesData(pages) {
       '',
       'Regenerate with:  node scripts/generate-content.cjs --demo',
       '',
-      'Shape mirrors published cmsPages docs. systemPage: true marks pages with a',
+      'Shape mirrors published cmsPages docs, without the section fields that only',
+      'the page editor reads. systemPage: true marks pages with a',
       'dedicated React route (home, schedule, speakers, sponsors, attendees,',
       'updates); non-system pages render at their own root-level `path` (e.g.',
       '/faq) through the generic catch-all route (issue #52). A system page may',
@@ -300,7 +317,7 @@ function emitPagesData(pages) {
       '`<section>__<field>` globally, not per page.',
     ]),
     '',
-    `export const pagesData = ${jsValue(sorted.map(stripBookkeeping))};`,
+    `export const pagesData = ${jsValue(sorted.map(publicPage))};`,
     '',
     'export default pagesData;',
     '',

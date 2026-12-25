@@ -133,13 +133,18 @@ function createDiagnosticHandler({ db, auth, getConfig, log = console }, name, r
 }
 
 async function readEventReadiness({ db, getConfig }) {
-  const [config, seeded] = await Promise.all([
+  const [config, seeded, launch] = await Promise.all([
     // Fresh, not the container cache (core/config.cjs, five minutes): the
     // setup page (ADR 0007) checks again right after a save, and a launch
     // check must not report a state that has already changed.
     getConfig({ forceRefresh: true }),
     db.collection('cmsContent').where('seeded', '==', true).get(),
+    db.collection('config').doc('launch').get(),
   ]);
+  // A site that runs only small events (ADR 0012) has events, not sessions.
+  const program = await db.collection(config.features?.events === true ? 'cmsEvents' : 'cmsSchedule')
+    .where('visible', '==', true).limit(1).get();
+  const step = (name, ok) => ({ name, state: ok ? 'ready' : 'action-required' });
   const rows = evaluateReadiness({
     event: config.event,
     features: config.features,
@@ -162,6 +167,8 @@ async function readEventReadiness({ db, getConfig }) {
       })),
       rows.length,
     ),
+    // The setup page's own steps. They do not change the launch gate.
+    setup: [step('program', !program.empty), step('open', launch.data()?.comingSoon !== true)],
   };
 }
 

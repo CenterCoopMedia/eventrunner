@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-24",
+  "title": "Give volunteers access to the door only",
+  "summary": "Choose the Door role on the Access page for people who only check in attendees. They cannot open orders, email addresses or any other admin page, and the access can end by itself.",
+  "needs": "stripe",
+  "to": "access",
+  "conference": true
+}

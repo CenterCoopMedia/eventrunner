@@ -36,7 +36,7 @@ async function retire({ inventory, names = [], local = ['kept'], google = {}, af
 
 const refuse = (names, { inventory = [fn('old')], env = {}, mainHead = () => HEAD } = {}) => refuseRetirement({
   names, inventory: [fn('kept'), ...inventory], localFunctions: [{ id: 'kept' }], codebase: 'default',
-  env: { EVENT_ALLOW_OLDER_SHA: 'false', GITHUB_SHA: HEAD, ...env }, mainHead,
+  env: { EVENT_ALLOW_OLDER_SHA: 'false', EVENT_DEPLOY_SHA: HEAD, ...env }, mainHead,
 });
 
 test('the names can be split by commas, spaces or lines, and an empty input asks for nothing', () => {
@@ -59,7 +59,7 @@ test('an entry that is not a plain function name is refused', () => {
 test('only the newest commit on main can delete', () => {
   const newest = 'this commit is not the newest one on main';
   assert.equal(refuse(['old'], { mainHead: () => 'b'.repeat(40) }), newest);
-  assert.equal(refuse(['old'], { env: { GITHUB_SHA: '' }, mainHead: () => '' }), newest);
+  assert.equal(refuse(['old'], { env: { EVENT_DEPLOY_SHA: '' }, mainHead: () => '' }), newest);
   for (const EVENT_ALLOW_OLDER_SHA of ['true', undefined]) {
     assert.equal(refuse(['old'], { env: { EVENT_ALLOW_OLDER_SHA } }), 'a deploy that allows an older commit deletes nothing');
   }

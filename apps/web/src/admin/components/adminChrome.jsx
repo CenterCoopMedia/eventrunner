@@ -150,7 +150,7 @@ export function AdminEmptyState({ title, description, action = null }) {
  *
  * @param {{ title: string, description?: string, onRetry?: () => void, retryLabel?: string, exit?: { to: string, label: string } }} props
  */
-export function AdminErrorState({ title, description, onRetry, retryLabel = 'Try again', exit = { to: '/admin', label: 'Go to the overview' } }) {
+export function AdminErrorState({ title, description, onRetry, retryLabel = 'Try again', exit = { to: '/admin/overview', label: 'Go to the overview' } }) {
   return (
     <div className="grid grid-cols-[auto_1fr] gap-x-sm gap-y-xs rounded-admin-panel border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-lg">
       <svg aria-hidden="true" focusable="false" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="mt-3xs size-5 text-admin-state-error">

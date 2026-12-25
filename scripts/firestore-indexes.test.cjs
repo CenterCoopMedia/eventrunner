@@ -29,7 +29,7 @@ async function runCommand(command, lists, { files = '', shas = LIVE, gcloud = 0 
   let sleeps = 0;
   const pageTokens = [];
   const code = await command({
-    env: { EVENT_FIREBASE_PROJECT_ID: 'client-prod', GITHUB_SHA: RUN, EVENT_DEPLOYED_SHAS: shas, GITHUB_OUTPUT: '/out' },
+    env: { EVENT_FIREBASE_PROJECT_ID: 'client-prod', EVENT_DEPLOY_SHA: RUN, EVENT_DEPLOYED_SHAS: shas, GITHUB_OUTPUT: '/out' },
     declared,
     run: (name, args) => {
       if (name === 'git') {

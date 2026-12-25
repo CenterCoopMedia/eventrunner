@@ -14,7 +14,7 @@ import { MemoryRouter } from 'react-router';
 // take one editor off the docket here rather than naming one that is absent.
 const unowned = vi.hoisted(() => new Set());
 const launch = vi.hoisted(() => ({ comingSoon: false, updatedAt: null }));
-vi.mock('../../lib/launchSource.js', () => ({ snapshotComingSoon: () => false, useLaunchState: () => ({ ...launch }) }));
+vi.mock('../../lib/launchSource.js', () => ({ snapshotComingSoon: () => false, useComingSoon: () => launch.comingSoon, useLaunchState: () => ({ ...launch }) }));
 vi.mock('../AdminLayout.jsx', async (importOriginal) => {
   const actual = await importOriginal();
   return {
