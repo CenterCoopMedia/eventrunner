@@ -149,6 +149,7 @@ function createSyncUserPublic({
     const result = await db.runTransaction(async (tx) => {
       let badgesConfig = null;
       let featuresConfig = null;
+      let badgesUnread = false;
       // Read both documents in the projection transaction. Config trigger
       // deliveries can arrive out of order, so an event snapshot or cached
       // config could let an older delivery restore a removed badge. Each has
@@ -159,7 +160,8 @@ function createSyncUserPublic({
         if (!failClosedOnConfigError) throw err;
         // An unreadable config must not publish an unvalidated badge set, and
         // must not stop the rest of the profile from being projected.
-        log.error('syncUserPublic: badge settings unavailable; projecting no badges', err);
+        badgesUnread = true;
+        log.error('syncUserPublic: badge settings unavailable; projecting no badges, no custom badges', err);
       }
       try {
         featuresConfig = await readFeaturesConfig(tx);
@@ -192,7 +194,9 @@ function createSyncUserPublic({
       }
 
       const previousPhoto = publicSnap.exists ? publicSnap.data()?.photoPath : null;
-      const payload = buildPublicProfile(userSnap.data(), badgesConfig, featuresConfig, uid, { removedCustomBadges });
+      // Without the block list no custom badge can be checked (ADR 0011, decision 5).
+      const badgeFeatures = badgesUnread ? null : featuresConfig;
+      const payload = buildPublicProfile(userSnap.data(), badgesConfig, badgeFeatures, uid, { removedCustomBadges });
       if (!hasAttendeeAccess(userSnap.data())) payload.profileVisibility = 'private';
       else if (payload.profileVisibility === 'public' && featuresConfig?.publicAttendeeProfiles !== true) payload.profileVisibility = 'attendees_only';
       if (publicSnap.exists && sameProjection(stripStamps(publicSnap.data()), payload)) {
