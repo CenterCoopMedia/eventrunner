@@ -200,6 +200,25 @@ test('a section under the list of sponsors waits for the list', async ({ page })
   await expect(section).toBeHidden();
 });
 
+test('the last link group in the footer uses the empty columns beside it', async ({ page }) => {
+  const names = ['About', 'Program', 'Help'];
+  await page.route('**/src/generated/siteContent.js*', async (request) => {
+    const response = await request.fetch();
+    const links = names.map((group, order) => `siteContent.e2e_footer_${order} = { section: 'footer', field: 'e2e_${order}', blockType: 'link_group', label: '${group} the organizers of the event', group: '${group}', url: 'https://example.org/${order}', visible: true, order: ${order} };`);
+    await request.fulfill({ response, body: `${await response.text()}\nfor (const id of Object.keys(siteContent)) if (siteContent[id].blockType === 'link_group') delete siteContent[id];\n${links.join('\n')}` });
+  });
+  await page.route((url) => url.port === String(PORTS.firestore), () => {});
+  await open(page, '/', 'plain', 1280);
+  const groups = page.locator('#site-footer nav > .grid > div');
+  await expect(groups).toHaveCount(3, { timeout: 20_000 });
+  const boxes = await groups.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+  const list = await page.locator('#site-footer nav > .grid').boundingBox();
+  // The three groups start where three of four columns start; the last one ends at the edge.
+  expect(boxes[2].left - boxes[1].left).toBeCloseTo(boxes[1].left - boxes[0].left, 0);
+  expect(boxes[0].right - boxes[0].left).toBeLessThan(list.width / 4);
+  expect(boxes[2].right).toBeCloseTo(list.x + list.width, 0);
+});
+
 test('a plain site has no cards on these pages', async ({ page }) => {
   await open(page, '/speakers', 'plain', 1440);
   await expect(page.locator('.portrait-shelf__plate').first()).toBeVisible({ timeout: 20_000 });
