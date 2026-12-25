@@ -28,6 +28,7 @@ const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { ConsoleError } = require('./http.cjs');
 const { ROLES, normalizeEmail, requireOwner, toMillis, validOrgId } = require('./access.cjs');
 const { takeSlot } = require('./rateLimit.cjs');
+const { markTeamChange } = require('./teamSync.cjs');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPIRES_IN_DAYS = 7;
@@ -241,6 +242,7 @@ async function acceptInvite({ db, now = Date.now }, { body, user }) {
       tx.create(memberRef, { uid: user.uid, email: user.email, role, joinedAt: new Date(at) });
     }
     tx.update(inviteRef, { status: 'accepted', acceptedBy: user.uid, acceptedAt: new Date(at) });
+    markTeamChange(db, tx);
     return { body: { organization: { id: orgRef.id, name: org.data().name }, role } };
   });
 }
@@ -265,6 +267,7 @@ async function withdrawInvite({ db, now = Date.now }, { body, user }) {
     if (status === 'accepted') throw new ConsoleError(410, 'invite-used', 'This invite was already used. Reload the page to see the team.');
     if (status !== 'pending') throw notOpen();
     tx.update(inviteRef, { status: 'withdrawn', withdrawnBy: user.uid, withdrawnAt: new Date(now()) });
+    markTeamChange(db, tx);
   });
   return { body: { inviteId, withdrawn: true } };
 }

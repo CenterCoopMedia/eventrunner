@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { test } = require('node:test');
 const { makeFakeDb, makeReq, makeRes } = require('./fakes.cjs');
-const { emailReconcileHandler, reconcileEmails } = require('./emailReconcile.cjs');
+const { emailReconcileHandler, reconcileEmails, startEmailReconcile } = require('./emailReconcile.cjs');
 
 const REPO = 'CenterCoopMedia/eventrunner';
 const NOW = Date.parse('2026-12-01T12:00:00Z');
@@ -515,4 +515,33 @@ test('a digest covers at most 400 misses and says how many go in the next one', 
   assert.match(alerts[0].message.summary, / 10 more owed misses go in the next digest\.$/);
   const second = await reconcileEmails(deps, { closedIssues: [] });
   assert.deepEqual([second.alerted.length, second.unsent.length, alerts.length], [10, 0, 2]);
+});
+
+test('a start asks for the closes since the last clean run, and for every close once a day', async () => {
+  const { deps, db } = setup({});
+  const asked = [];
+  const start = (at) => startEmailReconcile({ db, now: () => at, dispatchWorkflow: async (...args) => { asked.push(args); } });
+  await start(NOW);
+  await reconcileEmails(deps, { closedIssues: [] });
+  await start(NOW + 10 * MIN);
+  // A run that read only the later closes moves the cursor and is not the daily one.
+  const later = new Date(NOW - 10 * MIN).toISOString();
+  await reconcileEmails({ ...deps, now: () => NOW + 10 * MIN }, { closedIssues: [], closesSince: later });
+  await start(NOW + 20 * MIN);
+  await start(NOW + 24 * 60 * MIN);
+  assert.deepEqual(asked, [
+    ['emailReconcile', undefined], ['emailReconcile', later], ['emailReconcile', new Date(NOW).toISOString()], ['emailReconcile', undefined],
+  ]);
+});
+
+test('a run that leaves an alert owed does not move the start of the next read', async () => {
+  const { deps, db } = setup({
+    [`problem_report_receipts/${id('b')}`]: receipt(30),
+    'email_reconcile_state/cursor': { checkedThrough: new Date(NOW - 20 * MIN), allClosesAt: new Date(NOW - 60 * MIN) },
+  }, { failAlert: true });
+  const closesSince = new Date(NOW - 20 * MIN).toISOString();
+  await reconcileEmails(deps, { closedIssues: [], closesSince });
+  const asked = [];
+  await startEmailReconcile({ db, now: () => NOW, dispatchWorkflow: async (name, since) => { asked.push(since); } });
+  assert.deepEqual(asked, [closesSince]);
 });

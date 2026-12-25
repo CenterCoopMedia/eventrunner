@@ -96,9 +96,11 @@ reach the page.
 `.github/workflows/email-reconcile.yml` runs every 10 minutes: the
 Console's `runEmailReconcileDispatch` Cloud Scheduler job dispatches it.
 The workflow has no schedule of its own, because GitHub drops many
-scheduled runs. It sends the report issues closed in the last 30 days by
-someone with write or admin permission to the Console function
-`emailReconcile`, with the job's GitHub OIDC token (audience
+scheduled runs. It sends the report issues closed by someone with write or
+admin permission since the last run that left no alert owed (`closes_since`)
+to the Console function `emailReconcile`. Once a day, and in a manual run
+without `closes_since`, it sends those of the last 30 days. It calls the
+function with the job's GitHub OIDC token (audience
 `eventrunner-email-reconcile`). The function looks at receipts and closes
 older than 10 minutes, back to the earlier of two days ago and the end of
 the last run that left no alert owed (`email_reconcile_state/cursor`).

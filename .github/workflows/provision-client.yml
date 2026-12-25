@@ -14,8 +14,8 @@ name: Provision client
 # `actions: write`. That token cannot create an Environment, so
 # scripts/provision-client.cjs uses the provisioner's App for that.
 #
-# A dispatch with team_sync (the console's Cloud Scheduler job in
-# console/functions/src/workflowDispatch.cjs) runs the team sync instead
+# A dispatch with team_sync (the console starts it after a team change and
+# once a day, console/functions/src/teamSync.cjs) runs the team sync instead
 # (issue #839): console team changes after a build reach each built site's
 # operator and staff lists. It lives in this workflow because the provisioner's
 # Workload Identity condition names it.
@@ -76,7 +76,7 @@ on:
         type: boolean
         default: false
       team_sync:
-        description: Run only the team sync. The console's Cloud Scheduler job starts this every 15 minutes.
+        description: Run only the team sync. The console starts this after a team change and once a day.
         required: false
         type: boolean
         default: false

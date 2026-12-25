@@ -17,8 +17,10 @@ name: Email reconcile
 # The console's Cloud Scheduler job (console/functions/src/workflowDispatch.cjs)
 # dispatches this workflow. It has no `schedule:` trigger, because GitHub's cron
 # dropped most runs and a second trigger doubled the rest. The console
-# checks back to its last clean run (see emailReconcile.cjs), so this job sends
-# every report close from the 30 days a receipt is kept. Until an operator
+# checks back to its last clean run (see emailReconcile.cjs) and gives that time
+# as closes_since, so this job reads only the later closes. Once a day, and in a
+# manual run without closes_since, it reads every report close from the 30 days a
+# receipt is kept. Until an operator
 # sets the cursor every run is a dry run, which ends with a warning and a job
 # summary. A manual run with start_from (an ISO time) sets the cursor there
 # and runs live; dry_run lists what would alert and changes nothing.
@@ -33,6 +35,11 @@ on:
         default: false
       start_from:
         description: With no cursor yet, start live checks from this ISO time (for example 2026-12-02T04:48:00Z).
+        required: false
+        type: string
+        default: ''
+      closes_since:
+        description: Read only the report issues closed since this ISO time. The console sets it. Leave empty for the last 30 days.
         required: false
         type: string
         default: ''
@@ -63,6 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run == true }}
           START_FROM: ${{ inputs.start_from }}
+          CLOSES_SINCE: ${{ inputs.closes_since }}
         run: |
           set -euo pipefail
           if [ -z "$CONSOLE_PUBLIC_URL" ]; then
@@ -70,7 +78,7 @@ jobs:
             exit 1
           fi
           # Receipts last 30 days (RECEIPT_TTL_MS); an older close has no receipt to email.
-          since=$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          since=$(date -u -d "${CLOSES_SINCE:-30 days ago}" +%Y-%m-%dT%H:%M:%SZ)
           gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=closed&since=$since&per_page=100" --jq '.[]
               | select(.pull_request == null and .closed_at >= "'"$since"'")
               | select((.body // "") | startswith("<!-- eventrunner-report:er_"))
@@ -106,9 +114,10 @@ jobs:
           echo "::add-mask::$token"
           order_token=$(oidc eventrunner-order-email-check)
           echo "::add-mask::$order_token"
-          jq -s --arg orderCheckToken "$order_token" --argjson dryRun "$DRY_RUN" --arg startFrom "$START_FROM" \
+          jq -s --arg orderCheckToken "$order_token" --argjson dryRun "$DRY_RUN" --arg startFrom "$START_FROM" --arg closesSince "$CLOSES_SINCE" \
             '{closedIssues: ., orderCheckToken: $orderCheckToken, dryRun: $dryRun}
-              + (if $startFrom == "" then {} else {startFrom: $startFrom} end)' checked.jsonl > reconcile.json
+              + (if $startFrom == "" then {} else {startFrom: $startFrom} end)
+              + (if $closesSince == "" then {} else {closesSince: $closesSince} end)' checked.jsonl > reconcile.json
           status=$(curl -sS -o result.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
             --data-binary @reconcile.json "${CONSOLE_PUBLIC_URL%/}/api/emailReconcile")

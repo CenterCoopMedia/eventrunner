@@ -16,6 +16,7 @@ const { PROVIDERS, connectionChanging } = require('../console/functions/src/conn
 const { ACCOUNT_COLLECTION, STATE_COLLECTION, DELETION_COLLECTION, connectionSecretId, deleteStoredConnection } = require('../console/functions/src/connections.cjs');
 const { deleteStripeRoutes, stripeRoutes } = require('../console/functions/src/stripeWebhooks.cjs');
 const { GITHUB_HEADERS, installationToken } = require('../console/functions/src/buildDispatch.cjs');
+const { markTeamChange } = require('../console/functions/src/teamSync.cjs');
 const { retryHttp, transientStatus, transportError } = require('../console/functions/src/retryHttp.cjs');
 const { requiredRecords } = require('./provision-client.cjs');
 
@@ -404,6 +405,8 @@ async function restore(ctx) {
     tx.set(buildRef(ctx), {
       decommission: runRecord(ctx, 'restore', 'done'),
     }, { merge: true });
+    // The team sync skipped this site while it was archived.
+    markTeamChange(ctx.deps.db, tx);
   });
 }
 

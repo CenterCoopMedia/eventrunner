@@ -2331,6 +2331,37 @@ test('a team sync skips a site with no project and still succeeds', async () => 
   assert.deepEqual(warnings, ['team sync: a2 skipped: the build record has no project']);
 });
 
+test('a finished build and each saved team change are owed until a sync without a failure', async () => {
+  const fake = setup();
+  const owed = () => {
+    const { change = null, synced = null } = fake.db.read('team_sync/state') || {};
+    return change !== synced;
+  };
+  const sync = async () => assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(owed(), true, 'the sync skips a site during its build');
+  await sync();
+  assert.equal(owed(), false);
+  const version = () => memberVersion(fake.db, 'cara');
+  const { inviteId } = await invite(fake, 'dee@example.org', 'editor');
+  assert.equal(owed(), false, 'an invite gives no access before the person accepts it');
+  for (const change of [
+    () => join(fake, 'cara@example.org', 'owner'),
+    async () => changeMemberRole({ db: fake.db }, { body: { orgId: 'o1', uid: 'cara', role: 'editor', expectedVersion: await version() }, user: ANA }),
+    async () => removeMember({ db: fake.db }, { body: { orgId: 'o1', uid: 'cara', expectedVersion: await version() }, user: ANA }),
+    () => withdrawInvite({ db: fake.db, now: fake.deps.now }, { body: { orgId: 'o1', inviteId }, user: ANA }),
+  ]) {
+    await change();
+    assert.equal(owed(), true);
+    await sync();
+    assert.equal(owed(), false);
+  }
+  await join(fake, 'cara@example.org', 'editor');
+  for (const uid of ['ana', 'bo']) await fake.db.doc(`organizations/o1/members/${uid}`).delete();
+  assert.equal(await syncTeams({ deps: fake.deps }), 1);
+  assert.equal(owed(), true);
+});
+
 test('a team sync never removes the last client operator or a support account', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);

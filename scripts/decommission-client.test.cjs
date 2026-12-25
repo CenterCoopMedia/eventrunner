@@ -308,6 +308,7 @@ test('restore re-releases the saved version and restores the status', async () =
   assert.equal(await s.run('restore'), 0);
   assert.equal(s.db.read('applications/a1').status, 'launched');
   assert.equal(s.db.read('applications/a1').purgeAfter, null);
+  assert.ok(s.db.read('team_sync/state').change, 'team changes made while the site was archived are owed');
   assert.equal(s.db.read('applications/a1').archive, null);
   assert.equal(s.state.release.type, 'DEPLOY');
   assert.equal(s.state.release.version.name, VERSION);
