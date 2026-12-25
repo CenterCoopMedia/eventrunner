@@ -933,13 +933,26 @@ test('an imported ticket of a revoked account is refused, and another source sta
 });
 
 test('a wrong-day scan offers the imported ticket of the same person', async () => {
+  // A list can hold the whole name in one column.
+  const fullName = `${ticket.firstName} ${ticket.lastName}`;
+  for (const [name, offered] of [[{}, true], [{ firstName: fullName, lastName: null }, true], [{ firstName: 'Someone', lastName: null }, false]]) {
+    const db = dbFor({
+      'config/event': EVENT_DAYS, 'tickets/ticket-1': { ...ticket, dayIds: ['two'] },
+      'tickets/SHEET-7': { ...ticket, externalId: 'SHEET-7', orderId: 'SHEET-7', provider: 'manual', ticketClass: 'Member', ...name },
+    });
+    const scan = await call(checkInAt(db, '2027-05-13T14:00:00Z'), { action: 'checkIn', ticketId: 'ticket-1' });
+    assert.equal(scan.body.result, 'wrong_day');
+    assert.deepEqual(scan.body.otherTicket ?? null, offered ? { id: 'SHEET-7', ticketClass: 'Member' } : null);
+  }
+});
+
+test('the organizer sees how many imported tickets the capacity does not count', async () => {
   const db = dbFor({
-    'config/event': EVENT_DAYS, 'tickets/ticket-1': { ...ticket, dayIds: ['two'] },
-    'tickets/SHEET-7': { ...ticket, externalId: 'SHEET-7', orderId: 'SHEET-7', provider: 'manual', ticketClass: 'Member' },
+    'tickets/SHEET-7': sheetTicket, 'tickets/SHEET-8': { ...sheetTicket, externalId: 'SHEET-8', status: 'pending_info' },
+    'tickets/SHEET-9': { ...sheetTicket, externalId: 'SHEET-9', status: 'cancelled' },
   });
-  const scan = await call(checkInAt(db, '2027-05-13T14:00:00Z'), { action: 'checkIn', ticketId: 'ticket-1' });
-  assert.equal(scan.body.result, 'wrong_day');
-  assert.deepEqual(scan.body.otherTicket, { id: 'SHEET-7', ticketClass: 'Member' });
+  assert.equal((await call(admin(db), { action: 'catalog' })).body.importedTickets, 2);
+  assert.equal((await call(admin(dbFor()), { action: 'catalog' })).body.importedTickets, 0);
 });
 
 test('My tickets preserves manual and Eventbrite claimed-ticket access', async () => {

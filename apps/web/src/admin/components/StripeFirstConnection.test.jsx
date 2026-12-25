@@ -38,8 +38,10 @@ describe('StripeFirstConnection', () => {
     const { goTo, actions } = show({ stripeStart: at(null), startStripe: { url: STRIPE_PAGE } });
     fireEvent.click(await screen.findByRole('button', { name: 'Connect Stripe' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Change to Stripe ticket sales?' }));
-    dialog.getByText('Tickets that you imported stay valid at check-in.');
-    dialog.getByText('You cannot change back to spreadsheet tickets here.');
+    dialog.getByText('Tickets that you imported stay valid at check-in, and you can go on importing spreadsheets.');
+    dialog.getByText(/To use only your spreadsheet, leave them off\.$/);
+    dialog.getByText(/^The site’s register button goes away\./);
+    dialog.getByText('You cannot undo this change here.');
     expect(actions()).toEqual(['stripeStart']);
     fireEvent.click(dialog.getByRole('button', { name: 'Continue to Stripe' }));
     await waitFor(() => expect(goTo).toHaveBeenCalledWith(STRIPE_PAGE));
@@ -164,7 +166,7 @@ describe('StripeFirstConnection', () => {
 
   it('says plainly that Stripe is not connected after a disconnect, with the way back', async () => {
     show({ stripeStart: { provider: 'manual', start: { state: 'ended', changes: true, displayName: 'NC Local' } } });
-    await screen.findByText(/^Stripe is not connected\. Paid ticket sales are closed\..*still changes to Stripe ticket sales with its next update/);
+    await screen.findByText(/^Stripe is not connected\. Paid ticket sales are closed\..*still changes to Stripe ticket sales with its next update, and its register button then goes away\. To stop that, contact support\./);
     fireEvent.click(screen.getByRole('button', { name: 'Connect Stripe again' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });

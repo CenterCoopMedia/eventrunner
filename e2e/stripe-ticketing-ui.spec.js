@@ -381,14 +381,16 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await page.unroute(/\/generated\/eventConfig\.js/);
     let provider = 'manual';
     let start = null;
-    await mockEndpoint(page, 'getTicketingStatus', async () => ({ provider, webhookSupported: false, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } }));
+    let connection = { connectionEnded: true, reconnect: 'waiting', missing: ['identity', 'bank'] };
+    const stripeAccount = { chargesEnabled: false, name: 'Synthetic Newsroom', missing: ['identity', 'bank'] };
+    await mockEndpoint(page, 'getTicketingStatus', async () => ({ provider, ...(provider === 'stripe' ? { stripeAccount } : {}), webhookSupported: false, webhookRegisteredAt: null, lastDeliveryAt: null, queue: { pending: 0, exhausted: 0 } }));
     await mockEndpoint(page, 'ticketingListTickets', async () => ({ tickets: [], nextCursor: null }));
     await mockEndpoint(page, 'ticketingCommerceAdmin', async (body) => {
       if (body.action === 'startStripe') return { url: 'https://connect.stripe.com/oauth/authorize?state=site_x' };
       if (body.action === 'finishStripe') start = { state: 'moving', displayName: 'Synthetic Newsroom' };
       if (body.action === 'orders') return { orders: [], nextCursor: null };
       if (body.action === 'tickets') return { tickets: [], nextCursor: null };
-      if (body.action === 'catalog') return { provider: 'stripe', mode: 'test', catalog: null, inventory: { held: 0, sold: 0 }, connectionEnded: false, reconnect: null };
+      if (body.action === 'catalog') return { provider: 'stripe', mode: 'test', catalog: null, inventory: { held: 0, sold: 0 }, importedTickets: 120, ...connection };
       return { provider, start, ...(body.action === 'finishStripe' ? { connected: true } : {}) };
     });
     await page.route('https://connect.stripe.com/**', (route) => route.fulfill({
@@ -421,8 +423,27 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     provider = 'stripe';
     start = null;
     await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Stripe sales', exact: true })).toBeVisible();
+    const sales = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Stripe sales', exact: true }) });
+    await expect(sales.getByText('Imported tickets, not in the capacity')).toBeVisible();
     await expect(panel).toHaveCount(0);
+    // The list stays usable after the change.
+    await expect(page.getByRole('heading', { name: 'Import tickets from a CSV' })).toBeVisible();
+    await expect(page.getByLabel('CSV file')).toBeEnabled();
+    // Paid sales begin closed, and nothing promises that they open by themselves while ticket sales are off.
+    await expect(sales.getByText(/cannot take payments yet.*a bank account for payouts\. Add this in your Stripe Dashboard\.$/)).toBeVisible();
+    await expect(sales.getByText('Stripe account: Synthetic Newsroom')).toBeVisible();
+    await expect(sales.getByRole('button', { name: 'Pause sales' })).toHaveCount(0);
+    await assertPageFits(page, 'after the change');
+    await screenshot(page, `stripe-first-after-${width}`, sales);
+    connection = { connectionEnded: false, reconnect: null, missing: [] };
+    stripeAccount.chargesEnabled = true;
+    await page.reload();
+    await expect(sales.getByText('Imported tickets, not in the capacity')).toBeVisible();
+    await expect(sales.getByText(/cannot take payments yet/)).toHaveCount(0);
+    await screenshot(page, `stripe-first-open-${width}`, sales);
+    await page.getByText('Ticket settings', { exact: true }).click();
+    await expect(page.getByText('Imported tickets (120) are not counted here. Enter the places that are left for this site to sell.')).toBeVisible();
+    await screenshot(page, `stripe-first-settings-${width}`, page.locator('.planner-fields').first());
   });
 
   test('reopening sales updates an unedited catalog editor without an unsaved-edits warning', async ({ page }) => {

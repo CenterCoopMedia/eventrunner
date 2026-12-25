@@ -745,9 +745,29 @@ The workspace follows the deployment's configured provider ([`CLIENT_ONBOARDING.
 - **Manual / CSV import**: Upload a spreadsheet, map its columns to attendee fields, preview the import as a dry run, then commit it. A malformed quoted field shows the CSV syntax error; choose a corrected file before previewing.
 - **None**: Nothing to configure.
 
-**Change from spreadsheet tickets to Stripe.** On a site that uses CSV import, an Owner can select **Connect Stripe** under **Sell tickets with Stripe** at the end of the page, and approve on Stripe's page. Import your last file first, because you cannot import a spreadsheet after the change, and you cannot change back on this page. The panel names the connected account and says where the change is. The site can change at once, which takes up to an hour, or with its next update. Until then, spreadsheet tickets work as before. After the change, imported tickets stay valid at check-in. Ticket sales stay closed until you add ticket types, publish them and turn on **Ticket sales**. If the panel says that we could not finish, connect Stripe again. If the account is disconnected before the change, the panel says **Stripe is not connected** and shows **Connect Stripe again**. An Editor sees the same messages without the button.
+**Change from spreadsheet tickets to Stripe.** An Owner can do this on the Ticketing page. See [Connect Stripe to a site that began with a spreadsheet](#connect-stripe-to-a-site-that-began-with-a-spreadsheet).
 
 Ticket records are server-only in Firestore. Every list, search, import, and commerce action goes through an authenticated endpoint; even an admin browser cannot read the commerce collections directly.
+
+### Connect Stripe to a site that began with a spreadsheet
+
+This guide is for an Owner of a site that imports its ticket list. You can start to sell tickets and keep your list. Every ticket that you imported stays valid.
+
+1. **Open the page.** Go to **Registration and tickets → Ticketing**. **Sell tickets with Stripe** is at the end of the page. An Editor sees the same messages without the button.
+2. **Connect your account.** Select **Connect Stripe**, read the question, then select **Continue to Stripe**. Sign in with the Stripe account that the money should go to. If you say no on Stripe's page, nothing changes.
+3. **Wait for the change.** The panel names the connected account and says where the change is. The site can change at once, which takes up to an hour, or with its next update. Until then, everything works as before, and you can leave the page. If the panel says that we could not finish, connect Stripe again. If the account is disconnected before the change, the panel says **Stripe is not connected** and shows **Connect Stripe again**.
+4. **Look at the Stripe sales panel.** After the change it shows the name of your account. If Stripe does not allow payments on it yet, the panel says what is missing. Visitors cannot buy paid tickets until you finish that in the Stripe Dashboard.
+5. **Add your ticket types.** Open **Ticket settings** and enter names, prices and your refund policy. **Event capacity** counts only the tickets that this site sells or issues. If your room has 200 places and you imported 120 tickets, enter 80. The **Stripe sales** panel shows how many tickets you imported.
+6. **Choose who approves buyers.** If **Automatic ticket approval** is off under **Features**, you approve each buyer under **Attendees**. Turn it on to approve everybody who claimed a paid ticket or an imported ticket. This also approves the people who wait for you now, and approved people can see the attendee list.
+7. **Open sales.** In **Ticket settings**, check **Commercial terms are approved for this event**, turn on **Publish tickets** and **Ticket sales**, then select **Save ticket settings**. The ticket button then shows on your site.
+
+**Your register button.** It goes away when the site changes to Stripe, and people can no longer register with an account alone. The ticket button takes its place after step 7.
+
+**People with two tickets.** A person with an imported ticket can also buy one. Both tickets are valid. If you cancel or refund one, the other one still lets the person in.
+
+**To use only your list.** You do not have to sell tickets. Leave **Publish tickets** and **Ticket sales** off, and go on importing your list at the end of the same page. If you published tickets already, turn off both and save. **Pause sales** alone leaves the ticket button on your site. You cannot undo the change to Stripe yourself. If you want your register button back, contact support.
+
+**Two Owners at the same time.** The site keeps the account of the Owner who finishes first and tells the other one.
 
 ### Sync all tickets and create an account
 
@@ -785,7 +805,7 @@ On the ticket page a buyer chooses a quantity with minus and plus buttons. The b
 
 **Orders** searches purchaser email or order reference and filters by **Payment state** and **Refund state**. Open the order reference for **Order details**. **Admission tickets** searches attendee name, email or ticket code and filters by ticket type, admission, claim, and check-in state. **Load more orders** and **Load more tickets** continue the current submitted search. You can type a full name in any order and without accents: `nunez ana` finds Ana Núñez.
 
-If you imported tickets before the site began to sell its own, they stay valid. They are in **Admission tickets** with **Imported** in place of an order, attendees see them in `/tickets/mine`, and staff check them in with the same code field. Open **View ticket** to change one:
+If you imported tickets before the site began to sell its own, they stay valid. You can import more under **Import tickets from a CSV** at the end of the page. An import never changes a ticket that the site sold. They are in **Admission tickets** with **Imported** in place of an order, attendees see them in `/tickets/mine`, and staff check them in with the same code field. Open **View ticket** to change one:
 
 - **Correct attendee** changes the names and the email, with a reason. A claimed or checked-in ticket keeps its email.
 - **Cancel ticket** takes admission away, for a ticket that was sold on or refunded somewhere else. Give a reason and confirm. You cannot undo it. An operator must cancel a checked-in ticket. The site refunds no money and sends no email about it, so tell the ticket holder yourself.

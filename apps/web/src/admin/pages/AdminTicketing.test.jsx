@@ -370,6 +370,30 @@ describe('AdminTicketing', () => {
     expect(screen.queryByText('Paid sales unverified')).not.toBeInTheDocument();
   });
 
+  it('keeps the spreadsheet import on a site that sells with Stripe, and reads the lists again after it', async () => {
+    let imported = 2;
+    callMock.mockImplementation(async (name, body) => {
+      if (name === 'getTicketingStatus') return { ...STATUS, provider: 'stripe', stripeAccount: null };
+      if (name === 'ticketingImportCsv') {
+        if (!body.dryRun) imported = 3;
+        return { rows: [], created: 1, updated: 0, confirmationVersion: 'v1', summary: { create: 1, update: 0, invalid: 0, duplicate: 0, conflict: 0 } };
+      }
+      if (body.action === 'catalog') return { mode: 'test', catalog: null, inventory: { held: 0, sold: 0 }, importedTickets: imported };
+      if (body.action === 'orders') return { orders: [], nextCursor: null };
+      if (body.action === 'tickets') return { tickets: [], nextCursor: null };
+      throw new Error(`unexpected call: ${name}`);
+    });
+    renderTicketing();
+    const count = (await screen.findByText('Imported tickets, not in the capacity')).parentElement;
+    expect(count).toHaveTextContent(/2$/);
+    fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [csvFile('email,id\nada@example.org,1\n')] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview import' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import 1 tickets' }));
+    await screen.findByText(/^Imported: 1 new, 0 updated\./);
+    await waitFor(() => expect(count).toHaveTextContent(/3$/));
+    expect(callMock.mock.calls.filter(([, body]) => body.action === 'tickets')).toHaveLength(2);
+  });
+
   it('retries an initial Stripe catalog failure in place and clears the stale error', async () => {
     let catalogCalls = 0;
     let resolveCatalog;
