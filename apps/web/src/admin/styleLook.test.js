@@ -68,7 +68,7 @@ describe('styleLook', () => {
     const { changes } = styleLook(toForm(THEME));
     expect(changes.map((change) => change.field).sort()).toEqual([
       'buttons', 'cards', 'fonts.heading', 'fonts.body', 'fonts.data', 'fonts.mono', 'fullWidthHeadlines', 'headlineAccent',
-      'hideHeroMark', 'loadingScreen', 'motifMotion', 'motifSet', 'movement', 'nameplateMark', 'scheduleLayout', 'sectionBand', 'setDividers', 'texture',
+      'hideHeroMark', 'loadingScreen', 'motifMotion', 'motifSet', 'movement', 'nameplateMark', 'scheduleLayout', 'sectionBand', 'sessionPage', 'setDividers', 'texture',
     ].sort());
     expect(styleLook(styleLook(toForm(THEME)).next).changes).toEqual([]);
   });

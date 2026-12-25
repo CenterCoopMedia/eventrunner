@@ -14,6 +14,7 @@ import { setDeviceBookmarked } from '../../lib/deviceBookmarkChanges.js';
 import { useDeviceBookmarks } from '../../hooks/useDeviceBookmarks.js';
 import { useSessionAccessRefusal } from '../../hooks/useSessionAccessRefusal.js';
 import { ticketAccessState, ticketAccessText } from '../../lib/ticketAccess.js';
+import { quietActionClass } from '../controlClasses.js';
 import { rowActionClass } from './sessionActionClass.js';
 import TicketAccessNote from './TicketAccessNote.jsx';
 import ActionIcon, { iconActionClass } from './ActionIcon.jsx';
@@ -28,9 +29,12 @@ import { isUnconfirmedError, noConnection } from '../../lib/authedWrite.js';
  * `readOnly` states a save and takes no press: the list that this device keeps
  * of My schedule, while the account has not answered.
  *
- * @param {{ session: { id: string }, bookmarked?: boolean, iconOnly?: boolean, readOnly?: boolean }} props
+ * `boxed` draws the control as a button, where it leads the session's page.
+ *
+ * @param {{ session: { id: string }, bookmarked?: boolean, iconOnly?: boolean, boxed?: boolean, readOnly?: boolean }} props
  */
-export default function BookmarkAction({ session, bookmarked = false, iconOnly = false, readOnly = false }) {
+export default function BookmarkAction({ session, bookmarked = false, iconOnly = false, boxed = false, readOnly = false }) {
+  const shape = iconOnly ? iconActionClass : boxed ? quietActionClass : rowActionClass;
   const { user } = useAuth();
   const { attendeeAccess, profileReady, profileFailed } = useProfile();
   const { text } = usePublicLanguage();
@@ -120,7 +124,7 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
   const signInLabel = text('Sign in to save sessions', 'Inicia sesión para guardar sesiones');
   if (!readOnly && !profileLoading && deviceOnly && !device.available && !user) {
     return (
-      <Link to="/signin" className={iconOnly ? iconActionClass : rowActionClass} title={iconOnly ? signInLabel : undefined}>
+      <Link to="/signin" className={shape} title={iconOnly ? signInLabel : undefined}>
         {iconOnly ? <><ActionIcon name="bookmark" /><span className="sr-only">{signInLabel}</span></> : signInLabel}
       </Link>
     );
@@ -134,7 +138,7 @@ export default function BookmarkAction({ session, bookmarked = false, iconOnly =
   const button = (
     <button
       type="button"
-      className={iconOnly ? iconActionClass : rowActionClass}
+      className={shape}
       data-held-slot=""
       onClick={onClick}
       aria-disabled={readOnly || pending || importing || profileLoading || closed || undefined}

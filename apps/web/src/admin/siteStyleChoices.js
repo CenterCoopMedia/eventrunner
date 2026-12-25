@@ -48,6 +48,10 @@ const CHOICES = {
     { value: 'list', name: 'List', summary: 'One ruled line per session, with a time and track grid on wide screens, as now.', shapes: [[4, 8, 56, 1], [4, 11, 8], [16, 11, 36], [4, 20, 56, 1], [4, 23, 8], [16, 23, 30], [4, 32, 56, 1]] },
     { value: 'cards', name: 'Session cards', summary: 'Each session on a card with its format, speakers’ faces and a large start time beside it. Search, days and formats stay in one bar at the top.', shapes: [[4, 4, 56, 5, 'faint'], [4, 13, 12, 5], [20, 12, 40, 11, 'outline'], [4, 27, 12, 5], [20, 26, 40, 11, 'outline']] },
   ],
+  sessionPage: [
+    { value: 'save-last', name: 'Save after the description', summary: 'The link to copy stands under the title. Save, calendar and reactions follow the description, as now.', shapes: [[8, 5, 34, 5], [8, 13, 14, 5, 'outline'], [8, 22, 48], [8, 26, 44], [8, 32, 10], [22, 32, 10]] },
+    { value: 'save-first', name: 'Save under the title', summary: 'Save is a button under the title, with the calendar and the link to copy beside it. Reactions follow the description.', shapes: [[8, 5, 34, 5], [8, 13, 14, 5, 'outline'], [26, 14, 10], [40, 14, 10], [8, 24, 48], [8, 28, 44], [8, 32, 40]] },
+  ],
 };
 
 /** Field → legend, in the order the form shows them. */
@@ -59,6 +63,7 @@ export const SITE_STYLE_LEGENDS = Object.freeze({
   buttons: 'Buttons',
   headlineAccent: 'Headline accent',
   scheduleLayout: 'Schedule layout',
+  sessionPage: 'Session page',
 });
 
 export const SITE_STYLE_CHOICES = Object.freeze(CHOICES);

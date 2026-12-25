@@ -23,6 +23,7 @@ import SessionMaterialsList from '../components/SessionMaterialsList.jsx';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
 import { longestWord } from '../lib/longestWord.js';
 import { sessionCancelled, sessionPlainTitle } from 'shared/sessionCancelled';
+import { resolveSiteStyle } from 'shared/themeAppearance';
 import { sessionRoom } from 'shared/venue';
 import { sessionStateOf } from '../lib/scheduleState.js';
 import { formatSessionTimeRange } from '../lib/sessionTime.js';
@@ -58,7 +59,8 @@ function NotFoundState({ search }) {
 export default function SessionDetail() {
   const { language, text } = usePublicLanguage();
   const { sessionId } = useParams();
-  const { eventConfig, features } = useEventConfig();
+  const { eventConfig, features, theme } = useEventConfig();
+  const saveFirst = resolveSiteStyle(theme).sessionPage === 'save-first';
   const { timeConfig, zoneSwitch } = useScheduleZone(eventConfig);
   const { scheduleData } = useContent();
   const { bookmarkedIds } = useMyBookmarks();
@@ -127,6 +129,12 @@ export default function SessionDetail() {
   // the recording and drops the controls that act on a live event.
   const backIssue = day ? isBackIssue(day, eventConfig, now, scheduleData) : eventIsArchived(eventConfig, now);
 
+  const actions = { surface: 'detail', session, eventConfig, features, bookmarked: bookmarkedIds.has(session.id), backIssue };
+  const share = (
+    <ShareLink className={saveFirst ? '' : 'mt-sm'} asText={saveFirst} path={`/schedule/${encodeURIComponent(session.id)}`} title={session.title}
+      shareLabel={text('Share session', 'Compartir sesión')} copyLabel={text('Copy session link', 'Copiar enlace de la sesión')} />
+  );
+
   return (
     <article>
       <p className="mb-md">
@@ -170,8 +178,12 @@ export default function SessionDetail() {
         ) : null}
         {range ? <ZoneSwitch zoneSwitch={zoneSwitch} /> : null}
         <SpeakerNames speakers={speakerNames} features={features} />
-        <ShareLink className="mt-sm" path={`/schedule/${encodeURIComponent(session.id)}`} title={session.title}
-          shareLabel={text('Share session', 'Compartir sesión')} copyLabel={text('Copy session link', 'Copiar enlace de la sesión')} />
+        {saveFirst ? (
+          <div className="mt-sm flex flex-wrap items-start gap-x-md gap-y-2xs">
+            <SessionActions {...actions} part="keep" />
+            {share}
+          </div>
+        ) : share}
       </header>
 
       {session.description ? (
@@ -185,15 +197,7 @@ export default function SessionDetail() {
           A schedule row carries none of this beyond a bookmark and a way
           in. */}
       <div className="mt-lg">
-        <SessionActions
-          surface="detail"
-          session={session}
-          eventConfig={eventConfig}
-          features={features}
-          bookmarked={bookmarkedIds.has(session.id)}
-          backIssue={backIssue}
-          onReactionsWaitingChange={setReactionsWaiting}
-        />
+        <SessionActions {...actions} part={saveFirst ? 'react' : 'all'} onReactionsWaitingChange={setReactionsWaiting} />
       </div>
 
       {/* While it is held, it marks the page as loading, so the footer stays

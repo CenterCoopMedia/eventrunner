@@ -775,6 +775,18 @@ describe('the staff workflow', () => {
     expect(theme).toMatchObject({ movement: 'lively', loadingScreen: 'off', cards: 'ruled', buttons: 'offset', headlineAccent: 'none', texture: 'grid' });
   });
 
+  it('draws the session page of the draft in the preview', async () => {
+    await import('../../pages/SessionDetail.jsx');
+    await renderBranding(PRESET_THEME);
+    fireEvent.change(getByLabelText('Page'), { target: { value: 'session' } });
+    // The link is the boxed control until Save takes that place.
+    const copy = () => within(frame()).getByRole('button', { name: 'Copy session link' });
+    await waitFor(() => expect(copy()).toHaveClass('border-control'));
+    fireEvent.click(getButton('Look and movement'));
+    fireEvent.click(within(getGroup('Session page')).getByRole('radio', { name: 'Save under the title' }));
+    await waitFor(() => expect(copy()).not.toHaveClass('border-control'));
+  });
+
   it('replays the movement on the preview page and mode already chosen', async () => {
     await renderBranding(PRESET_THEME);
     fireEvent.click(getButton('Look and movement'));
@@ -1078,7 +1090,7 @@ describe('publishing the theme', () => {
     await publish(2);
     const look = sent();
     expect(look).toMatchObject({
-      preset: 'sketchbook', movement: 'gentle', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten', scheduleLayout: 'cards',
+      preset: 'sketchbook', movement: 'gentle', cards: 'sketch', buttons: 'offset', headlineAccent: 'handwritten', scheduleLayout: 'cards', sessionPage: 'save-first',
       nameplateMark: false, sectionBand: 'none', fonts: {}, brandColor: hex('2f5a43'), mode: 'dark',
       logos: { primary: 'branding/logo.svg' },
     });

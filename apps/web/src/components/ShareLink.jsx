@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { copyTextToClipboard } from '../lib/clipboard.js';
 import { publicUrl } from '../lib/publicUrl.js';
 import { inputClass, quietActionClass } from './controlClasses.js';
+import { rowActionClass } from './session/sessionActionClass.js';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 
-function ShareAction({ url, title, shareLabel, copyLabel, className }) {
+function ShareAction({ url, title, shareLabel, copyLabel, asText, className }) {
   const { text } = usePublicLanguage();
   const [busy, setBusy] = useState(false);
   const [copyOnly, setCopyOnly] = useState(false);
@@ -38,7 +39,7 @@ function ShareAction({ url, title, shareLabel, copyLabel, className }) {
 
   return (
     <div className={`flex flex-wrap items-center gap-xs ${className}`}>
-      <button type="button" className={quietActionClass} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={activate}>
+      <button type="button" className={asText ? rowActionClass : quietActionClass} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={activate}>
         {busy ? (native ? text('Opening share options…', 'Abriendo opciones para compartir…') : text('Copying link…', 'Copiando enlace…')) : (native ? shareLabel : copyLabel)}
       </button>
       <p role="status" className="font-data text-caption text-text-secondary">{message}</p>
@@ -52,9 +53,9 @@ function ShareAction({ url, title, shareLabel, copyLabel, className }) {
   );
 }
 
-export default function ShareLink({ path, title, shareLabel = 'Share link', copyLabel = 'Copy link', className = '' }) {
+export default function ShareLink({ path, title, shareLabel = 'Share link', copyLabel = 'Copy link', asText = false, className = '' }) {
   const { urlLanguage } = usePublicLanguage();
   const url = publicUrl(path, { language: urlLanguage });
   // A different public target owns fresh feedback, including late answers.
-  return <ShareAction key={url} url={url} title={title} shareLabel={shareLabel} copyLabel={copyLabel} className={className} />;
+  return <ShareAction key={url} url={url} title={title} shareLabel={shareLabel} copyLabel={copyLabel} asText={asText} className={className} />;
 }

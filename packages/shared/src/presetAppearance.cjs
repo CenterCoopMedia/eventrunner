@@ -161,6 +161,7 @@ const PRESET_APPEARANCE = Object.freeze({
       buttons: 'offset',
       headlineAccent: 'handwritten',
       scheduleLayout: 'cards',
+      sessionPage: 'save-first',
     },
   },
   gallery: {
@@ -183,6 +184,7 @@ const PRESET_APPEARANCE = Object.freeze({
     },
     siteStyle: {
       scheduleLayout: 'cards',
+      sessionPage: 'save-first',
     },
     homeForm: 'wall-label',
   },

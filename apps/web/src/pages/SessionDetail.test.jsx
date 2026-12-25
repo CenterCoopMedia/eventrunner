@@ -89,6 +89,7 @@ function detailElement(
     auth = { user: null },
     profile = { attendeeAccess: false },
     search = '',
+    theme = {},
   } = {},
 ) {
   return (
@@ -96,7 +97,7 @@ function detailElement(
       initialEntries={[`/schedule/${sessionId}${search}`]}
     >
       <EventConfigContext.Provider
-        value={{ eventConfig, features, theme: {}, badges: null, source: 'snapshot' }}
+        value={{ eventConfig, features, theme, badges: null, source: 'snapshot' }}
       >
         <AuthContext.Provider value={auth}>
           <ProfileContext.Provider value={{ status: auth.user ? 'ready' : 'signed-out', profileConfirmed: Boolean(auth.user), profileReady: Boolean(auth.user), ...profile }}>
@@ -329,6 +330,29 @@ describe('SessionDetail', () => {
       profile: { attendeeAccess: true },
     });
     expect(screen.getByRole('group', { name: /session reactions/i })).toBeInTheDocument();
+  });
+
+  it.each([
+    [{ preset: 'civic', sessionPage: 'save-first' }, true],
+    // A site that picked its style before the choice existed keeps its page.
+    [{ preset: 'sketchbook', scheduleLayout: 'cards' }, false],
+    [{}, false],
+  ])('with %o has Save in the head of the page: %s, and the reactions after the description', (theme, first) => {
+    renderDetail('fx-early', {
+      theme,
+      features: { schedule: true, sessionBookmarks: true, sessionReactions: true, icsExport: true },
+      auth: { user: { uid: 'u1' } },
+      profile: { attendeeAccess: true },
+    });
+    const head = screen.getByRole('heading', { level: 1 }).closest('header');
+    const save = screen.getByRole('button', { name: 'Bookmark' });
+    const copy = screen.getByRole('button', { name: 'Copy session link' });
+    expect(head.contains(save)).toBe(first);
+    expect(head).toContainElement(copy);
+    // The one boxed control in the row is the one that leads.
+    expect(save.classList.contains('border-control')).toBe(first);
+    expect(copy.classList.contains('border-control')).toBe(!first);
+    expect(head).not.toContainElement(screen.getByRole('group', { name: /session reactions/i }));
   });
 
   it('renders no materials section when the session has no approved materials', () => {

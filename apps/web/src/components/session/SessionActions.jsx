@@ -65,10 +65,15 @@ function DetailsLink({ session, iconOnly }) {
  * (`iconOnly`) and sets the bookmark in the card's head instead
  * (`withBookmark={false}`, SessionTile).
  *
+ * A session's page on a site with Save under the title draws two parts:
+ * `keep`, with Save as a button, beside the title's facts, and `react`,
+ * the reactions, after the description.
+ *
  * @param {{ session: object, eventConfig: object, features?: object,
  *           bookmarked?: boolean, backIssue?: boolean,
  *           surface?: 'row' | 'detail', iconOnly?: boolean,
  *           withBookmark?: boolean, readOnly?: boolean,
+ *           part?: 'all' | 'keep' | 'react',
  *           onReactionsWaitingChange?: (waiting: boolean) => void }} props
  */
 export default function SessionActions({
@@ -81,23 +86,25 @@ export default function SessionActions({
   iconOnly = false,
   withBookmark = true,
   readOnly = false,
+  part = 'all',
   onReactionsWaitingChange,
 }) {
   const onRow = surface === 'row';
+  const keeps = part !== 'react';
   const live = !backIssue;
   // A cancelled session (#2274) takes nothing new, and the server refuses it.
   // The bookmark stays, because a reader who saved it can still remove it.
   // Their own reaction stays for the same reason.
   const cancelled = sessionCancelled(session);
   const open = live && !cancelled;
-  const showBookmark = withBookmark && live && features.sessionBookmarks;
-  const showCalendar = open && features.icsExport;
+  const showBookmark = keeps && withBookmark && live && features.sessionBookmarks;
+  const showCalendar = keeps && open && features.icsExport;
   const showMaterials = onRow && features.sessionMaterials;
-  const showReactions = !onRow && live && features.sessionReactions;
+  const showReactions = part !== 'keep' && !onRow && live && features.sessionReactions;
   // A recording survives the back issue and needs no feature flag: it is a
   // link an operator typed onto this session, on both surfaces or on
   // neither. `live` deliberately does not gate it — see RecordingLink.
-  const showRecording = Boolean(sessionRecordingUrl(session));
+  const showRecording = keeps && Boolean(sessionRecordingUrl(session));
 
   // On a row the details link is unconditional — a session always has a
   // detail page — so the row always has at least one control and the
@@ -107,7 +114,7 @@ export default function SessionActions({
 
   return (
     <div className={`session-actions flex flex-wrap items-start ${iconOnly ? 'gap-x-2xs' : 'gap-x-md'} gap-y-2xs`}>
-      {showBookmark ? <BookmarkAction session={session} bookmarked={bookmarked} readOnly={readOnly} /> : null}
+      {showBookmark ? <BookmarkAction session={session} bookmarked={bookmarked} boxed={part === 'keep'} readOnly={readOnly} /> : null}
       {showRecording ? <RecordingLink session={session} /> : null}
       {showCalendar ? <CalendarMenu eventConfig={eventConfig} session={session} iconOnly={iconOnly} /> : null}
       {showReactions ? <ReactionGroup session={session} removeOnly={cancelled} onWaitingChange={onReactionsWaitingChange} /> : null}
