@@ -10,7 +10,7 @@
  *
  *   get      the settings, on, off or paused, the next run (when, which
  *            offset, who it would reach, who waits on the 24-hour
- *            cooldown) and the last run
+ *            cooldown), the last run and the last run that emailed anyone
  *   save     new settings: offsets, send time, due date, items. Saving a
  *            change while the schedule is on pauses it
  *   preview  one sample message per offset, with the wording version and
@@ -43,7 +43,7 @@ const {
   loadReminderTemplate,
   requireWritable,
 } = require('../speakers/reminderCore.cjs');
-const { windowOut, lastRunOut, readOpenedSettings, previewSchedule, previewAnswer, afterCommit: commitAnswer } = require('./scheduleCore.cjs');
+const { windowOut, runOut, readOpenedSettings, previewSchedule, previewAnswer, afterCommit: commitAnswer } = require('./scheduleCore.cjs');
 const { ATTENDEE_ACTIONS } = require('./attendeeActions.cjs');
 const {
   SCHEDULES,
@@ -213,7 +213,8 @@ async function getAction({ db, getConfig, now }) {
     quietHours: { ...QUIET_HOURS },
     readinessItems: [...READINESS_ITEMS],
     nextRun: await nextRunFor({ db, schedule, timeZone, nowMs }),
-    lastRun: lastRunOut(runSnap.exists ? runSnap.data() : null),
+    lastRun: runOut(runSnap.data()?.lastRun),
+    lastSend: runOut(runSnap.data()?.lastSend),
   };
 }
 
@@ -441,7 +442,11 @@ function buildHandlers() {
         // then reports that announcement email cannot be sent.
         console.warn('reminderSchedules: the email provider could not be loaded', err);
       }
-      await createReminderSchedulesHandler({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }), provider })(req, res);
+      // One fresh read for each request. An approval of facts from a cached copy
+      // is paused by the next hourly run, which reads the current ones.
+      let config;
+      const getConfig = () => (config ??= getEventConfig({ db, forceRefresh: true }));
+      await createReminderSchedulesHandler({ db, auth: getAuth(), getConfig, provider })(req, res);
     }),
   };
 }

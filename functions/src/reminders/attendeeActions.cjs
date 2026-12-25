@@ -8,7 +8,7 @@
  *   get      the settings and the wording, on, off or paused, the facts the
  *            server builds (start, venue, ticket link), whether announcement
  *            email can be sent, the next run (when, which offset, how many
- *            it would reach) and the last run
+ *            it would reach), the last run and the last run that emailed anyone
  *   save     new offsets, send time and wording. A change while the
  *            schedule is on pauses it
  *   preview  one sample message per offset, rendered as the run renders it,
@@ -175,7 +175,8 @@ async function getAction({ db, getConfig, provider, now }) {
     placeholder: PLACEHOLDER,
     quietHours: { ...QUIET_HOURS },
     nextRun: await nextRunFor({ db, schedule, facts, timeZone, nowMs }),
-    lastRun: core.lastRunOut(runSnap.exists ? runSnap.data() : null),
+    lastRun: core.runOut(runSnap.data()?.lastRun),
+    lastSend: core.runOut(runSnap.data()?.lastSend),
   };
 }
 

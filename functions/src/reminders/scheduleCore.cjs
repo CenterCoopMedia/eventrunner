@@ -15,8 +15,9 @@
  *     historical demo, or after the event. It then takes a lease on
  *     `reminder_schedule_runs/{id}`, so two runs never overlap.
  *   - The run stores its last result on the same document and releases the
- *     lease. A run that emailed anyone, or tried to, writes one
- *     `admin_logs` row.
+ *     lease. A run that emailed anyone, or tried to, also stores it as the
+ *     last send, which later runs with nothing to send leave alone, and
+ *     writes one `admin_logs` row.
  *   - A pause happens once: only while the schedule is still on and still
  *     holds the approval the caller read, so two callers cannot both log
  *     and notify.
@@ -26,6 +27,7 @@ const { MAX_OFFSET_DAYS, planReminders } = require('shared/reminderSchedule');
 const { splitEventDateTime } = require('shared/eventDateTime');
 const { isDayPast } = require('shared/time');
 const { getEventPhase } = require('shared/config');
+const { eventPageUrl } = require('../core/config.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { holdsLease, leaseIsLive, newLeaseToken } = require('../core/lease.cjs');
@@ -196,9 +198,8 @@ function windowOut(window) {
   };
 }
 
-/** The last run as the endpoint returns it. */
-function lastRunOut(data) {
-  const run = data?.lastRun;
+/** A stored run (`lastRun` or `lastSend`) as the endpoint returns it. */
+function runOut(run) {
   if (!run || typeof run !== 'object') return null;
   return {
     startedAt: isoOrNull(run.startedAt),
@@ -237,10 +238,11 @@ async function pauseSchedule({ db, id, normalize, reason, holds = () => true, no
 }
 
 /**
- * Pause a schedule from a run, write the admin log row and tell the
- * operator, all once. The run then sends nothing.
+ * Pause a schedule from a run, write the admin log row and tell the Owners,
+ * who can approve it again, and the operator, all once. The run then sends
+ * nothing.
  */
-async function pauseFromRun({ db, id, normalize, reason, holds, now, log, notifyOperator, title, summary }) {
+async function pauseFromRun({ db, id, normalize, config, reason, holds, now, log, notifyOperator, title, summary }) {
   const paused = await pauseSchedule({ db, id, normalize, reason, holds, nowMs: now() });
   if (paused) {
     await logAdminAction({
@@ -248,10 +250,11 @@ async function pauseFromRun({ db, id, normalize, reason, holds, now, log, notify
       details: { schedule: id, reason, by: 'scheduler' },
     });
     await notifyOperator({
-      kind: 'warning',
+      kind: 'reminders-paused',
       title,
       summary,
       fields: { schedule: id, reason },
+      url: eventPageUrl(config, '/admin/reminders/scheduled'),
       dedupeKey: `reminder-schedule-paused:${id}`,
     });
   }
@@ -274,15 +277,16 @@ async function acquireLease({ db, id, nowMs }) {
 }
 
 /**
- * Store a run's last result and release its lease. A run that outlived its
- * lease records its result but leaves the lease of the run that took over.
+ * Store a run's last result and release its lease. `sent` says the run
+ * emailed anyone, or tried to. A run that outlived its lease records its
+ * result but leaves the lease of the run that took over.
  */
-async function releaseLease({ db, id, token, lastRun }) {
+async function releaseLease({ db, id, token, lastRun, sent = false }) {
   const ref = db.collection(RUNS).doc(id);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const held = holdsLease(snap.exists ? snap.data()?.running : null, token);
-    tx.set(ref, { lastRun, ...(held ? { running: null } : {}) }, { merge: true });
+    tx.set(ref, { lastRun, ...(sent ? { lastSend: lastRun } : {}), ...(held ? { running: null } : {}) }, { merge: true });
   });
 }
 
@@ -341,7 +345,7 @@ async function runSchedule({ id, normalize, sendDue, countsOf, reached, logDetai
     error: result.error ?? null,
   };
   try {
-    await releaseLease({ db, id, token: lease.token, lastRun });
+    await releaseLease({ db, id, token: lease.token, lastRun, sent: reached(result) });
   } catch (err) {
     // The lease runs out on its own.
     log.warn('reminder_schedule_runs stamp failed', err);
@@ -407,7 +411,7 @@ module.exports = {
   planAt,
   calendarDaysUntil,
   windowOut,
-  lastRunOut,
+  runOut,
   loadSchedule,
   pauseSchedule,
   pauseFromRun,

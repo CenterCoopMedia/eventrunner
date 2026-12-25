@@ -8,7 +8,7 @@ A scheduled function sends speaker readiness reminders and attendee pre-event re
 - A ledger records only what was sent, to stop a second send in a window. No run reads it to find work.
 - The scheduler calls the same send paths as the staff speaker reminder and staff announcement, so cooldowns, suppression, unsubscribe handling and send-once claims apply to both.
 - One run at a time, under a lease. Schedule settings are server only and change through a staff endpoint that writes an audit row.
-- A run that cannot send pauses the schedule and tells the operator. Nothing retries in the background. A failed or uncertain send is recorded and not sent again.
+- A run that finds a change since the approval pauses the schedule and tells the site's Owners, who can approve it again, and the operator. Nothing retries in the background. A failed or uncertain send is recorded and not sent again.
 - Every schedule is off by default and sends only wording staff have previewed and approved. A change to the approved wording, the attendee facts, or the shipped copy pauses the schedule until staff approve again.
 - Offsets are calendar days before the anchor at a local send time on the event's clock, with quiet hours overnight.
 

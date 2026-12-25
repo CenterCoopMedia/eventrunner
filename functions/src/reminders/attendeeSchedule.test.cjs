@@ -266,6 +266,12 @@ test('two runs in one window send one email to each registered attendee, on the 
   assert.equal(runs.lastRun.outcome, 'completed');
   assert.equal(runs.lastRun.counts.sent, 0);
   assert.equal(runs.lastRun.sendId, first.sendId);
+  // The run that sent the emails keeps its count, also when nothing is due.
+  assert.equal(runs.lastSend.counts.sent, 2);
+  await run(db, Date.parse('2026-11-25T03:30:00Z'), { box, config });
+  const night = db.read(RUNS, 'attendees');
+  assert.equal(night.lastRun.outcome, 'nothing-due');
+  assert.deepEqual(night.lastSend, runs.lastSend);
 });
 
 test('the next window sends again, with the next number of days', async () => {
@@ -410,6 +416,9 @@ test('a change to the start, the venue or the ticket link pauses the schedule an
   assert.equal(box.mail.length, 0);
   assert.equal(db.read(SCHEDULES, SCHEDULE_ID).pausedReason, 'facts-changed');
   assert.match(tell.events[0].summary, /start, the venue or the ticket link/);
+  // A kind the notifier sends to the Owners, with the page that approves again.
+  assert.equal(tell.events[0].kind, 'reminders-paused');
+  assert.equal(tell.events[0].url, `${SITE}/admin/reminders/scheduled`);
 });
 
 test('a channel that cannot send announcements stops the run before any record or claim', async () => {

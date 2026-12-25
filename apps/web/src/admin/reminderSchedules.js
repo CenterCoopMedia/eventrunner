@@ -50,6 +50,37 @@ export function readOffsetInputs(values, { maxOffsets = 6, maxOffsetDays = 365 }
   return { days: [...days].sort((a, b) => b - a), problem: null };
 }
 
+/** Which reminder day a run served, as the start of what it did. */
+function dayLead(run) {
+  return run.offsetDays ? `the ${run.offsetDays}-day reminder: ` : '';
+}
+
+/** What a run emailed, in parts. `noun` is 'reminder' or 'email'. */
+function sentParts(counts, noun) {
+  const sent = counts.sent ?? 0;
+  const parts = [`sent ${sent} ${sent === 1 ? noun : `${noun}s`}`];
+  if (counts.failed) parts.push(`${counts.failed} could not be emailed`);
+  if (counts.uncertain) parts.push(`${counts.uncertain} may have gone (check the Email log)`);
+  return parts;
+}
+
+/** Whether a completed run found nothing to do: its reminder day was already sent, or reaches nobody. */
+function foundNothing(run) {
+  return !run.reason && !['sent', 'failed', 'uncertain', 'suppressed', 'waiting', 'deferred'].some((key) => run.counts?.[key]);
+}
+
+/**
+ * The last run that emailed anyone, in one sentence, or '' while it is also
+ * the last run. It says only what was sent: a later run dealt with the rest.
+ *
+ * @param {object} data the `get` answer
+ * @param {'reminder'|'email'} noun
+ */
+export function lastSendWords({ lastSend, lastRun, timeZone }, noun) {
+  if (!lastSend || lastSend.startedAt === lastRun?.startedAt) return '';
+  return `Last send ${eventTime(lastSend.finishedAt, timeZone)}: ${dayLead(lastSend)}${sentParts(lastSend.counts, noun).join(', ')}.`;
+}
+
 /** The last run, in one sentence. */
 export function lastRunWords(lastRun, timeZone) {
   if (!lastRun) return 'The schedule has not run yet.';
@@ -58,16 +89,14 @@ export function lastRunWords(lastRun, timeZone) {
   let what;
   switch (lastRun.outcome) {
     case 'completed': {
-      const parts = [`sent ${counts.sent ?? 0} ${counts.sent === 1 ? 'reminder' : 'reminders'}`];
-      if (counts.failed) parts.push(`${counts.failed} could not be emailed`);
-      if (counts.uncertain) parts.push(`${counts.uncertain} may have gone (check the Email log)`);
+      const parts = foundNothing(lastRun) ? ['nothing was left to send'] : sentParts(counts, 'reminder');
       if (counts.waiting) parts.push(`${speakerWord(counts.waiting)} waited on the 24-hour limit`);
       const left = counts.deferred ?? 0;
       if (lastRun.reason === 'quiet-hours') parts.push(`quiet hours began, so ${speakerWord(left)} ${left === 1 ? 'waits' : 'wait'} for the next run`);
       if (lastRun.reason === 'schedule-changed') parts.push(`the schedule changed during the run, so it stopped before ${speakerWord(left)}`);
       if (lastRun.reason === 'window-closed') parts.push(`the reminder day ended during the run, before ${speakerWord(left)}`);
       if (lastRun.reason === 'time-limit') parts.push(`the run reached its time limit, so ${speakerWord(left)} ${left === 1 ? 'waits' : 'wait'} for the next run`);
-      what = `${lastRun.offsetDays ? `the ${lastRun.offsetDays}-day reminder: ` : ''}${parts.join(', ')}`;
+      what = `${dayLead(lastRun)}${parts.join(', ')}`;
       break;
     }
     case 'nothing-due':
@@ -161,10 +190,7 @@ export function attendeeLastRunWords(lastRun, timeZone) {
   let what;
   switch (lastRun.outcome) {
     case 'completed': {
-      const sent = counts.sent ?? 0;
-      const parts = [`sent ${sent} ${sent === 1 ? 'email' : 'emails'}`];
-      if (counts.failed) parts.push(`${counts.failed} could not be emailed`);
-      if (counts.uncertain) parts.push(`${counts.uncertain} may have gone (check the Email log)`);
+      const parts = foundNothing(lastRun) ? ['nothing was left to send'] : sentParts(counts, 'email');
       if (counts.suppressed) parts.push(`${addressWord(counts.suppressed)} unsubscribed during the send`);
       const left = counts.deferred ?? 0;
       if (lastRun.reason === 'quiet-hours') parts.push(`quiet hours began, so ${addressWord(left)} ${left === 1 ? 'waits' : 'wait'} for the next run`);
@@ -173,7 +199,7 @@ export function attendeeLastRunWords(lastRun, timeZone) {
       if (lastRun.reason === 'time-limit') parts.push(`the run reached its time limit, so ${addressWord(left)} ${left === 1 ? 'waits' : 'wait'} for the next run`);
       if (lastRun.reason === 'superseded') parts.push('the send began on an earlier approval, so it stopped and sends no more');
       if (lastRun.reason === 'busy') parts.push('another run held the send, so this run stopped');
-      what = `${lastRun.offsetDays ? `the ${lastRun.offsetDays}-day reminder: ` : ''}${parts.join(', ')}`;
+      what = `${dayLead(lastRun)}${parts.join(', ')}`;
       break;
     }
     case 'nothing-due':

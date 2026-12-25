@@ -40,7 +40,8 @@
  * APPROVED WORDING ONLY. Staff approve a wording version (reminderCore
  * wordingVersion, the version of the wording actually sent). A run whose
  * wording version differs pauses the schedule, writes an admin_logs row,
- * and tells the operator. It sends nothing until staff approve again.
+ * and tells the Owners and the operator. It sends nothing until staff
+ * approve again.
  */
 
 const { READINESS_ITEMS } = require('shared/speakerReadiness');
@@ -270,14 +271,15 @@ async function sendDue({ db, getConfig, sendEmail, notifyOperator, now, log, sch
       db,
       id: SCHEDULE_ID,
       normalize: normalizeSpeakerSchedule,
+      config,
       reason: 'wording-changed',
       holds: (current) => current.approvedWordingVersion === schedule.approvedWordingVersion,
       now,
       log,
       notifyOperator,
       title: 'Scheduled speaker reminders paused',
-      summary: 'The speaker reminder wording is not the wording staff approved, so the schedule sent nothing and is paused. '
-        + 'Staff preview the reminders and approve them again on the Scheduled reminders page.',
+      summary: 'The speaker reminder wording is not the wording that was approved, so the reminders are paused and none go out. '
+        + 'Open the Scheduled reminders page, preview the reminders, then approve them again.',
     });
   }
   const plan = planFor(schedule, timeZone, now());

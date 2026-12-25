@@ -129,6 +129,8 @@ test('two runs in one window send one reminder, with the ledger row made in the 
   assert.equal(rows[0].uid, null);
   const lastRun = db.read(RUNS, 'speakers').lastRun;
   assert.equal(lastRun.outcome, 'completed');
+  assert.equal(lastRun.counts.sent, 0);
+  assert.equal(db.read(RUNS, 'speakers').lastSend.counts.sent, 1, 'the count of the run that sent the reminder stays');
   assert.equal(db.read(RUNS, 'speakers').running, null, 'the lease is released');
 });
 

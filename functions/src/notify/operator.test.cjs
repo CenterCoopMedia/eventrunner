@@ -154,7 +154,7 @@ test('client-actionable alerts reach owners and platform; platform faults stay w
       operatorEmail: 'ops@example.com',
     } } }),
   });
-  for (const kind of ['ticket-order', 'approval-required']) {
+  for (const kind of ['ticket-order', 'approval-required', 'reminders-paused']) {
     sendEmail.calls.length = 0;
     assert.equal((await notifier.notify({ ...EVENT, kind })).delivered, true);
     assert.deepEqual(sendEmail.calls.map((message) => message.to).sort(), ['ops@example.com', 'owner@example.com']);

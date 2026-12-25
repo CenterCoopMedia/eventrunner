@@ -8,6 +8,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const Module = require('node:module');
 const { makeSpeakersDb } = require('../speakers/speakersFake.cjs');
 const { resetTemplateCacheForTest } = require('../email/templates.cjs');
 const { REMINDERS, wordingVersion } = require('../speakers/reminderCore.cjs');
@@ -376,4 +377,56 @@ test('a retried schedule save merges the request again, not the first attempt', 
   assert.equal(db.read(SCHEDULES, 'speakers').sendTime, '11:00');
   assert.deepEqual(db.read(SCHEDULES, 'speakers').offsetsDays, [10, 3]);
   assert.equal(logs(db, 'saveReminderSchedule').at(-1).details.sendTime, '11:00');
+});
+
+test('the preview, the approval and the hourly run read the event settings fresh', async (t) => {
+  const env = { EVENT_EMAIL_PROVIDER: 'console', EVENT_PUBLIC_URL: 'https://site.example.test', EVENT_OPERATOR_NOTIFIER: 'none' };
+  const before = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  // The handlers use the real clock, so the event is always 20 days ahead.
+  const date = new Date(Date.now() + 20 * 24 * HOUR).toISOString().slice(0, 10);
+  const db = seed({
+    'config/event': { ...CONFIG.event, days: [{ id: 'day-1', date, startTime: '09:00', endTime: '17:00' }], venue: { name: 'Old Hall' } },
+    'config/providers': { email: { provider: 'console', messageStream: null, announcementStream: 'announcements' } },
+    'users/a': { email: 'ada@example.test', registrationStatus: 'approved' },
+  });
+  const load = Module._load;
+  t.mock.method(Module, '_load', function (request, ...args) {
+    if (request === '../core/onRequest.cjs') return { onRequest: (_opts, handler) => handler };
+    if (request === 'firebase-functions/v2/scheduler') return { onSchedule: (_opts, handler) => handler };
+    if (request === '../core/firestore.cjs') return { getDb: () => db };
+    if (request === 'firebase-admin/auth') return { getAuth: () => auth };
+    return load.call(this, request, ...args);
+  });
+  const post = async (handler, body) => {
+    const res = { status(code) { res.statusCode = code; return res; }, json(payload) { res.body = payload; return res; }, set() { return res; } };
+    await handler({ method: 'POST', headers: { authorization: 'Bearer staff' }, body }, res);
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    return res.body;
+  };
+  const save = (patch) => db.collection('config').doc('event').set(patch, { merge: true });
+  const { reminderSchedules } = require('./schedules.cjs').handlers;
+  const attendees = (body) => post(reminderSchedules, { schedule: 'attendees', ...body });
+
+  assert.match((await attendees({ action: 'preview' })).samples[0].text, /Where: Old Hall/);
+  await save({ venue: { name: 'New Hall' } });
+  const preview = await attendees({ action: 'preview' });
+  assert.match(preview.samples[0].text, /Where: New Hall/);
+  const { wordingVersion: wording, settingsVersion, factsVersion } = preview;
+  assert.equal((await attendees({ action: 'approve', wordingVersion: wording, settingsVersion, factsVersion })).state, 'on');
+
+  // The staff speaker reminder, which the speaker schedule also sends.
+  await save({ name: 'Renamed Event' });
+  const speakers = await post(require('../speakers/reminders.cjs').handlers.speakerReminders, { action: 'preview', speakerIds: ['ada'], topics: ['bio'] });
+  assert.match(speakers.recipients[0].text, /Renamed Event/);
+
+  await save({ venue: { name: 'Third Hall' } });
+  await require('./run.cjs').handlers.runScheduledReminders();
+  assert.equal(db.read(SCHEDULES, 'attendees').pausedReason, 'facts-changed');
 });
