@@ -28,10 +28,11 @@
 // compares, not running prose. Every form `<label>` stays above its input —
 // that is a control label, the one exemption the eyebrow ban names (§2.4),
 // never an eyebrow to "fix".
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { OtpRequestError } from '../lib/signInRequests.js';
+import { dropSignInStep, readSignInStep, saveSignInStep, signInStepKey } from '../lib/signInStep.js';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -87,6 +88,9 @@ function Countdown({ seconds, lead }) {
     </>
   );
 }
+
+// A refused code request. It does not say that the person asked too often.
+const CANNOT_SEND = ['We cannot send a code right now.', 'No podemos enviar un código en este momento.'];
 
 /** A Google sign-in that made a new account for a person who is not on the site's team. */
 async function isNewOutsider(result) {
@@ -148,17 +152,20 @@ export function FormError({ id, message, errorRef }) {
  */
 function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allowGoogle = false, deletedOn = null, keepCodeStepRoom = false, card = false }) {
   const { text, language } = usePublicLanguage();
-  const { signInWithGoogle, sendOtpCode, verifyOtpCode } = useAuth();
+  const { user, signInWithGoogle, sendOtpCode, verifyOtpCode } = useAuth();
   const { showToast } = useToast();
+  const location = useLocation();
+  const stepKey = signInStepKey(user?.uid, location.pathname, location.key);
+  const [restored] = useState(() => allowEmailCode ? readSignInStep(stepKey) : null);
   // The email-code requests are attested; start reCAPTCHA while the reader types.
   useEffect(() => { if (allowEmailCode) prepareAppCheck(); }, [allowEmailCode]);
 
-  const [step, setStep] = useState('email'); // 'email' | 'code'
-  const [email, setEmail] = useState(initialEmail);
+  const [step, setStep] = useState(restored ? 'code' : 'email');
+  const [email, setEmail] = useState(restored?.email ?? initialEmail);
   const [code, setCode] = useState('');
-  const [challengeId, setChallengeId] = useState(null);
-  const [expiresInMinutes, setExpiresInMinutes] = useState(null);
-  const [expiresAt, setExpiresAt] = useState(null); // ms epoch
+  const [challengeId, setChallengeId] = useState(restored?.challengeId ?? null);
+  const [expiresInMinutes, setExpiresInMinutes] = useState(() => (restored ? Math.ceil((restored.expiresAt - Date.now()) / 60_000) : null));
+  const [expiresAt, setExpiresAt] = useState(restored?.expiresAt ?? null); // ms epoch
   const [retryAt, setRetryAt] = useState(null); // ms epoch (429 window)
   const [rateLimitMessage, setRateLimitMessage] = useState(null); // 429 w/o a countdown hint: [English, Spanish]
   const [busy, setBusy] = useState(null); // null | 'send' | 'verify' | 'google'
@@ -167,6 +174,15 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
 
   const errorRef = useRef(null);
   const codeInputRef = useRef(null);
+  const pendingSend = useRef(null);
+
+  useLayoutEffect(() => {
+    const url = window.location.href;
+    return () => {
+      pendingSend.current = null;
+      if (window.location.href !== url) dropSignInStep(stepKey);
+    };
+  }, [stepKey]);
 
   const expirySeconds = useCountdown(expiresAt);
   const retrySeconds = useCountdown(retryAt);
@@ -191,6 +207,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
 
   async function requestCode(event) {
     event.preventDefault();
+    if (busy || pendingSend.current) return;
     setError(null);
     setRateLimitMessage(null);
     const address = email.trim();
@@ -207,13 +224,18 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
 
   // Resolves true when the code was sent.
   async function sendCodeTo(address) {
+    const request = Symbol();
+    pendingSend.current = request;
     setBusy('send');
     try {
       const result = await sendOtpCode(address, language);
+      if (pendingSend.current !== request) return false;
+      const expires = Date.now() + result.expiresInMinutes * 60_000;
+      saveSignInStep(stepKey, { challengeId: result.challengeId, email: address, expiresAt: expires });
       setEmail(address);
       setChallengeId(result.challengeId);
       setExpiresInMinutes(result.expiresInMinutes);
-      setExpiresAt(Date.now() + result.expiresInMinutes * 60_000);
+      setExpiresAt(expires);
       setRetryAt(null);
       setRateLimitMessage(null);
       setCode('');
@@ -225,18 +247,18 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
       }
       return true;
     } catch (err) {
+      if (pendingSend.current !== request) return false;
       if (err instanceof OtpRequestError && err.status === 429) {
         // Friendly rate-limit copy, announced via role="status" below. When
         // the server gives us a retry window we show a live countdown;
-        // otherwise we still surface the server's message as status copy
-        // (no countdown to show, but silence would look like nothing
-        // happened).
+        // otherwise we still say it as status copy (no countdown to show,
+        // but silence would look like nothing happened).
         if (err.retryAfterSeconds) {
           setRetryAt(Date.now() + err.retryAfterSeconds * 1000);
           setRateLimitMessage(null);
         } else {
           setRetryAt(null);
-          setRateLimitMessage([err.message, 'Solicitaste varios códigos hace poco. Espera un momento e inténtalo de nuevo.']);
+          setRateLimitMessage([`${CANNOT_SEND[0]} Try again later.`, `${CANNOT_SEND[1]} Inténtalo de nuevo más tarde.`]);
         }
       } else {
         // Route to the general (field: null) error slot, which renders on
@@ -246,12 +268,16 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
       }
       return false;
     } finally {
-      setBusy(null);
+      if (pendingSend.current === request) {
+        pendingSend.current = null;
+        setBusy(null);
+      }
     }
   }
 
   async function submitCode(event) {
     event.preventDefault();
+    if (busy || pendingSend.current) return;
     setError(null);
     const digits = code.trim();
     if (!/^\d{6}$/.test(digits)) {
@@ -260,12 +286,15 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
     }
     setBusy('verify');
     try {
-      const result = await verifyOtpCode({ challengeId, email, code: digits });
+      const result = await verifyOtpCode({ challengeId, email, code: digits }, () => dropSignInStep(stepKey));
+      dropSignInStep(stepKey);
       showToast(result?.googleNotLinked
         ? text('Signed in. Google could not be added to this account, so keep using an emailed code.', 'Sesión iniciada. No se pudo agregar Google a esta cuenta; sigue usando un código por correo.')
         : text('Signed in.', 'Sesión iniciada.'));
       onSignedIn?.();
     } catch (err) {
+      // These refuse the account, and the code is used up.
+      if (err?.code === 'accounts-deleted' || err?.code === 'team-only') dropSignInStep(stepKey);
       failWith('code', err);
     } finally {
       setBusy(null);
@@ -273,6 +302,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
   }
 
   async function googleSignIn() {
+    if (busy || pendingSend.current) return;
     setError(null);
     setLinkNotice(false);
     setBusy('google');
@@ -285,6 +315,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
         setError({ field: null, message: accountsDeletedSentence(deletedOn), spanish: accountsDeletedSentence(deletedOn, 'es') });
         return;
       }
+      dropSignInStep(stepKey);
       showToast(text('Signed in.', 'Sesión iniciada.'));
       onSignedIn?.();
     } catch (err) {
@@ -315,10 +346,11 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
     }
   }
 
-  // Move to the code input when step 2 appears.
+  // Move to the code input when step 2 appears. A step that came back with the
+  // page does not take the focus: the panel can be far down the page.
   useEffect(() => {
-    if (step === 'code') codeInputRef.current?.focus();
-  }, [step]);
+    if (step === 'code' && challengeId !== restored?.challengeId) codeInputRef.current?.focus();
+  }, [step, challengeId, restored]);
 
   return (
     <div className={keepCodeStepRoom && allowEmailCode ? CODE_STEP_ROOM[allowGoogle ? 'google' : 'code'] : undefined}>
@@ -331,7 +363,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
         <button
           type="button"
           onClick={googleSignIn}
-          disabled={busy === 'google'}
+          disabled={Boolean(busy)}
           className={secondaryButtonClass}
         >
           {busy === 'google' ? text('Waiting for Google…', 'Esperando a Google…') : text('Continue with Google', 'Continuar con Google')}
@@ -375,12 +407,12 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
               errorRef={errorRef}
             />
           )}
-          <button type="submit" disabled={busy === 'send'} className={primaryButtonClass}>
+          <button type="submit" disabled={Boolean(busy)} className={primaryButtonClass}>
             {busy === 'send' ? text('Sending code…', 'Enviando el código…') : text('Email me a code', 'Enviarme un código por correo')}
           </button>
           <p role="status" className="font-data text-caption text-text-secondary">
             {retrySeconds > 0 ? (
-              <Countdown seconds={retrySeconds} lead={text('You have requested several codes recently. You can request another in', 'Solicitaste varios códigos hace poco. Podrás solicitar otro en')} />
+              <Countdown seconds={retrySeconds} lead={text(`${CANNOT_SEND[0]} You can request one in`, `${CANNOT_SEND[1]} Podrás solicitar uno en`)} />
             ) : (
               rateLimitMessage && text(...rateLimitMessage)
             )}
@@ -398,7 +430,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
           )}
           <p id="signin-code-hint" className="text-text-primary text-pretty">
             {text('We emailed a six-digit code to', 'Enviamos un código de seis dígitos a')} <strong>{email}</strong>
-            {text(`. Enter it here within ${expiresInMinutes} minutes.`, `. Escríbelo aquí en un plazo de ${expiresInMinutes} minutos.`)}
+            {text(`. Enter it here within ${expiresInMinutes} minute${expiresInMinutes === 1 ? '' : 's'}.`, `. Escríbelo aquí en un plazo de ${expiresInMinutes} minuto${expiresInMinutes === 1 ? '' : 's'}.`)}
           </p>
           <div className="space-y-3xs">
             <label htmlFor="signin-code" className="block font-semibold text-text-primary">
@@ -437,14 +469,14 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
           )}
           <button
             type="submit"
-            disabled={busy === 'verify'}
+            disabled={Boolean(busy)}
             className={primaryButtonClass}
           >
             {busy === 'verify' ? text('Signing in…', 'Iniciando sesión…') : text('Sign in', 'Iniciar sesión')}
           </button>
           <p role="status" className="font-data text-caption text-text-secondary">
             {retrySeconds > 0 ? (
-              <Countdown seconds={retrySeconds} lead={text('You have requested several codes recently. You can request another in', 'Solicitaste varios códigos hace poco. Podrás solicitar otro en')} />
+              <Countdown seconds={retrySeconds} lead={text(`${CANNOT_SEND[0]} You can request one in`, `${CANNOT_SEND[1]} Podrás solicitar uno en`)} />
             ) : rateLimitMessage ? (
               text(...rateLimitMessage)
             ) : expirySeconds > 0 ? (
@@ -457,14 +489,20 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
             <button
               type="button"
               onClick={requestCode}
-              disabled={busy === 'send'}
+              disabled={Boolean(busy)}
               className={linkButtonClass}
             >
               {busy === 'send' ? text('Sending code…', 'Enviando el código…') : text('Email me a new code', 'Enviarme un código nuevo')}
             </button>
             <button
               type="button"
+              disabled={busy === 'verify' || busy === 'google'}
               onClick={() => {
+                if (pendingSend.current) {
+                  pendingSend.current = null;
+                  setBusy(null);
+                }
+                dropSignInStep(stepKey);
                 setStep('email');
                 setError(null);
                 setLinkNotice(false);

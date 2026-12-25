@@ -23,6 +23,22 @@ describe('SignInFinish', () => {
     await waitFor(() => expect(auth.finishEmailLink).toHaveBeenCalledWith('sam@example.org', window.location.href));
   });
 
+  it('asks for the address when the link was sent to a different one than the saved address', async () => {
+    window.localStorage.setItem(EMAIL_KEY, 'home@example.org');
+    const auth = linkAuth({
+      finishEmailLink: vi.fn(async (address) => {
+        if (address !== 'work@example.org') throw Object.assign(new Error('x'), { code: 'auth/invalid-email' });
+      }),
+    });
+    renderPage(<SignInFinish />, { path: '/signin/finish', auth });
+    expect(await screen.findByRole('alert')).toHaveTextContent('This link was sent to a different email address.');
+    expect(screen.getByRole('heading', { level: 1, name: 'Confirm your email address' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'work@example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(auth.finishEmailLink).toHaveBeenLastCalledWith('work@example.org', window.location.href));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
   it('says when the link has expired, with a way to get a new one', async () => {
     window.localStorage.setItem(EMAIL_KEY, 'sam@example.org');
     const auth = linkAuth({

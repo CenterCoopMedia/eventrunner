@@ -36,6 +36,7 @@ function renderSignIn({ eventConfig = {}, user = null, loading = false, panel = 
 
 beforeEach(() => {
   demo.staticDemo = false;
+  sessionStorage.clear();
   vi.clearAllMocks();
 });
 
