@@ -3,8 +3,8 @@
 /**
  * GENERATED FILE — do not edit by hand.
  *
- * WHAT THE PUBLIC SHELL READS at first paint: each style's id, shape,
- * motif default and option defaults (shared/themeAppearance). The
+ * WHAT THE PUBLIC SHELL READS at first paint: each style's shape, motif
+ * default and option defaults (shared/themeAppearance). The
  * palettes, type maps and admin tokens are `presetCatalog.cjs`, which
  * only the admin, the config validator and Cloud Functions load.
  *
@@ -15,7 +15,6 @@
 
 const PRESET_APPEARANCE = Object.freeze({
   civic: {
-    id: 'civic',
     shape: {
       radius: 'small',
       texture: 'flat',
@@ -32,10 +31,8 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'full-grid',
     },
-    siteStyle: {},
   },
   newsroom: {
-    id: 'newsroom',
     shape: {
       radius: 'small',
       texture: 'flat',
@@ -52,10 +49,8 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'ruled-head',
     },
-    siteStyle: {},
   },
   broadsheet: {
-    id: 'broadsheet',
     shape: {
       radius: 'sharp',
       texture: 'flat',
@@ -72,10 +67,8 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'full-grid',
     },
-    siteStyle: {},
   },
   atlas: {
-    id: 'atlas',
     shape: {
       radius: 'sharp',
       texture: 'flat',
@@ -92,10 +85,8 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'full-grid',
     },
-    siteStyle: {},
   },
   'field-guide': {
-    id: 'field-guide',
     shape: {
       radius: 'sharp',
       texture: 'flat',
@@ -113,10 +104,8 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'ruled-head',
     },
-    siteStyle: {},
   },
   zine: {
-    id: 'zine',
     shape: {
       radius: 'sharp',
       texture: 'paper',
@@ -134,10 +123,8 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'ruled-head',
     },
-    siteStyle: {},
   },
   sketchbook: {
-    id: 'sketchbook',
     shape: {
       radius: 'soft',
       texture: 'paper',
@@ -165,7 +152,6 @@ const PRESET_APPEARANCE = Object.freeze({
     },
   },
   gallery: {
-    id: 'gallery',
     shape: {
       radius: 'sharp',
       texture: 'flat',
@@ -189,7 +175,6 @@ const PRESET_APPEARANCE = Object.freeze({
     homeForm: 'wall-label',
   },
   listings: {
-    id: 'listings',
     shape: {
       radius: 'sharp',
       texture: 'flat',
@@ -212,7 +197,6 @@ const PRESET_APPEARANCE = Object.freeze({
     homeForm: 'lower-third',
   },
   playbill: {
-    id: 'playbill',
     shape: {
       radius: 'sharp',
       texture: 'flat',
@@ -235,7 +219,6 @@ const PRESET_APPEARANCE = Object.freeze({
     homeForm: 'title-page',
   },
   mosaic: {
-    id: 'mosaic',
     shape: {
       radius: 'sharp',
       texture: 'flat',
@@ -258,7 +241,6 @@ const PRESET_APPEARANCE = Object.freeze({
     homeForm: 'tiles',
   },
   nclocal: {
-    id: 'nclocal',
     shape: {
       radius: 'editorial',
       texture: 'flat',
@@ -275,7 +257,6 @@ const PRESET_APPEARANCE = Object.freeze({
       sectionBoundary: 'rule-and-folio',
       tableRules: 'ruled-head',
     },
-    siteStyle: {},
   },
 });
 
