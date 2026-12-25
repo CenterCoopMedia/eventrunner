@@ -1349,6 +1349,14 @@ test('the door finds people by name with what tells them apart, and never a full
   assert.equal((await find('ana', 'stranger')).statusCode, 403);
 });
 
+test('the door finds the short form of a code that a ticket shows', async () => {
+  // TicketDocuments.jsx shows `3ab1c2_0_1` for this code, and staff type what they see.
+  const sold = `ord_${'9f3a'.repeat(9)}b1c2_0_1`;
+  const db = dbFor({ [`tickets/${sold}`]: { ...ticket, externalId: sold, eventId: provider.externalEventId, email: 'ana@example.org' } });
+  const { body } = await call(checkIn(db), { action: 'findAtDoor', search: '3ab1c2_0_1' });
+  assert.deepEqual(body.people.map((row) => row.id), [sold]);
+});
+
 test('the door reads every ticket of a large event', async () => {
   const crowd = Array.from({ length: 1100 }, (_, i) => String(i).padStart(4, '0'));
   const db = dbFor(Object.fromEntries(crowd.map((n) => [`tickets/seat-${n}`, { ...ticket, externalId: `seat-${n}`, eventId: provider.externalEventId, firstName: 'Guest', lastName: n === '1099' ? 'Last' : 'Crowd' }])));
@@ -1400,6 +1408,15 @@ test('a check-in from day one that arrives on day two goes before the check-in o
   assert.equal((await call(checkInAt(db, '2027-05-14T13:30:00Z'), { ...SCAN, scanId: SCAN_ID, secondsAgo: 86400 })).body.result, 'checked_in');
   assert.deepEqual(arrivalTimes(db), ['2027-05-13T13:30:00.000Z', '2027-05-14T13:00:00.000Z']);
   assert.equal(new Date(db.read('tickets', 'ticket-1').checkedInAt).toISOString(), '2027-05-14T13:00:00.000Z');
+});
+
+test('a late check-in that is refused names the arrival of its own event day, also when another day is nearer', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  await call(checkInAt(db, '2027-05-13T13:00:00Z'), SCAN);
+  await call(checkInAt(db, '2027-05-14T13:00:00Z'), SCAN);
+  // Scanned at 11 PM on day one, sent on day two: the arrival of day two is 10 hours away, the one of day one 14 hours.
+  const late = (await call(checkInAt(db, '2027-05-14T14:00:00Z'), { ...SCAN, scanId: SCAN_ID, secondsAgo: 11 * 3600 })).body;
+  assert.deepEqual([late.result, late.arrivedAt], ['already_checked_in', '2027-05-13T13:00:00.000Z']);
 });
 
 test('an id or an age that no door phone sends is refused, and so is another ticket or person under one id', async () => {

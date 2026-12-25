@@ -237,7 +237,9 @@
 
      The circle is the one round shape the system draws. It is the radio's
      universal form, not decoration, and it is the reason a reader can tell
-     "pick one" from "pick any" before reading a word. */
+     "pick one" from "pick any" before reading a word. So the box takes the
+     theme radius only up to a corner that still reads as a corner: at this
+     size a radius of 8px, the "soft" step, is nearly a circle. */
   .control-choice {
     appearance: none;
     -webkit-appearance: none;
@@ -245,7 +247,7 @@
     inline-size: 1.125rem;
     block-size: 1.125rem;
     border: var(--rule-hairline-width) solid rgb(var(--color-border-control-rgb));
-    border-radius: var(--radius-base);
+    border-radius: min(var(--radius-base), 4px);
     background-color: rgb(var(--color-surface-rgb));
   }
   .control-choice--radio {
@@ -1844,8 +1846,8 @@
   }
 
   /* THE NOTICE BAR (record §3.2): a site-wide message with a level, as a
-     ruled band. The level is a word and a rule weight:
-     information takes the hairline, urgent takes the strong rule. Nothing
+     ruled band. The level is a word: information is on the quiet ground,
+     urgent fills the band with the action colour and adds an icon. Nothing
      here is a colour on its own. */
   .notice-bar {
     padding-block: var(--notice-bar-pad-block);
@@ -1857,6 +1859,23 @@
   .notice-bar--urgent {
     border-block-start-width: var(--notice-bar-urgent-rule-width);
     border-block-end-width: var(--notice-bar-urgent-rule-width);
+    background-color: rgb(var(--color-accent-rgb));
+    border-color: rgb(var(--color-accent-rgb));
+  }
+  /* The page's text, control and focus colours, set for the filled band: the
+     pair is the filled button's, which every style and mode checks. */
+  .notice-bar--urgent > .stage {
+    --color-text-primary-rgb: var(--color-surface-rgb);
+    --color-border-control-rgb: var(--color-surface-rgb);
+  }
+  .notice-bar--urgent :focus-visible { outline-color: rgb(var(--color-surface-rgb)); }
+  .notice-bar--urgent .notice-bar__word { font-size: var(--text-body); font-weight: 700; }
+  .notice-bar__icon {
+    display: inline-block;
+    inline-size: 1.25em;
+    block-size: 1.25em;
+    margin-inline-end: .35em;
+    vertical-align: -.25em;
   }
   .notice-bar__word {
     font-family: var(--notice-bar-word-font);
@@ -1988,7 +2007,17 @@
 
 /* Event heroes: shared content and controls, authored preset compositions. */
 @layer components {
-  /* The running header's name is one truncated line (Nameplate oneLine). */
+  /* A page title an organizer writes. It gets smaller for a word wider than
+     the column (--title-word-chars is the length of its longest word), and
+     only a word still too wide at the smallest size breaks. The parent is
+     the size container. */
+  .title-fits-words {
+    font-size: min(var(--text-h1), max(1.25rem, calc(100cqi / (var(--title-word-chars) * .6))));
+    line-height: var(--text-h1-leading);
+    letter-spacing: var(--text-h1-tracking);
+    overflow-wrap: anywhere;
+  }
+  /* The running header's name keeps inside its column (Nameplate oneLine). */
   .site-header-treatment .nameplate__name > a > span {
     max-inline-size: 100%;
   }
@@ -2048,8 +2077,8 @@
     display: grid;
     /* The identity and the navigation each take their full width when the
        row has room, and the empty track between them takes the rest. When
-       it does not, the two share the shortfall: A long name truncates and
-       the navigation wraps, and neither one takes all of the row. */
+       it does not, the two share the shortfall: a long name takes more lines
+       and the navigation wraps, and neither one takes all of the row. */
     grid-template-columns: minmax(0, auto) 1fr minmax(0, auto) auto;
     grid-template-areas: "identity . nav cta";
     align-items: center;
@@ -2411,8 +2440,7 @@
     }
     .site-header-motif-mark--with-mark { display: none; }
     /* Logo and name on a phone: the name sits under the logo rather than
-       beside it, so neither is cut short (#1167). The title's max-w-full
-       ends a long name in an ellipsis before the Menu button. */
+       beside it, so neither is cut short (#1167). */
     .site-header-wordmark--both { flex-direction: column; }
     .site-header-bar {
       grid-template-columns: minmax(0, 1fr) auto;
@@ -2458,11 +2486,21 @@
       flex: 1 1 min-content;
       margin-inline-end: 0;
     }
-    [data-phone-header] .site-header-title { display: block; overflow: visible; overflow-wrap: break-word; }
     [data-phone-header] .site-header-wordmark--both:not(:has(> .site-logo--banner)) { flex-direction: row; align-items: center; }
     /* An image with a percentage limit counts as no width at all when the row
        measures the name's longest word, and the word then broke. */
     [data-phone-header] .site-header-icon { flex: none; max-inline-size: none; }
+    /* At 200% text the icon grew with the name and left too little of the row
+       for its longest word. There the icon keeps its size, over the name, and
+       a logo or a drawing beside the name stands over it too. */
+    [data-phone-header] { container-type: inline-size; }
+    @container (max-width: 14rem) {
+      [data-phone-header] :is(.site-header-identity-block, .site-header-wordmark, .site-header-wordmark--both:not(:has(> .site-logo--banner)), .site-header-named, .nameplate__name > a > span) {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      [data-phone-header] .site-header-icon { inline-size: 1.25rem; block-size: 1.25rem; }
+    }
     [data-phone-header] .site-logo { --logo-min-block: 1.5rem; --logo-max-block: 2.5rem; }
     [data-phone-header] .site-logo.site-logo--banner { --logo-inline: calc(3rem * var(--logo-ratio)); max-block-size: 3rem; }
     .site-header-treatment .site-header-menu--icon { min-inline-size: 2.75rem; padding-inline: var(--space-xs); }
@@ -2657,19 +2695,16 @@
 }
 
 /* The header name gives way to the navigation from 1024px (Header.jsx,
-   useNameFit): one step smaller, then two lines at that step. Unlayered
-   and after the utilities, so it outranks the title's own truncate and
-   size by source order as well as specificity. */
+   useNameFit): one step smaller, then a narrow column at that step. Unlayered
+   and after the utilities, so it outranks the title's own size by source
+   order as well as specificity. */
 @media (min-width: 1024px) {
   .site-header-title[data-fit] {
     font-size: var(--text-lead);
     line-height: var(--text-lead-leading);
   }
   .site-header-title[data-fit='two'] {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
+    text-wrap: wrap;
     max-inline-size: 16rem;
   }
   .site-header-bar .nameplate__meta[data-fit='two'] {

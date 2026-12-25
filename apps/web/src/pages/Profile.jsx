@@ -480,13 +480,7 @@ export default function Profile() {
       </p>
 
       <form className="mt-xl space-y-lg" onSubmit={handleSubmit} noValidate>
-        <ProfilePhotoField
-          ref={photoRef}
-          uid={user.uid}
-          value={form.photoPath}
-          onChange={(path) => setField('photoPath', path)}
-          onPendingChange={setPhotoPending}
-        />
+        {/* The one required field opens the form, before the photo (issue 2745). */}
         <div>
           <label htmlFor="displayName" className="block font-semibold text-text-primary">
             {text('Name', 'Nombre')}
@@ -508,6 +502,14 @@ export default function Profile() {
             </p>
           ) : null}
         </div>
+
+        <ProfilePhotoField
+          ref={photoRef}
+          uid={user.uid}
+          value={form.photoPath}
+          onChange={(path) => setField('photoPath', path)}
+          onPendingChange={setPhotoPending}
+        />
 
         <div className="grid gap-lg sm:grid-cols-2">
           <div>

@@ -418,7 +418,7 @@ describe('complimentary tickets and online check-in', () => {
 
       it('shows what the server refused later, until staff clear it', async () => {
         online.mockReturnValue(false);
-        door({ result: 'already_checked_in', ticket: { ...TICKET, checkedInAt: '2027-05-15T13:00:00Z' } }, { result: 'invalid', why: 'refunded', ticket: FRIDAY }, { result: 'invalid', ticket: null });
+        door({ result: 'already_checked_in', arrivedAt: '2027-05-15T13:00:00Z', ticket: { ...TICKET, checkedInAt: '2027-05-15T13:00:00Z' } }, { result: 'invalid', why: 'refunded', ticket: FRIDAY }, { result: 'invalid', ticket: null });
         for (const code of ['code-1', 'code-2', 'code-3']) {
           type(code);
           expect(await screen.findByText(code)).toBeInTheDocument();
@@ -513,14 +513,14 @@ describe('complimentary tickets and online check-in', () => {
       it('names the arrival of the scanned day, an undo, and a refusal without its field key', async () => {
         online.mockReturnValue(false);
         const refused = Object.assign(new Error('ticketId: This is not a ticket code.'), { status: 400, code: 'bad-request', fieldErrors: [{ field: 'ticketId', message: 'Ticket id: This is not a ticket code.' }] });
-        const today = new Date().toISOString();
-        door({ result: 'already_checked_in', ticket: { ...TICKET, arrivals: [today, '2099-05-15T13:00:00Z'], checkedInAt: '2099-05-15T13:00:00Z' } }, { result: 'corrected', ticket: TICKET }, refused);
+        const other = new Date().toISOString();
+        door({ result: 'already_checked_in', arrivedAt: '2099-05-14T13:00:00Z', ticket: { ...TICKET, arrivals: ['2099-05-14T13:00:00Z', other], checkedInAt: other } }, { result: 'corrected', ticket: TICKET }, refused);
         for (const code of ['code-1', 'code-2', 'code/3']) {
           type(code);
           expect(await screen.findByText(code)).toBeInTheDocument();
         }
         await back();
-        expect(await screen.findByText(/already checked in at/)).not.toHaveTextContent('May 15');
+        expect(await screen.findByText(/already checked in at/)).toHaveTextContent('May 14');
         expect(await screen.findByText(/someone undid this check-in/)).toBeInTheDocument();
         expect(await screen.findByText(/This is not a ticket code\./)).not.toHaveTextContent(/ticket ?id/i);
         expect(screen.queryByText('Sent. The check-in is recorded.')).not.toBeInTheDocument();

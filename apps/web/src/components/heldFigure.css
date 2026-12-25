@@ -156,8 +156,9 @@
 }
 
 /* The schedule row's bookmark holds the width of its longer word. The word is
-   generated content, so it stays out of the page's text. The shorter word
-   starts beside the star, where the longer one does. */
+   generated content, so it stays out of the page's text. It has the weight of
+   a saved session's word (aria-pressed:font-bold), which is wider. The shorter
+   word starts beside the star, where the longer one does. */
 .bookmark-word {
   text-align: start;
 }
@@ -165,6 +166,7 @@
 .bookmark-word::after {
   content: attr(data-reserve);
   display: block;
+  font-weight: 700;
   height: 0;
   overflow: hidden;
   visibility: hidden;

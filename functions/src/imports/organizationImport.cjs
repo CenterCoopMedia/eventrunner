@@ -6,8 +6,8 @@
  *
  * An organization is a `cmsOrganizations` record in the two-revision
  * model, so the import writes `cmsOrganizations_drafts` only, through
- * store.writeDraft. A new organization is a hidden draft
- * (`visible: false`); an update keeps the record's visibility.
+ * store.writeDraft. A new organization is a draft that
+ * a publish shows; an update keeps the record's visibility.
  *
  * Validation is the editor's own: cms/organizations.cjs
  * `organizationSlugError` for the page address and
@@ -37,12 +37,13 @@ const {
   reconcileFields,
   internals: { cell, cellOrNull, externalIdError, conflictNote, linkedByImport, matchNote, DELETED_NOTE },
 } = require('./recordImport.cjs');
+const { textKey } = require('./writtenValues.cjs');
 
 const TYPE = 'organizations';
 const DRAFTS = `${ORGANIZATIONS_COLLECTION}_drafts`;
 
 const FIELDS = Object.freeze([
-  { id: 'externalId', required: true },
+  { id: 'externalId' },
   { id: 'name', required: true },
   { id: 'slug' },
   { id: 'tier' },
@@ -54,7 +55,6 @@ const FIELDS = Object.freeze([
 const RECORD_FIELDS = Object.freeze(['name', 'tier', 'url', 'description', 'order']);
 
 function mappingError(mapping) {
-  if (!mapping.externalId) return 'mapping.externalId: map a column to the external ID';
   if (!mapping.name) return "mapping.name: map a column to the organization's name";
   return null;
 }
@@ -71,9 +71,18 @@ function orderValue(raw) {
   return Number.isFinite(number) ? number : raw;
 }
 
-function mapRow({ row, mapping }) {
-  const externalId = cell(row[mapping.externalId]);
-  const idError = externalIdError(externalId);
+/** An organization is its name when the file has no IDs. */
+function reference({ row, mapping }) {
+  const name = cell(row[mapping.name]);
+  // "Acme, Inc." is still "Acme Inc", and "C++ Alliance" is not "C Alliance".
+  const key = textKey(name.replace(/[.,'’"]/g, '')) || textKey(name);
+  return key && `name:${key}`;
+}
+
+function mapRow({ row, mapping, reference = '' }) {
+  const externalId = mapping.externalId ? cell(row[mapping.externalId]) : reference;
+  if (!mapping.externalId && !reference) return { ok: false, reasons: ['name: the row has no name'] };
+  const idError = mapping.externalId ? externalIdError(externalId) : null;
   if (idError) return { ok: false, externalId: externalId || null, reasons: [idError] };
 
   const values = {};
@@ -105,7 +114,7 @@ function normalizedIncoming(values) {
   return { ok: true, fields: out };
 }
 
-async function planRow({ db, tx, input, key, claimed, actor, now }) {
+async function planRow({ db, tx, input, key, derived, claimed, actor, now }) {
   const label = input.values.name ?? null;
   const incoming = normalizedIncoming(input.values);
   if (!incoming.ok) return { verdict: 'error', label, reasons: incoming.errors };
@@ -118,11 +127,11 @@ async function planRow({ db, tx, input, key, claimed, actor, now }) {
       return { verdict: 'error', label, reasons: [`slug: an earlier row of this file uses "${docId}". Give one of the rows a different address.`] };
     }
     if (await slugStored({ db, tx, slug: docId })) {
-      if (await linkedByImport({ db, tx, type: TYPE, docId })) {
+      if (await linkedByImport({ db, tx, type: TYPE, docId, derived: derived ? undefined : false })) {
         return {
           verdict: 'error',
           label,
-          reasons: [`${slugTakenMessage(docId)}. An earlier import made it from another external ID. Check the external ID, or map a slug column with a different address.`],
+          reasons: [`${slugTakenMessage(docId)}. An earlier import made it with another reference or another spelling of the name. Use the same one as before, or map a slug column with a different address.`],
         };
       }
       return planUpdate({
@@ -143,7 +152,7 @@ async function planRow({ db, tx, input, key, claimed, actor, now }) {
           collection: ORGANIZATIONS_COLLECTION,
           docId,
           fields: incoming.fields,
-          visible: false,
+          visible: true,
           actor,
           now,
           createOnly: true,
@@ -161,7 +170,7 @@ async function planUpdate({ db, tx, incoming, label, key, actor, now, matched = 
     tx.get(db.collection(ORGANIZATIONS_COLLECTION).doc(docId)),
   ]);
   const base = draftSnap.exists ? draftSnap.data() : liveSnap.exists ? liveSnap.data() : null;
-  if (!base) return { verdict: 'unchanged', docId, label, notes: [DELETED_NOTE] };
+  if (!base) return { verdict: 'unchanged', docId, label, deleted: true, notes: [DELETED_NOTE] };
   const current = withoutSeedFlag(contentFieldsOf(base));
 
   const { patch, conflicts } = reconcileFields({ incoming: incoming.fields, last: key.values, current });
@@ -200,6 +209,7 @@ module.exports = {
   docPath: DRAFTS,
   fields: FIELDS,
   mappingError,
+  references: [reference],
   mapRow,
   planRow,
   internals: { RECORD_FIELDS, slugFromName, orderValue },

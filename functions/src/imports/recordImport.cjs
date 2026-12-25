@@ -15,8 +15,8 @@
  *
  * DRAFTS ONLY. A new speaker is `status: 'draft'`, which has no public
  * projection. A new session or organization is a draft in the two-revision
- * model with `visible: false`, so even a "publish all" keeps it off the
- * site until staff switch it on. An update never changes a speaker's status
+ * model, as one typed in its editor is: a publish shows it. A sheet of 40
+ * sessions must not need 40 editors opened to switch each one on. An update never changes a speaker's status
  * or a session's or organization's visibility, and it writes the draft,
  * never the live document. Nothing here sends mail or an invitation.
  *
@@ -36,6 +36,17 @@
  * names the record, and the commit writes the key. The match has no "last
  * import" values, so the merge fills only the record's empty fields and
  * keeps every value it already has.
+ *
+ * A FILE WITHOUT IDS. Most spreadsheets have none. When no column is mapped
+ * to the external ID, what the row says is its key (importer.references,
+ * widest first), so the same file still finds its records again. A title can
+ * repeat (two lunches), so a session also has a key with its day and one with
+ * its day, time and room; a repeated person or organization is an error on
+ * the later row. A record keeps every key its row had alone in the file, so
+ * a second lunch in a later file does not hide the first; an outdated key gives
+ * way to another row's current one. Such a file has no
+ * new ID to give a record that staff deleted, so the row makes it again, and
+ * the preview says so.
  *
  * RECONCILIATION IS THREE-WAY, per mapped field (reconcileFields):
  *
@@ -148,6 +159,12 @@ function importKeyId(type, externalId) {
   return `${type}__${createHash('sha256').update(externalId).digest('hex').slice(0, 40)}`;
 }
 
+/**
+ * The key of a reference made from a row's words. No typed ID can hold a
+ * control character, so it never is the key of an ID that reads the same.
+ */
+const derivedKey = (reference) => `\u0000${reference}`;
+
 /** Blank, null and absent compare as one "no value". */
 function comparable(v) {
   if (v === undefined || v === null) return null;
@@ -180,6 +197,11 @@ function digestValues(values) {
   return Object.fromEntries(Object.entries(values ?? {}).map(([field, v]) => [field, valueDigest(v)]));
 }
 
+const importedMillis = ({ importedAt }) => Number(importedAt?.toMillis?.() ?? importedAt ?? 0);
+
+/** Whether a key says less than, or other than, the last import. */
+const staleKey = (key, values) => Object.entries(values).some(([field, digest]) => key.values?.[field] !== digest);
+
 /**
  * The mapped columns of a row whose cell is longer than the import reads,
  * as row errors that name the field.
@@ -197,14 +219,19 @@ function overLongCells(row, mapping) {
 /**
  * True when an import key other than this row's already points at the
  * record. A record linked that way belongs to another external ID, so a
- * row with no key must not be matched to it.
+ * row with no key must not be matched to it. A key that a file without
+ * references left (`derived`) names no other ID, so a row with a reference
+ * of its own passes `derived: false` to count only the keys with one. The
+ * session import counts only keys of the row's own kind. A page address is
+ * not enough: two rows of one file can give the same one by mistake.
  *
- * @param {{ db, tx, type: string, docId: string }} args
+ * @param {{ db, tx, type: string, docId: string, derived?: boolean }} args
  * @returns {Promise<boolean>}
  */
-async function linkedByImport({ db, tx, type, docId }) {
+async function linkedByImport({ db, tx, type, docId, derived }) {
   const snap = await tx.get(db.collection(RECORD_IMPORTS).where('docId', '==', docId));
-  return snap.docs.some((doc) => doc.data()?.type === type);
+  return snap.docs.some((doc) => doc.data()?.type === type
+    && (derived === undefined || Boolean(doc.data().derived) === derived));
 }
 
 /** The note on a row matched to a record that already exists. */
@@ -246,6 +273,37 @@ function conflictNote(field) {
 }
 
 const DELETED_NOTE = 'The record from this row was deleted in the admin panel. The import does not create it again.';
+
+/** The title or name as the file writes it, so an error row says which one it is. */
+function writtenLabel(row, mapping) {
+  const read = (field) => (mapping[field] ? cell(row[mapping[field]]) : '');
+  return read('title') || read('name') || `${read('firstName')} ${read('lastName')}`.trim() || null;
+}
+
+const MADE_AGAIN_NOTE = 'The record from this row was deleted in the admin panel. The import makes it again.';
+
+/**
+ * Each row's own references: those of the importer's references that no
+ * other row in the file has, widest first. Rows that share one are told apart by what they
+ * say, never by their order, so a sorted file cannot move one record's values
+ * into another. Every row counts, also one with an error. `alone` has the
+ * numbers of the references that only this row has.
+ */
+function rowReferences({ importer, rows, mapping, context }) {
+  const levels = (importer.references ?? []).map((reference) => {
+    const written = rows.map((row) => reference({ row, mapping, context }));
+    const times = new Map();
+    for (const one of written) times.set(one, (times.get(one) ?? 0) + 1);
+    return { written, times };
+  });
+  return rows.map((_, i) => {
+    const own = levels.filter(({ written, times }) => written[i] && times.get(written[i]) === 1);
+    return {
+      alone: own.map((level) => levels.indexOf(level)),
+      written: (own.length > 0 ? own : levels.slice(-1)).map(({ written }) => written[i]),
+    };
+  });
+}
 
 /**
  * Validate the request envelope. Field values are checked per row, because
@@ -328,11 +386,16 @@ function requestDigest({ type, mapping, rows }) {
  *   mappingPrefix?         also take `<prefix><id>` mapping keys
  *   mappingError(mapping)  a refusal or null
  *   loadContext({ db })    read once per request (event config, say)
- *   mapRow({ row, mapping, context })
- *                          { ok: true, externalId, input } or { ok: false, reasons }
- *   planRow({ db, tx, validationTx, input, key, claimed, context, actor, now, newId })
+ *   references?            [({ row, mapping, context }) => string], the row's
+ *                          key when no external ID is mapped, widest first
+ *   mapRow({ row, mapping, context, reference })
+ *                          { ok: true, externalId, input, notes? } or { ok: false, reasons }
+ *   planRow({ db, tx, validationTx, input, key, alone, again, derived, claimed, context, actor, now, newId })
  *                          reads only; returns the verdict and, for a write,
  *                          `write(tx)` that applies it after the reads
+ *                          `alone` has the numbers of the references that no
+ *                          other row of the file has; `again` is the ID of
+ *                          this row's deleted record, which it can use again
  *                          `validationTx` checks dependencies in the same
  *                          transaction without fingerprinting their content
  *
@@ -342,35 +405,46 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
   const context = importer.loadContext ? await importer.loadContext({ db }) : {};
   const seenAt = new Map();
   const claimed = new Set();
+  const taken = new Set();
   const results = [];
   const plan = Array(rows.length).fill(null);
   const trackVersions = dryRun || expectedPlan !== undefined;
+  const derived = !mapping.externalId;
+  const references = rowReferences({ importer, rows, mapping, context });
+  const rowOfKey = new Map(rows.flatMap((row, i) => (derived ? references[i].written.map(derivedKey) : [cell(row[mapping.externalId])])
+    .map((one) => [importKeyId(type, one), i])));
 
   for (let index = 0; index < rows.length; index += 1) {
+    const label = writtenLabel(rows[index], mapping);
     const tooLong = overLongCells(rows[index], mapping);
     if (tooLong.length > 0) {
       const externalId = mapping.externalId ? cell(rows[index][mapping.externalId]) || null : null;
-      results.push({ index, verdict: 'error', externalId, reasons: tooLong });
+      results.push({ index, verdict: 'error', externalId, label, reasons: tooLong });
       continue;
     }
-    const mapped = importer.mapRow({ row: rows[index], mapping, context });
+    const mapped = importer.mapRow({ row: rows[index], mapping, context, reference: derived ? references[index].written[0] : undefined });
     if (!mapped.ok) {
-      results.push({ index, verdict: 'error', externalId: mapped.externalId ?? null, reasons: mapped.reasons });
+      results.push({ index, verdict: 'error', externalId: derived ? null : mapped.externalId ?? null, label, reasons: mapped.reasons });
       continue;
     }
     const { externalId } = mapped;
+    const shownId = derived ? null : externalId;
     if (seenAt.has(externalId)) {
       results.push({
         index,
         verdict: 'error',
-        externalId,
-        reasons: [`externalId: the same ID is on row ${seenAt.get(externalId) + 1}`],
+        externalId: shownId,
+        label,
+        reasons: [derived
+          ? `${mapping.title ? 'title: this session' : 'name: this name'} is on row ${seenAt.get(externalId) + 1} too. Keep one of the rows. If they are not the same, add a column with a different reference for each row.`
+          : `externalId: the same ID is on row ${seenAt.get(externalId) + 1}`],
       });
       continue;
     }
     seenAt.set(externalId, index);
 
-    const keyRef = db.collection(RECORD_IMPORTS).doc(importKeyId(type, externalId));
+    const keyRefs = (derived ? references[index].written.map(derivedKey) : [externalId])
+      .map((one) => db.collection(RECORD_IMPORTS).doc(importKeyId(type, one)));
     let rowPlan;
     try {
       rowPlan = await db.runTransaction(async (tx) => {
@@ -387,11 +461,40 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
           const currentContext = await importer.loadContext({ db, get: (ref) => tx.get(ref) });
           if (confirmationVersion(currentContext) !== confirmationVersion(context)) throw new ConfirmationConflict();
         }
-        const keySnap = await reader.get(keyRef);
-        const key = keySnap.exists ? keySnap.data() : null;
-        const planned = await importer.planRow({
-          db, tx: reader, validationTx: tx, input: mapped.input, key, claimed, context, actor, now, newId,
-        });
+        const keySnaps = await reader.getAll(...keyRefs);
+        // The narrowest key first: it says the most. A record an earlier row
+        // of this file took is not this row's too.
+        const keysOf = async (docId) => {
+          const docs = (await tx.get(db.collection(RECORD_IMPORTS).where('docId', '==', docId))).docs
+            .filter((doc) => doc.data().type === type);
+          // An earlier row of this commit can move its own keys. That is not
+          // a change since the preview.
+          track({ docs: docs.filter((doc) => (rowOfKey.get(doc.id) ?? index) === index) });
+          return docs;
+        };
+        const newestOf = (docs, first) => docs.map((doc) => doc.data())
+          .reduce((newest, one) => (!newest || importedMillis(one) >= importedMillis(newest) ? one : newest), first);
+        // The last import is on the record's newest key: a time that changed
+        // and changed back finds a narrow key an older file wrote.
+        let key = null;
+        for (const snap of [...keySnaps].reverse()) {
+          const own = snap.exists ? snap.data() : null;
+          if (key || !own || taken.has(own.docId)) continue;
+          const docs = await keysOf(own.docId);
+          const newest = newestOf(docs, own);
+          // An outdated key gives way to a row that has a current one, or
+          // the order of the rows would decide which of them gets the record.
+          const current = docs.some((doc) => !staleKey(doc.data(), newest.values) && (rowOfKey.get(doc.id) ?? index) !== index);
+          if (!current || !staleKey(own, newest.values)) key = newest;
+        }
+        const planArgs = {
+          db, tx: reader, validationTx: tx, input: mapped.input, alone: references[index].alone, derived, claimed, context, actor, now, newId,
+        };
+        let planned = await importer.planRow({ ...planArgs, key });
+        if (derived && planned.deleted) {
+          planned = await importer.planRow({ ...planArgs, key: null, again: planned.docId });
+          if (planned.verdict === 'create') planned.notes = [MADE_AGAIN_NOTE, ...(planned.notes ?? [])];
+        }
         if (trackVersions) {
           const version = confirmationVersion(
             context, Object.fromEntries(reads), planned.verdict, planned.values, planned.reasons,
@@ -400,47 +503,65 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
           plan[index] = version;
         }
         if (dryRun || planned.verdict === 'error') return planned;
+        // A new link keeps what earlier imports of the record read.
+        const before = planned.matched ? newestOf(await keysOf(planned.docId), null)?.values : null;
+        // A new record can have the ID of a deleted one. The keys of that one
+        // go, or its row would put its values into the new record.
+        const retired = planned.verdict === 'create'
+          ? (await keysOf(planned.docId)).filter((doc) => !keyRefs.some((ref) => ref.id === doc.id)) : [];
         if (planned.write) await planned.write(tx);
+        for (const doc of retired) tx.delete(doc.ref);
         const at = new Date(now());
         if (planned.verdict === 'create' || planned.matched) {
           // A new record, or one that existed before and is linked now.
-          tx.set(keyRef, {
-            type,
-            docId: planned.docId,
-            values: digestValues(planned.values),
-            createdAt: at,
-            importedAt: at,
-            importedBy: actor.email,
-          });
+          for (const keyRef of keyRefs) {
+            tx.set(keyRef, {
+              type,
+              docId: planned.docId,
+              ...(derived ? { derived } : {}),
+              values: { ...before, ...digestValues(planned.values) },
+              createdAt: at,
+              importedAt: at,
+              importedBy: actor.email,
+            });
+          }
         } else if (planned.values) {
           // The file's values become the new "last import", conflicts
           // included: the next run of the same file then leaves the kept
           // staff edit alone instead of reporting it again. Written only
           // when something moved, so a repeat run writes nothing at all.
           const values = { ...(key?.values ?? {}), ...digestValues(planned.values) };
-          if (!sameValue(key?.values ?? {}, values)) {
-            tx.set(keyRef, { values, importedAt: at, importedBy: actor.email }, { merge: true });
-          }
+          // The newest key can be one this row does not hold; the row's own
+          // keys then become the newest, or the next run would trust old values.
+          const outdated = !key || staleKey(key, values);
+          keySnaps.forEach((snap, i) => {
+            if (snap.data()?.docId !== planned.docId || outdated || staleKey(snap.data(), values)) {
+              // A key that moves to another record keeps nothing of the old one.
+              const kept = snap.data()?.docId === planned.docId;
+              tx.set(keyRefs[i], { type, docId: planned.docId, ...(derived ? { derived } : {}), values, importedAt: at, importedBy: actor.email }, { merge: kept });
+            }
+          });
         }
         return planned;
       });
     } catch (err) {
       if (err instanceof ConfirmationConflict) throw err;
       log.error?.('importRecordsCsv row failed', err);
-      results.push({ index, verdict: 'error', externalId, reasons: ['The row could not be imported. Try again.'] });
+      results.push({ index, verdict: 'error', externalId: shownId, label, reasons: ['The row could not be imported. Try again.'] });
       continue;
     }
     if (rowPlan.verdict !== 'error') for (const claim of rowPlan.claims ?? []) claimed.add(claim);
+    if (rowPlan.docId) taken.add(rowPlan.docId);
     results.push({
       index,
       verdict: rowPlan.verdict,
-      externalId,
-      label: rowPlan.label ?? null,
+      externalId: shownId,
+      label: rowPlan.label ?? label,
       docId: rowPlan.docId ?? null,
       changedFields: rowPlan.changedFields ?? [],
       matched: Boolean(rowPlan.matched),
       reasons: rowPlan.reasons ?? [],
-      notes: rowPlan.notes ?? [],
+      notes: [...(mapped.notes ?? []), ...(rowPlan.notes ?? [])],
     });
   }
 
@@ -624,6 +745,7 @@ module.exports = {
     cellOrNull,
     externalIdError,
     importKeyId,
+    derivedKey,
     sameValue,
     conflictNote,
     isPlainObject,

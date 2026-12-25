@@ -8,7 +8,7 @@ const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError } = require('../core/errors.cjs');
 const { confirmationVersion, requireConfirmation, mergeOpenedFields, requireSeen, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { internals: { safeDocId, TICKETS } } = require('./index.cjs');
-const { arrivalsOf, arrivalPatch, arrivedOnDay, dateOf, eventDayId } = require('./ticketArrivals.cjs');
+const { arrivalsOf, arrivalPatch, arrivalOnDay, dateOf, eventDayId } = require('./ticketArrivals.cjs');
 const { listPromoCodes, savePromoCode, deletePromoCode, promoRef, releasedPromoUse } = require('./promoCodes.cjs');
 const { HOLDS } = require('./ticketAnswers.cjs');
 const { ORDERS, CATALOG, CONNECTION, INVENTORY, CommerceError, normalizeInventory, inventoryTransitionPatch, addOnViews } = require('./stripeCommerce.cjs');
@@ -925,7 +925,7 @@ async function findAtDoor({ db, provider, search, volunteer, now }) {
       return {
         id: row.id, firstName: row.firstName || '', lastName: row.lastName || '', ticketClass: row.ticketClass || '', status: row.status,
         emailStart: mailbox.slice(0, Math.max(1, Math.min(3, mailbox.length - 1))),
-        arrivedAt: arrivedOnDay(row, at, event) ? iso(row.checkedInAt) : null,
+        arrivedAt: arrivalOnDay(row, at, event) ? iso(row.checkedInAt) : null,
         validToday: !row.dayIds || row.dayIds.includes(today),
       };
     }),
@@ -1030,10 +1030,11 @@ function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = ()
         const event = (await tx.get(db.collection('config').doc('event'))).data();
         const today = eventDayId(at, event);
         // First, so a repeat of any check-in, also one on the wrong day, adds no arrival.
-        if (arrivedOnDay(ticket, at, event)) return { result: 'already_checked_in', ticket: dto, today };
+        const met = arrivalOnDay(ticket, at, event);
+        if (met) return { result: 'already_checked_in', ticket: dto, today, arrivedAt: iso(met.at) };
         const wrongDay = Boolean(ticket.dayIds) && !ticket.dayIds.includes(today);
         if (wrongDay && body.reason === undefined) {
-          return { result: 'wrong_day', ticket: dto, today, otherTicket: await ticketForDay(db, tx, ticket, today, (row) => arrivedOnDay(row, at, event)) };
+          return { result: 'wrong_day', ticket: dto, today, otherTicket: await ticketForDay(db, tx, ticket, today, (row) => arrivalOnDay(row, at, event)) };
         }
         if (wrongDay && actor.tier === 'door') fail(403, 'forbidden', 'Ask a member of staff to admit this person on the wrong day.');
         if (wrongDay) requireConfirmation(body.expectedVersion, ref.path, ticket);

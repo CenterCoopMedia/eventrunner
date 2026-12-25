@@ -88,10 +88,9 @@ export function useDoorQueue({ call, uid }) {
         try {
           const answer = await send(entry);
           if (answer.result !== 'checked_in') {
-            const { firstName = '', lastName = '', arrivals, checkedInAt } = answer.ticket ?? {};
-            // A ticket for several days holds other arrivals too: the one this scan met is the nearest.
-            const [nearest = checkedInAt] = [...(arrivals ?? [])].sort((a, b) => Math.abs(new Date(a) - entry.at) - Math.abs(new Date(b) - entry.at));
-            problem = { result: answer.result, why: answer.why ?? null, name: `${firstName} ${lastName}`.trim(), arrivedAt: nearest ?? null };
+            const { firstName = '', lastName = '' } = answer.ticket ?? {};
+            // The server says which arrival this scan met: a ticket for several days holds others too.
+            problem = { result: answer.result, why: answer.why ?? null, name: `${firstName} ${lastName}`.trim(), arrivedAt: answer.arrivedAt ?? null };
           }
           setBlocked('');
         } catch (error) {

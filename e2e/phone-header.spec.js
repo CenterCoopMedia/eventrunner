@@ -223,3 +223,59 @@ test('a wide logo stays on the page with 200% text, in the footer and on the com
     else await launch.delete();
   }
 });
+
+test('a long event name is never cut from 640px, and does not move the page', async ({ page }) => {
+  const live = { historicalDemo: false, name: 'North Carolina News, Information and Community Journalism Summit 2027' };
+  await event().set({ ...saved, ...live });
+  await page.addInitScript(() => {
+    globalThis.__shift = 0;
+    new PerformanceObserver((list) => {
+      for (const change of list.getEntries()) if (!change.hadRecentInput) globalThis.__shift += change.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await page.route('**/src/generated/eventConfig.js*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, ${JSON.stringify(live)});` });
+  });
+  for (const width of [640, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/faq');
+    const title = page.locator('.site-header-title').filter({ visible: true }).first();
+    await expect(title).toHaveText(live.name);
+    await page.evaluate(() => globalThis.document.fonts.ready.then(() => null));
+    await page.waitForTimeout(500);
+    expect(await title.evaluate((node) => [node.scrollWidth - node.clientWidth, node.scrollHeight - node.clientHeight].every((cut) => cut <= 1)), `the whole name at ${width}px`).toBe(true);
+    expect(await page.evaluate(() => globalThis.__shift), `load shift at ${width}px`).toBeLessThan(0.02);
+  }
+});
+
+test('the event name keeps its words whole on a phone, at 200% text too', async ({ page }) => {
+  const NAMES = ['Rehearsal Summit', 'North Carolina News, Information and Community Journalism Summit 2027'];
+  let live;
+  await page.route('**/src/generated/eventConfig.js*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\nObject.assign(eventConfig, ${JSON.stringify(live)});\ntheme.phoneHeader = 'auto';` });
+  });
+  await theme().set({ ...savedTheme, phoneHeader: 'auto' });
+  for (const name of NAMES) {
+    live = { historicalDemo: false, contentLanguages: BILINGUAL, name };
+    await event().set({ ...saved, ...live });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/faq');
+    const title = page.locator('#site-top .site-header-title').filter({ visible: true }).first();
+    await expect(title).toHaveText(name);
+    await expect(page.locator('#site-top').getByRole('button', { name: 'Español' })).toBeVisible();
+    for (const [width, text] of [[390, '100%'], [390, '200%'], [360, '200%'], [320, '200%']]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate((size) => { globalThis.document.documentElement.style.fontSize = size; return globalThis.document.fonts.ready.then(() => null); }, text);
+      // The line of each piece of each word: a whole word has one.
+      const words = await title.evaluate((node) => [...node.textContent.matchAll(/\S+/g)].map((word) => {
+        const range = globalThis.document.createRange();
+        range.setStart(node.firstChild, word.index);
+        range.setEnd(node.firstChild, word.index + word[0].length);
+        return [...new Set([...range.getClientRects()].map((box) => Math.round(box.top)))];
+      }));
+      expect(words.every((lines) => lines.length === 1), `${name} at ${width}px and ${text}: ${JSON.stringify(words)}`).toBe(true);
+    }
+  }
+});

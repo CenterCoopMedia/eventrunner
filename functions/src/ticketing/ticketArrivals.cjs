@@ -65,10 +65,10 @@ function dateOf(value) {
   return typeof value?.toDate === 'function' ? value.toDate() : new Date(value);
 }
 
-/** Whether the ticket has an arrival on the event day of `at`. */
-function arrivedOnDay(ticket, at, event) {
+/** The ticket's arrival on the event day of `at`, or undefined. */
+function arrivalOnDay(ticket, at, event) {
   const day = arrivalDay(at, event);
-  return arrivalsOf(ticket).some((arrival) => arrivalDay(dateOf(arrival.at), event) === day);
+  return arrivalsOf(ticket).find((arrival) => arrivalDay(dateOf(arrival.at), event) === day);
 }
 
-module.exports = { arrivalsOf, arrivalPatch, arrivedOnDay, dateOf, eventDayId, hasDayLeft, internals: { arrivalDay } };
+module.exports = { arrivalsOf, arrivalPatch, arrivalOnDay, dateOf, eventDayId, hasDayLeft, internals: { arrivalDay } };

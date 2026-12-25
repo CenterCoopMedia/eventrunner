@@ -62,7 +62,7 @@ test('importKeyId: one usable document id per type and external id', () => {
 test('validateImportRequest: refuses an unknown type, a missing mapping, and empty or oversized rows', () => {
   assert.match(validateImportRequest(null, IMPORTERS).message, /^body:/);
   assert.match(validateImportRequest({ ...SPEAKER_BODY, type: 'tickets' }, IMPORTERS).message, /^type: must be one of speakers, sessions, organizations/);
-  assert.match(validateImportRequest({ ...SPEAKER_BODY, mapping: { name: 'Name' } }, IMPORTERS).message, /^mapping\.externalId/);
+  assert.match(validateImportRequest({ ...SPEAKER_BODY, mapping: { externalId: 'ID' } }, IMPORTERS).message, /^mapping\.firstName/);
   assert.match(validateImportRequest({ ...SPEAKER_BODY, rows: [] }, IMPORTERS).message, /no data rows/);
   const many = Array.from({ length: internals.MAX_IMPORT_ROWS + 1 }, (_, i) => ({ ID: `S-${i}`, Name: 'A B' }));
   assert.match(validateImportRequest({ ...SPEAKER_BODY, rows: many }, IMPORTERS).message, /at most 500 rows/);
@@ -171,7 +171,7 @@ test('importRecordsCsv: staff and operators both reach it (the editors’ tier)'
 test('importRecordsCsv: a bad envelope is a 400 that names the field', async () => {
   const res = await callImport(makeDb(), { ...SPEAKER_BODY, mapping: {} });
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error.message, /^mapping\.externalId/);
+  assert.match(res.body.error.message, /^mapping\.firstName/);
 });
 
 /* ---------------------------------------------------------------- */

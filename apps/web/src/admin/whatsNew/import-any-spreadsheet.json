@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-24",
+  "title": "Import the spreadsheet you have",
+  "summary": "Speakers, sessions and sponsors come in from an ordinary spreadsheet. The import finds the columns, reads days and times as you write them, and matches speakers by name.",
+  "to": "import"
+}

@@ -146,10 +146,12 @@ describe('Sponsors', () => {
     const { container } = renderSponsors();
     pageDoc = null;
     expect(screen.queryByText('What they do')).toBeNull();
-    expect(container.querySelector('.logo-wall__mark')).toBeInTheDocument();
+    expect(container.querySelector('.logo-wall > li')).toBeInTheDocument();
 
     renderSponsors();
-    expect(screen.getByText('What they do')).toBeInTheDocument();
+    const description = screen.getByText('What they do');
+    // The text comes before the link that offers more of it (issue 2745).
+    expect(description.nextElementSibling).toHaveTextContent('Read more about First');
   });
 
   // Issue 192: an organization the editor publishes joins the group its
