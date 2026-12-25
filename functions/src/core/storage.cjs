@@ -86,14 +86,14 @@ async function replaceObject(file, buffer, options) {
 
 /**
  * Delete every object whose path starts with `prefix`, but not those `keep`
- * names. End a folder's prefix with a slash: `a/s1` also starts `a/s10/`.
+ * answers true for, given the path and the file. End a folder's prefix with a slash: `a/s1` also starts `a/s10/`.
  * An object that something else deletes meanwhile is no failure.
  */
 async function removeObjects(bucket, prefix, keep = () => false) {
   const [files] = await bucket.getFiles({ prefix });
   let removed = 0;
   for (const file of files) {
-    if (keep(file.name)) continue;
+    if (keep(file.name, file)) continue;
     await file.delete({ ignoreNotFound: true });
     removed += 1;
   }

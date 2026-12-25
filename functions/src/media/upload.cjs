@@ -36,7 +36,7 @@ const {
   BOOTSTRAP_UNAVAILABLE, BootstrapUnavailableError, loadBootstrap, requireAdmin, resolveAdminTier, verifyAuthToken,
 } = require('../core/auth.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
-const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { saveNewObject } = require('../core/storage.cjs');
 const { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } = require('shared/imageCaption');
 const { scanUsage } = require('./usage.cjs');
@@ -625,15 +625,16 @@ function createSpeakerPhotoUploadHandler({
       }
     }
 
-    if (!isAdmin) {
-      const snap = await db.collection('speakers').doc(speakerId).get();
-      const stored = snap.exists ? (snap.data() || {}) : null;
-      // A missing speaker and someone else's speaker answer the same way.
-      // Issue #361.
-      if (!accountOwnsSpeaker(stored, decoded.uid)) {
-        return sendError(res, 403, 'forbidden', 'You may only upload a photo for your own speaker profile.');
-      }
+    const speakerSnap = await db.collection('speakers').doc(speakerId).get();
+    const speaker = speakerSnap.exists ? (speakerSnap.data() || {}) : null;
+    // A missing speaker and someone else's speaker answer the same way.
+    // Issue #361.
+    if (!isAdmin && !accountOwnsSpeaker(speaker, decoded.uid)) {
+      return sendError(res, 403, 'forbidden', 'You may only upload a photo for your own speaker profile.');
     }
+    // An editor left open on a deleted speaker: a photo stored now would stay
+    // public, because the delete already removed the folder.
+    if (!speaker) return notFound(res, 'This speaker is not in the list any more, so the photo was not saved.');
 
     const contentType = typeof req.body?.contentType === 'string' ? req.body.contentType.trim() : '';
     if (!SPEAKER_PHOTO_TYPES.includes(contentType)) {

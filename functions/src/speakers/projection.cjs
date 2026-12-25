@@ -36,6 +36,7 @@ const {
 } = require('../cms/publisher.cjs');
 const { raiseContentVersions } = require('../cms/contentVersions.cjs');
 const { removeObjects } = require('../core/storage.cjs');
+const { imageSizePaths } = require('shared/imageSizes');
 const { buildPublicSpeaker, isPubliclyVisibleSpeaker } = require('shared/speaker');
 
 const SPEAKERS = 'speakers';
@@ -125,10 +126,13 @@ function createSyncSpeakerPublic({ db, now = () => new Date(), log = console }) 
  * projection does by itself and a deleted one cannot. A rebuild that
  * was requested and has not started reads this change too, so a burst of
  * edits asks once: the job marks its row `running` before it reads
- * (scripts/publish-site.cjs). Never throws: a retry of the trigger would find
- * the projection unchanged, and visitors read the live document meanwhile.
+ * (scripts/publish-site.cjs). `goneSince` is when a hard delete took the public
+ * document: a request from after it builds without the speaker, so a retry of
+ * the trigger asks for no second one. Never throws: a retry for any other
+ * change would find the projection unchanged, and visitors read the live
+ * document meanwhile.
  */
-async function rebuildForSpeaker({ db, env, now, log, requestPublish, removed, ...deps }) {
+async function rebuildForSpeaker({ db, env, now, log, requestPublish, removed, goneSince, ...deps }) {
   const { configured } = resolvePublisherConfig(env);
   if (!configured && !removed) return;
   try {
@@ -137,10 +141,11 @@ async function rebuildForSpeaker({ db, env, now, log, requestPublish, removed, .
     const requested = await db.runTransaction(async (tx) => {
       const latest = (await tx.get(queue.orderBy('requestedAt', 'desc').limit(1))).docs[0]?.data();
       const at = now();
-      const waiting = configured && latest?.speakers === true && !latest.publisher?.status
-        && latest.publisher?.invoke?.status !== 'failed'
-        && at.getTime() - (latest.requestedAt.toMillis?.() ?? latest.requestedAt.getTime()) < REBUILD_WAIT_MS;
-      if (waiting) return false;
+      if (latest?.speakers === true && latest.publisher?.invoke?.status !== 'failed') {
+        const requestedAt = latest.requestedAt.toMillis?.() ?? latest.requestedAt.getTime();
+        const waiting = configured && !latest.publisher?.status && at.getTime() - requestedAt < REBUILD_WAIT_MS;
+        if (waiting || requestedAt >= goneSince) return false;
+      }
       tx.create(ref, {
         status: 'done', request: {}, speakers: true, progress: {}, plannedChunks: 0,
         requestedAt: at, updatedAt: at, finishedAt: at,
@@ -157,13 +162,23 @@ async function rebuildForSpeaker({ db, env, now, log, requestPublish, removed, .
  * Delete the photos of a deleted speaker, with their display sizes: anyone who
  * has an address in speaker-photos/ can open it (storage.rules). Only this
  * speaker's own folder, whatever path the record named, because a shared asset
- * is never in it. The record is read again, so a late event deletes nothing of
- * a speaker who was made again with the same id. A failure is thrown: the
- * trigger runs again, and nothing else would find these files.
+ * is never in it. A photo that a speaker record still names stays: an older
+ * record can show a photo from another speaker's folder. When a speaker was
+ * made again with the same id, the files from after the delete are theirs and
+ * stay too. A failure is thrown: the trigger runs again, and nothing else
+ * would find these files.
  */
-async function deleteSpeakerPhotos({ db, getBucket, speakerId }) {
-  if ((await db.collection(SPEAKERS).doc(speakerId).get()).exists) return;
-  await removeObjects(getBucket(), `speaker-photos/${speakerId}/`);
+async function deleteSpeakerPhotos({ db, getBucket, speakerId, changedAt }) {
+  const folder = `speaker-photos/${speakerId}/`;
+  const speakers = db.collection(SPEAKERS);
+  const [again, users] = await Promise.all([
+    speakers.doc(speakerId).get(),
+    speakers.where('headshotPath', '>=', folder).where('headshotPath', '<', `${folder}\uf8ff`).select('headshotPath').get(),
+  ]);
+  const named = users.docs.map((speaker) => speaker.data().headshotPath);
+  const inUse = [...named, ...named.map((path) => imageSizePaths(path)?.prefix).filter(Boolean)];
+  await removeObjects(getBucket(), folder, (path, file) => inUse.some((start) => path.startsWith(start))
+    || (again.exists && !(Date.parse(file.metadata?.timeCreated) < changedAt)));
 }
 
 /**
@@ -172,24 +187,27 @@ async function deleteSpeakerPhotos({ db, getBucket, speakerId }) {
  * addresses to look at; the link reads the current records itself. A change
  * the public can see also asks the site publisher for a rebuild, and a hard
  * delete removes the speaker's photos. A soft delete keeps them: it can be
- * taken back (profile.cjs), and a hard delete cannot.
+ * taken back (profile.cjs), and a hard delete cannot. `changedAt` is the time
+ * of the write in milliseconds, the same on each retry.
  */
 function createOnSpeakerWritten({
   db, auth, getBucket, now = () => new Date(), log = console,
   env = process.env, notifyOperator, requestPublish = requestSitePublish,
 }) {
   const syncSpeakerPublic = createSyncSpeakerPublic({ db, now, log });
-  return async function onSpeakerWritten({ speakerId, before = null, after = null }) {
+  return async function onSpeakerWritten({ speakerId, before = null, after = null, changedAt }) {
     const projected = await syncSpeakerPublic({ speakerId });
     // A hard delete takes the public document with it (lifecycle.cjs), so the
     // projection has nothing left to remove and reports no change.
     const removed = projected.action === 'deleted' || (after === null && isPubliclyVisibleSpeaker(before));
+    const goneSince = projected.action === 'unchanged' ? changedAt : undefined;
     // Before the link: a retry after a failed link finds the projection unchanged.
     if (removed || projected.action !== 'unchanged') {
-      await rebuildForSpeaker({ db, env, now, log, requestPublish, notifyOperator, removed });
+      await rebuildForSpeaker({ db, env, now, log, requestPublish, notifyOperator, removed, goneSince });
     }
-    if (after === null) await deleteSpeakerPhotos({ db, getBucket, speakerId });
     for (const email of addressesToLink(before, after)) await linkSpeakerForEmail({ db, auth, email, now });
+    // Last: while Storage fails, the site and the accounts are up to date.
+    if (after === null) await deleteSpeakerPhotos({ db, getBucket, speakerId, changedAt });
     return projected;
   };
 }
@@ -226,6 +244,7 @@ function buildHandlers() {
         speakerId: event.params.speakerId,
         before: event.data?.before?.data() ?? null,
         after: event.data?.after?.data() ?? null,
+        changedAt: Date.parse(event.time),
       });
     }),
   };
