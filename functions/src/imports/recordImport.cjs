@@ -411,9 +411,8 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
   const trackVersions = dryRun || expectedPlan !== undefined;
   const derived = !mapping.externalId;
   const references = rowReferences({ importer, rows, mapping, context });
-  const rowOfKey = new Map(derived
-    ? references.flatMap(({ written }, i) => written.map((one) => [importKeyId(type, derivedKey(one)), i]))
-    : []);
+  const rowOfKey = new Map(rows.flatMap((row, i) => (derived ? references[i].written.map(derivedKey) : [cell(row[mapping.externalId])])
+    .map((one) => [importKeyId(type, one), i])));
 
   for (let index = 0; index < rows.length; index += 1) {
     const label = writtenLabel(rows[index], mapping);
@@ -465,8 +464,14 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
         const keySnaps = await reader.getAll(...keyRefs);
         // The narrowest key first: it says the most. A record an earlier row
         // of this file took is not this row's too.
-        const keysOf = async (docId) => (await reader.get(db.collection(RECORD_IMPORTS).where('docId', '==', docId))).docs
-          .filter((doc) => doc.data().type === type);
+        const keysOf = async (docId) => {
+          const docs = (await tx.get(db.collection(RECORD_IMPORTS).where('docId', '==', docId))).docs
+            .filter((doc) => doc.data().type === type);
+          // An earlier row of this commit can move its own keys. That is not
+          // a change since the preview.
+          track({ docs: docs.filter((doc) => (rowOfKey.get(doc.id) ?? index) === index) });
+          return docs;
+        };
         const newestOf = (docs, first) => docs.map((doc) => doc.data())
           .reduce((newest, one) => (!newest || importedMillis(one) >= importedMillis(newest) ? one : newest), first);
         // The last import is on the record's newest key: a time that changed
@@ -500,7 +505,12 @@ async function runImport({ db, importer, type, mapping, rows, dryRun, actor, now
         if (dryRun || planned.verdict === 'error') return planned;
         // A new link keeps what earlier imports of the record read.
         const before = planned.matched ? newestOf(await keysOf(planned.docId), null)?.values : null;
+        // A new record can have the ID of a deleted one. The keys of that one
+        // go, or its row would put its values into the new record.
+        const retired = planned.verdict === 'create'
+          ? (await keysOf(planned.docId)).filter((doc) => !keyRefs.some((ref) => ref.id === doc.id)) : [];
         if (planned.write) await planned.write(tx);
+        for (const doc of retired) tx.delete(doc.ref);
         const at = new Date(now());
         if (planned.verdict === 'create' || planned.matched) {
           // A new record, or one that existed before and is linked now.

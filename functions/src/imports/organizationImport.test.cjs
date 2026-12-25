@@ -166,11 +166,14 @@ test('a staff edit to a mapped field is kept when the file changes it too', asyn
   assert.equal(db.read('cmsOrganizations_drafts', 'northwind-press').description, 'Edited by staff.');
 });
 
-test('the address of a deleted organization is not given to another reference', async () => {
+test('a new reference makes a deleted organization again, and the old reference cannot change it', async () => {
   const db = makeDb();
   await previewAndCommit(db, body([ROW]));
   await db.collection('cmsOrganizations_drafts').doc('northwind-press').delete();
-  const { commit } = await previewAndCommit(db, body([{ ...ROW, [MAPPING.externalId]: 'ORG-9' }]));
-  assert.match(commit.body.rows[0].reasons[0], /address of a deleted record.*Map a slug column/);
-  assert.deepEqual(db.ids('cmsOrganizations_drafts'), []);
+  const renewed = { ...ROW, [MAPPING.externalId]: 'ORG-9', Level: 'Silver' };
+  const { commit } = await previewAndCommit(db, body([renewed]));
+  assert.equal(commit.body.rows[0].verdict, 'create');
+  const both = await previewAndCommit(db, body([ROW, renewed]));
+  assert.deepEqual(both.commit.body.rows.map((r) => r.verdict), ['error', 'unchanged']);
+  assert.equal(db.read('cmsOrganizations_drafts', 'northwind-press').tier, 'Silver');
 });

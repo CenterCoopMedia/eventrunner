@@ -31,7 +31,7 @@ const withoutTitle = (name) => String(name ?? '').trim().replace(NAME_TITLE_RE, 
 /** "Ada Lovelace" or "Lovelace, Ada" as a first name and the rest. */
 function splitName(name) {
   const text = String(name ?? '').trim();
-  const degree = text.match(/^([^,]+,[^,]+),\s*([^,]+)$/);
+  const degree = text.match(/^([^,]+,.+),\s*([^,]+)$/);
   if (degree && isSuffix(degree[2].trim(), degree[1])) {
     const person = splitName(degree[1]);
     return { ...person, lastName: `${person.lastName}, ${degree[2].trim()}` };

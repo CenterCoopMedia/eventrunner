@@ -475,16 +475,15 @@ async function storedSession({ db, tx, id }) {
  */
 async function allocateId({ db, tx, input, derived, claimed, alone = [], again }) {
   const linked = (id) => linkedByImport({ db, tx, type: TYPE, docId: id, derived: Boolean(derived) });
-  // The ID of a deleted session stays with the row that made it, or that
-  // row would find the new session here.
+  // An ID made from a title does not reuse the one of another row's deleted
+  // session, so that row can still say its session was deleted.
   const deletedOfAnother = async (id) => id !== again && linkedByImport({ db, tx, type: TYPE, docId: id });
   if (input.slug) {
     if (claimed.has(`session:${input.slug}`)) {
       return { ok: false, reason: `slug: an earlier row of this file uses "${input.slug}". Map a different session ID.` };
     }
-    const stored = await storedSession({ db, tx, id: input.slug });
-    if (!stored && !(await deletedOfAnother(input.slug))) return { ok: true, id: input.slug, matched: false };
-    if (!stored || await linked(input.slug)) {
+    if (!(await storedSession({ db, tx, id: input.slug }))) return { ok: true, id: input.slug, matched: false };
+    if (await linked(input.slug)) {
       return {
         ok: false,
         reason: derived
@@ -496,6 +495,8 @@ async function allocateId({ db, tx, input, derived, claimed, alone = [], again }
   }
   const base = sessionIdFromTitle(input.values.title) || 'session';
   let note;
+  const exists = (id, step = `map a session ID column with "${id}"`) => (
+    `A session with the ID "${id}" already exists. This row makes a new session. If it is the same session, ${step}.`);
   // Sessions of this title and day that no reference has.
   const free = [];
   // The one at this time and in this room. Then the only one at this time or
@@ -522,7 +523,7 @@ async function allocateId({ db, tx, input, derived, claimed, alone = [], again }
       const matched = match();
       if (matched) return matched;
       if (await deletedOfAnother(id)) continue;
-      return { ok: true, id, matched: false, note };
+      return { ok: true, id, matched: false, note: note ?? (free.length > 0 ? exists(free[0].id) : undefined) };
     }
     const sameTitle = lower(existing.title) === lower(input.values.title);
     const dayId = input.values.dayId;
@@ -533,8 +534,7 @@ async function allocateId({ db, tx, input, derived, claimed, alone = [], again }
       continue;
     }
     if (n === 1) {
-      note = `A session with the ID "${id}" already exists. This row makes a new session. If it is the same session, ${
-        derived && taken ? 'leave this row out and change that session in the admin panel' : `map a session ID column with "${id}"`}.`;
+      note = exists(id, derived && taken ? 'leave this row out and change that session in the admin panel' : undefined);
     }
   }
   return { ok: false, reason: 'slug: no free session ID could be made from this title. Map a session ID column.' };

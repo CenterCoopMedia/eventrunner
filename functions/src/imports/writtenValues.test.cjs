@@ -9,6 +9,8 @@ test('a degree after a name is not a first name', () => {
   assert.deepEqual(splitName('Ada Lovelace, B.A.'), { firstName: 'Ada', lastName: 'Lovelace, B.A.' });
   assert.deepEqual(splitName('Lovelace, Ada, B.S.'), { firstName: 'Ada', lastName: 'Lovelace, B.S.' });
   assert.deepEqual(splitName('Lovelace, Ada, PhD'), { firstName: 'Ada', lastName: 'Lovelace, PhD' });
+  assert.deepEqual(splitName('Lovelace, Ada, PhD, MPH'), { firstName: 'Ada', lastName: 'Lovelace, PhD, MPH' });
+  assert.deepEqual(splitName('Ada Lovelace, PhD, MPH'), { firstName: 'Ada', lastName: 'Lovelace, PhD, MPH' });
   assert.deepEqual(splitName('Ada Lovelace, MPH'), { firstName: 'Ada', lastName: 'Lovelace, MPH' });
   assert.deepEqual(splitName('Ada Lovelace, PharmD'), { firstName: 'Ada', lastName: 'Lovelace, PharmD' });
   for (const degree of ['DrPH', 'DPhil', 'M. D.', 'Ph. D.', 'RN-BC', 'MDiv', 'EdM', 'MArch']) assert.equal(splitName(`Ada Lovelace, ${degree}`).firstName, 'Ada');

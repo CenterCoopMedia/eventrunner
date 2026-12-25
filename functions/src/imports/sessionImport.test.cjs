@@ -658,7 +658,13 @@ test('a row at an old time leaves the session to the row at its current time, in
     const db = makeDb();
     await previewAndCommit(db, sheetBody([lunchAt('12:00 - 12:15')]));
     await previewAndCommit(db, sheetBody([lunchAt('12:30 - 12:45')]), { now: () => T0 + 1 });
-    await previewAndCommit(db, sheetBody(order([lunchAt('12:00 - 12:15'), lunchAt('12:30 - 12:45')])), { now: () => T0 + 2 });
+    const input = sheetBody(order([lunchAt('12:00 - 12:15'), lunchAt('12:30 - 12:45')]));
+    const preview = await callImport(db, { ...input, dryRun: true });
+    // A key that the first row moves is not a change since the preview.
+    const commit = await callImport(db, {
+      ...input, dryRun: false, confirmDigest: preview.body.digest, expectedPlan: preview.body.plan,
+    }, { now: () => T0 + 2 });
+    assert.equal(commit.statusCode, 200);
     assert.equal(db.read('cmsSchedule_drafts', 'lunch').startTime, '12:30');
     assert.equal(db.read('cmsSchedule_drafts', 'lunch-2').startTime, '12:00');
   }
@@ -686,6 +692,30 @@ test('sessions at one time are told apart by their rooms: with new location text
   const named = docIds(await previewAndCommit(other, { ...sheetBody(rows), mapping: REF_MAPPING }));
   const plain = await previewAndCommit(other, sheetBody([...rows].reverse()), { now: () => T0 + 1 });
   assert.deepEqual(docIds(plain), [...named].reverse());
+});
+
+test('a deleted session with its own session ID is made again by a new reference, and the old one cannot change it', async () => {
+  const db = makeDb();
+  const mapping = { ...REF_MAPPING, slug: 'Page' };
+  const row = lunchAt('9:00 - 9:15', { Ref: 'A', Page: 'the-lunch' });
+  await previewAndCommit(db, { ...sheetBody([row]), mapping });
+  await db.collection('cmsSchedule_drafts').doc('the-lunch').delete();
+  const renewed = lunchAt('10:00 - 10:15', { Ref: 'B', Page: 'the-lunch' });
+  assert.equal((await previewAndCommit(db, { ...sheetBody([renewed]), mapping })).commit.body.rows[0].verdict, 'create');
+  const both = await previewAndCommit(db, { ...sheetBody([row, renewed]), mapping });
+  assert.deepEqual(both.commit.body.rows.map((r) => r.verdict), ['error', 'unchanged']);
+  assert.equal(db.read('cmsSchedule_drafts', 'the-lunch').startTime, '10:00');
+});
+
+test('two rows that could both be the session in the editor make new ones, and a note names it', async () => {
+  const db = makeDb();
+  const { docId } = (await previewAndCommit(db, sheetBody([lunchAt('10:00 - 10:15')]))).commit.body.rows[0];
+  for (const id of db.ids('record_imports')) await db.collection('record_imports').doc(id).delete();
+  const { preview } = await previewAndCommit(db, sheetBody([lunchAt('10:15 - 10:30'), lunchAt('15:00 - 15:15')]));
+  for (const result of preview.body.rows) {
+    assert.equal(result.verdict, 'create');
+    assert.match(result.notes.join(' '), new RegExp(`"${docId}" already exists`));
+  }
 });
 
 test('two rows that give one session ID by mistake stay apart, also when the file is imported again', async () => {
