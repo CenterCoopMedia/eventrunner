@@ -260,7 +260,8 @@ async function keepSignInLanguage({ db, decoded, lang }) {
   }
   await db.runTransaction(async (tx) => {
     const account = (await tx.get(ref)).data();
-    if (account?.registrationStatus !== 'pending' || account.signInLanguage) return;
+    // A waiting ticket is claimed just before this, or by the account trigger.
+    if (!['pending', 'ticketed'].includes(account?.registrationStatus) || account.signInLanguage) return;
     const policy = await checkDemoWrites({ db, transaction: tx });
     throwIfDemoPolicyUnavailable(policy);
     if (policy.ok) tx.update(ref, { signInLanguage: requestLanguage(event, lang) });
