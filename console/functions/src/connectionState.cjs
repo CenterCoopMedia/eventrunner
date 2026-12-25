@@ -42,6 +42,16 @@ function liveConnection(connections, provider) {
   return connection && connection.connected === true ? connection : null;
 }
 
+// A run that died without its last step leaves its state behind. After this time the Owner can go on.
+const RUN_MAX_MS = 2 * 60 * 60 * 1000;
+const AFTER_LOST_RUN = { moving: 'failed', changing: 'saved' };
+
+/** Where a first Stripe connection of a built site is (siteStripe.cjs), or null. */
+function firstStripeState({ stripeStart }, at) {
+  const { state, at: since } = stripeStart || {};
+  return (at - toMillis(since) > RUN_MAX_MS && AFTER_LOST_RUN[state]) || state || null;
+}
+
 /** True while a call may still be changing a token of one of `providers`. */
 function connectionChanging(connections, at, providers = PROVIDERS) {
   return providers.some((provider) => toMillis(connections?.[provider]?.change?.until) > at);
@@ -121,5 +131,6 @@ module.exports = {
   connectionForReview,
   connectionProblem,
   connectionsForClient,
+  firstStripeState,
   liveConnection,
 };

@@ -2060,7 +2060,9 @@ An Owner of a built site that uses spreadsheet tickets selects **Connect Stripe*
 
 The site's two-minute job then tells the Console that the site sells with Stripe. The Console removes `waiting`, so payment notices go to the site. Sales stay closed until an Owner of the site publishes ticket types and opens sales. Imported tickets stay valid.
 
-`stripeStart.state` on the application, and the state in the site's `ticket_catalog/start`, say where it is:
+If two Owners are on Stripe's page at the same time, the one who finishes first keeps the account. The other one is told so, and the Console ends that other authorization at Stripe unless something else uses the account. While that account is on its way to the site, nobody can start another first connection. An Owner can choose another account after a run that failed, or after a disconnect on the Console. A run that says nothing for two hours counts as failed, or as `saved` when its settings are written.
+
+`stripeStart.state` on the application says where it is. The Ticketing page asks the Console for it. The site's `ticket_catalog/start` marks that a change began, and its own state counts only while the Console does not answer:
 
 | State | Meaning |
 | --- | --- |
@@ -2093,7 +2095,7 @@ After the Owner approves on Stripe's page:
 
 Within five minutes after the deploy:
 
-10. `stripeStart.state` is `done`, the route has no `waiting`, and `ticket_catalog/start` is gone. If not, read the log of `processTicketSyncQueue` on the site.
+10. `stripeStart.state` is `done`, the route has no `waiting`, and `ticket_catalog/start` says `done`. If not, read the log of `processTicketSyncQueue` on the site. The state also stays when the site was deployed with an account that an Owner replaced since: the next deploy brings the new one.
 11. The Ticketing page shows **Stripe sales**, and the public ticket page sells nothing.
 12. The number of tickets with provider `manual` is the same as in read 3, and **Admission tickets** lists them as **Imported**.
 13. Staff check in one imported ticket that the Owner names, and undo it. **View ticket** opens it with **Correct attendee** and **Cancel ticket**; do not press either on a real ticket.

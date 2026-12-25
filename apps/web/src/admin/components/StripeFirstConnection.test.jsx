@@ -10,6 +10,7 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => 
 
 const STRIPE_PAGE = 'https://connect.stripe.com/oauth/authorize?state=site_x';
 const at = (state, displayName = 'NC Local') => ({ provider: 'manual', start: state ? { state, displayName } : null });
+const failure = (code, message) => Object.assign(new Error(message), { code });
 const button = () => screen.queryByRole('button', { name: 'Connect Stripe' });
 
 function show(answers) {
@@ -76,8 +77,78 @@ describe('StripeFirstConnection', () => {
     sessionStorage.setItem('stripe-connect-verifier', 'v1');
     window.history.replaceState(null, '', '/admin/ticketing#state=site_x&denied=1');
     show({ stripeStart: at(null), finishStripe: { ...at(null), connected: false } });
-    await screen.findByText('Stripe was not connected. Nothing changed.');
+    await screen.findByText('You did not connect a Stripe account. Nothing changed.');
     expect(button()).toBeInTheDocument();
+  });
+
+  it('shows the account of the Owner who was first, when this one is refused', async () => {
+    sessionStorage.setItem('stripe-connect-verifier', 'v1');
+    window.history.replaceState(null, '', '/admin/ticketing#state=site_x&code=ac_1');
+    const reads = [at(null), at('moving', 'First Newsroom')];
+    show({
+      get stripeStart() { return reads.length > 1 ? reads.shift() : reads[0]; },
+      finishStripe: failure('another-account', 'Another Stripe account was connected to this site while you were at Stripe, so yours was not connected.'),
+    });
+    await screen.findByText(/so yours was not connected\.$/);
+    await screen.findByText(/^The Stripe account First Newsroom is connected\./);
+    expect(button()).toBeNull();
+  });
+
+  it.each([
+    ['console-unavailable', 'We could not reach Event Runner Console. Try again in a few minutes.', 'moving', /The site is changing/],
+    ['not-started', 'Stripe is connected, but we could not finish. Try again.', 'failed', null],
+  ])('says one thing after a failure: %s', async (code, message, state, words) => {
+    sessionStorage.setItem('stripe-connect-verifier', 'v1');
+    window.history.replaceState(null, '', '/admin/ticketing#state=site_x&code=ac_1');
+    const reads = [at(null), at(state)];
+    show({ get stripeStart() { return reads.length > 1 ? reads.shift() : reads[0]; }, finishStripe: failure(code, message) });
+    await screen.findByText(words || message);
+    await waitFor(() => expect(screen.queryAllByRole('alert').length + screen.queryAllByRole('status').length).toBe(1));
+    expect(Boolean(button())).toBe(state === 'failed');
+  });
+
+  it('keeps the newer answer when the first read comes back after it', async () => {
+    sessionStorage.setItem('stripe-connect-verifier', 'v1');
+    window.history.replaceState(null, '', '/admin/ticketing#state=site_x&code=ac_1');
+    const reads = [];
+    show({ get stripeStart() { return new Promise((resolve) => { reads.push(resolve); }); }, finishStripe: failure('another-account', 'Yours was not connected.') });
+    await waitFor(() => expect(reads).toHaveLength(2));
+    await act(async () => reads[1](at('moving', 'First Newsroom')));
+    await act(async () => reads[0](at(null)));
+    expect(screen.getByText(/^The Stripe account First Newsroom is connected\./)).toBeInTheDocument();
+    expect(button()).toBeNull();
+  });
+
+  it('closes the question when another Owner was first, and moves the focus to the answer', async () => {
+    const reads = [at(null), at('moving', 'First Newsroom')];
+    show({ get stripeStart() { return reads.length > 1 ? reads.shift() : reads[0]; }, startStripe: failure('already-connected', 'This site already has a Stripe account. Reload the page.') });
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Stripe' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe' }));
+    const notice = await screen.findByText(/^The Stripe account First Newsroom is connected\./);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toContainElement(notice);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the state in view when one check fails', async () => {
+    vi.useFakeTimers();
+    const answers = { stripeStart: at('changing') };
+    show(answers);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    answers.stripeStart = failure('unreachable', 'We could not connect to Event Runner.');
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(screen.getByText(/The site is changing/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('can be used again after the Back button of the browser', async () => {
+    show({ stripeStart: at(null), startStripe: { url: STRIPE_PAGE } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Stripe' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe' }));
+    await screen.findByText('Opening Stripe…');
+    act(() => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })); });
+    expect(screen.getByRole('button', { name: 'Continue to Stripe' })).toBeInTheDocument();
   });
 
   it.each([
