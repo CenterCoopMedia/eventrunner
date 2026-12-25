@@ -75,7 +75,8 @@ function run(script, args) {
 // snapshot file that changes while the server reads it for the first time
 // keeps its old text there, because Vite drops only a module it already
 // knows. Every page of the run then painted the demo event first (#2625). So
-// each file is written again until the server gives what it holds.
+// each file is written again until the server gives what it holds. A file read
+// half-written gives an error page instead of code, which counts as old too.
 async function snapshotServed() {
   const dir = process.env.E2E_GENERATED_DIR;
   const deadline = Date.now() + 30_000;
@@ -85,7 +86,7 @@ async function snapshotServed() {
     const source = fs.readFileSync(file, 'utf8');
     const seeded = await values(source);
     const address = new URL(`/@fs/${file.split(path.sep).join('/').replace(/^\//, '')}`, APP_BASE_URL);
-    while (!isDeepStrictEqual(await values(await (await fetch(address)).text()), seeded)) {
+    while (!isDeepStrictEqual(await values(await (await fetch(address)).text()).catch(() => null), seeded)) {
       if (Date.now() > deadline) throw new Error(`[e2e global-setup] the dev server still serves an old ${name}.`);
       console.log(`[e2e global-setup] the dev server had an old ${name}; it reads the file again.`);
       fs.writeFileSync(file, source);
