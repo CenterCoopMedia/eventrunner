@@ -26,9 +26,9 @@ import { backToSponsors, updatesTitle } from '../lib/pageTitles.js';
 // each route's fallback and its page's first wait share one frame.
 const H1 = 'font-heading text-h1 font-semibold text-text-primary';
 
-function Narrow({ heading, gap = false, children }) {
+function Narrow({ heading, gap = false, className = 'mx-auto max-w-md', children }) {
   return (
-    <article className="mx-auto max-w-md">
+    <article className={className}>
       <h1 className={H1}>{heading}</h1>
       {gap ? <div className="mt-lg">{children}</div> : children}
     </article>
@@ -37,7 +37,7 @@ function Narrow({ heading, gap = false, children }) {
 
 function SignInFrame({ children }) {
   const { text } = usePublicLanguage();
-  return <Narrow heading={text('Sign in', 'Iniciar sesión')}>{children}</Narrow>;
+  return <Narrow className="reading-page mx-auto max-w-md" heading={text('Sign in', 'Iniciar sesión')}>{children}</Narrow>;
 }
 
 function InvitationFrame({ children }) {

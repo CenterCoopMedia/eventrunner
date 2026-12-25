@@ -140,8 +140,6 @@
   [data-home-form='title-page'] .logo-wall > li:has(> .logo-wall__mark) { flex: 0 1 14rem; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; text-align: center; }
   [data-home-form='title-page'] .logo-wall__mark { grid-row: auto; inline-size: 100%; aspect-ratio: 5 / 2; }
   [data-mode='dark'] :is([data-home-form='title-page'], [data-theme='playbill'] [data-page-look]) .logo-wall__mark { margin-block-end: var(--space-sm); }
-  /* A level with no logo at all is a list of names. */
-  :is([data-home-form='title-page'], [data-theme='playbill'] [data-page-look]) .logo-wall:not(:has(img)) .logo-wall__mark { display: none; }
 
   /* ---- Speakers: the cast. A name, a dotted line, the person's place. */
   [data-theme='playbill'] [data-page-look] .portrait-shelf,

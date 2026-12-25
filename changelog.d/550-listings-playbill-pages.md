@@ -13,6 +13,6 @@
 
 - Keep the buttons and the event logo readable on Playbill's title page in every
   brand color, and the links on Listings' dark cards (#550).
-- In Playbill and Listings, show a sponsor level with no logos as a list of names, not
-  as empty boxes (#550).
+- In Playbill and Listings, show no white box in the dark for a sponsor whose logo
+  cannot load (#550).
 - In Playbill, keep each date on the home page on one line on a phone (#550).

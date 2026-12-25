@@ -179,8 +179,6 @@
     [data-theme='listings'] [data-page-look] .logo-wall__mark { aspect-ratio: 5 / 2; }
   }
 
-  /* A level with no logo at all is a list of names. */
-  :is([data-home-form='lower-third'], [data-theme='listings'] [data-page-look]) .logo-wall:not(:has(img)) .logo-wall__mark { display: none; }
 
   @media (min-width: 40rem) {
     [data-home-form='lower-third'] .event-hero--third.event-hero--illustrated .event-hero__media { aspect-ratio: 2 / 1; }
@@ -241,6 +239,9 @@
   [data-theme='listings'] .person-head > :first-child > :last-child { flex: 1 1 min-content; padding: .16em .3em .2em; color: var(--line-label-ink); font-size: clamp(2rem, 4.4vw, 3.5rem); line-height: 1.05; overflow-wrap: break-word; }
   [data-theme='listings'] .person-head > :first-child > :first-child:not(:only-child) { align-self: stretch; inline-size: clamp(5.5rem, 12vw, 9rem); block-size: auto; min-block-size: clamp(5.5rem, 12vw, 9rem); border-radius: 0; object-position: 50% 25%; }
   [data-theme='listings'] .person-head > .font-data { align-self: flex-start; inline-size: fit-content; max-inline-size: 100%; margin: 0; padding: .45em .85em .5em; background-color: rgb(var(--color-accent-rgb)); color: rgb(var(--color-surface-rgb)); font-family: var(--font-heading); font-size: 1.25rem; font-weight: var(--weight-bold); line-height: 1.2; }
+
+  /* No empty text line stands in a sponsor's logo box before the file loads. */
+  [data-theme='listings'] .reading-head > div:has(> .sponsor-logo) { display: grid; justify-items: start; }
 
   /* The parts of a long page: one line of names under its title. */
   [data-theme='listings'] .section-index:has(li:only-child) { display: none; }
