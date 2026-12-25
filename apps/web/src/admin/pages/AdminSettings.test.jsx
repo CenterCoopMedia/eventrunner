@@ -922,6 +922,21 @@ describe('event settings', () => {
     expect(bodyOf(0).event.changes).toEqual({ registration: { registerAt: 'site' } });
   });
 
+  it('leaves the Owners\' email about requests off on an older site, and sends it when staff turn it on', async () => {
+    await renderAt('/admin/settings');
+    await pushConfig('event', { ...LIVE_EVENT, registration: { registerAt: 'site' } });
+    const emails = getByLabelText('Email the Owners about new requests');
+    expect(emails).not.toBeChecked();
+
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
+    fireEvent.click(emails);
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).event.changes).toEqual({ registration: { requestEmails: true } });
+    fireEvent.change(getByLabelText('Where people register'), { target: { value: 'none' } });
+    expect(screen.queryByLabelText('Email the Owners about new requests')).toBeNull();
+  });
+
   it('marks the registration fields the server refused, each against its own control', async () => {
     await renderAt('/admin/settings');
     await pushConfig('event', LIVE_EVENT);

@@ -132,6 +132,9 @@ function decideConfigWrite({ docId, existing, next, force = false }) {
     // choice, and one that never chose keeps following its link (#2721).
     const stored = existing.registration?.registerAt ?? null;
     value.registration.registerAt = stored === 'link' && !value.registration.externalUrl ? null : stored;
+    // The same for the Owners' emails about requests (#2795): on in a new site only.
+    if (existing.registration?.requestEmails === undefined) delete value.registration.requestEmails;
+    else value.registration.requestEmails = existing.registration.requestEmails;
   }
   if (docId === 'theme') {
     // The seed holds the defaults of a NEW site. A site that exists keeps its

@@ -4,6 +4,9 @@
  * Tells the Owners that people asked to attend (issue #2795), on a site where
  * a new account is a request (shared/registration takesRequestsToAttend).
  *
+ * Only while `config/event.registration.requestEmails` is on: Event settings
+ * has the switch, a new site starts with it on, and an older site with it off.
+ *
  * At most one email a day, and none while nobody new asked: a person who waits
  * from an earlier email is not named again. The Overview shows the full count.
  *
@@ -37,7 +40,7 @@ async function runRequestNotice({ db, getConfig, notifyOperator, env = process.e
   });
   // The dates count on a site with no announced date too, as on the site.
   const over = ['ended', 'archived'].includes(getEventPhase({ ...config?.event, announcedAt: '1970-01-01T00:00' }, new Date(nowMs)));
-  if (!notifyOperator || !takesRequests || over) return { outcome: 'off' };
+  if (!notifyOperator || !takesRequests || over || config.event.registration.requestEmails !== true) return { outcome: 'off' };
 
   const ref = db.collection('reminder_schedule_runs').doc('requests');
   const { noticedThrough, noticedAt } = (await ref.get()).data() ?? {};
@@ -48,7 +51,12 @@ async function runRequestNotice({ db, getConfig, notifyOperator, env = process.e
   const recent = await db.collection('users').where('createdAt', '>', from).where('createdAt', '<=', through).get();
   const count = recent.docs.filter((doc) => isWaitingRequest(doc.data()) && doc.data().role !== SITE_TEAM).length;
   if (count === 0) {
-    if (seen === null) await ref.set({ noticedThrough: from });
+    // Never over the claim of a pass that ran beside this one.
+    if (seen === null) {
+      await db.runTransaction(async (tx) => {
+        if (!(await tx.get(ref)).exists) tx.set(ref, { noticedThrough: from });
+      });
+    }
     return { outcome: 'nothing' };
   }
   const claimed = await db.runTransaction(async (tx) => {

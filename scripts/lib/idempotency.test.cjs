@@ -64,6 +64,14 @@ test('refreshing an existing site keeps where people register, also when it neve
   assert.equal(refreshed({ registerAt: 'link', externalUrl: url }, { registration: { externalUrl: url, registerAt: null } }), 'link');
   assert.equal(refreshed({ registerAt: 'link', externalUrl: url }), null, 'a link place needs a link');
   assert.equal(decideConfigWrite({ docId: 'event', existing: null, next }).value.registration.registerAt, 'site');
+
+  // The Owners of a site that exists get no new email about requests until they turn it on.
+  const emails = (registration) => decideConfigWrite({
+    docId: 'event', existing: registration && { name: 'Summit', registration }, next: { name: 'Summit', registration: { requestEmails: true } }, force: true,
+  }).value.registration.requestEmails;
+  assert.equal(emails(null), true);
+  assert.equal(emails({ registerAt: 'site' }), undefined);
+  assert.equal(emails({ registerAt: 'site', requestEmails: false }), false);
 });
 
 test('a --force refresh never takes back what another writer owns', () => {

@@ -723,6 +723,9 @@ function validateEventConfig(event) {
       if (reg.registerAt === 'link' && reg.externalUrl == null) {
         errors.push('registration.externalUrl: add the link where people register, or choose another place');
       }
+      if (reg.requestEmails != null && typeof reg.requestEmails !== 'boolean') {
+        errors.push('registration.requestEmails: must be true, false or null');
+      }
       if (reg.actionLabel != null && !isNonEmptyString(reg.actionLabel)) {
         errors.push('registration.actionLabel: must be null or a nonempty string');
       }

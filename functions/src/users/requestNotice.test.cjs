@@ -9,7 +9,7 @@ const { runRequestNotice } = require('./requestNotice.cjs');
 const T0 = Date.parse('2026-08-20T10:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
 const EVENT = {
-  timezone: 'America/New_York', registration: { registerAt: 'site' },
+  timezone: 'America/New_York', registration: { registerAt: 'site', requestEmails: true },
   days: [{ date: '2026-10-01', startTime: '09:00', endTime: '17:00' }],
 };
 
@@ -66,6 +66,29 @@ test('two passes together send one email, and a record saved late still counts',
   assert.equal(alerts[1].title, '2 people asked to attend');
 });
 
+test('a first pass that finds nobody does not undo the claim of a pass beside it', async () => {
+  const { db, ask, pass, alerts } = site();
+  const users = db.collection('users');
+  // The other pass runs whole while the first one is between its read and its write.
+  const slow = { ...users, where: (...args) => {
+    const query = users.where(...args);
+    return { where: (...more) => ({ get: async () => {
+      const found = await query.where(...more).get();
+      await ask(T0 - 4 * 60_000);
+      await pass(T0 + 2 * 60_000);
+      return found;
+    } }) };
+  } };
+  const wrapped = new Proxy(db, { get: (object, key) => {
+    if (key === 'collection') return (name) => (name === 'users' ? slow : object.collection(name));
+    return typeof object[key] === 'function' ? object[key].bind(object) : object[key];
+  } });
+  assert.equal((await pass(T0, { db: wrapped })).outcome, 'nothing');
+  assert.equal(alerts.length, 1);
+  assert.equal((await pass(T0 + HOUR)).outcome, 'waits');
+  assert.equal(alerts.length, 1);
+});
+
 test('an email that did not go out is logged, and does not repeat each hour', async () => {
   const { ask, pass } = site();
   const errors = [];
@@ -83,7 +106,9 @@ test('an email that did not go out is logged, and does not repeat each hour', as
 
 test('nothing goes out where a new account is not a request, or after the event', async () => {
   for (const options of [
-    { event: { ...EVENT, registration: { registerAt: 'link' } } },
+    { event: { ...EVENT, registration: { ...EVENT.registration, registerAt: 'link' } } },
+    { event: { ...EVENT, registration: { registerAt: 'site' } } },
+    { event: { ...EVENT, registration: { ...EVENT.registration, requestEmails: false } } },
     { event: { ...EVENT, historicalDemo: true } },
     { features: { events: true } },
     { env: { EVENT_TICKETING_PROVIDER: 'stripe' } },

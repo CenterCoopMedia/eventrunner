@@ -149,6 +149,10 @@ test('staff choose where people register', async ({ page }) => {
   await place.selectOption('site');
   await expect(page.getByLabel(/^Register button link/)).toHaveCount(0);
   await expect(page.getByText('Each new account is a request to attend')).toBeVisible();
+  // An older site sends the Owners no email about requests until staff turn it on.
+  const emails = page.getByLabel('Email the Owners about new requests', { exact: true });
+  await expect(emails).not.toBeChecked();
+  await emails.check();
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await place.scrollIntoViewIfNeeded();
@@ -156,6 +160,7 @@ test('staff choose where people register', async ({ page }) => {
   }
   await page.getByRole('button', { name: /^Save/ }).first().click();
   await expect.poll(async () => (await event().get()).data().registration.registerAt).toBe('site');
+  expect((await event().get()).data().registration.requestEmails).toBe(true);
 });
 
 test('staff see the request, decline it and can still approve it', async ({ page }) => {

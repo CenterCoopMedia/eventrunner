@@ -1,6 +1,6 @@
 ### Added
 
-- Staff can decline a request to attend without approving it first. The site emails the Owners, at most once a day, when people asked to attend (#2795).
+- Staff can decline a request to attend without approving it first. The site can email the Owners, at most once a day, when people asked to attend. A new site starts with this email on. On other sites it is off until somebody turns it on in Event settings (#2795).
 
 ### Fixed
 

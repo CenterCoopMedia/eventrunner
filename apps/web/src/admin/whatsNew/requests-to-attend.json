@@ -1,7 +1,7 @@
 {
   "date": "2026-12-24",
   "title": "Approve or decline a request to attend",
-  "summary": "Where people register with an account on your site, a new account now says “Waiting for approval”. You can decline it without approving it first, the Overview shows how many people wait, and the Owners get at most one email a day about new requests.",
+  "summary": "Where people register with an account on your site, a new account now says “Waiting for approval”. You can decline it without approving it first, and the Overview shows how many people wait. Event settings can turn on one email a day to the Owners about new requests.",
   "to": "attendees",
   "conference": true
 }

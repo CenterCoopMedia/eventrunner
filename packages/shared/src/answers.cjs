@@ -428,6 +428,9 @@ function buildEvent({ answers, tierA }) {
       // A new conference that sells no tickets takes registrations itself.
       registerAt: registration.registerAt !== undefined ? registration.registerAt
         : tierA?.ticketingProvider === 'none' && !registration.externalUrl && !isPlainObject(answers.organizer) ? 'site' : null,
+      // Emails to the Owners about requests to attend (users/requestNotice.cjs).
+      // Also the default of a NEW site only (scripts/lib/idempotency.cjs).
+      requestEmails: orDefault(registration.requestEmails, true),
     },
     venue: {
       name: orDefault(venue.name, ''),
