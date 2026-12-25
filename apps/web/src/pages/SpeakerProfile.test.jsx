@@ -287,6 +287,19 @@ describe('SpeakerProfile', () => {
     await waitFor(() => expect(updateOwnSpeakerProfileMock.mock.calls[0]?.[0].fields).toEqual({ socialHandles: { Mastodon: '@rae' } }));
   });
 
+  it('asks for another name when two links have the same platform, which would keep only one', async () => {
+    getOwnSpeakerProfileMock.mockResolvedValue({ ...SEEDED_SPEAKER, socialHandles: { Website: 'https://one.example.org' } });
+    renderPage('/speaker/profile/links');
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add another link' }));
+    const second = screen.getAllByLabelText('Platform')[1];
+    fireEvent.change(second, { target: { value: 'Website ' } });
+    fireEvent.change(screen.getAllByLabelText('Handle or URL')[1], { target: { value: 'https://two.example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Logistics' }));
+    expect(second).toHaveFocus();
+    expect(second).toHaveAccessibleDescription(/^Another link has the same platform\./);
+    expect(updateOwnSpeakerProfileMock).not.toHaveBeenCalled();
+  });
+
   it('moves on without saving a step nobody changed, so an approved speaker queues no empty edit', async () => {
     getOwnSpeakerProfileMock.mockResolvedValue({ ...SEEDED_SPEAKER, status: 'approved' });
     renderPage('/speaker/profile/about');

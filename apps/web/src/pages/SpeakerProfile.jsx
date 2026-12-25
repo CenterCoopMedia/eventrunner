@@ -150,8 +150,17 @@ function rowsToHandles(rows) {
   return out;
 }
 
-/** The first link row with only a platform or only a handle, which cannot be saved, or -1. */
-const halfFilledRow = (rows) => rows.findIndex((row) => Boolean(row.label.trim()) !== Boolean(row.handle.trim()));
+/** The first link row that cannot be saved as it is, with the field to fix, or null. Links are saved by platform. */
+function linkProblem(rows) {
+  const labels = rows.map((row) => row.label.trim());
+  for (const [index, label] of labels.entries()) {
+    const handle = rows[index].handle.trim();
+    if (label && !handle) return { index, field: 'handle', words: ['Enter a handle or full address for this link, or remove it.', 'Escribe el usuario o la dirección completa de este enlace, o quítalo.'] };
+    if (handle && !label) return { index, field: 'label', words: ['Enter the platform for this link, or remove it.', 'Escribe la plataforma de este enlace, o quítalo.'] };
+    if (label && labels.indexOf(label) < index) return { index, field: 'label', words: ['Another link has the same platform. Enter a different platform name, or remove this link.', 'Otro enlace tiene la misma plataforma. Escribe otro nombre de plataforma, o quita este enlace.'] };
+  }
+  return null;
+}
 
 /** Logistics as the server stores them: trimmed, with empty answers as null. */
 function logisticsPayload(logistics) {
@@ -377,7 +386,7 @@ export default function SpeakerProfile() {
   const review = step.slug === 'review';
   // Steps with an edit the server does not have: Back and the step list leave a step without saving it.
   const unsaved = STEP_SAVES.filter((slug) => savedPayloadsRef.current[slug] !== stepPayloadKey(slug, form, logistics)
-    || (slug === 'links' && halfFilledRow(form.socialRows) !== -1));
+    || (slug === 'links' && linkProblem(form.socialRows)));
   const behind = review && Boolean(submitted) && unsaved.length > 0;
   const steps = SPEAKER_STEPS.map((item) => ({
     ...item,
@@ -416,19 +425,13 @@ export default function SpeakerProfile() {
     return missing;
   }
 
-  function linkIncomplete() {
-    const index = halfFilledRow(form.socialRows);
-    if (index === -1) return false;
-    setLinkError(form.socialRows[index].label.trim()
-      ? { index, field: 'handle', words: ['Enter a handle or full address for this link, or remove it.', 'Escribe el usuario o la dirección completa de este enlace, o quítalo.'] }
-      : { index, field: 'label', words: ['Enter the platform for this link, or remove it.', 'Escribe la plataforma de este enlace, o quítalo.'] });
-    return true;
-  }
-
   /** True when a step cannot be saved as it is. It then shows the error on the field. */
   function needsFix(slug) {
     if (slug === 'about') return nameMissing();
-    return slug === 'links' && linkIncomplete();
+    if (slug !== 'links') return false;
+    const problem = linkProblem(form.socialRows);
+    setLinkError(problem);
+    return Boolean(problem);
   }
 
   /**

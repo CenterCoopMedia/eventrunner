@@ -1012,6 +1012,33 @@ test('a direct save drops the queued values it replaces, so a later Apply cannot
   assert.deepEqual([stored.pendingEdits, stored.pendingEditsAt, stored.pendingEditsBy], [null, null, null]);
 });
 
+// A link is a key of the socialHandles map, so a write that merges maps keeps it.
+const TWO_LINKS = { Website: 'https://rae.example.org', Mastodon: '@rae' };
+const ONE_LINK = { Website: 'https://rae.example.org' };
+const saveOneLink = (db) => applyUpdateOwnSpeakerProfile({
+  db, speakerId: 'rae', uid: SPEAKER_UID, isAdmin: false,
+  payload: { socialHandles: ONE_LINK }, actor: SPEAKER_ACTOR, now: NOW,
+});
+
+test('a link a published speaker removes leaves the queue, and Apply removes it from the live links', async () => {
+  const db = makeSpeakersDb(approvedWorld({ socialHandles: TWO_LINKS, pendingEdits: { socialHandles: { ...TWO_LINKS, Bluesky: '@rae' } } }));
+  await saveOneLink(db);
+  assert.deepEqual(db.read('speakers', 'rae').pendingEdits, { socialHandles: ONE_LINK });
+  await applyApplySpeakerPendingEdits({ db, bucket: fakeBucket(), speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: AT.getTime() });
+  assert.deepEqual(db.read('speakers', 'rae').socialHandles, ONE_LINK);
+});
+
+test('a direct save removes a link, from the speaker and from staff', async () => {
+  for (const save of [
+    saveOneLink,
+    (db) => applyUpdateSpeaker({ db, speakerId: 'rae', payload: { socialHandles: ONE_LINK }, actor: ACTOR, now: NOW }),
+  ]) {
+    const db = makeSpeakersDb(ownedWorld({ status: 'accepted', socialHandles: TWO_LINKS }));
+    assert.equal((await save(db)).ok, true);
+    assert.deepEqual(db.read('speakers', 'rae').socialHandles, ONE_LINK);
+  }
+});
+
 test('a second staged edit MERGES onto the first — nothing already queued is dropped', async () => {
   const db = makeSpeakersDb(approvedWorld());
   await applyUpdateOwnSpeakerProfile({
