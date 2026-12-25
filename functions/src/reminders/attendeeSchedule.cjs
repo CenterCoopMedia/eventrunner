@@ -57,7 +57,7 @@
 const crypto = require('node:crypto');
 const { DEFAULT_OFFSETS, isQuietAt, resolveLocalInstant } = require('shared/reminderSchedule');
 const { eventPageUrl } = require('../core/config.cjs');
-const { internals: renderInternals } = require('../email/render.cjs');
+const { formatEventTime, internals: renderInternals } = require('../email/render.cjs');
 const { attendeeUrl, spanishTemplateVariant } = require('../email/attendeeTemplates.cjs');
 const announcementLayout = require('../email/templates/announcement.email.cjs');
 const { AudienceError, resolveAudience } = require('../announcements/audience.cjs');
@@ -230,19 +230,6 @@ function firstDay(event) {
   return [...days].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))[0];
 }
 
-function formatWhen(instant, timeZone, language = 'en-US') {
-  return new Intl.DateTimeFormat(language, {
-    timeZone,
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  }).format(instant);
-}
-
 /**
  * The event facts a reminder states, built by the server from the event
  * settings: when it starts, where, and the ticket link. `version` is what
@@ -267,8 +254,8 @@ function eventFacts(config) {
     .join(', ');
   const facts = {
     start: { date: day.date, time: day.startTime, timeZone },
-    when: formatWhen(instant, timeZone),
-    whenEs: formatWhen(instant, timeZone, 'es'),
+    when: formatEventTime(instant, timeZone),
+    whenEs: formatEventTime(instant, timeZone, 'es'),
     where,
     ticketUrl,
     ticketLabel: stripe ? 'View your tickets' : 'Open your dashboard',

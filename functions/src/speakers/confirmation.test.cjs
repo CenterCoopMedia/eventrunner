@@ -14,6 +14,7 @@ test.beforeEach(() => resetTemplateCacheForTest());
 const CONFIG = {
   event: {
     name: 'Example Summit',
+    timezone: 'America/New_York',
     days: [{ id: 'day-1', date: '2027-05-13' }],
     sender: { email: 's@example.org', name: 'Example Summit' },
     legal: { postalAddressHtml: 'Example Org<br>1 Main St', supportEmail: 'help@example.org' },
@@ -115,20 +116,30 @@ test('sendSessionConfirmationEmail never throws: a sender throw is a failed outc
   assert.equal(noKey.status, 'failed');
 });
 
+test('a confirmation states a 24-hour clock in words and keeps a clock that cannot be read as staff wrote it', async () => {
+  const { renderConfirmation } = require('./confirmation.cjs');
+  const lineFor = async (time) => (await renderConfirmation({
+    db: makeSpeakersDb(), config: CONFIG, speaker: SPEAKER, named: { title: 'Opening', time, room: 'Room B' },
+  })).text.split('\n').find((line) => line.includes('2027'));
+  assert.equal(await lineFor('2027-05-13 · 09:00–13:30'), 'Thursday, May 13, 2027 · 9:00 AM–1:30 PM EDT');
+  assert.equal(await lineFor('2027-05-13 · 09:00'), 'Thursday, May 13, 2027 · 9:00 AM EDT');
+  assert.equal(await lineFor('2027-05-13 · after lunch'), 'Thursday, May 13, 2027 · after lunch');
+});
+
 test('a speaker whose emails are in Spanish gets the Spanish confirmation', async () => {
   const { renderConfirmation } = require('./confirmation.cjs');
   const config = { ...CONFIG, event: { ...CONFIG.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } };
   const named = namedSlotOf(config.event, SESSION);
   const spanish = await renderConfirmation({ db: makeSpeakersDb(), config, speaker: { ...SPEAKER, emailLanguage: 'es' }, named });
   assert.equal(spanish.subject, 'Tu sesión en Example Summit está confirmada: Reporting on Deadline');
-  assert.ok(spanish.text.startsWith('Hola, Rae Okonkwo:\n\nTu sesión en Example Summit está confirmada:\n\nReporting on Deadline\njueves, 13 de mayo de 2027 · 10:00 a. m.–10:45 a. m.\nRoom B'), spanish.text);
+  assert.ok(spanish.text.startsWith('Hola, Rae Okonkwo:\n\nTu sesión en Example Summit está confirmada:\n\nReporting on Deadline\njueves, 13 de mayo de 2027 · 10:00 a.m.–10:45 a.m. EDT\nRoom B'), spanish.text);
   const english = await renderConfirmation({ db: makeSpeakersDb(), config, speaker: SPEAKER, named });
   assert.equal(english.subject, 'Your session at Example Summit is confirmed: Reporting on Deadline');
-  assert.ok(english.text.includes('\n2027-05-13 · 10:00 AM–10:45 AM\n'), 'the English form is unchanged');
-  // The stored slot keeps the English form whatever language the email used.
+  assert.ok(english.text.includes('\nThursday, May 13, 2027 · 10:00 AM–10:45 AM EDT\n'), english.text);
+  // The stored slot keeps its own form whatever language the email used.
   assert.equal(named.time, '2027-05-13 · 10:00 AM–10:45 AM');
   require('../email/templates.cjs').resetTemplateCacheForTest();
   const staffWords = makeSpeakersDb({ 'email_templates/speaker.confirmation': { subject: 'Confirmed: {{session_title}}', html: '<p>{{session_title}} {{session_time}} {{session_room}}</p>', text: 'When: {{session_time}} {{session_title}} {{session_room}}', updatedAt: new Date() } });
   const staff = await renderConfirmation({ db: staffWords, config, speaker: { ...SPEAKER, emailLanguage: 'es' }, named });
-  assert.ok(staff.text.startsWith('When: 2027-05-13 · 10:00 AM–10:45 AM'), staff.text);
+  assert.ok(staff.text.startsWith('When: Thursday, May 13, 2027 · 10:00 AM–10:45 AM EDT'), staff.text);
 });

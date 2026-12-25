@@ -16,7 +16,8 @@
  * when the session's title, time or room changed since the last one.
  */
 
-const { clock24, getDay } = require('shared/time');
+const { isCalendarDate } = require('shared/eventDateTime');
+const { clock24, getDay, resolveSessionInstants } = require('shared/time');
 const { speakerDisplayName } = require('shared/speaker');
 const { sessionRoom } = require('shared/venue');
 
@@ -28,11 +29,8 @@ const clockText = (value) => {
 };
 
 /**
- * `{{session_time}}` as plain copy: the day's date plus the session's
- * clock-time range, exactly as authored in cmsSchedule — this is NOT
- * timezone-converted display formatting (that lives client-side in
- * apps/web/src/lib/eventTime.js), just the two stored strings joined
- * legibly for a transactional email.
+ * The time a delivery record names: the day's date and the session's clock
+ * range, as staff stored them. The email shows it through sessionTimeWords.
  *
  * @param {{ days?: Array<object> }} eventConfig
  * @param {{ dayId?: string, startTime?: string, endTime?: string }} session
@@ -48,24 +46,24 @@ function formatSessionTime(eventConfig, session) {
 }
 
 /**
- * The named time with its date written out in Spanish, for a speaker whose
- * emails are in Spanish (#2216): "2026-12-01 · 09:00–10:00" becomes
- * "martes, 1 de diciembre de 2026 · 09:00–10:00", and an authored "10:00 AM"
- * becomes "10:00 a. m.". The stored slot keeps the English form, so a
+ * The named time in the words of the email, on the event's clock:
+ * "2026-12-01 · 09:00–10:00" becomes
+ * "Tuesday, December 1, 2026 · 9:00 AM–10:00 AM EST". A clock that cannot be
+ * read stays as staff wrote it. The stored slot keeps its own form, so a
  * changed language is not a changed slot.
  */
-function spanishSessionTime(time) {
-  const text = String(time ?? '');
-  const clock = (value) => value
-    .replace(/\b(\d{1,2}(?::\d{2})?)\s*AM\b/gi, '$1 a. m.')
-    .replace(/\b(\d{1,2}(?::\d{2})?)\s*PM\b/gi, '$1 p. m.');
-  const match = /^(\d{4}-\d{2}-\d{2})(?=$| · )/.exec(text);
-  const date = match ? new Date(`${match[1]}T00:00:00Z`) : null;
-  if (!date || Number.isNaN(date.getTime())) return clock(text);
-  const long = new Intl.DateTimeFormat('es-US', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
-  }).format(date);
-  return `${long}${clock(text.slice(match[1].length))}`;
+function sessionTimeWords(time, timeZone, language) {
+  const [date, clock = ''] = String(time ?? '').split(' · ');
+  const [startTime, endTime] = clock.split('–');
+  const format = (options) => new Intl.DateTimeFormat(language === 'es' ? 'es-US' : 'en-US', options);
+  const day = isCalendarDate(date)
+    ? format({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+    : date;
+  const { start, end } = resolveSessionInstants({ timezone: timeZone, days: [{ id: 'day', date }] }, { dayId: 'day', startTime, endTime });
+  if (!start || (endTime && !end)) return [day, clock].filter(Boolean).join(' · ');
+  const at = { hour: 'numeric', minute: '2-digit', timeZone };
+  const last = format({ ...at, timeZoneName: 'short' }).format(end ?? start);
+  return `${day} · ${end ? `${format(at).format(start)}–${last}` : last}`;
 }
 
 /**
@@ -132,7 +130,7 @@ async function renderConfirmation({ db, config, speaker, named }) {
       speaker_name: speakerDisplayName(speaker),
       session_title: named.title,
       // Staff wording renders in English, so its date stays English too.
-      session_time: language === 'es' && !override ? spanishSessionTime(named.time) : named.time,
+      session_time: sessionTimeWords(named.time, config?.event?.timezone, override ? 'en' : language),
       session_room: named.room,
       admin_contact_email: typeof config?.event?.legal?.supportEmail === 'string'
         ? config.event.legal.supportEmail

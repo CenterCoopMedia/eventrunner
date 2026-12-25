@@ -878,6 +878,12 @@ test('acceptSpeakerInvite requires a signed-in caller', async () => {
   assert.equal(db.read('speakers', 'rae').status, 'invited');
 });
 
+test('the deadline in saved acceptance wording is a date in words', () => {
+  const { acceptedTokenValues } = require('./invites.cjs');
+  assert.equal(acceptedTokenValues({ config: CONFIG, speaker: {} }).deadline, 'May 13, 2027');
+  assert.equal(acceptedTokenValues({ config: {}, speaker: {} }).deadline, '');
+});
+
 test('a successful acceptance mails speaker.accepted with the §3.1 onceKey', async () => {
   const db = makeSpeakersDb(world());
   const { sent, deps: d } = deps(db);
