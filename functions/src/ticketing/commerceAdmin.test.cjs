@@ -1402,6 +1402,15 @@ test('a check-in from day one that arrives on day two goes before the check-in o
   assert.equal(new Date(db.read('tickets', 'ticket-1').checkedInAt).toISOString(), '2027-05-14T13:00:00.000Z');
 });
 
+test('a late check-in that is refused names the arrival of its own event day, also when another day is nearer', async () => {
+  const db = dbFor({ 'config/event': EVENT_DAYS });
+  await call(checkInAt(db, '2027-05-13T13:00:00Z'), SCAN);
+  await call(checkInAt(db, '2027-05-14T13:00:00Z'), SCAN);
+  // Scanned at 11 PM on day one, sent on day two: the arrival of day two is 10 hours away, the one of day one 14 hours.
+  const late = (await call(checkInAt(db, '2027-05-14T14:00:00Z'), { ...SCAN, scanId: SCAN_ID, secondsAgo: 11 * 3600 })).body;
+  assert.deepEqual([late.result, late.arrivedAt], ['already_checked_in', '2027-05-13T13:00:00.000Z']);
+});
+
 test('an id or an age that no door phone sends is refused, and so is another ticket or person under one id', async () => {
   const db = doorDb(undefined, { 'tickets/ticket-2': { ...ticket, externalId: 'ticket-2' }, 'ticket_orders/order-1': { ...order, ticketIds: ['ticket-1', 'ticket-2'] } });
   for (const extra of [{ scanId: 'x' }, { scanId: 7 }, { secondsAgo: 5 }, { scanId: SCAN_ID, secondsAgo: -1 }, { scanId: SCAN_ID, secondsAgo: 1.5 }, { scanId: SCAN_ID, secondsAgo: 8 * 86400 }]) {
