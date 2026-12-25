@@ -577,13 +577,15 @@ test('processImport: names the person in each skipped row, and says when a refer
     { Email: 'ada@example.com', 'Order ID': 'group-1', Name: 'Ada Lovelace' },
     { Email: 'Grace@example.com', 'Order ID': 'group-1', Name: 'Grace Hopper' },
     { Email: 'ada@example.com', 'Order ID': 'group-1', Name: 'Ada Guest' },
+    { Email: 'ada@example.com', 'Order ID': 'group-1', Name: 'Ada Lovelace', Type: 'Workshop' },
     { Email: 'Joan@example', 'Order ID': 'ord-2', Name: 'Joan Clarke' },
   ];
   const { results } = await processImport({ db: makeFakeDb(), mapping: MAPPING, rows });
-  const other = 'row 1 has this ticket reference with another name or email address; for Ticket reference, choose a column that is different for each ticket';
+  const other = 'row 1 has this ticket reference with another name, email address or ticket type; for Ticket reference, choose a column that is different for each ticket';
   assert.deepEqual(results.slice(1).map((row) => [row.verdict, row.email, row.reasons]), [
     ['duplicate', 'ada@example.com', ['duplicate of row 1']],
     ['duplicate', 'grace@example.com', [other]],
+    ['duplicate', 'ada@example.com', [other]],
     ['duplicate', 'ada@example.com', [other]],
     ['invalid', 'Joan@example', ['invalid email address']],
   ]);

@@ -115,12 +115,15 @@ describe('complimentary tickets and online check-in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Upload attendees from CSV' }));
     expect(screen.getByRole('button', { name: 'Download complimentary ticket CSV template' })).toBeInTheDocument();
     const input = screen.getByLabelText('Complimentary ticket CSV');
+    // The same file can be chosen again after a correction.
+    const clear = vi.spyOn(input, 'value', 'set');
     const load = (body) => {
       const text = `firstName,lastName,email,ticketType\n${body}`;
       fireEvent.change(input, { target: { files: [{ size: text.length, arrayBuffer: async () => new TextEncoder().encode(text).buffer }] } });
     };
     load('Synthetic,Guest,not-an-email,\nGuest,One,guest@example.org,speaker pass\nGuest,One,GUEST@EXAMPLE.ORG,Speaker pass\nGuest,Two,two@example.org,board\nGuest,Three,three@example.org,\nGuest,Four,four@example.org,id:speaker');
     await screen.findByText(/Row 2: Enter a first name/);
+    expect(clear).toHaveBeenCalledWith('');
     expect(screen.getByText(/Row 4: This email and ticket type appear earlier/)).toBeInTheDocument();
     expect(screen.getByText(/Row 5: Use the unique name of an active ticket type, or its ID written as id:ID/)).toBeInTheDocument();
     expect(screen.getByText(/Row 6: Choose a ticket type for this row/)).toBeInTheDocument();

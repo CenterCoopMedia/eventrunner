@@ -242,7 +242,7 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
     const first = seenAt.get(ticket.externalId);
     if (first) {
       // An order number used as the ticket reference gives a whole group one reference.
-      const same = ['email', 'firstName', 'lastName'].every((field) => first.ticket[field] === ticket[field]);
+      const same = ['email', 'firstName', 'lastName', 'ticketClass', 'ticketClassId'].every((field) => first.ticket[field] === ticket[field]);
       const rounded = SPREADSHEET_NUMBER_RE.test(ticket.externalId);
       results.push({
         index,
@@ -251,7 +251,7 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
         email: ticket.email,
         reasons: [
           same || rounded ? `duplicate of row ${first.index + 1}`
-            : `row ${first.index + 1} has this ticket reference with another name or email address; for Ticket reference, choose a column that is different for each ticket`,
+            : `row ${first.index + 1} has this ticket reference with another name, email address or ticket type; for Ticket reference, choose a column that is different for each ticket`,
           ...(rounded ? [SPREADSHEET_NUMBER_REASON] : []),
         ],
       });

@@ -516,11 +516,15 @@ describe('AdminTicketing', () => {
     const windows = Uint8Array.from(text, (letter) => letter.charCodeAt(0));
     await act(async () => { fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [csvFile(text, windows)] } }); });
     expect(await screen.findByText(/This file was not saved as CSV UTF-8\. Check the names with accents\./)).toBeInTheDocument();
+    const rows = Array.from({ length: 60 }, (_, index) => ({ index, verdict: 'create', externalId: `ord-${index}`, email: `n${index}@example.com`, firstName: 'José', lastName: `Peña ${index}` }));
+    callMock.mockResolvedValueOnce({ ok: true, dryRun: true, total: 60, summary: { create: 60 }, rows });
     fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
     await flush();
     expect(callMock).toHaveBeenCalledWith('ticketingImportCsv', expect.objectContaining({
       rows: [{ Email: 'jose@example.com', 'Order ID': 'ord-1', Name: 'José Peña' }],
     }));
+    // Every row is listed, with the name to check.
+    expect(await screen.findByRole('cell', { name: 'José Peña 59' })).toBeInTheDocument();
   });
 
   it('keeps a file-read failure separate from CSV syntax errors', async () => {

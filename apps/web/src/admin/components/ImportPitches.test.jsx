@@ -68,6 +68,13 @@ describe('guided proposal import', () => {
     expect(call).not.toHaveBeenCalled();
   });
 
+  it('lets the same file be chosen again', async () => {
+    start();
+    const clear = vi.spyOn(screen.getByLabelText('Proposal CSV'), 'value', 'set');
+    await choose(file(CSV));
+    expect(clear).toHaveBeenCalledWith('');
+  });
+
   it('keeps the later file when an earlier read completes last', async () => {
     start();
     let finishFirst;

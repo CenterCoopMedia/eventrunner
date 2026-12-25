@@ -22,10 +22,9 @@ export default function StripeCompPanel({ call, catalog, days = [], onComplete }
   const busyRef = useRef(false);
   const [notice, setNotice] = useState('');
   const [uploadMode, setUploadMode] = useState(false);
-  const [csv, setCsv] = useState(null); // { text, note }
+  const [csv, setCsv] = useState(null); // { text, note, name }
   const [progress, setProgress] = useState('');
   const [outcome, setOutcome] = useState(null);
-  const inputRef = useRef(null);
   const uploadVersion = useRef(0);
   const type = catalog?.ticketTypes?.find((candidate) => candidate.id === ticketTypeId);
   const maximum = Math.min(catalog?.maxPerOrder || MAX_ORDER_SEATS, type?.maxPerOrder || MAX_ORDER_SEATS, MAX_ORDER_SEATS);
@@ -48,7 +47,7 @@ export default function StripeCompPanel({ call, catalog, days = [], onComplete }
     try { read = await readCsvText(file); }
     catch (err) { if (version === uploadVersion.current) setError(err instanceof SyntaxError ? err.message : 'The CSV file could not be read.'); return; }
     if (version !== uploadVersion.current) return;
-    setCsv(read);
+    setCsv({ ...read, name: file.name });
   }
 
   function review(event) {
@@ -112,7 +111,6 @@ export default function StripeCompPanel({ call, catalog, days = [], onComplete }
     setProgress('');
     setConfirmation(null);
     setCsv(null);
-    if (inputRef.current) inputRef.current.value = '';
     setReason('');
     const count = (status) => results.filter((result) => result.status === status).length;
     setOutcome({
@@ -131,8 +129,9 @@ export default function StripeCompPanel({ call, catalog, days = [], onComplete }
         <AdminIconControl label="Download complimentary ticket CSV template" icon="download" className={secondaryButtonClass} onClick={() => saveTextFile('complimentary-tickets.csv', compCsvTemplate)} />
         <label className="block">
           Complimentary ticket CSV
-          <input ref={inputRef} className="block max-w-full" type="file" accept=".csv,text/csv" onChange={(event) => loadCsv(event.target.files?.[0])} />
+          <input className="block max-w-full" type="file" accept=".csv,text/csv" onChange={(event) => { loadCsv(event.target.files?.[0]); event.target.value = ''; }} />
         </label>
+        {csv ? <p className="break-words text-admin-sm">{csv.name}</p> : null}
         <p>Each row issues one ticket. Name an active ticket type in the ticketType column, or leave it blank to use the comp ticket type above. Uploading the same rows again never issues a second ticket.</p>
         {csv?.note ? <Notice tone="caution" message={csv.note} /> : null}
         {upload?.failure ? <Notice tone="error" message={upload.failure} /> : null}

@@ -367,9 +367,10 @@ function PreviewTicketDetails({ row }) {
   );
 }
 
-function PreviewTable({ preview }) {
+/** `checkNames`: the file's letters can be wrong, so every row is listed with its name. */
+function PreviewTable({ preview, checkNames }) {
   // Every row that is not imported stays listed, so staff can see each one.
-  const rows = preview.rows.filter((row, i) => i < 50 || !['create', 'update'].includes(row.verdict));
+  const rows = preview.rows.filter((row, i) => checkNames || i < 50 || !['create', 'update'].includes(row.verdict));
   return (
     <div className="flex flex-col gap-sm">
       <div className="flex flex-wrap items-center gap-xs">
@@ -385,7 +386,7 @@ function PreviewTable({ preview }) {
             <tr>
               <GalleyHead align="end">Row</GalleyHead>
               <GalleyHead>Result</GalleyHead>
-
+              {checkNames ? <GalleyHead>Name</GalleyHead> : null}
               <GalleyHead>Email</GalleyHead>
               <GalleyHead>Details</GalleyHead>
             </tr>
@@ -399,7 +400,7 @@ function PreviewTable({ preview }) {
                     {VERDICT_LABELS[row.verdict] ?? row.verdict}
                   </StatusBadge>
                 </td>
-
+                {checkNames ? <td className="px-sm py-xs text-admin-ink">{holderName(row) || '—'}</td> : null}
                 <td className="px-sm py-xs font-admin-data text-admin-ink-data">{row.email ?? '—'}</td>
                 <td className="px-sm py-xs text-admin-ink-secondary">
                   {row.verdict === 'create' || row.verdict === 'update'
@@ -545,7 +546,7 @@ function ImportPanel({ call, onImported }) {
 
         {notice ? <Notice tone={notice.kind === 'error' ? 'error' : 'ok'} message={notice.message} /> : null}
 
-        {preview ? <PreviewTable preview={preview} /> : null}
+        {preview ? <PreviewTable preview={preview} checkNames={Boolean(parsed?.note)} /> : null}
       </div>
     </Panel>
   );

@@ -82,7 +82,13 @@ describe('readCsvText', () => {
   });
 
   it.each([
-    ['a letter that was already lost', new TextEncoder().encode('Jos\uFFFD')],
+    ['a letter that was already lost', new TextEncoder().encode('Jos\uFFFD'), 'Jos\uFFFD'],
+    ['a letter that was cut', [...new TextEncoder().encode('José Pe'), 0xc3, 0x61], 'José Pe\uFFFDa'],
+  ])('keeps the other letters beside %s, and says to look for it', async (_name, bytes, text) => {
+    expect(await read(bytes)).toEqual({ text, note: expect.stringMatching(/damaged and show as \uFFFD\. Look for that sign\./) });
+  });
+
+  it.each([
     ['a UTF-16 file', [0xff, 0xfe, 0x4a, 0, 0xe9, 0]],
     ['a byte that Windows-1252 does not use', [...latin('Fran'), 0x8d, ...latin('ois')]],
   ])('refuses %s and says how to save the file', async (_name, bytes) => {

@@ -52,6 +52,7 @@ export default function ImportPitches({ call }) {
   }
   async function readFile(e) {
     const chosen = e.target.files?.[0];
+    e.target.value = '';
     const version = ++readVersion.current;
     clearReview(); setFile(null); setMapping({}); setReading(Boolean(chosen));
     if (!chosen) return;
