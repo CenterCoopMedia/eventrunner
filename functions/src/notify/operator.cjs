@@ -73,10 +73,12 @@ function createOperatorNotifier({
 
   /**
    * @param {object} event OperatorEvent (ADR 0001, decision 6): { kind, title, summary,
-   *   fields?, url?, dedupeKey?, errorId? }
-   * @returns {Promise<{ delivered: boolean, sink: string, error?: string }>}
+   *   fields?, url?, dedupeKey?, errorId? }. `told` lists the addresses that
+   *   have this notice from an earlier try: they get no second copy, and the
+   *   result lists them with the ones reached now.
+   * @returns {Promise<{ delivered: boolean, sink: string, error?: string, told?: string[] }>}
    */
-  async function notify(event) {
+  async function notify({ told, ...event } = {}) {
     // 'none' (or unset/unknown) short-circuits without loading config.
     if (name === 'none') return { delivered: false, sink: 'none' };
 
@@ -113,8 +115,10 @@ function createOperatorNotifier({
         ...(CLIENT_KINDS.has(event.kind) ? ownerEmails : []),
       ])];
       if (!recipients.length) return await sink.deliver(payload);
-      const outcomes = await Promise.all(recipients.map((email) => sink.deliver(payload, { operatorEmail: email })));
+      const pending = recipients.filter((email) => !told?.includes(email));
+      const outcomes = await Promise.all(pending.map((email) => sink.deliver(payload, { operatorEmail: email })));
       return { delivered: outcomes.every((result) => result.delivered), sink: name,
+        ...(told ? { told: [...told, ...pending.filter((_email, index) => outcomes[index].delivered)] } : {}),
         ...(outcomes.some((result) => !result.delivered) ? { error: 'email send failed' } : {}) };
     } catch (err) {
       // A notifier failure is logged and swallowed (ADR 0001, decision 6).

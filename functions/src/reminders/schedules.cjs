@@ -43,7 +43,7 @@ const {
   loadReminderTemplate,
   requireWritable,
 } = require('../speakers/reminderCore.cjs');
-const { windowOut, runOut, readOpenedSettings, previewSchedule, previewAnswer, afterCommit: commitAnswer } = require('./scheduleCore.cjs');
+const { windowOut, windowLeft, runOut, readOpenedSettings, previewSchedule, previewAnswer, afterCommit: commitAnswer } = require('./scheduleCore.cjs');
 const { ATTENDEE_ACTIONS } = require('./attendeeActions.cjs');
 const {
   SCHEDULES,
@@ -329,7 +329,7 @@ async function approveAction({ db, getConfig, now, log, actor, body }) {
     }
     const plan = planFor(current, timeZone, nowMs);
     if (!plan.ok) fail(409, 'not-ready', plan.error);
-    if (!plan.windows.some((window) => window.state === 'open' || window.state === 'upcoming')) {
+    if (!windowLeft(plan)) {
       fail(409, 'not-ready', 'offsetsDays: No reminder is left before the due date. Choose a later due date or fewer days.');
     }
     tx.set(ref, {

@@ -586,6 +586,17 @@ test('an SDK throw while the query is built answers 500 rather than leaving the 
   }
 });
 
+test('settings that cannot be read answer 500, in the list and in one message', async () => {
+  const db = makeFakeDb({ ...BOOTSTRAP, 'sent_emails/m1': row() });
+  const unread = async () => { throw new Error('UNAVAILABLE: config'); };
+  for (const [create, body] of [[createListSentEmailsHandler, {}], [createGetSentEmailHandler, { id: 'm1' }]]) {
+    const res = fakeRes();
+    await create({ db, auth, getConfig: unread, log: quietLog })(req({ body }), res);
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.body.error.code, 'internal');
+  }
+});
+
 // --- getSentEmail -------------------------------------------------------------
 
 test('getSentEmail returns the stored bodies and the provider fields', async () => {

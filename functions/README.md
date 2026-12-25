@@ -147,8 +147,8 @@ ADR 0006 and issue #518. `src/reminders/` holds two exports. The rules every sch
 `src/reminders/scheduleCore.cjs`.
 
 - `reminderSchedules` (staff): one POST endpoint with an `action` and a `schedule` (`speakers`
-  or `attendees`; the attendee actions are in `src/reminders/attendeeActions.cjs`). `get` returns the settings, the state (on, off or paused), the next run
-  and the last run. `save` checks and stores the offsets (1 to 6 whole days from 1 to 365), the
+  or `attendees`; the attendee actions are in `src/reminders/attendeeActions.cjs`). `get` returns the settings, the state (on, off or paused), the next run,
+  the last run and the last send. `save` checks and stores the offsets (1 to 6 whole days from 1 to 365), the
   send time (`HH:MM` on the event clock), the due date (RFC3339) and the items. `preview`
   renders one sample per offset and returns the wording version and a settings version.
   `approve` needs both, and refuses when either changed since the preview. `disable` turns the
@@ -175,12 +175,16 @@ ADR 0006 and issue #518. `src/reminders/` holds two exports. The rules every sch
   created in the same transaction as the `speaker_reminders` reservation, so a speaker gets at
   most one reminder per window, and a failed or uncertain send is not sent again. The run
   holds a 15-minute lease on `reminder_schedule_runs/speakers`, and stores its last run
-  there. It does nothing while off or paused, on a historical demo, or after the last event
+  there (`lastRun`). A run that emailed anyone, or tried to, is also stored as `lastSend`, with the
+  counts of the earlier runs of the same window added, so a later run with nothing to send does not
+  hide them. It does nothing while off or paused, on a historical demo, or after the last event
   day. Before each speaker it stops when quiet hours begin or the window closes, and each
   reservation transaction reads the schedule again (`reserve({ guard })`), so turning it off,
   pausing it or changing it stops the run before the next speaker. Speakers not tried get no
   ledger row. A fault part way keeps the sends already made in `lastRun` and the admin log. Wording that is not the approved version pauses the schedule, writes an `admin_logs`
-  row and tells the operator. A run that emails anyone writes one `admin_logs` row.
+  row and tells the operator and, when `EVENT_OPERATOR_NOTIFIER=email`, the Owners. The notice is stored
+  with the pause (`pauseNotice` on the schedule), and each run sends it to those who do not have it
+  yet until all do. With no window open or ahead there is no pause and no notice. A run that emails anyone writes one `admin_logs` row.
 - The attendee branch (`src/reminders/attendeeSchedule.cjs`) reads
   `reminder_schedules/attendees`: offsets (default 7 and 1 days), a send time, and a plain text
   draft whose only placeholder is `{{days_until}}`. The anchor is the start of the first event
@@ -200,7 +204,8 @@ ADR 0006 and issue #518. `src/reminders/` holds two exports. The rules every sch
   closed, that an earlier approval started (its wording, facts or settings version differs), or
   whose stream changed part way (`channel-changed`, which also tells the operator) is marked
   `stopped` and never continued; `sendAnnouncementEmail` refuses to continue a record with
-  `reminder` set. Changed wording or facts pause the schedule and tell the operator; a channel
+  `reminder` set. Changed wording or facts pause the schedule and tell the operator and the
+  Owners, as in the speaker branch; a channel
   that cannot send fails the run and tells the operator. The admin log row holds counts, never
   addresses.
 - The two branches run side by side with one deadline (`RUN_BUDGET_MS`, 480 seconds inside the

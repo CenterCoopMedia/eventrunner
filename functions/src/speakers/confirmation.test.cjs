@@ -117,12 +117,14 @@ test('sendSessionConfirmationEmail never throws: a sender throw is a failed outc
 
 test('a confirmation states a 24-hour clock in words and keeps a clock that cannot be read as staff wrote it', async () => {
   const { renderConfirmation } = require('./confirmation.cjs');
-  const lineFor = async (time) => (await renderConfirmation({
-    db: makeSpeakersDb(), config: CONFIG, speaker: SPEAKER, named: { title: 'Opening', time, room: 'Room B' },
+  const config = { ...CONFIG, event: { ...CONFIG.event, contentLanguages: { default: 'en', available: ['en', 'es'] } } };
+  const lineFor = async (time, emailLanguage) => (await renderConfirmation({
+    db: makeSpeakersDb(), config, speaker: { ...SPEAKER, emailLanguage }, named: { title: 'Opening', time, room: 'Room B' },
   })).text.split('\n').find((line) => line.includes('2027'));
   assert.equal(await lineFor('2027-05-13 · 09:00–13:30'), 'Thursday, May 13, 2027 · 9:00 AM–1:30 PM');
   assert.equal(await lineFor('2027-05-13 · 09:00'), 'Thursday, May 13, 2027 · 9:00 AM');
   assert.equal(await lineFor('2027-05-13 · after lunch'), 'Thursday, May 13, 2027 · after lunch');
+  assert.equal(await lineFor('2027-05-13 · 09:00–1:30 PM', 'es'), 'jueves, 13 de mayo de 2027 · 09:00–1:30 p. m.');
 });
 
 test('a speaker whose emails are in Spanish gets the Spanish confirmation', async () => {
@@ -131,7 +133,7 @@ test('a speaker whose emails are in Spanish gets the Spanish confirmation', asyn
   const named = namedSlotOf(config.event, SESSION);
   const spanish = await renderConfirmation({ db: makeSpeakersDb(), config, speaker: { ...SPEAKER, emailLanguage: 'es' }, named });
   assert.equal(spanish.subject, 'Tu sesión en Example Summit está confirmada: Reporting on Deadline');
-  assert.ok(spanish.text.startsWith('Hola, Rae Okonkwo:\n\nTu sesión en Example Summit está confirmada:\n\nReporting on Deadline\njueves, 13 de mayo de 2027 · 10:00 a.m.–10:45 a.m.\nRoom B'), spanish.text);
+  assert.ok(spanish.text.startsWith('Hola, Rae Okonkwo:\n\nTu sesión en Example Summit está confirmada:\n\nReporting on Deadline\njueves, 13 de mayo de 2027 · 10:00 a. m.–10:45 a. m.\nRoom B'), spanish.text);
   const english = await renderConfirmation({ db: makeSpeakersDb(), config, speaker: SPEAKER, named });
   assert.equal(english.subject, 'Your session at Example Summit is confirmed: Reporting on Deadline');
   assert.ok(english.text.includes('\nThursday, May 13, 2027 · 10:00 AM–10:45 AM\n'), english.text);

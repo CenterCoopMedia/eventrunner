@@ -318,7 +318,7 @@ async function approveAction({ db, getConfig, provider, now, log, actor, body })
     }
     const plan = planFor(current, facts, timeZone, nowMs);
     if (!plan.ok) fail(409, 'not-ready', plan.error);
-    if (!plan.windows.some((window) => window.state === 'open' || window.state === 'upcoming')) {
+    if (!core.windowLeft(plan)) {
       fail(409, 'not-ready', 'offsetsDays: No reminder is left before the event starts. Choose fewer days.');
     }
     tx.set(ref, {

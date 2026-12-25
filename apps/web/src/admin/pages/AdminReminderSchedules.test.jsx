@@ -767,6 +767,9 @@ describe('reminderSchedules helpers', () => {
       .toMatch(/^Last send Tuesday, November 24, 2026 at 10:05 AM .*: the 7-day reminder: sent 250 emails, 2 could not be emailed, 1 may have gone \(check the Email log\)\.$/);
     // One sentence is enough while the last run is the one that sent.
     expect(lastSendWords({ lastSend, lastRun: lastSend, timeZone: ZONE }, 'email')).toBe('');
+    // A run that failed part way does not say its count, and a day's last run says only its own.
+    expect(lastSendWords({ lastSend, lastRun: { ...lastSend, outcome: 'failed' }, timeZone: ZONE }, 'email')).toMatch(/sent 250 emails/);
+    expect(lastSendWords({ lastSend, lastRun: { ...lastSend, counts: { sent: 1 } }, timeZone: ZONE }, 'email')).toMatch(/sent 250 emails/);
     expect(lastSendWords({ lastSend: null, lastRun, timeZone: ZONE }, 'email')).toBe('');
     expect(lastRunWords(lastRun, ZONE)).toMatch(/: the 7-day reminder: nothing was left to send\.$/);
     expect(attendeeLastRunWords(lastRun, ZONE)).toMatch(/: the 7-day reminder: nothing was left to send\.$/);

@@ -196,6 +196,14 @@ test('wording that is not the approved version pauses the schedule, logs it, tel
   assert.equal(logs(db, 'pauseReminderSchedule').length, 1);
 });
 
+test('after the due date, changed wording neither pauses the schedule nor tells anyone', async () => {
+  const db = seed({ 'email_templates/speaker.reminder': { subject: 'New subject for {{event_name}}' } });
+  const ops = notifier();
+  assert.deepEqual(await run(db, Date.parse(DUE_AT) + 18 * HOUR, { ...outbox(), notifyOperator: ops.notifyOperator }), { outcome: 'nothing-due' });
+  assert.equal(normalizeSpeakerSchedule(db.read(SCHEDULES, 'speakers')).pausedReason, null);
+  assert.equal(ops.events.length, 0);
+});
+
 test('an approval binds the wording actually sent: saved wording that fails its check sends the shipped copy under the shipped version', async () => {
   const broken = { subject: 'Hi', html: '<p>No link.</p>', text: 'No link.' };
   // Approved on the fallback, which is the shipped copy.

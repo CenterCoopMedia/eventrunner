@@ -16,11 +16,14 @@
  *     `reminder_schedule_runs/{id}`, so two runs never overlap.
  *   - The run stores its last result on the same document and releases the
  *     lease. A run that emailed anyone, or tried to, also stores it as the
- *     last send, which later runs with nothing to send leave alone, and
- *     writes one `admin_logs` row.
+ *     last send, with the counts of that reminder day's earlier runs added,
+ *     and writes one `admin_logs` row.
  *   - A pause happens once: only while the schedule is still on and still
  *     holds the approval the caller read, so two callers cannot both log
- *     and notify.
+ *     and notify. The notice of it stays due until everyone it is for has
+ *     it, so a refused email or a run that stopped is made up an hour later.
+ *   - With no reminder left before the anchor, a run neither pauses nor
+ *     notifies: an approval would be refused.
  */
 
 const { MAX_OFFSET_DAYS, planReminders } = require('shared/reminderSchedule');
@@ -120,6 +123,7 @@ function normalizeCommon(raw, { defaultOffsets, pauseReasons }) {
     approvedBy: typeof data.approvedBy === 'string' ? data.approvedBy : null,
     pausedReason: readPauseReason(data.pausedReason, pauseReasons),
     pausedAt: isoOrNull(data.pausedAt),
+    pauseNotice: readPauseNotice(data),
     updatedAt: isoOrNull(data.updatedAt),
     updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : null,
   };
@@ -134,6 +138,16 @@ function normalizeCommon(raw, { defaultOffsets, pauseReasons }) {
 function readPauseReason(value, pauseReasons) {
   if (typeof value !== 'string' || value === '') return null;
   return Object.hasOwn(pauseReasons, value) ? value : 'settings-changed';
+}
+
+/**
+ * The notice of the current pause while it is still due: `{ at, title,
+ * summary, told }`, or null. It counts only for the pause it was stored
+ * with, so an approval or a pause by staff ends it.
+ */
+function readPauseNotice(data) {
+  const notice = data.pauseNotice;
+  return data.pausedReason && notice && isoOrNull(notice.at) === isoOrNull(data.pausedAt) ? notice : null;
 }
 
 /** 'off', 'on' or 'paused'. */
@@ -180,6 +194,11 @@ function planAt({ anchor, missing, schedule, timeZone, nowMs }) {
   });
 }
 
+/** Whether a readable plan has a reminder day open or ahead. Without one, an approval is refused. */
+function windowLeft(plan) {
+  return plan.windows.some((window) => window.state === 'open' || window.state === 'upcoming');
+}
+
 /** Whole calendar days on the event's clock from `atMs` to the local date `date`. */
 function calendarDaysUntil(date, timeZone, atMs) {
   const today = splitEventDateTime(new Date(atMs).toISOString(), timeZone).date;
@@ -221,42 +240,63 @@ async function loadSchedule(db, id, normalize) {
 /**
  * Pause a schedule, once. The write happens only while the schedule is
  * still on and `holds(current)` says it still holds the approval the
- * caller read.
+ * caller read. `notice` is what tellOfPause sends; without it nobody is told.
  *
  * @returns {Promise<boolean>} whether this call paused it
  */
-async function pauseSchedule({ db, id, normalize, reason, holds = () => true, nowMs }) {
+async function pauseSchedule({ db, id, normalize, reason, holds = () => true, nowMs, notice = null }) {
   const ref = db.collection(SCHEDULES).doc(id);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const current = normalize(snap.exists ? snap.data() : null);
     if (!current.enabled || current.pausedReason) return false;
     if (!holds(current)) return false;
-    tx.set(ref, { pausedReason: reason, pausedAt: new Date(nowMs) }, { merge: true });
+    const at = new Date(nowMs);
+    tx.set(ref, { pausedReason: reason, pausedAt: at, pauseNotice: notice && { ...notice, at, told: [] } }, { merge: true });
     return true;
   });
 }
 
 /**
- * Pause a schedule from a run, write the admin log row and tell the Owners,
- * who can approve it again, and the operator, all once. The run then sends
- * nothing.
+ * Send the pause notice that is due to the Owners, who can approve the
+ * schedule again, and the operator. Whoever got it is stored in `told`, and
+ * the notice stays due for the others. The email core's send-once key cannot
+ * do this: it also holds back an email that was refused. Call it under the
+ * run lease, so two runs never send it together.
+ */
+async function tellOfPause({ db, id, normalize, config, notifyOperator }) {
+  const { pausedAt, pausedReason, pauseNotice } = await loadSchedule(db, id, normalize);
+  if (!pauseNotice) return;
+  const { title, summary, told } = pauseNotice;
+  const result = await notifyOperator({
+    kind: 'reminders-paused',
+    title,
+    summary,
+    fields: { schedule: id, reason: pausedReason },
+    url: eventPageUrl(config, '/admin/reminders/scheduled'),
+    dedupeKey: `reminder-schedule-paused:${id}`,
+    told,
+  });
+  const ref = db.collection(SCHEDULES).doc(id);
+  await db.runTransaction(async (tx) => {
+    const current = normalize((await tx.get(ref)).data());
+    if (!current.pauseNotice || current.pausedAt !== pausedAt) return;
+    tx.set(ref, { pauseNotice: result?.delivered ? null : { told: result?.told ?? told } }, { merge: true });
+  });
+}
+
+/**
+ * Pause a schedule from a run, write the admin log row and send the notice.
+ * The run then sends nothing.
  */
 async function pauseFromRun({ db, id, normalize, config, reason, holds, now, log, notifyOperator, title, summary }) {
-  const paused = await pauseSchedule({ db, id, normalize, reason, holds, nowMs: now() });
+  const paused = await pauseSchedule({ db, id, normalize, reason, holds, nowMs: now(), notice: { title, summary } });
   if (paused) {
     await logAdminAction({
       db, action: 'pauseReminderSchedule', docPath: `${SCHEDULES}/${id}`, actor: SCHEDULE_ACTOR, now, log,
       details: { schedule: id, reason, by: 'scheduler' },
     });
-    await notifyOperator({
-      kind: 'reminders-paused',
-      title,
-      summary,
-      fields: { schedule: id, reason },
-      url: eventPageUrl(config, '/admin/reminders/scheduled'),
-      dedupeKey: `reminder-schedule-paused:${id}`,
-    });
+    await tellOfPause({ db, id, normalize, config, notifyOperator });
   }
   return { outcome: 'paused', reason };
 }
@@ -276,17 +316,28 @@ async function acquireLease({ db, id, nowMs }) {
   });
 }
 
+/** `run` as the last send: with the counts of the earlier runs of the same reminder day added. */
+function lastSendOf(run, before) {
+  if (!before || before.windowKey !== run.windowKey) return run;
+  const added = ['sent', 'failed', 'uncertain'].map((key) => [key, (before.counts?.[key] ?? 0) + (run.counts[key] ?? 0)]);
+  return { ...run, counts: { ...run.counts, ...Object.fromEntries(added) } };
+}
+
 /**
- * Store a run's last result and release its lease. `sent` says the run
- * emailed anyone, or tried to. A run that outlived its lease records its
- * result but leaves the lease of the run that took over.
+ * Store a run's last result, when it has one, and release its lease. `sent`
+ * says the run emailed anyone, or tried to. A run that outlived its lease
+ * records its result but leaves the lease of the run that took over.
  */
-async function releaseLease({ db, id, token, lastRun, sent = false }) {
+async function releaseLease({ db, id, token, lastRun = null, sent = false }) {
   const ref = db.collection(RUNS).doc(id);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const held = holdsLease(snap.exists ? snap.data()?.running : null, token);
-    tx.set(ref, { lastRun, ...(sent ? { lastSend: lastRun } : {}), ...(held ? { running: null } : {}) }, { merge: true });
+    tx.set(ref, {
+      ...(lastRun ? { lastRun } : {}),
+      ...(sent ? { lastSend: lastSendOf(lastRun, snap.data()?.lastSend) } : {}),
+      ...(held ? { running: null } : {}),
+    }, { merge: true });
   });
 }
 
@@ -297,6 +348,7 @@ async function releaseLease({ db, id, token, lastRun, sent = false }) {
  * @param {{
  *   id: string,
  *   normalize: (raw: unknown) => object,
+ *   planOf: (schedule: object, config: object, nowMs: number) => object,
  *   sendDue: (deps: object) => Promise<object>,
  *   countsOf: (result: object) => Record<string, number>,
  *   reached: (result: object) => boolean,
@@ -304,11 +356,12 @@ async function releaseLease({ db, id, token, lastRun, sent = false }) {
  *   deps: { db, getConfig: () => Promise<object>, now?: () => number, log?: Console },
  * }} args
  */
-async function runSchedule({ id, normalize, sendDue, countsOf, reached, logDetails, deps }) {
+async function runSchedule({ id, normalize, planOf, sendDue, countsOf, reached, logDetails, deps }) {
   const { db, getConfig, now = Date.now, log = console, notifyOperator = async () => {} } = deps;
   const schedule = await loadSchedule(db, id, normalize);
   if (!schedule.enabled) return { outcome: 'skipped', reason: 'off' };
-  if (schedule.pausedReason) return { outcome: 'skipped', reason: 'paused' };
+  const paused = { outcome: 'skipped', reason: 'paused' };
+  if (schedule.pausedReason && !schedule.pauseNotice) return paused;
   // A historical demo sends nothing and records nothing.
   const policy = await checkDemoWrites({ db });
   if (!policy.ok) return { outcome: 'skipped', reason: policy.code };
@@ -316,8 +369,20 @@ async function runSchedule({ id, normalize, sendDue, countsOf, reached, logDetai
   if (eventEnded(config, now())) return { outcome: 'skipped', reason: 'event-ended' };
 
   const startedMs = now();
+  if (schedule.pausedReason) {
+    const plan = planOf(schedule, config, startedMs);
+    if (plan.ok && !windowLeft(plan)) return paused;
+  }
   const lease = await acquireLease({ db, id, nowMs: startedMs });
   if (!lease.ok) return { outcome: 'skipped', reason: lease.reason };
+  if (schedule.pausedReason) {
+    try {
+      await tellOfPause({ db, id, normalize, config, notifyOperator });
+    } finally {
+      await releaseLease({ db, id, token: lease.token });
+    }
+    return paused;
+  }
 
   let result;
   try {
@@ -409,6 +474,7 @@ module.exports = {
   eventTimeZone,
   eventEnded,
   planAt,
+  windowLeft,
   calendarDaysUntil,
   windowOut,
   runOut,

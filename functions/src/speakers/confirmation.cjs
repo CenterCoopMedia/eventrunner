@@ -48,15 +48,18 @@ function formatSessionTime(eventConfig, session) {
 /**
  * The named time in the words of the email: "2026-12-01 · 09:00–10:00" becomes
  * "Tuesday, December 1, 2026 · 9:00 AM–10:00 AM". A clock that cannot be read
- * stays as staff wrote it. The stored slot keeps its own form, so a changed
- * language is not a changed slot. It names no time zone: a corrected zone is
- * not a changed slot either, so no new confirmation could correct the email.
+ * stays as staff wrote it. Spanish keeps a 24-hour clock, like the Spanish
+ * schedule, and "10:00 AM" becomes "10:00 a. m.". The stored slot keeps its own
+ * form, so a changed language is not a changed slot. It names no time zone: a
+ * corrected zone is not a changed slot either, so no new confirmation could
+ * correct the email.
  */
 function sessionTimeWords(time, language) {
   const [date, clock = ''] = String(time ?? '').split(' · ');
   const words = (iso, options) => new Intl.DateTimeFormat(language === 'es' ? 'es-US' : 'en-US', { ...options, timeZone: 'UTC' }).format(new Date(iso));
   const day = isCalendarDate(date) ? words(`${date}T00:00Z`, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : date;
   const clocks = clock.split('–').map((value) => {
+    if (language === 'es') return value.replace(/^(\d{1,2}(?::\d{2})?)\s*([AP])M$/i, (_whole, hour, half) => `${hour} ${half.toLowerCase()}. m.`);
     const read = clock24(value);
     return /^\d{2}:\d{2}$/.test(read) ? words(`2000-01-01T${read}Z`, { hour: 'numeric', minute: '2-digit' }) : value;
   });

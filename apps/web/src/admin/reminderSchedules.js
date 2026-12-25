@@ -70,15 +70,17 @@ function foundNothing(run) {
 }
 
 /**
- * The last run that emailed anyone, in one sentence, or '' while it is also
- * the last run. It says only what was sent: a later run dealt with the rest.
+ * What was sent for the last reminder day that sent any, in one sentence, or
+ * '' while the last run's own sentence says the same.
  *
  * @param {object} data the `get` answer
  * @param {'reminder'|'email'} noun
  */
 export function lastSendWords({ lastSend, lastRun, timeZone }, noun) {
-  if (!lastSend || lastSend.startedAt === lastRun?.startedAt) return '';
-  return `Last send ${eventTime(lastSend.finishedAt, timeZone)}: ${dayLead(lastSend)}${sentParts(lastSend.counts, noun).join(', ')}.`;
+  if (!lastSend) return '';
+  const what = sentParts(lastSend.counts, noun).join(', ');
+  if (lastRun?.outcome === 'completed' && lastSend.startedAt === lastRun.startedAt && what === sentParts(lastRun.counts, noun).join(', ')) return '';
+  return `Last send ${eventTime(lastSend.finishedAt, timeZone)}: ${dayLead(lastSend)}${what}.`;
 }
 
 /** The last run, in one sentence. */

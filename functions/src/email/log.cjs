@@ -257,6 +257,7 @@ function createListSentEmailsHandler({ db, auth, getConfig, now = Date.now, log 
     // With q, one query of SCAN_CAP rows is the whole budget.
     const asked = q ? SCAN_CAP : limit + 1;
     let snap;
+    let event;
     try {
       // The whole query is built inside the try: the SDK validates as it
       // builds and throws synchronously, and a throw here must still answer.
@@ -269,11 +270,11 @@ function createListSentEmailsHandler({ db, auth, getConfig, now = Date.now, log 
       query = query.orderBy('sentAt', 'desc').orderBy('__name__', 'desc');
       if (cursor) query = query.startAfter(new Date(cursor.sentAt), cursor.id);
       snap = await query.select(...LIST_FIELDS).limit(asked).get();
+      ({ event } = await getConfig());
     } catch (err) {
       log.error('listSentEmails query failed', err);
       return internal(res, 'The email log is temporarily unavailable. Keep this page open and contact support for help.');
     }
-    const { event } = await getConfig();
     const all = snap.docs.map((doc) => toRow(doc, now(), event));
     try {
       await finishDiscussionRows({ db, entries: all.map((row, index) => ({ row, data: snap.docs[index].data() })), nowMs: now() });
@@ -317,8 +318,10 @@ function createGetSentEmailHandler({ db, auth, getConfig, now = Date.now, log = 
     if (!isValidDocId(id)) return badRequest(res, 'id must be a message id from the email log.');
 
     let snap;
+    let event;
     try {
       snap = await db.collection(COLLECTION).doc(id).get();
+      ({ event } = await getConfig());
     } catch (err) {
       log.error('getSentEmail read failed', err);
       return internal(res, 'The email log is temporarily unavailable. Keep this page open and contact support for help.');
@@ -334,7 +337,7 @@ function createGetSentEmailHandler({ db, auth, getConfig, now = Date.now, log = 
       now,
       log,
     });
-    return res.status(200).json({ row: toDetail(snap, now(), (await getConfig()).event) });
+    return res.status(200).json({ row: toDetail(snap, now(), event) });
   };
 }
 
