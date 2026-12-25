@@ -51,26 +51,31 @@ Staff access can end at a set time, for example for a demo account. Until that t
 
 ## Set up your event: The launch checklist
 
-Open **Set up your event**, under **Overview** on the rail. It is a stepper: one client task at a time, with the list of tasks beside it (on a phone, select the line that ends with **Show all steps**). It opens on the first step that is not done. **Back** and **Next** move between steps, and each step has its own address, for example `/admin/setup/logos`. The progress count includes only your tasks and tasks you share with the Event Runner team:
+Open **Set up your event**, under **Overview** on the rail. It is a stepper: one client task at a time, with the list of tasks beside it (on a phone, select the line that ends with **Show all steps**). It opens on the first step that is not done. **Back** and **Next** move between steps, and each step has its own address, for example `/admin/setup/logos`. The progress count includes only your tasks:
 
 | Step | Who does it | Where |
 | --- | --- | --- |
-| Add a second operator | You | Settings → Access |
-| Upload your logos | You | Settings → Branding |
+| Choose your look and logos | You | Settings → Branding |
+| Add your speakers and sessions | You | Import, or Sessions |
 | Replace the placeholder text | You | Pages |
-| Approve the privacy policy and terms | You | The privacy policy in Pages, then this page |
-| Set up your event email | You and the Event Runner team | The Event Runner team tells you if anything is needed from you |
 | Connect ticket sales | You | The Event Runner console. Ticketing shows the result |
+| Approve the privacy policy and terms | You | The privacy policy in Pages, then this page |
+| Add a second operator | You | Settings → Access |
+| Open the site | You | Unpublished changes |
 
-**Upload your logos** is done when your site shows no starter picture: the square icon, the favicon and the social sharing image are your own files. The social sharing image must be a PNG, JPG, WebP or GIF, because link previews cannot show an SVG. The step opens again when you remove one of them. A primary logo is optional. Without one, the site shows your name.
+While visitors still see the coming-soon page, the admin panel opens on this page. After you open the site, it opens on the overview.
 
-Each task shows **Done** or **To do**. The server decides the state. It uses the same check that the Event Runner team runs. Select **Check again** after you finish a task.
+**Add your speakers and sessions** is done when one session is on the site. A speaker shows after you publish them on the **Speakers** page. **Open the site** is done when visitors see the site. Close the site again, and the step opens again.
 
-**Hosting status** shows Google sign-in and any other hosting checks separately, as **Ready** or **Awaiting Event Runner setup**. The Event Runner team manages these checks. They are read-only, have no action for you, and do not count as numbered tasks.
+**Choose your look and logos** is done when your site shows no starter picture: the square icon, the favicon and the social sharing image are your own files. The social sharing image must be a PNG, JPG, WebP or GIF, because link previews cannot show an SVG. The step opens again when you remove one of them. A primary logo is optional. Without one, the site shows your name.
+
+Each task shows **Done** or **To do**. The server decides the state. It uses the same check that the Event Runner team runs, except for the program and opening the site, which only this page checks. Select **Check again** after you finish a task.
+
+**Hosting status** shows the event email, Google sign-in and any other hosting checks separately, as **Ready** or **Awaiting Event Runner setup**. The Event Runner team manages these checks. They are read-only and do not count as numbered tasks. If you send email from your own domain, the team tells you what to add there.
 
 **Approve the privacy policy and terms.** The site starts with a first draft of both pages. Your legal counsel reviews and edits them in the page editor. Then an operator opens the **Approve the privacy policy and terms** step, ticks **Our counsel reviewed and approved the privacy policy and the terms**, and selects **Approve**. The public notice on both pages then goes away. Staff see the step but cannot mark it complete. If your agreement with us says that we delete personal data 365 days after an event, the privacy policy must give the same period.
 
-On the site of an organization the page is **Set up your site**. It has no **Connect ticket sales** step, because that site sells no tickets.
+On the site of an organization the page is **Set up your site**. It has no **Connect ticket sales** step, because that site sells no tickets. In place of the speakers and sessions, it has **Add your first event**, which is done when one event is on the site.
 
 The first-visit tour of the admin panel does not open over this page. It opens on the next admin page you visit.
 
@@ -199,7 +204,7 @@ The sign-in code email has fixed words. You write the words of other emails wher
 
 ## Overview
 
-The admin opens here, for staff and operators alike. The page states how the event is going in short sentences. The server counts every number in them when you open the page or refresh it, so a figure is never a guess made in your browser.
+After you open the site, the admin opens here, for staff and operators alike. The page states how the event is going in short sentences. The server counts every number in them when you open the page or refresh it, so a figure is never a guess made in your browser.
 
 | Sentence | What it counts |
 |---|---|
@@ -818,6 +823,8 @@ A ticket can be valid for certain event days only. When the event has more than 
 
 If a ticket does not admit anyone, the page says why: the ticket was canceled or refunded, the order is not paid, the ticket still waits for a payment or details, or the person's registration was withdrawn.
 
+Select **Scan with the camera** to read the QR codes on tickets. The camera stays open for the next person, and reads the same code again only after it was out of the picture for a few seconds. It closes when the phone locks or another app opens. The picture stays on the phone and is never saved. If the camera is blocked, the page says so, and the field is ready for a code or a name; allow the camera for the site in the browser's settings to use it.
+
 If a phone has no network, or no answer comes, the page keeps the check-in on the phone and says **Saved on this phone, waiting for network**, with the number that wait. The ticket is not checked yet, so the page cannot tell a canceled ticket from a good one. The phone sends each check-in by itself when the network is back, with the time of the scan, and the server counts it once. Keep the page open and stay signed in until the number is gone: without a network the page cannot open again. Finding a person by name needs the network.
 
 If the server refuses a saved check-in, the page shows the person or the code and the reason until someone selects **Clear**. This happens when a ticket was canceled, or when two phones let in the same ticket while both were offline: the second phone says that the ticket was already checked in. A ticket never gets two arrivals for one event day.
@@ -1109,6 +1116,10 @@ With both types of handling, the site leaves that address out of every later ann
 
 **When the composer cannot send.** A notice names the reason. The usual ones: The deployment uses the webhook relay, which has no batch send or unsubscribe support yet; the Postmark broadcast stream is not set up (see `docs/POSTMARK_PROVISIONING.md`, section 2a); or this is the historical demo, which is read-only. You can still preview.
 
+**Announcement email on hold.** The email service can stop all email from your site when 10% of it bounces or 0.1% is reported as spam. To prevent that, the site stops its own announcements first. It counts the last 30 days, and it needs at least 10 bounced emails or 3 spam reports, so one wrong address does not stop a small event. The notice shows the numbers. Sign-in codes, tickets, receipts and invoices still go out. Scheduled attendee reminders stop too, and you can still approve them. A reminder that is due goes out if the hold ends before the next reminder day and before the event starts. If not, it is skipped, so send an announcement in its place. A send in progress stops at the next group of 200, and nobody gets a second copy when it goes on. Support hears of a hold on its own. Contact support to end it.
+
+From the day before the event through the last event day, an Owner can send without that wait. The preview then has **Send anyway to N recipients**, and a send that stopped part way has **Send the rest anyway** in the history. Both ask first, because more bounces or spam reports can stop your sign-in codes and tickets too. Each choice is for one send, and support is told at once. An Editor cannot do this.
+
 Every send, test send, and restored address writes an `admin_logs` row with your address. An unsubscribe writes a row without the person's address.
 
 ## Live updates
@@ -1145,7 +1156,7 @@ Every message the site sent, newest first: Sign-in codes, welcome emails to new 
 - **Preview** opens the stored message under its row, with the plain text version under it. The preview runs no script and loads no remote image. A link shows as its words only. So opening a message, or clicking in it, sends nothing to any other site. If the HTML of a message cannot be shown safely, the preview shows the plain text version instead. A stored body stops at 100 KB, and the preview says so when a body was cut.
 - **Sign-in codes and speaker invitations never store their body or their subject**, because each one holds a code or a link that signs a person in. Their rows show "Not stored", and their preview says why.
 - **Emails about a small event** show the kind of email and the event as their subject, such as "Event sign-up: Records clinic", "Event reminder", "Event change" or "Event cancelled". Their body is not stored, because it holds the meeting link and the person's own cancel link.
-- **Send again** shows under **Failed** for the emails that no other page can send again: the welcome email, the two ticket prompts, the feedback receipt, and the two notes to a speaker that they accepted or that their profile arrived. The same message goes to the same address. It also shows for the email that brings you a speaker's discussion points. That one goes to the support email address in **Event settings** as it is now, with the text the speaker has saved now, and the button names the address. If the first email may have arrived, the page asks before it sends a second one. The new try has its own row, so a second failure can be sent again too. For any other failed email, use the page it belongs to: the event's **Sign-ups**, the ticket order, the speaker, the invoice or the pitch.
+- **Send again** shows under **Failed** for the emails that no other page can send again: the welcome email, the two ticket prompts while people can still act on them, the feedback receipt, and the two notes to a speaker that they accepted or that their profile arrived. The same message goes to the same address. It also shows for the email that brings you a speaker's discussion points. That one goes to the support email address in **Event settings** as it is now, with the text the speaker has saved now, and the button names the address. If the first email may have arrived, the page asks before it sends a second one. The new try has its own row, so a second failure can be sent again too. For any other failed email, use the page it belongs to: the event's **Sign-ups**, the ticket order, the speaker, the invoice or the pitch.
 - **Every preview you open is recorded** in the admin log with your account and the message's record. The record never holds the address or the subject.
 
 Sent messages are closed to every browser, admins included. The page reads them through two admin-gated endpoints.

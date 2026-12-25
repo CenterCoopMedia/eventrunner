@@ -48,6 +48,7 @@ const { DEFAULT_OFFSETS, isQuietAt } = require('shared/reminderSchedule');
 const { splitEventDateTime } = require('shared/eventDateTime');
 const { readClosesAt: readInstant } = require('shared/pitch');
 const { logAdminAction } = require('../cms/store.cjs');
+const { formatEventTime } = require('../email/render.cjs');
 const {
   SKIP_REASONS,
   wordingVersion,
@@ -154,20 +155,6 @@ function ledgerIdFor(windowKey, speakerId) {
   return `${SCHEDULE_ID}__${windowKey}__${speakerId}`;
 }
 
-/** The due date in words on the event's clock, with the zone's short name. */
-function formatDue(dueAt, timeZone, language = 'en') {
-  return new Intl.DateTimeFormat(language === 'es' ? 'es-US' : 'en-US', {
-    timeZone,
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  }).format(new Date(dueAt));
-}
-
 /** Whole calendar days on the event's clock from `atMs` to the due date. */
 function calendarDaysLeft(dueAt, timeZone, atMs) {
   return core.calendarDaysUntil(splitEventDateTime(dueAt, timeZone).date, timeZone, atMs);
@@ -176,9 +163,9 @@ function calendarDaysLeft(dueAt, timeZone, atMs) {
 /** The `due_date` and `days_left` token values at one moment. */
 function dueTokens(dueAt, timeZone, atMs) {
   return {
-    dateLabel: formatDue(dueAt, timeZone),
+    dateLabel: formatEventTime(new Date(dueAt), timeZone),
     // For a speaker whose emails are in Spanish (#2216).
-    dateLabelEs: formatDue(dueAt, timeZone, 'es'),
+    dateLabelEs: formatEventTime(new Date(dueAt), timeZone, 'es-US'),
     daysLeft: calendarDaysLeft(dueAt, timeZone, atMs),
   };
 }

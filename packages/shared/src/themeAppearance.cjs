@@ -176,8 +176,7 @@ function themePresetId(theme) {
  * design data.
  *
  * @param {string} id
- * @returns {{ shape: object, motifSet: string, optionDefaults: object,
- *             siteStyle?: object, homeForm?: string }|null}
+ * @returns {{ id: string, shape: object, motifSet: string, optionDefaults: object }|null}
  */
 function presetAppearance(id) {
   return Object.prototype.hasOwnProperty.call(PRESET_APPEARANCE, id) ? PRESET_APPEARANCE[id] : null;

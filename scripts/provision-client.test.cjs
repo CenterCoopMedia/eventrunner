@@ -2847,9 +2847,9 @@ test('a connection that does not fit the site changes nothing', async () => {
   }
 });
 
-test('a deploy that is running cannot leave the old key on a function', async () => {
+for (const title of ['Deploy nclocal', `Deploy nclocal ${'c'.repeat(40)}`]) test(`a deploy that is running cannot leave the old key on a function: ${title}`, async () => {
   const fake = await reconnectedSite();
-  const run = { id: 9, display_title: 'Deploy nclocal', status: 'in_progress', created_at: new Date(NOW).toISOString() };
+  const run = { id: 9, display_title: title, status: 'in_progress', created_at: new Date(NOW).toISOString() };
   const waiting = { ...run, id: 8, status: 'waiting' };
   const other = { ...run, id: 7, display_title: 'Deploy other' };
   fake.state.runs = [other, waiting, run];

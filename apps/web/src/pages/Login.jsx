@@ -132,7 +132,7 @@ export default function Login() {
   }
 
   return (
-    <article className="mx-auto max-w-md">
+    <article className="reading-page mx-auto max-w-md">
       <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Sign in', 'Iniciar sesión')}</h1>
       <LoadingState
         pageLoad

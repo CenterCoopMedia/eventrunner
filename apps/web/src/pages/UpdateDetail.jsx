@@ -78,13 +78,13 @@ export default function UpdateDetail() {
   const dateInstant = toPublishDate(update.publishAt);
 
   return (
-    <article>
+    <article className="reading-page">
       <p className="mb-md">
         <Link to="/updates" className="font-data text-caption font-semibold text-text-secondary hover:text-text-primary hover:underline">
           {text('← Back to updates', '← Volver a novedades')}
         </Link>
       </p>
-      <header>
+      <header className="reading-head">
         <h1 className="font-heading text-h1 font-semibold text-text-primary">{update.title}</h1>
         {/* The dateline device: the day the update was published, under
             the title and never above it. */}

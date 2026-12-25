@@ -483,6 +483,21 @@ test('a console run that deployed a requested commit counts as that commit, not 
   assert.deepEqual(result.git, [['merge-base', '--is-ancestor', RUN, OLDER], ['merge-base', '--is-ancestor', OLDER, RUN]]);
 });
 
+test('a client guard checks the requested commit and that the deploy steps did not change after it', async () => {
+  const requested = { EVENT_DEPLOY_SHA: OLDER };
+  const same = [['merge-base', '--is-ancestor', OLDER, RUN], ['diff', '--quiet', OLDER, RUN, '--', '.github/workflows/deploy-client.yml']];
+  const accepted = await guard({ runs: [run(1, NEWER, [{}], { display_title: `Deploy ncsummit ${OLDER}` })], envValues: requested, ancestry: [0, 0] });
+  assert.equal(accepted.code, 0, accepted.messages);
+  assert.ok(accepted.messages.includes(`live_sha=${OLDER} run_sha=${OLDER}`));
+  assert.deepEqual(accepted.git, same);
+  for (const [status, message] of [[1, /changed on main after the requested commit/], [128, /Cannot compare/]]) {
+    const refused = await guard({ runs: [], envValues: { ...requested, EVENT_ALLOW_OLDER_SHA: 'true', EVENT_ROLLBACK_REASON: 'bad release' }, ancestry: [0, status] });
+    assert.equal(refused.code, 1);
+    assert.match(refused.messages, message);
+    assert.deepEqual(refused.calls, []);
+  }
+});
+
 const workflow = (name) => fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', name), 'utf8').replace(/\r\n/g, '\n');
 
 // Each job of a workflow file with its name and environment settings.

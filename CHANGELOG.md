@@ -518,19 +518,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   brings Airtable into scope for pitch intake only.
 
 - Staff can import speakers, sessions and organizations from a CSV file on the new
-  **Import records** page. Staff map the file's columns, read a preview that lists each row
-  as new, update, no change or error, and confirm the import. The confirm carries the
-  preview's digest, so a changed file is refused. Every new record is written as a draft: a
-  speaker in draft status, a session or organization as a hidden draft. A change to a
-  published speaker is queued for review on the Speakers page and does not go live until
-  staff apply it. The import sends no email or invitation. A stable external ID per row
-  makes a re-import idempotent, and a three-way merge per mapped field keeps staff edits and
-  never writes an unmapped field. A row with no earlier import is matched to a record that
-  already has its slug or session ID, so an import does not make a second copy of a record
-  typed in an editor. Rows go through the editors' own validators, sessions link speakers by
-  external ID or slug, and each import writes an `admin_logs` row before its first record
-  write. New endpoint `importRecordsCsv`; new server-only collection `record_imports`, which
-  keeps a digest of each imported value, not the value.
+  **Import records** page. Staff map the file's columns, read a preview that lists each
+  row as new, update, no change or error, and confirm the import. The confirm carries the
+  preview's digest, so a changed file is refused. Every new record is written as a draft:
+  a speaker in draft status, a session or organization that shows once staff publish it. A
+  change to a published speaker is queued for review on the Speakers page and does not go
+  live until staff apply it. The import sends no email or invitation. A stable reference
+  per row, or without one the name or the title and day, makes a re-import idempotent, and
+  a three-way merge per mapped field keeps staff edits and never writes an unmapped field.
+  A row with no earlier import is matched to a record that already has its slug or session
+  ID, so an import does not make a second copy of a record typed in an editor. Rows go
+  through the editors' own validators, sessions link speakers by external ID or slug, and
+  each import writes an `admin_logs` row before its first record write. New endpoint
+  `importRecordsCsv`; new server-only collection `record_imports`, which keeps a digest of
+  each imported value, not the value.
 
 - Announcement email. On the Announcements page, staff write a subject, a plain-text message,
   and an optional button, pick registered attendees, approved attendees, or speakers, preview

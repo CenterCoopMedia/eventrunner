@@ -255,7 +255,7 @@ function consoleProvider() {
 
 const QUIET = { error() {}, warn() {}, info() {}, log() {} };
 
-async function harness({ backend, providerKind = 'console', postmarkStream, seedOptions, batchAnswer, publicUrl } = {}) {
+async function harness({ backend, providerKind = 'console', postmarkStream, seedOptions, batchAnswer, publicUrl, stats, now } = {}) {
   const db = await backend.make();
   await seed(db, seedOptions);
   let provider;
@@ -276,6 +276,7 @@ async function harness({ backend, providerKind = 'console', postmarkStream, seed
         if (!postmarkStream?.body) return { status: 404, headers: { get: () => null }, json: async () => ({}) };
         return { status: 200, headers: { get: () => null }, json: async () => postmarkStream.body };
       }
+      if (url.includes('/stats/')) return { status: 200, headers: { get: () => null }, json: async () => stats?.() ?? {} };
       if (url.endsWith('/email/batch')) {
         const body = JSON.parse(init.body);
         const batchCount = fetchCalls.filter((c) => c.url.endsWith('/email/batch')).length;
@@ -290,9 +291,10 @@ async function harness({ backend, providerKind = 'console', postmarkStream, seed
   const getConfig = makeConfig(db, providers, publicUrl);
   const emailCore = createEmailCore({ db, provider, getConfig, sleep: async () => {}, log: QUIET });
   let ids = 0;
-  const deps = { db, auth, getConfig, provider, emailCore, log: QUIET, newId: () => `send-${(ids += 1)}-abcdef` };
+  const deps = { db, auth, getConfig, provider, emailCore, log: QUIET, newId: () => `send-${(ids += 1)}-abcdef`, ...(now ? { now } : {}) };
   return {
     db,
+    emailCore,
     provider,
     mail,
     batches,
@@ -864,8 +866,99 @@ for (const backend of backends) {
     assert.equal(row.link, undefined);
     assert.equal(row.auditGaps, 0);
     assert.equal(history.body.nextCursor, null);
-    assert.deepEqual(history.body.channel, { canSend: true, blocker: null, mode: 'app' });
+    assert.deepEqual(history.body.channel, { canSend: true, blocker: null, mode: 'app', canSendAnyway: false });
     assert.deepEqual(history.body.audiences.map((a) => a.id), ['registered', 'approved', 'speakers']);
+  });
+
+  // Issue 671: one site's bounces can make the email service stop the mail of every site.
+  const EVENT_DAY = Date.parse('2027-05-13T12:00:00Z');
+  const OVER = { Sent: 615, Bounced: 64, SpamComplaints: 0 };
+  const held = (options) => harness({
+    backend,
+    providerKind: 'postmark',
+    postmarkStream: { id: 'announcements', body: {
+      ID: 'announcements', MessageStreamType: 'Broadcasts', ArchivedAt: null, SubscriptionManagementConfiguration: { UnsubscribeHandlingType: 'Postmark' },
+    } },
+    stats: () => OVER,
+    ...options,
+    seedOptions: { ...options?.seedOptions, event: { timezone: 'America/New_York', days: [{ id: 'thu', date: '2027-05-13' }] } },
+  });
+  const batchesOf = (h) => h.fetchCalls().filter(({ url }) => url.endsWith('/email/batch')).length;
+  const alertsOf = async (h, kind) => (await docsOf(h.db, 'system_errors')).filter((row) => row.kind === kind);
+
+  t('a site over the bounce limit sends no announcement, says why, and tells support once a day', async () => {
+    const h = await held({ now: () => EVENT_DAY - 5 * 86_400_000 });
+    for (const token of ['staff', 'operator']) {
+      const { body } = await call(h.preview, { token, body: { draft: DRAFT, audience: 'registered' } });
+      assert.equal(body.canSend, false);
+      assert.equal(body.canSendAnyway, false);
+      assert.match(body.blocker, /^Since Apr 8, 2027, this site sent 615 emails: 64 bounced and 0 were reported as spam\. Announcement email is on hold/);
+      assert.doesNotMatch(body.blocker, /Owner/);
+      const refused = await call(h.send, { token, body: { sendId: body.sendId, receipt: body.receipt, draft: DRAFT, audience: 'registered', sendOverHold: true } });
+      assert.equal(refused.status, 409);
+      assert.equal(refused.body.error.code, 'mail-held');
+    }
+    const { channel } = (await call(h.list)).body;
+    assert.equal(channel.canSend, false);
+    assert.match(channel.blocker, /on hold/);
+    assert.equal(batchesOf(h), 0);
+    assert.deepEqual(await docsOf(h.db, 'announcement_sends'), []);
+    const alerts = await alertsOf(h, 'mail-hold');
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0].alertedAt, null);
+    assert.doesNotMatch(alerts[0].message, /@/);
+
+    // One copy to the site team, and mail to one person, never ask for the numbers or wait for them.
+    assert.equal((await call(h.testSend, { body: { draft: DRAFT } })).status, 200);
+    const asked = h.fetchCalls().filter(({ url }) => url.includes('/stats/')).length;
+    const code = await h.emailCore.send({ to: 'ada@example.org', subject: 'Your code', text: 'A code.', html: '<p>A code.</p>', tag: 'auth.otp' });
+    assert.equal(code.status, 'sent');
+    assert.equal(h.fetchCalls().filter(({ url }) => url.includes('/stats/')).length, asked);
+  });
+
+  t('on an event day an Owner sends over the hold with a clear choice, an Editor cannot, and support is told', async () => {
+    const h = await held({ now: () => EVENT_DAY });
+    const staff = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
+    assert.equal(staff.body.canSendAnyway, false);
+    assert.match(staff.body.blocker, /An Owner can send anyway from the preview\.$/);
+    const { body } = await call(h.preview, { token: 'operator', body: { draft: DRAFT, audience: 'registered' } });
+    assert.equal(body.canSend, false);
+    assert.equal(body.canSendAnyway, true);
+    const send = { sendId: body.sendId, receipt: body.receipt, draft: DRAFT, audience: 'registered' };
+    // The Editor's request, and an Owner's request that does not say so.
+    assert.equal((await call(h.send, { body: { ...send, sendOverHold: true } })).status, 409);
+    assert.equal((await call(h.send, { token: 'operator', body: send })).status, 409);
+    assert.equal(batchesOf(h), 0);
+    const sent = await call(h.send, { token: 'operator', body: { ...send, sendOverHold: true } });
+    assert.equal(sent.body.send?.status, 'sent', JSON.stringify(sent.body));
+    assert.equal(batchesOf(h), 1);
+    assert.equal((await alertsOf(h, 'mail-hold-sent-anyway')).length, 1);
+    const start = (await docsOf(h.db, 'admin_logs')).find((row) => row.action === 'startAnnouncementEmail');
+    assert.equal(start.details.overHold, true);
+  });
+
+  t('a hold that starts during a send stops it before the next chunk, and the rest goes later with no second copy', async () => {
+    const people = Array.from({ length: sendsInternals.CHUNK_SIZE + 1 }, (_, n) => ({
+      uid: `p${n}`, email: `person${n}@example.org`, registrationStatus: 'approved', speakerId: null,
+    }));
+    let numbers = { Sent: 400, Bounced: 0, SpamComplaints: 0 };
+    const h = await held({ now: () => EVENT_DAY, stats: () => numbers, seedOptions: { people } });
+    const { preview, sent } = await previewAndSend(h, { audience: 'approved' });
+    assert.equal(sent.body.send.status, 'sending');
+    numbers = OVER;
+    const { sendId } = preview.body;
+    for (const more of [{}, { sendOverHold: true }]) {
+      const stopped = await call(h.send, { body: { sendId, ...more } });
+      assert.equal(stopped.body.error.code, 'mail-held');
+    }
+    assert.equal(batchesOf(h), 1);
+    assert.equal((await call(h.list, { token: 'operator' })).body.channel.canSendAnyway, true);
+    const rest = await call(h.send, { token: 'operator', body: { sendId, sendOverHold: true } });
+    assert.equal(rest.body.send?.status, 'sent', JSON.stringify(rest.body));
+    const mailed = h.fetchCalls().filter(({ url }) => url.endsWith('/email/batch')).flatMap(({ body }) => body.map((message) => message.To));
+    assert.equal(new Set(mailed).size, people.length);
+    assert.equal(mailed.length, people.length);
+    assert.equal((await alertsOf(h, 'mail-hold-sent-anyway')).length, 1);
   });
 
   t('submitting the same confirmed send again, even at once, sends no second copy', async () => {

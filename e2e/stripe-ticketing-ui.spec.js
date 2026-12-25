@@ -789,6 +789,72 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     expect(requests).toEqual([{ action: 'findAtDoor', search: 'nunez ana' }, { ...SCAN, ticketId: 'seat-b', action: 'checkIn' }]);
   });
 
+  // #2687: the camera is a canvas that shows QR codes, so the real reader works on real frames.
+  test('the door reads QR codes with the camera only after a tap, and closes it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { encode } = await import('uqr');
+    const other = 'IMP-77120';
+    const codes = Object.fromEntries([TICKET.externalId, other, 'https://example.test/menu'].map((text) => [text, encode(text, { ecc: 'M', border: 4 }).data]));
+    await page.addInitScript(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 640; canvas.height = 480;
+      const context = canvas.getContext('2d');
+      let grid = null;
+      setInterval(() => {
+        context.fillStyle = 'silver'; context.fillRect(0, 0, 640, 480);
+        if (!grid) return;
+        const cell = Math.floor(320 / grid.length);
+        grid.forEach((line, y) => line.forEach((dark, x) => { context.fillStyle = dark ? 'black' : 'white'; context.fillRect(160 + x * cell, 80 + y * cell, cell, cell); }));
+      }, 50);
+      window.doorCamera = { asked: 0, tracks: [], show: (next) => { grid = next; } };
+      navigator.mediaDevices.getUserMedia = async () => {
+        window.doorCamera.asked += 1;
+        if (window.doorCamera.block) throw new DOMException('no', 'NotAllowedError');
+        const stream = canvas.captureStream(20);
+        window.doorCamera.tracks.push(...stream.getTracks());
+        return stream;
+      };
+    });
+    const scans = [];
+    await mockEndpoint(page, 'ticketingCheckIn', async (body) => {
+      if (body.action === 'today') return { today: 'day-1' };
+      scans.push(body.ticketId);
+      return { result: 'checked_in', today: 'day-1', ticket: { ...TICKET, externalId: body.ticketId, firstName: body.ticketId === other ? 'Imani' : 'Ana', wrongDays: [] } };
+    });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/door');
+    const field = page.getByLabel('Name or ticket code');
+    await expect(field).toBeVisible();
+    const endTour = page.getByRole('button', { name: 'End tour', exact: true });
+    if (await endTour.isVisible()) await endTour.click();
+    await expect(page.getByText(/The camera picture stays on this phone and is never saved/)).toBeVisible();
+    expect(await page.evaluate(() => window.doorCamera.asked), 'no camera before the tap').toBe(0);
+    await page.getByRole('button', { name: 'Scan with the camera' }).click();
+    await expect(page.getByText('Hold the QR code in front of the camera.')).toBeVisible();
+    const show = (text) => page.evaluate((grid) => window.doorCamera.show(grid), codes[text]);
+    await show(TICKET.externalId);
+    await expect(page.getByText('Ana Attendee')).toBeVisible();
+    await assertPageFits(page, 'The door camera at 390px');
+    await expect(page.getByText('Checked in. Admit this attendee.')).toBeInViewport();
+    await screenshot(page, 'door-camera-390');
+    // The code stays in view and is not sent again; the next person's code is.
+    await show(other);
+    await expect(page.getByText('Imani Attendee')).toBeVisible();
+    await show('https://example.test/menu');
+    await expect(page.getByText('This QR code is not a ticket for this event. Nobody is checked in.')).toBeVisible();
+    expect(scans).toEqual([TICKET.externalId, other]);
+    await page.getByRole('button', { name: 'Close the camera and type' }).click();
+    await expect(field).toBeFocused();
+    // Development mode opens it twice; no picture may stay on.
+    expect(await page.evaluate(() => [...new Set(window.doorCamera.tracks.map((track) => track.readyState))])).toEqual(['ended']);
+    // A blocked camera says one sentence, and the field is ready.
+    await page.evaluate(() => { window.doorCamera.block = true; });
+    await page.getByRole('button', { name: 'Scan with the camera' }).click();
+    await expect(page.getByText('The camera is blocked for this site, so type the ticket code or a name.')).toBeVisible();
+    await expect(field).toBeFocused();
+    await screenshot(page, 'door-camera-blocked-390');
+  });
+
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }, { width: 1920, height: 1080 }]) test(`an operator chooses the days of a ticket type, at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const saves = [];

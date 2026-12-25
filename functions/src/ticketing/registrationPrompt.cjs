@@ -57,11 +57,12 @@
  * `account_created`.
  */
 
+const { getEventPhase } = require('shared/config');
+const { resolveLocalInstant } = require('shared/reminderSchedule');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const TICKETS = require('./index.cjs').internals.TICKETS;
 const USERS = 'users';
 
-/** ISO date → a short human string, event-local semantics not attempted here (matches render.cjs's other date formatting: pass-through). */
 /** Links under this event's public address open in the reader's language; any other link, including another event on the same host, is left alone. */
 function siteLink(url, config, language) {
   const { attendeeUrl } = require('../email/attendeeTemplates.cjs');
@@ -76,8 +77,22 @@ function siteLink(url, config, language) {
   return attendeeUrl(url, language);
 }
 
-function formatClosesAt(value) {
-  return typeof value === 'string' && value.trim() ? value.trim() : '';
+/** The moment registration closes, or null with no closing date. The stored date and time are on the event's clock. */
+function registrationCloses(event) {
+  const [date, time] = String(event?.registration?.closesAt ?? '').split('T');
+  return resolveLocalInstant(date, time, event?.timezone);
+}
+
+/**
+ * Why a prompt no longer helps, or null: the event is over, or registration has
+ * closed. A person who has a ticket can still claim it after registration
+ * closes. Visitors can use a site with no announced date, so its days count too.
+ */
+function promptOver(templateId, event, at) {
+  if (templateId !== 'ticket.get_ticket' && templateId !== 'ticket.claim_prompt') return null;
+  if (['ended', 'archived'].includes(getEventPhase({ ...event, announcedAt: '1970-01-01T00:00' }, at))) return 'event-over';
+  const closes = registrationCloses(event);
+  return templateId === 'ticket.get_ticket' && closes && closes <= at ? 'registration-closed' : null;
 }
 
 /**
@@ -180,8 +195,12 @@ async function sendRegistrationPrompt({
   const { renderAttendeeTemplate, attendeeBodyLanguage } = require('../email/attendeeTemplates.cjs');
   const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
   const { getDefaultTemplate, loadTemplate } = require('../email/templates.cjs');
+  const { formatEventTime } = require('../email/render.cjs');
 
   const config = await getConfig();
+  const over = promptOver(prompt.templateId, config?.event, now());
+  if (over) return { sent: false, reason: over };
+
   const template = getDefaultTemplate(prompt.templateId);
   if (!template) {
     // A provider returning a templateId this deployment does not ship is a
@@ -203,7 +222,9 @@ async function sendRegistrationPrompt({
     provider_note: promptText(prompt.bodyNote, bodyLanguage),
   };
   if (prompt.templateId === 'ticket.get_ticket') {
-    tokenValues.registration_closes = formatClosesAt(config?.event?.registration?.closesAt);
+    const closes = registrationCloses(config?.event);
+    tokenValues.registration_closes = closes
+      ? formatEventTime(closes, config.event.timezone, bodyLanguage === 'es' ? 'es-US' : 'en-US') : '';
   }
   if (prompt.templateId === 'ticket.claim_prompt') {
     // Not carried on RegistrationPrompt (§3.5) — a ticket's class is a fact
@@ -315,10 +336,11 @@ function buildHandlers() {
 }
 
 module.exports = {
+  promptOver,
   sendRegistrationPrompt,
   createOnUserRegistrationPromptCreated,
   get handlers() {
     return buildHandlers();
   },
-  internals: { buildContext, hasClaimedTicket, formatClosesAt, siteLink, USERS },
+  internals: { buildContext, hasClaimedTicket, siteLink, USERS },
 };

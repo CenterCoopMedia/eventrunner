@@ -7,13 +7,14 @@
  * deploys at once, so every run has the released commit, and a merge to main
  * during the rehearsal changes nothing.
  *
- * It passes only when that run is the rehearsal site's deploy at this run's
- * commit and it succeeded. Everything else fails this run before any write.
+ * It passes only when that run is the rehearsal site's deploy of the commit
+ * that this run deploys, and it succeeded. Everything else fails this run before any write.
  * The run's own result ends the wait. The guard job's time limit is a backstop.
  */
 
 const { setTimeout: delay } = require('node:timers/promises');
 const { retryHttp } = require('../console/functions/src/retryHttp.cjs');
+const { sourceSHA } = require('./guard-deploy.cjs');
 
 const REHEARSAL = 'rehearsal-nov4';
 const WORKFLOW = '.github/workflows/deploy.yml';
@@ -21,7 +22,7 @@ const POLL_MS = 20_000;
 const UNFINISHED = ['queued', 'in_progress', 'waiting', 'requested', 'pending'];
 
 async function main({ env = process.env, fetch = globalThis.fetch, sleep = delay, log = console } = {}) {
-  const { GITHUB_REPOSITORY: repository, GITHUB_SHA: sha, GITHUB_TOKEN: token, EVENT_AFTER_RUN: id, EVENT_DEPLOY_ENVIRONMENT: client } = env;
+  const { GITHUB_REPOSITORY: repository, EVENT_DEPLOY_SHA: sha, GITHUB_TOKEN: token, EVENT_AFTER_RUN: id, EVENT_DEPLOY_ENVIRONMENT: client } = env;
   const refuse = (reason) => {
     log.error(`Rehearsal wait refused: ${reason}; client=${client} after_run=${/^\d+$/.test(id || '') ? id : 'invalid'} run_sha=${sha}`);
     return 1;
@@ -43,10 +44,11 @@ async function main({ env = process.env, fetch = globalThis.fetch, sleep = delay
     } catch {
       return refuse('GitHub did not answer for that run');
     }
+    const source = run ? sourceSHA(run) : '';
     // A bootstrap or site-builder deploy has a longer title and does not count.
     if (run?.id !== Number(id) || run.path !== WORKFLOW || run.event !== 'workflow_dispatch' || run.head_branch !== 'main'
-      || run.display_title !== `Deploy ${REHEARSAL}`) return refuse(`that run is not a deploy of ${REHEARSAL} from main`);
-    if (run.head_sha !== sha) return refuse(`the rehearsal deployed ${/^[0-9a-f]{40}$/.test(run.head_sha) ? run.head_sha : 'an unknown commit'}, not this commit`);
+      || ![`Deploy ${REHEARSAL}`, `Deploy ${REHEARSAL} ${source}`].includes(run.display_title)) return refuse(`that run is not a deploy of ${REHEARSAL} from main`);
+    if (source !== sha) return refuse(`the rehearsal deployed ${/^[0-9a-f]{40}$/.test(source) ? source : 'an unknown commit'}, not this commit`);
     if (run.status === 'completed') {
       if (run.conclusion !== 'success') return refuse('the rehearsal deploy did not succeed');
       log.log(`The rehearsal deploy succeeded at this commit; client=${client} after_run=${id} run_sha=${sha}`);

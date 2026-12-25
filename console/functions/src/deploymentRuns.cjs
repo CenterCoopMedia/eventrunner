@@ -27,7 +27,7 @@ function createDeploymentRuns({ env, privateKey, fetch, now = Date.now, wait = p
   }
 
   async function clientsOf(run) {
-    const manual = /^Deploy ([a-z0-9][a-z0-9-]{0,62})(?: \(bootstrap\))?(?: \[build \d+\])?$/.exec(run.display_title || '');
+    const manual = /^Deploy ([a-z0-9][a-z0-9-]{0,62})(?: \(bootstrap\))?(?: \[build \d+\])?(?: [0-9a-f]{40})?$/.exec(run.display_title || '');
     if (run.event === 'workflow_dispatch') return manual ? [manual[1]] : [];
     if (run.event !== 'push' || run.head_branch !== 'main') return [];
     const key = `${repository}/${run.id}/${run.run_attempt}`;

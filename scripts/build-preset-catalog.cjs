@@ -177,11 +177,11 @@ function renderingValues(preset) {
 }
 
 /**
- * What the public shell reads at first paint, by style id: the shape, the
- * motif default, each option group's default and the site style choices a
- * fresh pick turns on (#2055). The full catalog carries palettes and admin
- * tokens the generated stylesheet already applies, so leaving it out keeps it
- * out of every public page's first download.
+ * What the public shell reads at first paint: the id, the shape, the motif
+ * default, each option group's default and the site style choices a fresh
+ * pick turns on (#2055). The full catalog carries
+ * palettes and admin tokens the generated stylesheet already applies, so
+ * leaving it out keeps it out of every public page's first download.
  *
  * @param {object} preset a preset with its `$` notes already stripped
  * @returns {object}
@@ -190,8 +190,8 @@ function appearanceValues(preset) {
   const optionDefaults = {};
   for (const [group, spec] of Object.entries(preset.options || {})) optionDefaults[group] = spec.default;
   return {
-    shape: preset.shape, motifSet: preset.motifSet, optionDefaults,
-    ...(preset.siteStyle ? { siteStyle: preset.siteStyle } : {}),
+    id: preset.id, shape: preset.shape, motifSet: preset.motifSet, optionDefaults,
+    siteStyle: preset.siteStyle || {},
     ...(preset.homeForm ? { homeForm: preset.homeForm } : {}),
   };
 }
@@ -513,8 +513,8 @@ function buildPresetCatalog({ tokensDir = TOKENS_DIR } = {}) {
     '/**',
     ' * GENERATED FILE — do not edit by hand.',
     ' *',
-    ' * WHAT THE PUBLIC SHELL READS at first paint: each style\'s shape, motif',
-    ' * default and option defaults (shared/themeAppearance). The',
+    ' * WHAT THE PUBLIC SHELL READS at first paint: each style\'s id, shape,',
+    ' * motif default and option defaults (shared/themeAppearance). The',
     ' * palettes, type maps and admin tokens are `presetCatalog.cjs`, which',
     ' * only the admin, the config validator and Cloud Functions load.',
     ' *',

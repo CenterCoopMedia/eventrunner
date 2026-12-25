@@ -59,10 +59,8 @@ function NotFoundState({ search }) {
 export default function SessionDetail() {
   const { language, text } = usePublicLanguage();
   const { sessionId } = useParams();
-  // The published theme alone: a site that took the choice back has no field,
-  // and the build's own theme must not bring it back.
-  const { eventConfig, features, publicTheme } = useEventConfig();
-  const saveFirst = resolveSiteStyle(publicTheme).sessionPage === 'save-first';
+  const { eventConfig, features, theme } = useEventConfig();
+  const saveFirst = resolveSiteStyle(theme).sessionPage === 'save-first';
   const { timeConfig, zoneSwitch } = useScheduleZone(eventConfig);
   const { scheduleData } = useContent();
   const { bookmarkedIds } = useMyBookmarks();

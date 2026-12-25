@@ -9,6 +9,9 @@ import StripePromoCodeEditor, { EMPTY_PROMO } from './StripePromoCodeEditor.jsx'
 import { saveTextFile } from '../downloadFile.js';
 
 vi.mock('../downloadFile.js', () => ({ saveTextFile: vi.fn() }));
+// The camera itself has its own tests; here a code comes from it.
+const camera = vi.hoisted(() => ({ see: null, busy: false }));
+vi.mock('./DoorCamera.jsx', () => ({ default: ({ onCode, busy }) => { camera.see = onCode; camera.busy = busy; return null; } }));
 
 const TYPE = { id: 'general', name: 'General admission', description: '', unitAmount: 2500, capacity: 100, active: true, visibility: 'public', minPerOrder: 1, maxPerOrder: 10, salesStartAt: null, salesEndAt: null };
 const CATALOG = { schemaVersion: 1, revision: 1, published: true, salesPaused: true, currency: 'usd', capacity: 100, maxPerOrder: 10, refundPolicy: 'Contact the organizer.', taxTreatment: 'inclusive', commercialTermsConfirmed: true, salesStartAt: null, salesEndAt: null, ticketTypes: [TYPE] };
@@ -323,6 +326,23 @@ describe('complimentary tickets and online check-in', () => {
       expect(await screen.findByText('Checked in. Admit this attendee.')).toBeInTheDocument();
       expect(sentScans()).toHaveLength(2);
       expect(sentScans()[1].scanId).toBe(sentScans()[0].scanId);
+    });
+
+    it('takes the last answer off the page while the next camera code is checked, and sends every code an import can hold', async () => {
+      let answer;
+      door({ result: 'checked_in', ticket: { ...TICKET, firstName: 'Ana' } }, new Promise((resolve) => { answer = resolve; }), { result: 'invalid', ticket: null });
+      fireEvent.click(screen.getByRole('button', { name: 'Scan with the camera' }));
+      act(() => { camera.see('code-1'); });
+      expect(await screen.findByText('Checked in. Admit this attendee.')).toBeInTheDocument();
+      act(() => { camera.see('IMP 77120'); });
+      expect(screen.queryByText('Checked in. Admit this attendee.')).not.toBeInTheDocument();
+      expect(camera.busy).toBe(true);
+      await act(async () => answer({ result: 'checked_in', ticket: { ...TICKET, firstName: 'Imani' } }));
+      expect(screen.getByText('Imani Attendee')).toBeInTheDocument();
+      act(() => { camera.see('x'.repeat(200)); });
+      expect(await screen.findByText(/^This QR code is not a ticket for this event/)).toBeInTheDocument();
+      act(() => { camera.see('https://example.test/menu'); });
+      expect(requests().map(({ ticketId }) => ticketId)).toEqual(['code-1', 'IMP 77120', 'x'.repeat(200)]);
     });
 
     describe('without a network', () => {

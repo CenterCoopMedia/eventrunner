@@ -7,7 +7,7 @@ const { isValidDocId } = require('../cms/store.cjs');
 const { validateDiscussionPoints } = require('shared/speakerDiscussion');
 const { speakerDisplayName, accountOwnsSpeaker } = require('shared/speaker');
 const { loadTemplate } = require('../email/templates.cjs');
-const { render } = require('../email/render.cjs');
+const { formatEventTime, render } = require('../email/render.cjs');
 const { transactionalStream } = require('../email/stream.cjs');
 
 const TEMPLATE_ID = 'speaker.discussion_points';
@@ -116,7 +116,7 @@ async function organizerEmail({ db, getConfig, to, speaker, submission }) {
       speaker_name: speakerDisplayName(speaker),
       discussion_points: submission.text,
       submission_revision: String(submission.revision),
-      submitted_at: submissionView(submission).submittedAt,
+      submitted_at: formatEventTime(new Date(submissionView(submission).submittedAt), config?.event?.timezone || 'UTC'),
     },
   });
   return {

@@ -351,7 +351,7 @@ export default function ContentPage() {
     // quote block in the page's section order; any later one is set plain.
     <PageLookContext.Provider value={travelLook}>
     <PullQuoteBudget sections={page.sections ?? []} getSectionBlocks={getSectionBlocks}>
-    <article data-page-look={travelLook}>
+    <article className="reading-page" data-page-look={travelLook}>
       <h1 lang={page.publicLanguage} className="pb-lg font-heading text-h1 font-semibold text-text-primary">
         {pageHeading(page)}
       </h1>

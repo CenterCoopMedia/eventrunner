@@ -7,6 +7,7 @@
   --program-dots: 2px dotted rgb(var(--color-text-secondary-rgb));
   --program-ground: var(--color-accent-rgb);
   --program-ink: var(--color-surface-rgb);
+  --program-deep: var(--color-accent-strong-rgb);
 }
 /* In the dark the house lights are down: the page is one step up from the
    ground, and its name is lit in the brand's color. */
@@ -48,12 +49,17 @@
     text-align: center;
   }
   /* A light page is in the brand's color, so its words and buttons take the
-     surface's: every control keeps the contrast it has the other way round. */
+     surface's: every control keeps the contrast it has the other way round.
+     The two dark fills turn light, and the soft fill turns into the dark brand
+     color, so each pair of buttonStyle.cjs stays readable. */
   :root:not([data-mode='dark']) [data-home-form='title-page'] .event-hero--page .event-hero__copy {
     --color-accent-rgb: var(--program-ink);
     --color-text-primary-rgb: var(--program-ink);
     --color-text-secondary-rgb: var(--program-ink);
     --color-surface-rgb: var(--program-ground);
+    --color-accent-strong-rgb: var(--program-ink);
+    --color-surface-alt-rgb: var(--program-deep);
+    --color-border-control-rgb: var(--program-ink);
     --rule-hairline-rgb: var(--program-ink);
     --rule-strong-rgb: var(--program-ink);
   }
@@ -66,6 +72,9 @@
     text-wrap: balance;
   }
   [data-home-form='title-page'] .event-hero--page .headline-accent { color: inherit; }
+  /* The header shows the same logo on the page's own ground, so it keeps that
+     ground on a page in the brand's color. */
+  :root:not([data-mode='dark']) [data-home-form='title-page'] .event-hero--page .event-hero__logo { padding: var(--space-xs); background-color: rgb(var(--program-ink)); }
   /* The dates between two rules, as on a printed program. */
   [data-home-form='title-page'] .event-hero--page .event-hero__dateline {
     justify-content: center;
@@ -98,7 +107,8 @@
   [data-home-form='title-page'] .home-days .home-day,
   [data-home-form='title-page'] .home-days[data-numbered] .home-day { display: flex; align-items: baseline; gap: var(--space-xs); }
   [data-home-form='title-page'] .home-days[data-numbered] .home-day::before { content: none; }
-  [data-home-form='title-page'] .home-days .home-day > p { flex: 0 1 auto; min-inline-size: 0; text-align: end; }
+  /* The date stays on one line: a long name gives way to it. */
+  [data-home-form='title-page'] .home-days .home-day > p { flex: 0 0 auto; max-inline-size: 75%; text-align: end; }
 
   /* The dotted line starts after the last word of the name, also where the
      name takes two lines, and the name's box ends it. Its negative margin
@@ -129,15 +139,19 @@
   [data-home-form='title-page'] .logo-wall > li,
   [data-home-form='title-page'] .logo-wall > li:has(> .logo-wall__mark) { flex: 0 1 14rem; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; text-align: center; }
   [data-home-form='title-page'] .logo-wall__mark { grid-row: auto; inline-size: 100%; aspect-ratio: 5 / 2; }
-  /* A logo is drawn for a light ground, so it keeps one in the dark. */
-  [data-mode='dark'] :is([data-home-form='title-page'], [data-theme='playbill'] [data-page-look]) .logo-wall__mark { margin-block-end: var(--space-sm); padding: var(--space-2xs); background-color: rgb(255 255 255); }
+  [data-mode='dark'] :is([data-home-form='title-page'], [data-theme='playbill'] [data-page-look]) .logo-wall__mark { margin-block-end: var(--space-sm); }
 
   /* ---- Speakers: the cast. A name, a dotted line, the person's place. */
   [data-theme='playbill'] [data-page-look] .portrait-shelf,
   [data-theme='playbill'] [data-page-look] .portrait-shelf.grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
   [data-theme='playbill'] [data-page-look] .portrait-shelf__plate > .portrait-shelf__frame { border-width: 0; border-radius: 50%; }
 
-  /* ---- The schedule opens on a centered name, and so does each day. */
+  /* ---- The schedule opens on a centered name, and so does each day. The bar
+     ends at the text's edges: only a drawn card needs it wider. Four days or
+     more have a line of their own over the search. */
+  [data-theme='playbill'] .schedule-screen--cards .schedule-days button { padding-inline: 0; }
+  [data-theme='playbill'] .schedule-screen--cards .schedule-bar .schedule-days:has(> :nth-child(4)) { flex: 1 0 100%; }
+  [data-theme='playbill'] .schedule-screen--cards:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) :is(.schedule-bar, .schedule-bar__find) { margin-inline: 0; padding-inline: 0; }
   [data-theme='playbill'] .schedule-page-header { text-align: center; }
   [data-theme='playbill'] .schedule-day--cards { grid-template-columns: minmax(0, 1fr); }
   [data-theme='playbill'] .schedule-day--cards > .schedule-day-mark { display: none; }
@@ -161,7 +175,7 @@
   /* ---- A session's own page */
   [data-theme='playbill'] .session-head { display: grid; justify-items: center; text-align: center; }
   [data-theme='playbill'] .session-head > :first-child { justify-self: stretch; flex-direction: column; align-items: center; row-gap: var(--space-sm); }
-  [data-theme='playbill'] .session-head h1 { font-size: min(clamp(2.25rem, 4.6vw, 3.75rem), max(1.25rem, 100cqi / (var(--title-word-chars, 1) * .6))); line-height: 1.1; text-wrap: balance; }
+  [data-theme='playbill'] .session-head > :first-child > :first-child { font-size: min(clamp(2.25rem, 4.6vw, 3.75rem), max(1.25rem, 100cqi / (var(--title-word-chars, 1) * .6))); line-height: 1.1; text-wrap: balance; }
   [data-theme='playbill'] .session-head > .session-head__when { font-size: 1.125rem; color: rgb(var(--color-text-primary-rgb)); }
   [data-theme='playbill'] .session-head__when .font-mono { font-family: inherit; }
   /* Under a centered heading a short line is in the middle. A text that fills
@@ -170,6 +184,39 @@
   [data-theme='playbill'] .session-head ~ div:has(> .session-actions),
   [data-theme='playbill'] article.space-y-md[data-page-look] p { inline-size: fit-content; margin-inline: auto; }
   [data-theme='playbill'] article.space-y-md[data-page-look] p { text-align: center; }
+
+  /* ---- The other pages people read: the name in the middle, as on every page
+     of the program. */
+  [data-theme='playbill'] .reading-page > h1,
+  [data-theme='playbill'] .reading-page.max-w-md p,
+  [data-theme='playbill'] .reading-page .section-head:not(:has(> .folio)),
+  [data-theme='playbill'] .reading-head ~ section > h2 { justify-content: center; text-align: center; text-wrap: balance; }
+  [data-theme='playbill'] .reading-page .section-head:not(:has(> .folio)) > [aria-hidden] { display: none; }
+  [data-theme='playbill'] .reading-page > :is(.reading-head, .person-head) { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; text-wrap: balance; }
+  [data-theme='playbill'] .reading-head > div:has(> .sponsor-logo) { display: grid; justify-items: center; inline-size: 100%; }
+  [data-theme='playbill'] .reading-head .definition-list { inline-size: 100%; }
+  [data-theme='playbill'] .reading-head .definition-list__pair { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 var(--space-sm); }
+  [data-theme='playbill'] :is(.reading-head, .person-head) ~ p,
+  [data-theme='playbill'] .reading-head ~ section > p { inline-size: fit-content; margin-inline: auto; }
+  [data-theme='playbill'] .reading-head ~ div:last-child:has(> a) { justify-content: center; }
+  /* A member of the cast: the round picture of the list, larger, over the name. */
+  [data-theme='playbill'] .reading-page > :has(+ .person-head) { display: none; }
+  [data-theme='playbill'] .person-head > :first-child { flex-direction: column; align-items: center; row-gap: var(--space-sm); }
+  [data-theme='playbill'] .person-head > :first-child > :first-child:not(:only-child) { inline-size: 8rem; block-size: 8rem; border-radius: 50%; object-position: 50% 25%; }
+  [data-theme='playbill'] .person-head > :first-child > :last-child { max-inline-size: 100%; overflow-wrap: anywhere; }
+  [data-theme='playbill'] .person-head > p { font-size: 1.125rem; }
+  [data-theme='playbill'] .person-head > div { justify-content: center; }
+  /* A short line or list of the text is in the middle too. A paragraph that
+     fills the page keeps its even start. */
+  [data-theme='playbill'] .reading-page :is(.space-y-lg > p, :not(details *) > .rich-text > :is(p, ul, ol), .space-y-lg > div > .list-disc) { inline-size: fit-content; margin-inline: auto; }
+  [data-theme='playbill'] .reading-page .space-y-lg .folio-line { justify-content: center; border-width: 0; }
+  [data-theme='playbill'] .reading-page .space-y-lg .folio-line > [aria-hidden] { display: none; }
+  [data-theme='playbill'] .reading-page .space-y-lg .folio-line + ul { inline-size: fit-content; margin-inline: auto; text-align: center; }
+  /* The parts of a long page: one line of names under its title. */
+  [data-theme='playbill'] .section-index:has(li:only-child) { display: none; }
+  [data-theme='playbill'] .section-index ul { flex-flow: row wrap; justify-content: center; gap: 0 var(--space-md); border: 0; }
+  [data-theme='playbill'] .section-index a { padding-inline: 0; text-align: center; border-inline-start: 0; border-block-end: 2px solid transparent; }
+  [data-theme='playbill'] .section-index a[aria-current] { border-block-end-color: rgb(var(--color-accent-rgb)); }
 }
 @media screen and (max-width: 39.99rem) {
   [data-home-form='title-page'] .logo-wall > li,

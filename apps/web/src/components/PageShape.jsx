@@ -300,10 +300,10 @@ function SpeakerShape({ status }) {
   const affiliation = speaker ? [words(speaker.jobTitle), words(speaker.organization)].filter(Boolean).join(', ') : '';
   const socials = speaker?.socialHandles ? Object.entries(speaker.socialHandles) : [];
   return (
-    <article>
+    <article className="reading-page">
       <p className="mb-md"><span className="font-data text-caption font-semibold"><Label text={text('← Back to speakers', '← Volver a ponentes')} /></span></p>
       <Rule weight="hairline" />
-      <div className="py-sm">
+      <div className="person-head py-sm">
         <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
           {(speaker ? hasHeadshot(speaker) : speakerShelf.photos > 0) || drawsFaces ? <span className="h-14 w-14 shrink-0 self-center rounded-brand bg-surface-alt" /> : null}
           {/* The name, from the loaded or the served speaker, wrapping as the

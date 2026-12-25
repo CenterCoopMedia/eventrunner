@@ -42,6 +42,7 @@ const { createHash } = require('node:crypto');
 const { EmailBatchError } = require('../email/send.cjs');
 const { holdsLease, leaseIsLive, newLeaseToken } = require('../core/lease.cjs');
 const { newUnsubscribeKey, readSuppressedIds, SUBSCRIBERS, suppressionIdFor, testUnsubscribeUrl, unsubscribeUrlFor } = require('./suppression.cjs');
+const { channelUnderHold, reportHold } = require('./mailHold.cjs');
 const { announcementFrom, auditRedactFor, personalize, resolveChannel, unsubscribeHeaders } = require('./compose.cjs');
 
 const SENDS = 'announcement_sends';
@@ -305,7 +306,10 @@ async function runChunk({ db, sendId, lease, getConfig, provider, emailCore, now
   try {
     const config = await getConfig();
     // The stream is checked again before every chunk's claims (issue #490).
-    const channel = await resolveChannel({ provider, config });
+    const found = await resolveChannel({ provider, config, now, log });
+    if (found.hold) await reportHold({ db, hold: found.hold, now, log });
+    // An Owner chose to send this one over the hold (sends.cjs).
+    const channel = data.sentOverHold ? channelUnderHold(found) : found;
     if (!channel.ok || channel.stream !== data.stream || channel.mode !== data.mode) {
       await releaseLease({ db, sendId, token });
       const message = channel.ok

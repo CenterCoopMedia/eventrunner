@@ -26,10 +26,10 @@ test.describe.serial('the setup checklist', () => {
     const token = await adminIdToken();
     const before = await callFunction('webMcpCheckEventReadiness', {}, token);
     expect(before.status).toBe(200);
-    const items = before.body.checks.items;
+    const items = [...before.body.checks.items, ...before.body.setup];
     const legalRow = items.find((item) => item.name === 'legal');
     expect(legalRow.state).toBe('action-required');
-    const clientIds = ['admins', 'branding', 'seeded', 'legal', 'sender', 'ticketing'];
+    const clientIds = ['branding', 'program', 'seeded', 'ticketing', 'legal', 'admins', 'open'];
     const tasks = items.filter((item) => clientIds.includes(item.name));
     const doneBefore = tasks.filter((item) => item.state === 'ready').length;
 
@@ -42,15 +42,18 @@ test.describe.serial('the setup checklist', () => {
 
     const hosting = page.getByRole('region', { name: 'Hosting status' });
     await expect(hosting.getByRole('heading', { name: 'Google sign-in' })).toBeVisible();
-    const authReady = items.find((item) => item.name === 'auth').state === 'ready';
-    await expect(hosting.getByText(authReady ? 'Ready' : 'Awaiting Event Runner setup', { exact: true })).toBeVisible();
+    await expect(hosting.getByRole('heading', { name: 'Event email' })).toBeVisible();
+    const hostReady = items.filter((item) => ['auth', 'sender'].includes(item.name) && item.state === 'ready').length
+      + (before.body.mailingAddressReady ? 1 : 0);
+    await expect(hosting.getByText('Ready', { exact: true })).toHaveCount(hostReady);
+    await expect(hosting.getByText('Awaiting Event Runner setup', { exact: true })).toHaveCount(3 - hostReady);
     await expect(hosting.getByRole('link')).toHaveCount(0);
     // Read-only status: no control of any kind, help icons included.
     await expect(hosting.getByRole('button')).toHaveCount(0);
-    await expect(page.getByRole('list', { name: 'Setup steps' }).getByRole('link')).toHaveCount(6);
+    await expect(page.getByRole('list', { name: 'Setup steps' }).getByRole('link')).toHaveCount(7);
 
     const legal = page.locator('section', { has: page.getByRole('heading', { level: 2, name: 'Approve the privacy policy and terms' }) });
-    await expect(legal.getByText('Step 4 of 6')).toBeVisible();
+    await expect(legal.getByText('Step 5 of 7')).toBeVisible();
     await expect(legal.getByText('To do', { exact: true })).toBeVisible();
     // The step list beside the step marks this one as the current step.
     await expect(page.getByRole('list', { name: 'Setup steps' }).getByRole('link', { name: /Approve the privacy policy and terms/ })).toHaveAttribute('aria-current', 'step');

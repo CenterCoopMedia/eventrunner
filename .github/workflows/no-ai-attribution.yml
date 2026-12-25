@@ -29,6 +29,35 @@ permissions: {}
 jobs:
   clean:
     name: Remove attribution
+    # GitHub decides this without a machine. A pull request always runs: the
+    # cleaner reads its commits too. Other text runs only with a word from
+    # MODEL_WORDS in scripts/ci/no-ai-attribution.cjs (contains() ignores case,
+    # and "gpt" covers "chatgpt"). A comment or review of another GitHub App is
+    # left out, because the cleaner skips it.
+    if: >-
+      github.event_name == 'pull_request' || (
+        (github.event_name == 'issues' ||
+        (github.event.comment.user.login || github.event.review.user.login) == 'github-actions[bot]' ||
+        !endsWith(github.event.comment.user.login || github.event.review.user.login, '[bot]')) && (
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'claude') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'opus') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'sonnet') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'haiku') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'codex') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'gpt') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'openai') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'anthropic') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'gemini') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'copilot') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'cursor') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'grok') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'kimi') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'qwen') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'deepseek') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'llama') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'windsurf') ||
+        contains(github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body), 'aider')
+      ))
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:

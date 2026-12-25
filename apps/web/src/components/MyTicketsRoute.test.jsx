@@ -7,6 +7,7 @@ import MyTickets from '../pages/MyTickets.jsx';
 
 const state = vi.hoisted(() => ({ auth: {}, config: {}, request: vi.fn() }));
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => state.auth }));
+vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => ({ profile: null, attendeeAccess: false }) }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: state.config }) }));
 vi.mock('../lib/ticketingCommerce.js', async (original) => ({ ...await original(), ticketingRequest: state.request }));
 
