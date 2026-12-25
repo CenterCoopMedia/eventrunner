@@ -34,17 +34,19 @@ test('staff read each ticket type, the days it was sold for and what its holder 
   assert.equal(state, 'on');
   assert.equal(staffApproved, 1);
   assert.deepEqual(sessions.map(({ id, dayId }) => [id, dayId]), [['keynote', 'friday'], ['workshop', 'saturday'], ['closing', 'saturday']]);
-  const words = types.map(({ name, imported, soldForDays, tickets, opens }) => [
-    `${imported ? 'imported ' : ''}${name}${soldForDays ? ` for ${soldForDays}` : ''}`, tickets, opens.inLimits,
+  const words = types.map(({ name, imported, afterReview, soldForDays, tickets, opens }) => [
+    `${imported ? 'imported ' : ''}${name}${afterReview ? ' free' : ''}${soldForDays ? ` for ${soldForDays}` : ''}`, tickets, opens.inLimits,
     [...opens.sessionIds, ...['directory', 'attendeeUpdates', 'interactions'].filter((id) => opens[id])].join(' ')]);
   // Written by hand from ticket-access-accounts.json.
   assert.deepEqual(words, [
     ['comp-pass', 1, true, 'keynote workshop closing directory'],
     ['imported comp-pass', 1, false, ''],
     ['Free pass', 1, true, 'keynote attendeeUpdates'],
+    ['Free pass free', 0, true, 'keynote attendeeUpdates'],
     ['Friday pass', 3, true, 'keynote attendeeUpdates'],
     ['Friday pass for saturday', 1, true, 'attendeeUpdates'],
-    ['Full pass', 4, true, 'keynote workshop closing directory attendeeUpdates interactions'],
+    ['Full pass', 3, true, 'keynote workshop closing directory attendeeUpdates interactions'],
+    ['Full pass free', 1, true, 'keynote workshop closing directory attendeeUpdates interactions'],
     ['Full pass for friday', 2, true, 'keynote directory attendeeUpdates interactions'],
     ['Full pass for saturday', 1, true, 'workshop closing directory attendeeUpdates interactions'],
     ['Full pass for thursday', 1, true, 'directory attendeeUpdates interactions'],
@@ -54,8 +56,20 @@ test('staff read each ticket type, the days it was sold for and what its holder 
     ['workshop-pass', 1, true, 'workshop interactions'],
     ['workshop-pass for friday', 1, true, 'workshop interactions'],
   ]);
-  assert.deepEqual(types.filter(({ free }) => free).map(({ name }) => name), ['Free pass']);
   assert.doesNotMatch(JSON.stringify(res.body), /holder-\d/);
+});
+
+test('the price of the sold seat says which holders staff review, not the price in the catalog', async () => {
+  const order = `ord_${'1'.repeat(40)}`;
+  const seat = (externalId, ticketTypeId) => [`tickets/${externalId}`, { provider: 'stripe', eventId: 'access-event', status: 'valid', claimedByUid: null, ticketTypeId, orderId: order, externalId }];
+  const changes = Object.fromEntries([seat('paid-before', 'free-pass'), seat('given-away', 'friday-pass'), seat('unreadable', 'friday-pass'),
+    [`ticket_orders/${order}`, { lines: [{ unitAmount: 1500 }, { unitAmount: 0 }], seats: [{ externalId: 'paid-before', lineIndex: 0 }, { externalId: 'given-away', lineIndex: 1 }] }]]);
+  const rows = async (features) => (await read(site({ ...changes, 'config/features': features }))).body.types
+    .filter(({ name, soldForDays }) => ['Free pass', 'Friday pass'].includes(name) && !soldForDays).map(({ name, afterReview, tickets }) => [name, afterReview, tickets]);
+  assert.deepEqual(await rows({ autoApproveTicketHolders: true }), [['Free pass', false, 2], ['Free pass', true, 0], ['Friday pass', false, 3], ['Friday pass', true, 2]]);
+  for (const features of [{ autoApproveTicketHolders: true, autoApproveFreeTickets: true }, { autoApproveTicketHolders: false }, null]) {
+    assert.deepEqual(await rows(features), [['Free pass', false, 2], ['Friday pass', false, 5]]);
+  }
 });
 
 test('a site without limits says so and reads no ticket', async () => {

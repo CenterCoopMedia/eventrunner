@@ -12,8 +12,10 @@
  *
  * THE CHECKS THEMSELVES ANSWER. Each ticket type gets the grant that a holder
  * of it gets, and decideSessionGrant and decideResourceGrant say what that
- * grant opens. This file has no rule of its own, so the screen cannot promise
- * something that the site refuses.
+ * grant opens. holdsPaidTicket says which seats wait for staff (`afterReview`):
+ * it reads the price of the sold seat, because the catalog price can change and
+ * a complimentary order gives a paid type away. This file has no rule of its
+ * own, so the screen cannot promise something that the site refuses.
  *
  * WHAT LEAVES: names of ticket types, titles of sessions, and counts. Nothing
  * about a person.
@@ -23,12 +25,15 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { internal, methodNotAllowed, sendError } = require('../core/errors.cjs');
 const { sessionCancelled } = require('shared/sessionCancelled');
 const { deriveTicketResourceGrant, ticketClassIdentity, ticketEventId } = require('shared/ticketAccess');
+const { isCommerceOrderId } = require('shared/ticketCommerce');
 const { compareStartTimes } = require('shared/time');
 const { readTicketResourcePolicy, internals: { POLICIES } } = require('./resourceGrants.cjs');
 const { decideResourceGrant, decideSessionGrant } = require('./resourceAccess.cjs');
+const { internals: { holdsPaidTicket } } = require('./entitlement.cjs');
+const { ORDERS } = require('./stripeCommerce.cjs');
 
 const HOLDER = 'holder';
-const TICKET_FIELDS = ['provider', 'eventId', 'ticketTypeId', 'ticketClassId', 'ticketClass', 'dayIds'];
+const TICKET_FIELDS = ['provider', 'eventId', 'ticketTypeId', 'ticketClassId', 'ticketClass', 'dayIds', 'orderId', 'externalId'];
 const READER = { get: (target) => target.get() };
 
 const isOff = (control) => !control || (control.effectiveRevision === 0 && control.candidateRevision === null);
@@ -62,23 +67,33 @@ function opensFor(ticket, { policy, context, sessions }) {
   };
 }
 
+/** The tickets that do not approve their holder on a site where staff review free seats. */
+async function ticketsForReview(db, tickets) {
+  const orderIds = [...new Set(tickets.map(({ orderId }) => orderId).filter(isCommerceOrderId))];
+  const refs = orderIds.map((id) => db.collection(ORDERS).doc(id));
+  const orders = new Map((refs.length ? await db.getAll(...refs, { fieldMask: ['seats', 'lines'] }) : []).map((order) => [order.id, order]));
+  const tx = { get: async (ref) => orders.get(ref.id) };
+  const waits = await Promise.all(tickets.map(async (ticket) => !await holdsPaidTicket({ db, tx, tickets: [ticket] })));
+  return new Set(tickets.filter((_ticket, index) => waits[index]));
+}
+
 /**
- * One row for each ticket type and each set of days it was sold for. A type of
- * the catalog that nobody has bought yet is there too, with a count of 0, unless
- * staff turned it off.
+ * One row for each ticket type, each set of days it was sold for, and for the
+ * seats of it that staff review. A type of the catalog that nobody has bought
+ * yet is there too, with a count of 0, unless staff turned it off.
  */
-function ticketTypes({ tickets, catalog, ...rules }) {
+function ticketTypes({ tickets, catalog, reviewsFree, forReview, ...rules }) {
   const { provider, eventId } = rules.context;
   const sold = new Map((catalog?.ticketTypes ?? []).map((type) => [type.id, type]));
   const rows = new Map();
-  const add = (ticket, count) => {
+  const add = (ticket, count, afterReview) => {
     const identity = ticketClassIdentity(ticket, eventId);
     const otherEvent = ticketEventId(ticket, eventId) !== eventId;
     const dayIds = ticket.dayIds ? [...ticket.dayIds].sort() : null;
-    const key = JSON.stringify([identity ?? [ticket.provider, ticket.ticketClass], otherEvent, dayIds]);
+    const key = JSON.stringify([identity ?? [ticket.provider, ticket.ticketClass], otherEvent, dayIds, afterReview]);
     const type = identity?.provider === 'stripe' ? sold.get(identity.classId) : null;
     const row = rows.get(key) ?? {
-      id: key, free: type?.unitAmount === 0,
+      id: key, afterReview,
       name: type?.name || ticket.ticketClass || identity?.classId || null,
       typeId: identity?.classId ?? null, imported: ticket.provider !== provider, otherEvent,
       soldForDays: dayIds, tickets: 0, opens: opensFor(ticket, rules),
@@ -86,10 +101,12 @@ function ticketTypes({ tickets, catalog, ...rules }) {
     row.tickets += count;
     rows.set(key, row);
   };
-  for (const ticket of tickets) add(ticket, 1);
-  if (provider === 'stripe') for (const { id, dayIds, active } of catalog?.ticketTypes ?? []) if (active !== false) add({ provider, eventId, ticketTypeId: id, dayIds }, 0);
+  for (const ticket of tickets) add(ticket, 1, forReview.has(ticket));
+  if (provider === 'stripe') for (const { id, dayIds, active, unitAmount } of catalog?.ticketTypes ?? []) {
+    if (active !== false) add({ provider, eventId, ticketTypeId: id, dayIds }, 0, reviewsFree && unitAmount === 0);
+  }
   return [...rows.values()].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '') ||
-    String(a.soldForDays ?? '').localeCompare(String(b.soldForDays ?? '')));
+    String(a.soldForDays ?? '').localeCompare(String(b.soldForDays ?? '')) || a.afterReview - b.afterReview);
 }
 
 /** @param {{ db: object, env?: object }} deps */
@@ -98,18 +115,23 @@ async function readTicketAccess({ db, env = process.env }) {
   if (isOff(control)) return { state: 'off', types: [], sessions: [], staffApproved: 0 };
   const { policy, context } = await readTicketResourcePolicy({ db, tx: READER, env });
   if (!policy) return { state: stateOf(control, null), types: [], sessions: [], staffApproved: 0 };
-  const [program, sold, catalog, staffApproved] = await Promise.all([
+  const [program, sold, catalog, features, staffApproved] = await Promise.all([
     db.collection('cmsSchedule').where('visible', '==', true).get(),
     db.collection('tickets').where('status', '==', 'valid').select(...TICKET_FIELDS).get(),
     db.collection('ticket_catalog').doc('current').get(),
+    db.collection('config').doc('features').get(),
     db.collection('users').where('registrationStatus', '==', 'approved').where('approvalSource', '==', 'admin').count().get(),
   ]);
   const sessions = program.docs.map((doc) => {
     const { title = '', dayId = null, startTime = null, order } = doc.data();
     return { id: doc.id, title, dayId, startTime, order, cancelled: sessionCancelled(doc.data()) };
   }).sort((a, b) => compareStartTimes(a, b) || (a.order ?? 0) - (b.order ?? 0));
+  const tickets = sold.docs.map((doc) => doc.data());
+  const { autoApproveTicketHolders, autoApproveFreeTickets } = features.data() ?? {};
+  const reviewsFree = autoApproveTicketHolders === true && autoApproveFreeTickets !== true;
+  const forReview = reviewsFree ? await ticketsForReview(db, tickets) : new Set();
   return { state: stateOf(control, policy), sessions, staffApproved: staffApproved.data().count,
-    types: ticketTypes({ tickets: sold.docs.map((doc) => doc.data()), catalog: catalog.data(), policy, context, sessions }) };
+    types: ticketTypes({ tickets, catalog: catalog.data(), reviewsFree, forReview, policy, context, sessions }) };
 }
 
 /** @param {{ db, auth, getConfig, env?: object, log?: Pick<Console, 'error'> }} deps */

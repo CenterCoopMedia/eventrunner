@@ -74,17 +74,17 @@ describe('TicketAccessPanel', () => {
     expect(await screen.findByText('1 kind of ticket will open nothing: Press pass. Contact support.')).toBeInTheDocument();
   });
 
-  it('shows a free Stripe ticket as staff review it, and by its limits where it needs no review', async () => {
-    const free = { ...ACCESS, types: [type('free', 'Free pass', { dayIds: ['fri'], sessionIds: ['keynote'] }, { free: true })] };
-    const { unmount } = show(free, 'stripe');
-    expect((await rowTexts())[0].slice(2)).toEqual(['The whole event, after staff approve the holder', 'The whole event, after staff approve the holder']);
-    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'Free pass' }));
+  it('shows the free seats of a ticket type as staff review them, beside its paid seats', async () => {
+    const friday = { dayIds: ['fri'], sessionIds: ['keynote'] };
+    show({ ...ACCESS, types: [type('paid', 'Friday pass', friday), type('comp', 'Friday pass', friday, { afterReview: true, tickets: 1 }),
+      type('free', 'Guest pass', { inLimits: false }, { afterReview: true, soldForDays: ['sat'] })] }, 'stripe');
+    const reviewed = ['The whole event, after staff approve the holder', 'The whole event, after staff approve the holder'];
+    expect(await rowTexts()).toEqual([['Friday pass', '2', 'Every session on Friday, May 14', 'Nothing'], ['Friday passFree', '1', ...reviewed],
+      ['Guest passFree, sold for Saturday, May 15', '2', ...reviewed]]);
+    expect(screen.queryByText(/kinds? of ticket opens? nothing/)).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: /^Friday pass ?Free$/ }));
     expect(screen.getByRole('region')).toHaveTextContent('Nothing until staff approve the holder of this free ticket. After that, the whole event.');
     expect(screen.getByRole('region')).not.toHaveTextContent('Keynote');
-    unmount();
-    site.features.autoApproveFreeTickets = true;
-    show(free, 'stripe');
-    expect((await rowTexts())[0][2]).toBe('Every session on Friday, May 14');
   });
 
   it('says one empty kind in the singular, and nothing when every kind opens something', async () => {
