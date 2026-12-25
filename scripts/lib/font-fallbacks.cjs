@@ -4,7 +4,7 @@ const { FONT_SETS } = require('./theme.cjs');
 
 // Measured from the bundled font files and the matching local faces.
 // A local face is one that iPhones and most computers have, so a condensed or a
-// handwritten family has plain Arial at its own width. Android has none of them.
+// handwritten family has plain Arial at its own width.
 // Each family lists its local counterpart and glyph range, followed by one
 // tuple per measured face: weight, size, ascent, descent and optional line gap.
 const LATIN = 'U+20-7E,U+A0-AC,U+AE-FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2026';
@@ -40,11 +40,40 @@ const FONT_FALLBACKS = {
   'playfair': ['serif', LATIN, [600, 106.47, 101.63, 23.57]],
 };
 
+// Android has Roboto, Noto Serif and Droid Sans Mono in place of those faces.
+// Regular Roboto is as wide as Arial, and Droid Sans Mono is as wide as Courier
+// New, so they share its row. Noto Serif and bold Roboto have other widths:
+// this is the size for each weight, measured in the same way.
+const ANDROID_SIZES = {
+  'serif-editorial': { 400: 99.49, 700: 96.06 },
+  'sans-humanist': { 700: 96.4 },
+  'caslon-display': { 400: 78.07 },
+  'caslon-text': { 400: 99.69, 700: 101.16 },
+  'baskerville': { 400: 107.11, 700: 103.26 },
+  'spectral': { 600: 88.89 },
+  'fraunces': { 400: 97.38, 700: 97.62 },
+  'newsreader': { 400: 88.82, 700: 89.61 },
+  'plex-sans': { 700: 104.1 },
+  'archivo-condensed': { 700: 82.96 },
+  'cabin': { 700: 94.48 },
+  'merriweather': { 400: 99.68, 700: 96.51 },
+  'public-sans': { 700: 105.24 },
+  'bagnard': { 400: 100.16 },
+  'avara': { 700: 98.43 },
+  'besley': { 400: 104.05, 700: 106.23 },
+  'vollkorn': { 400: 90.7, 700: 91.55 },
+  'overpass': { 700: 102.75 },
+  'libre-franklin': { 700: 105.52 },
+  'young-serif': { 400: 103.9 },
+  'playfair': { 600: 89.38 },
+};
+
 const LOCAL_FACES = {
   serif: ['Times New Roman', 'Liberation Serif'],
   sans: ['Arial', 'Liberation Sans'],
   mono: ['Courier New', 'Liberation Mono'],
 };
+const ANDROID_FACES = { serif: 'Noto Serif', sans: 'Roboto', mono: 'Droid Sans Mono' };
 
 /**
  * The weight a fallback row declares. One static file that claims a weight
@@ -57,28 +86,47 @@ function declaredWeight(setId, rows, weight) {
   return range ? faces[0].weight : String(weight);
 }
 
-function appendFontFallbacks(lines) {
+/**
+ * @param {string[]} lines the stylesheet so far
+ * @param {string[]} siteSetIds the font sets this site paints with. Only these
+ *   get an Android rule of their own, because each rule is in the first
+ *   stylesheet of every page.
+ */
+function appendFontFallbacks(lines, siteSetIds) {
   lines.push('', '/* Local fallbacks for the Latin glyphs covered by the bundled faces. */');
   for (const [setId, [kind, range, ...faces]] of Object.entries(FONT_FALLBACKS)) {
+    const android = ANDROID_FACES[kind];
     for (const [weight, size, ascent, descent, gap = 0] of faces) {
+      const rule = (names, scale = 1) => {
+        const percent = (value) => `${Number((value * scale).toFixed(2))}%`;
+        lines.push(
+          '@font-face {',
+          `  font-family: '${setId} fallback';`,
+          `  font-weight: ${declaredWeight(setId, faces, weight)};`,
+          `  src: ${names.map((name) => `local('${name}')`).join(', ')};`,
+          `  size-adjust: ${Number((size / scale).toFixed(2))}%;`,
+          `  ascent-override: ${percent(ascent)};`,
+          `  descent-override: ${percent(descent)};`,
+          `  line-gap-override: ${percent(gap)};`,
+          `  unicode-range: ${range};`,
+          '}',
+        );
+      };
+      const bold = weight >= 600;
+      const androidSize = ANDROID_SIZES[setId]?.[weight];
+      // Of two rules for one face the browser tries the last one first, so a
+      // device that has the usual local face never reads the Android rule.
+      // Android 12 has bold Roboto only inside the variable file, whose name is
+      // plain Roboto, and the rule's weight sets it.
+      if (androidSize && siteSetIds.includes(setId)) {
+        rule(bold ? [`${android} Bold`, android] : [android], size / androidSize);
+      }
       // Safari on iOS matches no "<family> Bold" full name, but a family name
       // in a bold face loads the true bold there. Chromium loads the regular
       // face for a family name, so the family names come after the full names.
       const local = LOCAL_FACES[kind];
-      const names = weight >= 600 ? [...local.map((name) => `${name} Bold`), ...local] : local;
-      const sources = names.map((name) => `local('${name}')`).join(', ');
-      lines.push(
-        '@font-face {',
-        `  font-family: '${setId} fallback';`,
-        `  font-weight: ${declaredWeight(setId, faces, weight)};`,
-        `  src: ${sources};`,
-        `  size-adjust: ${size}%;`,
-        `  ascent-override: ${ascent}%;`,
-        `  descent-override: ${descent}%;`,
-        `  line-gap-override: ${gap}%;`,
-        `  unicode-range: ${range};`,
-        '}',
-      );
+      const names = bold ? [...local.map((name) => `${name} Bold`), ...local] : local;
+      rule(androidSize ? names : [...names, android]);
     }
   }
 }

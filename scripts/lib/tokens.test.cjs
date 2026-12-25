@@ -561,6 +561,39 @@ test('the admin faces name the local fallback that takes the same room while the
   assert.match(css, /--admin-font-data: 'IBM Plex Mono', 'plex-mono fallback', /);
 });
 
+// A rule that only an Android phone uses: its first name is one of the system's own fonts.
+const ANDROID_RULE = /src: local\('(?:Noto Serif|Roboto)/;
+
+test('an Android phone gets stand-ins of its own size, for the fonts of the site only', () => {
+  const rules = (theme) => [...buildTokenCss(theme).matchAll(/@font-face \{([^}]+)\}/g)].map(([, body]) => body).filter((body) => body.includes(" fallback';"));
+  const read = (body, name) => parseFloat(body.match(new RegExp(`${name}: ([\\d.]+)%`))[1]);
+  const key = (body) => body.match(/font-family: [^]*?font-weight: [^;]+;/)[0];
+  for (const [preset, expected] of [
+    ['mosaic', ["'archivo-condensed fallback';\n  font-weight: 700", "'libre-franklin fallback';\n  font-weight: 700"]],
+    ['playbill', ["'serif-editorial fallback';\n  font-weight: 400", "'serif-editorial fallback';\n  font-weight: 700", "'young-serif fallback';\n  font-weight: 400 700"]],
+  ]) {
+    const all = rules({ preset });
+    const android = all.filter((body) => ANDROID_RULE.test(body));
+    assert.deepEqual(android.map((body) => key(body).replace(/^font-family: |;$/g, '')).sort(), expected);
+    for (const body of android) {
+      const usual = all.filter((other) => key(other) === key(body) && other !== body);
+      assert.equal(usual.length, 1);
+      // The browser tries the last rule first, so the usual local face wins where there is one.
+      assert.ok(all.indexOf(body) < all.indexOf(usual[0]), 'the Android rule comes first');
+      assert.equal(body.match(/unicode-range: .*/)[0], usual[0].match(/unicode-range: .*/)[0]);
+      // Both rules draw a line box of the same height.
+      for (const name of ['ascent-override', 'descent-override']) {
+        const height = (rule) => read(rule, 'size-adjust') * read(rule, name);
+        assert.ok(Math.abs(height(body) / height(usual[0]) - 1) < 0.001, `${key(body)} ${name}`);
+      }
+    }
+  }
+  // These have the width of the usual face, so they are in its rule.
+  const regular = (name) => rules({}).find((body) => body.includes(`'${name} fallback'`));
+  assert.match(regular('libre-franklin'), /local\('Liberation Sans'\), local\('Roboto'\);/);
+  assert.match(regular('overpass-mono'), /local\('Liberation Mono'\), local\('Droid Sans Mono'\);/);
+});
+
 test('every face a live switch can reach is declared, whatever the build-time preset', () => {
   // config/theme arrives over onSnapshot, so the type map is LIVE: publishing
   // a preset, picking a heading-face option, naming a role outright in
@@ -577,7 +610,8 @@ test('every face a live switch can reach is declared, whatever the build-time pr
     assert.ok(declared.has(set.family), `${set.family} is declared, so a live switch to it renders`);
     const adjustedFaces = [...css.matchAll(/@font-face \{([^}]+)\}/g)]
       .map(([, body]) => body)
-      .filter((body) => body.includes(`font-family: '${setId} fallback';`));
+      .filter((body) => body.includes(`font-family: '${setId} fallback';`))
+      .filter((body) => !ANDROID_RULE.test(body));
     const fallbackWeights = adjustedFaces.map((face) => face.match(/font-weight: ([\d ]+);/)?.[1]);
     // One static file claiming a range draws its regular glyphs across it, so
     // one fallback covers that range. Every other face needs both endpoints.

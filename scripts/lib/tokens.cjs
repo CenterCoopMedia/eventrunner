@@ -1123,7 +1123,10 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     }
   }
 
-  appendFontFallbacks(lines);
+  appendFontFallbacks(lines, [
+    ...Object.values(resolveFontRoles(theme)),
+    ...Object.values(resolveComponentFonts(theme)),
+  ]);
 
   return lines.join('\n');
 }
