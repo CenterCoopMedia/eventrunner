@@ -75,7 +75,7 @@ test('a session that is on now reads, and so does its saved bookmark', async ({ 
   const eventDoc = adminDb().doc('config/event');
   const event = (await eventDoc.get()).data();
   const { id, date } = event.days[0];
-  const session = (await adminDb().collection('cmsSchedule').get()).docs.map((entry) => entry.data())
+  const session = (await adminDb().collection('cmsSchedule').get()).docs.map((entry) => ({ ...entry.data(), docId: entry.id }))
     .find((entry) => entry.visible && !entry.parentId && entry.dayId === id && entry.startTime && entry.endTime);
   // A minute after its start by the event's own clock.
   const start = new Date(`${date}T${session.startTime}:00Z`);
@@ -95,8 +95,24 @@ test('a session that is on now reads, and so does its saved bookmark', async ({ 
       });
       expect(pressed, `${mode} saved bookmark`).toBe(words);
     }
+    // Its own page says so too, on a tile in the hero's color.
+    for (const brand of [null, [255, 214, 0], [29, 78, 216]]) {
+      await open(page, brand ? { brandColor: theme.rgbToHex(brand) } : {}, `/schedule/${session.docId}`);
+      await expect(page.locator('.session-head .state-marker--live')).toBeVisible();
+      for (const mode of ['light', 'dark']) {
+        await expect.poll(async () => (await faint(page, '.session-head', mode)).low, { message: `session page, ${brand}, ${mode}` }).toEqual([]);
+      }
+    }
   } finally {
     await eventDoc.set(event);
+  }
+});
+
+test('each tile has an edge where the reader’s own colors replace the tiles', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  for (const [path, tile] of [['/', '.home-day'], ['/schedule', '.session-tile']]) {
+    await open(page, {}, path);
+    await expect(page.locator(tile).first()).toHaveCSS('border-top-width', '1px');
   }
 });
 

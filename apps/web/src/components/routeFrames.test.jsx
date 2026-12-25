@@ -30,6 +30,9 @@ vi.mock('../pages/SharedSchedule.jsx', held('SharedSchedule'));
 vi.mock('../pages/Updates.jsx', held('Updates'));
 vi.mock('../pages/Sponsors.jsx', held('Sponsors'));
 vi.mock('../pages/Dashboard.jsx', held('Dashboard'));
+vi.mock('../pages/SessionDetail.jsx', held('SessionDetail'));
+vi.mock('../pages/SponsorDetail.jsx', held('SponsorDetail'));
+vi.mock('../pages/ContentPage.jsx', held('ContentPage'));
 vi.mock('../lib/configSource.js', () => ({
   subscribeConfigDoc: (docId, onNext) => {
     if (docId === 'event') onNext({ historicalDemo: false });
@@ -175,5 +178,28 @@ describe('a route fallback in its page frame (issue 1090)', () => {
     const label = await screen.findByText('Loading page…', {}, { timeout: 4000 });
     expect(label.closest('article')).toBeNull();
     expect(label.closest('.loading-state')).toHaveClass('py-xl');
+  });
+
+  // A site style places a title by the classes around it. The wait has the
+  // page's own, so the title stands still when the page takes over.
+  it.each([
+    { path: '/schedule/session-check-in', module: 'SessionDetail', wait: 'Loading session…' },
+    { path: '/sponsors/org-nc-local', module: 'SponsorDetail', wait: 'Loading sponsor…' },
+    { path: '/updates', module: 'Updates', wait: 'Loading updates…' },
+    { path: '/travel', module: 'ContentPage', wait: 'Loading page…' },
+  ])('$path keeps the classes around its title from the wait to the page', async ({ path, module, wait }) => {
+    gates.features = { schedule: true, sponsors: true, updates: true };
+    gates.current[module] ??= gates.make();
+    const { container } = render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+    const around = () => {
+      const classes = [];
+      for (let node = screen.getByRole('main').querySelector('.text-h1, .title-fits-words').parentElement; node.tagName !== 'MAIN'; node = node.parentElement) classes.push(`${node.className} ${node.dataset.pageLook ?? ''}`);
+      return classes;
+    };
+    await screen.findByText(wait, {}, { timeout: 4000 });
+    const [before, fallback] = [around(), activeWait(container)];
+    await act(async () => { gates.current[module].open(); });
+    await waitFor(() => expect(fallback.isConnected).toBe(false), { timeout: 4000 });
+    expect(around()).toEqual(before);
   });
 });
