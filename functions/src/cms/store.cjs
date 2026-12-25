@@ -31,7 +31,7 @@ const { publishChangesNews } = require('../events/noticeChoice.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
 const {
-  ownVisible, liveSectionStates, holdsBlock, pageChangeHolds, sectionTokenRef, ensureSectionToken, bindToSectionToken,
+  ownVisible, liveSectionStates, holdsBlock, pageChangeHolds, holdsWork, sectionTokenRef, ensureSectionToken, bindToSectionToken,
 } = require('./sectionVisibility.cjs');
 const { requireAvailableMediaReferences } = require('../media/referenceWrites.cjs');
 const {
@@ -492,11 +492,13 @@ function remainingPublishIds(docIds, progress) {
  * @param {{ db: FirebaseFirestore.Firestore, collection: string,
  *           docIds: string[], actor: { uid: string, email: string },
  *           now?: () => number, queueRef?: FirebaseFirestore.DocumentReference,
- *           emailSignups?: boolean }} args
+ *           emailSignups?: boolean, starterOnly?: boolean }} args starterOnly
+ *   skips a page (`has-content`) that holds a block with words of its own, and
+ *   takes its draft back to the live page, so no later publish hides it
  * @returns {Promise<{ published: string[], skipped: Array<{docId: string, reason: string}>,
  *                     chunksCommitted: number }>}
  */
-async function publishDocs({ db, collection, docIds, actor, now = Date.now, queueRef, reviewedAt, emailSignups }) {
+async function publishDocs({ db, collection, docIds, actor, now = Date.now, queueRef, reviewedAt, emailSignups, starterOnly }) {
   const draftCol = draftCollectionFor(collection);
   await ensurePendingCounts({ db, now });
   const metaRef = pendingCountsRef(db);
@@ -545,7 +547,12 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
         throw new ConfirmationConflict();
       }
 
-      const batch = db.batch();
+      // A setup hide commits in a transaction, because a block draft that a
+      // colleague saves meanwhile does not write the section token.
+      const writes = [];
+      const batch = starterOnly
+        ? { set: (...args) => writes.push(['set', args]), update: (...args) => writes.push(['update', args]) }
+        : db.batch();
       const chunkPublished = [];
       const attemptSkipped = [];
       const keptIds = [];
@@ -579,6 +586,12 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
         const draft = draftSnaps[j].data();
         if (draft.status === 'dirty') dirtyPublished += 1;
         const live = liveSnaps[j].exists ? liveSnaps[j].data() : null;
+        if (starterOnly && live && await holdsWork(db, [draft])) {
+          batch.update(draftRefs[j], { visible: live.visible, status: 'clean', basedOnRevision: live.revision },
+            { lastUpdateTime: draftSnaps[j].updateTime });
+          attemptSkipped.push({ docId, reason: 'has-content' });
+          continue;
+        }
         // No live doc means first publish OR a recreation after deleteBoth
         // (whose cmsVersionHistory rows survive as the audit trail). Resume
         // from the historical max so revisions stay unique per docPath — the
@@ -669,7 +682,14 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
 
       try {
         if (token && chunkPublished.length > 0) bindToSectionToken(batch, token, offSections ? { offSections } : {});
-        if (chunkPublished.length > 0 || queueRef) await batch.commit();
+        if (starterOnly) {
+          await db.runTransaction(async (tx) => {
+            if (keptIds.length > 0 && await holdsWork(db, keptIds.map((id) => draftSnaps[chunkIds.indexOf(id)].data()), tx)) {
+              throw Object.assign(new Error('FAILED_PRECONDITION: a page has new content'), { code: 9 });
+            }
+            for (const [write, args] of writes) tx[write](...args);
+          });
+        } else if (chunkPublished.length > 0 || queueRef) await batch.commit();
         published.push(...chunkPublished, ...alreadyLive);
         skipped.push(...attemptSkipped);
         chunksCommitted += 1;
@@ -684,9 +704,11 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
           if (draftSnaps[j].exists) prevTimes.set(chunkIds[j], draftSnaps[j].updateTime);
         }
         // The retry drops documents already classified as missing or
-        // conflicted, so retain those verdicts for the final result.
-        skipped.push(...attemptSkipped);
-        chunkIds = [...keptIds, ...alreadyLive];
+        // conflicted, so retain those verdicts for the final result. A page
+        // with content goes again, because its draft was not put back yet.
+        const again = attemptSkipped.filter(({ reason }) => reason === 'has-content').map(({ docId }) => docId);
+        skipped.push(...attemptSkipped.filter(({ docId }) => !again.includes(docId)));
+        chunkIds = [...keptIds, ...alreadyLive, ...again];
       }
     }
   }

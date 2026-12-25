@@ -14,6 +14,7 @@
 const REASON_TEXT = {
   'no-draft': 'had nothing new to publish',
   conflict: 'was edited while publishing, so its newer draft stayed unpublished',
+  'has-content': 'has content of its own now, so it stays on the site',
 };
 
 /** @param {string} reason */

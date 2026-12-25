@@ -510,6 +510,22 @@ test('a save that names the draft it saw is refused when that draft changed', as
   assert.equal((await save(unseen, 'now'))[0], 400);
 });
 
+test('leaving out starter text never hides words a colleague published meanwhile', async () => {
+  const leaveOut = async (value) => {
+    const db = makeFakeDb({
+      'cmsContent/faq__wifi': { section: 'faq', field: 'wifi', blockType: 'text', value, visible: true, revision: 2 },
+      'cmsContent_drafts/faq__wifi': { section: 'faq', field: 'wifi', blockType: 'text', value, visible: true, status: 'clean', basedOnRevision: 2 },
+    });
+    const res = fakeRes();
+    await createCmsUpdateContentHandler(deps(db))(req({
+      body: { collection: 'cmsContent', section: 'faq', field: 'wifi', fields: {}, visible: false, starterOnly: true, reviewedAt: null }, rawBody: true,
+    }), res);
+    return [res.statusCode, db.read('cmsContent_drafts', 'faq__wifi').visible];
+  };
+  assert.deepEqual(await leaveOut('[Replace] Is there wifi?'), [200, false]);
+  assert.deepEqual(await leaveOut('Ask at the desk.'), [409, true]);
+});
+
 test('co-organizers are added to an event from before the field, after another save of it', async () => {
   const db = makeFakeDb({ 'cmsEvents/clinic': { title: 'Clinic', visible: true, revision: 1 } });
   const save = async (fields, expected) => {

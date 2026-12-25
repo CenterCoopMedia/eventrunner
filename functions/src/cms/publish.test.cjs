@@ -1049,3 +1049,62 @@ test('a publish asks about the email when it changes an event that people signed
   assert.equal((await publish({ venueName: 'Town hall' }, {}, {})).res.statusCode, 200, 'nobody signed up');
   assert.equal((await publish({ venueName: 'Town hall' }, { emailSignups: 'yes' })).res.statusCode, 400);
 });
+
+test('hiding a page of starter text skips one a colleague wrote on, and leaves no draft that would hide it later', async () => {
+  const page = (id) => ({ id, label: id, path: `/${id}`, systemPage: false, sections: [{ id: `${id}_main`, label: 'Main' }] });
+  const block = (id, value) => ({ section: `${id}_main`, field: 'wifi', blockType: 'text', value, visible: true });
+  const hide = async (extra, during, loseOnce) => {
+    const db = makeFakeDb({
+      ...Object.fromEntries(['conduct', 'faq'].flatMap((id) => [
+        [`cmsPages/${id}`, { ...page(id), visible: true, revision: 1 }],
+        [`cmsPages_drafts/${id}`, { ...page(id), visible: false, status: 'dirty', basedOnRevision: 1, updatedAt: new Date(NOW - 5) }],
+        [`cmsContent/${id}_main__wifi`, { ...block(id, '[Replace] Is there wifi?'), revision: 2 }],
+      ])),
+      ...extra,
+    });
+    if (loseOnce) {
+      const run = db.runTransaction.bind(db);
+      let lost = false;
+      db.runTransaction = async (...args) => {
+        if (!lost && db.read('cmsPages', 'conduct').visible === false) {
+          lost = true;
+          throw Object.assign(new Error('FAILED_PRECONDITION: the pending count changed'), { code: 9 });
+        }
+        return run(...args);
+      };
+    }
+    if (during) {
+      const run = db.runTransaction.bind(db);
+      let saved = false;
+      db.runTransaction = async (...args) => {
+        // After the publish read the blocks and before it commits the FAQ page.
+        if (!saved && db.read('cmsPages', 'conduct').visible === false) {
+          saved = true;
+          await db.collection('cmsContent_drafts').doc('faq_main__wifi').set(during);
+        }
+        return run(...args);
+      };
+    }
+    const res = fakeRes();
+    await createCmsPublishHandler(deps(db))(req({ body: {
+      collection: 'cmsPages', docIds: ['conduct', 'faq'], starterOnly: true, reviewedAt: { cmsPages: { conduct: NOW - 5, faq: NOW - 5 } },
+    } }), res);
+    assert.equal(res.statusCode, 200);
+    return { ...res.body.results.cmsPages, live: db.read('cmsPages', 'faq').visible, draft: db.read('cmsPages_drafts', 'faq') };
+  };
+  const empty = await hide({});
+  assert.deepEqual([empty.published, empty.live], [['conduct', 'faq'], false]);
+
+  const words = block('faq', 'Ask at the desk.');
+  for (const result of [
+    await hide({ 'cmsContent/faq_main__wifi': { ...words, revision: 3 } }),
+    await hide({ 'cmsContent_drafts/faq_main__wifi': { ...words, status: 'dirty' } }),
+    await hide({}, { ...words, status: 'dirty' }),
+    await hide({ 'cmsContent/faq_main__wifi': { ...words, revision: 3 } }, null, true),
+  ]) {
+    assert.deepEqual(result.published, ['conduct']);
+    assert.deepEqual(result.skipped, [{ docId: 'faq', reason: 'has-content' }]);
+    assert.equal(result.live, true);
+    assert.deepEqual([result.draft.visible, result.draft.status], [true, 'clean']);
+  }
+});

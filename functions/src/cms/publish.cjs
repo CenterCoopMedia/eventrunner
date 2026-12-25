@@ -218,6 +218,7 @@ function createCmsPublishHandler({
     let request;
     let reviewedAt;
     let emailSignups = req.body?.emailSignups;
+    let starterOnly = req.body?.starterOnly === true;
     if (emailSignups !== undefined && typeof emailSignups !== 'boolean') return badRequest(res, 'emailSignups: must be true or false.');
     if (queueId !== undefined) {
       // Resume: the stored request is authoritative; progress on the row
@@ -248,6 +249,7 @@ function createCmsPublishHandler({
       request = row.request;
       reviewedAt = row.reviewedAt;
       emailSignups = row.emailSignups;
+      starterOnly = row.starterOnly === true;
       if (!request || typeof request !== 'object') {
         return badRequest(res, 'That queue row has no stored request to resume.');
       }
@@ -317,6 +319,7 @@ function createCmsPublishHandler({
           request,
           reviewedAt,
           ...(emailSignups === undefined ? {} : { emailSignups }),
+          ...(starterOnly ? { starterOnly } : {}),
           progress: {},
           plannedChunks: countPlannedChunks(request),
           requestedBy: actor.email,
@@ -338,7 +341,7 @@ function createCmsPublishHandler({
       // section token (sectionVisibility.cjs).
       const ordered = Object.entries(request).sort(([a], [b]) => Number(b === 'cmsPages') - Number(a === 'cmsPages'));
       for (const [collection, docIds] of ordered) {
-        results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, reviewedAt: reviewedAt?.[collection], emailSignups });
+        results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, reviewedAt: reviewedAt?.[collection], emailSignups, starterOnly });
         if (collection === 'cmsPages') await syncSectionContent({ db });
       }
     } catch (err) {

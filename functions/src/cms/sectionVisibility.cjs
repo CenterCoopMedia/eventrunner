@@ -38,6 +38,7 @@
  */
 
 const { sectionStates } = require('shared/page');
+const { isStarterContent } = require('shared/seed');
 
 const PAGES = 'cmsPages';
 const CONTENT = 'cmsContent';
@@ -139,20 +140,34 @@ function holdsBlock(states, section, live = null) {
   return typeof live?.blockVisible === 'boolean' && !states.shown.has(section);
 }
 
+/** The live blocks in `sections` that visitors can read. */
+async function shownBlocks(db, sections, tx = null) {
+  const blocks = [];
+  const ids = [...sections];
+  for (let i = 0; i < ids.length; i += 30) {
+    const snap = await read(tx, db.collection(CONTENT).where('section', 'in', ids.slice(i, i + 30)));
+    blocks.push(...snap.docs.filter((doc) => doc.data().visible === true));
+  }
+  return blocks;
+}
+
+/** Whether a block on `pages`, shown or waiting to be published, holds more than starter text. */
+async function holdsWork(db, pages, tx = null) {
+  const ids = pages.flatMap((page) => (page.sections ?? []).map((section) => section.id));
+  const blocks = await shownBlocks(db, ids, tx);
+  for (let i = 0; i < ids.length; i += 30) {
+    const snap = await read(tx, db.collection(`${CONTENT}_drafts`).where('section', 'in', ids.slice(i, i + 30)));
+    blocks.push(...snap.docs.filter((doc) => doc.data().status === 'dirty' && doc.data().visible !== false));
+  }
+  return blocks.some((doc) => !isStarterContent(doc.data()));
+}
+
 /**
  * The live blocks in the `off` sections still shown, as hold changes.
  * Callers bind the writes to the section token (above).
  */
 async function holdChanges(db, off, tx = null) {
-  const changes = [];
-  const ids = [...off];
-  for (let i = 0; i < ids.length; i += 30) {
-    const snap = await read(tx, db.collection(CONTENT).where('section', 'in', ids.slice(i, i + 30)));
-    for (const doc of snap.docs) {
-      if (doc.data().visible === true) changes.push({ doc, fields: { visible: false, blockVisible: true } });
-    }
-  }
-  return changes;
+  return (await shownBlocks(db, off, tx)).map((doc) => ({ doc, fields: { visible: false, blockVisible: true } }));
 }
 
 /** The live-block changes that bring cmsContent in line with `states`. */
@@ -203,6 +218,6 @@ async function syncSectionContent({ db }) {
 }
 
 module.exports = {
-  ownVisible, liveSectionStates, holdsBlock, pageChangeHolds, syncSectionContent,
+  ownVisible, liveSectionStates, holdsBlock, pageChangeHolds, holdsWork, syncSectionContent,
   sectionTokenRef, ensureSectionToken, bindToSectionToken, visitorSectionStates,
 };

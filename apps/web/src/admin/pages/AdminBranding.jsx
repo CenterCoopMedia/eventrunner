@@ -1193,14 +1193,15 @@ export default function AdminBranding() {
               </div>
             </Panel>
 
-            <HomeHeroImageEditor
+            {/* The home page of an organization lists its events and has no picture place. */}
+            {features?.events === true ? null : <HomeHeroImageEditor
               page={pageRows.find((row) => row.id === 'home')}
               rows={contentRows}
               ready={pagesReady && contentReady}
               disabled={saving}
               onEditStateChange={setHeroEdit}
               branding
-            />
+            />}
 
 
           </section>
@@ -1293,12 +1294,12 @@ export default function AdminBranding() {
                       backgroundFailure={backgroundFailure} />;
                   })}
                 </div>
-                <AccentSuggestions theme={candidate} rows={contentRows} ready={contentReady}
+                {features?.events === true ? null : <AccentSuggestions theme={candidate} rows={contentRows} ready={contentReady}
                   accents={{ light: form.tokens.light.accent ?? '', dark: form.tokens.dark.accent ?? '' }}
                   onPick={({ light, dark }) => setForm((current) => ({ ...current, tokens: {
                     light: { ...current.tokens.light, accent: light },
                     dark: { ...current.tokens.dark, accent: dark },
-                  } }))} />
+                  } }))} />}
               </div>
             </Panel>
 
