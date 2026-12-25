@@ -12,8 +12,8 @@
  *   getAnnouncementSend       { id }                      → one send's frozen content and failures
  *   previewAnnouncementEmail  { draft, audience }         → rendered email, count, sendId, receipt
  *   sendAnnouncementTest      { draft, to? }              → one copy to the caller, or to `to` when it is on the site team
- *   sendAnnouncementEmail     { sendId, receipt, draft, audience, sendAgain? } to start,
- *                             { sendId } to continue      → the send record after one chunk
+ *   sendAnnouncementEmail     { sendId, receipt, draft, audience, sendAgain?, sendOverHold? } to start,
+ *                             { sendId, sendOverHold? } to continue → the send record after one chunk
  *
  * BOUNDED CHUNKS, NO QUEUE. A send freezes its recipient list on
  * `announcement_sends/{sendId}` when it starts (at most 5,000 addresses).
@@ -61,6 +61,12 @@
  * only the schedule moves it on: a staff "Continue sending" would skip the
  * schedule's quiet hours, its window and its approval, so it is refused.
  *
+ * A HOLD (issue #671, mailHold.cjs) refuses every send, and stops a send in
+ * progress before its next chunk. Near the event an Owner may answer with
+ * `sendOverHold`, at the start or to continue: the record keeps
+ * `sentOverHold`, so the rest of that one send goes out, and support is told.
+ * A test email still goes: it is one copy to the site team.
+ *
  * HISTORY AND DETAIL (issue #497). The list is a summary: the subject, the
  * audience, the counts and the actor, never a recipient address or the
  * message. It pages newest first by `createdAt`, with the document id as
@@ -84,6 +90,7 @@ const { logAdminAction } = require('../cms/store.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { AUDIENCES, AudienceError, audienceRule, isAudience, listAudiences, requireListOn, resolveAudience } = require('./audience.cjs');
 const { testUnsubscribeUrl } = require('./suppression.cjs');
+const { channelUnderHold, maySendAnyway, reportHold } = require('./mailHold.cjs');
 const {
   composerFields,
   personalize,
@@ -287,7 +294,8 @@ function createListAnnouncementSendsHandler(deps) {
       const last = docs[docs.length - 1];
       const lastAt = last ? toMillis(last.data()?.createdAt) : null;
       const config = await getConfig();
-      const channel = await resolveChannel({ provider, config });
+      const channel = await resolveChannel({ provider, config, now, log });
+      if (channel.hold) await reportHold({ db, hold: channel.hold, now, log });
       const policy = await checkDemoWrites({ db });
       const nowMs = now();
       return res.status(200).json({
@@ -295,7 +303,8 @@ function createListAnnouncementSendsHandler(deps) {
         nextCursor: snap.docs.length > request.limit && lastAt !== null ? { createdAt: lastAt, id: last.id } : null,
         audiences: await listAudiences(db),
         channel: policy.ok
-          ? { canSend: channel.ok, blocker: channel.ok ? null : channel.message, mode: channel.ok ? channel.mode : null }
+          ? { canSend: channel.ok, blocker: channel.ok ? null : channel.message, mode: channel.ok ? channel.mode : null,
+            canSendAnyway: Boolean(channel.hold) && maySendAnyway({ tier: gate.tier, config, nowMs }) }
           : { canSend: false, blocker: policy.message, mode: null },
       });
     } catch (err) {
@@ -370,7 +379,7 @@ function createGetAnnouncementSendHandler(deps) {
 
 /** @param {Deps} deps */
 function createPreviewAnnouncementEmailHandler(deps) {
-  const { db, getConfig, provider, newId = () => crypto.randomUUID(), log = console } = deps;
+  const { db, getConfig, provider, newId = () => crypto.randomUUID(), now = Date.now, log = console } = deps;
   return async function previewAnnouncementEmail(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const gate = await requireAdmin(gateDeps(deps), req, { tier: 'staff' });
@@ -384,7 +393,9 @@ function createPreviewAnnouncementEmailHandler(deps) {
 
     try {
       const config = await getConfig();
-      const channel = await resolveChannel({ provider, config });
+      const found = await resolveChannel({ provider, config, now, log });
+      if (found.hold) await reportHold({ db, hold: found.hold, now, log });
+      const channel = channelUnderHold(found);
       const policy = await checkDemoWrites({ db });
       const mode = channel.ok ? channel.mode : 'app';
       const retryOf = req.body?.retryOf ?? null;
@@ -409,6 +420,9 @@ function createPreviewAnnouncementEmailHandler(deps) {
       if (!policy.ok) blocker = policy.message;
       else if (!channel.ok) blocker = channel.message;
       else if (recipients.length === 0) blocker = noRecipientsReason({ rule, retryOf, suppressed, unusable });
+      // Only the hold may be sent over: every other blocker comes first.
+      const heldOnly = blocker === null && Boolean(found.hold);
+      if (heldOnly) blocker = found.message;
       return res.status(200).json({
         sendId,
         receipt,
@@ -431,6 +445,7 @@ function createPreviewAnnouncementEmailHandler(deps) {
         stream: channel.ok ? channel.stream : null,
         unsubscribeNote: unsubscribeNote(mode),
         canSend: blocker === null,
+        canSendAnyway: heldOnly && maySendAnyway({ tier: gate.tier, config, nowMs: now() }),
         blocker,
       });
     } catch (err) {
@@ -458,7 +473,7 @@ function createSendAnnouncementTestHandler(deps) {
     let recipient;
     try {
       const config = await getConfig();
-      const channel = await resolveChannel({ provider, config });
+      const channel = channelUnderHold(await resolveChannel({ provider, config, now, log }));
       if (!channel.ok) return sendError(res, 409, channel.code, channel.message);
       recipient = await testRecipient({ db, auth, now }, gate, req.body?.to);
       if (!recipient) return sendError(res, 409, 'not-on-team', NOT_ON_TEAM);
@@ -515,7 +530,9 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
   if (errors.length > 0) return { error: [400, 'bad-request', `Invalid announcement: ${errors.join('; ')}`] };
 
   const config = await getConfig();
-  const channel = await resolveChannel({ provider, config });
+  const found = await resolveChannel({ provider, config, now, log });
+  const overHold = Boolean(found.hold) && body.sendOverHold === true && maySendAnyway({ tier: gate.tier, config, nowMs });
+  const channel = overHold ? channelUnderHold(found) : found;
   if (!channel.ok) return { error: [409, channel.code, channel.message] };
   const retryOf = body.retryOf ?? null;
   let audience;
@@ -557,6 +574,7 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
     recipients: audience.recipients,
     retryOf,
     createdBy: { uid: gate.uid, email: gate.email },
+    extra: overHold ? { sentOverHold: true } : {},
     refuse: async (get) => {
       const copies = await findEarlierCopies({ get, db, sendId, draft: draft.value, recipients: audience.recipients });
       if (!copies || body.sendAgain === copies.key) return null;
@@ -565,16 +583,36 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
   });
   if (!started.record) return started;
   const { record } = started;
+  if (overHold) await reportHold({ db, hold: found.hold, sendId, now, log });
   await logAdminAction({
     db,
     action: 'startAnnouncementEmail',
     docPath: `${SENDS}/${sendId}`,
     actor: { uid: gate.uid, email: gate.email },
-    details: { audience: body.audience, total: record.total, mode: channel.mode, ...(retryOf ? { retryOf } : {}) },
+    details: { audience: body.audience, total: record.total, mode: channel.mode, ...(retryOf ? { retryOf } : {}), ...(overHold ? { overHold } : {}) },
     now,
     log,
   });
   return { record };
+}
+
+/** Let the rest of a send in progress go over a hold, when this person may. */
+async function continueOverHold({ deps, gate, sendId, nowMs }) {
+  const { db, getConfig, provider, now = Date.now, log = console } = deps;
+  const config = await getConfig();
+  if (!maySendAnyway({ tier: gate.tier, config, nowMs })) return;
+  const { hold } = await resolveChannel({ provider, config, now, log });
+  if (!hold) return;
+  await db.collection(SENDS).doc(sendId).update({ sentOverHold: true });
+  await reportHold({ db, hold, sendId, now, log });
+  await logAdminAction({
+    db,
+    action: 'continueAnnouncementEmailOverHold',
+    docPath: `${SENDS}/${sendId}`,
+    actor: { uid: gate.uid, email: gate.email },
+    now,
+    log,
+  });
 }
 
 /** @param {Deps} deps */
@@ -604,6 +642,8 @@ function createSendAnnouncementEmailHandler(deps) {
       } else if (req.body?.receipt !== undefined && req.body.receipt !== existing.data()?.receipt) {
         // A second confirmation under the same identity must be the same send.
         return sendError(res, 409, 'send-conflict', 'This send already exists with different content. Preview the email again.');
+      } else if (req.body?.sendOverHold === true && !existing.data()?.sentOverHold) {
+        await continueOverHold({ deps, gate, sendId, nowMs: now() });
       }
       lease = await takeLease({ db, sendId, nowMs: now() });
     } catch (err) {

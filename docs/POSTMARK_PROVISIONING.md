@@ -124,6 +124,13 @@ or an unsubscribe on an announcement cannot hold back a sign-in code.
    check passes. Scheduled attendee reminders (**Scheduled reminders** page) use the same
    stream and the same check, before each reminder day's send and before each chunk of it. Send a
    test announcement before staff turn them on.
+   The same check reads the Server's own numbers (`GET /stats/outbound`, last 30 days). At 10%
+   bounced (and at least 10) or 0.1% spam complaints (and at least 3), it holds announcements and
+   attendee reminders, because all client Servers share one account and Postmark can pause all of
+   it. A `mail-hold` row in System errors tells the operator. Find the bad addresses in Postmark
+   under **Activity**, and have the client correct the list. To end the hold early, add the text
+   field `config/providers.email.holdCountsFrom` in the Firestore console with today's date
+   (`YYYY-MM-DD`): nothing sent before that date counts. If Postmark does not answer, sends go on.
 5. Register the delivery webhook on this stream too (section 5), with **SubscriptionChange** on as
    well, so a Postmark opt-out also becomes the application's suppression record and the next
    recipient count leaves that address out. The same record takes a person off the event email

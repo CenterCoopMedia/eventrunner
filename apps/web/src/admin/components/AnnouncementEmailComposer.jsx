@@ -34,6 +34,10 @@ import TextDisclosure from './TextDisclosure.jsx';
 // recorded before those rows carried its id has no such link; the details
 // say its rows are in the email log under the source Announcement.
 //
+// A HOLD (issue #671): the server refuses announcement email while too much of
+// the site's mail bounces or is reported as spam. Near the event it answers
+// `canSendAnyway` to an Owner, who can then send over the hold after a warning.
+//
 // SAVED MESSAGES (issue #496) live in AnnouncementSavedMessages. A load
 // replaces the subject, message and link, keeps the audience, and drops
 // any preview. A draft counts as edited when its content differs from the
@@ -216,6 +220,48 @@ function failureCounts(send) {
   return { shown, all, cut: all > shown };
 }
 
+/** What an Owner reads before an email goes out over a hold. */
+const HOLD_WARNING = 'Announcement email is on hold. If more emails bounce or are reported as spam, the email service can stop all email from this site, sign-in codes and tickets included. Support is told that you sent this one.';
+
+/** "Continue sending", which asks first when the rest would go out over a hold. */
+function ContinueControl({ send, overHold, busy, blocked, onContinue }) {
+  const [asking, setAsking] = useState(false);
+  const questionRef = useRef(null);
+  const buttonRef = useRef(null);
+  useEffect(() => { if (asking) questionRef.current?.focus(); }, [asking]);
+  const run = (over) => { if (!blocked) onContinue(send, over); };
+  if (!overHold || !asking) {
+    return (
+      <button
+        type="button"
+        ref={buttonRef}
+        className={linkButtonClass}
+        aria-disabled={blocked ? 'true' : undefined}
+        onClick={() => { if (overHold) setAsking(true); else run(false); }}
+      >
+        <BusyLabel busy={busy} measured pending="Continuing the send…">{overHold ? 'Send the rest anyway' : 'Continue sending'}</BusyLabel>
+      </button>
+    );
+  }
+  return (
+    <section aria-label="Send the rest of this email" className="flex flex-col gap-xs rounded-admin-panel border-admin-strong border-admin-rule-strong px-md py-sm">
+      <p ref={questionRef} tabIndex={-1} className="text-admin-sm text-admin-ink focus:outline-none">{HOLD_WARNING}</p>
+      <div className="flex flex-wrap gap-xs">
+        <button type="button" className={primaryButtonClass} aria-busy={busy ? 'true' : undefined} aria-disabled={blocked ? 'true' : undefined} onClick={() => run(true)}>
+          <BusyLabel busy={busy} measured pending="Continuing the send…">Send the rest anyway</BusyLabel>
+        </button>
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          onClick={() => { setAsking(false); requestAnimationFrame(() => buttonRef.current?.focus()); }}
+        >
+          Go back
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /** One send's frozen content and failed addresses, from getAnnouncementSend. */
 function SendDetail({ send, state, regionId }) {
   let body;
@@ -280,7 +326,7 @@ function SendDetail({ send, state, regionId }) {
 }
 
 function SendHistory({
-  sends, timeZone, onReuse, onRetry, onContinue, continuingId, sending, openId, details, onToggle, rowRefs, onCompose,
+  sends, timeZone, onReuse, onRetry, onContinue, continuingId, sending, overHold, openId, details, onToggle, rowRefs, onCompose,
 }) {
   if (sends.length === 0) {
     return <div className="flex flex-col items-start gap-xs"><p className="text-admin-sm text-admin-ink-secondary">Write an announcement to tell people what is new.</p><button type="button" className={secondaryButtonClass} onClick={onCompose}>Write announcement</button></div>;
@@ -330,14 +376,7 @@ function SendHistory({
                 </button>
               ) : null}
               {send.status === 'sending' && !send.scheduled ? (
-                <button
-                  type="button"
-                  className={linkButtonClass}
-                  aria-disabled={sending || send.busy ? 'true' : undefined}
-                  onClick={() => { if (!sending && !send.busy) onContinue(send); }}
-                >
-                  <BusyLabel busy={continuingId === send.id} measured pending="Continuing the send…">Continue sending</BusyLabel>
-                </button>
+                <ContinueControl send={send} overHold={overHold} busy={continuingId === send.id} blocked={sending || send.busy} onContinue={onContinue} />
               ) : null}
             </div>
             {open ? <SendDetail send={send} state={details[send.id]} regionId={regionId} /> : null}
@@ -621,6 +660,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
         audience: preview.audience,
         ...(preview.retryOf ? { retryOf: preview.retryOf } : {}),
         ...(preview.alreadySent ? { sendAgain: preview.alreadySent.key } : {}),
+        ...(preview.canSendAnyway ? { sendOverHold: true } : {}),
       }, preview.sendId);
       setResult(send);
       setPreview(null);
@@ -633,7 +673,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
       }
     } catch (err) {
       setError(err);
-      if (err?.code === 'preview-stale' || err?.code === 'already-sent') setPreview(null);
+      if (err?.code === 'preview-stale' || err?.code === 'already-sent' || err?.code === 'mail-held') setPreview(null);
       setConfirming(false);
     } finally {
       setBusy(null);
@@ -642,13 +682,13 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
     }
   }
 
-  async function continueSend(send) {
+  async function continueSend(send, overHold = false) {
     if (busy === 'send' || continuingId !== null) return;
     setContinuingId(send.id);
     setError(null);
     setProgress(send);
     try {
-      setResult(await drive({ sendId: send.id }, send.id));
+      setResult(await drive({ sendId: send.id, ...(overHold ? { sendOverHold: true } : {}) }, send.id));
     } catch (err) {
       setError(err);
     } finally {
@@ -773,7 +813,9 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
   const audienceHint = audiences.find((audience) => audience.id === selectedAudience)?.description;
   const count = preview?.recipientCount ?? 0;
   const copies = preview?.alreadySent ?? null;
-  const sendLabel = copies ? `Send again to ${recipients(count)}` : `Send to ${recipients(count)}`;
+  const overHold = preview?.canSendAnyway === true;
+  const sendable = Boolean(preview?.canSend) || overHold;
+  const sendLabel = `Send ${copies ? 'again ' : ''}${overHold ? 'anyway ' : ''}to ${recipients(count)}`;
   const problems = checked ? draftProblems(draft) : {};
   // A bilingual site offers the Spanish version; a draft that already has
   // one keeps showing it, so no text is sent that staff cannot see.
@@ -947,8 +989,8 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                 </>
               ) : null}
               {preview.canSend ? null : <Notice tone="caution" message={preview.blocker} />}
-              {preview.canSend && copies ? <Notice tone="caution" message={alreadySentSentence(copies, count, timeZone)} /> : null}
-              {preview.canSend && !confirming ? (
+              {sendable && copies ? <Notice tone="caution" message={alreadySentSentence(copies, count, timeZone)} /> : null}
+              {sendable && !confirming ? (
                 <>
                   <div className="flex flex-wrap items-end gap-sm">
                     <TestRecipientField value={testTo} onChange={setTestTo} />
@@ -974,13 +1016,14 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
                   </div>
                 </>
               ) : null}
-              {preview.canSend && confirming ? (
+              {sendable && confirming ? (
                 <section
                   aria-labelledby="announcement-email-confirm"
                   className="flex flex-col gap-xs rounded-admin-panel border-admin-strong border-admin-rule-strong px-md py-sm"
                 >
                   <h3 id="announcement-email-confirm" ref={confirmHeadingRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink focus:outline-none">
                     {copies ? `Send this email again to ${recipients(count)}?` : `Send this email to ${recipients(count)}?`}</h3>
+                  {overHold ? <Notice tone="caution" message={HOLD_WARNING} /> : null}
                   <p className="text-admin-sm text-admin-ink">
                     {copies
                       ? `${plural(copies.count, 'person was', 'people were')} already sent this message${formatWhen(copies.at, timeZone) ? `, last on ${formatWhen(copies.at, timeZone)}` : ''}. ${copies.count === 1 ? 'That person gets' : 'They get'} a second copy. A sent email cannot be recalled.`
@@ -1065,6 +1108,7 @@ export default function AnnouncementEmailComposer({ openedDraft = null }) {
             onRetry={retryFailed}
             onContinue={continueSend}
             continuingId={continuingId}
+            overHold={channel?.canSendAnyway === true}
             sending={busy === 'send' || continuingId !== null}
             openId={openId}
             details={details}

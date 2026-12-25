@@ -28,6 +28,8 @@
  *   console   app mode, for local development and the browser tests.
  *   webhook   refused: the relay has no batch or unsubscribe contract yet.
  *
+ * A site with too many bounces or spam reports is refused too (mailHold.cjs).
+ *
  * THE RECEIPT binds a confirmation to what the preview showed: a SHA-256
  * over the audience, every recipient address, the rendered subject and
  * bodies, the sender, the stream and the unsubscribe mode. It is opaque to
@@ -44,6 +46,7 @@ const { hasMailingAddress } = require('shared/email');
 const { organizerName } = require('shared/organizer');
 const { organizerFrame } = require('../events/eventEmail.cjs');
 const { testUnsubscribeUrl } = require('./suppression.cjs');
+const { findHold, holdNumbers } = require('./mailHold.cjs');
 
 const { escapeHtml } = renderInternals;
 
@@ -251,6 +254,7 @@ const CHANNEL_MESSAGES = Object.freeze({
   'stream-archived': 'The announcement channel on the email service is switched off. Contact support to turn it back on.',
   'stream-unsubscribe': 'The announcement channel has no unsubscribe link. Contact support to add it.',
   'stream-unavailable': 'The email service did not answer the check before sending. Try again in a few minutes.',
+  'mail-held': 'Announcement email is on hold to protect your other email. Sign-in codes, tickets and receipts still go out. Contact support to continue. From the day before the event through the last event day, an Owner can send anyway.',
   'site-url-missing': 'This site has no public web address yet, so the email cannot carry an unsubscribe link. Contact support to set the address.',
 });
 
@@ -261,11 +265,15 @@ function refused(code) {
 /**
  * Decide how announcements leave this deployment, before any claim or send.
  *
- * @param {{ provider: object, config: object }} args
+ * A site on hold (mailHold.cjs) is refused like any other fault, so a caller
+ * that knows nothing of holds never sends over one. That refusal also carries
+ * the numbers (`hold`) and the channel it covers (`underHold`).
+ *
+ * @param {{ provider: object, config: object, now?: () => number, log?: Pick<Console, 'warn'> }} args
  * @returns {Promise<{ ok: true, provider: string, stream: string, mode: 'app'|'provider' } |
- *   { ok: false, code: string, message: string }>}
+ *   { ok: false, code: string, message: string, hold?: object, underHold?: object }>}
  */
-async function resolveChannel({ provider, config }) {
+async function resolveChannel({ provider, config, now, log }) {
   const postalAddress = config?.event?.legal?.postalAddressHtml;
   if (!hasMailingAddress(postalAddress)) {
     return refused('mailing-address-missing');
@@ -293,12 +301,14 @@ async function resolveChannel({ provider, config }) {
   if (!info?.found) return refused(info?.status === 404 || info?.status === 422 ? 'stream-not-found' : 'stream-unavailable');
   if (info.archived) return refused('stream-archived');
   if (info.type !== 'Broadcasts') return refused('stream-transactional');
-  if (info.unsubscribeHandling === 'Postmark') return { ok: true, provider: 'postmark', stream, mode: 'provider' };
-  if (info.unsubscribeHandling === 'Custom') {
-    if (needsSite()) return refused('site-url-missing');
-    return { ok: true, provider: 'postmark', stream, mode: 'app' };
-  }
-  return refused('stream-unsubscribe');
+  const mode = { Postmark: 'provider', Custom: 'app' }[info.unsubscribeHandling];
+  if (!mode) return refused('stream-unsubscribe');
+  if (mode === 'app' && needsSite()) return refused('site-url-missing');
+  const channel = { ok: true, provider: 'postmark', stream, mode };
+  const hold = await findHold({ provider, config, now, log });
+  if (!hold) return channel;
+  const refusal = refused('mail-held');
+  return { ...refusal, message: `${holdNumbers(hold)} ${refusal.message}`, hold, underHold: channel };
 }
 
 /** What the composer says about the unsubscribe link, by mode. */

@@ -407,6 +407,46 @@ describe('AnnouncementEmailComposer', () => {
     expect(sends.slice(1).map(([, body]) => body)).toEqual(Array(3).fill({ sendId: PREVIEW.sendId }));
   });
 
+  it('holds the send with the reason, and lets an Owner near the event send anyway after a warning (issue 671)', async () => {
+    const blocker = 'Since Nov 25, 2026, this site sent 615 emails: 64 bounced and 0 were reported as spam. Announcement email is on hold.';
+    let canSendAnyway = false;
+    respond({
+      listAnnouncementSends: listResponse([]),
+      previewAnnouncementEmail: () => ({ ...PREVIEW, canSend: false, blocker, canSendAnyway }),
+      sendAnnouncementEmail: { send: { ...SENT, id: PREVIEW.sendId, total: 42, processed: 42, counts: { sent: 42 } } },
+    });
+    await renderLoaded();
+    fillDraft();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText(blocker)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Send / })).toBeNull();
+
+    canSendAnyway = true;
+    fillDraft();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send anyway to 42 recipients' }));
+    expect(screen.getByText(blocker)).toBeInTheDocument();
+    const confirm = screen.getByRole('heading', { name: 'Send this email to 42 recipients?' }).closest('section');
+    expect(within(confirm).getByText(/can stop all email from this site, sign-in codes and tickets included\. Support is told/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(within(confirm).getByRole('button', { name: 'Send anyway to 42 recipients' })); });
+    expect(call.mock.calls.find(([name]) => name === 'sendAnnouncementEmail')[1].sendOverHold).toBe(true);
+  });
+
+  it('asks before the rest of a stopped send goes out over a hold (issue 671)', async () => {
+    const partial = { ...SENT, id: 'send-part', status: 'sending', total: 400, processed: 200, counts: { sent: 200 } };
+    respond({
+      listAnnouncementSends: listResponse([partial], { canSend: false, blocker: 'On hold.', mode: null, canSendAnyway: true }),
+      sendAnnouncementEmail: { send: { ...partial, status: 'sent', processed: 400, counts: { sent: 400 } } },
+    });
+    await renderLoaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Send the rest anyway' }));
+    const question = screen.getByRole('region', { name: 'Send the rest of this email' });
+    expect(within(question).getByText(/Support is told that you sent this one/)).toHaveFocus();
+    expect(call.mock.calls.some(([name]) => name === 'sendAnnouncementEmail')).toBe(false);
+    await act(async () => { fireEvent.click(within(question).getByRole('button', { name: 'Send the rest anyway' })); });
+    expect(call.mock.calls.find(([name]) => name === 'sendAnnouncementEmail')[1]).toEqual({ sendId: 'send-part', sendOverHold: true });
+  });
+
   it('starts continued progress at the saved count and clears it on error before a fresh continuation', async () => {
     const partial = { ...SENT, id: 'send-part', status: 'sending', total: 400, processed: 200, counts: { sent: 200 } };
     const pending = [];
