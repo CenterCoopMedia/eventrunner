@@ -1,4 +1,4 @@
-import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import AdminPendingSave, { isRefused, mayBeStored, useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
 // /admin/registration-form: the questions each attendee answers (ADR 0008
@@ -126,7 +126,9 @@ export default function AdminRegistrationForm() {
   const [live, setLive] = useState(undefined);
   const [listError, setListError] = useState(null);
   const [draft, setDraft] = useState(null);
-  const { action: busy, set: setBusy, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
+  const { action: busy, set: setBusy, begin: beginSave, capture: captureUnconfirmed, dismiss, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
+  // The form a save sent when its answer was lost. The stored form may be this one.
+  const [lostForm, setLostForm] = useState(null);
   const [error, setError] = useState(null);
   const [result, setResult] = useState('');
   const [previewKey, setPreviewKey] = useState(0);
@@ -166,7 +168,7 @@ export default function AdminRegistrationForm() {
     : <AdminLoadingState recover label="Loading the registration form…" />;
 
   const liveRevision = readRegistrationForm(live).revision;
-  const conflict = liveRevision !== draft.revision;
+  const conflict = liveRevision !== draft.revision && !lostForm;
   const form = toForm(draft);
 
   const edit = (patch) => { setDraft((previous) => ({ ...previous, ...patch })); setResult(''); };
@@ -207,6 +209,8 @@ export default function AdminRegistrationForm() {
   function loadCurrent(message = 'Current version loaded.') {
     if (busy) return;
     setDraft(toDraft(live));
+    setLostForm(null);
+    dismiss();
     setError(null);
     setResult(message);
     setPreviewKey((key) => key + 1);
@@ -227,9 +231,12 @@ export default function AdminRegistrationForm() {
     if (!beginSave(true)) return;
     setError(null);
     setResult('');
-    try {
-      const response = await call('updateRegistrationForm', { expectedRevision: draft.revision, form: checked.form }, { alreadyDone: 'unconfirmed' });
-      setDraft((previous) => ({ ...previous, revision: response.revision }));
+    let revision = draft.revision;
+    const send = async (sent) => {
+      const response = await call('updateRegistrationForm', { expectedRevision: revision, form: sent }, { alreadyDone: 'unconfirmed' });
+      revision = response.revision;
+      setLostForm(null);
+      setDraft((previous) => ({ ...previous, revision }));
       // The stored form is now what was saved, whether or not the listener
       // has delivered it: a listener that is failing must not leave the page
       // comparing against the old revision and offering to load it over the
@@ -237,9 +244,20 @@ export default function AdminRegistrationForm() {
       // A newer snapshot that already arrived (someone else's save) stays.
       setLive((previous) => (previous !== undefined && revisionOf(previous) > response.revision
         ? previous
-        : { ...(previous ?? {}), ...checked.form, revision: response.revision }));
+        : { ...(previous ?? {}), ...sent, revision: response.revision }));
+    };
+    let sending = lostForm ?? checked.form;
+    try {
+      if (JSON.stringify(sending) !== JSON.stringify(checked.form)) {
+        // Sent again, the lost save answers with the revision it is stored as.
+        await send(lostForm).catch((err) => { if (!isRefused(err)) throw err; });
+        sending = checked.form;
+      }
+      await send(checked.form);
       setResult('Registration form saved.');
     } catch (err) {
+      if (mayBeStored(err)) setLostForm(sending);
+      else if (isRefused(err)) setLostForm(null);
       if (!captureUnconfirmed(err)) setError(plannerError(err));
     } finally {
       setBusy(false);
@@ -353,7 +371,7 @@ export default function AdminRegistrationForm() {
       {/* The bar submits the editor form by its id: the preview sits outside
           it, so Enter in a preview answer can never save the form. */}
       <SaveBar
-        count={saveBarCount(changes, { saving: busy })}
+        count={saveBarCount(changes, { saving: busy, unconfirmed: unconfirmedSave })}
         where="in the registration form"
         form={FORM_ID}
         onDiscard={discard}

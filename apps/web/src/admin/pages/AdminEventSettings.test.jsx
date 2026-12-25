@@ -401,13 +401,25 @@ describe('AdminEventSettings: the save bar and the section index', () => {
   });
 
   it('keeps the draft and the save bar when the save result is lost, and saves again', async () => {
-    callMock.mockRejectedValue(new AdminApiError({ code: 'unavailable', status: 504, message: 'Gateway timeout' }));
+    // The server's rule: a field is stored only over the expected value or the same value.
+    let stored = 'Example Summit';
+    let answerLost = true;
+    callMock.mockImplementation(async (name, body) => {
+      if (name !== 'updateEventConfig') return {};
+      const { changes, expected } = body.event;
+      if (![expected.name, changes.name].includes(stored)) {
+        throw new AdminApiError({ code: 'settings-conflict', status: 409, message: 'name: changed since you opened these settings.' });
+      }
+      stored = changes.name;
+      if (answerLost) throw new AdminApiError({ code: 'unavailable', status: 504, message: 'Gateway timeout' });
+      return {};
+    });
     render(page());
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'A new name' } });
     save();
     expect(await screen.findByText(/could not tell if this was saved|have not heard back about this save/i)).toBeTruthy();
     expect(screen.getByLabelText('Event name').value).toBe('A new name');
-    callMock.mockResolvedValue({});
+    answerLost = false;
     fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(saveBar()).toBeNull());
     expect(screen.queryByText(/could not tell if this was saved/i)).toBeNull();

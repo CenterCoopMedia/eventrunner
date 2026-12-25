@@ -527,14 +527,14 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     const fields = sessionFields(nextForm);
     try {
       // Keep translation edits saved by another organizer after this form opened.
-      if (!creating && editorSnapshot(nextForm.translations) === editorSnapshot(savedForm?.translations)) {
+      if (!creating && !editConflict.unsure('translations') && editorSnapshot(nextForm.translations) === editorSnapshot(savedForm?.translations)) {
         delete fields.translations;
       }
       // An unrelated edit must preserve speaker links added or removed since this form opened.
-      if (creating || editorSnapshot(nextForm.speakerIds) !== editorSnapshot(savedForm?.speakerIds)) {
+      if (creating || editConflict.unsure('speakerIds') || editorSnapshot(nextForm.speakerIds) !== editorSnapshot(savedForm?.speakerIds)) {
         fields.speakerIds = nextForm.speakerIds;
       }
-      const expected = editConflict.expected(Object.keys(fields));
+      const expected = editConflict.expected(Object.keys(fields), fields, row?.current);
       const body = { collection: 'cmsSchedule', docId, fields, visible: nextForm.visible };
       const saved = creating
         ? await createContent(call, body, expected)
@@ -581,10 +581,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
         navigate(`${sessionPath(docId)}${search}`, { replace: true, state: { keepScroll: true } });
       }
     } catch (err) {
-      if (captureUnconfirmed(err)) {
-        if (creating && isCurrentRecord()) adopt(fields);
-        return;
-      }
+      if (isCurrentRecord()) editConflict.noteLost(err, fields);
+      if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
       if (editConflict.capture(err)) {
         // The record is there, so this form updates it from now on.

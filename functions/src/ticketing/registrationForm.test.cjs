@@ -63,6 +63,16 @@ test('a save against an older revision is refused and changes nothing', async ()
   assert.equal(db.read('config', 'registration_form').custom.length, 1);
 });
 
+test('a save sent again after a lost answer gets the stored revision and writes nothing', async () => {
+  const db = makeFakeDb({ 'config/bootstrap': bootstrap });
+  assert.equal((await save(db, 'operator', { expectedRevision: 0, form: FORM })).body.revision, 1);
+  const writes = db.writes.length;
+  const again = await save(db, 'operator', { expectedRevision: 0, form: FORM });
+  assert.equal(again.statusCode, 200, JSON.stringify(again.body));
+  assert.equal(again.body.revision, 1);
+  assert.equal(db.writes.length, writes);
+});
+
 test('only an operator saves, and a bad form or a missing revision is refused by field', async () => {
   const db = makeFakeDb({ 'config/bootstrap': bootstrap });
   assert.equal((await save(db, 'staff', { expectedRevision: 0, form: FORM })).statusCode, 403);

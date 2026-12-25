@@ -403,6 +403,28 @@ describe('the event editor', () => {
     expect(bodyOf(1)).toEqual({ collection: 'cmsEvents', docId: 'clinic-day', fields: { title: 'Clinic day' }, expected: { title: 'Clinic' } });
   });
 
+  it('keeps typed text when a save after a lost address change is refused before the list shows the new address', async () => {
+    await renderAt('/admin/events/clinic');
+    const draft = event('clinic', { title: 'Clinic', status: 'dirty' });
+    await pushEvents([], [draft]);
+    fireEvent.change(await screen.findByLabelText('Page address'), { target: { value: 'clinic-day' } });
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => ({}) });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await screen.findByText(/could not tell if this was saved/i);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Clinic day' } });
+    fetch.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({ error: { code: 'not-found', message: 'No such document; use cmsCreateContent.' } }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await pushEvents([], [{ ...draft, id: 'clinic-day' }]);
+    expect(screen.queryByText('No such event')).toBeNull();
+    expect(screen.getByLabelText('Title')).toHaveValue('Clinic day');
+
+    fetch.mockResolvedValueOnce(response({ docId: 'clinic-day' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(currentPath).toBe('/admin/events/clinic-day'));
+    expect(bodyOf(2)).toMatchObject({ docId: 'clinic-day', fields: { title: 'Clinic day' } });
+  });
+
   it('makes one link for a repeated clock time with no choice made', async () => {
     await renderAt('/admin/events/new/event');
     await screen.findByRole('heading', { level: 2, name: 'New event' });

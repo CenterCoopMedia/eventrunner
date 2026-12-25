@@ -201,6 +201,18 @@ test('approvedAt is stamped on entering approved and not rewritten afterwards', 
   assert.deepEqual(db.read('speakers', 's1').approvedAt, AT);
 });
 
+test('a status that is stored already is accepted again, and another one is still refused', async () => {
+  const db = makeSpeakersDb({
+    'speakers/s1': { firstName: 'A', lastName: 'B', slug: 'a-b', status: 'approved', approvedAt: AT, uid: null },
+  });
+  const again = await applyUpdateSpeaker({ db, speakerId: 's1', payload: { status: 'approved' }, expectedStatus: 'draft', actor: ACTOR, now: NOW });
+  assert.equal(again.ok, true, JSON.stringify(again));
+  const other = await applyUpdateSpeaker({ db, speakerId: 's1', payload: { status: 'removed' }, expectedStatus: 'draft', actor: ACTOR, now: NOW });
+  assert.equal(other.ok, false);
+  assert.equal(other.status, 409);
+  assert.equal(db.read('speakers', 's1').status, 'approved');
+});
+
 test('re-approval after a removal keeps the ORIGINAL approvedAt', async () => {
   // approvedAt is history: when this speaker was first approved. A later
   // save is not a new fact about that.

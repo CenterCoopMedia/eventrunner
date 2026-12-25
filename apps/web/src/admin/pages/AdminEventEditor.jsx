@@ -18,7 +18,7 @@ import { summarizePublish } from '../publishResult.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
 import { changedSmallEventFields, copiedEventForm, meetingLinkIn, needsMeetingLink, slugFor, smallEventFields, smallEventForm, smallEventFormErrors, withStart, withoutMeetingLink } from '../smallEventDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
-import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import AdminPendingSave, { mayBeStored, useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import EventMeetingSection from '../components/EventMeetingSection.jsx';
@@ -93,6 +93,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const [copy, setCopy] = useState(null);
   // The id a save gave this event, until the route has it (null for a new event).
   const [given, setGiven] = useState(null);
+  // The address a move sent when its answer was lost, until the list shows it or a save is confirmed.
+  const [lostMove, setLostMove] = useState(null);
   // 'draft' or 'publish' once that press was refused; publishing asks for more.
   const [attempted, setAttempted] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
@@ -168,14 +170,18 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     setStatus('');
   }, [mode, docId, ready, row, saving, adopt, merge, openVersion]);
 
-  // The answer to a move was lost, and the list shows that it was stored: this form goes on at the new address.
-  const moved = moving && unconfirmed && !row && Boolean(findRow(slug));
+  // The list shows that the lost move was stored: this form goes on at the new address.
+  const lostId = lostMove?.route === eventId ? lostMove.id : null;
+  const moved = lostId !== null && !row && Boolean(findRow(lostId));
   useEffect(() => {
     if (!moved) return;
-    adoptedRef.current = slug;
-    setGiven({ route: eventId, id: slug });
-    setTypedSlug(null);
-  }, [moved, slug, eventId]);
+    adoptedRef.current = lostId;
+    setGiven({ route: eventId, id: lostId });
+    setTypedSlug((current) => (current === lostId ? null : current));
+    setLostMove(null);
+    // A save sent to the old address meanwhile was refused only for the address.
+    setError((current) => (current?.status === 404 ? null : current));
+  }, [moved, lostId, eventId]);
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useFocusFirstError(formRef, focusRequest);
@@ -191,7 +197,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const editedFields = changedSmallEventFields(form, savedForm);
   // While a new address is saved, or its answer is lost, the list can lose the old one first.
   const copying = mode === 'create' && Boolean(from) && !copy;
-  const missing = (copying && ready && !source) || (mode === 'edit' && !givenId && ready && !row && !saving && !unconfirmed);
+  const missing = (copying && ready && !source) || (mode === 'edit' && !givenId && ready && !row && !saving && lostId === null);
   const unsaved = !missing && (editedFields.size > 0 || moving || (creating && typedSlug !== null));
   const leaveGuard = useUnsavedNavigation(unsaved || meeting.unsaved || meeting.saving, { blocked: action !== null || meeting.saving });
   const close = () => leaveGuard.leave(LIST, { state: { keepScroll: true } });
@@ -229,9 +235,9 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     setErrorTitle(undefined);
     setStatus('');
     const values = smallEventFields(form);
-    const fields = creating ? values : Object.fromEntries(Object.entries(values).filter(([key]) => editedFields.has(key)));
+    const fields = creating ? values : Object.fromEntries(Object.entries(values).filter(([key]) => editedFields.has(key) || editConflict.unsure(key)));
     const body = { collection: COLLECTION, docId, fields };
-    if (creating || editedFields.has('visible')) body.visible = form.visible;
+    if (creating || editedFields.has('visible') || editConflict.unsure('visible')) body.visible = form.visible;
     // The title goes with a new address, so the server knows a repeat of this save.
     if (moving) {
       fields.title = values.title;
@@ -249,7 +255,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         // A link that left the description must be stored before the event is.
         await storeMeeting(docId);
         editConflict.refuseReverts(fields, row?.current);
-        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
+        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields), fields, row?.current) : undefined;
         saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}),
           // A publish follows, and it must not take along a draft that was not shown here.
           ...(publish ? { reviewedAt: Math.max(reviewedAt(COLLECTION, [docId], row ? [row] : [])[COLLECTION][docId] ?? 0, savedAtRef.current ?? 0) || null } : {}),
@@ -257,6 +263,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       }
       savedAtRef.current = saved?.savedAt ?? null;
       if (isCurrentRecord()) {
+        setLostMove(null);
         if (creating || moving) {
           adoptedRef.current = slug;
           setGiven({ route: eventId, id: slug });
@@ -291,6 +298,10 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       if (mode === 'create') showToast(message, { announce: false });
       if (slug !== eventId) navigate(`${LIST}/${slug}`, { replace: true, state: { keepScroll: true } });
     } catch (err) {
+      if (!creating && isCurrentRecord()) {
+        editConflict.noteLost(err, { ...fields, ...('visible' in body ? { visible: body.visible } : {}) });
+        if (moving && stage === 'save' && mayBeStored(err)) setLostMove({ route: eventId, id: slug });
+      }
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
       if (editConflict.capture(err)) return;

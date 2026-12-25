@@ -241,18 +241,19 @@ export default function AdminAnnouncements() {
     if (!beginSave(true)) return;
     setError(null);
     setOutcome(null);
+    const hasLink = form.linkUrl.trim() !== '' || form.linkLabel.trim() !== '';
+    const announcement = {
+      message: form.message,
+      level: form.level,
+      startsAt: form.startsAt,
+      endsAt: form.endsAt,
+      link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
+    };
     try {
-      const hasLink = form.linkUrl.trim() !== '' || form.linkLabel.trim() !== '';
       const { id, saved, replaced } = await call('saveAnnouncement', {
         ...(saveId ? { id: saveId } : {}),
-        announcement: {
-          message: form.message,
-          level: form.level,
-          startsAt: form.startsAt,
-          endsAt: form.endsAt,
-          link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
-        },
-        ...(saveId ? { expected: edit.expected(SAVED_KEYS) } : {}),
+        announcement,
+        ...(saveId ? { expected: edit.expected(SAVED_KEYS, announcement, latest) } : {}),
       }, { alreadyDone: 'unconfirmed' });
       const message = saveId ? 'Announcement saved.' : 'Announcement created.';
       saveCount.current += 1;
@@ -272,6 +273,7 @@ export default function AdminAnnouncements() {
       cancelEdit();
     } catch (err) {
       if (edit.capture(err)) return;
+      if (saveId) edit.noteLost(err, announcement);
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {

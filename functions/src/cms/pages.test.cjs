@@ -592,6 +592,37 @@ test('cmsSavePage retries against a teammate’s newer draft and refuses without
   assert.equal(d.store.logs.length, 1);
 });
 
+test('cmsSavePage answers a page that is stored already with its revision, and refuses another page', async () => {
+  const id = 'scholarships';
+  const d = deps({ db: fakeDb({
+    [`cmsPages/${id}`]: validPage({ revision: 2, order: 9 }),
+    [`cmsPages_drafts/${id}`]: validPage({ status: 'dirty', basedOnRevision: 2, order: 9 }),
+  }) });
+  d.store.writeDraft = writeDraft;
+  const save = createSavePageHandler(d);
+  const send = async (page) => {
+    const res = fakeRes();
+    await save(adminReq({ page, expectedRevision: '["draft",null,2]' }), res);
+    return res;
+  };
+  const first = await send(validPage({ label: 'New label' }));
+  assert.equal(first.statusCode, 200, JSON.stringify(first.body));
+  const stored = d.db.read('cmsPages_drafts', id);
+
+  const again = await send(validPage({ label: 'New label' }));
+  assert.equal(again.statusCode, 200, JSON.stringify(again.body));
+  assert.equal(again.body.revision, first.body.revision);
+  assert.equal(again.body.savedAt, first.body.savedAt);
+  assert.deepEqual(d.db.read('cmsPages_drafts', id), stored);
+
+  for (const page of [validPage({ label: 'Other label' }), validPage({ label: 'New label', visible: false })]) {
+    const other = await send(page);
+    assert.equal(other.statusCode, 409);
+    assert.equal(other.body.error.code, 'page-revision-conflict');
+  }
+  assert.deepEqual(d.db.read('cmsPages_drafts', id), stored);
+});
+
 test('cmsSavePage rejects a full save with no revision from an older tab', async () => {
   const id = 'scholarships';
   const live = validPage({ revision: 2 });

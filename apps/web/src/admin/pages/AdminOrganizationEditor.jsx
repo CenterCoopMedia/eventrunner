@@ -275,10 +275,10 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
     setStatus('');
     // The server merges onto the latest draft. The sponsors list owns order.
     const fields = creating ? formFields : Object.fromEntries(
-      Object.entries(formFields).filter(([field, value]) => field !== 'order' && value !== savedFields[field]),
+      Object.entries(formFields).filter(([field, value]) => field !== 'order' && (value !== savedFields[field] || editConflict.unsure(field))),
     );
     const body = { collection: COLLECTION, fields };
-    if (creating || visibilityChanged) body.visible = form.visible;
+    if (creating || visibilityChanged || editConflict.unsure('visible')) body.visible = form.visible;
     let stage = 'save';
     try {
       let id = docId;
@@ -298,7 +298,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
         }
       } else {
         editConflict.refuseReverts(fields, row?.current);
-        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
+        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields), fields, row?.current) : undefined;
         saved = await call('cmsUpdateContent', { ...body, docId: id, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
         if (isCurrentRecord()) {
           merge(fields);
@@ -322,6 +322,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       setStatus(message);
       if (creating) showToast(publish ? message : 'Organization draft saved.', { announce: false });
     } catch (err) {
+      if (!creating && isCurrentRecord()) editConflict.noteLost(err, { ...fields, ...('visible' in body ? { visible: body.visible } : {}) });
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
       if (editConflict.capture(err)) return;

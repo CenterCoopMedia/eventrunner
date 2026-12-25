@@ -93,7 +93,7 @@ export default function AdminOrganizerProfile() {
     // The server stores the normalized profile, so that is what this form opened next.
     const { organizer } = validateOrganizer(toDoc(form));
     try {
-      const expected = edit.expectedWhole(organizer);
+      const expected = edit.expectedWhole(organizer, stored);
       await call('updateOrganizer', { organizer, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       adopt(organizer);
       edit.clear();
@@ -101,6 +101,7 @@ export default function AdminOrganizerProfile() {
       setStatus('Published. The site shows it within a minute.');
       showToast('Organizer profile published.', { announce: false });
     } catch (err) {
+      edit.noteLost(err, organizer);
       if (edit.capture(err) || capture(err)) return;
       setError(contentError(err, { labels: LABELS }));
     } finally {

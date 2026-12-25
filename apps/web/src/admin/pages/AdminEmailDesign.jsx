@@ -213,7 +213,7 @@ export default function AdminEmailDesign() {
   const [testTo, setTestTo] = useState('');
   const testKey = useRef(null);
   const edit = useEditConflict();
-  const { adopt } = edit;
+  const { adopt, reopen } = edit;
   const { action, set: setAction, begin, capture, unconfirmed, offline } = useAdminSaveState(null);
   const saving = action !== null;
 
@@ -247,7 +247,7 @@ export default function AdminEmailDesign() {
   // The screen follows the saved choice until the organizer changes it. No
   // saved choice is an answer too: a first save must not replace one that
   // somebody else saved meanwhile.
-  useEffect(() => { if (loaded && !unsaved) adopt(saved); }, [loaded, saved, unsaved, adopt]);
+  useEffect(() => { if (loaded && !unsaved) reopen(saved); }, [loaded, saved, unsaved, reopen]);
 
   // A picture shows before its description is written. Any other field that
   // is wrong, such as half a color, keeps the last preview.
@@ -279,11 +279,13 @@ export default function AdminEmailDesign() {
     const sent = draft;
     try {
       // The stored choice can hold a field that somebody else changed meanwhile.
-      const answer = await call('updateEmailDesign', { email: sent, expected: edit.expectedWhole(sent) }, { alreadyDone: 'unconfirmed' });
+      const answer = await call('updateEmailDesign', { email: sent, expected: edit.expectedWhole(sent, saved) }, { alreadyDone: 'unconfirmed' });
+      edit.clear();
       if (isNewer(answer.updatedAt)) setStored(answer.saved);
       setDraft((now) => (sameChoice(now, sent) ? null : now));
       showToast('Changes saved. Every email uses them within five minutes.');
     } catch (err) {
+      edit.noteLost(err, sent);
       if (edit.capture(err) || capture(err)) return;
       const named = refusalOf(err);
       if (named) {

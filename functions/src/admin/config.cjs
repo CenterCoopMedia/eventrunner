@@ -484,6 +484,11 @@ function comparableVenueMap(value) {
   return map;
 }
 
+/**
+ * The sent fields whose stored value is neither the one the form opened nor
+ * the one it sends. A value that is stored already is no conflict: a save
+ * whose answer was lost is sent again.
+ */
 function changedSettingsFields(fields, expected, stored, prefix = '') {
   return Object.entries(fields).flatMap(([key, value]) => {
     const path = prefix + key;
@@ -494,7 +499,7 @@ function changedSettingsFields(fields, expected, stored, prefix = '') {
       if (previous.$present === true && !isPlainObject(current)) return [path];
       return changedSettingsFields(value, previous, current, path + '.');
     }
-    return sameSetting(path, previous, current) ? [] : [path];
+    return sameSetting(path, previous, current) || sameSetting(path, value, current) ? [] : [path];
   });
 }
 

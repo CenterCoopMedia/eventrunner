@@ -75,22 +75,24 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
     const page = creating
       ? assignPageIds({ ...draft, url, order: nextStoredOrder(rows) }, { pageIds: [...rows.map((row) => row.id), ...rejectedIds.current] })
       : { ...draft, url };
+    const payload = toPagePayload(page);
+    let changes = null;
     try {
-      const payload = toPagePayload(page);
       if (creating) {
         await call('cmsSavePage', { page: payload, create: true, expectedRevision: null }, { alreadyDone: 'unconfirmed' });
       } else {
         const previous = toPagePayload({ ...baseline, url: navigationLinkUrl(baseline.url) });
-        const changes = Object.fromEntries(['label', 'url', 'visible']
-          .filter((field) => payload[field] !== previous[field])
+        changes = Object.fromEntries(['label', 'url', 'visible']
+          .filter((field) => payload[field] !== previous[field] || editConflict.unsure(field))
           .map((field) => [field, payload[field]]));
-        const expected = Object.keys(changes).length > 0 ? editConflict.expected(Object.keys(changes)) : undefined;
+        const expected = Object.keys(changes).length > 0 ? editConflict.expected(Object.keys(changes), changes, latest) : undefined;
         await call('cmsSavePage', { navigationLink: { id: payload.id, ...changes }, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       }
       saved.current = true;
       showToast('Navigation link saved as a draft.');
       navigate(PAGES_PATH, KEEP_SCROLL);
     } catch (failure) {
+      if (changes) editConflict.noteLost(failure, changes);
       if (captureUnconfirmed(failure)) return;
       if (editConflict.capture(failure)) return;
       if (creating && failure?.status === 409) {

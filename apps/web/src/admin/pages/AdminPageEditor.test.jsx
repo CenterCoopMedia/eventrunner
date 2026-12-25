@@ -83,6 +83,7 @@ import './AdminPageEditor.jsx';
 import { waitForListener } from '../testListeners.js';
 import { reloadPage } from '@/lib/pageReload.js';
 
+const LOST_ANSWER = { ok: false, status: 504, json: async () => ({}) };
 const SCHOLARSHIPS_DRAFT = {
   id: 'scholarships',
   label: 'Scholarships',
@@ -931,6 +932,44 @@ describe('page editor', () => {
     expect(readAdminPage).not.toHaveBeenCalled();
     expect(reloadPage).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Save and publish' })).toBeEnabled();
+  });
+
+  it('sends a lost save again first, so later edits are saved over its revision', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT, draftRevision: 'loaded-revision' }];
+    fetch
+      .mockResolvedValueOnce(LOST_ANSWER)
+      .mockResolvedValueOnce(okResponse({ revision: 'lost-save' }))
+      .mockResolvedValueOnce(okResponse({ revision: 'my-save' }));
+    await renderAt('/admin/pages/scholarships');
+    const label = await screen.findByLabelText('Navigation label');
+    fireEvent.change(label, { target: { value: 'First label' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText(/could not tell if this was saved/i);
+    fireEvent.change(label, { target: { value: 'Second label' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Draft saved. It is not public until you publish.');
+    expect(bodyOf(1)).toEqual(bodyOf(0));
+    expect(bodyOf(2)).toMatchObject({ expectedRevision: 'lost-save', page: { label: 'Second label' } });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the page when a resumed publish already ran and its answer was lost', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
+    await renderAt('/admin/pages/scholarships');
+    fetch
+      .mockResolvedValueOnce(okResponse({ id: 'scholarships', status: 'dirty', revision: 2 }))
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: { code: 'publish-failed', message: 'Publish failed part-way.' }, queueId: 'queue-page' }),
+      })
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(errorResponse(409, 'already-done', 'This request already ran.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume publish' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save and publish' })).toBeEnabled());
+    expect(reloadPage).not.toHaveBeenCalled();
   });
 
   it('keeps typed text after a revision conflict and loads the newer version on request', async () => {

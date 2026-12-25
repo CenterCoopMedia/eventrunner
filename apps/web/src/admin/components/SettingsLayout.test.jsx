@@ -8,4 +8,9 @@ describe('saveBarCount', () => {
     expect(saveBarCount(0, { saving: true })).toBe(1);
     expect(saveBarCount(2, { saving: true })).toBe(2);
   });
+
+  it('keeps the bar up after a lost answer, also when the form shows the opened values again', () => {
+    expect(saveBarCount(0, { saving: false, unconfirmed: true })).toBe(1);
+    expect(saveBarCount(2, { saving: false, unconfirmed: true })).toBe(2);
+  });
 });

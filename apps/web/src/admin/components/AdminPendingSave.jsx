@@ -9,6 +9,16 @@ export function isReplyLost(error) {
   return !error?.queueId && (isUnconfirmedError(error) || [408, 502, 504].includes(error?.status));
 }
 
+/** True when a save may be stored although this page has no confirmed answer: the answer was lost, or a repeat was told that the first try ran. */
+export function mayBeStored(error) {
+  return isReplyLost(error) || error?.code === 'already-done';
+}
+
+/** True when the server looked at a save and did not take it, so the same save has nothing to settle. */
+export function isRefused(error) {
+  return !mayBeStored(error) && [400, 403, 409, 413].includes(error?.status);
+}
+
 /**
  * Keep a write locked while awaiting its reply. After a lost reply the next
  * write may start, and starting it clears `unconfirmed`. An action that could
@@ -59,7 +69,12 @@ export function useAdminSaveState(idle, recordId) {
     return true;
   }
 
-  return { action, set, begin, capture, unconfirmed, offline, isCurrentRecord };
+  /** The person discarded the draft, so there is no save left to settle. */
+  function dismiss() {
+    update({ unconfirmed: false, offline: false });
+  }
+
+  return { action, set, begin, capture, dismiss, unconfirmed, offline, isCurrentRecord };
 }
 
 /** Check the server in a fresh view while the submitting editor stays intact. */
