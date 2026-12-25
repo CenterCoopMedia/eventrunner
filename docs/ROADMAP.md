@@ -188,7 +188,7 @@ pull request stacked on the wave below.
 - [ ] Wave 3: four illustration sets (a first pass sits on its branch)
 - [ ] Wave 4: schedule devices on the schedule (#162 to #167) and the dashboard
       shells (#168, #210)
-- [x] Wave 5: three site styles: Gallery, Listings and Playbill
+- [x] Wave 5: three site styles: Gallery, Listings and Playbill. Mosaic (#1903) is a fourth
 - [ ] Wave 6: admin device specimen and visual acceptance (#551). The review document is `/specimen/admin`; hosted evidence and a human visual verdict complete acceptance.
 
 The M9 operations pages, M10 editors/publishing, and the M11 announcement and invoice tools listed below already have their real implementations. Wave 6 reuses their presentation. Social acceptance and unfinished work stay with #205, #206 and #207 and their existing implementation children. The specimen does not reopen or certify those features.

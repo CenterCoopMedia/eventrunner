@@ -1157,11 +1157,11 @@ test('a site draws the plain home page until its theme names another look (issue
   }
   assert.equal(resolveHomeLook({ homeLook: 'centered' }), 'centered');
   assert.equal(resolveHomeLook({ homeLook: 'left' }), 'left');
-  // Gallery, Listings and Playbill each have one arrangement of their own, for both card
+  // Gallery, Listings, Playbill and Mosaic each have one arrangement of their own, for both card
   // looks (issue 550). The room view follows the schedule's own choice, not the
   // home page's.
   for (const homeLook of THEME_HOME_LOOKS) {
-    for (const [preset, form, view] of [['gallery', 'wall-label', 'floor-plan'], ['listings', 'lower-third', 'listings'], ['playbill', 'title-page', null], ['civic', null, null]]) {
+    for (const [preset, form, view] of [['gallery', 'wall-label', 'floor-plan'], ['listings', 'lower-third', 'listings'], ['playbill', 'title-page', null], ['mosaic', 'tiles', null], ['civic', null, null]]) {
       const theme = { preset, homeLook };
       if (form) assert.equal(resolveHomeLook(theme), homeLook === 'plain' ? 'plain' : form === 'title-page' ? 'centered' : 'left');
       assert.equal(resolveHomeForm(theme), homeLook === 'plain' ? null : form);

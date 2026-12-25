@@ -1104,6 +1104,7 @@ export default function Schedule() {
                     eventConfig={timeConfig}
                     countsById={countsById}
                     now={now}
+                    typeSlots={typeSlots}
                   />
                 </HorizontalScrollRegion>
               ) : cardLayout ? (

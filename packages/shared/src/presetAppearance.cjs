@@ -232,6 +232,29 @@ const PRESET_APPEARANCE = Object.freeze({
     },
     homeForm: 'title-page',
   },
+  mosaic: {
+    id: 'mosaic',
+    shape: {
+      radius: 'sharp',
+      texture: 'flat',
+      density: 'comfortable',
+    },
+    motifSet: 'none',
+    optionDefaults: {
+      headingFace: 'archivo-condensed',
+      nameplate: 'open-bar',
+      component: 'hairline-row',
+      longReadOpening: 'standfirst',
+      quote: 'side-rule',
+      directory: 'portrait-shelf',
+      sectionBoundary: 'rule-only',
+      tableRules: 'ruled-head',
+    },
+    siteStyle: {
+      scheduleLayout: 'cards',
+    },
+    homeForm: 'tiles',
+  },
   nclocal: {
     id: 'nclocal',
     shape: {
