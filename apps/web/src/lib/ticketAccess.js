@@ -11,6 +11,8 @@ export const ACCESS_UPDATING_TEXT = 'Access updating. Try again in a few minutes
 
 const NOT_INCLUDED_TEXT = Object.freeze({
   session: ['Your ticket does not include this session.', 'Tu entrada no incluye esta sesión.'],
+  // True of a session that the ticket lacks, and of one that it has without reactions.
+  reactions: ['Your ticket does not include reactions to this session.', 'Tu entrada no incluye reacciones a esta sesión.'],
   feed: ['Your ticket does not include the attendee feed.', 'Tu entrada no incluye el muro de asistentes.'],
 });
 
@@ -23,7 +25,7 @@ export function ticketAccessState(code) {
  * The words for a ticket access state.
  *
  * @param {'updating'|'not-included'} state
- * @param {'session'|'feed'} subject
+ * @param {'session'|'reactions'|'feed'} subject
  * @param {(english: string, spanish: string) => string} [text] the page's language
  */
 export function ticketAccessText(state, subject, text = (english) => english) {
@@ -35,6 +37,12 @@ export function ticketAccessText(state, subject, text = (english) => english) {
 const FEED_REFUSED = [
   'Your ticket does not include the attendee feed, or your access is updating.',
   'Tu entrada no incluye el muro de asistentes o tu acceso se está actualizando.',
+];
+
+/** The attendee list without the people who share with attendees only: [English, Spanish]. */
+export const DIRECTORY_REFUSED = [
+  'Your ticket does not include the full directory, or your access is updating. Only public profiles appear here.',
+  'Tu entrada no incluye el directorio completo o tu acceso se está actualizando. Aquí solo aparecen los perfiles públicos.',
 ];
 
 /** A feed or thread read refused while the account itself qualifies: [English, Spanish]. */

@@ -861,7 +861,7 @@ describe('ticket access states', () => {
     setSessionReactionMock.mockRejectedValueOnce(refusal('ticket-resource'));
     renderActions({ surface: 'detail', features: { sessionReactions: true }, ...signedIn() });
     fireEvent.click(screen.getByRole('button', { name: /react with 👍/i }));
-    expect(await screen.findByText('Your ticket does not include this session.')).toHaveAttribute('role', 'status');
+    expect(await screen.findByText('Your ticket does not include reactions to this session.')).toHaveAttribute('role', 'status');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: /react with 👍/i })).toHaveAttribute('aria-pressed', 'false');
   });

@@ -262,10 +262,10 @@ describe('subscribeDirectory', () => {
       const privateRows = [{ id: 'u1', data: () => ({ profileVisibility: 'attendees_only' }) }];
       const publicRows = [{ id: 'u2', data: () => ({ profileVisibility: 'public' }) }];
       listeners[0].next({ docs: privateRows });
-      expect(onNext).toHaveBeenLastCalledWith([{ id: 'u1', profileVisibility: 'attendees_only' }]);
+      expect(onNext).toHaveBeenLastCalledWith([{ id: 'u1', profileVisibility: 'attendees_only' }], false);
 
       listeners[0].errorCb(denied);
-      expect(onNext).toHaveBeenLastCalledWith(null);
+      expect(onNext).toHaveBeenLastCalledWith(null, true);
       listeners[0].next({ docs: privateRows });
       listeners[0].errorCb(denied);
       expect(onNext).toHaveBeenCalledTimes(2);
@@ -281,7 +281,7 @@ describe('subscribeDirectory', () => {
       listeners[1].next({ docs: [], metadata: { fromCache: true } });
       expect(onNext).toHaveBeenCalledTimes(2);
       listeners[1].next({ docs: publicRows, metadata: { fromCache: true } });
-      expect(onNext).toHaveBeenLastCalledWith([{ id: 'u2', profileVisibility: 'public' }]);
+      expect(onNext).toHaveBeenLastCalledWith([{ id: 'u2', profileVisibility: 'public' }], true);
 
       listeners[2].errorCb(denied);
       vi.runOnlyPendingTimers();
@@ -292,7 +292,7 @@ describe('subscribeDirectory', () => {
         { field: 'profileVisibility', op: 'in', value: ['public', 'attendees_only'] },
       ]);
       listeners[4].next({ docs: privateRows });
-      expect(onNext).toHaveBeenLastCalledWith([{ id: 'u1', profileVisibility: 'attendees_only' }]);
+      expect(onNext).toHaveBeenLastCalledWith([{ id: 'u1', profileVisibility: 'attendees_only' }], false);
       expect(onFail).not.toHaveBeenCalled();
       stop();
       listeners[4].next({ docs: privateRows });
