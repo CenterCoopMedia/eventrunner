@@ -343,3 +343,58 @@
   [data-home-form='tiles']:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .info-cards > .site-card { border: 0; }
   [data-home-form='tiles'] :is(.home-day, .home-figures > div, .stage-row > section), [data-theme='mosaic']:not([data-cards='sketch'], [data-cards='soft-shadow']) .schedule-screen--cards :is(.session-tile, .schedule-grid__entry) { border: 1px solid CanvasText; }
 }
+
+/* ---- Tickets and a speaker's sessions: a tile for each, side by side while
+   there is room, with the price large in its corner. Signing in is a tile with
+   the words, and the form beside it on a plain ground: its error text is not
+   measured on a color. */
+@media screen {
+  :root[data-theme='mosaic'] :is(.ticket-types, [aria-labelledby='speaker-sessions'] > ul) { display: flex; flex-wrap: wrap; margin-block-start: var(--space-sm); }
+  :root[data-theme='mosaic'] :is(.ticket-types, [aria-labelledby='speaker-sessions'] > ul) > li {
+    --color-text-secondary-rgb: var(--color-text-primary-rgb);
+    --color-border-control-rgb: var(--color-text-primary-rgb);
+    --semantic-danger-rgb: var(--color-text-primary-rgb);
+    flex: 1 1 min(100%, 20rem);
+    padding: var(--space-md);
+    border: 0;
+    background-color: var(--tile-4);
+  }
+  :root[data-theme='mosaic'] :is(.ticket-types, [aria-labelledby='speaker-sessions'] > ul) > li:nth-child(3n + 2) { background-color: var(--tile-3); }
+  :root[data-theme='mosaic'] :is(.ticket-types, [aria-labelledby='speaker-sessions'] > ul) > li:nth-child(3n) { background-color: var(--tile-2); }
+  :root[data-theme='mosaic'] .ticket-types > li { display: grid; grid-template: repeat(5, auto) 1fr auto / minmax(0, 1fr); }
+  :root[data-theme='mosaic'] .ticket-types > li > * { margin: var(--space-2xs) 0 0; }
+  :root[data-theme='mosaic'] .ticket-types > li > div:empty { display: none; }
+  :root[data-theme='mosaic'] .ticket-type-head { display: contents; }
+  /* The price stays on the name's line. With large text on a phone it takes the
+     next line, so no word of the name breaks. */
+  :root[data-theme='mosaic'] .ticket-type-head > :first-child { display: flex; flex-wrap: wrap; column-gap: var(--space-md); }
+  :root[data-theme='mosaic'] .ticket-type-head > :first-child > * { margin: 0; }
+  :root[data-theme='mosaic'] .ticket-type-head > :first-child > :first-child { flex: 1 1 5rem; font-size: var(--text-h3); line-height: 1.2; }
+  :root[data-theme='mosaic'] .ticket-type-head > :first-child > p { flex: none; flex-direction: column; align-items: flex-end; margin-inline-start: auto; }
+  :root[data-theme='mosaic'] .ticket-type-head > :first-child > p > .font-semibold { font-family: var(--font-heading); font-size: clamp(1.75rem, 9vw, 3rem); font-weight: 700; line-height: 1; }
+  :root[data-theme='mosaic'] .ticket-type-head > :not(:first-child) { grid-row: 7; justify-self: end; margin-block-start: var(--space-sm); }
+
+  :root[data-theme='mosaic'] [aria-labelledby='speaker-sessions'] > ul > li > div { display: block; padding: 0; }
+  :root[data-theme='mosaic'] [aria-labelledby='speaker-sessions'] > ul p { margin-block-start: var(--space-2xs); font-family: inherit; font-size: 1rem; }
+  /* The day, then the hours on a line of their own, on a phone too. */
+  :root[data-theme='mosaic'] [aria-labelledby='speaker-sessions'] > ul p > time:first-child:has(+ [class*='hidden']) { display: block; }
+  :root[data-theme='mosaic'] [aria-labelledby='speaker-sessions'] > ul p > time:first-child + [class*='hidden'] { display: none; }
+
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] { display: grid; grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] > :is(div, p) { max-inline-size: none; margin: 0; }
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] > :not(:last-child) { padding: var(--space-md); background-color: var(--tile-1); }
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] > .section-boundary { padding-block-end: 0; }
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] > p:not(:last-child) { padding-block-start: var(--space-xs); }
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] > .section-boundary > :first-child { display: none; }
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] .section-head { margin: 0; }
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] > div:last-child { display: grid; }
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] .site-card { align-content: center; padding: var(--space-md); }
+}
+@media screen and (min-width: 48rem) {
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] { grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1fr); }
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] > div:last-child { grid-area: 1 / 2 / span 2; }
+}
+@media (forced-colors: active) {
+  :root[data-theme='mosaic'] :is(.ticket-types, [aria-labelledby='speaker-sessions'] > ul) > li,
+  :root[data-theme='mosaic'] [aria-labelledby='ticket-signin-heading'] { border: 1px solid CanvasText; }
+}

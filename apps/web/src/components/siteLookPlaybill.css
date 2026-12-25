@@ -255,3 +255,69 @@
   [data-home-form='title-page'] .event-hero--page.event-hero--illustrated { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   [data-home-form='title-page'] .event-hero--page .event-hero__figure > .event-hero__media { aspect-ratio: auto; min-block-size: 32rem; }
 }
+
+/* ---- Tickets and a speaker's sessions: a line of the program for each. The
+   name, a dotted line, then the price or the day and hours. Signing in is an
+   open program: the words on a page in the brand's color, the form beside it. */
+@media screen {
+  :root[data-theme='playbill'] .ticket-types { display: grid; row-gap: var(--space-lg); padding-block: var(--space-sm); }
+  :root[data-theme='playbill'] .ticket-types > li { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); padding: 0; border: 0; }
+  :root[data-theme='playbill'] .ticket-types > li > * { margin: var(--space-3xs) 0 0; }
+  :root[data-theme='playbill'] .ticket-types > li > div:empty { display: none; }
+  :root[data-theme='playbill'] .ticket-type-head { display: contents; }
+  /* The price stays on the name's line. With large text on a phone it takes the
+     next line, so no word of the name breaks. */
+  :root[data-theme='playbill'] .ticket-type-head > :first-child { display: flex; flex-wrap: wrap; align-items: last baseline; }
+  :root[data-theme='playbill'] .ticket-type-head > :first-child > * { margin: 0; }
+  :root[data-theme='playbill'] .ticket-type-head > :first-child > p { flex: none; flex-flow: row-reverse; align-items: baseline; margin-inline-start: auto; }
+  :root[data-theme='playbill'] .ticket-type-head > :first-child > p > .font-semibold { color: rgb(var(--color-accent-rgb)); font-family: var(--font-heading); font-size: clamp(1.75rem, 4vw, 2.25rem); font-weight: 400; line-height: 1.1; }
+  /* Two prices end at one edge: the dotted line goes on up to the shorter one. */
+  :root[data-theme='playbill'] .ticket-type-head > :first-child > p::after { content: ''; flex: 1 1 auto; border-block-end: var(--program-dots); }
+  :root[data-theme='playbill'] .ticket-type-head > :not(:first-child) { order: 1; justify-self: end; margin-block-start: var(--space-xs); }
+  :root[data-theme='playbill'] .ticket-type-head > :first-child > :first-child { flex: 1 1 8rem; font-size: clamp(1.25rem, 3vw, 1.5rem); }
+  :root[data-theme='playbill'] .ticket-type-head > :first-child > :first-child,
+  :root[data-theme='playbill'] [aria-labelledby='speaker-sessions'] > ul h3 { min-inline-size: 0; margin: 0 0 0 -4px; padding-inline: 4px 1.5rem; overflow-x: clip; }
+  :root[data-theme='playbill'] .ticket-type-head > :first-child > :first-child::after { content: ''; display: inline-block; inline-size: 100%; margin-inline: var(--space-xs) calc(-100% - var(--space-xs)); border-block-end: var(--program-dots); }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-types-heading'] > p { text-align: center; }
+
+  :root[data-theme='playbill'] [aria-labelledby='speaker-sessions'] > ul { display: grid; gap: var(--space-md); margin-block-start: var(--space-md); }
+  :root[data-theme='playbill'] [aria-labelledby='speaker-sessions'] > ul > li { border: 0; }
+  :root[data-theme='playbill'] [aria-labelledby='speaker-sessions'] > ul > li > div { padding: 0; }
+  :root[data-theme='playbill'] [aria-labelledby='speaker-sessions'] > ul p { font-family: inherit; font-size: 1rem; }
+
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] { display: grid; grid-template-columns: minmax(0, 1fr); background-color: rgb(var(--program-ground)); }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] > :is(div, p) { max-inline-size: none; margin: 0; }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] > :not(:last-child) {
+    --color-text-primary-rgb: var(--program-ink);
+    padding: var(--space-lg);
+    color: rgb(var(--program-ink));
+  }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] > .section-boundary { padding-block-end: 0; }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] > p:not(:last-child) { padding-block-start: var(--space-sm); }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] > .section-boundary > :first-child { display: none; }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] .section-head { margin: 0; }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] > div:last-child { display: grid; }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] .site-card { align-content: center; padding: var(--space-lg); }
+}
+@media screen and (min-width: 40rem) {
+  /* The prices of a list, and the counters after them, share their columns. */
+  :root[data-theme='playbill'] .ticket-types { grid-template-columns: minmax(0, 1fr) auto auto; }
+  :root[data-theme='playbill'] .ticket-types > li { grid-template-columns: subgrid; }
+  :root[data-theme='playbill'] .ticket-types > li > * { grid-column: 1; }
+  :root[data-theme='playbill'] .ticket-type-head > :first-child { display: contents; }
+  :root[data-theme='playbill'] .ticket-type-head > :first-child > * { grid-row: 1; align-self: last baseline; }
+  :root[data-theme='playbill'] .ticket-type-head > :first-child > p { grid-column: 2; margin: 0; }
+  :root[data-theme='playbill'] .ticket-type-head > :not(:first-child) { grid-area: 1 / 3 / span 5; align-self: start; margin: 0 0 0 var(--space-lg); }
+  :root[data-theme='playbill'] .ticket-type-head > p:not(:first-child) { grid-row: 1; align-self: last baseline; }
+  :root[data-theme='playbill'] [aria-labelledby='speaker-sessions'] > ul > li > div { display: flex; align-items: last baseline; }
+  :root[data-theme='playbill'] [aria-labelledby='speaker-sessions'] > ul h3 { flex: 1 1 auto; }
+  :root[data-theme='playbill'] [aria-labelledby='speaker-sessions'] > ul h3::after { content: ''; display: inline-block; inline-size: 100%; margin-inline: var(--space-xs) calc(-100% - var(--space-xs)); border-block-end: var(--program-dots); }
+  :root[data-theme='playbill'] [aria-labelledby='speaker-sessions'] > ul p { flex: 0 0 auto; max-inline-size: 60%; text-align: end; }
+  :root[data-theme='playbill'] [aria-labelledby='speaker-sessions'] > ul p > :is(time, span) { display: inline; }
+}
+@media screen and (min-width: 48rem) {
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] { grid-template: 1fr auto auto 1fr / minmax(0, 1fr) minmax(0, 1fr); }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] > .section-boundary { grid-row: 2; }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] > p { grid-row: 3; }
+  :root[data-theme='playbill'] [aria-labelledby='ticket-signin-heading'] > div:last-child { grid-area: 1 / 2 / span 4; }
+}

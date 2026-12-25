@@ -338,3 +338,71 @@
 @media (forced-colors: active) {
   [data-theme='listings'] .schedule-screen--cards:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .session-tile { border: 1px solid CanvasText; }
 }
+
+/* ---- Tickets: a line of the guide for each type. What it includes is the
+   program, the price is the label at the end. Signing in is one line too: the
+   words on the label, the form in the cell. A speaker's session has its day and
+   hours on the label. */
+@media screen {
+  :root[data-theme='listings'] .ticket-types { display: grid; row-gap: var(--line-gap); padding-block-start: var(--space-xs); }
+  :root[data-theme='listings'] .ticket-types > li { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); padding: 0 0 var(--space-sm); border: 0; background-color: var(--line-cell); }
+  :root[data-theme='listings'] .ticket-types > li > * { margin: var(--space-3xs) var(--space-md) 0; }
+  :root[data-theme='listings'] .ticket-types > li > div:empty { display: none; }
+  :root[data-theme='listings'] .ticket-type-head { display: contents; }
+  /* The price stays on the name's line. With large text on a phone it takes the
+     next line, so no word of the name breaks. */
+  :root[data-theme='listings'] .ticket-type-head > :first-child { display: flex; flex-wrap: wrap; margin: 0; }
+  :root[data-theme='listings'] .ticket-type-head > :first-child > :first-child { flex: 1 1 5rem; margin: var(--space-sm) var(--space-md) 0; font-size: clamp(1.375rem, 3vw, 1.75rem); line-height: 1.15; }
+  :root[data-theme='listings'] .ticket-type-head > :first-child > p {
+    --color-text-secondary-rgb: inherit;
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    margin: 0 0 0 auto;
+    padding: var(--space-xs) var(--space-md);
+    background-color: var(--line-label);
+    border: var(--line-label-edge);
+    color: var(--line-label-ink);
+  }
+  :root[data-theme='listings'] .ticket-type-head > :first-child > p > * { color: inherit; }
+  :root[data-theme='listings'] .ticket-type-head > :first-child > p > .font-semibold { font-family: var(--font-heading); font-size: clamp(1.75rem, 4vw, 2.75rem); font-weight: var(--weight-bold); line-height: 1.1; }
+  :root[data-theme='listings'] .ticket-type-head > :not(:first-child) { order: 1; justify-self: end; margin: var(--space-xs) var(--space-md) 0; }
+
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] { display: grid; grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] > :is(div, p) { max-inline-size: none; margin: 0; }
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] > :not(:last-child) { padding: var(--space-md); background-color: var(--line-label); color: var(--line-label-ink); }
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] > .section-boundary { padding-block-end: 0; }
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] > p:not(:last-child) { padding-block-start: var(--space-xs); }
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] > .section-boundary > :first-child { display: none; }
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] .section-head { margin: 0; }
+  :root[data-theme='listings'] #ticket-signin-heading { color: inherit; }
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] > div:last-child { display: grid; margin-block-start: var(--line-gap); }
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] .site-card { align-content: center; padding: var(--space-md); }
+
+  :root[data-theme='listings'] [aria-labelledby='speaker-sessions'] > ul { display: grid; gap: var(--line-gap); }
+  :root[data-theme='listings'] [aria-labelledby='speaker-sessions'] > ul > li { border: 0; background-color: var(--line-cell); }
+  :root[data-theme='listings'] [aria-labelledby='speaker-sessions'] > ul > li > div { padding: 0; }
+  :root[data-theme='listings'] [aria-labelledby='speaker-sessions'] > ul h3 { align-self: center; padding: var(--space-sm) var(--space-md); }
+  :root[data-theme='listings'] [aria-labelledby='speaker-sessions'] > ul p { justify-self: start; margin: 0; padding: var(--space-xs) var(--space-md); background-color: var(--line-label); border: var(--line-label-edge); color: var(--line-label-ink); font-family: var(--font-heading); font-size: 1.125rem; font-weight: var(--weight-bold); line-height: 1.25; }
+}
+@media screen and (min-width: 40rem) {
+  /* The labels of a list, and the counters before them, share their columns. */
+  :root[data-theme='listings'] .ticket-types { grid-template-columns: minmax(0, 1fr) auto auto; }
+  :root[data-theme='listings'] .ticket-types > li { grid-template-columns: subgrid; }
+  :root[data-theme='listings'] .ticket-types > li > * { grid-column: 1; }
+  :root[data-theme='listings'] .ticket-type-head > :first-child { display: contents; }
+  :root[data-theme='listings'] .ticket-type-head > :first-child > :first-child { grid-area: 1 / 1; }
+  :root[data-theme='listings'] .ticket-type-head > :first-child > p { grid-area: 1 / 3 / span 5; min-inline-size: 9rem; margin-block-end: calc(-1 * var(--space-sm)); }
+  :root[data-theme='listings'] .ticket-type-head > :not(:first-child) { grid-area: 1 / 2 / span 5; align-self: center; margin: var(--space-sm) var(--space-md) 0 0; }
+  :root[data-theme='listings'] [aria-labelledby='speaker-sessions'] > ul > li > div { grid-template-columns: 14rem minmax(0, 1fr); column-gap: 0; }
+  :root[data-theme='listings'] [aria-labelledby='speaker-sessions'] > ul p { justify-self: stretch; }
+}
+@media screen and (min-width: 48rem) {
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] { grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--line-gap); }
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] > div:last-child { grid-area: 1 / 2 / span 2; margin: 0; }
+}
+@media (forced-colors: active) {
+  :root[data-theme='listings'] :is(.ticket-types, [aria-labelledby='speaker-sessions'] > ul) > li,
+  :root[data-theme='listings'] [aria-labelledby='ticket-signin-heading'] { border: 1px solid CanvasText; }
+}
