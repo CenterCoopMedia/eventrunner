@@ -1100,7 +1100,8 @@ describe('registration questions in the ticket stepper', () => {
   });
 
   it('checks each attendee’s answers on Next and sends them per attendee with the form revision', async () => {
-    state.form = { ...FORM, standard: { ...FORM.standard, phone: { enabled: true } } };
+    // Only the ticket holder answers the photo and directory questions, so checkout never waits for them.
+    state.form = { ...FORM, standard: { ...FORM.standard, phone: { enabled: true }, photoConsent: { enabled: true, required: true }, directoryListing: { enabled: true, required: true } } };
     mount();
     await toQuestions(2);
     expect(screen.getByRole('group', { name: 'Ticket 1: General admission for Synthetic Attendee 1' })).toBeInTheDocument();
@@ -1115,24 +1116,23 @@ describe('registration questions in the ticket stepper', () => {
     answerOrganization(1, 'Second Org');
     fireEvent.change(screen.getAllByLabelText('Phone number')[0], { target: { value: '+1 (201) 555-0123' } });
     fireEvent.change(screen.getAllByLabelText('Phone number')[1], { target: { value: '+44 20 7946 0958' } });
-    fireEvent.click(screen.getAllByRole('radio', { name: 'Yes' })[1]);
+    expect(screen.queryByRole('radio')).toBeNull();
     next('Review');
     expect(screen.getByText('Synthetic Org')).toBeInTheDocument();
     expect(screen.getByText('+1 (201) 555-0123', { exact: true })).toBeInTheDocument();
     expect(screen.getByText('+44 20 7946 0958', { exact: true })).toBeInTheDocument();
-    expect(screen.getByText('Yes')).toBeInTheDocument();
-    expect(screen.getByText('Not answered')).toBeInTheDocument();
+    expect(screen.queryByText('Not answered')).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: 'I have read and accept the refund policy' }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe — $50' }));
     await screen.findByText('Location: /tickets/status?orderId=order-synthetic');
     expect(checkoutCalls()[0][1].body).toEqual({ requestId: expect.any(String), lang: 'en', catalogRevision: 1, formRevision: 4, lines: [{ ticketTypeId: 'general', quantity: 2, attendees: [
       { firstName: 'Synthetic', lastName: 'Attendee 1', email: 'attendee-1@example.test', answers: { organization: 'Synthetic Org', phone: { entered: '+1 (201) 555-0123', normalized: '+12015550123' } } },
-      { firstName: 'Synthetic', lastName: 'Attendee 2', email: 'attendee-2@example.test', answers: { organization: 'Second Org', phone: { entered: '+44 20 7946 0958', normalized: '+442079460958' }, photoConsent: true } },
+      { firstName: 'Synthetic', lastName: 'Attendee 2', email: 'attendee-2@example.test', answers: { organization: 'Second Org', phone: { entered: '+44 20 7946 0958', normalized: '+442079460958' } } },
     ] }] });
   });
 
   it('sends no answers or form revision when every answer is blank', async () => {
-    state.form = { ...FORM, standard: { photoConsent: { enabled: true, required: false } } };
+    state.form = { ...FORM, standard: { organization: { enabled: true, required: false } } };
     mount();
     await toQuestions(1);
     next('Review');
@@ -1145,6 +1145,8 @@ describe('registration questions in the ticket stepper', () => {
   });
 
   it('takes the newer form on form-changed, keeps answers still asked, and returns to Questions', async () => {
+    const works = { id: 'q_works', kind: 'many_choices', label: 'Which workshops?', choices: ['Audio', 'Film'], required: false };
+    state.form = { ...FORM, custom: [works, { id: 'q_guest', kind: 'yes_no', label: 'Bringing a guest?', required: false }] };
     let checkouts = 0;
     ticketingRequest.mockImplementation(async (name) => {
       if (name === 'ticketingCatalog') return CATALOG;
@@ -1156,12 +1158,13 @@ describe('registration questions in the ticket stepper', () => {
     await toQuestions(1);
     answerOrganization(0, 'Synthetic Org');
     fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+    for (const name of works.choices) fireEvent.click(screen.getByRole('checkbox', { name }));
     next('Review');
     fireEvent.click(screen.getByRole('checkbox', { name: 'I have read and accept the refund policy' }));
     // The live form moves on while the buyer reviews; the page stays pinned.
-    const NEWER = { standard: { organization: { enabled: true, required: true }, jobTitle: { enabled: true, required: true } }, custom: [], revision: 5 };
+    const NEWER = { standard: { organization: { enabled: true, required: true }, jobTitle: { enabled: true, required: true } }, custom: [{ ...works, choices: ['Audio', 'Video'] }], revision: 5 };
     act(() => state.pushForm(NEWER));
-    expect(screen.getByText('May the organizers photograph you and use the photos?')).toBeInTheDocument();
+    expect(screen.getByText('Bringing a guest?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Continue to Stripe/ }));
     // The step re-renders as the newer form lands, so query again until it settles.
     await waitFor(() => {
@@ -1172,6 +1175,7 @@ describe('registration questions in the ticket stepper', () => {
     expect(screen.getByLabelText('Organization (required)')).toHaveValue('Synthetic Org');
     expect(screen.getByLabelText('Job title (required)')).toHaveValue('');
     expect(screen.queryByRole('radio', { name: 'Yes' })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Which workshops?' })).toHaveAccessibleDescription('A choice you made is no longer offered.');
     expect(sessionStorage.getItem('eventrunner.ticket-checkout.purchaser-a')).toBeNull();
     next('Review');
     expect(screen.getByLabelText('Job title (required)')).toHaveAttribute('aria-invalid', 'true');
@@ -1182,9 +1186,9 @@ describe('registration questions in the ticket stepper', () => {
     await screen.findByText('Location: /tickets/status?orderId=order-synthetic');
     const [first, second] = checkoutCalls().map(([, options]) => options.body);
     expect(first.formRevision).toBe(4);
-    expect(first.lines[0].attendees[0].answers).toEqual({ organization: 'Synthetic Org', photoConsent: true });
+    expect(first.lines[0].attendees[0].answers).toEqual({ organization: 'Synthetic Org', q_works: ['Audio', 'Film'], q_guest: true });
     expect(second.formRevision).toBe(5);
-    expect(second.lines[0].attendees[0].answers).toEqual({ organization: 'Synthetic Org', jobTitle: 'Reporter' });
+    expect(second.lines[0].attendees[0].answers).toEqual({ organization: 'Synthetic Org', jobTitle: 'Reporter', q_works: ['Audio'] });
     expect(second.requestId).not.toBe(first.requestId);
   });
 
@@ -1547,7 +1551,6 @@ describe('the ticket page in Spanish', () => {
     press('Siguiente: Resumen');
     const organization = screen.getByLabelText('Organización (obligatoria)');
     expect(organization).toHaveAccessibleDescription(/Responde esta pregunta\./);
-    fireEvent.click(screen.getByRole('radio', { name: 'Sí' }));
     fireEvent.change(organization, { target: { value: 'Redacción' } });
 
     press('Siguiente: Resumen');
@@ -1557,7 +1560,7 @@ describe('the ticket page in Spanish', () => {
     expect(await screen.findByText('Este código no es válido.')).toBeInTheDocument();
     press(/^Continuar a Stripe/);
     expect(screen.getByText('Lee y acepta la política de reembolsos antes de continuar.')).toBeInTheDocument();
-    expect(ownWords(container).replace('May the organizers photograph you and use the photos?', '')).not.toMatch(ENGLISH);
+    expect(ownWords(container)).not.toMatch(ENGLISH);
   });
 
   it('says which days each type is for once one type is a day ticket, on the list and before payment', async () => {
@@ -1576,7 +1579,6 @@ describe('the ticket page in Spanish', () => {
     fireEvent.change(screen.getByLabelText('Apellido'), { target: { value: 'Prueba' } });
     fireEvent.change(screen.getByLabelText('Correo electrónico de la persona'), { target: { value: 'ana@example.test' } });
     press('Siguiente: Preguntas');
-    fireEvent.click(screen.getByRole('radio', { name: 'Sí' }));
     fireEvent.change(screen.getByLabelText('Organización (obligatoria)'), { target: { value: 'Redacción' } });
     press('Siguiente: Resumen');
     expect(screen.getByText('Acceso solo el viernes 10 de mayo')).toBeInTheDocument();
