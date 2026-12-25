@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-24",
+  "title": "Scan tickets with a phone at the door",
+  "summary": "Open the camera on the door check-in page to read the QR codes on tickets. When the network is off, the phone keeps each check-in and sends it later.",
+  "needs": "stripe",
+  "to": "door",
+  "conference": true
+}

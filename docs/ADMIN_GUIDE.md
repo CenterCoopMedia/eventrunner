@@ -823,6 +823,8 @@ A ticket can be valid for certain event days only. When the event has more than 
 
 If a ticket does not admit anyone, the page says why: the ticket was canceled or refunded, the order is not paid, the ticket still waits for a payment or details, or the person's registration was withdrawn.
 
+Select **Scan with the camera** to read the QR codes on tickets. The camera stays open for the next person, and reads the same code again only after it was out of the picture for a few seconds. It closes when the phone locks or another app opens. The picture stays on the phone and is never saved. If the camera is blocked, the page says so, and the field is ready for a code or a name; allow the camera for the site in the browser's settings to use it.
+
 If a phone has no network, or no answer comes, the page keeps the check-in on the phone and says **Saved on this phone, waiting for network**, with the number that wait. The ticket is not checked yet, so the page cannot tell a canceled ticket from a good one. The phone sends each check-in by itself when the network is back, with the time of the scan, and the server counts it once. Keep the page open and stay signed in until the number is gone: without a network the page cannot open again. Finding a person by name needs the network.
 
 If the server refuses a saved check-in, the page shows the person or the code and the reason until someone selects **Clear**. This happens when a ticket was canceled, or when two phones let in the same ticket while both were offline: the second phone says that the ticket was already checked in. A ticket never gets two arrivals for one event day.
