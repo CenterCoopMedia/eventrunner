@@ -1604,6 +1604,57 @@ describe('the session-card layout', () => {
     });
   });
 
+  describe('as a broadcast guide, in Listings (issue 550)', () => {
+    const guide = (extra = {}) => cards({ theme: { preset: 'listings', scheduleLayout: 'cards' }, ...extra });
+
+    it('opens on the guide, in time order, each card with its room in words', () => {
+      const { container } = guide();
+      expect(container.querySelector('.listings')).not.toBeNull();
+      expect([...container.querySelectorAll('.listings .schedule-slot__time')].map((time) => time.textContent)).toEqual(['10:00AM', '1:00PM']);
+      const cardsShown = [...container.querySelectorAll('.listings .session-tile')];
+      expect(cardsShown.map((tile) => tile.querySelector('.listings__plate').textContent)).toEqual(['Room 1', 'Room 2', 'Hall']);
+      // The start stands large over the card, so its line shows the end.
+      expect(cardsShown[0].querySelector('.session-tile__fact')).toHaveTextContent(/^10:00 to 11:00 AM$/);
+      // The names at the left repeat the rooms for the eye only.
+      const lines = [...container.querySelectorAll('.listings__line')];
+      expect(lines.map((line) => line.textContent)).toEqual(['Room 1', 'Room 2', 'Hall']);
+      for (const line of lines) expect(line).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    it.each([
+      ['English', undefined, ['11:00 PM to Fri 12:00 AM', '2:00 to 2:45 AM']],
+      ['Spanish', { ...englishLanguage, language: 'es', text: (_en, es) => es }, ['23:00 hasta vie 0:00', '2:00 hasta las 2:45']],
+    ])('names the day of an end after midnight in the reader’s zone, in %s', (_name, language, lines) => {
+      const { container } = guide({ language, eventConfig: { ...tracked, displayTimezone: 'Asia/Singapore' } });
+      const facts = [...container.querySelectorAll('.session-tile')].map((tile) => tile.querySelector('.session-tile__fact').textContent);
+      expect(facts).toEqual([lines[0], lines[0], expect.stringContaining(lines[1])]);
+    });
+
+    it('is only for a day with two rooms or more', () => {
+      const { container } = guide({ scheduleData: sessions.map((session) => ({ ...session, location: 'Hall' })) });
+      expect(container.querySelector('.listings')).toBeNull();
+      expect(container.querySelector('.schedule-slot')).not.toBeNull();
+    });
+  });
+
+  describe('as a running order, in Playbill (issue 550)', () => {
+    const program = (extra = {}) => cards({ theme: { preset: 'playbill', scheduleLayout: 'cards' }, ...extra });
+
+    it('sets the end and the room beside each title, and no second time under it', () => {
+      const { container } = program();
+      const [first] = container.querySelectorAll('.schedule-cards--program .session-tile');
+      const credit = first.querySelector('.session-tile__lead .session-tile__credit');
+      expect([...credit.querySelectorAll('.session-tile__fact')].map((fact) => fact.textContent)).toEqual(['10:00 to 11:00 AM', 'Room 1']);
+      expect(first.querySelector('.session-tile__foot time')).toBeNull();
+      expect(first.querySelector('.session-tile__foot')).toHaveTextContent('Partnerships');
+    });
+
+    it('is only for session cards, and for no other style', () => {
+      expect(cards().container.querySelector('.schedule-cards--program')).toBeNull();
+      expect(program({ theme: { preset: 'playbill', scheduleLayout: 'list' } }).container.querySelector('.schedule-cards--program')).toBeNull();
+    });
+  });
+
   it('groups the day by start time, with the time printed once per group', () => {
     const { container } = cards();
     const slots = container.querySelectorAll('.schedule-slot');

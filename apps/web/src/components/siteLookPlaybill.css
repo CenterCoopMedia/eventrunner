@@ -1,0 +1,210 @@
+/* ---- Playbill (#550): the event as a theater program ----------------------
+   Only a site with this style links this sheet (siteLookSheet.js), after
+   siteLook.css. The home page opens on a title page beside the picture. Below
+   it, and on the schedule and Speakers, an entry is a line of a program: a
+   name, a dotted line, then its detail. */
+:root[data-theme='playbill'], [data-home-form='title-page'] {
+  --program-dots: 2px dotted rgb(var(--color-text-secondary-rgb));
+  --program-ground: var(--color-accent-rgb);
+  --program-ink: var(--color-surface-rgb);
+}
+/* In the dark the house lights are down: the page is one step up from the
+   ground, and its name is lit in the brand's color. */
+:root[data-mode='dark'][data-theme='playbill'], :root[data-mode='dark'] [data-home-form='title-page'] {
+  --program-ground: var(--color-surface-alt-rgb);
+  --program-ink: var(--color-text-primary-rgb);
+}
+@media screen {
+  [data-theme='playbill'] .site-header-nav [aria-current='page'] { border-block-end-color: rgb(var(--color-accent-rgb)); }
+
+  /* ---- The title page */
+  [data-home-form='title-page'] .event-hero--page {
+    --hero-veil-background: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    min-block-size: 0;
+    border: 0;
+    background: none;
+  }
+  [data-home-form='title-page'] .event-hero.event-hero--page > .event-hero__figure.event-hero__figure { position: relative; order: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-block-size: 0; margin: 0; }
+  [data-home-form='title-page'] .event-hero--page .event-hero__figure > .event-hero__media { position: relative; inset: auto; min-block-size: 0; block-size: 100%; inline-size: 100%; aspect-ratio: 4 / 3; }
+  [data-home-form='title-page'] .event-hero--page .event-hero__art { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; }
+  :root [data-home-form='title-page'] .event-hero--page.event-hero--night .event-hero__figure .event-hero__art { -webkit-mask-image: none; mask-image: none; }
+  [data-home-form='title-page'] .event-hero--page .event-hero__caption { position: static; max-inline-size: none; margin: var(--space-2xs) 0 var(--space-sm); padding: 0; background: none; }
+  [data-home-form='title-page'] .event-hero.event-hero--page > .image-figure:not(.image-figure--overlay) > figcaption { padding-inline: 0; padding-block-end: var(--space-xs); }
+  [data-home-form='title-page'] .event-hero--page .event-hero__copy {
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    justify-items: center;
+    max-inline-size: none;
+    inline-size: auto;
+    margin: 0;
+    padding: clamp(2rem, 5vw, 3.5rem) clamp(min(1.25rem, 5vw), 4vw, 3rem);
+    background-color: rgb(var(--program-ground));
+    color: rgb(var(--program-ink));
+    text-align: center;
+  }
+  /* A light page is in the brand's color, so its words and buttons take the
+     surface's: every control keeps the contrast it has the other way round. */
+  :root:not([data-mode='dark']) [data-home-form='title-page'] .event-hero--page .event-hero__copy {
+    --color-accent-rgb: var(--program-ink);
+    --color-text-primary-rgb: var(--program-ink);
+    --color-text-secondary-rgb: var(--program-ink);
+    --color-surface-rgb: var(--program-ground);
+    --rule-hairline-rgb: var(--program-ink);
+    --rule-strong-rgb: var(--program-ink);
+  }
+  [data-home-form='title-page'] .event-hero--page .event-hero__copy > * { max-inline-size: 100%; }
+  [data-home-form='title-page'] .event-hero--page .event-hero__title {
+    margin: 0;
+    color: rgb(var(--color-accent-rgb));
+    font-size: clamp(min(2.125rem, 11.5cqi), 9.5cqi, 4.25rem);
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+  [data-home-form='title-page'] .event-hero--page .headline-accent { color: inherit; }
+  /* The dates between two rules, as on a printed program. */
+  [data-home-form='title-page'] .event-hero--page .event-hero__dateline {
+    justify-content: center;
+    margin-block: var(--space-md) 0;
+    padding: var(--space-2xs) var(--space-md);
+    border-block: 1px solid currentColor;
+    color: rgb(var(--color-text-primary-rgb));
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+  [data-home-form='title-page'] .event-hero--page .event-hero__tagline { max-inline-size: none; margin-block-start: var(--space-md); color: rgb(var(--color-text-primary-rgb)); font-size: var(--text-lead); text-wrap: balance; }
+  [data-home-form='title-page'] .event-hero--page .event-hero__copy > .no-print { justify-content: center; }
+
+  /* ---- No boxes: a program is print on one paper. Sketch and Soft shadow
+     cards picked in Branding keep their own. */
+  :is([data-home-form='title-page'], [data-theme='playbill'] [data-page-look]):not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) :is(.home-day, .info-cards > .site-card, .timeline__entry > .site-card, .logo-wall, .logo-wall > li, .portrait-shelf__plate) { padding: 0; border: 0; background: none; }
+
+  /* ---- The sections: a centered heading, and a thin rule between two */
+  [data-home-form='title-page'] > #home-content ~ .page-section { padding-block: var(--space-xl); }
+  [data-home-form='title-page'] > .my-xl { margin-block: 0; }
+  [data-home-form='title-page'] > #home-content ~ .page-section:not(:empty) ~ .page-section:not(:empty)::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    border-block-start: 1px solid rgb(var(--rule-strong-rgb));
+  }
+
+  /* A day: its name, a dotted line, its date and hours. */
+  [data-home-form='title-page'] .home-days { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
+  [data-home-form='title-page'] .home-days .home-day,
+  [data-home-form='title-page'] .home-days[data-numbered] .home-day { display: flex; align-items: baseline; gap: var(--space-xs); }
+  [data-home-form='title-page'] .home-days[data-numbered] .home-day::before { content: none; }
+  [data-home-form='title-page'] .home-days .home-day > p { flex: 0 1 auto; min-inline-size: 0; text-align: end; }
+
+  /* The dotted line starts after the last word of the name, also where the
+     name takes two lines, and the name's box ends it. Its negative margin
+     gives it no width, so it cannot go to a line of its own. */
+  [data-home-form='title-page'] .home-days .home-day > h3 { flex: 1 1 auto; min-inline-size: 0; margin: 0 0 0 -4px; padding-inline: 4px 1.5rem; overflow-x: clip; }
+  [data-home-form='title-page'] .home-days .home-day > h3::after { content: ''; display: inline-block; inline-size: 100%; margin-inline: var(--space-xs) calc(-100% - var(--space-xs)); border-block-end: var(--program-dots); }
+
+  /* The figures: one sentence. */
+  [data-home-form='title-page'] .home-figures { justify-content: center; gap: var(--space-2xs) var(--space-lg); }
+  [data-home-form='title-page'] .home-figures > div { display: flex; flex-direction: row-reverse; align-items: baseline; gap: .4em; }
+  [data-home-form='title-page'] .home-figure { font-size: 2.25rem; }
+  [data-home-form='title-page'] .home-figures dt { font-size: 1.125rem; }
+
+  /* The key facts and the past editions are credits: the label on one side of
+     the middle, its text on the other. */
+  [data-home-form='title-page'] .info-cards { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
+  [data-home-form='title-page'] .info-cards .definition-list__pair { text-align: center; }
+  [data-home-form='title-page'] .info-cards .definition-list__pair > dt { color: rgb(var(--color-accent-rgb)); font-family: var(--font-heading); font-size: 1.25rem; font-weight: var(--weight-regular); }
+  [data-home-form='title-page'] .timeline::before { content: none; }
+  [data-home-form='title-page'] .timeline { gap: var(--space-md); }
+  [data-home-form='title-page'] .timeline__entry { padding-inline-start: 0; text-align: center; }
+  [data-home-form='title-page'] .timeline__figure { color: rgb(var(--color-accent-rgb)); font-family: var(--font-heading); font-size: 1.75rem; }
+
+  /* Sponsors: names under their logos, all in the middle. */
+  [data-home-form='title-page'] .page-section .section-head > .folio:not(.section-head__folio),
+  [data-theme='playbill'] [data-page-look] .section-head > .folio:not(.section-head__folio) { font-family: var(--font-heading); font-size: 1.375rem; letter-spacing: normal; line-height: 1.2; text-transform: none; color: rgb(var(--color-text-primary-rgb)); }
+  [data-home-form='title-page'] .logo-wall { gap: var(--space-lg) var(--space-xl); }
+  [data-home-form='title-page'] .logo-wall > li,
+  [data-home-form='title-page'] .logo-wall > li:has(> .logo-wall__mark) { flex: 0 1 14rem; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; text-align: center; }
+  [data-home-form='title-page'] .logo-wall__mark { grid-row: auto; inline-size: 100%; aspect-ratio: 5 / 2; }
+  /* A logo is drawn for a light ground, so it keeps one in the dark. */
+  [data-mode='dark'] :is([data-home-form='title-page'], [data-theme='playbill'] [data-page-look]) .logo-wall__mark { margin-block-end: var(--space-sm); padding: var(--space-2xs); background-color: rgb(255 255 255); }
+
+  /* ---- Speakers: the cast. A name, a dotted line, the person's place. */
+  [data-theme='playbill'] [data-page-look] .portrait-shelf,
+  [data-theme='playbill'] [data-page-look] .portrait-shelf.grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
+  [data-theme='playbill'] [data-page-look] .portrait-shelf__plate > .portrait-shelf__frame { border-width: 0; border-radius: 50%; }
+
+  /* ---- The schedule opens on a centered name, and so does each day. */
+  [data-theme='playbill'] .schedule-page-header { text-align: center; }
+  [data-theme='playbill'] .schedule-day--cards { grid-template-columns: minmax(0, 1fr); }
+  [data-theme='playbill'] .schedule-day--cards > .schedule-day-mark { display: none; }
+  [data-theme='playbill'] .schedule-day--cards .section-head { justify-content: center; }
+  [data-theme='playbill'] .schedule-day--cards .section-head > .flex-1 { display: none; }
+  [data-theme='playbill'] .schedule-day--cards .section-head > .folio { font-family: var(--font-heading); font-size: 1.75rem; font-weight: 400; letter-spacing: normal; line-height: 1.2; text-transform: none; color: rgb(var(--color-text-primary-rgb)); }
+
+  /* ---- The schedule: the running order. The title, a dotted line, then the
+     room and the end time. The large start time is at the left. */
+  .schedule-cards--program { gap: var(--space-xl); }
+  .schedule-cards--program .schedule-slot__sessions { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
+  .schedule-cards--program .schedule-slot__clock { font-weight: 400; }
+  .schedule-cards--program .session-tile__lead { order: -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-xs); }
+  .schedule-cards--program .session-tile__credit { grid-area: 2 / 1 / 3 / 3; display: flex; flex-wrap: wrap; gap: 0 var(--space-sm); font-size: 1rem; }
+  .schedule-cards--program .session-tile__credit .action-icon { display: none; }
+  /* The title is the link to the session, so a row with only the arrow goes. */
+  .schedule-cards--program .session-tile__foot:has(> .session-tile__meta:empty):has(> .session-actions > a:only-child) { display: none; }
+  .schedule-cards--program .session-tile__foot { margin-block-start: 0; padding-block-start: 0; border: 0; }
+  .schedule-cards--program:not(:is([data-cards='sketch'], [data-cards='soft-shadow']) *) .session-tile { padding: 0; border: 0; background: none; }
+
+  /* ---- A session's own page */
+  [data-theme='playbill'] .session-head { display: grid; justify-items: center; text-align: center; }
+  [data-theme='playbill'] .session-head > :first-child { justify-self: stretch; flex-direction: column; align-items: center; row-gap: var(--space-sm); }
+  [data-theme='playbill'] .session-head h1 { font-size: min(clamp(2.25rem, 4.6vw, 3.75rem), max(1.25rem, 100cqi / (var(--title-word-chars, 1) * .6))); line-height: 1.1; text-wrap: balance; }
+  [data-theme='playbill'] .session-head > .session-head__when { font-size: 1.125rem; color: rgb(var(--color-text-primary-rgb)); }
+  [data-theme='playbill'] .session-head__when .font-mono { font-family: inherit; }
+  /* Under a centered heading a short line is in the middle. A text that fills
+     the column starts at its edge. */
+  [data-theme='playbill'] .session-head ~ p,
+  [data-theme='playbill'] .session-head ~ div:has(> .session-actions),
+  [data-theme='playbill'] article.space-y-md[data-page-look] p { inline-size: fit-content; margin-inline: auto; }
+  [data-theme='playbill'] article.space-y-md[data-page-look] p { text-align: center; }
+}
+@media screen and (max-width: 39.99rem) {
+  [data-home-form='title-page'] .logo-wall > li,
+  [data-home-form='title-page'] .logo-wall > li:has(> .logo-wall__mark) { flex-basis: 100%; }
+  [data-home-form='title-page'] .logo-wall__mark { max-inline-size: 14rem; }
+  /* The three figures share one row, so a count that arrives late moves nothing. */
+  [data-home-form='title-page'] .home-figures { gap: var(--space-2xs) var(--space-sm); }
+  [data-home-form='title-page'] .home-figure { font-size: 1.75rem; }
+  [data-home-form='title-page'] .home-figures dt { font-size: 1rem; }
+  [data-home-form='title-page'] .page-section .section-head > .folio:not(.section-head__folio) { font-size: 1.25rem; }
+  /* The dates, then the place, each on its line. */
+  [data-home-form='title-page'] .event-hero--page .event-hero__dateline { flex-direction: column; align-items: center; gap: 0; }
+  [data-home-form='title-page'] .event-hero--page .event-hero__dateline > [aria-hidden] { display: none; }
+}
+@media screen and (min-width: 40rem) {
+  [data-theme='playbill'] [data-page-look] .portrait-shelf__plate > div > h2, .schedule-cards--program .session-tile__lead .session-tile__title { flex: 1 1 auto; min-inline-size: 0; margin: 0 0 0 -4px; padding-inline: 4px 1.5rem; overflow-x: clip; }
+  [data-theme='playbill'] [data-page-look] .portrait-shelf__plate > div > h2::after, .schedule-cards--program .session-tile__lead .session-tile__title::after { content: ''; display: inline-block; inline-size: 100%; margin-inline: var(--space-xs) calc(-100% - var(--space-xs)); border-block-end: var(--program-dots); }
+  [data-home-form='title-page'] .home-days .home-day br { display: none; }
+  [data-home-form='title-page'] .home-days .home-day time { margin-inline-end: 1em; }
+  [data-home-form='title-page'] .info-cards > .site-card .definition-list__pair { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: var(--space-lg); align-items: baseline; text-align: start; }
+  [data-home-form='title-page'] .info-cards .definition-list__pair > dt { text-align: end; }
+  [data-home-form='title-page'] .info-cards > .site-card .definition-list__pair > dd { grid-column: 2; }
+  [data-home-form='title-page'] .timeline__entry { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: var(--space-lg); align-items: baseline; text-align: start; }
+  [data-home-form='title-page'] .timeline__entry .timeline__figure,
+  [data-home-form='title-page'] .timeline__entry:nth-child(even) .timeline__figure { order: 0; text-align: end; }
+
+  [data-theme='playbill'] [data-page-look] .portrait-shelf__plate > div:not(.portrait-shelf__frame) { display: flex; align-items: last baseline; gap: 0 var(--space-xs); margin: 0; }
+  [data-theme='playbill'] [data-page-look] .portrait-shelf__plate > div > .specimen-label { flex: 0 1 auto; max-inline-size: 60%; margin: 0; text-align: end; }
+
+  .schedule-cards--program .session-tile__lead { display: flex; align-items: last baseline; }
+  .schedule-cards--program .session-tile__credit { flex: 0 1 auto; max-inline-size: 50%; justify-content: flex-end; text-align: end; }
+  .schedule-cards--program .session-tile__keep { align-self: flex-start; }
+}
+@media screen and (min-width: 64rem) {
+  /* An open program: the picture and the title page side by side. */
+  [data-home-form='title-page'] .event-hero--page.event-hero--illustrated { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  [data-home-form='title-page'] .event-hero--page .event-hero__figure > .event-hero__media { aspect-ratio: auto; min-block-size: 32rem; }
+}

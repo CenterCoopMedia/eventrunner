@@ -104,6 +104,22 @@ describe('the schedule grid', () => {
     expect(cell).toHaveTextContent('B · Sustainability');
   });
 
+  it('tells a style which format each session has', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <ScheduleGrid
+          day={DAY}
+          entries={withCallingPoints(SESSIONS.map((session) => ({ ...session, type: session.id === 'money' ? 'workshop' : 'talk' })))}
+          by="room"
+          eventConfig={EVENT}
+          typeSlots={new Map([['talk', 1], ['workshop', 2]])}
+        />
+      </MemoryRouter>,
+    );
+    const slot = (id) => container.querySelector(`h3#${id}`).closest('.schedule-grid__entry').dataset.typeSlot;
+    expect([slot('plenary'), slot('money')]).toEqual(['1', '2']);
+  });
+
   it('keeps the recorded walk on a stop that stands in its own room', () => {
     const venue = {
       places: [{ id: 'b', name: 'Room B' }, { id: 'c', name: 'Room C' }],

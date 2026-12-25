@@ -830,6 +830,303 @@ Choose how a table is ruled.
 - **Ruled head**: Closes the head with a strong rule and rules the rows at the hairline, with no column rules.
 - **Full grid**: Rules the rows and the columns at the hairline, with the head closed at the width the style sets.
 
+## Listings
+
+`data-theme="listings"`
+
+A broadcast guide: Condensed bold headlines on solid plates, and every block set as a line with its label at the left.
+
+Use this style for media events, broadcast conferences and public media gatherings.
+
+| | |
+|---|---|
+| Headings | `archivo-condensed` |
+| Body | `plex-sans` |
+| Data | `plex-sans` |
+| Figures and code | `plex-mono` |
+| Corners | sharp |
+| Surface | flat |
+| Density | tight |
+| Illustrations | none |
+
+**schema-note.** Defines one complete site style. The file supplies two color palettes, four font roles, shape, texture, density, a default illustration set, and curated options.
+
+**story.** Design rationale: docs/plans/2026-09-10-design-vocabulary-expansion.md, section 6, and eventrunner #550.
+
+**palette-note.** Color channels use [r, g, b] numbers. The generator writes RGB triples. The dark palette is authored separately.
+
+**palette-words-light.** studio white, desk grey, control-room navy, tally orange, tube amber
+
+**palette-words-dark.** control-room navy, monitor blue-black, phosphor white, tally amber
+
+**font-note.** Archivo Condensed in bold for names, times and labels, as on a broadcast graphic. IBM Plex Sans for reading, with its figures in line.
+
+**home-form-note.** The home page of this style has one arrangement of its own, for both card looks (siteLookListings.css).
+
+**site-style-note.** Session cards, so that the schedule of this style is a listings grid: time across and one line for each room (ListingsGrid.jsx).
+
+**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The event name stands on a solid plate at the foot of the picture, the dates on a strip under it. Dates, history and rooms are lines: a solid label cell, then the program.
+
+### Heading face: `headingFace`
+
+Choose the headline typeface.
+
+- **Archivo bold condensed** *(default)*: Uses the condensed sans-serif of broadcast graphics. A long name then fits on its plate.
+- **IBM Plex Sans**: Uses the same sans-serif as the text, for a quieter guide.
+- **Overpass**: Uses the wide sans-serif of road signs for short names.
+
+### Header style: `nameplate`
+
+Choose the header layout.
+
+- **Rule-bounded bar** *(default)*: Places the event name at the left and dates at the right. A strong rule closes the header.
+- **Open bar**: Places the event name at the left with no rule below the header.
+- **Stacked with a deck**: Places the event name above a short factual description. A hairline rule closes the header.
+
+### Schedule style: `component`
+
+Choose the schedule row style.
+
+- **Hairline row** *(default)*: Uses one row for the title, time, track, and speaker. Hairline rules separate the rows.
+- **Lead and rest**: Makes the first session larger than the remaining sessions. Use it when one session must lead the list.
+
+### Long read opening: `longReadOpening`
+
+Choose how the first paragraph of a Long read page opens.
+
+- **Drop cap**: Enlarges the first letter of the first paragraph to the height of three lines, in the heading typeface.
+- **Standfirst** *(default)*: Sets the first paragraph at the lead size, as a summary of the page.
+- **Plain**: Keeps the first paragraph at body size with no drop cap.
+
+### Quote device: `quote`
+
+Choose how a quoted sentence is set.
+
+- **Ruled with an opening mark**: Sets the quote between strong rules with a large opening mark in the heading typeface.
+- **Side rule** *(default)*: Sets the quote beside one strong rule with no rules above or below; the quotation marks sit inline around the sentence.
+- **Opening mark only**: Sets the quote with the large opening mark and no rules.
+
+### Directory style: `directory`
+
+Choose how the speaker shelf and the attendee index are set.
+
+- **Portrait shelf** *(default)*: Sets square portraits on the alternate ground, ruled at the hairline.
+- **Tall portraits**: Sets portraits at three by four, like a profile picture in a print feature.
+
+### Section boundary: `sectionBoundary`
+
+Choose how a section heading is ruled and labelled.
+
+- **Rule and folio**: Draws the section rule with the folio at the far end of the heading line.
+- **Rule only** *(default)*: Draws the section rule and hides the folio beside the heading.
+- **Folio in the margin**: Places the folio where the margin column opens beside the text measure on wide screens. On narrow screens it returns to the end of the line.
+
+### Table rules: `tableRules`
+
+Choose how a table is ruled.
+
+- **Hairline rows**: Rules the rows and the head at the hairline and draws no column rules.
+- **Ruled head** *(default)*: Closes the head with a strong rule and rules the rows at the hairline, with no column rules.
+- **Full grid**: Rules the rows and the columns at the hairline, with the head closed at the width the style sets.
+
+## Playbill
+
+`data-theme="playbill"`
+
+A theater program: A centered title page in a warm serif beside the picture, and the event as a running order with dotted lines.
+
+Use this style for performing arts events, festivals, awards evenings and community celebrations.
+
+| | |
+|---|---|
+| Headings | `young-serif` |
+| Body | `serif-editorial` |
+| Data | `serif-editorial` |
+| Figures and code | `plex-mono` |
+| Corners | sharp |
+| Surface | flat |
+| Density | airy |
+| Illustrations | none |
+
+**schema-note.** Defines one complete site style. The file supplies two color palettes, four font roles, shape, texture, density, a default illustration set, and curated options.
+
+**story.** Design rationale: docs/plans/2026-09-10-design-vocabulary-expansion.md, section 6, and eventrunner #550.
+
+**palette-note.** Color channels use [r, g, b] numbers. The generator writes RGB triples. The dark palette is authored separately.
+
+**palette-words-light.** rose program paper, velvet red, ink plum, brass, bottle green
+
+**palette-words-dark.** house-lights-down plum, footlight gold, ivory, rose, pale brass
+
+**font-note.** Young Serif for names and headings, as on a playhouse poster. Source Serif 4 for reading, with its figures in line.
+
+**home-form-note.** The home page of this style has one arrangement of its own, for both card looks (siteLookPlaybill.css).
+
+**site-style-note.** Session cards, so that the schedule of this style is a running order: the title, a dotted line, then the time and the room (siteLookPlaybill.css).
+
+**tokens-note.** Remaps existing tier 2 and tier 3 tokens. The event name stands on a centered title page beside the picture. Days, facts and people are lines of a program: a name, a dotted line, then the detail.
+
+### Heading face: `headingFace`
+
+Choose the headline typeface.
+
+- **Young Serif** *(default)*: Uses the heavy, warm serif of a playhouse poster.
+- **Caslon display**: Uses a fine serif with strong contrast for a formal evening.
+- **Baskerville**: Uses a wide, even serif for short names.
+
+### Header style: `nameplate`
+
+Choose the header layout.
+
+- **Centered title** *(default)*: Centers the event name above its dates. A hairline rule closes the header.
+- **Rule-bounded bar**: Places the event name at the left and dates at the right. A strong rule closes the header.
+- **Open bar**: Places the event name at the left with no rule below the header.
+
+### Schedule style: `component`
+
+Choose the schedule row style.
+
+- **Hairline row** *(default)*: Uses one row for the title, time, track, and speaker. Hairline rules separate the rows.
+- **Lead and rest**: Makes the first session larger than the remaining sessions. Use it when one session must lead the list.
+
+### Long read opening: `longReadOpening`
+
+Choose how the first paragraph of a Long read page opens.
+
+- **Drop cap**: Enlarges the first letter of the first paragraph to the height of three lines, in the heading typeface.
+- **Standfirst** *(default)*: Sets the first paragraph at the lead size, as a summary of the page.
+- **Plain**: Keeps the first paragraph at body size with no drop cap.
+
+### Quote device: `quote`
+
+Choose how a quoted sentence is set.
+
+- **Ruled with an opening mark**: Sets the quote between strong rules with a large opening mark in the heading typeface.
+- **Side rule** *(default)*: Sets the quote beside one strong rule with no rules above or below; the quotation marks sit inline around the sentence.
+- **Opening mark only**: Sets the quote with the large opening mark and no rules.
+
+### Directory style: `directory`
+
+Choose how the speaker shelf and the attendee index are set.
+
+- **Portrait shelf** *(default)*: Sets square portraits on the alternate ground, ruled at the hairline.
+- **Tall portraits**: Sets portraits at three by four, like a profile picture in a print feature.
+
+### Section boundary: `sectionBoundary`
+
+Choose how a section heading is ruled and labelled.
+
+- **Rule and folio**: Draws the section rule with the folio at the far end of the heading line.
+- **Rule only** *(default)*: Draws the section rule and hides the folio beside the heading.
+- **Folio in the margin**: Places the folio where the margin column opens beside the text measure on wide screens. On narrow screens it returns to the end of the line.
+
+### Table rules: `tableRules`
+
+Choose how a table is ruled.
+
+- **Hairline rows**: Rules the rows and the head at the hairline and draws no column rules.
+- **Ruled head** *(default)*: Closes the head with a strong rule and rules the rows at the hairline, with no column rules.
+- **Full grid**: Rules the rows and the columns at the hairline, with the head closed at the width the style sets.
+
+## Mosaic
+
+`data-theme="mosaic"`
+
+A wall of flat color tiles drawn from the event's own colors, with condensed bold headlines and square corners.
+
+Use this style for festivals, community events and build weeks, also when you have no photos.
+
+| | |
+|---|---|
+| Headings | `archivo-condensed` |
+| Body | `libre-franklin` |
+| Data | `libre-franklin` |
+| Figures and code | `libre-franklin` |
+| Corners | sharp |
+| Surface | flat |
+| Density | comfortable |
+| Illustrations | none |
+
+**schema-note.** Defines one complete site style. The file supplies two color palettes, four font roles, shape, texture, density, a default illustration set, and curated options.
+
+**story.** Design rationale: eventrunner #1903.
+
+**palette-note.** Color channels use [r, g, b] numbers. The generator writes RGB triples. The dark palette is authored separately.
+
+**palette-words-light.** chalk white, pale clay, deep bottle green, brick red, teal glaze, honey glaze
+
+**palette-words-dark.** kiln green, slate green, chalk, coral glaze, honey glaze
+
+**font-note.** Archivo Condensed in bold for names, days and figures. Libre Franklin for reading and for times.
+
+**home-form-note.** The home page of this style has one arrangement of its own, for both card looks (siteLookMosaic.css).
+
+**site-style-note.** Session cards, so that each session is a tile in the color of its format.
+
+**tokens-note.** Remaps existing tier 2 and tier 3 tokens. No outline and no shadow: a block is told from the page by its color. Every tile takes its color from the palette in siteLookMosaic.css.
+
+### Heading face: `headingFace`
+
+Choose the headline typeface.
+
+- **Archivo bold condensed** *(default)*: Uses a condensed bold sans-serif. A long name then stays large beside the tiles.
+- **Libre Franklin**: Uses the same sans-serif as the text, for a calmer page.
+- **Overpass**: Uses the wide, round sans-serif of road signs for short names.
+
+### Header style: `nameplate`
+
+Choose the header layout.
+
+- **Rule-bounded bar**: Places the event name at the left and dates at the right. A strong rule closes the header.
+- **Open bar** *(default)*: Places the event name at the left with no rule below the header.
+- **Stacked with a deck**: Places the event name above a short factual description. A hairline rule closes the header.
+
+### Schedule style: `component`
+
+Choose the schedule row style.
+
+- **Hairline row** *(default)*: Uses one row for the title, time, track, and speaker. Hairline rules separate the rows.
+- **Lead and rest**: Makes the first session larger than the remaining sessions. Use it when one session must lead the list.
+
+### Long read opening: `longReadOpening`
+
+Choose how the first paragraph of a Long read page opens.
+
+- **Drop cap**: Enlarges the first letter of the first paragraph to the height of three lines, in the heading typeface.
+- **Standfirst** *(default)*: Sets the first paragraph at the lead size, as a summary of the page.
+- **Plain**: Keeps the first paragraph at body size with no drop cap.
+
+### Quote device: `quote`
+
+Choose how a quoted sentence is set.
+
+- **Ruled with an opening mark**: Sets the quote between strong rules with a large opening mark in the heading typeface.
+- **Side rule** *(default)*: Sets the quote beside one strong rule with no rules above or below; the quotation marks sit inline around the sentence.
+- **Opening mark only**: Sets the quote with the large opening mark and no rules.
+
+### Directory style: `directory`
+
+Choose how the speaker shelf and the attendee index are set.
+
+- **Portrait shelf** *(default)*: Sets square portraits on the alternate ground, ruled at the hairline.
+- **Tall portraits**: Sets portraits at three by four, like a profile picture in a print feature.
+
+### Section boundary: `sectionBoundary`
+
+Choose how a section heading is ruled and labelled.
+
+- **Rule and folio**: Draws the section rule with the folio at the far end of the heading line.
+- **Rule only** *(default)*: Draws the section rule and hides the folio beside the heading.
+- **Folio in the margin**: Places the folio where the margin column opens beside the text measure on wide screens. On narrow screens it returns to the end of the line.
+
+### Table rules: `tableRules`
+
+Choose how a table is ruled.
+
+- **Hairline rows**: Rules the rows and the head at the hairline and draws no column rules.
+- **Ruled head** *(default)*: Closes the head with a strong rule and rules the rows at the hairline, with no column rules.
+- **Full grid**: Rules the rows and the columns at the hairline, with the head closed at the width the style sets.
+
 ## NC Local
 
 `data-theme="nclocal"`

@@ -87,16 +87,16 @@ export function roomColumns(sessions, eventConfig) {
  * The views a day can be read in (#1735). A grid needs a second axis: the
  * event's tracks, or at least two rooms. It reads the whole day, so searching
  * or filtering never takes the picked view away. The loading frame draws the
- * same choices (components/PageShape.jsx), so change both. A style that draws
- * the rooms as a floor plan offers that view first.
+ * same choices (components/PageShape.jsx), so change both. A style with a
+ * room view of its own offers that view first.
  */
-export function scheduleViewOptions(daySessions, eventConfig, text, { floorPlan = false } = {}) {
+export function scheduleViewOptions(daySessions, eventConfig, text, { roomsFirst = false } = {}) {
   const options = [
     { value: 'list', label: text('List', 'Lista') },
     ...(resolveTracks(eventConfig).length > 0 ? [{ value: 'track', label: text('By track', 'Por tema') }] : []),
     ...(roomColumns(daySessions, eventConfig).columns.length > 1 ? [{ value: 'room', label: text('By room', 'Por sala') }] : []),
   ];
-  return floorPlan ? options.sort((a, b) => (b.value === 'room') - (a.value === 'room')) : options;
+  return roomsFirst ? options.sort((a, b) => (b.value === 'room') - (a.value === 'room')) : options;
 }
 
 /**

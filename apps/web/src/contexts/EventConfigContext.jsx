@@ -345,7 +345,7 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // the admin preview writes the attribute through, so all four agree by
   // construction.
   const texture = resolveShape(appliedThemeDoc).texture;
-  useEffect(() => {
+  useBeforePaint(() => {
     if (texture) document.documentElement.dataset.texture = texture;
     else delete document.documentElement.dataset.texture;
   }, [texture]);
@@ -356,7 +356,7 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // <article> (components/SystemPage.jsx), and the [data-density] block
   // nearest an element is the one that wins for it.
   const density = resolveShape(appliedThemeDoc).density;
-  useEffect(() => {
+  useBeforePaint(() => {
     if (density) document.documentElement.dataset.density = density;
     else delete document.documentElement.dataset.density;
   }, [density]);
@@ -372,7 +372,11 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // A document that names no preset gets no data-theme attribute at all, so
   // it keeps rendering the attribute-free baseline — which is exactly what
   // it rendered before presets existed.
-  useEffect(() => {
+  //
+  // Every root attribute here is written before the browser paints: a style's
+  // own rules select on data-theme, and a page that drew first without it
+  // moved when the attribute arrived (issue 550).
+  useBeforePaint(() => {
     const root = document.documentElement;
     const { theme, motifSet, noHyphenation, imageTreatment, themeOptions } = resolveRootAttributes(appliedThemeDoc);
     if (theme) root.dataset.theme = theme;
@@ -401,7 +405,7 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // document last written whole, like the root attributes above, so a new
   // mode never lands on the old style while the overlay waits.
   const mode = appliedThemeDoc.mode;
-  useEffect(() => startModeSync(mode), [mode]);
+  useBeforePaint(() => startModeSync(mode), [mode]);
 
   const liveDataReady = (demoMode || CONFIG_DOC_IDS.every((docId) => settled.includes(docId)))
     && (runtimeThemeDoc == null || runtimeThemeDoc === appliedThemeDoc || runtimeThemeDoc === fallbackThemeDoc);

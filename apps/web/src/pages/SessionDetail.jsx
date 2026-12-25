@@ -137,7 +137,7 @@ export default function SessionDetail() {
           {text('← Back to the schedule', '← Volver al programa')}
         </Link>
       </p>
-      <header>
+      <header className="session-head">
         <div className="[container-type:inline-size] flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
           <h1 lang={session.publicLanguage} style={{ '--title-word-chars': longestWord(session.title) }} className="title-fits-words font-heading font-semibold text-text-primary">{session.title}</h1>
           <SessionFormat format={session.type} />
@@ -148,7 +148,7 @@ export default function SessionDetail() {
             {text('This session is cancelled. It will not take place.', 'Esta sesión está cancelada. No se realizará.')}
           </p>
         ) : null}
-        <p className="mt-2xs font-data text-caption text-text-secondary">
+        <p className="session-head__when mt-2xs font-data text-caption text-text-secondary">
           {day ? <span>{dayLabel(day.label, language)}</span> : null}
           {day && range ? ' · ' : null}
           {range ? (
@@ -166,7 +166,7 @@ export default function SessionDetail() {
           ) : null}
         </p>
         {room ? (
-          <p className="mt-2xs font-data text-caption text-text-secondary">{room}</p>
+          <p className="session-head__when mt-2xs font-data text-caption text-text-secondary">{room}</p>
         ) : null}
         {range ? <ZoneSwitch zoneSwitch={zoneSwitch} /> : null}
         <SpeakerNames speakers={speakerNames} features={features} />

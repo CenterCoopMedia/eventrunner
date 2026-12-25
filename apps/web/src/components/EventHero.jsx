@@ -53,9 +53,16 @@ export default function EventHero({
   accentWords = '',
   accentOwnLine,
   scrollCueTarget = null,
-  // Gallery (#550): the name and dates stand above the picture, and the rest
-  // hangs beside it on a label that names the event again, for the eye only.
-  wallLabel = false,
+  // A style's own arrangement (#550). 'wall-label', Gallery: the name and dates
+  // stand above the picture, and the rest hangs beside it on a label that names
+  // the event again, for the eye only. 'lower-third', Listings: the name and
+  // dates stand on solid plates at the picture's foot, the rest under them.
+  // 'title-page', Playbill: all the words are on a page of their own beside the
+  // picture, as in an open program.
+  // 'tiles', Mosaic: the words stand on a color beside the picture. Where there
+  // is none, a wall of tiles has its place (siteLookMosaic.css), and the name's
+  // length picks one of the twelve walls.
+  form = null,
   // config/theme.mode: a dark page shows the block's darkUrl (#2055).
   modePolicy,
   children,
@@ -92,10 +99,13 @@ export default function EventHero({
   // whatever the photograph (lib/backgroundOverlay.js).
   const shownLayout = src && !compact ? layout : 'split';
   const fullImage = shownLayout === 'image';
-  const label = wallLabel && shownLayout === 'split';
+  const label = form === 'wall-label' && shownLayout === 'split';
+  const third = form === 'lower-third' && shownLayout === 'split';
+  const titlePage = form === 'title-page' && shownLayout === 'split';
+  const tiles = form === 'tiles' && shownLayout === 'split';
   // Over a full-width photo a caption is plain text below it: hover and
   // overlay captions stay with the split layout.
-  const placement = shownLayout !== 'split' && ['hover', 'overlay'].includes(image?.captionMode)
+  const placement = (shownLayout !== 'split' || third || titlePage) && ['hover', 'overlay'].includes(image?.captionMode)
     ? { ...image, captionMode: 'below' } : image;
   const rootRef = useRef(null);
   const scrim = useOverlayOpacity(rootRef, fade, fullImage);
@@ -131,6 +141,7 @@ export default function EventHero({
   if (compact) return figure ? (
     <div className="event-hero event-hero--illustrated event-hero--compact">{figure}</div>
   ) : null;
+  const words = movement !== 'off' || accent ? revealWords(name, { accent, accentWords, ownLine: accentOwnLine }) : name;
   const details = (
     <>
       {typeof tagline === 'string' && tagline.trim() ? <p className="event-hero__tagline font-body">{tagline}</p> : null}
@@ -139,7 +150,8 @@ export default function EventHero({
   );
   // The wall's title is as large as its one line allows. It gets smaller for
   // its longest word, but not below a readable size (siteLook.css).
-  const wordStyle = label ? { '--hero-title-chars': Math.max(8, nameText.trim().length), '--hero-title-word-chars': Math.max(4, ...nameWords.map((word) => word.length)) } : undefined;
+  const wordStyle = label ? { '--hero-title-chars': Math.max(8, nameText.trim().length), '--hero-title-word-chars': Math.max(4, ...nameWords.map((word) => word.length)) }
+    : tiles ? { '--tile-wall': nameText.length } : undefined;
   return (
     <div
       ref={rootRef}
@@ -150,6 +162,9 @@ export default function EventHero({
         night ? 'event-hero--night' : '',
         LAYOUT_CLASSES[shownLayout] ?? '',
         label ? 'event-hero--label' : '',
+        third ? 'event-hero--third' : '',
+        titlePage ? 'event-hero--page' : '',
+        tiles ? 'event-hero--tiles' : '',
       ].filter(Boolean).join(' ')}
     >
       {fullImage ? <div className="event-hero__scrim" aria-hidden="true" style={{ opacity: scrim }} />
@@ -161,7 +176,7 @@ export default function EventHero({
         {showLogo ? (
           <img key={logoRetry.attempt} className="event-hero__logo mb-sm block" src={logo} width={logoSize?.width} height={logoSize?.height} alt="" style={logoRetry.held ? { visibility: 'hidden' } : undefined} onError={logoRetry.onError} />
         ) : null}
-        {name ? <Name id={nameId} className={`event-hero__title font-heading${lineChars ? ' event-hero__title--fit-line' : ''}${nameHidden ? ' sr-only' : ''}`} style={lineChars ? { '--hero-title-line-chars': lineChars } : undefined}>{movement !== 'off' || accent ? revealWords(name, { accent, accentWords, ownLine: accentOwnLine }) : name}</Name> : null}
+        {name ? <Name id={nameId} className={`event-hero__title font-heading${lineChars ? ' event-hero__title--fit-line' : ''}${nameHidden ? ' sr-only' : ''}`} style={lineChars ? { '--hero-title-line-chars': lineChars } : undefined}>{third ? <span>{words}</span> : words}</Name> : null}
         {dates || place ? (
           <p className="event-hero__dateline font-data">
             {dates ? <span>{dates}</span> : null}
@@ -177,7 +192,7 @@ export default function EventHero({
             </div>
             {details}
           </div>
-        ) : details}
+        ) : third ? <div className="event-hero__under">{details}</div> : details}
         {movement !== 'off' && scrollCueTarget ? <ScrollCue target={scrollCueTarget} /> : null}
       </div>
     </div>

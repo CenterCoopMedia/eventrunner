@@ -43,10 +43,10 @@ export function groupByStart(entries) {
 }
 
 export default function ScheduleCards({
-  entries, eventConfig, features, bookmarkedIds, backIssue, countsById, now, typeSlots, ranked = false,
+  entries, eventConfig, features, bookmarkedIds, backIssue, countsById, now, typeSlots, ranked = false, program = false,
 }) {
   return (
-    <ol data-schedule-results="" className="schedule-cards">
+    <ol data-schedule-results="" className={program ? 'schedule-cards schedule-cards--program' : 'schedule-cards'}>
       {(ranked ? rankedRows(entries) : groupByStart(entries)).map((group) => {
         return (
           <li key={group.key} className="schedule-slot">
@@ -55,6 +55,8 @@ export default function ScheduleCards({
               {group.entries.map((entry) => (
                 <SessionTile
                   key={entry.session.id}
+                  underStart={program}
+                  credit={program}
                   session={entry.session}
                   eventConfig={eventConfig}
                   features={features}
