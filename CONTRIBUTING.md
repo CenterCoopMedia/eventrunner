@@ -53,7 +53,7 @@ npm test
 npm run test:rules   # needs Java 25+ for the Firebase emulators
 ```
 
-The Firebase CLI is `firebase-tools` 16, a root devDependency, so `npx firebase` and `npm run firebase -- …` run the pinned version. Version 16 does not start the emulators on Java below 25.
+The Firebase CLI is `firebase-tools` 16, a root devDependency, so `npx firebase` and `npm run firebase -- …` run the pinned version. Version 16 does not start the emulators on Java below 25. Local runs keep the emulator files in `~/.cache/firebase/emulators-eventrunner`, so a project with another `firebase-tools` version does not delete them. Start emulators with `npm run firebase -- …`: `npx firebase` uses the folder that all projects share. `FIREBASE_EMULATORS_PATH` sets another folder.
 
 No `.env` and no cloud credentials are required for any of these — `test:rules` starts local Firestore and Storage emulators against a `demo-*` project id.
 

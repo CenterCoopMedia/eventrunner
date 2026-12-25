@@ -1,11 +1,12 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { PORT_SLOTS, freePorts, parseArgs, runAppUrl, runConfig, runEnv, runPorts, runTmpdir } = require('./emulators.cjs');
+const { PORT_SLOTS, emulatorFolderEnv, freePorts, parseArgs, runAppUrl, runConfig, runEnv, runPorts, runTmpdir } = require('./emulators.cjs');
 
 const BASE = {
   functions: { source: 'functions' },
@@ -40,6 +41,26 @@ test('a pin outside 1 to 65535, or one port pinned twice, stops the run', () => 
   assert.throws(() => runConfig(BASE, { HUB_EMULATOR_PORT: 'x' }, FREE), /HUB_EMULATOR_PORT/);
   assert.throws(() => runConfig(BASE, { AUTH_EMULATOR_PORT: '9000', UI_EMULATOR_PORT: '9000' }, FREE), /both pin port 9000/);
   assert.throws(() => runConfig(BASE, {}, FREE.slice(1)), /needs 12 free ports/);
+});
+
+test('emulator files stay apart from other projects, and a GitHub job keeps the cached default folder', () => {
+  const own = path.join(os.homedir(), '.cache', 'firebase', 'emulators-eventrunner');
+  assert.deepEqual(emulatorFolderEnv({}), { FIREBASE_EMULATORS_PATH: own });
+  assert.deepEqual(emulatorFolderEnv({ CI: 'true' }), { FIREBASE_EMULATORS_PATH: own });
+  assert.deepEqual(emulatorFolderEnv({ GITHUB_ACTIONS: 'true' }), {});
+  assert.deepEqual(emulatorFolderEnv({ GITHUB_ACTIONS: 'true', FIREBASE_EMULATORS_PATH: '/chosen' }), { FIREBASE_EMULATORS_PATH: '/chosen' });
+});
+
+test('npm run firebase runs the pinned CLI with that folder', () => {
+  const root = path.resolve(__dirname, '../..');
+  assert.equal(require('../../package.json').scripts.firebase, 'node scripts/dev/firebase.cjs');
+  const env = { ...process.env };
+  delete env.FIREBASE_EMULATORS_PATH;
+  delete env.GITHUB_ACTIONS;
+  const run = (...args) => execFileSync(process.execPath, args, { cwd: root, env, encoding: 'utf8' }).trim();
+  assert.equal(run('scripts/dev/firebase.cjs', '--version'), require('firebase-tools/package.json').version);
+  const read = "process.argv = [process.argv[0], 'x', '--version']; process.on('exit', () => console.log(process.env.FIREBASE_EMULATORS_PATH)); require('./scripts/dev/firebase.cjs');";
+  assert.match(run('-e', read), /emulators-eventrunner/);
 });
 
 test('tests read the hosts of the run, and firebase.json outside one', () => {
