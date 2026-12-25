@@ -562,7 +562,7 @@ export default function AdminAttendees() {
   }
 
   // A decline and a revocation are one endpoint: the server picks by the status.
-  const canDecline = (row) => requests && !canRevoke(row) && isWaitingRequest(row);
+  const canDecline = (row) => requests && isWaitingRequest(row);
 
   const nameCell = (row) => (
     <span className="flex min-w-0 flex-col">

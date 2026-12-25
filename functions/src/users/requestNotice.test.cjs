@@ -22,10 +22,11 @@ function site({ event = EVENT, features = {}, env = {} } = {}) {
     alerts,
     ask: (at, overrides = {}) => db.collection('users').doc(`person-${people += 1}`)
       .set({ registrationStatus: 'pending', speakerId: null, role: 'attendee', createdAt: new Date(at), ...overrides }),
-    pass: (at) => runRequestNotice({
-      db, env, now: () => at,
+    pass: (at, deps = {}) => runRequestNotice({
+      db, env, now: () => at, log: { error() {} },
       getConfig: async () => ({ event, features, tierA: { siteUrl: 'https://event.example.org' } }),
       notifyOperator: async (alert) => { alerts.push(alert); return { delivered: true }; },
+      ...deps,
     }),
   };
 }
@@ -52,6 +53,34 @@ test('the Owners hear of new requests at most once a day, and of each request on
   assert.equal(alerts.length, 2);
 });
 
+test('two passes together send one email, and a record saved late still counts', async () => {
+  const { ask, pass, alerts } = site();
+  await ask(T0 - 10 * 60_000);
+  await ask(T0 - 60_000);
+  const outcomes = await Promise.all([pass(T0), pass(T0)]);
+  assert.deepEqual(outcomes.map(({ outcome }) => outcome).sort(), ['sent', 'waits']);
+  assert.equal(alerts[0].title, '1 person asked to attend');
+  // Created before the first pass, and saved after it.
+  await ask(T0 - 2 * 60_000);
+  await pass(T0 + 25 * HOUR);
+  assert.equal(alerts[1].title, '2 people asked to attend');
+});
+
+test('an email that did not go out is logged, and does not repeat each hour', async () => {
+  const { ask, pass } = site();
+  const errors = [];
+  let tries = 0;
+  const deps = {
+    log: { error: (...args) => errors.push(args) },
+    notifyOperator: async () => { tries += 1; return { delivered: false, sink: 'email', error: 'mail service down' }; },
+  };
+  await ask(T0 - 10 * 60_000);
+  assert.equal((await pass(T0, deps)).outcome, 'not-sent');
+  assert.equal((await pass(T0 + HOUR, deps)).outcome, 'waits');
+  assert.equal(tries, 1);
+  assert.deepEqual(errors[0][1], { count: 1, error: 'mail service down' });
+});
+
 test('nothing goes out where a new account is not a request, or after the event', async () => {
   for (const options of [
     { event: { ...EVENT, registration: { registerAt: 'link' } } },
@@ -62,7 +91,7 @@ test('nothing goes out where a new account is not a request, or after the event'
     { event: null },
   ]) {
     const { db, ask, pass, alerts } = site(options);
-    await ask(T0 - 60_000);
+    await ask(T0 - 10 * 60_000);
     assert.equal((await pass(T0)).outcome, 'off');
     assert.deepEqual(alerts, []);
     assert.equal(db.read('reminder_schedule_runs', 'requests'), undefined);

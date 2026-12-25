@@ -200,7 +200,7 @@ async function applyRevokeUser({ db, uid, seen, getConfig, env = process.env, no
       };
     }
     const retainedSpeakerAccess = current === 'pending' && data.removedSpeakerId != null;
-    const declines = !retainedSpeakerAccess && takesRequests && isWaitingRequest(data);
+    const declines = takesRequests && isWaitingRequest(data);
     if (!retainedSpeakerAccess && !isValidTransition(current, 'revoked', declines ? 'admin_decline' : 'admin_revocation')) {
       return {
         ok: false,

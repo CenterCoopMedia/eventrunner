@@ -8,8 +8,11 @@
  * from an earlier email is not named again. The Overview shows the full count.
  *
  * `reminder_schedule_runs/requests` holds `noticedThrough` (the requests up to
- * that time are done) and `noticedAt` (the last email). Both move before the email leaves, so a mail fault
- * cannot repeat the email each hour: the Email log shows an email that failed.
+ * that time are done) and `noticedAt` (the last email). One pass claims both in
+ * a transaction before the email leaves: two passes together send one email,
+ * and a mail fault cannot repeat it each hour. A lost email is logged.
+ * A pass leaves out the last five minutes: an account gets its time before its
+ * record is saved, and the next pass must still find a record saved late.
  * The first pass on a site looks back one hour only, so a site that already
  * has old requests gets no email about them.
  */
@@ -21,11 +24,12 @@ const { SITE_TEAM } = require('./lifecycle.cjs');
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+const SETTLE_MS = 5 * 60 * 1000;
 
 const dateOf = (value) => value.toDate?.() ?? new Date(value);
 
-/** @param {{ db: object, getConfig: () => Promise<object>, notifyOperator?: Function, env?: object, now?: () => number }} deps */
-async function runRequestNotice({ db, getConfig, notifyOperator, env = process.env, now = Date.now }) {
+/** @param {{ db: object, getConfig: () => Promise<object>, notifyOperator?: Function, env?: object, now?: () => number, log?: Pick<Console, 'error'> }} deps */
+async function runRequestNotice({ db, getConfig, notifyOperator, env = process.env, now = Date.now, log = console }) {
   const config = await getConfig();
   const nowMs = now();
   const takesRequests = takesRequestsToAttend(config?.event, {
@@ -37,23 +41,34 @@ async function runRequestNotice({ db, getConfig, notifyOperator, env = process.e
 
   const ref = db.collection('reminder_schedule_runs').doc('requests');
   const { noticedThrough, noticedAt } = (await ref.get()).data() ?? {};
+  const seen = noticedThrough ? dateOf(noticedThrough).getTime() : null;
   if (noticedAt && nowMs - dateOf(noticedAt).getTime() < DAY_MS) return { outcome: 'waits' };
-  const from = noticedThrough ? dateOf(noticedThrough) : new Date(nowMs - HOUR_MS);
-  const recent = await db.collection('users').where('createdAt', '>', from).get();
+  const from = new Date(seen ?? nowMs - HOUR_MS);
+  const through = new Date(nowMs - SETTLE_MS);
+  const recent = await db.collection('users').where('createdAt', '>', from).where('createdAt', '<=', through).get();
   const count = recent.docs.filter((doc) => isWaitingRequest(doc.data()) && doc.data().role !== SITE_TEAM).length;
   if (count === 0) {
-    if (!noticedThrough) await ref.set({ noticedThrough: from });
+    if (seen === null) await ref.set({ noticedThrough: from });
     return { outcome: 'nothing' };
   }
-  await ref.set({ noticedThrough: new Date(nowMs), noticedAt: new Date(nowMs) });
+  const claimed = await db.runTransaction(async (tx) => {
+    const current = (await tx.get(ref)).data()?.noticedThrough;
+    if ((current ? dateOf(current).getTime() : null) !== seen) return false;
+    tx.set(ref, { noticedThrough: through, noticedAt: new Date(nowMs) });
+    return true;
+  });
+  if (!claimed) return { outcome: 'waits' };
   const url = eventPageUrl(config, '/admin/attendees', env);
-  await notifyOperator({
+  const sent = await notifyOperator({
     kind: 'approval-required',
     title: count === 1 ? '1 person asked to attend' : `${count} people asked to attend`,
     summary: 'Approve or decline each request in Attendees. You get at most one of these emails a day.',
     ...(url ? { url: `${url}?status=pending` } : {}),
   });
-  return { outcome: 'sent' };
+  if (sent?.delivered) return { outcome: 'sent' };
+  // A site with no notifier (sink 'none') has nobody to tell.
+  if (sent?.sink !== 'none') log.error('the email about new requests to attend did not go out', { count, error: sent?.error ?? null });
+  return { outcome: 'not-sent' };
 }
 
 module.exports = { runRequestNotice };

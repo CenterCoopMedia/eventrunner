@@ -142,7 +142,7 @@ test.describe.serial('the event statistics endpoint', () => {
       const waiting = (await adminDb().collection('tickets').where('status', '==', 'valid').get()).docs.map((doc) => doc.data()).filter((ticket) => !ticket.claimedByUid).length;
       expect(stats.registrations).toEqual({
         ...users,
-        waiting: await countDocs('users', (data) => attendee(data) && data.registrationStatus === 'pending' && data.speakerId === null),
+        waiting: await countDocs('users', (data) => attendee(data) && data.registrationStatus === 'pending' && data.speakerId === null && data.removedSpeakerId == null),
         profileComplete: await countDocs('users', (data) => attendee(data) && data.profileComplete === true),
         pendingClaim: 0,
         pendingPaidClaim: 0,

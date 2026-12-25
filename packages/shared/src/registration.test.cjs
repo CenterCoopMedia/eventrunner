@@ -123,6 +123,7 @@ test('a new account is a request only where people register with an account', ()
   for (const other of [undefined, null, {}, { registration: { registerAt: 'link' } }]) assert.equal(takesRequestsToAttend(other), false);
   assert.equal(isWaitingRequest({ registrationStatus: 'pending', speakerId: null }), true);
   assert.equal(isWaitingRequest({ registrationStatus: 'pending', speakerId: 'spk_1' }), false);
+  assert.equal(isWaitingRequest({ registrationStatus: 'pending', speakerId: null, removedSpeakerId: 'spk_1' }), false);
   assert.equal(isWaitingRequest({ registrationStatus: 'approved' }), false);
   assert.equal(isWaitingRequest(null), false);
 });

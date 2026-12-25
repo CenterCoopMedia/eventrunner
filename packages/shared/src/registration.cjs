@@ -117,11 +117,12 @@ function takesRequestsToAttend(eventConfig, { features, ticketingProvider } = {}
 }
 
 /**
- * Whether this account's request waits for staff. A speaker has access
- * without an approval, so a speaker's account is not a request.
+ * Whether this account's request waits for staff. A speaker, and a removed
+ * speaker who kept the account (#1815), has access without an approval, so
+ * that account is not a request.
  */
 function isWaitingRequest(account) {
-  return account?.registrationStatus === 'pending' && account.speakerId == null;
+  return account?.registrationStatus === 'pending' && account.speakerId == null && account.removedSpeakerId == null;
 }
 
 /**
