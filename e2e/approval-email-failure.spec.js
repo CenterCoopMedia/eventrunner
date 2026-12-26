@@ -5,6 +5,8 @@
 import { test, expect } from './fixtures.mjs';
 import { ADMIN_EMAIL, adminAuth, adminDb, endTourAt, ensureUser, mailFileSize, signIn, taggedMailSince, waitForTaggedMail } from './helpers.mjs';
 
+test.use({ trace: 'off', screenshot: 'off' });
+
 const stamp = Date.now();
 const NAME = `Ines Marlow ${stamp}`;
 const EMAIL = `ines-${stamp}@example.test`;
@@ -29,6 +31,7 @@ test('staff see that the approval email failed, and send it again', async ({ pag
   await endTourAt(page, '/admin/attendees');
   await page.getByRole('searchbox', { name: 'Search attendees' }).fill(NAME);
   await page.getByRole('button', { name: `Approve ${NAME}` }).filter({ visible: true }).click();
+  await page.getByRole('dialog', { name: `Approve ${NAME}?` }).getByRole('button', { name: 'Confirm approval' }).click();
   await expect(page.getByText(`${NAME} is approved, but the email that tells them did not go out. Use Send again in the list.`)).toBeVisible({ timeout: 30_000 });
 
   const mark = page.getByText('Did not get the approval email').filter({ visible: true });

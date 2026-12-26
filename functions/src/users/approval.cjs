@@ -49,13 +49,18 @@
  */
 
 const { isValidTransition, isWaitingRequest, takesRequestsToAttend } = require('shared/registration');
+const { isCommerceOrderId } = require('shared/ticketCommerce');
+const { randomUUID } = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const { requireAdmin } = require('../core/auth.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
-const { internals: { GRANTS } } = require('../ticketing/resourceGrants.cjs');
+const { internals: { GRANTS, POLICIES } } = require('../ticketing/resourceGrants.cjs');
+const { internals: { TICKETS } } = require('../ticketing/index.cjs');
+const { ORDERS } = require('../ticketing/stripeCommerce.cjs');
 
 const USERS = 'users';
 
@@ -88,6 +93,30 @@ function readUid(value) {
   if (trimmed.length === 0 || trimmed.length > MAX_UID_LEN) return null;
   if (trimmed.includes('/')) return null;
   return trimmed;
+}
+
+/** Ticket or speaker access can change while the approval still reads "admin". */
+async function approvalAccessVersion({ db, tx, uid, account }) {
+  const docs = [
+    db.collection(GRANTS).doc(uid),
+    db.collection(POLICIES).doc('current'),
+    db.collection('config').doc('features'),
+  ];
+  if (account.speakerId) docs.push(db.collection('speakers').doc(account.speakerId));
+  const [tickets, ...snapshots] = await Promise.all([
+    tx.get(db.collection(TICKETS).where('claimedByUid', '==', uid)),
+    ...docs.map((ref) => tx.get(ref)),
+  ]);
+  const orderIds = [...new Set(tickets.docs.map((ticket) => ticket.data().orderId).filter(isCommerceOrderId))].sort();
+  const orders = await Promise.all(orderIds.map((id) => tx.get(db.collection(ORDERS).doc(id))));
+  return {
+    role: account.role ?? null,
+    speakerId: account.speakerId ?? null,
+    removedSpeakerId: account.removedSpeakerId ?? null,
+    revocationReason: account.revocationReason ?? null,
+    documents: [...snapshots, ...orders].map((snap) => snap.exists ? String(snap.updateTime.valueOf()) : null),
+    tickets: tickets.docs.map((snap) => ({ id: snap.id, version: String(snap.updateTime.valueOf()) })),
+  };
 }
 
 /**
@@ -140,20 +169,50 @@ async function applyApproveUser({ db, uid, seen, now = () => new Date() }) {
       };
     }
     requireSeenStatus(seen, data);
-    tx.set(
+    const at = now();
+    const approvalId = randomUUID();
+    const approvalUndo = {
+      id: approvalId,
+      previous: { registrationStatus: current, approvalSource },
+      access: await approvalAccessVersion({ db, tx, uid, account: data }),
+    };
+    tx.update(
       ref,
-      { registrationStatus: 'approved', approvalSource: 'admin', updatedAt: now() },
-      { merge: true },
+      { registrationStatus: 'approved', approvalSource: 'admin', updatedAt: at, approvalUndo },
     );
     return {
       ok: true,
       changed: true,
       registrationStatus: 'approved',
       approvalSource: 'admin',
+      approvalId,
       previousStatus: current,
       // For the approval email, so it needs no second read.
       account: data,
     };
+  });
+}
+
+async function applyUndoApproval({ db, uid, approvalId, now }) {
+  if (typeof approvalId !== 'string' || approvalId.length !== 36) {
+    return { ok: false, status: 400, code: 'bad-request', message: 'The approval to undo is required.' };
+  }
+  const ref = db.collection(USERS).doc(uid);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const account = snap.data();
+    if (!account) return { ok: false, status: 404, code: 'not-found', message: 'No such account.' };
+    const { approvalUndo, registrationStatus, approvalSource } = account;
+    if (approvalUndo?.id === approvalId && approvalUndo.undone) {
+      return { ok: true, changed: false, registrationStatus, approvalSource };
+    }
+    if (approvalUndo?.id !== approvalId || registrationStatus !== 'approved' || approvalSource !== 'admin'
+      || !isDeepStrictEqual(approvalUndo.access, await approvalAccessVersion({ db, tx, uid, account }))) {
+      return { ok: false, status: 409, code: 'edit-conflict', message: 'This person’s access changed after the approval. Review their current access.' };
+    }
+    const previous = approvalUndo.previous;
+    tx.update(ref, { ...previous, approvalUndo: { id: approvalId, undone: true }, updatedAt: now() });
+    return { ok: true, changed: true, ...previous };
   });
 }
 
@@ -212,7 +271,7 @@ async function applyRevokeUser({ db, uid, seen, getConfig, env = process.env, no
     requireSeenStatus(seen, data);
     tx.set(
       ref,
-      { registrationStatus: 'revoked', approvalSource: null, revocationReason: declines ? 'declined' : 'admin_revocation', updatedAt: now() },
+      { registrationStatus: 'revoked', approvalSource: null, revocationReason: declines ? 'declined' : 'admin_revocation', updatedAt: now(), approvalUndo: null },
       { merge: true },
     );
     if (grant.exists) tx.delete(grantRef);
@@ -350,10 +409,9 @@ async function resendApprovalEmail({ db, sendEmail, getConfig, uid, seenRound, c
 }
 
 /**
- * Shared handler body for the two actions — same gate, same validation,
- * same audit row, so the pair cannot drift apart.
+ * Registration decisions share the same staff gate, validation and audit.
  *
- * @param {{ action: 'approveUser'|'revokeUser',
+ * @param {{ action: 'approveUser'|'revokeUser'|'undoApproval',
  *           apply: (deps: object) => Promise<object> }} spec
  * @param {{ db: object, auth: object, getConfig: () => Promise<object>,
  *           now?: () => Date, log?: object }} deps
@@ -370,7 +428,7 @@ function createApprovalHandler({ action, apply, notify }, { db, auth, getConfig,
 
     let result;
     try {
-      result = await apply({ db, uid, seen: req.body?.expected, getConfig, now });
+      result = await apply({ db, uid, seen: req.body?.expected, approvalId: req.body?.approvalId, getConfig, now });
     } catch (err) {
       if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error(`${action} failed`, err);
@@ -408,6 +466,7 @@ function createApprovalHandler({ action, apply, notify }, { db, auth, getConfig,
       }
       body.emailed = state === 'sent';
       body.emailProblem = ['refused', 'unknown'].includes(state) ? state : null;
+      if (result.approvalId) body.approvalId = result.approvalId;
     }
     res.status(200).json(body);
   };
@@ -421,6 +480,10 @@ function createApproveUserHandler(deps) {
 /** @param {object} deps */
 function createRevokeUserHandler(deps) {
   return createApprovalHandler({ action: 'revokeUser', apply: applyRevokeUser }, deps);
+}
+
+function createUndoApprovalHandler(deps) {
+  return createApprovalHandler({ action: 'undoApproval', apply: applyUndoApproval }, deps);
 }
 
 const RESEND_REFUSALS = Object.freeze({
@@ -489,6 +552,9 @@ function buildHandlers() {
     revokeUser: onRequest({ region }, withEventCors(async (req, res) => {
       await createRevokeUserHandler(buildAdminDeps())(req, res);
     })),
+    undoApproval: onRequest({ region }, withEventCors(async (req, res) => {
+      await createUndoApprovalHandler(buildAdminDeps())(req, res);
+    })),
   };
 }
 
@@ -497,6 +563,7 @@ module.exports = {
   applyRevokeUser,
   createApproveUserHandler,
   createRevokeUserHandler,
+  createUndoApprovalHandler,
   createResendApprovalEmailHandler,
   requireSeenStatus,
   get handlers() {

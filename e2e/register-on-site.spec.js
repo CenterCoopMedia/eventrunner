@@ -304,5 +304,6 @@ test('staff see the request, decline it and can still approve it', async ({ page
   await expect(page.getByText('Declined', { exact: true }).filter({ visible: true })).toBeVisible();
   await shot(page, 'declined', 1280);
   await page.getByRole('button', { name: 'Approve Rosa Request' }).filter({ visible: true }).click();
+  await page.getByRole('dialog', { name: 'Approve Rosa Request?' }).getByRole('button', { name: 'Confirm approval' }).click();
   await expect.poll(async () => (await account.get()).data().registrationStatus).toBe('approved');
 });

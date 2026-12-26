@@ -90,15 +90,24 @@ describe('AdminAttendees', () => {
     expect(callMock).not.toHaveBeenCalled();
   });
 
-  it('approves a pending account through approveUser', async () => {
-    callMock.mockResolvedValueOnce({ ok: true, changed: true, registrationStatus: 'approved' });
+  it('asks before approving and keeps Undo when the row leaves the active filter', async () => {
+    callMock.mockResolvedValueOnce({ ok: true, changed: true, registrationStatus: 'approved', approvalId: 'approval-1' });
+    callMock.mockResolvedValueOnce({ ok: true, changed: true, registrationStatus: 'pending' });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     await pushRows([row()]);
 
+    fireEvent.click(filterTab(/^No ticket/));
     fireEvent.click(table().getByRole('button', { name: 'Approve Ada Lovelace' }));
-    await act(async () => { await Promise.resolve(); });
-
+    const dialog = within(screen.getByRole('dialog', { name: 'Approve Ada Lovelace?' }));
+    expect(dialog.getByText(/sends a registration email/)).toBeVisible();
+    expect(callMock).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Confirm approval' })));
     expect(callMock).toHaveBeenCalledWith('approveUser', { uid: 'uid-ada', expected: { registrationStatus: 'pending', approvalSource: null } });
+    await pushRows([row({ registrationStatus: 'approved', approvalSource: 'admin' })]);
+    expect(screen.queryByRole('button', { name: 'Approve Ada Lovelace' })).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Undo approval' })));
+    expect(callMock).toHaveBeenLastCalledWith('undoApproval', { uid: 'uid-ada', approvalId: 'approval-1' });
+    expect(screen.getByText('Restored Ada Lovelace’s earlier access.')).toBeVisible();
   });
 
   it('revokes an approved account through revokeUser', async () => {
@@ -211,6 +220,14 @@ describe('AdminAttendees', () => {
     expect(callMock).toHaveBeenCalledWith('revokeUser', { uid: 'uid-ada', expected: { registrationStatus: 'revoked', approvalSource: null } });
   });
 
+  it('flags a valid ticket for a revoked account and keeps its access revoked', async () => {
+    registrationMock.mockResolvedValue({ names: {}, records: [], form: null, validTicketUids: ['uid-ada'] });
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row({ registrationStatus: 'revoked', revocationReason: 'admin_revocation' })]);
+    expect(table().getByText('Valid ticket needs an access decision')).toBeVisible();
+    expect(table().getByText('Revoked')).toBeVisible();
+  });
+
   it('leaves site-team accounts out of the list and its tab counts', async () => {
     // Issue #1850: an Owner's or an Editor's sign-in is not an attendee.
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
@@ -311,11 +328,13 @@ describe('AdminAttendees approval email that failed', () => {
   const approved = (approvalEmail, overrides) => row({ registrationStatus: 'approved', approvalSource: 'admin', approvalEmail, ...overrides });
 
   it('says so when an approval is saved but its email does not go out', async () => {
-    callMock.mockResolvedValueOnce({ ok: true, changed: true, registrationStatus: 'approved', emailed: false, emailProblem: 'refused' });
+    callMock.mockResolvedValueOnce({ ok: true, changed: true, registrationStatus: 'approved', emailed: false, emailProblem: 'refused', approvalId: 'approval-2' });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     await pushRows([row()]);
-    await act(async () => fireEvent.click(table().getByRole('button', { name: 'Approve Ada Lovelace' })));
-    expect(showToastMock).toHaveBeenCalledWith('Ada Lovelace is approved, but the email that tells them did not go out. Use Send again in the list.', { tone: 'error' });
+    fireEvent.click(table().getByRole('button', { name: 'Approve Ada Lovelace' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Confirm approval' })));
+    expect(screen.getByText('Ada Lovelace is approved, but the email that tells them did not go out. Use Send again in the list.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Undo approval' })).toBeVisible();
   });
 
   it('marks the person, and one press sends the email again', async () => {

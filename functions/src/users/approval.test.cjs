@@ -124,7 +124,9 @@ test('approveUser takes pending → approved with approvalSource "admin"', async
   await approve(db)(req('admin'), res);
 
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body, {
+  const { approvalId, ...response } = res.body;
+  assert.match(approvalId, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(response, {
     ok: true, uid: 'uid-ada', changed: true,
     registrationStatus: 'approved', approvalSource: 'admin',
     // The seeded account has no email address, so nothing was sent.
@@ -134,6 +136,56 @@ test('approveUser takes pending → approved with approvalSource "admin"', async
   assert.equal(stored.registrationStatus, 'approved');
   assert.equal(stored.approvalSource, 'admin');
   assert.deepEqual(stored.updatedAt, T0);
+});
+
+test('Undo restores the exact earlier registration, once even with concurrent requests', async () => {
+  for (const previous of [
+    { registrationStatus: 'pending', approvalSource: null },
+    { registrationStatus: 'ticketed', approvalSource: null },
+    { registrationStatus: 'approved', approvalSource: 'ticket' },
+    { registrationStatus: 'revoked', approvalSource: null, revocationReason: 'admin_revocation' },
+  ]) {
+    const db = seeded(previous);
+    if (previous.registrationStatus === 'ticketed') {
+      await db.collection('tickets').doc('seat').set({ status: 'valid', claimedByUid: 'uid-ada' });
+    }
+    const approvalResult = makeRes();
+    await approve(db)(req('admin'), approvalResult);
+    // A profile edit is safe to keep alongside the restored access.
+    await db.collection('users').doc('uid-ada').update({ bio: 'New bio', updatedAt: new Date('2026-08-21T10:00:00.000Z') });
+    const undo = approval.createUndoApprovalHandler({ db, auth, getConfig, now: () => T0, log: QUIET });
+    const request = req('admin', { uid: 'uid-ada', approvalId: approvalResult.body.approvalId });
+    const replies = [makeRes(), makeRes()];
+    await Promise.all(replies.map((reply) => undo(request, reply)));
+    assert.deepEqual(replies.map((reply) => reply.statusCode), [200, 200]);
+    assert.equal(replies.filter((reply) => reply.body.changed).length, 1);
+    for (const [field, value] of Object.entries(previous)) assert.equal(db.read('users', 'uid-ada')[field], value);
+    assert.equal(db.read('users', 'uid-ada').bio, 'New bio');
+  }
+});
+
+test('Undo refuses a later access decision and a new ticket behind an admin approval', async () => {
+  for (const change of [
+    async (db) => {
+      await revoke(db)(req('admin'), makeRes());
+      await approve(db)(req('admin'), makeRes());
+    },
+    (db) => db.collection('tickets').doc('new-seat').set({ status: 'valid', claimedByUid: 'uid-ada' }),
+    (db) => db.collection('ticket_access_grants').doc('uid-ada').set({ revision: 2 }),
+    (db) => db.collection('users').doc('uid-ada').update({ removedSpeakerId: 'speaker-example' }),
+  ]) {
+    const db = seeded();
+    const approvalResult = makeRes();
+    await approve(db)(req('admin'), approvalResult);
+    await change(db);
+    const res = makeRes();
+    await approval.createUndoApprovalHandler({ db, auth, getConfig, log: QUIET })(
+      req('admin', { uid: 'uid-ada', approvalId: approvalResult.body.approvalId }), res,
+    );
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.error.code, 'edit-conflict');
+    assert.equal(db.read('users', 'uid-ada').registrationStatus, 'approved');
+  }
 });
 
 test('approveUser takes ticketed → approved', async () => {
