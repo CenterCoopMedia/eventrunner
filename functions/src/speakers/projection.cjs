@@ -186,11 +186,18 @@ async function deleteSpeakerPhotos({ db, getBucket, speakerId, changedAt }) {
     || (again.exists && !(Date.parse(file.metadata?.timeCreated) < changedAt)));
 }
 
-async function deleteDiscardedPhoto({ db, getBucket, before, after }) {
-  const path = before?.pendingEdits?.headshotPath;
-  if (typeof path !== 'string' || !path.startsWith('speaker-photos/')
-    || !after?.headshotDeleteClaims?.includes(path) || before.headshotDeleteClaims?.includes(path)) return;
-  await deleteUnreferencedPhoto({ db, getBucket, path });
+async function deleteClaimedPhotos({ db, getBucket, speakerId, before, after }) {
+  const previous = new Set([before?.headshotPath, before?.pendingEdits?.headshotPath]);
+  const current = [after.headshotPath, after.pendingEdits?.headshotPath];
+  // The projection has caught up before the usage check. A photo kept for
+  // the speaker's remaining queued or live value can be removed when that
+  // value later goes away too.
+  for (const path of previous) {
+    if (typeof path === 'string' && path.startsWith(`speaker-photos/${speakerId}/`)
+      && after.headshotDeleteClaims?.includes(path) && !current.includes(path)) {
+      await deleteUnreferencedPhoto({ db, getBucket, path });
+    }
+  }
 }
 
 async function deleteUnreferencedPhoto({ db, getBucket, path }) {
@@ -242,7 +249,7 @@ function createOnSpeakerWritten({
       for (const email of addressesToLink(before, after)) await linkSpeakerForEmail({ db, auth, email, now });
     } finally {
       if (after === null) await deleteSpeakerPhotos({ db, getBucket, speakerId, changedAt });
-      else await deleteDiscardedPhoto({ db, getBucket, before, after });
+      else await deleteClaimedPhotos({ db, getBucket, speakerId, before, after });
     }
     return projected;
   };

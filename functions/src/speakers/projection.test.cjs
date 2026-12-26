@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { createOnSpeakerWritten, createSpeakerPhotoCleanup, createSyncSpeakerPublic } = require('./projection.cjs');
+const { applyUpdateSpeaker, applyApplySpeakerPendingEdits } = require('./profile.cjs');
 const { makeSpeakersDb } = require('./speakersFake.cjs');
 
 const NOW = new Date('2026-08-21T12:00:00Z');
@@ -167,6 +168,45 @@ test('an unreadable content collection keeps the whole photo folder', async () =
     /cmsUpdates_drafts: read unavailable/);
   assert.deepEqual([...bucket.files], RAE_PHOTOS);
 });
+
+for (const change of ['admin save', 'apply queued changes']) {
+  test(`replacing a headshot by ${change} keeps other uses and retries an unreadable content check`, async () => {
+    const path = RAE_PHOTOS[0];
+    const next = RAE_PHOTOS[3];
+    const before = speakerDoc({
+      email: null, status: 'approved', headshotPath: path,
+      ...(change === 'apply queued changes' ? { pendingEdits: { headshotPath: next } } : {}),
+    });
+    const { db } = build({
+      'speakers/s1': before,
+      'speakers_public/s1': { headshotPath: path },
+      'cmsUpdates/update': { featuredImage: { url: path } },
+    });
+    const actor = { uid: 'organizer', email: 'organizer@example.test' };
+    const result = change === 'admin save'
+      ? await applyUpdateSpeaker({ db, speakerId: 's1', actor, payload: { headshotPath: next } })
+      : await applyApplySpeakerPendingEdits({ db, speakerId: 's1', actor, reviewedAt: null });
+    assert.equal(result.ok, true);
+    const after = db.read('speakers', 's1');
+    const bucket = photoBucket(RAE_PHOTOS);
+    const event = { speakerId: 's1', before, after };
+    const { collection } = db;
+    db.collection = (name) => name === 'cmsUpdates_drafts'
+      ? { _kind: 'query', async get() { throw new Error('read unavailable'); } }
+      : collection(name);
+    await assert.rejects(onWritten(db, bucket)(event), /cmsUpdates_drafts: read unavailable/);
+    assert.equal(db.read('speakers_public', 's1').headshotPath, next);
+    assert.deepEqual([...bucket.files], RAE_PHOTOS);
+    db.collection = collection;
+    await onWritten(db, bucket)(event);
+    assert.deepEqual([...bucket.files], RAE_PHOTOS);
+    await db.collection('cmsUpdates').doc('update').delete();
+    bucket.failDeleteOnce = true;
+    await assert.rejects(onWritten(db, bucket)(event), /storage unavailable/);
+    await onWritten(db, bucket)(event);
+    assert.deepEqual([...bucket.files], [next]);
+  });
+}
 
 test('a discard keeps shared photos and retries deleting an unused photo and its display sizes', async () => {
   const path = RAE_PHOTOS[0];

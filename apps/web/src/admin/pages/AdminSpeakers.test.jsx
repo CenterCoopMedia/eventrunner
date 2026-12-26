@@ -1227,7 +1227,7 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
 
     fireEvent.click(within(review()).getByRole('button', { name: 'Discard changes' }));
     expect(within(review()).getByText(/^This removes the proposed changes to Bio and Headshot\. The profile stays as it is\./)).toBeInTheDocument();
-    expect(within(review()).getByText(/A queued photo no other profile uses is deleted permanently/)).toBeInTheDocument();
+    expect(within(review()).getByText(/Cleanup permanently deletes an unused queued photo/)).toHaveTextContent('The photo stays if another speaker or site content uses it.');
     expect(callTo('discardSpeakerPendingEdits')).toBeFalsy();
     // The speaker sends a newer change while the question is open.
     act(() => pushSpeakers([{ ...queued, pendingEditsAt: { toMillis: () => 2 } }]));

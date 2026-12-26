@@ -1,3 +1,3 @@
 ### Fixed
 
-- Speaker photo cleanup keeps any photo still used by another speaker, a live page, a draft, or site settings (#2864).
+- When staff delete a speaker, discard a queued edit, or remove an unused upload, cleanup keeps photos that another speaker or site content uses (#2864).
