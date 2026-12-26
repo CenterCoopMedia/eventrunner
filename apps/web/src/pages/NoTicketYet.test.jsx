@@ -73,7 +73,7 @@ it('says where the registration stands at an event where people register with an
   site.ticketing.provider = 'none';
   site.sale = null;
   site.registration = { registerAt: 'site' };
-  const waiting = await showTickets('Registration under review');
+  const waiting = await showTickets('Waiting for approval');
   expect(screen.getByText(/^Your request to attend arrived/)).toBeVisible();
   waiting.unmount();
   site.account = account({ registrationStatus: 'approved' }, true);

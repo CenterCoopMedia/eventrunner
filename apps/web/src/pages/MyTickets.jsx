@@ -10,7 +10,7 @@ import LoadingState from '../components/LoadingState.jsx';
 import { takeMyTicketsRead, useInitialMyTicketsRead } from '../components/MyTicketsRoute.jsx';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { registrationEnded } from '../lib/registrationAvailability.js';
-import { REGISTRATION_STATUS_LABELS, REQUEST_ARRIVED, waitsForApproval, waitsForTicket } from '../lib/registrationStatusLabels.js';
+import { REQUEST_ARRIVED, waitsForApproval, waitsForTicket } from '../lib/registrationStatusLabels.js';
 import { takesSiteRegistrations, useRegistrationLink } from '../lib/useRegistrationLink.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
@@ -35,18 +35,16 @@ function TicketSaleLink() {
 }
 
 /** The page without a ticket. Where an account is how people register, a ticket is not what is missing. */
-function NoTickets() {
+function NoTickets({ registersHere }) {
   const { text } = usePublicLanguage();
-  const { eventConfig, features } = useEventConfig();
-  const { profile, status, profileUnanswered, attendeeAccess } = useProfile();
-  const registersHere = takesSiteRegistrations(eventConfig, features);
+  const { profile, attendeeAccess } = useProfile();
   let title = ['No tickets found for this account', 'No encontramos entradas en esta cuenta'];
   let detail = [
     'Use the email assigned by the purchaser. If you have an order reference, you can check it through the ticket claim form.',
     'Usa el correo que indicó la persona que compró la entrada. Si tienes un número de pedido, puedes comprobarlo en el formulario para reclamar entradas.',
   ];
   if (waitsForApproval(profile, attendeeAccess, registersHere)) {
-    title = REGISTRATION_STATUS_LABELS.pending;
+    title = ['Waiting for approval', 'En espera de aprobación'];
     detail = REQUEST_ARRIVED;
   } else if (registersHere && profile?.registrationStatus === 'approved') {
     title = ['You are registered', 'Ya tienes tu inscripción'];
@@ -55,8 +53,6 @@ function NoTickets() {
       'Te inscribiste con tu cuenta, así que no hay ninguna entrada que mostrar. Si tienes un número de pedido, puedes reclamar esa entrada.',
     ];
   }
-  // The words depend on the account, so they wait for it and do not change under the reader.
-  if (status === 'pending-account' && !profileUnanswered) return null;
   return (
     <section className="space-y-sm">
       <h2 className="font-heading text-h2">{text(...title)}</h2>
@@ -73,7 +69,9 @@ export default function MyTickets() {
   const { text, language } = usePublicLanguage();
   useDocumentTitle(text('Your tickets', 'Tus entradas'));
   const { user } = useAuth();
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
+  const { status: profileStatus, profileUnanswered } = useProfile();
+  const registersHere = takesSiteRegistrations(eventConfig, features);
   const demo = isReadOnlyDemo(eventConfig);
   const initialRead = useInitialMyTicketsRead();
   const [read, setLoaded] = useState(null);
@@ -91,6 +89,9 @@ export default function MyTickets() {
   const noAnswer = Boolean(tickets?.length && failure?.uid === user.uid && failure.noAnswer);
   const error = failure && user && failure.uid === user.uid && !noAnswer ? text(...failure.words) : null;
   const loadingTickets = !tickets && !error;
+  const loadingRegistration = registersHere && tickets?.length === 0
+    && profileStatus === 'pending-account' && !profileUnanswered;
+  const loadingPage = loadingTickets || loadingRegistration;
   // The first update of saved tickets goes on quietly. It can stall, so Refresh stays ready to start again.
   const updating = busy && !(saved && !read && refresh === 0);
 
@@ -145,21 +146,25 @@ export default function MyTickets() {
     {heading}
     {error ? <p role="alert" className="text-danger">{error}</p> : null}
     <LoadingState
-      active={loadingTickets || updating}
-      pageLoad={loadingTickets}
-      label={loadingTickets ? text('Loading your tickets…', 'Cargando tus entradas…') : text('Updating your tickets…', 'Actualizando tus entradas…')}
-      completion={!error && tickets ? (tickets.length ? text('Your tickets are ready.', 'Tus entradas están listas.') : text('You have no tickets for this account.', 'No tienes entradas en esta cuenta.')) : ''}
+      active={loadingPage || updating}
+      pageLoad={loadingPage}
+      label={loadingTickets ? text('Loading your tickets…', 'Cargando tus entradas…')
+        : loadingRegistration ? text('Checking your registration…', 'Comprobando tu inscripción…')
+          : text('Updating your tickets…', 'Actualizando tus entradas…')}
+      completion={!error && tickets ? (tickets.length ? text('Your tickets are ready.', 'Tus entradas están listas.')
+        : registersHere ? text('Your registration status is ready.', 'El estado de tu inscripción está listo.')
+          : text('You have no tickets for this account.', 'No tienes entradas en esta cuenta.')) : ''}
       rows={0}
       recover
       onRetry={retryTickets}
     />
-    <section aria-label={text('Tickets', 'Tus entradas')} aria-busy={busy || loadingTickets} className="space-y-lg">
-    {tickets?.length ? <TicketDocuments tickets={tickets} eventName={eventConfig.name} timezone={eventConfig.timezone} days={eventConfig.days} over={registrationEnded(eventConfig, new Date())} underPageTitle /> : tickets ? <NoTickets /> : null}
+    <section aria-label={text('Tickets', 'Tus entradas')} aria-busy={busy || loadingPage} className="space-y-lg">
+    {tickets?.length ? <TicketDocuments tickets={tickets} eventName={eventConfig.name} timezone={eventConfig.timezone} days={eventConfig.days} over={registrationEnded(eventConfig, new Date())} underPageTitle /> : tickets && !loadingRegistration ? <NoTickets registersHere={registersHere} /> : null}
     {loaded && user && loaded.uid === user.uid && loaded.nextCursor ? <button type="button" className={`${secondaryActionClass} no-print`} aria-busy={busy} aria-disabled={busy} onClick={() => loadMore()}>{busy ? text('Loading tickets…', 'Cargando entradas…') : text('Load more tickets', 'Cargar más entradas')}</button> : null}
     {tickets?.length ? <p role={noAnswer ? 'alert' : undefined} className="no-print text-text-secondary">{text(`Saved at ${savedTime(loaded.at, language)}.`, `Guardado: ${savedTime(loaded.at, language)}.`)}{noAnswer ? text(' No connection.', ' Sin conexión.') : null}</p> : null}
     </section>
     {/* Not under the first wait: the tickets would push it down the page. */}
-    {loadingTickets ? null : <div className="space-y-sm no-print">
+    {loadingPage ? null : <div className="space-y-sm no-print">
       {tickets?.length ? <p>{text('These tickets have been claimed by your verified account. Claim an assigned ticket with its order reference to add it here. Purchaser payment details remain private.', 'Tu cuenta verificada reclamó estas entradas. Para agregar otra entrada asignada a ti, reclámala con su número de pedido. Los datos de pago de quien compró son privados.')}</p> : null}
       <button type="button" className={secondaryActionClass} aria-busy={updating} aria-disabled={updating} onClick={() => { if (!updating) setRefresh((value) => value + 1); }}>{updating ? text('Refreshing tickets…', 'Actualizando entradas…') : text('Refresh tickets', 'Actualizar entradas')}</button>
     </div>}
