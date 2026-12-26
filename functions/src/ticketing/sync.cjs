@@ -2,7 +2,7 @@
 
 const { TICKET_TERMINAL_STATUSES } = require('shared/ticketCommerce');
 const { normalizeTicketClassId } = require('shared/ticketAccess');
-const { normalizeEmail } = require('shared/email');
+const { isBareEmailAddress, normalizeEmail } = require('shared/email');
 const { randomUUID } = require('node:crypto');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { millis } = require('./stripeCommerce.cjs');
@@ -141,6 +141,12 @@ function importRefusal(current, ticket) {
 
 function ticketForUpdate(current, ticket, unmappedCsvFields, fromFile = false) {
   const updated = { ...ticket };
+  // A provider snapshot cannot distinguish a transfer from an account email change.
+  // Keep the claimed identity and apply financial status and ticket class updates.
+  if (!fromFile && ticket.provider === 'eventbrite' && isBareEmailAddress(normalizeEmail(current.email))
+      && namesAnotherPerson(current, ticket)) {
+    for (const field of ['email', 'firstName', 'lastName', 'raw']) updated[field] = current[field] ?? null;
+  }
   if (fromFile && namesAnotherPerson(current, ticket)) {
     for (const field of ['email', 'firstName', 'lastName']) updated[field] = current[field] ?? null;
   }
