@@ -94,9 +94,11 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import RecordList from '../components/RecordList.jsx';
 import SendAgain from '../components/SendAgain.jsx';
+import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
 import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import SidePanel from '../components/SidePanel.jsx';
 import { deadMatter } from '../recordState.js';
+import SavedUndo from '../savedUndo.jsx';
 
 // Loaded with the page: as its own chunk it arrived after the list had
 // drawn and pushed the search and the list down.
@@ -182,6 +184,8 @@ function canRevoke(row) {
 /** 'refused' or 'unknown' when an approved person's approval email did not go out as it should, or null. */
 const emailProblem = (row) => (row.registrationStatus === 'approved' && ['refused', 'unknown'].includes(row.approvalEmail?.state)
   ? row.approvalEmail.state : null);
+const needsAccessDecision = (row) => row.registrationStatus === 'revoked' && row.revocationReason === 'admin_revocation' && row.validTicket;
+const ACCESS_DECISION = 'Valid ticket needs an access decision';
 const EMAIL_WORDS = Object.freeze({
   refused: { tone: 'error', words: 'Did not get the approval email' },
   unknown: { tone: 'caution', words: 'May not have the approval email' },
@@ -254,6 +258,11 @@ export default function AdminAttendees() {
   // answer, so the focus moves here.
   const [emailResult, setEmailResult] = useState(null);
   const emailResultRef = useRef(null);
+  const [approval, setApproval] = useState(null);
+  const [approvalError, setApprovalError] = useState(null);
+  const [approvalResult, setApprovalResult] = useState(null);
+  const approvalResultRef = useRef(null);
+  const refreshButtonRef = useRef(null);
   const actingRef = useRef(false);
   // Whether the open panel is waiting on a write; Close waits with it.
   const [panelBusy, setPanelBusy] = useState(false);
@@ -261,6 +270,9 @@ export default function AdminAttendees() {
   useEffect(() => {
     if (deleteResult) deleteResultRef.current?.focus();
   }, [deleteResult]);
+  useEffect(() => {
+    if (approvalResult) approvalResultRef.current?.focus({ preventScroll: true });
+  }, [approvalResult]);
 
   // Answer writes invalidate the staff read. Refresh also picks up new checkout seats.
   const [registration, setRegistration] = useState(null);
@@ -359,6 +371,7 @@ export default function AdminAttendees() {
   const sorted = useMemo(() => {
     const holders = [];
     const claims = new Map();
+    const validTickets = new Set(registration?.validTicketUids);
     for (const ticket of registration?.unclaimed ?? []) {
       if (!ticket.uid) {
         if (!joined.has(ticket.id)) holders.push(holderRow(ticket));
@@ -369,6 +382,7 @@ export default function AdminAttendees() {
       ticketHolderName: !row.displayName?.trim() && Object.hasOwn(registration?.names ?? {}, row.id)
         ? registration.names[row.id] : null,
       ticketClaim: claims.get(row.id) ?? null,
+      validTicket: validTickets.has(row.id),
     })), ...(rows ? holders : [])].sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || (a.email || a.id).localeCompare(b.email || b.id));
   }, [rows, registration, joined]);
   // Unsaved past-attendance lists by uid; they outlast a closed panel.
@@ -381,11 +395,25 @@ export default function AdminAttendees() {
   const openRow = openUid ? sorted.find((row) => row.id === openUid) ?? null : null;
 
   async function act(endpoint, row) {
+    if (actingRef.current) return;
+    actingRef.current = true;
+    const approves = endpoint === 'approveUser';
     setBusyUid(row.id);
+    if (approves) setApprovalError(null);
     try {
       const result = await call(endpoint, { uid: row.id, expected: seenStatus(row) });
-      if (result?.emailProblem) {
-        showToast(`${attendeeName(row)} is approved, but the email that tells them ${result.emailProblem === 'refused' ? 'did not go out' : 'may not have arrived'}. Use Send again in the list.`, { tone: 'error' });
+      const emailWarning = result?.emailProblem
+        ? `${attendeeName(row)} is approved, but the email that tells them ${result.emailProblem === 'refused' ? 'did not go out' : 'may not have arrived'}. Use Send again in the list.`
+        : null;
+      if (approves) setApproval(null);
+      if (result?.approvalId) {
+        setApprovalResult({
+          uid: row.id, name: attendeeName(row), id: result.approvalId, emailWarning, returnFocus: approval?.returnFocus,
+        });
+        return;
+      }
+      if (emailWarning) {
+        showToast(emailWarning, { tone: 'error' });
         return;
       }
       showToast(
@@ -397,8 +425,10 @@ export default function AdminAttendees() {
             : 'Registration updated.',
       );
     } catch (err) {
-      showToast(plannerMessage(err.message), { tone: 'error' });
+      if (approves) setApprovalError(plannerMessage(err.message));
+      else showToast(plannerMessage(err.message), { tone: 'error' });
     } finally {
+      actingRef.current = false;
       setBusyUid(null);
     }
   }
@@ -530,9 +560,16 @@ export default function AdminAttendees() {
           <button
             type="button"
             className={secondaryButtonClass}
-            aria-label={approve === 'Approve' ? `Approve ${name}` : `${approve} for ${name}`}
-            onClick={() => act('approveUser', row)}
-            disabled={busyUid === row.id}
+            aria-label={approve === 'Approve'
+              ? (row.displayName?.trim() || row.ticketHolderName ? `Approve ${name}` : `Approve registration for ${name}`)
+              : `${approve} for ${name}`}
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              const returnFocus = event.currentTarget.closest('tr, li')?.querySelector('.admin-record-list__open');
+              setApprovalError(null);
+              setApproval({ row, label: approve, ticketApproved, returnFocus });
+            }}
+            disabled={busyUid !== null}
           >
             {approve}
           </button>
@@ -586,6 +623,7 @@ export default function AdminAttendees() {
     <span className="flex flex-col items-start gap-3xs">
       {accessState(row, requests) ? <RecordState state={accessState(row, requests)} /> : null}
       {row.ticketClaim ? <StatusBadge tone="info">{row.ticketClaim}</StatusBadge> : null}
+      {needsAccessDecision(row) ? <StatusBadge tone="caution">{ACCESS_DECISION}</StatusBadge> : null}
       {row.registrationStatus === 'revoked' && row.revocationReason === 'entitlement_lost'
         ? <span className="text-admin-sm text-admin-ink-secondary">{ENTITLEMENT_LOST_NOTE}</span>
         : accessFrom(row) ? <span className="text-admin-sm text-admin-ink-secondary">{accessFrom(row)}</span> : null}
@@ -614,7 +652,7 @@ export default function AdminAttendees() {
           ? 'People who signed in to your site, without your team. Open an account to delete it when the person asks.'
           : `Approve access, revoke it, and download the list. ${registration?.ticketLimits ? 'Your approval opens the whole event, not only the days and sessions of the person’s ticket. ' : ''}Organizer approvals stay in place after refunds. Downloads include private registration answers; keep these files secure.`}
         actions={organization ? null : (<>
-          <button type="button" className={secondaryButtonClass} disabled={registrationLoading}
+          <button ref={refreshButtonRef} type="button" className={secondaryButtonClass} disabled={registrationLoading}
             onClick={() => setRegistrationRun((run) => run + 1)}>
             Refresh registration
           </button>
@@ -639,6 +677,27 @@ export default function AdminAttendees() {
       {attendeesLoaded && !organization ? <CustomBadgeReports rows={rows} call={call} isOperator={adminTier === 'operator'} /> : null}
 
       <div ref={emailResultRef} tabIndex={-1}><ActionFeedback message={emailResult?.message} tone={emailResult?.tone} /></div>
+      {approvalResult ? (
+        <div ref={approvalResultRef} tabIndex={-1} className="fixed inset-x-md bottom-md z-30 sm:left-auto">
+          <Notice tone={approvalResult.emailWarning ? 'caution' : 'ok'}>
+            <span className="flex flex-wrap items-center gap-xs">
+              <SavedUndo key={approvalResult.id} inline
+                message={approvalResult.emailWarning ?? `Approved ${approvalResult.name}.`}
+                label="Undo approval"
+                undo={() => call('undoApproval', { uid: approvalResult.uid, approvalId: approvalResult.id })}
+                undone={`Restored ${approvalResult.name}’s earlier access.`}
+              />
+              <button type="button" className={secondaryButtonClass} aria-label="Dismiss approval result" onClick={() => {
+                const target = approvalResult.returnFocus?.isConnected ? approvalResult.returnFocus : refreshButtonRef.current;
+                setApprovalResult(null);
+                target?.focus({ preventScroll: true });
+              }}>
+                <AdminIcon name="close" className="h-[18px] w-[18px]" />
+              </button>
+            </span>
+          </Notice>
+        </div>
+      ) : null}
       {missedEmails.length && !organization ? <Notice tone="caution" message={missedEmailNotice(missedEmails)} /> : null}
 
       {exportResult?.tone === 'ok' ? <SaveStatus message={exportResult.message} /> : null}
@@ -730,6 +789,23 @@ export default function AdminAttendees() {
         />
       )}
 
+      {approval ? (
+        <TicketingConfirmation
+          title={`Approve ${attendeeName(approval.row)}?`}
+          confirmLabel={approval.label === 'Approve' ? 'Confirm approval' : approval.label}
+          onConfirm={() => act('approveUser', approval.row)}
+          onClose={() => setApproval(null)}
+          busy={busyUid === approval.row.id}
+          busyLabel="Approving this attendee…"
+          error={approvalError}
+        >
+          <p>{approval.ticketApproved
+            ? 'This keeps their access if their ticket is refunded.'
+            : 'This gives them access to the event. The site sends a registration email the first time you approve them.'}</p>
+          <p>Undo restores their earlier access. They may already have received the email.</p>
+        </TicketingConfirmation>
+      ) : null}
+
       {openRow ? (
         <SidePanel
           key={openRow.id}
@@ -738,6 +814,7 @@ export default function AdminAttendees() {
             <span className="flex flex-wrap items-center gap-xs">
               {accessState(openRow, requests) ? <RecordState state={accessState(openRow, requests)} /> : null}
               {openRow.ticketClaim ? <StatusBadge tone="info">{openRow.ticketClaim}</StatusBadge> : null}
+              {needsAccessDecision(openRow) ? <StatusBadge tone="caution">{ACCESS_DECISION}</StatusBadge> : null}
               {openRow.ticketHolderName ? <span>Name from ticket</span> : null}
               {accessFrom(openRow) ? <span>{accessFrom(openRow)}</span> : null}
             </span>

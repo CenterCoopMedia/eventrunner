@@ -190,6 +190,7 @@
   "ticketingSync": "./src/ticketing/sync.cjs",
   "ticketingVerifyOrder": "./src/ticketing/registration.cjs",
   "ticketingWebhook": "./src/ticketing/webhook.cjs",
+  "undoApproval": "./src/users/approval.cjs",
   "updateAttendee": "./src/users/records.cjs",
   "updateBadges": "./src/admin/config.cjs",
   "updateChangeRequestStatus": "./src/admin/changeRequests.cjs",

@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import { test, expect } from './fixtures.mjs';
 import { getStorage } from 'firebase-admin/storage';
 import {
-  PROJECT_ID, adminApp, adminAuth, adminDb, ensureUser, openAttendeeRecord, signIn,
+  PROJECT_ID, adminApp, adminAuth, adminDb, endTourAt, ensureUser, mailFileSize, openAttendeeRecord, signIn, taggedMailSince,
 } from './helpers.mjs';
 
 const HEADER = [
@@ -30,6 +30,8 @@ const HEADER = [
 ];
 
 const STAFF_EMAIL = 'e2e-attendee-staff@example.test';
+
+test.use({ trace: 'off', screenshot: 'off' });
 
 /**
  * RFC 4180 reader: quoted fields, doubled quotes, CRLF records. Checks the
@@ -141,6 +143,66 @@ test.describe.serial('attendee export and administration', () => {
     expect(logs.docs.map((doc) => doc.data())).toContainEqual(expect.objectContaining({
       action: 'updateAttendee', email: STAFF_EMAIL,
     }));
+  });
+
+  test('approval asks first, sends one email, and Undo restores access outside the current filter', async () => {
+    const approvalEmail = `casey-approval-${stamp}@example.test`;
+    const approvalUid = await ensureUser(approvalEmail);
+    const account = adminDb().doc(`users/${approvalUid}`);
+    await expect.poll(async () => (await account.get()).exists).toBe(true);
+    await account.update({ displayName: 'Casey Example', registrationStatus: 'pending', approvalSource: null });
+    const viewport = page.viewportSize();
+    const theme = adminDb().doc('config/theme');
+    const savedTheme = (await theme.get()).data();
+    try {
+      await theme.set({ mode: 'system' }, { merge: true });
+      await endTourAt(page, '/admin/attendees');
+      const search = page.getByRole('searchbox', { name: 'Search attendees' });
+      await search.fill('Casey Example');
+      const waiting = page.getByRole('button', { name: /^(No ticket|Waiting for approval)/ });
+      await waiting.click();
+      const opener = page.getByRole('button', { name: 'Approve Casey Example' }).filter({ visible: true });
+      const confirm = page.getByRole('dialog', { name: 'Approve Casey Example?' });
+      const since = mailFileSize();
+
+      for (const width of [390, 1280, 1920]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const colorScheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme });
+          await expect(page.locator('html')).toHaveAttribute('data-mode', colorScheme);
+          await expect(opener).toHaveCount(1);
+          const evidence = `test-results/admin-visual-evidence/attendee-approval-${width}-${colorScheme}`;
+          await page.screenshot({ path: `${evidence}-before.png`, fullPage: true });
+          await opener.press('Enter');
+          await expect(confirm.getByText(/sends a registration email/)).toBeVisible();
+          await page.screenshot({ path: `${evidence}-confirm.png`, fullPage: true });
+          await page.keyboard.press('Escape');
+          await expect(opener).toBeFocused();
+        }
+      }
+      expect((await account.get()).data().registrationStatus).toBe('pending');
+      expect(taggedMailSince(since, approvalEmail, 'attendee.approved')).toHaveLength(0);
+
+      await opener.press('Enter');
+      await confirm.getByRole('button', { name: 'Confirm approval' }).press('Enter');
+      const undo = page.getByRole('button', { name: 'Undo approval' });
+      await expect(undo).toBeVisible();
+      await expect(opener).toHaveCount(0);
+      expect(taggedMailSince(since, approvalEmail, 'attendee.approved')).toHaveLength(1);
+      await undo.press('Enter');
+      await expect(page.getByText('Restored Casey Example’s earlier access.')).toBeVisible();
+      await expect(opener).toBeVisible();
+      await expect(waiting).toHaveAttribute('aria-pressed', 'true');
+      await expect(search).toHaveValue('Casey Example');
+      expect((await account.get()).data()).toMatchObject({ registrationStatus: 'pending', approvalSource: null });
+      expect(taggedMailSince(since, approvalEmail, 'attendee.approved')).toHaveLength(1);
+    } finally {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ colorScheme: 'light' });
+      await theme.set(savedTheme);
+      await adminAuth().deleteUser(approvalUid);
+      await account.delete();
+    }
   });
 
   test('the export carries exactly the approved fields, a formula escaped, and an audit row', async () => {

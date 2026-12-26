@@ -399,11 +399,15 @@ function createGetAttendeeRegistrationHandler({ db, auth, getConfig, log = conso
     const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
     if (!verdict.ok) return sendError(res, verdict.status, verdict.code, verdict.message);
     try {
-      const { names, records, unclaimed } = await readStaffRegistration({ db });
+      const { names, records, unclaimed, tickets } = await readStaffRegistration({ db });
+      const validTicketUids = [...new Set(tickets.filter((ticket) => ticket.status === 'valid' && ticket.uid).map((ticket) => ticket.uid))];
       const form = (await db.collection('config').doc('registration_form').get()).data() ?? null;
       const ticketLimits = await hasTicketLimits(db);
       res.set('Cache-Control', 'no-store');
-      return res.status(200).json({ ticketLimits, names: Object.fromEntries(names), records, form, unclaimed: unclaimed.map((ticket) => ({ ...ticket, label: ticketClaimLabel([ticket]) })) });
+      return res.status(200).json({
+        ticketLimits, names: Object.fromEntries(names), records, form, validTicketUids,
+        unclaimed: unclaimed.map((ticket) => ({ ...ticket, label: ticketClaimLabel([ticket]) })),
+      });
     } catch (err) {
       log.error('getAttendeeRegistration: registration details could not be read', err);
       return internal(res, 'Registration details could not be read. Try again.');

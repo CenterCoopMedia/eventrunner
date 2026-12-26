@@ -692,13 +692,15 @@ Select a person's row to open their record in a side panel. The current status d
 
 A row that says **Has access as a former speaker** keeps attendee access until you select **Revoke access**.
 - **Declined** → Approve. You declined this person's request to attend.
-- **Revoked** → Approve. An explicit organizer revocation stays blocked until an organizer approves the account again.
+- **Revoked** → Approve. An explicit organizer revocation stays blocked until an organizer approves the account again. **Valid ticket needs an access decision** marks a blocked account that holds a current ticket.
 
-**Requests to attend.** When **Where people register** in Event settings is **On this site**, each new account is a request to attend. The list calls it **Waiting for approval**. Select **Approve**, and the site emails the person that they are registered. Select **Decline**, and the person gets no access to the attendee-only pages. The site does not email a person you decline, so tell them yourself. Their dashboard says that the registration is not active. You can still approve them later. The **Declined or revoked** tab shows the people you declined.
+**Approving access.** Select **Approve** beside the person and check their name before you confirm. The site sends a registration email for their first approval. Select **Undo approval** to restore their earlier registration. If their access has changed since the approval, review their current access. They may already have received the email.
+
+**Requests to attend.** When **Where people register** in Event settings is **On this site**, each new account is a request to attend. The list calls it **Waiting for approval**. Select **Decline**, and the person gets no access to the attendee-only pages. The site does not email a person you decline, so tell them yourself. Their dashboard says that the registration is not active. You can still approve them later. The **Declined or revoked** tab shows the people you declined.
 
 The Overview always shows how many people wait. The site can also email each Owner when people asked to attend: at most one email a day, and none after the event ends. **Email the Owners about new requests** in Event settings, below **Where people register**, turns it on or off. A new site starts with it on. A site from before this choice sends no such email until somebody turns it on. A speaker does not need an approval, so a speaker's account says **Speaker access**. So does the account of a person you removed as a speaker, until you select **Revoke access**.
 
-**An approval email that failed.** The first time you approve a person, the site emails them. If that email does not go out, the person is still approved, the page names them above the list, and their row says **Did not get the approval email**. Press **Send again** on the row. If the first email may have arrived, the page asks before it sends a second one. A person whose access is revoked gets no email.
+**An approval email that failed.** The first time you approve a person, the site emails them. If that email does not go out, the person is still approved, the page names them, and their row says **Did not get the approval email**. Press **Send again** on the row. If the first email may have arrived, the page asks before it sends a second one. A person whose access is revoked gets no email.
 
 Approve and revoke always go through the server endpoints. Every registration field involved is server-owned and not editable directly, even for the account's own owner.
 
