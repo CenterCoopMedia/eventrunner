@@ -11,6 +11,8 @@
   Event Runner.
 - An ACH payment settles days after Checkout completes. Its seats stay held until it settles and
   are released if the bank refuses it. An invoice stays unpaid and takes no second link until then.
+  Ticket Checkout limits late-settling payments so buyers can receive their tickets before the first
+  day they plan to attend.
 - The server is the only pricing authority. It prices tickets, add-ons and Event Runner promo
   codes from its private catalog inside the reservation transaction. Stripe's adaptive pricing,
   automatic tax and promotion codes stay off, and no client amount or Price ID is trusted.

@@ -49,6 +49,8 @@ export async function ticketingRequest(name, { user, body, query, signal } = {})
       : payload?.error?.message || 'Ticketing could not complete this request. Try again.';
     const error = new TicketingRequestError(payload?.error?.code || 'unknown', message, response.status);
     if (TICKETING_ID_RE.test(payload?.error?.existingOrderId || '')) error.existingOrderId = payload.error.existingOrderId;
+    // The server says that this request has no order, so a new one can be sent.
+    if (payload?.error?.nothingHeld === true) error.nothingHeld = true;
     throw error;
   }
   return payload;
