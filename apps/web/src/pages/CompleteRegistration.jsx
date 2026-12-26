@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { activeQuestions, askedWording, checkAnswers, holderQuestionsOn, offeredAnswers, readRegistrationForm, registrationAnswered, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
+import { activeQuestions, askedWording, checkAnswers, holderAskedIn, holderQuestionsOn, offeredAnswers, readRegistrationForm, registrationAnswered, rewordedConsent, savedAnswerRecord } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
@@ -122,7 +122,8 @@ export default function CompleteRegistration() {
   const [failure, setFailure] = useState(null);
   // A page that opens after registration has closed asks nothing. On a page that is
   // already open the server decides, so entries do not go away while somebody types.
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
+  const publicDirectory = features?.publicAttendeeProfiles === true;
   const [openedAt] = useState(() => new Date());
   const [refused, setClosed] = useState(false);
   const closed = refused || answersClosed(eventConfig, openedAt, { isAdmin, targets: data.targets });
@@ -238,19 +239,34 @@ export default function CompleteRegistration() {
   // only when the person chose here.
   const setting = savedSetting && savedSetting.profile === profile ? savedSetting.value : profile?.profileVisibility;
   const asSet = (answers) => (setting && Object.hasOwn(answers ?? {}, 'directoryListing') ? { ...answers, directoryListing: setting } : { ...answers });
-  const recordOf = (target) => ({ ...saved[target.id], answers: asSet(saved[target.id].answers) });
   // A consent question reworded since it was answered starts unselected, so
   // agreeing to the new words is a choice (#1520). A choice counts only while
   // the draft records it against the wording now shown. Left unselected, the
   // earlier answer is saved under its earlier words.
-  const rewordedFor = (target) => rewordedConsent(form, saved[target.id]);
+  const holderWasAsked = (target, id) => holderAskedIn(saved[target.id], user).includes(id);
+  const rewordedFor = (target) => rewordedConsent(form, saved[target.id])
+    .filter((id) => id !== 'photoConsent' || holderWasAsked(target, id));
   const questionById = (id) => activeQuestions(form).find((question) => question.id === id);
   // The questions whose saved answer stands until the person chooses here.
   const standingFor = (target) => [...new Set([...rewordedFor(target),
     ...(questionById('directoryListing') && Object.hasOwn(saved[target.id]?.answers ?? {}, 'directoryListing') ? ['directoryListing'] : [])])];
-  const chosenFor = (target, draft) => standingFor(target)
-    .filter((id) => draft?.[REANSWERED]?.[id] === wordingOf(questionById(id)));
-  const draftFor = (target) => values[target.id] ?? saved[target.id]?.answers ?? {};
+  const chosenFor = (target, draft) => Object.keys(draft?.[REANSWERED] ?? {})
+    .filter((id) => Object.hasOwn(saved[target.id]?.answers ?? {}, id)
+      && questionById(id) && draft[REANSWERED][id] === wordingOf(questionById(id)));
+  const earlierAnswers = (target) => {
+    const answers = { ...saved[target.id]?.answers };
+    if (!holderWasAsked(target, 'photoConsent')) delete answers.photoConsent;
+    return answers;
+  };
+  const recordOf = (target) => ({
+    ...saved[target.id],
+    answers: asSet(closed ? saved[target.id].answers : earlierAnswers(target)),
+  });
+  const draftFor = (target) => {
+    const draft = { ...(values[target.id] ?? earlierAnswers(target)) };
+    if (!holderWasAsked(target, 'photoConsent') && !draft[REANSWERED]?.photoConsent) delete draft.photoConsent;
+    return draft;
+  };
   // A choice recorded against other wording shows unselected until chosen
   // again (`staleFor`).
   const valuesFor = (target) => {
@@ -258,6 +274,7 @@ export default function CompleteRegistration() {
     const reworded = rewordedFor(target);
     const marks = draft[REANSWERED] ?? {};
     const shown = offeredAnswers(marks.directoryListing ? draft : asSet(draft), form).answers;
+    if (!publicDirectory && shown.directoryListing === 'public') delete shown.directoryListing;
     for (const id of new Set([...reworded, ...Object.keys(marks)])) {
       const question = questionById(id);
       if (question && marks[id] === wordingOf(question)) continue;
@@ -325,7 +342,7 @@ export default function CompleteRegistration() {
 
   const setAnswer = (target, id, value) => {
     setValues((previous) => {
-      const kept = saved[target.id]?.answers ?? {};
+      const kept = earlierAnswers(target);
       const next = { ...(previous[target.id] ?? kept), [id]: value };
       const marks = { ...next[REANSWERED] };
       delete marks[id];
@@ -486,6 +503,7 @@ export default function CompleteRegistration() {
                   errors={errors[step.target.id]}
                   reworded={rewordedFor(step.target)}
                   withdrawn={offeredAnswers(draftFor(step.target), form).withdrawn}
+                  publicDirectory={publicDirectory}
                   onChange={(id, value) => setAnswer(step.target, id, value)}
                 />
               </fieldset>

@@ -225,6 +225,10 @@ async function planRow({ db, tx, validationTx = tx, input, key, context, now }) 
     for (const field of Object.keys(values)) if (isAnswerField(field) && values[field] !== null) patch[field] = values[field];
   }
   const notes = (newPerson ? conflicts.filter((field) => !isAnswerField(field)) : conflicts).map(conflictNote);
+  if (claimedBy && Object.hasOwn(patch, `${ANSWER_PREFIX}photoConsent`)) {
+    delete patch[`${ANSWER_PREFIX}photoConsent`];
+    notes.push('Photo consent stays as recorded. The ticket holder can answer on Complete your registration.');
+  }
   if (newPerson && answersSnap.exists) notes.push('email: a new email is a new person, so the answers held for the old one are removed.');
   const matched = !key;
   if (matched) notes.unshift(matchNote('ticket', id, 'ticket ID'));

@@ -520,14 +520,14 @@ function holderAskedIn(record, holder) {
 
 /**
  * Whether a stored answer record still answers the form: it passes the check,
- * and each question only the holder can answer has an answer or was asked.
+ * and the holder was asked each question that requires their own choice.
  */
 function registrationAnswered(record, form, holder) {
   if (!record) return false;
   const { answers } = offeredAnswers(record.answers, form);
   if (!checkAnswers(answers, form).ok) return false;
   const asked = holderAskedIn(record, holder);
-  return holderQuestionsOn(form).every((id) => asked.includes(id) || Object.hasOwn(answers, id));
+  return holderQuestionsOn(form).every((id) => asked.includes(id));
 }
 
 /**

@@ -10,7 +10,8 @@ import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageCont
 let authValue;
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => authValue }));
 let event = { id: 'ev' };
-vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: event }) }));
+let features;
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: event, features }) }));
 let profile;
 vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => ({ profile }) }));
 vi.mock('../lib/useDocumentTitle.js', () => ({ useDocumentTitle: () => {} }));
@@ -73,6 +74,7 @@ beforeEach(() => {
   sessionStorage.clear();
   authValue = { user: { uid: 'u1', emailVerified: true, getIdToken: async () => 'tok' }, loading: false };
   currentForm = FORM;
+  features = { publicAttendeeProfiles: true };
   profile = { profileVisibility: 'attendees_only' };
   provider = 'stripe';
   tickets = TICKETS;
@@ -402,7 +404,7 @@ describe('CompleteRegistration', () => {
 
   it('does not count a saved ticket that lacks a required answer as done', async () => {
     tickets = [TICKETS[0]];
-    records.t1 = { answers: { photoConsent: true }, formRevision: 1, answerRevision: 1 };
+    records.t1 = { answers: { photoConsent: true }, holderAsked: ['photoConsent'], formRevision: 1, answerRevision: 1 };
     renderAt('/registration/review');
     expect(await screen.findByRole('heading', { name: 'Review' })).toBeInTheDocument();
     expect(screen.queryByText(/Your answers are saved/)).toBeNull();
@@ -416,7 +418,7 @@ describe('CompleteRegistration', () => {
     tickets = [TICKETS[0]];
     currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: 'May we film you?' } } };
     records.t1 = {
-      answers: { organization: 'Example News', photoConsent: true }, formRevision: 1, answerRevision: 1,
+      answers: { organization: 'Example News', photoConsent: true }, holderAsked: ['photoConsent'], formRevision: 1, answerRevision: 1,
       questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May the organizers photograph you and use the photos?', help: '', kind: 'yes_no', choices: [] }],
     };
     renderAt();
@@ -434,7 +436,7 @@ describe('CompleteRegistration', () => {
     tickets = [TICKETS[0]];
     currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: 'May we film you?' } } };
     records.t1 = {
-      answers: { organization: 'Example News', photoConsent: true }, formRevision: 1, answerRevision: 1,
+      answers: { organization: 'Example News', photoConsent: true }, holderAsked: ['photoConsent'], formRevision: 1, answerRevision: 1,
       questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May the organizers photograph you and use the photos?', help: '', kind: 'yes_no', choices: [] }],
     };
     const first = renderAt();
@@ -455,7 +457,7 @@ describe('CompleteRegistration', () => {
     const asked = 'May the organizers photograph you and use the photos?';
     currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: asked } } };
     records.t1 = {
-      answers: { organization: 'Example News', photoConsent: true }, formRevision: 2, answerRevision: 1,
+      answers: { organization: 'Example News', photoConsent: true }, holderAsked: ['photoConsent'], formRevision: 2, answerRevision: 1,
       questions: [{ id: 'photoConsent', name: 'Photo consent', label: asked, help: '', kind: 'yes_no', choices: [] }],
     };
     saveMock.mockRejectedValueOnce(apiError('form-changed', 'The questions changed.'));
@@ -478,7 +480,7 @@ describe('CompleteRegistration', () => {
     const asked = 'May the organizers photograph you and use the photos?';
     currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: 'May we film you?' } } };
     records.t1 = {
-      answers: { organization: 'Example News', photoConsent: true }, formRevision: 2, answerRevision: 1,
+      answers: { organization: 'Example News', photoConsent: true }, holderAsked: ['photoConsent'], formRevision: 2, answerRevision: 1,
       questions: [{ id: 'photoConsent', name: 'Photo consent', label: asked, help: '', kind: 'yes_no', choices: [] }],
     };
     saveMock.mockRejectedValueOnce(apiError('form-changed', 'The questions changed.'));
@@ -506,7 +508,7 @@ describe('CompleteRegistration', () => {
     currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: firstShown } } };
     if (savedAnswer !== null) {
       records.t1 = {
-        answers: { organization: 'Example News', photoConsent: savedAnswer }, formRevision: 2, answerRevision: 1,
+        answers: { organization: 'Example News', photoConsent: savedAnswer }, holderAsked: ['photoConsent'], formRevision: 2, answerRevision: 1,
         questions: [{ id: 'photoConsent', name: 'Photo consent', label: asked, help: '', kind: 'yes_no', choices: [] }],
       };
     }
@@ -548,6 +550,22 @@ describe('CompleteRegistration', () => {
     await screen.findByRole('heading', { name: 'Review' });
     expect(saveMock.mock.calls[1][0]).toMatchObject({ answers: { directoryListing: 'private' }, reanswered: ['directoryListing'] });
     expect(screen.getByText('Do not list me')).toBeVisible();
+  });
+
+  it('asks the holder about photos and offers only available directory choices', async () => {
+    features = {};
+    tickets = [TICKETS[0]];
+    currentForm = { ...FORM, standard: { ...FORM.standard, directoryListing: { enabled: true } } };
+    records.t1 = { answers: { organization: 'Acme', photoConsent: true }, holderAsked: [], formRevision: 2, answerRevision: 1 };
+    renderAt('/registration/answers-1');
+    expect(await screen.findByRole('radio', { name: 'Yes' })).not.toBeChecked();
+    expect(screen.queryByRole('radio', { name: 'Yes, list me in the public attendee directory' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'No' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Do not list me' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledWith(expect.objectContaining({
+      answers: { organization: 'Acme', photoConsent: false, directoryListing: 'private' },
+    })));
   });
 
   it('shows a link in saved help text as a new-tab link on the review', async () => {

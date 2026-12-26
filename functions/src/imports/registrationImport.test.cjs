@@ -140,6 +140,21 @@ test('a re-import keeps a ticket finished when its holder left photo consent bla
   }
 }));
 
+test('imported photo consent cannot finish or change a claimed ticket’s consent', withProvider('manual', async () => {
+  const db = dbWithForm();
+  const mapping = { ...MAPPING, 'answer:photoConsent': 'Photo' };
+  await previewAndCommit(db, body([{ ...ROW, Photo: 'Yes' }], mapping));
+  const holder = { uid: 'uid-ada', email: 'ada@example.org' };
+  await claimTicket({ db, externalId: 'REG-1', ...holder });
+  const record = () => db.read('ticket_answers', 'REG-1');
+  assert.equal(record().answers.photoConsent, true);
+  assert.equal(registrationAnswered(record(), FORM, holder), false);
+  const { commit } = await previewAndCommit(db, body([{ ...ROW, Lunch: 'Vegetable', Photo: 'No' }], mapping));
+  assert.ok(commit.body.rows[0].notes.some((note) => note.startsWith('Photo consent stays as recorded.')));
+  assert.equal(record().answers.photoConsent, true);
+  assert.equal(record().answers.q_meal, 'Vegetable');
+}));
+
 test('an import keeps a ticket and its answers intact when the row names a different address', withProvider('manual', async () => {
   const db = dbWithForm();
   await previewAndCommit(db, body());

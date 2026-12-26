@@ -58,7 +58,7 @@ const CLEAR_LABEL = ['Clear my choice and keep my earlier answer', 'Borrar mi el
 
 const plain = (choices) => choices.map((choice) => ({ value: choice, label: choice }));
 
-function Question({ question, value, onChange, error, note, clearable }) {
+function Question({ question, value, onChange, error, note, clearable, publicDirectory }) {
   const { text } = usePublicLanguage();
   const clear = clearable ? (
     <button type="button" className="mt-xs text-caption font-medium text-accent hover:underline" onClick={() => onChange(null)}>{text(...CLEAR_LABEL)}</button>
@@ -74,7 +74,7 @@ function Question({ question, value, onChange, error, note, clearable }) {
     case 'yes_no':
       return <ChoiceGroup question={question} options={[{ value: true, label: text('Yes', 'Sí') }, { value: false, label: 'No' }]} value={value} onChange={onChange} error={error} note={note}>{clear}</ChoiceGroup>;
     case 'directory':
-      return <ChoiceGroup question={question} options={DIRECTORY_CHOICES.map((choice) => ({ value: choice.id, label: directoryWords(choice, text) }))} value={value} onChange={onChange} error={error} note={note}>{clear}</ChoiceGroup>;
+      return <ChoiceGroup question={question} options={DIRECTORY_CHOICES.filter((choice) => publicDirectory || choice.id !== 'public').map((choice) => ({ value: choice.id, label: directoryWords(choice, text) }))} value={value} onChange={onChange} error={error} note={note}>{clear}</ChoiceGroup>;
     case 'one_choice':
       return <ChoiceGroup question={question} options={plain(question.choices)} value={value} onChange={onChange} error={error} note={note} />;
     case 'many_choices':
@@ -100,9 +100,9 @@ function Question({ question, value, onChange, error, note, clearable }) {
  * new choice. `withdrawn` lists the questions that lost a choice the person
  * made (`offeredAnswers`).
  *
- * @param {{ form: object, values: object, onChange: (id: string, value: unknown) => void, errors?: Record<string, string>, reworded?: string[], withdrawn?: string[] }} props
+ * @param {{ form: object, values: object, onChange: (id: string, value: unknown) => void, errors?: Record<string, string>, reworded?: string[], withdrawn?: string[], publicDirectory?: boolean }} props
  */
-export default function RegistrationQuestionFields({ form, values, onChange, errors = {}, reworded = [], withdrawn = [] }) {
+export default function RegistrationQuestionFields({ form, values, onChange, errors = {}, reworded = [], withdrawn = [], publicDirectory = true }) {
   const { text } = usePublicLanguage();
   return (
     <div className="space-y-lg">
@@ -111,6 +111,7 @@ export default function RegistrationQuestionFields({ form, values, onChange, err
           key={question.id}
           question={question}
           value={values?.[question.id]}
+          publicDirectory={publicDirectory}
           onChange={(value) => onChange(question.id, value)}
           error={errors?.[question.id] ? answerRefusal(errors[question.id], text) : undefined}
           note={withdrawn.includes(question.id) ? text(...WITHDRAWN_NOTE)
