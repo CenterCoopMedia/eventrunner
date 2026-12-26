@@ -181,6 +181,7 @@
     "revokeUser",
     "resendApprovalEmail",
     "exportAttendees",
+    "undoApproval",
     "updateAttendee",
     "deleteAttendee",
     "exportEventData",

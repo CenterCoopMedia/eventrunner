@@ -146,8 +146,13 @@ test('Undo restores the exact earlier registration, once even with concurrent re
     { registrationStatus: 'revoked', approvalSource: null, revocationReason: 'admin_revocation' },
   ]) {
     const db = seeded(previous);
+    if (previous.registrationStatus === 'ticketed') {
+      await db.collection('tickets').doc('seat').set({ status: 'valid', claimedByUid: 'uid-ada' });
+    }
     const approvalResult = makeRes();
     await approve(db)(req('admin'), approvalResult);
+    // A profile edit is safe to keep alongside the restored access.
+    await db.collection('users').doc('uid-ada').update({ bio: 'New bio', updatedAt: new Date('2026-08-21T10:00:00.000Z') });
     const undo = approval.createUndoApprovalHandler({ db, auth, getConfig, now: () => T0, log: QUIET });
     const request = req('admin', { uid: 'uid-ada', approvalId: approvalResult.body.approvalId });
     const replies = [makeRes(), makeRes()];
@@ -155,6 +160,7 @@ test('Undo restores the exact earlier registration, once even with concurrent re
     assert.deepEqual(replies.map((reply) => reply.statusCode), [200, 200]);
     assert.equal(replies.filter((reply) => reply.body.changed).length, 1);
     for (const [field, value] of Object.entries(previous)) assert.equal(db.read('users', 'uid-ada')[field], value);
+    assert.equal(db.read('users', 'uid-ada').bio, 'New bio');
   }
 });
 

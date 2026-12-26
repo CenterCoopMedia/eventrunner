@@ -149,17 +149,22 @@ test.describe.serial('attendee export and administration', () => {
     const approvalEmail = `casey-approval-${stamp}@example.test`;
     const approvalUid = await ensureUser(approvalEmail);
     const account = adminDb().doc(`users/${approvalUid}`);
-    await expect.poll(async () => (await account.get()).exists).toBe(true);
-    await account.update({ displayName: 'Casey Example', registrationStatus: 'pending', approvalSource: null });
+    const approvalTicket = adminDb().doc(`tickets/approval-${stamp}`);
     const viewport = page.viewportSize();
     const theme = adminDb().doc('config/theme');
+    const features = adminDb().doc('config/features');
     const savedTheme = (await theme.get()).data();
+    const savedFeatures = (await features.get()).data();
     try {
       await theme.set({ mode: 'system' }, { merge: true });
+      await features.set({ autoApproveTicketHolders: false }, { merge: true });
+      await expect.poll(async () => (await account.get()).exists).toBe(true);
+      await account.update({ displayName: 'Casey Example', registrationStatus: 'ticketed', approvalSource: null });
+      await approvalTicket.set({ status: 'valid', provider: 'manual', email: approvalEmail, claimedByUid: approvalUid });
       await endTourAt(page, '/admin/attendees');
       const search = page.getByRole('searchbox', { name: 'Search attendees' });
       await search.fill('Casey Example');
-      const waiting = page.getByRole('button', { name: /^(No ticket|Waiting for approval)/ });
+      const waiting = page.getByRole('button', { name: /^Ticketed/ });
       await waiting.click();
       const opener = page.getByRole('button', { name: 'Approve Casey Example' }).filter({ visible: true });
       const confirm = page.getByRole('dialog', { name: 'Approve Casey Example?' });
@@ -180,7 +185,7 @@ test.describe.serial('attendee export and administration', () => {
           await expect(opener).toBeFocused();
         }
       }
-      expect((await account.get()).data().registrationStatus).toBe('pending');
+      expect((await account.get()).data().registrationStatus).toBe('ticketed');
       expect(taggedMailSince(since, approvalEmail, 'attendee.approved')).toHaveLength(0);
 
       await opener.press('Enter');
@@ -194,14 +199,18 @@ test.describe.serial('attendee export and administration', () => {
       await expect(opener).toBeVisible();
       await expect(waiting).toHaveAttribute('aria-pressed', 'true');
       await expect(search).toHaveValue('Casey Example');
-      expect((await account.get()).data()).toMatchObject({ registrationStatus: 'pending', approvalSource: null });
+      expect((await account.get()).data()).toMatchObject({ registrationStatus: 'ticketed', approvalSource: null });
       expect(taggedMailSince(since, approvalEmail, 'attendee.approved')).toHaveLength(1);
     } finally {
-      await page.setViewportSize(viewport);
-      await page.emulateMedia({ colorScheme: 'light' });
-      await theme.set(savedTheme);
+      await approvalTicket.delete();
       await adminAuth().deleteUser(approvalUid);
       await account.delete();
+      await features.set(savedFeatures);
+      await theme.set(savedTheme);
+      if (!page.isClosed()) {
+        await page.setViewportSize(viewport);
+        await page.emulateMedia({ colorScheme: 'light' });
+      }
     }
   });
 

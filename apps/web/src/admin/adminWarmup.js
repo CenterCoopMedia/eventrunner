@@ -36,7 +36,7 @@ export const SECTION_WRITES = new Map([
   ['announcements', ['saveAnnouncement', 'deleteAnnouncement', 'announcementMessages', 'emailDesignSample', 'sendAnnouncementTest', 'sendAnnouncementEmail', 'removeEmailSuppression']],
   ['import', ['importRecordsCsv']],
   ['live-updates', ['saveLiveUpdate', 'deleteLiveUpdate', 'updateFeatures']],
-  ['attendees', ['updateAttendee', 'resendApprovalEmail', 'removeUserCustomBadge', 'reverseUserCustomBadgeRemoval', 'deleteAttendee']],
+  ['attendees', ['updateAttendee', 'resendApprovalEmail', 'removeUserCustomBadge', 'reverseUserCustomBadgeRemoval', 'deleteAttendee', 'undoApproval']],
   ['change-requests', ['submitChangeRequest', 'updateChangeRequestStatus', 'saveChangeRequestOutcome', 'deleteChangeRequest', 'retryChangeRequestNotice', 'saveChangeRequestNoticeSettings', 'updateFeatures']],
 ]);
 

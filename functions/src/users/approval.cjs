@@ -115,11 +115,9 @@ async function approvalAccessVersion({ db, tx, uid, account }) {
     removedSpeakerId: account.removedSpeakerId ?? null,
     revocationReason: account.revocationReason ?? null,
     documents: [...snapshots, ...orders].map((snap) => snap.exists ? String(snap.updateTime.valueOf()) : null),
-    tickets: tickets.docs.map((snap) => [snap.id, String(snap.updateTime.valueOf())]).sort(),
+    tickets: tickets.docs.map((snap) => ({ id: snap.id, version: String(snap.updateTime.valueOf()) })),
   };
 }
-
-const millis = (value) => value?.toMillis?.() ?? value?.getTime?.();
 
 /**
  * Apply an admin approval.
@@ -174,7 +172,7 @@ async function applyApproveUser({ db, uid, seen, now = () => new Date() }) {
     const at = now();
     const approvalId = randomUUID();
     const approvalUndo = {
-      id: approvalId, at,
+      id: approvalId,
       previous: { registrationStatus: current, approvalSource },
       access: await approvalAccessVersion({ db, tx, uid, account: data }),
     };
@@ -209,7 +207,6 @@ async function applyUndoApproval({ db, uid, approvalId, now }) {
       return { ok: true, changed: false, registrationStatus, approvalSource };
     }
     if (approvalUndo?.id !== approvalId || registrationStatus !== 'approved' || approvalSource !== 'admin'
-      || millis(account.updatedAt) !== millis(approvalUndo.at)
       || !isDeepStrictEqual(approvalUndo.access, await approvalAccessVersion({ db, tx, uid, account }))) {
       return { ok: false, status: 409, code: 'edit-conflict', message: 'This person’s access changed after the approval. Review their current access.' };
     }

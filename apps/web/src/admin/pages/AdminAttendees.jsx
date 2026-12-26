@@ -582,7 +582,7 @@ export default function AdminAttendees() {
               confirmLabel="Decline this request"
               busyLabel="Declining the request…"
               busy={busyUid === row.id}
-              disabled={busyUid === row.id}
+              disabled={busyUid !== null}
               consequence="They get no access to the attendee-only pages. The site does not email them, so tell them yourself. You can still approve them later."
               onConfirm={() => act('revokeUser', row)}
             />
@@ -597,7 +597,7 @@ export default function AdminAttendees() {
               confirmLabel="Revoke this person’s access"
               busyLabel="Revoking access…"
               busy={busyUid === row.id}
-              disabled={busyUid === row.id}
+              disabled={busyUid !== null}
               consequence={`They lose access to the attendee-only pages.${row.approvalSource === 'ticket' ? ' Their ticket is not refunded.' : ''} A new ticket will not restore access. Their bookmarks and profile stay on the record. Approving them again restores access.`}
               onConfirm={() => act('revokeUser', row)}
             />
