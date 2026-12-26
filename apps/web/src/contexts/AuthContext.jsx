@@ -55,6 +55,7 @@ import { pageAlertClass, secondaryActionClass } from '../components/controlClass
 import { forgetKeptList, settleKeptSchedule } from '../lib/keptSchedule.js';
 import { clearLocalDrafts } from '../lib/localDraftSignOut.js';
 import { clearStepperDrafts } from '../lib/stepperDraftAccount.js';
+import { clearSignInSteps } from '../lib/signInStep.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 
@@ -134,6 +135,7 @@ export function AuthProvider({ children }) {
       // Unsaved stepper text belongs to one account. A sign-out in any tab
       // reaches every tab here, so drafts never outlive the account's session.
       clearStepperDrafts(nextUid);
+      clearSignInSteps(nextUid);
       if (switching) return;
       if (nextUid !== null && lastUid !== null && nextUid !== lastUid) {
         switching = true;
@@ -142,7 +144,11 @@ export function AuthProvider({ children }) {
         return;
       }
       const signedOut = nextUid === null && shownUid !== null;
-      if (signedOut) reloadPage();
+      if (signedOut) {
+        // Also a signed-out reader's step: a slow send can keep one after they signed in another way.
+        clearSignInSteps();
+        reloadPage();
+      }
       shownUid = nextUid;
       if (nextUid !== null) lastUid = nextUid;
       if (openedWithRef.current === undefined) openedWithRef.current = nextUser;
@@ -285,7 +291,9 @@ export function AuthProvider({ children }) {
 
   // Step 2: one failure shape for every miss (no oracle), then the custom
   // token signs the browser in.
-  const verifyOtpCode = useCallback(async (request) => (await signInRequests()).verifyOtp(request, setUser), []);
+  const verifyOtpCode = useCallback(async (request, onCodeAccepted) => (
+    (await signInRequests()).verifyOtp(request, setUser, onCodeAccepted)
+  ), []);
 
   const signOut = useCallback(async () => {
     const { auth, signOut } = await loadFirebase();

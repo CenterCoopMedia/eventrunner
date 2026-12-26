@@ -16,6 +16,9 @@ export default function SignInFinish() {
   // address is the one the link was sent to when nothing was remembered.
   const unconfirmed = auth.user && !auth.user.emailVerified;
   const address = remembered || (unconfirmed ? auth.user.email : null);
+  // Firebase refuses an address the link was not sent to, and the link stays good.
+  const [otherAddress, setOtherAddress] = useState(false);
+  const asksAddress = !address || otherAddress;
   const [email, setEmail] = useState('');
   const [fieldError, setFieldError] = useState('');
   const [error, setError] = useState('');
@@ -30,7 +33,10 @@ export default function SignInFinish() {
     try {
       await auth.finishEmailLink(address, href);
     } catch (err) {
-      setError(signInErrorMessage(err) || 'Sign-in did not work. Try again.');
+      if (err?.code === 'auth/invalid-email') {
+        setOtherAddress(true);
+        setError('This link was sent to a different email address.');
+      } else setError(signInErrorMessage(err) || 'Sign-in did not work. Try again.');
     } finally {
       setBusy(false);
     }
@@ -61,15 +67,15 @@ export default function SignInFinish() {
 
   return (
     <section className="panel narrow" aria-labelledby="finish-title">
-      <PageHeading id="finish-title" tabIndex={-1}>{address ? 'Signing you in' : 'Confirm your email address'}</PageHeading>
+      <PageHeading id="finish-title" tabIndex={-1}>{asksAddress ? 'Confirm your email address' : 'Signing you in'}</PageHeading>
       {error ? (
         <>
           <p className="message error" role="alert">{error}</p>
           <p><Link to="/signin">Get a new sign-in link</Link></p>
         </>
       ) : null}
-      {address && !error ? <LoadingState long>Signing you in.</LoadingState> : null}
-      {!address ? (
+      {!asksAddress && !error ? <LoadingState long>Signing you in.</LoadingState> : null}
+      {asksAddress ? (
         <form noValidate onSubmit={onSubmit} className="stack">
           <p>Enter the email address used for this sign-in link. If you have a signup link, open it again after signing in.</p>
           <div className="field">

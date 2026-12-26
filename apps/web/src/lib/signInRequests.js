@@ -151,10 +151,11 @@ export function keepGoogleForLink(error, GoogleAuthProvider) {
  * AuthProvider's state setter. A Google credential kept for the signed-in
  * address is linked to the account.
  */
-export async function verifyOtp({ challengeId, email, code }, setUser) {
+export async function verifyOtp({ challengeId, email, code }, setUser, onCodeAccepted) {
   const { auth, signInWithCustomToken, linkWithCredential } = await startedFirebase();
   const requestUser = auth.currentUser;
   const { token } = await postJson('verifyOtpCode', { challengeId, email, code });
+  onCodeAccepted?.();
   if (auth.currentUser !== requestUser) {
     throw new OtpRequestError({
       code: 'auth-changed',
