@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router';
 const state = vi.hoisted(() => ({ auth: { user: { uid: 'owner-a', email: 'owner@example.test', emailVerified: true }, loading: false }, event: { name: 'Synthetic event', timezone: 'UTC', historicalDemo: false } }));
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => state.auth }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: state.event }) }));
+vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => ({ status: 'ready' }) }));
 vi.mock('../components/SignInPanel.jsx', () => ({ default: () => <p>Inline verified sign-in</p> }));
 vi.mock('../lib/ticketingCommerce.js', async (original) => ({ ...await original(), ticketingRequest: vi.fn() }));
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
