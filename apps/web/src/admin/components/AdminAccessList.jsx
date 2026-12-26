@@ -5,14 +5,7 @@ import AdminTableScroll from './AdminTableScroll.jsx';
 import './adminAccessList.css';
 import Avatar, { useAvatarStyle } from '../../components/editorial/Avatar.jsx';
 import { formatPublishedAt } from '../versionHistory.js';
-
-/** The tier word and its badge tone. The word is always rendered; the tone agrees with it. */
-export const TIER_WORDS = Object.freeze({
-  operator: { label: 'Operator', tone: 'info' },
-  staff: { label: 'Staff', tone: 'neutral' },
-  door: { label: 'Door', tone: 'neutral' },
-  view: { label: 'View only', tone: 'neutral' },
-});
+import { TIER_WORDS } from '../tierWords.js';
 
 /** The role as a word before "access". */
 export const accessWord = (tier) => (tier === 'view' ? 'view-only' : TIER_WORDS[tier].label.toLowerCase());

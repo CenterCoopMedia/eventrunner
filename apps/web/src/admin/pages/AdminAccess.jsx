@@ -80,7 +80,8 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
 import { ticketing } from '@generated/eventConfig.js';
-import AdminAccessList, { TIER_WORDS, accessWord, canEnd, formatEndTime, isTemporary } from '../components/AdminAccessList.jsx';
+import { TIER_WORDS } from '../tierWords.js';
+import AdminAccessList, { accessWord, canEnd, formatEndTime, isTemporary } from '../components/AdminAccessList.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import { isUnconfirmedError } from '../../lib/authedWrite.js';
 

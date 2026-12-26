@@ -56,6 +56,25 @@ it('a viewer reads each document and list that an operator reads, and no other',
   expect(asViewer).not.toContain('config/bootstrap');
 });
 
+it('only a viewer reads cmsMeta/viewOnly, and nobody writes it', async () => {
+  const [STAFF, DOOR, ATTENDEE] = ['view-staff@example.test', 'view-door@example.test', 'view-attendee@example.test'];
+  await testEnv.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'config/bootstrap'), {
+    // An operator or staff member with a leftover view-only right is still an operator or staff member.
+    adminEmails: [OPERATOR], staffEmails: [STAFF], doorAccess: { [DOOR]: null }, viewAccess: { [VIEWER]: null, [OPERATOR]: null, [STAFF]: null },
+  }));
+  const people = { viewer: client(VIEWER), operator: client(OPERATOR), staff: client(STAFF), door: client(DOOR), attendee: client(ATTENDEE), signedOut: testEnv.unauthenticatedContext().firestore() };
+  const readers = [];
+  for (const [name, db] of Object.entries(people)) {
+    const ref = doc(db, 'cmsMeta/viewOnly');
+    if (await passes(getDoc(ref))) readers.push(name);
+    await assertFails(setDoc(ref, { changed: true }));
+    await assertFails(deleteDoc(ref));
+  }
+  expect(readers).toEqual(['viewer']);
+  await seed({ [VIEWER]: Timestamp.fromMillis(Date.now() - 1000) });
+  await assertFails(getDoc(doc(client(VIEWER), 'cmsMeta/viewOnly')));
+});
+
 it('a viewer creates, changes and deletes nothing', async () => {
   const db = client(VIEWER);
   const written = await Promise.all(PATHS.flatMap((path) => [
