@@ -613,6 +613,7 @@ async function requireAppCheck({ appCheck, enforced = false }, req) {
 module.exports = {
   ADMIN_TIERS,
   DOOR_ACCESS_FIELD,
+  VIEW_ACCESS_FIELD,
   doorAccessActive,
   viewAccessActive,
   listedViewers,

@@ -68,7 +68,7 @@
  */
 
 const {
-  ADMIN_TIERS, DOOR_ACCESS_FIELD, STAFF_EXPIRY_FIELD, requireAdmin, staffExpiryOf, internals: { expiryMillis },
+  ADMIN_TIERS, DOOR_ACCESS_FIELD, STAFF_EXPIRY_FIELD, VIEW_ACCESS_FIELD, listedViewers, requireAdmin, staffExpiryOf, internals: { expiryMillis },
 } = require('../core/auth.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
@@ -280,7 +280,7 @@ function standingNow({ email, tier, expiry, timeZone }) {
  *           timeZone?: string }} args `seen` is the access the caller's screen showed
  * @returns {Promise<{ ok: true, changed: boolean, tierChanged: boolean, expiryChanged: boolean,
  *                     previousTier: 'operator'|'staff'|'door'|null,
- *                     previousExpiresAtMs: number|null, expiresAtMs: number|null } |
+ *                     previousExpiresAtMs: number|null, expiresAtMs: number|null, viewRemoved?: true } |
  *                    { ok: false, status: 409, code: string, message: string }>}
  */
 async function applyAccessChange({ db, email, tier, expiresAtMs = null, seen, timeZone }) {
@@ -304,6 +304,9 @@ async function applyAccessChange({ db, email, tier, expiresAtMs = null, seen, ti
     if (nextTier === 'staff') nextStaff.push(email);
     const { [email]: _before, ...nextDoor } = door;
     if (nextTier === 'door') nextDoor[email] = expiresAtMs === null ? null : new Date(expiresAtMs);
+    // A viewer's right goes with every change here, so an address that is
+    // removed keeps no access that the page does not show.
+    const viewer = listedViewers(stored).includes(email);
 
     if (nextOperators.length === 0) {
       return {
@@ -331,6 +334,7 @@ async function applyAccessChange({ db, email, tier, expiresAtMs = null, seen, ti
     const changed = previousTier !== nextTier
       || expiryChanged
       || hasOwn(door, email) !== hasOwn(nextDoor, email)
+      || viewer
       || listsChanged(Array.isArray(stored.adminEmails) ? stored.adminEmails : [], nextOperators)
       || listsChanged(Array.isArray(stored.staffEmails) ? stored.staffEmails : [], nextStaff)
       || !sameExpiryMap(stored[STAFF_EXPIRY_FIELD], nextExpiry);
@@ -347,6 +351,11 @@ async function applyAccessChange({ db, email, tier, expiresAtMs = null, seen, ti
       else delete next[STAFF_EXPIRY_FIELD];
       if (Object.keys(nextDoor).length > 0) next[DOOR_ACCESS_FIELD] = nextDoor;
       else delete next[DOOR_ACCESS_FIELD];
+      if (viewer) {
+        const { [email]: _view, ...nextViewers } = stored[VIEW_ACCESS_FIELD];
+        if (Object.keys(nextViewers).length > 0) next[VIEW_ACCESS_FIELD] = nextViewers;
+        else delete next[VIEW_ACCESS_FIELD];
+      }
       tx.set(ref, next);
     }
     return {
@@ -357,6 +366,7 @@ async function applyAccessChange({ db, email, tier, expiresAtMs = null, seen, ti
       previousTier,
       previousExpiresAtMs,
       expiresAtMs: nextExpiresAtMs,
+      ...(viewer ? { viewRemoved: true } : {}),
     };
   });
 }
@@ -438,7 +448,8 @@ function createSetAdminAccessHandler({ db, auth, getConfig, refreshConfig, sendE
           previousTier: result.previousTier,
           ...expiryFields,
           // The tier and the end time stood; the stored lists were rewritten normalized.
-          ...(result.tierChanged || result.expiryChanged ? {} : { normalized: true }),
+          ...(result.tierChanged || result.expiryChanged || result.viewRemoved ? {} : { normalized: true }),
+          ...(result.viewRemoved ? { viewAccessRemoved: true } : {}),
         },
       });
       if (typeof refreshConfig === 'function') {

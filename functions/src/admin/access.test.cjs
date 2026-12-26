@@ -1149,3 +1149,23 @@ test('endExpiredStaffAccess: ended door access leaves the list too, and the rest
   assert.deepEqual(bootstrapOf(db), { ...seed, doorAccess: left });
   assert.equal(sweepLogs(db).length, 1);
 });
+
+test('a change of access takes the view-only right with it, so a removed address keeps nothing', async () => {
+  for (const steps of [['none'], ['staff', 'none'], ['door', 'none']]) {
+    const { db, deps } = world({ adminEmails: [OPS], staffEmails: [STAFF], viewAccess: { [DEMO]: null, 'other@example.org': null } });
+    for (const tier of steps) {
+      const res = makeRes();
+      await createSetAdminAccessHandler(deps)(req('ops', { email: DEMO, tier }), res);
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(bootstrapOf(db).viewAccess, { 'other@example.org': null });
+    }
+    assert.deepEqual([bootstrapOf(db).staffEmails, bootstrapOf(db).doorAccess], [[STAFF], undefined]);
+    const rows = adminLogs(db).filter((row) => row.action === 'setAdminAccess');
+    assert.equal(rows.filter((row) => row.details.viewAccessRemoved).length, 1);
+    assert.equal(rows.some((row) => row.details.normalized), false);
+  }
+  // Another address's change leaves the viewers as they are.
+  const { db, deps } = world({ adminEmails: [OPS], staffEmails: [STAFF], viewAccess: { [DEMO]: null } });
+  await createSetAdminAccessHandler(deps)(req('ops', { email: STAFF, tier: 'none' }), makeRes());
+  assert.deepEqual(bootstrapOf(db).viewAccess, { [DEMO]: null });
+});
