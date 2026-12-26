@@ -78,6 +78,29 @@ function fakeLog() {
   return { warn: (...args) => warns.push(args), warns };
 }
 
+test('pause email reaches the Owners with the webhook or with operator alerts disabled', async () => {
+  const config = {
+    ...CONFIG,
+    bootstrap: {
+      adminEmails: ['owner@example.test', 'support@example.test'],
+      supportAdminEmails: ['support@example.test'],
+    },
+  };
+  for (const env of [WEBHOOK_ENV, {}]) {
+    const fetchImpl = fakeFetch();
+    const sendEmail = fakeSendEmail();
+    const { notify } = createOperatorNotifier({ env, getConfig: fakeGetConfig(config), fetchImpl, sendEmail });
+    const event = { kind: 'reminders-paused', title: 'Paused', summary: 'Preview again.' };
+    const result = await notify({ ...event, told: [] });
+    assert.equal(result.delivered, true);
+    assert.deepEqual(sendEmail.calls.map(({ to }) => to), ['owner@example.test']);
+    assert.equal(fetchImpl.calls.length, env === WEBHOOK_ENV ? 1 : 0);
+    await notify({ ...event, told: result.told });
+    assert.equal(sendEmail.calls.length, 1);
+    assert.equal(fetchImpl.calls.length, env === WEBHOOK_ENV ? 1 : 0);
+  }
+});
+
 test('a failed submission alert logs its record and sink without the provider response', async () => {
   const log = fakeLog();
   const notify = createSubmissionNotifier({
@@ -154,7 +177,7 @@ test('client-actionable alerts reach owners and platform; platform faults stay w
       operatorEmail: 'ops@example.com',
     } } }),
   });
-  for (const kind of ['ticket-order', 'approval-required']) {
+  for (const kind of ['ticket-order', 'approval-required', 'reminders-paused']) {
     sendEmail.calls.length = 0;
     assert.equal((await notifier.notify({ ...EVENT, kind })).delivered, true);
     assert.deepEqual(sendEmail.calls.map((message) => message.to).sort(), ['ops@example.com', 'owner@example.com']);

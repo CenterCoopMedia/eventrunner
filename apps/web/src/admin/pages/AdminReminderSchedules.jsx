@@ -28,6 +28,7 @@ import {
   dayCount,
   eventTime,
   lastRunWords,
+  lastSendWords,
   nextRunWords,
   readOffsetInputs,
   speakerWord,
@@ -150,6 +151,7 @@ function SampleMessage({ sample, timeZone }) {
 function NextRunPanel({ data }) {
   const { nextRun, timeZone, state } = data;
   const reach = nextRun?.reach;
+  const lastSend = lastSendWords(data, 'reminder');
   return (
     <section aria-labelledby="next-run-heading" className="flex flex-col gap-xs">
       <div className="flex items-center gap-2xs"><h3 id="next-run-heading" className="text-admin-base font-bold text-admin-ink">Next run</h3></div>
@@ -174,6 +176,7 @@ function NextRunPanel({ data }) {
           ) : null}
         </>
       ) : null}
+      {lastSend ? <p className="text-admin-sm text-admin-ink" data-testid="last-send">{lastSend}</p> : null}
       <p className="text-admin-sm text-admin-ink" data-testid="last-run">{lastRunWords(data.lastRun, timeZone)}</p>
     </section>
   );

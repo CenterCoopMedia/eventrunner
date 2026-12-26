@@ -268,9 +268,15 @@ describe('a full run', () => {
     const after = await schedules({ action: 'get' }, IN_7D + HOUR);
     expect(after.body.lastRun.outcome).toBe('completed');
     expect(after.body.lastRun.counts.sent).toBe(2);
+    expect(after.body.lastSend).toEqual(after.body.lastRun);
     // The 7-day window reached everyone, so the panel shows the 2-day one.
     expect(after.body.nextRun.status).toBe('upcoming');
     expect(after.body.nextRun.offsetDays).toBe(2);
+    // An hour later the next run has nothing left to send.
+    await runAt(IN_7D + HOUR);
+    const later = await schedules({ action: 'get' }, IN_7D + HOUR);
+    expect(later.body.lastRun.counts.sent).toBe(0);
+    expect(later.body.lastSend).toEqual(after.body.lastSend);
   });
 });
 

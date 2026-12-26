@@ -12,6 +12,7 @@
  *   - never throws — alerting is not the operation the caller was performing
  */
 
+const { createHash } = require('node:crypto');
 const { createWebhookSink } = require('./sinks/webhook.cjs');
 const { createEmailSink } = require('./sinks/email.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
@@ -19,7 +20,7 @@ const { buildSubmissionAlert } = require('shared/operatorAlert');
 
 const DEDUPE_WINDOW_MS = 5 * 60 * 1000;
 const SINK_NAMES = new Set(['webhook', 'email', 'none']);
-const CLIENT_KINDS = new Set(['ticket-order', 'approval-required', 'stripe-connection-open', 'stripe-connection-waiting']);
+const CLIENT_KINDS = new Set(['ticket-order', 'approval-required', 'stripe-connection-open', 'stripe-connection-waiting', 'reminders-paused']);
 
 /** dedupeKey -> last-attempt ms; per container, pruned on every check. */
 const dedupeSeen = new Map();
@@ -73,12 +74,13 @@ function createOperatorNotifier({
 
   /**
    * @param {object} event OperatorEvent (ADR 0001, decision 6): { kind, title, summary,
-   *   fields?, url?, dedupeKey?, errorId? }
-   * @returns {Promise<{ delivered: boolean, sink: string, error?: string }>}
+   *   fields?, url?, dedupeKey?, errorId? }. `told` tracks completed
+   *   deliveries for reminder pauses across scheduler runs.
+   * @returns {Promise<{ delivered: boolean, sink: string, error?: string, told?: string[] }>}
    */
-  async function notify(event) {
-    // 'none' (or unset/unknown) short-circuits without loading config.
-    if (name === 'none') return { delivered: false, sink: 'none' };
+  async function notify({ told, ...event } = {}) {
+    const pause = event.kind === 'reminders-paused';
+    if (name === 'none' && !pause) return { delivered: false, sink: 'none' };
 
     try {
       const nowMs = now();
@@ -98,10 +100,8 @@ function createOperatorNotifier({
         timestamp: new Date(nowMs).toISOString(),
       };
 
-      if (name === 'webhook') {
-        const sink = createWebhookSink({ env, fetchImpl });
-        return await sink.deliver(payload);
-      }
+      const deliverWebhook = () => createWebhookSink({ env, fetchImpl }).deliver(payload);
+      if (name === 'webhook' && !pause) return await deliverWebhook();
       const sink = createEmailSink({ sendEmail });
       const { operatorEmail } = config?.providers?.notifier || {};
       const normalize = (list) => (Array.isArray(list) ? list : [])
@@ -109,9 +109,28 @@ function createOperatorNotifier({
       const support = new Set(normalize(config?.bootstrap?.supportAdminEmails));
       const ownerEmails = normalize(config?.bootstrap?.adminEmails).filter((email) => !support.has(email));
       const recipients = [...new Set([
-        ...normalize([operatorEmail]),
+        ...(name === 'email' ? normalize([operatorEmail]) : []),
         ...(CLIENT_KINDS.has(event.kind) ? ownerEmails : []),
       ])];
+      if (pause) {
+        const delivered = new Set(told);
+        const deliveries = recipients.map((email) => [
+          createHash('sha256').update(email).digest('hex'),
+          () => sink.deliver(payload, { operatorEmail: email }),
+        ]);
+        if (name === 'webhook') deliveries.push(['webhook', async () => {
+          try {
+            return await deliverWebhook();
+          } catch (err) {
+            log.warn('operator webhook setup failed', err);
+            return { delivered: false };
+          }
+        }]);
+        await Promise.all(deliveries.map(async ([key, deliver]) => {
+          if (!delivered.has(key) && (await deliver()).delivered) delivered.add(key);
+        }));
+        return { delivered: deliveries.every(([key]) => delivered.has(key)), sink: name, told: [...delivered] };
+      }
       if (!recipients.length) return await sink.deliver(payload);
       const outcomes = await Promise.all(recipients.map((email) => sink.deliver(payload, { operatorEmail: email })));
       return { delivered: outcomes.every((result) => result.delivered), sink: name,

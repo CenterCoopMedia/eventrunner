@@ -47,7 +47,8 @@
  * draft, or the shipped draft, and the announcement layout) and a facts
  * version (the start, the venue and the ticket link). A run that finds
  * either changed pauses the schedule, writes an admin_logs row, and tells
- * the operator. It sends nothing until staff approve again.
+ * the Owners and the operator. It sends nothing until staff approve again.
+ * With no reminder left before the event, nothing pauses.
  *
  * THE TICKET LINK goes to `/tickets/mine` when the deployment sells tickets
  * through Stripe (`EVENT_TICKETING_PROVIDER=stripe`, ADR 0004), and to
@@ -476,40 +477,43 @@ async function sendDue({ db, getConfig, provider, emailCore, notifyOperator, now
   const config = await getConfig();
   const timeZone = eventTimeZone(config);
   const version = attendeeWordingVersion(schedule.draft);
-  if (version !== schedule.approvedWordingVersion) {
+  const facts = eventFacts(config);
+  const plan = planFor(schedule, facts, timeZone, now());
+  const over = plan.ok && !core.windowLeft(plan);
+  if (!over && version !== schedule.approvedWordingVersion) {
     return core.pauseFromRun({
       db,
       id: SCHEDULE_ID,
       normalize: normalizeAttendeeSchedule,
+      config,
       reason: 'wording-changed',
       holds: holdsApproval(schedule),
       now,
       log,
       notifyOperator,
       title: 'Scheduled attendee reminders paused',
-      summary: 'The attendee reminder wording is not the wording staff approved, so the schedule sent nothing and is paused. '
-        + 'Staff preview the reminders and approve them again on the Scheduled reminders page.',
+      summary: 'The attendee reminder wording is not the wording that was approved, so the reminders are paused and none go out. '
+        + 'Open the Scheduled reminders page, preview the reminders, then approve them again.',
     });
   }
-  const facts = eventFacts(config);
   // Approval needs facts that can be read, so facts that cannot be read
   // now have changed too.
-  if (!facts.ok || facts.version !== schedule.approvedFactsVersion) {
+  if (!over && (!facts.ok || facts.version !== schedule.approvedFactsVersion)) {
     return core.pauseFromRun({
       db,
       id: SCHEDULE_ID,
       normalize: normalizeAttendeeSchedule,
+      config,
       reason: 'facts-changed',
       holds: holdsApproval(schedule),
       now,
       log,
       notifyOperator,
       title: 'Scheduled attendee reminders paused',
-      summary: 'The event start, the venue or the ticket link changed after staff approved the attendee reminders, so the schedule '
-        + 'sent nothing and is paused. Staff preview the reminders and approve them again on the Scheduled reminders page.',
+      summary: 'The event start, the venue or the ticket link changed after the attendee reminders were approved, so they are '
+        + 'paused and none go out. Open the Scheduled reminders page, preview the reminders, then approve them again.',
     });
   }
-  const plan = planFor(schedule, facts, timeZone, now());
   if (!plan.ok) return { outcome: 'failed', error: { code: 'bad-settings', message: plan.error } };
   await stopClosedWindows({ db, plan, nowMs: now() });
   if (!plan.due) return { outcome: 'nothing-due' };
@@ -554,7 +558,7 @@ async function sendDue({ db, getConfig, provider, emailCore, notifyOperator, now
     || record.reminder?.settingsVersion !== settingsVersion(schedule)) {
     // Started on an earlier approval (other wording, facts or settings):
     // never continued on what nobody approved now, and never sent twice.
-    const stopped = await markStopped({ db, sendId, nowMs: now(), reason: 'superseded' });
+    const stopped = record.status === 'stopped' || await markStopped({ db, sendId, nowMs: now(), reason: 'superseded' });
     return {
       outcome: 'completed',
       ...base,
@@ -657,6 +661,7 @@ function runAttendeeSchedule(deps) {
   return core.runSchedule({
     id: SCHEDULE_ID,
     normalize: normalizeAttendeeSchedule,
+    planOf: (schedule, config, nowMs) => planFor(schedule, eventFacts(config), eventTimeZone(config), nowMs),
     sendDue,
     reached: reachedAnyone,
     countsOf: (result) => ({

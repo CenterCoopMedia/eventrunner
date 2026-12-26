@@ -40,7 +40,8 @@
  * APPROVED WORDING ONLY. Staff approve a wording version (reminderCore
  * wordingVersion, the version of the wording actually sent). A run whose
  * wording version differs pauses the schedule, writes an admin_logs row,
- * and tells the operator. It sends nothing until staff approve again.
+ * and tells the Owners and the operator. It sends nothing until staff
+ * approve again. With no reminder left before the due date, nothing pauses.
  */
 
 const { READINESS_ITEMS } = require('shared/speakerReadiness');
@@ -107,6 +108,7 @@ function normalizeSpeakerSchedule(raw) {
     approvedBy: common.approvedBy,
     pausedReason: common.pausedReason,
     pausedAt: common.pausedAt,
+    pauseNotice: common.pauseNotice,
     updatedAt: common.updatedAt,
     updatedBy: common.updatedBy,
   };
@@ -265,22 +267,24 @@ async function sendDue({ db, getConfig, sendEmail, notifyOperator, now, log, sch
   const timeZone = eventTimeZone(config);
   const loaded = await loadReminderTemplate(db, now);
   const version = wordingVersion(loaded.override);
-  if (version !== schedule.approvedWordingVersion) {
+  const plan = planFor(schedule, timeZone, now());
+  const over = plan.ok && !core.windowLeft(plan);
+  if (!over && version !== schedule.approvedWordingVersion) {
     return core.pauseFromRun({
       db,
       id: SCHEDULE_ID,
       normalize: normalizeSpeakerSchedule,
+      config,
       reason: 'wording-changed',
       holds: (current) => current.approvedWordingVersion === schedule.approvedWordingVersion,
       now,
       log,
       notifyOperator,
       title: 'Scheduled speaker reminders paused',
-      summary: 'The speaker reminder wording is not the wording staff approved, so the schedule sent nothing and is paused. '
-        + 'Staff preview the reminders and approve them again on the Scheduled reminders page.',
+      summary: 'The speaker reminder wording is not the wording that was approved, so the reminders are paused and none go out. '
+        + 'Open the Scheduled reminders page, preview the reminders, then approve them again.',
     });
   }
-  const plan = planFor(schedule, timeZone, now());
   if (!plan.ok) return { outcome: 'failed', error: { code: 'bad-settings', message: plan.error } };
   if (!plan.due) return { outcome: 'nothing-due' };
 
@@ -405,6 +409,7 @@ function runSpeakerSchedule(deps) {
   return core.runSchedule({
     id: SCHEDULE_ID,
     normalize: normalizeSpeakerSchedule,
+    planOf: (schedule, config, nowMs) => planFor(schedule, eventTimeZone(config), nowMs),
     sendDue,
     reached: reachedAnyone,
     countsOf: (result) => ({

@@ -129,6 +129,8 @@ test('two runs in one window send one reminder, with the ledger row made in the 
   assert.equal(rows[0].uid, null);
   const lastRun = db.read(RUNS, 'speakers').lastRun;
   assert.equal(lastRun.outcome, 'completed');
+  assert.equal(lastRun.counts.sent, 0);
+  assert.equal(db.read(RUNS, 'speakers').lastSend.counts.sent, 1, 'the count of the run that sent the reminder stays');
   assert.equal(db.read(RUNS, 'speakers').running, null, 'the lease is released');
 });
 
@@ -192,6 +194,14 @@ test('wording that is not the approved version pauses the schedule, logs it, tel
   assert.deepEqual(again, { outcome: 'skipped', reason: 'paused' });
   assert.equal(ops.events.length, 1);
   assert.equal(logs(db, 'pauseReminderSchedule').length, 1);
+});
+
+test('after the due date, changed wording neither pauses the schedule nor tells anyone', async () => {
+  const db = seed({ 'email_templates/speaker.reminder': { subject: 'New subject for {{event_name}}' } });
+  const ops = notifier();
+  assert.deepEqual(await run(db, Date.parse(DUE_AT) + 18 * HOUR, { ...outbox(), notifyOperator: ops.notifyOperator }), { outcome: 'nothing-due' });
+  assert.equal(normalizeSpeakerSchedule(db.read(SCHEDULES, 'speakers')).pausedReason, null);
+  assert.equal(ops.events.length, 0);
 });
 
 test('an approval binds the wording actually sent: saved wording that fails its check sends the shipped copy under the shipped version', async () => {
