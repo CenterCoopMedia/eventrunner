@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { saveSessionView } from '../lib/accountViews.js';
 
 let profileValue;
 let authValue;
@@ -59,6 +60,46 @@ describe('ProfileSetupRedirect', () => {
     eventConfig = { registration: { registerAt: 'site' } };
     renderAt(path);
     expect(screen.getByText(`path:${path}`)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['named by the account', () => { profileValue.profile = { speakerId: 'ana' }; }],
+    ['named by the sign-in answer', () => { authValue.accountLinks = { pending: false, speakerId: 'ana' }; }],
+    ['on a site where people register with an account', () => {
+      eventConfig = { registration: { registerAt: 'site' } };
+      profileValue.profile = { speakerId: 'ana' };
+    }],
+  ])('takes a speaker %s to the speaker dashboard', (_how, arrange) => {
+    arrange();
+    renderAt('/');
+    expect(screen.getByText('path:/speaker/dashboard')).toBeInTheDocument();
+  });
+
+  it('leaves a speaker who opened a view in this session on the home page', () => {
+    authValue.user = { uid: 'u-ana' };
+    saveSessionView('u-ana', 'speaker');
+    profileValue.profile = { speakerId: 'ana' };
+    renderAt('/');
+    expect(screen.getByText('path:/')).toBeInTheDocument();
+  });
+
+  it('routes a speaker from the dashboard opened by sign-in on an account registration site', () => {
+    eventConfig = { registration: { registerAt: 'site' } };
+    profileValue.profile = { speakerId: 'ana' };
+    renderAt({ pathname: '/dashboard', state: { fromSignIn: true } });
+    expect(screen.getByText('path:/speaker/dashboard')).toBeInTheDocument();
+  });
+
+  it('keeps a speaker on the attendee dashboard when they open it directly', () => {
+    profileValue.profile = { speakerId: 'ana' };
+    renderAt('/dashboard');
+    expect(screen.getByText('path:/dashboard')).toBeInTheDocument();
+  });
+
+  it('waits while the sign-in still looks for a speaker record', () => {
+    authValue.accountLinks = { pending: true, speakerId: null };
+    renderAt('/');
+    expect(screen.getByText('path:/')).toBeInTheDocument();
   });
 
   it('leaves an admin on the site they opened', () => {

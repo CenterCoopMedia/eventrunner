@@ -6,6 +6,7 @@ import ProfileContext from '../contexts/ProfileContext.jsx';
 import useAccountViews from '../hooks/useAccountViews.js';
 import AccountMenu from './AccountMenu.jsx';
 import AdminEntryLink from './AdminEntryLink.jsx';
+import SpeakerEntryLink from './SpeakerEntryLink.jsx';
 import RoleSwitcher from './RoleSwitcher.jsx';
 import { saveSessionView } from '../lib/accountViews.js';
 import { useUnsavedNavigation } from '../admin/useUnsavedNavigation.js';
@@ -23,7 +24,7 @@ function Account({ compact = false, onNavigate }) {
   const {pathname} = useLocation();
   return <><p>{pathname}</p><Link to={account.current?.to ?? '/signin'}>Dashboard</Link>
     {compact ? <RoleSwitcher account={account} presentation="select" onNavigate={onNavigate} />
-      : account.views.length > 1 ? <AccountMenu account={account}/> : null}<AdminEntryLink account={account}/><Link to="/schedule">Schedule</Link></>;
+      : account.views.length > 1 ? <AccountMenu account={account}/> : null}<AdminEntryLink account={account}/><SpeakerEntryLink account={account}/><Link to="/schedule">Schedule</Link></>;
 }
 function GuardedAccount({ blocked, onNavigate }) {
   const guard = useUnsavedNavigation(true, {blocked});
@@ -97,6 +98,7 @@ describe('account visibility rules (issue 340)', () => {
     await screen.findByRole('button',{name:'Account',exact:true});
     fireEvent.click(screen.getByRole('button',{name:'Account',exact:true}));
     expect(await screen.findByRole('link',{name:'Speaker',exact:true})).toBeInTheDocument();
+    expect(screen.getByRole('link',{name:'Speaker dashboard'})).toHaveAttribute('href','/speaker/dashboard');
     expect(screen.queryByRole('link',{name:'Admin',hidden:true})).not.toBeInTheDocument();
     expect(screen.queryByRole('link',{name:'Manage event'})).not.toBeInTheDocument();
   });
@@ -105,6 +107,7 @@ describe('account visibility rules (issue 340)', () => {
     renderAccount({speaker:true});
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.queryByText('Account',{exact:true})).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Speaker dashboard')).not.toBeInTheDocument());
   });
 });
 
