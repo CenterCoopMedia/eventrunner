@@ -468,25 +468,27 @@ function supportSigners(ctx) {
   return members;
 }
 
-/** One support identity list for project IAM and site operator access. */
-function supportAdminEmails(ctx) {
-  const emails = [...new Set((ctx.deps.env.EVENT_SUPPORT_ADMIN_EMAILS || '')
+/** The addresses in one comma-separated setting; none when it is missing. */
+function settingEmails(ctx, name) {
+  const emails = [...new Set((ctx.deps.env[name] || '')
     .split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))];
   if (emails.some((email) => email.length > 254 || !EMAIL_ADDRESS_RE.test(email))) {
-    throw new Error('EVENT_SUPPORT_ADMIN_EMAILS must contain comma-separated email addresses');
+    throw new Error(`${name} must contain comma-separated email addresses`);
   }
   return emails;
 }
 
+/** One support identity list for project IAM and site operator access. */
+const supportAdminEmails = (ctx) => settingEmails(ctx, 'EVENT_SUPPORT_ADMIN_EMAILS');
+
+/**
+ * Support operators of the site only. They get no project IAM, so an address
+ * without a Google account can be one: Google refuses it as an IAM member.
+ */
+const supportOperatorEmails = (ctx) => settingEmails(ctx, 'EVENT_SUPPORT_OPERATOR_EMAILS');
+
 /** Operators who own every client project, from EVENT_PROJECT_OWNER_EMAILS. */
-function projectOwnerEmails(ctx) {
-  const emails = [...new Set((ctx.deps.env.EVENT_PROJECT_OWNER_EMAILS || '')
-    .split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))];
-  if (emails.some((email) => email.length > 254 || !EMAIL_ADDRESS_RE.test(email))) {
-    throw new Error('EVENT_PROJECT_OWNER_EMAILS must contain comma-separated email addresses');
-  }
-  return emails;
-}
+const projectOwnerEmails = (ctx) => settingEmails(ctx, 'EVENT_PROJECT_OWNER_EMAILS');
 
 /**
  * Make each operator in EVENT_PROJECT_OWNER_EMAILS an owner of the client
@@ -1795,13 +1797,18 @@ const normalizeEmails = (list) => [...new Set((Array.isArray(list) ? list : [])
   .filter((email) => typeof email === 'string')
   .map((email) => email.trim().toLowerCase()).filter(Boolean))];
 
-/** Merge the configured support operators without removing client access. */
-async function seedSupportAdmins(ctx, db) {
-  const emails = supportAdminEmails(ctx);
-  if (emails.length === 0) return false;
+/**
+ * Merge the support operators in `configured` without removing client access.
+ * An address that an operator made View only (`viewAccess`) stays View only.
+ */
+async function seedSupportAdmins(ctx, db, configured) {
+  if (configured.length === 0) return false;
   const ref = db.collection('config').doc('bootstrap');
   return db.runTransaction(async (tx) => {
     const bootstrap = (await tx.get(ref)).data() || {};
+    const viewers = normalizeEmails(Object.keys(bootstrap.viewAccess || {}));
+    const emails = configured.filter((email) => !viewers.includes(email));
+    if (emails.length === 0) return false;
     const adminEmails = [...new Set([...normalizeEmails(bootstrap.adminEmails), ...emails])];
     const supportAdminEmails = [...new Set([...normalizeEmails(bootstrap.supportAdminEmails), ...emails])];
     if (JSON.stringify(bootstrap.adminEmails) === JSON.stringify(adminEmails)
@@ -2007,7 +2014,7 @@ async function stepSeed(ctx) {
     notes.push('seeded the site');
   }
 
-  if (await seedSupportAdmins(ctx, db)) notes.push('added CCM support operators');
+  if (await seedSupportAdmins(ctx, db, [...supportAdminEmails(ctx), ...supportOperatorEmails(ctx)])) notes.push('added CCM support operators');
   const { result: synced, review } = await syncTeamAccess({
     db, team, support: supportAdminEmails(ctx), now: ctx.deps.now, beforeWrite: () => requireProvisionWork(ctx),
   });
@@ -2636,6 +2643,7 @@ async function syncAccess({ appId, deps }) {
     }
     const emails = supportAdminEmails(ctx);
     if (emails.length === 0) throw new Error('the run has no value for EVENT_SUPPORT_ADMIN_EMAILS');
+    const operators = supportOperatorEmails(ctx);
     const wanted = [...emails.map((email) => `user:${email}`), ...supportSigners(ctx)].map((member) => ({
       role: 'roles/iam.serviceAccountTokenCreator', member,
     }));
@@ -2643,6 +2651,10 @@ async function syncAccess({ appId, deps }) {
     const changed = await grant(ctx, 'support token signing', resource, wanted, readOptions);
     await requirePolicyGrants(ctx, 'support token signing readback', resource, wanted, readOptions);
     log.log(`access sync: request ${appId} verified ${wanted.length} support signer binding${wanted.length === 1 ? '' : 's'}${changed ? `; added ${changed}` : ''}`);
+    if (operators.length > 0) {
+      const seeded = await seedSupportAdmins(ctx, deps.clientDb(projectId), operators);
+      log.log(`access sync: request ${appId} has ${operators.length} configured site support operator${operators.length === 1 ? '' : 's'}; ${seeded ? 'updated the site' : 'the site needed no change'}`);
+    }
     return 0;
   } catch (err) {
     log.error(`access sync: request ${appId} failed:`, err.message);

@@ -271,6 +271,7 @@ jobs:
         if: ${{ steps.attempt.outputs.proceed != 'false' }}
         env:
           EVENT_SUPPORT_ADMIN_EMAILS: ${{ secrets.EVENT_SUPPORT_ADMIN_EMAILS }}
+          EVENT_SUPPORT_OPERATOR_EMAILS: ${{ secrets.EVENT_SUPPORT_OPERATOR_EMAILS }}
           EVENT_SUPPORT_SIGNERS: ${{ vars.EVENT_SUPPORT_SIGNERS }}
           EVENT_PROJECT_OWNER_EMAILS: ${{ secrets.EVENT_PROJECT_OWNER_EMAILS }}
           EVENT_ALERT_EMAIL: ${{ secrets.EVENT_ALERT_EMAIL }}

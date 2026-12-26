@@ -100,7 +100,7 @@ test('an owner sync runs alone on main as the provisioner, with no application i
 
 // A default here is printed in every public run log.
 test('the operator addresses come from secrets, with no default and no address in the file', () => {
-  for (const name of ['EVENT_SUPPORT_ADMIN_EMAILS', 'EVENT_PROJECT_OWNER_EMAILS', 'EVENT_ALERT_EMAIL']) {
+  for (const name of ['EVENT_SUPPORT_ADMIN_EMAILS', 'EVENT_SUPPORT_OPERATOR_EMAILS', 'EVENT_PROJECT_OWNER_EMAILS', 'EVENT_ALERT_EMAIL']) {
     const values = [...workflow.matchAll(new RegExp(`^ +${name}: (.*)$`, 'gm'))].map((match) => match[1]);
     assert.ok(values.length > 0, name);
     for (const value of values) assert.equal(value, `\${{ secrets.${name} }}`);

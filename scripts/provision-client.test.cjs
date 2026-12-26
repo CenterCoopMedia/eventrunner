@@ -1463,6 +1463,59 @@ test('a support signer for this project only gets token signing on its compute s
   assert.equal(await syncAccess({ appId: 'a1', deps: { ...fake.deps, log: { log() {}, error() {}, warn() {} } } }), 1);
 });
 
+test('a site support operator gets the site and its label, and no Google Cloud role', async () => {
+  const fake = setup({ env: { EVENT_SUPPORT_OPERATOR_EMAILS: 'Site-Support@Example.org, support-one@example.org' } });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const bootstrap = fake.clientFirestore.read('config/bootstrap');
+  assert.equal(resolveAdminTier(bootstrap, 'site-support@example.org'), 'operator');
+  assert.deepEqual(bootstrap.supportAdminEmails, ['support-one@example.org', 'support-two@example.org', 'site-support@example.org']);
+  assert.doesNotMatch(JSON.stringify(fake.state.policies), /site-support/i);
+  // An address in both settings keeps what the first one gives it.
+  assert.ok(holds(bindingsOf(fake, SIGNER_KEY), 'roles/iam.serviceAccountTokenCreator', 'user:support-one@example.org'));
+});
+
+test('access sync adds a site support operator to a built site and leaves a viewer alone', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const ref = fake.clientFirestore.doc('config/bootstrap');
+  const read = () => fake.clientFirestore.read('config/bootstrap');
+  const built = read();
+  const lines = capture(fake);
+
+  // A missing or empty setting changes nothing.
+  for (const value of [undefined, '']) {
+    fake.deps.env = { ...fake.deps.env, EVENT_SUPPORT_OPERATOR_EMAILS: value };
+    assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 0);
+    assert.deepEqual(read(), built);
+  }
+
+  // An operator made one support account View only.
+  const adminEmails = built.adminEmails.filter((email) => email !== 'support-two@example.org');
+  await ref.update({ adminEmails, viewAccess: { 'support-two@example.org': null } });
+  fake.deps.env = { ...fake.deps.env, EVENT_SUPPORT_OPERATOR_EMAILS: 'site-support@example.org,support-two@example.org' };
+  assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 0);
+  const synced = read();
+  assert.deepEqual(synced.adminEmails, [...adminEmails, 'site-support@example.org']);
+  assert.ok(synced.supportAdminEmails.includes('site-support@example.org'));
+  // The label alone gives a viewer no role (supportAdminEmails still lists it).
+  assert.ok(synced.supportAdminEmails.includes('support-two@example.org'));
+  assert.equal(resolveAdminTier(synced, 'support-two@example.org'), null);
+  assert.deepEqual(synced.viewAccess, { 'support-two@example.org': null });
+  assert.doesNotMatch(JSON.stringify(fake.state.policies), /site-support/);
+
+  assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(read(), synced, 'a second run writes nothing');
+  assert.match(lines.join('\n'), /2 configured site support operators; updated the site/);
+  assert.match(lines.join('\n'), /2 configured site support operators; the site needed no change/);
+  assert.doesNotMatch(lines.join('\n'), /@example\.org/, 'the public run log names no address');
+
+  // A build retry reads both settings and does not raise the viewer either.
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(resolveAdminTier(read(), 'support-two@example.org'), null);
+  assert.equal(resolveAdminTier(read(), 'site-support@example.org'), 'operator');
+});
+
 test('existing-site access sync fails when the provider readback does not contain the requested grants', async () => {
   const fake = setup();
   await existingSite(fake);
