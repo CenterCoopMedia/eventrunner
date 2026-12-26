@@ -483,7 +483,7 @@ function ImportPanel({ call, onImported }) {
       const result = await call('ticketingImportCsv', { mapping, rows: parsed.rows, dryRun: false, expectedVersion: preview?.confirmationVersion });
       setNotice({
         kind: 'ok',
-        message: `Imported: ${result.created} new, ${result.updated} updated. ${result.summary.invalid} rows skipped as invalid, ${result.summary.duplicate} as duplicates, ${result.summary.conflict ?? 0} left unchanged.`,
+        message: `Imported: ${result.created} new, ${result.updated} updated. ${counted(result.summary.invalid, 'row', 'rows')} skipped as invalid, ${counted(result.summary.duplicate, 'as a duplicate', 'as duplicates')}, ${result.summary.conflict ?? 0} left unchanged.`,
       });
       setPreview(result);
       setParsed(null);
@@ -538,7 +538,7 @@ function ImportPanel({ call, onImported }) {
               </button>
               {preview ? (
                 <button type="button" className={primaryButtonClass} onClick={commit} disabled={busy}>
-                  <BusyLabel busy={busy === 'import'} pending="Importing tickets…">{`Import ${preview.summary.create + preview.summary.update} tickets`}</BusyLabel>
+                  <BusyLabel busy={busy === 'import'} pending="Importing tickets…">{`Import ${counted(preview.summary.create + preview.summary.update, 'ticket', 'tickets')}`}</BusyLabel>
                 </button>
               ) : null}
             </div>

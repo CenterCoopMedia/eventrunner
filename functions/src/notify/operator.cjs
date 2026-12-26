@@ -75,10 +75,12 @@ function createOperatorNotifier({
   /**
    * @param {object} event OperatorEvent (ADR 0001, decision 6): { kind, title, summary,
    *   fields?, url?, dedupeKey?, errorId? }. `told` tracks completed
-   *   deliveries for reminder pauses across scheduler runs.
+   *   deliveries for reminder pauses across scheduler runs. `owner` holds the
+   *   plain words for the Owners of the site: { title, paragraphs, path,
+   *   linkText }. The operator's copy and the webhook never carry it.
    * @returns {Promise<{ delivered: boolean, sink: string, error?: string, told?: string[] }>}
    */
-  async function notify({ told, ...event } = {}) {
+  async function notify({ told, owner, ...event } = {}) {
     const pause = event.kind === 'reminders-paused';
     if (name === 'none' && !pause) return { delivered: false, sink: 'none' };
 
@@ -108,15 +110,25 @@ function createOperatorNotifier({
         .filter((email) => typeof email === 'string').map((email) => email.trim().toLowerCase()).filter(Boolean);
       const support = new Set(normalize(config?.bootstrap?.supportAdminEmails));
       const ownerEmails = normalize(config?.bootstrap?.adminEmails).filter((email) => !support.has(email));
-      const recipients = [...new Set([
-        ...(name === 'email' ? normalize([operatorEmail]) : []),
-        ...(CLIENT_KINDS.has(event.kind) ? ownerEmails : []),
-      ])];
+      const operators = name === 'email' ? normalize([operatorEmail]) : [];
+      const recipients = [...new Set([...operators, ...(CLIENT_KINDS.has(event.kind) ? ownerEmails : [])])];
+      const ownerTitle = owner?.title || event.title;
+      const ownerMail = {
+        title: event.title,
+        summary: event.summary,
+        owner,
+        url: owner ? eventPageUrl(config, owner.path, env) : event.url || eventPageUrl(config, '/admin', env),
+        eventName: config?.event?.name || shortName,
+        postalAddressHtml: config?.event?.legal?.postalAddressHtml,
+        subject: shortName ? `${shortName}: ${ownerTitle}` : ownerTitle,
+      };
+      // An Owner who is also the operator gets the operator's copy only.
+      const mailTo = (email) => sink.deliver(payload, { operatorEmail: email, ...(operators.includes(email) ? {} : { ownerMail }) });
       if (pause) {
         const delivered = new Set(told);
         const deliveries = recipients.map((email) => [
           createHash('sha256').update(email).digest('hex'),
-          () => sink.deliver(payload, { operatorEmail: email }),
+          () => mailTo(email),
         ]);
         if (name === 'webhook') deliveries.push(['webhook', async () => {
           try {
@@ -132,7 +144,7 @@ function createOperatorNotifier({
         return { delivered: deliveries.every(([key]) => delivered.has(key)), sink: name, told: [...delivered] };
       }
       if (!recipients.length) return await sink.deliver(payload);
-      const outcomes = await Promise.all(recipients.map((email) => sink.deliver(payload, { operatorEmail: email })));
+      const outcomes = await Promise.all(recipients.map(mailTo));
       return { delivered: outcomes.every((result) => result.delivered), sink: name,
         ...(outcomes.some((result) => !result.delivered) ? { error: 'email send failed' } : {}) };
     } catch (err) {
@@ -176,5 +188,5 @@ function createSubmissionNotifier({ getConfig, sendEmail, env = process.env, log
 module.exports = {
   createOperatorNotifier,
   createSubmissionNotifier,
-  internals: { resetDedupeForTest, DEDUPE_WINDOW_MS, isDuplicate },
+  internals: { CLIENT_KINDS, resetDedupeForTest, DEDUPE_WINDOW_MS, isDuplicate },
 };

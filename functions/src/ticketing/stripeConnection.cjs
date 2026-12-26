@@ -79,11 +79,31 @@ const OPEN = {
   kind: 'stripe-connection-open',
   title: 'Stripe is ready for paid tickets',
   summary: 'Stripe is connected and allows payments. The site sells paid tickets when Publish tickets and Ticket sales are on. You can check both on the Ticketing page.',
+  owner: {
+    title: 'Your site can now take payments',
+    paragraphs: [
+      'Stripe is connected to your event site and allows payments.',
+      'Attendees can buy paid tickets when Publish tickets and Ticket sales are both on.',
+      'Open Ticketing and make sure that both are on.',
+    ],
+    path: '/admin/ticketing',
+    linkText: 'Open Ticketing',
+  },
 };
 const WAITING = {
   kind: 'stripe-connection-waiting',
   title: 'Stripe does not allow payments yet',
   summary: 'Stripe is connected, but this Stripe account cannot take payments yet. Visitors cannot buy paid tickets until it can. The Ticketing page says what is missing. Finish it in the Stripe Dashboard. The site then sells paid tickets when Publish tickets and Ticket sales are on.',
+  owner: {
+    title: 'Stripe needs more details from you',
+    paragraphs: [
+      'Your event site is connected to Stripe, but Stripe does not allow payments on your account yet.',
+      'Attendees cannot buy paid tickets until it does. Free tickets still work.',
+      'Open Ticketing to see what is missing, then finish those items in the Stripe Dashboard. The site sends you an email when Stripe allows payments.',
+    ],
+    path: '/admin/ticketing',
+    linkText: 'Open Ticketing',
+  },
 };
 
 /**

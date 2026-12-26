@@ -292,7 +292,17 @@ function createOnTicketWritten({ db, auth, env = process.env, now = () => new Da
           (before?.claimedByUid !== uid || before?.status !== VALID);
         if (newlyValid && result.registrationStatus === 'ticketed' && notifyOperator) {
           await notifyOperator({ kind: 'approval-required', title: 'A ticket holder is waiting for approval',
-            summary: 'Review this account in Attendees.', fields: { uid }, dedupeKey: `approval-required:${uid}` });
+            summary: 'Review this account in Attendees.', fields: { uid }, dedupeKey: `approval-required:${uid}`,
+            owner: {
+              title: 'A ticket holder is waiting for approval',
+              paragraphs: [
+                'A person with a valid ticket has an account on your event site. Your site asks staff to approve ticket holders.',
+                'This person cannot use the pages for approved attendees until somebody approves the account. The ticket stays valid.',
+                'Open Attendees, find the person in the Ticketed list and approve the account.',
+              ],
+              path: '/admin/attendees?status=ticketed',
+              linkText: 'Open Attendees',
+            } });
         }
       } catch (err) {
         // Name the account before rethrowing: the retry is automatic, but an

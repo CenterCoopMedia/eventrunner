@@ -283,11 +283,56 @@ async function finishQueueRow({ db, ref, lease, remove = false, patch = {}, now 
   });
 }
 
+/** What happened, what it means and what to do, for the Owners. An unlisted code is a payment that does not match its order. */
+const ORDER_WORDS = {
+  'payment-disputed': [
+    'A buyer disputed a ticket payment with their bank.',
+    'The site did not cancel any tickets because of the dispute.',
+    'Answer the dispute in the Stripe Dashboard. Then open the order and decide if its tickets stay valid.',
+  ],
+  'refund-allocation-required': [
+    'Stripe refunded part of a ticket order, and the site does not know which tickets the refund is for.',
+    'The site did not cancel any tickets because of this refund.',
+    'Open the order and record which tickets the refund is for, or keep every ticket valid.',
+  ],
+  'refund-needs-attention': [
+    'A refund for a ticket order did not finish.',
+    'The buyer may not have the money yet.',
+    'Open the order to see the refund. Then finish the refund in the Stripe Dashboard.',
+  ],
+  'checkout-outcome-unknown': [
+    'The site could not tell if a buyer paid for a ticket order.',
+    'The seats in this order stay reserved, so nobody else can buy them.',
+    'Look for the payment in the Stripe Dashboard. If the buyer did not pay, open the order and release the held seats.',
+  ],
+  'payment-after-capacity-release': [
+    'A buyer paid for a ticket order after the site released its seats.',
+    'The buyer paid but has no tickets.',
+    'Open the order, then refund the payment in the Stripe Dashboard. The buyer can then place a new order.',
+  ],
+  'stripe-connection-ended': [
+    'Stripe no longer accepts the connection to your site, so the site cannot check the payment for a ticket order.',
+    'The buyer may have paid. Attendees cannot buy paid tickets until Stripe is connected again.',
+    'Look for the payment in the Stripe Dashboard before you change the order. Then connect Stripe again on the Ticketing page.',
+  ],
+};
+const UNMATCHED_ORDER_WORDS = [
+  'The payment for a ticket order does not match the order on your site.',
+  'The buyer may have paid and may not have tickets yet.',
+  'Open the order and compare it with the payment in the Stripe Dashboard before you change a ticket. If you cannot see why they differ, select Report a problem in the admin panel.',
+];
+
 async function notifySyncException({ notifyOperator, orderId, code, message, log }) {
   if (typeof notifyOperator !== 'function') return;
   try {
     await notifyOperator({ kind: 'ticket-order', title: `Ticket order ${orderId} needs attention`, summary: message,
-      fields: { orderId, code }, dedupeKey: `ticketing-exception:${orderId}:${code}` });
+      fields: { orderId, code }, dedupeKey: `ticketing-exception:${orderId}:${code}`,
+      owner: {
+        title: 'A ticket order needs your attention',
+        paragraphs: Object.hasOwn(ORDER_WORDS, code) ? ORDER_WORDS[code] : UNMATCHED_ORDER_WORDS,
+        path: `/admin/ticketing?order=${encodeURIComponent(orderId)}`,
+        linkText: 'Open the order',
+      } });
   } catch { log.warn('ticketing: operator notification unavailable'); }
 }
 

@@ -89,4 +89,30 @@ function renderOperatorMail(payload) {
   return { subject, text: lines.filter((line) => line.length > 0).join('\n'), html };
 }
 
-module.exports = { buildSubmissionAlert, notifySubmissionOnce, renderOperatorMail, escapeHtml };
+/**
+ * The Owner's copy of an operator event: plain words and one link, never the
+ * kind, the fields, the deployment or a time. An event with no `owner` words
+ * shows its title and summary.
+ * @param {{ title: string, summary?: string, url?: string|null, eventName?: string|null, subject: string, postalAddressHtml?: string,
+ *   owner?: { title: string, paragraphs: string[], linkText: string } }} mail
+ */
+function renderOwnerMail({ title, summary, url, eventName, subject, owner, postalAddressHtml }) {
+  const words = owner || { title, paragraphs: summary ? [summary] : [], linkText: 'Open the admin panel' };
+  const footer = 'Event Runner sends this email to the Owners of the event site.';
+  return {
+    subject,
+    text: [words.title, ...words.paragraphs, ...(url ? [`${words.linkText}: ${url}`] : []), footer].join('\n\n'),
+    html: eventRunnerEmail({
+      context: escapeHtml(eventName || ''),
+      title: escapeHtml(words.title),
+      paragraphs: words.paragraphs.map(escapeHtml),
+      link: url ? { href: escapeHtml(url), text: escapeHtml(words.linkText) } : null,
+      footer: postalAddressHtml ? `${footer}<br><br>${postalAddressHtml}` : footer,
+      fluid: true,
+    }),
+    // The address is in the frame, so the email core does not add it to the HTML again.
+    hasLegalFooterHtml: Boolean(postalAddressHtml),
+  };
+}
+
+module.exports = { buildSubmissionAlert, notifySubmissionOnce, renderOperatorMail, renderOwnerMail, escapeHtml };

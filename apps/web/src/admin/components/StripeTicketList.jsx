@@ -8,6 +8,7 @@ import { Notice, Panel, secondaryButtonClass, SelectField, TextField, linkButton
 import CreateAccountFromTicket, { canCreateAccountFromTicket } from './CreateAccountFromTicket.jsx';
 import AdminTableScroll from './AdminTableScroll.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { plural } from '../overview/figures.jsx';
 
 export function TicketingTable({ label, wide = false, children }) {
   return <AdminTableScroll role="region" aria-label={label} tabIndex={0} className="max-h-[32rem] overflow-auto rounded-admin border-admin-hairline border-admin-rule-hairline"><table className={`w-full ${wide ? 'min-w-[64rem] break-words' : 'min-w-[48rem]'} border-collapse text-admin-sm`}>{children}</table></AdminTableScroll>;
@@ -102,7 +103,7 @@ export default function StripeTicketList({ call, kind, catalog, timezone, days, 
     {accountResult ? <div ref={accountResultRef} tabIndex={-1} className="mb-sm"><Notice tone="ok" message={accountResult} /></div> : null}
     {busy ? <AdminLoadingState label={`Loading ${label.toLowerCase()}…`} quiet={rows !== null} onRetry={() => search(criteria, pendingCursor.current, true)} /> : null}
     {rows?.length === 0 ? <AdminEmptyState title={`No ${label.toLowerCase()} found`} description="Adjust the filters to find another record." /> : rows?.length ? <>
-      <p role="status" className="mb-xs text-admin-sm text-admin-ink-secondary">Showing {rows.length} {isOrders ? `orders, ${created} first` : 'tickets'}{cursor ? '; more are available' : ''}.</p>
+      <p role="status" className="mb-xs text-admin-sm text-admin-ink-secondary">Showing {rows.length} {isOrders ? `${plural(rows.length, 'order', 'orders')}, ${created} first` : plural(rows.length, 'ticket', 'tickets')}{cursor ? '; more are available' : ''}.</p>
       <TicketingTable label={label} wide={showDays}>
         <thead><tr>{isOrders ? <>
           {['Order', 'Purchaser', 'Payment', 'Refund', 'Total'].map((column) => <TicketingHead key={column}>{column}</TicketingHead>)}

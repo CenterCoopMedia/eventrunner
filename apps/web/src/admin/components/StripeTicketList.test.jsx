@@ -45,7 +45,7 @@ describe('StripeTicketList order filters', () => {
     const sort = await screen.findByRole('button', { name: 'Created' });
     expect(sort.closest('th')).toHaveAttribute('aria-sort', 'descending');
     expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', { action: 'orders', limit: 25, created: 'newest' });
-    expect(screen.getByRole('status')).toHaveTextContent('Showing 1 orders, newest first; more are available.');
+    expect(screen.getByRole('status')).toHaveTextContent('Showing 1 order, newest first; more are available.');
 
     sort.focus();
     fireEvent.click(sort);

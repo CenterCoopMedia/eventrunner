@@ -9,7 +9,7 @@
  * failures either way.
  */
 
-const { renderOperatorMail, escapeHtml } = require('shared/operatorAlert');
+const { renderOperatorMail, renderOwnerMail, escapeHtml } = require('shared/operatorAlert');
 
 /**
  * @param {{ sendEmail: (message: object) => Promise<object> }} deps
@@ -19,21 +19,20 @@ const { renderOperatorMail, escapeHtml } = require('shared/operatorAlert');
 function createEmailSink({ sendEmail }) {
   /**
    * @param {object} payload OperatorEvent plus { deployment, projectId, timestamp }
-   * @param {{ operatorEmail?: string }} [options]
+   * @param {{ operatorEmail?: string, ownerMail?: object }} [options] `ownerMail`
+   *   (renderOwnerMail) makes this the plain copy for an Owner
    * @returns {Promise<{ delivered: boolean, sink: 'email', error?: string }>}
    */
-  async function deliver(payload, { operatorEmail } = {}) {
+  async function deliver(payload, { operatorEmail, ownerMail } = {}) {
     if (!operatorEmail) {
       return { delivered: false, sink: 'email', error: 'no operatorEmail configured' };
     }
-    const { subject, text, html } = renderOperatorMail(payload);
+    const mail = ownerMail ? renderOwnerMail(ownerMail) : renderOperatorMail(payload);
     let result;
     try {
       result = await sendEmail({
         to: operatorEmail,
-        subject,
-        text,
-        html,
+        ...mail,
         source: 'operator-notify',
         tag: 'operator.notify',
       });

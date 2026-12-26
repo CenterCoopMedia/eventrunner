@@ -67,11 +67,22 @@ async function runRequestNotice({ db, getConfig, notifyOperator, env = process.e
   });
   if (!claimed) return { outcome: 'waits' };
   const url = eventPageUrl(config, '/admin/attendees', env);
+  const title = count === 1 ? '1 person asked to attend' : `${count} people asked to attend`;
   const sent = await notifyOperator({
     kind: 'approval-required',
-    title: count === 1 ? '1 person asked to attend' : `${count} people asked to attend`,
+    title,
     summary: 'Approve or decline each request in Attendees. You get at most one of these emails a day.',
     ...(url ? { url: `${url}?status=pending` } : {}),
+    owner: {
+      title,
+      paragraphs: [
+        count === 1 ? 'A person made an account on your event site and waits for your answer.' : `${count} people made an account on your event site and wait for your answer.`,
+        `${count === 1 ? 'This person' : 'They'} cannot use the pages for approved attendees until you approve the request.`,
+        'Open Attendees, then approve or decline each request. You get at most one of these emails a day.',
+      ],
+      path: '/admin/attendees?status=pending',
+      linkText: 'Open Attendees',
+    },
   });
   if (sent?.delivered) return { outcome: 'sent' };
   // A site with no notifier (sink 'none') has nobody to tell.
