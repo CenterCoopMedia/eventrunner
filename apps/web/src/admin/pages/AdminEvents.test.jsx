@@ -83,7 +83,7 @@ function refused(status, error) {
   return { ok: false, status, json: async () => ({ error }) };
 }
 
-const askAboutEmail = (count, eventId = 'Clinic') => refused(409, { code: 'signup-email-choice', message: 'Choose.', signups: [{ eventId, count }] });
+const askAboutEmail = (count, more) => refused(409, { code: 'signup-email-choice', message: 'Choose.', signups: [{ eventId: 'Clinic', count, ...more }] });
 
 function published(ids) {
   return response({ results: { cmsEvents: { published: ids, skipped: [] } } });
@@ -530,6 +530,59 @@ describe('sign-ups in the admin', () => {
     expect(endpointOf(1)).toBe('saveEventMeeting');
     expect(bodyOf(1)).toEqual({ eventId: 'Clinic', joinUrl: 'https://meet.example.org/b', joinNotes: '', expectedRevision: 'aaaaaaaaaaaaaaaa', emailSignups: true });
     expect(screen.queryByText('Unsaved changes')).toBeNull();
+  });
+
+  it('asks once when a publish changes the link and the event, and the publish carries the answer', async () => {
+    meeting.stored = { joinUrl: 'https://meet.example.org/a', joinNotes: null, revision: 'aaaaaaaaaaaaaaaa' };
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], []);
+    const link = within(await screen.findByRole('region', { name: 'Meeting link' })).getByLabelText('Link');
+    await waitFor(() => expect(link).toHaveValue('https://meet.example.org/a'));
+    fireEvent.change(link, { target: { value: 'https://meet.example.org/b' } });
+    fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: `${NEXT_YEAR}-03-08` } });
+    fetch.mockResolvedValueOnce(response({ joinUrl: 'https://meet.example.org/b', joinNotes: null, revision: 'bbbbbbbbbbbbbbbb', stagedRevision: 'bbbbbbbbbbbbbbbb' }))
+      .mockResolvedValueOnce(response({ savedAt: 5 })).mockResolvedValueOnce(askAboutEmail(24)).mockResolvedValueOnce(published(['Clinic']));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'People have signed up' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByText('Published.')).toBeInTheDocument();
+    expect([0, 1, 2, 3].map(endpointOf)).toEqual(['saveEventMeeting', 'cmsUpdateContent', 'cmsPublish', 'cmsPublish']);
+    expect(bodyOf(0)).toMatchObject({ joinUrl: 'https://meet.example.org/b', stageForPublish: true });
+    expect(bodyOf(3)).toMatchObject({ emailSignups: true, meetingRevision: 'bbbbbbbbbbbbbbbb' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('offers no email first when only the joining notes changed, whether saving or publishing', async () => {
+    meeting.stored = { joinUrl: 'https://meet.example.org/a', joinNotes: 'Passcode 1', revision: 'aaaaaaaaaaaaaaaa' };
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], []);
+    const section = await screen.findByRole('region', { name: 'Meeting link' });
+    const notes = within(section).getByLabelText('How to join');
+    await waitFor(() => expect(notes).toHaveValue('Passcode 1'));
+    const stored = (joinNotes, revision) => response({ joinUrl: 'https://meet.example.org/a', joinNotes, revision });
+    fireEvent.change(notes, { target: { value: 'Passcode 2' } });
+    fetch.mockResolvedValueOnce(askAboutEmail(24, { notesOnly: true })).mockResolvedValueOnce(stored('Passcode 2', 'bbbbbbbbbbbbbbbb'));
+    fireEvent.click(within(section).getByRole('button', { name: 'Save meeting details' }));
+    let dialog = await screen.findByRole('alertdialog', { name: 'People have signed up' });
+    const email = within(dialog).getByLabelText('Email the 24 people who signed up about this change');
+    expect(email).not.toBeChecked();
+    expect(email).toHaveAccessibleDescription(/Tick this if people need the new text, such as a new passcode\./);
+    fireEvent.click(email);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save meeting details' }));
+    expect(await within(section).findByText('Meeting details saved.')).toBeInTheDocument();
+    expect(bodyOf(1)).toMatchObject({ joinNotes: 'Passcode 2', emailSignups: true });
+
+    fireEvent.change(notes, { target: { value: 'Passcode 2.' } });
+    fetch.mockResolvedValueOnce(response({
+      joinUrl: 'https://meet.example.org/a', joinNotes: 'Passcode 2.', revision: 'cccccccccccccccc', stagedRevision: 'cccccccccccccccc',
+    })).mockResolvedValueOnce(response({ savedAt: 5 }))
+      .mockResolvedValueOnce(askAboutEmail(24, { notesOnly: true })).mockResolvedValueOnce(published(['Clinic']));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
+    dialog = await screen.findByRole('alertdialog', { name: 'People have signed up' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByText('Published.')).toBeInTheDocument();
+    expect(endpointOf(5)).toBe('cmsPublish');
+    expect(bodyOf(5)).toMatchObject({ emailSignups: false, meetingRevision: 'cccccccccccccccc' });
   });
 
   it('marks and links the meeting field that the server refuses (issue 2622)', async () => {

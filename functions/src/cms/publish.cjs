@@ -218,6 +218,7 @@ function createCmsPublishHandler({
     let request;
     let reviewedAt;
     let emailSignups = req.body?.emailSignups;
+    let meetingRevision = req.body?.meetingRevision;
     let starterOnly = req.body?.starterOnly === true;
     if (emailSignups !== undefined && typeof emailSignups !== 'boolean') return badRequest(res, 'emailSignups: must be true or false.');
     if (queueId !== undefined) {
@@ -249,6 +250,7 @@ function createCmsPublishHandler({
       request = row.request;
       reviewedAt = row.reviewedAt;
       emailSignups = row.emailSignups;
+      meetingRevision = row.meetingRevision;
       starterOnly = row.starterOnly === true;
       if (!request || typeof request !== 'object') {
         return badRequest(res, 'That queue row has no stored request to resume.');
@@ -293,6 +295,11 @@ function createCmsPublishHandler({
       const resolved = await resolveRequest({ db }, req.body);
       if (!resolved.ok) return badRequest(res, resolved.message);
       request = resolved.request;
+      if (meetingRevision !== undefined && (typeof meetingRevision !== 'string'
+        || !/^[0-9a-f]{16}$/.test(meetingRevision) || req.body.all === true
+        || request[SMALL_EVENTS_COLLECTION]?.length !== 1)) {
+        return badRequest(res, 'Publish meeting details with their event.');
+      }
       reviewedAt = req.body?.reviewedAt;
       // Every publish names the drafts as the admin saw them (#1790).
       if (reviewedAt === undefined) return badRequest(res, OUT_OF_DATE_PAGE);
@@ -307,7 +314,7 @@ function createCmsPublishHandler({
       const refusal = await structuralRefusal({ db }, request);
       if (refusal) return badRequest(res, refusal);
       if (emailSignups === undefined) {
-        const ask = await askBeforePublish({ db, eventIds: request[SMALL_EVENTS_COLLECTION], nowMs: now() });
+        const ask = await askBeforePublish({ db, eventIds: request[SMALL_EVENTS_COLLECTION], nowMs: now(), meetingRevision });
         if (ask) return sendError(res, 409, ask.code, ask.message, ask.details);
       }
       const queue = db.collection('cmsPublishQueue');
@@ -319,6 +326,7 @@ function createCmsPublishHandler({
           request,
           reviewedAt,
           ...(emailSignups === undefined ? {} : { emailSignups }),
+          ...(meetingRevision ? { meetingRevision } : {}),
           ...(starterOnly ? { starterOnly } : {}),
           progress: {},
           plannedChunks: countPlannedChunks(request),
@@ -341,7 +349,7 @@ function createCmsPublishHandler({
       // section token (sectionVisibility.cjs).
       const ordered = Object.entries(request).sort(([a], [b]) => Number(b === 'cmsPages') - Number(a === 'cmsPages'));
       for (const [collection, docIds] of ordered) {
-        results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, reviewedAt: reviewedAt?.[collection], emailSignups, starterOnly });
+        results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, reviewedAt: reviewedAt?.[collection], emailSignups, starterOnly, meetingRevision });
         if (collection === 'cmsPages') await syncSectionContent({ db });
       }
     } catch (err) {

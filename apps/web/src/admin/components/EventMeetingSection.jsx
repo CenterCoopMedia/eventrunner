@@ -67,19 +67,29 @@ export default function EventMeetingSection({ actionsRef, eventId, linkMissing, 
     return false;
   }
 
-  /** @returns {Promise<boolean>} whether everything typed here is stored */
-  async function store(id) {
-    if (!unsaved) return true;
+  /**
+   * @param {string} id
+   * @param {boolean} [publish] whether to stage the details for a publish
+   * @returns {Promise<false | { stagedRevision?: string, finish?: Function }>}
+   */
+  async function store(id, publish = false) {
+    if (!unsaved) return {};
     if (savingRef.current) return false;
     savingRef.current = true;
     setSaving(true);
     setResult(null);
     setRefused(null);
     try {
-      const stored = await call('saveEventMeeting', { eventId: id, ...form, expectedRevision: revision });
-      setEditor((current) => ({ ...current, form: same(current.form, form) ? textOf(stored) : current.form, saved: textOf(stored), revision: stored.revision }));
-      setResult({ tone: 'ok', message: 'Meeting details saved.' });
-      return true;
+      const stored = await call('saveEventMeeting', {
+        eventId: id, ...form, expectedRevision: revision, ...(publish ? { stageForPublish: true } : {}),
+      });
+      const finish = () => {
+        setEditor((current) => ({ ...current, form: same(current.form, form) ? textOf(stored) : current.form, saved: textOf(stored), revision: stored.revision }));
+        setResult({ tone: 'ok', message: 'Meeting details saved.' });
+      };
+      if (stored.stagedRevision) return { stagedRevision: stored.stagedRevision, finish };
+      finish();
+      return {};
     } catch (err) {
       const shown = contentError(err, { named: FIELD_NAMES, fallback: 'The meeting details were not saved. Try again.' });
       if (isFieldRefusal(shown)) setRefused(shown);

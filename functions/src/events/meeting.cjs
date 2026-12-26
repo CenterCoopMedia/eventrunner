@@ -21,8 +21,11 @@
  * Sending the stored values again
  * succeeds and writes nothing, so a repeated submit is safe.
  *
- * A new link for people who signed up needs the organizer's choice about the
+ * New details for people who signed up need the organizer's choice about the
  * email (noticeChoice.cjs).
+ *
+ * A publish stages the details on this private row. The publish batch copies
+ * them into the live fields when it commits the reviewed event.
  */
 
 const crypto = require('node:crypto');
@@ -33,6 +36,7 @@ const {
 const { SMALL_EVENTS_COLLECTION, smallEventSlugError } = require('shared/smallEvent');
 const { safeUrlHref } = require('shared/urlSafety');
 const { draftCollectionFor } = require('../cms/blockTypes.cjs');
+const { meetingNews } = require('./eventEmail.cjs');
 const { TOTALS, askAboutSignups } = require('./noticeChoice.cjs');
 
 const EVENT_PRIVATE = 'event_private';
@@ -63,7 +67,20 @@ function readMeetingRequest(body) {
   if (source.emailSignups !== undefined && typeof source.emailSignups !== 'boolean') {
     return { ok: false, message: 'emailSignups: must be true or false.' };
   }
-  return { ok: true, eventId: source.eventId, expectedRevision, joinUrl, joinNotes, emailSignups: source.emailSignups };
+  return { ok: true, eventId: source.eventId, expectedRevision, joinUrl, joinNotes, emailSignups: source.emailSignups, stageForPublish: source.stageForPublish === true };
+}
+
+function meetingFields(stored, { joinUrl, joinNotes, revision }, emailSignups, actor, at) {
+  const newLink = (stored?.joinUrl ?? null) !== joinUrl;
+  const emailNotes = !newLink && emailSignups === true;
+  return {
+    joinUrl, joinNotes, revision,
+    ...(newLink || emailNotes ? {
+      quietLinks: emailSignups === false ? [...(stored?.quietLinks ?? []), meetingNews(stored)] : null,
+    } : {}),
+    emailedNotes: emailNotes ? revision : (stored?.emailedNotes ?? null),
+    draftMeeting: null, updatedAt: at, updatedBy: actor.uid,
+  };
 }
 
 /** @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps */
@@ -84,25 +101,30 @@ function createSaveEventMeetingHandler({ db, auth, getConfig, now = Date.now, lo
           tx.get(db.collection(SMALL_EVENTS_COLLECTION).doc(eventId)),
           tx.get(db.collection(draftCollectionFor(SMALL_EVENTS_COLLECTION)).doc(eventId)),
           tx.get(ref),
-          tx.get(db.collection(TOTALS).doc(eventId)),
+          request.stageForPublish ? null : tx.get(db.collection(TOTALS).doc(eventId)),
         ]);
         if (!live.exists && !draft.exists) return { code: 'missing' };
         // A publish can store its choice about the email here before any link is saved.
-        const stored = { joinUrl: null, joinNotes: null, revision: null, quietEvent: null, quietLink: false, ...snap.data() };
+        const stored = { joinUrl: null, joinNotes: null, revision: null, ...snap.data() };
         if (stored.joinUrl === joinUrl && stored.joinNotes === joinNotes) return { revision: stored.revision };
         if (stored.revision !== request.expectedRevision) return { code: 'changed' };
+        const revision = crypto.randomBytes(8).toString('hex');
+        if (request.stageForPublish) {
+          const pending = stored.draftMeeting;
+          if (pending?.expectedRevision === request.expectedRevision && pending.joinUrl === joinUrl && pending.joinNotes === joinNotes) {
+            return { revision: pending.revision, stagedRevision: pending.revision };
+          }
+          tx.set(ref, { draftMeeting: { joinUrl, joinNotes, revision, expectedRevision: stored.revision } }, { merge: true });
+          return { revision, stagedRevision: revision };
+        }
         const event = live.data();
         const newLink = stored.joinUrl !== joinUrl;
-        if (newLink && request.emailSignups === undefined && event && !event.cancelled && event.format !== 'in_person' && Date.parse(event.endsAt) > now()) {
-          const ask = askAboutSignups([{ eventId, title: event.title, count: total.data()?.registered ?? 0 }]);
+        if (request.emailSignups === undefined && event && !event.cancelled && event.format !== 'in_person' && Date.parse(event.endsAt) > now()) {
+          const ask = askAboutSignups([{ eventId, title: event.title, count: total.data()?.registered ?? 0, notesOnly: !newLink }]);
           if (ask) return { ask };
         }
         const at = new Date(now());
-        const revision = crypto.randomBytes(8).toString('hex');
-        tx.set(ref, {
-          joinUrl, joinNotes, revision, quietEvent: stored.quietEvent,
-          quietLink: newLink ? request.emailSignups === false : stored.quietLink, updatedAt: at, updatedBy: gate.uid,
-        });
+        tx.set(ref, meetingFields(stored, { joinUrl, joinNotes, revision }, request.emailSignups, gate, at), { merge: true });
         // The audit row names the event and never the link.
         tx.set(db.collection(ADMIN_LOGS).doc(), {
           action: 'save-event-meeting', docPath: `${EVENT_PRIVATE}/${eventId}`, uid: gate.uid, email: gate.email, at,
@@ -118,7 +140,7 @@ function createSaveEventMeetingHandler({ db, auth, getConfig, now = Date.now, lo
     if (outcome.code === 'changed') {
       return sendError(res, 409, 'meeting-changed', 'These meeting details changed in another window. Copy your text, then reload the page.');
     }
-    return res.status(200).json({ joinUrl, joinNotes, revision: outcome.revision });
+    return res.status(200).json({ joinUrl, joinNotes, ...outcome });
   };
 }
 
@@ -141,5 +163,6 @@ function buildHandlers() {
 module.exports = {
   get handlers() { return buildHandlers(); },
   createSaveEventMeetingHandler,
+  meetingFields,
   EVENT_PRIVATE,
 };

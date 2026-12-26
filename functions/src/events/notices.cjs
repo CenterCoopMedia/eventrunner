@@ -4,13 +4,14 @@
  * The emails to people signed up for a small event, after the confirmation:
  *
  *   - a reminder one day before the start, and one to two hours before
- *   - the current details, when the time, the place or the meeting link changed
+ *   - the current details, when the time, the place or the joining details changed
  *   - that the event is cancelled
  *
  * WHEN. The reminders are a branch of the hourly reminder job
  * (reminders/run.cjs). A change goes out at once: `onEventPublished` and
  * `onEventMeetingSaved` run the same pass for that one event, and the hourly
- * branch takes what they did not finish.
+ * branch takes what they did not finish. A publish commits any change to the
+ * joining details together with the event (meeting.cjs).
  *
  * NO QUEUE. A sign-up's `told` holds the last news its holder got, and
  * `newsKey` gives the news as it is now (eventEmail.cjs). A pass looks at the
@@ -18,7 +19,8 @@
  * also stands for a reminder that is due at the same time.
  *
  * THE ORGANIZER'S CHOICE. A change that the organizer chose not to send
- * (noticeChoice.cjs) is stored as told, with no email. Reminders still go.
+ * (noticeChoice.cjs) is stored as told, with no email, for the people who had
+ * the news from before it. Reminders still go.
  *
  * ONCE EACH. The email core claims `noticeKey` with the news before it sends,
  * and the key changes only when the result is stored. So two passes at once
@@ -45,7 +47,7 @@ const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoW
 const { EVENT_PRIVATE } = require('./meeting.cjs');
 const { SIGNUPS, freshNews } = require('./signup.cjs');
 const { TOTALS } = require('./noticeChoice.cjs');
-const { eventNews, newsKey, eventEmailProblem, sendEventEmail } = require('./eventEmail.cjs');
+const { eventNews, meetingNews, newsKey, eventEmailProblem, sendEventEmail } = require('./eventEmail.cjs');
 
 const MAX_TRIES = 3;
 const PARALLEL_SENDS = 10;
@@ -60,10 +62,15 @@ const PHASES = ['planned', 'day', 'soon'];
 function templateFor(told, news, event, meeting) {
   const [toldPhase, toldDetails, toldLink] = told.split(':');
   const [phase, details, link] = news.split(':');
-  const loudEvent = details !== toldDetails && meeting?.quietEvent !== eventNews(event);
+  const quietEvents = meeting?.quietEvents ?? [];
+  const quietBefore = meeting?.quietEvents === undefined && meeting?.quietEvent === eventNews(event);
+  // The cancellation is the only email left to send, so a quiet one is quiet for everybody, also for a person who missed an earlier change.
+  const loudEvent = details !== toldDetails && !quietBefore
+    && !(event.cancelled ? quietEvents.length > 0 : quietEvents.includes(toldDetails ?? 'cancelled'));
   if (event.cancelled) return loudEvent ? 'event.cancelled' : null;
   // A person told that it is cancelled has no link to compare.
-  const loudLink = Boolean(toldLink) && link !== toldLink && event.format !== 'in_person' && meeting?.quietLink !== true;
+  const loudLink = Boolean(toldLink) && link !== toldLink && event.format !== 'in_person'
+    && !meeting?.quietLinks?.includes(toldLink) && !(meeting?.quietLinks === undefined && meeting?.quietLink === true);
   if (loudEvent || loudLink) return 'event.changed';
   return PHASES.indexOf(phase) > Math.max(0, PHASES.indexOf(toldPhase)) ? 'event.reminder' : null;
 }
@@ -241,7 +248,7 @@ async function runEventNotices({ db, getConfig, sendEmail, canAttach = false, ev
 
 /** Whether a write to the published event or to its meeting record is news. */
 const eventChanged = (before, after) => Boolean(before && after) && eventNews(before) !== eventNews(after);
-const linkChanged = (before, after) => Boolean(after) && (before?.joinUrl ?? null) !== (after.joinUrl ?? null);
+const meetingChanged = (before, after) => Boolean(after) && meetingNews(before) !== meetingNews(after);
 
 /** Deployable exports. */
 function buildHandlers() {
@@ -270,7 +277,7 @@ function buildHandlers() {
   });
   return {
     onEventPublished: onNews(SMALL_EVENTS_COLLECTION, eventChanged),
-    onEventMeetingSaved: onNews(EVENT_PRIVATE, linkChanged),
+    onEventMeetingSaved: onNews(EVENT_PRIVATE, meetingChanged),
   };
 }
 
@@ -279,5 +286,5 @@ module.exports = {
   runEventNotices,
   noticeStatus,
   resendNotice,
-  internals: { MAX_TRIES, eventChanged, linkChanged },
+  internals: { MAX_TRIES, eventChanged, meetingChanged },
 };

@@ -46,6 +46,44 @@ it('signs a person up once however often the button is pressed, and says where t
   await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus());
 });
 
+it('tells a second person to use an address of their own, and refuses the one this page just used', async () => {
+  post.mockResolvedValue({ ok: true, emailed: true });
+  open();
+  expect(screen.getByText(/Each person needs their own email address\./)).toBeInTheDocument();
+  type('Name', 'Ada');
+  type('Email', 'family@example.org');
+  press();
+  await screen.findByText(/^You are signed up/);
+  press('Sign up another person');
+  expect(screen.getByText(/Each person needs their own email address\./)).toBeInTheDocument();
+  type('Name', 'Bo');
+  type('Email', 'Family@example.org');
+  press();
+  await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus());
+  expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(/You just used this address for another person\. Enter a different one\./);
+  expect(post).toHaveBeenCalledTimes(1);
+  type('Email', 'bo@example.org');
+  press();
+  await screen.findByText('You are signed up. We sent the details to bo@example.org.');
+});
+
+it('marks the field that the server refuses, and does not blame the connection', async () => {
+  // functions/src/events/signup.cjs writes these words.
+  post.mockResolvedValueOnce({ ok: false, code: 'bad-request', error: 'email: enter a valid email address.' })
+    .mockResolvedValueOnce({ ok: false, code: 'bad-request', error: 'name: enter a name of up to 120 characters.' });
+  open();
+  type('Name', 'Ada');
+  type('Email', 'ana@example.org,');
+  press();
+  await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus());
+  expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(/name@example\.org/);
+  expect(screen.queryByRole('alert')).toBeNull();
+  press();
+  await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus());
+  expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByLabelText('Email')).not.toHaveAttribute('aria-invalid');
+});
+
 it('marks the fields that are missing, moves to the first one and sends nothing', async () => {
   open();
   press();

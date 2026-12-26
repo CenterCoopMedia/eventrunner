@@ -1023,7 +1023,7 @@ test('a publish asks about the email when it changes an event that people signed
     const { revision, ...fields } = live;
     const db = makeFakeDb({
       'cmsEvents/clinic': live, 'cmsEvents_drafts/clinic': { ...fields, ...change, status: 'dirty', basedOnRevision: revision },
-      'event_private/clinic': { joinUrl: 'https://meet.example.org/a', quietEvent: 'older' }, ...docs,
+      'event_private/clinic': { joinUrl: 'https://meet.example.org/a', quietEvents: ['older'] }, ...docs,
     });
     const res = fakeRes();
     await createStampedPublishHandler(deps(db))(req({ body: { collection: 'cmsEvents', docIds: ['clinic'], ...body } }), res);
@@ -1037,17 +1037,76 @@ test('a publish asks about the email when it changes an event that people signed
     assert.equal(asked.db.ids('cmsPublishQueue').length, 0);
 
     const loud = await publish(change, { emailSignups: true });
-    assert.deepEqual([loud.res.statusCode, loud.stored.quietEvent, loud.stored.joinUrl], [200, null, 'https://meet.example.org/a']);
+    assert.deepEqual([loud.res.statusCode, loud.stored.quietEvents, loud.stored.joinUrl], [200, null, 'https://meet.example.org/a']);
     const quiet = await publish(change, { emailSignups: false });
     assert.equal(quiet.res.statusCode, 200);
-    assert.equal(quiet.stored.quietEvent, eventNews({ ...live, ...change }));
+    assert.deepEqual(quiet.stored.quietEvents, ['older', eventNews(live)], 'the news of the people who get no email');
     const [row] = quiet.db.ids('cmsPublishQueue');
     assert.equal(quiet.db.read('cmsPublishQueue', row).emailSignups, false, 'a resumed publish keeps the answer');
   }
   const text = await publish({ title: 'Records clinic', description: '<p>New</p>' });
-  assert.deepEqual([text.res.statusCode, text.stored.quietEvent], [200, 'older'], 'a text edit asks nothing and changes no choice');
+  assert.deepEqual([text.res.statusCode, text.stored.quietEvents], [200, ['older']], 'a text edit asks nothing and changes no choice');
   assert.equal((await publish({ venueName: 'Town hall' }, {}, {})).res.statusCode, 200, 'nobody signed up');
   assert.equal((await publish({ venueName: 'Town hall' }, { emailSignups: 'yes' })).res.statusCode, 400);
+});
+
+test('a publish commits the reviewed date and private meeting together, including on resume', async () => {
+  const live = {
+    title: 'Clinic', timezone: 'America/New_York', format: 'online', cancelled: false, visible: true, revision: 1,
+    startsAt: '2099-01-12T18:00:00.000Z', endsAt: '2099-01-12T19:00:00.000Z',
+  };
+  const joinUrl = 'https://meet.example.org/clinic';
+  const newDate = '2099-01-13T18:00:00.000Z';
+  const meetingRevision = '0123456789abcdef';
+  const reviewedMeeting = { joinUrl, joinNotes: null, revision: meetingRevision, expectedRevision: null };
+  const { revision, ...fields } = live;
+  const db = makeFakeDb({
+    'cmsEvents/clinic': live,
+    'cmsEvents_drafts/clinic': { ...fields, startsAt: newDate, endsAt: '2099-01-13T19:00:00.000Z', status: 'dirty', basedOnRevision: revision },
+    'event_private/clinic': { draftMeeting: reviewedMeeting },
+    'event_signup_totals/clinic': { registered: 2 },
+  });
+  const handler = createStampedPublishHandler(deps(db));
+  const call = async (body) => {
+    const res = fakeRes();
+    await handler(req({ body }), res);
+    return res;
+  };
+  const publish = { collection: 'cmsEvents', docIds: ['clinic'], meetingRevision };
+  const choice = await call(publish);
+  assert.equal(choice.body.error.code, 'signup-email-choice');
+  assert.deepEqual(choice.body.error.signups, [{ eventId: 'clinic', count: 2 }]);
+  db.failAtCommit = 1;
+  const failed = await call({ ...publish, emailSignups: true });
+  assert.equal(failed.statusCode, 500);
+  assert.equal(db.read('cmsEvents', 'clinic').startsAt, live.startsAt);
+  assert.deepEqual(db.read('event_private', 'clinic'), { draftMeeting: reviewedMeeting });
+  const queue = db.read('cmsPublishQueue', failed.body.queueId);
+  assert.equal(queue.meetingRevision, meetingRevision);
+  assert.doesNotMatch(JSON.stringify(queue), /meet\.example\.org/);
+  const resumed = await call({ queueId: failed.body.queueId });
+  assert.equal(resumed.statusCode, 200);
+  assert.equal(db.read('cmsEvents', 'clinic').startsAt, newDate);
+  assert.equal(db.read('event_private', 'clinic').joinUrl, joinUrl);
+  assert.equal(db.read('event_private', 'clinic').draftMeeting, null);
+  assert.equal(db.read('cmsEvents', 'clinic').joinUrl, undefined);
+  const notesRevision = 'fedcba9876543210';
+  await db.collection('event_private').doc('clinic').update({
+    draftMeeting: { joinUrl, joinNotes: 'Join from the lobby.', revision: notesRevision, expectedRevision: meetingRevision },
+  });
+  const notesPublish = { ...publish, meetingRevision: notesRevision };
+  const notesChoice = await call(notesPublish);
+  assert.deepEqual(notesChoice.body.error.signups, [{ eventId: 'clinic', count: 2, notesOnly: true }]);
+  const liveAfterDateChange = db.read('cmsEvents', 'clinic');
+  const together = await Promise.all([
+    call({ ...notesPublish, emailSignups: true }),
+    call({ ...notesPublish, emailSignups: true }),
+  ]);
+  assert.deepEqual(together.map((res) => res.body.results.cmsEvents.published), [['clinic'], ['clinic']]);
+  assert.equal(db.read('event_private', 'clinic').revision, notesRevision);
+  assert.equal(db.read('event_private', 'clinic').emailedNotes, notesRevision);
+  assert.deepEqual(db.read('cmsEvents', 'clinic'), liveAfterDateChange);
+  assert.equal(db.ids('cmsVersionHistory').length, 1);
 });
 
 test('hiding a page of starter text skips one a colleague wrote on, and leaves no draft that would hide it later', async () => {
