@@ -201,6 +201,38 @@ describe('operators read every organization', () => {
   });
 });
 
+describe('a view-only person reads what an operator reads', () => {
+  const viewer = () => client('vi', 'Vi@CCM.example');
+  const lists = (data) => testEnv.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'console_config/operators'), data));
+
+  it('reads every organization, member, request and audit record, and writes none', async () => {
+    await assertFails(getDoc(doc(viewer(), 'organizations/o2')));
+    await lists({ emails: ['ops@ccm.example'], viewers: ['vi@ccm.example'] });
+    const db = viewer();
+    await assertSucceeds(getDocs(collection(db, 'organizations')));
+    await assertSucceeds(getDocs(collectionGroup(db, 'members')));
+    await assertSucceeds(getDocs(collection(db, 'applications')));
+    await assertSucceeds(getDocs(collection(db, 'console_audit')));
+    await assertFails(getDoc(doc(db, 'console_config/operators')));
+    await assertFails(setDoc(doc(db, 'console_config/operators'), { emails: ['vi@ccm.example'] }));
+    await assertFails(updateDoc(doc(db, 'organizations/o2'), { name: 'Renamed' }));
+    await assertFails(updateDoc(doc(db, 'applications/a1'), { status: 'approved' }));
+    await assertFails(deleteDoc(doc(db, 'console_audit/e1')));
+    await assertFails(getDocs(collection(client('vi', 'vi@ccm.example', false), 'organizations')));
+  });
+
+  it('one malformed or missing list does not change the other', async () => {
+    for (const viewers of [null, 'vi@ccm.example', 7]) {
+      await lists({ emails: ['ops@ccm.example'], viewers });
+      await assertSucceeds(getDocs(collection(operator(), 'organizations')));
+      await assertFails(getDocs(collection(viewer(), 'organizations')));
+    }
+    await lists({ viewers: ['vi@ccm.example'] });
+    await assertSucceeds(getDocs(collection(viewer(), 'organizations')));
+    await assertFails(getDocs(collection(operator(), 'organizations')));
+  });
+});
+
 describe('no client writes', () => {
   it('an Owner cannot change the organization, add or change members, or remove one', async () => {
     const db = ana();

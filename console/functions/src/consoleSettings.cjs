@@ -236,11 +236,11 @@ function agreementForOperator(snap) {
 }
 
 async function getConsoleSettings({ db }, { user }) {
-  await requireOperator(db, user);
+  const { viewOnly } = await requireOperator(db, user, { view: true });
   const agreement = agreementForOperator(await agreementRef(db).get());
   const smallEventsAgreement = agreementForOperator(await agreementRef(db, 'smallEvents').get());
   const settings = await db.collection('console_config').doc('settings').get();
-  return { body: { settings: settingsValues(settings), settingsRevision: settingsRevision(settings.data()), agreement, smallEventsAgreement } };
+  return { body: { settings: settingsValues(settings), settingsRevision: settingsRevision(settings.data()), agreement, smallEventsAgreement, viewOnly } };
 }
 
 async function saveConsoleSettings({ db, now = Date.now }, { body, user }) {

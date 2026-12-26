@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { makeFakeDb } = require('./fakes.cjs');
 const {
-  ROLES, isOperator, normalizeEmail, readMember, requireMemberOrOperator, requireOwner, toIso, validOrgId,
+  ROLES, hostingLevel, isOperator, normalizeEmail, readMember, requireMemberOrOperator, requireOwner, toIso, validOrgId,
 } = require('./access.cjs');
 
 const seed = {
@@ -39,6 +39,18 @@ test('isOperator reads the allowlist live and compares lowercase', async () => {
   assert.equal(await isOperator(makeFakeDb({ 'console_config/operators': { emails: 'ops@ccm.example' } }), 'ops@ccm.example'), false);
 });
 
+test('a view-only person is not an operator, and an address in both lists is one', async () => {
+  const level = (lists, email = 'vi@ccm.example') => hostingLevel(makeFakeDb({ 'console_config/operators': lists }), email);
+  assert.equal(await level({ emails: [], viewers: [' Vi@CCM.example '] }), 'viewer');
+  assert.equal(await level({ emails: ['vi@ccm.example'], viewers: ['vi@ccm.example'] }), 'operator');
+  assert.equal(await isOperator(makeFakeDb({ 'console_config/operators': { emails: [], viewers: ['vi@ccm.example'] } }), 'vi@ccm.example'), false);
+  // A missing or malformed list of viewers admits nobody and takes nothing from an operator.
+  for (const viewers of [undefined, null, 'vi@ccm.example', { 0: 'vi@ccm.example' }, [null, 7]]) {
+    assert.equal(await level({ emails: ['ops@ccm.example'], viewers }), null);
+    assert.equal(await level({ emails: ['ops@ccm.example'], viewers }, 'ops@ccm.example'), 'operator');
+  }
+});
+
 test('readMember returns the member record or null', async () => {
   const db = makeFakeDb(seed);
   assert.equal((await readMember(db, 'o1', 'ed1')).role, 'editor');
@@ -66,11 +78,21 @@ test('requireMemberOrOperator admits members and operators, and hides the org fr
   const db = makeFakeDb(seed);
   assert.deepEqual(
     await requireMemberOrOperator(db, 'o1', { uid: 'ed1', email: 'ed@example.org' }),
-    { role: 'editor', operator: false },
+    { role: 'editor', operator: false, viewOnly: false },
   );
   assert.deepEqual(
     await requireMemberOrOperator(db, 'o1', { uid: 'op', email: 'ops@ccm.example' }),
-    { role: null, operator: true },
+    { role: null, operator: true, viewOnly: false },
+  );
+  const viewers = makeFakeDb({ ...seed, 'console_config/operators': { viewers: ['vi@ccm.example', 'ed@example.org'] } });
+  assert.deepEqual(
+    await requireMemberOrOperator(viewers, 'o1', { uid: 'vi', email: 'vi@ccm.example' }),
+    { role: null, operator: false, viewOnly: true },
+  );
+  // A member keeps what the role allows.
+  assert.deepEqual(
+    await requireMemberOrOperator(viewers, 'o1', { uid: 'ed1', email: 'ed@example.org' }),
+    { role: 'editor', operator: false, viewOnly: false },
   );
   await assert.rejects(requireMemberOrOperator(db, 'o1', { uid: 'x', email: 'x@example.org' }), { status: 404 });
 });

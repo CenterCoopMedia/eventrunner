@@ -21,7 +21,7 @@ const FORMS = {
 };
 
 /** The agreement clients accept for one kind of site. Each changed text saves as a new version, and a saved version never changes. */
-export default function AgreementSettings({ kind = 'conference', agreement, onSaved }) {
+export default function AgreementSettings({ kind = 'conference', agreement, viewOnly = false, onSaved }) {
   const form = FORMS[kind];
   const [title, setTitle] = useState(agreement?.title || '');
   const [body, setBody] = useState(agreement?.body || '');
@@ -66,7 +66,12 @@ export default function AgreementSettings({ kind = 'conference', agreement, onSa
         {agreement ? `The current text is version ${agreement.version}, saved ${formatDateTime(agreement.savedAt)}. ` : form.none}
         Changes apply to new clients. Existing clients keep the agreement they accepted.
       </p>
-      <form noValidate onSubmit={onSubmit} className="stack">
+      {viewOnly ? (agreement ? (
+        <>
+          <h3>{agreement.title}</h3>
+          <p className="pre break">{agreement.body}</p>
+        </>
+      ) : null) : <form noValidate onSubmit={onSubmit} className="stack">
         <fieldset className="console-feedback-fields stack" disabled={busy}>
         <TextField path={`${form.path}Title`} label={form.title} value={title} onChange={(value) => { setTitle(value); setNotice(''); }} error={errors[`${form.path}Title`]} maxLength={TITLE_MAX} />
         <TextField
@@ -83,7 +88,7 @@ export default function AgreementSettings({ kind = 'conference', agreement, onSa
         <div><BusyButton type="submit" className="button primary" aria-label={form.save} busy={busy} pending="Saving…">Save</BusyButton></div>
         {notice ? <ActionFeedback revealKey={notice}>{notice}</ActionFeedback> : null}
         {error ? <ActionFeedback kind="error" revealKey={error}>{error}</ActionFeedback> : null}
-      </form>
+      </form>}
     </section>
   );
 }

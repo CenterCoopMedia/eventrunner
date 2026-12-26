@@ -1,6 +1,7 @@
 import TeamInviteForm from './TeamInviteForm.jsx';
 import TeamInvites from './TeamInvites.jsx';
 import TeamMembers from './TeamMembers.jsx';
+import { ViewOnlyLine } from './review/HostingOnly.jsx';
 
 /** A recommendation, not a condition: a second Owner keeps one lost inbox from locking the team out. */
 function SecondOwner({ ownersNeeded, canInvite }) {
@@ -28,6 +29,8 @@ export default function TeamSections({ team, myUid }) {
       {!data.myRole && data.operator ? (
         <p className="muted">You are on the hosting team. You can see this team, but you cannot change it.</p>
       ) : null}
+
+      {data.viewOnly ? <ViewOnlyLine /> : null}
 
       <h2 id="members-title">Members</h2>
       <TeamMembers members={data.members} myUid={myUid} canEdit={isOwner} onChange={change}

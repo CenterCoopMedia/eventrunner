@@ -13,7 +13,7 @@
  * collection-group index for that field.
  */
 
-const { isOperator, requireMemberOrOperator, toIso, toMillis } = require('./access.cjs');
+const { hostingLevel, requireMemberOrOperator, toIso, toMillis } = require('./access.cjs');
 const { confirmationVersion } = require('./confirmation.cjs');
 
 const NAME_MIN = 2;
@@ -37,9 +37,9 @@ async function listOrganizations({ db }, { user }) {
     if (org.exists) mine.push({ id: doc.ref.parent.parent.id, name: org.data().name, role: doc.data().role });
   });
   mine.sort((a, b) => a.name.localeCompare(b.name));
-  const operator = await isOperator(db, user.email);
-  const body = { operator, organizations: mine };
-  if (operator) {
+  const level = await hostingLevel(db, user.email);
+  const body = { operator: level === 'operator', viewOnly: level === 'viewer', organizations: mine };
+  if (level) {
     const all = await db.collection('organizations').orderBy('createdAt', 'desc').limit(OPERATOR_LIST_LIMIT).get();
     body.allOrganizations = all.docs.map((doc) => ({
       id: doc.id, name: doc.data().name, createdAt: toIso(doc.data().createdAt),
@@ -80,6 +80,7 @@ async function getTeam({ db, now = Date.now }, { body, user }) {
       organization: { id: orgRef.id, name: org.data().name },
       myRole: access.role,
       operator: access.operator,
+      viewOnly: access.viewOnly,
       members,
       invites,
       ownersNeeded: Math.max(0, LAUNCH_OWNERS - owners),

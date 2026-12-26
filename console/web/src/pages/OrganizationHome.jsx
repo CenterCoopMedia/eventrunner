@@ -7,6 +7,7 @@ import IconControl from '../IconControl.jsx';
 import { BUILD_FAILED_LABEL, STATUS_LABELS, statusPath } from '../setup/steps.js';
 import { SIGNUP_LINK_HELP } from '../text.js';
 import { CONSOLE_REQUEST_GROUPS } from 'shared/consoleRequest';
+import { ViewOnlyLine } from './review/HostingOnly.jsx';
 import DeleteOrganization from './DeleteOrganization.jsx';
 
 /** One organization and its event sites. Each event is its own request and its own site (ADR 0007). */
@@ -36,6 +37,7 @@ export default function OrganizationHome() {
     <section aria-labelledby="org-title">
       <div className="directory-heading"><PageHeading id="org-title" tabIndex={-1}>{data.organization.name}</PageHeading>{refresh}</div>
       {error ? <p className="message error" role="alert">{error}</p> : null}
+      {data.viewOnly ? <ViewOnlyLine /> : null}
       <p><Link to={`/organizations/${orgId}/team`}>Team</Link></p>
 
       <h2 id="sites-title">Event sites</h2>

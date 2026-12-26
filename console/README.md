@@ -48,7 +48,7 @@ The client deploy (`.github/workflows/deploy-client.yml` with the root `firebase
 
 A person signs in with Google, with Microsoft, or with a link sent by email. Every write needs a verified email address. When a provider does not confirm the address, the console asks the person to get a sign-in link by email, which confirms it.
 
-The console uses plain words. It never says Firebase, project, tenant, environment, webhook or secret. The hosting team's review pages are the one exception: they name the build settings (project id, environment name) as the provisioner uses them, and only operators see them.
+The console uses plain words. It never says Firebase, project, tenant, environment, webhook or secret. The hosting team's review pages are the one exception: they name the build settings (project id, environment name) as the provisioner uses them, and only operators and view-only people see them.
 
 ## Data model
 
@@ -63,7 +63,7 @@ The console uses plain words. It never says Firebase, project, tenant, environme
 | `console_connection_states/{hash}` | `uid`, `orgId`, `appId`, `provider`, `createdAt`, `expiresAt` for a connection in progress. One from a client site has `siteUid`, `verifierHash`, `first`, `accountId` (null for a first connection), `livemode` and `returnUrl` in place of `uid`. The id is the SHA-256 of the `state` value. No browser can read it. | `startConnection`, `completeConnection`, `startSiteStripe`, `finishSiteStripe`; the retention job sweeps expired ones |
 | `console_token_deletions/{appId}` | `connected` (the accounts) and `at`, for a closed or deleted request whose token or route cleanup is unfinished; `routesOnly: true` when only a connection change's route release failed. No browser can read it. | Close or delete of a request, or a failed route release; removed after cleanup, with retention retrying unfinished work. A routes-only retry does not touch tokens. |
 | `site_names/{name}` | `appId`, `orgId`, `reservedAt` | `saveApplicationStep` (web-address step), `withdrawApplication`; review frees a name on decline, spam delete and retention. |
-| `console_config/operators` | `emails` (lowercase) | A CCM operator, by hand in the Firebase console |
+| `console_config/operators` | `emails` (lowercase) of the operators, and optional `viewers` (lowercase) of the view-only people | A CCM operator, by hand in the Firebase console |
 | `console_config/alerts` | `agentEmails` (the mailboxes that get the email-miss digests and the build and site fault notices; unset, every operator gets them) and `skipOrderCheck` (project IDs the order email check does not ask). It gives no Console access. | `scripts/set-console-alerts.cjs` on each console deploy, or a CCM operator by hand in the Firebase console |
 | `console_config/settings` | `gcpFolder`, `billingAccount`, `region` | `saveConsoleSettings`. The site builder reads them for every build. |
 | `console_config/agreement` | `version`, `title`, `body`, `sha256`, `savedAt`, `savedBy`: the current agreement for a conference site | `saveAgreement` |
@@ -114,6 +114,7 @@ A member record repeats its own uid. Firestore cannot query a collection group b
   The same setting gives those Google users permanent Editor access to the client Firebase/GCP project and Token Creator on its existing compute runtime account. Support can sign in as any site user and mint runtime access tokens. The provisioner preserves other bindings and restores missing support grants on retry. Removing site access removes neither IAM grant, and removing Editor alone leaves signing access. CCM reviews each grant separately during offboarding.
 - **Editor**: edits the event content. In the event admin, an Editor is staff.
 - **Operator**: a CCM person named in `console_config/operators`. An operator can read every organization and team, and reviews requests. An operator does not change a client's team.
+- **View-only person**: an address in `viewers` of `console_config/operators`. This person reads every page that an operator reads, and the server refuses every operator action with `403 view-only`. An address in both lists is an operator. A view-only person who is also a member of an organization keeps that role there. View-only people get no operator email. No page or function changes either list: a CCM operator edits them by hand in the Firebase console, and keeps at least one address in `emails`.
 
 An organization always keeps at least one Owner. The console recommends two Owners, so one lost inbox can't lock a team out. It is not a condition of finishing the setup, starting the build or launching.
 
@@ -125,22 +126,22 @@ A confirmed change also needs `expectedVersion`: the `confirmationVersion` of th
 
 | Function | Who | What it does |
 |---|---|---|
-| `listOrganizations` | Anyone signed in | Lists my organizations. An operator also gets every organization. |
+| `listOrganizations` | Anyone signed in | Lists my organizations. An operator or a view-only person also gets every organization. |
 | `deleteOrganization` | Operators only | Requires `orgId`, `confirm: true` and the `expectedVersion` of its `preview: true` read. One transaction checks that every request is draft, withdrawn or declined and was never approved, built or launched, with no build record, client project settings or retained agreement acceptance. Deletes the organization, members, invites, explicitly linked signup links, unused requests, reserved names, private connection rows and pending connection states. Writes a minimal audit entry. Stored account tokens use the existing durable cleanup and retention retry. |
 | `getSignupLink` | Anyone signed in, with the token | Says whether a signup link can be used. See "Signup links". |
 | `redeemSignupLink` | Anyone signed in, with the token | Uses the link: makes the organization, its Owner and a draft request in one transaction. See "Signup links". |
-| `getTeam` | Members and operators | Lists the members, the open invites, and how many Owners launch still needs. |
+| `getTeam` | Members, operators and view-only people | Lists the members, the open invites, and how many Owners launch still needs. |
 | `inviteMember` | Owners | Emails an invite with an Owner or Editor role. Twenty a day for one organization, thirty a day for one person. |
 | `getInvite` | The invited address | Names the organization and role an open invite offers, or why it can no longer be used. |
 | `acceptInvite` | The invited address | Joins the organization. The link works once and expires after seven days. |
 | `withdrawInvite` | Owners | Withdraws an invite that nobody has accepted. Its link stops working. An invite that was accepted gets `410`, and one that was replaced or withdrawn gets `409`. |
 | `changeMemberRole` | Owners | Changes a role. The last Owner cannot step down. |
 | `removeMember` | Owners | Removes a member. The last Owner cannot be removed. |
-| `listApplications` | Members and operators | Lists the organization's requests, newest first. |
-| `getApplication` | Members and operators | Reads one request, with its errors by field, the progress of each step, the note from the hosting team, what the caller can do, `signups` (`{ open }`) and `build` (`{ failed, needsReconnect }`). The client never gets the error, the run link or the step detail. An operator also gets `frozen`, `review` and who made each change. |
+| `listApplications` | Members, operators and view-only people | Lists the organization's requests, newest first. |
+| `getApplication` | Members, operators and view-only people | Reads one request, with its errors by field, the progress of each step, the note from the hosting team, what the caller can do, `signups` (`{ open }`) and `build` (`{ failed, needsReconnect }`). The client never gets the error, the run link or the step detail. An operator or a view-only person also gets `frozen`, `review` and who made each change. |
 | `saveApplicationStep` | Members | Saves one step's answers while the request is `draft`. Returns that step's errors by field. The `site` step returns the errors of every step, because the kind of site decides which answers count. It also returns `signups`, because each kind has its own agreement. The web-address step saves only a name the request can hold: it reserves the name and releases the old one in one transaction. |
 | `checkWebAddress` | Anyone signed in | Says at once if a name has a bad format, is reserved, or is held by another request. |
-| `getAgreement` | Members and operators | Reads the current agreement for the request's kind of site, and answers that `kind`. Once a request is accepted, reads the accepted text and version and who accepted it. `agreement` is null when none is set. |
+| `getAgreement` | Members, operators and view-only people | Reads the current agreement for the request's kind of site, and answers that `kind`. Once a request is accepted, reads the accepted text and version and who accepted it. `agreement` is null when none is set. |
 | `acceptAgreement` | Owners | Needs a draft, every step to pass, sign-ups open, a live connection (on a live console, not a test-mode one), the kind and version on the page, and a typed name, legal name and job title. Copies `answers` to `frozen`, creates the record in `agreement_acceptances`, sets `approved` and starts the build. See "Signup links and the agreement". Five a day for one account. An older version, or the text for the other kind of site, gets `409 agreement-changed`. |
 | `withdrawApplication` | Owners | Sets `withdrawn` on a draft, releases the name, and emails the Owners. After acceptance it refuses, because the site is being built. |
 
@@ -150,17 +151,17 @@ The answers are checked with the same rules as `scripts/init-event.cjs` (ADR 000
 
 A status email that fails is logged and does not undo the change. The status page shows the true state.
 
-| `listApplicationsForReview` | Operators | Lists requests with one status, newest change first, with the organization name. |
-| `getApplicationForReview` | Operators | One request: its `revision`, the frozen answers, the history, the team and its open invites, the ticket choice, the connection state and the build record. |
+| `listApplicationsForReview` | Operators and view-only people | Lists requests with one status, newest change first, with the organization name. |
+| `getApplicationForReview` | Operators and view-only people | One request: its `revision`, the frozen answers, the history, the team and its open invites, the ticket choice, the connection state and the build record. |
 | `declineApplication` | Operators | `draft` to `declined`. Needs a note of at most 2,000 characters. Frees the web-address name. Emails the Owners. |
 | `closeApplication` | Operators | Closes an accepted request once no run is alive, with a note: it becomes `declined`, ends its connections in the console, and writes an audit record. An Eventbrite token a run moved stays in the client project until that project is deleted. It frees its name only if no run ever began, because a run may have made the name's project. It removes nothing a run made. |
 | `launchApplication` | Operators | `ready` to `launched` (**Mark as launched**), when the event site opens to the public. Emails the Owners. |
 | `deleteSpamApplication` | Operators | Deletes a request that is not approved, frees its name, and writes an audit record. Needs `confirm: true` and `expectedVersion`. |
 | `retryBuild` | Owners and operators | Runs a failed build again. An Owner has a daily limit. A build that has not failed gets `409 not-retryable`, and a ticket account that is gone, in test mode or being changed gets `409 connection-needed`. |
 | `createSignupLink` | Operators | Makes a signup link for an organization name, calls `sendSignupLink` with `recipientEmail`, and returns the URL and whether Postmark accepted the message. The form sends one `createId` until the server answers, so a second press after a lost answer gets `409 already-created` and sends no second email. See "Signup links". |
-| `listSignupLinks` | Operators | The newest 100 links, with an open link past its date shown as `expired`. Never the URL or the token hash. |
+| `listSignupLinks` | Operators and view-only people | The newest 100 links, with an open link past its date shown as `expired`. Never the URL or the token hash. |
 | `revokeSignupLink` | Operators | Revokes an open link. Any other link gets `409`. Writes an audit record. |
-| `getConsoleSettings` | Operators | Reads `console_config/settings` and the current agreement. |
+| `getConsoleSettings` | Operators and view-only people | Reads `console_config/settings` and the current agreement. |
 | `saveConsoleSettings` | Operators | Checks and saves the build settings, and writes an audit record. |
 | `saveAgreement` | Operators | Saves the title and text as a new version, and writes an audit record. The same text saves nothing. |
 | `startConnection` | Owners | Returns the provider's page to send the browser to. Thirty a day for one account. |

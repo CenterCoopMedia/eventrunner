@@ -5,7 +5,7 @@ import { callApi } from '../../api.js';
 import LoadingState from '../../LoadingState.jsx';
 import IconControl from '../../IconControl.jsx';
 import { STATUS_FILTERS, STATUS_LABELS, formatDateTime } from '../../reviewText.js';
-import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
+import HostingOnly, { ViewOnlyLine, isNotOperator } from './HostingOnly.jsx';
 
 /** The review queue: requests by status, newest change first. Hosting team only. */
 export default function ReviewQueue() {
@@ -58,9 +58,10 @@ export default function ReviewQueue() {
       <h2 id="queue-list-title">{STATUS_LABELS[status]}</h2>
       {error ? <p className="message error" role="alert">{error.message}</p> : null}
       {!data && !error ? <LoadingState onRetry={() => setRefreshKey((value) => value + 1)}>Loading the requests.</LoadingState> : null}
+      {data?.viewOnly ? <ViewOnlyLine /> : null}
       {data && data.applications.length === 0 ? <div className="directory-empty">
-        <p>No requests here. Choose another status or create a signup link.</p>
-        <Link className="button" to="/review/links">Create signup link</Link>
+        <p>{data.viewOnly ? 'No requests here. Choose another status.' : 'No requests here. Choose another status or create a signup link.'}</p>
+        {data.viewOnly ? null : <Link className="button" to="/review/links">Create signup link</Link>}
       </div> : null}
       {data && data.applications.length > 0 ? (
         <ul className="cards" aria-labelledby="queue-list-title">

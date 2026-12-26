@@ -97,8 +97,8 @@ function stepProgress(errors, data) {
   return done;
 }
 
-/** What the browser gets. The operator also gets who did each change and the review. */
-function applicationForClient(id, data, { role, operator, ownersNeeded, signups, available, build, publicBase, testMode = false }) {
+/** What the browser gets. An operator or a view-only person also gets who did each change and the review. */
+function applicationForClient(id, data, { role, operator, viewOnly, ownersNeeded, signups, available, build, publicBase, testMode = false }) {
   const answers = withDefaults(data.answers);
   const errors = checkAnswers(answers, data.connections, { testMode });
   const draft = data.status === 'draft';
@@ -119,7 +119,7 @@ function applicationForClient(id, data, { role, operator, ownersNeeded, signups,
       status: entry.status,
       at: toIso(entry.at),
       note: entry.note || null,
-      ...(operator ? { by: entry.by || null } : {}),
+      ...(operator || viewOnly ? { by: entry.by || null } : {}),
     })),
     errors,
     progress: stepProgress(errors, data),
@@ -131,12 +131,13 @@ function applicationForClient(id, data, { role, operator, ownersNeeded, signups,
     build,
     myRole: role,
     operator,
+    viewOnly,
     canEdit: Boolean(role) && draft,
     canAccept: owner && draft,
     canWithdraw: owner && WITHDRAWABLE.includes(data.status),
     connections: connectionsForClient(data.connections, { available, status: data.status, role, reconnect: build.failed }),
   };
-  if (operator) {
+  if (operator || viewOnly) {
     body.frozen = data.frozen || null;
     body.review = data.review
       ? { note: data.review.note || null, by: data.review.by || null, at: toIso(data.review.at), settings: data.review.settings || null }
@@ -229,14 +230,14 @@ async function listApplications({ db, now = Date.now }, { body, user }) {
       address: answers.webAddress.name ? siteAddress(answers.webAddress.name) : null,
       createdAt: toIso(data.createdAt),
       updatedAt: toIso(data.updatedAt),
-      buildFailed: build.failed && (!build.needsHelp || access.operator),
+      buildFailed: build.failed && (!build.needsHelp || access.operator || access.viewOnly),
       sortKey: toMillis(data.createdAt),
     };
   }));
   const applications = rows
     .sort((a, b) => (b.sortKey || 0) - (a.sortKey || 0))
     .map(({ sortKey, ...rest }) => rest);
-  return { body: { applications, myRole: access.role, operator: access.operator } };
+  return { body: { applications, myRole: access.role, operator: access.operator, viewOnly: access.viewOnly } };
 }
 
 module.exports = {

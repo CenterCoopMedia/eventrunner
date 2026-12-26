@@ -4,9 +4,9 @@ import { Link } from 'react-router';
 import { callApi } from '../../api.js';
 import LoadingState from '../../LoadingState.jsx';
 import IconControl from '../../IconControl.jsx';
-import { firstSettingError } from '../../reviewText.js';
+import { SETTING_FIELDS, firstSettingError } from '../../reviewText.js';
 import AgreementSettings from './AgreementSettings.jsx';
-import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
+import HostingOnly, { ViewOnlyLine, isNotOperator } from './HostingOnly.jsx';
 import SettingsFields from './SettingsFields.jsx';
 import BusyButton from '../../BusyButton.jsx';
 
@@ -19,6 +19,7 @@ export default function ConsoleSettings() {
   const [saved, setSaved] = useState(null);
   // The settings this page opened with, so a save made since is not undone (#2414).
   const [revision, setRevision] = useState(0);
+  const [viewOnly, setViewOnly] = useState(false);
   const [agreement, setAgreement] = useState(null);
   const [smallEventsAgreement, setSmallEventsAgreement] = useState(null);
   const [loadError, setLoadError] = useState(null);
@@ -39,6 +40,7 @@ export default function ConsoleSettings() {
         setValues(body.settings);
         setSaved(body.settings);
         setRevision(body.settingsRevision ?? 0);
+        setViewOnly(body.viewOnly === true);
         setAgreement(body.agreement || null);
         setSmallEventsAgreement(body.smallEventsAgreement || null);
       })
@@ -100,15 +102,25 @@ export default function ConsoleSettings() {
           <p>Save hosting settings and an agreement to open sign-ups.</p>
         </aside>
       ) : null}
-      <p>Choose the hosting settings for new sites.</p>
+      {viewOnly ? (
+        <>
+          <ViewOnlyLine />
+          <h2 id="hosting-settings-title">Hosting settings for new sites</h2>
+          <dl className="answers">
+            {FIELDS.map((field) => (
+              <div className="answer" key={field}><dt>{SETTING_FIELDS[field].label}</dt><dd>{values[field] ?? 'Not set'}</dd></div>
+            ))}
+          </dl>
+        </>
+      ) : <><p>Choose the hosting settings for new sites.</p>
       <form noValidate onSubmit={onSubmit} className="stack narrow">
         <SettingsFields fields={FIELDS} values={values} onChange={change} error={fieldError} fieldRefs={fieldRefs} idPrefix="settings" disabled={busy} />
         <BusyButton type="submit" className="button primary" aria-label="Save settings" busy={busy} pending="Saving…">Save</BusyButton>
         {notice ? <p className="message success" role="status" ref={resultRef}>{notice}</p> : null}
         {error ? <p className="message error" role="alert" ref={resultRef}>{error}</p> : null}
-      </form>
-      <AgreementSettings agreement={agreement} onSaved={setAgreement} />
-      <AgreementSettings kind="smallEvents" agreement={smallEventsAgreement} onSaved={setSmallEventsAgreement} />
+      </form></>}
+      <AgreementSettings viewOnly={viewOnly} agreement={agreement} onSaved={setAgreement} />
+      <AgreementSettings kind="smallEvents" viewOnly={viewOnly} agreement={smallEventsAgreement} onSaved={setSmallEventsAgreement} />
       <p><Link to="/review">Go to the review queue</Link></p>
     </section>
   );

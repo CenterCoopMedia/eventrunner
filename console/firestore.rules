@@ -7,7 +7,8 @@ rules_version = '2';
 // The browser may only read:
 //   - a member reads its own organization and that organization's members;
 //   - an operator (a lowercase email in console_config/operators) reads
-//     every organization and every member;
+//     every organization and every member. So does a view-only person (one
+//     in `viewers` of that document), and wherever an operator reads below;
 //   - a member reads its own organization's applications, and an operator
 //     reads every application;
 //   - an operator reads the console audit log.
@@ -27,12 +28,16 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
-    function isOperator() {
+    function names(list) {
+      return list is list && request.auth.token.email.lower() in list;
+    }
+
+    // For reads only: no write below is open to anyone.
+    function isOperatorOrViewer() {
       let operators = /databases/$(database)/documents/console_config/operators;
       return verified()
         && exists(operators)
-        && get(operators).data.emails is list
-        && request.auth.token.email.lower() in get(operators).data.emails;
+        && (names(get(operators).data.get('emails', [])) || names(get(operators).data.get('viewers', [])));
     }
 
     function isMember(orgId) {
@@ -41,25 +46,25 @@ service cloud.firestore {
     }
 
     match /organizations/{orgId} {
-      allow get: if isMember(orgId) || isOperator();
-      allow list: if isOperator();
+      allow get: if isMember(orgId) || isOperatorOrViewer();
+      allow list: if isOperatorOrViewer();
       allow write: if false;
 
       match /members/{uid} {
-        allow read: if isMember(orgId) || isOperator();
+        allow read: if isMember(orgId) || isOperatorOrViewer();
         allow write: if false;
       }
     }
 
     // "Every member of every organization", for an operator only.
     match /{path=**}/members/{uid} {
-      allow read: if isOperator();
+      allow read: if isOperatorOrViewer();
     }
 
     // A guided-setup request (ADR 0007). A list must ask for one
     // organization (where orgId ==), so a member never lists another's.
     match /applications/{appId} {
-      allow read: if isOperator() || isMember(resource.data.orgId);
+      allow read: if isOperatorOrViewer() || isMember(resource.data.orgId);
       allow write: if false;
     }
 
@@ -169,7 +174,7 @@ service cloud.firestore {
     // Operator review (ADR 0007). The review functions write the
     // audit log; an operator reads it.
     match /console_audit/{entryId} {
-      allow read: if isOperator();
+      allow read: if isOperatorOrViewer();
       allow write: if false;
     }
   }

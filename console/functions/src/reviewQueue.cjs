@@ -3,7 +3,7 @@
 /**
  * What an operator reads during review (ADR 0007): the queue, and one
  * request with its frozen answers, history, team and ticket choice.
- * Operators only, checked live against the allowlist.
+ * Operators and view-only people, checked live against their lists.
  */
 
 const { requestTitle } = require('./answers.cjs');
@@ -24,7 +24,7 @@ async function organizationNames(db, orgIds) {
 }
 
 async function listApplicationsForReview({ db }, { body, user }) {
-  await requireOperator(db, user);
+  const { viewOnly } = await requireOperator(db, user, { view: true });
   const status = body.status === undefined ? 'approved' : body.status;
   if (!STATUSES.includes(status)) throw new ConsoleError(400, 'bad-request', 'Choose a status.');
   // Newest change first. console/firestore.indexes.json holds the index.
@@ -49,7 +49,7 @@ async function listApplicationsForReview({ db }, { body, user }) {
       buildStartFailed: app.buildStart?.state === 'failed',
     };
   });
-  return { body: { status, applications } };
+  return { body: { status, applications, viewOnly } };
 }
 
 /** History with times as text and, for a team member, the email of who acted. */
@@ -79,7 +79,7 @@ function readableProgress(app) {
 }
 
 async function getApplicationForReview({ db, now = Date.now }, { body, user }) {
-  await requireOperator(db, user);
+  const { viewOnly } = await requireOperator(db, user, { view: true });
   const app = await readApplication(db, body.appId);
   const [orgSnap, team, build] = await Promise.all([
     db.collection('organizations').doc(String(app.orgId)).get(),
@@ -111,7 +111,8 @@ async function getApplicationForReview({ db, now = Date.now }, { body, user }) {
       team,
       connection: connectionForReview(answers?.tickets?.choice, app.connections),
       build: readableBuild(build),
-      canRetryBuild: canRetryBuild(app, build, now()),
+      canRetryBuild: !viewOnly && canRetryBuild(app, build, now()),
+      viewOnly,
     },
   };
 }

@@ -1664,6 +1664,8 @@ The client console ([ADR 0007](adr/0007-client-console-self-serve-onboarding.md)
    ```
 
 7. In the Firestore data viewer, make the document `console_config/operators` with an array field `emails`. Add each CCM operator's address in lowercase.
+
+   For a person who may read the console and change nothing, add the lowercase address to an array field `viewers` in the same document. It works after a console deploy that includes view-only access. To change an operator to view only, first check that `emails` keeps another operator who can sign in, add the address to `viewers`, then remove it from `emails`: an address in both lists is an operator. Each edit takes effect on the person's next request. Nothing else edits these lists, and nothing stops you from removing the last operator.
 8. Set up account connections (ADR 0007). The two secrets must exist before any deploy, because a function that names a secret will not deploy without it. Until a provider is ready, store a placeholder and leave its client id out of `.env`: the tickets step then says the choice is not available yet.
 
    ```sh

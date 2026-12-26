@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import ScreenshotViewer from '@screenshot-ui/ScreenshotViewer.jsx';
 import { callApi } from '../../api.js';
+import { ViewOnlyLine } from './HostingOnly.jsx';
 
 const PATH = '/review/problem-reports';
 const LABELS = { bug: 'Something is broken', suggestion: 'An idea or a change', question: 'A question' };
@@ -35,6 +36,7 @@ export default function ProblemReportReceipts() {
           <button className="button" type="button" onClick={() => { setResult(null); setAttempt(attempt + 1); }}>Try again</button>
         </div>
       ) : null}
+      {data?.viewOnly ? <ViewOnlyLine /> : null}
       {data?.receipt ? (
         <div>
           <p>{LABELS[data.receipt.category]} · {data.receipt.project}</p>

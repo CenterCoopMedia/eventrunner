@@ -7,7 +7,7 @@ import { callApi } from '../../api.js';
 import ActionFeedback, { ActionResult } from '../../ActionFeedback.jsx';
 import { LINK_STATUS_LABELS, formatDateTime } from '../../reviewText.js';
 import { ORGANIZATION_NAME_ERROR, cleanOrganizationName, formatDate } from '../../text.js';
-import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
+import HostingOnly, { ViewOnlyLine, isNotOperator } from './HostingOnly.jsx';
 import LoadingState from '../../LoadingState.jsx';
 import IconControl from '../../IconControl.jsx';
 import BusyButton from '../../BusyButton.jsx';
@@ -76,6 +76,7 @@ function Revoke({ name, onRevoke, disabled }) {
 /** Signup links: one per client whose invoice is paid. Hosting team only. */
 export default function SignupLinks() {
   const [links, setLinks] = useState(null);
+  const [viewOnly, setViewOnly] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [created, setCreated] = useState(null);
   const [name, setName] = useState('');
@@ -108,9 +109,10 @@ export default function SignupLinks() {
     if (!isCurrent) return null;
     setLoading(true);
     try {
-      const { links: next } = await callApi('listSignupLinks', {});
+      const { links: next, viewOnly: reader } = await callApi('listSignupLinks', {});
       if (!isCurrent()) return null;
       setLinks(next);
+      setViewOnly(reader === true);
       setLoadError(null);
       return '';
     } catch (err) {
@@ -201,16 +203,31 @@ export default function SignupLinks() {
 
   if (isNotOperator(loadError)) return <HostingOnly />;
 
-  return (
-    <section aria-labelledby="links-title">
+  const heading = (
+    <>
       <div className="directory-heading">
         <PageHeading id="links-title" tabIndex={-1}>Signup links</PageHeading>
         <IconControl icon="refresh" label="Refresh links" busy={loading} disabled={(busy || Boolean(pending)) && !loading} onClick={load} />
       </div>
       <p className="folio">Hosting team</p>
       <p>Create a signup link after the client's invoice is paid. Each link can be used once within 30 days. Anyone with the link can use it.</p>
+    </>
+  );
+  // The answer says who may create a link, so the form waits for it.
+  if (!links && !loadError) {
+    return (
+      <section aria-labelledby="links-title" className="links-loading">
+        {heading}
+        <LoadingState onRetry={load}>Loading the links.</LoadingState>
+      </section>
+    );
+  }
 
-      <form noValidate onSubmit={onSubmit} className="stack section">
+  return (
+    <section aria-labelledby="links-title">
+      {heading}
+
+      {viewOnly ? <ViewOnlyLine /> : <form noValidate onSubmit={onSubmit} className="stack section">
         <div className="field">
           <label htmlFor="link-org-name">Organization name</label>
           <input
@@ -238,7 +255,7 @@ export default function SignupLinks() {
         {error ? <ActionFeedback kind="error" revealKey={error.message}>
           {error.code === 'signups-closed' ? <>Sign-ups are closed. <Link to="/review/settings">Save hosting settings and an agreement</Link> to open them.</> : error.message}
         </ActionFeedback> : null}
-      </form>
+      </form>}
 
       <p className="section"><Link to="/review">Go to the review queue</Link></p>
 
@@ -247,8 +264,7 @@ export default function SignupLinks() {
         <p>{loadError.message}</p>
         {!links ? <BusyButton busy={loading} pending="Loading the links…" onClick={load}>Try again</BusyButton> : null}
       </ActionFeedback> : null}
-      {!links && !loadError ? <LoadingState onRetry={load}>Loading the links.</LoadingState> : null}
-      {links && links.length === 0 ? <div className="directory-empty"><p>Create a signup link to invite your first client.</p><button type="button" className="button" onClick={() => fieldRef.current?.focus()}>Invite a client</button></div> : null}
+      {links && links.length === 0 ? <div className="directory-empty">{viewOnly ? <p>No signup links yet.</p> : <><p>Create a signup link to invite your first client.</p><button type="button" className="button" onClick={() => fieldRef.current?.focus()}>Invite a client</button></>}</div> : null}
       {links && links.length > 0 ? (
         <ul className="cards" aria-labelledby="links-list-title">
           {links.map((link) => (
@@ -259,7 +275,7 @@ export default function SignupLinks() {
               {link.status === 'open' ? <span className="muted">Expires {formatDate(link.expiresAt)}</span> : null}
               {link.status === 'used' ? <span className="muted break">Used by {link.usedEmail}, {formatDateTime(link.usedAt)}</span> : null}
               {link.appId ? <Link to={`/review/${link.appId}`}>Open the request</Link> : null}
-              {link.status === 'open' ? <Revoke name={link.organizationName} onRevoke={() => revoke(link)} disabled={busy || Boolean(pending)} /> : null}
+              {link.status === 'open' && !viewOnly ? <Revoke name={link.organizationName} onRevoke={() => revoke(link)} disabled={busy || Boolean(pending)} /> : null}
               <ActionResult result={results[link.id]} focusRef={resultRefs.current[link.id] ||= { current: null }}
                 onRefresh={() => refreshLink(link.id)} refreshing={refreshing === link.id} refreshLabel="Refresh links" />
             </li>

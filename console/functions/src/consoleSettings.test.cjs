@@ -196,7 +196,7 @@ test('the small events agreement has its own text and versions, and the conferen
 
 test('the console settings answer carries no fee', async () => {
   const { body } = await getConsoleSettings(dep(seeded()), { body: {}, user: ops });
-  assert.deepEqual(Object.keys(body).sort(), ['agreement', 'settings', 'settingsRevision', 'smallEventsAgreement']);
+  assert.deepEqual(Object.keys(body).sort(), ['agreement', 'settings', 'settingsRevision', 'smallEventsAgreement', 'viewOnly']);
 });
 
 const SETTINGS = { gcpFolder: 'folders/987654321', billingAccount: 'AAAAAA-BBBBBB-CCCCCC', region: 'us-east1' };

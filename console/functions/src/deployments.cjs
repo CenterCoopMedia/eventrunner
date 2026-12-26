@@ -31,7 +31,7 @@ function runId(build, repository) {
 
 /** One GitHub run page is shared by every site, rather than one poll per site. */
 async function listDeployments({ db, now = Date.now, deployments }, { user }) {
-  await requireOperator(db, user);
+  const { viewOnly } = await requireOperator(db, user, { view: true });
   const [apps, builds, runs] = await Promise.all([
     db.collection('applications').get(), db.collection(BUILD_COLLECTION).get(), deployments.list(),
   ]);
@@ -46,18 +46,18 @@ async function listDeployments({ db, now = Date.now, deployments }, { user }) {
       id: doc.id, eventName: requestTitle(reviewedAnswers(app)) || siteNameOf(app) || doc.id,
       confirmationVersion: confirmationVersion(doc),
       status: app.status, environment: environment || null, build: records.has(doc.id) ? readableBuild(build) : null,
-      canRetry: canRetryBuild(app, build, now()), canStop: Boolean(runId(build, deployments.repository) &&
+      canRetry: !viewOnly && canRetryBuild(app, build, now()), canStop: !viewOnly && Boolean(runId(build, deployments.repository) &&
         ['running', 'failed', 'waiting'].includes(build.state) && (build.state === 'running' || recent.some(active))),
-      canRedeploy: built(app) && Boolean(environment) && !recent.some(active),
+      canRedeploy: !viewOnly && built(app) && Boolean(environment) && !recent.some(active),
       runs: recent, health: build.health ? { site: build.health.site, admin: build.health.admin, checkedAt: toIso(build.health.checkedAt) } : null,
       current,
     };
   }).sort((a, b) => a.eventName.localeCompare(b.eventName));
-  return { body: { sites, nextPage: runs.nextPage, checkedAt: new Date(now()).toISOString() } };
+  return { body: { sites, viewOnly, nextPage: runs.nextPage, checkedAt: new Date(now()).toISOString() } };
 }
 
 async function deploymentHistory({ db, deployments }, { body, user }) {
-  await requireOperator(db, user);
+  await requireOperator(db, user, { view: true });
   const app = await readApplication(db, body.appId);
   const build = await readBuild((ref) => ref.get(), db, app.id);
   const environment = target(build);
