@@ -90,6 +90,7 @@ export default function ShareSchedule({ uid, access }) {
 
   async function apply(next) {
     setPending(null);
+    if (!access && next !== 'private') return;
     setSaving(true);
     setError(null);
     try {
@@ -132,15 +133,15 @@ export default function ShareSchedule({ uid, access }) {
               value={value}
               label={text(...LEVEL_COPY[value].label)}
               description={text(...LEVEL_COPY[value].description)}
-              checked={pending ? pending === value : current === value}
+              checked={access && pending ? pending === value : current === value}
               onChange={() => choose(value)}
-              disabled={saving}
+              disabled={saving || (!access && value !== 'private')}
             />
           ))}
         </div>
       </fieldset>
 
-      {pending ? (
+      {access && pending ? (
         <div role="group" aria-label={text('Confirm widening', 'Confirma que más personas podrán ver tu programa')} className="mt-sm border-t-hairline border-t-rule-hairline pt-sm">
           <p className="text-body text-text-primary">
             {pending === 'public'
@@ -170,13 +171,13 @@ export default function ShareSchedule({ uid, access }) {
         </p>
       ) : null}
 
-      <ShareLink
+      {access ? <ShareLink
         className="mt-sm"
         path={`/schedule/user/${encodeURIComponent(uid)}`}
         title={text('My schedule', 'Mi programa')}
         shareLabel={text('Share your schedule link', 'Compartir el enlace de tu programa')}
         copyLabel={text('Copy your schedule link', 'Copiar el enlace de tu programa')}
-      />
+      /> : null}
     </section>
   );
 }

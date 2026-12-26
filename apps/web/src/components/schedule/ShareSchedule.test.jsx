@@ -62,6 +62,9 @@ describe('ShareSchedule', () => {
 
   it('lets an account that lost its access end the sharing', async () => {
     renderPanel({ share: { scheduleVisibility: 'public', sessionIds: ['s1'] }, access: false });
+    expect(screen.getByRole('radio', { name: /Anyone/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /Attendees/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Copy your schedule link' })).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: /Nobody/ }));
     await waitFor(() => expect(screen.getByRole('radio', { name: /Nobody/ })).toBeChecked());
     expect(setVisibilityMock.mock.calls[0][0].visibility).toBe('private');
