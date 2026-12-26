@@ -16,6 +16,8 @@ import {
   adminIdToken, adminDb, callFunction, mailFileSize, waitForInviteToken, waitForOtpCode, waitForTaggedMail,
 } from './helpers.mjs';
 
+test.use({ trace: 'off', screenshot: 'off' });
+
 test.describe('A published speaker who was never invited', () => {
   const published = [];
   // A later spec in the shard would see one more person on the Speakers page

@@ -68,6 +68,13 @@ export default function Login() {
     'Aún no pudimos confirmar tu inicio de sesión. Puedes iniciar sesión abajo o intentarlo de nuevo.',
   );
 
+  function finishSignIn() {
+    navigate(localize(landing), {
+      replace: true,
+      state: landing === '/dashboard' ? { fromSignIn: true } : undefined,
+    });
+  }
+
   function renderSignInContent() {
     if (panelOnly) return <div className="mt-lg"><SignInPanel keepCodeStepRoom /></div>;
     if (checkingSignIn) return null;
@@ -92,7 +99,7 @@ export default function Login() {
         </div>
         {reauthenticateUid === user.uid ? (
           <div className="mt-lg">
-            <SignInPanel keepCodeStepRoom initialEmail={user.email} onSignedIn={() => navigate(localize(landing), { replace: true })} />
+            <SignInPanel keepCodeStepRoom initialEmail={user.email} onSignedIn={finishSignIn} />
           </div>
         ) : null}
       </>
@@ -125,7 +132,7 @@ export default function Login() {
         </p>
 
         <div className="mt-lg">
-          <SignInPanel keepCodeStepRoom onSignedIn={() => navigate(localize(landing), { replace: true })} />
+          <SignInPanel keepCodeStepRoom onSignedIn={finishSignIn} />
         </div>
       </>
     );

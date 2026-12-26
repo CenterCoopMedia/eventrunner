@@ -27,6 +27,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useOwnSpeaker } from '../lib/useOwnSpeaker.js';
 import { readSessionView } from '../lib/accountViews.js';
 import { takesSiteRegistrations } from '../lib/useRegistrationLink.js';
@@ -38,19 +39,21 @@ export default function ProfileSetupRedirect() {
   const { eventConfig, features } = useEventConfig();
   const registersHere = takesSiteRegistrations(eventConfig, features);
   const { status, needsProfileSetup } = useProfile();
+  const { localize } = usePublicLanguage();
   const { speakerId, pending: findingSpeaker } = useOwnSpeaker();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const registrationLanding = pathname === '/dashboard' && state?.fromSignIn === true;
   const redirected = useRef(false);
 
   useEffect(() => {
     if (redirected.current || features.events === true || (registersHere && !speakerId)) return;
     if (adminStatus !== 'denied' || status !== 'ready' || !needsProfileSetup) return;
-    if (findingSpeaker || (speakerId && readSessionView(user?.uid))) return;
-    if (!LANDING_PATHS.includes(pathname)) return;
+    if (findingSpeaker || (speakerId && !registrationLanding && readSessionView(user?.uid))) return;
+    if (!LANDING_PATHS.includes(pathname) && !(registrationLanding && speakerId)) return;
     redirected.current = true;
-    navigate(speakerId ? '/speaker/dashboard' : '/profile', { replace: true });
-  }, [adminStatus, user, features.events, registersHere, status, needsProfileSetup, speakerId, findingSpeaker, pathname, navigate]);
+    navigate(localize(speakerId ? '/speaker/dashboard' : '/profile'), { replace: true });
+  }, [adminStatus, user, features.events, registersHere, status, needsProfileSetup, speakerId, findingSpeaker, pathname, registrationLanding, localize, navigate]);
 
   return null;
 }

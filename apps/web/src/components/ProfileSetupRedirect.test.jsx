@@ -83,6 +83,19 @@ describe('ProfileSetupRedirect', () => {
     expect(screen.getByText('path:/')).toBeInTheDocument();
   });
 
+  it('routes a speaker from the dashboard opened by sign-in on an account registration site', () => {
+    eventConfig = { registration: { registerAt: 'site' } };
+    profileValue.profile = { speakerId: 'ana' };
+    renderAt({ pathname: '/dashboard', state: { fromSignIn: true } });
+    expect(screen.getByText('path:/speaker/dashboard')).toBeInTheDocument();
+  });
+
+  it('keeps a speaker on the attendee dashboard when they open it directly', () => {
+    profileValue.profile = { speakerId: 'ana' };
+    renderAt('/dashboard');
+    expect(screen.getByText('path:/dashboard')).toBeInTheDocument();
+  });
+
   it('waits while the sign-in still looks for a speaker record', () => {
     authValue.accountLinks = { pending: true, speakerId: null };
     renderAt('/');
