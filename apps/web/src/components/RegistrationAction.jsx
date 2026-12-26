@@ -34,7 +34,7 @@ function AccountRegistrationLink({ label, className, short }) {
   // For a remembered session the button has room for both of its labels, so
   // nothing moves when the account's answer comes.
   const [remembered] = useState(signedInHinted);
-  const registered = status === 'ready' && adminStatus === 'denied' && profile.role !== 'site_team'
+  const registered = status === 'ready' && adminStatus === 'denied' && profile && profile.role !== 'site_team'
     && !(profile.speakerId && profile.registrationStatus === 'pending');
   const ownLabel = short ? text('Registration', 'Inscripción') : text('Your registration', 'Tu inscripción');
   const words = registered ? ownLabel : label;
