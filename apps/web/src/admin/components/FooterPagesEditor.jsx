@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { navItemFor } from '../../lib/siteNavigation.js';
 import { useAdminApi } from '../adminApi.js';
-import { settingsChanges, settingsConflict, undoneSettings } from '../settingsChanges.js';
+import { applySettingsChanges, settingsChanges, settingsConflict, undoneSettings, withLostSettings } from '../settingsChanges.js';
+import { mayBeStored } from './AdminPendingSave.jsx';
 import SavedUndo from '../savedUndo.jsx';
 import { moveItem } from '../reorder.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
@@ -28,6 +29,8 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
   const [announcement, setAnnouncement] = useState('');
   const saving = useRef(false);
   const baseline = useRef(null);
+  // The changes of saves whose answer was lost: the site may have them.
+  const lost = useRef(null);
   const current = saved && saved.base === stored ? saved.group : stored;
   const currentLight = saved && saved.lightBase === storedLight ? saved.lightPageIds : storedLight;
   const { lightPageIds, ...group } = draft
@@ -77,12 +80,14 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
     saving.current = true;
     setBusy(true);
     setFeedback(null);
+    const loaded = { ...baseline.current, stored: withLostSettings(baseline.current.stored, lost.current, liveEventConfig ?? eventConfig) };
+    baseline.current = loaded;
+    const sent = settingsChanges(
+      loaded.form, { footerPageGroup: next, lightViewPageIds: lightPageIds }, loaded.stored, lost.current,
+    );
     try {
-      const loaded = baseline.current;
-      const sent = settingsChanges(
-        loaded.form, { footerPageGroup: next, lightViewPageIds: lightPageIds }, loaded.stored,
-      );
-      await call('updateEventConfig', { event: sent });
+      await call('updateEventConfig', { event: sent }, { alreadyDone: 'unconfirmed' });
+      lost.current = null;
       setSaved({ base: stored, group: next, lightBase: storedLight, lightPageIds });
       setDraft(null);
       saveCount.current += 1;
@@ -99,6 +104,7 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
         },
       });
     } catch (error) {
+      if (mayBeStored(error)) lost.current = applySettingsChanges(lost.current, sent.changes);
       setFeedback({ tone: 'error', message: settingsConflict(error)?.message ?? error.message });
     } finally {
       saving.current = false;

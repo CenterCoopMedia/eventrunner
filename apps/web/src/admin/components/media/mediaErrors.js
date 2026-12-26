@@ -7,6 +7,8 @@
 // write controls back BEFORE a request the server would refuse, instead of
 // offering a button that fails.
 
+import { UNCONFIRMED_MESSAGE, isUnconfirmedError } from '../../../lib/authedWrite.js';
+
 /** The server's refusal, verbatim (functions/src/media/upload.cjs). */
 export const BRANDING_REFUSAL = 'branding: operator access required';
 
@@ -23,6 +25,7 @@ export const BRANDING_REFUSED = 'Only your site manager can change branding file
  * @returns {string}
  */
 export function mediaErrorMessage(err, fallback = 'The file could not be updated. Try again.') {
+  if (isUnconfirmedError(err)) return UNCONFIRMED_MESSAGE;
   if (err?.message === BRANDING_REFUSAL) return BRANDING_REFUSED;
   if (err?.code === 'unauthenticated' || err?.status === 401) return 'Your session has expired. Sign in again.';
   if (err?.code === 'forbidden' || err?.status === 403) return 'You cannot change this file. Ask your site manager for help.';

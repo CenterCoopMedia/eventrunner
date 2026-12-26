@@ -11,6 +11,7 @@
  * here: the questions are what every attendee is shown.
  */
 
+const { isDeepStrictEqual } = require('node:util');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { validateRegistrationForm, readRegistrationForm } = require('shared/registrationForm');
@@ -50,6 +51,8 @@ function createUpdateRegistrationFormHandler({ db, auth, getConfig, now = Date.n
         const snap = await tx.get(ref);
         const stored = readRegistrationForm(snap.exists ? snap.data() : null);
         if (stored.revision !== expected) {
+          // This form is stored already: a save whose answer was lost is sent again.
+          if (snap.exists && isDeepStrictEqual({ ...readRegistrationForm(checked.form), revision: null }, { ...stored, revision: null })) return stored.revision;
           const err = new Error('stale');
           err.conflict = true;
           throw err;

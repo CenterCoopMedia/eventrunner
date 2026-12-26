@@ -118,7 +118,7 @@ describe('catalog add-ons', () => {
     expect(screen.getByRole('checkbox', { name: 'General admission' })).toBeChecked();
     fireEvent.click(screen.getByRole('switch', { name: 'Add-on is on sale' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
-    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' })));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }), { alreadyDone: 'unconfirmed' }));
     const [addOn] = call.mock.calls.at(-1)[1].catalog.addOns;
     expect(addOn).toMatchObject({ name: 'Evening reception', unitAmount: 1500, capacity: 80, description: 'Two drinks and appetizers.',
       acknowledgement: 'I am 21 or older.', ticketTypeIds: ['general'], active: true });
@@ -135,7 +135,7 @@ describe('catalog email endings', () => {
     fireEvent.change(field, { target: { value: '.EDU, school.org, ' } });
     expect(field).toHaveValue('.EDU, school.org, ');
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
-    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' })));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }), { alreadyDone: 'unconfirmed' }));
     expect(call.mock.calls.at(-1)[1].catalog.ticketTypes[0].emailEndings).toEqual(['edu', 'school.org']);
     await waitFor(() => expect(screen.getByLabelText('Only these email endings')).toHaveValue('.edu, .school.org'));
   });
@@ -148,7 +148,8 @@ describe('catalog email endings', () => {
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
-    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' })));
+    // A repeat that the server already took keeps this page and its unsaved text.
+    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }), { alreadyDone: 'unconfirmed' }));
     expect(call.mock.calls.at(-1)[1].catalog.showBeforeSignIn).toBe(true);
   });
 
@@ -169,10 +170,10 @@ describe('catalog email endings', () => {
     fireEvent.change(regular, { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
     expect(await screen.findAllByText(/The regular price must be higher than the price/)).not.toHaveLength(0);
-    expect(call).not.toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }));
+    expect(call.mock.calls.some(([name, body]) => name === 'ticketingCommerceAdmin' && body?.action === 'saveCatalog')).toBe(false);
     fireEvent.change(regular, { target: { value: '9000.50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
-    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' })));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }), { alreadyDone: 'unconfirmed' }));
     const saved = call.mock.calls.at(-1)[1].catalog;
     expect(saved.showHomePrice).toBe(true);
     expect(saved.ticketTypes[0].regularAmount).toBe(900050);
@@ -185,7 +186,7 @@ describe('catalog email endings', () => {
     fireEvent.change(group, { target: { value: 'Student' } });
     expect([...group.list.options].map((option) => option.value)).toEqual(['Student']);
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
-    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' })));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }), { alreadyDone: 'unconfirmed' }));
     expect(call.mock.calls.at(-1)[1].catalog.ticketTypes[0].group).toBe('Student');
   });
 
@@ -195,7 +196,7 @@ describe('catalog email endings', () => {
     fireEvent.change(screen.getByLabelText('Only these email endings'), { target: { value: 'not a domain' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
     expect(await screen.findAllByText(/List up to 10 domain endings/)).not.toHaveLength(0);
-    expect(call).not.toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }));
+    expect(call.mock.calls.some(([name, body]) => name === 'ticketingCommerceAdmin' && body?.action === 'saveCatalog')).toBe(false);
   });
 });
 

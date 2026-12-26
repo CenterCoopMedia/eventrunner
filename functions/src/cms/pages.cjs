@@ -34,8 +34,9 @@ const { ConfirmationConflict, mergeOpenedFields } = require('../core/confirmatio
  * admin sees which block id is wrong, not a generic shape error.
  */
 
+const { isDeepStrictEqual } = require('node:util');
 const { isKnownBlockType } = require('shared/blockTypes');
-const { isAlreadyExistsError, requireSeenRecord } = require('./store.cjs');
+const { contentFieldsOf, draftStamp, isAlreadyExistsError, requireSeenRecord } = require('./store.cjs');
 const { publisherNotificationSecrets, requestRemovalRebuild, withPublisherNotifier } = require('./publisher.cjs');
 const { raiseContentVersions } = require('./contentVersions.cjs');
 const { pageChangeHolds, sectionTokenRef, ensureSectionToken } = require('./sectionVisibility.cjs');
@@ -369,6 +370,12 @@ async function writeAdminLog({ db, store, now, log }, { action, docPath, uid, em
   }
 }
 
+/** Whether a stored draft is this page. The draft keeps its own menu order (writeDraft). */
+function holdsPage(draft, page) {
+  return draft.visible === page.visible
+    && isDeepStrictEqual({ ...contentFieldsOf(draft), order: null }, { ...contentFieldsOf(page), order: null });
+}
+
 async function finishPageSave(context, res, gate, id, revision, savedAt) {
   await writeAdminLog(context, {
     action: 'cmsSavePage',
@@ -466,7 +473,10 @@ function createSavePageHandler({ db, auth, getConfig, store, now = Date.now, log
         const draft = draftSnap.data();
         const published = liveSnap.data();
         const currentRevision = pageEditRevision(draft, published);
+        const fields = navigationLink ? { ...page, label: page.label.trim(), url: navigationLinkUrl(page.url) } : page;
         if (creating ? expectedRevision !== null : currentRevision === null || expectedRevision !== currentRevision) {
+          // This page is stored already: a save whose answer was lost is sent again.
+          if (!creating && expectedRevision && draft && holdsPage(draft, fields)) return { draftRevision: currentRevision, savedAt: draftStamp(draft) };
           return { status: 409, code: 'page-revision-conflict', message: 'This page changed. Load the latest version before saving.' };
         }
 
@@ -511,7 +521,7 @@ function createSavePageHandler({ db, auth, getConfig, store, now = Date.now, log
 
         return store.writeDraft({
           db, tx, collection: PAGES_COLLECTION, docId: page.id,
-          fields: navigationLink ? { ...page, label: page.label.trim(), url: navigationLinkUrl(page.url) } : page,
+          fields,
           visible: page.visible, actor: { uid: gate.uid, email: gate.email }, now,
           createOnly: creating, rejectLive: creating,
         });

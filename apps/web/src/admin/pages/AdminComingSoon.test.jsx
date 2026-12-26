@@ -195,6 +195,20 @@ describe('AdminComingSoon', () => {
     });
   });
 
+  it('shows what the site has on Discard after a lost answer', async () => {
+    eventConfig = { name: 'Example Summit', comingSoonPage: { label: 'Old label' } };
+    const view = page();
+    fireEvent.change(screen.getByRole('textbox', { name: /^Label/ }), { target: { value: 'New label' } });
+    callMock.mockRejectedValueOnce(Object.assign(new Error('lost'), { status: 504 }));
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
+    await screen.findByText(/could not tell if this was saved/i);
+    eventConfig = { name: 'Example Summit', comingSoonPage: { label: 'New label' } };
+    view.rerender(<MemoryRouter><AdminComingSoon /></MemoryRouter>);
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('textbox', { name: /^Label/ })).toHaveValue('New label');
+    expect(saveBar()).toBeNull();
+  });
+
   it('takes the live copy over the build snapshot when the editor only cleaned up the message', () => {
     sources = { event: 'snapshot' };
     eventConfig = { name: 'Example Summit', comingSoonPage: { headline: 'From the build', message: '<p>a&nbsp;b</p>' } };

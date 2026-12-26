@@ -887,8 +887,8 @@ export default function AdminBranding() {
     }
     try {
       // The whole doc is replaced, so every key opened or sent is checked.
-      const expected = edit.expectedWhole(theme);
-      await call('updateTheme', { theme, ...(expected ? { expected } : {}) });
+      const expected = edit.expectedWhole(theme, storedTheme);
+      await call('updateTheme', { theme, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       setPublished({ previous: storedTheme, doc: theme });
       adoptTheme(theme);
       publishCount.current += 1;
@@ -903,6 +903,7 @@ export default function AdminBranding() {
       // A wait message from Discard no longer holds once the publish stops.
       setStatus('');
       if (edit.capture(err)) return;
+      edit.noteLost(err, theme);
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
@@ -940,7 +941,7 @@ export default function AdminBranding() {
     }
     setOutcome(null);
     reseedFromTheme(liveTheme);
-    adoptTheme(acknowledged ?? storedTheme);
+    edit.reopen(acknowledged ?? storedTheme);
     setStatus('Theme changes discarded. The form shows the published theme.');
   }
 
@@ -975,7 +976,7 @@ export default function AdminBranding() {
         )}
         // One filled action; Discard sits in the more menu (direction: page anatomy).
         actions={
-          <button type="submit" className={primaryButtonClass} disabled={saving || undoing || unconfirmedSave}>
+          <button type="submit" className={primaryButtonClass} disabled={saving || undoing}>
             <BusyLabel busy={saving} pending="Publishing the theme…">Publish the theme</BusyLabel>
           </button>
         }

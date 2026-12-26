@@ -38,7 +38,7 @@ test('the server applies a settings Undo once and never over a later change', as
 
   // Two Undo presses at once put the earlier value back once.
   const undo = () => save(size('small'), seen(winner));
-  expect((await Promise.all([undo(), undo()])).map(({ status }) => status).sort()).toEqual([200, 409]);
+  expect((await Promise.all([undo(), undo()])).map(({ status }) => status).sort()).toEqual([200, 200]);
   expect(await button()).toBe('small');
 
   // After a later save, the same Undo changes nothing.

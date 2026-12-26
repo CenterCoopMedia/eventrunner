@@ -552,6 +552,36 @@ describe('speaker editor', () => {
     expect(firstName).toHaveValue('Raeanne');
   });
 
+  it('does not send a new speaker twice after a lost answer', async () => {
+    api.mockResolvedValueOnce({ ok: false, status: 504, json: async () => ({}) });
+    await renderAt('/admin/speakers/new');
+    fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Rae' } });
+    fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Okonkwo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add speaker' }));
+    expect(await screen.findByText(/copy your text, then reload this page and start again/)).toBeInTheDocument();
+    fireEvent.submit(screen.getByLabelText('First name').closest('form'));
+    expect(screen.getByRole('button', { name: 'Add speaker' })).toBeDisabled();
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the name staff put back before a lost save appears on the listener', async () => {
+    speakerDocs = [RAE];
+    api.mockResolvedValueOnce({ ok: false, status: 504, json: async () => ({}) });
+    await renderAt('/admin/speakers/rae-okonkwo');
+    const name = screen.getByLabelText('First name');
+    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.change(name, { target: { value: 'Raeanne' } });
+    save();
+    await screen.findByText(/could not tell if this was saved/i);
+    fireEvent.change(name, { target: { value: 'Rae' } });
+    act(() => pushSpeakers([{ ...RAE, firstName: 'Raeanne' }]));
+    expect(name).toHaveValue('Rae');
+    api.mockResolvedValueOnce(okResponse({ savedAt: 2000 }));
+    save();
+    await screen.findByText('Saved. The public directory updates within moments.');
+    expect(bodyOf(1).speaker).toMatchObject({ firstName: 'Rae' });
+  });
+
   it("opens the new speaker's own editor after a create", async () => {
     speakerDocs = [RAE];
     api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));

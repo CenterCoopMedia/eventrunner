@@ -37,6 +37,7 @@ import FormErrorSummary from '../components/FormErrorSummary.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import ContentTranslations from '../components/ContentTranslations.jsx';
 import RichTextField from '../components/RichTextField.jsx';
+import { createContent } from '../contentCreate.js';
 import { contentError, isFieldRefusal } from '../contentError.js';
 import { useAdminPages } from '../useAdminPages.js';
 import { useAdminContent } from '../useAdminContent.js';
@@ -64,6 +65,7 @@ import { uniqueEditorialId } from '../editorialId.js';
 import { nextStoredOrder } from '../reorder.js';
 import { contentEditIsDirty, contentEditSnapshot, createFormBaseline } from '../contentEditState.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import EditorDraftRecovery, { useEditorDraftRecovery } from '../components/EditorDraftRecovery.jsx';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
 import { summarizePublish } from '../publishResult.js';
 import ImagePicker from '../components/media/ImagePicker.jsx';
@@ -493,7 +495,13 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   const [savedEdit, setSavedEdit] = useState(null);
   const errorRef = useRef(null);
   const unsaved = contentEditIsDirty(savedEdit, fieldId, content);
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: busy !== null });
+  const localDraft = useEditorDraftRecovery({
+    docPath: 'cmsContent/' + (existingRow?.id ?? savedDocId ?? `${sectionId}:new`), revision: existingRow?.current?.updatedAt,
+    value: contentEditSnapshot(fieldId, content), baseline: savedEdit, dirty: unsaved, enabled: true,
+  });
+  const leaveGuard = useUnsavedNavigation(unsaved, {
+    blocked: busy !== null, onDiscard: localDraft.discard,
+  });
   const formRef = useRef(null);
   const mountedRef = useRef(true);
   // Load the stored revision (or pick a default block type for a fresh
@@ -686,7 +694,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   }
 
   const isExisting = mode === 'edit' || savedDocId !== null;
-  const currentRow = existingRow;
+  const currentRow = existingRow ?? contentRows.find((row) => row.id === savedDocId) ?? null;
   const currentFieldId = isExisting ? fieldParam ?? fieldId : fieldId;
 
   function changeBlockType(nextType) {
@@ -760,7 +768,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   }
 
   async function save({ publish }) {
-    if (busy !== null || unconfirmedSave) return;
+    if (busy !== null) return;
     const textDraftsAtSave = { ...textDraftsRef.current };
     setStatus('');
     // Give immediate field feedback before the server repeats the same
@@ -806,7 +814,6 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       setContent(savedContent);
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
-    const endpoint = isExisting ? 'cmsUpdateContent' : 'cmsCreateContent';
     // cmsUpdateContent merges submitted fields onto the prior draft/live
     // doc's fields (functions/src/cms/content.cjs), so switching block
     // types here would otherwise leave the OLD type's now-stale fields
@@ -818,7 +825,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     };
     const nextEdit = contentEditSnapshot(nextFieldId, savedContent);
     // Leave unchanged translations to the server's merge with the latest draft.
-    if (isExisting && nextEdit.blockType === savedEdit?.blockType
+    if (isExisting && !editConflict.unsure('translations') && nextEdit.blockType === savedEdit?.blockType
       && JSON.stringify(nextEdit.translations) === JSON.stringify(savedEdit.translations)) {
       delete fields.translations;
     }
@@ -828,16 +835,16 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       field: nextFieldId,
       visible: savedContent.visible,
     };
+    const expected = editConflict.expected(Object.keys(fields), fields, currentRow?.current);
     if (!isExisting) request.pageId = pageId;
-    else {
-      const expected = editConflict.expected(Object.keys(fields));
-      if (expected) request.expected = expected;
-    }
+    else if (expected) request.expected = expected;
     lastPublishRef.current = publish;
     let stage = 'save';
     try {
       // An already-ran save is reported, so the form stays (#1790).
-      const response = await call(endpoint, request, { alreadyDone: 'report' });
+      const response = isExisting
+        ? await call('cmsUpdateContent', request, { alreadyDone: 'report' })
+        : await createContent(call, request, expected);
       if (!mountedRef.current) return;
       const docId = response.docId ?? `${sectionId}__${nextFieldId}`;
       if (!isExisting) setSavedDocId(docId);
@@ -850,10 +857,11 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         if (textDraftKey(drafts[type]) === textDraftKey(draftAtSave)) drafts[type] = null;
       }
       setSavedEdit(nextEdit);
+      localDraft.saved(nextEdit, contentEditSnapshot(fieldId, content));
       version.saved(response.savedAt);
       editConflict.merge(fields);
       editConflict.clear();
-      if (!isExisting) {
+      if (mode === 'create') {
         navigate(`${blockEditorPath(pageId, sectionId, nextFieldId)}${search}`, {
           replace: true, state: { keepScroll: true, createdBlockKey: key },
         });
@@ -867,13 +875,22 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         collection: 'cmsContent',
         docIds: [docId],
         reviewedAt: savedStamp('cmsContent', docId, response),
-      });
+      }, { alreadyDone: 'unconfirmed' });
       if (!mountedRef.current) return;
       reportPublish(publishResponse, [docId]);
     } catch (err) {
       if (!mountedRef.current) return;
-      if (captureUnconfirmed(err)) return;
-      if (editConflict.capture(err)) return;
+      editConflict.noteLost(err, fields);
+      if (captureUnconfirmed(err)) {
+        // The first create that may be stored decides which fields a change of type removes.
+        if (!isExisting && !expected) savedBlockTypeRef.current = savedContent.blockType;
+        return;
+      }
+      if (editConflict.capture(err)) {
+        // The block is there, so this form updates it from now on.
+        if (!isExisting) setSavedDocId(`${sectionId}__${nextFieldId}`);
+        return;
+      }
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, ...errorWords(content.blockType) }));
       if (err?.queueId) setResumeQueueId(err.queueId);
@@ -896,7 +913,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     setErrorTitle('The draft is saved, and it is not published');
     setStatus('');
     try {
-      const response = await call('cmsPublish', { queueId: resumeQueueId });
+      const response = await call('cmsPublish', { queueId: resumeQueueId }, { alreadyDone: 'unconfirmed' });
       setResumeQueueId(null);
       reportPublish(response, [existingRow?.id ?? savedDocId ?? `${sectionId}__${currentFieldId}`]);
     } catch (err) {
@@ -1083,13 +1100,13 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
             <Link to={pageSectionPath(pageId, sectionId)} className={linkButtonClass}>
               Back to the page
             </Link>
-            <button type="submit" className={secondaryButtonClass} disabled={unconfirmedSave || busy !== null} aria-busy={busy === 'draft' || undefined}>
+            <button type="submit" className={secondaryButtonClass} disabled={busy !== null} aria-busy={busy === 'draft' || undefined}>
               <BusyLabel busy={busy === 'draft'} pending="Saving the draft…">Save draft</BusyLabel>
             </button>
             <button
               type="button"
               className={primaryButtonClass}
-              disabled={unconfirmedSave || busy !== null}
+              disabled={busy !== null}
               aria-busy={busy === 'publish' || undefined}
               onClick={() => save({ publish: true })}
             >
@@ -1100,6 +1117,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       />
 
       <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? pageSectionPath(pageId, sectionId) : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+      <EditorDraftRecovery draft={localDraft} onRestore={({ fieldId: restoredId, ...restored }) => { setFieldId(restoredId); setContent(restored); }} />
       <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} onReveal={workspace?.onShowEdit} />
       <FormErrorSummary formRef={formRef} attempt={attempt} active={attempt > 0} onReveal={workspace?.onShowEdit} />
       <EditConflictNotice
@@ -1109,7 +1127,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         latest={currentRow?.current}
         labels={Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)]))}
         timeZone={eventConfig?.timezone}
-        busy={unconfirmedSave || busy !== null}
+        busy={busy !== null}
         onSaveMine={() => {
           if (!currentRow) return;
           editConflict.overrule(currentRow.current);

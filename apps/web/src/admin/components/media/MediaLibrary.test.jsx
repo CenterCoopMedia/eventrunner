@@ -7,6 +7,7 @@
 // second, explicit press; and ImagePicker hands its caller the object PATH.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 
 const call = vi.fn();
 let assets;
@@ -138,7 +139,7 @@ describe('MediaLibrary', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
 
-    await waitFor(() => expect(call).toHaveBeenCalledWith('mediaUpload', expect.any(Object)));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('mediaUpload', expect.any(Object), { alreadyDone: 'unconfirmed' }));
     const [, body] = call.mock.calls.find(([name]) => name === 'mediaUpload');
     expect(body).toMatchObject({
       folder: 'cms-images',
@@ -149,6 +150,23 @@ describe('MediaLibrary', () => {
     });
   });
 
+  it('says how to check when the answer to an upload is lost, and does not upload it again', async () => {
+    call.mockImplementation(async (name) => {
+      if (name === 'mediaUpload') throw Object.assign(new Error('lost'), { code: 'unconfirmed', status: 409 });
+      return { usage: {} };
+    });
+    render(<MediaLibrary folder="cms-images" />, { wrapper: MemoryRouter });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload a file' }));
+    fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['x'], 'new.png', { type: 'image/png' })] } });
+    fireEvent.change(screen.getByLabelText('Image description'), { target: { value: 'A new picture' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+
+    expect(await screen.findByText(/copy your text, then close this window and start again/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Image description')).toHaveValue('A new picture');
+    fireEvent.submit(screen.getByLabelText('File').closest('form'));
+    expect(call.mock.calls.filter(([name]) => name === 'mediaUpload')).toHaveLength(1);
+  });
+
   it('refuses a file the rules would refuse, before uploading it', async () => {
     render(<MediaLibrary folder="cms-images" />);
     fireEvent.click(screen.getByRole('button', { name: 'Upload a file' }));
@@ -157,7 +175,7 @@ describe('MediaLibrary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Choose PNG, JPEG, WEBP, GIF.');
-    expect(call).not.toHaveBeenCalledWith('mediaUpload', expect.anything());
+    expect(call.mock.calls.some(([name]) => name === 'mediaUpload')).toBe(false);
   });
 });
 
@@ -185,7 +203,7 @@ describe('the delete-with-usage-warning flow', () => {
     // lose their file — and sends nothing.
     fireEvent.click(screen.getByRole('button', { name: 'Delete this file anyway' }));
     expect(screen.getByText(/will show a missing image/)).toBeInTheDocument();
-    expect(call).not.toHaveBeenCalledWith('mediaDelete', expect.anything());
+    expect(call.mock.calls.some(([name]) => name === 'mediaDelete')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Delete this file anyway' }));
     await waitFor(() =>
       expect(call).toHaveBeenCalledWith('mediaDelete', {
@@ -193,7 +211,7 @@ describe('the delete-with-usage-warning flow', () => {
         force: true,
         // The list the modal showed, so a use added since is refused (#1790).
         reviewedUsage: [{ docPath: 'cmsPages/home', field: 'sections.0.image' }],
-      }),
+      }, { alreadyDone: 'unconfirmed' }),
     );
   });
 
@@ -208,7 +226,7 @@ describe('the delete-with-usage-warning flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete this file' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete this file' }));
     await waitFor(() =>
-      expect(call).toHaveBeenCalledWith('mediaDelete', { assetId: HERO.id, force: false }),
+      expect(call).toHaveBeenCalledWith('mediaDelete', { assetId: HERO.id, force: false }, { alreadyDone: 'unconfirmed' }),
     );
   });
 
@@ -246,7 +264,7 @@ describe('the delete-with-usage-warning flow', () => {
         assetId: HERO.id,
         alt: 'A wide shot',
         expected: { alt: 'The venue' },
-      }),
+      }, { alreadyDone: 'unconfirmed' }),
     );
   });
 
@@ -260,11 +278,11 @@ describe('the delete-with-usage-warning flow', () => {
     expect(await screen.findByText('Description saved.')).toBeVisible();
     expect(call).toHaveBeenLastCalledWith('mediaUpdateMetadata', {
       assetId: HERO.id, caption: 'At the venue', credit: 'Dana Lee', expected: { caption: undefined, credit: undefined },
-    });
+    }, { alreadyDone: 'unconfirmed' });
     fireEvent.change(caption, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Description saved.')).toBeVisible();
-    expect(call).toHaveBeenLastCalledWith('mediaUpdateMetadata', { assetId: HERO.id, caption: '', expected: { caption: 'At the venue' } });
+    expect(call).toHaveBeenLastCalledWith('mediaUpdateMetadata', { assetId: HERO.id, caption: '', expected: { caption: 'At the venue' } }, { alreadyDone: 'unconfirmed' });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText('No changes to save.')).toBeVisible();
     expect(call.mock.calls.filter(([name]) => name === 'mediaUpdateMetadata')).toHaveLength(2);
@@ -285,7 +303,7 @@ describe('MediaLibrary edit conflicts', () => {
     fireEvent.change(await screen.findByLabelText('Image description'), { target: { value: 'My words' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
-    expect(call).toHaveBeenLastCalledWith('mediaUpdateMetadata', { assetId: HERO.id, alt: 'My words', expected: { alt: 'The venue' } });
+    expect(call).toHaveBeenLastCalledWith('mediaUpdateMetadata', { assetId: HERO.id, alt: 'My words', expected: { alt: 'The venue' } }, { alreadyDone: 'unconfirmed' });
     expect(screen.getByLabelText('Image description')).toHaveValue('My words');
     fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
     expect(screen.getByLabelText('Image description')).toHaveValue('Their words');
@@ -579,7 +597,7 @@ describe('the Branding drawer for staff', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete this file' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete this file' }));
-    await waitFor(() => expect(call).toHaveBeenCalledWith('mediaDelete', expect.anything()));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('mediaDelete', expect.anything(), { alreadyDone: 'unconfirmed' }));
     expect(await screen.findByText('Only your site manager can change branding files.')).toBeInTheDocument();
     unmount();
 

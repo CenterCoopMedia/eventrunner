@@ -491,11 +491,11 @@ describe('AnnouncementEmailComposer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     await screen.findByRole('heading', { name: 'Preview' });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send test' })); });
-    expect(call).toHaveBeenCalledWith('sendAnnouncementTest', { draft: { subject: 'Doors open at nine', message: 'Doors open at nine.' } });
+    expect(call).toHaveBeenCalledWith('sendAnnouncementTest', { draft: { subject: 'Doors open at nine', message: 'Doors open at nine.' } }, { alreadyDone: 'unconfirmed' });
     expect(showToast).toHaveBeenCalledWith('Test email sent to staff@example.org.');
     fireEvent.change(screen.getByRole('combobox', { name: 'Send the test to' }), { target: { value: 'dana@example.org' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send test' })); });
-    expect(call).toHaveBeenLastCalledWith('sendAnnouncementTest', { draft: { subject: 'Doors open at nine', message: 'Doors open at nine.' }, to: 'dana@example.org' });
+    expect(call).toHaveBeenLastCalledWith('sendAnnouncementTest', { draft: { subject: 'Doors open at nine', message: 'Doors open at nine.' }, to: 'dana@example.org' }, { alreadyDone: 'unconfirmed' });
     // Back from the confirmation, the field shows the person the test goes to, also when the list does not load.
     call.mockImplementation(async () => { throw new Error('offline'); });
     fireEvent.click(screen.getByRole('button', { name: /^Send to \d+ recipients?$/ }));
@@ -759,9 +759,9 @@ describe('AnnouncementEmailComposer', () => {
     fireEvent.change(field, { target: { value: 'back@example.org' } });
     fireEvent.click(screen.getByRole('button', { name: 'Restore address' }));
     expect(screen.getByRole('heading', { name: 'Send announcements to back@example.org again?' })).toHaveFocus();
-    expect(call).not.toHaveBeenCalledWith('removeEmailSuppression', expect.anything());
+    expect(call.mock.calls.some(([name]) => name === 'removeEmailSuppression')).toBe(false);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Restore this address' })); });
-    expect(call).toHaveBeenCalledWith('removeEmailSuppression', { email: 'back@example.org' });
+    expect(call).toHaveBeenCalledWith('removeEmailSuppression', { email: 'back@example.org' }, { alreadyDone: 'unconfirmed' });
     expect(showToast.mock.lastCall[0]).toMatch(words);
     expect(field).toHaveValue(left);
     expect(screen.getByRole('button', { name: 'Restore address' })).toHaveFocus();
@@ -972,6 +972,20 @@ describe('AnnouncementEmailComposer saved messages', () => {
     // The copy has no saved message to update any more.
     expect(screen.queryByRole('button', { name: /^Update "/ })).toBeNull();
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Saved messages' })).toHaveFocus());
+  });
+
+  it('does not store a new message twice after a lost answer', async () => {
+    const lost = Object.assign(new Error('lost'), { code: 'unconfirmed', status: 0 });
+    respond({
+      listAnnouncementSends: listResponse([]),
+      announcementMessages: (body) => { if (body.action === 'save') throw lost; return savedStore([])(body); },
+    });
+    await renderLoaded();
+    fillDraft();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save new message' })); });
+    expect(within(savedPanel()).getByText(/copy your text, then reload this page and start again/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save new message' })); });
+    expect(call.mock.calls.filter(([, body]) => body?.action === 'save')).toHaveLength(1);
   });
 
   it('shows a refusal from the server next to the save', async () => {

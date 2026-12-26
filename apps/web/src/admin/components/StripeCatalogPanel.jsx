@@ -234,7 +234,7 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, d
     setBusy(true);
     setNotice(null);
     try {
-      const result = await call('ticketingCommerceAdmin', { action: 'saveCatalog', catalog, expectedRevision: baseRevision });
+      const result = await call('ticketingCommerceAdmin', { action: 'saveCatalog', catalog, expectedRevision: baseRevision }, { alreadyDone: 'unconfirmed' });
       loadSaved(result.catalog);
       setNotice({ tone: 'ok', message: 'Catalog saved. Existing orders keep the prices they were issued with.' });
       onSaved(result);

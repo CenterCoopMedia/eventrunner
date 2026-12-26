@@ -128,7 +128,7 @@ export default function AdminAnnouncements() {
   const [checkedDates, setCheckedDates] = useState(false);
   const startRef = useRef(null);
   const endRef = useRef(null);
-  const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
+  const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false, formKey);
   const [deletingId, setDeletingId] = useState(null);
   const [outcome, setOutcome] = useState(null);
   const saveCount = useRef(0);
@@ -146,6 +146,8 @@ export default function AdminAnnouncements() {
   const edit = useEditConflict();
   const deleted = edit.conflict?.deleted === true;
   const saveId = deleted ? null : editingId;
+  // A new announcement has no id until the server answers, so a second create after a lost answer could make a second one.
+  const held = !saveId && unconfirmedSave;
   const dateError = timeRangeError(form.startsAt && Date.parse(form.startsAt), form.endsAt && Date.parse(form.endsAt));
   // The fields a refused save names are marked, so the summary links them (#2551).
   const refusedFields = isFieldRefusal(error) ? contentError(error, { labels: SERVER_LABELS }).fieldErrors : [];
@@ -226,7 +228,7 @@ export default function AdminAnnouncements() {
   }
 
   async function save() {
-    if (saving) return;
+    if (saving || held) return;
     if (startProblem || endProblem || dateError) {
       flushSync(() => {
         setError(null);
@@ -239,19 +241,20 @@ export default function AdminAnnouncements() {
     if (!beginSave(true)) return;
     setError(null);
     setOutcome(null);
+    const hasLink = form.linkUrl.trim() !== '' || form.linkLabel.trim() !== '';
+    const announcement = {
+      message: form.message,
+      level: form.level,
+      startsAt: form.startsAt,
+      endsAt: form.endsAt,
+      link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
+    };
     try {
-      const hasLink = form.linkUrl.trim() !== '' || form.linkLabel.trim() !== '';
       const { id, saved, replaced } = await call('saveAnnouncement', {
         ...(saveId ? { id: saveId } : {}),
-        announcement: {
-          message: form.message,
-          level: form.level,
-          startsAt: form.startsAt,
-          endsAt: form.endsAt,
-          link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
-        },
-        ...(saveId ? { expected: edit.expected(SAVED_KEYS) } : {}),
-      });
+        announcement,
+        ...(saveId ? { expected: edit.expected(SAVED_KEYS, announcement, latest) } : {}),
+      }, { alreadyDone: 'unconfirmed' });
       const message = saveId ? 'Announcement saved.' : 'Announcement created.';
       saveCount.current += 1;
       setOutcome({
@@ -270,6 +273,7 @@ export default function AdminAnnouncements() {
       cancelEdit();
     } catch (err) {
       if (edit.capture(err)) return;
+      if (saveId) edit.noteLost(err, announcement);
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
@@ -337,7 +341,7 @@ export default function AdminAnnouncements() {
         >
           <EditHold holdKey={saveId ? `announcements/${saveId}` : null} onLeave={cancelEdit} notice={deleted ? DELETED_EDIT_NOTICE : undefined}>
           <form ref={formRef} className="flex flex-col gap-sm" onSubmit={submit}>
-            <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
+            <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} startOver={held ? 'reload this page' : undefined} />
             <EditConflictNotice
               conflict={deleted ? null : edit.conflict}
               latest={latest}
@@ -423,7 +427,7 @@ export default function AdminAnnouncements() {
               />
             </div>
             <div className="flex flex-wrap gap-xs">
-              <button type="submit" className={primaryButtonClass} aria-disabled={saving || unconfirmedSave || undefined} aria-busy={saving || undefined}>
+              <button type="submit" className={primaryButtonClass} aria-disabled={saving || held || undefined} aria-busy={saving || undefined}>
                 <BusyLabel busy={saving} pending="Saving the announcement…">{deleted ? 'Save as new announcement' : 'Save'}</BusyLabel>
               </button>
               {editingId ? (

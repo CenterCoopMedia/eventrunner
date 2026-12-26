@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AdminNavigationLinkEditor from './AdminNavigationLinkEditor.jsx';
@@ -57,7 +57,7 @@ it('chooses a site page and saves its navigation link through the Pages draft fl
     create: true,
     expectedRevision: null,
     page: { id: 'visitor-information', label: 'Visitor information', url: '/travel', visible: true, systemPage: false, order: 6 },
-  }));
+  }, { alreadyDone: 'unconfirmed' }));
   expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument();
 });
 
@@ -71,7 +71,7 @@ it('saves a rename without resending the earlier destination or visibility', asy
   await waitFor(() => expect(call).toHaveBeenCalledWith('cmsSavePage', {
     navigationLink: { id: 'map', label: 'Getting here' },
     expected: { label: 'Map' },
-  }));
+  }, { alreadyDone: 'unconfirmed' }));
   expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument();
 });
 
@@ -85,12 +85,46 @@ it('keeps the typed label on an edit conflict and loads theirs on request', asyn
   }));
   fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
   expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
-  expect(call).toHaveBeenLastCalledWith('cmsSavePage', { navigationLink: { id: 'map', label: 'Getting here' }, expected: { label: 'Map' } });
+  expect(call).toHaveBeenLastCalledWith('cmsSavePage', { navigationLink: { id: 'map', label: 'Getting here' }, expected: { label: 'Map' } }, { alreadyDone: 'unconfirmed' });
   expect(screen.getByLabelText('Menu label')).toHaveValue('Getting here');
 
   fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
   expect(screen.getByLabelText('Menu label')).toHaveValue('Their map');
   expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
+});
+
+it('does not send a new link twice after a lost answer, and saves a stored link again', async () => {
+  const lost = Object.assign(new Error('lost'), { code: 'unconfirmed', status: 409 });
+  call.mockRejectedValueOnce(lost);
+  renderEditor('new');
+  fireEvent.change(screen.getByLabelText('Menu label'), { target: { value: 'Visitor information' } });
+  fireEvent.change(screen.getByLabelText('Page'), { target: { value: '/travel' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  expect(await screen.findByText(/copy your text, then reload this page and start again/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  expect(call).toHaveBeenCalledTimes(1);
+  cleanup();
+
+  call.mockRejectedValueOnce(lost);
+  renderEditor('map');
+  fireEvent.change(screen.getByLabelText('Menu label'), { target: { value: 'Getting here' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await screen.findByText(/could not tell if this was saved/i);
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument();
+  expect(call.mock.calls[2]).toEqual(call.mock.calls[1]);
+});
+
+it('sends a label put back to its opened text after a lost answer, because the lost one may be stored', async () => {
+  call.mockRejectedValueOnce(Object.assign(new Error('lost'), { code: 'unconfirmed', status: 409 }));
+  renderEditor('map');
+  fireEvent.change(screen.getByLabelText('Menu label'), { target: { value: 'Getting here' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await screen.findByText(/could not tell if this was saved/i);
+  fireEvent.change(screen.getByLabelText('Menu label'), { target: { value: 'Map' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+  expect(call.mock.calls[1][1]).toEqual({ navigationLink: { id: 'map', label: 'Map' }, expected: { label: 'Getting here' } });
 });
 
 it('names the save while it runs, keeps focus and refuses a second press', async () => {

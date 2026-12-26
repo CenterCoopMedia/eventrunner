@@ -52,10 +52,11 @@ export function useLocalDraft({ accountId, docPath, version, baseline, value, di
     session.dirty = dirty;
     if (dirty && !session.copy) session.timer = setTimeout(session.flush, 500);
     else if (!dirty && !session.copy) {
+      session.baseline = baseline;
       session.store.clear();
       setKept(false);
     }
-  }, [value, dirty, enabled, accountId, docPath]);
+  }, [value, baseline, dirty, enabled, accountId, docPath]);
 
   function discard() {
     const session = sessionRef.current;
@@ -68,12 +69,12 @@ export function useLocalDraft({ accountId, docPath, version, baseline, value, di
     setKept(false);
   }
 
-  function restore() {
+  function restore(rebasedBaseline) {
     const session = sessionRef.current;
     if (!session?.copy || session.store.revoked()) return null;
     const copy = session.copy;
     session.store.restore(copy);
-    session.baseline = copy.baseline;
+    session.baseline = rebasedBaseline ?? copy.baseline;
     session.copy = null;
     setRecovery(null);
     return copy.value;

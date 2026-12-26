@@ -9,6 +9,7 @@
 // panel ends with "Where this shows" and Delete.
 import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import { createContent } from '../contentCreate.js';
 import { isFieldRefusal } from '../contentError.js';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
@@ -36,6 +37,7 @@ import {
   sessionFields,
 } from '../sessionDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import EditorDraftRecovery, { useEditorDraftRecovery } from '../components/EditorDraftRecovery.jsx';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
 import { clashKey, draftParentRoomClashes, endsAfterDay, roomClashes, roomKeys, roomWarning, rowClashes, speakerClashes } from '../sessionWarnings.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
@@ -279,7 +281,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   // Keep the creation lock through the edit address that creation opens.
   const saveScope = currentId === createdId ? null : currentId;
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline, isCurrentRecord } = useAdminSaveState(null, saveScope);
-  const saving = action !== null || unconfirmedSave;
+  const saving = action !== null;
   const [status, setStatus] = useState('');
   const errorRef = useRef(null);
   const formRef = useRef(null);
@@ -296,7 +298,13 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const unsaved = savedForm !== null && (
     Boolean(availableChoice) || editorSnapshot(form) !== editorSnapshot(savedForm)
   );
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
+  const localDraft = useEditorDraftRecovery({
+    docPath: `cmsSchedule/${currentId ?? 'new'}`, revision: row?.current?.updatedAt,
+    value: form, baseline: savedForm, dirty: unsaved, enabled: creating || adoptedRef.current === currentId,
+  });
+  const leaveGuard = useUnsavedNavigation(unsaved, {
+    blocked: action !== null, onDiscard: localDraft.discard,
+  });
 
   useEffect(() => {
     if (mode !== 'edit' || adoptedRef.current === currentId || !ready || !row) return;
@@ -516,7 +524,6 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     if (nextForm !== form) setForm(nextForm);
     setSpeakerToAdd('');
     const docId = creating ? nextForm.id : currentId;
-    const endpoint = creating ? 'cmsCreateContent' : 'cmsUpdateContent';
     if (!beginSave(publish ? 'publish' : 'draft')) return;
     setSaveAttempted(false);
     lastPublishRef.current = publish;
@@ -524,24 +531,21 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     setErrorTitle(undefined);
     setStatus('');
     let stage = 'save';
+    const fields = sessionFields(nextForm);
     try {
-      const fields = sessionFields(nextForm);
       // Keep translation edits saved by another organizer after this form opened.
-      if (!creating && editorSnapshot(nextForm.translations) === editorSnapshot(savedForm?.translations)) {
+      if (!creating && !editConflict.unsure('translations') && editorSnapshot(nextForm.translations) === editorSnapshot(savedForm?.translations)) {
         delete fields.translations;
       }
       // An unrelated edit must preserve speaker links added or removed since this form opened.
-      if (creating || editorSnapshot(nextForm.speakerIds) !== editorSnapshot(savedForm?.speakerIds)) {
+      if (creating || editConflict.unsure('speakerIds') || editorSnapshot(nextForm.speakerIds) !== editorSnapshot(savedForm?.speakerIds)) {
         fields.speakerIds = nextForm.speakerIds;
       }
-      const expected = creating ? undefined : editConflict.expected(Object.keys(fields));
-      const saved = await call(endpoint, {
-        collection: 'cmsSchedule',
-        docId,
-        fields,
-        visible: nextForm.visible,
-        ...(expected ? { expected } : {}),
-      });
+      const expected = editConflict.expected(Object.keys(fields), fields, row?.current);
+      const body = { collection: 'cmsSchedule', docId, fields, visible: nextForm.visible };
+      const saved = creating
+        ? await createContent(call, body, expected)
+        : await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       if (isCurrentRecord()) {
         if (creating) adopt(fields);
         else {
@@ -553,6 +557,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
           setCreatedId(docId);
           onCreated?.(docId);
         }
+        localDraft.saved(nextForm, form);
         setSavedForm(nextForm);
         version.saved(saved?.savedAt);
       }
@@ -571,7 +576,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
             ...savedStamp('cmsSchedule', docId, saved).cmsSchedule,
           },
         };
-        const response = await call('cmsPublish', { collection: 'cmsSchedule', docIds: ids, reviewedAt: stamps });
+        const response = await call('cmsPublish', { collection: 'cmsSchedule', docIds: ids, reviewedAt: stamps }, { alreadyDone: 'unconfirmed' });
         const verdict = summarizePublish(response, 'cmsSchedule', ids, 'sessions');
         if (!verdict.ok) throw new Error(verdict.message);
         if (isCurrentRecord()) version.published();
@@ -584,9 +589,18 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
         navigate(`${sessionPath(docId)}${search}`, { replace: true, state: { keepScroll: true } });
       }
     } catch (err) {
+      if (isCurrentRecord()) editConflict.noteLost(err, fields);
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
-      if (editConflict.capture(err)) return;
+      if (editConflict.capture(err)) {
+        // The record is there, so this form updates it from now on.
+        if (creating) {
+          adoptedRef.current = docId;
+          setCreatedId(docId);
+          onCreated?.(docId);
+        }
+        return;
+      }
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(plannerError(err));
     } finally {
@@ -731,6 +745,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
         onSubmit={(event) => { event.preventDefault(); save(); }}
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? SESSIONS_LIST : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <EditorDraftRecovery draft={localDraft} onRestore={setForm} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={saveAttempted} />
         <EditConflictNotice

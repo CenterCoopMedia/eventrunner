@@ -810,6 +810,10 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           stored,
           comparable: (value, key) => storedForm({ collection, blockType, key, value }),
         });
+        const requestedVisibility = typeof req.body?.visible === 'boolean' ? req.body.visible : undefined;
+        const visibility = requestedVisibility !== undefined && Object.hasOwn(expected ?? {}, 'visible')
+          ? mergeOpenedFields({ sent: { visible: requestedVisibility }, expected, stored: { ...stored, visible: ownVisible(stored) } }).visible
+          : requestedVisibility;
 
         // Deletions are applied to the MERGED set before the reference
         // check, which is the whole point of the sentinel: the merge
@@ -903,7 +907,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           collection,
           docId: savedId,
           fields: structure.fields,
-          visible: typeof req.body?.visible === 'boolean' ? req.body.visible : moving ? ownVisible(stored) : undefined,
+          visible: visibility ?? (moving ? ownVisible(stored) : undefined),
           actor,
           now,
           ...(moving ? { createOnly: true, rejectLive: true, replacesDirtyDraft: stored.status === 'dirty' } : {}),

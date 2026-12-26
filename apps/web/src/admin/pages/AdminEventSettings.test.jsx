@@ -223,7 +223,7 @@ describe('AdminEventSettings: announce and archive', () => {
     fireEvent.change(announced.date, { target: { value: '2026-11-01' } });
     save();
     await vi.advanceTimersByTimeAsync(1);
-    expect(callMock).not.toHaveBeenCalledWith('updateEventConfig', expect.anything());
+    expect(callMock.mock.calls.some(([name]) => name === 'updateEventConfig')).toBe(false);
     expect(within(announced.group).getByText('Enter a time.')).toBeTruthy();
     const summary = screen.getByRole('alert');
     expect(summary.textContent).toMatch(/Fix 1 thing before saving\./);
@@ -282,7 +282,7 @@ describe('AdminEventSettings: announce and archive', () => {
     expect(name.value).toBe('My new name');
     expect(callMock).toHaveBeenCalledWith('updateEventConfig', {
       event: { changes: { name: 'My new name' }, expected: { name: 'Example Summit' } },
-    });
+    }, { alreadyDone: 'unconfirmed' });
   });
 
   it('shows staff the dates as text and leaves them out of the save', async () => {
@@ -400,14 +400,33 @@ describe('AdminEventSettings: the save bar and the section index', () => {
     expect(saveBar()).toBeNull();
   });
 
-  it('holds the draft and takes the save bar away when the save result is lost', async () => {
-    callMock.mockRejectedValue(new AdminApiError({ code: 'unavailable', status: 504, message: 'Gateway timeout' }));
+  it('keeps the draft and the save bar when the save result is lost, and saves again', async () => {
+    // The server's rule: a field is stored only over the expected value or the same value.
+    let stored = 'Example Summit';
+    let answerLost = true;
+    callMock.mockImplementation(async (name, body) => {
+      if (name !== 'updateEventConfig') return {};
+      const { changes, expected } = body.event;
+      if (![expected.name, changes.name].includes(stored)) {
+        throw new AdminApiError({ code: 'settings-conflict', status: 409, message: 'name: changed since you opened these settings.' });
+      }
+      stored = changes.name;
+      if (answerLost) throw new AdminApiError({ code: 'unavailable', status: 504, message: 'Gateway timeout' });
+      return {};
+    });
     render(page());
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'A new name' } });
     save();
     expect(await screen.findByText(/could not tell if this was saved|have not heard back about this save/i)).toBeTruthy();
-    expect(saveBar()).toBeNull();
     expect(screen.getByLabelText('Event name').value).toBe('A new name');
+    answerLost = false;
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(saveBar()).toBeNull());
+    expect(screen.queryByText(/could not tell if this was saved/i)).toBeNull();
+    // Both saves name the value the form opened, so a newer change is refused, not overwritten.
+    const sent = callMock.mock.calls.filter(([name]) => name === 'updateEventConfig').map(([, body]) => body);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual({ event: { changes: { name: 'A new name' }, expected: { name: 'Example Summit' } } });
   });
 
   it('puts the focus on the summary again for a refusal after a discard', async () => {
@@ -468,7 +487,7 @@ describe('AdminEventSettings: live changes while editing', () => {
     // The check expects the name that was live when the edit began.
     expect(callMock).toHaveBeenCalledWith('updateEventConfig', {
       event: { changes: { name: 'My name' }, expected: { name: 'Example Summit' } },
-    });
+    }, { alreadyDone: 'unconfirmed' });
   });
 
   it('never moves a field while the person types in it', () => {
@@ -483,7 +502,7 @@ describe('AdminEventSettings: live changes while editing', () => {
     expect(screen.getByLabelText(/^Short name/).value).toBe('THEIRS');
   });
 
-  it('moves the focus to the notice when a lost answer takes the save bar away', async () => {
+  it('moves the focus to the notice when the answer to a save is lost', async () => {
     callMock.mockRejectedValue(new AdminApiError({ code: 'unavailable', status: 504, message: 'Gateway timeout' }));
     render(page());
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'A new name' } });

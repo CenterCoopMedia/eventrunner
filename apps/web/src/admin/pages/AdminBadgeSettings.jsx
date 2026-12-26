@@ -69,7 +69,7 @@ export default function AdminBadgeSettings() {
 
   const [categories, setCategories] = useState(() => toForm(badges));
   const [error, setError] = useState(null);
-  const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
+  const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, dismiss, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   // The last save, with its Undo. It shows until the set is edited again;
   // once Undo is pressed it stays, so a refusal is always said.
   const [outcome, setOutcome] = useState(null);
@@ -102,12 +102,26 @@ export default function AdminBadgeSettings() {
     setCategories(adopted);
   }, [sources.badges, badges]);
 
+  // The live set that a Discard after a lost save put in the form. A set with
+  // no edit follows it until the next save, because it can lag behind the save.
+  const followed = useRef(null);
+  function showLive() {
+    followed.current = badges;
+    const shown = toForm(badges);
+    setSaved(shown);
+    setCategories(shown);
+    edit.reopen(badges);
+  }
+  useEffect(() => {
+    if (followed.current && followed.current !== badges && categories === saved) showLive();
+  });
+
   useEffect(() => {
     if (error) errorRef.current?.focus();
   }, [error]);
 
-  // The save bar goes while a save's answer is lost; the focus goes to the
-  // notice that says how to check.
+  // When a save's answer is lost, the focus goes to the notice that says
+  // what to do.
   useEffect(() => {
     if (unconfirmedSave) pendingRef.current?.focus();
   }, [unconfirmedSave]);
@@ -177,9 +191,12 @@ export default function AdminBadgeSettings() {
     });
   }
 
-  // Put back the set as this page last loaded or saved it.
+  // Put back the set as this page last loaded or saved it, or as the site has
+  // it when a lost save may have changed it.
   function discard() {
-    setCategories(saved);
+    if (edit.unsure('categories')) showLive();
+    else setCategories(saved);
+    dismiss();
     setError(null);
     setOutcome((current) => (current?.pressed ? current : null));
     showToast('Changes discarded.');
@@ -206,9 +223,10 @@ export default function AdminBadgeSettings() {
     };
     try {
       // The whole doc is replaced, so every key opened or sent is checked.
-      const expected = edit.expectedWhole(doc);
-      await call('updateBadges', { badges: doc, ...(expected ? { expected } : {}) });
+      const expected = edit.expectedWhole(doc, badges);
+      await call('updateBadges', { badges: doc, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       edit.adopt(doc);
+      followed.current = null;
       setSaved(sent);
       const prior = toForm(expected);
       saveCount.current += 1;
@@ -226,6 +244,7 @@ export default function AdminBadgeSettings() {
       });
     } catch (err) {
       if (edit.capture(err)) return;
+      edit.noteLost(err, doc);
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
@@ -378,8 +397,6 @@ export default function AdminBadgeSettings() {
         {errorFor('badges') ? <div className="mt-sm"><FieldError message={errorFor('badges')} /></div> : null}
       </Panel>
 
-      {/* A save whose answer was lost holds the draft (AdminPendingSave says
-          how to check), so the bar goes, as the old Save button was held. */}
       <SaveBar
         count={saveBarCount(changeCount, { saving, unconfirmed: unconfirmedSave })}
         where="in badges"

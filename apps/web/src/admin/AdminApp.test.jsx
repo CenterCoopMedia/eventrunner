@@ -689,7 +689,7 @@ describe('admin route gating', () => {
     await waitFor(() => expect(adminCall).toHaveBeenCalledWith('cmsCreateContent', expect.objectContaining({
       collection: 'cmsTimeline',
       fields: { year: 2023, title: 'A staff edition', description: null, url: null, image: null, alt: null },
-    })));
+    }), { alreadyDone: 'unconfirmed' }));
   });
 
   it('refuses a staff admin an operator route rather than only hiding its link', async () => {

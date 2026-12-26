@@ -286,7 +286,7 @@ for (const { docId, factory, seed, first, second, stale, field, savedFields } of
     seed: { schedule: true, speakers: false, socialFeed: false },
     first: { changes: { schedule: false }, expected: { schedule: true } },
     second: { changes: { speakers: true }, expected: { speakers: false } },
-    stale: { changes: { schedule: false, sponsors: true }, expected: { schedule: true, sponsors: null } },
+    stale: { changes: { schedule: true, sponsors: true }, expected: { schedule: null, sponsors: null } },
     field: /features\.schedule: changed/,
     savedFields: { schedule: false, speakers: true, socialFeed: false },
   },
@@ -330,6 +330,24 @@ for (const { docId, factory, seed, first, second, stale, field, savedFields } of
     assert.deepEqual(deps.db.writes, writes);
   });
 }
+
+test('a settings save sent again after a lost answer is accepted, and another value is still refused', async () => {
+  const deps = makeDeps({ 'config/features': { schedule: true, speakers: false } });
+  const handle = featuresHandler(deps);
+  const save = async (changes, expected) => {
+    const res = makeRes();
+    await handle(makeReq({ features: { changes, expected } }), res);
+    return res;
+  };
+  assert.equal((await save({ schedule: false }, { schedule: true })).statusCode, 200);
+  const again = await save({ schedule: false, speakers: true }, { schedule: true, speakers: false });
+  assert.equal(again.statusCode, 200, JSON.stringify(again.body));
+  assert.equal(deps.db.docs.get('config/features').schedule, false);
+  assert.equal(deps.db.docs.get('config/features').speakers, true);
+  const other = await save({ schedule: true }, { schedule: null });
+  assert.equal(other.statusCode, 409);
+  assert.equal(other.body.error.code, 'settings-conflict');
+});
 
 test('an edit to a venue map names the conflict when a teammate clears the map', async () => {
   const map = { image: 'cms-images/a/plan.png', alt: 'Floor plan', markers: [] };

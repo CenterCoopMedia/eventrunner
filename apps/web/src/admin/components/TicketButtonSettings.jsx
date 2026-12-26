@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import AdminPendingSave, { useAdminSaveState } from './AdminPendingSave.jsx';
+import AdminPendingSave, { mayBeStored, useAdminSaveState } from './AdminPendingSave.jsx';
 import { DEFAULT_TICKET_BUTTON_LABEL, MAX_TICKET_BUTTON_LABEL_LENGTH, registersOnSite } from 'shared/registration';
 import { resolveTicketButtonStyle } from 'shared/buttonStyle';
 import { ticketButtonContrast } from 'shared/theme';
@@ -8,7 +8,7 @@ import { RegistrationLink } from '../../components/RegistrationAction.jsx';
 import { TICKET_ROW_ALIGN_CLASSES } from '../../components/controlClasses.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { plannerMessage } from '../plannerErrors.js';
-import { settingsConflict, undoneSettings } from '../settingsChanges.js';
+import { applySettingsChanges, settingsConflict, undoneSettings, withLostSettings } from '../settingsChanges.js';
 import SavedUndo from '../savedUndo.jsx';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
 import { secondaryFallbackWarning } from '../secondaryButtonColor.js';
@@ -80,6 +80,8 @@ export default function TicketButtonSettings({ call, provider }) {
   const [draft, setDraft] = useState({});
   const [expected, setExpected] = useState({});
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed, offline } = useAdminSaveState(false);
+  // The changes of saves whose answer was lost: the site may have them.
+  const lost = useRef(null);
   const [outcome, setOutcome] = useState(null);
   const [undoing, setUndoing] = useState(false);
   const saveCount = useRef(0);
@@ -110,9 +112,11 @@ export default function TicketButtonSettings({ call, provider }) {
     setError(null);
     // An emptied field is stored as null, which draws the button as before.
     const patch = Object.fromEntries(Object.entries(draft).map(([field, next]) => [field, next.trim() || null]));
+    const opened = withLostSettings(expected, lost.current, (liveEventConfig ?? eventConfig)?.registration);
+    setExpected(opened);
     try {
-      const sent = { changes: { registration: patch }, expected: { registration: expected } };
-      await call('updateEventConfig', { event: sent });
+      const sent = { changes: { registration: patch }, expected: { registration: opened } };
+      await call('updateEventConfig', { event: sent }, { alreadyDone: 'unconfirmed' });
       saveCount.current += 1;
       setOutcome({
         key: saveCount.current,
@@ -125,9 +129,11 @@ export default function TicketButtonSettings({ call, provider }) {
           }
         },
       });
+      lost.current = null;
       setDraft({});
       setExpected({});
     } catch (err) {
+      if (mayBeStored(err)) lost.current = applySettingsChanges(lost.current, patch);
       if (captureUnconfirmed(err)) return;
       setError(settingsConflict(err)?.message
         ?? plannerMessage(err?.message ?? 'The ticket button could not be saved.'));
@@ -163,7 +169,7 @@ export default function TicketButtonSettings({ call, provider }) {
         </p>
         <TicketButtonPreview action={action} />
         <div>
-          <button type="submit" className={primaryButtonClass} disabled={locked || unconfirmed || Object.keys(draft).length === 0}>
+          <button type="submit" className={primaryButtonClass} disabled={locked || Object.keys(draft).length === 0}>
             <BusyLabel busy={saving} pending="Saving ticket button…">Save ticket button</BusyLabel>
           </button>
         </div>

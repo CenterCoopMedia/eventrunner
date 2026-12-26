@@ -110,7 +110,7 @@ describe('catalog sales windows', () => {
     expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', {
       action: 'saveCatalog', expectedRevision: 2,
       catalog: { ...CATALOG, addOns: [], revision: 2, ticketTypes: CATALOG.ticketTypes.map((type) => ({ ...type, regularAmount: null, emailEndings: [] })) },
-    });
+    }, { alreadyDone: 'unconfirmed' });
   });
 
   it('marks a sales time and a price in one refused save', () => {

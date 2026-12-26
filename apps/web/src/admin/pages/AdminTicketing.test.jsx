@@ -159,7 +159,7 @@ describe('AdminTicketing', () => {
     expect(header.className).not.toMatch(/\blg:/);
     expect(lead.parentElement).toHaveClass('justify-center');
     expect(header.parentElement).not.toHaveClass('justify-center');
-    expect(callMock).not.toHaveBeenCalledWith('updateEventConfig', expect.anything());
+    expect(callMock.mock.calls.some(([name]) => name === 'updateEventConfig')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket button' }));
     expect(await screen.findByText('Ticket button saved.')).toBeInTheDocument();
     expect(callMock).toHaveBeenCalledWith('updateEventConfig', {
@@ -173,7 +173,7 @@ describe('AdminTicketing', () => {
           ticketButtonCorners: null, ticketButtonAlign: null,
         } },
       },
-    });
+    }, { alreadyDone: 'unconfirmed' });
   });
 
   it('puts the earlier ticket button back with Undo, checked against the saved one', async () => {

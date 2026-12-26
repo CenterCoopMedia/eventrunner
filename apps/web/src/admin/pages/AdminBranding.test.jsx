@@ -280,6 +280,23 @@ describe('the Homepage hero image field', () => {
     });
   });
 
+  it('saves a new hero picture again after a lost answer, over what it sent before', async () => {
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => ({}) });
+    await renderBranding();
+    fireEvent.change(getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
+    fireEvent.change(getByLabelText('Alt text'), { target: { value: 'People at the event' } });
+    fireEvent.click(getButton('Save draft'));
+    await screen.findByText(/could not tell if this was saved/i);
+    fetch.mockResolvedValueOnce(okResponse({ docId: 'hero__image', status: 'dirty' }));
+    fireEvent.change(getByLabelText('Alt text'), { target: { value: 'Guests at the event' } });
+    fireEvent.click(getButton('Save draft'));
+    await screen.findByText('Draft saved. Publish to show it on your site.');
+    expect(String(fetch.mock.calls[1][0])).toMatch(/\/cmsUpdateContent$/);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({
+      section: 'hero', field: 'image', fields: { alt: 'Guests at the event' }, expected: { alt: 'People at the event' },
+    });
+  });
+
   it('updates the first visible drawable image in content order and preserves a hidden row', async () => {
     // A full section still permits updates. Hidden content comes first in
     // stored order, and the second visible image is first in the listener.

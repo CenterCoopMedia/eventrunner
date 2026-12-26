@@ -74,10 +74,10 @@ export function inAppPath(href, currentHref) {
 
 /**
  * @param {boolean} unsaved
- * @param {{ blocked?: boolean }} [options] blocked while a save is still running
+ * @param {{ blocked?: boolean, onDiscard?: () => void }} [options]
  * @returns {{ pending: boolean, canDiscard: boolean, stay: () => void, discard: () => void, leave: (to: string, options?: import('react-router').NavigateOptions) => void }}
  */
-export function useUnsavedNavigation(unsaved, { blocked = false } = {}) {
+export function useUnsavedNavigation(unsaved, { blocked = false, onDiscard } = {}) {
   const navigate = useNavigate();
   const unsavedRef = useRef(unsaved);
   const blockedRef = useRef(blocked);
@@ -186,6 +186,7 @@ export function useUnsavedNavigation(unsaved, { blocked = false } = {}) {
     allowLeaveRef.current = true;
     setPending(null);
     if (!next) return;
+    onDiscard?.();
     if (next.kind === 'push' && next.link?.isConnected) followLink(next.link, next.to);
     else if (next.kind === 'push') navigate(next.to, next.options);
     if (next.kind === 'history') window.history.go(-next.undo);

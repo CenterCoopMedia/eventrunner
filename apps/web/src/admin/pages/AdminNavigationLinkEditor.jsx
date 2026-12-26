@@ -46,6 +46,8 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
   // The form keeps the link it opened, so a delete names that version.
   const [opened, setOpened] = useState(() => recordSeen(stored));
   const { action: busy, set: setBusy, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(null);
+  // A refused id gives a new link another one, so a second create after a lost answer could make a second link.
+  const held = creating && unconfirmedSave;
   const [error, setError] = useState('');
   const saved = useRef(false);
   const rejectedIds = useRef(new Set());
@@ -62,7 +64,7 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
 
   async function save(event) {
     event?.preventDefault();
-    if (busy !== null || unconfirmedSave) return;
+    if (busy !== null || held) return;
     const url = navigationLinkUrl(draft.url);
     if (!draft.label.trim() || !url || (kind === 'external' ? !url.startsWith('https://') : !paths.has(url))) {
       setError('Enter a menu label and choose a page or enter a valid https URL.');
@@ -73,22 +75,24 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
     const page = creating
       ? assignPageIds({ ...draft, url, order: nextStoredOrder(rows) }, { pageIds: [...rows.map((row) => row.id), ...rejectedIds.current] })
       : { ...draft, url };
+    const payload = toPagePayload(page);
+    let changes = null;
     try {
-      const payload = toPagePayload(page);
       if (creating) {
-        await call('cmsSavePage', { page: payload, create: true, expectedRevision: null });
+        await call('cmsSavePage', { page: payload, create: true, expectedRevision: null }, { alreadyDone: 'unconfirmed' });
       } else {
         const previous = toPagePayload({ ...baseline, url: navigationLinkUrl(baseline.url) });
-        const changes = Object.fromEntries(['label', 'url', 'visible']
-          .filter((field) => payload[field] !== previous[field])
+        changes = Object.fromEntries(['label', 'url', 'visible']
+          .filter((field) => payload[field] !== previous[field] || editConflict.unsure(field))
           .map((field) => [field, payload[field]]));
-        const expected = Object.keys(changes).length > 0 ? editConflict.expected(Object.keys(changes)) : undefined;
-        await call('cmsSavePage', { navigationLink: { id: payload.id, ...changes }, ...(expected ? { expected } : {}) });
+        const expected = Object.keys(changes).length > 0 ? editConflict.expected(Object.keys(changes), changes, latest) : undefined;
+        await call('cmsSavePage', { navigationLink: { id: payload.id, ...changes }, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       }
       saved.current = true;
       showToast('Navigation link saved as a draft.');
       navigate(PAGES_PATH, KEEP_SCROLL);
     } catch (failure) {
+      if (changes) editConflict.noteLost(failure, changes);
       if (captureUnconfirmed(failure)) return;
       if (editConflict.capture(failure)) return;
       if (creating && failure?.status === 409) {
@@ -139,20 +143,20 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
         <>
           <span className="text-admin-sm text-admin-ink-secondary">Save keeps a private draft. Publish it from the Pages list.</span>
           <button type="submit" form={formId} className={`${primaryButtonClass} ms-auto self-end`}
-            aria-disabled={busy !== null || unconfirmedSave || undefined} aria-busy={busy === 'save' || undefined}>
+            aria-disabled={busy !== null || held || undefined} aria-busy={busy === 'save' || undefined}>
             <BusyLabel busy={busy === 'save'} pending="Saving the link…">Save draft</BusyLabel>
           </button>
         </>
       )}
     >
       <form id={formId} className="flex flex-col gap-md" onSubmit={save}>
-        <AdminPendingSave busy={busy === 'save'} to={PAGES_PATH} unconfirmed={unconfirmedSave} offline={offline} />
+        <AdminPendingSave busy={busy === 'save'} to={PAGES_PATH} unconfirmed={unconfirmedSave} offline={offline} startOver={held ? 'reload this page' : undefined} />
         {error ? <Notice tone="error" message={error} /> : null}
         <EditConflictNotice
           conflict={editConflict.conflict}
           latest={latest}
           labels={CONFLICT_LABELS}
-          busy={busy !== null || unconfirmedSave}
+          busy={busy !== null}
           onSaveMine={() => {
             editConflict.overrule(openedLink(latest));
             save();

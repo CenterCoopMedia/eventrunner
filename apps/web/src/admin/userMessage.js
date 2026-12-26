@@ -159,5 +159,16 @@ export function userMessage(error, options) {
   return describeError(error, options).message;
 }
 
+/**
+ * Why the server refused a publish, or null when it gave no reason a person
+ * can act on. A 400 answer comes before anything is published.
+ */
+export function publishRefusal(error) {
+  if (error?.status !== 400 || error.code !== 'bad-request') return null;
+  const reasons = error.fieldErrors?.map(reasonOf).join('; ') || error.message;
+  const { message, report } = describeError({ status: error.status, code: error.code, message: reasons });
+  return report ? null : `Not published yet. ${capitalize(message)}${/[.!?]$/.test(message) ? '' : '.'}`;
+}
+
 // A save that already ran, its answer lost (#1790): the form stays.
 export const ALREADY_SAVED_MESSAGE = 'This was already saved. Reload to see the latest version before publishing.';

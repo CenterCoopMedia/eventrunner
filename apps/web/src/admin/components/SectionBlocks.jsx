@@ -175,7 +175,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
         visible: row.current.visible !== false,
         fields: { order },
         expected,
-      }),
+      }, { alreadyDone: 'unconfirmed' }),
       (row) => contentBlockTitle(row.current),
       draft.opened,
     ));
@@ -194,7 +194,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
     try {
       const response = await call('cmsPublish', {
         collection: 'cmsContent', docIds: [row.id], reviewedAt: reviewedAt('cmsContent', [row.id], [row]),
-      });
+      }, { alreadyDone: 'unconfirmed' });
       const verdict = summarizePublish(response, 'cmsContent', [row.id], 'content blocks');
       setRowResult(row.id, { tone: verdict.ok ? 'ok' : 'error', message: verdict.message });
       if (verdict.ok) setResolvedIds((current) => new Set([...current, row.id]));
@@ -215,7 +215,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
     const label = contentBlockTitle(row.current);
     const position = blocks.findIndex((block) => block.id === row.id);
     try {
-      const deleted = await call('cmsDeleteContent', { section: sectionId, field: row.current.field, expected });
+      const deleted = await call('cmsDeleteContent', { section: sectionId, field: row.current.field, expected }, { alreadyDone: 'unconfirmed' });
       setRowResult(row.id, { tone: 'ok', message: `${label} deleted. The live block and its draft were removed.`, removed: true, label, position });
       reportDeleted({ ...deleted, collection: 'cmsContent', docId: row.id, pageId, message: `${label} deleted. The live block and its draft were removed.`, editorPath: blockEditorPath(pageId, sectionId, row.current.field) });
     } catch (err) {
@@ -252,7 +252,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
         pageId,
         visible: row.current.visible !== false,
         fields: copiedContentFields(row.current, nextStoredOrder(serverBlocks)),
-      });
+      }, { alreadyDone: 'unconfirmed' });
       setRowResult(row.id, { tone: 'ok', message: `A copy of ${label} is saved as a draft at the end of this section.` });
     } catch (err) {
       setRowResult(row.id, { tone: 'error', message: err.message });

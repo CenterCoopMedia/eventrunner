@@ -17,7 +17,7 @@
 // the BLOCK_TYPES registry, and `defaultBlocks` are the placeholders a new
 // site is seeded with. Neither is edited here; both pass through a save.
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import AdminPendingSave, { isRefused, mayBeStored, useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { createPortal, flushSync } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DEFAULT_NAV_PLACEMENT, resolveNavPlacement } from 'shared/theme';
@@ -487,7 +487,11 @@ function PageEditor({ mode, block, onCreated }) {
   // Set once a create has landed, so the form switches to editing that
   // document instead of trying to create it again.
   const [savedId, setSavedId] = useState(null);
+  // A refused id gives a new page another one, so a second create after a lost answer could make a second page.
+  const held = mode === 'create' && savedId === null && unconfirmedSave;
   const [expectedRevision, setExpectedRevision] = useState(null);
+  // The page a save sent when its answer was lost. The stored draft may be this one.
+  const lostPage = useRef(null);
   // The individual layout variants, behind their own disclosure. Closed by
   // default: the template above is the answer for almost every page.
   const [layoutChosen, setLayoutOpen] = useState(false);
@@ -544,6 +548,7 @@ function PageEditor({ mode, block, onCreated }) {
 
   const loadPage = useCallback(({ id, draft, live }) => {
     loadedIdRef.current = id;
+    lostPage.current = null;
     const editable = toEditablePage(draft ?? live);
     setExpectedRevision(pageEditRevision(draft, live));
     openVersion({ draft, live });
@@ -783,7 +788,7 @@ function PageEditor({ mode, block, onCreated }) {
   }
 
   async function save({ publish }) {
-    if (busy !== null || unconfirmedSave || localDraft.recovery || revisionConflict) return;
+    if (busy !== null || held || localDraft.recovery || revisionConflict) return;
     setStatus('');
     // The page's own list replaces the server's list of fields. A notice of
     // what was stored stays, with its Resume publish.
@@ -829,7 +834,17 @@ function PageEditor({ mode, block, onCreated }) {
     try {
       // A save that already ran with its answer lost is reported, not
       // reloaded, so the form stays and nothing is published (#1790).
-      const saved = await call('cmsSavePage', { page: payload, expectedRevision, ...(creating ? { create: true } : {}) }, { alreadyDone: 'report' });
+      let revision = expectedRevision;
+      if (lostPage.current && JSON.stringify(lostPage.current) !== JSON.stringify(payload)) {
+        // Sent again, the lost save answers with the revision it is stored as.
+        const again = await call('cmsSavePage', { page: lostPage.current, expectedRevision }, { alreadyDone: 'report' })
+          .catch((err) => { if (!isRefused(err)) throw err; });
+        lostPage.current = null;
+        revision = again?.revision ?? expectedRevision;
+        setExpectedRevision(revision);
+      }
+      const saved = await call('cmsSavePage', { page: payload, expectedRevision: revision, ...(creating ? { create: true } : {}) }, { alreadyDone: creating ? 'unconfirmed' : 'report' });
+      lostPage.current = null;
       setExpectedRevision(saved.revision);
       version.saved(saved.savedAt);
       // The next session keeps newer typing under the assigned document id.
@@ -858,9 +873,13 @@ function PageEditor({ mode, block, onCreated }) {
         collection: 'cmsPages',
         docIds: [payload.id],
         reviewedAt: savedStamp('cmsPages', payload.id, saved),
-      });
+      }, { alreadyDone: 'unconfirmed' });
       reportPublish(response, [payload.id]);
     } catch (err) {
+      if (stage === 'save' && !creating) {
+        if (mayBeStored(err)) lostPage.current ??= payload;
+        else if (isRefused(err)) lostPage.current = null;
+      }
       if (captureUnconfirmed(err)) return;
       if (stage === 'publish') setErrorTitle('The draft was saved. Check the publish result');
       if (creating && stage === 'save' && err?.code === 'already-exists') {
@@ -926,7 +945,7 @@ function PageEditor({ mode, block, onCreated }) {
     setErrorTitle('The draft was saved. Check the publish result');
     setStatus('');
     try {
-      const response = await call('cmsPublish', { queueId: resumeQueueId });
+      const response = await call('cmsPublish', { queueId: resumeQueueId }, { alreadyDone: 'unconfirmed' });
       setResumeQueueId(null);
       reportPublish(response, [savedId ?? page.id]);
     } catch (err) {
@@ -1092,13 +1111,13 @@ function PageEditor({ mode, block, onCreated }) {
             <Link to=".." relative="path" className={linkButtonClass}>
               Back to pages
             </Link>
-            <button type="submit" className={secondaryButtonClass} disabled={unconfirmedSave || busy !== null || Boolean(localDraft.recovery) || revisionConflict} aria-busy={busy === 'draft' || undefined}>
+            <button type="submit" className={secondaryButtonClass} disabled={held || busy !== null || Boolean(localDraft.recovery) || revisionConflict} aria-busy={busy === 'draft' || undefined}>
               <BusyLabel busy={busy === 'draft'} pending="Saving the page draft…">Save draft</BusyLabel>
             </button>
             <button
               type="button"
               className={primaryButtonClass}
-              disabled={unconfirmedSave || busy !== null || Boolean(localDraft.recovery) || revisionConflict}
+              disabled={held || busy !== null || Boolean(localDraft.recovery) || revisionConflict}
               aria-busy={busy === 'publish' || undefined}
               onClick={() => save({ publish: true })}
             >
@@ -1108,7 +1127,7 @@ function PageEditor({ mode, block, onCreated }) {
         }
       />
 
-      <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? '/admin/pages' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+      <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? '/admin/pages' : '.'} unconfirmed={unconfirmedSave} offline={offline} startOver={held ? 'reload this page' : undefined} />
       {!addressOnlyError ? <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={attempt > 0 ? undefined : formRef} onReveal={revealField} /> : null}
       <FormErrorSummary formRef={formRef} active={attempt > 0} onReveal={revealField} />
       {/* Beside the error that names it, above both panes, so a phone

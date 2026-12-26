@@ -49,6 +49,7 @@ import { EditorActionFeedback, useActionResultFocus } from '../components/Action
 import { AdminEmptyState, AdminLoadingState, RecordState } from '../components/adminChrome.jsx';
 import { speakerRecordState, speakerStatusOptions } from '../speakerRecord.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import EditorDraftRecovery, { useEditorDraftRecovery } from '../components/EditorDraftRecovery.jsx';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
@@ -132,16 +133,17 @@ function profileFields(form, { includeHeadshot = true } = {}) {
  * the slug on a name change, and the slug stays fixed after create, so a
  * name change carries the stored slug. A status change is its own move: it
  * names the status this form last saw, and the server refuses it when a
- * teammate has changed the status since (issue #1359).
+ * teammate has changed the status since (issue #1359). `unsure(field)` is true
+ * for a field that a save with a lost answer may have stored, so it goes too.
  */
-function editPayload(form, savedForm) {
+function editPayload(form, savedForm, unsure) {
   const fields = profileFields(form);
   const saved = profileFields(savedForm);
-  const speaker = Object.fromEntries(Object.entries(fields).filter(([field, value]) => value !== saved[field]));
+  const speaker = Object.fromEntries(Object.entries(fields).filter(([field, value]) => value !== saved[field] || unsure(field)));
   delete speaker.slug;
   if ('firstName' in speaker || 'lastName' in speaker) speaker.slug = saved.slug;
   const body = { speaker };
-  if (form.status !== savedForm.status) {
+  if (form.status !== savedForm.status || unsure('status')) {
     speaker.status = form.status;
     body.expectedStatus = savedForm.status;
   }
@@ -230,7 +232,9 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   const [error, setError] = useState(null);
   const [errorTitle, setErrorTitle] = useState(undefined);
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(null);
-  const saving = action !== null || unconfirmedSave;
+  // A new speaker has no id until the server answers, so a second create after a lost answer could make a second speaker.
+  const held = mode === 'create' && unconfirmedSave;
+  const saving = action !== null || held;
   // A create lands here on the new record's own address, so its result
   // arrives with the navigation.
   const [status, setStatus] = useState(arrival?.created ? 'Speaker added. Add a headshot now that the record exists.' : '');
@@ -251,13 +255,19 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   // edited, and by each confirmed save.
   const observedRef = useRef(null);
   const conflict = useEditConflict();
-  const { adopt, merge } = conflict;
+  const { adopt, merge, unsure } = conflict;
   const version = useOpenedVersion(speaker, speakerVersion);
   const { open: openVersion } = version;
   const unsaved = savedForm !== null && (
     Object.keys(EMPTY).some((field) => form[field] !== savedForm[field]) || photoBusy
   );
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null || photoBusy });
+  const localDraft = useEditorDraftRecovery({
+    docPath: `speakers/${speakerId ?? 'new'}`, revision: speaker?.updatedAt,
+    value: form, baseline: savedForm, dirty: unsaved, enabled: mode === 'create' || Boolean(speaker),
+  });
+  const leaveGuard = useUnsavedNavigation(unsaved, {
+    blocked: action !== null || photoBusy, onDiscard: localDraft.discard,
+  });
 
   useEffect(() => {
     if (mode !== 'edit' || !speaker || saving) return;
@@ -278,8 +288,8 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       for (const field of changed) {
         // An unsaved status pick keeps the status it was made from, so the
         // server refuses it rather than applying it over a teammate's move.
-        if (field === 'status' && next.status !== baseline.status) continue;
-        if (next[field] === baseline[field]) {
+        if (field === 'status' && (next.status !== baseline.status || unsure(field))) continue;
+        if (next[field] === baseline[field] && !unsure(field)) {
           next[field] = incoming[field];
           merge({ [field]: speaker[field] });
         }
@@ -287,7 +297,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       }
       return { form: next, savedForm: baseline };
     });
-  }, [mode, speaker, saving, adopt, merge, openVersion]);
+  }, [mode, speaker, saving, adopt, merge, openVersion, unsure]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -321,28 +331,31 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       setTakingOff(baseline);
       return;
     }
-    if (!beginSave('draft')) return;
+    if (held || !beginSave('draft')) return;
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
+    const body = mode === 'edit' ? editPayload(form, baseline, conflict.unsure) : null;
     try {
       if (mode === 'create') {
         const response = await call('createSpeaker', {
           speaker: { ...profileFields(form, { includeHeadshot: false }), status: form.status },
-        });
+        }, { alreadyDone: 'unconfirmed' });
+        localDraft.saved(form);
         navigate(`/admin/speakers/${encodeURIComponent(response.speakerId)}`, { replace: true, state: { created: true, keepScroll: true } });
       } else {
-        const body = editPayload(form, baseline);
         if (Object.keys(body.speaker).length > 0) {
           conflict.refuseReverts(body.speaker, speaker);
-          const saved = await call('updateSpeaker', { speakerId, ...body, expected: conflict.expected(Object.keys(body.speaker)) });
+          const expected = conflict.expected(Object.keys(body.speaker), body.speaker, speaker);
+          if (conflict.unsure('status')) body.expectedStatus = expected.status ?? 'draft';
+          const saved = await call('updateSpeaker', { speakerId, ...body, expected }, { alreadyDone: 'unconfirmed' });
           merge(body.speaker);
           version.saved(saved.savedAt);
         }
-        conflict.clear();
         // Only what was sent becomes the baseline. A listener value that
         // arrived during the save stays visible as the stored one.
-        const sent = Object.keys(EMPTY).filter((field) => form[field] !== baseline[field]);
+        const sent = Object.keys(EMPTY).filter((field) => form[field] !== baseline[field] || conflict.unsure(field));
+        conflict.clear();
         setEditor((current) => {
           const baseline = { ...current.savedForm };
           for (const field of sent) baseline[field] = form[field];
@@ -352,6 +365,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       }
     } catch (err) {
       if (conflict.capture(err)) return;
+      if (body) conflict.noteLost(err, body.speaker);
       if (captureUnconfirmed(err)) return;
       setError(plannerError(err));
     } finally {
@@ -466,7 +480,8 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
           onApply={(seen) => resolveEdits('apply', seen)} onDiscard={(seen) => resolveEdits('discard', seen)} />
       ) : null}
       <form id={formId} ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
-        <AdminPendingSave busy={action === 'draft'} to={mode === 'create' ? '/admin/speakers' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <AdminPendingSave busy={action === 'draft'} to={mode === 'create' ? '/admin/speakers' : '.'} unconfirmed={unconfirmedSave} offline={offline} startOver={held ? 'reload this page' : undefined} />
+        <EditorDraftRecovery draft={localDraft} onRestore={(restored) => setEditor((current) => ({ ...current, form: restored }))} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <EditConflictNotice
           conflict={conflict.conflict}

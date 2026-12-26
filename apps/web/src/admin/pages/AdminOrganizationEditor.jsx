@@ -42,6 +42,7 @@ import {
 } from '../organizationDoc.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import EditorDraftRecovery, { useEditorDraftRecovery } from '../components/EditorDraftRecovery.jsx';
 import { savedStamp } from '../publishStamps.js';
 import { toMillis } from '../publishRunWords.js';
 import OrganizationRepresentatives from '../components/OrganizationRepresentatives.jsx';
@@ -145,7 +146,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
   const orderDefaultedRef = useRef(false);
   const tierListId = useId();
   const editConflict = useEditConflict();
-  const { adopt, merge } = editConflict;
+  const { adopt, merge, unsure } = editConflict;
   const lastPublishRef = useRef(false);
   const editorRef = useRef(null);
   editorRef.current = { form, savedForm, conflict: editConflict.conflict };
@@ -158,7 +159,9 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
   // Keep the creation lock through the edit route that creation opens.
   const saveScope = docId === createdId ? null : docId;
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline, isCurrentRecord } = useAdminSaveState(null, saveScope);
-  const saving = action !== null || unconfirmedSave;
+  // A new organization's id is its address, so a second create after a lost answer could make a second organization.
+  const held = creating && unconfirmedSave;
+  const saving = action !== null || held;
 
   // Each record is adopted only after BOTH listeners have reported:
   // a row built before the drafts arrive is the live doc alone, and a form
@@ -176,7 +179,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       // A field the person has not touched shows the newer value, so this
       // form has now opened that value.
       const shown = editorRef.current;
-      const taken = changed.filter((field) => shown.form[field] === shown.savedForm[field]);
+      const taken = changed.filter((field) => shown.form[field] === shown.savedForm[field] && !unsure(field));
       if (taken.length > 0 && !shown.conflict) {
         merge(Object.fromEntries(taken.map((field) => [field, row.current[field]])));
       }
@@ -184,7 +187,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
         const next = { ...current.form };
         const baseline = { ...current.savedForm };
         for (const field of changed) {
-          if (next[field] === baseline[field]) next[field] = incoming[field];
+          if (next[field] === baseline[field] && !unsure(field)) next[field] = incoming[field];
           baseline[field] = incoming[field];
         }
         return { form: next, savedForm: baseline };
@@ -199,7 +202,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, docId, ready, row, saving, adopt, merge, openVersion]);
+  }, [mode, docId, ready, row, saving, adopt, merge, openVersion, unsure]);
 
   // A new organization joins the end of the wall unless the operator says
   // otherwise.
@@ -245,7 +248,13 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
   // closes without a question.
   const missing = mode === 'edit' && createdId !== docId && ready && !row;
   const unsaved = !missing && (visibilityChanged || Object.keys(formFields).some(isUnsaved) || (creating && form.slug !== savedForm.slug));
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
+  const localDraft = useEditorDraftRecovery({
+    docPath: `cmsOrganizations/${docId ?? 'new'}`, revision: row?.current?.updatedAt,
+    value: form, baseline: savedForm, dirty: unsaved, enabled: creating || adoptedRef.current === docId,
+  });
+  const leaveGuard = useUnsavedNavigation(unsaved, {
+    blocked: action !== null, onDiscard: localDraft.discard,
+  });
   const close = () => leaveGuard.leave(ORGANIZATIONS_LIST, { state: { keepScroll: true } });
   useCommandRecent(mode === 'edit' ? row?.current?.name : null);
   const setForm = (update) => setEditor((current) => ({ ...current, form: update(current.form) }));
@@ -273,33 +282,35 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
     setStatus('');
     // The server merges onto the latest draft. The sponsors list owns order.
     const fields = creating ? formFields : Object.fromEntries(
-      Object.entries(formFields).filter(([field, value]) => field !== 'order' && value !== savedFields[field]),
+      Object.entries(formFields).filter(([field, value]) => field !== 'order' && (value !== savedFields[field] || editConflict.unsure(field))),
     );
     const body = { collection: COLLECTION, fields };
-    if (creating || visibilityChanged) body.visible = form.visible;
+    if (creating || visibilityChanged || editConflict.unsure('visible')) body.visible = form.visible;
+    const sent = { ...fields, ...('visible' in body ? { visible: body.visible } : {}) };
     let stage = 'save';
     try {
       let id = docId;
       let saved;
       if (creating) {
         id = form.slug;
-        saved = await call('cmsCreateContent', { ...body, docId: id });
-        if (isCurrentRecord()) adopt(fields);
+        saved = await call('cmsCreateContent', { ...body, docId: id }, { alreadyDone: 'unconfirmed' });
+        if (isCurrentRecord()) adopt(sent);
         // Created: this form never creates again, and the page moves to the
         // record's own address before the publish runs.
         if (isCurrentRecord()) {
           adoptedRef.current = id;
           observedRef.current = form;
           setCreatedId(id);
+          localDraft.saved(form);
           setEditor((current) => ({ ...current, savedForm: form }));
           navigate(`${ORGANIZATIONS_LIST}/${encodeURIComponent(id)}`, { replace: true, state: { keepScroll: true } });
         }
       } else {
-        editConflict.refuseReverts(fields, row?.current);
-        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
-        saved = await call('cmsUpdateContent', { ...body, docId: id, ...(expected ? { expected } : {}) });
+        editConflict.refuseReverts(sent, row?.current);
+        const expected = Object.keys(sent).length ? editConflict.expected(Object.keys(sent), sent, row?.current) : undefined;
+        saved = await call('cmsUpdateContent', { ...body, docId: id, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
         if (isCurrentRecord()) {
-          merge(fields);
+          merge(sent);
           editConflict.clear();
         }
         const savedChanges = Object.fromEntries(Object.keys(fields).map((field) => [field, form[field]]));
@@ -310,7 +321,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
-        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [id], reviewedAt: savedStamp(COLLECTION, id, saved) });
+        const response = await call('cmsPublish', { collection: COLLECTION, docIds: [id], reviewedAt: savedStamp(COLLECTION, id, saved) }, { alreadyDone: 'unconfirmed' });
         const verdict = summarizePublish(response, COLLECTION, [id], 'organizations');
         if (!verdict.ok) throw new Error(verdict.message);
         if (isCurrentRecord()) version.published();
@@ -320,6 +331,9 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       setStatus(message);
       if (creating) showToast(publish ? message : 'Organization draft saved.', { announce: false });
     } catch (err) {
+      if (!creating && isCurrentRecord() && stage === 'save') {
+        editConflict.noteLost(err, sent);
+      }
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
       if (editConflict.capture(err)) return;
@@ -422,7 +436,8 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
         noValidate
         onSubmit={(event) => { event.preventDefault(); save(); }}
       >
-        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={creating ? '/admin/organizations' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={creating ? '/admin/organizations' : '.'} unconfirmed={unconfirmedSave} offline={offline} startOver={held ? 'reload this page' : undefined} />
+        <EditorDraftRecovery draft={localDraft} onRestore={(restored) => setForm(() => restored)} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={attempted} />
         <EditConflictNotice

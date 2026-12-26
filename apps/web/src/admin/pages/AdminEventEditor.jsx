@@ -19,7 +19,8 @@ import { summarizePublish } from '../publishResult.js';
 import { reviewedAt, savedStamp } from '../publishStamps.js';
 import { changedSmallEventFields, copiedEventForm, meetingLinkIn, needsMeetingLink, slugFor, smallEventFields, smallEventForm, smallEventFormErrors, withEnd, withStart, withoutMeetingLink } from '../smallEventDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
-import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+import EditorDraftRecovery, { useEditorDraftRecovery } from '../components/EditorDraftRecovery.jsx';
+import AdminPendingSave, { mayBeStored, useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import EventMeetingSection from '../components/EventMeetingSection.jsx';
@@ -95,6 +96,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const [copy, setCopy] = useState(null);
   // The id a save gave this event, until the route has it (null for a new event).
   const [given, setGiven] = useState(null);
+  // The address a move sent when its answer was lost, until the list shows it or a save is confirmed.
+  const [lostMove, setLostMove] = useState(null);
   // 'draft' or 'publish' once that press was refused; publishing asks for more.
   const [attempted, setAttempted] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
@@ -114,7 +117,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   // The draft this editor saved last, which its listener may not show yet.
   const savedAtRef = useRef(null);
   const editConflict = useEditConflict();
-  const { adopt, merge } = editConflict;
+  const { adopt, merge, unsure } = editConflict;
   const editorRef = useRef(null);
   editorRef.current = { form, savedForm, conflict: editConflict.conflict };
 
@@ -129,7 +132,9 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const { open: openVersion } = version;
   // One save state for the whole create: its id changes while the title is typed.
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed, offline, isCurrentRecord } = useAdminSaveState(null, mode === 'edit' ? eventId : 'new');
-  const saving = action !== null || unconfirmed;
+  // The title can change the address while the first create is unconfirmed.
+  const held = creating && unconfirmed;
+  const saving = action !== null || held;
 
   const source = mode === 'create' && from && !copy ? findRow(from) : null;
   useEffect(() => {
@@ -150,7 +155,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       if (!changed.size) return;
       const shown = editorRef.current;
       const edited = changedSmallEventFields(shown.form, shown.savedForm);
-      const taken = [...changed].filter((field) => !edited.has(field));
+      const taken = [...changed].filter((field) => !edited.has(field) && !unsure(field));
       if (taken.length > 0 && !shown.conflict) merge(Object.fromEntries(taken.map((field) => [field, row.current[field]])));
       const pick = (fields) => Object.fromEntries(fields.map((field) => [field, incoming[field]]));
       setEditor((current) => ({ form: { ...current.form, ...pick(taken) }, savedForm: { ...current.savedForm, ...pick([...changed]) } }));
@@ -166,7 +171,20 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, docId, ready, row, saving, adopt, merge, openVersion]);
+  }, [mode, docId, ready, row, saving, adopt, merge, openVersion, unsure]);
+
+  // The list shows that the lost move was stored: this form goes on at the new address.
+  const lostId = lostMove?.route === eventId ? lostMove.id : null;
+  const moved = lostId !== null && !row && Boolean(findRow(lostId));
+  useEffect(() => {
+    if (!moved) return;
+    adoptedRef.current = lostId;
+    setGiven({ route: eventId, id: lostId });
+    setTypedSlug((current) => (current === lostId ? null : current));
+    setLostMove(null);
+    // A save sent to the old address meanwhile was refused only for the address.
+    setError((current) => (current?.status === 404 ? null : current));
+  }, [moved, lostId, eventId]);
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useFocusFirstError(formRef, focusRequest);
@@ -180,11 +198,17 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   const serverErrors = useMemo(() => new Map((error?.fieldErrors ?? []).map((item) => [item.field, item.message])), [error]);
   const errorFor = (field) => (attempted ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
   const editedFields = changedSmallEventFields(form, savedForm);
-  // While a new address is saved, the list can lose the old one first.
+  // While a new address is saved, or its answer is lost, the list can lose the old one first.
   const copying = mode === 'create' && Boolean(from) && !copy;
-  const missing = (copying && ready && !source) || (mode === 'edit' && !givenId && ready && !row && !saving);
+  const missing = (copying && ready && !source) || (mode === 'edit' && !givenId && ready && !row && !saving && lostId === null);
   const unsaved = !missing && (editedFields.size > 0 || moving || (creating && typedSlug !== null));
-  const leaveGuard = useUnsavedNavigation(unsaved || meeting.unsaved || meeting.saving, { blocked: action !== null || meeting.saving });
+  const localDraft = useEditorDraftRecovery({
+    docPath: `cmsEvents/${creating ? `new:${from ?? ''}` : docId}`, revision: row?.current?.updatedAt,
+    value: { ...form, typedSlug }, baseline: { ...savedForm, typedSlug: null }, dirty: unsaved, enabled: creating ? !copying || Boolean(copy) : adoptedRef.current === docId,
+  });
+  const leaveGuard = useUnsavedNavigation(unsaved || meeting.unsaved || meeting.saving, {
+    blocked: action !== null || meeting.saving, onDiscard: localDraft.discard,
+  });
   const close = () => leaveGuard.leave(LIST, { state: { keepScroll: true } });
   useCommandRecent(row?.current?.title);
   const patch = (field, update) => {
@@ -221,47 +245,50 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     setErrorTitle(undefined);
     setStatus('');
     const values = smallEventFields(form);
-    const fields = creating ? values : Object.fromEntries(Object.entries(values).filter(([key]) => editedFields.has(key)));
+    const fields = creating ? values : Object.fromEntries(Object.entries(values).filter(([key]) => editedFields.has(key) || editConflict.unsure(key)));
     const body = { collection: COLLECTION, docId, fields };
-    if (creating || editedFields.has('visible')) body.visible = form.visible;
+    if (creating || editedFields.has('visible') || editConflict.unsure('visible')) body.visible = form.visible;
     // The title goes with a new address, so the server knows a repeat of this save.
     if (moving) {
       fields.title = values.title;
       body.moveTo = slug;
     }
+    const sent = { ...fields, ...('visible' in body ? { visible: body.visible } : {}) };
     let stage = 'save';
     let meetingSave;
     try {
       let saved;
       if (creating) {
-        saved = await call('cmsCreateContent', body);
+        saved = await call('cmsCreateContent', body, { alreadyDone: 'unconfirmed' });
         if (isCurrentRecord()) {
           observedRef.current = form;
         }
       } else {
         // A link that left the description must be stored before the event is.
         meetingSave = await storeMeeting(docId, publish);
-        editConflict.refuseReverts(fields, row?.current);
-        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
+        editConflict.refuseReverts(sent, row?.current);
+        const expected = Object.keys(sent).length ? editConflict.expected(Object.keys(sent), sent, row?.current) : undefined;
         saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}),
           // A publish follows, and it must not take along a draft that was not shown here.
           ...(publish ? { reviewedAt: Math.max(reviewedAt(COLLECTION, [docId], row ? [row] : [])[COLLECTION][docId] ?? 0, savedAtRef.current ?? 0) || null } : {}),
-        });
+        }, { alreadyDone: 'unconfirmed' });
       }
       savedAtRef.current = saved?.savedAt ?? null;
       if (isCurrentRecord()) {
+        setLostMove(null);
         if (creating || moving) {
           adoptedRef.current = slug;
           setGiven({ route: eventId, id: slug });
           // An address typed while the save ran stays, as an unsaved edit.
           setTypedSlug((current) => (current === typedSlug ? null : current));
         }
-        if (creating) adopt(fields);
+        if (creating) adopt(sent);
         else {
-          merge(fields);
+          merge(sent);
           editConflict.clear();
         }
         version.saved(saved?.savedAt);
+        localDraft.saved({ ...form, typedSlug: null }, { ...form, typedSlug });
         setEditor((current) => ({ ...current, savedForm: form }));
       }
       if (creating && isCurrentRecord()) {
@@ -274,7 +301,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         const response = await call('cmsPublish', {
           collection: COLLECTION, docIds: [slug], reviewedAt: savedStamp(COLLECTION, slug, saved),
           ...(meetingSave?.stagedRevision ? { meetingRevision: meetingSave.stagedRevision } : {}),
-        });
+        }, { alreadyDone: 'unconfirmed' });
         const verdict = summarizePublish(response, COLLECTION, [slug], 'events');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
         if (isCurrentRecord()) {
@@ -290,6 +317,10 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       if (mode === 'create') showToast(message, { announce: false });
       if (slug !== eventId) navigate(`${LIST}/${slug}`, { replace: true, state: { keepScroll: true } });
     } catch (err) {
+      if (!creating && isCurrentRecord() && stage === 'save') {
+        editConflict.noteLost(err, sent);
+        if (moving && stage === 'save' && mayBeStored(err)) setLostMove({ route: eventId, id: slug });
+      }
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
       if (editConflict.capture(err)) return;
@@ -358,7 +389,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
       leaveGuard={leaveGuard} onPublish={() => save({ publish: true })} onClose={close}
     >
       <form id={formId} ref={formRef} className="flex flex-col gap-md" noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
-        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={slug === eventId ? '.' : LIST} unconfirmed={unconfirmed} offline={offline} />
+        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={slug === eventId ? '.' : LIST} unconfirmed={unconfirmed} offline={offline} startOver={held ? 'reload this page' : undefined} />
+        <EditorDraftRecovery draft={localDraft} onRestore={({ typedSlug: address, ...restored }) => { setTypedSlug(address); setEditor((current) => ({ ...current, form: restored })); }} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={attempted !== null} />
         <EditConflictNotice conflict={editConflict.conflict} latest={row?.current} labels={LABELS} busy={saving}

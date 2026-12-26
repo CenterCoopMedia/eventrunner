@@ -125,13 +125,13 @@ export function SettingsSection({ id, label, children }) {
 /**
  * What the save bar counts on a settings page. A save in flight keeps the
  * bar (and the leave guard) up even if the form is typed back to its saved
- * values meanwhile, because the request can still write what it sent. A
- * save whose answer was lost holds the draft, so the bar goes.
+ * values meanwhile, because the request can still write what it sent. So
+ * does a save whose answer was lost: the server may hold what it sent, and
+ * only another save puts the earlier value back.
  *
  * @param {number} count the unsaved changes
  * @param {{ saving: boolean, unconfirmed: boolean }} state
  */
 export function saveBarCount(count, { saving, unconfirmed }) {
-  if (unconfirmed) return 0;
-  return saving ? Math.max(count, 1) : count;
+  return saving || unconfirmed ? Math.max(count, 1) : count;
 }

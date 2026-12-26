@@ -52,7 +52,7 @@ export default function AdminOrganizerProfile() {
   const edit = useEditConflict();
   const { adopt } = edit;
   const { action, set: setAction, begin, capture, unconfirmed, offline } = useAdminSaveState(null);
-  const saving = action !== null || unconfirmed;
+  const saving = action !== null;
 
   useEffect(() => subscribeAdminDoc('config/organizer', (doc) => { setStored(doc); setFailed(false); }, () => setFailed(true)), []);
   const opened = useRef(false);
@@ -93,14 +93,15 @@ export default function AdminOrganizerProfile() {
     // The server stores the normalized profile, so that is what this form opened next.
     const { organizer } = validateOrganizer(toDoc(form));
     try {
-      const expected = edit.expectedWhole(organizer);
-      await call('updateOrganizer', { organizer, ...(expected ? { expected } : {}) });
+      const expected = edit.expectedWhole(organizer, stored);
+      await call('updateOrganizer', { organizer, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       adopt(organizer);
       edit.clear();
       setEditor((current) => ({ form: same(current.form, form) ? toForm(organizer) : current.form, saved: toForm(organizer) }));
       setStatus('Published. The site shows it within a minute.');
       showToast('Organizer profile published.', { announce: false });
     } catch (err) {
+      edit.noteLost(err, organizer);
       if (edit.capture(err) || capture(err)) return;
       setError(contentError(err, { labels: LABELS }));
     } finally {

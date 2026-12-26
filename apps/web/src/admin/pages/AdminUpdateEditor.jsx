@@ -31,6 +31,7 @@ import { summarizePublish } from '../publishResult.js';
 import { nowhereNote } from '../siteVisibility.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import EditorDraftRecovery, { useEditorDraftRecovery } from '../components/EditorDraftRecovery.jsx';
 import { savedStamp } from '../publishStamps.js';
 import {
   UPDATES_ROOT,
@@ -150,7 +151,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
   if (newIdRef.current === null) newIdRef.current = mintUpdateId();
   const id = mode === 'create' ? newIdRef.current : updateId;
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline, isCurrentRecord } = useAdminSaveState(null, id);
-  const saving = action !== null || unconfirmedSave;
+  const saving = action !== null;
   // The record the form was filled from. It is filled once, and only after
   // BOTH listeners have reported: they report in no fixed order, and a row
   // built before the drafts arrive is the live doc alone, so a form filled
@@ -162,6 +163,8 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
   const formRef = useRef(null);
   const editConflict = useEditConflict();
   const { adopt } = editConflict;
+  // A new update has a record here only after a create whose answer was lost.
+  const stored = findRow(id);
   // The action the last save was for, so "Save mine anyway" resumes a publish.
   const lastPublishRef = useRef(false);
 
@@ -211,7 +214,13 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
   const missing = mode === 'edit' && ready && !row && (adoptedId === updateId || !awaitingCreatedRow);
   // A record that is gone has nothing to save, so leaving it never asks.
   const unsaved = !missing && (dateIncomplete || Object.keys(form).some((field) => form[field] !== savedForm[field]));
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
+  const localDraft = useEditorDraftRecovery({
+    docPath: `cmsUpdates/${mode === 'create' ? 'new' : id}`, revision: row?.current?.updatedAt,
+    value: form, baseline: savedForm, dirty: unsaved, enabled: mode === 'create' || Boolean(row),
+  });
+  const leaveGuard = useUnsavedNavigation(unsaved, {
+    blocked: action !== null, onDiscard: localDraft.discard,
+  });
   const close = () => leaveGuard.leave(UPDATES_ROOT, { state: { keepScroll: true } });
   useCommandRecent(row?.current?.title);
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
@@ -237,9 +246,9 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     setErrorTitle(undefined);
     setStatus('');
     let stage = 'save';
+    const update = toUpdatePayload(form, row, timeZone);
     try {
-      const update = toUpdatePayload(form, row, timeZone);
-      const expected = mode === 'edit' ? editConflict.expected(UPDATE_KEYS) : undefined;
+      const expected = mode === 'edit' || stored ? editConflict.expected(UPDATE_KEYS, update, stored?.current) : undefined;
       // An already-ran save is reported, so the form stays (#1790).
       const saved = await call('cmsSaveUpdate', {
         id,
@@ -250,13 +259,14 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
       if (mode === 'create' && isCurrentRecord()) setCreatedId(id);
       let message = 'Draft saved. It is not live until you publish it.';
       if (isCurrentRecord()) {
+        localDraft.saved(form);
         setSavedForm(form);
         adopt(update);
         version.saved(saved?.savedAt);
       }
       if (publish) {
         stage = 'publish';
-        const response = await call('cmsPublish', { collection: 'cmsUpdates', docIds: [id], reviewedAt: savedStamp('cmsUpdates', id, saved) });
+        const response = await call('cmsPublish', { collection: 'cmsUpdates', docIds: [id], reviewedAt: savedStamp('cmsUpdates', id, saved) }, { alreadyDone: 'unconfirmed' });
         const verdict = summarizePublish(response, 'cmsUpdates', [id], 'updates');
         if (!verdict.ok) throw Object.assign(new Error(verdict.message), { contentPublishResult: true });
         if (isCurrentRecord()) version.published();
@@ -269,6 +279,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
         navigate(`${UPDATES_ROOT}/${encodeURIComponent(id)}`, { replace: true, state: { keepScroll: true } });
       }
     } catch (err) {
+      if (isCurrentRecord()) editConflict.noteLost(err, update);
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
       if (editConflict.capture(err)) return;
@@ -321,15 +332,15 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     );
   }
 
-  const latest = row?.current ?? null;
+  const latest = stored?.current ?? null;
   function discardMine() {
-    const filled = toUpdateForm(row, timeZone);
+    const filled = toUpdateForm(stored, timeZone);
     setForm(filled);
     setSavedForm(filled);
     setDateIncomplete(false);
     setAttempted(false);
     adopt(latest);
-    openVersion(row);
+    openVersion(stored);
   }
 
   const placement = placementSummary(
@@ -366,6 +377,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
         }}
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/updates' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <EditorDraftRecovery draft={localDraft} onRestore={setForm} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={attempted} />
         <EditConflictNotice
