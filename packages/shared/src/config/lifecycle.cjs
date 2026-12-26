@@ -54,7 +54,7 @@ function localMinute(timezone, now) {
 // When the clocks go back, a date that has passed stays passed. A time
 // skipped in the spring takes effect at the first later wall-clock minute.
 function reached(local, timezone, now, nowLocal) {
-  const instant = zonedDateTime(local.slice(0, 10), local.slice(11), timezone);
+  const instant = zonedDateTime(local.slice(0, 10), local.slice(11), timezone, { preferEarlier: true });
   return instant ? instant <= now : nowLocal >= local;
 }
 

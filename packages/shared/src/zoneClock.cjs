@@ -61,8 +61,11 @@ function wallClockAsUtcMs(instant, timeZone) {
  * rendering it back in the zone yields a different wall clock than the one
  * requested. Detect that mismatch and fail soft rather than silently
  * returning a session at the wrong time.
+ *
+ * Lifecycle boundaries use `preferEarlier` so a repeated wall clock takes
+ * effect the first time it occurs.
  */
-function zonedDateTime(dateStr, timeStr, timeZone) {
+function zonedDateTime(dateStr, timeStr, timeZone, { preferEarlier = false } = {}) {
   if (typeof dateStr !== 'string' || !DATE_RE.test(dateStr)) return null;
   if (typeof timeStr !== 'string' || !TIME_24H_RE.test(timeStr)) return null;
   if (typeof timeZone !== 'string' || !timeZone) return null;
@@ -84,6 +87,15 @@ function zonedDateTime(dateStr, timeStr, timeZone) {
   }
 
   try {
+    if (preferEarlier) {
+      // Try the offset from the preceding date before trying the current offset.
+      // Round-trip the result so a skipped minute still has no instant.
+      const preceding = new Date(wallMs);
+      preceding.setUTCDate(preceding.getUTCDate() - 1);
+      const precedingOffset = wallClockAsUtcMs(preceding, timeZone) - preceding.getTime();
+      const candidate = new Date(wallMs - precedingOffset);
+      if (wallClockAsUtcMs(candidate, timeZone) === wallMs) return candidate;
+    }
     // offset(t) = wallClockAsUtcMs(t) − t; find utc with utc + offset(utc) = wall.
     const guess = wallMs - (wallClockAsUtcMs(new Date(wallMs), timeZone) - wallMs);
     const utcMs = wallMs - (wallClockAsUtcMs(new Date(guess), timeZone) - guess);

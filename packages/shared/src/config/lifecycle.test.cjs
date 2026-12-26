@@ -157,6 +157,12 @@ test('registration that closed stays closed on the night the clocks change', () 
   const states = (timezone, closesAt, instants) => instants.map((at) => registrationClosed({ timezone, registration: { closesAt } }, new Date(at)));
   // 1:30 comes at 05:30Z and again at 06:30Z. The clock reads 1:00 at 06:00Z.
   assert.deepEqual(states('America/New_York', '2026-11-01T01:30', ['2026-11-01T05:29:00Z', '2026-11-01T05:30:00Z', '2026-11-01T06:00:00Z', '2026-11-01T06:30:00Z']), [false, true, true, true]);
+  assert.deepEqual(states('Europe/London', '2026-10-25T01:30', [
+    '2026-10-25T00:29:00Z', '2026-10-25T00:30:00Z', '2026-10-25T01:00:00Z', '2026-10-25T01:30:00Z',
+  ]), [false, true, true, true]);
+  assert.deepEqual(states('Australia/Lord_Howe', '2026-04-05T01:45', [
+    '2026-04-04T14:44:00Z', '2026-04-04T14:45:00Z', '2026-04-04T15:00:00Z', '2026-04-04T15:15:00Z',
+  ]), [false, true, true, true]);
   // The clock goes from 2:00 to 3:00, so 2:30 never comes.
   assert.deepEqual(states('America/New_York', '2026-03-08T02:30', ['2026-03-08T06:59:00Z', '2026-03-08T07:00:00Z']), [false, true]);
 });
