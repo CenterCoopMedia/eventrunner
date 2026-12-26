@@ -144,6 +144,21 @@ test('cmsEnsurePendingCounts is staff-admin-only and returns only the stable wir
   assert.equal(response.statusCode, 405);
 });
 
+test('a viewer is answered the count and stores nothing, also when the page asks for a recount', async () => {
+  const db = makeFakeDb({
+    'config/bootstrap': { adminEmails: [], staffEmails: [], viewAccess: { 'staff@example.org': null } },
+    'cmsUpdates_drafts/news': { status: 'dirty' },
+  });
+  const handler = createEnsurePendingCountsHandler({ db, auth: fakeAuth(), getConfig: async () => ({}), now: () => NOW, log: { error() {} } });
+  for (const body of [{}, { force: true }]) {
+    const response = res();
+    await handler(req({ body }), response);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.body, { ok: true, schemaVersion: 1, counts: { ...zeros(), cmsUpdates: 1 } });
+  }
+  assert.equal(db.writes.length, 0);
+});
+
 test('staff can force a rebuild after an older writer leaves a valid overcount', async () => {
   const db = makeFakeDb({
     'config/bootstrap': { adminEmails: [], staffEmails: ['staff@example.org'] },

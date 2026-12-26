@@ -68,11 +68,11 @@ function pendingPayload(counts, now) {
   return { schemaVersion: SCHEMA_VERSION, counts, updatedAt: new Date(now()) };
 }
 
-/** Idempotently create or repair cmsMeta/pending. */
-async function ensurePendingCounts({ db, now = Date.now, force = false }) {
+/** Idempotently create or repair cmsMeta/pending. `write: false` only counts. */
+async function ensurePendingCounts({ db, now = Date.now, force = false, write = true }) {
   return db.runTransaction(async (tx) => {
     const state = await readPendingCountsInTransaction({ db, tx, force });
-    if (state.rebuilt) tx.set(state.ref, pendingPayload(state.counts, now));
+    if (state.rebuilt && write) tx.set(state.ref, pendingPayload(state.counts, now));
     return state.counts;
   });
 }
@@ -117,19 +117,23 @@ function countsAfterPublish(counts, collection, dirtyCount) {
 function createEnsurePendingCountsHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function cmsEnsurePendingCounts(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const actor = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const actor = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: true });
     if (!actor.ok) return sendError(res, actor.status, actor.code, actor.message);
     const force = req.body?.force;
     if (force !== undefined && typeof force !== 'boolean') {
       return badRequest(res, 'force: must be a boolean');
     }
+    // A viewer (#2870) writes nothing, so the answer carries the count that
+    // the stored document would have given their page.
+    const viewer = actor.tier === 'view';
+    let counts;
     try {
-      await ensurePendingCounts({ db, now, force: force === true });
+      counts = await ensurePendingCounts({ db, now, force: force === true, write: !viewer });
     } catch (err) {
       log.error('cmsEnsurePendingCounts failed', err);
       return internal(res, 'The unpublished count could not be prepared. Keep this page open and contact support for help.');
     }
-    res.status(200).json({ ok: true });
+    res.status(200).json({ ok: true, ...(viewer ? { schemaVersion: SCHEMA_VERSION, counts } : {}) });
   };
 }
 

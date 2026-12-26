@@ -2,7 +2,9 @@
 
 // Access is committed before email preparation. Reuse the central send-once
 // claim and email log; there is no background retry or separate mail queue.
-const { DOOR_ACCESS_FIELD, doorAccessActive, resolveAdminTier, staffExpiryOf, internals: { expiryMillis } } = require('../core/auth.cjs');
+const {
+  DOOR_ACCESS_FIELD, VIEW_ACCESS_FIELD, doorAccessActive, viewAccessActive, resolveAdminTier, staffExpiryOf, internals: { expiryMillis },
+} = require('../core/auth.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { render } = require('../email/render.cjs');
@@ -10,6 +12,8 @@ const { loadTemplate } = require('../email/templates.cjs');
 const { transactionalStream } = require('../email/stream.cjs');
 
 const TEMPLATE_ID = 'admin.access_granted';
+/** The role as the email names it, where the stored name is not the word for it. */
+const ROLE_WORDS = { door: 'door check-in', view: 'view-only' };
 const SEND_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** Reserve all abuse budgets atomically before email claims or provider contact. */
@@ -38,9 +42,12 @@ async function activeAccount({ db, email, now = Date.now }) {
   const bootstrap = snap.exists ? snap.data() : null;
   const nowMs = now();
   const tier = resolveAdminTier(bootstrap, email, nowMs);
-  if (tier === null && doorAccessActive(bootstrap, email, nowMs)) {
-    const endsAt = bootstrap[DOOR_ACCESS_FIELD][email];
-    return { tier: 'door', expiresAtMs: endsAt === null ? null : expiryMillis(endsAt) };
+  const held = tier !== null ? null
+    : doorAccessActive(bootstrap, email, nowMs) ? ['door', DOOR_ACCESS_FIELD]
+      : viewAccessActive(bootstrap, email, nowMs) ? ['view', VIEW_ACCESS_FIELD] : null;
+  if (held) {
+    const endsAt = bootstrap[held[1]][email];
+    return { tier: held[0], expiresAtMs: endsAt === null ? null : expiryMillis(endsAt) };
   }
   const expiry = tier === 'staff' ? staffExpiryOf(bootstrap, email) : null;
   return { tier, expiresAtMs: expiry?.expiresAtMs ?? null };
@@ -72,7 +79,7 @@ async function sendAccessInstructions({ db, getConfig, sendEmail, email, onceKey
     const rendered = render({
       template, override, config, now: () => new Date(now()),
       tokenValues: {
-        access_email: email, access_role: account.tier === 'door' ? 'door check-in' : account.tier, admin_url: url,
+        access_email: email, access_role: ROLE_WORDS[account.tier] ?? account.tier, admin_url: url,
         access_ends: account.expiresAtMs === null ? '' : new Intl.DateTimeFormat('en-US', {
           timeZone: config?.event?.timezone || 'UTC', year: 'numeric', month: 'short', day: 'numeric',
           hour: 'numeric', minute: '2-digit', timeZoneName: 'short',

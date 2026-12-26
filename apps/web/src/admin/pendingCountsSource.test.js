@@ -63,6 +63,29 @@ describe('the one-document count subscription', () => {
     stop();
   });
 
+  it('shows a count that the server answers without storing it, unless a stored one arrived first', async () => {
+    const onNext = vi.fn();
+    const onError = vi.fn();
+    const stop = subscribePendingCounts(async () => ({ ok: true, ...counts({ cmsPages: 2 }) }), onNext, onError);
+    last().next(snapshot(null));
+    await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+    expect(onNext.mock.calls).toEqual([[counts({ cmsPages: 2 }).counts]]);
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSnapshot).toHaveBeenCalledTimes(1);
+    stop();
+
+    let answer;
+    const later = vi.fn();
+    const stopLater = subscribePendingCounts(() => new Promise((resolve) => { answer = resolve; }), later);
+    last().next(snapshot(null));
+    await vi.advanceTimersByTimeAsync(0);
+    last().next(snapshot(counts({ cmsPages: 3 })));
+    answer({ ok: true, ...counts({ cmsPages: 2 }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(later.mock.calls).toEqual([[counts({ cmsPages: 3 }).counts]]);
+    stopLater();
+  });
+
   it('detaches before retrying a failed bootstrap and ignores the old stream', async () => {
     const failure = new Error('bootstrap unavailable');
     const initialize = vi.fn().mockRejectedValueOnce(failure).mockResolvedValue({ ok: true });

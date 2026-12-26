@@ -604,9 +604,57 @@ describe('AdminAccess', () => {
     expect(describeChange({ email: 'a@example.org', tier: 'staff', previousTier: 'door' }).consequence).not.toMatch(/loses/);
     expect(describeResult({ email: 'a@example.org', tier: 'door', previousTier: null })).toBe('Door access granted to a@example.org.');
     expect(describeResult({ email: 'a@example.org', tier: 'door', previousTier: 'staff' })).toBe('a@example.org now has door access only.');
+    // View-only access (issue 2870).
+    const viewOnly = 'a@example.org can open every admin page and cannot change anything.';
+    for (const previousTier of [undefined, null, 'staff', 'operator', 'door']) {
+      expect(describeChange({ email: 'a@example.org', tier: 'view', previousTier }).consequence).toBe(viewOnly);
+    }
+    expect(describeChange({ email: 'a@example.org', tier: 'staff', previousTier: 'view' }).consequence).not.toMatch(/keeps/);
+    expect(describeResult({ email: 'a@example.org', tier: 'view', previousTier: null })).toBe('View-only access granted to a@example.org.');
+    expect(describeResult({ email: 'a@example.org', tier: 'view', previousTier: 'staff' })).toBe('a@example.org is now view only.');
+    expect(describeResult({ email: 'a@example.org', tier: 'view', previousTier: 'view' })).toBe('a@example.org keeps view-only access with no end time.');
     expect(describeResult({ email: 'a@example.org', tier: null, previousTier: 'staff' })).toBe('Access removed for a@example.org.');
     expect(describeResult({ email: 'a@example.org', tier: 'operator', previousTier: null })).toBe('Operator access granted to a@example.org.');
     expect(describeResult({ email: 'a@example.org', tier: 'staff', previousTier: 'operator' })).toBe('a@example.org is now staff.');
+  });
+});
+
+describe('view-only access', () => {
+  const VIEWERS = {
+    ...LIST,
+    accounts: [
+      ...LIST.accounts,
+      { email: 'looks@example.org', tier: 'view' },
+      { email: 'until@example.org', tier: 'view', expiresAt: '2026-10-27T17:00:00.000Z', expiryState: 'active' },
+    ],
+  };
+
+  it('lists each viewer with the role and a stored end time, and changes or removes one', async () => {
+    await renderPage({ list: VIEWERS, set: { ok: true, changed: true, tier: 'staff', previousTier: 'view' } });
+    expect(rowFor('looks@example.org')).toHaveTextContent('View only');
+    expect(rowFor('until@example.org')).toHaveTextContent('Access ends Oct 27, 2026');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove access for looks@example.org' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change to staff: looks@example.org' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change to staff' }));
+    await waitFor(() => expect(setCalls()).toEqual([
+      ['setAdminAccess', { email: 'looks@example.org', tier: 'staff', expected: { tier: 'view', expiresAt: null } }],
+    ]));
+    expect(await screen.findByText('looks@example.org is now staff.')).toBeInTheDocument();
+  });
+
+  it('gives the right after a question that says what the person can do, and offers no end time', async () => {
+    await renderPage({ set: { ok: true, changed: true, tier: 'view', previousTier: null } });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'New@Example.org' } });
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'view' } });
+    expect(screen.queryByLabelText('Access ends (optional) Date')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    const surface = screen.getByRole('region', { name: 'Give view-only access to new@example.org' });
+    expect(surface).toHaveTextContent('new@example.org can open every admin page and cannot change anything.');
+    fireEvent.click(within(surface).getByRole('button', { name: 'Give view-only access' }));
+    await waitFor(() => expect(setCalls()).toEqual([
+      ['setAdminAccess', { email: 'new@example.org', tier: 'view', expected: { tier: null, expiresAt: null } }],
+    ]));
   });
 });
 

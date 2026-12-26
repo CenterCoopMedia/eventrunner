@@ -1596,11 +1596,13 @@ CCM also keeps permanent Editor access to the site's Google Cloud/Firebase proje
 
 **Door access for volunteers.** Pick the role **Door** for a person who only checks people in. They see the **Door check-in** page and nothing else. The role is in the list on a site that sells its tickets with Stripe. Set an end time after the event, or remove the access by hand.
 
+**View-only access.** Pick the role **View only** for a person who looks at the site and changes nothing. They can open every admin page, including the pages for operators, and they see the attendee records there. The buttons still show, and the server refuses each change. View-only access has no end time on this page. Remove it when the person no longer needs it.
+
 **Set an end time for staff or door access.** When the role is Staff or Door, the form shows **Access ends (optional)**. Pick a date and a time on the event’s clock, at most 90 days from now; the event’s time zone is named under the field. Leave it empty for access with no end time. The confirmation and account list show the end time in the event’s time zone too. For staff, the confirmation also says the account can edit and publish content until then. Operator access has no end time.
 
 **When the end time comes.** The access stops at that moment. The server and the database rules check the end time on every request. A sign-in that started before the end time does not keep access after it. Within a minute, a scheduled job takes the account off the access list and records this in the admin log. An open Access page asks the server again just after an end time, so the row shows **Ended** without a reload. Until the job runs, the row shows **Ended** and the time it ended. After that, the account is gone from the table. To give it access again, grant it again. An end time that cannot be read counts as ended: the row says **No access**, and the server and the rules refuse the account. The job leaves such a row in place, so you can decide what to do with it.
 
-**Change or remove an end time.** Enter the address again with the staff tier. Pick a new end time to move it, or leave the field empty to make the access permanent. **Change to operator** removes the end time. **Remove access** removes it too.
+**Change or remove an end time.** Enter the address again with the staff tier. Pick a new end time to move it, or leave the field empty to make the access permanent. **Change to operator** and the role **View only** remove the end time. **Remove access** removes it too.
 
 **An open browser tab.** The server checks the end time on every request. A browser tab that was open before the end time may still read admin pages through its open database connection. It cannot save a change, because every change goes through the server. The scheduled job ends this within a minute: it changes the access list, and every connection is checked against the new list. To stop an account at once, remove its access.
 

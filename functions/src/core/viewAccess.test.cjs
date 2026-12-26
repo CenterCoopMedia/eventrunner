@@ -19,7 +19,7 @@ const BOOTSTRAP = { adminEmails: ['op@example.org'], staffEmails: ['staff@exampl
 
 // Functions that only read, for every body.
 const READS = [
-  'cmsGetPublishQueue', 'cmsGetVersionHistory', 'countFailedEmails', 'getAnnouncementSend', 'getAttendeeRegistration',
+  'cmsEnsurePendingCounts', 'cmsGetPublishQueue', 'cmsGetVersionHistory', 'countFailedEmails', 'getAnnouncementSend', 'getAttendeeRegistration',
   'getConferenceDeletion', 'getEventEmailList', 'getEventSignups', 'getEventStats', 'getSentEmail', 'getSystemError',
   'getTicketAccess', 'getTicketingStatus', 'listAdminAccess', 'listAllSessionMaterials', 'listAnnouncementSends', 'listEvents',
   'listSentEmails', 'listSpeakerInvites', 'listSystemErrors', 'readRequestScreenshot', 'scanMediaUsage', 'ticketingListTickets',
