@@ -31,6 +31,7 @@
  */
 
 const { addressesToLink, linkSpeakerForEmail } = require('./accountLink.cjs');
+const { namedSpeakerPhotos, speakerPhotosUsedByContent } = require('./photoOwnership.cjs');
 const {
   REBUILD_WAIT_MS, publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier,
 } = require('../cms/publisher.cjs');
@@ -41,23 +42,6 @@ const { buildPublicSpeaker, isPubliclyVisibleSpeaker } = require('shared/speaker
 
 const SPEAKERS = 'speakers';
 const SPEAKERS_PUBLIC = 'speakers_public';
-
-const photoReferences = [
-  [SPEAKERS, 'headshotPath', (speaker) => speaker.headshotPath],
-  [SPEAKERS, 'pendingEdits.headshotPath', (speaker) => speaker.pendingEdits?.headshotPath],
-  [SPEAKERS_PUBLIC, 'headshotPath', (speaker) => speaker.headshotPath],
-];
-
-async function namedSpeakerPhotos(db, path, folder = false) {
-  const results = await Promise.all(photoReferences.map(async ([collection, field, read]) => {
-    const rows = db.collection(collection);
-    const matches = folder
-      ? rows.where(field, '>=', path).where(field, '<', `${path}\uf8ff`)
-      : rows.where(field, '==', path).limit(1);
-    return (await matches.select(field).get()).docs.map((speaker) => read(speaker.data()));
-  }));
-  return new Set(results.flat().filter(Boolean));
-}
 
 /** Shallow-equal over the projection payload (scalars and a flat map). */
 function sameProjection(a, b) {
@@ -179,9 +163,8 @@ async function rebuildForSpeaker({ db, env, now, log, requestPublish, removed, g
  * Delete the photos of a deleted speaker, with their display sizes: anyone who
  * has an address in speaker-photos/ can open it (storage.rules). Only this
  * speaker's own folder, whatever path the record named, because a shared asset
- * is never in it. A photo that a speaker record still names stays: an older
- * record can show a photo from another speaker's folder. When a speaker was
- * made again with the same id, the files from after the delete are theirs and
+ * is never in it. A photo that a speaker record or site content still names
+ * stays. When a speaker was made again with the same id, their new files
  * stay too. A failure is thrown: the trigger runs again, and nothing else
  * would find these files.
  */
@@ -190,10 +173,14 @@ async function deleteSpeakerPhotos({ db, getBucket, speakerId, changedAt }) {
   const [files] = await getBucket().getFiles({ prefix: folder });
   if (!files.length) return;
   // Read after listing, so a recreation during the list protects its own files.
-  const [again, named] = await Promise.all([
-    db.collection(SPEAKERS).doc(speakerId).get(),
-    namedSpeakerPhotos(db, folder, true),
-  ]);
+  const [again, named, usedByContent] = await db.runTransaction((transaction) => Promise.all([
+    transaction.get(db.collection(SPEAKERS).doc(speakerId)),
+    namedSpeakerPhotos({ db, transaction, path: folder, folder: true }),
+    speakerPhotosUsedByContent({
+      db, transaction, paths: files.map((file) => file.name),
+    }),
+  ]), { readOnly: true });
+  for (const path of usedByContent) named.add(path);
   const sizesInUse = [...named].map((path) => imageSizePaths(path)?.prefix).filter(Boolean);
   await removeListedObjects(files, (path, file) => named.has(path) || sizesInUse.some((start) => path.startsWith(start))
     || (again.exists && !(Date.parse(file.metadata?.timeCreated) < changedAt)));
@@ -207,7 +194,11 @@ async function deleteDiscardedPhoto({ db, getBucket, before, after }) {
 }
 
 async function deleteUnreferencedPhoto({ db, getBucket, path }) {
-  if ((await namedSpeakerPhotos(db, path)).has(path)) return;
+  const inUse = await db.runTransaction(async (transaction) => {
+    if ((await namedSpeakerPhotos({ db, transaction, path })).has(path)) return true;
+    return (await speakerPhotosUsedByContent({ db, transaction, paths: [path] })).length > 0;
+  }, { readOnly: true });
+  if (inUse) return;
   const bucket = getBucket();
   await bucket.file(path).delete({ ignoreNotFound: true });
   const sizes = imageSizePaths(path);

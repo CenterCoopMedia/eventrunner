@@ -204,6 +204,7 @@ function makeSpeakersDb(seed = {}) {
     failAtCommit: null,
     collection(name) {
       return {
+        _kind: 'query',
         // An omitted id mirrors the Admin SDK's auto-id (admin_logs rows).
         doc: (id) => docRef(name, id === undefined ? randomBytes(10).toString('hex') : id),
         // The email core's log row (sent_emails).

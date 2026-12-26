@@ -704,6 +704,19 @@ test('speakerPhotoDelete refuses a path the live profile still uses', async () =
   assert.equal(bucket.objects.has(path), true);
 });
 
+test('speakerPhotoDelete keeps a photo used by a draft update without claiming it', async () => {
+  const path = 'speaker-photos/rae/old/photo.png';
+  const db = speakerWorld();
+  await db.collection('cmsUpdates_drafts').doc('update').set({ featuredImage: { url: path } });
+  const bucket = fakeBucket();
+  await bucket.file(path).save(Buffer.from('x'), {});
+  const res = fakeRes();
+  await createSpeakerPhotoDeleteHandler(speakerAuthDeps(db, bucket))(post({ speakerId: 'rae', path }), res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, 'photo-in-use');
+  assert.equal(bucket.objects.has(path), true);
+  assert.equal(db.read('speakers', 'rae').headshotDeleteClaims, undefined);
+});
 test('speakerPhotoDelete refuses a path a queued edit still uses', async () => {
   const path = 'speaker-photos/rae/queued/photo.png';
   const bucket = fakeBucket();
