@@ -133,7 +133,7 @@ function accountTarget(caller) {
   return {
     recordId: `${ACCOUNT_PREFIX}${caller.uid}`,
     // No ticket can be refunded, so the record always counts as valid.
-    async load() { return { uid: caller.uid, fields: { ticketId: null, account: true, ticketStatus: 'valid' } }; },
+    async load() { return { uid: caller.uid, email: caller.email, fields: { ticketId: null, account: true, ticketStatus: 'valid' } }; },
   };
 }
 

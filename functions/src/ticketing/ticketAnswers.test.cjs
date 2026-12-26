@@ -315,6 +315,27 @@ test('staff cannot choose photo consent for the holder of a claimed ticket', asy
   assert.equal(db.read('ticket_answers', 't-1').answers.photoConsent, false);
 });
 
+test('an unrelated account save preserves the original words of an earlier photo answer', async () => {
+  const original = 'May the organizers photograph you and use the photos?';
+  const answers = { organization: 'Example News', photoConsent: false };
+  const db = world({
+    'config/registration_form': { revision: 4, standard: {
+      organization: { enabled: true }, photoConsent: { enabled: true, label: 'May we film you?' },
+    } },
+    'ticket_answers/account-ada': {
+      uid: 'ada', ticketId: null, account: true, answers, updatedBy: 'ada@example.test',
+      questions: [{ id: 'photoConsent', kind: 'yes_no', label: original, choices: [] }],
+    },
+  });
+  const response = await save(db, 'ada', {
+    account: true, formRevision: 4, answers: { ...answers, organization: 'Another Newsroom' },
+  }, { providerName: 'none' });
+  assert.equal(response.statusCode, 200);
+  const saved = db.read('ticket_answers', 'account-ada');
+  assert.equal(saved.answers.photoConsent, false);
+  assert.equal(saved.questions.find(({ id }) => id === 'photoConsent').label, original);
+});
+
 test('staff answers held for one email never pass to another', async () => {
   const db = world({
     'config/event': { historicalDemo: false },
