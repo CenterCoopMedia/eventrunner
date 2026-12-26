@@ -925,7 +925,7 @@ for (const [name, closing, code, words] of CLOSING) {
   test(`on a read-only site where ${name}, a code reaches anyone and signs in only the team`, async () => {
     const db = fakeDb();
     db.store.set('config/event', { historicalDemo: true, ...closing });
-    db.store.set('config/bootstrap', { adminEmails: ['owner@example.org'] });
+    db.store.set('config/bootstrap', { adminEmails: ['owner@example.org'], viewAccess: { 'viewer@example.org': null } });
     const options = [];
     const send = createSendOtpHandler({
       db, getConfig: async () => CONFIG, log: { error() {}, warn() {} },
@@ -958,5 +958,7 @@ for (const [name, closing, code, words] of CLOSING) {
     assert.match(refused.body.error.message, words);
     assert.equal(refused.body.customToken, undefined);
     assert.equal((await verify('owner@example.org', '123456')).statusCode, 200);
+    // A viewer reads the closed site too.
+    assert.equal((await verify('viewer@example.org', '123456')).statusCode, 200);
   });
 }

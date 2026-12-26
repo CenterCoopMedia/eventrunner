@@ -828,7 +828,7 @@ function createInvoiceAdminHandler({
     if (req.method !== 'POST') { res.set('Allow', 'POST'); return sendError(res, 405, 'method-not-allowed', 'Use POST.'); }
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
     const action = body.action || 'list';
-    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: OPERATOR_ACTIONS.has(action) ? 'operator' : 'staff' });
+    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: OPERATOR_ACTIONS.has(action) ? 'operator' : 'staff', view: READ_ACTIONS.has(action) });
     if (!actor.ok) return sendError(res, actor.status, actor.code, actor.message);
     if (!ACTIONS.has(action)) return sendError(res, 400, 'bad-request', 'Choose a supported invoice action.');
     try {

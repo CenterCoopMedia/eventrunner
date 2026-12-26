@@ -135,12 +135,12 @@ const EXPIRED_INVITE = Object.freeze({
 });
 
 /** Shared admin-POST preamble. Sends the response itself on failure. */
-async function gateAdminPost({ auth, db, getConfig }, req, res) {
+async function gateAdminPost({ auth, db, getConfig }, req, res, { view = false } = {}) {
   if (req.method !== 'POST') {
     methodNotAllowed(res, ['POST']);
     return null;
   }
-  const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+  const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view });
   if (!verdict.ok) {
     sendError(res, verdict.status, verdict.code, verdict.message);
     return null;
@@ -980,7 +980,7 @@ function createCancelSpeakerInviteHandler({ db, auth, getConfig, now = Date.now,
 /** @param {{ db, auth, getConfig, log? }} deps */
 function createListSpeakerInvitesHandler({ db, auth, getConfig, log = console }) {
   return async function listSpeakerInvites(req, res) {
-    const actor = await gateAdminPost({ auth, db, getConfig }, req, res);
+    const actor = await gateAdminPost({ auth, db, getConfig }, req, res, { view: true });
     if (!actor) return;
     const speakerId = req.body?.speakerId;
     if (speakerId !== undefined && speakerId !== null && !isValidDocId(speakerId)) {

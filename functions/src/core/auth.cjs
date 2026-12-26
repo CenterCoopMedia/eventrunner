@@ -204,13 +204,42 @@ function tierSatisfies(held, required) {
  */
 const DOOR_ACCESS_FIELD = 'doorAccess';
 
-/** Whether the address is a door volunteer at `nowMs`. An end time that cannot be read is no access. */
-function doorAccessActive(bootstrap, email, nowMs) {
-  const map = bootstrap?.[DOOR_ACCESS_FIELD];
+/**
+ * The field on `config/bootstrap` that holds the viewers: people who may read
+ * the admin pages and change nothing. The map has the shape of `doorAccess`
+ * and, like it, is not an admin tier: resolveAdminTier does not know it, and
+ * requireAdmin refuses a viewer unless the call says `view: true`. Only a
+ * call that reads may say it. core/viewAccess.test.cjs calls every HTTP
+ * function as a viewer and names the ones that answer. firestore.rules
+ * isViewer() reads the same map the same way.
+ */
+const VIEW_ACCESS_FIELD = 'viewAccess';
+
+/** Whether a map of addresses to end times admits the address at `nowMs`. An end time that cannot be read is no access. */
+function mapAccessActive(map, email, nowMs) {
   if (!isPlainMap(map) || !Object.prototype.hasOwnProperty.call(map, email)) return false;
   if (map[email] === null) return true;
   const endsAt = expiryMillis(map[email]);
   return endsAt !== null && Number.isFinite(nowMs) && nowMs < endsAt;
+}
+
+const doorAccessActive = (bootstrap, email, nowMs) => mapAccessActive(bootstrap?.[DOOR_ACCESS_FIELD], email, nowMs);
+const viewAccessActive = (bootstrap, email, nowMs) => mapAccessActive(bootstrap?.[VIEW_ACCESS_FIELD], email, nowMs);
+
+/** The addresses in the viewer map, end times ignored. */
+function listedViewers(bootstrap) {
+  const map = bootstrap?.[VIEW_ACCESS_FIELD];
+  return isPlainMap(map) ? Object.keys(map) : [];
+}
+
+/**
+ * Whether the address belongs to the people who run the site: on an admin
+ * list or a viewer, end times ignored. It keeps them out of the attendee
+ * list, figures and attendee mail, and it grants nothing.
+ */
+function listedOnTeam(bootstrap, email) {
+  const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  return listedAdminTier(bootstrap, normalized) !== null || listedViewers(bootstrap).includes(normalized);
 }
 
 /** The live read of config/bootstrap failed. requireAdmin answers 500. */
@@ -378,11 +407,12 @@ function checkIdToken(auth, req, token) {
  *           getConfig: () => Promise<{ bootstrap: { adminEmails?: string[], staffEmails?: string[] } | null }>,
  *           db?: object, now?: () => number }} deps
  * @param {object} req
- * @param {{ tier?: 'operator'|'staff', door?: boolean }} [options] `door` also admits a door volunteer, as tier 'door'
- * @returns {Promise<{ ok: true, uid: string, email: string, tier: 'operator'|'staff'|'door' } |
+ * @param {{ tier?: 'operator'|'staff', door?: boolean, view?: boolean }} [options] `door` also admits a door volunteer, as tier 'door';
+ *   `view` also admits a viewer, as tier 'view', and only a call that reads may say it
+ * @returns {Promise<{ ok: true, uid: string, email: string, tier: 'operator'|'staff'|'door'|'view' } |
  *                    { ok: false, status: 401|403|500, code: string, message: string }>}
  */
-async function requireAdmin({ auth, db, getConfig, now = Date.now }, req, { tier = 'operator', door = false } = {}) {
+async function requireAdmin({ auth, db, getConfig, now = Date.now }, req, { tier = 'operator', door = false, view = false } = {}) {
   if (!ADMIN_TIERS.includes(tier)) {
     throw new TypeError(`requireAdmin: unknown tier "${tier}" (expected ${ADMIN_TIERS.join(' or ')})`);
   }
@@ -408,14 +438,10 @@ async function requireAdmin({ auth, db, getConfig, now = Date.now }, req, { tier
   const clock = now();
   const nowMs = clock instanceof Date ? clock.getTime() : typeof clock === 'number' ? clock : Number.NaN;
   const held = resolveAdminTier(bootstrap, email, nowMs);
-  if (held === null) {
-    if (door === true && doorAccessActive(bootstrap, email, nowMs)) return { ok: true, uid: decoded.uid, email, tier: 'door' };
-    return { ok: false, status: 403, code: 'forbidden', message: 'Admin access required.' };
-  }
-  if (!tierSatisfies(held, tier)) {
-    return { ok: false, status: 403, code: 'forbidden', message: 'Operator access required.' };
-  }
-  return { ok: true, uid: decoded.uid, email, tier: held };
+  if (tierSatisfies(held, tier)) return { ok: true, uid: decoded.uid, email, tier: held };
+  if (held === null && door === true && doorAccessActive(bootstrap, email, nowMs)) return { ok: true, uid: decoded.uid, email, tier: 'door' };
+  if (view === true && viewAccessActive(bootstrap, email, nowMs)) return { ok: true, uid: decoded.uid, email, tier: 'view' };
+  return { ok: false, status: 403, code: 'forbidden', message: held === null ? 'Admin access required.' : 'Operator access required.' };
 }
 
 /**
@@ -588,6 +614,9 @@ module.exports = {
   ADMIN_TIERS,
   DOOR_ACCESS_FIELD,
   doorAccessActive,
+  viewAccessActive,
+  listedViewers,
+  listedOnTeam,
   BOOTSTRAP_UNAVAILABLE,
   BootstrapUnavailableError,
   STAFF_EXPIRY_FIELD,

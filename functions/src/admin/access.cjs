@@ -368,7 +368,7 @@ async function applyAccessChange({ db, email, tier, expiresAtMs = null, seen, ti
 function createListAdminAccessHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function listAdminAccess(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig, now }, req, { tier: 'operator' });
+    const gate = await requireAdmin({ auth, db, getConfig, now }, req, { tier: 'operator', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
 
     let snap;

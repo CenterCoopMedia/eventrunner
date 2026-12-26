@@ -396,7 +396,7 @@ async function buildExport({ db, uids, ticketIds = [], config, maxBytes = MAX_EX
 function createGetAttendeeRegistrationHandler({ db, auth, getConfig, log = console }) {
   return async function getAttendeeRegistration(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: true });
     if (!verdict.ok) return sendError(res, verdict.status, verdict.code, verdict.message);
     try {
       const { names, records, unclaimed, tickets } = await readStaffRegistration({ db });

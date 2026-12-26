@@ -325,12 +325,12 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
 }
 
 /** Shared admin-POST preamble, mirroring speakers/invites.cjs's gateAdminPost. */
-async function gateAdminPost({ auth, db, getConfig }, req, res) {
+async function gateAdminPost({ auth, db, getConfig }, req, res, { view = false } = {}) {
   if (req.method !== 'POST') {
     methodNotAllowed(res, ['POST']);
     return null;
   }
-  const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+  const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view });
   if (!verdict.ok) {
     sendError(res, verdict.status, verdict.code, verdict.message);
     return null;
@@ -421,7 +421,7 @@ const MAX_LIST_LIMIT = 100;
  */
 function createTicketingListTicketsHandler({ db, auth, getConfig, log = console }) {
   return async function ticketingListTickets(req, res) {
-    const actor = await gateAdminPost({ auth, db, getConfig }, req, res);
+    const actor = await gateAdminPost({ auth, db, getConfig }, req, res, { view: true });
     if (!actor) return;
 
     const body = isPlainObject(req.body) ? req.body : {};

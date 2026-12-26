@@ -246,7 +246,7 @@ const cursorOf = (row) => ({ sentAt: row.sentAt, id: row.id });
 function createListSentEmailsHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function listSentEmails(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
 
     const request = parseListRequest(req.body);
@@ -310,7 +310,7 @@ function createListSentEmailsHandler({ db, auth, getConfig, now = Date.now, log 
 function createGetSentEmailHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function getSentEmail(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
 
     const id = isPlainObject(req.body) ? req.body.id : undefined;
@@ -345,7 +345,7 @@ function createGetSentEmailHandler({ db, auth, getConfig, now = Date.now, log = 
 function createCountFailedEmailsHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function countFailedEmails(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     try {
       const failed = await db.collection(COLLECTION).where(notDelivered())

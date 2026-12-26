@@ -256,6 +256,9 @@ const ACTION_HANDLERS = {
   remove: removeAction,
 };
 
+// The actions a viewer may call. An action that is not here refuses a viewer.
+const READ_ACTIONS = new Set(['list', 'load']);
+
 /**
  * @param {{ db: FirebaseFirestore.Firestore, auth: object, getConfig: () => Promise<object>,
  *   now?: () => number, newId?: () => string, log?: Pick<Console, 'error'|'warn'> }} deps
@@ -265,7 +268,7 @@ function createAnnouncementMessagesHandler({
 }) {
   return async function announcementMessages(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: READ_ACTIONS.has(req.body?.action) });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     const action = req.body?.action;
     if (!ACTIONS.includes(action)) return badRequest(res, `action: Must be one of ${ACTIONS.join(', ')}.`);

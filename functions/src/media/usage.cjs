@@ -231,7 +231,7 @@ function resolveScanPaths({ requested }) {
 function createScanMediaUsageHandler({ db, bucket, auth, getConfig, now = Date.now, log = console }) {
   return async function handler(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
 
     const resolved = resolveScanPaths({ requested: req.body?.paths });

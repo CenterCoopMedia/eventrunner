@@ -280,7 +280,7 @@ function createListAnnouncementSendsHandler(deps) {
   const { db, getConfig, provider, now = Date.now, log = console } = deps;
   return async function listAnnouncementSends(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin(gateDeps(deps), req, { tier: 'staff' });
+    const gate = await requireAdmin(gateDeps(deps), req, { tier: 'staff', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     const request = parseHistoryRequest(req.body);
     if (request.errors.length > 0) return badRequest(res, `Invalid history request: ${request.errors.join('; ')}`);
@@ -295,7 +295,7 @@ function createListAnnouncementSendsHandler(deps) {
       const lastAt = last ? toMillis(last.data()?.createdAt) : null;
       const config = await getConfig();
       const channel = await resolveChannel({ provider, config, now, log });
-      if (channel.hold) await reportHold({ db, hold: channel.hold, now, log });
+      if (channel.hold && gate.tier !== 'view') await reportHold({ db, hold: channel.hold, now, log });
       const policy = await checkDemoWrites({ db });
       const nowMs = now();
       return res.status(200).json({
@@ -329,7 +329,7 @@ function createGetAnnouncementSendHandler(deps) {
   const { db, getConfig, now = Date.now, log = console } = deps;
   return async function getAnnouncementSend(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin(gateDeps(deps), req, { tier: 'staff' });
+    const gate = await requireAdmin(gateDeps(deps), req, { tier: 'staff', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     const id = req.body?.id;
     if (typeof id !== 'string' || !SEND_ID_RE.test(id)) {

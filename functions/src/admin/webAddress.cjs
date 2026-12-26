@@ -159,7 +159,7 @@ function createWebAddressHandler({ db, auth, getConfig, hosting, identity, env =
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const setupAction = body.action === 'add' || body.action === 'remove';
-    const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: setupAction ? 'staff' : 'operator' });
+    const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: setupAction ? 'staff' : 'operator', view: body.action === 'status' });
     if (!verdict.ok) return sendError(res, verdict.status, verdict.code, verdict.message);
     if (setupAction) {
       return sendError(res, 403, 'forbidden', 'To add or remove a custom domain, contact us.');

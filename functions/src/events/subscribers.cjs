@@ -328,10 +328,10 @@ async function readList(db) {
 }
 
 /** The method and staff checks that all three share. */
-function staffHandler({ db, auth, getConfig, log = console }, failed, run) {
+function staffHandler({ db, auth, getConfig, log = console }, failed, run, { view = false } = {}) {
   return async (req, res) => {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     res.set('Cache-Control', 'no-store');
     try {
@@ -346,7 +346,7 @@ function staffHandler({ db, auth, getConfig, log = console }, failed, run) {
 function createGetEventEmailListHandler(deps) {
   return staffHandler(deps, 'The list could not be read. Try again.', async ({ res }) => (
     res.status(200).json({ subscribers: await readList(deps.db) })
-  ));
+  ), { view: true });
 }
 
 /** The audit row is written before the file leaves, and there is no file without it. */

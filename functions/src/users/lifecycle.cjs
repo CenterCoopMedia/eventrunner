@@ -34,7 +34,7 @@ const {
 
 const { checkDemoWrites, checkAccountsOpen, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
-const { listedAdminTier } = require('../core/auth.cjs');
+const { listedOnTeam, listedViewers } = require('../core/auth.cjs');
 const { REPRESENTATIVES, EDIT_REQUESTS, waitingGrantRefs } = require('../cms/representativeGrants.cjs');
 
 const USERS = 'users';
@@ -46,9 +46,9 @@ const SITE_TEAM = 'site_team';
 const IN_FILTER_LIMIT = 30;
 
 /**
- * The account role for an address (issue #1850). An Owner or an Editor
- * listed on config/bootstrap (end times ignored, as for the welcome email)
- * is 'site_team': they sign in to run the site, so the attendee list and
+ * The account role for an address (issue #1850). An Owner, an Editor or a
+ * viewer listed on config/bootstrap (end times ignored, as for the welcome
+ * email) is 'site_team': they sign in to run the site, so the attendee list and
  * the event stats leave them out. Everyone else is 'attendee'.
  *
  * @param {object|null} bootstrap the config/bootstrap document
@@ -56,7 +56,7 @@ const IN_FILTER_LIMIT = 30;
  * @returns {'site_team'|'attendee'}
  */
 function accountRole(bootstrap, email) {
-  return listedAdminTier(bootstrap, email) ? SITE_TEAM : 'attendee';
+  return listedOnTeam(bootstrap, email) ? SITE_TEAM : 'attendee';
 }
 
 /**
@@ -137,7 +137,7 @@ async function syncSiteTeamRoles({ db }) {
   const bootstrapRef = db.collection('config').doc('bootstrap');
   const snap = await bootstrapRef.get();
   const bootstrap = snap.exists ? snap.data() : null;
-  const listed = [...new Set([bootstrap?.adminEmails, bootstrap?.staffEmails]
+  const listed = [...new Set([bootstrap?.adminEmails, bootstrap?.staffEmails, listedViewers(bootstrap)]
     .flatMap((list) => (Array.isArray(list) ? list : []))
     .filter((email) => typeof email === 'string' && email.trim())
     .map((email) => email.trim().toLowerCase()))];
@@ -178,10 +178,10 @@ async function sendWelcomeEmail({ db, sendEmail, getConfig, uid, email, displayN
     const { attendeeLanguage } = require('../email/attendeeLanguage.cjs');
     const { loadTemplate } = require('../email/templates.cjs');
     const { transactionalStream } = require('../email/stream.cjs');
-    const { listedAdminTier, loadBootstrap } = require('../core/auth.cjs');
+    const { loadBootstrap } = require('../core/auth.cjs');
     // Whoever runs the site is not welcomed to it: an Owner or an Editor
     // gets no welcome, as with the ticket prompt (ticketing/registrationPrompt.cjs).
-    if (listedAdminTier(await loadBootstrap({ db }), email)) return { sent: false, reason: 'site-team' };
+    if (listedOnTeam(await loadBootstrap({ db }), email)) return { sent: false, reason: 'site-team' };
     // No welcome while the coming-soon page shows, before launch or after an
     // admin closes the site again (cms/launch.cjs): the same rule both times.
     // A skipped welcome is not sent later when the site opens.
@@ -257,7 +257,7 @@ function createOnUserCreated({ db, auth, now = () => new Date(), log = console, 
     // that exists means this delivery is late: a speaker's account stays.
     if (!(await checkAccountsOpen({ db })).ok) {
       const bootstrap = (await db.collection('config').doc('bootstrap').get()).data() ?? null;
-      if (!listedAdminTier(bootstrap, authUser.email)) {
+      if (!listedOnTeam(bootstrap, authUser.email)) {
         const user = (await db.collection(USERS).doc(authUser.uid).get()).data();
         if (!user || !require('./records.cjs').refusalFor({ bootstrap, user })) {
           await auth.deleteUser(authUser.uid).catch((err) => { if (err?.code !== 'auth/user-not-found') throw err; });

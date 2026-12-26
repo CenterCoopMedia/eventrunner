@@ -175,8 +175,8 @@ async function sendRegistrationPrompt({
   // Whoever runs the site does not register for it, so a first sign-in by an
   // Owner or an Editor gets no prompt. The lists are seeded before any account exists.
   if (trigger === 'account_created') {
-    const { listedAdminTier, loadBootstrap } = require('../core/auth.cjs');
-    if (listedAdminTier(await loadBootstrap({ db }), userDoc.email)) return { sent: false, reason: 'site-team' };
+    const { listedOnTeam, loadBootstrap } = require('../core/auth.cjs');
+    if (listedOnTeam(await loadBootstrap({ db }), userDoc.email)) return { sent: false, reason: 'site-team' };
     // No ticket prompt while the coming-soon page shows, before launch or
     // after an admin closes the site again (cms/launch.cjs). A skipped prompt
     // is not sent later when the site opens.

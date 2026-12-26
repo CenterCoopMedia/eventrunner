@@ -117,7 +117,7 @@ function createDiagnosticHandler({ db, auth, getConfig, log = console }, name, r
   const tier = DIAGNOSTIC_TIERS[name] ?? 'operator';
   return async function diagnostic(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier, view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     try {
       const result = await read(req.body || {});
