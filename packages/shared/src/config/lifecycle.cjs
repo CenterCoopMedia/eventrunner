@@ -42,6 +42,22 @@ function toMinuteIso(value) {
   return value.slice(0, 16);
 }
 
+function localMinute(timezone, now) {
+  if (typeof timezone !== 'string' || !timezone) return null;
+  try {
+    return toMinuteIso(nowInZone(timezone, now));
+  } catch {
+    return null;
+  }
+}
+
+// When the clocks go back, a date that has passed stays passed. A time
+// skipped in the spring takes effect at the first later wall-clock minute.
+function reached(local, timezone, now, nowLocal) {
+  const instant = zonedDateTime(local.slice(0, 10), local.slice(11), timezone);
+  return instant ? instant <= now : nowLocal >= local;
+}
+
 /**
  * Validated day list sorted chronologically (by date, then startTime) — or
  * [] when days is missing or any entry is malformed. Sorting here means the
@@ -88,30 +104,16 @@ function validDays(eventConfig) {
 function getEventPhase(eventConfig, now = new Date()) {
   if (!eventConfig || typeof eventConfig !== 'object') return 'draft';
 
-  let nowLocal = null;
-  if (typeof eventConfig.timezone === 'string' && eventConfig.timezone) {
-    try {
-      nowLocal = toMinuteIso(nowInZone(eventConfig.timezone, now));
-    } catch {
-      nowLocal = null;
-    }
-  }
+  const { timezone } = eventConfig;
+  const nowLocal = localMinute(timezone, now);
   // No usable clock ⇒ no boundary is decidable; fail closed into draft.
   if (!nowLocal) return 'draft';
 
-  // On the night the clocks go back, an hour comes twice on the wall clock but
-  // once as an instant, so a date that has passed stays passed. A time that the
-  // clocks skip in the spring names no instant.
-  const reached = (local) => {
-    const instant = zonedDateTime(local.slice(0, 10), local.slice(11), eventConfig.timezone);
-    return instant ? instant <= now : nowLocal >= local;
-  };
-
   const archivedAt = toMinuteIso(eventConfig.archivedAt);
-  if (archivedAt !== null && reached(archivedAt)) return 'archived';
+  if (archivedAt !== null && reached(archivedAt, timezone, now, nowLocal)) return 'archived';
 
   const announcedAt = toMinuteIso(eventConfig.announcedAt);
-  if (announcedAt === null || !reached(announcedAt)) return 'draft';
+  if (announcedAt === null || !reached(announcedAt, timezone, now, nowLocal)) return 'draft';
 
   const days = validDays(eventConfig);
   if (days.length > 0) {
@@ -130,8 +132,8 @@ function getEventPhase(eventConfig, now = new Date()) {
   const opensAt = toMinuteIso(registration.opensAt);
   const closesAt = toMinuteIso(registration.closesAt);
 
-  if (closesAt !== null && reached(closesAt)) return 'registration_closed';
-  if (opensAt === null || reached(opensAt)) return 'registration_open';
+  if (closesAt !== null && reached(closesAt, timezone, now, nowLocal)) return 'registration_closed';
+  if (opensAt === null || reached(opensAt, timezone, now, nowLocal)) return 'registration_open';
 
   return 'announced';
 }
@@ -176,9 +178,12 @@ function registrationAnswersClosed(eventConfig, now = new Date()) {
  * announced date, because visitors can use such a site.
  */
 function registrationClosed(eventConfig, now = new Date()) {
-  if (['ended', 'archived'].includes(getEventPhase(eventConfig, now))) return true;
-  // With no days, the closing date decides alone, also while the event runs.
-  return getEventPhase({ ...eventConfig, announcedAt: '1970-01-01T00:00', days: [] }, now) === 'registration_closed';
+  const phase = getEventPhase(eventConfig, now);
+  if (['ended', 'archived', 'registration_closed'].includes(phase)) return true;
+  const closesAt = toMinuteIso(eventConfig?.registration?.closesAt);
+  if (!closesAt) return false;
+  const nowLocal = localMinute(eventConfig.timezone, now);
+  return nowLocal !== null && reached(closesAt, eventConfig.timezone, now, nowLocal);
 }
 
 module.exports = { getEventPhase, registrationAnswersClosed, registrationClosed, accountsDeletedOn, accountsDeletedSentence };
