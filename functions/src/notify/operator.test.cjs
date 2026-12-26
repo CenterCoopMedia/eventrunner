@@ -3,6 +3,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+const { pauseFromRun } = require('../reminders/scheduleCore.cjs');
+const { createOnTicketWritten } = require('../ticketing/entitlement.cjs');
+const { confirmStripeConnection } = require('../ticketing/stripeConnection.cjs');
+const { drainTicketSyncQueue } = require('../ticketing/sync.cjs');
+const { runRequestNotice } = require('../users/requestNotice.cjs');
 const { createOperatorNotifier, createSubmissionNotifier, internals } = require('./operator.cjs');
 
 // --- Fakes -----------------------------------------------------------------
@@ -185,6 +191,72 @@ test('client-actionable alerts reach owners and platform; platform faults stay w
   sendEmail.calls.length = 0;
   await notifier.notify(EVENT);
   assert.deepEqual(sendEmail.calls.map((message) => message.to), ['ops@example.com']);
+});
+
+/** Every sender of a kind that the Owners get, run through the real notifier. */
+async function ownerKindMail() {
+  const NOW = Date.parse('2026-08-20T10:00:00.000Z');
+  const now = () => new Date(NOW);
+  const log = { warn() {}, error() {} };
+  const config = {
+    event: {
+      name: 'Riverside Summit', legal: { postalAddressHtml: '100 Example Street<br>Example City, NJ 00000' }, shortName: 'RS26', timezone: 'America/New_York',
+      registration: { registerAt: 'site', requestEmails: true }, days: [{ date: '2026-10-01', startTime: '09:00', endTime: '17:00' }],
+    },
+    features: {},
+    tierA: { publicUrl: 'https://summit.example.test' },
+    providers: { notifier: { operatorEmail: 'ops@example.test' } },
+    bootstrap: { adminEmails: ['owner@example.test', 'ops@example.test'] },
+  };
+  const getConfig = async () => config;
+  const db = makeFakeDb({
+    'config/event': { historicalDemo: false },
+    'users/uid-ada': { uid: 'uid-ada', registrationStatus: 'ticketed' },
+    'tickets/tkt-1': { externalId: 'tkt-1', status: 'valid', claimedByUid: 'uid-ada' },
+    'users/uid-new': { registrationStatus: 'pending', speakerId: null, role: 'attendee', createdAt: new Date(NOW - 30 * 60_000) },
+    'ticket_sync_queue/ord-1': { orderId: 'ord-1', status: 'pending', attempts: 0, readyAt: new Date(NOW - 1000) },
+    'ticket_catalog/connection': { ended: true, reconnect: { state: 'ready' } },
+    'reminder_schedules/attendees': { enabled: true, pausedReason: null },
+  });
+  const sendEmail = fakeSendEmail();
+  const { notify } = createOperatorNotifier({ env: EMAIL_ENV, getConfig, sendEmail, now: () => NOW, log });
+  const kinds = [];
+  const notifyOperator = (event) => { kinds.push(event.kind); return notify(event); };
+
+  await createOnTicketWritten({ db, notifyOperator })({ before: null, after: db.read('tickets', 'tkt-1') });
+  await runRequestNotice({ db, getConfig, notifyOperator, env: {}, now: () => NOW, log });
+  await drainTicketSyncQueue({
+    db, notifyOperator, now, log,
+    provider: { name: 'stripe', ownsTicketPersistence: true, fetchOrder: async () => ({ complete: true, tickets: [], exception: { code: 'payment-disputed', message: 'A payment dispute.' } }) },
+  });
+  for (const chargesEnabled of [false, true]) {
+    await confirmStripeConnection({ db, notifyOperator, now, log, provider: { name: 'stripe', checkAccount: async () => ({ chargesEnabled, missing: ['bank'] }) } });
+  }
+  await pauseFromRun({
+    db, id: 'attendees', normalize: (data) => ({ ...data, pausedAt: data.pausedAt?.toISOString?.() ?? null, pauseNotice: data.pauseNotice ?? null }), config, reason: 'facts-changed', now: () => NOW, log, notifyOperator,
+    title: 'Scheduled attendee reminders paused', summary: 'The event start changed.',
+  });
+  return { kinds, mail: sendEmail.calls };
+}
+
+test('the Owners get plain words and one link; the operator keeps the machine fields', async () => {
+  const { kinds, mail } = await ownerKindMail();
+  assert.deepEqual([...new Set(kinds)].sort(), [...internals.CLIENT_KINDS].sort());
+  const [owner, operator] = ['owner@example.test', 'ops@example.test'].map((to) => mail.filter((message) => message.to === to));
+  assert.deepEqual([owner.length, operator.length], [kinds.length, kinds.length], 'one copy each, and the operator who is an Owner gets no second one');
+  kinds.forEach((kind, i) => {
+    const { subject, text, html } = owner[i];
+    const words = `${subject}\n${text}\n${html.replace(/<[^>]+>/g, ' ')}`;
+    assert.doesNotMatch(words, new RegExp(`${kind}|ex27|proj-1|uid|facts-changed|payment-disputed|schedule:|timestamp|\\d{4}-\\d\\d-\\d\\dT|undefined`, 'i'), kind);
+    assert.match(subject, /^RS26: [A-Z0-9]/);
+    assert.equal(html.match(/<a /g).length, 1);
+    assert.ok(html.includes('100 Example Street') && owner[i].hasLegalFooterHtml);
+    assert.equal(text.match(/https:\/\/summit\.example\.test\/admin\//g).length, 1);
+    assert.ok(operator[i].subject.startsWith(`[ex27] ${kind.toUpperCase()}: [RS26] `));
+    assert.match(operator[i].text, /^timestamp: 2026-08-20T10:00:00\.000Z$/m);
+  });
+  assert.match(operator[kinds.indexOf('reminders-paused')].text, /^schedule: attendees\nreason: facts-changed$/m);
+  assert.match(operator[kinds.indexOf('ticket-order')].text, /^orderId: ord-1\ncode: payment-disputed$/m);
 });
 
 test('owner routing follows the current access list instead of an old seed copy', async () => {

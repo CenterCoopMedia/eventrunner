@@ -55,6 +55,14 @@ async function reopenSales() {
   await screen.findByText('New sales enabled');
 }
 
+it('opens the order that an email to the Owners links to', async () => {
+  const answer = call.getMockImplementation();
+  call.mockImplementation(async (name, body) => (body.action === 'order' ? { order: { orderId: body.orderId, purchaserEmail: 'buyer@example.test' }, tickets: [], audit: [] } : answer(name, body)));
+  render(<MemoryRouter initialEntries={['/admin/ticketing?order=ord-1']}><StripeTicketingWorkspace call={call} /></MemoryRouter>);
+  expect(await screen.findByRole('heading', { name: 'buyer@example.test' })).toBeVisible();
+  expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', { action: 'order', orderId: 'ord-1' });
+});
+
 it('says that paid tickets stay closed until Stripe allows payments, then drops the older answer', async () => {
   const account = { chargesEnabled: false, name: 'Riverside Press', missing: ['setup'] };
   let connection = { connectionEnded: true, reconnect: 'waiting', missing: ['setup'] };

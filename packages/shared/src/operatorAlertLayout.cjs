@@ -17,10 +17,10 @@ const FONT = 'Helvetica,Arial,sans-serif';
 /**
  * @param {{ context?: string, title: string, paragraphs?: string[],
  *   rows?: Array<[string, string]>, link?: { href: string, text: string } | null,
- *   footer?: string }} parts escaped HTML
+ *   footer?: string, fluid?: boolean }} parts escaped HTML. `fluid` fits the frame to a phone.
  * @returns {string}
  */
-function eventRunnerEmail({ context = '', title, paragraphs = [], rows = [], link = null, footer = 'Event Runner' }) {
+function eventRunnerEmail({ context = '', title, paragraphs = [], rows = [], link = null, footer = 'Event Runner', fluid = false }) {
   const details = rows.length
     ? [
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;background-color:${PANEL};border-left:3px solid ${ACCENT};">`,
@@ -44,7 +44,7 @@ function eventRunnerEmail({ context = '', title, paragraphs = [], rows = [], lin
     '<body style="margin:0;padding:0;background-color:#f4f4f4;">',
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f4f4;">',
     '<tr><td align="center" style="padding:24px 12px;">',
-    `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:100%;background-color:#ffffff;border:1px solid ${RULE};">`,
+    `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="${fluid ? 'width:100%;max-width:600px' : 'width:600px;max-width:100%'};background-color:#ffffff;border:1px solid ${RULE};">`,
     `<tr><td style="background-color:${ACCENT};padding:20px 32px;">`,
     `<span style="font-family:${FONT};font-size:20px;font-weight:bold;color:#ffffff;">Event Runner</span>`,
     '</td></tr>',

@@ -54,7 +54,7 @@ function reviewCancellation() { fireEvent.click(screen.getByRole('button', { nam
 function confirmCancellation() {
   const dialog = screen.getByRole('dialog');
   fireEvent.change(within(dialog).getByLabelText('Reason for this action'), { target: { value: 'Attendee cannot attend.' } });
-  fireEvent.click(within(dialog).getByRole('button', { name: /Cancel \d+ admission tickets/ }));
+  fireEvent.click(within(dialog).getByRole('button', { name: /Cancel \d+ admission tickets?/ }));
 }
 
 describe('staff cancellation authority', () => {
@@ -407,12 +407,12 @@ describe('ticket add-ons', () => {
     const { call } = await cancellationSetup({ isOperator: true, initialTickets: [ticket, other] });
     expect(screen.getByText('Evening reception (Refunded)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Evening reception' }));
-    expect(screen.getByRole('status')).toHaveTextContent('1 add-ons selected');
+    expect(screen.getByRole('status')).toHaveTextContent('1 add-on selected');
     reviewCancellation();
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('These add-ons will be removed. Their tickets keep admission.')).toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText('Reason for this action'), { target: { value: 'Reception cancelled on request.' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel 1 add-ons' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel 1 add-on' }));
     await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({
       action: 'cancelTickets', ticketIds: [], addOns: [{ ticketId: 'seat-unused', addOnId: 'reception' }],
     })));

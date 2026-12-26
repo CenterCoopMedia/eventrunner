@@ -43,7 +43,7 @@ describe('organizer order management', () => {
     expect(within(dialog).getByText(/Sold seats will not be returned/)).toBeInTheDocument();
     expect(call.mock.calls.some(([, body]) => body.action === 'cancelTickets')).toBe(false);
     fireEvent.change(within(dialog).getByLabelText('Reason for this action'), { target: { value: 'Attendee cannot attend.' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel 1 admission tickets' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel 1 admission ticket' }));
     await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', { action: 'cancelTickets', orderId: 'order-1', ticketIds: ['opaque-seat-1'], reason: 'Attendee cannot attend.', confirmed: true }));
   });
   it('locks email corrections on an already claimed ticket and does not expose ticket transfers', async () => {
@@ -100,9 +100,9 @@ describe('complimentary tickets and online check-in', () => {
     expect(call).not.toHaveBeenCalled();
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/Charge: \$0\.00/)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Issue 1 complimentary tickets' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Issue 1 complimentary ticket' }));
     await screen.findByText('The network response was lost.');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Issue 1 complimentary tickets' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Issue 1 complimentary ticket' }));
     await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
     expect(call.mock.calls[0][1]).toEqual(call.mock.calls[1][1]);
     expect(call.mock.calls[0][1]).toMatchObject({ action: 'issueComp', confirmed: true, requestId: expect.any(String), attendees: [{ firstName: 'Synthetic', lastName: 'Attendee', email: 'comp@example.test' }] });

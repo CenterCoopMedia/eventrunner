@@ -11,6 +11,7 @@ import { COMP_CSV_BATCH, compCsvResults, compCsvTemplate, readCompCsv, ticketTyp
 import { saveTextFile } from '../downloadFile.js';
 import { Notice, Panel, secondaryButtonClass, SelectField, TextAreaField, TextField } from './formControls.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
+import { plural } from '../overview/figures.jsx';
 
 export default function StripeCompPanel({ call, catalog, days = [], onComplete }) {
   const [ticketTypeId, setTicketTypeId] = useState('');
@@ -80,7 +81,8 @@ export default function StripeCompPanel({ call, catalog, days = [], onComplete }
       setConfirmation(null);
       setAttendees([{ firstName: '', lastName: '', email: '' }]);
       setReason('');
-      setNotice(`${result.tickets?.length || confirmation.attendees.length} complimentary tickets issued. No money was collected.`);
+      const issued = result.tickets?.length || confirmation.attendees.length;
+      setNotice(`${issued} complimentary ${plural(issued, 'ticket', 'tickets')} issued. No money was collected.`);
       onComplete(result.order?.orderId || result.order?.id);
     } catch (err) {
       setError(plannerMessage(err.message));
@@ -150,21 +152,21 @@ export default function StripeCompPanel({ call, catalog, days = [], onComplete }
         </div>
         {attendees.length > 1 ? <RemoveItemButton name={`Remove comp attendee ${index + 1}`} onClick={() => setAttendees((previous) => previous.filter((_, current) => current !== index))} /> : null}
       </fieldset>)}
-      <button type="button" className={secondaryButtonClass} aria-disabled={attendees.length >= maximum} onClick={() => { if (attendees.length < maximum) setAttendees((previous) => [...previous, { firstName: '', lastName: '', email: '' }]); }}>{attendees.length >= maximum ? `Maximum ${maximum} attendees` : 'Add comp attendee'}</button>
+      <button type="button" className={secondaryButtonClass} aria-disabled={attendees.length >= maximum} onClick={() => { if (attendees.length < maximum) setAttendees((previous) => [...previous, { firstName: '', lastName: '', email: '' }]); }}>{attendees.length >= maximum ? `Maximum ${maximum} ${plural(maximum, 'attendee', 'attendees')}` : 'Add comp attendee'}</button>
       </>}
       <TextAreaField label="Reason for complimentary admission" value={reason} onChange={setReason} required maxLength={500} />
       {error && !confirmation ? <Notice tone="error" message={error} /> : null}
       {notice ? <Notice tone="ok" message={notice} /> : null}
       <button type="submit" className={secondaryButtonClass}>Review complimentary tickets</button>
     </form>
-    {confirmation?.action === 'issueCompCsv' ? <TicketingConfirmation title="Issue complimentary admission from CSV?" confirmLabel={`Issue ${confirmation.rows.length} complimentary tickets`} busyLabel={progress || 'Issuing complimentary tickets…'} measured busy={busy} error={error} onClose={() => { setConfirmation(null); setError(''); }} onConfirm={issue}>
-      <p>{confirmation.rows.length} tickets in batches of {COMP_CSV_BATCH}. Charge: {formatTicketMoney(0, catalog.currency)}. These seats count against event and ticket-type capacity.</p>
+    {confirmation?.action === 'issueCompCsv' ? <TicketingConfirmation title="Issue complimentary admission from CSV?" confirmLabel={`Issue ${confirmation.rows.length} complimentary ${plural(confirmation.rows.length, 'ticket', 'tickets')}`} busyLabel={progress || 'Issuing complimentary tickets…'} measured busy={busy} error={error} onClose={() => { setConfirmation(null); setError(''); }} onConfirm={issue}>
+      <p>{confirmation.rows.length === 1 ? '1 ticket' : `${confirmation.rows.length} tickets in batches of ${COMP_CSV_BATCH}`}. Charge: {formatTicketMoney(0, catalog.currency)}. {plural(confirmation.rows.length, 'This seat counts', 'These seats count')} against event and ticket-type capacity.</p>
       <ul>{confirmation.rows.map(({ row, ticketTypeId: rowType, attendee }) => <li key={row} className="wrap-anywhere">{attendee.firstName} {attendee.lastName} — {attendee.email} — {ticketTypeLabel(ticketTypes, rowType)}</li>)}</ul>
       <p>Each attendee must claim their own admission using a verified email.</p>
       <p>Reason: {confirmation.reason}</p>
     </TicketingConfirmation> : null}
-    {confirmation?.action === 'issueComp' ? <TicketingConfirmation title="Issue complimentary admission?" confirmLabel={`Issue ${confirmation.attendees.length} complimentary tickets`} busyLabel="Issuing complimentary tickets…" busy={busy} error={error} onClose={() => { setConfirmation(null); setError(''); }} onConfirm={issue}>
-      <p>{confirmation.attendees.length} × {type?.name}{type?.dayIds ? `, valid on ${validOnText(type.dayIds, days)}` : ''}. Charge: {formatTicketMoney(0, catalog.currency)}. These seats count against event and ticket-type capacity.</p>
+    {confirmation?.action === 'issueComp' ? <TicketingConfirmation title="Issue complimentary admission?" confirmLabel={`Issue ${confirmation.attendees.length} complimentary ${plural(confirmation.attendees.length, 'ticket', 'tickets')}`} busyLabel="Issuing complimentary tickets…" busy={busy} error={error} onClose={() => { setConfirmation(null); setError(''); }} onConfirm={issue}>
+      <p>{confirmation.attendees.length} × {type?.name}{type?.dayIds ? `, valid on ${validOnText(type.dayIds, days)}` : ''}. Charge: {formatTicketMoney(0, catalog.currency)}. {plural(confirmation.attendees.length, 'This seat counts', 'These seats count')} against event and ticket-type capacity.</p>
       <ul>{confirmation.attendees.map((attendee, index) => <li key={index} className="wrap-anywhere">{attendee.firstName} {attendee.lastName} — {attendee.email}</li>)}</ul>
       <p>Each attendee must claim their own admission using a verified email.</p>
       <p>Reason: {confirmation.reason}</p>

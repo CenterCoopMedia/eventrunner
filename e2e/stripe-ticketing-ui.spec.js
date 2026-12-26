@@ -704,7 +704,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await expect(opener).toBeFocused();
     await opener.click();
     await dialog.getByLabel('Reason for this action', { exact: true }).fill('The attendee cannot attend.');
-    await dialog.getByRole('button', { name: 'Cancel 1 admission tickets' }).click();
+    await dialog.getByRole('button', { name: 'Cancel 1 admission ticket' }).click();
     await expect(page.getByText('Selected tickets cancelled. No money was refunded and no seats were restocked.')).toBeVisible();
     expect(actions.filter((action) => action.action === 'cancelTickets')).toEqual([{ action: 'cancelTickets', orderId: ORDER.orderId, ticketIds: [TICKET.externalId], reason: 'The attendee cannot attend.', confirmed: true }]);
     await expect(page.getByRole('link', { name: /Open this payment in Stripe Dashboard/ })).toHaveAttribute('href', 'https://dashboard.stripe.com/acct_synthetic/test/payments/pi_synthetic');

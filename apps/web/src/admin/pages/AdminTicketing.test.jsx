@@ -405,7 +405,7 @@ describe('AdminTicketing', () => {
     expect(count).toHaveTextContent(/2$/);
     fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [csvFile('email,id\nada@example.org,1\n')] } });
     fireEvent.click(await screen.findByRole('button', { name: 'Preview import' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Import 1 tickets' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import 1 ticket' }));
     await screen.findByText(/^Imported: 1 new, 0 updated\./);
     await waitFor(() => expect(count).toHaveTextContent(/3$/));
     expect(callMock.mock.calls.filter(([, body]) => body.action === 'tickets')).toHaveLength(2);
@@ -532,7 +532,7 @@ describe('AdminTicketing', () => {
       }),
     );
     await waitFor(() => expect(screen.getByText('1 New ticket')).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Import 1 tickets' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import 1 ticket' })).toBeInTheDocument();
   });
 
   it.each([
@@ -610,7 +610,7 @@ describe('AdminTicketing', () => {
       summary: { create: 1, update: 0, conflict: 1, duplicate: 0, invalid: 0 },
       rows: [{ index: 0, verdict: 'create', externalId: 'ord-1', email: 'a@example.com' }],
     }));
-    fireEvent.click(screen.getByRole('button', { name: /^Import \d+ tickets/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Import \d+ tickets?/ }));
     await flush();
 
     expect(callMock).toHaveBeenCalledWith(
@@ -646,7 +646,7 @@ describe('AdminTicketing', () => {
       summary: { create: 1, update: 0, duplicate: 0, invalid: 0 },
       rows: [{ index: 0, verdict: 'create', externalId: 'ord-1', email: 'a@example.com' }],
     }));
-    fireEvent.click(screen.getByRole('button', { name: /^Import \d+ tickets/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Import \d+ tickets?/ }));
     await flush();
     await flush();
 
@@ -706,7 +706,7 @@ describe('AdminTicketing', () => {
     await flush();
 
     await waitFor(() => expect(screen.getByText('rows: at most 500 rows per import')).toBeInTheDocument());
-    expect(screen.queryByRole('button', { name: /^Import \d+ tickets/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Import \d+ tickets?/ })).not.toBeInTheDocument();
   });
 
   it('searches tickets by email', async () => {

@@ -257,6 +257,24 @@ async function pauseSchedule({ db, id, normalize, reason, holds = () => true, no
   });
 }
 
+/** The Owners' words for a pause. They come from the stored reason, so a notice that was stored earlier has them too. */
+function pauseWordsForOwners(id, reason) {
+  const who = id === 'speakers' ? 'speaker' : 'attendee';
+  const people = who === 'speaker' ? 'Speakers' : 'Attendees';
+  return {
+    title: `Your ${who} reminders are paused`,
+    paragraphs: [
+      reason === 'facts-changed'
+        ? `The event start, the venue or the ticket link changed after the ${who} reminders were approved. The site paused the reminders so that nobody gets old details.`
+        : `The wording of the ${who} reminders is not the wording that was approved. The site paused the reminders so that nobody gets wording that you did not approve.`,
+      `${people} get no scheduled reminders until you approve them again.`,
+      'Open Scheduled reminders, select Preview and read the reminders. Then select Approve and turn on.',
+    ],
+    path: '/admin/reminders/scheduled',
+    linkText: 'Open Scheduled reminders',
+  };
+}
+
 /**
  * Send the pause notice that is due to the Owners, who can approve the
  * schedule again, and the operator. Whoever got it is stored in `told`, and
@@ -274,6 +292,7 @@ async function tellOfPause({ db, id, normalize, config, notifyOperator }) {
     summary,
     fields: { schedule: id, reason: pausedReason },
     url: eventPageUrl(config, '/admin/reminders/scheduled'),
+    owner: pauseWordsForOwners(id, pausedReason),
     told,
   });
   const ref = db.collection(SCHEDULES).doc(id);

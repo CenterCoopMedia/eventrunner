@@ -1,7 +1,7 @@
 import TextDisclosure from './TextDisclosure.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { readStamp } from '../adminWriteClock.js';
 import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { registrationClosed } from 'shared/config/lifecycle';
@@ -32,8 +32,9 @@ export default function StripeTicketingWorkspace({ call, account, refreshToken =
   const [error, setError] = useState('');
   const [changes, setRefresh] = useState(0);
   const refresh = changes + refreshToken;
-  // The open record: one order, or one imported ticket.
-  const [open, setOpen] = useState(null);
+  // The open record: one order, or one imported ticket. An email to the Owners links to one order.
+  const [searchParams] = useSearchParams();
+  const [open, setOpen] = useState(() => (searchParams.get('order') ? { orderId: searchParams.get('order') } : null));
   const setOrderId = useCallback((id) => setOpen(id ? { orderId: id } : null), []);
   const { orderId, ticketId } = open ?? {};
   const [pause, setPause] = useState(null);
@@ -58,7 +59,8 @@ export default function StripeTicketingWorkspace({ call, account, refreshToken =
     }).catch((err) => setCheck((last) => ({ ...last, error: err })));
   }, [call]);
   useListenerFailureReport('stripe-connection-check', { ...check, hasRows: true });
-  useEffect(() => { if (open) detailRef.current?.scrollIntoView?.({ block: 'start' }); }, [open]);
+  const loaded = data !== null;
+  useEffect(() => { if (open && loaded) detailRef.current?.scrollIntoView?.({ block: 'start' }); }, [open, loaded]);
 
   async function changeSales() {
     if (busyRef.current) return;
