@@ -4,6 +4,7 @@
 const crypto = require('node:crypto');
 const { MAX_AMOUNT, MAX_STRIPE_TEXT, CURRENCY_MINIMUMS, isSalesWindowOpen } = require('shared/ticketCommerce');
 const { applyPromoCode } = require('shared/promoCodes');
+const { registrationClosed } = require('shared/config/lifecycle');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
 const { hasDayLeft } = require('./ticketArrivals.cjs');
@@ -181,11 +182,11 @@ async function transitionOrderInventory({ db, orderId, to, patch = {}, now = () 
  * Server prices for a cart. With a requested code, `promo` is its stored
  * record (null when none exists); the code is applied before the amount
  * limits, so a discounted total must still meet the card minimum. `event` is
- * config/event, which closes a type whose days are over.
+ * config/event, which closes sales with registration, and a type whose days are over.
  */
 function priceSelections({ catalog, request, at, event, comp = false, promo = null }) {
   if (!comp && (!catalog.published || catalog.salesPaused || !catalog.commercialTermsConfirmed
-      || !isSalesWindowOpen(catalog, at))) {
+      || !isSalesWindowOpen(catalog, at) || registrationClosed(event, at))) {
     throw new CommerceError('sales-closed', 'Ticket sales are currently closed.');
   }
   let lines = request.lines.map((selection) => {

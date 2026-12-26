@@ -1,5 +1,6 @@
 import { useContext } from 'react';
 import { useLocation, useParams } from 'react-router';
+import { registrationClosed } from 'shared/config/lifecycle';
 import { pageHeading } from 'shared/page';
 import { VENUE_MAP_PAGE_ID } from 'shared/venue';
 import { siteHasRoute } from 'shared/routing';
@@ -9,7 +10,6 @@ import { useContent } from '../contexts/ContentContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { longestWord } from '../lib/longestWord.js';
-import { registrationEnded } from '../lib/registrationAvailability.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { RouteWaitContext } from '../lib/routeLoading.jsx';
 import { imageBoxStyle, storedImageSize } from '../lib/storedImageSize.js';
@@ -199,12 +199,12 @@ function ProfileFrame({ children }) {
   return <article className="w-full"><h1 className={H1}>{needsProfileSetup ? text('Complete your profile', 'Completa tu perfil') : text('Your profile', 'Tu perfil')}</h1><Line className="mt-xs text-body" /><Below gap="mt-xl">{children}</Below></article>;
 }
 
-// An event past registration shows its closed page under "Tickets".
+// An event after registration closed shows its closed page under "Tickets".
 function TicketsFrame({ children }) {
   const { eventConfig } = useEventConfig();
   const { text } = usePublicLanguage();
   const look = usePageLook();
-  if (!isReadOnlyDemo(eventConfig) && registrationEnded(eventConfig, new Date())) return <article className="space-y-md" data-page-look={look}><h1 className={H1}>{text('Tickets', 'Entradas')}</h1>{children}</article>;
+  if (!isReadOnlyDemo(eventConfig) && registrationClosed(eventConfig, new Date())) return <article className="space-y-md" data-page-look={look}><h1 className={H1}>{text('Tickets', 'Entradas')}</h1>{children}</article>;
   return <article className="space-y-md" data-page-look={look}><div className="space-y-xs"><h1 className={H1}>{text('Get tickets', 'Obtén entradas')}</h1></div>{children}</article>;
 }
 

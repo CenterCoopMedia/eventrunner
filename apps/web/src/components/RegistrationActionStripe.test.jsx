@@ -59,27 +59,25 @@ describe('registration provider destination', () => {
     expect(takesSiteRegistrations(config, { events: true }), 'an organization site').toBe(false);
   });
 
-  it('hides both placements before requesting a catalog for an ended event', () => {
+  it.each([
+    ['for an ended event', { days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }] }],
+    ['after registration closed', { registration: { closesAt: '2025-03-01T18:00' } }],
+  ])('hides both placements before requesting a catalog %s', (_, event) => {
     state.ticketing = { provider: 'stripe' };
-    Object.assign(state.eventConfig, {
-      timezone: 'America/New_York',
-      announcedAt: '2025-01-01T00:00',
-      days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
-    });
+    Object.assign(state.eventConfig, { timezone: 'America/New_York', announcedAt: '2025-01-01T00:00', ...event });
     const { container } = render(surface());
     expect(container).toBeEmptyDOMElement();
     expect(ticketingRequest).not.toHaveBeenCalled();
   });
 
-  it('removes registration actions when an open tab passes the event end', () => {
+  it.each([
+    ['the event end', { days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }] }],
+    ['the closing date', { registration: { externalUrl: 'https://register.example.test/event', actionLabel: 'Register externally', closesAt: '2025-03-01T18:01' } }],
+  ])('removes registration actions when an open tab passes %s', (_, event) => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2025-03-01T23:00:00Z'));
     state.ticketing = { provider: 'eventbrite' };
-    Object.assign(state.eventConfig, {
-      timezone: 'America/New_York',
-      announcedAt: '2025-01-01T00:00',
-      days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
-    });
+    Object.assign(state.eventConfig, { timezone: 'America/New_York', announcedAt: '2025-01-01T00:00', ...event });
     render(surface());
     expect(screen.getAllByRole('link', { name: /Register externally/ })).toHaveLength(2);
     act(() => vi.advanceTimersByTime(60_000));

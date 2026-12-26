@@ -15,6 +15,7 @@
  * with them.
  */
 
+const { registrationClosed } = require('./config/lifecycle.cjs');
 const { httpsUrlHref } = require('./config/values.cjs');
 
 /** The four registration statuses, in lifecycle order. */
@@ -158,14 +159,16 @@ function isWaitingRequest(account) {
  * must agree on is the destination, and that is what this returns.
  *
  * A link that stays stored after staff chose this site or no button is not an
- * action: neither a page nor an email sends anyone there.
+ * action: neither a page nor an email sends anyone there. Nor is a link after
+ * registration closed here, although the other site may still take people.
  *
  * @param {object|null|undefined} eventConfig the config/event document
+ * @param {Date} [now]
  * @returns {{ url: string, label: string|null } | null}
  */
-function resolveRegistrationAction(eventConfig) {
+function resolveRegistrationAction(eventConfig, now = new Date()) {
   const registration = eventConfig?.registration;
-  if (registersOnSite(eventConfig) || registration?.registerAt === 'none') return null;
+  if (registersOnSite(eventConfig) || registration?.registerAt === 'none' || registrationClosed(eventConfig, now)) return null;
   const url = httpsUrlHref(registration?.externalUrl);
   if (!url) return null;
   const stated = registration?.actionLabel;

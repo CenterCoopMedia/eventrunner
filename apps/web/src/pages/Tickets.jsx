@@ -22,7 +22,9 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
+import { registrationClosed } from 'shared/config/lifecycle';
 import { resolveRegistrationAction } from 'shared/registration';
+import { ticketing } from '@generated/eventConfig.js';
 import { DEFAULT_REGISTRATION_LABEL, siteRegistrationOpen } from '../lib/useRegistrationLink.js';
 import { registrationEnded } from '../lib/registrationAvailability.js';
 import { useEventClock } from '../hooks/useEventClock.js';
@@ -141,7 +143,9 @@ export default function Tickets() {
   const now = useEventClock();
   const look = usePageLook();
   const demo = isReadOnlyDemo(eventConfig);
-  const ended = !demo && registrationEnded(eventConfig, now);
+  const ended = !demo && registrationClosed(eventConfig, now);
+  const endedWords = registrationEnded(eventConfig, now)
+    ? ['Registration has ended.', 'La inscripción terminó.'] : ['Registration has closed.', 'La inscripción cerró.'];
   const { language, text } = usePublicLanguage();
   // Messages wait in state as [English, Spanish].
   const say = (words) => (words ? text(...words) : undefined);
@@ -169,7 +173,7 @@ export default function Tickets() {
   const missingCheckout = requestFailure?.missingCheckout;
   const requestError = missingCheckout
     ? (ended
-      ? text('The saved checkout is no longer available. Registration has ended. Select View your tickets to see tickets you already have.', 'La compra guardada ya no está disponible. La inscripción terminó. Selecciona Ver tus entradas para consultar las que ya tienes.')
+      ? text(`The saved checkout is no longer available. ${endedWords[0]} Select View your tickets to see tickets you already have.`, `La compra guardada ya no está disponible. ${endedWords[1]} Selecciona Ver tus entradas para consultar las que ya tienes.`)
       : text('The saved checkout is not available to this account. Choose your tickets again.', 'La compra guardada no está disponible en esta cuenta. Elige tus entradas de nuevo.'))
     : say(requestFailure?.words);
   // An applied code holds the preview for the cart it priced.
@@ -647,7 +651,7 @@ export default function Tickets() {
     <article className="space-y-md" data-page-look={look}>
       <h1 className="font-heading text-h1 font-semibold text-text-primary">{text('Tickets', 'Entradas')}</h1>
       {banded(<>
-        {missingCheckout && !attempt ? null : <p>{text('Registration has ended.', 'La inscripción terminó.')}</p>}
+        {missingCheckout && !attempt ? null : <p>{say(endedWords)}</p>}
         {!attempt && requestError ? (
           <p ref={errorRef} tabIndex={-1} role="alert"
             className={missingCheckout ? `${savedCheckoutClass} text-danger` : 'text-danger'}>
@@ -656,11 +660,13 @@ export default function Tickets() {
         ) : null}
         {renderSavedCheckout()}
         {closedOrder ? <p role="status">{say(closedOrder)}</p> : null}
-        <p>
-          <Link to="/tickets/mine" className="underline">{text('View your tickets', 'Ver tus entradas')}</Link>
-          {' · '}
-          <Link to="/ticket/claim" className="underline">{text('Claim an existing ticket', 'Reclamar una entrada que ya tienes')}</Link>
-        </p>
+        {ticketing?.provider === 'none' ? null : (
+          <p>
+            <Link to="/tickets/mine" className="underline">{text('View your tickets', 'Ver tus entradas')}</Link>
+            {' · '}
+            <Link to="/ticket/claim" className="underline">{text('Claim an existing ticket', 'Reclamar una entrada que ya tienes')}</Link>
+          </p>
+        )}
       </>)}
     </article>
   );
@@ -683,7 +689,7 @@ export default function Tickets() {
   const stripeReady = stripeCatalog && !waitLabel;
 
   function renderRegistrationDetails() {
-    const registrationAction = resolveRegistrationAction(eventConfig);
+    const registrationAction = resolveRegistrationAction(eventConfig, now);
     if (siteRegistrationOpen(eventConfig, now, features)) {
       return (
         <>

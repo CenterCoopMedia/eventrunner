@@ -3,6 +3,7 @@
 // Firestore is a wake-up only. Re-read current financial and admission state,
 // then use the existing managed-email send-once contract. No email work queue.
 const { isOrderFulfilled, isSettlingPayment } = require('shared/ticketCommerce');
+const { registrationClosed } = require('shared/config/lifecycle');
 const { ticketDaysSentence } = require('shared/ticketDays');
 const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
@@ -287,12 +288,14 @@ async function sendPaymentNotice({ db, getConfig, orderId, round = 0, noticeId =
   const publicBase = confirmationPublicBase(env);
   const config = await getConfig();
   const language = attendeeLanguage(order, config?.event);
-  const ctaUrl = notice === 'failed'
+  const closed = registrationClosed(config?.event, now());
+  const ctaUrl = notice === 'failed' && !closed
     ? joinEventPath(publicBase, '/tickets')
     : joinEventPath(publicBase, `/tickets/status?orderId=${encodeURIComponent(orderId)}`);
   const tokenValues = {
     order_reference: orderId, ticket_count: String(order.ticketIds?.length || 0),
     total_amount: receiptAmount(order, language), cta_url: attendeeUrl(ctaUrl, language),
+    ...(notice === 'failed' ? { sales_open: closed ? '' : 'yes', sales_closed: closed ? 'yes' : '' } : {}),
   };
   const { template, override } = await loadTemplate({ db, id: templateId, now: () => now().getTime() });
   const rendered = renderAttendeeTemplate({ template, override, tokenValues, config, now, language });

@@ -662,6 +662,18 @@ describe('AdminEventSettings: conflict expectations for a cleared map', () => {
   });
 });
 
+it('says at the closing date that public ticket sales stop too, only where the site sells tickets', () => {
+  tier = 'operator'; source = 'live'; features = {}; eventConfig = storedEvent();
+  const line = 'Public ticket sales also stop at this date. An operator can still issue complimentary tickets.';
+  ticketing.provider = 'stripe';
+  const view = render(page());
+  expect(screen.getByLabelText('Registration closes')).toHaveAccessibleDescription(line);
+  view.unmount();
+  ticketing.provider = 'manual';
+  render(page());
+  expect(screen.queryByText(line)).toBeNull();
+});
+
 describe('AdminEventSettings: an event day with day tickets moves', () => {
   beforeEach(() => {
     tier = 'operator'; source = 'live'; features = {}; ticketing.provider = 'stripe';

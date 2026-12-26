@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { resolveTicketButtonStyle } from 'shared/buttonStyle';
-import { getEventPhase } from 'shared/config/lifecycle';
+import { getEventPhase, registrationClosed } from 'shared/config/lifecycle';
 import { DEFAULT_TICKET_BUTTON_LABEL, homeTicketPrice, registersOnSite, resolveRegistrationAction, takesRequestsToAttend } from 'shared/registration';
 import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -9,7 +9,6 @@ import { useEventClock } from '../hooks/useEventClock.js';
 import { isReadOnlyDemo } from './readOnlyDemo.js';
 import { ticketButtonCopy } from './ticketButtonCopy.js';
 import { requestTicketing } from './ticketingOnDemand.js';
-import { registrationEnded } from './registrationAvailability.js';
 
 export const DEFAULT_REGISTRATION_LABEL = 'Register';
 
@@ -34,8 +33,7 @@ export function resolveRegistrationLink(eventConfig, now, features) {
     return siteRegistrationOpen(eventConfig, now, features)
       ? { label: eventConfig.registration.actionLabel?.trim() || DEFAULT_REGISTRATION_LABEL, url: '/signin', native: true } : null;
   }
-  if (registrationEnded(eventConfig, now)) return null;
-  const action = resolveRegistrationAction(eventConfig);
+  const action = resolveRegistrationAction(eventConfig, now);
   return action ? { label: action.label ?? DEFAULT_REGISTRATION_LABEL, url: action.url } : null;
 }
 
@@ -128,8 +126,8 @@ export function useRegistrationLink() {
   // A legacy provider needs no request at all.
   const deployedProvider = ticketing?.provider ?? null;
   const [{ catalogPublished, homePrice }] = useState(ticketButtonCopy);
-  const ended = registrationEnded(eventConfig, now);
-  const enabled = !ended && Boolean(endpoint) && !isReadOnlyDemo(eventConfig) && !LEGACY_PROVIDERS.includes(deployedProvider);
+  const closed = registrationClosed(eventConfig, now);
+  const enabled = !closed && Boolean(endpoint) && !isReadOnlyDemo(eventConfig) && !LEGACY_PROVIDERS.includes(deployedProvider);
   const key = catalogKey(eventConfig?.id);
   const [resolved, setResolved] = useState(null);
   // The header stays mounted across routes. A route change, or the tab
@@ -194,7 +192,7 @@ export function useRegistrationLink() {
   // signed-in page has the state of the deploy: there the button draws late
   // until the next one. At 390 px the button cannot share the logo and Menu
   // row without shrinking the logo.
-  if (ended) return null;
+  if (closed) return null;
   if (enabled && resolved?.key !== key) {
     return deployedProvider === 'stripe' && catalogPublished !== false
       ? { ...nativeAction(eventConfig), pending: true, price: homePrice ?? null } : null;

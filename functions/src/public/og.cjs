@@ -1,6 +1,6 @@
 'use strict';
 
-const { getEventPhase, httpsUrlHref, isValidCalendarDate } = require('shared/config');
+const { getEventPhase, httpsUrlHref, isValidCalendarDate, registrationClosed } = require('shared/config');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
 const { siteCoOrganizers } = require('shared/siteCoOrganizers');
@@ -963,7 +963,7 @@ function buildEventOffers({ event, ticketing, publicBase, at }) {
   if (!ticketing || event?.historicalDemo === true) return null;
   const catalog = publishedTicketCatalog(ticketing.catalog);
   if (!catalog) return null;
-  if (['ended', 'archived'].includes(getEventPhase(event, at))) return null;
+  if (registrationClosed(event, at)) return null;
 
   const exponent = CURRENCY_EXPONENTS[catalog.currency];
   if (!Number.isInteger(exponent)) return null;

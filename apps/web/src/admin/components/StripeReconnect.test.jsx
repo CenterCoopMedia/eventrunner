@@ -139,6 +139,16 @@ describe('StripeReconnect', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
+  it('promises no ticket sales after registration has closed', () => {
+    const { update } = show({ closed: true });
+    expect(screen.getByRole('status')).not.toHaveTextContent(/Free tickets|open paid sales/);
+    expect(button()).toBeVisible();
+    update({ data: { ...ENDED, reconnect: 'waiting' } });
+    expect(screen.getByRole('status')).not.toHaveTextContent('without another step here');
+    update({ data: { connectionEnded: false, reconnect: null } });
+    expect(screen.getByRole('status')).toHaveTextContent('Stripe is connected. Visitors cannot buy tickets, because registration has closed.');
+  });
+
   it('shows nothing on a site whose connection never ended', () => {
     show({ data: { connectionEnded: false, reconnect: null } });
     expect(screen.queryByRole('status')).toBeNull();
