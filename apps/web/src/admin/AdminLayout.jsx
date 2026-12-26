@@ -85,6 +85,7 @@ import EditHoldAsks from './editHoldAsks.jsx';
 import ReportProblemDialog from './components/ReportProblemDialog.jsx';
 import AdminTour from './components/AdminTour.jsx';
 import { listWords } from './listWords.js';
+import { TIER_WORDS } from './tierWords.js';
 import AdminCommandMenu, { commandShortcut } from './components/AdminCommandMenu.jsx';
 import { CommandMenuAccount } from './commandMenuRecents.js';
 import { PendingChangesProvider } from './PendingChangesContext.jsx';
@@ -570,7 +571,7 @@ export default function AdminLayout() {
 
 function AdminDesk() {
   const { eventConfig, features, theme } = useEventConfig();
-  const { user, adminTier, refreshAdminStatus, signOut } = useAuth();
+  const { user, adminTier, adminRole, refreshAdminStatus, signOut } = useAuth();
   const uid = user?.uid;
   const { pathname } = useLocation();
   const accountViews = useAccountViews({ refreshOnNavigation: false });
@@ -921,9 +922,9 @@ function AdminDesk() {
                 <p className="break-all font-admin-data text-admin-xs text-admin-rail-ink-muted">
                   {user?.email}
                 </p>
-                {tierKnown ? (
-                  <p className="text-admin-xs font-semibold text-admin-rail-ink" data-admin-tier={adminTier}>
-                    {adminTier === 'operator' ? 'Operator' : 'Staff'}
+                {adminRole ? (
+                  <p className="text-admin-xs font-semibold text-admin-rail-ink" data-admin-tier={adminRole}>
+                    {TIER_WORDS[adminRole].label}
                   </p>
                 ) : null}
               </div>

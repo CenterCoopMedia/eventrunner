@@ -335,6 +335,7 @@ test.describe.serial('admin tiers and the Access page', () => {
       expect((await answered).status()).toBe(200);
       const row = page.getByRole('row', { name: new RegExp(VIEWER_EMAIL) });
       await expect(row).toContainText('View only');
+      await expect(page.locator('[data-admin-tier="view"]')).toHaveText('View only');
       // Two failed tries, 15 seconds apart, make a report.
       await page.waitForTimeout(18_000);
       expect(reports).toEqual([]);

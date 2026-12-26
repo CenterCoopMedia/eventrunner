@@ -41,6 +41,9 @@
 // tier hides out-of-tier sections and refuses their routes in the shell
 // (AdminLayout.jsx); the server (requireAdmin's tier option) and the rules
 // (isOperator) are the enforcement.
+//
+// adminRole (issue #2877) is the word for the admin menu only. A viewer has
+// the tier 'operator', so that every page opens, and the role 'view'.
 import {
   createContext,
   useCallback,
@@ -219,7 +222,7 @@ export function AuthProvider({ children }) {
       if (cancelled) return;
       setVerdict(answer ? { user, ...answer, checkFailed: false } : (current) => (current?.user === user && current.status === 'admin'
         ? { ...current, recheckPending: true }
-        : { user, status: 'denied', tier: null, checkFailed: true }));
+        : { user, status: 'denied', tier: null, role: null, checkFailed: true }));
     });
     return () => {
       cancelled = true;
@@ -230,6 +233,7 @@ export function AuthProvider({ children }) {
   const adminStatus = !user ? 'denied' : ownVerdict ? ownVerdict.status : 'unknown';
   const adminCheckFailed = ownVerdict?.checkFailed === true;
   const adminTier = ownVerdict?.status === 'admin' ? ownVerdict.tier : null;
+  const adminRole = ownVerdict?.status === 'admin' ? ownVerdict.role : null;
   const isAdmin = adminStatus === 'admin';
   const isOperator = adminTier === 'operator';
 
@@ -315,6 +319,7 @@ export function AuthProvider({ children }) {
       adminStatus,
       adminCheckFailed,
       adminTier,
+      adminRole,
       loading,
       authStalled,
       authError,
@@ -334,6 +339,7 @@ export function AuthProvider({ children }) {
       adminStatus,
       adminCheckFailed,
       adminTier,
+      adminRole,
       loading,
       authStalled,
       authError,

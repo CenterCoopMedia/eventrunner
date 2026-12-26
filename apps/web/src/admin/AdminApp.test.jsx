@@ -80,6 +80,8 @@ let adminProbeShouldSucceed = true;
 // staff. Any other rejection is a failed check, not a tier.
 let operatorProbeShouldSucceed = true;
 let operatorProbeError = null;
+// The read that only a viewer may make (issue #2877): 'ok', 'denied' or 'error'.
+let viewOnlyProbe = 'denied';
 const permissionDenied = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
 // When set, the drafts probe hangs until the test settles it — the window
 // in which the auth handshake has finished but admin-ness is still unknown.
@@ -126,6 +128,11 @@ vi.mock('firebase/firestore', () => ({
   query: vi.fn((ref) => ref),
   where: vi.fn(() => ({})),
   limit: vi.fn(() => ({})),
+  getDocFromServer: vi.fn(async () => {
+    if (viewOnlyProbe === 'denied') throw permissionDenied();
+    if (viewOnlyProbe === 'error') throw Object.assign(new Error('unavailable'), { code: 'unavailable' });
+    return { exists: () => false, metadata: { fromCache: false } };
+  }),
   getDocs: vi.fn((ref) => {
     if (serverUnreachable || streamBackoff) return Promise.resolve({ docs: [], metadata: { fromCache: true } });
     if (ref?.name === 'admin_logs') {
@@ -208,6 +215,7 @@ beforeEach(() => {
   adminProbeShouldSucceed = true;
   operatorProbeShouldSucceed = true;
   operatorProbeError = null;
+  viewOnlyProbe = 'denied';
   pendingProbe = null;
   pendingOperatorProbe = null;
   serverUnreachable = false;
@@ -754,6 +762,21 @@ describe('admin route gating', () => {
     openEveryGroup();
     expect(screen.getByRole('link', { name: 'Branding' })).toBeInTheDocument();
     expect(screen.getByText('Operator')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['an operator', true, 'denied', 'Operator', true],
+    ['a staff member', false, 'denied', 'Staff', false],
+    ['a viewer, who still opens every page', true, 'ok', 'View only', true],
+    ['nobody, when the view-only check fails', true, 'error', null, true],
+  ])('names %s in the menu (issue 2877)', async (_who, operatorReads, viewOnly, word, opensBranding) => {
+    operatorProbeShouldSucceed = operatorReads;
+    viewOnlyProbe = viewOnly;
+    await renderAt('/admin/branding');
+    const rail = (await screen.findByRole('navigation', { name: 'Admin sections' })).closest('.admin-rail');
+    expect(rail.querySelector('[data-admin-tier]')?.textContent ?? null).toBe(word);
+    expect(screen.queryByRole('heading', { name: 'This section needs operator access' }) === null).toBe(opensBranding);
+    expect(within(rail).queryByText('Your access tier could not be checked.')).toBeNull();
   });
 
   it('refuses a staff admin an operator route spelled in another case or percent-encoded', async () => {

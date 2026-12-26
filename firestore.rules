@@ -230,6 +230,12 @@ service cloud.firestore {
       allow read: if docId == 'pending' && canViewAdmin();
       allow write: if false;
     }
+    // No such document exists. Only a viewer may ask for it, and that is how
+    // the browser learns that the admin menu says "View only"
+    // (apps/web/src/lib/adminProbe.js). A person on an admin list is not one.
+    match /cmsMeta/viewOnly {
+      allow get: if isViewer() && !isAdmin();
+    }
     // admin_logs is the audit trail, and it is the OPERATOR tier's: it
     // records who granted and revoked admin access, alongside every other
     // admin action. That makes it the one client-readable collection the
