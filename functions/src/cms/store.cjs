@@ -27,6 +27,7 @@ const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs'
 const { pageEditRevision } = require('shared/pageEditing');
 const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { eventNews } = require('../events/eventEmail.cjs');
+const { EVENT_PRIVATE, meetingFields } = require('../events/meeting.cjs');
 const { publishChangesNews } = require('../events/noticeChoice.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
@@ -501,7 +502,7 @@ function remainingPublishIds(docIds, progress) {
  * @returns {Promise<{ published: string[], skipped: Array<{docId: string, reason: string}>,
  *                     chunksCommitted: number }>}
  */
-async function publishDocs({ db, collection, docIds, actor, now = Date.now, queueRef, reviewedAt, emailSignups, starterOnly }) {
+async function publishDocs({ db, collection, docIds, actor, now = Date.now, queueRef, reviewedAt, emailSignups, starterOnly, meetingRevision }) {
   const draftCol = draftCollectionFor(collection);
   await ensurePendingCounts({ db, now });
   const metaRef = pendingCountsRef(db);
@@ -536,6 +537,15 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       const liveRefs = chunkIds.map((id) => db.collection(collection).doc(id));
       const draftSnaps = await db.getAll(...draftRefs);
       const liveSnaps = await db.getAll(...liveRefs);
+      const nowMs = now();
+      const privateRefs = collection === SMALL_EVENTS_COLLECTION
+        ? chunkIds.flatMap((id, index) => (
+          meetingRevision || (emailSignups === false && draftSnaps[index].exists
+            && publishChangesNews(liveSnaps[index].data(), draftSnaps[index].data(), nowMs))
+            ? [db.collection(EVENT_PRIVATE).doc(id)] : []
+        )) : [];
+      const privateSnaps = new Map(privateRefs.length
+        ? (await db.getAll(...privateRefs)).map((snap) => [snap.id, snap]) : []);
       const alreadyLive = chunkIds.filter((id, j) => draftSnaps[j].exists
         && isAlreadyLive(draftSnaps[j].data(), liveSnaps[j].exists ? liveSnaps[j].data() : null));
       // A draft saved after the admin reviewed it is not published (#1790):
@@ -557,8 +567,10 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
         ? { set: (...args) => writes.push(['set', args]), update: (...args) => writes.push(['update', args]) }
         : db.batch();
       const chunkPublished = [];
+      const unchanged = [];
       const attemptSkipped = [];
       const keptIds = [];
+      let meetingUpdated = false;
       let dirtyPublished = 0;
       const publishedAt = new Date(now());
       const conflicted = (docId, j) => unreviewed(docId, j) || (prevTimes.has(docId)
@@ -577,8 +589,19 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
         }
         // Checked before a conflict: a concurrent publish of the same draft
         // fails this attempt's precondition, and the retry finds it live.
-        if (alreadyLive.includes(docId)) continue;
-        if (conflicted(docId, j)) {
+        const live = liveSnaps[j].exists ? liveSnaps[j].data() : null;
+        const draft = draftSnaps[j].data();
+        const meetingSnap = privateSnaps.get(docId);
+        const meeting = meetingSnap?.data();
+        const pendingMeeting = meeting?.draftMeeting;
+        const alreadyPublished = alreadyLive.includes(docId);
+        if (alreadyPublished && (!meetingRevision || meeting?.revision === meetingRevision)) {
+          unchanged.push(docId);
+          continue;
+        }
+        const meetingChanged = meetingRevision && (pendingMeeting?.revision !== meetingRevision
+          || pendingMeeting.expectedRevision !== (meeting.revision ?? null));
+        if (conflicted(docId, j) || meetingChanged) {
           // An editor saved after the admin reviewed this draft, or between
           // our earlier read and its failed commit. Leave the newer draft
           // dirty rather than publishing content the admin never saw; the
@@ -586,13 +609,30 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
           attemptSkipped.push({ docId, reason: 'conflict' });
           continue;
         }
-        const draft = draftSnaps[j].data();
-        if (draft.status === 'dirty') dirtyPublished += 1;
-        const live = liveSnaps[j].exists ? liveSnaps[j].data() : null;
+        if (!alreadyPublished && draft.status === 'dirty') dirtyPublished += 1;
         if (starterOnly && live && await holdsWork(db, [draft])) {
           batch.update(draftRefs[j], { visible: live.visible, status: 'clean', basedOnRevision: live.revision },
             { lastUpdateTime: draftSnaps[j].updateTime });
           attemptSkipped.push({ docId, reason: 'has-content' });
+          continue;
+        }
+        // Both notification triggers read the date and joining details after
+        // they commit together. A second meeting edit invalidates this batch.
+        const privateFields = meetingRevision
+          ? meetingFields(meeting, pendingMeeting, emailSignups, actor, publishedAt) : {};
+        if (collection === SMALL_EVENTS_COLLECTION && publishChangesNews(live, draft, nowMs)) {
+          privateFields.quietEvents = emailSignups === false
+            ? [...(meeting?.quietEvents ?? []), eventNews(live)] : null;
+        }
+        if (Object.keys(privateFields).length > 0) {
+          if (meetingSnap?.exists) batch.update(meetingSnap.ref, privateFields, { lastUpdateTime: meetingSnap.updateTime });
+          else batch.set(db.collection(EVENT_PRIVATE).doc(docId), privateFields, { merge: true });
+        }
+        if (alreadyPublished) {
+          // Keep the reviewed-draft precondition even when only the meeting changes.
+          batch.update(draftRefs[j], { status: draft.status }, { lastUpdateTime: draftSnaps[j].updateTime });
+          unchanged.push(docId);
+          meetingUpdated = true;
           continue;
         }
         // No live doc means first publish OR a recreation after deleteBoth
@@ -616,10 +656,6 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
           { lastUpdateTime: draftSnaps[j].updateTime },
         );
         batch.set(db.collection('cmsVersionHistory').doc(), publication.version);
-        // With the event, so no notice can leave before the choice is stored.
-        if (collection === SMALL_EVENTS_COLLECTION && publishChangesNews(live, draft, now())) {
-          batch.set(db.collection('event_private').doc(docId), { quietEvent: emailSignups === false ? eventNews(draft) : null }, { merge: true });
-        }
         keptIds.push(docId);
         chunkPublished.push(docId);
       }
@@ -672,7 +708,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
           {
             progress: {
               [collection]: {
-                published: [...published, ...chunkPublished, ...alreadyLive],
+                published: [...published, ...chunkPublished, ...unchanged],
                 skipped: [...skipped, ...attemptSkipped],
                 chunksCommitted: chunksCommitted + 1,
               },
@@ -693,8 +729,8 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
             }
             for (const [write, args] of writes) tx[write](...args);
           });
-        } else if (chunkPublished.length > 0 || queueRef) await batch.commit();
-        published.push(...chunkPublished, ...alreadyLive);
+        } else if (chunkPublished.length > 0 || meetingUpdated || queueRef) await batch.commit();
+        published.push(...chunkPublished, ...unchanged);
         skipped.push(...attemptSkipped);
         chunksCommitted += 1;
         break;
@@ -712,7 +748,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
         // with content goes again, because its draft was not put back yet.
         const again = attemptSkipped.filter(({ reason }) => reason === 'has-content').map(({ docId }) => docId);
         skipped.push(...attemptSkipped.filter(({ docId }) => !again.includes(docId)));
-        chunkIds = [...keptIds, ...alreadyLive, ...again];
+        chunkIds = [...keptIds, ...unchanged, ...again];
       }
     }
   }

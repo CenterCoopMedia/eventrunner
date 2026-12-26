@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createSaveEventMeetingHandler } = require('./meeting.cjs');
+const { meetingNews } = require('./eventEmail.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
 const bootstrap = { adminEmails: ['operator@example.test'], staffEmails: ['staff@example.test'] };
@@ -78,7 +79,7 @@ test('a save needs staff, an event that exists and a safe link', async () => {
   assert.equal(db.read('event_private', 'webinar'), undefined);
 });
 
-test('a new link asks about the email when people are signed up, and stores the answer', async () => {
+test('new joining details ask about the email when people are signed up, and store the answer', async () => {
   const live = { title: 'Webinar', format: 'online', endsAt: '2028-01-01T00:00:00.000Z' };
   const db = eventDb({ 'cmsEvents/webinar': live, 'event_signup_totals/webinar': { registered: 24 } });
   const asked = await save(db, { joinUrl: LINK });
@@ -87,20 +88,48 @@ test('a new link asks about the email when people are signed up, and stores the 
   assert.equal(db.read('event_private', 'webinar'), undefined);
   assert.equal((await save(db, { joinUrl: LINK, emailSignups: 'no' })).statusCode, 400);
 
-  const { revision } = (await save(db, { joinUrl: LINK, emailSignups: false })).body;
-  assert.equal(db.read('event_private', 'webinar').quietLink, true);
-  await db.collection('event_private').doc('webinar').update({ quietEvent: 'cancelled' });
-  const notes = await save(db, { joinUrl: LINK, joinNotes: 'Passcode 9', expectedRevision: revision });
-  assert.equal(notes.statusCode, 200, 'notes are text, so they send nothing and ask nothing');
-  assert.deepEqual([db.read('event_private', 'webinar').quietLink, db.read('event_private', 'webinar').quietEvent], [true, 'cancelled']);
-  await save(db, { joinUrl: `${LINK}2`, expectedRevision: notes.body.revision, emailSignups: true });
-  assert.equal(db.read('event_private', 'webinar').quietLink, false);
+  const stored = () => db.read('event_private', 'webinar');
+  let { revision } = (await save(db, { joinUrl: LINK, emailSignups: false })).body;
+  assert.deepEqual(stored().quietLinks, [meetingNews(null)]);
+  await db.collection('event_private').doc('webinar').update({ quietEvents: ['cancelled'] });
+
+  // New notes can be a corrected spelling or a new passcode, so the question says that only they changed.
+  const passcode = { joinUrl: LINK, joinNotes: 'Passcode 9', expectedRevision: revision };
+  assert.deepEqual((await save(db, passcode)).body.error.signups, [{ eventId: 'webinar', count: 24, notesOnly: true }]);
+  const before = meetingNews(stored());
+  revision = (await save(db, { ...passcode, emailSignups: false })).body.revision;
+  assert.equal(meetingNews(stored()), before, 'notes that nobody gets by email are not news');
+  assert.deepEqual([stored().quietLinks, stored().quietEvents], [[meetingNews(null)], ['cancelled']]);
+  revision = (await save(db, { joinUrl: LINK, joinNotes: 'Passcode 10', expectedRevision: revision, emailSignups: true })).body.revision;
+  assert.notEqual(meetingNews(stored()), before);
+  assert.equal(stored().quietLinks, null);
+
+  const [link, notes] = [`${LINK}2`, 'Passcode 10'];
+  const known = meetingNews(stored());
+  revision = (await save(db, { joinUrl: link, joinNotes: notes, expectedRevision: revision, emailSignups: false })).body.revision;
+  assert.deepEqual(stored().quietLinks, [known]);
+  await save(db, { joinUrl: `${LINK}3`, joinNotes: notes, expectedRevision: revision, emailSignups: true });
+  assert.equal(stored().quietLinks, null);
 });
 
-test('a link that nobody gets an email about needs no answer', async () => {
+test('staging a link for publish leaves the current link alone and can be retried', async () => {
+  const db = eventDb();
+  const body = { joinUrl: LINK, stageForPublish: true };
+  const staged = (await save(db, body)).body.stagedRevision;
+  assert.match(staged, /^[0-9a-f]{16}$/);
+  assert.equal((await save(db, body)).body.stagedRevision, staged);
+  assert.deepEqual(db.read('event_private', 'webinar'), {
+    draftMeeting: { joinUrl: LINK, joinNotes: null, revision: staged, expectedRevision: null },
+  });
+  await save(db, { joinUrl: `${LINK}2` });
+  assert.equal(db.read('event_private', 'webinar').draftMeeting, null);
+});
+
+test('details that nobody gets an email about need no answer', async () => {
   const live = { title: 'Webinar', format: 'online', endsAt: '2028-01-01T00:00:00.000Z' };
   for (const [event, registered] of [[live, 0], [{ ...live, cancelled: true }, 3], [{ ...live, format: 'in_person' }, 3], [{ ...live, endsAt: '2020-01-01T00:00:00.000Z' }, 3]]) {
     const db = eventDb({ 'cmsEvents/webinar': event, 'event_signup_totals/webinar': { registered } });
-    assert.equal((await save(db, { joinUrl: LINK })).statusCode, 200);
+    const { revision } = (await save(db, { joinUrl: LINK })).body;
+    assert.equal((await save(db, { joinUrl: LINK, joinNotes: 'Passcode 9', expectedRevision: revision })).statusCode, 200);
   }
 });

@@ -6,9 +6,11 @@
  *
  * WHAT A PERSON WAS TOLD. A sign-up's `told` names the last news its holder
  * got: `cancelled`, or a phase, a hash of the time and the place, and a hash
- * of the meeting link. `newsKey` is that value for the event as it is now, so
- * a sign-up whose `told` differs is one that events/notices.cjs looks at.
- * Text edits are not news, and the joining notes are text.
+ * of the joining details. `newsKey` is that value for the event as it is now,
+ * so a sign-up whose `told` differs is one that events/notices.cjs looks at.
+ * Text edits are not news. New joining notes are news only when the organizer
+ * chose to email them, because a corrected spelling and a new passcode look
+ * the same here.
  */
 
 const crypto = require('node:crypto');
@@ -42,6 +44,12 @@ function eventNews({ cancelled, startsAt, endsAt, timezone, format, venueName, v
   return cancelled ? 'cancelled' : hashOf([startsAt, endsAt, timezone, format, venueName ?? null, venueAddress ?? null]);
 }
 
+/** The part of the news that a save of the joining details can change: the link, and the last notes that were to be emailed. */
+function meetingNews(meeting) {
+  const joinUrl = meeting?.joinUrl ?? null;
+  return hashOf(meeting?.emailedNotes ? [joinUrl, meeting.emailedNotes] : joinUrl);
+}
+
 /**
  * @returns {string} what somebody who has all the news about the event was
  *   told. The reminders run once an hour, so `soon` starts two hours before:
@@ -51,7 +59,7 @@ function newsKey(event, meeting, nowMs) {
   if (event.cancelled) return 'cancelled';
   const left = Date.parse(event.startsAt) - nowMs;
   const phase = left > DAY_MS ? 'planned' : left > 2 * HOUR_MS ? 'day' : 'soon';
-  return `${phase}:${eventNews(event)}:${hashOf(meeting?.joinUrl ?? null)}`;
+  return `${phase}:${eventNews(event)}:${meetingNews(meeting)}`;
 }
 
 /** The start and end on the event's own clock, with the zone named once. */
@@ -284,4 +292,4 @@ function eventEmailFrom(config) {
   return { email: config?.event?.sender?.email, name: organizerName(config) };
 }
 
-module.exports = { CANCEL_PATH, eventNews, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, organizerFrame, frameTokens, eventTokens, eventEmailFrom, eventEmailProblem, sendEventEmail };
+module.exports = { CANCEL_PATH, eventNews, meetingNews, newsKey, eventWhen, eventWhere, cancelUrl, eventIcs, icsAttachment, organizerFrame, frameTokens, eventTokens, eventEmailFrom, eventEmailProblem, sendEventEmail };

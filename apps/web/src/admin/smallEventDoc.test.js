@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  changedSmallEventFields, meetingLinkIn, mergeSmallEventRevisions, smallEventFields, smallEventForm, smallEventFormErrors, withStart, withoutMeetingLink,
+  changedSmallEventFields, meetingLinkIn, mergeSmallEventRevisions, smallEventFields, smallEventForm, smallEventFormErrors, withEnd, withStart, withoutMeetingLink,
 } from './smallEventDoc.js';
 
 const at = (iso) => new Date(iso).toISOString();
@@ -50,6 +50,19 @@ describe('small event form', () => {
     expect(withStart({ startsAt: null, endsAt: null }, at('2027-01-14T19:00Z')).endsAt).toBe(at('2027-01-14T20:00Z'));
     expect(withStart({ ...EVENT, endsAt: at('2027-01-14T21:30Z') }, at('2027-02-01T19:00Z')).endsAt).toBe(at('2027-02-01T21:30Z'));
     expect(withStart(EVENT, null)).toMatchObject({ startsAt: null, endsAt: EVENT.endsAt });
+  });
+
+  it('keeps the length of the event while a start is typed digit by digit, or cleared and typed again', () => {
+    const form = smallEventForm(EVENT);
+    // What EventDateTimeField gives for the years 0002, 0020, 0202 and 2027.
+    const typed = [null, null, '0202-01-21T18:56:02.000Z', at('2027-01-21T19:00Z')].reduce(withStart, form);
+    expect(typed).toMatchObject({ startsAt: at('2027-01-21T19:00Z'), endsAt: at('2027-01-21T20:00Z') });
+    expect(withStart(withStart(form, null), at('2027-01-07T19:00Z')).endsAt).toBe(at('2027-01-07T20:00Z'));
+    // The old start typed back leaves nothing to save.
+    expect(changedSmallEventFields(withStart(withStart(form, null), EVENT.startsAt), form).size).toBe(0);
+    // An end chosen meanwhile stays.
+    const chosen = withStart(withEnd(withStart(form, null), at('2027-02-02T22:00Z')), at('2027-02-02T19:00Z'));
+    expect(chosen.endsAt).toBe(at('2027-02-02T22:00Z'));
   });
 });
 
