@@ -154,8 +154,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
   const { text, language } = usePublicLanguage();
   const { user, signInWithGoogle, sendOtpCode, verifyOtpCode } = useAuth();
   const { showToast } = useToast();
-  const location = useLocation();
-  const stepKey = signInStepKey(user?.uid, location.pathname, location.key);
+  const stepKey = signInStepKey(user?.uid, useLocation().pathname);
   const [restored] = useState(() => allowEmailCode ? readSignInStep(stepKey) : null);
   // The email-code requests are attested; start reCAPTCHA while the reader types.
   useEffect(() => { if (allowEmailCode) prepareAppCheck(); }, [allowEmailCode]);
@@ -177,10 +176,10 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
   const pendingSend = useRef(null);
 
   useLayoutEffect(() => {
-    const url = window.location.href;
+    const page = window.location.pathname;
     return () => {
       pendingSend.current = null;
-      if (window.location.href !== url) dropSignInStep(stepKey);
+      if (window.location.pathname !== page) dropSignInStep(stepKey);
     };
   }, [stepKey]);
 
@@ -207,7 +206,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
 
   async function requestCode(event) {
     event.preventDefault();
-    if (busy || pendingSend.current) return;
+    if (busy === 'verify' || pendingSend.current) return;
     setError(null);
     setRateLimitMessage(null);
     const address = email.trim();
@@ -277,7 +276,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
 
   async function submitCode(event) {
     event.preventDefault();
-    if (busy || pendingSend.current) return;
+    if (busy === 'verify' || pendingSend.current) return;
     setError(null);
     const digits = code.trim();
     if (!/^\d{6}$/.test(digits)) {
@@ -302,7 +301,6 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
   }
 
   async function googleSignIn() {
-    if (busy || pendingSend.current) return;
     setError(null);
     setLinkNotice(false);
     setBusy('google');
@@ -363,7 +361,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
         <button
           type="button"
           onClick={googleSignIn}
-          disabled={Boolean(busy)}
+          disabled={busy === 'google'}
           className={secondaryButtonClass}
         >
           {busy === 'google' ? text('Waiting for Google…', 'Esperando a Google…') : text('Continue with Google', 'Continuar con Google')}
@@ -407,7 +405,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
               errorRef={errorRef}
             />
           )}
-          <button type="submit" disabled={Boolean(busy)} className={primaryButtonClass}>
+          <button type="submit" disabled={busy === 'send' || busy === 'verify'} className={primaryButtonClass}>
             {busy === 'send' ? text('Sending code…', 'Enviando el código…') : text('Email me a code', 'Enviarme un código por correo')}
           </button>
           <p role="status" className="font-data text-caption text-text-secondary">
@@ -469,7 +467,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
           )}
           <button
             type="submit"
-            disabled={Boolean(busy)}
+            disabled={busy === 'verify' || busy === 'send'}
             className={primaryButtonClass}
           >
             {busy === 'verify' ? text('Signing in…', 'Iniciando sesión…') : text('Sign in', 'Iniciar sesión')}
@@ -489,14 +487,14 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
             <button
               type="button"
               onClick={requestCode}
-              disabled={Boolean(busy)}
+              disabled={busy === 'send' || busy === 'verify'}
               className={linkButtonClass}
             >
               {busy === 'send' ? text('Sending code…', 'Enviando el código…') : text('Email me a new code', 'Enviarme un código nuevo')}
             </button>
             <button
               type="button"
-              disabled={busy === 'verify' || busy === 'google'}
+              disabled={busy === 'verify'}
               onClick={() => {
                 if (pendingSend.current) {
                   pendingSend.current = null;

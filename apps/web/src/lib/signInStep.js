@@ -12,7 +12,7 @@ import { eventStorageKey } from './eventBrowserState.js';
 const PREFIX = eventStorageKey('sign-in-step:');
 const ownerPrefix = (uid) => `${PREFIX}${encodeURIComponent(uid ?? '')}:`;
 
-export const signInStepKey = (uid, page, entry) => `${ownerPrefix(uid)}${entry}:${page}`;
+export const signInStepKey = (uid, page) => `${ownerPrefix(uid)}${page}`;
 
 /** The step kept under this key after a reload or a discarded tab. */
 export function readSignInStep(key) {

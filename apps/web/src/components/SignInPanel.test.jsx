@@ -138,6 +138,30 @@ describe('the code step after a reload', () => {
     expect(sessionStorage).toHaveLength(0);
   });
 
+  it('keeps a pending request and its code step when changing the page language', async () => {
+    let finishRequest;
+    auth.value.sendOtpCode.mockImplementationOnce(() => new Promise((resolve) => { finishRequest = resolve; }));
+    window.history.replaceState(null, '', '/tickets');
+    try {
+      render(
+        <BrowserRouter>
+          <SignInPanel />
+          <Link to="?lang=es">Español</Link>
+          <Link to="?lang=en">English</Link>
+        </BrowserRouter>,
+      );
+      fireEvent.change(screen.getByLabelText('Email address'), { target: { value: EMAIL } });
+      press('Email me a code');
+      fireEvent.click(screen.getByRole('link', { name: 'Español' }));
+      await act(async () => finishRequest({ challengeId: 'c1', expiresInMinutes: 10 }));
+      expect(codeField()).toBeVisible();
+      fireEvent.click(screen.getByRole('link', { name: 'English' }));
+      expect(sessionStorage).toHaveLength(1);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('ignores a resend that arrives after choosing a different email', async () => {
     await askForCode();
     let finishResend;

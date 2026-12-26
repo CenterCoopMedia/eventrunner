@@ -144,8 +144,8 @@ describe('same-account OTP credential refresh', () => {
 
   it('forgets a signed-out reader’s code step once they are signed in another way, and every step at a sign-out', async () => {
     const step = { challengeId: 'c1', email: UNVERIFIED.email, expiresAt: Date.now() + 60_000 };
-    const signedOut = signInStepKey(null, '/signin', 'default');
-    const own = signInStepKey(UNVERIFIED.uid, '/ticket/claim', 'default');
+    const signedOut = signInStepKey(null, '/signin');
+    const own = signInStepKey(UNVERIFIED.uid, '/ticket/claim');
     auth.currentUser = null;
     saveSignInStep(signedOut, step);
     renderAuth();
