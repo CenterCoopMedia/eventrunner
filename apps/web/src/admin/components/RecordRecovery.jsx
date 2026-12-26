@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAdminApi } from '../adminApi.js';
+import { listWords } from '../listWords.js';
 
 export function restoreLimitFor(collection) {
   if (collection === 'cmsSchedule') return 'Restoring the session does not restore its materials.';
@@ -12,6 +13,19 @@ export function restoreLimitFor(collection) {
 /** What staff do next after a deleted record is back, or ''. */
 export function afterRestoreFor(collection) {
   return collection === 'cmsEvents' ? ' If people join online, add the meeting link again.' : '';
+}
+
+/** What the save left out of a restored session because it is gone (cmsCreateContent and cmsUpdateContent `leftOut`), or ''. */
+export function leftOutWords(leftOut) {
+  const { speakers = 0, place, location, track, parent } = leftOut ?? {};
+  const gone = [
+    speakers > 0 ? `${speakers} ${speakers === 1 ? 'speaker who was' : 'speakers who were'} deleted` : null,
+    place ? 'a room that was removed' : null,
+    track ? 'a track that was removed' : null,
+    parent ? 'the session it was part of, which was deleted' : null,
+  ].filter(Boolean);
+  if (gone.length === 0) return '';
+  return ` Restored without ${listWords(gone)}.${location ? ` The session’s location text still says “${location}”.` : ''}`;
 }
 
 // Mounted only inside an open delete confirmation. A draft with no live

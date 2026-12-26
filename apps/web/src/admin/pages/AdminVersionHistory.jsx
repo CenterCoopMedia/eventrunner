@@ -47,7 +47,8 @@ import { versionListPath, versionRecordName } from './versionDisplay.js';
 import VersionEntry, { plural } from '../components/VersionEntry.jsx';
 import { deadMatter } from '../recordState.js';
 import { useAdminRecords } from '../useAdminRecords.js';
-import { afterRestoreFor, restoreLimitFor } from '../components/RecordRecovery.jsx';
+import { afterRestoreFor, leftOutWords, restoreLimitFor } from '../components/RecordRecovery.jsx';
+import { plannerMessage } from '../plannerErrors.js';
 import {
   collectionChoice,
   formatClock,
@@ -77,7 +78,7 @@ function RestoreConfirm({ entry, removed, collection, busy, disabled, error, onC
       </p>
       {error ? (
         <div ref={errorRef} tabIndex={-1}>
-          <Notice tone="error" message="This version could not be restored. Try again or edit the current draft." />
+          <Notice tone="error" message={error} />
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-xs">
@@ -297,10 +298,16 @@ export default function AdminVersionHistory() {
         // The restored draft's stamp: Publish sends it, so a later save by
         // someone else is not published unseen (#1790).
         savedAt: saved?.savedAt,
+        leftOut: saved?.leftOut,
       });
       setNoticeFocus((value) => value + 1);
     } catch (err) {
-      if (isCurrent()) setRestoreError({ revision: entry.revision, error: err });
+      if (isCurrent()) {
+        setRestoreError({
+          revision: entry.revision,
+          message: `The restore did not finish. ${plannerMessage(err?.fieldErrors?.[0]?.message ?? err?.message)}`,
+        });
+      }
     } finally {
       if (isCurrent()) {
         mutationRef.current = null;
@@ -409,7 +416,7 @@ export default function AdminVersionHistory() {
         : `The site still shows version ${notice.liveRevision} until you publish.`;
     noticeBody = (
       <div className="flex flex-col items-start gap-xs">
-        <Notice tone="info" message={`Version ${notice.revision} is now the draft. ${site}${notice.liveRevision === null ? afterRestoreFor(choice.id) : ''}`} />
+        <Notice tone="info" message={`Version ${notice.revision} is now the draft. ${site}${leftOutWords(notice.leftOut)}${notice.liveRevision === null ? afterRestoreFor(choice.id) : ''}`} />
         <button
           type="button"
           className={primaryButtonClass}
@@ -489,7 +496,7 @@ export default function AdminVersionHistory() {
                     />
                     {restoreError?.revision === entry.revision ? (
                       <div ref={dirtyErrorRef} tabIndex={-1}>
-                        <Notice tone="error" message="This version could not be restored. Try again or edit the current draft." />
+                        <Notice tone="error" message={restoreError.message} />
                       </div>
                     ) : null}
                   </div>
@@ -500,7 +507,7 @@ export default function AdminVersionHistory() {
                     collection={choice.id}
                     busy={restoringRevision === entry.revision}
                     disabled={publishing || (restoringRevision !== null && restoringRevision !== entry.revision)}
-                    error={restoreError?.revision === entry.revision ? restoreError.error : null}
+                    error={restoreError?.revision === entry.revision ? restoreError.message : null}
                     onConfirm={() => restore(entry)}
                     onCancel={cancelRestore}
                     headingRef={confirmHeadingRef}
