@@ -21,7 +21,9 @@ numbers that code comments, tests and the changelog cite.
 4. **Attendee questions.** A standard set plus at most 10 custom questions. Answers are private
    to staff and the attendee, kept per attendee rather than per buyer, and access and dietary
    answers are treated as sensitive.
-5. **Checkout and registration.** Attendees answer inside the checkout stepper, per ticket.
+5. **Checkout and registration.** The buyer answers inside the checkout stepper, per ticket.
+   Checkout never asks photo consent or the attendee directory, because a buyer cannot consent
+   for a guest. The signed-in ticket holder answers those after the claim.
    Eventbrite, imported and ticketless events use a short **Complete your registration**
    stepper instead. Answers always belong to an account.
 6. **Promo codes.** Event Runner computes the discount on the server, inside the reservation

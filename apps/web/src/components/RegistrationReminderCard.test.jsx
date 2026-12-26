@@ -66,6 +66,31 @@ describe('RegistrationReminderCard', () => {
     expect(screen.getByText('Your answers could not be checked.')).toBeInTheDocument();
   });
 
+  it('asks again while a saved record lacks a required answer', () => {
+    state = {
+      ...state, targets: [TARGETS[0]], form: { standard: { organization: { enabled: true }, dietary: { enabled: true, required: true } } },
+      saved: { t1: { answers: { organization: 'Example News' }, answerRevision: 1, updatedBy: 'import' } },
+    };
+    renderCard();
+    expect(screen.getByText('The organizers have a few questions for you.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Answer the questions' })).toBeInTheDocument();
+  });
+
+  it('asks for an optional photo consent after a claim, until the holder has saved', () => {
+    const record = { answers: { organization: 'Example News' }, updatedBy: 'checkout' };
+    state = { ...state, targets: [TARGETS[0]], form: { standard: { organization: { enabled: true }, photoConsent: { enabled: true } } }, saved: { t1: record } };
+    const { unmount } = renderCard();
+    expect(screen.getByRole('link', { name: 'Answer the questions' })).toBeInTheDocument();
+    unmount();
+    state = { ...state, saved: { t1: { ...record, answerRevision: 1, updatedBy: 'staff@example.test' } } };
+    const corrected = renderCard();
+    expect(screen.getByRole('link', { name: 'Answer the questions' })).toBeInTheDocument();
+    corrected.unmount();
+    state = { ...state, saved: { t1: { ...record, answerRevision: 2, holderAsked: ['photoConsent'], updatedBy: 'staff@example.test' } } };
+    renderCard();
+    expect(screen.getByText('You answered the organizers’ questions.')).toBeInTheDocument();
+  });
+
   it('is hidden until the form is known and when it asks nothing', () => {
     state = { status: 'loading', questionCount: 0, targets: [], saved: {} };
     const waiting = vi.fn();

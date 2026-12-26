@@ -7,7 +7,7 @@ const {
   CURRENCY_EXPONENTS, validateTicketCatalog, publishedTicketCatalog, validateCheckoutRequest, isCommerceRequestId, isCommerceOrderId, isSalesWindowOpen,
   isSettlingPayment, emailMatchesEndings, emailEndingsText,
 } = require('shared/ticketCommerce');
-const { answeredQuestions, checkAnswers, readRegistrationForm } = require('shared/registrationForm');
+const { answeredQuestions, checkAnswers, formForOthers, readRegistrationForm } = require('shared/registrationForm');
 const { getEventPhase } = require('shared/config');
 const { verifyAuthToken } = require('../core/auth.cjs');
 const { promoRef, releasedPromoUse, takePromoCheck } = require('./promoCodes.cjs');
@@ -16,6 +16,7 @@ const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { hasDayLeft } = require('./ticketArrivals.cjs');
 const { accountsDeletedOn } = require('shared/config/lifecycle');
 const { stripeErrorDetails, isRefusal } = require('./stripeErrors.cjs');
+const { holderAnswers } = require('./ticketAnswers.cjs');
 const { sendError, methodNotAllowed } = require('../core/errors.cjs');
 const {
   CATALOG, CONNECTION, INVENTORY, ORDERS, ATTEMPTS, CURRENT, HOLD_MS, SAFE_RETRY_MS,
@@ -95,15 +96,18 @@ function compTypeNow(catalog, request) {
 /**
  * Answers given at checkout (ADR 0008 §5), checked against the live form.
  * Returns the checked answers per seat (null when a seat has none to keep).
+ * Each holder answers the photo and directory questions after the claim, so
+ * checkout never requires them and drops an answer that a page still sends.
  */
 function checkSeatAnswers(request, form) {
   if (request.formRevision !== form.revision) {
     throw new CommerceError('form-changed', 'The registration questions changed. Reload the page to see the current questions.', 409);
   }
+  const asked = formForOthers(form);
   const errors = [];
   const perSeat = request.lines.map((line, lineIndex) => line.attendees.map((person, seatIndex) => {
     if (person.answers === undefined) return null;
-    const checked = checkAnswers(person.answers, form);
+    const checked = checkAnswers(holderAnswers(person.answers), asked);
     if (!checked.ok) {
       for (const [id, message] of Object.entries(checked.errors)) errors.push(`lines.${lineIndex}.attendees.${seatIndex}.answers.${id}: ${message}`);
       return null;

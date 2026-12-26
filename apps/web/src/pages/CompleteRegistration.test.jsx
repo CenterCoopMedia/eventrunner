@@ -10,7 +10,8 @@ import { LanguageContext, englishLanguage } from '../contexts/PublicLanguageCont
 let authValue;
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => authValue }));
 let event = { id: 'ev' };
-vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: event }) }));
+let features;
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: event, features }) }));
 let profile;
 vi.mock('../contexts/ProfileContext.jsx', () => ({ useProfile: () => ({ profile }) }));
 vi.mock('../lib/useDocumentTitle.js', () => ({ useDocumentTitle: () => {} }));
@@ -73,6 +74,7 @@ beforeEach(() => {
   sessionStorage.clear();
   authValue = { user: { uid: 'u1', emailVerified: true, getIdToken: async () => 'tok' }, loading: false };
   currentForm = FORM;
+  features = { publicAttendeeProfiles: true };
   profile = { profileVisibility: 'attendees_only' };
   provider = 'stripe';
   tickets = TICKETS;
@@ -382,6 +384,33 @@ describe('CompleteRegistration', () => {
     expect(screen.getByText('Yes')).toBeInTheDocument();
   });
 
+  it('saves after staff rename a choice the attendee picked, and says that the choice is gone', async () => {
+    tickets = [TICKETS[0]];
+    currentForm = { standard: { jobTitle: { enabled: true } }, custom: [
+      { id: 'q_works', kind: 'many_choices', label: 'Which workshops?', choices: ['Audio', 'Video'], required: true },
+      { id: 'q_track', kind: 'one_choice', label: 'Which track?', choices: ['Data', 'Design'], required: false },
+    ], revision: 3 };
+    records.t1 = { answers: { q_works: ['Audio', 'Film'], q_track: 'Maps' }, formRevision: 2, answerRevision: 1 };
+    renderAt();
+    for (const name of ['Which workshops? (required)', 'Which track?']) {
+      expect(await screen.findByRole('group', { name })).toHaveAccessibleDescription('A choice you made is no longer offered.');
+    }
+    expect(screen.getByLabelText('Audio')).toBeChecked();
+    fireEvent.change(screen.getByLabelText('Job title'), { target: { value: 'Editor' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    expect(saveMock.mock.calls[0][0].answers).toEqual({ jobTitle: 'Editor', q_works: ['Audio'] });
+  });
+
+  it('does not count a saved ticket that lacks a required answer as done', async () => {
+    tickets = [TICKETS[0]];
+    records.t1 = { answers: { photoConsent: true }, holderAsked: ['photoConsent'], formRevision: 1, answerRevision: 1 };
+    renderAt('/registration/review');
+    expect(await screen.findByRole('heading', { name: 'Review' })).toBeInTheDocument();
+    expect(screen.queryByText(/Your answers are saved/)).toBeNull();
+    expect(screen.getByRole('link', { name: /Your answers/ })).toHaveTextContent('To do');
+  });
+
   it.each([
     ['left blank keeps the earlier answer under its earlier words', false, []],
     ['answered again records the new words, even with the same answer', true, ['photoConsent']],
@@ -389,7 +418,7 @@ describe('CompleteRegistration', () => {
     tickets = [TICKETS[0]];
     currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: 'May we film you?' } } };
     records.t1 = {
-      answers: { organization: 'Example News', photoConsent: true }, formRevision: 1, answerRevision: 1,
+      answers: { organization: 'Example News', photoConsent: true }, holderAsked: ['photoConsent'], formRevision: 1, answerRevision: 1,
       questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May the organizers photograph you and use the photos?', help: '', kind: 'yes_no', choices: [] }],
     };
     renderAt();
@@ -407,7 +436,7 @@ describe('CompleteRegistration', () => {
     tickets = [TICKETS[0]];
     currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: 'May we film you?' } } };
     records.t1 = {
-      answers: { organization: 'Example News', photoConsent: true }, formRevision: 1, answerRevision: 1,
+      answers: { organization: 'Example News', photoConsent: true }, holderAsked: ['photoConsent'], formRevision: 1, answerRevision: 1,
       questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May the organizers photograph you and use the photos?', help: '', kind: 'yes_no', choices: [] }],
     };
     const first = renderAt();
@@ -428,7 +457,7 @@ describe('CompleteRegistration', () => {
     const asked = 'May the organizers photograph you and use the photos?';
     currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: asked } } };
     records.t1 = {
-      answers: { organization: 'Example News', photoConsent: true }, formRevision: 2, answerRevision: 1,
+      answers: { organization: 'Example News', photoConsent: true }, holderAsked: ['photoConsent'], formRevision: 2, answerRevision: 1,
       questions: [{ id: 'photoConsent', name: 'Photo consent', label: asked, help: '', kind: 'yes_no', choices: [] }],
     };
     saveMock.mockRejectedValueOnce(apiError('form-changed', 'The questions changed.'));
@@ -451,7 +480,7 @@ describe('CompleteRegistration', () => {
     const asked = 'May the organizers photograph you and use the photos?';
     currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: 'May we film you?' } } };
     records.t1 = {
-      answers: { organization: 'Example News', photoConsent: true }, formRevision: 2, answerRevision: 1,
+      answers: { organization: 'Example News', photoConsent: true }, holderAsked: ['photoConsent'], formRevision: 2, answerRevision: 1,
       questions: [{ id: 'photoConsent', name: 'Photo consent', label: asked, help: '', kind: 'yes_no', choices: [] }],
     };
     saveMock.mockRejectedValueOnce(apiError('form-changed', 'The questions changed.'));
@@ -479,7 +508,7 @@ describe('CompleteRegistration', () => {
     currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: firstShown } } };
     if (savedAnswer !== null) {
       records.t1 = {
-        answers: { organization: 'Example News', photoConsent: savedAnswer }, formRevision: 2, answerRevision: 1,
+        answers: { organization: 'Example News', photoConsent: savedAnswer }, holderAsked: ['photoConsent'], formRevision: 2, answerRevision: 1,
         questions: [{ id: 'photoConsent', name: 'Photo consent', label: asked, help: '', kind: 'yes_no', choices: [] }],
       };
     }
@@ -523,6 +552,22 @@ describe('CompleteRegistration', () => {
     expect(screen.getByText('Do not list me')).toBeVisible();
   });
 
+  it('asks the holder about photos and offers only available directory choices', async () => {
+    features = {};
+    tickets = [TICKETS[0]];
+    currentForm = { ...FORM, standard: { ...FORM.standard, directoryListing: { enabled: true } } };
+    records.t1 = { answers: { organization: 'Acme', photoConsent: true }, holderAsked: [], formRevision: 2, answerRevision: 1 };
+    renderAt('/registration/answers-1');
+    expect(await screen.findByRole('radio', { name: 'Yes' })).not.toBeChecked();
+    expect(screen.queryByRole('radio', { name: 'Yes, list me in the public attendee directory' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'No' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Do not list me' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledWith(expect.objectContaining({
+      answers: { organization: 'Acme', photoConsent: false, directoryListing: 'private' },
+    })));
+  });
+
   it('shows a link in saved help text as a new-tab link on the review', async () => {
     currentForm = { standard: {}, custom: [{ id: 'q_rules', kind: 'yes_no', label: 'I agree to the rules', help: 'Read the [Code of Conduct](https://example.org/coc).', choices: [], required: true }], revision: 2 };
     saveMock.mockImplementation(async (request) => receipt(request));
@@ -555,7 +600,7 @@ describe('CompleteRegistration', () => {
   it('never says that all answers are saved while it reads the missing tickets again', async () => {
     authValue = { ...authValue, accountLinks: { pending: true } };
     tickets = [TICKETS[0]];
-    records.t1 = { answers: { organization: 'Acme' }, formRevision: 2, answerRevision: 1 };
+    records.t1 = { answers: { organization: 'Acme' }, formRevision: 2, answerRevision: 1, holderAsked: ['photoConsent'] };
     const page = () => (
       <MemoryRouter initialEntries={['/registration/review']}>
         <Routes><Route path="/registration/:stepSlug" element={<CompleteRegistration />} /></Routes>

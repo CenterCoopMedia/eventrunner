@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
 const {
-  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, savedAnswerRecord, askedWording, helpTextParts, questionOrder, rewordedConsent,
+  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, savedAnswerRecord, askedWording, helpTextParts, questionOrder, rewordedConsent, offeredAnswers, registrationAnswered,
   MAX_CUSTOM_QUESTIONS, STANDARD_IDS,
 } = require('./registrationForm.cjs');
 
@@ -438,4 +438,37 @@ test('reading the form in the other language never asks for a consent again (iss
   const reworded = validateRegistrationForm({ standard: { photoConsent: { enabled: true, label: 'May we film you?' }, directoryListing: { enabled: true } } }).form;
   assert.deepEqual(rewordedConsent(reworded, spanish), ['photoConsent']);
   assert.deepEqual(rewordedConsent(reworded, english), ['photoConsent']);
+});
+
+test('earlier answers keep only the questions and the choices the form still offers', () => {
+  const form = validateRegistrationForm({ standard: { organization: { enabled: true } }, custom: [
+    { id: 'q_works', kind: 'many_choices', label: 'Workshops', choices: ['Audio', 'Video'] },
+    { id: 'q_track', kind: 'one_choice', label: 'Track', choices: ['Data', 'Design'] },
+  ] }).form;
+  assert.deepEqual(offeredAnswers({ organization: 'Example News', jobTitle: 'Editor', q_works: ['Audio', 'Film'], q_track: 'Maps' }, form), {
+    answers: { organization: 'Example News', q_works: ['Audio'] }, withdrawn: ['q_works', 'q_track'],
+  });
+  const current = { q_works: ['Video'], q_track: 'Data' };
+  assert.deepEqual(offeredAnswers(current, form), { answers: current, withdrawn: [] });
+  assert.deepEqual(offeredAnswers(null, form), { answers: {}, withdrawn: [] });
+});
+
+test('a record answers the form once it passes the check and its holder was asked the photo and directory questions', () => {
+  const holder = { uid: 'ada', email: 'Ada@example.test' };
+  const form = { standard: { organization: { enabled: true, required: true }, photoConsent: { enabled: true } } };
+  const answers = { organization: 'Example News' };
+  assert.equal(registrationAnswered(null, form, holder), false);
+  assert.equal(registrationAnswered({ answers: { photoConsent: true }, answerRevision: 2 }, form, holder), false);
+  assert.equal(registrationAnswered({ answers, answerRevision: 1, updatedBy: 'staff@example.test' }, form, holder), false);
+  // The list of what the holder was asked decides, whoever saved last.
+  assert.equal(registrationAnswered({ answers, holderAsked: ['photoConsent'], updatedBy: 'staff@example.test' }, form, holder), true);
+  assert.equal(registrationAnswered({ answers, holderAsked: [], updatedBy: 'ada@example.test' }, form, holder), false);
+  // Without the list, only a last save by the holder shows that they were asked.
+  for (const [updatedBy, answered] of [['checkout', false], ['import', false], ['staff@example.test', false], ['ada@example.test', true], ['ada', true]]) {
+    assert.equal(registrationAnswered({ answers, updatedBy }, form, holder), answered, updatedBy);
+  }
+  assert.equal(registrationAnswered({ answers, updatedBy: 'checkout' }, { standard: { organization: { enabled: true } } }, holder), true);
+  // Answers to other questions, or a choice that is gone, do not reopen a ticket.
+  const custom = [{ id: 'q_works', kind: 'many_choices', label: 'Workshops', choices: ['Audio', 'Video'] }];
+  assert.equal(registrationAnswered({ answers: { ...answers, jobTitle: 'Editor', q_works: ['Film'] }, holderAsked: ['photoConsent'] }, { ...form, custom }, holder), true);
 });

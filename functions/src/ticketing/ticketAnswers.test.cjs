@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { createSaveTicketAnswersHandler } = require('./ticketAnswers.cjs');
 const { claimTicket } = require('./registration.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+const { registrationAnswered } = require('shared/registrationForm');
 
 const bootstrap = { adminEmails: ['operator@example.test'], staffEmails: ['staff@example.test'] };
 const auth = { async verifyIdToken(token) {
@@ -41,6 +42,7 @@ async function save(db, token, body, { event = OPEN_EVENT, features = {}, provid
   return res;
 }
 const ANSWERS = { organization: ' Example News ', dietary: { choices: ['Vegan'] }, directoryListing: 'private', q_shirt: 'M' };
+const { directoryListing: _holderAnswer, ...STAFF_ANSWERS } = ANSWERS;
 
 test('the ticket holder saves checked answers privately, and the directory answer sets the profile', async () => {
   const db = world();
@@ -79,7 +81,7 @@ test('neither an old replay nor a different stale request can overwrite a newer 
   const first = { ticketId: 't-1', formRevision: 4, answers: ANSWERS, expectedAnswerRevision: null, requestId: 'first-save' };
   const stale = { ...first, requestId: 'stale-save' };
   assert.equal((await save(db, 'ada', first)).statusCode, 200);
-  const newer = { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, organization: 'New answer', directoryListing: 'attendees_only' } };
+  const newer = { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, organization: 'New answer' } };
   assert.equal((await save(db, 'staff', newer)).statusCode, 200);
   const writes = db.writes.length;
 
@@ -91,15 +93,17 @@ test('neither an old replay nor a different stale request can overwrite a newer 
   assert.equal(db.writes.length, writes);
   assert.equal(db.read('ticket_answers', 't-1').answers.organization, 'New answer');
   assert.equal(db.read('ticket_answers', 't-1').answerRevision, 2);
-  assert.equal(db.read('users', 'ada').profileVisibility, 'attendees_only');
+  assert.equal(db.read('users', 'ada').profileVisibility, 'private');
 });
 
-test('a public directory answer is stored as chosen, also while public profiles are off', async () => {
-  for (const publicAttendeeProfiles of [false, true]) {
-    const db = world({ 'users/ada': { uid: 'ada', profileVisibility: 'private' } });
-    await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, directoryListing: 'public' } }, { features: { publicAttendeeProfiles } });
-    assert.equal(db.read('users', 'ada').profileVisibility, 'public');
-  }
+test('public listing can be chosen only while enabled and survives a later unrelated edit', async () => {
+  const db = world();
+  const body = { ticketId: 't-1', formRevision: 4, answers: { ...ANSWERS, directoryListing: 'public' } };
+  assert.equal((await save(db, 'ada', body)).statusCode, 400);
+  assert.equal(db.read('users', 'ada').profileVisibility, 'attendees_only');
+  assert.equal((await save(db, 'ada', body, { features: { publicAttendeeProfiles: true } })).statusCode, 200);
+  assert.equal((await save(db, 'ada', { ...body, answers: { ...body.answers, organization: 'Other News' } })).statusCode, 200);
+  assert.equal(db.read('users', 'ada').profileVisibility, 'public');
 });
 
 test('the same directory answer sets the profile when it is chosen again, and otherwise takes the profile setting', async () => {
@@ -187,7 +191,7 @@ test('nobody else may answer for a ticket, and staff may', async () => {
   assert.equal((await save(db, 'bo', { ticketId: 'missing', formRevision: 4, answers: ANSWERS })).statusCode, 403, 'a missing ticket answers like someone else\'s');
   assert.equal((await save(db, null, { ticketId: 't-1', formRevision: 4, answers: ANSWERS })).statusCode, 401);
   assert.equal(db.read('ticket_answers', 't-1'), undefined);
-  assert.equal((await save(db, 'staff', { ticketId: 't-1', formRevision: 4, answers: ANSWERS })).statusCode, 200);
+  assert.equal((await save(db, 'staff', { ticketId: 't-1', formRevision: 4, answers: STAFF_ANSWERS })).statusCode, 200);
   assert.equal(db.read('ticket_answers', 't-1').updatedBy, 'staff@example.test');
 });
 
@@ -196,7 +200,7 @@ test('answers are refused after registration closes, for a changed form, a bad a
   const closed = await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: ANSWERS }, { event: CLOSED_EVENT });
   assert.equal(closed.statusCode, 409);
   assert.equal(closed.body.error.code, 'registration-closed');
-  assert.equal((await save(db, 'staff', { ticketId: 't-1', formRevision: 4, answers: ANSWERS }, { event: CLOSED_EVENT })).statusCode, 200, 'staff can still correct answers');
+  assert.equal((await save(db, 'staff', { ticketId: 't-1', formRevision: 4, answers: STAFF_ANSWERS }, { event: CLOSED_EVENT })).statusCode, 200, 'staff can still correct answers');
   const db2 = world();
   const stale = await save(db2, 'ada', { ticketId: 't-1', formRevision: 3, answers: ANSWERS });
   assert.equal(stale.body.error.code, 'form-changed');
@@ -242,6 +246,94 @@ test('staff answers for an unclaimed ticket wait in a hold and reach the account
   assert.deepEqual([claimed.uid, claimed.answers.q_shirt, claimed.updatedBy], ['bo', 'M', 'staff@example.test']);
   assert.equal(db.read('ticket_answer_holds', id), undefined);
   assert.equal(db.read('ticket_orders', orderId).seats[0].answers, undefined);
+});
+
+test('a claimed ticket with checkout or staff answers still asks its holder the directory question, until they save', async () => {
+  const orderId = `ord_${'b'.repeat(40)}`;
+  const seat = (n) => `${orderId}_0_${n}`;
+  const ticket = (n) => ({ externalId: seat(n), orderId, status: 'valid', claimedByUid: null, email: 'bo@example.test' });
+  const { directoryListing: _holderOnly, ...given } = ANSWERS;
+  const db = world({
+    'config/event': { historicalDemo: false },
+    'users/bo': { uid: 'bo' },
+    [`tickets/${seat(0)}`]: ticket(0),
+    [`tickets/${seat(1)}`]: ticket(1),
+    [`ticket_orders/${orderId}`]: { registrationFormRevision: 4, registrationQuestions: [],
+      seats: [0, 1].map((n) => ({ externalId: seat(n), email: 'bo@example.test', answers: { organization: 'Example News' } })) },
+  });
+  assert.equal((await save(db, 'staff', { ticketId: seat(1), formRevision: 4, answers: given })).statusCode, 200);
+  const holder = { uid: 'bo', email: 'bo@example.test' };
+  for (const id of [seat(0), seat(1)]) {
+    assert.deepEqual(await claimTicket({ db, externalId: id, uid: 'bo', email: 'bo@example.test' }), { claimed: true });
+    assert.equal(registrationAnswered(db.read('ticket_answers', id), FORM, holder), false, id);
+    assert.equal((await save(db, 'staff', { ticketId: id, formRevision: 4, answers: given })).statusCode, 200);
+    assert.equal(registrationAnswered(db.read('ticket_answers', id), FORM, holder), false, 'a staff correction asks the holder nothing');
+    assert.equal((await save(db, 'bo', { ticketId: id, formRevision: 4, answers: given })).statusCode, 200);
+    assert.equal(registrationAnswered(db.read('ticket_answers', id), FORM, holder), true, 'the holder left it blank');
+  }
+});
+
+test('staff who claim a ticket they answered for are still asked the directory question', async () => {
+  const { directoryListing: _holderOnly, ...given } = ANSWERS;
+  const db = world({
+    'config/event': { historicalDemo: false },
+    'users/staff': { uid: 'staff' },
+    'tickets/t-open': { externalId: 't-open', status: 'valid', claimedByUid: null, email: 'staff@example.test' },
+  });
+  await save(db, 'staff', { ticketId: 't-open', formRevision: 4, answers: given });
+  assert.deepEqual(await claimTicket({ db, externalId: 't-open', uid: 'staff', email: 'staff@example.test' }), { claimed: true });
+  assert.equal(registrationAnswered(db.read('ticket_answers', 't-open'), FORM, { uid: 'staff', email: 'staff@example.test' }), false);
+});
+
+test('a holder question that staff turn on later is asked, and a staff correction keeps what the holder was asked', async () => {
+  const holder = { uid: 'ada', email: 'ada@example.test' };
+  const answers = { organization: 'Example News' };
+  const answered = (db, form) => registrationAnswered(db.read('ticket_answers', 't-1'), form, holder);
+  const before = { ...FORM, standard: { ...FORM.standard, directoryListing: { enabled: false } } };
+  const db = world({ 'config/registration_form': before });
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers });
+  assert.equal(answered(db, before), true);
+  assert.equal(answered(db, FORM), false);
+  await db.collection('config').doc('registration_form').set(FORM);
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers });
+  await save(db, 'staff', { ticketId: 't-1', formRevision: 4, answers });
+  assert.equal(answered(db, FORM), true);
+  // A record from before the list, saved by the holder.
+  const old = world({ 'ticket_answers/t-1': { ticketId: 't-1', uid: 'ada', answers, answerRevision: 1, updatedBy: 'ada@example.test' } });
+  await save(old, 'staff', { ticketId: 't-1', formRevision: 4, answers });
+  assert.equal(answered(old, FORM), true);
+});
+
+test('staff cannot choose photo consent for the holder of a claimed ticket', async () => {
+  const form = { ...FORM, standard: { photoConsent: { enabled: true, required: true } } };
+  const db = world({ 'config/registration_form': form });
+  const body = { ticketId: 't-1', formRevision: 4, answers: { photoConsent: false } };
+  assert.equal((await save(db, 'staff', body)).statusCode, 400);
+  assert.equal((await save(db, 'ada', body)).statusCode, 200);
+  assert.equal((await save(db, 'staff', { ...body, answers: { photoConsent: true } })).statusCode, 400);
+  assert.equal((await save(db, 'staff', { ...body, answers: {} })).statusCode, 200);
+  assert.equal(db.read('ticket_answers', 't-1').answers.photoConsent, false);
+});
+
+test('an unrelated account save preserves the original words of an earlier photo answer', async () => {
+  const original = 'May the organizers photograph you and use the photos?';
+  const answers = { organization: 'Example News', photoConsent: false };
+  const db = world({
+    'config/registration_form': { revision: 4, standard: {
+      organization: { enabled: true }, photoConsent: { enabled: true, label: 'May we film you?' },
+    } },
+    'ticket_answers/account-ada': {
+      uid: 'ada', ticketId: null, account: true, answers, updatedBy: 'ada@example.test',
+      questions: [{ id: 'photoConsent', kind: 'yes_no', label: original, choices: [] }],
+    },
+  });
+  const response = await save(db, 'ada', {
+    account: true, formRevision: 4, answers: { ...answers, organization: 'Another Newsroom' },
+  }, { providerName: 'none' });
+  assert.equal(response.statusCode, 200);
+  const saved = db.read('ticket_answers', 'account-ada');
+  assert.equal(saved.answers.photoConsent, false);
+  assert.equal(saved.questions.find(({ id }) => id === 'photoConsent').label, original);
 });
 
 test('staff answers held for one email never pass to another', async () => {

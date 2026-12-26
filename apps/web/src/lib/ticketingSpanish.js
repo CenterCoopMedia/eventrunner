@@ -120,6 +120,7 @@ const ANSWERS = Object.freeze({
   'Choose one of the listed answers.': 'Elige una de las respuestas de la lista.',
   'Choose from the listed answers.': 'Elige entre las respuestas de la lista.',
   'Choose how you appear in the directory.': 'Elige cómo apareces en el directorio.',
+  'Public listing is unavailable. Choose another option.': 'La lista pública no está disponible. Elige otra opción.',
   'Choose your dietary needs.': 'Elige tus necesidades alimentarias.',
   'Describe your other dietary need.': 'Describe tu otra necesidad alimentaria.',
   'This question is no longer asked.': 'Esta pregunta ya no está en el formulario.',

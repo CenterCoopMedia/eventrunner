@@ -18,6 +18,8 @@
  * The record carries `uid` so firestore.rules can let the holder read their
  * own answers, and so deleteAttendee removes them with the account
  * (users/records.cjs PER_ACCOUNT_STORES). Answers never reach users_public.
+ * `holderAsked` lists the photo and directory questions that were on the form
+ * when the holder saved, so the page can ask one they have not seen.
  *
  * An event with no ticketing provider (`none`) has no tickets, so the
  * attendee sends `{ account: true }` and the answers are stored under
@@ -27,7 +29,7 @@
  * account's `profileVisibility`. The page sends every saved answer again, so
  * any other one sets nothing: the person may have changed the setting on the
  * profile page since, and the record takes that setting. `public` is stored as
- * chosen while config/features.publicAttendeeProfiles is off, because
+ * chosen before config/features.publicAttendeeProfiles was turned off, because
  * users/projection.cjs then shows the profile to attendees only.
  */
 
@@ -36,7 +38,7 @@ const { BOOTSTRAP_UNAVAILABLE, BootstrapUnavailableError, loadBootstrap, resolve
 const { normalizeEmail } = require('shared/email');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { isValidDocId, logAdminAction } = require('../cms/store.cjs');
-const { checkAnswers, readRegistrationForm, savedAnswerRecord } = require('shared/registrationForm');
+const { HOLDER_QUESTIONS, checkAnswers, formForOthers, holderAskedIn, holderQuestionsOn, readRegistrationForm, savedAnswerRecord } = require('shared/registrationForm');
 const { registrationAnswersClosed } = require('shared/config/lifecycle');
 const { isCommerceOrderId } = require('shared/ticketCommerce');
 const { isValidProfileVisibility } = require('shared/profile');
@@ -50,8 +52,7 @@ const HOLDS = 'ticket_answer_holds';
 
 // These choices require a response from the authenticated ticket holder.
 function holderAnswers(answers) {
-  return Object.fromEntries(Object.entries(answers)
-    .filter(([key]) => key !== 'directoryListing' && key !== 'photoConsent'));
+  return Object.fromEntries(Object.entries(answers).filter(([key]) => !HOLDER_QUESTIONS.includes(key)));
 }
 
 /** A hold staff entered names the holder's email. After a new email it is another person's, so it counts for nothing. */
@@ -60,11 +61,6 @@ function heldAnswers(hold, ticket) {
   return hold.holderEmail === undefined || hold.holderEmail === normalizeEmail(ticket?.email) ? hold : null;
 }
 
-/** The form as staff may answer it for somebody else: without the questions only the holder can answer. */
-function staffForm(form) {
-  const off = (id) => ({ ...form.standard[id], enabled: false, required: false });
-  return { ...form, standard: { ...form.standard, directoryListing: off('directoryListing'), photoConsent: off('photoConsent') } };
-}
 const MAX_BODY_BYTES = 32 * 1024;
 // A form asks at most 10 custom questions plus the standard ones, so a longer list is malformed.
 const MAX_REANSWERED = 20;
@@ -127,7 +123,7 @@ function ticketTarget(db, caller, ticketId) {
         };
       }
       // Kept in step with the ticket by syncAnswerStatus.
-      return { uid: ticket.claimedByUid, fields: { ticketId, ticketStatus: ticket.status } };
+      return { uid: ticket.claimedByUid, email: ticket.email, fields: { ticketId, ticketStatus: ticket.status } };
     },
   };
 }
@@ -137,7 +133,7 @@ function accountTarget(caller) {
   return {
     recordId: `${ACCOUNT_PREFIX}${caller.uid}`,
     // No ticket can be refunded, so the record always counts as valid.
-    async load() { return { uid: caller.uid, fields: { ticketId: null, account: true, ticketStatus: 'valid' } }; },
+    async load() { return { uid: caller.uid, email: caller.email, fields: { ticketId: null, account: true, ticketStatus: 'valid' } }; },
   };
 }
 
@@ -161,12 +157,13 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
     if (closed) refuse(409, 'registration-closed', CLOSED_MESSAGE);
     if ((request && revision !== expectedAnswerRevision) || revision === Number.MAX_SAFE_INTEGER) refuseChangedAnswers();
     const asked = readRegistrationForm(formSnap.exists ? formSnap.data() : null);
-    const form = owner.hold ? staffForm(asked) : asked;
+    const byHolder = owner.uid === caller.uid;
+    const form = byHolder ? asked : formForOthers(asked);
     if (form.revision !== formRevision) refuse(409, 'form-changed', 'The registration questions changed. Reload the page to see the current questions; your answers are still on the page.');
-    if (owner.hold && ['directoryListing', 'photoConsent'].some((id) => Object.hasOwn(answers ?? {}, id))) {
+    if (!byHolder && HOLDER_QUESTIONS.some((id) => Object.hasOwn(answers ?? {}, id) && answers[id] !== previous?.answers?.[id])) {
       refuse(400, 'bad-request', 'Only the ticket holder can answer the directory and photo questions. They can do so after they claim the ticket.');
     }
-    const checked = checkAnswers(answers, form);
+    const checked = checkAnswers(byHolder ? answers : holderAnswers(answers ?? {}), form);
     if (!checked.ok) refuse(400, 'bad-request', Object.entries(checked.errors).map(([id, message]) => `answers.${id}: ${message}`).join('; '));
     const locale = owner.uid === caller.uid ? registrationLanguage(config?.event, language) : null;
     const userRef = owner.uid ? db.collection('users').doc(owner.uid) : null;
@@ -178,13 +175,20 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
     // keeps the question it was given under, even if staff have reworded
     // that question since, and an answer to a removed question stays. The
     // words are kept in the language the page showed them in.
-    const stored = savedAnswerRecord(form, previous, checked.answers, reanswered, requestLanguage(config?.event, language));
+    const earlierAsked = holderAskedIn(previous, owner);
+    const currentWording = byHolder && Object.hasOwn(checked.answers, 'photoConsent') && !earlierAsked.includes('photoConsent')
+      ? [...reanswered, 'photoConsent'] : reanswered;
+    const stored = savedAnswerRecord(form, previous, checked.answers, currentWording, requestLanguage(config?.event, language));
     const { directoryListing } = checked.answers;
     const directoryChosen = directoryListing !== previous?.answers?.directoryListing || reanswered.includes('directoryListing');
+    if (directoryListing === 'public' && directoryChosen && config?.features?.publicAttendeeProfiles !== true) {
+      refuse(400, 'bad-request', 'answers.directoryListing: Public listing is unavailable. Choose another option.');
+    }
     // After savedAnswerRecord: the setting was not chosen under this form's words, so the earlier ones stay.
     if (directoryListing && !directoryChosen && isValidProfileVisibility(user?.profileVisibility)) stored.answers.directoryListing = user.profileVisibility;
+    const holderAsked = byHolder ? holderQuestionsOn(form) : earlierAsked;
     tx.set(answersRef, {
-      ...owner.fields, ...(owner.uid ? { uid: owner.uid } : {}), answers: stored.answers, formRevision, answerRevision,
+      ...owner.fields, ...(owner.uid ? { uid: owner.uid, holderAsked } : {}), answers: stored.answers, formRevision, answerRevision,
       ...(request ? { answerRequest: request } : {}),
       questions: stored.questions,
       ...(recordedLocale ? { registrationLanguage: recordedLocale } : {}),

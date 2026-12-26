@@ -53,11 +53,12 @@ function ChoiceGroup({ question, options, multiple, value, onChange, error, note
 
 // Also shown when the wording of the earlier answer was not recorded (#1519), so it never claims a change.
 const REWORDED_NOTE = ['Your earlier answer is not on record under this wording. Choose your answer to agree to this wording, or leave it blank to keep your earlier answer.', 'No tenemos tu respuesta anterior con esta redacción. Elige tu respuesta para aceptar esta redacción, o déjala en blanco para conservar la anterior.'];
+const WITHDRAWN_NOTE = ['A choice you made is no longer offered.', 'Una opción que elegiste ya no se ofrece.'];
 const CLEAR_LABEL = ['Clear my choice and keep my earlier answer', 'Borrar mi elección y conservar mi respuesta anterior'];
 
 const plain = (choices) => choices.map((choice) => ({ value: choice, label: choice }));
 
-function Question({ question, value, onChange, error, note, clearable }) {
+function Question({ question, value, onChange, error, note, clearable, publicDirectory }) {
   const { text } = usePublicLanguage();
   const clear = clearable ? (
     <button type="button" className="mt-xs text-caption font-medium text-accent hover:underline" onClick={() => onChange(null)}>{text(...CLEAR_LABEL)}</button>
@@ -73,11 +74,11 @@ function Question({ question, value, onChange, error, note, clearable }) {
     case 'yes_no':
       return <ChoiceGroup question={question} options={[{ value: true, label: text('Yes', 'Sí') }, { value: false, label: 'No' }]} value={value} onChange={onChange} error={error} note={note}>{clear}</ChoiceGroup>;
     case 'directory':
-      return <ChoiceGroup question={question} options={DIRECTORY_CHOICES.map((choice) => ({ value: choice.id, label: directoryWords(choice, text) }))} value={value} onChange={onChange} error={error} note={note}>{clear}</ChoiceGroup>;
+      return <ChoiceGroup question={question} options={DIRECTORY_CHOICES.filter((choice) => publicDirectory || choice.id !== 'public').map((choice) => ({ value: choice.id, label: directoryWords(choice, text) }))} value={value} onChange={onChange} error={error} note={note}>{clear}</ChoiceGroup>;
     case 'one_choice':
-      return <ChoiceGroup question={question} options={plain(question.choices)} value={value} onChange={onChange} error={error} />;
+      return <ChoiceGroup question={question} options={plain(question.choices)} value={value} onChange={onChange} error={error} note={note} />;
     case 'many_choices':
-      return <ChoiceGroup question={question} options={plain(question.choices)} multiple value={value} onChange={onChange} error={error} />;
+      return <ChoiceGroup question={question} options={plain(question.choices)} multiple value={value} onChange={onChange} error={error} note={note} />;
     case 'dietary': {
       const current = { choices: [], other: '', ...(value ?? {}) };
       return (
@@ -96,11 +97,12 @@ function Question({ question, value, onChange, error, note, clearable }) {
 /**
  * `reworded` lists consent questions whose wording changed since they were
  * answered; each gets a note asking for a new answer, and a way to clear a
- * new choice.
+ * new choice. `withdrawn` lists the questions that lost a choice the person
+ * made (`offeredAnswers`).
  *
- * @param {{ form: object, values: object, onChange: (id: string, value: unknown) => void, errors?: Record<string, string>, reworded?: string[] }} props
+ * @param {{ form: object, values: object, onChange: (id: string, value: unknown) => void, errors?: Record<string, string>, reworded?: string[], withdrawn?: string[], publicDirectory?: boolean }} props
  */
-export default function RegistrationQuestionFields({ form, values, onChange, errors = {}, reworded = [] }) {
+export default function RegistrationQuestionFields({ form, values, onChange, errors = {}, reworded = [], withdrawn = [], publicDirectory = true }) {
   const { text } = usePublicLanguage();
   return (
     <div className="space-y-lg">
@@ -109,9 +111,11 @@ export default function RegistrationQuestionFields({ form, values, onChange, err
           key={question.id}
           question={question}
           value={values?.[question.id]}
+          publicDirectory={publicDirectory}
           onChange={(value) => onChange(question.id, value)}
           error={errors?.[question.id] ? answerRefusal(errors[question.id], text) : undefined}
-          note={reworded.includes(question.id) && (values?.[question.id] === undefined || values?.[question.id] === null) ? text(...REWORDED_NOTE) : null}
+          note={withdrawn.includes(question.id) ? text(...WITHDRAWN_NOTE)
+            : reworded.includes(question.id) && (values?.[question.id] === undefined || values?.[question.id] === null) ? text(...REWORDED_NOTE) : null}
           clearable={reworded.includes(question.id) && values?.[question.id] !== undefined && values?.[question.id] !== null}
         />
       ))}
