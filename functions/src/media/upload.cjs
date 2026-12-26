@@ -41,6 +41,7 @@ const { saveNewObject } = require('../core/storage.cjs');
 const { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } = require('shared/imageCaption');
 const { scanUsage } = require('./usage.cjs');
 const { accountOwnsSpeaker } = require('shared/speaker');
+const { speakerCreationStamp, requestSpeakerPhotoCleanup } = require('../speakers/photoOwnership.cjs');
 
 /**
  * Storage namespaces the media library owns, and the content types each
@@ -542,7 +543,8 @@ function createMediaDeleteHandler({ db, bucket, auth, getConfig, now = Date.now,
  * now-superseded old object once the new one actually goes live).
  *
  * @param {{ bucket: object, speakerId: string, contentType: string,
- *           buffer: Buffer, filename: unknown, newId?: () => string }} args
+ *           buffer: Buffer, filename: unknown, speakerCreated?: string|null,
+ *           newId?: () => string }} args
  * @returns {Promise<{ path: string }>}
  */
 async function storeSpeakerPhoto({
@@ -551,6 +553,7 @@ async function storeSpeakerPhoto({
   contentType,
   buffer,
   filename,
+  speakerCreated,
   newId = () => require('node:crypto').randomBytes(12).toString('hex'),
 }) {
   const assetId = newId();
@@ -564,6 +567,7 @@ async function storeSpeakerPhoto({
     metadata: {
       contentType,
       cacheControl: CACHE_CONTROL,
+      ...(speakerCreated ? { metadata: { speakerCreated } } : {}),
     },
   });
   return { path };
@@ -669,6 +673,7 @@ function createSpeakerPhotoUploadHandler({
         contentType,
         buffer: decodedUpload.buffer,
         filename: req.body?.filename,
+        speakerCreated: speakerCreationStamp(speakerSnap),
         newId,
       });
       // A delete can sweep the folder while Storage is still finishing this
@@ -680,7 +685,7 @@ function createSpeakerPhotoUploadHandler({
         } catch {
           // The speaker delete event already ran. Persist the failed cleanup
           // so a Storage outage cannot leave an object with no speaker.
-          await db.collection('speaker_photo_cleanup').doc().create({ path: stored.path });
+          await requestSpeakerPhotoCleanup(db, stored.path);
         }
         return notFound(res, 'This speaker is not in the list any more, so the photo was not saved.');
       }

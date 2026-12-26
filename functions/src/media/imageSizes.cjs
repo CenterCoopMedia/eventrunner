@@ -76,6 +76,7 @@ const {
 } = require('shared/imageSizes');
 const { relativeLuminance } = require('shared/theme');
 const { removeObjects, replaceObject } = require('../core/storage.cjs');
+const { queuePhotoIfSpeakerIsGone } = require('../speakers/photoOwnership.cjs');
 
 /** The media library's own upload cap (upload.cjs MAX_UPLOAD_BYTES). */
 const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
@@ -310,10 +311,10 @@ function eventGeneration(object) {
  * The finalize handler. Takes the event's object data (name, size,
  * contentType, metadata, generation).
  *
- * @param {{ bucket: object, log?: Pick<Console,'warn'|'error'|'info'>,
+ * @param {{ bucket: object, db?: object, log?: Pick<Console,'warn'|'error'|'info'>,
  *           now?: () => number, render?: typeof renderImageSizes }} deps
  */
-function createImageSizesHandler({ bucket, log = console, now = Date.now, render = renderImageSizes }) {
+function createImageSizesHandler({ bucket, db, log = console, now = Date.now, render = renderImageSizes }) {
   /** Whether the name still holds this generation: 'current', 'stale' or 'gone'. */
   async function sourceState(name, generation) {
     try {
@@ -396,6 +397,8 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
 
     const initial = await sourceState(name, generation);
     if (initial !== 'current') return outcome(initial);
+    // A stopped upload request can leave an object after its speaker vanished.
+    if (db && await queuePhotoIfSpeakerIsGone(db, object)) return { status: 'cleanup-requested' };
 
     const refuse = async (reason) => {
       log.warn(`mediaImageSizes refused ${name}: ${reason}`);
@@ -524,7 +527,8 @@ function buildHandlers(env = process.env) {
       maxInstances: 10,
       retry: false,
     }, async (event) => {
-      await createImageSizesHandler({ bucket: runtimeBucket() })(event.data);
+      const { getDb } = require('../core/firestore.cjs');
+      await createImageSizesHandler({ bucket: runtimeBucket(), db: getDb() })(event.data);
     }),
     mediaImageSizesCleanup: onObjectDeleted({
       bucket: bucketName,

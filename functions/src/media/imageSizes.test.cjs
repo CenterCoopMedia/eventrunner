@@ -11,6 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('node:zlib');
 const sharp = require('sharp');
+const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
 const {
   createImageSizesHandler,
@@ -409,6 +410,17 @@ test('an event with no generation is skipped without a download', async () => {
     assert.equal((await handler(finalized(SOURCE, { generation }))).status, 'skipped');
   }
   assert.deepEqual(bucket.calls.download, []);
+});
+
+test('finalizing a photo after its speaker was deleted queues cleanup before decoding', async () => {
+  const db = makeFakeDb();
+  const bucket = fakeBucket({ [SOURCE]: Buffer.from('unused') });
+  const handle = createImageSizesHandler({ db, bucket });
+  const result = await handle(finalized(SOURCE, { metadata: { speakerCreated: '123:456' } }));
+  assert.equal(result.status, 'cleanup-requested');
+  assert.deepEqual(bucket.calls.download, []);
+  const [requestId] = db.ids('speaker_photo_cleanup');
+  assert.deepEqual(db.read('speaker_photo_cleanup', requestId), { path: SOURCE });
 });
 
 test('the trigger ignores its own output, so a write never starts another run', async () => {
