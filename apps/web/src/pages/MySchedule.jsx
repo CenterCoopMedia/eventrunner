@@ -14,7 +14,8 @@ import { usePublicContent as useContent } from '../contexts/PublicLanguageProvid
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
-import { waitsForTicket } from '../lib/registrationStatusLabels.js';
+import { waitsForApproval, waitsForTicket } from '../lib/registrationStatusLabels.js';
+import { takesSiteRegistrations } from '../lib/useRegistrationLink.js';
 import { useEventClock } from '../hooks/useEventClock.js';
 import { useMyBookmarks } from '../hooks/useMyBookmarks.js';
 import { useMaterialsSettled } from '../hooks/useSessionMaterials.js';
@@ -327,6 +328,9 @@ export default function MySchedule() {
               ) : waitsForTicket(profile, attendeeAccess) ? text(
                 'This account has no ticket yet, so sessions you save stay on this device.',
                 'Esta cuenta todavía no tiene entrada, así que las sesiones que guardes se quedan en este dispositivo.',
+              ) : waitsForApproval(profile, attendeeAccess, takesSiteRegistrations(eventConfig, features)) ? text(
+                'Your request to attend waits for the organizers, so sessions you save stay on this device.',
+                'Tu solicitud para asistir espera la respuesta del equipo organizador, así que las sesiones que guardes se quedan en este dispositivo.',
               ) : text(
                 'This account does not have attendee access. Your browser saves stay on this device.',
                 'Esta cuenta no tiene acceso de asistente. Las sesiones guardadas en el navegador se quedan en este dispositivo.',

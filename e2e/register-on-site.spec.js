@@ -145,12 +145,27 @@ test('a person who just registered reads where the registration stands before an
     expect(await page.evaluate(() => globalThis.__shift), `load shift on the ${kind} dashboard at ${width}px`).toBeLessThan(0.005);
     await shot(page, `new-registrant-${kind}`, width);
   }
+});
+
+test('no page asks a registered person for a ticket', async ({ page }) => {
+  await show(page, REGISTRATION);
+  const email = 'registered-no-ticket@example.test';
+  const uid = await ensureUser(email);
+  await adminDb().doc(`users/${uid}`).set({ displayName: '', registrationStatus: 'pending', profileVisibility: 'attendees_only' }, { merge: true });
+  await signIn(page, email);
+  await page.goto('/schedule/mine?lang=en');
+  await expect(page.getByText('Your request to attend waits for the organizers, so sessions you save stay on this device.')).toBeVisible();
   await page.goto('/?lang=en');
   await expect(page.locator('.event-hero').getByRole('link', { name: 'Register', exact: true })).toBeVisible();
   await adminDb().doc(`users/${uid}`).update({ registrationStatus: 'approved' });
   await page.goto('/dashboard?lang=en');
   await expect(page.locator('main header').getByText('Registration approved', { exact: true })).toBeVisible();
   await expect(page.getByText('Your request to attend arrived.')).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('link', { name: 'Your tickets', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'You are registered' })).toBeVisible();
+  await expect(page.getByText('No tickets found for this account')).toHaveCount(0);
+  await shot(page, 'registered-no-ticket-en', 390);
 });
 
 test('a person who registers in Spanish and skips the profile form gets the approval email in Spanish', async ({ page }) => {
