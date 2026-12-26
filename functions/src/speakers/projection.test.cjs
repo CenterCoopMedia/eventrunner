@@ -142,6 +142,32 @@ test('a hard delete keeps a photo that another speaker record names, with its di
   assert.deepEqual([...bucket.files], [...RAE_PHOTOS.slice(0, 3), ...OTHER_FILES]);
 });
 
+for (const [location, data] of [
+  ['cmsUpdates/update', { featuredImage: { url: RAE_PHOTOS[0] } }],
+  ['cmsOrganizations_drafts/org', { logoPath: RAE_PHOTOS[0] }],
+  ['cmsPages_drafts/page', { sections: [{ image: `https://example.test/o/${encodeURIComponent(RAE_PHOTOS[2])}?alt=media` }] }],
+  ['config/event', { comingSoon: { image: RAE_PHOTOS[0] } }],
+]) {
+  test(`a hard delete keeps a photo and its sizes when ${location} uses them`, async () => {
+    const { db } = build({ [location]: data });
+    const bucket = photoBucket(RAE_PHOTOS);
+    await onWritten(db, bucket)({ speakerId: 's1', before: speakerDoc({ email: null }), after: null });
+    assert.deepEqual([...bucket.files], RAE_PHOTOS.slice(0, 3));
+  });
+}
+
+test('an unreadable content collection keeps the whole photo folder', async () => {
+  const { db } = build();
+  const { collection } = db;
+  db.collection = (name) => name === 'cmsUpdates_drafts'
+    ? { _kind: 'query', async get() { throw new Error('read unavailable'); } }
+    : collection(name);
+  const bucket = photoBucket(RAE_PHOTOS);
+  await assert.rejects(onWritten(db, bucket)({ speakerId: 's1', before: speakerDoc({ email: null }), after: null }),
+    /cmsUpdates_drafts: read unavailable/);
+  assert.deepEqual([...bucket.files], RAE_PHOTOS);
+});
+
 test('a discard keeps shared photos and retries deleting an unused photo and its display sizes', async () => {
   const path = RAE_PHOTOS[0];
   const before = speakerDoc({ email: null, pendingEdits: { headshotPath: path } });
@@ -192,6 +218,19 @@ test('an orphan upload cleanup request stays until Storage cleanup succeeds', as
   await cleanup(request);
   assert.equal((await ref.get()).exists, false);
   assert.deepEqual([...bucket.files], [...RAE_PHOTOS.slice(3), ...OTHER_FILES]);
+});
+
+test('an orphan upload cleanup keeps a photo used by a live organization', async () => {
+  const path = RAE_PHOTOS[0];
+  const { db } = build({
+    'speaker_photo_cleanup/request': { path },
+    'cmsOrganizations/org': { logoPath: path },
+  });
+  const ref = db.collection('speaker_photo_cleanup').doc('request');
+  const bucket = photoBucket(RAE_PHOTOS);
+  await createSpeakerPhotoCleanup({ db, getBucket: () => bucket })(await ref.get());
+  assert.deepEqual([...bucket.files], RAE_PHOTOS);
+  assert.equal((await ref.get()).exists, false);
 });
 
 test('the speaker left at an address joins the account also while Storage fails', async () => {

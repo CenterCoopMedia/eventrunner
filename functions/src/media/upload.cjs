@@ -41,7 +41,9 @@ const { saveNewObject } = require('../core/storage.cjs');
 const { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } = require('shared/imageCaption');
 const { scanUsage } = require('./usage.cjs');
 const { accountOwnsSpeaker } = require('shared/speaker');
-const { speakerCreationStamp, requestSpeakerPhotoCleanup } = require('../speakers/photoOwnership.cjs');
+const {
+  speakerCreationStamp, requestSpeakerPhotoCleanup, namedSpeakerPhotos, speakerPhotosUsedByContent,
+} = require('../speakers/photoOwnership.cjs');
 
 /**
  * Storage namespaces the media library owns, and the content types each
@@ -727,17 +729,6 @@ function photoDeleteClaims(stored) {
   return stored.headshotDeleteClaims.filter((item) => typeof item === 'string');
 }
 
-function speakerNamesPhoto(stored, path) {
-  if (!stored) return false;
-  if (stored.headshotPath === path) return true;
-  const pending = stored.pendingEdits;
-  return Boolean(pending) && typeof pending === 'object' && pending.headshotPath === path;
-}
-
-function publicNamesPhoto(publicData, path) {
-  return Boolean(publicData) && publicData.headshotPath === path;
-}
-
 function httpFailure(status, code, message) {
   const err = new Error(code);
   err.http = { status, code, message };
@@ -772,7 +763,6 @@ function createSpeakerPhotoDeleteHandler({ db, bucket, auth, getConfig, log = co
       }
     }
     const speakerRef = db.collection('speakers').doc(speakerId);
-    const publicRef = db.collection('speakers_public').doc(speakerId);
     let claimed = false;
     try {
       await db.runTransaction(async (tx) => {
@@ -786,12 +776,13 @@ function createSpeakerPhotoDeleteHandler({ db, bucket, auth, getConfig, log = co
             throw httpFailure(403, 'forbidden', 'You may only delete a photo from your own speaker profile.');
           }
         }
-        const publicSnap = await tx.get(publicRef);
-        const publicData = publicSnap.exists ? (publicSnap.data() || {}) : null;
         // Live field, queued edit, or the public projection. The projection
         // lags the canonical write, and attendees still load it (issue #392).
-        if (speakerNamesPhoto(stored, path) || publicNamesPhoto(publicData, path)) {
+        if ((await namedSpeakerPhotos({ db, transaction: tx, path })).has(path)) {
           throw httpFailure(409, 'photo-in-use', 'That photo is still on the speaker profile.');
+        }
+        if ((await speakerPhotosUsedByContent({ db, transaction: tx, paths: [path] })).length) {
+          throw httpFailure(409, 'photo-in-use', 'That photo is still used in site content. Remove it there first.');
         }
         // No speaker document: an admin may delete an unreferenced object.
         // Do not create a document only to store the claim.
@@ -804,7 +795,8 @@ function createSpeakerPhotoDeleteHandler({ db, bucket, auth, getConfig, log = co
       });
     } catch (err) {
       if (err?.http) return sendError(res, err.http.status, err.http.code, err.http.message);
-      throw err;
+      log.error('speakerPhotoDelete could not check usage', err);
+      return internal(res, 'The photo could not be checked for usage. Keep this page open and contact support for help.');
     }
 
     try {
