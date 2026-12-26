@@ -80,18 +80,20 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
 import { ticketing } from '@generated/eventConfig.js';
-import AdminAccessList, { TIER_WORDS, canEnd, formatEndTime, isTemporary } from '../components/AdminAccessList.jsx';
+import AdminAccessList, { TIER_WORDS, accessWord, canEnd, formatEndTime, isTemporary } from '../components/AdminAccessList.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
 const GRANT_TIERS = [
   { value: 'staff', label: 'Staff' },
   { value: 'operator', label: 'Operator' },
+  { value: 'view', label: 'View only' },
   // The door screen works on Stripe ticketing only.
   ...(ticketing.provider === 'stripe' ? [{ value: 'door', label: 'Door' }] : []),
 ];
 
 const DOOR_SCOPE = 'can only find people and check them in on the Door check-in page';
+const VIEW_SCOPE = 'can open every admin page and cannot change anything';
 
 /**
  * The server's refusal of the grant form's fields as `{ email, expiresAt }`
@@ -146,7 +148,7 @@ export function nextEndReloadDelay(accounts, nowMs) {
  * The words a pending change is stated in: the heading, the sentence
  * naming the consequence, and the confirm label that repeats it.
  *
- * `previousTier` is the account's standing now: 'operator' or 'staff', null
+ * `previousTier` is the account's standing now: a role, null
  * for an address not yet listed, or undefined when the list did not load
  * and the standing is unknown — then the sentence says only what will be
  * true afterwards, and claims nothing about what is lost.
@@ -154,8 +156,8 @@ export function nextEndReloadDelay(accounts, nowMs) {
  * `expiresAt` is the end time a staff grant will have (an ISO string), or
  * null for none. `previousTemporary` says the account has an end time now.
  *
- * @param {{ email: string, tier: 'operator'|'staff'|'door'|'none',
- *           previousTier: 'operator'|'staff'|'door'|null|undefined,
+ * @param {{ email: string, tier: 'operator'|'staff'|'door'|'view'|'none',
+ *           previousTier: 'operator'|'staff'|'door'|'view'|null|undefined,
  *           expiresAt?: string|null, previousTemporary?: boolean }} change
  */
 export function describeChange({ email, tier, previousTier, expiresAt = null, previousTemporary = false, action }, timeZone, scope = tierScope()) {
@@ -182,10 +184,28 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
     return {
       title: previousTier === 'door' ? `Change when access ends for ${email}`
         : previousTier ? `Change ${email} to door` : `Give door access to ${email}`,
-      consequence: previousTier === 'operator' || previousTier === 'staff'
+      consequence: previousTier && previousTier !== 'door'
         ? `${email} loses every other admin page and ${DOOR_SCOPE}.${until}`
         : `${email} ${DOOR_SCOPE}.${until}`,
       confirmLabel: previousTier === 'door' ? (ends ? 'Set the end time' : 'Remove the end time') : previousTier ? 'Change to door' : 'Give door access',
+      destructive: false,
+    };
+  }
+  if (tier === 'view') {
+    if (previousTier === 'view') {
+      return {
+        title: `Change when access ends for ${email}`,
+        consequence: `${email} keeps view-only access with no end time.`,
+        confirmLabel: 'Remove the end time',
+        destructive: false,
+      };
+    }
+    return {
+      title: previousTier ? `Change ${email} to view only` : `Give view-only access to ${email}`,
+      consequence: `${email} ${VIEW_SCOPE}.${
+        previousTemporary ? ' View-only access has no end time, so the end time is removed.' : ''
+      }`,
+      confirmLabel: previousTier ? 'Change to view only' : 'Give view-only access',
       destructive: false,
     };
   }
@@ -236,7 +256,7 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
   return tier === 'operator'
     ? {
       title: `Change ${email} to operator`,
-      consequence: `${email} gains ${scope.operatorOnly}. An operator can change who has access, including yours.${
+      consequence: `${email} ${previousTier === 'view' ? 'can change every section, including' : 'gains'} ${scope.operatorOnly}. An operator can change who has access, including yours.${
         previousTemporary ? ' Operator access has no end time, so the end time is removed.' : ''
       }`,
       confirmLabel: 'Change to operator',
@@ -245,7 +265,8 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
     : {
       title: `Change ${email} to staff`,
       consequence: previousTier === 'door' ? `${email} can run ${scope.staff}.${endSentence}`
-        : `${email} loses ${scope.operatorOnly} and keeps ${scope.staff}.${endSentence}`,
+        : previousTier === 'view' ? `${email} loses ${scope.operatorOnly} and can run ${scope.staff}.${endSentence}`
+          : `${email} loses ${scope.operatorOnly} and keeps ${scope.staff}.${endSentence}`,
       confirmLabel: 'Change to staff',
       destructive: false,
     };
@@ -255,10 +276,11 @@ export function describeChange({ email, tier, previousTier, expiresAt = null, pr
 export function describeResult({ email, tier, previousTier, expiresAt = null }, timeZone) {
   if (tier === null || tier === 'none') return `Access removed for ${email}.`;
   const until = canEnd(tier) && expiresAt ? ` until ${formatEndTime(expiresAt, timeZone)}` : '';
-  if (canEnd(tier) && previousTier === tier) {
-    return until ? `${email} keeps ${tier} access${until}.` : `${email} keeps ${tier} access with no end time.`;
+  const word = accessWord(tier);
+  if (tier !== 'operator' && previousTier === tier) {
+    return until ? `${email} keeps ${word} access${until}.` : `${email} keeps ${word} access with no end time.`;
   }
-  if (previousTier === null) return `${TIER_WORDS[tier].label} access granted to ${email}${until}.`;
+  if (previousTier === null) return `${word.charAt(0).toUpperCase()}${word.slice(1)} access granted to ${email}${until}.`;
   return tier === 'door' ? `${email} now has door access only${until}.` : `${email} is now ${TIER_WORDS[tier].label.toLowerCase()}${until}.`;
 }
 
@@ -506,17 +528,16 @@ export default function AdminAccess() {
     const { expiresAt } = ends;
     const existing = accounts ? accounts.find((account) => account.email === email) : undefined;
     if (existing && existing.tier === form.tier) {
-      const sameEnd = !canEnd(form.tier)
-        || (expiresAt === null
-          ? !isTemporary(existing)
-          : isTemporary(existing) && Date.parse(existing.expiresAt) === Date.parse(expiresAt));
+      const sameEnd = expiresAt === null
+        ? !isTemporary(existing)
+        : isTemporary(existing) && Date.parse(existing.expiresAt) === Date.parse(expiresAt);
       if (sameEnd) {
         // Nothing would change, so nothing is asked.
         setResult({
           tone: 'info',
           message: expiresAt
             ? `${email} already has ${form.tier} access until ${formatEndTime(expiresAt, timeZone)}.`
-            : `${email} already has ${TIER_WORDS[form.tier].label.toLowerCase()} access.`,
+            : `${email} already has ${accessWord(form.tier)} access.`,
         });
         return;
       }
@@ -663,7 +684,7 @@ export default function AdminAccess() {
       >
         <details className="admin-access-roles mb-sm text-admin-sm text-admin-ink-secondary">
           <summary className="cursor-pointer font-semibold text-admin-ink">What each role can open</summary>
-          <p className="mt-2xs">Operators can manage {scope.operatorOnly}. Staff can manage {scope.staff}.{ticketing.provider === 'stripe' ? ' A person with Door access can only find people and check them in. Give it to volunteers.' : ''}</p>
+          <p className="mt-2xs">Operators can manage {scope.operatorOnly}. Staff can manage {scope.staff}. A person with View only access {VIEW_SCOPE}.{ticketing.provider === 'stripe' ? ' A person with Door access can only find people and check them in. Give it to volunteers.' : ''}</p>
         </details>
         <form ref={formRef} onSubmit={submitGrant} className="flex flex-col gap-sm" noValidate>
           <FormErrorSummary formRef={formRef} attempt={attempt} active={attempt > 0} action="granting access" />

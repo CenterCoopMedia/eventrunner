@@ -93,8 +93,8 @@ const adminLogs = (db) => db.ids('admin_logs').map((id) => db.read('admin_logs',
 
 // ---------------------------------------------------------------- pure parts
 
-test('ACCESS_TIERS is the two admin tiers, door access and none', () => {
-  assert.deepEqual([...ACCESS_TIERS], ['operator', 'staff', 'door', 'none']);
+test('ACCESS_TIERS is the two admin tiers, door access, view-only access and none', () => {
+  assert.deepEqual([...ACCESS_TIERS], ['operator', 'staff', 'door', 'view', 'none']);
 });
 
 test('readEmail trims, lowercases, and refuses anything that is not an address', () => {
@@ -1150,22 +1150,77 @@ test('endExpiredStaffAccess: ended door access leaves the list too, and the rest
   assert.equal(sweepLogs(db).length, 1);
 });
 
-test('a change of access takes the view-only right with it, so a removed address keeps nothing', async () => {
-  for (const steps of [['none'], ['staff', 'none'], ['door', 'none']]) {
-    const { db, deps } = world({ adminEmails: [OPS], staffEmails: [STAFF], viewAccess: { [DEMO]: null, 'other@example.org': null } });
+// ------------------------------------------------- viewers (issue 2870)
+
+const OTHER = 'other@example.org';
+
+test('view-only access is given by an operator, listed last, mailed, recorded, and kept off both admin lists', async () => {
+  const { db, deps, messages, refreshes } = world();
+  const res = await grant(deps, { email: 'Demo@Example.org', tier: 'view' });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.deepEqual([res.body.tier, res.body.previousTier, res.body.changed], ['view', null, true]);
+  assert.deepEqual(bootstrapOf(db), { adminEmails: [OPS, SECOND_OPS], staffEmails: [STAFF], viewAccess: { [DEMO]: null }, createdAt: 'seeded' });
+  assert.deepEqual((await list(deps)).body.accounts.at(-1), { email: DEMO, tier: 'view' });
+  assert.deepEqual(adminLogs(db).find((row) => row.action === 'setAdminAccess').details, { email: DEMO, tier: 'view', previousTier: null });
+  assert.equal(refreshes.length, 1);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].text, /You have view-only access/);
+  assert.match(messages[0].html, /href="https:\/\/summit\.example\.org\/admin"/);
+  assert.equal((await grant(deps, { email: DEMO, tier: 'view' })).body.changed, false);
+  // This page gives the right without an end time.
+  assert.equal((await grant(deps, { email: DEMO, tier: 'view', expiresAt: iso(inHours(1)) })).statusCode, 400);
+  // A viewer reads the list and changes nothing; an editor does neither.
+  const before = bootstrapOf(db);
+  const viewer = { ...deps, auth: demoAuth };
+  assert.equal((await list(viewer, 'demo')).statusCode, 200);
+  assert.equal((await grant(viewer, { email: DEMO, tier: 'operator' }, 'demo')).statusCode, 403);
+  assert.equal((await grant(deps, { email: OTHER, tier: 'view' }, 'staff')).statusCode, 403);
+  assert.deepEqual(bootstrapOf(db), before);
+});
+
+test('one change moves one viewer: another keeps the right and its stored end time', async () => {
+  const others = { [OTHER]: null, 'ends@example.org': inHours(2), 'odd@example.org': 'soon' };
+  for (const steps of [['none'], ['staff', 'view', 'none'], ['door', 'view', 'operator', 'none']]) {
+    const { db, deps } = world({ adminEmails: [OPS], staffEmails: [STAFF], viewAccess: { [DEMO]: null, ...others } });
+    let previous = 'view';
     for (const tier of steps) {
-      const res = makeRes();
-      await createSetAdminAccessHandler(deps)(req('ops', { email: DEMO, tier }), res);
-      assert.equal(res.statusCode, 200);
-      assert.deepEqual(bootstrapOf(db).viewAccess, { 'other@example.org': null });
+      const res = await grant(deps, { email: DEMO, tier });
+      assert.deepEqual([res.statusCode, res.body.previousTier], [200, previous]);
+      assert.deepEqual(bootstrapOf(db).viewAccess, tier === 'view' ? { ...others, [DEMO]: null } : others);
+      previous = tier;
     }
-    assert.deepEqual([bootstrapOf(db).staffEmails, bootstrapOf(db).doorAccess], [[STAFF], undefined]);
+    assert.deepEqual([bootstrapOf(db).adminEmails, bootstrapOf(db).staffEmails, bootstrapOf(db).doorAccess], [[OPS], [STAFF], undefined]);
     const rows = adminLogs(db).filter((row) => row.action === 'setAdminAccess');
-    assert.equal(rows.filter((row) => row.details.viewAccessRemoved).length, 1);
-    assert.equal(rows.some((row) => row.details.normalized), false);
+    assert.deepEqual(rows.map((row) => row.details.tier), steps.map((tier) => (tier === 'none' ? null : tier)));
   }
-  // Another address's change leaves the viewers as they are.
+  const { db, deps } = world({ adminEmails: [OPS], staffEmails: [STAFF], viewAccess: others });
+  await grant(deps, { email: STAFF, tier: 'none' });
+  assert.deepEqual(bootstrapOf(db).viewAccess, others);
+  assert.deepEqual((await list(deps)).body.accounts.slice(1), [
+    { email: 'ends@example.org', tier: 'view', expiresAt: iso(inHours(2)), expiryState: 'active' },
+    { email: 'odd@example.org', tier: 'view', expiresAt: null, expiryState: 'invalid' },
+    { email: OTHER, tier: 'view' },
+  ]);
+  // The same role again drops an end time that was stored by hand.
+  const open = await grant(deps, { email: 'ends@example.org', tier: 'view' });
+  assert.deepEqual([open.body.changed, open.body.expiresAt, open.body.previousExpiresAt], [true, null, iso(inHours(2))]);
+});
+
+test('a page that showed no access for a viewer changes nothing, and the last operator cannot become a viewer', async () => {
   const { db, deps } = world({ adminEmails: [OPS], staffEmails: [STAFF], viewAccess: { [DEMO]: null } });
-  await createSetAdminAccessHandler(deps)(req('ops', { email: STAFF, tier: 'none' }), makeRes());
-  assert.deepEqual(bootstrapOf(db).viewAccess, { [DEMO]: null });
+  const before = bootstrapOf(db);
+  const stale = await grant(deps, { email: DEMO, tier: 'staff', expected: { tier: null, expiresAt: null } });
+  assert.equal(stale.statusCode, 409);
+  assert.match(stale.body.error.message, /has view-only access with no end time now/);
+  const last = await grant(deps, { email: OPS, tier: 'view' });
+  assert.deepEqual([last.statusCode, last.body.error.code], [409, 'last-operator']);
+  assert.deepEqual(bootstrapOf(db), before);
+});
+
+test('a viewer entry behind a wider role shows once and goes with a change to that address', async () => {
+  const { db, deps } = world({ adminEmails: [OPS], staffEmails: [STAFF], viewAccess: { [STAFF]: null, [OTHER]: null } });
+  assert.deepEqual((await list(deps)).body.accounts.map(({ email, tier }) => [email, tier]), [[OPS, 'operator'], [STAFF, 'staff'], [OTHER, 'view']]);
+  await grant(deps, { email: STAFF, tier: 'none' });
+  assert.deepEqual([bootstrapOf(db).staffEmails, bootstrapOf(db).viewAccess], [[], { [OTHER]: null }]);
+  assert.deepEqual(adminLogs(db).at(-1).details, { email: STAFF, tier: null, previousTier: 'staff', viewAccessRemoved: true });
 });

@@ -11,23 +11,27 @@ export const TIER_WORDS = Object.freeze({
   operator: { label: 'Operator', tone: 'info' },
   staff: { label: 'Staff', tone: 'neutral' },
   door: { label: 'Door', tone: 'neutral' },
+  view: { label: 'View only', tone: 'neutral' },
 });
+
+/** The role as a word before "access". */
+export const accessWord = (tier) => (tier === 'view' ? 'view-only' : TIER_WORDS[tier].label.toLowerCase());
 
 export function formatEndTime(iso, timeZone) {
   const ms = typeof iso === 'string' ? Date.parse(iso) : Number.NaN;
   return formatPublishedAt(ms, timeZone) ?? 'an unreadable time';
 }
 
-/** Staff and door access can end; operator access never does. */
+/** The roles this page gives an end time. Operator access never ends, and view-only access is given without one. */
 export const canEnd = (tier) => tier === 'staff' || tier === 'door';
 
 /** Whether an account row holds access with an end time (readable or not). */
 export function isTemporary(account) {
-  return Boolean(account) && canEnd(account.tier) && typeof account.expiryState === 'string';
+  return typeof account?.expiryState === 'string';
 }
 
 /**
- * The words under the tier badge for a staff grant with an end time. The
+ * The words under the tier badge for a grant with an end time. The
  * server decided the state by its own clock.
  */
 function EndTimeLine({ account, timeZone }) {

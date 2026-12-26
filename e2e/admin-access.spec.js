@@ -31,7 +31,8 @@ test.describe.serial('admin tiers and the Access page', () => {
   async function setAccess(body, token) {
     const stored = (await bootstrapRef().get()).data();
     const email = body.email.toLowerCase();
-    const tier = stored.adminEmails.includes(email) ? 'operator' : (stored.staffEmails ?? []).includes(email) ? 'staff' : null;
+    const tier = stored.adminEmails.includes(email) ? 'operator' : (stored.staffEmails ?? []).includes(email) ? 'staff'
+      : email in (stored.viewAccess ?? {}) ? 'view' : null;
     const expiresAt = (tier === 'staff' && stored.staffExpiry?.[email]?.toDate().toISOString()) || null;
     return callFunction('setAdminAccess', { expected: { tier, expiresAt }, ...body }, token);
   }
@@ -315,6 +316,36 @@ test.describe.serial('admin tiers and the Access page', () => {
     }
     expect((await callFunction('cmsGetVersionHistory', { docPath: 'cmsContent/hero__title' }, shortToken)).status).toBe(403);
     expect((await bootstrapRef().get()).data().staffExpiry).toBeUndefined();
+  });
+
+  test('a viewer opens the admin pages on a site with no stored count, and nothing is written or reported (issue 2870)', async ({ page }) => {
+    const VIEWER_EMAIL = 'e2e-viewer@example.test';
+    const viewerToken = await idTokenFor(await ensureUser(VIEWER_EMAIL));
+    const granted = await setAccess({ email: VIEWER_EMAIL, tier: 'view' }, operatorToken);
+    expect(granted.status, JSON.stringify(granted.body)).toBe(200);
+    const countRef = adminDb().doc('cmsMeta/pending');
+    const storedCount = (await countRef.get()).data();
+    await countRef.delete();
+    try {
+      const reports = [];
+      page.on('request', (request) => { if (request.url().includes('logClientError')) reports.push(request.url()); });
+      await signIn(page, VIEWER_EMAIL);
+      const answered = page.waitForResponse((response) => response.url().includes('cmsEnsurePendingCounts') && response.request().method() === 'POST');
+      await page.goto('/admin/access');
+      expect((await answered).status()).toBe(200);
+      const row = page.getByRole('row', { name: new RegExp(VIEWER_EMAIL) });
+      await expect(row).toContainText('View only');
+      // Two failed tries, 15 seconds apart, make a report.
+      await page.waitForTimeout(18_000);
+      expect(reports).toEqual([]);
+      expect((await countRef.get()).exists).toBe(false);
+      const refused = await setAccess({ email: VIEWER_EMAIL, tier: 'operator' }, viewerToken);
+      expect(refused.status).toBe(403);
+    } finally {
+      if (storedCount) await countRef.set(storedCount);
+      await setAccess({ email: VIEWER_EMAIL, tier: 'none' }, operatorToken);
+    }
+    expect((await bootstrapRef().get()).data().viewAccess).toBeUndefined();
   });
 
   test('revoking access removes the account at once', async () => {
