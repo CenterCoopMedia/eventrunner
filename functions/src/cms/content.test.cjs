@@ -1170,9 +1170,11 @@ test('cmsDeleteContent on a session made from a pitch clears the pitch\'s conver
   await createCmsCreateContentHandler(deps(db))(req({ body: restore }), fakeRes());
   assert.deepEqual(db.read('session_pitches', 'p1').conversion, { ...conversion, speakerId: 'known', speakerIds: ['known'], createdSpeakerIds: [] });
 
-  // Staff who declined the pitch in between keep that decision.
+  // A new review invalidates the deleted conversion even if staff accept the pitch again.
   await createCmsDeleteContentHandler(deps(db))(req({ body: { collection: 'cmsSchedule', docId: 'pitch-p1' } }), fakeRes());
-  await db.collection('session_pitches').doc('p1').update({ status: 'declined' });
+  const deletedRevision = db.read('session_pitches', 'p1').reviewRevision;
+  await db.collection('session_pitches').doc('p1').update({ status: 'declined', reviewRevision: deletedRevision + 1 });
+  await db.collection('session_pitches').doc('p1').update({ status: 'accepted', reviewRevision: deletedRevision + 2 });
   await createCmsCreateContentHandler(deps(db))(req({ body: restore }), fakeRes());
   assert.equal(db.read('session_pitches', 'p1').conversion, null);
 });
@@ -1222,7 +1224,10 @@ test('cmsDeleteContent rolls back a session and its pitch when a material delete
   assert.equal(db.read('cmsSchedule', 's1'), undefined);
   assert.equal(db.read('cmsSchedule_drafts', 's1'), undefined);
   assert.equal(db.read('cmsMeta', 'pending').counts.cmsSchedule, 0);
-  assert.deepEqual(db.read('session_pitches', 'p1'), { status: 'accepted', reviewRevision: 4, conversion: null, deletedConversion: { sessionId: 's1' } });
+  assert.deepEqual(db.read('session_pitches', 'p1'), {
+    status: 'accepted', reviewRevision: 4, conversion: null,
+    deletedConversion: { sessionId: 's1', deletedAtReviewRevision: 4 },
+  });
   assert.deepEqual(db.ids('session_materials'), ['other']);
   assert.deepEqual(db.ids('session_materials_public'), ['other']);
 

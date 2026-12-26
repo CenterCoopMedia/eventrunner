@@ -708,7 +708,10 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
         // changed the pitch's decision while the session was gone.
         const pitches = restore && collection === 'cmsSchedule'
           ? (await tx.get(db.collection('session_pitches').where('deletedConversion.sessionId', '==', docId))).docs
-            .filter((pitch) => pitch.data().status === 'accepted' && !pitch.data().conversion)
+            .filter((pitch) => {
+              const { status, conversion, deletedConversion, reviewRevision } = pitch.data();
+              return status === 'accepted' && !conversion && deletedConversion.deletedAtReviewRevision === reviewRevision;
+            })
           : [];
         const goneSpeakers = await findMissingSpeakerIds({
           db, tx, speakerIds: pitches.flatMap((pitch) => convertedSpeakers(pitch.data().deletedConversion)),
@@ -727,8 +730,9 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
         });
         if (sectionRule.lock) tx.set(sectionRule.lock.ref, sectionRule.lock.data);
         for (const pitch of pitches) {
+          const { deletedAtReviewRevision, ...conversion } = pitch.data().deletedConversion;
           tx.update(pitch.ref, {
-            conversion: conversionWithout(pitch.data().deletedConversion, goneSpeakers),
+            conversion: conversionWithout(conversion, goneSpeakers),
             deletedConversion: null,
             reviewRevision: nextReviewRevision(pitch),
           });
@@ -1214,8 +1218,9 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, env, fetchImpl, no
           const deleted = await deleteBoth({ ...deletion, tx });
           // `deletedConversion` lets a restore of the session put it back.
           for (const pitch of converted.docs) {
+            const reviewRevision = nextReviewRevision(pitch);
             tx.update(pitch.ref, {
-              conversion: null, deletedConversion: pitch.data().conversion, reviewRevision: nextReviewRevision(pitch),
+              conversion: null, deletedConversion: { ...pitch.data().conversion, deletedAtReviewRevision: reviewRevision }, reviewRevision,
             });
           }
           // Commit both material records with the session. The existing

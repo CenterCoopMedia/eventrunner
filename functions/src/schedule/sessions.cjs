@@ -858,8 +858,8 @@ async function dropGoneReferences({ db, tx, fields }) {
     leftOut.speakers = gone.length;
   }
 
-  const event = await readEventDoc({ db, tx });
-  const readEvent = async () => event;
+  let event;
+  const readEvent = () => (event ??= readEventDoc({ db, tx }));
   if (!(await checkSessionPlace({ db, tx, fields, readEvent })).ok) {
     kept.placeId = null;
     leftOut.place = true;
