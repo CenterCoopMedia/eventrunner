@@ -131,7 +131,7 @@ function createListEventsHandler({ db, auth, getConfig, getBucket, now = Date.no
       const features = await db.collection('config').doc('features').get();
       const comingSoon = await readComingSoon(db);
       if (features.data()?.events !== true
-        || (comingSoon && !(await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' })).ok)) {
+        || (comingSoon && !(await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: true })).ok)) {
         return notFound(res, 'This site has no event list.');
       }
       const asked = ['upcoming', 'past'].filter((key) => req.query?.[key] !== undefined);

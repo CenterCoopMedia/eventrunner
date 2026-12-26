@@ -115,6 +115,9 @@ async function savedOrShipped({ db, config, language, nowMs }, id, tokenValues) 
   return renderAttendeeTemplate({ template, override, config, language, now: () => new Date(nowMs), tokenValues });
 }
 
+// The actions a viewer may call. An action that is not here refuses a viewer.
+const READ_ACTIONS = new Set(['preview', 'list']);
+
 /**
  * @param {{ db, auth, getConfig: () => Promise<object>, sendEmail: Function,
  *           getBucket: () => object, now?: () => number, log?: Console }} deps `getConfig` reads fresh,
@@ -123,7 +126,7 @@ async function savedOrShipped({ db, config, language, nowMs }, id, tokenValues) 
 function createEmailDesignSampleHandler({ db, auth, getConfig, sendEmail, getBucket, now = Date.now, log = console }) {
   return async function emailDesignSample(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: READ_ACTIONS.has(req.body?.action) });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     const { action, email, sample, submissionKey, to } = req.body ?? {};
     if (action === 'list') {

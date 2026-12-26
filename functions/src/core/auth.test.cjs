@@ -845,3 +845,37 @@ test('a door volunteer has neither admin tier, and only the check-in call lets o
     .replace(/^\s*(?:\*|\/\/).*$/gm, '')));
   assert.deepEqual(callers, [join('ticketing', 'commerceAdmin.cjs')]);
 });
+
+test('a viewer has neither admin tier, and only a call that says view lets one in', async () => {
+  const { resolveAdminTier: tierOf, listedOnTeam } = require('./auth.cjs');
+  const VIEWER = 'viewer@example.org';
+  const ask = (patch, options, now = 1_000) => requireAdmin({
+    auth: { verifyIdToken: async () => ({ uid: 'uid-viewer', email: 'Viewer@example.org', email_verified: true, ...patch.token }) },
+    getConfig: async () => ({ bootstrap: { adminEmails: ['op@example.org'], staffEmails: ['staff@example.org'], ...patch.bootstrap } }),
+    now: () => now,
+  }, { headers: { authorization: 'Bearer token' } }, options);
+  const granted = { bootstrap: { viewAccess: { [VIEWER]: null } } };
+  const viewer = { ok: true, uid: 'uid-viewer', email: VIEWER, tier: 'view' };
+
+  assert.equal(tierOf(granted.bootstrap, VIEWER), null);
+  assert.equal(listedOnTeam(granted.bootstrap, 'Viewer@example.org'), true);
+  assert.equal(listedOnTeam(granted.bootstrap, 'nobody@example.org'), false);
+  for (const tier of ['operator', 'staff']) {
+    assert.equal((await ask(granted, { tier })).status, 403);
+    assert.equal((await ask(granted, { tier, door: true })).status, 403);
+    assert.deepEqual(await ask(granted, { tier, view: true }), viewer);
+  }
+  assert.equal((await ask({ ...granted, token: { email_verified: false } }, { view: true })).status, 403);
+
+  // The end time stops the right, and one that cannot be read is no right.
+  const until = { bootstrap: { viewAccess: { [VIEWER]: new Date(2_000) } } };
+  assert.equal((await ask(until, { view: true }, 1_999)).ok, true);
+  assert.equal((await ask(until, { view: true }, 2_000)).status, 403);
+  for (const viewAccess of [undefined, [VIEWER], { [VIEWER]: true }, { [VIEWER]: '2099-01-01' }, { 'other@example.org': null }]) {
+    assert.equal((await ask({ bootstrap: { viewAccess } }, { view: true })).status, 403);
+  }
+
+  // An admin list wins: the wider right is the one the call sees.
+  assert.equal((await ask({ bootstrap: { ...granted.bootstrap, staffEmails: [VIEWER] } }, { tier: 'staff', view: true })).tier, 'staff');
+  assert.equal((await ask({ bootstrap: { ...granted.bootstrap, doorAccess: { [VIEWER]: null } } }, { tier: 'staff', door: true, view: true })).tier, 'door');
+});

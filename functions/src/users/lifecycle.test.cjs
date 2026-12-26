@@ -580,3 +580,15 @@ test('a nameless account on a Spanish site is welcomed "Hola:" with no English f
   assert.match(mail.calls[0].text, /^Hola:/m);
   assert.doesNotMatch(mail.calls[0].text, /there/);
 });
+
+test('a viewer is on the site team: no attendee account, and no change when an Owner becomes a viewer', async () => {
+  const db = fakeDb({ 'config/bootstrap': { adminEmails: ['owner@example.org', 'viewer@example.org'], staffEmails: [] } });
+  const mail = fakeSend();
+  const create = createOnUserCreated({ db, now: () => NOW, sendEmail: mail.send, getConfig: welcomeConfig });
+  await create({ uid: 'viewer', email: 'viewer@example.org' });
+  db.docs.set('config/bootstrap', { adminEmails: ['owner@example.org'], staffEmails: [], viewAccess: { 'viewer@example.org': null, 'new@example.org': null } });
+  assert.deepEqual(await syncSiteTeamRoles({ db }), { updated: 0 });
+  await create({ uid: 'new', email: 'New@example.org' });
+  for (const uid of ['viewer', 'new']) assert.equal(db.docs.get(`users/${uid}`).role, 'site_team');
+  assert.deepEqual(mail.calls, []);
+});

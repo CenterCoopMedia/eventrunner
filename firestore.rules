@@ -69,10 +69,30 @@ service cloud.firestore {
         && staffGrantActive(request.auth.token.email.lower());
     }
 
-    // Either tier. Every content, people, and operations collection below
-    // reads on this; only the operator-tier collections say isOperator().
+    // Either tier. A client write and an attendee entitlement ask for this.
     function isAdmin() {
       return isOperator() || isStaff();
+    }
+
+    // A viewer reads the admin pages and writes nothing. `viewAccess` maps a
+    // lowercased address to its end time, or to null for no end time, and is
+    // read as functions/src/core/auth.cjs viewAccessActive reads it.
+    function isViewer() {
+      return isVerifiedSignIn()
+        && viewGrantActive(request.auth.token.email.lower());
+    }
+
+    function viewGrantActive(email) {
+      let viewers = bootstrapData().get('viewAccess', {});
+      return viewers is map && email in viewers
+        && (viewers[email] == null
+          || (viewers[email] is timestamp && request.time < viewers[email]));
+    }
+
+    // Every content, people, and operations collection below reads on this,
+    // and no write may. Only the operator-tier collections say isOperator().
+    function canViewAdmin() {
+      return isAdmin() || isViewer();
     }
 
     // config/* is public runtime configuration, EXCEPT two server-only docs:
@@ -83,7 +103,7 @@ service cloud.firestore {
     // ticket, so only the event team reads it.
     match /config/{docId} {
       allow read: if docId != 'bootstrap' && docId != 'providers'
-        && (docId != 'email' || isAdmin());
+        && (docId != 'email' || canViewAdmin());
       allow write: if false;
     }
 
@@ -93,61 +113,61 @@ service cloud.firestore {
     // through the Admin SDK.
     match /cmsContent/{docId} {
       allow read: if resource.data.visible == true;
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
     match /cmsContent_drafts/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
     match /cmsSchedule/{docId} {
       allow read: if resource.data.visible == true;
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
     match /cmsSchedule_drafts/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
     match /cmsOrganizations/{docId} {
       allow read: if resource.data.visible == true;
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
     match /cmsOrganizations_drafts/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
     match /cmsTimeline/{docId} {
       allow read: if resource.data.visible == true;
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
     match /cmsTimeline_drafts/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
     match /cmsUpdates/{docId} {
       allow read: if resource.data.visible == true;
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
     match /cmsUpdates_drafts/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
     match /cmsPages/{docId} {
       allow read: if resource.data.visible == true;
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
     match /cmsPages_drafts/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -155,11 +175,11 @@ service cloud.firestore {
     // meeting link and sign-ups are never fields on it.
     match /cmsEvents/{docId} {
       allow read: if resource.data.visible == true;
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
     match /cmsEvents_drafts/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -168,7 +188,7 @@ service cloud.firestore {
     // it. Written by saveEventMeeting (events/meeting.cjs), and by a publish
     // that stores the organizer's choice about the email.
     match /event_private/{eventId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -178,10 +198,10 @@ service cloud.firestore {
     // client clock against request.time. Visitors read
     // announcements_public/current instead. Issue #348.
     match /announcements/{docId} {
-      allow get: if isAdmin();
+      allow get: if canViewAdmin();
       allow get: if resource.data.startsAt <= request.time
         && resource.data.endsAt > request.time;
-      allow list: if isAdmin();
+      allow list: if canViewAdmin();
       allow write: if false;
     }
 
@@ -196,18 +216,18 @@ service cloud.firestore {
     // Publish bookkeeping: admin-readable for the CMS UI, written only by
     // the Admin SDK.
     match /cmsVersionHistory/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
     match /cmsPublishQueue/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
     // One server-maintained summary for the admin shell. The Unpublished
     // changes page still reads draft rows while it is open; every other admin
     // screen reads this one document instead.
     match /cmsMeta/{docId} {
-      allow read: if docId == 'pending' && isAdmin();
+      allow read: if docId == 'pending' && canViewAdmin();
       allow write: if false;
     }
     // admin_logs is the audit trail, and it is the OPERATOR tier's: it
@@ -219,7 +239,7 @@ service cloud.firestore {
     // change to this rule changes what the docket shows; the rules tests
     // pin both tiers on it.
     match /admin_logs/{docId} {
-      allow read: if isOperator();
+      allow read: if isOperator() || isViewer();
       allow write: if false;
     }
 
@@ -323,7 +343,7 @@ service cloud.firestore {
     }
 
     match /edit_holds/{holdId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow create: if isAdmin() && opensHold();
       allow update: if isAdmin() && (takesOver() || handsOver() || asks() || answers() || checks());
       allow delete: if isAdmin() && resource.data.uid == request.auth.uid;
@@ -536,7 +556,7 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isSelf(userId);
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       // Account creation belongs to the auth trigger (users/lifecycle.cjs):
       // a client that could create its own document could create it
       // `approved`. Deletion is an admin/server operation for the same reason.
@@ -679,7 +699,7 @@ service cloud.firestore {
       allow read: if resource.data.profileVisibility == 'attendees_only'
         && requesterIsApprovedAttendee()
         && ticketResourceGranted('directory');
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -726,7 +746,7 @@ service cloud.firestore {
     // client that could write either document could break a reference
     // outside the transaction that is supposed to own it.
     match /speakers/{speakerId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -735,7 +755,7 @@ service cloud.firestore {
     // apart from it, so the public projection is never built from it.
     // Written only by saveOwnSpeakerLogistics (speakers/profileSteps.cjs).
     match /speaker_logistics/{speakerId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -817,7 +837,7 @@ service cloud.firestore {
 
     match /live_updates/{docId} {
       allow read: if resource.data.get('audience', '') in readableLiveUpdateAudiences();
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -826,7 +846,7 @@ service cloud.firestore {
     // unauthenticated) and updateFeedbackStatus (admin) both write through
     // the Admin SDK only.
     match /feedback/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -838,7 +858,7 @@ service cloud.firestore {
     // delivery records. listMyChangeRequests answers the requester a
     // requester-safe copy instead (issue #330).
     match /change_requests/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -869,14 +889,14 @@ service cloud.firestore {
     }
 
     match /social_posts/{postId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow read: if socialFeedOpen() && requesterIsApprovedAttendee()
         && ticketResourceGranted('interactions');
       allow write: if false;
     }
 
     match /social_reports/{reportId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -884,12 +904,12 @@ service cloud.firestore {
     // and operators, written only by functions/src/admin/customBadges.cjs,
     // and never projected into users_public.
     match /custom_badge_blocks/{userId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
     match /custom_badge_decisions/{decisionId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -900,7 +920,7 @@ service cloud.firestore {
     // functions/src/admin/customBadgeReports.cjs and the removal and
     // reversal endpoints; the reporter cannot read their own report back.
     match /custom_badge_reports/{reportId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -909,7 +929,7 @@ service cloud.firestore {
     // staff see what a status change sends; only
     // saveChangeRequestNoticeSettings (operator tier) writes them.
     match /change_request_settings/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -926,11 +946,11 @@ service cloud.firestore {
     // grant. Every write goes through functions/src/cms/
     // organizationRepresentatives.cjs with its admin_logs row.
     match /organization_representatives/{uid} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
     match /organization_edit_requests/{organizationId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -939,7 +959,7 @@ service cloud.firestore {
     // Visitors cannot read even their own pitch, and every write goes
     // through functions/src/sessions/pitches.cjs.
     match /session_pitches/{pitchId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -948,7 +968,7 @@ service cloud.firestore {
     // Staff read it on the speaker editor; only sendSessionConfirmation
     // (functions/src/speakers/sessionConfirmations.cjs) writes it.
     match /session_confirmations/{id} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -956,7 +976,7 @@ service cloud.firestore {
     // receipt, acceptance and decline emails. The admin page reads them; only
     // savePitchNoticeSettings writes them.
     match /session_pitch_settings/{docId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -975,7 +995,7 @@ service cloud.firestore {
     // are separated to prevent. Public pages render an asset by the path
     // stored on the content doc; they never need to list the library.
     match /media_assets/{assetId} {
-      allow read: if isAdmin();
+      allow read: if canViewAdmin();
       allow write: if false;
     }
 
@@ -1042,7 +1062,7 @@ service cloud.firestore {
     // function that leaves the token out.
     match /event_signups/{docId} { allow read, write: if false; }
     // Only the number of people signed up. The staff events list shows it.
-    match /event_signup_totals/{docId} { allow read: if isAdmin(); allow write: if false; }
+    match /event_signup_totals/{docId} { allow read: if canViewAdmin(); allow write: if false; }
     match /event_signup_rate_limits/{docId} { allow read, write: if false; }
     // The event email list and its confirm tokens. Staff read the list
     // through a function that leaves the tokens out.
@@ -1122,7 +1142,7 @@ service cloud.firestore {
     // account that holds the ticket reads its own (`uid`). Never public, and
     // every write is saveTicketAnswers (ticketing/ticketAnswers.cjs).
     match /ticket_answers/{ticketId} {
-      allow read: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow read: if canViewAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
       allow write: if false;
     }
 

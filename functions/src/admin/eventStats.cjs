@@ -194,7 +194,7 @@ function createGetEventStatsHandler({ db, auth, getConfig, now = Date.now, log =
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     // The gate runs before any aggregate: a refused caller costs one read of
     // config/bootstrap and nothing else.
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
 
     let stats;

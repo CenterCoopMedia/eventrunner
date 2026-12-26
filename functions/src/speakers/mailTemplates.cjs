@@ -114,11 +114,14 @@ const ACTION_HANDLERS = {
   resetTemplate: resetTemplateAction,
 };
 
+// The actions a viewer may call. An action that is not here refuses a viewer.
+const READ_ACTIONS = new Set(['templates', 'preview']);
+
 /** @param {{ db, auth, getConfig, now?, log? }} deps */
 function createSpeakerMailTemplatesHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function speakerMailTemplates(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: READ_ACTIONS.has(req.body?.action) });
     if (!verdict.ok) return sendError(res, verdict.status, verdict.code, verdict.message);
     const action = req.body?.action;
     if (!REQUEST_ACTIONS.includes(action)) {

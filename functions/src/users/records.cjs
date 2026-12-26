@@ -55,7 +55,7 @@
  * Approve and revoke (approval.cjs) are not touched.
  */
 
-const { requireAdmin, listedAdminTier } = require('../core/auth.cjs');
+const { requireAdmin, listedOnTeam } = require('../core/auth.cjs');
 const {
   sendError, badRequest, notFound, methodNotAllowed, internal,
 } = require('../core/errors.cjs');
@@ -411,12 +411,12 @@ async function readSignIn({ auth, uid }) {
 }
 
 /**
- * Whether either address is on either admin list of `bootstrap`. A staff
+ * Whether either address is on either admin list of `bootstrap` or is a viewer. A staff
  * grant whose end time has passed still counts (issue #331): the address
  * is still on the list, and only an operator takes it off.
  */
 function holdsAdminAccess(bootstrap, emails) {
-  return emails.some((email) => email && listedAdminTier(bootstrap, email) !== null);
+  return emails.some((email) => email && listedOnTeam(bootstrap, email));
 }
 
 /** Why an account is not deleted: the person runs the site or is a speaker. Null for an attendee. */

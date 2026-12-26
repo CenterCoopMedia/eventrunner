@@ -491,7 +491,7 @@ function responseClosed(res) {
 function createListAllSessionMaterialsHandler({ db, auth, getConfig, log = console }) {
   return async function listAllSessionMaterials(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
 
     let snap;

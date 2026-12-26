@@ -185,7 +185,7 @@ function createGetSystemErrorHandler({ db, auth, getConfig, log = console }) {
     if (typeof id !== 'string' || !ERROR_ID_RE.test(id) || RESERVED_ID_RE.test(id)) {
       return badRequest(res, 'id must be an error id from an operator alert.');
     }
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'operator' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'operator', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
 
     let snap;
@@ -207,7 +207,7 @@ function createGetSystemErrorHandler({ db, auth, getConfig, log = console }) {
 function createListSystemErrorsHandler({ db, auth, getConfig, log = console }) {
   return async function listSystemErrors(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'operator' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'operator', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
 
     const { includeResolved, limit, cursor } = req.body || {};

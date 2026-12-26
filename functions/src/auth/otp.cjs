@@ -15,7 +15,7 @@
 
 const crypto = require('node:crypto');
 const { checkCodeSignIn, checkAccountsOpen } = require('../core/demoWrites.cjs');
-const { loadBootstrap, resolveAdminTier } = require('../core/auth.cjs');
+const { loadBootstrap, resolveAdminTier, viewAccessActive } = require('../core/auth.cjs');
 const { sendError } = require('../core/errors.cjs');
 const { isAlreadyExists } = require('../email/send.cjs').internals;
 
@@ -371,7 +371,10 @@ function createVerifyOtpHandler({ db, auth, now = Date.now, log = console }) {
     let refusal = null;
     try {
       let user;
-      const isTeam = async () => resolveAdminTier(await loadBootstrap({ db }), verdict.email, now()) !== null;
+      const isTeam = async () => {
+        const bootstrap = await loadBootstrap({ db });
+        return resolveAdminTier(bootstrap, verdict.email, now()) !== null || viewAccessActive(bootstrap, verdict.email, now());
+      };
       // The refusals come after the code, so this endpoint still tells nobody
       // whose address is on the team or has an account.
       if (policy.teamOnly && !(await isTeam())) refusal = policy.teamOnly;

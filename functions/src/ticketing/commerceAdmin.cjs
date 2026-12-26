@@ -783,7 +783,7 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
     if (req.method !== 'POST') { res.set('Allow', 'POST'); return sendError(res, 405, 'method-not-allowed', 'Use POST.'); }
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const action = body.action || 'catalog';
-    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: OPERATOR_ACTIONS.has(action) ? 'operator' : 'staff' });
+    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: OPERATOR_ACTIONS.has(action) ? 'operator' : 'staff', view: READ_ACTIONS.has(action) });
     if (!actor.ok) return sendError(res, actor.status, actor.code, actor.message);
     const first = provider?.name === 'manual' && FIRST_STRIPE_ACTIONS.has(action);
     if (provider?.name !== 'stripe' && !first) return sendError(res, 409, 'provider-unavailable', 'Native ticket sales are not configured for this event.');
@@ -975,13 +975,15 @@ function scanOf(body, now) {
   return { scanId, at: new Date(now().getTime() - secondsAgo * 1000), late: secondsAgo > 0 };
 }
 
+const DOOR_READ_ACTIONS = new Set(['today', 'findAtDoor']);
+
 function createTicketingCheckInHandler({ db, provider, auth, getConfig, now = () => new Date(), log = console }) {
   return async function ticketingCheckIn(req, res) {
     res.set('Cache-Control', 'private, no-store');
     if (req.method !== 'POST') { res.set('Allow', 'POST'); return sendError(res, 405, 'method-not-allowed', 'Use POST.'); }
     const body = req.body || {};
     const undo = body.action === 'undo';
-    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: 'staff', door: true });
+    const actor = await requireAdmin({ db, auth, getConfig }, req, { tier: 'staff', door: true, view: DOOR_READ_ACTIONS.has(body.action) });
     if (!actor.ok) return sendError(res, actor.status, actor.code, actor.message);
     if (provider?.name !== 'stripe') return sendError(res, 409, 'provider-unavailable', 'Native check-in is not configured for this event.');
     const policy = await checkDemoWrites({ db });

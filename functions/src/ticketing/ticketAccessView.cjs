@@ -138,7 +138,7 @@ async function readTicketAccess({ db, env = process.env }) {
 function createGetTicketAccessHandler({ db, auth, getConfig, env, log = console }) {
   return async function getTicketAccess(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     res.set('Cache-Control', 'no-store');
     try {

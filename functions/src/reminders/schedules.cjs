@@ -386,6 +386,9 @@ const ACTION_HANDLERS = {
   attendees: ATTENDEE_ACTIONS,
 };
 
+// The actions a viewer may call. An action that is not here refuses a viewer.
+const READ_ACTIONS = new Set(['get', 'preview']);
+
 /**
  * @param {{ db, auth, getConfig, provider?, now?, log? }} deps `provider`
  *   is the email provider; the attendee schedule checks the announcement
@@ -394,7 +397,7 @@ const ACTION_HANDLERS = {
 function createReminderSchedulesHandler({ db, auth, getConfig, provider = null, now = Date.now, log = console }) {
   return async function reminderSchedules(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view: READ_ACTIONS.has(req.body?.action) });
     if (!verdict.ok) return sendError(res, verdict.status, verdict.code, verdict.message);
     const action = req.body?.action;
     if (!REQUEST_ACTIONS.includes(action)) {

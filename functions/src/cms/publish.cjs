@@ -85,12 +85,12 @@ async function draftStampsMatch(db, request, reviewed) {
 }
 
 /** Shared admin-POST preamble; sends the response itself on failure. */
-async function gateAdminPost({ auth, db, getConfig }, req, res) {
+async function gateAdminPost({ auth, db, getConfig }, req, res, { view = false } = {}) {
   if (req.method !== 'POST') {
     methodNotAllowed(res, ['POST']);
     return null;
   }
-  const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+  const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view });
   if (!verdict.ok) {
     sendError(res, verdict.status, verdict.code, verdict.message);
     return null;
@@ -404,7 +404,7 @@ function queueRow(snap) {
 
 function createGetPublishQueueHandler({ db, auth, getConfig }) {
   return async function cmsGetPublishQueue(req, res) {
-    const actor = await gateAdminPost({ auth, db, getConfig }, req, res);
+    const actor = await gateAdminPost({ auth, db, getConfig }, req, res, { view: true });
     if (!actor) return;
 
     const { queueId, limit } = req.body || {};

@@ -11,7 +11,7 @@ function createReadRequestScreenshotHandler({ auth, db, now = Date.now }) {
   return async function readRequestScreenshot(req, res) {
     res.set('Cache-Control', 'private, no-store');
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth: freshAuth, db, now }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth: freshAuth, db, now }, req, { tier: 'staff', view: true });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     const { source, id, index } = req.body ?? {};
     if (!SOURCES.has(source) || typeof id !== 'string' || !SCREENSHOT_ID_RE.test(id) || !validScreenshotIndex(index)) {

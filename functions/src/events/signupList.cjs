@@ -84,10 +84,10 @@ function csvFile(lines) {
 }
 
 /** The method, staff and event checks that all three share. */
-function staffHandler({ db, auth, getConfig, log = console }, failed, run) {
+function staffHandler({ db, auth, getConfig, log = console }, failed, run, { view = false } = {}) {
   return async (req, res) => {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
-    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    const gate = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff', view });
     if (!gate.ok) return sendError(res, gate.status, gate.code, gate.message);
     const { eventId } = req.body ?? {};
     if (smallEventSlugError(eventId)) return badRequest(res, 'eventId: must be an event address.');
@@ -116,7 +116,7 @@ function createGetEventSignupsHandler({ now = Date.now, ...deps }) {
     const cannotEmail = Date.parse(event?.endsAt) > now() && eventEmailProblem(config) !== null;
     const { deletedAt = null, people = null } = record.data() ?? {};
     return res.status(200).json({ signups, cannotEmail, deletedAt, deletedPeople: deletedAt ? people : null, waiting: signups.length > 0 ? waiting : null });
-  });
+  }, { view: true });
 }
 
 /** @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps */
