@@ -5,7 +5,8 @@ import { callApi } from '../../api.js';
 import LoadingState from '../../LoadingState.jsx';
 import IconControl from '../../IconControl.jsx';
 import { STATUS_FILTERS, STATUS_LABELS, formatDateTime } from '../../reviewText.js';
-import HostingOnly, { ViewOnlyLine, isNotOperator } from './HostingOnly.jsx';
+import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
+import ViewOnlyLine from '../../ViewOnlyLine.jsx';
 
 /** The review queue: requests by status, newest change first. Hosting team only. */
 export default function ReviewQueue() {

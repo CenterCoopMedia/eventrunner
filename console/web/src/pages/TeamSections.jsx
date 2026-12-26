@@ -1,7 +1,7 @@
 import TeamInviteForm from './TeamInviteForm.jsx';
 import TeamInvites from './TeamInvites.jsx';
 import TeamMembers from './TeamMembers.jsx';
-import { ViewOnlyLine } from './review/HostingOnly.jsx';
+import ViewOnlyLine from '../ViewOnlyLine.jsx';
 
 /** A recommendation, not a condition: a second Owner keeps one lost inbox from locking the team out. */
 function SecondOwner({ ownersNeeded, canInvite }) {

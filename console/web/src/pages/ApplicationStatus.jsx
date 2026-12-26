@@ -11,7 +11,7 @@ import { PROVIDER_COPY } from '../setup/connections.js';
 import { ANSWER_STEPS, BUILD_FAILED_LABEL, STATUS_LABELS, TICKET_CHOICES, isSmallEventsSite, requestTitle, setupPath, statusPath, stepById } from '../setup/steps.js';
 import { formatDate, hostName } from '../text.js';
 import BusyButton from '../BusyButton.jsx';
-import { ViewOnlyLine } from './review/HostingOnly.jsx';
+import ViewOnlyLine from '../ViewOnlyLine.jsx';
 
 const REFRESH_MS = 30000;
 const BUILD_REFRESH_MS = 5000;

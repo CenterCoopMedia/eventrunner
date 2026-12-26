@@ -6,7 +6,8 @@ import LoadingState from '../../LoadingState.jsx';
 import IconControl from '../../IconControl.jsx';
 import { SETTING_FIELDS, firstSettingError } from '../../reviewText.js';
 import AgreementSettings from './AgreementSettings.jsx';
-import HostingOnly, { ViewOnlyLine, isNotOperator } from './HostingOnly.jsx';
+import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
+import ViewOnlyLine from '../../ViewOnlyLine.jsx';
 import SettingsFields from './SettingsFields.jsx';
 import BusyButton from '../../BusyButton.jsx';
 

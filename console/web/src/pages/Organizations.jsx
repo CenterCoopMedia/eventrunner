@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router';
 import { callApi } from '../api.js';
 import LoadingState from '../LoadingState.jsx';
 import IconControl from '../IconControl.jsx';
-import { ViewOnlyLine } from './review/HostingOnly.jsx';
+import ViewOnlyLine from '../ViewOnlyLine.jsx';
 import { ROLE_LABELS, SIGNUP_LINK_HELP, formatDate } from '../text.js';
 
 function OrganizationDirectory({ organizations, all = false, labelledBy }) {

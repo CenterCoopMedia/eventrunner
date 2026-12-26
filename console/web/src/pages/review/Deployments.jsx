@@ -5,7 +5,8 @@ import PageHeading from '../../PageHeading.jsx';
 import LoadingState from '../../LoadingState.jsx';
 import useLatestRead from '../../useLatestRead.js';
 import { formatDateTime } from '../../reviewText.js';
-import HostingOnly, { ViewOnlyLine, isNotOperator } from './HostingOnly.jsx';
+import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
+import ViewOnlyLine from '../../ViewOnlyLine.jsx';
 
 function elapsed(start, at) {
   const value = Date.parse(start);

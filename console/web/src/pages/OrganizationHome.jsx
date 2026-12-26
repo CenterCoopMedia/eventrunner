@@ -7,7 +7,7 @@ import IconControl from '../IconControl.jsx';
 import { BUILD_FAILED_LABEL, STATUS_LABELS, statusPath } from '../setup/steps.js';
 import { SIGNUP_LINK_HELP } from '../text.js';
 import { CONSOLE_REQUEST_GROUPS } from 'shared/consoleRequest';
-import { ViewOnlyLine } from './review/HostingOnly.jsx';
+import ViewOnlyLine from '../ViewOnlyLine.jsx';
 import DeleteOrganization from './DeleteOrganization.jsx';
 
 /** One organization and its event sites. Each event is its own request and its own site (ADR 0007). */

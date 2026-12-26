@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import ScreenshotViewer from '@screenshot-ui/ScreenshotViewer.jsx';
 import { callApi } from '../../api.js';
-import { ViewOnlyLine } from './HostingOnly.jsx';
+import ViewOnlyLine from '../../ViewOnlyLine.jsx';
 
 const PATH = '/review/problem-reports';
 const LABELS = { bug: 'Something is broken', suggestion: 'An idea or a change', question: 'A question' };
