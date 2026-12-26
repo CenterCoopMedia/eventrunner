@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter, Link, MemoryRouter, Route, Routes } from 'react-router';
 import { OtpRequestError } from '../lib/signInRequests.js';
+import { readSignInStep } from '../lib/signInStep.js';
 
 const auth = vi.hoisted(() => ({ value: null }));
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => auth.value }));
@@ -45,6 +46,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the code step after a reload', () => {
+  it('does not read browser state during server rendering', () => {
+    navigation.mockReturnValue([]);
+    vi.stubGlobal('document', undefined);
+    expect(readSignInStep('server-render')).toBeNull();
+  });
+
   it('comes back with the address and the time left, and the code is never stored', async () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
     const view = await askForCode();

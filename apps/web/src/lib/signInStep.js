@@ -16,8 +16,8 @@ export const signInStepKey = (uid, page, entry) => `${ownerPrefix(uid)}${entry}:
 
 /** The step kept under this key after a reload or a discarded tab. */
 export function readSignInStep(key) {
-  const reloaded = performance.getEntriesByType?.('navigation')[0]?.type === 'reload';
-  if (!reloaded && !document.wasDiscarded) return null;
+  const reloaded = globalThis.performance?.getEntriesByType?.('navigation')?.[0]?.type === 'reload';
+  if (!reloaded && !globalThis.document?.wasDiscarded) return null;
   return readUnexpiredStep(key);
 }
 
