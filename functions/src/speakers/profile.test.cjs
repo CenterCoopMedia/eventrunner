@@ -1112,6 +1112,28 @@ test('an approved speaker cannot stage a headshot a delete already claimed', asy
   assert.equal(db.read('speakers', 'rae').pendingEdits, undefined);
 });
 
+test('a speaker can keep editing while a claimed photo still appears in their queue or live profile', async () => {
+  const path = 'speaker-photos/rae/old/photo.png';
+  for (const staffApply of [false, true]) {
+    const db = makeSpeakersDb(approvedWorld({
+      headshotPath: path, pendingEdits: { headshotPath: path, bio: 'Earlier edit' },
+    }));
+    assert.equal((await applyUpdateSpeaker({
+      db, speakerId: 'rae', actor: ACTOR, now: NOW,
+      payload: { headshotPath: 'speaker-photos/rae/new/photo.png' },
+    })).ok, true);
+    if (staffApply) assert.equal((await applyApplySpeakerPendingEdits({
+      db, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: null,
+    })).ok, true);
+
+    assert.equal((await applyUpdateOwnSpeakerProfile({
+      db, speakerId: 'rae', uid: SPEAKER_UID, isAdmin: false,
+      payload: { bio: 'Later edit', headshotPath: path }, actor: SPEAKER_ACTOR, now: NOW,
+    })).ok, true);
+    assert.deepEqual(db.read('speakers', 'rae').pendingEdits, { bio: 'Later edit', headshotPath: path });
+  }
+});
+
 test('a self-save of a different headshot keeps an existing delete claim', async () => {
   const claimed = 'speaker-photos/rae/old/photo.png';
   const next = 'speaker-photos/rae/newer/photo.png';

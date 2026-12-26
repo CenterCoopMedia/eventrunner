@@ -101,7 +101,8 @@ function claimHeadshotForCleanup(speakerId, stored, path) {
 
 function requireAvailableHeadshot(stored, path) {
   const claims = Array.isArray(stored.headshotDeleteClaims) ? stored.headshotDeleteClaims : [];
-  if (typeof path !== 'string' || !claims.includes(path)) return;
+  if (typeof path !== 'string' || path === stored.headshotPath
+    || path === stored.pendingEdits?.headshotPath || !claims.includes(path)) return;
   const err = new Error('PHOTO_IN_USE');
   err.conflict = {
     status: 409,
@@ -339,9 +340,7 @@ async function applyUpdateSpeaker({
         };
         throw err;
       }
-      if (replaced && patch.headshotPath !== stored.pendingEdits?.headshotPath) {
-        requireAvailableHeadshot(stored, patch.headshotPath);
-      }
+      if (replaced) requireAvailableHeadshot(stored, patch.headshotPath);
 
       // A name change with no explicit slug re-derives the slug, so the
       // public URL follows the name instead of silently keeping the old
