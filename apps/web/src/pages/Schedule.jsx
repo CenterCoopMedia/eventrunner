@@ -66,7 +66,7 @@ import {
 } from '../lib/scheduleView.js';
 import { eventIsArchived, isBackIssue } from '../lib/backIssue.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
-import { formatDayDate, openingDayId, zonedDateTime, zoneLabel, zoneLine } from '../lib/eventTime.js';
+import { formatDayDate, openingDayId, zonedDateTime, zoneLine, zoneSentence } from '../lib/eventTime.js';
 import { dayLabel } from 'shared/dayLabel';
 import { publicDayName } from '../lib/sessionTime.js';
 import { schedulePlainText } from '../lib/scheduleText.js';
@@ -564,10 +564,11 @@ export default function Schedule() {
     && !/^\p{L}/u.test(activeDayDate.slice(activeDayName.length)));
   const nameplate = buildNameplate(eventConfig, { language });
   const dateline = [nameplate.dates, nameplate.edition].filter(Boolean).join(' · ');
-  const eventZoneLabel = activeDay
-    ? zoneLabel(
+  const eventZoneSentence = activeDay
+    ? zoneSentence(
         eventConfig.timezone,
         zonedDateTime(activeDay.date, '12:00', eventConfig.timezone) ?? undefined,
+        text,
       )
     : null;
 
@@ -866,9 +867,9 @@ export default function Schedule() {
               Selected historical program. Tracks and format chips are demo groupings.
             </p>
           ) : null}
-          {zoneSwitch ? <ZoneSwitch zoneSwitch={zoneSwitch} /> : eventZoneLabel ? (
+          {zoneSwitch ? <ZoneSwitch zoneSwitch={zoneSwitch} /> : eventZoneSentence ? (
             <p {...zoneLine}>
-              {text(`All times are shown in ${eventZoneLabel}.`, `El programa usa la zona horaria ${eventZoneLabel}.`)}
+              {eventZoneSentence}
             </p>
           ) : null}
           {/* The legend for the saved figure (issue #165). It sits on the

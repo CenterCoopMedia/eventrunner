@@ -15,6 +15,10 @@
 // THE COPY LINK IS HONEST. It is offered at every level — a private
 // schedule's link never shows the sessions — so the control never
 // disappears and never lies about what a visitor would receive.
+//
+// WITHOUT ACCESS THERE IS NOTHING TO SHARE. Sessions then stay on the device
+// and the server refuses a wider choice, so the panel is not drawn. An account
+// that shared before it lost access keeps the panel, to end the sharing.
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { isUnconfirmedError, noConnection } from '../../lib/authedWrite.js';
@@ -47,12 +51,13 @@ const LEVEL_COPY = Object.freeze({
 });
 
 /**
- * @param {{ uid: string }} props
+ * @param {{ uid: string, access: boolean }} props
  */
-export default function ShareSchedule({ uid }) {
+export default function ShareSchedule({ uid, access }) {
   const { user } = useAuth();
   const { text } = usePublicLanguage();
   const [share, setShare] = useState(null); // null = never saved anything
+  const [shared, setShared] = useState(false); // stays true after the owner ends the sharing here
   const [pending, setPending] = useState(null); // a wider choice awaiting its second press
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null); // [English, Spanish]
@@ -62,6 +67,7 @@ export default function ShareSchedule({ uid }) {
     () =>
       subscribeOwnScheduleShare(uid, (next) => {
         setShare(next);
+        if (RANK[next?.scheduleVisibility] > 0) setShared(true);
       }),
     [uid],
   );
@@ -84,6 +90,7 @@ export default function ShareSchedule({ uid }) {
 
   async function apply(next) {
     setPending(null);
+    if (!access && next !== 'private') return;
     setSaving(true);
     setError(null);
     try {
@@ -104,6 +111,7 @@ export default function ShareSchedule({ uid }) {
     }
   }
 
+  if (!access && !shared) return null;
   return (
     <section aria-labelledby="share-schedule-heading" className="mt-xl">
       <h2 id="share-schedule-heading" className="font-heading text-h3 font-semibold text-text-primary">
@@ -125,15 +133,15 @@ export default function ShareSchedule({ uid }) {
               value={value}
               label={text(...LEVEL_COPY[value].label)}
               description={text(...LEVEL_COPY[value].description)}
-              checked={pending ? pending === value : current === value}
+              checked={access && pending ? pending === value : current === value}
               onChange={() => choose(value)}
-              disabled={saving}
+              disabled={saving || (!access && value !== 'private')}
             />
           ))}
         </div>
       </fieldset>
 
-      {pending ? (
+      {access && pending ? (
         <div role="group" aria-label={text('Confirm widening', 'Confirma que más personas podrán ver tu programa')} className="mt-sm border-t-hairline border-t-rule-hairline pt-sm">
           <p className="text-body text-text-primary">
             {pending === 'public'
@@ -163,13 +171,13 @@ export default function ShareSchedule({ uid }) {
         </p>
       ) : null}
 
-      <ShareLink
+      {access ? <ShareLink
         className="mt-sm"
         path={`/schedule/user/${encodeURIComponent(uid)}`}
         title={text('My schedule', 'Mi programa')}
         shareLabel={text('Share your schedule link', 'Compartir el enlace de tu programa')}
         copyLabel={text('Copy your schedule link', 'Copiar el enlace de tu programa')}
-      />
+      /> : null}
     </section>
   );
 }

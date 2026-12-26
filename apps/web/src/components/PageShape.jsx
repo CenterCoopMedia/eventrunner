@@ -28,7 +28,7 @@ import { useOptionalTheme } from './editorial/Motif.jsx';
 import { inputClass, quietActionClass } from './controlClasses.js';
 import { demoHero } from '../lib/demoHero.js';
 import { IS_DEMO } from '../lib/demoMode.js';
-import { formatDayDate, openingDayId, readerZone, zonedDateTime, zoneLabel, zoneLine } from '../lib/eventTime.js';
+import { formatDayDate, openingDayId, readerZone, zonedDateTime, zoneLine, zoneSentence } from '../lib/eventTime.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import { savedChoice } from '../lib/eventBrowserState.js';
 import { resolveTracks } from '../lib/scheduleTracks.js';
@@ -88,7 +88,7 @@ function ScheduleShape({ status }) {
   const nameplate = buildNameplate(eventConfig, { language });
   const dateline = [nameplate.dates, nameplate.edition].filter(Boolean).join(' · ');
   const noon = (zone) => zonedDateTime(day?.date, '12:00', zone) ?? undefined;
-  const zone = day ? zoneLabel(eventConfig.timezone, noon(eventConfig.timezone)) : null;
+  const zone = day ? zoneSentence(eventConfig.timezone, noon(eventConfig.timezone), text) : null;
   // A reader on another clock gets the time switch (#1733). lib/scheduleZone.js
   // asks for every hour; noon is enough for a frame. In the demo the zone line
   // is as tall as the switch.
@@ -135,7 +135,7 @@ function ScheduleShape({ status }) {
           <h1 lang={page?.publicLanguage} className={H1}>{scheduleTitle(page, text)}</h1>
           {dateline ? <p className={`schedule-dateline mt-xs ${caption}`}><Label text={dateline} /></p> : null}
           {IS_DEMO ? <p className="mt-2xs text-body"><Label text="Selected historical program. Tracks and format chips are demo groupings." /></p> : null}
-          {away ? <div className="mt-xs"><Segments labels={['Event time (ET)', 'Your time (PT)']} /></div> : zone ? <p {...zoneLine}><Label text={text(`All times are shown in ${zone}.`, `El programa usa la zona horaria ${zone}.`)} /></p> : null}
+          {away ? <div className="mt-xs"><Segments labels={['Event time (ET)', 'Your time (PT)']} /></div> : zone ? <p {...zoneLine}><Label text={zone} /></p> : null}
           {features.sessionBookmarks ? <p className="legend no-print mt-2xs"><Label text={text('“Saved” is how many attendees bookmarked a session.', '“Guardados” indica cuántas personas guardaron la sesión.')} /></p> : null}
         </div>
       </header>

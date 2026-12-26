@@ -75,6 +75,25 @@ export function zoneLabel(timeZone, instant = new Date()) {
 }
 
 /**
+ * The schedule's line about its times, for a reader with no switch: the zone's
+ * full name with the short one after it, because "EDT" alone says little to a
+ * visitor who does not know it. Null for a zone that cannot be read.
+ */
+export function zoneSentence(timeZone, instant, text) {
+  const short = zoneLabel(timeZone, instant);
+  if (!short) return null;
+  const nameIn = (locale) => {
+    const named = (timeZoneName) => new Intl.DateTimeFormat(locale, { timeZone, timeZoneName })
+      .formatToParts(instant).find((part) => part.type === 'timeZoneName')?.value;
+    const generic = named('longGeneric');
+    // UTC and the like have no everyday name, only a full one.
+    const name = !generic || generic.startsWith('GMT') ? named('long') : generic;
+    return !name || name === short || name.startsWith('GMT') ? short : `${name} (${short})`;
+  };
+  return text(`All times are shown in ${nameIn(DISPLAY_LOCALE)}.`, `Zona horaria del programa: ${nameIn('es-US')}.`);
+}
+
+/**
  * Whether a string is a real calendar date, `YYYY-MM-DD`. The shape alone is
  * not enough: '2026-13-01' has the shape and makes an invalid Date, which
  * Intl throws on — and config/event is runtime data, so it may say anything.
