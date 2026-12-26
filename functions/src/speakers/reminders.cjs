@@ -455,7 +455,9 @@ function buildHandlers() {
       const { getAuth } = require('firebase-admin/auth');
       const { getEventConfig } = require('../core/config.cjs');
       const db = getDb();
-      const getConfig = () => getEventConfig({ db });
+      // One fresh read for each request: the preview and the send state the current event details.
+      let config;
+      const getConfig = () => (config ??= getEventConfig({ db, forceRefresh: true }));
       // The provider is built only for a send, so a provider fault never
       // breaks the list, the preview or the export.
       let sendEmail;

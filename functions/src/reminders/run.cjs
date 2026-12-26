@@ -107,7 +107,9 @@ function buildHandlers() {
       const { getEmailProvider } = require('../email/providers/index.cjs');
       const { createEmailCore } = require('../email/send.cjs');
       const db = getDb();
-      const getConfig = () => getEventConfig({ db });
+      // One fresh read for each run: a change staff just made is in every email it sends.
+      let config;
+      const getConfig = () => (config ??= getEventConfig({ db, forceRefresh: true }));
       const provider = getEmailProvider({ env: process.env });
       const emailCore = createEmailCore({ db, provider, getConfig });
       const sendEmail = (message, options) => emailCore.send(message, options);

@@ -15,6 +15,7 @@ const { createEmailCore } = require('../email/send.cjs');
 const { createConsoleProvider } = require('../email/providers/console.cjs');
 const { suppressionIdFor } = require('../announcements/suppression.cjs');
 const { CHUNK_SIZE } = require('../announcements/sendRunner.cjs');
+const { createOperatorNotifier } = require('../notify/operator.cjs');
 const { SCHEDULES, RUNS, LEDGER } = require('./scheduleCore.cjs');
 const {
   SCHEDULE_ID,
@@ -266,6 +267,12 @@ test('two runs in one window send one email to each registered attendee, on the 
   assert.equal(runs.lastRun.outcome, 'completed');
   assert.equal(runs.lastRun.counts.sent, 0);
   assert.equal(runs.lastRun.sendId, first.sendId);
+  // The run that sent the emails keeps its count, also when nothing is due.
+  assert.equal(runs.lastSend.counts.sent, 2);
+  await run(db, Date.parse('2026-11-25T03:30:00Z'), { box, config });
+  const night = db.read(RUNS, 'attendees');
+  assert.equal(night.lastRun.outcome, 'nothing-due');
+  assert.deepEqual(night.lastSend, runs.lastSend);
 });
 
 test('the next window sends again, with the next number of days', async () => {
@@ -367,6 +374,9 @@ test('a send started on an earlier approval is not continued, and is marked stop
   assert.equal(morning.counts.sent, 0);
   assert.equal(box.mail.length, CHUNK_SIZE);
   assert.equal(db.read('announcement_sends', first.sendId).status, 'stopped');
+  // Later runs find it stopped: the rest was not sent, and the page says why.
+  const later = await run(db, Date.parse('2026-11-25T14:30:00Z'), { box });
+  assert.equal(later.reason, 'superseded');
 });
 
 test('a send cut off when its window closed is marked stopped, and the next window reaches everyone', async () => {
@@ -410,6 +420,66 @@ test('a change to the start, the venue or the ticket link pauses the schedule an
   assert.equal(box.mail.length, 0);
   assert.equal(db.read(SCHEDULES, SCHEDULE_ID).pausedReason, 'facts-changed');
   assert.match(tell.events[0].summary, /start, the venue or the ticket link/);
+  // A kind the notifier sends to the Owners, with the page that approves again.
+  assert.equal(tell.events[0].kind, 'reminders-paused');
+  assert.equal(tell.events[0].url, `${SITE}/admin/reminders/scheduled`);
+});
+
+/** 1:00 PM on the first event day: every reminder day is over, the event is not. */
+const EVENT_DAY = Date.parse('2026-12-01T18:00:00Z');
+
+test('with no reminder left, a change neither pauses the schedule nor tells anyone', async () => {
+  const db = seed();
+  const tell = notifier();
+  const config = withEvent({ venue: { name: 'Other Hall' } });
+  assert.deepEqual(await run(db, EVENT_DAY, { config, notifyOperator: tell.notifyOperator }), { outcome: 'nothing-due' });
+  assert.equal(db.read(SCHEDULES, SCHEDULE_ID).pausedReason, null);
+  assert.equal(tell.events.length, 0);
+});
+
+test('a pause notice that was refused or cut off goes out on a later run, once to each person', async () => {
+  const config = {
+    ...withEvent({ venue: { name: 'Other Hall' } }),
+    bootstrap: { adminEmails: ['owner@example.test'] },
+    providers: { ...CONFIG.providers, notifier: { operatorEmail: 'ops@example.test' } },
+  };
+  const db = seed();
+  const schedule = db.collection(SCHEDULES).doc(SCHEDULE_ID);
+  const got = [];
+  let refused = true;
+  let clock = IN_7D;
+  const sendEmail = async ({ to }) => {
+    if (refused && to === 'owner@example.test') return { status: 'failed', error: 'down' };
+    got.push(to);
+    return { status: 'sent' };
+  };
+  const { notify } = createOperatorNotifier({ env: { EVENT_OPERATOR_NOTIFIER: 'email' }, getConfig: async () => config, sendEmail, now: () => clock, log: QUIET });
+  const nextRun = (notifyOperator = notify) => { clock += HOUR; return run(db, clock, { config, notifyOperator }); };
+
+  await nextRun();
+  await nextRun();
+  assert.deepEqual(got, ['ops@example.test']);
+  refused = false;
+  await nextRun();
+  await nextRun();
+  assert.deepEqual(got, ['ops@example.test', 'owner@example.test']);
+
+  // The run stops after the pause and before the email.
+  await schedule.set(approvedSchedule());
+  const stop = async () => { throw new Error('stopped'); };
+  await nextRun(stop);
+  assert.equal(got.length, 2);
+  await nextRun();
+  assert.deepEqual(got.slice(2).sort(), ['ops@example.test', 'owner@example.test']);
+
+  // A schedule that was paused with no notice, and a notice nobody can act on any more.
+  await schedule.set(approvedSchedule({ pausedReason: 'facts-changed', pausedAt: new Date(clock) }));
+  await nextRun();
+  await schedule.set(approvedSchedule());
+  await nextRun(stop);
+  clock = EVENT_DAY;
+  await nextRun();
+  assert.equal(got.length, 4);
 });
 
 test('a channel that cannot send announcements stops the run before any record or claim', async () => {
@@ -511,6 +581,7 @@ test('a run stops between chunks at its deadline, and the next run sends the res
   const next = await run(db, IN_7D + HOUR, { box });
   assert.equal(next.counts.sent, 1);
   assert.equal(new Set(box.mail.map((m) => m.to)).size, CHUNK_SIZE + 1);
+  assert.equal(db.read(RUNS, 'attendees').lastSend.counts.sent, CHUNK_SIZE + 1, 'the last send counts the whole reminder day');
 });
 
 test('a stream changed part way stops the send, tells the operator once, and is not retried every hour', async () => {

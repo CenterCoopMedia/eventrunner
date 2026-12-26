@@ -16,6 +16,7 @@ import {
   attendeeLastRunWords,
   attendeeStateWords,
   lastRunWords,
+  lastSendWords,
   reachWords,
   nextRunWords,
   readOffsetInputs,
@@ -657,6 +658,15 @@ describe('AdminReminderSchedules, attendees', () => {
     expect(screen.getByText('Reminders are paused because the message or event details changed. Preview and approve them to resume.')).toHaveAttribute('role', 'status');
   });
 
+  it('shows the last send of both schedules after a later run with nothing to send', async () => {
+    const lastSend = { startedAt: '2026-11-24T15:05:00.000Z', finishedAt: '2026-11-24T15:05:30.000Z', outcome: 'completed', offsetDays: 7, counts: { sent: 2 } };
+    const lastRun = { startedAt: '2026-11-24T16:05:00.000Z', finishedAt: '2026-11-24T16:05:01.000Z', outcome: 'completed', offsetDays: 7, counts: { sent: 0 } };
+    route({ speakers: [state({ state: 'on', lastSend, lastRun })], attendees: [attendeeState({ state: 'on', lastSend, lastRun })] });
+    renderPage();
+    expect(await screen.findByTestId('last-send')).toHaveTextContent('the 7-day reminder: sent 2 reminders.');
+    expect(await screen.findByTestId('attendee-last-send')).toHaveTextContent('the 7-day reminder: sent 2 emails.');
+  });
+
   it('warns while on when the facts or the wording are no longer the approved ones', async () => {
     route({
       attendees: [attendeeState({
@@ -748,6 +758,21 @@ describe('reminderSchedules helpers', () => {
     expect(lastRunWords({ finishedAt: '2026-11-13T15:31:00.000Z', outcome: 'nothing-due', counts: {} }, ZONE)).toMatch(/nothing was due\.$/);
     expect(lastRunWords({ finishedAt: '2026-11-14T01:00:30.000Z', outcome: 'completed', reason: 'quiet-hours', offsetDays: 7, counts: { sent: 1, deferred: 1 } }, ZONE))
       .toMatch(/sent 1 reminder, quiet hours began, so 1 speaker waits for the next run\.$/);
+  });
+
+  it('keeps the count of the last send when a later run had nothing to send', () => {
+    const lastSend = { startedAt: '2026-11-24T15:04:00.000Z', finishedAt: '2026-11-24T15:05:00.000Z', outcome: 'completed', reason: 'time-limit', offsetDays: 7, counts: { sent: 250, failed: 2, uncertain: 1, deferred: 3 } };
+    const lastRun = { startedAt: '2026-11-24T16:05:00.000Z', finishedAt: '2026-11-24T16:05:01.000Z', outcome: 'completed', offsetDays: 7, counts: { sent: 0, recorded: 250 } };
+    expect(lastSendWords({ lastSend, lastRun, timeZone: ZONE }, 'email'))
+      .toMatch(/^Last send Tuesday, November 24, 2026 at 10:05 AM .*: the 7-day reminder: sent 250 emails, 2 could not be emailed, 1 may have gone \(check the Email log\)\.$/);
+    // One sentence is enough while the last run is the one that sent.
+    expect(lastSendWords({ lastSend, lastRun: lastSend, timeZone: ZONE }, 'email')).toBe('');
+    // A run that failed part way does not say its count, and a day's last run says only its own.
+    expect(lastSendWords({ lastSend, lastRun: { ...lastSend, outcome: 'failed' }, timeZone: ZONE }, 'email')).toMatch(/sent 250 emails/);
+    expect(lastSendWords({ lastSend, lastRun: { ...lastSend, counts: { sent: 1 } }, timeZone: ZONE }, 'email')).toMatch(/sent 250 emails/);
+    expect(lastSendWords({ lastSend: null, lastRun, timeZone: ZONE }, 'email')).toBe('');
+    expect(lastRunWords(lastRun, ZONE)).toMatch(/: the 7-day reminder: nothing was left to send\.$/);
+    expect(attendeeLastRunWords(lastRun, ZONE)).toMatch(/: the 7-day reminder: nothing was left to send\.$/);
   });
 
   it('words a run cut at its time limit, and the addresses left in a send in progress', () => {

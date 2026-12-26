@@ -21,6 +21,7 @@ import {
   dayCount,
   draftProblems,
   eventTime,
+  lastSendWords,
   nextRunWords,
   reachWords,
   readOffsetInputs,
@@ -124,6 +125,7 @@ function SampleMessage({ sample, timeZone }) {
 
 function NextRun({ data, headingId }) {
   const { nextRun, timeZone, state } = data;
+  const lastSend = lastSendWords(data, 'email');
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-xs">
       <div className="flex items-center gap-2xs"><h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Next run</h3></div>
@@ -132,6 +134,7 @@ function NextRun({ data, headingId }) {
       ) : null}
       <p className="text-admin-sm text-admin-ink" data-testid="attendee-next-run">{nextRunWords(nextRun, timeZone)}</p>
       {nextRun?.reach ? <p className="text-admin-sm text-admin-ink">{reachWords(nextRun.reach)}</p> : null}
+      {lastSend ? <p className="text-admin-sm text-admin-ink" data-testid="attendee-last-send">{lastSend}</p> : null}
       <p className="text-admin-sm text-admin-ink" data-testid="attendee-last-run">{attendeeLastRunWords(data.lastRun, timeZone)}</p>
     </section>
   );

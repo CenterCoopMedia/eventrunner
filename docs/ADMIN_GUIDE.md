@@ -624,9 +624,9 @@ Select **Save settings** to store them.
 - A deploy changes the shipped wording that the schedule sends.
 - Someone saves different settings while the schedule is on.
 
-A paused schedule sends nothing. Preview, then approve to turn it on again. When a check finds wording you did not approve, it also tells the operator.
+A paused schedule sends nothing. Preview, then approve to turn it on again. When a check finds wording you did not approve and a reminder is still due, it emails the site's Owners a link to this page. The next check retries a refused email.
 
-**Next run.** The panel says when the next reminder goes, with the time zone named, which reminder day it is, and who it would reach. It names the speakers who wait on the 24-hour limit, and when they can get one. It also says what the last check did.
+**Next run.** The panel says when the next reminder goes, with the time zone named, which reminder day it is, and who it would reach. It names the speakers who wait on the 24-hour limit, and when they can get one. It also says what the last check did, and how many reminders went out on the last reminder day that sent any.
 
 **Turn off** stops the schedule. A check in progress stops before its next speaker. A pause or a settings change does the same. Nothing sends until you approve it again.
 
@@ -660,9 +660,9 @@ Select **Save** to store them. Wording the same as the shipped wording stays the
 - A deploy changes the shipped wording or the announcement email layout.
 - The event start, the venue or the ticket link changes in Event settings.
 
-A paused schedule sends nothing. Preview, then approve to turn it on again. When a check finds a change, it also tells the operator. If you approve again during a reminder day whose send has begun, with new wording, new settings or new facts, the rest of that send stops. The next reminder day uses the new approval.
+A paused schedule sends nothing. Preview, then approve to turn it on again. When a check finds a change and a reminder is still due, it emails the site's Owners a link to this page. The next check retries a refused email. If you approve again during a reminder day whose send has begun, with new wording, new settings or new facts, the rest of that send stops. The next reminder day uses the new approval.
 
-**Next run.** The panel says when the next reminder goes, with the time zone named, which reminder day it is, and how many attendees it would reach. While a reminder day's send is in progress, it says how many addresses are left in that send. It does not list addresses. It also says what the last check did.
+**Next run.** The panel says when the next reminder goes, with the time zone named, which reminder day it is, and how many attendees it would reach. While a reminder day's send is in progress, it says how many addresses are left in that send. It does not list addresses. It also says what the last check did, and how many emails went out on the last reminder day that sent any.
 
 **Turn off attendee reminders** stops the schedule. A check in progress stops before its next group of 200 addresses, and the rest of that reminder day's send is marked **Stopped**. A pause does the same.
 
