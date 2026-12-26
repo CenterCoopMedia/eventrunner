@@ -51,7 +51,7 @@ export default function SpeakerPendingEdits({ speaker, labels, timeZone, busy, d
     <div role="region" aria-label="Changes to review" className="mb-md">
       <Panel
         title="Changes to review"
-        description={`${sent ? `Last sent ${sent}. ` : ''}The profile stays as it is until you apply these changes. Apply replaces the current values, and they are not kept.`}
+        description={`${sent ? `Last sent ${sent}. ` : ''}Apply replaces the current profile values.${changed.includes('headshotPath') ? ' The previous photo stays if another speaker or site content uses it.' : ''}`}
       >
         {changed.length ? (
           <dl className="flex flex-col gap-sm">
@@ -74,7 +74,7 @@ export default function SpeakerPendingEdits({ speaker, labels, timeZone, busy, d
             trigger="Discard changes"
             title={`Discard changes to ${name}`}
             confirmLabel="Discard pending changes"
-            consequence={`This removes the proposed changes to ${words(changed.length ? changed : same)}. The profile stays as it is.${discardsPhoto ? ' A queued photo no other profile uses is deleted permanently.' : ''}`}
+            consequence={`This removes the proposed changes to ${words(changed.length ? changed : same)}. The profile stays as it is.${discardsPhoto ? ' Cleanup permanently deletes an unused queued photo. The photo stays if another speaker or site content uses it.' : ''}`}
             permanence="This cannot be undone."
             busy={busy === 'discard'}
             busyLabel="Discarding the changes…"

@@ -92,6 +92,25 @@ function isOwnHeadshotPath(speakerId, path) {
   );
 }
 
+/** Reserve an owned upload for cleanup in the same write that stops using it. */
+function claimHeadshotForCleanup(speakerId, stored, path) {
+  if (typeof path !== 'string' || !path.startsWith(`speaker-photos/${speakerId}/`)) return {};
+  const claims = Array.isArray(stored.headshotDeleteClaims) ? stored.headshotDeleteClaims : [];
+  return { headshotDeleteClaims: [...new Set([...claims, path])] };
+}
+
+function requireAvailableHeadshot(stored, path) {
+  const claims = Array.isArray(stored.headshotDeleteClaims) ? stored.headshotDeleteClaims : [];
+  if (typeof path !== 'string' || !claims.includes(path)) return;
+  const err = new Error('PHOTO_IN_USE');
+  err.conflict = {
+    status: 409,
+    code: 'photo-in-use',
+    message: 'That photo was removed. Upload it again to use it.',
+  };
+  throw err;
+}
+
 /** The signed-in account is the speaker this record is linked to, and the speaker is not removed. */
 const callerOwnsSpeaker = accountOwnsSpeaker;
 
@@ -265,7 +284,7 @@ async function applyCreateSpeaker({
  *                    { ok: false, status: number, code: string, message: string }>}
  */
 async function applyUpdateSpeaker({
-  db, bucket = null, speakerId, payload, expectedStatus, expected, actor, now = Date.now, log = console,
+  db, speakerId, payload, expectedStatus, expected, actor, now = Date.now,
 }) {
   if (!isValidDocId(speakerId)) {
     return { ok: false, status: 400, code: 'bad-request', message: 'speakerId: required' };
@@ -288,14 +307,8 @@ async function applyUpdateSpeaker({
   }
   const at = new Date(now());
   const ref = db.collection(SPEAKERS).doc(speakerId);
-  let oldHeadshotPath = null;
-  let newHeadshotPath;
-
   try {
     await db.runTransaction(async (tx) => {
-      // A retry runs this function again. Keep only the attempt that commits.
-      oldHeadshotPath = null;
-      newHeadshotPath = undefined;
       const snap = await tx.get(ref);
       if (!snap.exists) {
         const err = new Error('NOT_FOUND');
@@ -316,8 +329,8 @@ async function applyUpdateSpeaker({
       // may hold any Storage path, and the admin editor sends the current
       // headshotPath on every save, so the stored value is always allowed
       // back; only a move to a path that is not this speaker's is refused.
-      if ('headshotPath' in patch && patch.headshotPath !== stored.headshotPath
-        && !isOwnHeadshotPath(speakerId, patch.headshotPath)) {
+      const replaced = 'headshotPath' in patch && patch.headshotPath !== stored.headshotPath;
+      if (replaced && !isOwnHeadshotPath(speakerId, patch.headshotPath)) {
         const err = new Error('HEADSHOT_PATH');
         err.conflict = {
           status: 400,
@@ -325,6 +338,9 @@ async function applyUpdateSpeaker({
           message: `headshotPath: must be null or under speaker-photos/${speakerId}/`,
         };
         throw err;
+      }
+      if (replaced && patch.headshotPath !== stored.pendingEdits?.headshotPath) {
+        requireAvailableHeadshot(stored, patch.headshotPath);
       }
 
       // A name change with no explicit slug re-derives the slug, so the
@@ -459,32 +475,16 @@ async function applyUpdateSpeaker({
       }
       if (linked) tx.set(linked.ref, { speakerId: null, removedSpeakerId: speakerId, updatedAt: at }, { merge: true });
       if (restoreUser?.patch) tx.set(restoreUser.ref, { ...restoreUser.patch, updatedAt: at }, { merge: true });
-      if ('headshotPath' in patch) {
-        oldHeadshotPath = typeof stored.headshotPath === 'string' ? stored.headshotPath : null;
-        newHeadshotPath = patch.headshotPath;
-      }
       // An update replaces the links. A merged set would keep a removed one.
-      tx.update(ref, { ...patch, updatedAt: at, updatedBy: actor.email });
+      tx.update(ref, {
+        ...patch, ...(replaced ? claimHeadshotForCleanup(speakerId, stored, stored.headshotPath) : {}),
+        updatedAt: at, updatedBy: actor.email,
+      });
     });
   } catch (err) {
     if (err?.conflict) return { ok: false, ...err.conflict };
     if (err instanceof EditConflict) return { ok: false, status: err.status, code: err.code, message: err.message, details: err.details };
     throw err;
-  }
-
-  // speaker-photos allows public get. A replaced object would stay readable
-  // after this save. Delete only this speaker's own object, and only after
-  // the write commits. A legacy path outside that prefix is left alone.
-  // speakerPhotoDelete would refuse while speakers_public still names the
-  // old path, so this uses the Admin SDK, the same as applying a queued edit.
-  const ownOldPhoto = typeof oldHeadshotPath === 'string'
-    && oldHeadshotPath.startsWith(`speaker-photos/${speakerId}/`);
-  if (bucket && ownOldPhoto && newHeadshotPath !== undefined && newHeadshotPath !== oldHeadshotPath) {
-    try {
-      await bucket.file(oldHeadshotPath).delete({ ignoreNotFound: true });
-    } catch (err) {
-      log.warn('applyUpdateSpeaker: old headshot cleanup failed', err);
-    }
   }
 
   return { ok: true, speakerId, docPath: `${SPEAKERS}/${speakerId}`, savedAt: at.getTime() };
@@ -716,18 +716,7 @@ async function applyUpdateOwnSpeakerProfile({ db, speakerId, uid, isAdmin, paylo
       // speakerPhotoDelete claims a path in the same transaction that proves
       // it is unused. A save that lands after that claim must not point the
       // profile at an object the delete is about to remove (issue #392).
-      if ('headshotPath' in verdict.fields && typeof verdict.fields.headshotPath === 'string') {
-        const claims = Array.isArray(stored.headshotDeleteClaims) ? stored.headshotDeleteClaims : [];
-        if (claims.includes(verdict.fields.headshotPath)) {
-          const err = new Error('PHOTO_IN_USE');
-          err.conflict = {
-            status: 409,
-            code: 'photo-in-use',
-            message: 'That photo was removed. Upload it again to use it.',
-          };
-          throw err;
-        }
-      }
+      if ('headshotPath' in verdict.fields) requireAvailableHeadshot(stored, verdict.fields.headshotPath);
 
       if (stored.status === 'approved') {
         staged = true;
@@ -761,21 +750,6 @@ async function applyUpdateOwnSpeakerProfile({ db, speakerId, uid, isAdmin, paylo
 }
 
 /**
- * Admin: merge a speaker's queued `pendingEdits` onto their live fields —
- * "approve the changes" (issue #22 review finding P1-1). One transaction:
- * read the queue, write it onto the live fields, clear the queue. The old
- * headshot object (if the queue changed it) is deleted AFTER the
- * transaction commits, best-effort, the same "never block or fail the
- * state change over a Storage cleanup" rule mediaUpload's rollback and
- * ProfilePhotoField's deferred deletion both follow.
- *
- * @param {{ db: object, bucket: object, speakerId: unknown,
- *           actor: { uid: string, email: string }, now?: () => number,
- *           log?: Console, reviewedAt?: number|null }} args
- * @returns {Promise<{ ok: true, speakerId: string, docPath: string, appliedFields: string[], savedAt: number } |
- *                    { ok: false, status: number, code: string, message: string }>}
- */
-/**
  * The stamp the admin list sends for the queued edits it showed: their
  * `pendingEditsAt` in milliseconds, or null for edits with no stamp.
  * Anything else (a list that sent nothing) is undefined and never matches.
@@ -803,15 +777,14 @@ function pendingEditsRefusal(stored, pending, reviewedAt) {
   return null;
 }
 
-async function applyApplySpeakerPendingEdits({ db, bucket, speakerId, actor, now = Date.now, log = console, reviewedAt }) {
+/** Apply and clear the queued edits in one write. The projection trigger checks a replaced photo after commit. */
+async function applyApplySpeakerPendingEdits({ db, speakerId, actor, now = Date.now, reviewedAt }) {
   if (!isValidDocId(speakerId)) {
     return { ok: false, status: 400, code: 'bad-request', message: 'speakerId: required' };
   }
   const at = new Date(now());
   const ref = db.collection(SPEAKERS).doc(speakerId);
   let appliedFields = [];
-  let oldHeadshotPath = null;
-  let newHeadshotPath;
 
   try {
     await db.runTransaction(async (tx) => {
@@ -830,11 +803,11 @@ async function applyApplySpeakerPendingEdits({ db, bucket, speakerId, actor, now
         throw err;
       }
       appliedFields = Object.keys(pending);
-      oldHeadshotPath = typeof stored.headshotPath === 'string' ? stored.headshotPath : null;
-      if ('headshotPath' in pending) newHeadshotPath = pending.headshotPath;
+      const replaced = 'headshotPath' in pending && pending.headshotPath !== stored.headshotPath;
       // An update replaces the links. A merged set would keep a removed one.
       tx.update(ref, {
         ...pending,
+        ...(replaced ? claimHeadshotForCleanup(speakerId, stored, stored.headshotPath) : {}),
         pendingEdits: null,
         pendingEditsAt: null,
         pendingEditsBy: null,
@@ -845,21 +818,6 @@ async function applyApplySpeakerPendingEdits({ db, bucket, speakerId, actor, now
   } catch (err) {
     if (err?.conflict) return { ok: false, ...err.conflict };
     throw err;
-  }
-
-  // Only the speaker's OWN superseded photo is ever deleted. A stored path
-  // outside speaker-photos/{speakerId}/ — a branding file, another speaker's
-  // photo, a bundled avatar — is not this record's object whatever put it
-  // there: the admin paths refuse such a value now, and a row written
-  // before they did must not become a way to delete somebody else's file.
-  const ownOldPhoto = typeof oldHeadshotPath === 'string'
-    && oldHeadshotPath.startsWith(`speaker-photos/${speakerId}/`);
-  if (bucket && ownOldPhoto && newHeadshotPath !== undefined && newHeadshotPath !== oldHeadshotPath) {
-    try {
-      await bucket.file(oldHeadshotPath).delete({ ignoreNotFound: true });
-    } catch (err) {
-      log.warn('applySpeakerPendingEdits: old headshot cleanup failed', err);
-    }
   }
 
   return { ok: true, speakerId, docPath: `${SPEAKERS}/${speakerId}`, appliedFields, savedAt: at.getTime() };
@@ -903,16 +861,13 @@ async function applyDiscardSpeakerPendingEdits({ db, speakerId, reviewedAt }) {
       }
       // A queued edit of the bio alone names the live photo too, which stays.
       const queuedPhoto = pending.headshotPath;
-      const discardedPhoto = typeof queuedPhoto === 'string' && queuedPhoto !== stored.headshotPath
-        && queuedPhoto.startsWith(`speaker-photos/${speakerId}/`) ? queuedPhoto : null;
-      const claims = Array.isArray(stored.headshotDeleteClaims) ? stored.headshotDeleteClaims : [];
       tx.set(ref, {
         pendingEdits: null,
         pendingEditsAt: null,
         pendingEditsBy: null,
         // The speaker's open page still holds the path. The claim refuses a
         // save of it (applyUpdateOwnSpeakerProfile).
-        ...(discardedPhoto ? { headshotDeleteClaims: [...claims, discardedPhoto] } : {}),
+        ...(queuedPhoto !== stored.headshotPath ? claimHeadshotForCleanup(speakerId, stored, queuedPhoto) : {}),
       }, { merge: true });
     });
   } catch (err) {
@@ -990,16 +945,16 @@ function createUpdateOwnSpeakerProfileHandler({ db, auth, getConfig, now = Date.
 }
 
 /**
- * @param {{ db, bucket, auth, getConfig, now?: () => number, log?: Console }} deps
+ * @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps
  */
-function createApplySpeakerPendingEditsHandler({ db, bucket, auth, getConfig, now = Date.now, log = console }) {
+function createApplySpeakerPendingEditsHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function applySpeakerPendingEdits(req, res) {
     const actor = await gateAdminPost({ auth, db, getConfig }, req, res);
     if (!actor) return;
     let result;
     try {
       result = await applyApplySpeakerPendingEdits({
-        db, bucket, speakerId: req.body?.speakerId, actor, now, log,
+        db, speakerId: req.body?.speakerId, actor, now,
         reviewedAt: readReviewedEditsAt(req.body?.pendingEditsAt),
       });
     } catch (err) {
@@ -1077,7 +1032,7 @@ function createCreateSpeakerHandler({ db, auth, getConfig, now = Date.now, log =
 /**
  * @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps
  */
-function createUpdateSpeakerHandler({ db, bucket = null, auth, getConfig, now = Date.now, log = console }) {
+function createUpdateSpeakerHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function updateSpeaker(req, res) {
     const actor = await gateAdminPost({ auth, db, getConfig }, req, res);
     if (!actor) return;
@@ -1085,14 +1040,12 @@ function createUpdateSpeakerHandler({ db, bucket = null, auth, getConfig, now = 
     try {
       result = await applyUpdateSpeaker({
         db,
-        bucket,
         speakerId: req.body?.speakerId,
         payload: req.body?.speaker,
         expectedStatus: req.body?.expectedStatus,
         expected: req.body?.expected,
         actor,
         now,
-        log,
       });
     } catch (err) {
       log.error('updateSpeaker failed', err);
@@ -1115,13 +1068,11 @@ function buildHandlers() {
 
   const buildDeps = () => {
     const { getDb } = require('../core/firestore.cjs');
-    const { getBucket } = require('../core/storage.cjs');
     const { getAuth } = require('firebase-admin/auth');
     const { getEventConfig } = require('../core/config.cjs');
     const db = getDb();
     return {
       db,
-      bucket: getBucket(),
       auth: getAuth(),
       getConfig: () => getEventConfig({ db }),
       now: Date.now,

@@ -587,7 +587,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
               value={form.headshotPath}
               onChange={(path) => set({ headshotPath: path })}
               label="Headshot"
-              saveNote="Save to use this photo."
+              saveNote={speaker.headshotPath ? 'Save to use this photo. The previous photo stays if another speaker or site content uses it.' : 'Save to use this photo.'}
               appearance="admin"
               onBusyChange={setPhotoBusy}
             />
@@ -666,7 +666,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
               busyLabel="Deleting the speaker…"
               busy={action === 'delete'}
               disabled={saving}
-              consequence={`The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitations and uploaded photos that no other speaker uses are also deleted.${speaker.uid ? ACCOUNT_CONSEQUENCE : ''}`}
+              consequence={`The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Cleanup deletes their invitations and unused uploads. Photos stay if another speaker or site content uses them.${speaker.uid ? ACCOUNT_CONSEQUENCE : ''}`}
               permanence="This cannot be undone. To keep the record and only hide it, mark the speaker removed instead."
               seen={version.seen}
               onConfirm={(seen) => remove(false, seen)}

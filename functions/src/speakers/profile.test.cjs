@@ -1036,7 +1036,7 @@ test('a link a published speaker removes leaves the queue, and Apply removes it 
   const db = makeSpeakersDb(approvedWorld({ socialHandles: TWO_LINKS, pendingEdits: { socialHandles: { ...TWO_LINKS, Bluesky: '@rae' } } }));
   await saveOneLink(db);
   assert.deepEqual(db.read('speakers', 'rae').pendingEdits, { socialHandles: ONE_LINK });
-  await applyApplySpeakerPendingEdits({ db, bucket: fakeBucket(), speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: AT.getTime() });
+  await applyApplySpeakerPendingEdits({ db, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: AT.getTime() });
   assert.deepEqual(db.read('speakers', 'rae').socialHandles, ONE_LINK);
 });
 
@@ -1138,28 +1138,13 @@ test('pendingEdits and its stamps are rejected by name if a payload names them d
 
 // --- applyApplySpeakerPendingEdits (admin resolves the queue) --------------
 
-function fakeBucket() {
-  const deleted = [];
-  return {
-    deleted,
-    file(path) {
-      return {
-        async delete() {
-          deleted.push(path);
-        },
-      };
-    },
-  };
-}
-
 test('applyApplySpeakerPendingEdits merges the queue onto the live fields and clears it', async () => {
   const db = makeSpeakersDb(approvedWorld({
     pendingEdits: { bio: 'queued bio', organization: 'Queued Org' },
     pendingEditsAt: new Date('2026-08-20T00:00:00Z'),
     pendingEditsBy: 'rae@example.org',
   }));
-  const bucket = fakeBucket();
-  const result = await applyApplySpeakerPendingEdits({ db, bucket, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: Date.parse('2026-08-20T00:00:00Z') });
+  const result = await applyApplySpeakerPendingEdits({ db, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: Date.parse('2026-08-20T00:00:00Z') });
 
   assert.equal(result.ok, true);
   assert.deepEqual(result.appliedFields.sort(), ['bio', 'organization']);
@@ -1173,44 +1158,34 @@ test('applyApplySpeakerPendingEdits merges the queue onto the live fields and cl
   assert.deepEqual(stored.updatedAt, AT);
 });
 
-test('applyApplySpeakerPendingEdits deletes the superseded headshot, best-effort, after commit', async () => {
+test('applyApplySpeakerPendingEdits reserves the superseded headshot in the saved record', async () => {
   const db = makeSpeakersDb(approvedWorld({
     headshotPath: 'speaker-photos/rae/old/photo.png',
     pendingEdits: { headshotPath: 'speaker-photos/rae/new/photo.png' },
   }));
-  const bucket = fakeBucket();
-  const result = await applyApplySpeakerPendingEdits({ db, bucket, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: null });
+  const result = await applyApplySpeakerPendingEdits({ db, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: null });
   assert.equal(result.ok, true);
   assert.equal(db.read('speakers', 'rae').headshotPath, 'speaker-photos/rae/new/photo.png');
-  assert.deepEqual(bucket.deleted, ['speaker-photos/rae/old/photo.png']);
+  assert.deepEqual(db.read('speakers', 'rae').headshotDeleteClaims, ['speaker-photos/rae/old/photo.png']);
+  const stale = await applyUpdateSpeaker({
+    db, speakerId: 'rae', payload: { headshotPath: 'speaker-photos/rae/old/photo.png' }, actor: ACTOR, now: NOW,
+  });
+  assert.equal(stale.code, 'photo-in-use');
 });
 
-test('applyApplySpeakerPendingEdits does not delete anything when the photo was not part of the queue', async () => {
+test('applyApplySpeakerPendingEdits leaves the current photo available when the queue only changes text', async () => {
   const db = makeSpeakersDb(approvedWorld({
     headshotPath: 'speaker-photos/rae/old/photo.png',
     pendingEdits: { bio: 'text only' },
   }));
-  const bucket = fakeBucket();
-  await applyApplySpeakerPendingEdits({ db, bucket, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: null });
-  assert.deepEqual(bucket.deleted, []);
-});
-
-test('applyApplySpeakerPendingEdits: a Storage cleanup failure does not fail the apply', async () => {
-  const db = makeSpeakersDb(approvedWorld({
-    headshotPath: 'speaker-photos/rae/old/photo.png',
-    pendingEdits: { headshotPath: 'speaker-photos/rae/new/photo.png' },
-  }));
-  const bucket = { file: () => ({ delete: async () => { throw new Error('bucket unavailable'); } }) };
-  const result = await applyApplySpeakerPendingEdits({
-    db, bucket, speakerId: 'rae', actor: ACTOR, now: NOW, log: { warn() {}, error() {} }, reviewedAt: null,
-  });
-  assert.equal(result.ok, true);
-  assert.equal(db.read('speakers', 'rae').headshotPath, 'speaker-photos/rae/new/photo.png');
+  await applyApplySpeakerPendingEdits({ db, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: null });
+  assert.equal(db.read('speakers', 'rae').headshotPath, 'speaker-photos/rae/old/photo.png');
+  assert.equal(db.read('speakers', 'rae').headshotDeleteClaims, undefined);
 });
 
 test('applyApplySpeakerPendingEdits refuses when the edits were already applied or discarded', async () => {
   const db = makeSpeakersDb(approvedWorld());
-  const result = await applyApplySpeakerPendingEdits({ db, bucket: fakeBucket(), speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: null });
+  const result = await applyApplySpeakerPendingEdits({ db, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: null });
   assert.equal(result.ok, false);
   assert.equal(result.status, 409);
   assert.equal(result.code, 'edits-resolved');
@@ -1218,7 +1193,7 @@ test('applyApplySpeakerPendingEdits refuses when the edits were already applied 
 
 test('applyApplySpeakerPendingEdits 404s for an unknown speaker', async () => {
   const db = makeSpeakersDb();
-  const result = await applyApplySpeakerPendingEdits({ db, bucket: fakeBucket(), speakerId: 'ghost', actor: ACTOR, now: NOW, reviewedAt: null });
+  const result = await applyApplySpeakerPendingEdits({ db, speakerId: 'ghost', actor: ACTOR, now: NOW, reviewedAt: null });
   assert.equal(result.ok, false);
   assert.equal(result.status, 404);
 });
@@ -1279,7 +1254,7 @@ const queuedWorld = () => approvedWorld({
 });
 
 for (const [name, run] of [
-  ['apply', (db) => applyApplySpeakerPendingEdits({ db, bucket: fakeBucket(), speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: QUEUED_AT })],
+  ['apply', (db) => applyApplySpeakerPendingEdits({ db, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: QUEUED_AT })],
   ['discard', (db) => applyDiscardSpeakerPendingEdits({ db, speakerId: 'rae', reviewedAt: QUEUED_AT })],
 ]) {
   test(`${name}: a repeated press and two presses at once act once; the other is told the edits are resolved`, async () => {
@@ -1308,13 +1283,13 @@ for (const [name, run] of [
 test('applySpeakerPendingEdits handler is admin-gated and audits the apply', async () => {
   const db = makeSpeakersDb(approvedWorld({ pendingEdits: { bio: 'queued bio' } }));
   const denied = fakeRes();
-  await createApplySpeakerPendingEditsHandler({ ...adminDeps(db, { admin: false }), bucket: fakeBucket() })(
+  await createApplySpeakerPendingEditsHandler(adminDeps(db, { admin: false }))(
     adminReq({ speakerId: 'rae', pendingEditsAt: null }), denied,
   );
   assert.equal(denied.statusCode, 403);
 
   const ok = fakeRes();
-  await createApplySpeakerPendingEditsHandler({ ...adminDeps(db), bucket: fakeBucket() })(
+  await createApplySpeakerPendingEditsHandler(adminDeps(db))(
     adminReq({ speakerId: 'rae', pendingEditsAt: null }), ok,
   );
   assert.equal(ok.statusCode, 200);
@@ -1478,11 +1453,10 @@ test("applying pending edits only ever deletes the speaker's own superseded head
       headshotPath: stale,
       pendingEdits: { headshotPath: 'speaker-photos/rae/new/photo.png' },
     }));
-    const bucket = fakeBucket();
-    const result = await applyApplySpeakerPendingEdits({ db, bucket, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: null });
+    const result = await applyApplySpeakerPendingEdits({ db, speakerId: 'rae', actor: ACTOR, now: NOW, reviewedAt: null });
     assert.equal(result.ok, true, stale);
     assert.equal(db.read('speakers', 'rae').headshotPath, 'speaker-photos/rae/new/photo.png');
-    assert.deepEqual(bucket.deleted, [], stale);
+    assert.equal(db.read('speakers', 'rae').headshotDeleteClaims, undefined, stale);
   }
 });
 
@@ -1552,56 +1526,37 @@ test('an admin edit that CHANGES a legacy headshotPath to another foreign path i
   assert.equal(own.ok, true);
 });
 
-test('an admin update deletes a superseded speaker photo after the save commits', async () => {
+test('an admin update reserves the superseded speaker photo in the saved record', async () => {
   const db = makeSpeakersDb(ownedWorld({ headshotPath: 'speaker-photos/rae/old/photo.png' }));
-  const deleted = [];
-  const bucket = { file(path) { return { async delete() { deleted.push(path); } }; } };
   const result = await applyUpdateSpeaker({
-    db, bucket, speakerId: 'rae',
+    db, speakerId: 'rae',
     payload: { headshotPath: 'speaker-photos/rae/new/photo.png' },
     actor: ACTOR, now: NOW,
   });
   assert.equal(result.ok, true);
   assert.equal(db.read('speakers', 'rae').headshotPath, 'speaker-photos/rae/new/photo.png');
-  assert.deepEqual(deleted, ['speaker-photos/rae/old/photo.png']);
+  assert.deepEqual(db.read('speakers', 'rae').headshotDeleteClaims, ['speaker-photos/rae/old/photo.png']);
 });
 
 test('an admin update leaves the photo object when the path does not change', async () => {
   const path = 'speaker-photos/rae/keep/photo.png';
   const db = makeSpeakersDb(ownedWorld({ headshotPath: path }));
-  const deleted = [];
-  const bucket = { file(item) { return { async delete() { deleted.push(item); } }; } };
   const result = await applyUpdateSpeaker({
-    db, bucket, speakerId: 'rae', payload: { bio: 'edited', headshotPath: path }, actor: ACTOR, now: NOW,
+    db, speakerId: 'rae', payload: { bio: 'edited', headshotPath: path }, actor: ACTOR, now: NOW,
   });
   assert.equal(result.ok, true);
-  assert.deepEqual(deleted, []);
+  assert.equal(db.read('speakers', 'rae').headshotDeleteClaims, undefined);
 });
 
 test('an admin update does not delete a legacy path outside speaker-photos', async () => {
   const db = makeSpeakersDb(ownedWorld({ headshotPath: 'speakers/rae.jpg' }));
-  const deleted = [];
-  const bucket = { file(path) { return { async delete() { deleted.push(path); } }; } };
   const result = await applyUpdateSpeaker({
-    db, bucket, speakerId: 'rae',
+    db, speakerId: 'rae',
     payload: { headshotPath: 'default-avatars/avatar-01.svg' },
     actor: ACTOR, now: NOW,
   });
   assert.equal(result.ok, true);
-  assert.deepEqual(deleted, []);
-});
-
-test('a headshot cleanup failure does not fail the admin update', async () => {
-  const db = makeSpeakersDb(ownedWorld({ headshotPath: 'speaker-photos/rae/old/photo.png' }));
-  const bucket = { file: () => ({ delete: async () => { throw new Error('bucket unavailable'); } }) };
-  const result = await applyUpdateSpeaker({
-    db, bucket, speakerId: 'rae',
-    payload: { headshotPath: null },
-    actor: ACTOR, now: NOW,
-    log: { warn() {} },
-  });
-  assert.equal(result.ok, true);
-  assert.equal(db.read('speakers', 'rae').headshotPath, null);
+  assert.equal(db.read('speakers', 'rae').headshotDeleteClaims, undefined);
 });
 
 test('two staff who change different speaker fields both keep their change; the same field is refused', async () => {
