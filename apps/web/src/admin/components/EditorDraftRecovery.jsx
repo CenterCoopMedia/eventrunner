@@ -1,8 +1,24 @@
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { isReadOnlyDemo } from '../../lib/readOnlyDemo.js';
+import { sameValue } from '../editConflict.jsx';
 import { useLocalDraft } from '../useLocalDraft.js';
 import { Panel, primaryButtonClass, secondaryButtonClass } from './formControls.jsx';
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function restoreValue(current, original, copy) {
+  if (sameValue(original, copy)) return current;
+  if (![current, original, copy].every(isRecord)) return copy;
+
+  const fields = new Set([...Object.keys(current), ...Object.keys(copy)]);
+  return Object.fromEntries([...fields].flatMap((field) => {
+    if (Object.hasOwn(copy, field)) return [[field, restoreValue(current[field], original[field], copy[field])]];
+    return Object.hasOwn(original, field) ? [] : [[field, current[field]]];
+  }));
+}
 
 export function useEditorDraftRecovery({ docPath, revision, value, baseline, dirty, enabled = true }) {
   const { user } = useAuth();
@@ -21,7 +37,7 @@ export function useEditorDraftRecovery({ docPath, revision, value, baseline, dir
       const copy = JSON.parse(raw);
       return Object.fromEntries(Object.entries(value).map(([field, current]) => [
         field,
-        Object.hasOwn(copy, field) && JSON.stringify(original[field]) !== JSON.stringify(copy[field]) ? copy[field] : current,
+        Object.hasOwn(copy, field) ? restoreValue(current, original[field], copy[field]) : current,
       ]));
     } catch {
       local.discard();

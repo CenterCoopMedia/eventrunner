@@ -54,10 +54,18 @@ export function isEditConflict(error) {
 // Text the person typed that is not the opened text in another form. The
 // server trims and cleans text and reads dates in several forms, so anything
 // closer to the opened value than this counts as put back.
-const bare = (text) => text.replace(/<[^>]*>|\s+/g, '');
+function textCharacters(text) {
+  const characters = [];
+  for (const [token] of text.matchAll(/<[^>]*>|[^\s<]+|</gu)) {
+    if (token.length > 1 && token.startsWith('<')) continue;
+    for (const character of token) characters.push(character);
+  }
+  return characters;
+}
 function isOtherText(value, opened) {
-  return typeof value === 'string' && typeof opened === 'string'
-    && bare(opened) !== '' && bare(value) !== bare(opened) && !/^\d{4}-\d\d/.test(opened);
+  if (typeof value !== 'string' || typeof opened !== 'string' || /^\d{4}-\d\d/.test(opened)) return false;
+  const original = textCharacters(opened);
+  return original.length > 0 && !sameValue(textCharacters(value), original);
 }
 
 export const DELETED_EDIT_NOTICE = 'Someone deleted this while you were editing. Your edits are still here.';

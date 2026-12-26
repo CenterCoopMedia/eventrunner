@@ -255,7 +255,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   // edited, and by each confirmed save.
   const observedRef = useRef(null);
   const conflict = useEditConflict();
-  const { adopt, merge } = conflict;
+  const { adopt, merge, unsure } = conflict;
   const version = useOpenedVersion(speaker, speakerVersion);
   const { open: openVersion } = version;
   const unsaved = savedForm !== null && (
@@ -288,8 +288,8 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       for (const field of changed) {
         // An unsaved status pick keeps the status it was made from, so the
         // server refuses it rather than applying it over a teammate's move.
-        if (field === 'status' && next.status !== baseline.status) continue;
-        if (next[field] === baseline[field]) {
+        if (field === 'status' && (next.status !== baseline.status || unsure(field))) continue;
+        if (next[field] === baseline[field] && !unsure(field)) {
           next[field] = incoming[field];
           merge({ [field]: speaker[field] });
         }
@@ -297,7 +297,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       }
       return { form: next, savedForm: baseline };
     });
-  }, [mode, speaker, saving, adopt, merge, openVersion]);
+  }, [mode, speaker, saving, adopt, merge, openVersion, unsure]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();

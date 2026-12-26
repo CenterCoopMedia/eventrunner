@@ -2452,6 +2452,24 @@ test('a save without the opened values still writes as before', async () => {
   assert.equal((await saveSession(db, { title: 'x' }, 'not an object')).statusCode, 400);
 });
 
+test('a visibility change can accompany expected content fields', async () => {
+  const db = openedSession();
+  const save = async (visible, expected) => {
+    const res = fakeRes();
+    await createCmsUpdateContentHandler(deps(db))(req({
+      body: { collection: 'cmsSchedule', docId: 's1', visible, fields: {}, expected },
+    }), res);
+    return res.statusCode;
+  };
+  assert.equal(await save(false, { title: VALID_SESSION_FIELDS.title }), 200);
+  assert.equal(db.read('cmsSchedule_drafts', 's1').visible, false);
+  // An editor that supplied the visibility it opened preserves the newer value.
+  assert.equal(await save(true, { visible: true }), 200);
+  assert.equal(db.read('cmsSchedule_drafts', 's1').visible, false);
+  assert.equal(await save(true, { visible: false }), 200);
+  assert.equal(db.read('cmsSchedule_drafts', 's1').visible, true);
+});
+
 test('a deletion marker for a field the editor left empty keeps what another editor added', async () => {
   const db = openedSession();
   const opened = { ...VALID_SESSION_FIELDS };
