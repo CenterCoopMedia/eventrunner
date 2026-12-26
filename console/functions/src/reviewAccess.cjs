@@ -10,20 +10,27 @@
 
 const { ConsoleError } = require('./http.cjs');
 const { confirmationVersion } = require('./confirmation.cjs');
-const { isOperator, validOrgId } = require('./access.cjs');
+const { hostingLevel, validOrgId } = require('./access.cjs');
 
 // Every status an application can hold, with its writers: shared/consoleRequest.
 const { CONSOLE_REQUEST_STATUSES: STATUSES } = require('shared/consoleRequest');
 
 const NOT_OPERATOR = 'This page is for the hosting team.';
+const VIEW_ONLY = 'Your account can view the console, but it cannot make changes.';
 const NOT_FOUND = 'We could not find that request.';
 
 /**
- * The caller must be on the operator allowlist, read live on each call.
- * @throws {ConsoleError} 403 not-operator
+ * The caller must be on the operator allowlist, read live on each call. Only
+ * an action that changes nothing and sends nothing may pass `view: true`,
+ * which also admits a view-only person.
+ * @returns {Promise<{ viewOnly: boolean }>}
+ * @throws {ConsoleError} 403 not-operator, or 403 view-only
  */
-async function requireOperator(db, user, get) {
-  if (!(await isOperator(db, user.email, get))) throw new ConsoleError(403, 'not-operator', NOT_OPERATOR);
+async function requireOperator(db, user, { get, view = false } = {}) {
+  const level = await hostingLevel(db, user.email, get);
+  if (!level) throw new ConsoleError(403, 'not-operator', NOT_OPERATOR);
+  if (level === 'viewer' && !view) throw new ConsoleError(403, 'view-only', VIEW_ONLY);
+  return { viewOnly: level === 'viewer' };
 }
 
 /** @throws {ConsoleError} 400 when the id is not one document id */

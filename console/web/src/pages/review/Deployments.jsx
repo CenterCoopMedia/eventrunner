@@ -6,6 +6,7 @@ import LoadingState from '../../LoadingState.jsx';
 import useLatestRead from '../../useLatestRead.js';
 import { formatDateTime } from '../../reviewText.js';
 import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
+import ViewOnlyLine from '../../ViewOnlyLine.jsx';
 
 function elapsed(start, at) {
   const value = Date.parse(start);
@@ -134,6 +135,7 @@ export default function Deployments() {
     {error ? <p className="message error" role="alert">{error.message} Refresh before using the run controls.</p> : null}
     <button type="button" className="button" disabled={working || refreshing} onClick={load}>{refreshing ? 'Refreshing…' : 'Refresh deployments'}</button>
     {!data && !error ? <LoadingState onRetry={load}>Loading deployments.</LoadingState> : null}
+    {data?.viewOnly ? <ViewOnlyLine /> : null}
     {data?.sites.length === 0 ? <p>No client sites have started building yet.</p> : null}
     {data ? <ul className="cards">{data.sites.map((site) => <Site key={site.id} site={site} checkedAt={data.checkedAt} nextPage={data.nextPage} disabled={working || refreshing || Boolean(error)} onAction={act} />)}</ul> : null}
   </section>;

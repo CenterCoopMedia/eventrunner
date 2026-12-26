@@ -163,7 +163,7 @@ async function manageEventMount(deps, { body, user }) {
   const at = new Date(now());
   const result = await db.runTransaction(async (tx) => {
     const get = (doc) => tx.get(doc);
-    await requireOperator(db, user, get);
+    await requireOperator(db, user, { get });
     const routeSnap = await get(ref);
     const route = routeSnap.data();
     if (body.action === 'get') return route ? { ...route, confirmationVersion: confirmationVersion(routeSnap) } : null;

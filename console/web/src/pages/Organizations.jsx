@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router';
 import { callApi } from '../api.js';
 import LoadingState from '../LoadingState.jsx';
 import IconControl from '../IconControl.jsx';
+import ViewOnlyLine from '../ViewOnlyLine.jsx';
 import { ROLE_LABELS, SIGNUP_LINK_HELP, formatDate } from '../text.js';
 
 function OrganizationDirectory({ organizations, all = false, labelledBy }) {
@@ -56,6 +57,7 @@ export default function Organizations() {
   if (error && !data) return <div className="console-workspace"><p key={failures} className="message error" role="alert">{error}</p>{refresh}</div>;
   if (!data) return <LoadingState className="console-workspace" onRetry={() => setRefreshKey((value) => value + 1)}>Loading your organizations.</LoadingState>;
 
+  const hostingTeam = data.operator || data.viewOnly;
   return (
     <section aria-labelledby="orgs-title" className="console-workspace organizations-workspace">
       <header className="workspace-heading directory-heading">
@@ -68,12 +70,12 @@ export default function Organizations() {
         <OrganizationDirectory organizations={data.organizations} labelledBy="orgs-title" />
       ) : (
         <div className="directory-empty">
-          <p>{data.operator ? 'Your organizations will appear here when you join a team.' : 'Open an invite email to join your team, or use a signup link to start an event site.'}</p>
-          {!data.operator && import.meta.env.VITE_CONSOLE_HELP_EMAIL ? <a className="button" href={`mailto:${import.meta.env.VITE_CONSOLE_HELP_EMAIL}`} title={SIGNUP_LINK_HELP}>Get a signup link</a> : null}
+          <p>{hostingTeam ? 'Your organizations will appear here when you join a team.' : 'Open an invite email to join your team, or use a signup link to start an event site.'}</p>
+          {!hostingTeam && import.meta.env.VITE_CONSOLE_HELP_EMAIL ? <a className="button" href={`mailto:${import.meta.env.VITE_CONSOLE_HELP_EMAIL}`} title={SIGNUP_LINK_HELP}>Get a signup link</a> : null}
         </div>
       )}
 
-      {data.operator ? (
+      {hostingTeam ? (
         <section aria-labelledby="all-orgs-title" className="organization-operator-section">
           <header className="directory-heading">
             <div>
@@ -82,9 +84,10 @@ export default function Organizations() {
             <Link className="button" to="/review">Review requests</Link>
             <Link className="button" to="/review/links">Signup links</Link>
           </header>
+          {data.viewOnly ? <ViewOnlyLine /> : null}
           {(data.allOrganizations || []).length > 0 ? (
             <OrganizationDirectory organizations={data.allOrganizations} all labelledBy="all-orgs-title" />
-          ) : <div className="directory-empty"><p>Create a signup link for your first organization.</p></div>}
+          ) : <div className="directory-empty"><p>{data.viewOnly ? 'No organizations yet.' : 'Create a signup link for your first organization.'}</p></div>}
         </section>
       ) : null}
     </section>

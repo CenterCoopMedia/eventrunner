@@ -11,6 +11,7 @@ import { PROVIDER_COPY } from '../setup/connections.js';
 import { ANSWER_STEPS, BUILD_FAILED_LABEL, STATUS_LABELS, TICKET_CHOICES, isSmallEventsSite, requestTitle, setupPath, statusPath, stepById } from '../setup/steps.js';
 import { formatDate, hostName } from '../text.js';
 import BusyButton from '../BusyButton.jsx';
+import ViewOnlyLine from '../ViewOnlyLine.jsx';
 
 const REFRESH_MS = 30000;
 const BUILD_REFRESH_MS = 5000;
@@ -31,7 +32,7 @@ function Stages({ app }) {
   return (
     <ol className="stages">
       {STAGES.map((stage, i) => {
-        const stopped = i === at && app.build?.failed && ((!app.build.needsHelp && app.build.needsReconnect) || app.operator);
+        const stopped = i === at && app.build?.failed && ((!app.build.needsHelp && app.build.needsReconnect) || app.operator || app.viewOnly);
         let state = 'Not started';
         if (i < at) state = 'Done';
         if (i === at) state = stopped ? 'Did not finish' : app.build?.waiting ? 'Waiting' : 'Now';
@@ -188,6 +189,7 @@ function BuildRecovery({ app, provider, reconnect, retrying, onRetry, disabled }
       ? `We did not finish building your site, because we could not use your ${name} account. Reconnect the account below. You can then retry the build.`
       : `We did not finish building your site, because we could not use your ${name} account. Reconnect the account below, then retry the build.`;
   }
+  if (app.viewOnly) words = waiting ? 'The web address needs more time.' : 'The site setup did not finish.';
   return (
     <aside className="note stack" role="note">
       <p className="note-title">{provider && needsHostingTeam ? 'Your ticket account needs attention' : waiting ? 'Waiting for your web address' : 'The build did not finish'}</p>
@@ -200,7 +202,7 @@ function BuildRecovery({ app, provider, reconnect, retrying, onRetry, disabled }
           </BusyButton>
         </div>
       ) : null}
-      {!mayRetry && app.myRole !== 'owner' ? <p className="muted">Only an Owner can reconnect an account or retry the build. Ask an Owner on your team to open this page.</p> : null}
+      {!mayRetry && !app.viewOnly && app.myRole !== 'owner' ? <p className="muted">Only an Owner can reconnect an account or retry the build. Ask an Owner on your team to open this page.</p> : null}
     </aside>
   );
 }
@@ -344,8 +346,9 @@ export default function ApplicationStatus() {
   const accounts = PROVIDERS.filter((provider) => connectionResults[provider] || app.connections[provider].connected || app.connections[provider].unfinished || (provider === choice && !closed));
   const recoverable = buildFailed || buildWaiting;
   const reconnectProvider = recoverable && app.build.needsReconnect && PROVIDERS.includes(choice) ? choice : null;
-  const hostingTeamHandling = buildFailed && !reconnectProvider && !app.operator;
-  const showPlatformStatus = buildFailed && (hostingTeamHandling || (app.build.needsHelp && !app.operator));
+  const hostingTeam = app.operator || app.viewOnly;
+  const hostingTeamHandling = buildFailed && !reconnectProvider && !hostingTeam;
+  const showPlatformStatus = buildFailed && (hostingTeamHandling || (app.build.needsHelp && !hostingTeam));
   const canReconnect = Boolean(reconnectProvider) && app.myRole === 'owner';
   const accountPanel = (provider) => (
     <div className="section" key={provider}>
@@ -372,7 +375,7 @@ export default function ApplicationStatus() {
     </div>
   );
   const underway = CONSOLE_REQUEST_GROUPS.building.includes(app.status) && !recoverable;
-  const waitingForTeam = buildWaiting && !app.operator && !reconnectProvider;
+  const waitingForTeam = buildWaiting && !hostingTeam && !reconnectProvider;
   const live = CONSOLE_REQUEST_GROUPS.built.includes(app.status);
   const webUrl = app.publicBase === undefined && app.address ? `https://${app.address}` : app.publicBase;
   const webAddress = app.publicBase ? app.publicBase.slice('https://'.length) : app.address;
@@ -389,6 +392,7 @@ export default function ApplicationStatus() {
             <p className="application-address"><span>Web address</span><strong><a href={webUrl}>{webAddress}</a></strong></p>
           ) : null}
 
+          {app.viewOnly ? <ViewOnlyLine /> : null}
           <ConnectionNotice message={state?.connectionMessage} />
           {error ? <p className="message error" role="alert">{error}</p> : null}
 

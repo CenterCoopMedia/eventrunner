@@ -107,6 +107,7 @@ describe('SignupLinks', () => {
       },
     });
     page();
+    await screen.findByLabelText('Organization name');
     create();
     expect(await screen.findByText(/already has an open signup link/)).toBeInTheDocument();
     expect(within(await screen.findByRole('list', { name: 'Links' })).getByText('New Org')).toBeInTheDocument();

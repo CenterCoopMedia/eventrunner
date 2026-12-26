@@ -48,6 +48,7 @@ test('listOrganizations lists only the caller\'s organizations with the role', a
   const result = await listOrganizations({ db: seeded() }, { body: {}, user: { uid: 'ben', email: 'ben@example.org' } });
   assert.deepEqual(result.body, {
     operator: false,
+    viewOnly: false,
     organizations: [{ id: 'o1', name: 'Org one', role: 'editor' }],
   });
 });

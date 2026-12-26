@@ -44,22 +44,22 @@ function receiptView(doc) {
 }
 
 async function getProblemReportReceipts({ db, now }, { user, body }) {
-  await requireOperator(db, user);
+  const { viewOnly } = await requireOperator(db, user, { view: true });
   if (body.id !== undefined) {
     if (typeof body.id !== 'string' || !SCREENSHOT_ID_RE.test(body.id)) throw new ConsoleError(404, 'not-found', MISSING);
     const doc = await db.collection(RECEIPTS).doc(body.id).get();
     if (!available(doc.data(), now)) throw new ConsoleError(404, 'not-found', MISSING);
     const { reporterEmail = null, reporterUpdates = {} } = doc.data();
     const updates = Object.fromEntries(Object.entries(reporterUpdates).map(([outcome, u]) => [outcome, { ...u, at: toIso(u.at) }]));
-    return { body: { receipt: { ...receiptView(doc), reporterEmail, reporterUpdates: updates } } };
+    return { body: { receipt: { ...receiptView(doc), reporterEmail, reporterUpdates: updates }, viewOnly } };
   }
   const list = await db.collection(RECEIPTS).orderBy('createdAt', 'desc').limit(30).get();
   const receipts = list.docs.filter((doc) => available(doc.data(), now)).map(receiptView);
-  return { body: { receipts } };
+  return { body: { receipts, viewOnly } };
 }
 
 async function readProblemReportScreenshot({ db, now }, { user, body }) {
-  await requireOperator(db, user);
+  await requireOperator(db, user, { view: true });
   const { id, index } = body;
   if (typeof id !== 'string' || !SCREENSHOT_ID_RE.test(id) || !validScreenshotIndex(index)) {
     throw new ConsoleError(404, 'not-found', MISSING);

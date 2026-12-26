@@ -158,7 +158,7 @@ async function createSignupLink(deps, { body, user }) {
 }
 
 async function listSignupLinks({ db, now = Date.now }, { user }) {
-  await requireOperator(db, user);
+  const { viewOnly } = await requireOperator(db, user, { view: true });
   const at = now();
   // The newest links, and every open one however old: an open link blocks a
   // new one for its address (#2413), so it must stay in reach to revoke.
@@ -184,7 +184,7 @@ async function listSignupLinks({ db, now = Date.now }, { user }) {
       appId: link.appId || null,
     };
   });
-  return { body: { links } };
+  return { body: { links, viewOnly } };
 }
 
 async function revokeSignupLink({ db, now = Date.now }, { body, user }) {

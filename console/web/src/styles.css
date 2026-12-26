@@ -355,6 +355,9 @@ a.button.primary { color: rgb(var(--on-accent)); }
 .filters ul { list-style: none; padding: 0; margin: 0 0 var(--space-md); display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .filter { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-sm); border: 1px solid rgb(var(--control-border)); border-radius: var(--radius); color: rgb(var(--ink)); text-decoration: none; }
 .filter[aria-current="page"] { background: rgb(var(--accent)); border-color: rgb(var(--accent)); color: rgb(var(--on-accent)); font-weight: 600; }
+/* Holds the space of the form and the list, so the line under the page does not jump. */
+.links-loading { min-height: 100vh; }
+
 .answers { margin: 0 0 var(--space-md); display: grid; gap: var(--space-xs); }
 .answer { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: var(--space-sm); padding-block: var(--space-xs); border-bottom: 1px solid rgb(var(--rule)); }
 .answer dt { font-weight: 600; }

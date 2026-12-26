@@ -6,6 +6,7 @@ import { ROLE_LABELS, formatDate } from '../../text.js';
 import { STATUS_LABELS, TICKET_LABELS, formatDateTime } from '../../reviewText.js';
 import { isSmallEventsSite, requestTitle } from '../../setup/steps.js';
 import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
+import ViewOnlyLine from '../../ViewOnlyLine.jsx';
 import ReviewActions from './ReviewActions.jsx';
 import ReviewAnswers from './ReviewAnswers.jsx';
 import ReviewHistory from './ReviewHistory.jsx';
@@ -79,7 +80,7 @@ const SETUP_STEP_LABELS = Object.freeze({
 });
 
 /** The build record, in full. Only the hosting team sees it. */
-function BuildRecord({ build, canRetry }) {
+function BuildRecord({ build, canRetry, viewOnly }) {
   if (!build && !canRetry) return null;
   return (
     <>
@@ -94,7 +95,7 @@ function BuildRecord({ build, canRetry }) {
             <aside className="note" role="note">
               <p className="note-title">Site setup stopped</p>
               <p className="break">{build.error}</p>
-              <p>Review the setup details, correct the problem, then retry.</p>
+              {viewOnly ? null : <p>Review the setup details, correct the problem, then retry.</p>}
             </aside>
           ) : null}
           <ol className="stack" aria-labelledby="build-title">
@@ -220,27 +221,28 @@ export default function ReviewApplication() {
         <IconControl icon="refresh" label="Refresh request" disabled={Boolean(working) || refreshing} onClick={refresh} />
       </div>
       <p className="folio">{organization.name}</p>
+      {data.viewOnly ? <ViewOnlyLine /> : null}
       <p><span className="tag">{STATUS_LABELS[app.status] || 'In progress'}</span></p>
       {refreshError && !decisionResult ? <p className="message error" role="alert">{refreshError}</p> : null}
 
       {app.buildStart?.state === 'failed' && data.build?.state !== 'failed' ? (
         <aside className="note" role="note">
           <p className="note-title">Site setup did not start</p>
-          <p>The request stays approved. Read the function logs and fix the cause, then retry the build.</p>
+          <p>The request stays approved.{data.viewOnly ? '' : ' Read the function logs and fix the cause, then retry the build.'}</p>
         </aside>
       ) : null}
-      <BuildRecord build={data.build} canRetry={data.canRetryBuild} />
+      <BuildRecord build={data.build} canRetry={data.canRetryBuild} viewOnly={data.viewOnly} />
 
-      <h2 id="decision-title">Decision</h2>
+      {data.viewOnly && !app.review?.note ? null : <h2 id="decision-title">Decision</h2>}
       {app.review?.note ? (
         <aside className="note" aria-labelledby="last-note-title">
           <p id="last-note-title" className="note-title">Last note to the client</p>
           <p className="history-note">{app.review.note}</p>
         </aside>
       ) : null}
-      <ReviewActions key={app.status} status={app.status} canClose={data.canRetryBuild} onDecide={decide}
+      {data.viewOnly ? null : <ReviewActions key={app.status} status={app.status} canClose={data.canRetryBuild} onDecide={decide}
         busy={working === 'decision'} disabled={stale || Boolean(working) || refreshing}
-        result={decisionResult} onRefresh={refresh} refreshing={refreshing} />
+        result={decisionResult} onRefresh={refresh} refreshing={refreshing} />}
 
       <h2 id="answers-title">Answers</h2>
       {app.acceptance ? <p className="muted">Details confirmed by the client.</p> : null}

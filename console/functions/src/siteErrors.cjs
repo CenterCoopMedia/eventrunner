@@ -189,7 +189,7 @@ function resolveState(resolve, group) {
 
 /** The Console page: every checked site, most new errors first, then most open. */
 async function listSiteErrors({ db, now = Date.now }, { user }) {
-  await requireOperator(db, user);
+  const { viewOnly } = await requireOperator(db, user, { view: true });
   const [stored, request, asked] = await Promise.all([
     db.collection(CHECKS).get(), db.collection(REQUEST[0]).doc(REQUEST[1]).get(), db.collection(RESOLVES).get(),
   ]);
@@ -221,7 +221,7 @@ async function listSiteErrors({ db, now = Date.now }, { user }) {
     } : {}),
   })).sort((a, b) => (b.newInLastDay ?? 0) - (a.newInLastDay ?? 0) || (b.open ?? 0) - (a.open ?? 0) || a.name.localeCompare(b.name));
   const waiting = checks.some((check) => toMillis(check.triedAt) < requestedAt) || [...resolves.values()].some((resolve) => resolve.state === 'waiting');
-  return { body: { sites, waiting } };
+  return { body: { sites, waiting, viewOnly } };
 }
 
 /** "Check now": mark every site as due and start the workflow. A second press within two minutes starts nothing. */

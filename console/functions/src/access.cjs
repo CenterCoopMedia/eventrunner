@@ -8,10 +8,13 @@
  * - Owners manage the team. Editors and owners can read the team.
  * - CCM operators are the lowercase emails in `console_config/operators`.
  *   They can read every organization. They do not change a client's team.
+ * - View-only people are the lowercase `viewers` in the same document. They
+ *   read what an operator reads and change nothing. An address in both lists
+ *   is an operator.
  *
- * The allowlist is read live on each request, so removing an operator
- * takes effect at once. console/firestore.rules reads the same document
- * the same way.
+ * The lists are read live on each request, so removing a person takes
+ * effect at once. console/firestore.rules reads the same document the
+ * same way.
  */
 
 const { ConsoleError } = require('./http.cjs');
@@ -40,12 +43,18 @@ function validOrgId(value) {
     && value !== '..';
 }
 
-/** @returns {Promise<boolean>} */
-async function isOperator(db, email, get = (ref) => ref.get()) {
-  const snap = await get(db.collection('console_config').doc('operators'));
-  const list = snap.exists ? snap.data().emails : null;
-  if (!Array.isArray(list)) return false;
-  return list.some((entry) => typeof entry === 'string' && entry.trim().toLowerCase() === email);
+/** @returns {Promise<'operator'|'viewer'|null>} */
+async function hostingLevel(db, email, get = (ref) => ref.get()) {
+  const { emails, viewers } = (await get(db.collection('console_config').doc('operators'))).data() || {};
+  const names = (list) => Array.isArray(list)
+    && list.some((entry) => typeof entry === 'string' && entry.trim().toLowerCase() === email);
+  if (names(emails)) return 'operator';
+  return names(viewers) ? 'viewer' : null;
+}
+
+/** False for a view-only person: every caller of this lets the person act. @returns {Promise<boolean>} */
+async function isOperator(db, email, get) {
+  return (await hostingLevel(db, email, get)) === 'operator';
 }
 
 /** @returns {Promise<object|null>} */
@@ -77,20 +86,21 @@ async function requireOwner(db, orgId, user, refusal = 'Only an Owner can change
 }
 
 /**
- * The caller must be a member of the organization or an operator. A
- * stranger gets the same answer as for an organization that does not
- * exist, so ids cannot be probed.
+ * For reads: the caller must be a member of the organization, an operator or
+ * a view-only person. A stranger gets the same answer as for an organization
+ * that does not exist, so ids cannot be probed. `viewOnly` is false for a
+ * member, who keeps what the role allows.
  *
- * @returns {Promise<{ role: 'owner'|'editor'|null, operator: boolean }>}
+ * @returns {Promise<{ role: 'owner'|'editor'|null, operator: boolean, viewOnly: boolean }>}
  */
 async function requireMemberOrOperator(db, orgId, user) {
   await requireOrganization(db, orgId);
   const member = await readMember(db, orgId, user.uid);
-  const operator = await isOperator(db, user.email);
-  if (!member && !operator) {
+  const level = await hostingLevel(db, user.email);
+  if (!member && !level) {
     throw new ConsoleError(404, 'not-found', 'We could not find that organization.');
   }
-  return { role: member ? member.role : null, operator };
+  return { role: member ? member.role : null, operator: level === 'operator', viewOnly: !member && level === 'viewer' };
 }
 
 /** A stored time (Date, Firestore Timestamp or millis) as ISO text, or null. */
@@ -112,6 +122,7 @@ function toMillis(value) {
 
 module.exports = {
   ROLES,
+  hostingLevel,
   isOperator,
   normalizeEmail,
   readMember,
