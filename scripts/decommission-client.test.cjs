@@ -870,7 +870,7 @@ const NOT_COUNTED = {
     admin_logs admin_mail_limits auth_challenges auth_rate_limits auth_send_ceiling change_request_rate_limits
     client_error_rate_limits contact_rate_limits custom_badge_report_rate_limits email_claims email_suppressions
     event_email_rate_limits event_signup_rate_limits feedback_rate_limits reminder_ledger request_replays
-    retention_notices sent_emails session_pitch_rate_limits social_post_rate_limits speaker_photo_upload_budgets
+    retention_notices sent_emails session_pitch_rate_limits social_post_rate_limits speaker_photo_cleanup speaker_photo_upload_budgets
     system_errors system_error_counts ticketLookupBudgets unsubscribe_rate_limits web_vitals_daily`,
 };
 
