@@ -49,7 +49,7 @@ function mergeDeep(base, patch) {
 }
 
 function matches(data, filter) {
-  const value = data?.[filter.field];
+  const value = filter.field.split('.').reduce((record, field) => record?.[field], data);
   if (filter.op === 'array-contains') {
     return Array.isArray(value) && value.includes(filter.value);
   }

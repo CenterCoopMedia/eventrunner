@@ -625,7 +625,8 @@ function createSpeakerPhotoUploadHandler({
       }
     }
 
-    const speakerSnap = await db.collection('speakers').doc(speakerId).get();
+    const speakerRef = db.collection('speakers').doc(speakerId);
+    const speakerSnap = await speakerRef.get();
     const speaker = speakerSnap.exists ? (speakerSnap.data() || {}) : null;
     // A missing speaker and someone else's speaker answer the same way.
     // Issue #361.
@@ -670,6 +671,19 @@ function createSpeakerPhotoUploadHandler({
         filename: req.body?.filename,
         newId,
       });
+      // A delete can sweep the folder while Storage is still finishing this
+      // upload. Only this upload's fresh object belongs to this request.
+      const latest = await speakerRef.get();
+      if (!latest.exists || (speakerSnap.createTime && !speakerSnap.createTime.isEqual(latest.createTime))) {
+        try {
+          await bucket.file(stored.path).delete({ ignoreNotFound: true });
+        } catch {
+          // The speaker delete event already ran. Persist the failed cleanup
+          // so a Storage outage cannot leave an object with no speaker.
+          await db.collection('speaker_photo_cleanup').doc().create({ path: stored.path });
+        }
+        return notFound(res, 'This speaker is not in the list any more, so the photo was not saved.');
+      }
     } catch (err) {
       log.error('speakerPhotoUpload failed', err);
       return internal(res, 'The photo could not be uploaded. Keep this page open and contact support for help.');

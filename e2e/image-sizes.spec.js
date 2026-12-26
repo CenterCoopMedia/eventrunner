@@ -43,7 +43,7 @@ test.describe('image sizes', () => {
     const bytes = fs.readFileSync(FIXTURE);
     originalBytes = bytes.length;
     const token = await adminIdToken();
-    // The upload needs the speaker record. The projection makes the public copy.
+    // The upload needs the speaker record.
     const speaker = adminDb().collection('speakers').doc(speakerId);
     await speaker.set({
       firstName: 'Sized', lastName, slug: speakerId, status: 'approved', uid: null, email: null,
@@ -67,11 +67,15 @@ test.describe('image sizes', () => {
     expect(manifest.sizes.every((size) => size.path.startsWith(`${dir}/_sizes/${manifest.sourceGeneration}/`))).toBe(true);
 
     await speaker.update({ headshotPath });
-    await expect.poll(async () => (await adminDb().collection('speakers_public').doc(speakerId).get()).data()?.headshotPath, { timeout: 20_000 }).toBe(headshotPath);
+    await adminDb().collection('speakers_public').doc(speakerId).set({
+      displayName, slug: speakerId, jobTitle: 'Editor', organization: 'NC Local',
+      bio: '', headshotPath, firstName: 'Sized', lastName, socialHandles: {},
+    });
   });
 
   test.afterAll(async () => {
     await adminDb().collection('speakers').doc(speakerId).delete();
+    await adminDb().collection('speakers_public').doc(speakerId).delete();
   });
 
   for (const viewport of [

@@ -91,6 +91,10 @@ async function replaceObject(file, buffer, options) {
  */
 async function removeObjects(bucket, prefix, keep = () => false) {
   const [files] = await bucket.getFiles({ prefix });
+  return removeListedObjects(files, keep);
+}
+
+async function removeListedObjects(files, keep = () => false) {
   let removed = 0;
   for (const file of files) {
     if (keep(file.name, file)) continue;
@@ -100,4 +104,4 @@ async function removeObjects(bucket, prefix, keep = () => false) {
   return removed;
 }
 
-module.exports = { getBucket, saveNewObject, replaceObject, removeObjects };
+module.exports = { getBucket, saveNewObject, replaceObject, removeObjects, removeListedObjects };

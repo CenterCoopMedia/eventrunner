@@ -35,12 +35,29 @@ const {
   REBUILD_WAIT_MS, publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier,
 } = require('../cms/publisher.cjs');
 const { raiseContentVersions } = require('../cms/contentVersions.cjs');
-const { removeObjects } = require('../core/storage.cjs');
+const { removeObjects, removeListedObjects } = require('../core/storage.cjs');
 const { imageSizePaths } = require('shared/imageSizes');
 const { buildPublicSpeaker, isPubliclyVisibleSpeaker } = require('shared/speaker');
 
 const SPEAKERS = 'speakers';
 const SPEAKERS_PUBLIC = 'speakers_public';
+
+const photoReferences = [
+  [SPEAKERS, 'headshotPath', (speaker) => speaker.headshotPath],
+  [SPEAKERS, 'pendingEdits.headshotPath', (speaker) => speaker.pendingEdits?.headshotPath],
+  [SPEAKERS_PUBLIC, 'headshotPath', (speaker) => speaker.headshotPath],
+];
+
+async function namedSpeakerPhotos(db, path, folder = false) {
+  const results = await Promise.all(photoReferences.map(async ([collection, field, read]) => {
+    const rows = db.collection(collection);
+    const matches = folder
+      ? rows.where(field, '>=', path).where(field, '<', `${path}\uf8ff`)
+      : rows.where(field, '==', path).limit(1);
+    return (await matches.select(field).get()).docs.map((speaker) => read(speaker.data()));
+  }));
+  return new Set(results.flat().filter(Boolean));
+}
 
 /** Shallow-equal over the projection payload (scalars and a flat map). */
 function sameProjection(a, b) {
@@ -170,15 +187,40 @@ async function rebuildForSpeaker({ db, env, now, log, requestPublish, removed, g
  */
 async function deleteSpeakerPhotos({ db, getBucket, speakerId, changedAt }) {
   const folder = `speaker-photos/${speakerId}/`;
-  const speakers = db.collection(SPEAKERS);
-  const [again, users] = await Promise.all([
-    speakers.doc(speakerId).get(),
-    speakers.where('headshotPath', '>=', folder).where('headshotPath', '<', `${folder}\uf8ff`).select('headshotPath').get(),
+  const [files] = await getBucket().getFiles({ prefix: folder });
+  if (!files.length) return;
+  // Read after listing, so a recreation during the list protects its own files.
+  const [again, named] = await Promise.all([
+    db.collection(SPEAKERS).doc(speakerId).get(),
+    namedSpeakerPhotos(db, folder, true),
   ]);
-  const named = users.docs.map((speaker) => speaker.data().headshotPath);
-  const inUse = [...named, ...named.map((path) => imageSizePaths(path)?.prefix).filter(Boolean)];
-  await removeObjects(getBucket(), folder, (path, file) => inUse.some((start) => path.startsWith(start))
+  const sizesInUse = [...named].map((path) => imageSizePaths(path)?.prefix).filter(Boolean);
+  await removeListedObjects(files, (path, file) => named.has(path) || sizesInUse.some((start) => path.startsWith(start))
     || (again.exists && !(Date.parse(file.metadata?.timeCreated) < changedAt)));
+}
+
+async function deleteDiscardedPhoto({ db, getBucket, before, after }) {
+  const path = before?.pendingEdits?.headshotPath;
+  if (typeof path !== 'string' || !path.startsWith('speaker-photos/')
+    || !after?.headshotDeleteClaims?.includes(path) || before.headshotDeleteClaims?.includes(path)) return;
+  await deleteUnreferencedPhoto({ db, getBucket, path });
+}
+
+async function deleteUnreferencedPhoto({ db, getBucket, path }) {
+  if ((await namedSpeakerPhotos(db, path)).has(path)) return;
+  const bucket = getBucket();
+  await bucket.file(path).delete({ ignoreNotFound: true });
+  const sizes = imageSizePaths(path);
+  if (sizes) await removeObjects(bucket, sizes.prefix);
+}
+
+function createSpeakerPhotoCleanup({ db, getBucket }) {
+  return async (request) => {
+    const { path } = request.data();
+    if (typeof path !== 'string' || !path.startsWith('speaker-photos/')) throw new Error('Invalid speaker photo cleanup path');
+    await deleteUnreferencedPhoto({ db, getBucket, path });
+    await request.ref.delete();
+  };
 }
 
 /**
@@ -205,19 +247,30 @@ function createOnSpeakerWritten({
     if (removed || projected.action !== 'unchanged') {
       await rebuildForSpeaker({ db, env, now, log, requestPublish, notifyOperator, removed, goneSince });
     }
-    for (const email of addressesToLink(before, after)) await linkSpeakerForEmail({ db, auth, email, now });
-    // Last: while Storage fails, the site and the accounts are up to date.
-    if (after === null) await deleteSpeakerPhotos({ db, getBucket, speakerId, changedAt });
+    try {
+      for (const email of addressesToLink(before, after)) await linkSpeakerForEmail({ db, auth, email, now });
+    } finally {
+      if (after === null) await deleteSpeakerPhotos({ db, getBucket, speakerId, changedAt });
+      else await deleteDiscardedPhoto({ db, getBucket, before, after });
+    }
     return projected;
   };
 }
 
 /** Deployable exports: onSpeakerWritten. */
 function buildHandlers() {
-  const { onDocumentWritten } = require('firebase-functions/v2/firestore');
+  const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
 
   return {
+    onSpeakerPhotoCleanupRequested: onDocumentCreated({
+      region, retry: true, document: 'speaker_photo_cleanup/{requestId}',
+    }, async ({ data }) => {
+      if (!data) return;
+      const { getDb } = require('../core/firestore.cjs');
+      const { getBucket } = require('../core/storage.cjs');
+      await createSpeakerPhotoCleanup({ db: getDb(), getBucket })(data);
+    }),
     onSpeakerWritten: onDocumentWritten({
       region,
       // Retry on failure. This projection is the ONLY thing that removes a
@@ -251,6 +304,7 @@ function buildHandlers() {
 }
 
 module.exports = {
+  createSpeakerPhotoCleanup,
   createSyncSpeakerPublic,
   createOnSpeakerWritten,
   get handlers() {

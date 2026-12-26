@@ -554,6 +554,43 @@ test('speakerPhotoUpload stores nothing for a speaker staff deleted while the ed
   assert.equal(bucket.objects.size, 0);
 });
 
+for (const storageAvailable of [true, false]) {
+  test(`speakerPhotoUpload cleans up after a concurrent deletion with Storage ${storageAvailable ? 'available' : 'unavailable'}`, async () => {
+    const db = speakerWorld();
+    const bucket = fakeBucket();
+    const file = bucket.file.bind(bucket);
+    bucket.file = (path) => {
+      const object = file(path);
+      return {
+        ...object,
+        async save(buffer, options) {
+          await db.collection('speakers').doc('rae').delete();
+          await object.save(buffer, options);
+        },
+        async delete(options) {
+          if (!storageAvailable) throw new Error('storage unavailable');
+          return object.delete(options);
+        },
+      };
+    };
+    const res = fakeRes();
+    await createSpeakerPhotoUploadHandler(speakerAuthDeps(db, bucket, { newId: () => ASSET_ID }))(
+      post({ speakerId: 'rae', contentType: 'image/png', data: PNG, filename: 'me.png' }),
+      res,
+    );
+    assert.equal(res.statusCode, 404);
+    const path = `speaker-photos/rae/${ASSET_ID}/me.png`;
+    if (storageAvailable) {
+      assert.equal(bucket.objects.size, 0);
+      assert.deepEqual(bucket.deleted, [path]);
+    } else {
+      assert.equal(bucket.objects.has(path), true);
+      const [requestId] = db.ids('speaker_photo_cleanup');
+      assert.deepEqual(db.read('speaker_photo_cleanup', requestId), { path });
+    }
+  });
+}
+
 test('speakerPhotoUpload lets an admin upload on a speaker’s behalf even without ownership', async () => {
   const bucket = fakeBucket();
   const res = fakeRes();
