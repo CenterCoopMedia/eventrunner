@@ -56,6 +56,7 @@ describe('Tickets step', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Use Eventbrite/ }));
     expect(screen.getByRole('button', { name: 'Connect with Eventbrite' })).toBeInTheDocument();
     expect(screen.getByText(CONSENT)).toHaveTextContent('add a webhook to your Eventbrite account so your site hears about order and attendee changes.');
+    expect(screen.getByText(CONSENT)).toHaveTextContent(/delete the imported ticket copies and attendee details.*365 days.*30 days and 7 days.*with automatic deletion off/i);
     for (const name of [/Import a spreadsheet later/, /No tickets/]) {
       fireEvent.click(screen.getByRole('radio', { name }));
       expect(screen.queryByRole('button', { name: /Connect with/ })).not.toBeInTheDocument();
