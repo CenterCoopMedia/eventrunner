@@ -178,7 +178,10 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
   useLayoutEffect(() => {
     const page = window.location.pathname;
     return () => {
-      pendingSend.current = null;
+      if (pendingSend.current) {
+        pendingSend.current = null;
+        setBusy((current) => current === 'send' ? null : current);
+      }
       if (window.location.pathname !== page) dropSignInStep(stepKey);
     };
   }, [stepKey]);

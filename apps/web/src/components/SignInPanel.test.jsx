@@ -162,6 +162,34 @@ describe('the code step after a reload', () => {
     }
   });
 
+  it('allows a new code request after going back to another wizard step during a send', async () => {
+    let finishRequest;
+    auth.value.sendOtpCode.mockImplementationOnce(() => new Promise((resolve) => { finishRequest = resolve; }));
+    window.history.replaceState(null, '', '/speaker/profile/bio');
+    try {
+      render(
+        <BrowserRouter><Routes>
+          <Route path="/speaker/profile/:step" element={
+            <><SignInPanel /><Link to="/speaker/profile/links">Links</Link></>
+          } />
+        </Routes></BrowserRouter>,
+      );
+      fireEvent.click(screen.getByRole('link', { name: 'Links' }));
+      fireEvent.change(screen.getByLabelText('Email address'), { target: { value: EMAIL } });
+      press('Email me a code');
+      expect(screen.getByRole('button', { name: 'Sending code…' })).toBeDisabled();
+      window.history.back();
+      await waitFor(() => expect(window.location.pathname).toBe('/speaker/profile/bio'));
+      await act(async () => finishRequest({ challengeId: 'old', expiresInMinutes: 10 }));
+      expect(codeField()).toBeNull();
+      expect(screen.getByRole('button', { name: 'Email me a code' })).toBeEnabled();
+      press('Email me a code');
+      await screen.findByLabelText('Six-digit code');
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('ignores a resend that arrives after choosing a different email', async () => {
     await askForCode();
     let finishResend;
