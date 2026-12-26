@@ -75,7 +75,8 @@ const {
   isImageSizePath,
 } = require('shared/imageSizes');
 const { relativeLuminance } = require('shared/theme');
-const { replaceObject } = require('../core/storage.cjs');
+const { removeObjects, replaceObject } = require('../core/storage.cjs');
+const { queuePhotoIfSpeakerIsGone } = require('../speakers/photoOwnership.cjs');
 
 /** The media library's own upload cap (upload.cjs MAX_UPLOAD_BYTES). */
 const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
@@ -300,17 +301,6 @@ function isNotFound(err) {
   return err?.code === 404 || /no such object/i.test(String(err?.message ?? ''));
 }
 
-async function removeSizes(bucket, prefix, keep = () => false) {
-  const [files] = await bucket.getFiles({ prefix });
-  let removed = 0;
-  for (const file of files) {
-    if (keep(file.name)) continue;
-    await file.delete({ ignoreNotFound: true });
-    removed += 1;
-  }
-  return removed;
-}
-
 /** A GCS generation as the event states it, or null. */
 function eventGeneration(object) {
   const value = object?.generation == null ? '' : String(object.generation);
@@ -321,10 +311,10 @@ function eventGeneration(object) {
  * The finalize handler. Takes the event's object data (name, size,
  * contentType, metadata, generation).
  *
- * @param {{ bucket: object, log?: Pick<Console,'warn'|'error'|'info'>,
+ * @param {{ bucket: object, db?: object, log?: Pick<Console,'warn'|'error'|'info'>,
  *           now?: () => number, render?: typeof renderImageSizes }} deps
  */
-function createImageSizesHandler({ bucket, log = console, now = Date.now, render = renderImageSizes }) {
+function createImageSizesHandler({ bucket, db, log = console, now = Date.now, render = renderImageSizes }) {
   /** Whether the name still holds this generation: 'current', 'stale' or 'gone'. */
   async function sourceState(name, generation) {
     try {
@@ -376,10 +366,10 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
     const state = await sourceState(name, generation);
     if (state === 'current') return 'current';
     if (state === 'gone') {
-      await removeSizes(bucket, paths.prefix);
+      await removeObjects(bucket, paths.prefix);
       return 'gone';
     }
-    await removeSizes(bucket, `${paths.prefix}${generation}/`);
+    await removeObjects(bucket, `${paths.prefix}${generation}/`);
     const stored = await readManifest(paths);
     if (stored?.sourceGeneration === generation) {
       await bucket.file(paths.manifest).delete({ ignoreNotFound: true });
@@ -407,6 +397,8 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
 
     const initial = await sourceState(name, generation);
     if (initial !== 'current') return outcome(initial);
+    // A stopped upload request can leave an object after its speaker vanished.
+    if (db && await queuePhotoIfSpeakerIsGone(db, object)) return { status: 'cleanup-requested' };
 
     const refuse = async (reason) => {
       log.warn(`mediaImageSizes refused ${name}: ${reason}`);
@@ -466,7 +458,7 @@ function createImageSizesHandler({ bucket, log = console, now = Date.now, render
 
     // Copies of earlier generations of this name are no longer listed.
     const ours = `${paths.prefix}${generation}/`;
-    await removeSizes(bucket, paths.prefix, (path) => path === paths.manifest || path.startsWith(ours));
+    await removeObjects(bucket, paths.prefix, (path) => path === paths.manifest || path.startsWith(ours));
     return { status: 'ready', sizes: written.length };
   };
 }
@@ -486,7 +478,7 @@ function createImageSizesCleanupHandler({ bucket, log = console }) {
     // object. The original is still there then, and so are its uses.
     const [stillThere] = await bucket.file(name).exists();
     if (stillThere) return { status: 'skipped', reason: 'overwritten' };
-    const removed = await removeSizes(bucket, paths.prefix);
+    const removed = await removeObjects(bucket, paths.prefix);
     if (removed > 0) log.info?.(`mediaImageSizesCleanup removed ${removed} object(s) for ${name}`);
     return { status: 'removed', removed };
   };
@@ -535,7 +527,8 @@ function buildHandlers(env = process.env) {
       maxInstances: 10,
       retry: false,
     }, async (event) => {
-      await createImageSizesHandler({ bucket: runtimeBucket() })(event.data);
+      const { getDb } = require('../core/firestore.cjs');
+      await createImageSizesHandler({ bucket: runtimeBucket(), db: getDb() })(event.data);
     }),
     mediaImageSizesCleanup: onObjectDeleted({
       bucket: bucketName,

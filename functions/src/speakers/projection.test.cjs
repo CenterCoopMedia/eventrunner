@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { createSyncSpeakerPublic } = require('./projection.cjs');
+const { createOnSpeakerWritten, createSpeakerPhotoCleanup, createSyncSpeakerPublic } = require('./projection.cjs');
 const { makeSpeakersDb } = require('./speakersFake.cjs');
 
 const NOW = new Date('2026-08-21T12:00:00Z');
@@ -79,6 +79,134 @@ test('a soft-deleted speaker is removed from the public surface', async () => {
   assert.notEqual(db.read('speakers', 's1'), undefined, 'the canonical record survives a soft delete');
 });
 
+/** Cloud Storage, as far as the photo cleanup uses it. `added` holds the time of a file where a test reads it. */
+function photoBucket(paths, added = {}) {
+  const files = new Set(paths);
+  const bucket = {
+    files,
+    failDeleteOnce: false,
+    file(name) {
+      return {
+        name,
+        metadata: { timeCreated: added[name] },
+        async delete() {
+          if (bucket.failDeleteOnce) {
+            bucket.failDeleteOnce = false;
+            throw new Error('storage unavailable');
+          }
+          files.delete(name);
+        },
+      };
+    },
+    async getFiles({ prefix }) {
+      return [[...files].filter((name) => name.startsWith(prefix)).map((name) => bucket.file(name))];
+    },
+  };
+  return bucket;
+}
+
+const RAE_PHOTOS = [
+  'speaker-photos/s1/live/rae.png',
+  'speaker-photos/s1/live/_sizes/manifest.json',
+  'speaker-photos/s1/live/_sizes/17/320.webp',
+  'speaker-photos/s1/queued/rae.png',
+];
+const OTHER_FILES = ['speaker-photos/s10/live/lee.png', 'profile-photos/s1/a/photo.webp', 'cms-images/s1/team.png'];
+
+function onWritten(db, bucket, auth = {}) {
+  return createOnSpeakerWritten({ db, auth, getBucket: () => bucket, now: () => NOW, env: {} });
+}
+
+test('a hard delete removes the whole photo folder of that speaker and nothing else, and a failure is retried', async () => {
+  const { db } = build();
+  const bucket = photoBucket([...RAE_PHOTOS, ...OTHER_FILES]);
+  bucket.failDeleteOnce = true;
+  const deleted = { speakerId: 's1', before: speakerDoc({ email: null }), after: null };
+  await assert.rejects(onWritten(db, bucket)(deleted), /storage unavailable/);
+  await onWritten(db, bucket)(deleted);
+  assert.deepEqual([...bucket.files], OTHER_FILES);
+});
+
+test('a soft delete keeps the photos', async () => {
+  const removed = speakerDoc({ email: null, status: 'removed' });
+  const { db } = build({ 'speakers/s1': removed });
+  const bucket = photoBucket(RAE_PHOTOS);
+  await onWritten(db, bucket)({ speakerId: 's1', before: speakerDoc({ email: null }), after: removed });
+  assert.deepEqual([...bucket.files], RAE_PHOTOS);
+});
+
+test('a hard delete keeps a photo that another speaker record names, with its display sizes', async () => {
+  const { db } = build({ 'speakers/s2': speakerDoc({ email: null, slug: 'lee', headshotPath: RAE_PHOTOS[0] }) });
+  const bucket = photoBucket([...RAE_PHOTOS, ...OTHER_FILES]);
+  await onWritten(db, bucket)({ speakerId: 's1', before: speakerDoc({ email: null }), after: null });
+  assert.deepEqual([...bucket.files], [...RAE_PHOTOS.slice(0, 3), ...OTHER_FILES]);
+});
+
+test('a discard keeps shared photos and retries deleting an unused photo and its display sizes', async () => {
+  const path = RAE_PHOTOS[0];
+  const before = speakerDoc({ email: null, pendingEdits: { headshotPath: path } });
+  const after = { ...before, pendingEdits: null, headshotDeleteClaims: [path] };
+  const { db } = build({
+    'speakers/s1': after,
+    'speakers/s2': speakerDoc({ email: null, pendingEdits: { headshotPath: path } }),
+  });
+  const bucket = photoBucket([...RAE_PHOTOS, ...OTHER_FILES]);
+  const event = { speakerId: 's1', before, after };
+  await onWritten(db, bucket)(event);
+  assert.equal(bucket.files.has(path), true);
+  await db.collection('speakers').doc('s2').update({ pendingEdits: null });
+  bucket.failDeleteOnce = true;
+  await assert.rejects(onWritten(db, bucket)(event), /storage unavailable/);
+  await onWritten(db, bucket)(event);
+  assert.deepEqual([...bucket.files], [...RAE_PHOTOS.slice(3), ...OTHER_FILES]);
+});
+
+test('a speaker recreated during the Storage list keeps its named and newly uploaded photos', async () => {
+  const [live, , , queued] = RAE_PHOTOS;
+  const fresh = 'speaker-photos/s1/fresh/rae.png';
+  const changedAt = Date.parse('2026-08-21T11:00:00Z');
+  const added = { [live]: '2026-08-01T00:00:00Z', [queued]: '2026-08-02T00:00:00Z', [fresh]: '2026-08-21T11:00:05Z' };
+  for (const [headshotPath, kept] of [[null, [fresh]], [live, [live, fresh]]]) {
+    const { db } = build();
+    const bucket = photoBucket(Object.keys(added), added);
+    const { getFiles } = bucket;
+    bucket.getFiles = async (options) => {
+      await db.collection('speakers').doc('s1').set(speakerDoc({ email: null, headshotPath }));
+      return getFiles(options);
+    };
+    await onWritten(db, bucket)({ speakerId: 's1', before: speakerDoc({ email: null }), after: null, changedAt });
+    assert.deepEqual([...bucket.files], kept);
+  }
+});
+
+test('an orphan upload cleanup request stays until Storage cleanup succeeds', async () => {
+  const path = RAE_PHOTOS[0];
+  const { db } = build({ 'speaker_photo_cleanup/request': { path } });
+  const ref = db.collection('speaker_photo_cleanup').doc('request');
+  const request = await ref.get();
+  const bucket = photoBucket([...RAE_PHOTOS, ...OTHER_FILES]);
+  const cleanup = createSpeakerPhotoCleanup({ db, getBucket: () => bucket });
+  bucket.failDeleteOnce = true;
+  await assert.rejects(cleanup(request), /storage unavailable/);
+  assert.equal((await ref.get()).exists, true);
+  await cleanup(request);
+  assert.equal((await ref.get()).exists, false);
+  assert.deepEqual([...bucket.files], [...RAE_PHOTOS.slice(3), ...OTHER_FILES]);
+});
+
+test('the speaker left at an address joins the account also while Storage fails', async () => {
+  const { db } = build({
+    'config/event': {},
+    'speakers/keep': speakerDoc({ slug: 'keep', uid: null }),
+    'users/u1': { uid: 'u1', registrationStatus: 'pending', speakerId: null },
+  });
+  const bucket = photoBucket(RAE_PHOTOS);
+  bucket.failDeleteOnce = true;
+  const auth = { getUserByEmail: async (email) => ({ uid: 'u1', email, emailVerified: true, disabled: false }) };
+  await assert.rejects(onWritten(db, bucket, auth)({ speakerId: 's1', before: speakerDoc({ uid: null }), after: null }), /storage unavailable/);
+  assert.equal(db.read('users', 'u1').speakerId, 'keep');
+});
+
 test('only approved speakers get a projection', async () => {
   for (const status of ['draft', 'invited', 'accepted']) {
     const { db, sync } = build({ 'speakers/s1': speakerDoc({ status }) });
@@ -115,9 +243,8 @@ test('a missing speakerId is logged, not thrown', async () => {
 });
 
 // The issue's done-when, asserted rather than asserted-about: the tri-sync
-// trigger set is verifiably absent from the deployable barrel, and the only
-// speaker trigger is the one-way projection. A future PR that reintroduces
-// a reverse sync or a periodic drift detector fails here.
+// trigger set is verifiably absent from the deployable barrel. A future PR
+// that reintroduces a reverse sync or a periodic drift detector fails here.
 test('the tri-sync trigger set and the drift detector do not exist', () => {
   const deployable = require('../../index.js');
   const exports_ = Object.keys(deployable);
@@ -154,6 +281,7 @@ test('the tri-sync trigger set and the drift detector do not exist', () => {
       'getOwnSpeakerProfile',
       'getSpeakerDiscussionPoints',
       'listSpeakerInvites',
+      'onSpeakerPhotoCleanupRequested',
       'onSpeakerWritten',
       'resendSpeakerInvite',
       // The profile steps' Logistics save (ADR 0008 §3,
@@ -179,7 +307,7 @@ test('the tri-sync trigger set and the drift detector do not exist', () => {
   );
 });
 
-test('onSpeakerWritten is deployed with retries enabled', () => {
+test('speaker projection and photo cleanup are deployed with retries enabled', () => {
   // This projection is the only thing that removes a speaker from the
   // public site, and §4.3 leaves no reconciliation to heal it — so a
   // dropped delivery on a soft delete would leave a removed speaker
@@ -188,6 +316,8 @@ test('onSpeakerWritten is deployed with retries enabled', () => {
   const { handlers } = require('./projection.cjs');
   const endpoint = Object.getOwnPropertyDescriptor(handlers.onSpeakerWritten, '__endpoint')?.value;
   assert.equal(endpoint.eventTrigger.retry, true);
+  const cleanup = Object.getOwnPropertyDescriptor(handlers.onSpeakerPhotoCleanupRequested, '__endpoint')?.value;
+  assert.equal(cleanup.eventTrigger.retry, true);
 });
 
 test('a malformed stored document still projects renderable strings', async () => {

@@ -36,11 +36,12 @@ const {
   BOOTSTRAP_UNAVAILABLE, BootstrapUnavailableError, loadBootstrap, requireAdmin, resolveAdminTier, verifyAuthToken,
 } = require('../core/auth.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
-const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { saveNewObject } = require('../core/storage.cjs');
 const { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } = require('shared/imageCaption');
 const { scanUsage } = require('./usage.cjs');
 const { accountOwnsSpeaker } = require('shared/speaker');
+const { speakerCreationStamp, requestSpeakerPhotoCleanup } = require('../speakers/photoOwnership.cjs');
 
 /**
  * Storage namespaces the media library owns, and the content types each
@@ -542,7 +543,8 @@ function createMediaDeleteHandler({ db, bucket, auth, getConfig, now = Date.now,
  * now-superseded old object once the new one actually goes live).
  *
  * @param {{ bucket: object, speakerId: string, contentType: string,
- *           buffer: Buffer, filename: unknown, newId?: () => string }} args
+ *           buffer: Buffer, filename: unknown, speakerCreated?: string|null,
+ *           newId?: () => string }} args
  * @returns {Promise<{ path: string }>}
  */
 async function storeSpeakerPhoto({
@@ -551,6 +553,7 @@ async function storeSpeakerPhoto({
   contentType,
   buffer,
   filename,
+  speakerCreated,
   newId = () => require('node:crypto').randomBytes(12).toString('hex'),
 }) {
   const assetId = newId();
@@ -564,6 +567,7 @@ async function storeSpeakerPhoto({
     metadata: {
       contentType,
       cacheControl: CACHE_CONTROL,
+      ...(speakerCreated ? { metadata: { speakerCreated } } : {}),
     },
   });
   return { path };
@@ -625,15 +629,17 @@ function createSpeakerPhotoUploadHandler({
       }
     }
 
-    if (!isAdmin) {
-      const snap = await db.collection('speakers').doc(speakerId).get();
-      const stored = snap.exists ? (snap.data() || {}) : null;
-      // A missing speaker and someone else's speaker answer the same way.
-      // Issue #361.
-      if (!accountOwnsSpeaker(stored, decoded.uid)) {
-        return sendError(res, 403, 'forbidden', 'You may only upload a photo for your own speaker profile.');
-      }
+    const speakerRef = db.collection('speakers').doc(speakerId);
+    const speakerSnap = await speakerRef.get();
+    const speaker = speakerSnap.exists ? (speakerSnap.data() || {}) : null;
+    // A missing speaker and someone else's speaker answer the same way.
+    // Issue #361.
+    if (!isAdmin && !accountOwnsSpeaker(speaker, decoded.uid)) {
+      return sendError(res, 403, 'forbidden', 'You may only upload a photo for your own speaker profile.');
     }
+    // An editor left open on a deleted speaker: a photo stored now would stay
+    // public, because the delete already removed the folder.
+    if (!speaker) return notFound(res, 'This speaker is not in the list any more, so the photo was not saved.');
 
     const contentType = typeof req.body?.contentType === 'string' ? req.body.contentType.trim() : '';
     if (!SPEAKER_PHOTO_TYPES.includes(contentType)) {
@@ -667,8 +673,22 @@ function createSpeakerPhotoUploadHandler({
         contentType,
         buffer: decodedUpload.buffer,
         filename: req.body?.filename,
+        speakerCreated: speakerCreationStamp(speakerSnap),
         newId,
       });
+      // A delete can sweep the folder while Storage is still finishing this
+      // upload. Only this upload's fresh object belongs to this request.
+      const latest = await speakerRef.get();
+      if (!latest.exists || (speakerSnap.createTime && !speakerSnap.createTime.isEqual(latest.createTime))) {
+        try {
+          await bucket.file(stored.path).delete({ ignoreNotFound: true });
+        } catch {
+          // The speaker delete event already ran. Persist the failed cleanup
+          // so a Storage outage cannot leave an object with no speaker.
+          await requestSpeakerPhotoCleanup(db, stored.path);
+        }
+        return notFound(res, 'This speaker is not in the list any more, so the photo was not saved.');
+      }
     } catch (err) {
       log.error('speakerPhotoUpload failed', err);
       return internal(res, 'The photo could not be uploaded. Keep this page open and contact support for help.');

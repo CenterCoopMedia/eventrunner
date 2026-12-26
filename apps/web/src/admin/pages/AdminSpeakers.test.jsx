@@ -1220,13 +1220,14 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
   });
 
   it('names the fields before a discard, and discards only the changes the question named', async () => {
-    const queued = { ...RAE, pendingEdits: { bio: 'new bio', headshotPath: null, firstName: 'Rae' }, pendingEditsAt: { toMillis: () => 1 } };
+    const queued = { ...RAE, pendingEdits: { bio: 'new bio', headshotPath: 'speaker-photos/rae-okonkwo/queued/rae.png', firstName: 'Rae' }, pendingEditsAt: { toMillis: () => 1 } };
     speakerDocs = [queued];
     routePendingFetch({ action: () => errorResponse(409, 'stale-confirmation', 'The speaker changed these edits after you opened them. Review them again.') });
     await renderAt('/admin/speakers/rae-okonkwo');
 
     fireEvent.click(within(review()).getByRole('button', { name: 'Discard changes' }));
     expect(within(review()).getByText(/^This removes the proposed changes to Bio and Headshot\. The profile stays as it is\./)).toBeInTheDocument();
+    expect(within(review()).getByText(/A queued photo no other profile uses is deleted permanently/)).toBeInTheDocument();
     expect(callTo('discardSpeakerPendingEdits')).toBeFalsy();
     // The speaker sends a newer change while the question is open.
     act(() => pushSpeakers([{ ...queued, pendingEditsAt: { toMillis: () => 2 } }]));

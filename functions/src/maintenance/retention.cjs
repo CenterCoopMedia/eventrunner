@@ -114,6 +114,7 @@ const COLLECTIONS = Object.freeze({
   speaker_slugs: stays(SPEAKER),
   speaker_invites: stays(SPEAKER),
   speaker_reminders: stays(SPEAKER),
+  speaker_photo_cleanup: stays('The cleanup trigger removes requests after it checks or deletes the upload.'),
   speaker_photo_upload_budgets: stays(SPEAKER),
   reminder_ledger: stays(SPEAKER),
   session_confirmations: stays(SPEAKER),

@@ -872,7 +872,10 @@ async function applyApplySpeakerPendingEdits({ db, bucket, speakerId, actor, now
  * deliberately NOT bumped: nothing about the published record changed, and
  * that timestamp exists to say when it last did.
  *
- * @param {{ db: object, speakerId: unknown, reviewedAt?: number|null }} args
+ * The speaker write event cleans up an unreferenced queued photo after commit.
+ *
+ * @param {{ db: object, speakerId: unknown,
+ *           reviewedAt?: number|null }} args
  * @returns {Promise<{ ok: true, speakerId: string, docPath: string } |
  *                    { ok: false, status: number, code: string, message: string }>}
  */
@@ -898,7 +901,19 @@ async function applyDiscardSpeakerPendingEdits({ db, speakerId, reviewedAt }) {
         err.conflict = refusal;
         throw err;
       }
-      tx.set(ref, { pendingEdits: null, pendingEditsAt: null, pendingEditsBy: null }, { merge: true });
+      // A queued edit of the bio alone names the live photo too, which stays.
+      const queuedPhoto = pending.headshotPath;
+      const discardedPhoto = typeof queuedPhoto === 'string' && queuedPhoto !== stored.headshotPath
+        && queuedPhoto.startsWith(`speaker-photos/${speakerId}/`) ? queuedPhoto : null;
+      const claims = Array.isArray(stored.headshotDeleteClaims) ? stored.headshotDeleteClaims : [];
+      tx.set(ref, {
+        pendingEdits: null,
+        pendingEditsAt: null,
+        pendingEditsBy: null,
+        // The speaker's open page still holds the path. The claim refuses a
+        // save of it (applyUpdateOwnSpeakerProfile).
+        ...(discardedPhoto ? { headshotDeleteClaims: [...claims, discardedPhoto] } : {}),
+      }, { merge: true });
     });
   } catch (err) {
     if (err?.conflict) return { ok: false, ...err.conflict };

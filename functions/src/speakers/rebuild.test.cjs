@@ -16,7 +16,7 @@ function world({ env = ENV, seed = {}, requestPublish } = {}) {
   const errors = [];
   let time = NOW;
   const run = createOnSpeakerWritten({
-    db, auth: {}, env, now: () => time, log: { error: (...args) => errors.push(args) },
+    db, auth: {}, getBucket: () => ({ getFiles: async () => [[]] }), env, now: () => time, log: { error: (...args) => errors.push(args) },
     requestPublish: requestPublish ?? (async ({ queueId }) => { asked.push(queueId); }),
   });
   return { db, asked, errors, run: (speakerId, change) => run({ speakerId, ...change }), later: (ms) => { time = new Date(NOW.getTime() + ms); } };
@@ -50,6 +50,21 @@ test('a hard delete, which takes the public document itself, asks for a rebuild'
   // Never public, so no visitor saw it.
   await run('rae', { before: speaker({ status: 'invited' }), after: null });
   assert.equal(asked.length, 1);
+});
+
+test('a retry for a hard delete asks for no second rebuild, and a later delete does', async () => {
+  const { db, asked, run, later } = world();
+  await db.collection('speakers').doc('rae').delete();
+  const deleted = { before: speaker(), after: null, changedAt: NOW.getTime() - 500 };
+  await run('rae', deleted);
+  await db.collection('cmsPublishQueue').doc(asked[0]).set({ publisher: { status: 'running' } }, { merge: true });
+  later(60 * 1000);
+  await run('rae', deleted);
+  assert.equal(asked.length, 1);
+
+  await db.collection('speakers').doc('lee').delete();
+  await run('lee', { before: speaker(), after: null, changedAt: NOW.getTime() + 30 * 1000 });
+  assert.equal(asked.length, 2);
 });
 
 test('edits in a burst share a rebuild that has not started, and never one that has', async () => {

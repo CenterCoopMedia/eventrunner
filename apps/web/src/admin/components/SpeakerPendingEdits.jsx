@@ -41,6 +41,9 @@ export default function SpeakerPendingEdits({ speaker, labels, timeZone, busy, d
   const same = queued.filter((field) => !differs.includes(field));
   const words = (fields) => listWords(fields.map((field) => labels[field]));
   const name = speaker.displayName || 'this speaker';
+  const queuedPhoto = speaker.pendingEdits?.headshotPath;
+  const discardsPhoto = typeof queuedPhoto === 'string' && queuedPhoto !== speaker.headshotPath
+    && queuedPhoto.startsWith(`speaker-photos/${speaker.id}/`);
   const stamp = toMillis(speaker.pendingEditsAt);
   const at = formatPublishedAt(stamp, timeZone);
   const sent = [speaker.pendingEditsBy ? `by ${speaker.pendingEditsBy}` : '', at ? `on ${at}` : ''].filter(Boolean).join(' ');
@@ -71,7 +74,7 @@ export default function SpeakerPendingEdits({ speaker, labels, timeZone, busy, d
             trigger="Discard changes"
             title={`Discard changes to ${name}`}
             confirmLabel="Discard pending changes"
-            consequence={`This removes the proposed changes to ${words(changed.length ? changed : same)}. The profile stays as it is.`}
+            consequence={`This removes the proposed changes to ${words(changed.length ? changed : same)}. The profile stays as it is.${discardsPhoto ? ' A queued photo no other profile uses is deleted permanently.' : ''}`}
             permanence="This cannot be undone."
             busy={busy === 'discard'}
             busyLabel="Discarding the changes…"

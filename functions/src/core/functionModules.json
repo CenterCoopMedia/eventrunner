@@ -100,6 +100,7 @@
   "onEventPublished": "./src/events/notices.cjs",
   "onFeedbackOperatorAlert": "./src/notify/submissionAlerts.cjs",
   "onMediaReplacementPublication": "./src/media/replacementDeletion.cjs",
+  "onSpeakerPhotoCleanupRequested": "./src/speakers/projection.cjs",
   "onSpeakerWritten": "./src/speakers/projection.cjs",
   "onSystemErrorCreated": "./src/telemetry/systemErrors.cjs",
   "onTicketCancellationNotice": "./src/ticketing/commerceEmail.cjs",
