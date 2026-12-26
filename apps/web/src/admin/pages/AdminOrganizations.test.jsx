@@ -642,6 +642,7 @@ describe('the organization editor', () => {
       docId: 'tide-media',
       visible: false,
       fields: {},
+      expected: { visible: true },
     });
   });
 

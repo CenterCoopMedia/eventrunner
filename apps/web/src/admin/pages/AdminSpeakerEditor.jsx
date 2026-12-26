@@ -49,6 +49,7 @@ import { EditorActionFeedback, useActionResultFocus } from '../components/Action
 import { AdminEmptyState, AdminLoadingState, RecordState } from '../components/adminChrome.jsx';
 import { speakerRecordState, speakerStatusOptions } from '../speakerRecord.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import EditorDraftRecovery, { useEditorDraftRecovery } from '../components/EditorDraftRecovery.jsx';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
@@ -260,7 +261,13 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   const unsaved = savedForm !== null && (
     Object.keys(EMPTY).some((field) => form[field] !== savedForm[field]) || photoBusy
   );
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null || photoBusy });
+  const localDraft = useEditorDraftRecovery({
+    docPath: `speakers/${speakerId ?? 'new'}`, revision: speaker?.updatedAt,
+    value: form, baseline: savedForm, dirty: unsaved, enabled: mode === 'create' || Boolean(speaker),
+  });
+  const leaveGuard = useUnsavedNavigation(unsaved, {
+    blocked: action !== null || photoBusy, onDiscard: localDraft.discard,
+  });
 
   useEffect(() => {
     if (mode !== 'edit' || !speaker || saving) return;
@@ -334,6 +341,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         const response = await call('createSpeaker', {
           speaker: { ...profileFields(form, { includeHeadshot: false }), status: form.status },
         }, { alreadyDone: 'unconfirmed' });
+        localDraft.saved(form);
         navigate(`/admin/speakers/${encodeURIComponent(response.speakerId)}`, { replace: true, state: { created: true, keepScroll: true } });
       } else {
         if (Object.keys(body.speaker).length > 0) {
@@ -344,10 +352,10 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
           merge(body.speaker);
           version.saved(saved.savedAt);
         }
-        conflict.clear();
         // Only what was sent becomes the baseline. A listener value that
         // arrived during the save stays visible as the stored one.
-        const sent = Object.keys(EMPTY).filter((field) => form[field] !== baseline[field]);
+        const sent = Object.keys(EMPTY).filter((field) => form[field] !== baseline[field] || conflict.unsure(field));
+        conflict.clear();
         setEditor((current) => {
           const baseline = { ...current.savedForm };
           for (const field of sent) baseline[field] = form[field];
@@ -473,6 +481,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       ) : null}
       <form id={formId} ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
         <AdminPendingSave busy={action === 'draft'} to={mode === 'create' ? '/admin/speakers' : '.'} unconfirmed={unconfirmedSave} offline={offline} startOver={held ? 'reload this page' : undefined} />
+        <EditorDraftRecovery draft={localDraft} onRestore={(restored) => setEditor((current) => ({ ...current, form: restored }))} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <EditConflictNotice
           conflict={conflict.conflict}

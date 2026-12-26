@@ -170,7 +170,7 @@ describe('catalog email endings', () => {
     fireEvent.change(regular, { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
     expect(await screen.findAllByText(/The regular price must be higher than the price/)).not.toHaveLength(0);
-    expect(call).not.toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }), { alreadyDone: 'unconfirmed' });
+    expect(call.mock.calls.some(([name, body]) => name === 'ticketingCommerceAdmin' && body?.action === 'saveCatalog')).toBe(false);
     fireEvent.change(regular, { target: { value: '9000.50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
     await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }), { alreadyDone: 'unconfirmed' }));
@@ -196,7 +196,7 @@ describe('catalog email endings', () => {
     fireEvent.change(screen.getByLabelText('Only these email endings'), { target: { value: 'not a domain' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
     expect(await screen.findAllByText(/List up to 10 domain endings/)).not.toHaveLength(0);
-    expect(call).not.toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }), { alreadyDone: 'unconfirmed' });
+    expect(call.mock.calls.some(([name, body]) => name === 'ticketingCommerceAdmin' && body?.action === 'saveCatalog')).toBe(false);
   });
 });
 

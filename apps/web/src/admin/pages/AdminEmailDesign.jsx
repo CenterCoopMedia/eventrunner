@@ -226,7 +226,7 @@ export default function AdminEmailDesign() {
   const loaded = stored !== undefined;
   const saved = useMemo(() => emailChoice(stored), [stored]);
   const email = draft ?? saved;
-  const unsaved = draft !== null && !sameChoice(draft, saved);
+  const unsaved = draft !== null && (unconfirmed || !sameChoice(draft, saved));
   const errors = choiceErrors(email);
   const valid = Object.keys(errors).length === 0;
   const refusedErrors = Object.fromEntries((refused?.fieldErrors ?? []).filter((segment) => segment.field).map((segment) => [segment.field, segment.message]));
@@ -234,7 +234,7 @@ export default function AdminEmailDesign() {
   const change = (fields) => {
     // A description goes away with its picture.
     const next = emailChoice({ ...email, ...fields, ...(fields.headerImage === '' ? { alt: '' } : {}) });
-    setDraft(sameChoice(next, saved) ? null : next);
+    setDraft(!unconfirmed && sameChoice(next, saved) ? null : next);
     // A changed field no longer shows the server's reason.
     setRefused((last) => {
       if (!last) return last;

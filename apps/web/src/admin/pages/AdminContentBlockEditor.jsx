@@ -65,6 +65,7 @@ import { uniqueEditorialId } from '../editorialId.js';
 import { nextStoredOrder } from '../reorder.js';
 import { contentEditIsDirty, contentEditSnapshot, createFormBaseline } from '../contentEditState.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import EditorDraftRecovery, { useEditorDraftRecovery } from '../components/EditorDraftRecovery.jsx';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
 import { summarizePublish } from '../publishResult.js';
 import ImagePicker from '../components/media/ImagePicker.jsx';
@@ -494,7 +495,13 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   const [savedEdit, setSavedEdit] = useState(null);
   const errorRef = useRef(null);
   const unsaved = contentEditIsDirty(savedEdit, fieldId, content);
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: busy !== null });
+  const localDraft = useEditorDraftRecovery({
+    docPath: 'cmsContent/' + (existingRow?.id ?? savedDocId ?? `${sectionId}:new`), revision: existingRow?.current?.updatedAt,
+    value: contentEditSnapshot(fieldId, content), baseline: savedEdit, dirty: unsaved, enabled: true,
+  });
+  const leaveGuard = useUnsavedNavigation(unsaved, {
+    blocked: busy !== null, onDiscard: localDraft.discard,
+  });
   const formRef = useRef(null);
   const mountedRef = useRef(true);
   // Load the stored revision (or pick a default block type for a fresh
@@ -850,6 +857,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         if (textDraftKey(drafts[type]) === textDraftKey(draftAtSave)) drafts[type] = null;
       }
       setSavedEdit(nextEdit);
+      localDraft.saved(nextEdit, contentEditSnapshot(fieldId, content));
       version.saved(response.savedAt);
       editConflict.merge(fields);
       editConflict.clear();
@@ -1109,6 +1117,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       />
 
       <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? pageSectionPath(pageId, sectionId) : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+      <EditorDraftRecovery draft={localDraft} onRestore={({ fieldId: restoredId, ...restored }) => { setFieldId(restoredId); setContent(restored); }} />
       <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} onReveal={workspace?.onShowEdit} />
       <FormErrorSummary formRef={formRef} attempt={attempt} active={attempt > 0} onReveal={workspace?.onShowEdit} />
       <EditConflictNotice

@@ -37,6 +37,7 @@ import {
   sessionFields,
 } from '../sessionDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import EditorDraftRecovery, { useEditorDraftRecovery } from '../components/EditorDraftRecovery.jsx';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
 import { clashKey, draftParentRoomClashes, endsAfterDay, roomClashes, roomKeys, roomWarning, rowClashes, speakerClashes } from '../sessionWarnings.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
@@ -297,7 +298,13 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const unsaved = savedForm !== null && (
     Boolean(availableChoice) || editorSnapshot(form) !== editorSnapshot(savedForm)
   );
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
+  const localDraft = useEditorDraftRecovery({
+    docPath: `cmsSchedule/${currentId ?? 'new'}`, revision: row?.current?.updatedAt,
+    value: form, baseline: savedForm, dirty: unsaved, enabled: creating || adoptedRef.current === currentId,
+  });
+  const leaveGuard = useUnsavedNavigation(unsaved, {
+    blocked: action !== null, onDiscard: localDraft.discard,
+  });
 
   useEffect(() => {
     if (mode !== 'edit' || adoptedRef.current === currentId || !ready || !row) return;
@@ -550,6 +557,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
           setCreatedId(docId);
           onCreated?.(docId);
         }
+        localDraft.saved(nextForm, form);
         setSavedForm(nextForm);
         version.saved(saved?.savedAt);
       }
@@ -737,6 +745,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
         onSubmit={(event) => { event.preventDefault(); save(); }}
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? SESSIONS_LIST : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <EditorDraftRecovery draft={localDraft} onRestore={setForm} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={saveAttempted} />
         <EditConflictNotice

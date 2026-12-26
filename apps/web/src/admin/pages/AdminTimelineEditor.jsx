@@ -27,6 +27,7 @@ import { nowhereNote } from '../siteVisibility.js';
 import { timelineFields, validateTimelineForm } from '../timelineDoc.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import EditorDraftRecovery, { useEditorDraftRecovery } from '../components/EditorDraftRecovery.jsx';
 import { savedStamp } from '../publishStamps.js';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import {
@@ -112,7 +113,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
   const adoptedRef = useRef(null);
   const observedRef = useRef(null);
   const editConflict = useEditConflict();
-  const { adopt, merge } = editConflict;
+  const { adopt, merge, unsure } = editConflict;
   const lastPublishRef = useRef(false);
   const editorRef = useRef(null);
   editorRef.current = { form, savedForm, conflict: editConflict.conflict };
@@ -140,7 +141,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
       // form has now opened that value.
       const shown = editorRef.current;
       const edited = changedTimelineFields(shown.form, shown.savedForm);
-      const taken = [...changed].filter((field) => !edited.has(field));
+      const taken = [...changed].filter((field) => !edited.has(field) && !unsure(field));
       if (taken.length > 0 && !shown.conflict) {
         merge(Object.fromEntries(taken.map((field) => [field, row.current[field]])));
       }
@@ -149,7 +150,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
         const nextForm = { ...current.form };
         const nextSaved = { ...current.savedForm };
         for (const field of changed) {
-          if (!edited.has(field)) nextForm[field] = incoming[field];
+          if (!edited.has(field) && !unsure(field)) nextForm[field] = incoming[field];
           nextSaved[field] = incoming[field];
         }
         return { form: nextForm, savedForm: nextSaved };
@@ -164,7 +165,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, docId, ready, row, saving, adopt, merge, openVersion]);
+  }, [mode, docId, ready, row, saving, adopt, merge, openVersion, unsure]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -186,7 +187,13 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
   const missing = mode === 'edit' && createdId !== docId && ready && !row;
   // A record that is gone has nothing to save, so leaving it never asks.
   const unsaved = !missing && editedFields.size > 0;
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
+  const localDraft = useEditorDraftRecovery({
+    docPath: `cmsTimeline/${creating ? 'new' : docId}`, revision: row?.current?.updatedAt,
+    value: form, baseline: savedForm, dirty: unsaved, enabled: creating || adoptedRef.current === docId,
+  });
+  const leaveGuard = useUnsavedNavigation(unsaved, {
+    blocked: action !== null, onDiscard: localDraft.discard,
+  });
   const close = () => leaveGuard.leave(TIMELINE_LIST, { state: { keepScroll: true } });
   useCommandRecent(row?.current?.title);
   const setForm = (update) => setEditor((current) => ({ ...current, form: update(current.form) }));
@@ -218,11 +225,12 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     );
     const body = { collection: COLLECTION, docId, fields };
     if (creating || editedFields.has('visible') || editConflict.unsure('visible')) body.visible = form.visible;
+    const sent = { ...fields, ...('visible' in body ? { visible: body.visible } : {}) };
     let stage = 'save';
     try {
       let saved;
       if (creating) {
-        saved = await createContent(call, body, editConflict.expected(Object.keys(fields), fields));
+        saved = await createContent(call, body, editConflict.expected(Object.keys(sent), sent));
         // Created: this form never creates again.
         if (isCurrentRecord()) {
           adoptedRef.current = docId;
@@ -230,17 +238,18 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
           setCreatedId(docId);
         }
       } else {
-        editConflict.refuseReverts(fields, row?.current);
-        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields), fields, row?.current) : undefined;
+        editConflict.refuseReverts(sent, row?.current);
+        const expected = Object.keys(sent).length ? editConflict.expected(Object.keys(sent), sent, row?.current) : undefined;
         saved = await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) }, { alreadyDone: 'unconfirmed' });
       }
       if (isCurrentRecord()) {
-        if (creating) adopt(fields);
+        if (creating) adopt(sent);
         else {
-          merge(fields);
+          merge(sent);
           editConflict.clear();
         }
         version.saved(saved?.savedAt);
+        localDraft.saved(form);
         setEditor((current) => ({ ...current, savedForm: form }));
       }
       let message = 'Draft saved. It is not live until you publish it.';
@@ -341,6 +350,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
         onSubmit={(event) => { event.preventDefault(); save(); }}
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/timeline' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <EditorDraftRecovery draft={localDraft} onRestore={(restored) => setForm(() => restored)} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={attempted} />
         <EditConflictNotice

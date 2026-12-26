@@ -1,7 +1,7 @@
 // The timeline list and editor (issue #194), rendered through the whole app
 // at their real admin routes, with the endpoints behind fetch.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 
 const adminSubscriptions = new Map();
@@ -9,6 +9,7 @@ const adminErrors = new Map();
 // When true, the admin listeners attach but deliver nothing yet: the window
 // in which a page is still loading.
 let holdAdminCollections = false;
+let useLiveConfig = false;
 vi.mock('../adminSource.js', () => ({
   subscribeAdminCollection: (name, onNext, onError) => {
     adminSubscriptions.set(name, onNext);
@@ -18,7 +19,10 @@ vi.mock('../adminSource.js', () => ({
   },
 }));
 vi.mock('../../lib/configSource.js', () => ({
-  subscribeConfigDoc: () => () => {},
+  subscribeConfigDoc: (name, receive) => {
+    if (name === 'event' && useLiveConfig) receive({ historicalDemo: false });
+    return () => {};
+  },
 }));
 const contentSubscriptions = new Map();
 vi.mock('../../lib/contentSource.js', () => ({
@@ -140,6 +144,7 @@ beforeEach(() => {
   adminErrors.clear();
   contentSubscriptions.clear();
   holdAdminCollections = false;
+  useLiveConfig = false;
   currentPath = '';
   globalThis.fetch = vi.fn();
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -509,11 +514,31 @@ describe('the timeline entry editor', () => {
       await screen.findByText(/could not tell if this was saved/i);
       expect(db.read('cmsTimeline_drafts', 'edition-2021').title).toBe('A lost title');
       fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A hidden year' } });
+      await pushTimeline(LIVE, [...DRAFTS, { id: 'edition-2021', ...db.read('cmsTimeline_drafts', 'edition-2021') }]);
+      expect(screen.getByLabelText('Title')).toHaveValue('A hidden year');
       mode = 'ok';
       await press();
       expect(await screen.findByText(/^Draft saved\./)).toBeInTheDocument();
       expect(db.read('cmsTimeline_drafts', 'edition-2021').title).toBe('A hidden year');
     });
+  });
+
+  it('restores a title after leaving the browser and keeps the newer saved year', async () => {
+    useLiveConfig = true;
+    await openEntry('edition-2021');
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Unfinished title' } });
+    cleanup();
+
+    await renderAt('/admin/timeline/edition-2021');
+    await pushTimeline(LIVE.map((row) => row.id === 'edition-2021' ? { ...row, year: 2022 } : row), DRAFTS);
+    const restore = await screen.findByRole('button', { name: 'Restore', exact: true });
+    expect(screen.getByLabelText('Title')).toHaveValue('A hidden year');
+    fireEvent.click(restore);
+    expect(screen.getByLabelText('Title')).toHaveValue('Unfinished title');
+    expect(screen.getByLabelText('Year')).toHaveValue('2022');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(currentPath).toBe('/admin/timeline'));
   });
 
   it('marks the year when the server refuses it, and moves focus to the summary', async () => {
@@ -609,7 +634,7 @@ describe('the timeline entry editor', () => {
       docId: 'edition-2025',
       visible: false,
       fields: { description: 'Practice and planning.' },
-      expected: { description: null },
+      expected: { description: null, visible: true },
     });
   });
 

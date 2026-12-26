@@ -223,7 +223,7 @@ describe('AdminEventSettings: announce and archive', () => {
     fireEvent.change(announced.date, { target: { value: '2026-11-01' } });
     save();
     await vi.advanceTimersByTimeAsync(1);
-    expect(callMock).not.toHaveBeenCalledWith('updateEventConfig', expect.anything(), expect.anything());
+    expect(callMock.mock.calls.some(([name]) => name === 'updateEventConfig')).toBe(false);
     expect(within(announced.group).getByText('Enter a time.')).toBeTruthy();
     const summary = screen.getByRole('alert');
     expect(summary.textContent).toMatch(/Fix 1 thing before saving\./);

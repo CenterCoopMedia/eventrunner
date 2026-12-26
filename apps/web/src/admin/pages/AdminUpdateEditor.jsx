@@ -31,6 +31,7 @@ import { summarizePublish } from '../publishResult.js';
 import { nowhereNote } from '../siteVisibility.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import EditorDraftRecovery, { useEditorDraftRecovery } from '../components/EditorDraftRecovery.jsx';
 import { savedStamp } from '../publishStamps.js';
 import {
   UPDATES_ROOT,
@@ -213,7 +214,13 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
   const missing = mode === 'edit' && ready && !row && (adoptedId === updateId || !awaitingCreatedRow);
   // A record that is gone has nothing to save, so leaving it never asks.
   const unsaved = !missing && (dateIncomplete || Object.keys(form).some((field) => form[field] !== savedForm[field]));
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
+  const localDraft = useEditorDraftRecovery({
+    docPath: `cmsUpdates/${mode === 'create' ? 'new' : id}`, revision: row?.current?.updatedAt,
+    value: form, baseline: savedForm, dirty: unsaved, enabled: mode === 'create' || Boolean(row),
+  });
+  const leaveGuard = useUnsavedNavigation(unsaved, {
+    blocked: action !== null, onDiscard: localDraft.discard,
+  });
   const close = () => leaveGuard.leave(UPDATES_ROOT, { state: { keepScroll: true } });
   useCommandRecent(row?.current?.title);
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
@@ -252,6 +259,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
       if (mode === 'create' && isCurrentRecord()) setCreatedId(id);
       let message = 'Draft saved. It is not live until you publish it.';
       if (isCurrentRecord()) {
+        localDraft.saved(form);
         setSavedForm(form);
         adopt(update);
         version.saved(saved?.savedAt);
@@ -369,6 +377,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
         }}
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/updates' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <EditorDraftRecovery draft={localDraft} onRestore={setForm} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} formRef={formRef} />
         <FormErrorSummary formRef={formRef} active={attempted} />
         <EditConflictNotice

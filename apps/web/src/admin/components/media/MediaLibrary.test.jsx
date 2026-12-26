@@ -175,7 +175,7 @@ describe('MediaLibrary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Choose PNG, JPEG, WEBP, GIF.');
-    expect(call).not.toHaveBeenCalledWith('mediaUpload', expect.anything(), expect.anything());
+    expect(call.mock.calls.some(([name]) => name === 'mediaUpload')).toBe(false);
   });
 });
 
@@ -203,7 +203,7 @@ describe('the delete-with-usage-warning flow', () => {
     // lose their file — and sends nothing.
     fireEvent.click(screen.getByRole('button', { name: 'Delete this file anyway' }));
     expect(screen.getByText(/will show a missing image/)).toBeInTheDocument();
-    expect(call).not.toHaveBeenCalledWith('mediaDelete', expect.anything(), expect.anything());
+    expect(call.mock.calls.some(([name]) => name === 'mediaDelete')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Delete this file anyway' }));
     await waitFor(() =>
       expect(call).toHaveBeenCalledWith('mediaDelete', {

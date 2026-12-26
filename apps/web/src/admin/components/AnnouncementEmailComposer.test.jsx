@@ -759,7 +759,7 @@ describe('AnnouncementEmailComposer', () => {
     fireEvent.change(field, { target: { value: 'back@example.org' } });
     fireEvent.click(screen.getByRole('button', { name: 'Restore address' }));
     expect(screen.getByRole('heading', { name: 'Send announcements to back@example.org again?' })).toHaveFocus();
-    expect(call).not.toHaveBeenCalledWith('removeEmailSuppression', expect.anything(), expect.anything());
+    expect(call.mock.calls.some(([name]) => name === 'removeEmailSuppression')).toBe(false);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Restore this address' })); });
     expect(call).toHaveBeenCalledWith('removeEmailSuppression', { email: 'back@example.org' }, { alreadyDone: 'unconfirmed' });
     expect(showToast.mock.lastCall[0]).toMatch(words);
