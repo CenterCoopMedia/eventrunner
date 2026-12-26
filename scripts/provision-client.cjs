@@ -487,6 +487,17 @@ const supportAdminEmails = (ctx) => settingEmails(ctx, 'EVENT_SUPPORT_ADMIN_EMAI
  */
 const supportOperatorEmails = (ctx) => settingEmails(ctx, 'EVENT_SUPPORT_OPERATOR_EMAILS');
 
+/**
+ * CCM support addresses that an operator of this site made View only
+ * (`viewAccess`). They get neither Editor nor Token Creator: either role
+ * gives write access to the site around its own access rules.
+ */
+async function supportViewers(ctx) {
+  const bootstrap = (await ctx.deps.clientDb(ctx.projectId).collection('config').doc('bootstrap').get()).data() || {};
+  const support = [...supportAdminEmails(ctx), ...normalizeEmails(bootstrap.supportAdminEmails)];
+  return normalizeEmails(Object.keys(bootstrap.viewAccess || {})).filter((email) => support.includes(email));
+}
+
 /** Operators who own every client project, from EVENT_PROJECT_OWNER_EMAILS. */
 const projectOwnerEmails = (ctx) => settingEmails(ctx, 'EVENT_PROJECT_OWNER_EMAILS');
 
@@ -816,11 +827,13 @@ async function stepDeployIdentity(ctx) {
   // made the project can fail before this step. stepProject accepts only a
   // project made for this request.
   const revoke = [{ role: 'roles/editor', member: serviceAccount(compute) }];
+  const viewers = await supportViewers(ctx);
+  const support = supportAdminEmails(ctx).filter((email) => !viewers.includes(email));
   const readJson = { options: { requestedPolicyVersion: 3 } };
   const changed = await grant(ctx, 'project roles', projectResource(ctx), [
     ...[...DEPLOY_ROLES, `projects/${projectId}/roles/${INVOKER_ROLE}`].map((name) => ({ role: name, member: deployMember })),
     ...COMPUTE_ROLES.map((role) => ({ role, member: serviceAccount(compute) })),
-    ...supportAdminEmails(ctx).map((email) => ({ role: 'roles/editor', member: `user:${email}` })),
+    ...support.map((email) => ({ role: 'roles/editor', member: `user:${email}` })),
     { role: 'roles/pubsub.publisher', member: storageAgent },
     { role: 'roles/iam.serviceAccountTokenCreator', member: pubsubAgent },
     { role: 'roles/firebaserules.firestoreServiceAgent', member: rulesAgent },
@@ -853,7 +866,7 @@ async function stepDeployIdentity(ctx) {
   // The runtime and CCM support use this existing signer for Firebase tokens.
   if (await grant(ctx, 'compute token signing', accountResource(ctx, compute), [
     { role: 'roles/iam.serviceAccountTokenCreator', member: serviceAccount(compute) },
-    ...supportAdminEmails(ctx).map((email) => ({ role: 'roles/iam.serviceAccountTokenCreator', member: `user:${email}` })),
+    ...support.map((email) => ({ role: 'roles/iam.serviceAccountTokenCreator', member: `user:${email}` })),
     ...supportSigners(ctx).map((member) => ({ role: 'roles/iam.serviceAccountTokenCreator', member })),
   ])) notes.push('let compute and CCM support sign tokens');
 
@@ -2627,6 +2640,28 @@ async function requireOwnProject(ctx, label) {
   ctx.projectNumber = number;
 }
 
+/**
+ * Take Editor on the project and Token Creator on the compute account from
+ * each support viewer, and read both policies back. `grant` leaves a
+ * conditional binding alone, so the readback fails on one.
+ * @returns {Promise<number>} how many bindings it removed
+ */
+async function revokeViewerRoles(ctx, viewers) {
+  let removed = 0;
+  for (const [label, resource, role, options] of [
+    ['support viewer Editor removal', projectResource(ctx), 'roles/editor', { readJson: { options: { requestedPolicyVersion: 3 } } }],
+    ['support viewer signer removal', accountResource(ctx, computeAccount(ctx)), 'roles/iam.serviceAccountTokenCreator', { readQuery: '?options.requestedPolicyVersion=3' }],
+  ]) {
+    const members = viewers.map((email) => `user:${email}`);
+    removed += await grant(ctx, label, resource, [], { ...options, revoke: members.map((member) => ({ role, member })) });
+    const { bindings = [] } = await readPolicy(ctx, `${label} readback`, resource, options);
+    const left = bindings.filter((binding) => binding.role === role)
+      .flatMap((binding) => binding.members || []).filter((member) => members.includes(member.toLowerCase())).length;
+    if (left > 0) throw new Error(`${label}: readback still has ${left} binding${left === 1 ? '' : 's'}`);
+  }
+  return removed;
+}
+
 async function syncAccess({ appId, deps }) {
   const { log } = deps;
   const { code, ctx } = await builtClient('access sync', appId, deps);
@@ -2644,7 +2679,12 @@ async function syncAccess({ appId, deps }) {
     const emails = supportAdminEmails(ctx);
     if (emails.length === 0) throw new Error('the run has no value for EVENT_SUPPORT_ADMIN_EMAILS');
     const operators = supportOperatorEmails(ctx);
-    const wanted = [...emails.map((email) => `user:${email}`), ...supportSigners(ctx)].map((member) => ({
+    const viewers = await supportViewers(ctx);
+    if (viewers.length > 0) {
+      const removed = await revokeViewerRoles(ctx, viewers);
+      log.log(`access sync: request ${appId} verified that ${viewers.length} View only support address${viewers.length === 1 ? ' has' : 'es have'} no Editor or signer role; removed ${removed}`);
+    }
+    const wanted = [...emails.filter((email) => !viewers.includes(email)).map((email) => `user:${email}`), ...supportSigners(ctx)].map((member) => ({
       role: 'roles/iam.serviceAccountTokenCreator', member,
     }));
     const readOptions = { readQuery: '?options.requestedPolicyVersion=3' };

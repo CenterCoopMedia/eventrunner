@@ -1516,6 +1516,119 @@ test('access sync adds a site support operator to a built site and leaves a view
   assert.equal(resolveAdminTier(read(), 'site-support@example.org'), 'operator');
 });
 
+const TOKEN_CREATOR = 'roles/iam.serviceAccountTokenCreator';
+const policyWrites = (calls) => calls.filter((call) => policyCall(call, 'set'));
+
+/** A built site whose operator made support-two (a configured address) and old-support (only the site's label) View only. */
+async function siteWithViewers(fake) {
+  await existingSite(fake);
+  await fake.clientFirestore.doc('config/bootstrap').set({
+    adminEmails: ['ana@example.org', 'support-one@example.org'],
+    supportAdminEmails: ['support-one@example.org', 'support-two@example.org', 'Old-Support@Example.org'],
+    viewAccess: { 'support-two@example.org': null, 'old-support@example.org': null, 'client-viewer@example.org': null },
+  });
+  const users = ['support-one', 'support-two', 'old-support', 'client-viewer'].map((name) => `user:${name}@example.org`);
+  fake.state.policies[PROJECT_KEY] = [
+    { role: 'roles/editor', members: [...users] },
+    { role: 'roles/viewer', members: ['user:support-two@example.org'] },
+    { role: 'roles/editor', members: ['user:ana@example.org'], condition: { title: 'one day', expression: 'true' } },
+  ];
+  fake.state.policies[SIGNER_KEY] = [{ role: TOKEN_CREATOR, members: [`serviceAccount:${COMPUTE}`, ...users] }];
+}
+
+test('access sync takes Editor and token signing from a View only support address and from nobody else', async () => {
+  const fake = setup();
+  await siteWithViewers(fake);
+  const lines = capture(fake);
+  const kept = ['user:support-one@example.org', 'user:client-viewer@example.org'];
+  const [, viewerRole, conditional] = structuredClone(fake.state.policies[PROJECT_KEY]);
+
+  assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(bindingsOf(fake, PROJECT_KEY), [{ role: 'roles/editor', members: kept }, viewerRole, conditional]);
+  assert.deepEqual(bindingsOf(fake, SIGNER_KEY), [{ role: TOKEN_CREATOR, members: [`serviceAccount:${COMPUTE}`, ...kept] }]);
+  const writes = policyWrites(fake.calls);
+  assert.equal(writes.length, 2, 'one write for each policy');
+  assert.ok(writes.every((call) => call.body.policy.etag === 'e'), 'each write names the policy it read');
+  assert.match(lines.join('\n'), /2 View only support addresses have no Editor or signer role; removed 4/);
+  assert.match(lines.join('\n'), /verified 1 support signer binding$/m);
+  assert.doesNotMatch(lines.join('\n'), /@example\.org/, 'the public run log names no address');
+
+  const before = fake.calls.length;
+  assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(policyWrites(fake.calls.slice(before)).length, 0, 'a second run writes nothing');
+});
+
+test('access sync passes when every configured support address is View only', async () => {
+  const fake = setup({ env: { EVENT_SUPPORT_ADMIN_EMAILS: 'support-two@example.org' } });
+  await siteWithViewers(fake);
+  assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(holds(bindingsOf(fake, SIGNER_KEY), TOKEN_CREATOR, 'user:support-two@example.org'), false);
+});
+
+test('access sync makes the same calls and prints the same log on a site with no support viewer', async () => {
+  const run = async (bootstrap) => {
+    const fake = setup();
+    await existingSite(fake);
+    if (bootstrap) await fake.clientFirestore.doc('config/bootstrap').set(bootstrap);
+    const lines = capture(fake);
+    assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 0);
+    return { lines, calls: fake.calls.map(({ method, url }) => `${method} ${url}`) };
+  };
+  const plain = await run(null);
+  assert.equal(plain.calls.some((call) => call.includes(`/projects/${PROJECT}:`)), false, 'the project policy is not read');
+  assert.deepEqual(plain.lines, ['access sync: request a1 verified 2 support signer bindings; added 2']);
+  assert.deepEqual(await run({ adminEmails: ['ana@example.org'], viewAccess: { 'client-viewer@example.org': null } }), plain);
+});
+
+test('access sync keeps a policy change that lands between its read and its write', async () => {
+  const fake = setup();
+  await siteWithViewers(fake);
+  const fetch = fake.deps.fetch;
+  const late = { role: 'roles/logging.viewer', members: ['user:late@example.org'] };
+  let refused = 0;
+  fake.deps.fetch = async (address, init) => {
+    if (address.endsWith(`${PROJECT}:setIamPolicy`) && refused === 0) {
+      refused += 1;
+      fake.state.policies[PROJECT_KEY] = [...fake.state.policies[PROJECT_KEY], late];
+      return answer({ error: { message: 'There were concurrent policy changes.', status: 'ABORTED' } }, 409);
+    }
+    return fetch(address, init);
+  };
+  assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(refused, 1);
+  assert.deepEqual(bindingsOf(fake, PROJECT_KEY).at(-1), late);
+  assert.equal(holds(bindingsOf(fake, PROJECT_KEY), 'roles/editor', 'user:support-two@example.org'), false);
+});
+
+test('access sync fails while a View only support address still holds either role', async () => {
+  for (const [key, role] of [[PROJECT_KEY, 'roles/editor'], [SIGNER_KEY, TOKEN_CREATOR]]) {
+    const fake = setup();
+    await siteWithViewers(fake);
+    // The sync leaves a conditional binding alone, so it must not report success.
+    fake.state.policies[key].push({ role, members: ['user:support-two@example.org'], condition: { title: 'limited', expression: 'true' } });
+    const lines = capture(fake);
+    assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 1, role);
+    assert.match(lines.join('\n'), /removal: readback still has 1 binding$/m);
+    assert.doesNotMatch(lines.join('\n'), /@example\.org/);
+  }
+});
+
+test('a build retry gives a View only support address neither role back', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const ref = fake.clientFirestore.doc('config/bootstrap');
+  const { adminEmails } = (await ref.get()).data();
+  await ref.update({ adminEmails: adminEmails.filter((email) => email !== 'support-two@example.org'), viewAccess: { 'support-two@example.org': null } });
+  await fake.db.doc('applications/a1').update({ status: 'ready' });
+  assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 0);
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  for (const [key, role] of [[PROJECT_KEY, 'roles/editor'], [SIGNER_KEY, TOKEN_CREATOR]]) {
+    assert.equal(holds(bindingsOf(fake, key), role, 'user:support-two@example.org'), false, role);
+    assert.ok(holds(bindingsOf(fake, key), role, 'user:support-one@example.org'), role);
+  }
+});
+
 test('existing-site access sync fails when the provider readback does not contain the requested grants', async () => {
   const fake = setup();
   await existingSite(fake);
