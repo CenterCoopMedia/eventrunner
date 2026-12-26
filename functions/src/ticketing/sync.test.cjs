@@ -355,14 +355,17 @@ test('the upsert is idempotent and never unclaims a ticket', async () => {
     { claimedByUid: 'uid-1', claimedAt: T0, claimPromptSentAt: T0 }, { merge: true },
   );
 
-  // The provider owns its tickets, so a sync follows it where a file is refused.
-  await upsertTickets({ db, tickets: [{ ...record, email: 'new@example.com' }], providerName: 'eventbrite', now: () => T0, log: QUIET });
-  assert.equal(db.read('tickets', 'tkt-1').email, 'new@example.com');
+  const updatedHolder = { ...record, email: 'new@example.com', firstName: 'Other', raw: { email: 'new@example.com' } };
+  await upsertTickets({ db, tickets: [updatedHolder], providerName: 'eventbrite', now: () => T0, log: QUIET });
+  const afterAddressChange = db.read('tickets', 'tkt-1');
+  assert.equal(afterAddressChange.email, record.email);
+  assert.equal(afterAddressChange.firstName, record.firstName);
+  assert.notDeepEqual(afterAddressChange.raw, updatedHolder.raw);
 
   const later = new Date(T0.getTime() + 3_600_000);
   const counts = await upsertTickets({
     db,
-    tickets: [{ ...record, status: 'refunded', ticketClass: 'VIP' }],
+    tickets: [{ ...updatedHolder, status: 'refunded', ticketClass: 'VIP' }],
     providerName: 'eventbrite',
     now: () => later,
     log: QUIET,
@@ -372,6 +375,7 @@ test('the upsert is idempotent and never unclaims a ticket', async () => {
   assert.equal(db.ids('tickets').length, 1);
   const ticket = db.read('tickets', 'tkt-1');
   assert.equal(ticket.status, 'refunded');
+  assert.equal(ticket.email, record.email);
   assert.equal(ticket.ticketClass, 'VIP');
   assert.equal(ticket.ticketClassId, 'class-7', 'renaming a label does not change the class identity');
   assert.equal(ticket.eventId, 'evt-1');
