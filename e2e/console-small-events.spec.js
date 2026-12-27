@@ -14,6 +14,7 @@ const { saveApplicationStep } = from('./applicationSave.cjs');
 const { getAgreement } = from('./agreementAcceptance.cjs');
 const { getTeam } = from('./organizations.cjs');
 const { emptyAnswers } = from('./answers.cjs');
+const { deps } = from('./fakeReview.cjs');
 const { ana, applicationDoc, seededDb, signupTerms } = from('./testData.cjs');
 const SETUP = '/organizations/o1/applications/a1';
 
@@ -66,7 +67,7 @@ async function serve(page) {
     const body = route.request().postDataJSON();
     if (action === 'checkWebAddress') return route.fulfill({ json: { name: body.name, address: `${body.name}.eventrunner.org`, available: true } });
     if (!handlers[action]) return route.fulfill({ status: 404, json: { error: { message: `No test answer for ${action}` } } });
-    const result = await handlers[action]({ db, connectionsAvailable: { stripe: true, eventbrite: true } }, { body, user: ana });
+    const result = await handlers[action](deps(db, { connectionsAvailable: { stripe: true, eventbrite: true } }), { body, user: ana });
     return route.fulfill({ json: result.body });
   });
   return db;
