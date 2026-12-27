@@ -64,7 +64,8 @@ const { siteAddress } = require('../console/functions/src/siteNames.cjs');
 const { internals: { WEBHOOK_EVENTS } } = require('../functions/src/ticketing/providers/stripe.cjs');
 const { internals: { stampVerification } } = require('./verify-sender-domain.cjs');
 const { internals: { stampWebhookRegistration } } = require('./register-ticketing-webhook.cjs');
-const { EMAIL_ADDRESS_RE } = require('shared/email');
+const { EMAIL_ADDRESS_RE, normalizeEmail } = require('shared/email');
+const { mailHost } = require('shared/mailHost');
 const { readLiveSiteSHA, readLiveState, siteHasSHA, sourceSHA } = require('./guard-deploy.cjs');
 const {
   PUBLISHER_IMAGE, PUBLISHER_POLICIES, PUBLISHER_REPOSITORY, hasPublisherRetention, retainHostingReleases,
@@ -91,6 +92,14 @@ const FUNCTIONS = 'https://cloudfunctions.googleapis.com/v2';
 const SECRETS = 'https://secretmanager.googleapis.com/v1';
 const LOGGING = 'https://logging.googleapis.com/v2';
 const CLOUDFLARE = 'https://api.cloudflare.com/client/v4';
+// The address Firebase Hosting gives for an A record. Hosting asks for a CNAME
+// on a subdomain, but a name with a CNAME cannot hold the mail server records.
+const HOSTING_ADDRESS = '199.36.158.100';
+// The end of the name of each mail server that Cloudflare Email Routing uses.
+const ROUTED_MAIL_SERVER = /\.mx\.cloudflare\.net\.?$/i;
+// Domains with email in one zone, the zone's own included.
+// https://developers.cloudflare.com/email-service/platform/limits/
+const ROUTED_DOMAIN_LIMIT = 30;
 const POSTMARK = 'https://api.postmarkapp.com';
 const STRIPE = 'https://api.stripe.com/v1';
 const EVENTBRITE = 'https://www.eventbriteapi.com/v3';
@@ -606,6 +615,128 @@ async function dnsRecord(ctx, { type, name, content }) {
   return true;
 }
 
+const isRoutingRecord = (record) => (record.type === 'MX' && ROUTED_MAIL_SERVER.test(record.content))
+  || (record.type === 'TXT' && /^"?v=spf1 .*_spf\.mx\.cloudflare\.net/i.test(record.content));
+
+/** A Cloudflare call. A refusal can quote an owner's address and the log is public, so it is not repeated. */
+function cloudflare(ctx, label, pathAndQuery, options = {}) {
+  return call(ctx, label, `${CLOUDFLARE}${pathAndQuery}`, {
+    ...options, quiet: true, headers: { Authorization: `Bearer ${ctx.deps.env.CLOUDFLARE_API_TOKEN}` },
+  });
+}
+
+/** Every row of a paged Cloudflare list. */
+async function cloudflareList(ctx, label, path, params = {}) {
+  const rows = [];
+  for (let page = 1; ; page += 1) {
+    const answer = await cloudflare(ctx, label, `${path}?${new URLSearchParams({ ...params, per_page: '50', page: String(page) })}`);
+    rows.push(...(answer.result || []));
+    if (page >= (answer.result_info?.total_pages || 1)) return rows;
+  }
+}
+
+/** Point the site's name at Firebase Hosting with records that leave room for mail server records. */
+async function pointAtHosting(ctx) {
+  const { domain, site } = ctx;
+  const records = `/zones/${ctx.deps.env.CLOUDFLARE_ZONE_ID}/dns_records`;
+  const notes = [];
+  for (const cname of await cloudflareList(ctx, `dns: read CNAME ${domain}`, records, { type: 'CNAME', name: domain })) {
+    await cloudflare(ctx, `dns: remove CNAME ${domain}`, `${records}/${cname.id}`, { method: 'DELETE', allow: [404] });
+    notes.push(`removed CNAME ${domain}`);
+  }
+  await rememberResources(ctx, {
+    dnsRecords: (ctx.resources.dnsRecords || []).filter((record) => !(record.type === 'CNAME' && record.name === domain)),
+  });
+  // Without a CNAME, the TXT record is what tells Hosting which site owns the name.
+  for (const [type, content] of [['A', HOSTING_ADDRESS], ['TXT', `hosting-site=${site}`]]) {
+    if (await dnsRecord(ctx, { type, name: domain, content })) notes.push(`wrote ${type} ${domain}`);
+  }
+  return notes;
+}
+
+/** Where mail to the site's own address should go: the Owner's reply address, or null when that is on this site. */
+async function ownerMailbox(ctx) {
+  const event = (await ctx.deps.clientDb(ctx.projectId).collection('config').doc('event').get()).data();
+  return [event?.sender?.replyTo, reviewedAnswers(ctx.app)?.email?.replyTo].map(normalizeEmail)
+    .find((address) => address && mailHost(address) !== ctx.domain) ?? null;
+}
+
+/**
+ * Let `hello@<site>` receive mail. Cloudflare forwards only to an address whose
+ * owner selected the link in its email, so mail goes to the Event Runner inbox
+ * until the site's Owner does that.
+ *
+ * Everything that can be read or refused is checked before the mail server
+ * records are added: with those records and no rule, mail is lost while the
+ * address looks good to the form checks.
+ */
+async function receiveMail(ctx) {
+  const { domain } = ctx;
+  const { CLOUDFLARE_ZONE_ID: zone, EVENT_ALERT_EMAIL } = ctx.deps.env;
+  const routing = `/zones/${zone}/email/routing`;
+  const inbox = normalizeEmail(EVENT_ALERT_EMAIL);
+  const address = senderAddress(ctx.name);
+  const notes = [];
+
+  const account = (await cloudflare(ctx, 'mail: read the zone', `/zones/${zone}`)).result?.account?.id;
+  if (!account) throw new Error('mail: the Cloudflare token cannot read the zone account');
+  const destinations = `/accounts/${encodeURIComponent(account)}/email/routing/addresses`;
+  const owner = await ownerMailbox(ctx);
+  // The list can leave out unverified addresses unless they are asked for.
+  const listed = async (verified) => (await cloudflareList(ctx, 'mail: read the forwarding addresses', destinations, { verified }))
+    .filter((row) => Boolean(row.verified) === verified).map((row) => normalizeEmail(row.email));
+  const confirmed = await listed(true);
+  const target = confirmed.includes(owner) ? owner : inbox;
+  if (!confirmed.includes(target)) throw new Error('mail: the Event Runner inbox (EVENT_ALERT_EMAIL) is not a verified destination in Cloudflare Email Routing');
+
+  const readRule = async () => (await cloudflareList(ctx, 'mail: read the forwarding rules', `${routing}/rules`))
+    .find((row) => row.matchers?.some((matcher) => matcher.field === 'to' && normalizeEmail(matcher.value) === address));
+  const goesTo = (rule) => normalizeEmail(rule?.actions?.[0]?.value?.[0]);
+  const json = {
+    name: `Event Runner ${address}`, enabled: true,
+    matchers: [{ type: 'literal', field: 'to', value: address }], actions: [{ type: 'forward', value: [target] }],
+  };
+  let rule = await readRule();
+
+  // Saved before the first write, so a deletion knows there is something to remove.
+  await rememberResources(ctx, { mailAddress: address });
+  const readRecords = async () => (await cloudflareList(ctx, `mail: read the records of ${domain}`, `/zones/${zone}/dns_records`, { name: domain }))
+    .filter(isRoutingRecord);
+  let records = await readRecords();
+  if (!records.some((record) => record.type === 'MX')) {
+    records = await createAndRead(
+      () => cloudflare(ctx, `mail: turn on receiving for ${domain}`, `${routing}/dns`, { method: 'POST', json: { name: domain } }),
+      readRecords,
+    );
+    if (!records.some((record) => record.type === 'MX')) {
+      throw new Error(`mail: Cloudflare added no mail server record for ${domain}. Add the subdomain in Email Routing, then retry the build`);
+    }
+    notes.push('turned on receiving');
+  }
+  const owned = ctx.resources.dnsRecords || [];
+  const added = records.filter(({ id }) => !owned.some((record) => record.id === id))
+    .map(({ id, type, content }) => ({ id, type, name: domain, content: content.replace(/\.$/, '').replaceAll('"', '') }));
+  await rememberResources(ctx, { dnsRecords: [...owned, ...added] });
+
+  // A rule that an operator pointed somewhere else stays as it is. Cloudflare
+  // turns a rule off when its destination is deleted, and mail is then lost.
+  if (!rule || rule.enabled === false || (goesTo(rule) === inbox && target !== inbox)) {
+    await createAndRead(
+      () => cloudflare(ctx, 'mail: write the forwarding rule', `${routing}/rules${rule ? `/${rule.id}` : ''}`, { method: rule ? 'PUT' : 'POST', json }),
+      async () => { rule = await readRule(); },
+    );
+    if (rule?.enabled === false || goesTo(rule) !== target) throw new Error('mail: could not confirm the forwarding rule');
+    notes.push(target === inbox ? 'mail goes to the Event Runner inbox' : 'mail goes to the Owner');
+  }
+  if (owner && target !== owner && !(await listed(false)).includes(owner)) {
+    // Cloudflare emails the address a link to confirm it.
+    await cloudflare(ctx, 'mail: ask the Owner to confirm forwarding', destinations, { method: 'POST', json: { email: owner } });
+    notes.push('asked the Owner to confirm forwarding');
+  }
+  await rememberResources(ctx, { mailReceiving: goesTo(rule) === inbox && owner !== inbox ? 'inbox' : 'done' });
+  return notes;
+}
+
 // ---------------------------------------------------------------------------
 // Steps
 // ---------------------------------------------------------------------------
@@ -978,10 +1109,13 @@ async function stepWebAddress(ctx) {
     await google(ctx, 'add the web address', `${domains}?customDomainId=${domain}`, { method: 'POST', json: {} });
     notes.push('added the web address');
   }
+  notes.push(...await pointAtHosting(ctx));
   for (let poll = 0; poll < CERT_POLLS; poll += 1) {
     custom = await google(ctx, 'read the web address', `${domains}/${domain}`, { allow: [404] });
     if (custom) {
       for (const record of requiredRecords(custom)) {
+        // pointAtHosting wrote the records that stand in for this one.
+        if (record.type === 'CNAME' && record.name.replace(/\.$/, '').toLowerCase() === domain) continue;
         if (await dnsRecord(ctx, record)) notes.push(`wrote ${record.type} ${record.name}`);
       }
       if (custom.hostState === 'HOST_ACTIVE') {
@@ -1042,6 +1176,17 @@ async function stepEmail(ctx) {
   const notes = [];
   if (await dnsRecord(ctx, { type: 'TXT', name: `_dmarc.${domain}`, content: 'v=DMARC1; p=none; rua=mailto:info@eventrunner.org' })) {
     notes.push('wrote the DMARC monitoring policy');
+  }
+  try {
+    notes.push(...await receiveMail(ctx));
+  } catch (err) {
+    if (err instanceof ProvisionWorkRequired) throw err;
+    // The site works without this address, and the form checks refuse the
+    // address while it has no mail server, so the build goes on.
+    ctx.deps.log.error('provision-client: the site address cannot receive mail:', err.message);
+    await rememberResources(ctx, { mailReceiving: 'failed' });
+    await notifyBuildOperator(ctx, 'mail-not-receiving', { failedStep: 'email', problem: err.message });
+    notes.push(`${senderAddress(ctx.name)} cannot receive mail`);
   }
   const query = new URLSearchParams({ count: '500', offset: '0', name: environment });
   const readServer = async () => {
@@ -2078,7 +2223,7 @@ async function stepReady(ctx) {
       status: 'ready',
       eventName: ctx.eventName,
       adminLink: new URL('admin', ctx.vars.EVENT_PUBLIC_URL).href,
-      note: 'Automatic ticket approval is off. Review ticket holders in Attendees, or enable Automatic ticket approval in Settings after you review the access policy.',
+      note: `${ctx.resources.mailReceiving === 'inbox' ? `Mail sent to ${senderAddress(ctx.name)} goes to our team until you confirm forwarding. Cloudflare emailed your reply address a link for that. ` : ''}Automatic ticket approval is off. Review ticket holders in Attendees, or enable Automatic ticket approval in Settings after you review the access policy.`,
     });
     ctx.ownersEmailedAt = new Date(ctx.deps.now());
     await ctx.recordRef.update({ ownersEmailedAt: ctx.ownersEmailedAt });
@@ -2267,6 +2412,13 @@ async function dnsCapacity(ctx) {
   return { used, limit, needed };
 }
 
+async function mailDomainCapacity(ctx) {
+  const rows = await cloudflareList(ctx, 'read the domains that receive mail', `/zones/${ctx.deps.env.CLOUDFLARE_ZONE_ID}/dns_records`, { type: 'MX' });
+  const domains = new Set(rows.filter(isRoutingRecord).map((row) => row.name.toLowerCase()));
+  // No `needed`: a full zone does not stop a build. The site then finishes without a receiving address.
+  return { used: domains.size, limit: ROUTED_DOMAIN_LIMIT };
+}
+
 async function googleCapacity(ctx) {
   const settings = ctx.settings;
   const project = await google(ctx, 'read the existing project', projectResource(ctx), { allow: [403, 404] }).catch(() => null);
@@ -2329,10 +2481,11 @@ async function checkProvisionCapacity({ appId, deps }) {
   const name = siteNameOf(app);
   const ctx = { deps, app, appId, attemptId, recordRef, settings: siteSettings, projectId: siteSettings.projectId,
     name, domain: siteAddress(name), eventName: requestTitle(frozen), steps: [] };
-  const [postmark, postmarkDomains, dns, googleChecks, github] = await Promise.all([
+  const [postmark, postmarkDomains, dns, mailDomains, googleChecks, github] = await Promise.all([
     capacityCheck('Postmark servers', () => postmarkCapacity(ctx, settings.postmarkServerLimit)),
     capacityCheck('Postmark sending domains', () => postmarkDomainCapacity(ctx)),
     capacityCheck('Cloudflare DNS records', () => dnsCapacity(ctx)),
+    capacityCheck('Cloudflare email domains', () => mailDomainCapacity(ctx)),
     googleCapacity(ctx),
     capacityCheck('GitHub environment variables', async () => {
       const { stored } = await readEnvironment(ctx, siteSettings.environment, { actions: 'read', environments: 'read' });
@@ -2343,7 +2496,7 @@ async function checkProvisionCapacity({ appId, deps }) {
       return { used: stored.size, limit: 100, needed };
     }),
   ]);
-  const checks = [postmark, postmarkDomains, dns, ...googleChecks, github];
+  const checks = [postmark, postmarkDomains, dns, mailDomains, ...googleChecks, github];
   const confirmed = await db.runTransaction(async (tx) => {
     const [latest, record] = await Promise.all([tx.get(appRef), tx.get(recordRef)]);
     if (!isProvisionAttemptOpen(latest.data(), record.data(), attemptId)) return false;
@@ -3312,12 +3465,27 @@ async function syncOwners({ deps }) {
   return failed > 0 ? 1 : 0;
 }
 
+/** Finish receiving mail for a site that is still waiting for it. */
+async function syncWaitingMail(app, deps) {
+  const recordRef = deps.db.collection(BUILD_COLLECTION).doc(app.id);
+  const { resources } = (await recordRef.get()).data() || {};
+  if (!['failed', 'inbox'].includes(resources?.mailReceiving)) return;
+  const name = siteNameOf(app.data());
+  const notes = await receiveMail({ deps, app: app.data(), appId: app.id, recordRef, resources, projectId: resources.projectId, name, domain: siteAddress(name) });
+  deps.log.log(`mail forwarding: ${app.id} ${summary(notes)}`);
+}
+
 /**
  * The team sync (#839): each built site gets its console team's
  * changes since the build, without a rebuild. A site with no project or no
  * config/bootstrap is skipped with a warning. Any other failure does not
  * stop the others, and fails the run so an operator sees it. The sync then
  * stays owed (console/functions/src/teamSync.cjs), and the console starts it again.
+ *
+ * A site whose address does not receive mail yet, or whose Owner has not
+ * confirmed forwarding, gets another try here, because Cloudflare tells nobody
+ * about the confirmation. A failed try is a warning: the build already alerted
+ * the operators, and the next daily sync tries again.
  * @returns {Promise<number>} the exit code
  */
 async function syncTeams({ deps }) {
@@ -3351,6 +3519,11 @@ async function syncTeams({ deps }) {
     } catch (err) {
       failed += 1;
       log.error(`team sync: ${app.id} failed:`, err.message);
+    }
+    try {
+      await syncWaitingMail(app, deps);
+    } catch (err) {
+      log.warn(`mail forwarding: ${app.id} failed:`, err.message);
     }
   }
   if (failed === 0) await recordTeamSync(db, change, new Date(now()));

@@ -810,6 +810,43 @@ async function dnsRecords(ctx) {
   return { found, all, base, headers };
 }
 
+/** The forwarding rules for the site's own address. */
+async function mailRules(ctx, base, headers) {
+  const rules = [];
+  if (!ctx.resources.mailAddress) return rules;
+  for (let page = 1; ; page += 1) {
+    const data = await call(ctx, 'mail rules: list', `${base}?per_page=50&page=${page}`, { headers });
+    if (data.success === false) throw new Error('mail rules: list failed');
+    rules.push(...(data.result || []).filter((rule) => rule.matchers?.some((matcher) => matcher.field === 'to' && matcher.value === ctx.resources.mailAddress)));
+    if (page >= (data.result_info?.total_pages || 1)) return rules;
+  }
+}
+
+function mailRouting({ env }) {
+  return {
+    routing: `https://api.cloudflare.com/client/v4/zones/${env.CLOUDFLARE_ZONE_ID}/email/routing`,
+    headers: { Authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}` },
+  };
+}
+
+/** Stop mail to the site's own address, and unlock its mail records for the DNS step. */
+async function receiving(ctx) {
+  const { mailAddress, domain } = ctx.resources;
+  if (!mailAddress) {
+    ctx.deps.log.log('receiving: skipped; the build set up no receiving address');
+    return;
+  }
+  const { routing, headers } = mailRouting(ctx.deps);
+  for (const rule of await mailRules(ctx, `${routing}/rules`, headers)) {
+    await call(ctx, 'mail rules: delete', `${routing}/rules/${encode(rule.id)}`, { method: 'DELETE', headers });
+  }
+  if ((await mailRules(ctx, `${routing}/rules`, headers)).length) throw new Error('mail rules: a rule remains');
+  // Never DELETE this path: Cloudflare documents that as turning Email Routing
+  // off for the whole zone, which would stop mail for every site.
+  if (!ctx.resources.dnsRecords.some((record) => record.type === 'MX' && hostName(record.name) === domain)) return;
+  await call(ctx, 'mail records: unlock', `${routing}/dns`, { method: 'PATCH', headers, json: { name: domain } });
+}
+
 async function dns(ctx) {
   if (!ctx.resources.dnsRecords.length) ctx.deps.log.log('dns: skipped; no manifest records with build ownership proof');
   const { found, base, headers } = await dnsRecords(ctx);
@@ -887,6 +924,7 @@ const STEPS = Object.freeze([
   { id: 'buckets', run: buckets },
   { id: 'database', run: database },
   { id: 'custom-domain', run: customDomain },
+  { id: 'receiving', run: receiving },
   { id: 'dns', run: dns },
   { id: 'environment', run: environment },
   { id: 'project', run: deleteProject },
@@ -931,6 +969,11 @@ async function inspect(ctx) {
       return { state: secrets.length ? 'present' : 'absent' };
     });
   }
+  await check('receiving', async () => {
+    if (!r.mailAddress) return skipped;
+    const { routing, headers } = mailRouting(ctx.deps);
+    return { state: (await mailRules(ctx, `${routing}/rules`, headers)).length ? 'present' : 'absent' };
+  });
   await check('dns', async () => r.dnsRecords.length ? { state: (await dnsRecords(ctx)).found.length ? 'present' : 'absent' } : skipped);
   await check('environment', async () => r.environment && (ctx.projectOwned || r.githubEnvironment === r.environment)
     ? { state: await github(ctx, '', { allow: [404] }) ? 'present' : 'absent' } : skipped);

@@ -252,8 +252,14 @@ function setup(options = {}) {
           return hook ? answer(hook) : answer({}, 404);
         }
       }
+      if (url.host === 'api.cloudflare.com' && p.includes('/email/routing/')) {
+        if (method === 'GET') return answer({ success: true, result: state.mailRules, result_info: { total_pages: 1 } });
+        if (method === 'DELETE' && p.includes('/rules/')) { state.mailRules = state.mailRules.filter((r) => r.id !== p.split('/').pop()); return answer({ success: true }); }
+        if (method === 'PATCH' && p.endsWith('/dns')) { state.unlocked = true; return answer({ success: true }); }
+      }
       if (url.host === 'api.cloudflare.com') {
         if (method === 'GET') return answer({ success: true, result: state.dns, result_info: { total_pages: 1 } }); // Deliberately ignores filter.
+        if (method === 'DELETE' && state.mailRules && !state.unlocked && state.dns.find((r) => p.endsWith(`/${r.id}`))?.type === 'MX') return answer({ success: false }, 400);
         if (method === 'DELETE') { state.dns = state.dns.filter((r) => r.id !== p.split('/').pop()); return answer({ success: true }); }
       }
       if (url.host === 'api.github.com') {
@@ -1431,4 +1437,18 @@ test('CLI accepts cancel-restore and refuses missing or misplaced site confirmat
     assert.equal(parseArgs(argv), null);
     assert.equal(await main(argv, ENV, () => { throw new Error('must not construct dependencies'); }), 2);
   }
+});
+
+test("a purge removes the forwarding rule and the mail records of the site's own address, and no other site's", async () => {
+  const mx = { id: 'mx1', type: 'MX', name: DOMAIN, content: 'route1.mx.cloudflare.net' };
+  const rule = (id, value) => ({ id, matchers: [{ type: 'literal', field: 'to', value }] });
+  const s = archived({
+    build: { resources: { ...RESOURCES, mailAddress: `hello@${DOMAIN}`, dnsRecords: [...RESOURCES.dnsRecords, mx] } },
+    state: { mailRules: [rule('ours', `hello@${DOMAIN}`), rule('theirs', 'hello@other.eventrunner.org')] },
+  });
+  assert.equal(await s.run('purge'), 0, s.logs.join('\n'));
+  assert.deepEqual(s.state.mailRules.map(({ id }) => id), ['theirs']);
+  assert.ok(!s.state.dns.some((record) => record.type === 'MX'));
+  const routing = s.calls.filter((call) => call.p.includes('/email/routing/dns'));
+  assert.deepEqual(routing.map((call) => call.method), ['PATCH'], 'Email Routing is never turned off for the zone');
 });

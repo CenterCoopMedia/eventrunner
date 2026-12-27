@@ -117,6 +117,9 @@ function fakeCloud(options = {}) {
     ownershipState: options.ownershipState || null,
     domainIssues: options.domainIssues || [],
     httpsServing: options.httpsServing ?? true,
+    mailRefused: false,
+    mailAddresses: [{ email: ENV.EVENT_ALERT_EMAIL, verified: '2026-11-01T00:00:00Z' }],
+    mailRules: [{ id: 'other', enabled: true, matchers: [{ type: 'literal', field: 'to', value: 'hello@other.eventrunner.org' }], actions: [{ type: 'forward', value: ['other@example.org'] }] }],
     jobs: {},
     publisherRepository: null,
     auditConfigs: {},
@@ -130,10 +133,10 @@ function fakeCloud(options = {}) {
 
   function domainView() {
     const need = [
-      { type: 'A', domainName: `${DOMAIN}.`, rdata: '192.0.2.1', requiredAction: 'ADD' },
+      { type: 'CNAME', domainName: `${DOMAIN}.`, rdata: `${PROJECT}.web.app.`, requiredAction: 'ADD' },
       { type: 'TXT', domainName: `_acme-challenge.${DOMAIN}.`, rdata: '"cert-proof"', requiredAction: 'ADD' },
     ];
-    const live = !state.certNever && hasDns('A', DOMAIN) && hasDns('TXT', `_acme-challenge.${DOMAIN}`);
+    const live = !state.certNever && (hasDns('A', DOMAIN) || hasDns('CNAME', DOMAIN)) && hasDns('TXT', `_acme-challenge.${DOMAIN}`);
     return {
       hostState: state.hostState || (live ? 'HOST_ACTIVE' : 'HOST_UNHOSTED'),
       ownershipState: state.ownershipState || 'OWNERSHIP_ACTIVE',
@@ -383,12 +386,49 @@ function fakeCloud(options = {}) {
     return null;
   }
 
+  /** Cloudflare Email Routing: its records, its forwarding rules and the addresses it may forward to. */
+  function mailRoute(url, method, body) {
+    if (state.mailRefused) return answer({ errors: [{ message: 'refused hello@nclocal.example' }] }, 403);
+    if (url.pathname.endsWith('/email/routing/dns')) {
+      if (state.dns.some((r) => r.type === 'CNAME' && r.name === body.name)) return answer({ errors: [{ message: 'a CNAME is in the way' }] }, 400);
+      state.dns.push(
+        ...[1, 2, 3].map((n) => ({ id: `mx${n}`, type: 'MX', name: body.name, content: `route${n}.mx.cloudflare.net`, proxied: false })),
+        { id: 'spf', type: 'TXT', name: body.name, content: '"v=spf1 include:_spf.mx.cloudflare.net ~all"', proxied: false },
+      );
+      return answer({ result: { enabled: true } });
+    }
+    if (url.pathname.endsWith('/accounts/cf-account/email/routing/addresses')) {
+      if (method === 'POST') {
+        state.mailAddresses.push({ email: body.email, verified: null });
+        return answer({ result: {} });
+      }
+      const verified = url.searchParams.get('verified') === 'true';
+      return answer({ result: state.mailAddresses.filter((row) => Boolean(row.verified) === verified) });
+    }
+    if (method === 'GET') {
+      // One rule on each page, so a caller that reads only the first page sees too little.
+      const page = Number(url.searchParams.get('page'));
+      return answer({ result: state.mailRules.slice(page - 1, page), result_info: { total_pages: state.mailRules.length } });
+    }
+    if (!state.mailAddresses.some((row) => row.verified && row.email === body.actions[0].value[0])) return answer({}, 400);
+    if (method === 'POST') state.mailRules.push({ id: `rule${state.mailRules.length}`, ...body });
+    else Object.assign(state.mailRules.find((rule) => url.pathname.endsWith(`/${rule.id}`)), body);
+    return answer({ result: {} });
+  }
+
   function cloudflareRoute(url, method, body, headers) {
     if (headers.Authorization !== `Bearer ${ENV.CLOUDFLARE_API_TOKEN}`) return answer({}, 403);
+    const zone = `/client/v4/zones/${ENV.CLOUDFLARE_ZONE_ID}`;
+    if (url.pathname === zone && method === 'GET') return answer({ result: { account: { id: 'cf-account' } } });
+    if (url.pathname.includes('/email/routing/')) return mailRoute(url, method, body);
+    if (method === 'DELETE') {
+      state.dns = state.dns.filter((r) => !url.pathname.endsWith(`/${r.id}`));
+      return answer({ result: {} });
+    }
     if (method === 'GET') {
       const type = url.searchParams.get('type');
       const name = url.searchParams.get('name');
-      return answer({ result: state.dns.filter((r) => r.type === type && r.name === name) });
+      return answer({ result: state.dns.filter((r) => (!type || r.type === type) && (!name || r.name === name)) });
     }
     if (method === 'POST') {
       const record = { id: `r${state.dns.length}`, ...body };
@@ -1057,7 +1097,12 @@ test('the web address goes through v1beta1 and the zone, and sign-in allows it',
   assert.deepEqual(
     fake.state.dns.map((r) => [r.type, r.name, r.content]).sort(),
     [
-      ['A', DOMAIN, '192.0.2.1'],
+      ['A', DOMAIN, '199.36.158.100'],
+      ['MX', DOMAIN, 'route1.mx.cloudflare.net'],
+      ['MX', DOMAIN, 'route2.mx.cloudflare.net'],
+      ['MX', DOMAIN, 'route3.mx.cloudflare.net'],
+      ['TXT', DOMAIN, '"v=spf1 include:_spf.mx.cloudflare.net ~all"'],
+      ['TXT', DOMAIN, `hosting-site=${PROJECT}`],
       ['CNAME', `pm-bounces.${DOMAIN}`, 'pm.mtasv.net'],
       ['TXT', `_acme-challenge.${DOMAIN}`, 'cert-proof'],
       ['TXT', `_dmarc.${DOMAIN}`, 'v=DMARC1; p=none; rua=mailto:info@eventrunner.org'],
@@ -1212,7 +1257,7 @@ test('a record for this site alone: a name outside it is refused', async () => {
   };
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   assert.match(fake.db.read('console_builds/a1').error, /refused a record outside/);
-  assert.equal(fake.state.dns.length, 0);
+  assert.ok(fake.state.dns.every((record) => record.name === DOMAIN));
 });
 
 test('email gets a server, its streams and webhooks, and a verified sender', async () => {
@@ -4026,7 +4071,7 @@ test('the private resource inventory retains deletion identities and DNS proof a
   assert.ok(resources.dnsRecords.some((r) => r.name === `_acme-challenge.${DOMAIN}` && r.content === 'cert-proof'));
   assert.ok(resources.dnsRecords.some((r) => r.name === `pm._domainkey.${DOMAIN}` && r.content === 'k=rsa; p=key'));
   assert.ok(resources.dnsRecords.some((r) => r.name === `pm-bounces.${DOMAIN}`));
-  assert.ok(resources.dnsRecords.every((r) => r.id && fake.state.dns.some((record) => record.id === r.id && record.type === r.type && record.name === r.name && record.content === r.content)));
+  assert.ok(resources.dnsRecords.every((r) => r.id && fake.state.dns.some((record) => record.id === r.id && record.type === r.type && record.name === r.name && record.content.replaceAll('"', '') === r.content)));
   assert.ok(!JSON.stringify(resources).includes('server-token'));
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   assert.deepEqual(fake.db.read('console_builds/a1').resources, resources, 'completed verification no longer exposes its original proof, so the inventory must persist');
@@ -4051,7 +4096,104 @@ for (const host of [DOMAIN, `_dmarc.${DOMAIN}`]) {
     assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1, 'the retry reaches the later seed failure');
     const saved = fake.db.read('console_builds/a1').resources.dnsRecords.find((r) => r.type === intent.type && r.name === intent.name && r.content === intent.content);
     assert.equal(saved.id, fake.state.dns.find((r) => r.type === intent.type && r.name === intent.name && r.content === intent.content).id);
-    assert.equal(fake.state.dns.filter((record) => record.name === host).length, 1);
+    assert.equal(fake.state.dns.filter((record) => record.name === host && record.type === intent.type && record.content === intent.content).length, 1);
     assert.equal(fake.db.read('console_builds/a1').failedStep, 'seed');
   });
 }
+
+const HELLO = `hello@${DOMAIN}`;
+const helloRule = (fake) => fake.state.mailRules.find((rule) => rule.matchers[0].value === HELLO);
+const receiving = (fake) => fake.db.read('console_builds/a1').resources.mailReceiving;
+const mailWrites = (fake) => fake.calls.filter((call) => call.url.includes('/email/routing/') && call.method !== 'GET');
+
+test("mail to a new site's own address goes to our inbox, then to the Owner once the Owner confirmed it", async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(helloRule(fake).actions, [{ type: 'forward', value: [ENV.EVENT_ALERT_EMAIL] }]);
+  assert.equal(receiving(fake), 'inbox');
+  const owner = fake.state.mailAddresses[1];
+  assert.equal(owner.email, 'hello@nclocal.example');
+  assert.match(fake.mailer.sent.map((mail) => mail.note || '').join(), /until you confirm forwarding/);
+  const saved = fake.db.read('console_builds/a1').resources;
+  assert.equal(saved.dnsRecords.filter((record) => record.type === 'MX' && record.id).length, 3, 'a deletion can find the mail records');
+
+  const before = mailWrites(fake).length;
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(mailWrites(fake).length, before, 'nothing is written while the Owner has not confirmed');
+
+  owner.verified = '2026-12-28T00:00:00Z';
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.deepEqual(helloRule(fake).actions, [{ type: 'forward', value: ['hello@nclocal.example'] }]);
+  assert.equal(fake.state.mailRules.length, 2, 'the rule is changed, not added again');
+  assert.equal(receiving(fake), 'done');
+
+  const calls = fake.calls.length;
+  await syncTeams({ deps: fake.deps });
+  assert.ok(!fake.calls.slice(calls).some((call) => call.url.includes('api.cloudflare.com')), 'a finished site is not asked about again');
+});
+
+test('a Cloudflare refusal finishes the site, alerts the operators without an address, and a later sync finishes the mail', async () => {
+  const fake = setup();
+  const errors = [];
+  fake.deps.log = { ...fake.deps.log, error: (...parts) => errors.push(parts.join(' ')) };
+  fake.state.mailRefused = true;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(receiving(fake), 'failed');
+  assert.ok(!fake.state.dns.some((record) => record.type === 'MX'), 'no mail server is added that would lose mail');
+  const alert = fake.mailer.sent.find((mail) => mail.noticeKind === 'mail-not-receiving');
+  assert.match(alert.problem, /HTTP 403/);
+  assert.doesNotMatch(errors.join() + alert.problem, /@nclocal/);
+
+  assert.equal(await syncTeams({ deps: fake.deps }), 0, 'the team sync itself passed');
+  assert.equal(receiving(fake), 'failed');
+  fake.state.mailRefused = false;
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(receiving(fake), 'inbox');
+  assert.ok(helloRule(fake));
+});
+
+test('no mail server and no rule are added while our inbox is not a verified destination', async () => {
+  const fake = setup();
+  fake.state.mailAddresses[0].verified = null;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(receiving(fake), 'failed');
+  assert.deepEqual(mailWrites(fake), []);
+});
+
+test('a reply address on the site itself is never the forwarding destination', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  fake.state.mailAddresses.push({ email: HELLO, verified: '2026-12-28T00:00:00Z' });
+  await fake.clientFirestore.collection('config').doc('event').set({ sender: { replyTo: HELLO } });
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.deepEqual(helloRule(fake).actions[0].value, [ENV.EVENT_ALERT_EMAIL]);
+});
+
+test('a rule that an operator pointed somewhere else stays', async () => {
+  const fake = setup();
+  const rule = { id: 'chosen', enabled: true, matchers: [{ type: 'literal', field: 'to', value: HELLO }], actions: [{ type: 'forward', value: ['desk@example.org'] }] };
+  fake.state.mailRules.push(structuredClone(rule));
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(helloRule(fake), rule);
+  assert.equal(receiving(fake), 'done');
+});
+
+test('a CNAME from an earlier build is replaced, so the name can hold mail server records', async () => {
+  const fake = setup();
+  fake.state.dns.push({ id: 'old', type: 'CNAME', name: DOMAIN, content: `${PROJECT}.web.app` });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.ok(!fake.state.dns.some((record) => record.type === 'CNAME' && record.name === DOMAIN));
+  assert.ok(fake.state.dns.some((record) => record.type === 'A' && record.name === DOMAIN));
+  assert.equal(receiving(fake), 'inbox');
+});
+
+test('the capacity check counts the domains that receive mail, and a full zone does not stop a build', async () => {
+  const fake = setup();
+  fake.state.dns.push(...Array.from({ length: 30 }, (_, n) => [1, 2].map((route) => (
+    { id: `m${n}-${route}`, type: 'MX', name: `site${n}.eventrunner.org`, content: `route${route}.mx.cloudflare.net` }
+  ))).flat(), { id: 'elsewhere', type: 'MX', name: 'old.eventrunner.org', content: 'mx.example.org' });
+  assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(fake.db.read('console_builds/a1').capacityPreflight.checks.find(({ resource }) => resource === 'Cloudflare email domains'), {
+    resource: 'Cloudflare email domains', used: 30, limit: 30,
+  });
+});

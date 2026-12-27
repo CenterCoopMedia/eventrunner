@@ -128,6 +128,8 @@ const BUILD_NOTICE_WORDS = Object.freeze({
     'The agreement stands and the request stays approved. Read the function logs and fix the cause, then select Retry the build in Deployments.'],
   'build-run-failed': ['BUILD_NEEDS_AGENT', 'The build stopped',
     'Open Deployments to read the build record and fix the cause, then select Retry the build. The steps that finished are kept.'],
+  'mail-not-receiving': ['BUILD_NEEDS_AGENT', 'The site address cannot receive mail',
+    'The build goes on without it, and nobody can use the address for replies. Fix the cause in Cloudflare Email Routing. The daily team sync tries again.'],
   'build-retrying': ['BUILD_RETRYING', 'Retrying setup', 'The system is trying again. Watch the run for the result.'],
   'build-recovered': ['BUILD_RECOVERED', 'Setup resumed', 'The retry succeeded and setup can continue.'],
 });

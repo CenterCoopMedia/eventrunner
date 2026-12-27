@@ -1886,7 +1886,7 @@ The workflow's first job reads capacity before any site resources are created. T
    npx firebase functions:secrets:set CONSOLE_GITHUB_APP_PRIVATE_KEY --project <console-project-id>
    ```
 
-6. **Cloudflare.** Make an API token with **Zone: DNS: Edit** on the `eventrunner.org` zone alone. The script refuses to write a name outside the site's own `<name>.eventrunner.org`.
+6. **Cloudflare.** Make an API token with **Zone: DNS: Edit**, **Zone: Zone: Read**, **Zone: Zone Settings: Edit** and **Zone: Email Routing Rules: Edit** on the `eventrunner.org` zone alone, and **Account: Email Routing Addresses: Edit** on its account. Add the `EVENT_ALERT_EMAIL` inbox as a destination address in Email Routing and select the link in the email Cloudflare sends it. Without the email permissions or that inbox a build still finishes, but the site's own address receives no mail and the operators get an alert (§12.3.1). The script refuses to write a name outside the site's own `<name>.eventrunner.org`.
 
 7. **Postmark.** Use an account API token. It goes in the `provisioning` Environment only, never in a client project. Each client's server token goes to that client's Secret Manager.
 
@@ -1999,6 +1999,19 @@ The script does each of these, and sections 1 to 3 are wrong or silent on them. 
 - The provisioner creates the project's Eventarc service agent during deploy identity setup and verifies its `roles/eventarc.serviceAgent` grant before dispatch. The first deploy automatically retries quota errors and Eventarc permission errors during propagation. [Google Cloud Eventarc access control](https://docs.cloud.google.com/eventarc/standard/docs/access-control)
 - `init-event.cjs` reports uploaded placeholders, protected client assets and errors separately. The provisioner refuses a branding error or a missing result, while an existing client logo stays untouched and does not fail a retry. Clear a credential's `quota_project_id` from another project before seeding; it can cause Storage errors ("User project specified in the request is invalid").
 
+### 12.3.1 Mail to a site's own address
+
+A site sends from `hello@<name>.eventrunner.org`. The build also lets that address receive mail, through Cloudflare Email Routing:
+
+1. The site's name gets an A record to Firebase Hosting (`199.36.158.100`) and a `hosting-site=<site>` TXT record, not the CNAME that Hosting asks for. A name with a CNAME cannot hold mail server records.
+2. The build adds the name to Email Routing, and a rule that forwards `hello@` to one destination.
+3. Cloudflare forwards only to an address whose owner selected the link in its email. The build asks Cloudflare to send that link to the Owner's reply address. Until the Owner selects it, mail goes to the `EVENT_ALERT_EMAIL` inbox. Forward it to the Owner by hand.
+4. The daily team sync sees the confirmation and changes the rule. To do it at once, run `gh workflow run provision-client.yml --repo CenterCoopMedia/eventrunner --ref main -f team_sync=true`.
+
+`resources.mailReceiving` in the build record says `failed`, `inbox` or `done`. After `failed`, the operators get an alert and the daily team sync tries again. The setup form and Event settings refuse the address while its host has no mail server record. A rule that an operator pointed somewhere else is not changed. A later change of the reply address does not change the rule: edit it in Cloudflare.
+
+One zone can have [30 domains with email](https://developers.cloudflare.com/email-service/platform/limits/), the zone's own included. The capacity check counts them and does not stop a build. A site after the limit finishes with `failed`.
+
 ### 12.4 What only a live run can prove
 
 The tests run against a fake of each service, and the fake answers as the rehearsal saw it or as the documents say. Check these on the first real build, on a throwaway name and in test mode:
@@ -2007,6 +2020,7 @@ The tests run against a fake of each service, and the fake answers as the rehear
 - Workflow identity: `google-github-actions/auth` exports the project and quota variables the script clears from a child's environment. Its credentials keep working past an hour, for a run that waits on a certificate. Credentials from the auth action carry no `quota_project_id` of their own, and if they do, branding fails loudly.
 - GitHub: `GITHUB_TOKEN` with `actions: write` dispatches `deploy.yml` and the run starts. `display_title` follows `run-name`. The build App token creates the Environment.
 - Postmark: `ApiTokens[0]` on the account's `/servers` answer. `/message-streams` accepts a `Broadcasts` stream with Postmark-managed unsubscribe. Webhooks accept `HttpAuth`, pass Postmark's test of each trigger, and list the URL back in a form this comparison matches.
+- Firebase Hosting: a new custom domain reaches `HOST_ACTIVE`, `OWNERSHIP_ACTIVE` and an active certificate with the A and `hosting-site` TXT records and no CNAME. Cloudflare Email Routing: after a purge unlocks the site's mail records, the DNS step can delete them, and the name leaves the list of subdomains.
 - Cloudflare: a TXT value comes back in the form it was stored. A `pm-bounces` CNAME and the certificate's records are not proxied.
 - Stripe and Eventbrite: `GET /v1/account` answers with the connected account's id for a Connect OAuth token. Verify live Stripe delivery through the shared Console receiver using the [migration runbook](runbooks/stripe-connect-receiver.md); live builds register routes without managing endpoints. `GET /users/me/` answers for a live Eventbrite token.
 
@@ -2351,7 +2365,7 @@ these permissions on the client projects:
 
 The existing console `roles/datastore.user` and conditional
 `roles/secretmanager.admin` grants cover console records, `connection-` tokens
-and `stripe-webhook-` signing secrets. Cloudflare DNS Edit, the Postmark account token, and the provisioner
+and `stripe-webhook-` signing secrets. The Cloudflare token from section 12.1, the Postmark account token, and the provisioner
 App permissions in section 12.1 already cover their deletion calls.
 
 **Required setup change:** The WIF condition in section 12.1 permits only
