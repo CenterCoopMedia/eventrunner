@@ -1452,3 +1452,12 @@ test("a purge removes the forwarding rule and the mail records of the site's own
   const routing = s.calls.filter((call) => call.p.includes('/email/routing/dns'));
   assert.deepEqual(routing.map((call) => call.method), ['PATCH'], 'Email Routing is never turned off for the zone');
 });
+
+test('a purge finds mail records that the build added but never recorded', async () => {
+  const mx = { id: 'mx1', type: 'MX', name: DOMAIN, content: 'route1.mx.cloudflare.net' };
+  const s = archived({ build: { resources: { ...RESOURCES, mailAddress: `hello@${DOMAIN}` } }, state: { mailRules: [] } });
+  s.state.dns.push(mx);
+  assert.equal(await s.run('purge'), 0, s.logs.join('\n'));
+  assert.ok(!s.state.dns.includes(mx));
+  assert.deepEqual(s.state.dns.map((record) => record.id), ['other', 'child', 'other-proof']);
+});

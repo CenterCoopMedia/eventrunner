@@ -71,6 +71,7 @@ const {
   PUBLISHER_IMAGE, PUBLISHER_POLICIES, PUBLISHER_REPOSITORY, hasPublisherRetention, retainHostingReleases,
   retainPublisherImages, reviewPublisherCleanup,
 } = require('./lib/release-retention.cjs');
+const { isRoutingRecord } = require('./lib/mail-routing.cjs');
 const { SEED_ACTOR } = require('shared/seed');
 const { STRIPE_WEBHOOK_SECRET, deleteStripeRoutes, registerStripeRoute, routeSecretId, stripeRoutes } = require('../console/functions/src/stripeWebhooks.cjs');
 const { isDeepStrictEqual } = require('node:util');
@@ -95,8 +96,6 @@ const CLOUDFLARE = 'https://api.cloudflare.com/client/v4';
 // The address Firebase Hosting gives for an A record. Hosting asks for a CNAME
 // on a subdomain, but a name with a CNAME cannot hold the mail server records.
 const HOSTING_ADDRESS = '199.36.158.100';
-// The end of the name of each mail server that Cloudflare Email Routing uses.
-const ROUTED_MAIL_SERVER = /\.mx\.cloudflare\.net\.?$/i;
 // Domains with email in one zone, the zone's own included.
 // https://developers.cloudflare.com/email-service/platform/limits/
 const ROUTED_DOMAIN_LIMIT = 30;
@@ -615,9 +614,6 @@ async function dnsRecord(ctx, { type, name, content }) {
   return true;
 }
 
-const isRoutingRecord = (record) => (record.type === 'MX' && ROUTED_MAIL_SERVER.test(record.content))
-  || (record.type === 'TXT' && /^"?v=spf1 .*_spf\.mx\.cloudflare\.net/i.test(record.content));
-
 /** A Cloudflare call. A refusal can quote an owner's address and the log is public, so it is not repeated. */
 function cloudflare(ctx, label, pathAndQuery, options = {}) {
   return call(ctx, label, `${CLOUDFLARE}${pathAndQuery}`, {
@@ -666,12 +662,13 @@ async function ownerMailbox(ctx) {
  * owner selected the link in its email, so mail goes to the Event Runner inbox
  * until the site's Owner does that.
  *
- * Everything that can be read or refused is checked before the mail server
- * records are added: with those records and no rule, mail is lost while the
- * address looks good to the form checks.
+ * With mail server records and no rule, mail is lost while the address looks
+ * good to the form checks. So everything that can be read is checked before
+ * the records are added, and they are removed when the rule is not confirmed.
  */
 async function receiveMail(ctx) {
   const { domain } = ctx;
+  const zoneRecords = `/zones/${ctx.deps.env.CLOUDFLARE_ZONE_ID}/dns_records`;
   const { CLOUDFLARE_ZONE_ID: zone, EVENT_ALERT_EMAIL } = ctx.deps.env;
   const routing = `/zones/${zone}/email/routing`;
   const inbox = normalizeEmail(EVENT_ALERT_EMAIL);
@@ -700,33 +697,52 @@ async function receiveMail(ctx) {
 
   // Saved before the first write, so a deletion knows there is something to remove.
   await rememberResources(ctx, { mailAddress: address });
-  const readRecords = async () => (await cloudflareList(ctx, `mail: read the records of ${domain}`, `/zones/${zone}/dns_records`, { name: domain }))
+  const readRecords = async () => (await cloudflareList(ctx, `mail: read the records of ${domain}`, zoneRecords, { name: domain }))
     .filter(isRoutingRecord);
-  let records = await readRecords();
-  if (!records.some((record) => record.type === 'MX')) {
-    records = await createAndRead(
-      () => cloudflare(ctx, `mail: turn on receiving for ${domain}`, `${routing}/dns`, { method: 'POST', json: { name: domain } }),
-      readRecords,
-    );
+  try {
+    let records = await readRecords();
     if (!records.some((record) => record.type === 'MX')) {
-      throw new Error(`mail: Cloudflare added no mail server record for ${domain}. Add the subdomain in Email Routing, then retry the build`);
+      records = await createAndRead(
+        () => cloudflare(ctx, `mail: turn on receiving for ${domain}`, `${routing}/dns`, { method: 'POST', json: { name: domain } }),
+        readRecords,
+      );
+      if (!records.some((record) => record.type === 'MX')) {
+        throw new Error(`mail: Cloudflare added no mail server record for ${domain}. Add the subdomain in Email Routing, then retry the build`);
+      }
+      notes.push('turned on receiving');
     }
-    notes.push('turned on receiving');
-  }
-  const owned = ctx.resources.dnsRecords || [];
-  const added = records.filter(({ id }) => !owned.some((record) => record.id === id))
-    .map(({ id, type, content }) => ({ id, type, name: domain, content: content.replace(/\.$/, '').replaceAll('"', '') }));
-  await rememberResources(ctx, { dnsRecords: [...owned, ...added] });
+    const owned = ctx.resources.dnsRecords || [];
+    const added = records.filter(({ id }) => !owned.some((record) => record.id === id))
+      .map(({ id, type, content }) => ({ id, type, name: domain, content: content.replace(/\.$/, '').replaceAll('"', '') }));
+    await rememberResources(ctx, { dnsRecords: [...owned, ...added] });
 
-  // A rule that an operator pointed somewhere else stays as it is. Cloudflare
-  // turns a rule off when its destination is deleted, and mail is then lost.
-  if (!rule || rule.enabled === false || (goesTo(rule) === inbox && target !== inbox)) {
-    await createAndRead(
-      () => cloudflare(ctx, 'mail: write the forwarding rule', `${routing}/rules${rule ? `/${rule.id}` : ''}`, { method: rule ? 'PUT' : 'POST', json }),
-      async () => { rule = await readRule(); },
-    );
-    if (rule?.enabled === false || goesTo(rule) !== target) throw new Error('mail: could not confirm the forwarding rule');
-    notes.push(target === inbox ? 'mail goes to the Event Runner inbox' : 'mail goes to the Owner');
+    // A rule that an operator pointed somewhere else stays as it is. Cloudflare
+    // turns a rule off when its destination is deleted, and mail is then lost.
+    if (!rule || rule.enabled === false || (goesTo(rule) === inbox && target !== inbox)) {
+      await createAndRead(
+        () => cloudflare(ctx, 'mail: write the forwarding rule', `${routing}/rules${rule ? `/${rule.id}` : ''}`, { method: rule ? 'PUT' : 'POST', json }),
+        async () => { rule = await readRule(); },
+      );
+      if (rule?.enabled === false || goesTo(rule) !== target) throw new Error('mail: could not confirm the forwarding rule');
+      notes.push(target === inbox ? 'mail goes to the Event Runner inbox' : 'mail goes to the Owner');
+    }
+  } catch (err) {
+    if (err instanceof ProvisionWorkRequired) throw err;
+    try {
+      // The rule can work even when a later read failed.
+      const working = await readRule();
+      if ((working && working.enabled !== false) || (await readRecords()).length === 0) throw err;
+      await cloudflare(ctx, 'mail: unlock the mail records', `${routing}/dns`, { method: 'PATCH', json: { name: domain } });
+      for (const { id } of await readRecords()) {
+        await cloudflare(ctx, 'mail: remove a mail record', `${zoneRecords}/${id}`, { method: 'DELETE', allow: [404] });
+      }
+      if ((await readRecords()).length > 0) throw new Error('mail: records remain');
+    } catch (undo) {
+      if (undo === err) throw err;
+      throw new Error(`${err.message}. The mail server records of ${domain} could not be removed (${undo.message}), so the address looks usable but loses mail. Remove the subdomain in Email Routing`);
+    }
+    await rememberResources(ctx, { dnsRecords: (ctx.resources.dnsRecords || []).filter((record) => !(record.name === domain && isRoutingRecord(record))) });
+    throw err;
   }
   if (owner && target !== owner && !(await listed(false)).includes(owner)) {
     // Cloudflare emails the address a link to confirm it.

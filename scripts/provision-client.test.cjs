@@ -118,6 +118,8 @@ function fakeCloud(options = {}) {
     domainIssues: options.domainIssues || [],
     httpsServing: options.httpsServing ?? true,
     mailRefused: false,
+    mailRuleRefused: false,
+    mailLocked: false,
     mailAddresses: [{ email: ENV.EVENT_ALERT_EMAIL, verified: '2026-11-01T00:00:00Z' }],
     mailRules: [{ id: 'other', enabled: true, matchers: [{ type: 'literal', field: 'to', value: 'hello@other.eventrunner.org' }], actions: [{ type: 'forward', value: ['other@example.org'] }] }],
     jobs: {},
@@ -389,7 +391,12 @@ function fakeCloud(options = {}) {
   /** Cloudflare Email Routing: its records, its forwarding rules and the addresses it may forward to. */
   function mailRoute(url, method, body) {
     if (state.mailRefused) return answer({ errors: [{ message: 'refused hello@nclocal.example' }] }, 403);
+    if (url.pathname.endsWith('/email/routing/dns') && method === 'PATCH') {
+      state.mailLocked = false;
+      return answer({ result: {} });
+    }
     if (url.pathname.endsWith('/email/routing/dns')) {
+      state.mailLocked = true;
       if (state.dns.some((r) => r.type === 'CNAME' && r.name === body.name)) return answer({ errors: [{ message: 'a CNAME is in the way' }] }, 400);
       state.dns.push(
         ...[1, 2, 3].map((n) => ({ id: `mx${n}`, type: 'MX', name: body.name, content: `route${n}.mx.cloudflare.net`, proxied: false })),
@@ -410,7 +417,7 @@ function fakeCloud(options = {}) {
       const page = Number(url.searchParams.get('page'));
       return answer({ result: state.mailRules.slice(page - 1, page), result_info: { total_pages: state.mailRules.length } });
     }
-    if (!state.mailAddresses.some((row) => row.verified && row.email === body.actions[0].value[0])) return answer({}, 400);
+    if (state.mailRuleRefused || !state.mailAddresses.some((row) => row.verified && row.email === body.actions[0].value[0])) return answer({}, 400);
     if (method === 'POST') state.mailRules.push({ id: `rule${state.mailRules.length}`, ...body });
     else Object.assign(state.mailRules.find((rule) => url.pathname.endsWith(`/${rule.id}`)), body);
     return answer({ result: {} });
@@ -422,6 +429,7 @@ function fakeCloud(options = {}) {
     if (url.pathname === zone && method === 'GET') return answer({ result: { account: { id: 'cf-account' } } });
     if (url.pathname.includes('/email/routing/')) return mailRoute(url, method, body);
     if (method === 'DELETE') {
+      if (state.mailLocked && /\/(?:mx\d|spf)$/.test(url.pathname)) return answer({ errors: [{ message: 'locked' }] }, 400);
       state.dns = state.dns.filter((r) => !url.pathname.endsWith(`/${r.id}`));
       return answer({ result: {} });
     }
@@ -4196,4 +4204,27 @@ test('the capacity check counts the domains that receive mail, and a full zone d
   assert.deepEqual(fake.db.read('console_builds/a1').capacityPreflight.checks.find(({ resource }) => resource === 'Cloudflare email domains'), {
     resource: 'Cloudflare email domains', used: 30, limit: 30,
   });
+});
+
+test('a refused forwarding rule leaves no mail server record, so the form checks keep refusing the address', async () => {
+  const fake = setup();
+  fake.state.mailRuleRefused = true;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(receiving(fake), 'failed');
+  assert.ok(!fake.state.dns.some((record) => record.type === 'MX'));
+  assert.ok(!fake.db.read('console_builds/a1').resources.dnsRecords.some((record) => record.type === 'MX'));
+  assert.ok(fake.state.dns.some((record) => record.content === `hosting-site=${PROJECT}`), 'the web address keeps its records');
+  fake.state.mailRuleRefused = false;
+  assert.equal(await syncTeams({ deps: fake.deps }), 0);
+  assert.equal(receiving(fake), 'inbox');
+  assert.equal(fake.state.dns.filter((record) => record.type === 'MX').length, 3);
+});
+
+test('mail server records that cannot be removed again are named in the alert', async () => {
+  const fake = setup();
+  fake.state.mailRuleRefused = true;
+  const { fetch } = fake.deps;
+  fake.deps.fetch = async (url, init) => (init.method === 'PATCH' && url.endsWith('/email/routing/dns') ? answer({}, 400) : fetch(url, init));
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.match(fake.mailer.sent.find((mail) => mail.noticeKind === 'mail-not-receiving').problem, /could not be removed.*Remove the subdomain in Email Routing/);
 });

@@ -18,6 +18,7 @@ const { deleteStripeRoutes, stripeRoutes } = require('../console/functions/src/s
 const { GITHUB_HEADERS, installationToken } = require('../console/functions/src/buildDispatch.cjs');
 const { markTeamChange } = require('../console/functions/src/teamSync.cjs');
 const { retryHttp, transientStatus, transportError } = require('../console/functions/src/retryHttp.cjs');
+const { isRoutingRecord } = require('./lib/mail-routing.cjs');
 const { requiredRecords } = require('./provision-client.cjs');
 
 const DELETED_COLLECTION = 'console_deleted_sites';
@@ -788,7 +789,9 @@ async function dnsRecords(ctx) {
   const headers = { Authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}` };
   const found = [];
   const all = [];
-  const names = [...new Set(inventory.map((r) => hostName(r.name)))].filter(Boolean);
+  // A build that lost Cloudflare's answer saved only the address it was setting up.
+  const { mailAddress } = ctx.resources;
+  const names = [...new Set([...inventory.map((r) => hostName(r.name)), ...(mailAddress ? [domain] : [])])].filter(Boolean);
   // A standalone site address can become a shared host. Its address and
   // certificate records then belong to the host, even if this event made them.
   const shared = domain && names.length && (await clientHostRef(db, domain).get()).exists;
@@ -802,7 +805,7 @@ async function dnsRecords(ctx) {
       for (const record of data.result || []) {
         if (hostName(record.name) !== name) continue;
         all.push(record);
-        if (inventory.some((r) => (!r.id || r.id === record.id) && hostName(r.name) === name && r.type === record.type && dnsValue(r.content) === dnsValue(record.content))) found.push(record);
+        if ((mailAddress && name === domain && isRoutingRecord(record)) || inventory.some((r) => (!r.id || r.id === record.id) && hostName(r.name) === name && r.type === record.type && dnsValue(r.content) === dnsValue(record.content))) found.push(record);
       }
       if (page >= (data.result_info?.total_pages || 1)) break;
     }
@@ -843,12 +846,12 @@ async function receiving(ctx) {
   if ((await mailRules(ctx, `${routing}/rules`, headers)).length) throw new Error('mail rules: a rule remains');
   // Never DELETE this path: Cloudflare documents that as turning Email Routing
   // off for the whole zone, which would stop mail for every site.
-  if (!ctx.resources.dnsRecords.some((record) => record.type === 'MX' && hostName(record.name) === domain)) return;
+  if (!(await dnsRecords(ctx)).found.some((record) => record.type === 'MX')) return;
   await call(ctx, 'mail records: unlock', `${routing}/dns`, { method: 'PATCH', headers, json: { name: domain } });
 }
 
 async function dns(ctx) {
-  if (!ctx.resources.dnsRecords.length) ctx.deps.log.log('dns: skipped; no manifest records with build ownership proof');
+  if (!ctx.resources.dnsRecords.length && !ctx.resources.mailAddress) ctx.deps.log.log('dns: skipped; no manifest records with build ownership proof');
   const { found, base, headers } = await dnsRecords(ctx);
   for (const record of found) {
     const data = await call(ctx, 'DNS: delete', `${base}/${encode(record.id)}`, { method: 'DELETE', headers });
@@ -974,7 +977,7 @@ async function inspect(ctx) {
     const { routing, headers } = mailRouting(ctx.deps);
     return { state: (await mailRules(ctx, `${routing}/rules`, headers)).length ? 'present' : 'absent' };
   });
-  await check('dns', async () => r.dnsRecords.length ? { state: (await dnsRecords(ctx)).found.length ? 'present' : 'absent' } : skipped);
+  await check('dns', async () => r.dnsRecords.length || r.mailAddress ? { state: (await dnsRecords(ctx)).found.length ? 'present' : 'absent' } : skipped);
   await check('environment', async () => r.environment && (ctx.projectOwned || r.githubEnvironment === r.environment)
     ? { state: await github(ctx, '', { allow: [404] }) ? 'present' : 'absent' } : skipped);
   for (const [key, path, field] of [['postmarkServerId', 'servers', 'Servers'], ['postmarkDomainId', 'domains', 'Domains']]) {
