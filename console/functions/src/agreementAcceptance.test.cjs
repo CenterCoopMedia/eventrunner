@@ -439,3 +439,13 @@ test('an Owner cannot accept while the reply address cannot receive mail', async
   });
   assert.equal(db.read('applications/a1').status, 'draft');
 });
+
+test('an address that a teammate saves while the first one is checked is not accepted unchecked', async () => {
+  const db = ready();
+  const mailProblem = async () => {
+    await db.doc('applications/a1').update({ answers: { ...validAnswers(), email: { senderName: 'NC Local', replyTo: 'ana@web-only.example' } } });
+    return null;
+  };
+  await assert.rejects(accept(deps(db, { mailProblem })), { status: 409, code: 'answers-changed' });
+  assert.equal(db.read('applications/a1').status, 'draft');
+});

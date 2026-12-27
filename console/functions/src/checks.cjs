@@ -232,7 +232,8 @@ function checkTickets(errors, { tickets }, connections, testMode) {
 }
 
 /** The addresses people write to, by field path. */
-function mailAddresses(answers) {
+function mailAddresses(stored) {
+  const answers = applicableAnswers(stored);
   return {
     'email.replyTo': answers.email.replyTo,
     ...(isSmallEventsSite(answers) ? { 'organizer.contactEmail': answers.organizer.contactEmail } : {}),
@@ -257,7 +258,7 @@ function checkOwnAddress(errors, answers) {
  * @param {(address: string) => Promise<string|null>} mailProblem shared/mailHost mailAddressProblem
  */
 async function addMailErrors(errors, stored, mailProblem) {
-  const found = await Promise.all(Object.entries(mailAddresses(applicableAnswers(stored)))
+  const found = await Promise.all(Object.entries(mailAddresses(stored))
     .filter(([path, address]) => address && !errors[path])
     .map(async ([path, address]) => [path, await mailProblem(address)]));
   return { ...errors, ...Object.fromEntries(found.filter(([, problem]) => problem)) };
@@ -309,4 +310,4 @@ function stepErrors(errors, step) {
   return Object.fromEntries(Object.entries(errors).filter(([path]) => path === step || path.startsWith(`${step}.`)));
 }
 
-module.exports = { addMailErrors, checkAnswers, senderAddress, stepErrors, toInitAnswers };
+module.exports = { addMailErrors, checkAnswers, mailAddresses, senderAddress, stepErrors, toInitAnswers };

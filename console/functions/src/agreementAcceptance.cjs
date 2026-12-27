@@ -16,10 +16,11 @@
  * has been read.
  */
 
+const { isDeepStrictEqual } = require('node:util');
 const { ConsoleError } = require('./http.cjs');
 const { requireMemberOrOperator, requireOwner, toIso } = require('./access.cjs');
 const { requestTitle } = require('./answers.cjs');
-const { addMailErrors, checkAnswers } = require('./checks.cjs');
+const { addMailErrors, checkAnswers, mailAddresses } = require('./checks.cjs');
 const { runStartBuild } = require('./buildDispatch.cjs');
 const { historyEntry, readApplication } = require('./applications.cjs');
 const { agreementKind, readAgreementVersion, readSignupTerms, signupsClosed } = require('./consoleSettings.cjs');
@@ -143,6 +144,10 @@ async function acceptAgreement(deps, { body, user }) {
   const { eventName, agreement } = await db.runTransaction(async (tx) => {
     const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
     refuseStatus(data.status);
+    // DNS was asked about the first read, and a teammate can save another address since.
+    if (!isDeepStrictEqual(mailAddresses(data.answers), mailAddresses(first.data.answers))) {
+      throw new ConsoleError(409, 'answers-changed', 'A teammate changed an email address just now. Read the answers again, then accept.');
+    }
     if (typeof data.signupLinkId !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(data.signupLinkId) || data.legacyQuarantined === true) {
       throw new ConsoleError(409, 'signup-link-required', 'This request needs a paid signup link. Contact us to continue.');
     }
