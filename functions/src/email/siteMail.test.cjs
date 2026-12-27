@@ -276,3 +276,20 @@ test('each email that Postmark still holds raises one alert, without an address'
   assert.deepEqual(rows.map((row) => [row.kind, row.resolved, row.alertedAt]), [['site-mail-failed', false, null], ['site-mail-failed', false, null]]);
   assert.match(rows[1].message, /spam score/);
 });
+
+test('the check reads every page of undelivered email', async () => {
+  const asked = [];
+  const provider = createPostmarkProvider({
+    env: { EMAIL_PROVIDER_API_KEY: 'token' },
+    fetchImpl: async (address) => {
+      const query = new URL(address).searchParams;
+      asked.push([query.get('status'), query.get('offset')]);
+      const left = query.get('status') === 'failed' ? 501 - Number(query.get('offset')) : 0;
+      return new Response(JSON.stringify({ InboundMessages: Array.from({ length: Math.min(left, 500) }, (_, n) => ({ MessageID: `${query.get('offset')}-${n}` })) }));
+    },
+  });
+  assert.equal((await provider.listUndeliveredInbound()).length, 501);
+  assert.deepEqual(asked, [['failed', '0'], ['failed', '500'], ['blocked', '0']]);
+  const refused = createPostmarkProvider({ env: { EMAIL_PROVIDER_API_KEY: 'token' }, fetchImpl: async () => new Response('{}', { status: 401 }) });
+  await assert.rejects(refused.listUndeliveredInbound(), /answered 401/);
+});

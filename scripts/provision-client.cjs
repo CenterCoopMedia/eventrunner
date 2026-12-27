@@ -3409,23 +3409,40 @@ async function websiteWorks(ctx, before) {
     && await websiteStatus(ctx) === before && await websiteStatus(ctx, HOSTING_ADDRESS) === before;
 }
 
-/** Change the CNAME of a live site to an A record, and put it back when the website stops working. */
-async function moveOffCname(ctx, cname, before) {
-  await pointAtHosting(ctx);
-  // The old record can stay in DNS caches for its whole time to live.
-  await ctx.deps.sleep(CNAME_TTL_MS);
+/**
+ * Change the CNAME of a live site to an A record, and put it back when the
+ * website stops working. `swap` is saved in `resources.mailSwap` until one of
+ * the two is done, so the next run can finish a run that stopped between them.
+ */
+async function moveOffCname(ctx, swap) {
+  await rememberResources(ctx, { mailSwap: swap });
   let reason = 'the website or its Hosting state is not right';
-  for (let poll = 0; poll < WEBSITE_POLLS; poll += 1) {
-    try {
-      if (await websiteWorks(ctx, before)) return;
-    } catch (err) {
-      reason = err.message;
+  try {
+    await pointAtHosting(ctx);
+    // The old record can stay in DNS caches for its whole time to live.
+    await ctx.deps.sleep(CNAME_TTL_MS);
+    for (let poll = 0; poll < WEBSITE_POLLS; poll += 1) {
+      const works = await websiteWorks(ctx, swap.before).catch((err) => {
+        reason = err.message;
+        return false;
+      });
+      if (works) {
+        await rememberResources(ctx, { mailSwap: null });
+        return;
+      }
+      await ctx.deps.sleep(MINUTE);
     }
-    await ctx.deps.sleep(MINUTE);
+  } catch (err) {
+    reason = err.message;
   }
-  const ours = (await hostRecords(ctx)).filter((record) => (record.type === 'A' && record.content === HOSTING_ADDRESS)
-    || (record.type === 'TXT' && plainContent(record) === `hosting-site=${ctx.site}`));
-  await swapRecords(ctx, ours, [{ type: 'CNAME', content: plainContent(cname) }]);
+  const records = await hostRecords(ctx);
+  if (!records.some((record) => record.type === 'CNAME')) {
+    const ours = records.filter((record) => (record.type === 'A' && record.content === HOSTING_ADDRESS)
+      || (record.type === 'TXT' && plainContent(record) === `hosting-site=${ctx.site}`)
+      || (record.type === 'MX' && plainContent(record) === MAIL_SERVER));
+    await swapRecords(ctx, ours, [{ type: 'CNAME', content: swap.cname }]);
+  }
+  await rememberResources(ctx, { mailSwap: null });
   throw new Error(`${reason}. The CNAME is back, and the website answers ${await websiteStatus(ctx) || 'nothing'}`);
 }
 
@@ -3458,27 +3475,31 @@ async function siteMail({ appId, action, deps }) {
     log.log(`${label} website ${before || 'no answer'}, from Hosting's address ${direct || 'no answer'}`);
     log.log(`${label} records at ${domain}: ${records.map((record) => record.type).sort().join(', ') || 'none'}`);
     log.log(`${label} mail goes to ${mail?.recipients?.length ? `${mail.recipients.length} addresses from Event settings` : `the Owners (${owners})`}`);
+    const stopped = ctx.resources.mailSwap;
     const problems = [
-      ...(before >= 200 && before < 400 ? [] : ['the website does not answer']),
-      ...(direct === before ? [] : ['Hosting\'s address does not give the same website']),
+      // A run that stopped in the middle is finished or undone, whatever the website answers now.
+      ...(stopped || (before >= 200 && before < 400) ? [] : ['the website does not answer']),
+      ...(stopped || direct === before ? [] : ['Hosting\'s address does not give the same website']),
       ...(hook.status === 405 ? [] : [`receiveSiteMail answers ${hook.status}, not 405. Deploy the site first`]),
       ...(owners ? [] : ['the site has no Owner to get the mail']),
       ...(serverToken && basicAuth?.includes(':') ? [] : ['the mail secrets are missing']),
     ];
     if (problems.length) throw new Error(problems.join('; '));
     if (action === 'check') {
+      if (stopped) log.log(`${label} an earlier run stopped in the middle. apply finishes it, or puts the CNAME back when the website does not work`);
       log.log(`${label} ready. apply ${cname ? 'changes the CNAME to an A and a TXT record, then ' : ''}sets the MX record, the Postmark inbound domain and the webhook where they are missing`);
       return 0;
     }
 
-    if (cname) {
-      await moveOffCname(ctx, cname, before);
+    const swap = stopped || (cname && { cname: plainContent(cname), before });
+    if (swap) {
+      await moveOffCname(ctx, swap);
       log.log(`${label} the CNAME is now an A record, and the website works`);
     }
     const changed = await receiveMail(ctx, { serverToken, basicAuth });
     await rememberResources(ctx, { mailReceiving: 'done' });
     const after = await websiteStatus(ctx);
-    if (after !== before) throw new Error(`mail is on, but the website now answers ${after || 'nothing'}`);
+    if (after !== (swap || { before }).before) throw new Error(`mail is on, but the website now answers ${after || 'nothing'}`);
     log.log(`${label} ${changed ? 'mail is on' : 'mail was already on'}. Website ${after}`);
     return 0;
   } catch (err) {

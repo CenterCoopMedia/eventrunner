@@ -4223,15 +4223,37 @@ test('apply changes nothing when a check before it fails', async () => {
   assert.match(foreign.lines.join('\n'), /Remove it in Cloudflare, then run this again/);
 });
 
-test('a swap whose answer was lost is finished by the next run', async () => {
+test('a swap that cannot be confirmed is undone, by this run or by the next one', async () => {
   const fake = await siteWithCname();
   const { fetch } = fake.deps;
-  fake.deps.fetch = async (url, init) => {
+  let swapped = false;
+  fake.deps.fetch = async (url, init = {}) => {
+    if (swapped && url.includes('/dns_records?')) return answer({}, 503);
     const response = await fetch(url, init);
-    if (url.endsWith('/batch')) throw new Error('lost response');
+    swapped ||= url.endsWith('/batch');
     return response;
   };
+  fake.state.website = () => (fake.state.dns.some((record) => record.type === 'CNAME' && record.name === DOMAIN) ? 200 : 503);
   assert.equal(await run(fake, 'apply'), 1);
+  assert.ok(!atHost(fake).some(([type]) => type === 'CNAME'), 'DNS could not be read, so this run could not undo it');
+
+  fake.deps.fetch = fetch;
+  assert.equal(await run(fake, 'check'), 0, fake.lines.join('\n'));
+  assert.match(fake.lines.join('\n'), /an earlier run stopped in the middle/);
+  assert.equal(await run(fake, 'apply'), 1);
+  assert.deepEqual(atHost(fake), OLD_SITE);
+  assert.equal(inventory(fake).mailSwap, null);
+});
+
+test('a run that stopped before its website check is finished by the next one', async () => {
+  const fake = await siteWithCname();
+  const { sleep } = fake.deps;
+  fake.deps.sleep = () => new Promise(() => {});
+  run(fake, 'apply');
+  while (!atHost(fake).some(([type]) => type === 'A')) await new Promise(setImmediate);
+  await new Promise((resolve) => { setTimeout(resolve, 20); });
+  fake.deps.sleep = sleep;
   assert.equal(await run(fake, 'apply'), 0, fake.lines.join('\n'));
   assert.deepEqual(atHost(fake), MAIL_READY);
+  assert.equal(inventory(fake).mailSwap, null);
 });

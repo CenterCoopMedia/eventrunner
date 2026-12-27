@@ -440,17 +440,23 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
    * @returns {Promise<Array<{ id: string, status: string }>>} throws when the answer is unclear
    */
   async function listUndeliveredInbound() {
-    const lists = await Promise.all(['failed', 'blocked'].map(async (status) => {
-      const response = await fetchImpl(`${API_BASE}/messages/inbound?${new URLSearchParams({ count: '100', offset: '0', status })}`, {
-        method: 'GET',
-        headers: { 'Accept': 'application/json', 'X-Postmark-Server-Token': serverToken },
-        signal: AbortSignal.timeout(10_000),
-      });
-      const rows = response.status === 200 ? (await response.json())?.InboundMessages : null;
-      if (!Array.isArray(rows)) throw new Error(`postmark inbound messages answered ${response.status}`);
-      return rows.map((row) => ({ id: String(row.MessageID), status }));
-    }));
-    return lists.flat();
+    const found = [];
+    for (const status of ['failed', 'blocked']) {
+      let more = true;
+      // Postmark answers at most 500 rows, and none after the first 10,000.
+      for (let offset = 0; more && offset < 10_000; offset += 500) {
+        const response = await fetchImpl(`${API_BASE}/messages/inbound?${new URLSearchParams({ count: '500', offset: String(offset), status })}`, {
+          method: 'GET',
+          headers: { 'Accept': 'application/json', 'X-Postmark-Server-Token': serverToken },
+          signal: AbortSignal.timeout(10_000),
+        });
+        const rows = response.status === 200 ? (await response.json())?.InboundMessages : null;
+        if (!Array.isArray(rows)) throw new Error(`postmark inbound messages answered ${response.status}`);
+        found.push(...rows.map((row) => ({ id: String(row.MessageID), status })));
+        more = rows.length === 500;
+      }
+    }
+    return found;
   }
 
   /**
