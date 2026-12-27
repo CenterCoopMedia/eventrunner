@@ -40,6 +40,10 @@ export function buildBundle(outDir = bundleDir(), env = process.env) {
     env: {
       ...env,
       ...webEnv.e2eWebEnv(env),
+      // A Vite dev server that an earlier spec started leaves
+      // NODE_ENV=development in this process, and a development build keeps
+      // the specimen pages.
+      NODE_ENV: 'production',
       VITE_E2E_EMULATOR_BUILD: 'true',
       VITE_ENABLE_CLIENT_ERROR_REPORTING: 'false',
     },
