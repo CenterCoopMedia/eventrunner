@@ -53,7 +53,7 @@ function setup({ application = {}, accounts = accountsFor(application.connection
   });
   const deps = {
     db, secrets, log, publicUrl: PUBLIC_URL, now: () => NOW, connectors: { stripe, eventbrite },
-    connectionsAvailable: { stripe: true, eventbrite: true },
+    connectionsAvailable: { stripe: true, eventbrite: true }, mailProblem: async () => null,
   };
   return { db, secrets, log, stripe, eventbrite, deps };
 }

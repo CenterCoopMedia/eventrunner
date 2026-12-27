@@ -19,7 +19,7 @@
 const { ConsoleError } = require('./http.cjs');
 const { requireMemberOrOperator, requireOwner, toIso } = require('./access.cjs');
 const { requestTitle } = require('./answers.cjs');
-const { checkAnswers } = require('./checks.cjs');
+const { addMailErrors, checkAnswers } = require('./checks.cjs');
 const { runStartBuild } = require('./buildDispatch.cjs');
 const { historyEntry, readApplication } = require('./applications.cjs');
 const { agreementKind, readAgreementVersion, readSignupTerms, signupsClosed } = require('./consoleSettings.cjs');
@@ -127,7 +127,7 @@ async function isolated(log, what, step) {
  * finish rather than promise another email that would never come.
  */
 async function acceptAgreement(deps, { body, user }) {
-  const { db, now = Date.now, log = console, consoleTestMode: testMode = false } = deps;
+  const { db, now = Date.now, log = console, consoleTestMode: testMode = false, mailProblem } = deps;
   const { orgId, appId } = body;
   await requireOwner(db, orgId, user, 'Only an Owner can accept the agreement.');
   const first = await readApplication((r) => r.get(), db, orgId, appId);
@@ -135,7 +135,8 @@ async function acceptAgreement(deps, { body, user }) {
   if (body.accept !== true) throw new ConsoleError(400, 'accept-required', 'Select Accept the agreement to continue.');
   const { name, legalName, title } = signer(body);
   if (!(await readSignupTerms((r) => r.get(), db, agreementKind(first.data.answers))).open) throw signupsClosed();
-  refuseIncomplete(checkAnswers(first.data.answers, first.data.connections, { testMode }));
+  const checked = checkAnswers(first.data.answers, first.data.connections, { testMode });
+  refuseIncomplete(await addMailErrors(checked, first.data.answers, mailProblem));
 
   const at = new Date(now());
   const recordRef = db.collection(COLLECTION).doc();

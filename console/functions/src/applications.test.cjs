@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const { getApplication, listApplications, newApplicationData } = require('./applications.cjs');
 const { NOW, ana, applicationDoc, ben, cy, ops, seededDb, signupTerms, smallEventsAnswers, zed } = require('./testData.cjs');
 
-const deps = (db) => ({ db, now: () => NOW });
+const deps = (db) => ({ db, now: () => NOW, mailProblem: async () => null });
 
 test('a new draft has the organization name and the browser time zone preset', () => {
   const at = new Date(NOW);
@@ -192,4 +192,17 @@ test('sign-ups for a small events request follow its own agreement', async () =>
   const read = async (db) => (await getApplication(deps(db), { body: { orgId: 'o1', appId: 'a1' }, user: ana })).body.application.signups;
   assert.deepEqual(await read(seededDb({ ...terms, ...request })), { open: true });
   assert.deepEqual(await read(seededDb({ ...conferenceOnly, ...request })), { open: false });
+});
+
+test('a draft shows an address that cannot receive mail; a later request asks DNS nothing', async () => {
+  const read = async (status) => {
+    const asked = [];
+    const d = { ...deps(seededDb({ 'applications/a1': applicationDoc({ status }) })), mailProblem: async (address) => { asked.push(address); return 'cannot arrive'; } };
+    const { application } = (await getApplication(d, { body: { orgId: 'o1', appId: 'a1' }, user: ana })).body;
+    return { asked, application };
+  };
+  const draft = await read('draft');
+  assert.equal(draft.application.errors['email.replyTo'], 'cannot arrive');
+  assert.equal(draft.application.progress.email, false);
+  assert.deepEqual((await read('launched')).asked, []);
 });

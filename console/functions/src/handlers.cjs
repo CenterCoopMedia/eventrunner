@@ -70,6 +70,7 @@ const { googleTokenVerifier } = require('./siteIdentity.cjs');
 const { finishSiteStripe, siteStripeReturn, siteStripeStarted, siteStripeState, startSiteStripe } = require('./siteStripe.cjs');
 const { reportCheckHandler } = require('./problemReportCheck.cjs');
 const { freshScreenshotAuth } = require('shared/screenshots');
+const { mailAddressProblem } = require('shared/mailHost');
 const { STRIPE_WEBHOOK_FUNCTION, STRIPE_WEBHOOK_SECRET, stripeConnectWebhook } = require('./stripeWebhooks.cjs');
 const { defaultApp } = require('./adminApp.cjs');
 
@@ -271,6 +272,7 @@ function buildHandlers({ startBuild } = {}) {
         publicUrl: publicUrl(),
         connectionsAvailable: connectionsAvailable(process.env),
         consoleTestMode: process.env.CONSOLE_TEST_MODE === 'true',
+        mailProblem: mailAddressProblem,
       };
       if (spec.connect) Object.assign(deps, connectDeps());
       if (spec.mail) deps.mailer = lazyMailer();

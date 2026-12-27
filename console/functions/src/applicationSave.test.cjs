@@ -6,7 +6,9 @@ const { saveApplicationStep } = require('./applicationSave.cjs');
 const { emptyAnswers } = require('./answers.cjs');
 const { NOW, ana, applicationDoc, ben, cy, ops, seededDb, signupTerms, zed } = require('./testData.cjs');
 
-const deps = (db) => ({ db, now: () => NOW });
+const deps = (db) => ({ db, now: () => NOW, mailProblem });
+/** DNS as the tests see it: `web-only.example` has a website and no mail server. */
+const mailProblem = async (address) => (address.endsWith('@web-only.example') ? 'cannot arrive' : null);
 const save = (db, user, step, answers, appId = 'a1', orgId = 'o1') => (
   saveApplicationStep(deps(db), { body: { orgId, appId, step, answers }, user })
 );
@@ -129,4 +131,15 @@ test('a change of site kind answers whether sign-ups are open for that kind', as
   assert.deepEqual((await save(db, ana, 'site', { kind: 'smallEvents' })).body.signups, { open: false });
   assert.deepEqual((await save(db, ana, 'site', { kind: 'conference' })).body.signups, { open: true });
   assert.equal('signups' in (await save(db, ana, 'email', { senderName: 'NC Local' })).body, false);
+});
+
+test('an address that cannot receive mail is saved with an error, on its own step and on the site step', async () => {
+  const db = draftDb();
+  const email = { senderName: 'NC Local', replyTo: 'ana@web-only.example' };
+  const result = await save(db, ben, 'email', email);
+  assert.equal(result.body.saved, true);
+  assert.deepEqual(result.body.errors, { 'email.replyTo': 'cannot arrive' });
+  assert.equal(db.read('applications/a1').answers.email.replyTo, email.replyTo);
+  assert.equal((await save(db, ben, 'site', { kind: 'conference' })).body.errors['email.replyTo'], 'cannot arrive');
+  assert.deepEqual((await save(db, ben, 'email', { ...email, replyTo: 'ana@example.org' })).body.errors, {});
 });

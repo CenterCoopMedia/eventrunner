@@ -14,7 +14,7 @@
 const { ConsoleError } = require('./http.cjs');
 const { clientHostRef } = require('./clientHostRecords.cjs');
 const { ANSWER_STEPS, MAX_DAYS, cleanStep, withDefaults } = require('./answers.cjs');
-const { checkAnswers, stepErrors } = require('./checks.cjs');
+const { addMailErrors, checkAnswers, stepErrors } = require('./checks.cjs');
 const { COLLECTION: SITE_NAMES, TAKEN, heldNames, releaseNames, siteAddress, siteNameProblem } = require('./siteNames.cjs');
 const { readApplication, requireMember } = require('./applications.cjs');
 const { agreementKind, readSignupTerms } = require('./consoleSettings.cjs');
@@ -54,7 +54,7 @@ async function reserveSiteName(tx, db, { appId, orgId, name, at }) {
   return null;
 }
 
-async function saveApplicationStep({ db, now = Date.now, consoleTestMode: testMode }, { body, user }) {
+async function saveApplicationStep({ db, now = Date.now, consoleTestMode: testMode, mailProblem }, { body, user }) {
   const { orgId, appId, step } = body;
   if (!ANSWER_STEPS.includes(step)) throw new ConsoleError(400, 'bad-request', 'Choose a step.');
   await requireMember(db, orgId, user);
@@ -74,16 +74,22 @@ async function saveApplicationStep({ db, now = Date.now, consoleTestMode: testMo
     const signups = step === 'site' ? { open: (await readSignupTerms((r) => tx.get(r), db, agreementKind(answers))).open } : null;
     tx.update(ref, { answers, updatedAt: at, updatedBy: user.uid });
     const errors = checkAnswers(answers, data.connections, { testMode });
-    // The kind of site decides which of the other answers count, so a change to it returns every error.
-    return { saved: true, signups, errors: step === 'site' ? errors : stepErrors(errors, step) };
+    return { saved: true, signups, errors, answers };
   });
+  let { errors } = outcome;
+  if (outcome.saved) {
+    // Only these steps show an address. The kind of site decides which of the
+    // other answers count, so a change to it returns every error.
+    if (['site', 'organizer', 'email'].includes(step)) errors = await addMailErrors(errors, outcome.answers, mailProblem);
+    if (step !== 'site') errors = stepErrors(errors, step);
+  }
 
   return {
     body: {
       step,
       saved: outcome.saved,
       answers: clean,
-      errors: outcome.errors,
+      errors,
       ...(outcome.signups ? { signups: outcome.signups } : {}),
       updatedAt: outcome.saved ? at.toISOString() : null,
     },
