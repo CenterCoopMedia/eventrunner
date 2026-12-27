@@ -34,7 +34,7 @@ let started;
 let dispatched;
 
 const deps = () => ({
-  db, mailer, secrets: makeFakeSecrets(), log: quietLog(), now: () => NOW, publicUrl: 'https://console.example',
+  db, mailProblem: async () => null, mailer, secrets: makeFakeSecrets(), log: quietLog(), now: () => NOW, publicUrl: 'https://console.example',
   startBuild: async (build) => { started.push(build.appId); },
   deployments: { repository: 'owner/repo', redeploy: async (environmentName) => { dispatched.push(environmentName); } },
 });
