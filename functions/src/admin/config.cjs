@@ -1,9 +1,9 @@
 'use strict';
 
 /**
- * Validated writers for `config/{event,features,theme,badges,organizer,email}`
+ * Validated writers for `config/{event,features,theme,badges,organizer,email,mail}`
  * (issue #14). Six handlers: updateEventConfig, updateFeatures,
- * updateTheme, updateBadges, updateOrganizer, updateEmailDesign. Every write:
+ * updateTheme, updateBadges, updateOrganizer, updateEmailDesign, updateSiteMail. Every write:
  *
  *   1. Requires admin (core/auth requireAdmin — token + verified email +
  *      config/bootstrap membership) at the doc's tier (issue #186):
@@ -16,7 +16,7 @@
  *      address and legal postal address are set by the team during setup
  *      and cannot change here, for any role. Comparisons run inside the
  *      write transaction, so unchanged values in a full form save are safe.
- *   2. Targets only {event, features, theme, badges, organizer, email}. Other domain modules
+ *   2. Targets only {event, features, theme, badges, organizer, email, mail}. Other domain modules
  *      own their named config documents, including `config/pitch_call`.
  *      `config/bootstrap`
  *      (the admin-list seed) and `config/providers` (a read-only mirror of
@@ -80,6 +80,7 @@ const { eventDaysInDateOrder } = require('shared/config/dayOrder');
 const { lifecycleStampErrors } = require('./lifecycleStamps.cjs');
 const { organizerSiteSettings, validateOrganizer } = require('shared/organizer');
 const { validateEmailDesign } = require('shared/emailDesign');
+const { validateSiteMail } = require('shared/siteMail');
 const { isEmailAddress, normalizeEmail } = require('shared/email');
 const { MAIL_SETTINGS, mailAddressProblem } = require('shared/mailHost');
 const { EVENTS_PATH, isEventsPath } = require('shared/smallEvent');
@@ -108,6 +109,7 @@ const WRITABLE_CONFIG_DOCS = Object.freeze({
   badges: validateBadgesConfig,
   organizer: validateOrganizer,
   email: validateEmailDesign,
+  mail: validateSiteMail,
 });
 
 /**
@@ -359,6 +361,7 @@ const CONFIG_DOC_TIERS = Object.freeze({
   badges: 'staff',
   organizer: 'staff',
   email: 'staff',
+  mail: 'staff',
 });
 
 
@@ -923,6 +926,13 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
  * unrelated save.
  */
 async function mailProblems({ docId, payload, expected, mailProblem }) {
+  if (docId === 'mail') {
+    const known = new Set((Array.isArray(expected?.recipients) ? expected.recipients : []).map(normalizeEmail));
+    const added = (Array.isArray(payload.recipients) ? payload.recipients : [])
+      .filter((address) => isEmailAddress(address) && !known.has(normalizeEmail(address)));
+    const answers = await Promise.all(added.map(async (address) => [address, await mailProblem(address)]));
+    return answers.filter(([, problem]) => problem).map(([address, problem]) => `recipients: ${address}: ${problem}`);
+  }
   const at = (doc, path) => normalizeEmail(path.split('.').reduce((value, key) => value?.[key], doc));
   const changed = (MAIL_SETTINGS[docId] ?? [])
     .map((path) => [path, at(payload, path)])
@@ -1000,10 +1010,10 @@ function createConfigWriteHandler({ docId, action }, {
       ? await requestSitePublish({ db, queueId: rebuild.id, env, fetchImpl, notifyOperator, now, log }) : undefined;
     res.status(200).json({
       docPath: result.docPath,
-      ...(['event', 'email'].includes(docId) ? { updatedAt: result.updatedAt } : {}),
+      ...(['event', 'email', 'mail'].includes(docId) ? { updatedAt: result.updatedAt } : {}),
       // A checked save of the whole doc can keep another editor's fields, so
       // the editor is told what is stored (#1815).
-      ...(['theme', 'email'].includes(docId) && expected !== undefined ? { saved: result.saved } : {}),
+      ...(['theme', 'email', 'mail'].includes(docId) && expected !== undefined ? { saved: result.saved } : {}),
       ...(result.rebuilt ? { queueId: rebuild.id, publisher } : {}),
     });
   };
@@ -1021,10 +1031,12 @@ const createUpdateOrganizerHandler = (deps) =>
   createConfigWriteHandler({ docId: 'organizer', action: 'updateOrganizer' }, deps);
 const createUpdateEmailDesignHandler = (deps) =>
   createConfigWriteHandler({ docId: 'email', action: 'updateEmailDesign' }, deps);
+const createUpdateSiteMailHandler = (deps) =>
+  createConfigWriteHandler({ docId: 'mail', action: 'updateSiteMail' }, deps);
 
 /**
  * Deployable exports: updateEventConfig,
- * updateFeatures, updateTheme, updateBadges, updateOrganizer, updateEmailDesign. firebase-functions and
+ * updateFeatures, updateTheme, updateBadges, updateOrganizer, updateEmailDesign, updateSiteMail. firebase-functions and
  * firebase-admin are required lazily HERE ONLY (house rule).
  */
 function buildHandlers() {
@@ -1053,6 +1065,7 @@ function buildHandlers() {
     updateBadges: expose(createUpdateBadgesHandler),
     updateOrganizer: expose(createUpdateOrganizerHandler),
     updateEmailDesign: expose(createUpdateEmailDesignHandler),
+    updateSiteMail: expose(createUpdateSiteMailHandler),
   };
 }
 
@@ -1063,6 +1076,7 @@ module.exports = {
   createUpdateBadgesHandler,
   createUpdateOrganizerHandler,
   createUpdateEmailDesignHandler,
+  createUpdateSiteMailHandler,
   get handlers() {
     return buildHandlers();
   },

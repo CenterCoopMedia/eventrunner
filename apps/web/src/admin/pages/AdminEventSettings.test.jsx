@@ -30,7 +30,11 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({
 const ticketing = vi.hoisted(() => ({ provider: 'manual' }));
 vi.mock('@generated/eventConfig.js', async (importOriginal) => ({ ...(await importOriginal()), ticketing }));
 
-vi.mock('../adminSource.js', () => ({ subscribeAdminCollection: () => () => {} }));
+let mailDoc = null;
+vi.mock('../adminSource.js', () => ({
+  subscribeAdminCollection: () => () => {},
+  subscribeAdminDoc: (path, next) => { next(mailDoc); return () => {}; },
+}));
 
 import AdminEventSettings, { keepEditedStored, unionChanges } from './AdminEventSettings.jsx';
 
@@ -100,6 +104,39 @@ it('saves a conference co-organizer under Contacts, and sends nothing for an unt
   fireEvent.change(screen.getByLabelText(/^Organization name/), { target: { value: 'Example Library' } });
   save();
   await waitFor(() => expect(sentEvent()).toEqual({ coOrganizers: [{ name: 'Example Library', website: null, logo: null }] }));
+});
+
+const SITE_SENDER = { email: 'hello@summit.eventrunner.org', name: 'Example Summit', replyTo: null };
+const sentMail = () => callMock.mock.calls.filter(([name]) => name === 'updateSiteMail').map(([, body]) => body);
+
+it('saves who gets the mail to the site address on its own, away from the public settings', async () => {
+  mailDoc = { recipients: ['ana@example.org'] };
+  eventConfig = storedEvent({ sender: SITE_SENDER });
+  callMock.mockResolvedValue({ saved: { recipients: ['ana@example.org', 'ben@example.org'] }, updatedAt: '2026-11-09T15:00:00.000Z' });
+  render(page());
+  const field = screen.getByLabelText(/^Mail to hello@summit\.eventrunner\.org goes to/);
+  expect(field).toHaveValue('ana@example.org');
+  fireEvent.change(field, { target: { value: 'ana@example.org\nben@example.org' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save recipients' }));
+  await waitFor(() => expect(sentMail()).toEqual([
+    { mail: { recipients: ['ana@example.org', 'ben@example.org'] }, expected: { recipients: ['ana@example.org'] } },
+  ]));
+  expect(sentEvents()).toEqual([]);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save recipients' })).toBeDisabled());
+  mailDoc = null;
+});
+
+it('refuses a site address as a recipient, and offers no list for a sender on another domain', () => {
+  eventConfig = storedEvent({ sender: SITE_SENDER });
+  const { unmount } = render(page());
+  fireEvent.change(screen.getByLabelText(/^Mail to/), { target: { value: SITE_SENDER.email } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save recipients' }));
+  expect(screen.getByText(/is the address of a site\. Enter a person's own address/)).toBeInTheDocument();
+  expect(sentMail()).toEqual([]);
+  unmount();
+  eventConfig = storedEvent();
+  render(page());
+  expect(screen.queryByLabelText(/^Mail to/)).toBeNull();
 });
 
 function save() {

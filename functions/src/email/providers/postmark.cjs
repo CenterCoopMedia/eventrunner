@@ -78,6 +78,7 @@ function toPostmarkPayload(message) {
       Name: attachment.filename,
       Content: attachment.content,
       ContentType: attachment.contentType,
+      ...(attachment.contentId ? { ContentID: `cid:${attachment.contentId}` } : {}),
     }));
   }
   return payload;
@@ -406,6 +407,53 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
   }
 
   /**
+   * One email that arrived at the site's own address, from Postmark's inbound
+   * webhook. Null when the payload is not one.
+   * @param {any} body
+   */
+  function parseInboundMessage(body) {
+    const { MessageID: id, OriginalRecipient: to, FromFull: from } = body || {};
+    if (typeof id !== 'string' || !id || typeof to !== 'string' || typeof from?.Email !== 'string') return null;
+    const text = (value) => (typeof value === 'string' ? value : '');
+    return {
+      id,
+      to: to.trim().toLowerCase(),
+      from: { email: from.Email.trim(), name: text(from.Name) },
+      replyTo: text(body.ReplyTo),
+      subject: text(body.Subject),
+      text: text(body.TextBody),
+      html: text(body.HtmlBody),
+      headers: (Array.isArray(body.Headers) ? body.Headers : [])
+        .map((entry) => ({ name: text(entry?.Name).toLowerCase(), value: text(entry?.Value).trim() })),
+      files: (Array.isArray(body.Attachments) ? body.Attachments : [])
+        .filter((file) => text(file?.Content))
+        .map((file) => ({
+          filename: text(file.Name), contentType: text(file.ContentType), content: file.Content.replace(/\s/g, ''),
+          contentId: text(file.ContentID).replace(/^<|>$/g, '').replace(/^cid:/i, ''),
+        })),
+    };
+  }
+
+  /**
+   * The mail to this site that Postmark holds and did not deliver to the site:
+   * `failed` after its last retry, `blocked` for a very high spam score.
+   * @returns {Promise<Array<{ id: string, status: string }>>} throws when the answer is unclear
+   */
+  async function listUndeliveredInbound() {
+    const lists = await Promise.all(['failed', 'blocked'].map(async (status) => {
+      const response = await fetchImpl(`${API_BASE}/messages/inbound?${new URLSearchParams({ count: '100', offset: '0', status })}`, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json', 'X-Postmark-Server-Token': serverToken },
+        signal: AbortSignal.timeout(10_000),
+      });
+      const rows = response.status === 200 ? (await response.json())?.InboundMessages : null;
+      if (!Array.isArray(rows)) throw new Error(`postmark inbound messages answered ${response.status}`);
+      return rows.map((row) => ({ id: String(row.MessageID), status }));
+    }));
+    return lists.flat();
+  }
+
+  /**
    * Postmark's domains API needs the ACCOUNT token, which the deploy-time env
    * set does not include — without EMAIL_ACCOUNT_API_KEY this reports
    * unknown rather than guessing.
@@ -502,6 +550,8 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
     removeSuppression,
     verifyDeliveryWebhook,
     parseDeliveryEvent,
+    parseInboundMessage,
+    listUndeliveredInbound,
     verifySenderDomain,
   };
 }

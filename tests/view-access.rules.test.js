@@ -11,7 +11,7 @@ const RULES = readFileSync('firestore.rules', 'utf8');
 // Every top-level collection the rules name.
 const COLLECTIONS = [...new Set([...RULES.matchAll(/^ {4}match \/(\w+)\/\{/gm)].map(([, name]) => name))];
 // The documents a rule names one by one.
-const NAMED = ['config/email', 'config/providers', 'config/bootstrap', 'cmsMeta/pending'];
+const NAMED = ['config/email', 'config/mail', 'config/providers', 'config/bootstrap', 'cmsMeta/pending'];
 const PATHS = [...COLLECTIONS.map((name) => `${name}/seeded`), ...NAMED];
 
 let testEnv;

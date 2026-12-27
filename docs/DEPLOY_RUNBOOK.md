@@ -1999,6 +1999,33 @@ The script does each of these, and sections 1 to 3 are wrong or silent on them. 
 - The provisioner creates the project's Eventarc service agent during deploy identity setup and verifies its `roles/eventarc.serviceAgent` grant before dispatch. The first deploy automatically retries quota errors and Eventarc permission errors during propagation. [Google Cloud Eventarc access control](https://docs.cloud.google.com/eventarc/standard/docs/access-control)
 - `init-event.cjs` reports uploaded placeholders, protected client assets and errors separately. The provisioner refuses a branding error or a missing result, while an existing client logo stays untouched and does not fail a retry. Clear a credential's `quota_project_id` from another project before seeding; it can cause Storage errors ("User project specified in the request is invalid").
 
+### 12.3.1 Mail to a site's own address
+
+A site sends from `hello@<name>.eventrunner.org`. The same address receives mail, through the site's own Postmark server ([ADR 0013](adr/0013-mail-to-the-site-address.md)). The build sets it up, and no client does anything for it:
+
+1. The site's name gets an A record to Firebase Hosting and a `hosting-site=<site>` TXT record, not the CNAME that Hosting asks for. A name with a CNAME cannot hold a mail server record. Keep the TXT record: it tells Hosting which site owns the name.
+2. After the first deploy, the name gets the record `MX 10 inbound.postmarkapp.com`. The Postmark server gets the name as its inbound domain and the site's `receiveSiteMail` function as its inbound webhook, with the password in `EMAIL_WEBHOOK_BASIC_AUTH`.
+3. `receiveSiteMail` sends each email to the people under **Mail to hello@… goes to** in Event settings. With an empty list, or when Postmark takes none of those addresses, it goes to the Owners.
+
+When step 2 fails, the build goes on, the operators get an alert, and the MX record goes away again. The setup form and Event settings then keep refusing the address. The build record says `done` or `failed` in `resources.mailReceiving`.
+
+**A site from before this change.** Deploy the site first, so that it has `receiveSiteMail`. Then run the check, which only reads:
+
+```bash
+gh workflow run provision-client.yml --repo CenterCoopMedia/eventrunner --ref main -f application_id=<request-id> -f site_mail=check
+```
+
+Run it again with `site_mail=apply`. Before any change it compares the website with the answer from Hosting's address, so a site that Hosting does not serve there is not touched. It replaces the CNAME in one step, waits five minutes for old DNS answers to end, and checks the website and its Hosting state. If they are not right within 10 more minutes, it puts the CNAME back and stops. A mail server record of another service stops the run: remove that record in Cloudflare, then run it again. The Cloudflare token needs only **Zone: DNS: Edit**.
+
+**Mail that did not arrive.** Postmark tries a failed email 10 more times in about 10 hours. Every 6 hours `siteMailCheck` asks Postmark for email that failed for good or was blocked, and each one gives one operator alert. Open **Inbound** in the site's Postmark server, fix the cause and select **Retry** (or **Bypass** for a blocked one). An email of more than about 24 MB is over the limit of a Cloud Function, so it always ends there.
+
+What Postmark's documents say (read on December 27, 2026):
+
+- An inbound email [counts as one email](https://postmarkapp.com/support/article/1107-how-does-monthly-pricing-work) in the monthly volume, and each forwarded copy counts as one more. A blocked email does not count.
+- All attachments of an inbound email can have [35 MB together](https://postmarkapp.com/support/article/1056-what-are-the-attachment-and-email-size-limits). An outbound email can have 10 MB in all, so `receiveSiteMail` leaves out files over about 7 MB and names them in the email.
+- Postmark keeps an email for [45 days](https://postmarkapp.com/developer/api/messages-api) unless the plan's retention is changed, and a [blocked one for 10 days](https://postmarkapp.com/developer/user-guide/inbound/configure-inbound-blocking).
+- Webhooks have [no signature](https://postmarkapp.com/developer/webhooks/webhooks-overview). The password in the webhook address is the check.
+
 ### 12.4 What only a live run can prove
 
 The tests run against a fake of each service, and the fake answers as the rehearsal saw it or as the documents say. Check these on the first real build, on a throwaway name and in test mode:
@@ -2006,8 +2033,9 @@ The tests run against a fake of each service, and the fake answers as the rehear
 - Google Cloud: a missing project answers 403 to the provisioner and creating it succeeds. The project's creator holds owner with these credentials. `identityPlatform:initializeAuth` is the right way to turn on sign-in, and the config answers 400 or 404 before it. The custom domain's `requiredDnsUpdates` and `cert.verification` field and value shapes. The default bucket's answer holds its name. `nam5` is accepted for `us-central1`.
 - Workflow identity: `google-github-actions/auth` exports the project and quota variables the script clears from a child's environment. Its credentials keep working past an hour, for a run that waits on a certificate. Credentials from the auth action carry no `quota_project_id` of their own, and if they do, branding fails loudly.
 - GitHub: `GITHUB_TOKEN` with `actions: write` dispatches `deploy.yml` and the run starts. `display_title` follows `run-name`. The build App token creates the Environment.
-- Postmark: `ApiTokens[0]` on the account's `/servers` answer. `/message-streams` accepts a `Broadcasts` stream with Postmark-managed unsubscribe. Webhooks accept `HttpAuth`, pass Postmark's test of each trigger, and list the URL back in a form this comparison matches.
-- Cloudflare: a TXT value comes back in the form it was stored. A `pm-bounces` CNAME and the certificate's records are not proxied.
+- Postmark: `ApiTokens[0]` on the account's `/servers` answer. `/message-streams` accepts a `Broadcasts` stream with Postmark-managed unsubscribe. Webhooks accept `HttpAuth`, pass Postmark's test of each trigger, and list the URL back in a form this comparison matches. `PUT /server` accepts an inbound domain soon after its MX record exists, and an empty one at a purge. `GET /messages/inbound` lists its rows under `InboundMessages`.
+- Firebase Hosting: a new custom domain reaches `HOST_ACTIVE`, `OWNERSHIP_ACTIVE` and an active certificate with the A and `hosting-site` TXT records and no CNAME.
+- Cloudflare: one batch can delete a CNAME and add an A and a TXT record at the same name. A TXT value comes back in the form it was stored. A `pm-bounces` CNAME and the certificate's records are not proxied.
 - Stripe and Eventbrite: `GET /v1/account` answers with the connected account's id for a Connect OAuth token. Verify live Stripe delivery through the shared Console receiver using the [migration runbook](runbooks/stripe-connect-receiver.md); live builds register routes without managing endpoints. `GET /users/me/` answers for a live Eventbrite token.
 
 ### 12.4.1 Turn on Google sign-in after a build

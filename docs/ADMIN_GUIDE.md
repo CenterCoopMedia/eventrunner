@@ -43,6 +43,8 @@ An admin account holds one of two tiers. The rail shows the tier under your addr
 
 Event settings are staff work because dates, venue, places, tracks, the register link, and social handles are content. Operators can change the sender name, reply-to address, social sharing image, and the announce and archive dates. Staff can read those values. Staff can read those values. No admin can change the from address or the mailing address in the email footer. Our team manages those settings on request.
 
+**Mail to your site's address.** Your site writes from an address such as `hello@your-event.eventrunner.org`. Mail that people send there goes to your team. In **Settings → Event settings**, under **Email and contacts**, write one address on each line in **Mail to hello@… goes to**, then select **Save recipients**. With an empty list, every Owner of the site gets the mail. Reply to it as to any other email: your answer goes from your own address to the person who wrote. The first lines name that person, and warn you about spam, a sender that could not be confirmed, or a file that was too large. A site with its own sender address does not have this list.
+
 An operator grants and revokes access on the Access page (below). At least one operator must always remain, and the server refuses a change that would leave none.
 
 Staff access can end at a set time, for example for a demo account. Until that time, the account is a full staff account. It can edit and publish content like any staff account. An end time does not make an account read-only. There is no read-only tier.

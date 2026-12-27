@@ -33,6 +33,8 @@ const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/e
 const { internals: clientErrorInternals } = require('../telemetry/clientErrors.cjs');
 const { internals: feedbackInternals } = require('../admin/feedback.cjs');
 
+const { CONTACT_HEADER } = require('../email/siteMail.cjs');
+
 const { extractClientIp, hashIp } = clientErrorInternals;
 const {
   truncateString, feedbackRateLimitWindow, EMAIL_RE, SUBMISSION_KEY_RE,
@@ -154,6 +156,8 @@ function createSubmitContactMessageHandler({ db, sendEmail, getConfig, now = Dat
           '',
           'Reply to this email to answer the visitor.',
         ].join('\n'),
+        // The inbox can be the site's own address (email/siteMail.cjs).
+        headers: { [CONTACT_HEADER]: '1' },
         tag: 'contact.message',
         source: 'contact',
         onceKey: `contact-message:${submissionKey}`,

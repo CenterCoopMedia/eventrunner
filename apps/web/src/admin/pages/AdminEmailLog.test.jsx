@@ -233,6 +233,7 @@ describe('AdminEmailLog', () => {
       'ticketing-cancellation': 'Ticket cancellation',
       'event-emails': 'Event email list',
       contact: 'Contact message',
+      'site-mail': 'Mail to the site address',
       'data-retention': 'Sign-up deletion notice',
       'email-design-test': 'Email design test',
       'account-welcome': 'Welcome email',

@@ -340,6 +340,10 @@ so the function must be deployed first. That applies to these manual steps too.
    to) — it does not need repeating for other deployments' Servers, and other deployments' webhooks
    do not need repeating here.
 
+## 5a. Mail to the site's address
+
+The same server receives the mail for `hello@<name>.eventrunner.org`. The site builder sets its inbound domain and webhook. Do not set them by hand: see [Deploy Runbook §12.3.1](DEPLOY_RUNBOOK.md).
+
 ## 6. Verification checklist
 
 Before calling a deployment's Postmark setup done:

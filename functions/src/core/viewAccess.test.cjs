@@ -48,7 +48,7 @@ const NO_ADMIN_CHECK = [
   'acceptSpeakerInvite', 'appIcon', 'bookmarkSession', 'buildMySchedulePdf', 'buildSchedulePdf', 'calendarAddress', 'calendarFeed',
   'cancelEventSignup', 'checkSessionAccess', 'confirmEventEmails', 'createSocialPost', 'emailDeliveryWebhook', 'emailUnsubscribe',
   'getEventSignupStatus', 'getOwnSpeakerProfile', 'getSpeakerDiscussionPoints', 'lightView', 'listMyChangeRequests',
-  'logClientError', 'logWebVitals', 'markSocialNotificationRead', 'orderEmailCheck', 'ownOrganizationProfile', 'profilePhotoUpload',
+  'logClientError', 'logWebVitals', 'markSocialNotificationRead', 'orderEmailCheck', 'ownOrganizationProfile', 'profilePhotoUpload', 'receiveSiteMail',
   'reactToSession', 'reportCustomBadge', 'reportSocialPost', 'requestEventEmails', 'routeMeta', 'saveOwnCustomBadges',
   'saveOwnSpeakerLogistics', 'saveSpeakerDiscussionPoints', 'saveTicketAnswers', 'sendOtpCode', 'setScheduleVisibility',
   'siteErrorCheck', 'speakerPhotoDelete', 'speakerPhotoUpload', 'submitChangeRequest', 'submitContactMessage', 'submitEventSignup',
