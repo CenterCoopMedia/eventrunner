@@ -194,6 +194,7 @@ function makeDeps(seed = {}) {
       },
     },
     getConfig: async () => ({ bootstrap: { adminEmails: [ADMIN_EMAIL] } }),
+    mailProblem: async (address) => (address.endsWith('@web-only.example') ? 'Mail cannot arrive.' : null),
     // No site publisher unless a test configures one.
     env: {},
     now: () => NOW,
@@ -2098,4 +2099,40 @@ test('a page may use /events until the feature is on, even when both are saved a
   racing.db.beforeCommit = () => turnEventsOn(racing);
   assert.equal((await save(racing)).statusCode, 400);
   assert.equal(racing.db.read('cmsPages_drafts', 'events'), undefined);
+});
+
+test('config/event refuses each address it changes to a host that cannot receive mail', async () => {
+  const stored = validEvent({ legal: { supportEmail: 'old@web-only.example', conductEmail: 'conduct@example.org' } });
+  const save = async (event) => {
+    const deps = makeDeps({ 'config/event': stored });
+    const res = makeRes();
+    await createUpdateEventConfigHandler(deps)(makeReq({ event }), res);
+    return { res, written: deps.db.docs.get('config/event') };
+  };
+  const refused = await save({
+    sender: { replyTo: 'a@web-only.example' },
+    legal: { supportEmail: 'b@web-only.example', conductEmail: 'c@web-only.example', contactEmail: 'd@web-only.example' },
+  });
+  assert.equal(refused.res.statusCode, 400);
+  assert.equal(refused.res.body.error.message, ['sender.replyTo', 'legal.supportEmail', 'legal.conductEmail', 'legal.contactEmail']
+    .map((path) => `${path}: Mail cannot arrive.`).join('; '));
+  assert.equal(refused.written.legal.supportEmail, 'old@web-only.example');
+
+  // The bad address was already stored, so it does not stop this save.
+  const unrelated = await save({ legal: { supportEmail: 'old@web-only.example', conductEmail: 'new@example.org' } });
+  assert.equal(unrelated.res.statusCode, 200);
+  assert.equal(unrelated.written.legal.conductEmail, 'new@example.org');
+});
+
+test('config/organizer refuses a new contact address whose host cannot receive mail', async () => {
+  const organizer = { name: 'Example Press Club', contactEmail: 'hello@web-only.example' };
+  const save = async (body) => {
+    const res = makeRes();
+    await createUpdateOrganizerHandler(makeDeps({ 'config/organizer': organizer }))(makeReq(body), res);
+    return res;
+  };
+  const res = await save({ organizer });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error.message, 'contactEmail: Mail cannot arrive.');
+  assert.equal((await save({ organizer: { ...organizer, name: 'Renamed Press Club' }, expected: organizer })).statusCode, 200);
 });

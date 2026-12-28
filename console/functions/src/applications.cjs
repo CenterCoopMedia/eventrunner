@@ -26,7 +26,7 @@ const { confirmationVersion } = require('./confirmation.cjs');
 const { requireMemberOrOperator, toIso, toMillis, validOrgId } = require('./access.cjs');
 const { emptyAnswers, requestTitle, withDefaults } = require('./answers.cjs');
 const { RETRY_STATUSES, buildForClient, readBuild } = require('./buildState.cjs');
-const { checkAnswers } = require('./checks.cjs');
+const { addMailErrors, checkAnswers } = require('./checks.cjs');
 const { connectionsForClient, firstStripeState } = require('./connectionState.cjs');
 const { siteAddress } = require('./siteNames.cjs');
 const { LAUNCH_OWNERS } = require('./organizations.cjs');
@@ -98,9 +98,8 @@ function stepProgress(errors, data) {
 }
 
 /** What the browser gets. An operator or a view-only person also gets who did each change and the review. */
-function applicationForClient(id, data, { role, operator, viewOnly, ownersNeeded, signups, available, build, publicBase, testMode = false }) {
+function applicationForClient(id, data, { role, operator, viewOnly, ownersNeeded, signups, available, build, publicBase, errors }) {
   const answers = withDefaults(data.answers);
-  const errors = checkAnswers(answers, data.connections, { testMode });
   const draft = data.status === 'draft';
   const owner = role === 'owner';
   const address = answers.webAddress.name ? siteAddress(answers.webAddress.name) : null;
@@ -190,7 +189,7 @@ function newApplicationData({ orgId, organizationName, timezone, uid, at, carrie
   };
 }
 
-async function getApplication({ db, connectionsAvailable, consoleTestMode, now = Date.now }, { body, user }) {
+async function getApplication({ db, connectionsAvailable, consoleTestMode, mailProblem, now = Date.now }, { body, user }) {
   const { orgId, appId } = body;
   const access = await requireMemberOrOperator(db, orgId, user);
   const { ref, data, snap } = await readApplication((r) => r.get(), db, orgId, appId);
@@ -199,6 +198,9 @@ async function getApplication({ db, connectionsAvailable, consoleTestMode, now =
   const route = data.eventMountConsent ? (await eventMountRef(db, ref.id).get()).data() : null;
   const record = RETRY_STATUSES.includes(data.status) ? await readBuild((r) => r.get(), db, ref.id) : null;
   const publicBase = route?.appliedPublicBase || route?.standalonePublicBase;
+  const checked = checkAnswers(data.answers, data.connections, { testMode: consoleTestMode });
+  // Only a draft can still change an address, so only a draft asks DNS.
+  const errors = data.status === 'draft' ? await addMailErrors(checked, data.answers, mailProblem) : checked;
   return {
     body: {
       application: { ...applicationForClient(ref.id, data, {
@@ -208,7 +210,7 @@ async function getApplication({ db, connectionsAvailable, consoleTestMode, now =
         available: connectionsAvailable,
         build: buildForClient(data, record, now(), { testMode: consoleTestMode }),
         publicBase,
-        testMode: consoleTestMode,
+        errors,
       }), stripeStart: firstStripeState(data, now()), confirmationVersion: confirmationVersion(snap) },
     },
   };

@@ -16,11 +16,15 @@
  *
  * An error map is `{ 'event.days.0.date': 'Enter a real date.' }`. A path
  * starts with the step id, so a step's errors are the keys with its prefix.
+ *
+ * `addMailErrors` asks DNS whether the addresses can receive mail, so it is
+ * separate and runs outside a transaction.
  */
 
 const { buildEvent } = require('shared/answers');
 const { validateEventConfig } = require('shared/config');
 const { isEmailAddress } = require('shared/email');
+const { mailHost } = require('shared/mailHost');
 const { safeUrlHref } = require('shared/urlSafety');
 const { validateOrganizer } = require('shared/organizer');
 const { MAX_DAYS, SITE_KINDS, TICKET_CHOICES, applicableAnswers, isSmallEventsSite } = require('./answers.cjs');
@@ -227,6 +231,39 @@ function checkTickets(errors, { tickets }, connections, testMode) {
   if (problem) add(errors, problem.field, problem.message);
 }
 
+/** The addresses people write to, by field path. */
+function mailAddresses(stored) {
+  const answers = applicableAnswers(stored);
+  return {
+    'email.replyTo': answers.email.replyTo,
+    ...(isSmallEventsSite(answers) ? { 'organizer.contactEmail': answers.organizer.contactEmail } : {}),
+  };
+}
+
+/** The new site's own address is shown as the sender, but nothing sent to it arrives before the site is built. */
+function checkOwnAddress(errors, answers) {
+  const { name } = answers.webAddress;
+  if (siteNameProblem(name)) return;
+  for (const [path, address] of Object.entries(mailAddresses(answers))) {
+    if (mailHost(address) === siteAddress(name)) {
+      add(errors, path, "This is your new site's own address, and it cannot receive mail yet. Enter an address where you already get mail.");
+    }
+  }
+}
+
+/**
+ * `errors` with one more for each address whose host cannot receive mail.
+ * @param {Record<string, string>} errors from checkAnswers; an address with an error is not looked up
+ * @param {object} stored the answers
+ * @param {(address: string) => Promise<string|null>} mailProblem shared/mailHost mailAddressProblem
+ */
+async function addMailErrors(errors, stored, mailProblem) {
+  const found = await Promise.all(Object.entries(mailAddresses(stored))
+    .filter(([path, address]) => address && !errors[path])
+    .map(async ([path, address]) => [path, await mailProblem(address)]));
+  return { ...errors, ...Object.fromEntries(found.filter(([, problem]) => problem)) };
+}
+
 function checkEmail(errors, { email }) {
   checkLength(errors, 'email.senderName', email.senderName, LIMITS.senderName, 'Enter a sender name.');
   if (!email.replyTo) add(errors, 'email.replyTo', 'Enter the email address that gets replies.');
@@ -253,6 +290,7 @@ function checkAnswers(stored, connections, { testMode = false } = {}) {
   checkWebAddressAnswer(errors, answers);
   if (!smallEvents) checkTickets(errors, answers, connections, testMode);
   checkEmail(errors, answers);
+  checkOwnAddress(errors, answers);
   // The shared rules last: a console message for a field wins over the
   // general one the shared error maps to.
   const init = toInitAnswers(answers);
@@ -272,4 +310,4 @@ function stepErrors(errors, step) {
   return Object.fromEntries(Object.entries(errors).filter(([path]) => path === step || path.startsWith(`${step}.`)));
 }
 
-module.exports = { checkAnswers, senderAddress, stepErrors, toInitAnswers };
+module.exports = { addMailErrors, checkAnswers, mailAddresses, senderAddress, stepErrors, toInitAnswers };

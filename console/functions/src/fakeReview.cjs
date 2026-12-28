@@ -89,7 +89,7 @@ function fakeMailer({ fail = false } = {}) {
 const QUIET = { info() {}, error() {} };
 
 function deps(db, extra = {}) {
-  return { db, mailer: fakeMailer(), secrets: makeFakeSecrets(), now: () => NOW, publicUrl: PUBLIC_URL, log: QUIET, ...extra };
+  return { db, mailer: fakeMailer(), secrets: makeFakeSecrets(), now: () => NOW, publicUrl: PUBLIC_URL, log: QUIET, mailProblem: async () => null, ...extra };
 }
 
 module.exports = { DAY, NOW, PUBLIC_URL, QUIET, ana, answers, application, deps, fakeMailer, ops, ops2, seeded };

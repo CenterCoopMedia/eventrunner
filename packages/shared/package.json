@@ -49,6 +49,7 @@
     "./siteCoOrganizers": { "require": "./src/siteCoOrganizers.cjs", "import": "./src/siteCoOrganizers.mjs" },
     "./slug": { "require": "./src/slug.cjs", "import": "./src/slug.mjs" },
     "./email": { "require": "./src/email.cjs", "import": "./src/email.mjs" },
+    "./mailHost": { "require": "./src/mailHost.cjs", "import": "./src/mailHost.mjs" },
     "./speaker": { "require": "./src/speaker.cjs", "import": "./src/speaker.mjs" },
     "./theme": { "require": "./src/theme.cjs", "import": "./src/theme.mjs" },
     "./themeAppearance": { "require": "./src/themeAppearance.cjs", "import": "./src/themeAppearance.mjs" },

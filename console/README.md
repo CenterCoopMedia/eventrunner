@@ -149,6 +149,8 @@ A refusal for a form carries `error.fields`, a map of field path to message, for
 
 The answers are checked with the same rules as `scripts/init-event.cjs` (ADR 0007). `functions/src/checks.cjs` turns them into the answers file `init-event.cjs` reads (`toInitAnswers`), builds `config/event` with the shared `buildEvent`, and checks it with the shared `validateEventConfig`. A small-events site also has an `organizer` profile, which the shared `validateOrganizer` checks. Each error goes back to its field in plain words. The sender address of a new site is `hello@<name>.eventrunner.org`.
 
+The reply address and the public contact email must be on a host that receives mail. `addMailErrors` looks up the host's mail server (MX) records with `shared/mailHost` when a step is saved, when a draft is read and when an Owner accepts. An answer of "no mail server" is a field error. A DNS failure is not, so it never stops a save.
+
 A status email that fails is logged and does not undo the change. The status page shows the true state.
 
 | `listApplicationsForReview` | Operators and view-only people | Lists requests with one status, newest change first, with the organization name. |

@@ -19,7 +19,7 @@ function deps(db, mailer = fakeMailer(), log = quietLog()) {
 
 /** The version the request page read, as a client sends it back. */
 async function pageVersion(db, user = ana) {
-  const { body } = await getApplication({ db, now: () => NOW }, { body: { orgId: 'o1', appId: 'a1' }, user });
+  const { body } = await getApplication({ db, now: () => NOW, mailProblem: async () => null }, { body: { orgId: 'o1', appId: 'a1' }, user });
   return body.application.confirmationVersion;
 }
 

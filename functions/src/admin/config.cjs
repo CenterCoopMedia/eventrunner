@@ -80,6 +80,8 @@ const { eventDaysInDateOrder } = require('shared/config/dayOrder');
 const { lifecycleStampErrors } = require('./lifecycleStamps.cjs');
 const { organizerSiteSettings, validateOrganizer } = require('shared/organizer');
 const { validateEmailDesign } = require('shared/emailDesign');
+const { isEmailAddress, normalizeEmail } = require('shared/email');
+const { MAIL_SETTINGS, mailAddressProblem } = require('shared/mailHost');
 const { EVENTS_PATH, isEventsPath } = require('shared/smallEvent');
 const { VENUE_MAP_RESETTABLE_KEYS } = require('shared/venue');
 const { publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier } = require('../cms/publisher.cjs');
@@ -916,6 +918,20 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
 }
 
 /**
+ * One `field: message` for each address this save changes to one whose host
+ * cannot receive mail. An address that was already stored does not stop an
+ * unrelated save.
+ */
+async function mailProblems({ docId, payload, expected, mailProblem }) {
+  const at = (doc, path) => normalizeEmail(path.split('.').reduce((value, key) => value?.[key], doc));
+  const changed = (MAIL_SETTINGS[docId] ?? [])
+    .map((path) => [path, at(payload, path)])
+    .filter(([path, address]) => isEmailAddress(address) && address !== at(expected, path));
+  const found = await Promise.all(changed.map(async ([path, address]) => [path, await mailProblem(address)]));
+  return found.filter(([, problem]) => problem).map(([path, problem]) => `${path}: ${problem}`);
+}
+
+/**
  * Shared handler factory: one panel-writable doc id per handler, payload
  * under the body key of the same name (e.g. `POST { theme: {...} }`).
  *
@@ -923,12 +939,13 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
  * @param {{ db: object,
  *           auth: { verifyIdToken: (t: string) => Promise<object> },
  *           getConfig: () => Promise<object>,
+ *           mailProblem: (address: string) => Promise<string|null>,
  *           env?: Record<string, string|undefined>, fetchImpl?: typeof fetch,
  *           notifyOperator?: (event: object) => Promise<unknown>,
  *           now?: () => number, log?: Pick<Console, 'warn'|'error'> }} deps
  */
 function createConfigWriteHandler({ docId, action }, {
-  db, auth, getConfig, env = process.env, fetchImpl, notifyOperator, now = Date.now, log = console,
+  db, auth, getConfig, mailProblem, env = process.env, fetchImpl, notifyOperator, now = Date.now, log = console,
 }) {
   // An unknown doc id falls to the strictest tier; applyConfigWrite then
   // refuses it by name, so the two refusals agree on who gets past the gate.
@@ -951,6 +968,9 @@ function createConfigWriteHandler({ docId, action }, {
       return sendError(res, 409, 'settings-conflict',
         'Open this page in a new tab to load the current settings editor. Reapply your edits there and save.');
     }
+
+    const unreachable = await mailProblems({ docId, payload, expected, mailProblem });
+    if (unreachable.length > 0) return badRequest(res, unreachable.join('; '));
 
     // The tier rides on the actor: a staff CHANGE to an operator-only key is
     // refused inside the transaction, by name, against the stored values.
@@ -1016,7 +1036,7 @@ function buildHandlers() {
     const { getAuth } = require('firebase-admin/auth');
     const { getEventConfig } = require('../core/config.cjs');
     const db = getDb();
-    return withPublisherNotifier({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }) });
+    return withPublisherNotifier({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }), mailProblem: mailAddressProblem });
   };
 
   const { withEventCors } = require('../core/http.cjs');

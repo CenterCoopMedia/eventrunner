@@ -16,7 +16,7 @@ function ready(extra = {}) {
 }
 
 function deps(db, more = {}) {
-  return { db, mailer: fakeMailer(), log: quietLog(), now: () => NOW, publicUrl: 'https://console.example', startBuild: async () => {}, ...more };
+  return { db, mailer: fakeMailer(), log: quietLog(), now: () => NOW, publicUrl: 'https://console.example', startBuild: async () => {}, mailProblem: async () => null, ...more };
 }
 
 const accept = (d, body = ACCEPT, user = ana) => acceptAgreement(d, { body, user });
@@ -428,4 +428,24 @@ test('legacy, quarantined, forged and mismatched signup provenance cannot approv
     assert.equal(db.read('applications/a1').status, 'draft');
     assert.deepEqual(records(db), []);
   }
+});
+
+test('an Owner cannot accept while the reply address cannot receive mail', async () => {
+  const db = ready();
+  await assert.rejects(accept(deps(db, { mailProblem: async () => 'cannot arrive' })), (err) => {
+    assert.equal(err.code, 'incomplete');
+    assert.deepEqual(err.fields, { 'email.replyTo': 'cannot arrive' });
+    return true;
+  });
+  assert.equal(db.read('applications/a1').status, 'draft');
+});
+
+test('an address that a teammate saves while the first one is checked is not accepted unchecked', async () => {
+  const db = ready();
+  const mailProblem = async () => {
+    await db.doc('applications/a1').update({ answers: { ...validAnswers(), email: { senderName: 'NC Local', replyTo: 'ana@web-only.example' } } });
+    return null;
+  };
+  await assert.rejects(accept(deps(db, { mailProblem })), { status: 409, code: 'answers-changed' });
+  assert.equal(db.read('applications/a1').status, 'draft');
 });

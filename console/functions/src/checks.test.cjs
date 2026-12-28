@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const { buildConfigDocs, buildEvent, parseAnswersFile } = require('shared/answers');
 const { validateEventConfig } = require('shared/config');
 const { applicableAnswers, cleanStep, emptyAnswers, requestTitle, withDefaults } = require('./answers.cjs');
-const { checkAnswers, stepErrors, toInitAnswers } = require('./checks.cjs');
+const { addMailErrors, checkAnswers, stepErrors, toInitAnswers } = require('./checks.cjs');
 const { smallEventsAnswers, validAnswers } = require('./testData.cjs');
 
 test('a complete set of answers passes every check', () => {
@@ -170,4 +170,24 @@ test('a conference typed before a change to small events is kept in the draft an
   assert.deepEqual(used.event, emptyAnswers().event);
   assert.equal(requestTitle(stored), 'NC Local');
   assert.equal(requestTitle(validAnswers()), 'NC Local News Summit');
+});
+
+test("the new site's own address is refused as an address people write to", () => {
+  const own = 'hello@nclocal.eventrunner.org';
+  const conference = validAnswers();
+  assert.match(checkAnswers({ ...conference, email: { ...conference.email, replyTo: own } }, { stripe: { connected: true } })['email.replyTo'], /own address/);
+  const small = smallEventsAnswers();
+  assert.deepEqual(Object.keys(checkAnswers({ ...small, organizer: { ...small.organizer, contactEmail: own } })), ['organizer.contactEmail']);
+});
+
+test('only an address that counts and has no other error is looked up', async () => {
+  const asked = [];
+  const mailProblem = async (address) => { asked.push(address); return 'cannot arrive'; };
+  const small = smallEventsAnswers();
+  assert.deepEqual(await addMailErrors({ 'email.replyTo': 'first' }, small, mailProblem), {
+    'email.replyTo': 'first', 'organizer.contactEmail': 'cannot arrive',
+  });
+  // A conference does not use the organizer profile it may still hold.
+  await addMailErrors({}, { ...validAnswers(), organizer: small.organizer }, mailProblem);
+  assert.deepEqual(asked, [small.organizer.contactEmail, validAnswers().email.replyTo]);
 });

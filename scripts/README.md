@@ -495,6 +495,21 @@ misconfigured. Postmark reports domain state only to an **account** token, so
 `EMAIL_ACCOUNT_API_KEY` is needed in addition to the server token; without it the provider reports
 `unknown` rather than guessing.
 
+### `check-mail-hosts.cjs`
+
+Lists, for each built client site, whether the host of every address people write to can receive
+mail: `sender.replyTo`, the three `legal` addresses and the organizer profile's contact address. It
+writes nothing and prints setting names, never an address. Addresses typed into page content are not
+checked. It reads the console project and each client project, so run it with credentials that can
+read them all.
+
+```sh
+CONSOLE_PROJECT_ID=… node scripts/check-mail-hosts.cjs
+```
+
+Exit codes: `0` every address can receive mail, `1` one cannot, or a site could not be read. A DNS
+lookup with no answer prints `unknown` and does not change the exit code.
+
 ### `dev/capture-specimen.mjs`
 
 Captures the specimen book (`apps/web/src/pages/specimen/`) once per site style, display mode and
