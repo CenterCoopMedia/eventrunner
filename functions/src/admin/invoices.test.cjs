@@ -27,9 +27,11 @@ function resOf() {
 // Every request moves the clock one second, so the list order is fixed.
 let clock = 0;
 const now = () => new Date(NOW.getTime() + (clock += 1000));
+/** DNS as the tests see it: `web-only.example` has a website and no mail server. */
+const mailProblem = async (address) => (address.endsWith('@web-only.example') ? 'Mail cannot arrive.' : null);
 async function call(db, body, user = 'staff', method = 'POST') {
   const res = resOf();
-  const handler = createInvoiceAdminHandler({ db, auth, getConfig, now, log: { error() {} } });
+  const handler = createInvoiceAdminHandler({ db, auth, getConfig, mailProblem, now, log: { error() {} } });
   await handler({ method, body, headers: { authorization: `Bearer ${user}` } }, res);
   return res;
 }
@@ -289,6 +291,20 @@ test('settings default for a new deployment and an operator save keeps values ou
   assert.equal(row.docPath, 'invoice_settings/current');
   assert.deepEqual(row.details.fields.sort(), ['currency', 'issuerAddress', 'issuerName', 'paymentInstructions', 'prefix', 'taxId']);
   assert.doesNotMatch(JSON.stringify(row), /000000|High Street/);
+});
+
+test('the settings refuse a new issuer email that cannot receive mail, and keep one saved earlier', async () => {
+  const db = dbFor();
+  const save = (expectedRevision, settings) => call(db, { action: 'saveSettings', expectedRevision, settings }, 'operator');
+  const refused = await save(0, { issuerName: 'Example Events', issuerEmail: 'billing@web-only.example' });
+  assert.equal(refused.statusCode, 400);
+  assert.equal(refused.body.error.message, 'Invalid settings: issuerEmail: Mail cannot arrive.');
+  assert.equal((await db.collection('invoice_settings').doc('current').get()).exists, false);
+
+  await db.collection('invoice_settings').doc('current').set({ prefix: 'INV', issuerEmail: 'Old@web-only.example', revision: 1 });
+  assert.equal((await save(1, { issuerName: 'Renamed Events', issuerEmail: 'old@web-only.example' })).statusCode, 200);
+  assert.equal((await save(2, { issuerName: 'Renamed Events', issuerEmail: 'billing@example.org' })).statusCode, 200);
+  assert.equal((await save(3, { issuerName: 'Renamed Events', issuerEmail: '' })).statusCode, 200);
 });
 
 // ------------------------------------------------------------ part 3: issue, paid, void, duplicate (#209)
