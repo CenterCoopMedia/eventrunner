@@ -52,6 +52,7 @@ const {
 } = require('shared/invoice');
 const payLinks = require('./invoicePayLink.cjs');
 const { CURRENCY_EXPONENTS } = require('shared/ticketCommerce');
+const { mailAddressProblem } = require('shared/mailHost');
 
 const INVOICES = 'invoices';
 const SETTINGS = 'invoice_settings';
@@ -784,14 +785,21 @@ async function readSettings({ db, actor }) {
   };
 }
 
-async function saveSettings({ db, actor, body, now }) {
+async function saveSettings({ db, actor, body, now, mailProblem }) {
   const expectedRevision = revisionOf(body.expectedRevision);
   const verdict = validateInvoiceSettings(body.settings);
   if (!verdict.ok) invalid('settings', verdict.issues);
   const logRef = auditRef(db);
+  const ref = db.collection(SETTINGS).doc('current');
+  // Replies to an invoice go to the issuer email. The DNS question stays outside
+  // the transaction, and an address saved earlier does not stop another change.
+  const { issuerEmail } = verdict.value;
+  if (issuerEmail && issuerEmail !== publicSettings((await ref.get()).data()).issuerEmail) {
+    const problem = await mailProblem(issuerEmail);
+    if (problem) invalid('settings', [{ path: 'issuerEmail', message: problem }]);
+  }
   await db.runTransaction(async (tx) => {
     await requireWrites(db, tx);
-    const ref = db.collection(SETTINGS).doc('current');
     const snap = await tx.get(ref);
     const stored = snap.exists ? snap.data() : null;
     if (amountOr0(stored?.revision) !== expectedRevision) fail(409, 'conflict', 'The invoice settings changed since you opened them. Reload them before saving.');
@@ -815,13 +823,14 @@ function noPayments() {
 
 /**
  * @param {{ db: object, auth: object, getConfig: () => Promise<object>,
+ *           mailProblem: (address: string) => Promise<string|null>,
  *           now?: () => Date, log?: object,
  *           getMailer?: () => { provider: object, send: (message: object) => Promise<object> } }} deps
  *   getMailer builds the email provider and the email core; it is called
  *   only by previewSend and send, so a provider fault never breaks the rest.
  */
 function createInvoiceAdminHandler({
-  db, auth, getConfig, now = () => new Date(), log = console, getMailer = noMailer, getPayments = noPayments,
+  db, auth, getConfig, mailProblem, now = () => new Date(), log = console, getMailer = noMailer, getPayments = noPayments,
 }) {
   return async function invoiceAdmin(req, res) {
     res.set('Cache-Control', 'private, no-store');
@@ -836,7 +845,7 @@ function createInvoiceAdminHandler({
         const policy = await checkDemoWrites({ db });
         if (!policy.ok) return sendError(res, policy.status, policy.code, policy.message);
       }
-      const deps = { db, actor, body, now, getConfig, getMailer, getPayments, log };
+      const deps = { db, actor, body, now, getConfig, mailProblem, getMailer, getPayments, log };
       let result;
       if (action === 'list') result = await listInvoices(deps);
       else if (action === 'get') result = await readInvoice(deps);
@@ -926,7 +935,7 @@ function buildHandlers() {
       };
       let payments = null;
       const getPayments = () => (payments ||= stripePayments({ db, getConfig, env: process.env }));
-      await createInvoiceAdminHandler({ db, auth: getAuth(), getConfig, getMailer, getPayments })(req, res);
+      await createInvoiceAdminHandler({ db, auth: getAuth(), getConfig, mailProblem: mailAddressProblem, getMailer, getPayments })(req, res);
     }),
   };
 }
