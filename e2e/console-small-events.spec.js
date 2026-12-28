@@ -8,14 +8,7 @@ import { test, expect } from './fixtures.mjs';
 const ROOT = process.cwd();
 const FIXTURE = path.join(ROOT, 'e2e/fixtures/console-workspace');
 const FIREBASE = path.join(ROOT, 'console/web/src/firebase.js');
-const from = createRequire(path.join(ROOT, 'console/functions/src/index.cjs'));
-const { getApplication } = from('./applications.cjs');
-const { saveApplicationStep } = from('./applicationSave.cjs');
-const { getAgreement } = from('./agreementAcceptance.cjs');
-const { getTeam } = from('./organizations.cjs');
-const { emptyAnswers } = from('./answers.cjs');
-const { deps } = from('./fakeReview.cjs');
-const { ana, applicationDoc, seededDb, signupTerms } = from('./testData.cjs');
+const { HANDLERS, smallEventsServer } = createRequire(import.meta.url)('./console-small-events-server.cjs');
 const SETUP = '/organizations/o1/applications/a1';
 
 let server;
@@ -57,18 +50,15 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => { await server?.close(); });
 
-/** The console's own functions on one draft, with a fake database under them. */
+/** The console's own functions behind the pages (console-small-events-server.cjs). */
 async function serve(page) {
-  const db = seededDb({ ...signupTerms(),
-    'applications/a1': applicationDoc({ connections: null, answers: emptyAnswers({ organizationName: 'NC Local', timezone: 'America/New_York' }) }) });
-  const handlers = { getApplication, saveApplicationStep, getAgreement, getTeam };
+  const { db, answer } = smallEventsServer();
   await page.route('**/api/**', async (route) => {
     const action = new URL(route.request().url()).pathname.split('/').at(-1);
     const body = route.request().postDataJSON();
     if (action === 'checkWebAddress') return route.fulfill({ json: { name: body.name, address: `${body.name}.eventrunner.org`, available: true } });
-    if (!handlers[action]) return route.fulfill({ status: 404, json: { error: { message: `No test answer for ${action}` } } });
-    const result = await handlers[action](deps(db, { connectionsAvailable: { stripe: true, eventbrite: true } }), { body, user: ana });
-    return route.fulfill({ json: result.body });
+    if (!HANDLERS[action]) return route.fulfill({ status: 404, json: { error: { message: `No test answer for ${action}` } } });
+    return route.fulfill({ json: await answer(action, body) });
   });
   return db;
 }

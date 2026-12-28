@@ -50,7 +50,7 @@ export function expectReads(group, operations) {
     + `  ${COMMAND}`);
 }
 
-const require = createRequire(import.meta.url);
+const { scheduledJobs } = createRequire(import.meta.url)('./scheduled-jobs.cjs');
 const JOBS_PROJECT = { functions: 'demo-read-counts', console: 'demo-read-counts-console' };
 
 /** Empties the database of a project, so that a count does not depend on what ran before. */
@@ -77,8 +77,7 @@ export const jobsEnv = (codebase) => ({
  * one needs a count. `variants` runs a job again with other settings.
  */
 export function idleJobReads(codebase, env = {}, variants = {}) {
-  const jobs = Object.entries(codebase === 'console' ? require('../console/functions/index.js') : require('../functions/index.js'))
-    .filter(([, handler]) => handler.__endpoint?.scheduleTrigger).map(([name]) => [name, name, {}]);
+  const jobs = scheduledJobs(codebase).map((name) => [name, name, {}]);
   return Object.fromEntries([...jobs, ...Object.entries(variants).map(([label, [name, extra]]) => [label, name, extra])].map(([label, name, extra]) => {
     const run = () => runFunction({ codebase: codebase === 'console' ? 'console/functions' : codebase, name }, { ...jobsEnv(codebase), ...env, ...extra });
     // The first run may have something to do. The second one has not.
