@@ -220,6 +220,7 @@ function setup(options = {}) {
       if (url.host === 'api.postmarkapp.com') {
         if (p === '/servers') return answer({ Servers: state.server ? [state.server] : [] });
         if (p === '/domains') return answer({ Domains: state.domain ? [state.domain] : [] });
+        if (p === '/server' && method === 'PUT') { Object.assign(state.server, JSON.parse(init.body)); return answer({}); }
         if (p === '/servers/10') {
           if (method === 'DELETE') { state.server = null; state.mailHooks = []; return answer({}); }
           return state.server ? answer(state.server) : answer({}, 404);
@@ -517,6 +518,7 @@ test('a refused Postmark server deletion is reported and the rest of the purge c
   assert.match(log, /mail: Postmark refused to delete server 10 \(Postmark: HTTP 422\); delete it in Postmark/);
   assert.equal(s.state.project.state, 'DELETE_REQUESTED');
   assert.ok(s.state.server, 'the server is left for the operator');
+  assert.equal(s.state.server.InboundDomain, '', 'the server no longer holds the site address');
   assert.equal(code, 1, 'the leftover server keeps the run from passing');
   assert.match(s.logs.at(-1), /resources remain or cannot be checked: mail:servers$/);
 });

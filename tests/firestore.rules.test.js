@@ -417,6 +417,12 @@ describe("config", () => {
     await assertSucceeds(getDoc(doc(admin(), "config/email")));
     await assertSucceeds(getDoc(doc(staff(), "config/email")));
   });
+  it("lets only the event team read config/mail", async () => {
+    await assertFails(getDoc(doc(anon(), "config/mail")));
+    await assertFails(getDoc(doc(nonAdmin(), "config/mail")));
+    await assertSucceeds(getDoc(doc(admin(), "config/mail")));
+    await assertSucceeds(getDoc(doc(staff(), "config/mail")));
+  });
 
   it("denies config/bootstrap to non-admin clients", async () => {
     await assertFails(getDoc(doc(nonAdmin(), "config/bootstrap")));

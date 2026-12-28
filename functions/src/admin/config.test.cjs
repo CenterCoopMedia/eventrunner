@@ -10,6 +10,7 @@ const {
   createUpdateBadgesHandler,
   createUpdateOrganizerHandler,
   createUpdateEmailDesignHandler,
+  createUpdateSiteMailHandler,
   internals: { applyConfigWrite, findReadOnlyViolations },
 } = require('./config.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
@@ -1245,7 +1246,7 @@ function tieredDeps(seed = {}) {
 test('every panel-writable doc states a tier, and features and theme are operator-only', () => {
   const { CONFIG_DOC_TIERS, WRITABLE_CONFIG_DOCS } = internals;
   assert.deepEqual(Object.keys(CONFIG_DOC_TIERS).sort(), Object.keys(WRITABLE_CONFIG_DOCS).sort());
-  assert.deepEqual(CONFIG_DOC_TIERS, { event: 'staff', features: 'operator', theme: 'operator', badges: 'staff', organizer: 'staff', email: 'staff' });
+  assert.deepEqual(CONFIG_DOC_TIERS, { event: 'staff', features: 'operator', theme: 'operator', badges: 'staff', organizer: 'staff', email: 'staff', mail: 'staff' });
 });
 
 test('a staff caller is refused a theme write and a features write — the branding and flag surfaces are the operator’s', async () => {
@@ -2135,4 +2136,22 @@ test('config/organizer refuses a new contact address whose host cannot receive m
   assert.equal(res.statusCode, 400);
   assert.equal(res.body.error.message, 'contactEmail: Mail cannot arrive.');
   assert.equal((await save({ organizer: { ...organizer, name: 'Renamed Press Club' }, expected: organizer })).statusCode, 200);
+});
+
+test('config/mail takes people who can receive mail from staff, and refuses the rest by name', async () => {
+  const deps = tieredDeps({ 'config/mail': { recipients: ['old@web-only.example'] } });
+  const save = async (mail, expected) => {
+    const res = makeRes();
+    await createUpdateSiteMailHandler(deps)(makeReq({ mail, expected }, { token: 'staff-token' }), res);
+    return res;
+  };
+  const opened = { recipients: ['old@web-only.example'] };
+  const lost = await save({ recipients: ['new@web-only.example'] }, opened);
+  assert.equal(lost.statusCode, 400);
+  assert.equal(lost.body.error.message, 'recipients: new@web-only.example: Mail cannot arrive.');
+  assert.equal((await save({ recipients: ['hello@summit.eventrunner.org'] }, opened)).statusCode, 400);
+  const saved = await save({ recipients: ['old@web-only.example', 'ana@example.org'] }, opened);
+  assert.equal(saved.statusCode, 200);
+  assert.deepEqual(saved.body.saved, { recipients: ['old@web-only.example', 'ana@example.org'] });
+  assert.equal((await save({ recipients: [] }, opened)).statusCode, 409, 'somebody else saved the list meanwhile');
 });

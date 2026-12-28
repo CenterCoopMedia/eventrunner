@@ -100,10 +100,11 @@ service cloud.firestore {
     // server-side), and config/providers holds the operator's notice address
     // and provider ids. No client reads either, not even admins.
     // config/email holds words written for people who signed up or bought a
-    // ticket, so only the event team reads it.
+    // ticket, and config/mail holds people's own addresses, so only the event
+    // team reads them.
     match /config/{docId} {
       allow read: if docId != 'bootstrap' && docId != 'providers'
-        && (docId != 'email' || canViewAdmin());
+        && (!(docId in ['email', 'mail']) || canViewAdmin());
       allow write: if false;
     }
 

@@ -72,7 +72,9 @@ const {
 } = require('./lib/release-retention.cjs');
 const { SEED_ACTOR } = require('shared/seed');
 const { STRIPE_WEBHOOK_SECRET, deleteStripeRoutes, registerStripeRoute, routeSecretId, stripeRoutes } = require('../console/functions/src/stripeWebhooks.cjs');
+const https = require('node:https');
 const { isDeepStrictEqual } = require('node:util');
+const { ownersOf } = require('../functions/src/maintenance/deletionNotices.cjs');
 
 const CRM = 'https://cloudresourcemanager.googleapis.com/v3';
 const BILLING = 'https://cloudbilling.googleapis.com/v1';
@@ -91,7 +93,15 @@ const FUNCTIONS = 'https://cloudfunctions.googleapis.com/v2';
 const SECRETS = 'https://secretmanager.googleapis.com/v1';
 const LOGGING = 'https://logging.googleapis.com/v2';
 const CLOUDFLARE = 'https://api.cloudflare.com/client/v4';
+// The address Firebase Hosting gives for an A record. Hosting asks for a CNAME
+// on a subdomain, but a name with a CNAME cannot hold a mail server record.
+const HOSTING_ADDRESS = '199.36.158.100';
 const POSTMARK = 'https://api.postmarkapp.com';
+// https://postmarkapp.com/developer/user-guide/inbound/inbound-domain-forwarding
+const MAIL_SERVER = 'inbound.postmarkapp.com';
+// The highest value Postmark takes. A lower one makes it drop mail that the site labels as spam.
+const MAIL_SPAM_LIMIT = 30;
+const MX_NOT_FOUND = 610;
 const STRIPE = 'https://api.stripe.com/v1';
 const EVENTBRITE = 'https://www.eventbriteapi.com/v3';
 const GITHUB = 'https://api.github.com';
@@ -119,6 +129,8 @@ const IAM_WAIT_MS = 30_000;
 const IAM_ATTEMPTS = 8;
 const CERT_WAIT_MS = MINUTE;
 const CERT_POLLS = 60;
+const CNAME_TTL_MS = 5 * MINUTE;
+const WEBSITE_POLLS = 10;
 const COMMAND_TIMEOUT_MS = 15 * 60 * 1000;
 const HTTPS_PROBE_MS = 15_000;
 const POSTMARK_WAIT_MS = MINUTE;
@@ -223,6 +235,7 @@ const ADDRESS_LOG_RULE = Object.freeze({
   filter: `resource.type="cloud_run_revision" AND log_id("run.googleapis.com/requests") AND resource.labels.service_name=(${
     PRIVATE_ADDRESS_FUNCTIONS.map((name) => `"${name.toLowerCase()}"`).join(' OR ')})`,
 });
+const SITE_MAIL_ACTIONS = Object.freeze(['check', 'apply']);
 const PUBLISHER_CLEANUP_ACTIONS = Object.freeze(['check', 'prepare', 'apply']);
 const CLEANUP_LOG_SERVICE = 'artifactregistry.googleapis.com';
 // Google runs the cleanup about once a day, so three days hold at least one run.
@@ -326,6 +339,7 @@ async function call(ctx, label, url, {
   }
   const err = new Error(`${label}: HTTP ${response.status}${diagnostic}${said ? ` ${String(said).slice(0, 300)}` : ''}`);
   err.status = response.status;
+  err.providerCode = body.ErrorCode;
   err.needsHelp = transientStatus(response.status) || (visibleAfterCreate && response.status === 404);
   throw err;
 }
@@ -560,7 +574,7 @@ async function putClientSecret(ctx, id, value) {
 }
 
 /** Write one record in CCM's zone, under this site's own name and nowhere else. */
-async function dnsRecord(ctx, { type, name, content }) {
+async function dnsRecord(ctx, { type, name, content, priority }) {
   const host = name.replace(/\.$/, '').toLowerCase();
   const value = content.replace(/\.$/, '').replaceAll('"', '');
   if (host !== ctx.domain && !host.endsWith(`.${ctx.domain}`)) {
@@ -589,7 +603,7 @@ async function dnsRecord(ctx, { type, name, content }) {
     }
     return false;
   }
-  const json = { type, name: host, content: value, ttl: 300, proxied: false };
+  const json = { type, name: host, content: value, ttl: 300, proxied: false, ...(priority === undefined ? {} : { priority }) };
   if (!owned.some(matches)) {
     // Save the intent before the call: a lost response must remain removable.
     await rememberResources(ctx, { dnsRecords: [...owned, { type, name: host, content: value }] });
@@ -604,6 +618,133 @@ async function dnsRecord(ctx, { type, name, content }) {
   if (!id) throw new Error(`dns: could not confirm ${type} ${host}`);
   await rememberResources(ctx, { dnsRecords: ctx.resources.dnsRecords.map((record) => matches(record) ? { ...record, id } : record) });
   return true;
+}
+
+const zoneRecords = (ctx) => `${CLOUDFLARE}/zones/${ctx.deps.env.CLOUDFLARE_ZONE_ID}/dns_records`;
+const zoneHeaders = (ctx) => ({ Authorization: `Bearer ${ctx.deps.env.CLOUDFLARE_API_TOKEN}` });
+const plainContent = (record) => record.content.replace(/\.$/, '').replaceAll('"', '');
+
+/** Every record at the site's own name. */
+async function hostRecords(ctx) {
+  const query = new URLSearchParams({ name: ctx.domain, per_page: '100' });
+  const { result = [] } = await call(ctx, `dns: read ${ctx.domain}`, `${zoneRecords(ctx)}?${query}`, { headers: zoneHeaders(ctx) });
+  return result.filter((record) => record.name === ctx.domain);
+}
+
+/**
+ * Replace records at the site's own name in one Cloudflare transaction, so the
+ * name always has an address. The records to add are saved before the call,
+ * and the removed ones leave the inventory only after it.
+ */
+async function swapRecords(ctx, remove, add) {
+  const wanted = add.map(({ type, content }) => ({ type, name: ctx.domain, content }));
+  const same = (a, b) => a.type === b.type && a.name === b.name && plainContent(a) === plainContent(b);
+  const owned = ctx.resources.dnsRecords || [];
+  await rememberResources(ctx, { dnsRecords: [...owned, ...wanted.filter((record) => !owned.some((other) => same(other, record)))] });
+  const records = await createAndRead(
+    () => call(ctx, `dns: replace the records of ${ctx.domain}`, `${zoneRecords(ctx)}/batch`, {
+      method: 'POST', headers: zoneHeaders(ctx),
+      json: { deletes: remove.map(({ id }) => ({ id })), posts: wanted.map((record) => ({ ...record, ttl: 300, proxied: false })) },
+    }),
+    () => hostRecords(ctx),
+  );
+  if (remove.some(({ id }) => records.some((record) => record.id === id))
+    || !wanted.every((record) => records.some((other) => same(other, record)))) {
+    throw new Error(`dns: could not confirm the new records of ${ctx.domain}`);
+  }
+  await rememberResources(ctx, {
+    dnsRecords: ctx.resources.dnsRecords
+      .filter((record) => !remove.some((gone) => same(gone, record)))
+      .map((record) => (wanted.some((other) => same(other, record)) ? { ...record, id: records.find((other) => same(other, record)).id } : record)),
+  });
+}
+
+/**
+ * Point the site's name at Firebase Hosting with records that leave room for a
+ * mail server record. Without a CNAME, the TXT record tells Hosting which site
+ * owns the name.
+ * @returns {Promise<boolean>} whether it changed a record
+ */
+async function pointAtHosting(ctx) {
+  const cnames = (await hostRecords(ctx)).filter((record) => record.type === 'CNAME');
+  const add = [{ type: 'A', content: HOSTING_ADDRESS }, { type: 'TXT', content: `hosting-site=${ctx.site}` }];
+  if (cnames.length) {
+    await swapRecords(ctx, cnames, add);
+    return true;
+  }
+  let changed = false;
+  for (const record of add) changed = await dnsRecord(ctx, { ...record, name: ctx.domain }) || changed;
+  // A swap whose answer was lost left its CNAME in the inventory.
+  await rememberResources(ctx, { dnsRecords: (ctx.resources.dnsRecords || []).filter((record) => !(record.type === 'CNAME' && record.name === ctx.domain)) });
+  return changed;
+}
+
+/** Stop when another mail service has a record at the site's name. An operator put it there, so an operator removes it. */
+function refuseOtherMailServer(ctx, records) {
+  const other = records.filter((record) => record.type === 'MX' && plainContent(record).toLowerCase() !== MAIL_SERVER);
+  if (other.length) {
+    throw new Error(`mail: ${ctx.domain} has a mail server record for another service (${other.map(plainContent).join(', ')}). Remove it in Cloudflare, then run this again`);
+  }
+}
+
+/**
+ * Let `hello@<site>` receive mail through the site's own Postmark server.
+ * Postmark reads the MX record before it accepts the domain, so the record goes
+ * first. When Postmark does not accept the domain, the record goes away again:
+ * the form checks take a host with an MX record for one that receives mail.
+ * @returns {Promise<boolean>} whether it changed something
+ */
+async function receiveMail(ctx, { serverToken, basicAuth }) {
+  const { domain } = ctx;
+  const records = await hostRecords(ctx);
+  refuseOtherMailServer(ctx, records);
+  if (records.some((record) => record.type === 'CNAME')) throw new Error(`mail: ${domain} is a CNAME, so it cannot hold a mail server record`);
+
+  const hook = new URL(functionUrl(ctx, 'receiveSiteMail'));
+  const separator = basicAuth.indexOf(':');
+  hook.username = basicAuth.slice(0, separator);
+  hook.password = basicAuth.slice(separator + 1);
+  const wanted = { InboundHookUrl: hook.href, InboundDomain: domain, InboundSpamThreshold: MAIL_SPAM_LIMIT, RawEmailEnabled: false };
+  // Quiet: the webhook address holds a password.
+  const read = () => postmarkServer(ctx, serverToken, 'read the mail server', '/server', { quiet: true });
+  const server = await read();
+  const had = records.some((record) => record.type === 'MX');
+  if (had && Object.entries(wanted).every(([key, value]) => server[key] === value)) return false;
+  if (server.InboundDomain && server.InboundDomain !== domain) throw new Error(`mail: the mail server already receives for ${server.InboundDomain}`);
+
+  try {
+    await dnsRecord(ctx, { type: 'MX', name: domain, content: MAIL_SERVER, priority: 10 });
+    for (let poll = 1; ; poll += 1) {
+      try {
+        await postmarkServer(ctx, serverToken, 'turn on receiving', '/server', { method: 'PUT', json: wanted, quiet: true });
+        break;
+      } catch (err) {
+        if (err.providerCode !== MX_NOT_FOUND || poll >= POSTMARK_POLLS) throw err;
+        await ctx.deps.sleep(POSTMARK_WAIT_MS);
+      }
+    }
+    const saved = await read();
+    const savedHook = URL.canParse(saved.InboundHookUrl) ? new URL(saved.InboundHookUrl) : {};
+    if (saved.InboundDomain !== domain || savedHook.host !== hook.host || savedHook.pathname !== hook.pathname) {
+      throw new Error('mail: Postmark did not confirm the domain and the webhook');
+    }
+  } catch (err) {
+    if (!had) await removeMailRecord(ctx, err);
+    throw err;
+  }
+  return true;
+}
+
+/** Take the MX record away after a failure. `cause` says why in the error when that fails too. */
+async function removeMailRecord(ctx, cause) {
+  try {
+    for (const { id } of (await hostRecords(ctx)).filter((record) => record.type === 'MX' && plainContent(record) === MAIL_SERVER)) {
+      await call(ctx, `dns: remove MX ${ctx.domain}`, `${zoneRecords(ctx)}/${id}`, { method: 'DELETE', headers: zoneHeaders(ctx), allow: [404] });
+    }
+    await rememberResources(ctx, { dnsRecords: (ctx.resources.dnsRecords || []).filter((record) => !(record.type === 'MX' && record.name === ctx.domain)) });
+  } catch (err) {
+    throw new Error(`${cause.message}. The MX record of ${ctx.domain} is still there (${err.message}), so the address looks usable but takes no mail. Remove the record in Cloudflare`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -978,10 +1119,13 @@ async function stepWebAddress(ctx) {
     await google(ctx, 'add the web address', `${domains}?customDomainId=${domain}`, { method: 'POST', json: {} });
     notes.push('added the web address');
   }
+  if (await pointAtHosting(ctx)) notes.push('pointed the web address at Hosting');
   for (let poll = 0; poll < CERT_POLLS; poll += 1) {
     custom = await google(ctx, 'read the web address', `${domains}/${domain}`, { allow: [404] });
     if (custom) {
       for (const record of requiredRecords(custom)) {
+        // Hosting asks for a CNAME at the site's own name. pointAtHosting wrote what replaces it.
+        if (record.type === 'CNAME' && record.name.replace(/\.$/, '').toLowerCase() === domain) continue;
         if (await dnsRecord(ctx, record)) notes.push(`wrote ${record.type} ${record.name}`);
       }
       if (custom.hostState === 'HOST_ACTIVE') {
@@ -1172,6 +1316,17 @@ async function stepMailWebhooks(ctx) {
       });
       notes.push(`updated the ${stream} webhook`);
     }
+  }
+  try {
+    if (await receiveMail(ctx, { serverToken, basicAuth })) notes.push(`turned on mail to ${senderAddress(ctx.name)}`);
+    await rememberResources(ctx, { mailReceiving: 'done' });
+  } catch (err) {
+    if (err instanceof ProvisionWorkRequired) throw err;
+    // The site works without it, and the forms keep refusing the address.
+    await rememberResources(ctx, { mailReceiving: 'failed' });
+    ctx.deps.log.error('provision-client: the site address receives no mail:', err.message);
+    await notifyBuildOperator(ctx, 'mail-not-receiving', { failedStep: 'mail-webhooks', problem: err.message });
+    notes.push('the site address receives no mail yet');
   }
   return summary(notes);
 }
@@ -3235,6 +3390,124 @@ async function addressLogRule({ appId, action, deps }) {
   }
 }
 
+/** The website's answer, by name or straight from Hosting's address. */
+async function websiteStatus(ctx, address) {
+  try {
+    if (address) return await ctx.deps.statusAt(address, ctx.domain);
+    const response = await ctx.deps.fetch(`https://${ctx.domain}/`, { redirect: 'manual', signal: AbortSignal.timeout(HTTPS_PROBE_MS) });
+    await response.body?.cancel();
+    return response.status;
+  } catch {
+    return 0;
+  }
+}
+
+/** Whether visitors get the website and Hosting still accepts the name. */
+async function websiteWorks(ctx, before) {
+  const custom = await google(ctx, 'read the web address', `${HOSTING}/projects/${ctx.projectId}/sites/${ctx.site}/customDomains/${ctx.domain}`);
+  return custom.hostState === 'HOST_ACTIVE' && custom.ownershipState === 'OWNERSHIP_ACTIVE' && !custom.issues?.length
+    && await websiteStatus(ctx) === before && await websiteStatus(ctx, HOSTING_ADDRESS) === before;
+}
+
+/**
+ * Change the CNAME of a live site to an A record, and put it back when the
+ * website stops working. `swap` is saved in `resources.mailSwap` until one of
+ * the two is done, so the next run can finish a run that stopped between them.
+ */
+async function moveOffCname(ctx, swap) {
+  await rememberResources(ctx, { mailSwap: swap });
+  let reason = 'the website or its Hosting state is not right';
+  try {
+    await pointAtHosting(ctx);
+    // The old record can stay in DNS caches for its whole time to live.
+    await ctx.deps.sleep(CNAME_TTL_MS);
+    for (let poll = 0; poll < WEBSITE_POLLS; poll += 1) {
+      const works = await websiteWorks(ctx, swap.before).catch((err) => {
+        reason = err.message;
+        return false;
+      });
+      if (works) {
+        await rememberResources(ctx, { mailSwap: null });
+        return;
+      }
+      await ctx.deps.sleep(MINUTE);
+    }
+  } catch (err) {
+    reason = err.message;
+  }
+  const records = await hostRecords(ctx);
+  if (!records.some((record) => record.type === 'CNAME')) {
+    const ours = records.filter((record) => (record.type === 'A' && record.content === HOSTING_ADDRESS)
+      || (record.type === 'TXT' && plainContent(record) === `hosting-site=${ctx.site}`)
+      || (record.type === 'MX' && plainContent(record) === MAIL_SERVER));
+    await swapRecords(ctx, ours, [{ type: 'CNAME', content: swap.cname }]);
+  }
+  await rememberResources(ctx, { mailSwap: null });
+  throw new Error(`${reason}. The CNAME is back, and the website answers ${await websiteStatus(ctx) || 'nothing'}`);
+}
+
+/**
+ * Turn on mail to the address of one completed site (docs/DEPLOY_RUNBOOK.md
+ * §12.3.1). `check` only reads, and says what `apply` would change.
+ * @returns {Promise<number>} the exit code
+ */
+async function siteMail({ appId, action, deps }) {
+  const { log } = deps;
+  const { code, ctx } = await builtClient('site mail', appId, deps);
+  if (!ctx) return code;
+  const label = `site mail: request ${appId}`;
+  try {
+    const { region } = await publisherTarget(ctx, 'site mail');
+    const { domain, site } = ctx.resources;
+    if (!site || !domain || domain !== siteAddress(siteNameOf(ctx.app))) throw new Error('the build record does not hold this site\'s address');
+    Object.assign(ctx, { region, domain, site, clientSecrets: deps.clientSecrets(ctx.projectId) });
+
+    const records = await hostRecords(ctx);
+    refuseOtherMailServer(ctx, records);
+    const cname = records.find((record) => record.type === 'CNAME');
+    const [before, direct] = [await websiteStatus(ctx), await websiteStatus(ctx, HOSTING_ADDRESS)];
+    const hook = await deps.fetch(functionUrl(ctx, 'receiveSiteMail'), { signal: AbortSignal.timeout(HTTPS_PROBE_MS) });
+    const config = deps.clientDb(ctx.projectId).collection('config');
+    const [mail, bootstrap] = await Promise.all(['mail', 'bootstrap'].map(async (id) => (await config.doc(id).get()).data()));
+    const owners = ownersOf(bootstrap).length;
+    const [serverToken, basicAuth] = await Promise.all(['EMAIL_PROVIDER_API_KEY', 'EMAIL_WEBHOOK_BASIC_AUTH'].map((id) => ctx.clientSecrets.readSecret(id)));
+
+    log.log(`${label} website ${before || 'no answer'}, from Hosting's address ${direct || 'no answer'}`);
+    log.log(`${label} records at ${domain}: ${records.map((record) => record.type).sort().join(', ') || 'none'}`);
+    log.log(`${label} mail goes to ${mail?.recipients?.length ? `${mail.recipients.length} addresses from Event settings` : `the Owners (${owners})`}`);
+    const stopped = ctx.resources.mailSwap;
+    const problems = [
+      // A run that stopped in the middle is finished or undone, whatever the website answers now.
+      ...(stopped || (before >= 200 && before < 400) ? [] : ['the website does not answer']),
+      ...(stopped || direct === before ? [] : ['Hosting\'s address does not give the same website']),
+      ...(hook.status === 405 ? [] : [`receiveSiteMail answers ${hook.status}, not 405. Deploy the site first`]),
+      ...(owners ? [] : ['the site has no Owner to get the mail']),
+      ...(serverToken && basicAuth?.includes(':') ? [] : ['the mail secrets are missing']),
+    ];
+    if (problems.length) throw new Error(problems.join('; '));
+    if (action === 'check') {
+      if (stopped) log.log(`${label} an earlier run stopped in the middle. apply finishes it, or puts the CNAME back when the website does not work`);
+      log.log(`${label} ready. apply ${cname ? 'changes the CNAME to an A and a TXT record, then ' : ''}sets the MX record, the Postmark inbound domain and the webhook where they are missing`);
+      return 0;
+    }
+
+    const swap = stopped || (cname && { cname: plainContent(cname), before });
+    if (swap) {
+      await moveOffCname(ctx, swap);
+      log.log(`${label} the CNAME is now an A record, and the website works`);
+    }
+    const changed = await receiveMail(ctx, { serverToken, basicAuth });
+    await rememberResources(ctx, { mailReceiving: 'done' });
+    const after = await websiteStatus(ctx);
+    if (after !== (swap || { before }).before) throw new Error(`mail is on, but the website now answers ${after || 'nothing'}`);
+    log.log(`${label} ${changed ? 'mail is on' : 'mail was already on'}. Website ${after}`);
+    return 0;
+  } catch (err) {
+    log.error(`${label} failed:`, err.message);
+    return 1;
+  }
+}
+
 /**
  * Turn on the publisher image cleanup for one completed client
  * (docs/DEPLOY_RUNBOOK.md §9.4). `check` only reads. `prepare` sets the policy
@@ -3392,10 +3665,14 @@ function parseArgs(argv) {
       args.addressLogRule = named ? argv[i + 1] : 'check';
       if (!ADDRESS_LOG_RULE_ACTIONS.includes(args.addressLogRule)) return null;
       if (named) i += 1;
+    } else if (argv[i] === '--site-mail') {
+      args.siteMail = argv[i + 1] || '';
+      if (!SITE_MAIL_ACTIONS.includes(args.siteMail)) return null;
+      i += 1;
     }
     else return null;
   }
-  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher, args.connectStripe, args.connectStripeStopped, args.publisherCleanup, args.editorRemoval, args.addressLogRule].filter(Boolean).length;
+  const syncs = [args.syncAccess, args.syncEventMount, args.syncPublisher, args.connectStripe, args.connectStripeStopped, args.publisherCleanup, args.editorRemoval, args.addressLogRule, args.siteMail].filter(Boolean).length;
   return APP_ID_RE.test(args.appId)
     && !(args.guardAttempt && (args.testMode || args.markStopped || syncs > 0))
     && !(args.checkCapacity && (args.guardAttempt || args.testMode || args.markStopped || syncs > 0))
@@ -3420,6 +3697,13 @@ function realDeps(env) {
     env,
     fetch: globalThis.fetch,
     getAccessToken: () => credential.getAccessToken(),
+    // One web server's answer for a site, whatever DNS says about the name.
+    statusAt: (address, host) => new Promise((resolve, reject) => {
+      https.get({ host: address, servername: host, path: '/', headers: { Host: host }, timeout: HTTPS_PROBE_MS }, (response) => {
+        response.resume();
+        resolve(response.statusCode);
+      }).on('timeout', function stop() { this.destroy(new Error('no answer')); }).on('error', reject);
+    }),
     sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
     now: Date.now,
     log: console,
@@ -3454,7 +3738,7 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher | --connect-stripe | --connect-stripe-stopped | --publisher-cleanup check|prepare|apply | --editor-removal check|apply | --address-log-rule [check|apply]] | --sync-teams | --sync-owners');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --sync-access | --sync-event-mount | --sync-publisher | --connect-stripe | --connect-stripe-stopped | --publisher-cleanup check|prepare|apply | --editor-removal check|apply | --address-log-rule [check|apply] | --site-mail check|apply] | --sync-teams | --sync-owners');
     return 2;
   }
   const deps = makeDeps(env);
@@ -3475,6 +3759,7 @@ async function main(argv = process.argv.slice(2), env = process.env, makeDeps = 
   if (args.publisherCleanup) return publisherCleanup({ appId: args.appId, action: args.publisherCleanup, deps });
   if (args.editorRemoval) return editorRemoval({ appId: args.appId, action: args.editorRemoval, deps });
   if (args.addressLogRule) return addressLogRule({ appId: args.appId, action: args.addressLogRule, deps });
+  if (args.siteMail) return siteMail({ appId: args.appId, action: args.siteMail, deps });
   return provision({ appId: args.appId, testMode: args.testMode, deps });
 }
 
@@ -3488,4 +3773,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, connectStripe, connectStripeStopped, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, requiredRecords, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };
+module.exports = { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, connectStripe, connectStripeStopped, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, requiredRecords, siteMail, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams };

@@ -20,7 +20,7 @@ const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember, withdrawInvite } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
 const { getTeam } = require('../console/functions/src/organizations.cjs');
-const { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, connectStripe, connectStripeStopped, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
+const { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addressLogRule, brandingProblem, checkProvisionCapacity, connectStripe, connectStripeStopped, editorRemoval, guardProvisionAttempt, main, markStopped, parseArgs, provision, publisherCleanup, siteMail, syncAccess, syncEventMount, syncOwners, syncPublisher, syncTeams } = require('./provision-client.cjs');
 const { PUBLISHER_POLICIES } = require('./lib/release-retention.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
@@ -94,6 +94,12 @@ function fakeCloud(options = {}) {
     streams: [{ ID: 'outbound', MessageStreamType: 'Transactional' }],
     webhooks: [],
     nextWebhookId: 1,
+    inbound: { InboundHookUrl: '', InboundDomain: '', InboundSpamThreshold: 0, RawEmailEnabled: false },
+    inboundRefusals: [],
+    website: 404,
+    direct: null,
+    functionStatus: 405,
+    nextDnsId: 0,
     mailDomain: null,
     endpoints: [...(options.endpoints || [])],
     stripeToken: options.stripeToken ?? STRIPE_TOKEN,
@@ -130,10 +136,10 @@ function fakeCloud(options = {}) {
 
   function domainView() {
     const need = [
-      { type: 'A', domainName: `${DOMAIN}.`, rdata: '192.0.2.1', requiredAction: 'ADD' },
+      { type: 'CNAME', domainName: `${DOMAIN}.`, rdata: `${PROJECT}.web.app.`, requiredAction: 'ADD' },
       { type: 'TXT', domainName: `_acme-challenge.${DOMAIN}.`, rdata: '"cert-proof"', requiredAction: 'ADD' },
     ];
-    const live = !state.certNever && hasDns('A', DOMAIN) && hasDns('TXT', `_acme-challenge.${DOMAIN}`);
+    const live = !state.certNever && (hasDns('A', DOMAIN) || hasDns('CNAME', DOMAIN)) && hasDns('TXT', `_acme-challenge.${DOMAIN}`);
     return {
       hostState: state.hostState || (live ? 'HOST_ACTIVE' : 'HOST_UNHOSTED'),
       ownershipState: state.ownershipState || 'OWNERSHIP_ACTIVE',
@@ -388,10 +394,24 @@ function fakeCloud(options = {}) {
     if (method === 'GET') {
       const type = url.searchParams.get('type');
       const name = url.searchParams.get('name');
-      return answer({ result: state.dns.filter((r) => r.type === type && r.name === name) });
+      return answer({ result: state.dns.filter((r) => (!type || r.type === type) && r.name === name) });
+    }
+    // Cloudflare refuses a record beside a CNAME.
+    const collides = (records) => records.some((r) => r.type === 'CNAME' && records.some((other) => other !== r && other.name === r.name));
+    if (url.pathname.endsWith('/batch')) {
+      const next = state.dns.filter((r) => !body.deletes.some(({ id }) => id === r.id))
+        .concat(body.posts.map((post) => ({ id: `r${state.nextDnsId++}`, ...post })));
+      if (collides(next)) return answer({ errors: [{ message: 'a CNAME is in the way' }] }, 400);
+      state.dns = next;
+      return answer({ result: {} });
+    }
+    if (method === 'DELETE') {
+      state.dns = state.dns.filter((r) => !url.pathname.endsWith(`/${r.id}`));
+      return answer({ result: {} });
     }
     if (method === 'POST') {
-      const record = { id: `r${state.dns.length}`, ...body };
+      const record = { id: `r${state.nextDnsId++}`, ...body };
+      if (collides([...state.dns, record])) return answer({ errors: [{ message: 'a CNAME is in the way' }] }, 400);
       state.dns.push(record);
       return answer({ result: record });
     }
@@ -427,6 +447,16 @@ function fakeCloud(options = {}) {
         return answer({ ID: body.ID });
       }
       return answer({ MessageStreams: state.streams });
+    }
+    if (p === '/server') {
+      if (headers['X-Postmark-Server-Token'] !== 'server-token') return answer({ Message: 'bad server token' }, 401);
+      if (method === 'PUT') {
+        const refused = state.inboundRefusals.shift();
+        if (refused) return answer({ ErrorCode: refused, Message: `refused ${body.InboundHookUrl}` }, 422);
+        if (!state.dns.some((r) => r.type === 'MX' && r.name === body.InboundDomain && r.content === 'inbound.postmarkapp.com' && r.priority === 10)) return answer({ ErrorCode: 610 }, 422);
+        Object.assign(state.inbound, body);
+      }
+      return answer({ ID: 3, ...state.inbound });
     }
     if (headers['X-Postmark-Account-Token'] !== ENV.POSTMARK_ACCOUNT_TOKEN) return answer({ Message: 'bad account token' }, 401);
     if (p === '/servers') {
@@ -580,8 +610,9 @@ function fakeCloud(options = {}) {
     }
     if (url.host === DOMAIN) {
       if (!state.httpsServing) throw new TypeError('fetch failed');
-      return answer({}, 404);
+      return answer({}, typeof state.website === 'function' ? state.website() : state.website);
     }
+    if (url.host.endsWith('.cloudfunctions.net')) return answer({}, state.functionStatus);
     let response = null;
     if (url.host.endsWith('.googleapis.com')) response = googleRoute(url, method, body, headers);
     else if (url.host === 'api.cloudflare.com') response = cloudflareRoute(url, method, body, headers);
@@ -631,6 +662,10 @@ function setup({ app = {}, cloud = {}, secrets, accounts, branding = '  branding
     fetch: fake.fetch,
     getAccessToken: async () => ({ access_token: 'gcp-token' }),
     sleep: async () => {},
+    statusAt: async (address, host) => {
+      assert.deepEqual([address, host], ['199.36.158.100', DOMAIN]);
+      return fake.state.direct ?? (typeof fake.state.website === 'function' ? fake.state.website() : fake.state.website);
+    },
     now: () => fake.state.clock,
     log: { ...quietLog(), log() {}, warn() {} },
     db,
@@ -1057,7 +1092,9 @@ test('the web address goes through v1beta1 and the zone, and sign-in allows it',
   assert.deepEqual(
     fake.state.dns.map((r) => [r.type, r.name, r.content]).sort(),
     [
-      ['A', DOMAIN, '192.0.2.1'],
+      ['A', DOMAIN, '199.36.158.100'],
+      ['MX', DOMAIN, 'inbound.postmarkapp.com'],
+      ['TXT', DOMAIN, `hosting-site=${PROJECT}`],
       ['CNAME', `pm-bounces.${DOMAIN}`, 'pm.mtasv.net'],
       ['TXT', `_acme-challenge.${DOMAIN}`, 'cert-proof'],
       ['TXT', `_dmarc.${DOMAIN}`, 'v=DMARC1; p=none; rua=mailto:info@eventrunner.org'],
@@ -1212,7 +1249,7 @@ test('a record for this site alone: a name outside it is refused', async () => {
   };
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   assert.match(fake.db.read('console_builds/a1').error, /refused a record outside/);
-  assert.equal(fake.state.dns.length, 0);
+  assert.ok(fake.state.dns.every((record) => record.name === DOMAIN));
 });
 
 test('email gets a server, its streams and webhooks, and a verified sender', async () => {
@@ -1239,11 +1276,16 @@ test('email gets a server, its streams and webhooks, and a verified sender', asy
   assert.equal(sender.domainVerifiedDomain, DOMAIN);
 });
 
+/** What a step reads from a finished build. */
+const builtResources = (fake) => ({
+  domain: DOMAIN, name: 'nclocal', resources: fake.db.read('console_builds/a1').resources, recordRef: fake.db.doc('console_builds/a1'),
+});
+
 test('mail webhook reruns reconcile auth and triggers in place and leave unrelated hooks alone', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const step = STEPS.find((entry) => entry.id === 'mail-webhooks');
-  const ctx = { projectId: PROJECT, region: 'us-central1', clientSecrets: fake.clientSecrets, deps: fake.deps };
+  const ctx = { projectId: PROJECT, region: 'us-central1', clientSecrets: fake.clientSecrets, deps: fake.deps, ...builtResources(fake) };
   const originalIds = fake.state.webhooks.map((hook) => hook.ID);
   const outbound = fake.state.webhooks.find((hook) => hook.MessageStream === 'outbound');
   outbound.HttpAuth = { Username: 'old-user', Password: 'old-password' };
@@ -1258,7 +1300,8 @@ test('mail webhook reruns reconcile auth and triggers in place and leave unrelat
   fake.clientSecrets.store.set('EMAIL_WEBHOOK_BASIC_AUTH', 'current-user:current-password');
   const start = fake.calls.length;
   await step.run(ctx);
-  const edits = fake.calls.slice(start).filter((call) => call.method === 'PUT');
+  assert.equal(new URL(fake.state.inbound.InboundHookUrl).password, 'current-password', 'mail to the site keeps arriving');
+  const edits = fake.calls.slice(start).filter((call) => call.method === 'PUT' && call.url.includes('/webhooks/'));
   assert.deepEqual(edits.map((call) => Number(new URL(call.url).pathname.split('/').at(-1))).sort((a, b) => a - b), [...originalIds, 90].sort((a, b) => a - b));
   assert.ok(edits.every((call) => !('MessageStream' in call.body)), 'provider edits must retain their stream');
   assert.equal(fake.calls.slice(start).filter((call) => call.method === 'POST').length, 0, 'repair must not create duplicate hooks');
@@ -1282,7 +1325,7 @@ test('a rejected webhook edit keeps the existing hook, hides reflected credentia
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const step = STEPS.find((entry) => entry.id === 'mail-webhooks');
-  const ctx = { projectId: PROJECT, region: 'us-central1', clientSecrets: fake.clientSecrets, deps: fake.deps };
+  const ctx = { projectId: PROJECT, region: 'us-central1', clientSecrets: fake.clientSecrets, deps: fake.deps, ...builtResources(fake) };
   const hook = fake.state.webhooks[0];
   hook.Triggers.Delivery.Enabled = false;
   const before = structuredClone(fake.state.webhooks);
@@ -4039,7 +4082,7 @@ for (const host of [DOMAIN, `_dmarc.${DOMAIN}`]) {
     let loseResponse = true;
     fake.deps.fetch = async (url, init) => {
       const response = await fetch(url, init);
-      if (loseResponse && new URL(url).host === 'api.cloudflare.com' && init.method === 'POST' && JSON.parse(init.body).name === host) {
+      if (loseResponse && new URL(url).host === 'api.cloudflare.com' && init.method === 'POST' && JSON.parse(init.body).name === host && JSON.parse(init.body).type !== 'MX') {
         loseResponse = false;
         throw new Error('lost response');
       }
@@ -4051,7 +4094,166 @@ for (const host of [DOMAIN, `_dmarc.${DOMAIN}`]) {
     assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1, 'the retry reaches the later seed failure');
     const saved = fake.db.read('console_builds/a1').resources.dnsRecords.find((r) => r.type === intent.type && r.name === intent.name && r.content === intent.content);
     assert.equal(saved.id, fake.state.dns.find((r) => r.type === intent.type && r.name === intent.name && r.content === intent.content).id);
-    assert.equal(fake.state.dns.filter((record) => record.name === host).length, 1);
+    assert.equal(fake.state.dns.filter((record) => record.name === host && record.type === intent.type && record.content === intent.content).length, 1);
     assert.equal(fake.db.read('console_builds/a1').failedStep, 'seed');
   });
 }
+
+const inventory = (fake) => fake.db.read('console_builds/a1').resources;
+const atHost = (fake) => fake.state.dns.filter((record) => record.name === DOMAIN).map((record) => [record.type, record.content]).sort();
+const MAIL_READY = [['A', '199.36.158.100'], ['MX', 'inbound.postmarkapp.com'], ['TXT', `hosting-site=${PROJECT}`]];
+const OLD_SITE = [['CNAME', `${PROJECT}.web.app`]];
+
+test("a new site's own address receives mail through its Postmark server, and the password stays out of the log", async () => {
+  const fake = setup();
+  const lines = capture(fake);
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(atHost(fake), MAIL_READY);
+  assert.equal(fake.state.inbound.InboundDomain, DOMAIN);
+  assert.equal(fake.state.inbound.InboundSpamThreshold, 30);
+  const hook = new URL(fake.state.inbound.InboundHookUrl);
+  assert.equal(hook.pathname, '/receiveSiteMail');
+  assert.equal(`${hook.username}:${hook.password}`, await fake.clientSecrets.readSecret('EMAIL_WEBHOOK_BASIC_AUTH'));
+  assert.equal(inventory(fake).mailReceiving, 'done');
+  assert.ok(inventory(fake).dnsRecords.some((record) => record.type === 'MX' && record.id), 'a deletion can find the record');
+  assert.ok(!lines.join().includes(hook.password));
+});
+
+test('Postmark that does not see the MX record yet is asked again', async () => {
+  const fake = setup();
+  fake.state.inboundRefusals = [610, 610];
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(inventory(fake).mailReceiving, 'done');
+});
+
+test('a refused inbound domain leaves no MX record, finishes the site and alerts the operators', async () => {
+  const fake = setup();
+  const lines = capture(fake);
+  fake.state.inboundRefusals = [602];
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(atHost(fake), MAIL_READY.filter(([type]) => type !== 'MX'));
+  assert.ok(!inventory(fake).dnsRecords.some((record) => record.type === 'MX'));
+  assert.equal(inventory(fake).mailReceiving, 'failed');
+  const alert = fake.mailer.sent.find((mail) => mail.noticeKind === 'mail-not-receiving');
+  assert.match(alert.problem, /HTTP 422/);
+  const password = (await fake.clientSecrets.readSecret('EMAIL_WEBHOOK_BASIC_AUTH')).split(':')[1];
+  assert.ok(!(lines.join() + alert.problem).includes(password));
+
+  fake.state.website = 200;
+  assert.equal(await siteMail({ appId: 'a1', action: 'apply', deps: fake.deps }), 0, lines.join('\n'));
+  assert.equal(inventory(fake).mailReceiving, 'done');
+});
+
+test("another service's mail server record stops the mail setup and stays", async () => {
+  const fake = setup();
+  fake.state.dns.push({ id: 'other', type: 'MX', name: DOMAIN, content: 'route1.mx.cloudflare.net', priority: 5 });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.match(fake.mailer.sent.find((mail) => mail.noticeKind === 'mail-not-receiving').problem, /another service \(route1\.mx\.cloudflare\.net\)\. Remove it in Cloudflare/);
+  assert.equal(fake.state.inbound.InboundDomain, '');
+  assert.ok(fake.state.dns.some((record) => record.id === 'other'));
+});
+
+/** A site from before this change: a CNAME at its name, and no inbound mail. */
+async function siteWithCname() {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  fake.state.dns = [...fake.state.dns.filter((record) => record.name !== DOMAIN), { id: 'cname', type: 'CNAME', name: DOMAIN, content: `${PROJECT}.web.app`, proxied: false }];
+  const { mailReceiving, ...resources } = inventory(fake);
+  await fake.db.doc('console_builds/a1').update({ resources: {
+    ...resources, dnsRecords: [...resources.dnsRecords.filter((record) => record.name !== DOMAIN), { type: 'CNAME', name: DOMAIN, content: `${PROJECT}.web.app`, id: 'cname' }],
+  } });
+  Object.assign(fake.state.inbound, { InboundHookUrl: '', InboundDomain: '', InboundSpamThreshold: 0 });
+  fake.state.website = 200;
+  fake.lines = capture(fake);
+  fake.before = fake.calls.length;
+  return fake;
+}
+const run = (fake, action) => siteMail({ appId: 'a1', action, deps: fake.deps });
+
+test('the site mail check writes nothing, and apply changes the CNAME and turns mail on', async () => {
+  const fake = await siteWithCname();
+  assert.equal(await main(['--application', 'a1', '--site-mail', 'check'], fake.deps.env, () => fake.deps), 0, fake.lines.join('\n'));
+  assert.deepEqual(writesOf(fake.calls.slice(fake.before)), []);
+  assert.match(fake.lines.join('\n'), /mail goes to the Owners \(\d+\)[\s\S]*ready\. apply changes the CNAME/);
+  assert.ok(!fake.lines.join().includes('@'), 'the public log names no address');
+
+  assert.equal(await run(fake, 'apply'), 0, fake.lines.join('\n'));
+  assert.deepEqual(atHost(fake), MAIL_READY);
+  assert.equal(fake.state.inbound.InboundDomain, DOMAIN);
+  assert.deepEqual(inventory(fake).dnsRecords.filter((record) => record.name === DOMAIN).map((record) => record.type).sort(), ['A', 'MX', 'TXT']);
+
+  const after = fake.calls.length;
+  assert.equal(await run(fake, 'apply'), 0);
+  assert.deepEqual(writesOf(fake.calls.slice(after)), [], 'a second run changes nothing');
+});
+
+test('apply puts the CNAME back when the website stops working, and turns no mail on', async () => {
+  const fake = await siteWithCname();
+  fake.state.website = () => (fake.state.dns.some((record) => record.type === 'CNAME' && record.name === DOMAIN) ? 200 : 503);
+  assert.equal(await run(fake, 'apply'), 1);
+  assert.deepEqual(atHost(fake), OLD_SITE);
+  assert.deepEqual(inventory(fake).dnsRecords.filter((record) => record.name === DOMAIN).map((record) => record.type), ['CNAME']);
+  assert.equal(fake.state.inbound.InboundDomain, '');
+  assert.match(fake.lines.join('\n'), /The CNAME is back, and the website answers 200/);
+});
+
+test('apply puts the CNAME back when Hosting no longer accepts the name', async () => {
+  const fake = await siteWithCname();
+  fake.state.ownershipState = 'OWNERSHIP_MISSING';
+  assert.equal(await run(fake, 'apply'), 1);
+  assert.deepEqual(atHost(fake), OLD_SITE);
+});
+
+test('apply changes nothing when a check before it fails', async () => {
+  for (const [state, reason] of [
+    [{ website: 503 }, /the website does not answer/],
+    [{ direct: 404 }, /does not give the same website/],
+    [{ functionStatus: 404 }, /receiveSiteMail answers 404, not 405\. Deploy the site first/],
+  ]) {
+    const fake = await siteWithCname();
+    Object.assign(fake.state, state);
+    assert.equal(await run(fake, 'apply'), 1);
+    assert.match(fake.lines.join('\n'), reason);
+    assert.deepEqual(writesOf(fake.calls.slice(fake.before)), []);
+  }
+  const foreign = await siteWithCname();
+  foreign.state.dns = foreign.state.dns.filter((record) => record.id !== 'cname')
+    .concat({ id: 'other', type: 'MX', name: DOMAIN, content: 'route1.mx.cloudflare.net' });
+  assert.equal(await run(foreign, 'check'), 1);
+  assert.match(foreign.lines.join('\n'), /Remove it in Cloudflare, then run this again/);
+});
+
+test('a swap that cannot be confirmed is undone, by this run or by the next one', async () => {
+  const fake = await siteWithCname();
+  const { fetch } = fake.deps;
+  let swapped = false;
+  fake.deps.fetch = async (url, init = {}) => {
+    if (swapped && url.includes('/dns_records?')) return answer({}, 503);
+    const response = await fetch(url, init);
+    swapped ||= url.endsWith('/batch');
+    return response;
+  };
+  fake.state.website = () => (fake.state.dns.some((record) => record.type === 'CNAME' && record.name === DOMAIN) ? 200 : 503);
+  assert.equal(await run(fake, 'apply'), 1);
+  assert.ok(!atHost(fake).some(([type]) => type === 'CNAME'), 'DNS could not be read, so this run could not undo it');
+
+  fake.deps.fetch = fetch;
+  assert.equal(await run(fake, 'check'), 0, fake.lines.join('\n'));
+  assert.match(fake.lines.join('\n'), /an earlier run stopped in the middle/);
+  assert.equal(await run(fake, 'apply'), 1);
+  assert.deepEqual(atHost(fake), OLD_SITE);
+  assert.equal(inventory(fake).mailSwap, null);
+});
+
+test('a run that stopped before its website check is finished by the next one', async () => {
+  const fake = await siteWithCname();
+  const { sleep } = fake.deps;
+  fake.deps.sleep = () => new Promise(() => {});
+  run(fake, 'apply');
+  while (!atHost(fake).some(([type]) => type === 'A')) await new Promise(setImmediate);
+  await new Promise((resolve) => { setTimeout(resolve, 20); });
+  fake.deps.sleep = sleep;
+  assert.equal(await run(fake, 'apply'), 0, fake.lines.join('\n'));
+  assert.deepEqual(atHost(fake), MAIL_READY);
+  assert.equal(inventory(fake).mailSwap, null);
+});

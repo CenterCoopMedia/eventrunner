@@ -14,6 +14,7 @@
     "processTicketSyncQueue, Stripe connected": 4,
     "publishActiveAnnouncements": 2,
     "runScheduledReminders": 22,
+    "siteMailCheck": 0,
     "webAddressCheck": 1
   },
   "site": {

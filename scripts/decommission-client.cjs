@@ -549,6 +549,8 @@ async function mail(ctx) {
         if (((await postmark(ctx, path, {}, token)).Webhooks || []).some(ours)) throw new Error('mail: a webhook remains');
       }
       try {
+        // Frees the site's address, also when Postmark keeps the server.
+        await postmark(ctx, '/server', { method: 'PUT', json: { InboundDomain: '', InboundHookUrl: '' }, allow: [422] }, token);
         await postmark(ctx, `/servers/${encode(r.postmarkServerId)}`, { method: 'DELETE', allow: [404] });
         if ((await postmarkList(ctx, '/servers', 'Servers')).some((s) => String(s.ID) === String(r.postmarkServerId))) throw new Error('mail: server remains');
       } catch (err) {

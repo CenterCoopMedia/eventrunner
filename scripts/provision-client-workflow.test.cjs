@@ -26,7 +26,7 @@ test('the capacity check runs in the trusted guard before the job that creates s
   assert.match(guard, /environment: provisioning/);
   assert.match(guard, /Refuse to run outside refs\/heads\/main[\s\S]*Authenticate the capacity check[\s\S]*--check-capacity/);
   assert.match(guard, /prepare-functions\.cjs --copy[\s\S]*Install capacity check dependencies/);
-  assert.match(guard, /name: Check capacity before provisioning\n\s+if: \$\{\{ !inputs\.sync_access && !inputs\.sync_event_mount && !inputs\.sync_publisher && !inputs\.publisher_cleanup && !inputs\.editor_removal && !inputs\.address_log_rule \}\}/);
+  assert.match(guard, /name: Check capacity before provisioning\n\s+if: \$\{\{ !inputs\.sync_access && !inputs\.sync_event_mount && !inputs\.sync_publisher && !inputs\.publisher_cleanup && !inputs\.editor_removal && !inputs\.address_log_rule && !inputs\.site_mail \}\}/);
   assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
 });
 
@@ -86,6 +86,20 @@ test('the address log rule runs alone, with one of two known actions', () => {
   assert.equal(run({ ADDRESS_LOG_RULE: 'delete' }), 1);
   for (const other of [{ TEST_MODE: 'true' }, { SYNC_ACCESS: 'true' }, { SYNC_EVENT_MOUNT: 'true' }, { SYNC_PUBLISHER: 'true' }, { PUBLISHER_CLEANUP: 'check' }, { EDITOR_REMOVAL: 'check' }, { PROVISION_ATTEMPT_ID: 'x' }]) {
     assert.equal(run({ ADDRESS_LOG_RULE: 'check', ...other }), 1, Object.keys(other)[0]);
+  }
+});
+
+test('site mail runs alone, with one of two known actions', () => {
+  assert.match(workflow, /site_mail:\s+description: [^\n]+\s+required: false\s+type: string/);
+  assert.match(workflow, /elif \[ -n "\$SITE_MAIL" \]; then\s+node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --site-mail "\$SITE_MAIL"/);
+  const stopped = workflow.match(/- name: Record a run that stopped([\s\S]*?)(?=\n\n {2}sync-owners:)/)?.[1] || '';
+  assert.ok(stopped.includes('!inputs.site_mail'));
+  const guard = workflow.match(/- name: Check the application id[\s\S]*?run: \|\n([\s\S]*?)\n {6}- uses:/)[1];
+  const run = (env) => spawnSync('bash', ['-c', guard], { env: { PATH: process.env.PATH, APPLICATION_ID: 'a1', ...env } }).status;
+  for (const action of ['', 'check', 'apply']) assert.equal(run({ SITE_MAIL: action }), 0, action);
+  assert.equal(run({ SITE_MAIL: 'delete' }), 1);
+  for (const other of [{ TEST_MODE: 'true' }, { SYNC_ACCESS: 'true' }, { SYNC_EVENT_MOUNT: 'true' }, { SYNC_PUBLISHER: 'true' }, { PUBLISHER_CLEANUP: 'check' }, { EDITOR_REMOVAL: 'check' }, { ADDRESS_LOG_RULE: 'check' }, { PROVISION_ATTEMPT_ID: 'x' }]) {
+    assert.equal(run({ SITE_MAIL: 'check', ...other }), 1, Object.keys(other)[0]);
   }
 });
 

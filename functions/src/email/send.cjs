@@ -62,8 +62,10 @@ function extrasProblem(message, provider) {
   let total = 0;
   for (const attachment of message.attachments) {
     if (!attachment || typeof attachment !== 'object'
-      || typeof attachment.filename !== 'string' || !ATTACHMENT_NAME_RE.test(attachment.filename)
-      || !ATTACHMENT_TYPES.has(attachment.contentType)
+      || typeof attachment.filename !== 'string'
+      // A forwarded email keeps the files its sender chose.
+      || (message.forwarded !== true
+        && (!ATTACHMENT_NAME_RE.test(attachment.filename) || !ATTACHMENT_TYPES.has(attachment.contentType)))
       || typeof attachment.content !== 'string' || attachment.content.length === 0
       || attachment.content.length % 4 !== 0 || !BASE64_RE.test(attachment.content)) {
       return 'invalid-attachment';
@@ -229,7 +231,8 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
    *   content (base64) }. Either one needs a provider that declares it in
    *   `capabilities`, or the message is refused before any claim. `sendId`
    *   names the announcement send a message belongs to; only the audit row
-   *   keeps it.
+   *   keeps it. `forwarded: true` marks an email that a person sent to the
+   *   site: its attachments can have any type and name (siteMail.cjs).
    * @returns {Promise<object>} EmailSendResult
    */
   /**
@@ -271,7 +274,8 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
         // A copy address and the attachments' names and sizes, when the
         // message had them. The file content never reaches this row.
         ...(message.cc ? { cc: typeof message.cc === 'string' ? message.cc : message.cc.email ?? null } : {}),
-        ...(attachmentSummary(message.attachments) ? { attachments: attachmentSummary(message.attachments) } : {}),
+        // A forwarded email's file names are its sender's words, so they stay out.
+        ...(!message.forwarded && attachmentSummary(message.attachments) ? { attachments: attachmentSummary(message.attachments) } : {}),
         ...(typeof message.sendId === 'string' && message.sendId ? { sendId: message.sendId } : {}),
         // A second record of a send-once message's acceptance, besides its claim.
         ...(message.onceKey ? { onceKey: message.onceKey } : {}),
@@ -286,7 +290,10 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
     }
   }
 
-  /** `onReadOnlySite`: only for the notice before a deletion, which a closed site still owes its Owners. */
+  /**
+   * `onReadOnlySite`: only for mail that a closed site still owes its team, the
+   * notice before a deletion and the mail that people send to the site.
+   */
   async function send(message, { reportPreviousFailure = false, onReadOnlySite = false } = {}) {
     // The final boundary protects every mail caller, including delayed
     // triggers. Refusal must not itself create claims or audit records.

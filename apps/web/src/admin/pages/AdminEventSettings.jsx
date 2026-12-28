@@ -26,6 +26,7 @@ import { contentLanguages } from 'shared/contentLanguages';
 import { ticketing } from '@generated/eventConfig.js';
 import { senderDomainVerified } from 'shared/readiness';
 import { getEventPhase } from 'shared/config';
+import { onSiteHost } from 'shared/siteMail';
 import { eventDaysInDateOrder } from 'shared/config/dayOrder';
 import { VENUE_MAP_RESETTABLE_KEYS } from 'shared/venue';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -51,6 +52,7 @@ import SettingsLayout, { SettingsSection, saveBarCount } from '../components/Set
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
+import SiteMailRecipients from '../components/SiteMailRecipients.jsx';
 import EventCoOrganizerFields from '../components/EventCoOrganizerFields.jsx';
 import { coOrganizerRows, coOrganizersPayload } from '../coOrganizerRows.js';
 import {
@@ -732,7 +734,8 @@ export default function AdminEventSettings() {
     // baseline.current moves only together with a new form value.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form, stampProblems, canEditSender, canEditLifecycle]);
-  const leaveGuard = useUnsavedNavigation(unsaved.count > 0 || saving, { blocked: saving });
+  const [mailUnsaved, setMailUnsaved] = useState(false);
+  const leaveGuard = useUnsavedNavigation(unsaved.count > 0 || saving || mailUnsaved, { blocked: saving });
 
   const setGroup = (group, patch) =>
     setForm((current) => ({ ...current, [group]: { ...current[group], ...patch } }));
@@ -1416,6 +1419,9 @@ export default function AdminEventSettings() {
                 error={errorFor('sender.replyTo')}
                 readOnly={!canEditSender}
               />
+              {onSiteHost(eventConfig?.sender?.email) ? (
+                <SiteMailRecipients address={eventConfig.sender.email} onUnsaved={setMailUnsaved} />
+              ) : null}
             </div>
           </Panel>
           <Panel title="Contacts" description={organization ? 'Who runs the site and where people can ask for help.' : 'Who runs the event and where attendees can ask for help.'}>
