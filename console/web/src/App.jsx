@@ -119,7 +119,7 @@ function Layout() {
             <Outlet />
           </SetupSaveContext.Provider>
         </RouteBoundary>
-        {!buildTracker && helpEmail ? <p className="muted section">{helpName ? `Need a hand? Email ${helpName} at ` : 'Need the hosting team? Email '}<a href={`mailto:${helpEmail}`}>{helpEmail}</a>.</p> : null}
+        {!buildTracker && helpEmail ? <p className="muted section help-line">{helpName ? `Need a hand? Email ${helpName} at ` : 'Need the hosting team? Email '}<a href={`mailto:${helpEmail}`}>{helpEmail}</a>.</p> : null}
       </main>
     </>
   );

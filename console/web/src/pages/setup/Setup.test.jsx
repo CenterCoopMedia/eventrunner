@@ -422,6 +422,23 @@ describe('Setup', () => {
     expect(screen.getByRole('button', { name: /^Next:/ })).toBeEnabled();
   });
 
+  it('goes to the next field with the Next key of a touch keyboard, and sends the step from the last field', async () => {
+    vi.stubGlobal('matchMedia', (media) => ({ media, matches: media === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} }));
+    renderSetup('email');
+    const sender = await screen.findByLabelText('Sender name');
+    const reply = screen.getByLabelText('Reply address');
+    sender.focus();
+    // fireEvent returns false when the key's own action, sending the form, is stopped.
+    expect(fireEvent.keyDown(sender, { key: 'Enter' })).toBe(false);
+    expect(reply).toHaveFocus();
+    expect(fireEvent.keyDown(reply, { key: 'Enter' })).toBe(true);
+  });
+
+  it('keeps Enter as the send key of a desktop keyboard', async () => {
+    renderSetup('email');
+    expect(fireEvent.keyDown(await screen.findByLabelText('Sender name'), { key: 'Enter' })).toBe(true);
+  });
+
   it('turns keyboard help off only for a web address, an email address and the site name', async () => {
     const withHelp = (el) => el.autocomplete !== 'off' && el.getAttribute('spellcheck') !== 'false' && el.getAttribute('autocapitalize') !== 'none';
     const without = [];
