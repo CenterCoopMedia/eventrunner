@@ -187,5 +187,22 @@ test('a phone keeps the tapped field during a save and takes a pasted address wh
   await expect.poll(() => venue.evaluate((field) => field.validationMessage)).toBe('This field holds 1000 characters. The end of your text did not fit.');
   await page.keyboard.press('Backspace');
   expect(await venue.evaluate((field) => field.validationMessage)).toBe('');
+
+  // An email field hides its selection, so a replaced address is not a cut one.
+  await page.goto(`${origin}${SETUP}/email`);
+  const reply = page.getByLabel('Reply address');
+  const paste = async (text) => {
+    await copy(text);
+    await reply.focus();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('ControlOrMeta+V');
+    await expect(reply).toHaveValue(text.slice(0, 1000));
+    // The message, when there is one, follows the paste by one task.
+    await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+    return reply.evaluate((field) => field.validity.customError);
+  };
+  await reply.fill(`${'a'.repeat(600)}@example.org`);
+  expect(await paste(`${'b'.repeat(600)}@example.org`)).toBe(false);
+  expect(await paste(`${'c'.repeat(1100)}@example.org`)).toBe(true);
   await context.close();
 });
