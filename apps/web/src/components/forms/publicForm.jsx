@@ -72,6 +72,11 @@ function FieldError({ id, error, reserve, mark = false }) {
   );
 }
 
+// A phone starts each word of a name with a capital; prose keeps the
+// browser's own capital at the start of a sentence.
+const NAMES = ['name', 'given-name', 'family-name', 'organization', 'organization-title'];
+export const capitalsFor = (autoComplete) => (NAMES.includes(autoComplete) ? 'words' : undefined);
+
 /**
  * A labelled text-ish input. Each field here takes `reserveError`, the
  * longest error it can show, to hold that space before any error appears.
@@ -96,6 +101,7 @@ export function TextField({ label, value, onChange, error, reserveError, hint, t
         <input
           id={id}
           type={type}
+          autoCapitalize={capitalsFor(rest.autoComplete)}
           className={inputClass}
           value={value ?? ''}
           onChange={(event) => onChange(event.target.value)}

@@ -214,6 +214,7 @@ export default function AdminInvoiceSettings() {
         <div className="flex flex-col gap-sm">
           <TextField
             label="Issuer name"
+            autoCapitalize="words"
             value={form.issuerName}
             onChange={(value) => set({ issuerName: value })}
             error={errorFor('issuerName')}
@@ -222,6 +223,7 @@ export default function AdminInvoiceSettings() {
           />
           <TextAreaField
             label="Issuer address"
+            autoCapitalize="words"
             hint="One part of the address on each line."
             rows={4}
             value={form.issuerAddress}

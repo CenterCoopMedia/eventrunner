@@ -505,6 +505,7 @@ export default function Profile() {
             aria-invalid={nameError ? 'true' : undefined}
             aria-describedby={nameError ? 'displayName-error' : undefined}
             autoComplete="name"
+            autoCapitalize="words"
           />
           {nameError ? (
             <p id="displayName-error" role="alert" className="mt-2xs font-data text-caption text-danger">
@@ -545,6 +546,7 @@ export default function Profile() {
               value={form.jobTitle}
               onChange={(e) => setField('jobTitle', e.target.value)}
               autoComplete="organization-title"
+              autoCapitalize="words"
             />
           </div>
         </div>
@@ -560,6 +562,7 @@ export default function Profile() {
             value={form.organization}
             onChange={(e) => setField('organization', e.target.value)}
             autoComplete="organization"
+            autoCapitalize="words"
           />
         </div>
 

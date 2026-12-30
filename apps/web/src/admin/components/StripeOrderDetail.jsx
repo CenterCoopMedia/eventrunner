@@ -104,8 +104,8 @@ export function AttendeeCorrectionFields({ edit, setEdit, opened, busy, onSave }
       onSaveMine={() => { opened.overrule(opened.read.latest); onSave(); }}
       onDiscardMine={() => { if (!opened.read.latest) return; setEdit((previous) => ({ ...previous, ...attendeeOf(opened.read.latest) })); opened.adopt(opened.read.latest); }}
     />
-    <TextField label="Corrected first name" value={edit.firstName} maxLength={100} onChange={(value) => setEdit((previous) => ({ ...previous, firstName: value }))} />
-    <TextField label="Corrected last name" value={edit.lastName} maxLength={100} onChange={(value) => setEdit((previous) => ({ ...previous, lastName: value }))} />
+    <TextField label="Corrected first name" autoCapitalize="words" value={edit.firstName} maxLength={100} onChange={(value) => setEdit((previous) => ({ ...previous, firstName: value }))} />
+    <TextField label="Corrected last name" autoCapitalize="words" value={edit.lastName} maxLength={100} onChange={(value) => setEdit((previous) => ({ ...previous, lastName: value }))} />
     {edit.claimed || edit.checkedIn ? <p className="text-admin-sm">Email: {edit.email}</p> : <TextField label="Corrected attendee email" type="email" value={edit.email} maxLength={254} onChange={(value) => setEdit((previous) => ({ ...previous, email: value }))} />}
   </>;
 }

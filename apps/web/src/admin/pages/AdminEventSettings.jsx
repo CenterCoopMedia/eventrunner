@@ -985,6 +985,7 @@ export default function AdminEventSettings() {
               {organization ? null : (
                 <TextField
                   label="Event name"
+                  autoCapitalize="words"
                   value={form.name}
                   onChange={(value) => setForm((c) => ({ ...c, name: value }))}
                   error={errorFor('name')}
@@ -992,6 +993,7 @@ export default function AdminEventSettings() {
               )}
               <TextField
                 label="Short name"
+                autoCapitalize="words"
                 hint="Used in the site header and in email subjects."
                 value={form.shortName}
                 onChange={(value) => setForm((c) => ({ ...c, shortName: value }))}
@@ -1076,6 +1078,7 @@ export default function AdminEventSettings() {
                   <div className="admin-settings-field--wide">
                     <TextField
                       label="Venue name"
+                      autoCapitalize="words"
                       width="lg"
                       value={form.venue.name}
                       onChange={(value) => setGroup('venue', { name: value })}
@@ -1084,6 +1087,7 @@ export default function AdminEventSettings() {
                   </div>
                   <TextField
                     label="Street address"
+                    autoCapitalize="words"
                     value={form.venue.addressLine1}
                     onChange={(value) => setGroup('venue', { addressLine1: value })}
                   />
@@ -1095,11 +1099,13 @@ export default function AdminEventSettings() {
                   />
                   <TextField
                     label="City"
+                    autoCapitalize="words"
                     value={form.venue.city}
                     onChange={(value) => setGroup('venue', { city: value })}
                   />
                   <TextField
                     label="State or region"
+                    autoCapitalize="words"
                     value={form.venue.region}
                     onChange={(value) => setGroup('venue', { region: value })}
                   />
@@ -1404,6 +1410,7 @@ export default function AdminEventSettings() {
               </div>
               <TextField
                 label="Sender name"
+                autoCapitalize="words"
                 hint={canEditSender ? 'What people see in their inbox.' : 'What people see in their inbox. Our team can change it.'}
                 value={form.sender.name}
                 onChange={(value) => setGroup('sender', { name: value })}
@@ -1428,6 +1435,7 @@ export default function AdminEventSettings() {
             <div className="admin-settings-fields">
               <TextField
                 label={organization ? 'Organization that runs the site' : 'Organization running the event'}
+                autoCapitalize="words"
                 value={form.legal.operatorName}
                 onChange={(value) => setGroup('legal', { operatorName: value })}
                 error={errorFor('legal.operatorName')}
@@ -1482,6 +1490,7 @@ export default function AdminEventSettings() {
               </div>
               <TextField
                 label="Organizer name"
+                autoCapitalize="words"
                 value={form.seo.organizerName}
                 onChange={(value) => setGroup('seo', { organizerName: value })}
               />

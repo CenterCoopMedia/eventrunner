@@ -34,11 +34,11 @@ export default function EventPeopleFields({ people, onChange, errorFor }) {
             return (
               <li key={index} className="flex flex-col gap-sm">
                 <div className="flex items-end gap-xs">
-                  <div className="min-w-0 flex-1"><TextField label="Name" {...field('name')} required /></div>
+                  <div className="min-w-0 flex-1"><TextField label="Name" autoCapitalize="words" {...field('name')} required /></div>
                   <span data-remove-person=""><RemoveItemButton name={`Remove ${who}`} onClick={() => remove(index)} /></span>
                 </div>
-                <TextField label="Role" hint="Shown under the name, before the organization. For example, Instructor or Data editor." {...field('role')} />
-                <TextField label="Organization" {...field('organization')} />
+                <TextField label="Role" autoCapitalize="words" hint="Shown under the name, before the organization. For example, Instructor or Data editor." {...field('role')} />
+                <TextField label="Organization" autoCapitalize="words" {...field('organization')} />
                 <TextAreaField label="Bio" rows={3} {...field('bio')} />
                 <ImagePicker label="Photo" {...field('photo')} />
                 <LinkRows of={who} at={`${at}.links`} links={person.links} onChange={(links) => set(index, { links })} errorFor={errorFor} limit={SMALL_EVENT_LIMITS.links} />

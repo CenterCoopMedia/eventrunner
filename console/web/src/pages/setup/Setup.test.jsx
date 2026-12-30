@@ -397,6 +397,44 @@ describe('Setup', () => {
     expect(screen.getByRole('button', { name: 'Back to Review' })).toBeInTheDocument();
   });
 
+  it.each([['Next', /^Next:/, 'button'], ['Close setup', 'Close setup', 'link']])('leaves a field tapped during the save after %s focused and enabled, and stays on the step', async (_, name, role) => {
+    let finish;
+    const answers = { ...emptyAnswers(), organization: { name: 'NC Local', website: '', address: '' } };
+    serveApi({
+      getApplication: { application: application({ answers }) },
+      saveApplicationStep: (body) => new Promise((resolve) => {
+        finish = () => resolve({ step: body.step, saved: true, errors: { 'event.name': 'Enter the event name.' } });
+      }),
+    });
+    renderSetup('event');
+    fireEvent.change(await screen.findByLabelText('Short name'), { target: { value: 'Awards' } });
+    fireEvent.click(screen.getByRole(role, { name }));
+    await waitFor(() => expect(finish).toBeTypeOf('function'));
+    const address = screen.getByLabelText('Venue address');
+    const date = screen.getByLabelText('Date');
+    expect(address).toBeEnabled();
+    act(() => address.focus());
+    await act(async () => finish());
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Venue address')).toBe(address);
+    expect(address).toHaveFocus();
+    expect(date).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Next:/ })).toBeEnabled();
+  });
+
+  it('turns keyboard help off only for a web address, an email address and the site name', async () => {
+    const withHelp = (el) => el.autocomplete !== 'off' && el.getAttribute('spellcheck') !== 'false' && el.getAttribute('autocapitalize') !== 'none';
+    const without = [];
+    for (const [step, answers] of [['organization'], ['event'], ['organizer', smallEventsAnswers()], ['web-address'], ['email']]) {
+      serveApi(answers ? { getApplication: { application: application({ answers }) } } : {});
+      const { container, unmount } = renderSetup(step);
+      await waitFor(() => expect(container.querySelector('.step-body .field')).not.toBeNull());
+      without.push(...[...container.querySelectorAll('.step-body .field :is(input, textarea)')].filter((el) => !withHelp(el)).map((el) => el.name));
+      unmount();
+    }
+    expect(without).toEqual(['organization.website', 'organizer.contactEmail', 'webAddress.name', 'email.replyTo']);
+  });
+
   it.each(['transport failure', 'refused answer'])('stays on a Review edit after a %s, then returns after a successful save', async (outcome) => {
     let fail = true;
     const SHORT = 'Use 3 to 27 lowercase letters, numbers and hyphens.';

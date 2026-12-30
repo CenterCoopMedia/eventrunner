@@ -97,7 +97,7 @@ export default function AgreementStep({ app, orgId, appId, onAccepted, onRefresh
             value={signer.legalName}
             onChange={(legalName) => setSigner((prev) => ({ ...prev, legalName }))}
             error={fieldErrors.legalName}
-            autoComplete="organization"
+            autoComplete="organization" autoCapitalize="words"
             maxLength={200}
           />
           <TextField
@@ -106,7 +106,7 @@ export default function AgreementStep({ app, orgId, appId, onAccepted, onRefresh
             value={signer.title}
             onChange={(title) => setSigner((prev) => ({ ...prev, title }))}
             error={fieldErrors.title}
-            autoComplete="organization-title"
+            autoComplete="organization-title" autoCapitalize="words"
             maxLength={200}
           />
           <TextField
@@ -116,7 +116,7 @@ export default function AgreementStep({ app, orgId, appId, onAccepted, onRefresh
             value={signer.name}
             onChange={(name) => setSigner((prev) => ({ ...prev, name }))}
             error={fieldErrors.name}
-            autoComplete="name"
+            autoComplete="name" autoCapitalize="words"
             maxLength={200}
           />
           </fieldset>

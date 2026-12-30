@@ -51,12 +51,13 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await server?.close(); });
 
 /** The console's own functions behind the pages (console-small-events-server.cjs). */
-async function serve(page) {
+async function serve(page, { beforeSave } = {}) {
   const { db, answer } = smallEventsServer();
   await page.route('**/api/**', async (route) => {
     const action = new URL(route.request().url()).pathname.split('/').at(-1);
     const body = route.request().postDataJSON();
     if (action === 'checkWebAddress') return route.fulfill({ json: { name: body.name, address: `${body.name}.eventrunner.org`, available: true } });
+    if (action === 'saveApplicationStep') await beforeSave?.();
     if (!HANDLERS[action]) return route.fulfill({ status: 404, json: { error: { message: `No test answer for ${action}` } } });
     return route.fulfill({ json: await answer(action, body) });
   });
@@ -121,4 +122,70 @@ test('small events: the first question leaves out Your event and Tickets, and th
   await page.getByRole('radio', { name: /^A conference/ }).check();
   await expect(nav.getByRole('link', { name: /Your event To do/ })).toBeVisible();
   await expect(nav.getByText('Finish the answers that need attention first.')).toBeVisible();
+});
+
+test('a phone keeps the tapped field during a save and takes a pasted address whole', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true });
+  const page = await context.newPage();
+  let holding = null;
+  await serve(page, { beforeSave: () => holding?.promise });
+  const hold = () => {
+    holding = {};
+    holding.promise = new Promise((resolve) => { holding.release = () => { holding = null; resolve(); }; });
+    return holding;
+  };
+  const appIs = (state) => page.evaluate((value) => {
+    Object.defineProperty(globalThis.document, 'visibilityState', { configurable: true, value });
+    globalThis.document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+  // The real clipboard, filled the way another app fills it.
+  const copy = (text) => page.evaluate((value) => {
+    const box = globalThis.document.body.appendChild(globalThis.document.createElement('textarea'));
+    box.value = value;
+    box.select();
+    globalThis.document.execCommand('copy');
+    box.remove();
+  }, text);
+
+  await page.goto(`${origin}${SETUP}/site`);
+  await page.getByRole('radio', { name: /^A conference/ }).check();
+  await expect(page.getByRole('status')).toHaveText('Saved.');
+  await page.goto(`${origin}${SETUP}/event`);
+  const address = page.getByLabel('Venue address');
+  const venue = page.getByLabel('Venue name');
+
+  // Next waits for its save, and the reader taps a field.
+  let save = hold();
+  await page.getByLabel('Event name').fill('Excellence Awards');
+  await page.getByRole('button', { name: /^Next:/ }).tap();
+  await address.tap();
+  await expect(address).toBeFocused();
+  save.release();
+  await expect(page.getByRole('status')).toHaveText('Saved.');
+  await expect(address).toBeFocused();
+
+  // The reader copies in another app, which starts a save, and comes back.
+  const lines = 'Community Hall\n1 Main Street\nSuite 200\nRaleigh, NC 27601';
+  await page.getByLabel('Short name').fill('Awards');
+  save = hold();
+  await appIs('hidden');
+  await copy(lines);
+  await appIs('visible');
+  await address.tap();
+  await page.keyboard.press('ControlOrMeta+V');
+  save.release();
+  await expect(address).toHaveValue(lines);
+  await venue.tap();
+  await page.keyboard.press('ControlOrMeta+V');
+  await expect(venue).toHaveValue('Community Hall 1 Main Street Suite 200 Raleigh, NC 27601');
+  expect(await venue.evaluate((field) => field.validationMessage)).toBe('');
+
+  await copy('x'.repeat(1100));
+  await venue.fill('');
+  await venue.tap();
+  await page.keyboard.press('ControlOrMeta+V');
+  await expect.poll(() => venue.evaluate((field) => field.validationMessage)).toBe('This field holds 1000 characters. The end of your text did not fit.');
+  await page.keyboard.press('Backspace');
+  expect(await venue.evaluate((field) => field.validationMessage)).toBe('');
+  await context.close();
 });

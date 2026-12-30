@@ -112,19 +112,19 @@ export default function PitchEditForm({ pitch, settings, onSave, onCancel, busy,
           <legend className="px-3xs text-admin-base font-semibold">Lead presenter</legend>
           <p className="text-admin-sm text-admin-ink-secondary">Email: {lead?.email || 'Not recorded'}. </p>
           <div className="planner-fields grid gap-sm md:grid-cols-3">
-            <TextField label="Lead presenter name" required maxLength={120} value={form.leadName} onChange={edit('leadName')} />
-            <TextField label="Lead presenter role" maxLength={120} value={form.leadRole} onChange={edit('leadRole')} />
-            <TextField label="Organization" maxLength={200} value={form.organization} onChange={edit('organization')} />
+            <TextField label="Lead presenter name" autoCapitalize="words" required maxLength={120} value={form.leadName} onChange={edit('leadName')} />
+            <TextField label="Lead presenter role" autoCapitalize="words" maxLength={120} value={form.leadRole} onChange={edit('leadRole')} />
+            <TextField label="Organization" autoCapitalize="words" maxLength={200} value={form.organization} onChange={edit('organization')} />
           </div>
         </fieldset>
         <fieldset aria-label={["Co-presenters (", (form.presenters.length), " of ", (maxCo), ") "].join('').trim()} className="flex flex-col gap-sm">
           <legend className="text-admin-base font-semibold">Co-presenters ({form.presenters.length} of {maxCo})</legend>
           {form.presenters.map((row, index) => (
             <div key={row.key} className="planner-fields grid items-end gap-sm border-admin-hairline border-admin-rule-hairline p-sm md:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
-              <TextField label={`Co-presenter ${index + 1} name`} required maxLength={120} value={row.name} onChange={(name) => editRow(row.key, { name })} />
+              <TextField label={`Co-presenter ${index + 1} name`} autoCapitalize="words" required maxLength={120} value={row.name} onChange={(name) => editRow(row.key, { name })} />
               <TextField label={`Co-presenter ${index + 1} email`} required type="email" maxLength={254} value={row.email} onChange={(email) => editRow(row.key, { email })} />
-              <TextField label={`Co-presenter ${index + 1} organization`} maxLength={200} value={row.organization} onChange={(organization) => editRow(row.key, { organization })} />
-              <TextField label={`Co-presenter ${index + 1} role`} maxLength={120} value={row.role} onChange={(role) => editRow(row.key, { role })} />
+              <TextField label={`Co-presenter ${index + 1} organization`} autoCapitalize="words" maxLength={200} value={row.organization} onChange={(organization) => editRow(row.key, { organization })} />
+              <TextField label={`Co-presenter ${index + 1} role`} autoCapitalize="words" maxLength={120} value={row.role} onChange={(role) => editRow(row.key, { role })} />
               <RemoveItemButton name={`Remove co-presenter ${index + 1}`} onClick={() => setForm((current) => ({ ...current, presenters: current.presenters.filter((other) => other.key !== row.key) }))} />
             </div>
           ))}

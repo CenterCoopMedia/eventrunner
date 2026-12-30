@@ -141,7 +141,7 @@ export default function StartEvent() {
             id="start-org-name"
             ref={fieldRef}
             type="text"
-            autoComplete="organization"
+            autoComplete="organization" autoCapitalize="words"
             maxLength={120}
             value={name}
             disabled={busy}

@@ -2,9 +2,11 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './styles.css';
+import { startPasteLimitMessages } from 'shared/pasteLimit';
 import { startRecentMessages } from 'shared/recentMessages';
 
 startRecentMessages();
+startPasteLimitMessages();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

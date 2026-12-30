@@ -235,7 +235,7 @@ export default function SignupLinks() {
             id="link-org-name"
             ref={fieldRef}
             type="text"
-            autoComplete="off"
+            autoCapitalize="words"
             maxLength={100}
             value={name}
             disabled={busy}

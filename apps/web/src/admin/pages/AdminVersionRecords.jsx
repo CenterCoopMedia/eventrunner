@@ -259,7 +259,6 @@ export default function AdminVersionRecords() {
             type="search"
             value={query}
             onChange={(q) => writeParam('q', q, { replace: true })}
-            autoComplete="off"
             spellCheck={false}
             maxLength={200}
           />

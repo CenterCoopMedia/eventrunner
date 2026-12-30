@@ -407,7 +407,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         {creating && copy ? <p className="text-admin-sm text-admin-ink-secondary">{`This is a copy of “${copy.title}”. Set its date. The meeting link and the people who signed up were not copied.`}</p> : null}
         <TextField {...field('title')} required />
         {creating || !row?.live ? (
-          <TextField label={LABELS.slug} hint={`The page is at ${EVENTS_PATH}/${slug || 'address'}. The address cannot change after the event is first published.`} autoComplete="off"
+          <TextField label={LABELS.slug} hint={`The page is at ${EVENTS_PATH}/${slug || 'address'}. The address cannot change after the event is first published.`}
+            autoComplete="off" autoCapitalize="none" spellCheck={false}
             value={slug} onChange={(value) => setTypedSlug(value)} error={errorFor('slug')} required />
         ) : null}
         <TextField {...field('subtitle')} hint="One sentence, shown under the title in the list." />
@@ -419,8 +420,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
         {time('endsAt', (value) => patch('endsAt', (current) => withEnd(current, value)))}
         <TextField {...field('linkUrl')} inputMode="url" hint="Only for an event with a site of its own, such as a conference. The list then links there, and the event has no page here." />
         <SelectField {...field('format')} options={FORMATS} width="sm" />
-        {inPerson ? <TextField {...field('venueName')} /> : null}
-        {inPerson ? <TextAreaField {...field('venueAddress')} rows={2} /> : null}
+        {inPerson ? <TextField {...field('venueName')} autoCapitalize="words" /> : null}
+        {inPerson ? <TextAreaField {...field('venueAddress')} autoCapitalize="words" rows={2} /> : null}
 
         <RichTextField label={LABELS.description} value={form.description} onChange={set('description')} error={errorFor('description')}
           onNormalize={(stored, normalized) => setEditor((current) => ({

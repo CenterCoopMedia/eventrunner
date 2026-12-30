@@ -133,7 +133,7 @@ export default function AdminOrganizerProfile() {
           <EditConflictNotice conflict={edit.conflict} latest={stored} labels={LABELS} busy={saving}
             onSaveMine={() => { edit.overrule(stored); save(); }}
             onDiscardMine={() => { adopt(stored); setEditor({ form: toForm(stored), saved: toForm(stored) }); }} />
-          <TextField {...field('name')} required />
+          <TextField {...field('name')} autoCapitalize="words" required />
           <ImagePicker {...field('logo')} hint="Shown beside the name on every page of the site." />
           <TextField {...field('summary')} hint={`One sentence under the name, up to ${ORGANIZER_LIMITS.summary} characters.`} />
           <TextAreaField {...field('description')} rows={6} hint="Shown at the end of the home page." />
