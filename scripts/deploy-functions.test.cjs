@@ -1604,6 +1604,82 @@ const siteOf = (count) => [
   ...Array.from({ length: count - 2 }, (_, index) => ({ ...local(`api${String(index).padStart(3, '0')}`, false), deployOrder: 2 })),
 ];
 
+test('keep schedules and ticket webhooks behind the first batch on a proven new site', async () => {
+  const events = Array.from({ length: 25 }, (_, index) => ({ ...local(`onWrite${index}`, false), deployOrder: 0 }));
+  const schedules = Array.from({ length: 8 }, (_, index) => ({ ...local(`scheduled${index}`, false), deployOrder: 1 }));
+  const browser = Array.from({ length: 29 }, (_, index) => ({ ...local(`browser${index}`, false), deployOrder: 2 }));
+  const callback = { ...local('ticketingWebhook', false), deployOrder: 2, secrets: ['TICKETING_WEBHOOK_SECRET'] };
+  browser[0].secrets = callback.secrets;
+  const inventory = [...events, ...schedules, ...browser, callback].map(({ id, secrets }) => ({
+    ...deployed(id),
+    secretEnvironmentVariables: (secrets || []).map((key) => ({ key, secret: key })),
+  }));
+  const firstIds = new Set([...events, ...browser].map(({ id }) => id));
+  const proof = { EVENT_NO_PRODUCTION_WRITES: 'true' };
+  const deploy = ({ history, limit, inventoryReads }) => runDeploy({
+    bootstrap: true,
+    localFunctions: [...events, ...schedules, ...browser, callback],
+    envValues: history,
+    readLimit: async () => limit,
+    inventoryReads,
+  });
+
+  const first = await deploy({ history: proof, limit: 200, inventoryReads: [[], inventory.filter(({ id }) => firstIds.has(id)), inventory] });
+  assert.equal(first.code, 0, first.errors.join('\n'));
+  assert.equal(first.inventoryRead, 3, 'check the second batch against the newly deployed inventory');
+  assertNoBareForce(first.calls);
+  assert.deepEqual(first.calls.map(({ args }) => args[2].split(',').sort()), [
+    [...events, ...browser].map(({ id }) => `functions:${id}`).sort(),
+    [...schedules, callback].map(({ id }) => `functions:${id}`).sort(),
+  ]);
+
+  const ready = inventory.filter(({ id }) => firstIds.has(id));
+  const partial = ready.filter(({ id }) => id !== 'onWrite0');
+  const recovered = await deploy({ history: proof, limit: 200, inventoryReads: [[], partial, partial, ready, inventory] });
+  assert.equal(recovered.code, 0, recovered.errors.join('\n'));
+  assert.deepEqual(recovered.waits, [105_000]);
+  assert.deepEqual(recovered.calls.slice(1).map(({ args }) => args), [
+    SCOPED_DEPLOY('onWrite0'),
+    SCOPED_DEPLOY(...schedules.map(({ id }) => id), callback.id),
+  ]);
+  assert.ok(recovered.errors.some((message) => message.includes('not deployed') && message.includes('onWrite0')));
+
+  for (const { sizes, ...options } of [
+    { history: {}, limit: 200, sizes: [25, 8, 30] },
+    { history: proof, limit: 189, sizes: [10, 10, 10, 10, 10, 10, 3] },
+  ]) {
+    const original = await deploy({ ...options, inventoryReads: [...sizes.map(() => []), inventory] });
+    assert.equal(original.code, 0, original.errors.join('\n'));
+    assert.deepEqual(original.calls.map(({ args }) => args[2].split(',').length), sizes);
+  }
+});
+
+test('recover setup for an existing schedule after the first stage stalls', async () => {
+  const debugLog = await firebaseDebugLog([failures.quota('scheduledDigest', 'create')]);
+  const event = { ...local('onWrite', false), deployOrder: 0 };
+  const schedule = { ...local('scheduledDigest', false), deployOrder: 1 };
+  const browser = { ...local('browserPage', false), deployOrder: 2 };
+  const partial = [deployed(event.id), deployed(schedule.id)];
+  const all = [...partial, deployed(browser.id)];
+  const result = await runDeploy({
+    bootstrap: true,
+    envValues: { EVENT_NO_PRODUCTION_WRITES: 'true' },
+    localFunctions: [event, schedule, browser],
+    readLimit: async () => 189,
+    inventoryReads: [[], partial, partial, partial, all, all],
+    status: (_args, count) => count === 1 ? 2 : 0,
+    debugLog: () => debugLog,
+  });
+  assert.equal(result.code, 0, result.errors.join('\n'));
+  assert.deepEqual(result.waits, [105_000, 105_000]);
+  assert.deepEqual(result.calls.slice(1).map(({ args }) => args), [
+    SCOPED_DEPLOY(browser.id),
+    SCOPED_DEPLOY(browser.id),
+    SCOPED_DEPLOY(schedule.id),
+  ]);
+  assert.equal(result.calls.at(-1).options.skipUnchanged, false);
+});
+
 for (const bootstrap of [false, true]) {
   const kind = bootstrap ? 'a new site' : 'an update';
   test(`${kind} goes in one batch for each kind of function when the CPU limit leaves room`, async () => {
