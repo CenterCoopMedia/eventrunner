@@ -442,7 +442,6 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
               name="code"
               ref={codeInputRef}
               type="text"
-              inputMode="numeric"
               pattern="[0-9]*"
               autoComplete="one-time-code"
               maxLength={6}
