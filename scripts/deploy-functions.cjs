@@ -30,7 +30,10 @@
  * its functions' new revisions are ready, and the next batch starts then.
  * Background functions go first, then scheduled and queued work, then the
  * functions people call, so a document a new caller writes is read by new
- * code. Each first-attempt batch keeps the CLI's skip of unchanged functions
+ * code. With proof of a first deployment, Hosting still has no release.
+ * Browser handlers can install with event functions. Schedules and handlers
+ * with a ticket webhook secret still start after the event functions.
+ * Each first-attempt batch keeps the CLI's skip of unchanged functions
  * (lib/firebase-skip-unchanged.cjs), so a function that is
  * already current is skipped, and a rerun after a failed batch moves on to
  * the functions not yet done.
@@ -79,7 +82,7 @@ const { KEEP_ENV } = require('./lib/firebase-keep-removed.cjs');
 const { removedFunctions, requestedNames, refuseRetirement, retireFunctions } = require('./retire-functions.cjs');
 const { main: prepareFunctions, SHARED_PREPARED_ENV } = require('./prepare-functions.cjs');
 const { scopedFunctionIds } = require('./lib/function-deploy-scope.cjs');
-const { groupPrefix } = require('../functions/src/core/httpLayout.json');
+const { callbackEndpoints, groupPrefix } = require('../functions/src/core/httpLayout.json');
 const GROUP_ID = new RegExp(`^${groupPrefix}[a-f0-9]{16}$`);
 
 // The directory of firebase.json, which is also each CLI child's working
@@ -315,8 +318,8 @@ async function readCpuLimit(projectId, region, {
   return milliCpus / 1000;
 }
 
-/** @returns {Promise<{ size: number, initialCreates?: number }>} the batch limits for this attempt */
-async function batchLimits({ projectId, localFunctions, targets, readLimit, log, emptyBootstrap = false }) {
+/** @returns {Promise<{ size: number, initialCreates?: number, order?: Function }>} the batch limits for this attempt */
+async function batchLimits({ projectId, localFunctions, targets, readLimit, log, emptyBootstrap = false, firstDeploy = false }) {
   if (targets) return { size: BATCH_FUNCTIONS };
   const needed = neededCpus(localFunctions.length);
   const small = `deploying ${BATCH_FUNCTIONS} functions at a time`;
@@ -325,8 +328,12 @@ async function batchLimits({ projectId, localFunctions, targets, readLimit, log,
     const limits = await Promise.all(regions.map((region) => readLimit(projectId, region)));
     const limit = Math.min(...limits);
     const wide = regions.length > 0 && limit >= needed;
+    const initialCreates = Math.floor(limit * 0.9);
+    if (firstDeploy && regions.length > 0 && initialCreates >= localFunctions.length && limit - initialCreates >= 2 * BATCH_FUNCTIONS) {
+      log.log(`deploy-functions: the empty site's CPU limit is ${limit}; installing browser handlers with event functions before schedules and ticket webhooks`);
+      return { size: initialCreates, order: firstSiteOrder };
+    }
     if (emptyBootstrap && regions.length > 0 && !wide) {
-      const initialCreates = Math.floor(limit * 0.9);
       if (limit >= INITIAL_WIDE_CPU_LIMIT && initialCreates >= localFunctions.length) {
         log.log(`deploy-functions: the empty site's CPU limit is ${limit}; creating one batch for each kind of function`);
         return { size: Infinity };
@@ -478,6 +485,14 @@ function deployOrder(endpoint) {
   if (functionsBuild.isEventTriggered(endpoint) || endpoint.blockingTrigger) return 0;
   if (endpoint.scheduleTrigger || endpoint.taskQueueTrigger) return 1;
   return 2;
+}
+
+function firstSiteOrder(fn) {
+  if (fn.deployOrder === 0) return 0;
+  // The Console registers Stripe delivery before deploy. Its direct callback
+  // binds the signing secret. Browser handlers can bind the same secret.
+  const ticketWebhook = callbackEndpoints.includes(fn.id) && fn.secrets?.includes('TICKETING_WEBHOOK_SECRET');
+  return fn.deployOrder === 1 || ticketWebhook ? 1 : 0;
 }
 
 const label = ({ id, region }) => `${id}(${region})`;
@@ -675,6 +690,7 @@ async function deployAttempt({
   log,
   scopeInputs,
   selectScope,
+  firstDeploy,
 }) {
   const forceInitialDeploy = bootstrap === 'true' && inventory.length === 0;
   let localFunctions;
@@ -682,7 +698,7 @@ async function deployAttempt({
   if (forceInitialDeploy) {
     log.log('deploy-functions: bootstrap inventory is empty; creating batches with initial retry and cleanup policies');
     const initial = await deployInitialFunctions({
-      projectId, targets, discoverFunctions, readConfig, readLimit, verifyCompleteInventory, run, log,
+      projectId, targets, discoverFunctions, readConfig, readLimit, verifyCompleteInventory, run, log, firstDeploy,
     });
     if (initial.code !== undefined) return initial;
     localFunctions = initial.localFunctions;
@@ -776,10 +792,11 @@ async function deployAttempt({
  * functions, and reject a selector that would also reach another
  * function in `allFunctions` and so leave its batch.
  */
-function planFunctionBatches(localFunctions, config, { size, initialCreates = Infinity }, allFunctions = localFunctions) {
+function planFunctionBatches(localFunctions, config, {
+  size, initialCreates = Infinity, order = (fn) => fn.deployOrder ?? 2,
+}, allFunctions = localFunctions) {
   const batches = [];
   let batch = { selectors: [], filters: [], ids: [] };
-  const order = (fn) => fn.deployOrder ?? 2;
   const sorted = [...localFunctions].sort((a, b) => (order(a) - order(b)) || a.id.localeCompare(b.id));
   let previous;
   let maxSize = Math.min(size, initialCreates);
@@ -818,13 +835,15 @@ function planFunctionBatches(localFunctions, config, { size, initialCreates = In
  * their new retry and cleanup policies. Before each later batch, the
  * inventory must show none of its targets, so force only ever creates.
  */
-async function deployInitialFunctions({ projectId, targets, discoverFunctions, readConfig, readLimit, verifyCompleteInventory, run, log }) {
+async function deployInitialFunctions({ projectId, targets, discoverFunctions, readConfig, readLimit, verifyCompleteInventory, run, log, firstDeploy }) {
   let localFunctions;
   let batches;
+  let firstStage;
   try {
     localFunctions = await discoverFunctions(projectId);
-    const limits = await batchLimits({ projectId, localFunctions, targets, readLimit, log, emptyBootstrap: true });
+    const limits = await batchLimits({ projectId, localFunctions, targets, readLimit, log, emptyBootstrap: true, firstDeploy });
     batches = planFunctionBatches(localFunctions, readConfig(), limits);
+    if (limits.order === firstSiteOrder && batches.length > 1) firstStage = localFunctions.filter((fn) => firstSiteOrder(fn) === 0);
   } catch (error) {
     log.error(diagnosticFailure('deploy-functions: could not plan the initial functions', 'pre-deploy-discovery', error));
     return { code: 1 };
@@ -835,6 +854,19 @@ async function deployInitialFunctions({ projectId, targets, discoverFunctions, r
     if (index > 0) {
       try {
         inventory = await verifyCompleteInventory(projectId);
+        if (firstStage) {
+          const retries = firstStage.filter((fn) => fn.retry).flatMap((fn) => fn.regions.map((region) => ({ id: fn.id, region })));
+          const result = incompleteDeployment(inventory, firstStage, pendingRetryPolicies(inventory, retries));
+          if (result.absent.length || result.pendingRetry.length) {
+            reportIncompleteDeployment(log, result, ' Schedules and ticket webhooks have not started.');
+            return { code: 1 };
+          }
+          const unbound = missingSecrets(inventory, firstStage);
+          if (unbound.length) {
+            log.error(`deploy-functions: schedules and ticket webhooks need a complete first batch: ${unbound.join('; ')}.`);
+            return { code: 1 };
+          }
+        }
         const existing = inventory.find((fn) => batch.filters.some((filter) => endpointMatchesFilter(fn, filter)));
         if (existing) {
           throw Object.assign(new Error('an initial forced group would change a function that already exists'), {
@@ -903,7 +935,8 @@ async function main({
   }
   // Skip legacy data work only for a provision deploy that starts with no
   // recorded production writes and a complete, empty Functions inventory.
-  if (env.GITHUB_OUTPUT && bootstrap === 'true' && env.EVENT_NO_PRODUCTION_WRITES === 'true' && inventory.length === 0) {
+  const firstDeploy = bootstrap === 'true' && env.EVENT_NO_PRODUCTION_WRITES === 'true' && inventory.length === 0;
+  if (env.GITHUB_OUTPUT && firstDeploy) {
     writeOutput(env.GITHUB_OUTPUT, 'first-deploy=true\n');
   }
 
@@ -935,7 +968,7 @@ async function main({
   for (let attempt = 1; ; attempt += 1) {
     const result = await deployAttempt({
       projectId, bootstrap, inventory, targets, run, verifyCompleteInventory, discoverFunctions, readConfig, readLimit, log,
-      scopeInputs, selectScope,
+      scopeInputs, selectScope, firstDeploy,
     });
     let waitMs;
     let retryIds;

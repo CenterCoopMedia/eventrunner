@@ -436,8 +436,13 @@ needs: Functions × 2 copies (the new one beside the old one) × 2 (half of the 
 visitors). For 216 Functions that is 864 CPUs. Google's default is 200.
 
 - The limit is high enough: one batch for each kind of Function, so three batches.
-- The first attempt on a verified empty project also goes in one batch per kind when the limit is
-  at least 250 CPUs and one copy of every Function fits in 90% of the limit.
+- A first deploy with a complete empty inventory and no earlier production writes uses two
+  batches when one copy of every Function fits in 90% of the quota and at least 20 CPUs
+  remain outside that allowance. The first batch installs event functions and browser
+  handlers. The script checks the deployed inventory and the first batch's retry policies
+  and secret bindings before it starts schedules, queues and ticket webhooks.
+- Other first attempts on verified empty projects go in one batch per kind when the limit
+  is at least 250 CPUs and one copy of every Function fits in 90% of the limit.
 - For other empty projects, the first attempt can use batches of up to 40 for the first 90% of its
   CPU quota when at least 20 CPUs remain after that allowance. At 200 CPUs, that is the first 180
   Functions. It then uses batches of 10 while earlier copies can still be warm.

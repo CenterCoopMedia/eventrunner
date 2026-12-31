@@ -1604,6 +1604,50 @@ const siteOf = (count) => [
   ...Array.from({ length: count - 2 }, (_, index) => ({ ...local(`api${String(index).padStart(3, '0')}`, false), deployOrder: 2 })),
 ];
 
+test('keep schedules and ticket webhooks behind the first batch on a proven new site', async () => {
+  const events = Array.from({ length: 25 }, (_, index) => ({ ...local(`onWrite${index}`, false), deployOrder: 0 }));
+  const schedules = Array.from({ length: 8 }, (_, index) => ({ ...local(`scheduled${index}`, false), deployOrder: 1 }));
+  const browser = Array.from({ length: 29 }, (_, index) => ({ ...local(`browser${index}`, false), deployOrder: 2 }));
+  const callback = { ...local('ticketingWebhook', false), deployOrder: 2, secrets: ['TICKETING_WEBHOOK_SECRET'] };
+  browser[0].secrets = callback.secrets;
+  const inventory = [...events, ...schedules, ...browser, callback].map(({ id, secrets }) => ({
+    ...deployed(id),
+    secretEnvironmentVariables: (secrets || []).map((key) => ({ key, secret: key })),
+  }));
+  const firstIds = new Set([...events, ...browser].map(({ id }) => id));
+  const proof = { EVENT_NO_PRODUCTION_WRITES: 'true' };
+  const deploy = ({ history, limit, inventoryReads }) => runDeploy({
+    bootstrap: true,
+    localFunctions: [...events, ...schedules, ...browser, callback],
+    envValues: history,
+    readLimit: async () => limit,
+    inventoryReads,
+  });
+
+  const first = await deploy({ history: proof, limit: 200, inventoryReads: [[], inventory.filter(({ id }) => firstIds.has(id)), inventory] });
+  assert.equal(first.code, 0, first.errors.join('\n'));
+  assert.equal(first.inventoryRead, 3, 'check the second batch against the newly deployed inventory');
+  assertNoBareForce(first.calls);
+  assert.deepEqual(first.calls.map(({ args }) => args[2].split(',').sort()), [
+    [...events, ...browser].map(({ id }) => `functions:${id}`).sort(),
+    [...schedules, callback].map(({ id }) => `functions:${id}`).sort(),
+  ]);
+
+  const incomplete = await deploy({ history: proof, limit: 200, inventoryReads: [[], []] });
+  assert.equal(incomplete.code, 1);
+  assert.equal(incomplete.calls.length, 1, 'leave schedules and ticket webhooks undeployed if a reader is absent');
+  assert.ok(incomplete.errors.some((message) => message.includes('not deployed') && message.includes('onWrite0')));
+
+  for (const { sizes, ...options } of [
+    { history: {}, limit: 200, sizes: [25, 8, 30] },
+    { history: proof, limit: 189, sizes: [10, 10, 10, 10, 10, 10, 3] },
+  ]) {
+    const original = await deploy({ ...options, inventoryReads: [...sizes.map(() => []), inventory] });
+    assert.equal(original.code, 0, original.errors.join('\n'));
+    assert.deepEqual(original.calls.map(({ args }) => args[2].split(',').length), sizes);
+  }
+});
+
 for (const bootstrap of [false, true]) {
   const kind = bootstrap ? 'a new site' : 'an update';
   test(`${kind} goes in one batch for each kind of function when the CPU limit leaves room`, async () => {
