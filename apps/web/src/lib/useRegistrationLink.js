@@ -125,7 +125,7 @@ export function useRegistrationLink() {
   // appearing (and pushing the page down) when the catalog request returns.
   // A legacy provider needs no request at all.
   const deployedProvider = ticketing?.provider ?? null;
-  const [{ catalogPublished, homePrice }] = useState(ticketButtonCopy);
+  const [{ catalogPublished, homePrice, served }] = useState(ticketButtonCopy);
   const closed = registrationClosed(eventConfig, now);
   const enabled = !closed && Boolean(endpoint) && !isReadOnlyDemo(eventConfig) && !LEGACY_PROVIDERS.includes(deployedProvider);
   const key = catalogKey(eventConfig?.id);
@@ -196,7 +196,9 @@ export function useRegistrationLink() {
   const external = link && { ...link, button: resolveTicketButtonStyle(eventConfig?.registration) };
   if (enabled && resolved?.key !== key) {
     if (deployedProvider !== 'stripe') return null;
-    return catalogPublished === false ? external : { ...nativeAction(eventConfig), pending: true, price: homePrice ?? null };
+    // The state of the deploy can be old, and the tickets published since.
+    if (catalogPublished === false) return served ? external : null;
+    return { ...nativeAction(eventConfig), pending: true, price: homePrice ?? null };
   }
   // A Stripe site uses its external destination only while no catalog is
   // published. An outage must not send a purchaser to an older checkout source;

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router';
 
@@ -222,7 +222,7 @@ describe('registration provider destination', () => {
   });
 
   it('holds no place when the deploy found no published catalog, and still shows a catalog published since', async () => {
-    state.eventConfig = NO_LINK;
+    // The organizer's own link waits too: the state of the deploy can be old.
     state.ticketing = { provider: 'stripe', catalogPublished: false };
     let resolve;
     ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
@@ -292,6 +292,11 @@ describe('registration provider destination', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     state.ticketing = { provider: 'stripe', catalogPublished: false };
     ticketingRequest.mockResolvedValueOnce(UNPUBLISHED).mockResolvedValue(PUBLISHED);
+    const served = document.createElement('meta');
+    served.name = 'eventrunner-tickets';
+    served.content = JSON.stringify({ catalogPublished: false, homePrice: null });
+    document.head.append(served);
+    onTestFinished(() => served.remove());
     render(<><MemoryRouter><RegistrationAction placement="lead" /></MemoryRouter>{persistentHeader()}</>);
     const own = () => screen.getAllByRole('link', { name: /Register externally/ }).map((link) => link.getAttribute('href'));
     expect(own()).toEqual(Array(2).fill('https://register.example.test/event'));
