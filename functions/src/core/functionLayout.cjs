@@ -9,6 +9,7 @@ const { onRequestGroup } = require('./onRequest.cjs');
 const { apiPath, callbackEndpoints, routesFile: ROUTES_FILE } = require('./httpLayout.json');
 
 const GROUP_PREFIX = 'siteHttp';
+const GROUP_TARGET = new RegExp(`^${GROUP_PREFIX}[a-f0-9]{16}$`);
 const GROUP_CONCURRENCY = 16;
 const API_PATH = `${apiPath}/`;
 
@@ -101,7 +102,7 @@ function groupFunctionExports(exports, routes) {
 }
 
 function loadGroupedExports(modules, load, { target = process.env.FUNCTION_TARGET } = {}) {
-  if (target?.startsWith(GROUP_PREFIX)) {
+  if (GROUP_TARGET.test(target)) {
     const routes = load(`./${ROUTES_FILE}`);
     const members = Object.keys(routes).filter((name) => routes[name] === target);
     if (!members.length) throw new Error(`No routes for grouped function ${target}`);
