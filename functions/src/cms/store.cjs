@@ -391,12 +391,15 @@ async function createSeedHistoryReader({ db, force, sleep = delay }) {
 
   // Use one real query to wait for serving readiness before starting the other
   // lookups. An administrative READY state can precede a successful query.
+  let waiting = false;
   async function read(args) {
     for (;;) {
       try {
         return await maxHistoryRevision(args);
       } catch (error) {
         if (error?.code !== 9 || !/that index is currently building/i.test(error.message)) throw error;
+        if (!waiting) console.log('init-event: Waiting for the cmsVersionHistory index to answer a query.');
+        waiting = true;
         await sleep(5_000);
       }
     }

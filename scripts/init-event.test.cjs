@@ -109,10 +109,11 @@ test('a forced seed waits for the actual history query and keeps the next revisi
     assert.equal(db.read('cmsPages', 'privacy'), undefined);
     serving = true;
   };
-  const { value } = await quietly(() =>
+  const { value, output } = await quietly(() =>
     runInit({ db, store, bucket: noBucket, args: initArgs({ force: true }), tierA: TIER_A, env: ENV, now: () => 0, sleep }));
   assert.equal(value, 0);
   assert.equal(waits, 1);
+  assert.equal(output.match(/Waiting for the cmsVersionHistory index/g)?.length, 1);
   assert.equal(db.read('cmsPages', 'privacy').revision, 8);
 });
 
