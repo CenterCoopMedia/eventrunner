@@ -37,23 +37,25 @@ test('every pattern uses the shared glob grammar and names a path that exists', 
   }
 });
 
-test('the client deploy decides on functions from the surfaces file, and every script the functions job runs is in it', () => {
+test('the client deploy uses the functions surface for its function deploy scripts', () => {
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/deploy-client.yml'), 'utf8').replace(/\r\n/g, '\n');
   const changed = fs.readFileSync(path.join(root, 'scripts/functions-changed.cjs'), 'utf8');
   assert.match(changed, /'deploy-surfaces\.json'\)[^\n]*\.functions/);
   const changes = workflow.split('\n  changes:\n')[1].split(/\n {2}[a-z-]+:\n/)[0];
   assert.match(changes, /run: node scripts\/functions-changed\.cjs/);
-  // A skipped functions job also skips these scripts and the local modules
-  // they load, so a change to any of them must count as a functions change.
+  // Index steps have their own change check. The other steps and their local
+  // dependencies must count as functions changes.
   const functions = workflow.split('\n  functions:\n')[1].split(/\n {2}[a-z-]+:\n/)[0];
-  const scripts = [...functions.matchAll(/node (scripts\/[\w.-]+\.cjs)/g)].map((match) => match[1]);
+  const scripts = [...functions.matchAll(/node (scripts\/[\w.-]+\.cjs)/g)]
+    .map((match) => match[1])
+    .filter((script) => script !== 'scripts/firestore-indexes.cjs');
   assert.ok(scripts.length >= 2);
   for (const script of [...scripts]) {
     const source = fs.readFileSync(path.join(root, script), 'utf8');
     for (const [, local] of source.matchAll(/require\('\.\/([\w.-]+\.cjs)'\)/g)) scripts.push(`scripts/${local}`);
   }
   for (const script of scripts) assert.ok(surfaces.functions.includes(script), `${script} is not in the functions surface`);
-  // Only a successful `changes` that found nothing changed skips functions.
+  // Only a successful comparison can skip function deployment.
   assert.match(functions, /needs\.changes\.outputs\.functions != 'false'/);
   assert.ok(surfaces.functions.includes('.github/workflows/deploy-client.yml'));
 });

@@ -348,13 +348,13 @@ dispatches `deploy.yml` with its `client`, or when a security rollout dispatches
 `.github/deploy-surfaces.json` lists the paths each deploy surface depends on:
 `functions`, `web` and `rules` for a client site, and `console` for the client
 console. The client deploy's `changes` job (`scripts/functions-changed.cjs`)
-skips the `functions` job only when nothing under `functions` differs from the
+skips the function steps only when nothing under `functions` differs from the
 live SHA or from any newer attempted deploy, and every deployed function
 already has this deploy's `EVENT_*` env and the latest version of each secret
 it reads. A settings-only redeploy (a new public address, a moved Stripe
 secret) therefore still deploys functions, and anything it cannot read deploys
-them too. Every script the `functions` job runs belongs to the `functions`
-surface. The fleet
+them too. The function deploy scripts belong to the `functions` surface. The
+index steps use their own comparison in the same job. The fleet
 CLI (Oathgate, `eventrunner needs-deploy`) reads the same file to say whether
 the commits since an environment's last deploy touch it. Pages deploys itself
 on every push to `main`. Keep each pattern to a literal path, `dir/**`, or one
@@ -384,13 +384,14 @@ intent and log clarity, not as a gate. The same job sets the Storage bucket's CO
 `content` (and, transitively, `build`/`hosting`/`smoke`) on this run. A bootstrap always deploys
 functions, and so does any run for an environment with no complete deploy on record.
 
-**Indexes go first.** A Firestore query fails while its index is still building. So the `indexes` job
-deploys `firestore:indexes` and waits until Google reports every declared index as ready, and
-`functions` and `hosting` start only after that. The job is skipped, with no delay, when
-`firestore.indexes.json` is the same as in the deployed commits and every index is ready. The wait has
-no time limit, because a large collection takes longer; its log names the indexes still building. When
-a build fails, the run stops before the functions and the error names the index: delete that index in
-the Firebase console, then run **Deploy** again. A bootstrap run deploys the indexes and does not wait.
+**Deploy indexes first.** A Firestore query fails while its index is still building.
+**Deploy Firestore indexes and functions** deploys `firestore:indexes` and waits for Google to
+report every declared index as ready before it deploys functions or lets Hosting start. The job
+skips the index steps when `firestore.indexes.json` matches the deployed commits and every index
+is ready. The wait has no time limit because a large collection takes longer. Its log names the
+indexes still building. If Google reports a failed index build, the run stops before the functions
+and the error names the index. Delete that index in the Firebase console and run **Deploy** again.
+A manual bootstrap run deploys the indexes and skips the wait.
 
 The first Functions deploy contains event handlers with retry enabled. Firebase CLI requires an
 explicit acceptance for a new retry policy, even in non-interactive mode. `--force` gives that
@@ -1009,9 +1010,9 @@ every surface, not only functions, and the guard refuses a commit from before th
 
 ### Firestore rules and indexes
 
-`provision` deploys `firestore:rules` and `storage` on every run, and `indexes` deploys changed
-indexes before the functions (§5) — a rules regression rolls back the same way functions do: revert on `main`, redeploy. Two things that
-don't roll back cleanly:
+`provision` deploys `firestore:rules` and `storage` on every run. **Deploy Firestore indexes and
+functions** deploys changed indexes before the functions (§5). To roll back a rules regression,
+revert on `main` and redeploy. Check for these two cases before you roll back.
 
 - **A tightened rule that already blocked a write nobody needed** rolls back fine — nothing was
   lost by the tightening.
@@ -1838,7 +1839,7 @@ Use placeholders from your own records. Nothing below belongs in the repository.
 
 Set the Postmark server limit in **Console settings** from the current Postmark plan. On December 10, 2026, Basic listed five servers and Platform listed unlimited servers. Confirm the active plan before entering its limit or `unlimited`. A limit set too low can pause an otherwise valid build. A limit set too high can let the build reach Postmark before the provider refuses it. Update the setting after a plan change. [Postmark plans](https://postmarkapp.com/pricing/)
 
-The workflow's first job reads capacity before any site resources are created. The build record keeps the usage, limit, and reason for any unknown count. Confirmed exhaustion pauses the request and alerts the configured agents. A provider quota refusal during creation uses the same Owner message. Start a new build attempt after the hosting team clears the limit. The existing project and site records stay with the request.
+The **Build the site** job checks capacity before it creates site resources. The build record keeps the usage, limit, and reason for any unknown count. Confirmed exhaustion pauses the request and alerts the configured agents. A provider quota refusal during creation uses the same Owner message. Start a new build attempt after the hosting team clears the limit. The existing project and site records stay with the request.
 
 1. **Provisioner service account, in the console project.**
 

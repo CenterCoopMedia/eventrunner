@@ -4,7 +4,7 @@
 /**
  * Keeps new functions behind the Firestore indexes they query. A query whose
  * index is still building fails, so the functions of a release must not go
- * live before its indexes are READY (deploy-client.yml, job `indexes`).
+ * live before its indexes are READY (deploy-client.yml, job `functions`).
  *
  *   changed   writes `indexes=false` when firestore.indexes.json is the same
  *             as in every SHA that may have written this environment, and the
