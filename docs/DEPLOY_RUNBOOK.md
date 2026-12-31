@@ -464,6 +464,20 @@ started about 40 new copies a minute and Cloud Run refused 63 for CPU quota (run
 Batches of 10 started 11 to 12 a minute with none refused, because each batch waits for its
 CLI child to start and finish.
 
+### Deploy the functions that use changed modules
+
+Sites that use either explicit HTTP layout can deploy a subset after a
+code-only change. The change check starts from one confirmed deployment and
+checks current settings and secret versions first. The deploy maps modified
+modules and their callers to function IDs, then deploys only those IDs. A
+group runs one update even when several member modules change.
+
+The deploy uses every active function when a dependency is unresolved,
+shared inputs or startup code change, settings differ, or the inventory is
+incomplete. It also uses the full active set to recover from a partial
+selective deployment. Retirement and rollback keep the normal deploy path.
+Look for `backing modules changed` in the Functions job to see the scope.
+
 ### Switch an existing site to grouped HTTP functions
 
 Use a rehearsal first. After the site owner approves the switch, set the

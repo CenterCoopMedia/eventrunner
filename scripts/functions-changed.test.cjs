@@ -98,6 +98,35 @@ test('the decision skips only after both checks pass, and anything unreadable de
   assert.ok(!denied.messages.includes('token'));
 });
 
+test('a narrow deploy requires one completed baseline, unchanged settings and an existing source file', async () => {
+  const file = 'functions/src/admin/invoices.cjs';
+  const testFile = 'functions/src/admin/invoices.test.cjs';
+  const env = { ...SETTINGS, EVENT_HTTP_LAYOUT: 'grouped-v1', EVENT_DEPLOY_SHA: RUN, FUNCTION_DEPLOY_IDS: '["invoiceAdmin"]' };
+  const expected = Object.fromEntries(functionsEnv(env, '123'));
+  async function decide({ settings = expected, history = LIVE, status = 'M', paths = [file, testFile] } = {}) {
+    const outputs = [];
+    await main({
+      env: { ...env, EVENT_DEPLOYED_SHAS: history },
+      run: (command, args) => {
+        if (command === 'git') {
+          const stdout = args.includes('--name-status') ? `${status}\t${file}\n` : `${paths.join('\n')}\n`;
+          return { status: 0, stdout };
+        }
+        return { status: 0, stdout: args[0] === 'auth' ? 'token\n' : '123\n' };
+      },
+      fetch: async () => ({ ok: true, json: async () => ({ functions: [deployedFunction('invoiceAdmin', { env: settings })] }) }),
+      writeOutput: (_, value) => outputs.push(value),
+      log: { log() {} },
+    });
+    return outputs;
+  }
+  assert.deepEqual(await decide(), ['functions=true\n', `changed-function-files=["${file}"]\n`]);
+  assert.deepEqual(await decide({ settings: { ...expected, EVENT_PUBLIC_URL: 'https://previous.example' } }), ['functions=true\n']);
+  assert.deepEqual(await decide({ history: `${LIVE} ${ATTEMPT}` }), ['functions=true\n']);
+  assert.deepEqual(await decide({ status: 'A' }), ['functions=true\n']);
+  assert.deepEqual(await decide({ paths: [file, 'packages/shared/src/a.cjs'] }), ['functions=true\n']);
+});
+
 test('the env file keeps its defaults and writes the publisher job only when enabled', () => {
   assert.equal(wanted.get('EVENT_COMPUTE_SERVICE_ACCOUNT'), '123-compute@developer.gserviceaccount.com');
   assert.equal(wanted.get('EVENT_FIREBASE_REGION'), 'us-central1');

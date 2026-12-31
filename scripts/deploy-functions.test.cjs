@@ -98,6 +98,7 @@ async function runDeploy({
   localFunctions = [],
   envValues = {},
   discover,
+  selectScope,
   readConfig,
   readLimit = LOW_LIMIT,
   status = () => 0,
@@ -149,6 +150,7 @@ async function runDeploy({
     wait: async (milliseconds) => { waits.push(milliseconds); clock += milliseconds; },
     now: () => clock,
     ...(readConfig ? { readConfig } : {}),
+    ...(selectScope ? { selectScope } : {}),
   });
   return { calls, code, messages, errors, waits, outputs, discoveredAfter, inventoryRead };
 }
@@ -1302,6 +1304,39 @@ test('a normal grouped release targets 66 functions and leaves all 164 retained 
     .map((selector) => selector.split(':').at(-1)));
   assert.deepEqual(written.sort(), active);
   assert.ok(result.calls.every(({ options }) => options.keep.length === retained.length));
+});
+
+test('code-only deploys can select one service and recover across the complete active set', async () => {
+  const localFunctions = [local('edited', false), local('steady', false)];
+  const completeInventory = [deployed('edited'), deployed('steady'), deployed('retained')];
+  const options = {
+    bootstrap: false, localFunctions, completeInventory, deployedInventory: completeInventory,
+    envValues: { EVENT_HTTP_LAYOUT: 'grouped-v1', FUNCTION_CHANGED_FILES: '["functions/src/edited.cjs"]' },
+    selectScope: ({ localIds }) => {
+      assert.deepEqual(localIds, new Set(['edited', 'steady']));
+      return new Set(['edited']);
+    },
+  };
+  const scoped = await runDeploy(options);
+  assert.equal(scoped.code, 0);
+  assert.deepEqual(scoped.calls.map(({ args }) => args), [SCOPED_DEPLOY('edited')]);
+  assert.equal(scoped.calls[0].options.skipUnchanged, true);
+  const log = await firebaseDebugLog([failures.quota('edited', 'update')]);
+  const retry = await runDeploy({ ...options, status: (_, call) => call === 1 ? 1 : 0, debugLog: () => log });
+  assert.equal(retry.code, 0);
+  assert.deepEqual(retry.calls.map(({ args }) => args), [SCOPED_DEPLOY('edited'), SCOPED_DEPLOY('edited', 'steady')]);
+  assert.equal(retry.calls[1].options.skipUnchanged, false);
+});
+
+test('a missing installed target forces a full release before narrowing', async () => {
+  const result = await runDeploy({
+    bootstrap: false, localFunctions: [local('edited', false), local('missing', false)],
+    completeInventory: [deployed('edited')],
+    envValues: { EVENT_HTTP_LAYOUT: 'grouped-v1', FUNCTION_CHANGED_FILES: '["functions/src/edited.cjs"]' },
+    selectScope: () => assert.fail('an incomplete inventory cannot select a subset'),
+  });
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.calls.map(({ args }) => args), [SCOPED_DEPLOY('edited', 'missing')]);
 });
 
 test('the pinned Firebase planner sees only creates under the targeted selectors', async () => {

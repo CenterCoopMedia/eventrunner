@@ -78,6 +78,7 @@ const { SKIP_UNCHANGED_ENV } = require('./lib/firebase-skip-unchanged.cjs');
 const { KEEP_ENV } = require('./lib/firebase-keep-removed.cjs');
 const { removedFunctions, requestedNames, refuseRetirement, retireFunctions } = require('./retire-functions.cjs');
 const { main: prepareFunctions, SHARED_PREPARED_ENV } = require('./prepare-functions.cjs');
+const { scopedFunctionIds } = require('./lib/function-deploy-scope.cjs');
 
 // The directory of firebase.json, which is also each CLI child's working
 // directory: the repository root for a client site, console/ for the Console.
@@ -670,9 +671,12 @@ async function deployAttempt({
   readConfig,
   readLimit,
   log,
+  scopeInputs,
+  selectScope,
 }) {
   const forceInitialDeploy = bootstrap === 'true' && inventory.length === 0;
   let localFunctions;
+  let selected;
   if (forceInitialDeploy) {
     log.log('deploy-functions: bootstrap inventory is empty; creating batches with initial retry and cleanup policies');
     const initial = await deployInitialFunctions({
@@ -704,11 +708,21 @@ async function deployAttempt({
     });
     if (retryResult) return retryResult;
 
+    if (scopeInputs && !targets && !plan.functions.length && !unfinishedIds(inventory, localFunctions).length
+      && !missingSecrets(inventory, localFunctions).length) {
+      const localIds = new Set(localFunctions.map((fn) => fn.id));
+      const scope = selectScope({ projectDir: PROJECT_DIR, ...scopeInputs, localIds });
+      if (scope?.size && scope.size < localIds.size) {
+        selected = scope;
+        log.log(`deploy-functions: backing modules changed for ${selected.size} of ${localIds.size} functions`);
+      }
+    }
     const planned = new Set(plan.functions.map((fn) => fn.id));
-    const remaining = localFunctions.filter((fn) => (!targets || targets.has(fn.id)) && !planned.has(fn.id));
+    const targetIds = targets || selected;
+    const remaining = localFunctions.filter((fn) => (!targetIds || targetIds.has(fn.id)) && !planned.has(fn.id));
     const kind = targets ? 'recovery group' : 'batch';
     const kinds = targets ? 'recovery groups' : 'batches';
-    const limits = await batchLimits({ projectId, localFunctions, targets, readLimit, log });
+    const limits = await batchLimits({ projectId, localFunctions, targets: targetIds, readLimit, log });
     let batches;
     try {
       batches = planFunctionBatches(remaining, config, limits, localFunctions);
@@ -736,7 +750,7 @@ async function deployAttempt({
         log.error(`deploy-functions: done (${done.length}): ${done.join(', ') || 'none'}`);
         log.error(`deploy-functions: in the failed ${kind} (${batch.ids.length}): ${batch.ids.join(', ')}`);
         log.error(`deploy-functions: not started (${owed.length}): ${owed.join(', ') || 'none'}`);
-        return cliFailure(`deploy-functions: ${kind} failed`, deployment, { inventory, localFunctions, log, owed });
+        return { ...cliFailure(`deploy-functions: ${kind} failed`, deployment, { inventory, localFunctions, log, owed }), selected };
       }
     }
   }
@@ -748,7 +762,7 @@ async function deployAttempt({
     log.error(diagnosticFailure('deploy-functions: could not verify the deployed functions', 'post-deploy-inventory', error));
     return { code: 1 };
   }
-  return { ...incompleteDeployment(deployed, localFunctions), owed: [] };
+  return { ...incompleteDeployment(deployed, localFunctions), owed: [], selected };
 }
 
 /**
@@ -860,6 +874,7 @@ async function main({
   writeOutput = fs.appendFileSync,
   refuse = refuseRetirement,
   retire = retireFunctions,
+  selectScope = scopedFunctionIds,
 } = {}) {
   const projectId = env.EVENT_FIREBASE_PROJECT_ID?.trim();
   const bootstrap = env.EVENT_BOOTSTRAP;
@@ -887,6 +902,9 @@ async function main({
   }
 
   const names = requestedNames(env.EVENT_RETIRE_FUNCTIONS);
+  const scopeInputs = bootstrap === 'false' && !names.length && env.EVENT_ALLOW_OLDER_SHA !== 'true' && env.FUNCTION_CHANGED_FILES
+    ? { files: env.FUNCTION_CHANGED_FILES, layout: env.EVENT_HTTP_LAYOUT }
+    : null;
   if (names.length > 0) {
     let refusal;
     try {
@@ -911,6 +929,7 @@ async function main({
   for (let attempt = 1; ; attempt += 1) {
     const result = await deployAttempt({
       projectId, bootstrap, inventory, targets, run, verifyCompleteInventory, discoverFunctions, readConfig, readLimit, log,
+      scopeInputs, selectScope,
     });
     let waitMs;
     let retryIds;
@@ -976,7 +995,11 @@ async function main({
     // The next scope is what this attempt still owes, its failures, and every unfinished function.
     // A first attempt whose batches never ran stays owed as a whole.
     const extra = [...retryIds, ...unfinishedIds(inventory, result.localFunctions || [], result.pendingRetry)];
-    if (result.owed === null) {
+    if (result.selected) {
+      // A partial release needs a complete pass before the next release can
+      // use its revision as the baseline.
+      targets = new Set(result.localFunctions.map((fn) => fn.id));
+    } else if (result.owed === null) {
       if (targets) targets = new Set([...targets, ...extra]);
     } else {
       targets = new Set([...result.owed, ...extra]);
