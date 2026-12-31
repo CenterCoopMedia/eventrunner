@@ -410,6 +410,9 @@ function fakeCloud(options = {}) {
   function cloudflareRoute(url, method, body, headers) {
     if (headers.Authorization !== `Bearer ${ENV.CLOUDFLARE_API_TOKEN}`) return answer({}, 403);
     if (method === 'GET') {
+      if (url.pathname === `/client/v4/zones/${ENV.CLOUDFLARE_ZONE_ID}`) {
+        return answer({ result: { name_servers: ['ns1.example.net', 'ns2.example.net'] } });
+      }
       const type = url.searchParams.get('type');
       const name = url.searchParams.get('name');
       return answer({ result: state.dns.filter((r) => (!type || r.type === type) && r.name === name) });
@@ -687,6 +690,13 @@ function setup({ app = {}, cloud = {}, secrets, accounts, branding = '  branding
     env: { ...ENV, ...env },
     fetch: fake.fetch,
     getAccessToken: async () => ({ access_token: 'gcp-token' }),
+    dig: async (_server, owner, type) => {
+      const records = fake.state.dns.filter((row) => row.name === owner.slice(0, -1) && row.type === type);
+      return [';; flags: qr aa;', ...records.map(({ content, priority }) => {
+        const value = type === 'TXT' ? `"${content}"` : type === 'MX' ? `${priority} ${content}.` : content;
+        return `${owner}\t300\tIN\t${type}\t${value}`;
+      })].join('\n');
+    },
     sleep: async () => {},
     statusAt: async (address, host) => {
       assert.deepEqual([address, host], ['199.36.158.100', DOMAIN]);
@@ -1242,8 +1252,35 @@ test('the image cleanup policy is set up front, on a new repository or on an exi
 test('the web address goes through v1beta1 and the zone, and sign-in allows it', async () => {
   const fake = setup();
   const fetch = fake.deps.fetch;
+  const dig = fake.deps.dig;
+  const checked = new Map();
+  const servers = ['ns1.example.net', 'ns2.example.net'];
+  const expectPublished = (name, type, value) => {
+    for (const server of servers) {
+      assert.ok(checked.get(`${server} ${name}. ${type}`)?.includes(value), `Provider checked DNS before ${server} published ${type} ${name}`);
+    }
+  };
+  let laggingReplies = 0;
   let challengeId;
+  fake.deps.dig = async (server, owner, type) => {
+    if (server === 'ns2.example.net' && owner === `${ACME_CHALLENGE}.` && laggingReplies++ === 0) return ';; flags: qr aa;';
+    const reply = await dig(server, owner, type);
+    checked.set(`${server} ${owner} ${type}`, reply);
+    return reply;
+  };
   fake.deps.fetch = (url, init) => {
+    if (url.includes('/customDomains') && !challengeId) {
+      expectPublished(DOMAIN, 'A', '199.36.158.100');
+      expectPublished(DOMAIN, 'TXT', `hosting-site=${PROJECT}`);
+      expectPublished(ACME_CHALLENGE, 'TXT', 'eventrunner-dns-ready=');
+      assert.equal(laggingReplies, 2);
+    }
+    if (url.includes('/customDomains') && fake.state.dns.some((row) => row.id === challengeId && row.content === 'cert-proof')) {
+      expectPublished(ACME_CHALLENGE, 'TXT', 'cert-proof');
+    }
+    if (url.endsWith('/verifyDkim')) expectPublished(`pm._domainkey.${DOMAIN}`, 'TXT', 'k=rsa; p=key');
+    if (url.endsWith('/verifyReturnPath')) expectPublished(`pm-bounces.${DOMAIN}`, 'CNAME', 'pm.mtasv.net');
+    if (url === 'https://api.postmarkapp.com/server' && init.method === 'PUT') expectPublished(DOMAIN, 'MX', 'inbound.postmarkapp.com');
     if (url.includes('/customDomains?') && init.method === 'POST') {
       const [placeholder] = fake.state.dns.filter(({ name }) => name === ACME_CHALLENGE);
       assert.match(placeholder.content, /^eventrunner-dns-ready=[a-f0-9]+$/);

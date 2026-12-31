@@ -136,6 +136,8 @@ const IAM_ATTEMPTS = 8;
 const CERT_WAIT_MS = MINUTE;
 const CERT_POLLS = 60;
 const CNAME_TTL_MS = 5 * MINUTE;
+// In the DNS rehearsal, Cloudflare took 5 to 9 seconds to publish on both servers.
+const DNS_PUBLISH_POLL_MS = 2_000;
 const WEBSITE_POLLS = 10;
 const COMMAND_TIMEOUT_MS = 15 * 60 * 1000;
 const HTTPS_PROBE_MS = 15_000;
@@ -653,7 +655,8 @@ async function dnsRecord(ctx, { type, name, content, priority }, desiredChalleng
   return true;
 }
 
-const zoneRecords = (ctx) => `${CLOUDFLARE}/zones/${ctx.deps.env.CLOUDFLARE_ZONE_ID}/dns_records`;
+const zoneUrl = (ctx) => `${CLOUDFLARE}/zones/${ctx.deps.env.CLOUDFLARE_ZONE_ID}`;
+const zoneRecords = (ctx) => `${zoneUrl(ctx)}/dns_records`;
 const zoneHeaders = (ctx) => ({ Authorization: `Bearer ${ctx.deps.env.CLOUDFLARE_API_TOKEN}` });
 const plainContent = (record) => record.content.replace(/\.$/, '').replaceAll('"', '');
 const acmeChallengeName = (ctx) => `_acme-challenge.${ctx.domain}`;
@@ -665,6 +668,47 @@ async function hostRecords(ctx, name = ctx.domain) {
   const { result = [], success } = await call(ctx, `dns: read ${name}`, `${zoneRecords(ctx)}?${query}`, { headers: zoneHeaders(ctx) });
   if (success === false) throw new Error(`dns: could not read ${name}`);
   return result.filter((record) => record.name === name);
+}
+
+function dnsAnswerValue(type, content) {
+  if (type === 'TXT') return content.startsWith('"') ? content.slice(1, -1).replace(/"\s+"/g, '') : content;
+  if (type === 'MX' || type === 'CNAME') return content.trim().split(/\s+/).at(-1).replace(/\.$/, '').toLowerCase();
+  if (type === 'AAAA') return new URL(`http://[${content}]`).hostname;
+  return content;
+}
+
+/** Wait for each authority to serve the records before a supplier can cache a miss. */
+async function waitForAuthoritativeDns(ctx, records) {
+  if (records.length === 0) return;
+  ctx.dnsNameServers ??= (async () => {
+    const { result } = await call(ctx, 'dns: read the zone name servers', zoneUrl(ctx), { headers: zoneHeaders(ctx), quiet: true });
+    if (!Array.isArray(result?.name_servers) || result.name_servers.length === 0) {
+      throw new Error('dns: Cloudflare did not return the zone name servers');
+    }
+    return result.name_servers;
+  })();
+  const servers = await ctx.dnsNameServers;
+  const groups = new Map();
+  for (const { type, name, content } of records) {
+    const owner = `${name.replace(/\.$/, '').toLowerCase()}.`;
+    const key = `${owner} ${type}`;
+    if (!groups.has(key)) groups.set(key, { owner, type, values: new Set() });
+    groups.get(key).values.add(dnsAnswerValue(type, content));
+  }
+  const queries = servers.flatMap((server) => [...groups.values()].map(({ owner, type, values }) => async () => {
+    const reply = await ctx.deps.dig(server, owner, type);
+    if (!/^;; flags: [^;]*\baa\b[^;]*;/m.test(reply)) return false;
+    const found = new Set();
+    for (const line of reply.split('\n')) {
+      const match = line.match(/^(\S+)\s+\d+\s+IN\s+(\S+)\s+(.+)$/);
+      if (match?.[1].toLowerCase() === owner && match[2] === type) found.add(dnsAnswerValue(type, match[3]));
+    }
+    return [...values].every((value) => found.has(value));
+  }));
+  while (!(await Promise.all(queries.map((query) => query()))).every(Boolean)) {
+    requireProvisionWork(ctx);
+    await ctx.deps.sleep(DNS_PUBLISH_POLL_MS);
+  }
 }
 
 /**
@@ -735,16 +779,20 @@ async function recoverAcmePlaceholder(ctx) {
  */
 async function pointAtHosting(ctx) {
   const cnames = (await hostRecords(ctx)).filter((record) => record.type === 'CNAME');
-  const add = hostingRecords(ctx);
+  const add = hostingRecords(ctx).map((record) => ({ ...record, name: ctx.domain }));
   if (cnames.length) {
     await swapRecords(ctx, cnames, add);
+    await waitForAuthoritativeDns(ctx, add);
     return true;
   }
-  let changed = false;
-  for (const record of add) changed = await dnsRecord(ctx, { ...record, name: ctx.domain }) || changed;
+  const changed = [];
+  for (const record of add) {
+    if (await dnsRecord(ctx, record)) changed.push(record);
+  }
+  await waitForAuthoritativeDns(ctx, ctx.resources.mailSwap ? add : changed);
   // A swap whose answer was lost left its CNAME in the inventory.
   await rememberResources(ctx, { dnsRecords: (ctx.resources.dnsRecords || []).filter((record) => !(record.type === 'CNAME' && record.name === ctx.domain)) });
-  return changed;
+  return changed.length > 0;
 }
 
 function hostingRecords(ctx) {
@@ -785,7 +833,9 @@ async function receiveMail(ctx, { serverToken, basicAuth }) {
   if (server.InboundDomain && server.InboundDomain !== domain) throw new Error(`mail: the mail server already receives for ${server.InboundDomain}`);
 
   try {
-    await dnsRecord(ctx, { type: 'MX', name: domain, content: MAIL_SERVER, priority: 10 });
+    const mx = { type: 'MX', name: domain, content: MAIL_SERVER, priority: 10 };
+    await dnsRecord(ctx, mx);
+    await waitForAuthoritativeDns(ctx, [mx]);
     for (let poll = 0; ; poll += 1) {
       try {
         await postmarkServer(ctx, serverToken, 'turn on receiving', '/server', { method: 'PUT', json: wanted, quiet: true });
@@ -1251,14 +1301,15 @@ async function writeVerificationRecords(ctx, custom, notes = []) {
     .filter(({ type, domainName, requiredAction }) => type === 'TXT' && requiredAction !== 'REMOVE'
       && domainName.replace(/\.$/, '').toLowerCase() === challengeName)
     .map(({ rdata }) => plainContent({ content: rdata })));
-  for (const record of requiredRecords(custom)) {
-    // The site's own name uses an A and TXT pair so it can also carry an MX record.
-    if (record.type === 'CNAME' && record.name.replace(/\.$/, '').toLowerCase() === ctx.domain) continue;
+  // The site's own name uses an A and TXT pair so it can also carry an MX record.
+  const required = requiredRecords(custom).filter(({ type, name }) => type !== 'CNAME' || name.replace(/\.$/, '').toLowerCase() !== ctx.domain);
+  for (const record of required) {
     if (await dnsRecord(ctx, record, desiredChallengeValues)) {
       notes.push(`wrote ${record.type} ${record.name}`);
       logHosting(ctx, `wrote ${record.type} verification record`);
     }
   }
+  await waitForAuthoritativeDns(ctx, required);
 }
 
 async function undoPendingHostingDns(ctx) {
@@ -1317,19 +1368,29 @@ async function requestWebAddress(ctx) {
 async function stepWebAddress(ctx) {
   const notes = [];
   await recoverAcmePlaceholder(ctx);
-  const unusedName = (await hostRecords(ctx)).length === 0;
+  const existing = await hostRecords(ctx);
+  const unusedName = existing.length === 0;
+  const challenge = acmeChallengeName(ctx);
+  const address = hostingRecords(ctx).map((record) => ({ ...record, name: ctx.domain }));
+  const saved = ctx.resources.dnsRecords || [];
+  const savedHostingDns = saved.some(({ type, name }) => (type === 'TXT' && name === challenge)
+    || (name === ctx.domain && (type === 'A' || type === 'TXT')));
   if (unusedName) {
     // A resolver can cache a missing name before Hosting sees the new records.
-    const challenge = acmeChallengeName(ctx);
-    const records = hostingRecords(ctx);
-    if (!(await hostRecords(ctx, challenge)).length) {
-      records.push({ type: 'TXT', name: challenge, content: acmePlaceholder(ctx), ttl: 60 });
-    }
-    const written = await swapRecords(ctx, [], records, { beforeHostingRequest: true });
+    const previous = await hostRecords(ctx, challenge);
+    const placeholder = previous.length ? [] : [{ type: 'TXT', name: challenge, content: acmePlaceholder(ctx), ttl: 60 }];
+    const written = await swapRecords(ctx, [], [...address, ...placeholder], { beforeHostingRequest: true });
     for (const record of written) {
       logHosting(ctx, record.name === challenge ? 'wrote certificate TXT placeholder before requesting the domain' : `wrote ${record.type} address record before requesting the domain`);
     }
     notes.push('pointed the web address at Hosting');
+    await waitForAuthoritativeDns(ctx, [...written, ...previous.filter(({ type }) => type === 'TXT' || type === 'CNAME')]);
+  } else if (ctx.resources.pendingHostingDns || savedHostingDns) {
+    // Resume the publication wait for records the last run saved. The live
+    // values also let Hosting report a conflict if an operator changed them.
+    const proofs = (await hostRecords(ctx, challenge)).filter(({ type }) => type === 'TXT' || type === 'CNAME');
+    const configuredAddress = existing.filter((row) => !row.proxied && address.some(({ type, content }) => row.type === type && plainContent(row) === content));
+    await waitForAuthoritativeDns(ctx, [...configuredAddress, ...proofs]);
   }
   let custom = await readWebAddress(ctx);
   if (!custom && !ctx.resources.pendingHostingDns?.operation) {
@@ -1480,8 +1541,11 @@ async function stepEmail(ctx) {
     if (detail.DKIMVerified && detail.ReturnPathDomainVerified) return summary(notes);
     const dkimHost = detail.DKIMPendingHost || detail.DKIMHost;
     const dkimValue = detail.DKIMPendingTextValue || detail.DKIMTextValue;
-    if (dkimHost && dkimValue && await dnsRecord(ctx, { type: 'TXT', name: dkimHost, content: dkimValue })) notes.push('wrote the DKIM record');
-    if (await dnsRecord(ctx, { type: 'CNAME', name: detail.ReturnPathDomain, content: detail.ReturnPathDomainCNAMEValue })) notes.push('wrote the return-path record');
+    const dkimRecord = dkimHost && dkimValue ? [{ type: 'TXT', name: dkimHost, content: dkimValue }] : [];
+    const returnPathRecord = { type: 'CNAME', name: detail.ReturnPathDomain, content: detail.ReturnPathDomainCNAMEValue };
+    if (dkimRecord.length && await dnsRecord(ctx, dkimRecord[0])) notes.push('wrote the DKIM record');
+    if (await dnsRecord(ctx, returnPathRecord)) notes.push('wrote the return-path record');
+    await waitForAuthoritativeDns(ctx, [...dkimRecord, returnPathRecord]);
     const dkim = await postmarkAccount(ctx, 'check DKIM', `/domains/${id}/verifyDkim`, { method: 'PUT' });
     const returnPath = await postmarkAccount(ctx, 'check the return path', `/domains/${id}/verifyReturnPath`, { method: 'PUT' });
     if (dkim.DKIMVerified && returnPath.ReturnPathDomainVerified) return summary(notes);
@@ -3994,7 +4058,7 @@ function realDeps(env) {
   const { getFirestore } = require('firebase-admin/firestore');
   const { createSecretStore } = require('../console/functions/src/secretStore.cjs');
   const { createPostmarkMailer } = require('../console/functions/src/mailer.cjs');
-  const { spawn } = require('node:child_process');
+  const { execFile, spawn } = require('node:child_process');
 
   const credential = applicationDefault();
   const appFor = (projectId) => getApps().find((item) => item.name === projectId) || initializeApp({ credential, projectId }, projectId);
@@ -4006,6 +4070,16 @@ function realDeps(env) {
     env,
     fetch: globalThis.fetch,
     getAccessToken: () => credential.getAccessToken(),
+    dig: (server, owner, type) => new Promise((resolve, reject) => {
+      execFile('dig', ['-r', `@${server}`, owner, type, '+norecurse', '+noall', '+comments', '+answer', '+time=3', '+tries=1'], {
+        // End a stalled DNS call. The provision job limits the publication wait.
+        timeout: 8_000, env: { PATH: process.env.PATH },
+      }, (error, result) => {
+        if (!error) resolve(result);
+        else if (error.killed || typeof error.code === 'number') resolve('');
+        else reject(new Error('dns: the dig command could not start'));
+      });
+    }),
     // One web server's answer for a site, whatever DNS says about the name.
     statusAt: (address, host) => new Promise((resolve, reject) => {
       https.get({ host: address, servername: host, path: '/', headers: { Host: host }, timeout: HTTPS_PROBE_MS }, (response) => {
