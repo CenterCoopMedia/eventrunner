@@ -104,7 +104,7 @@ function resolveMode(policy, prefersDark) {
 const THEME_PRESET_IDS = Object.freeze(Object.keys(PRESET_APPEARANCE));
 
 /**
- * ALL SIX STYLES ARE FIRST-CLASS (owner calibration, 2026-08-27).
+ * ALL SIX STYLES ARE FIRST-CLASS.
  *
  * An earlier pass split the catalog into a `stable` launch surface and an
  * `experimental` group. That is withdrawn. Every style is complete,
@@ -140,8 +140,7 @@ function recommendedConfiguration(id) {
 }
 
 /**
- * The style a new deployment gets (owner review, 2026-08-27; kept by the
- * calibration).
+ * The style a new deployment gets.
  *
  * The brief §4.2 named Newsroom. Institutional is the onboarding default
  * instead: it is the plainest of the six, it targets the highest
@@ -199,8 +198,8 @@ function resolveShape(theme) {
   return {
     radius: pick(theme?.radius, shape.radius, THEME_RADIUS_IDS),
     texture: pick(theme?.texture, shape.texture, THEME_TEXTURES),
-    // Density is an Advanced setting like the other two (owner review,
-    // 2026-08-27): the style states one, and a client may name another. A
+    // Density is an Advanced setting like the other two:
+    // the style states one, and a client may name another. A
     // document that names neither — one made before presets existed — takes
     // the middle step, which is what those surfaces already render.
     density: pick(theme?.density, shape.density, THEME_DENSITIES) || 'comfortable',

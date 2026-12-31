@@ -1,5 +1,5 @@
 // The theme editor — the staff workflow and the page preview (design brief
-// §5.2; admin story moment 2; owner review and calibration, 2026-08-27).
+// §5.2; admin story moment 2).
 //
 // A split view: the decisions on one side, the client's REAL rendered page on
 // the other, framed as a forme locked in a chase on the admin ground. The
@@ -580,7 +580,7 @@ const FONT_ROLE_LABELS = {
 
 /**
  * The illustration sets. "Motif" is a design word; the control says what a
- * staff member would call the thing (owner review, 2026-08-27).
+ * staff member would call the thing.
  */
 const MOTIF_SET_LABELS = {
   none: 'No illustrations',

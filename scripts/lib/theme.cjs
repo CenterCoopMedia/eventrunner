@@ -4,9 +4,8 @@
  * The default `config/theme` document (ADR 0001, decisions 2 and 10) and the font/radius
  * vocabularies the CSS generator resolves it against.
  *
- * A fresh deployment starts on the **Institutional** preset (owner review,
- * 2026-08-27). The brief §4.2 named Newsroom; the review moved the default
- * to Institutional because it is the plainest of the six, targets the
+ * A fresh deployment starts on the **Institutional** preset,
+ * because it is the plainest of the six, targets the
  * highest accessibility bar, and is the look a client is least likely to
  * have to undo. That replaces the hand-written teal-on-warm-paper palette
  * this file used to carry — a preset IS the designed neutral starting
@@ -242,7 +241,7 @@ function defaultTheme() {
     // Per-mode raw token overrides, the advanced path (brief §5.2).
     tokens: {},
     // Texture, corners, spacing, and the illustration set are DELIBERATELY
-    // absent (owner review, 2026-08-27). The style states all four, and a
+    // absent. The style states all four, and a
     // seed that copied them into the document would pin the FIRST style's
     // shape onto every later one: switch from Institutional to Zine and the
     // copier grain would be suppressed by a `texture: 'flat'` nobody chose.

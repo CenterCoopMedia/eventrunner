@@ -68,7 +68,7 @@ async function toggleSessionBookmark({ db, uid, sessionId, bookmarked, expectedS
     // sweeps the bookmarks (users/records.cjs). Reading the account here
     // puts this write in conflict with that delete, so a bookmark either
     // commits before it (and is swept) or finds the account gone and writes
-    // nothing; none can land after the sweep (connector review of PR 274).
+    // nothing; none can land after the sweep.
     if (requireAccount && !(await tx.get(accountRef)).exists) throw new AccountGoneError(uid);
     if (expectedScheduleVisibility !== undefined) {
       const share = await tx.get(db.collection('schedule_shares').doc(uid));

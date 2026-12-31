@@ -221,7 +221,7 @@ function parseArgs(argv) {
 
 async function exec(argv) {
   const { only, project, config: baseConfig, appUrlEnv, originsEnv, command } = parseArgs(argv);
-  // Known race (coordinator ruling, Dec. 14, 2026): a port is free when
+  // Known race: a port is free when
   // probed, and a run starting at the same moment can take it before
   // firebase-tools binds it. That run fails with "port taken".
   const { config, ports } = runConfig(readBaseConfig(baseConfig), process.env, await freePorts(PORT_SLOTS.length));

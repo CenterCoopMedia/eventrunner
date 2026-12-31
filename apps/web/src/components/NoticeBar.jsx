@@ -15,8 +15,8 @@
 // browser". Storage may be unavailable (a private window, a locked-down
 // device); the bar then shows every time, which is the safe failure.
 //
-// THE KEY IS THE CURRENT ID, NOT THE ONE AT MOUNT (adversarial review of the
-// 2026-09-10 wave). The slot stays mounted while the
+// THE KEY IS THE CURRENT ID, NOT THE ONE AT MOUNT.
+// The slot stays mounted while the
 // notice inside it changes, so the answer to "has this reader dismissed
 // this notice" is asked of the id the bar is showing now, on every render:
 // a dismissal is remembered as the id it dismissed, and storage is read

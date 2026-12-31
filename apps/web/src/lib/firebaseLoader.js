@@ -37,7 +37,7 @@ export function loadFirebase() {
  * still loading is waited for until it commits (afterPagesShown). A hero request can stall without load or error, so the wait also ends when
  * sign-in or another action starts the SDK, or the reader first interacts.
  * An idle reader whose hero never ends keeps the built content until the
- * browser fails that request (#625, coordinator ruling).
+ * browser fails that request.
  */
 function afterHero() {
   return new Promise((resolve) => {

@@ -105,7 +105,7 @@ const DELETE_FIELD_SENTINEL = '__cms_delete_field__';
  * stored document, flag included, and carrying the flag through an edit
  * left every edited block reading as the seed's — init overwrote it on a
  * re-run, and the home page kept replacing an operator's When fact with the
- * live range (adversarial review, 2026-09-24). A create never seeds either,
+ * live range. A create never seeds either,
  * whatever the payload claims.
  */
 const SEED_FIELDS = Object.freeze(['seeded', 'seededAt']);

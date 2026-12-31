@@ -24,7 +24,7 @@ const { syncSectionContent } = require('../../functions/src/cms/sectionVisibilit
 
 // The actor recorded on seeded writes; not a person, and deliberately
 // visible. Defined once in shared/seed, because the functions and the web
-// read it back to decide whose a document is (adversarial review, 2026-09-24).
+// read it back to decide whose a document is.
 const { SEED_ACTOR } = require('shared/seed');
 const { countsAsSeeded } = require('shared/seedCount');
 const { isLegalBlock } = require('shared/settingsContent');
@@ -191,7 +191,7 @@ async function seedCollection({
 
 /**
  * Delete the documents an EARLIER release seeded and this one no longer
- * emits (Codex review of the configured registration action: P1).
+ * emits.
  *
  * THE MISSING HALF OF `seedCollection`. That function writes and refreshes;
  * it never deletes, and it only ever looks at the ids it was handed. So
@@ -251,7 +251,7 @@ function isPlaceholder(fields) {
 
 /**
  * The upgrade rule for content this release seeds and the site does not yet
- * have (adversarial review of the 2026-09-10 wave).
+ * have.
  *
  * `seedCollection` decides document by document, by the id it was handed,
  * and it has no idea that `info__where` says the same thing two older
@@ -360,8 +360,7 @@ async function withholdUpgradeSeeds({ db, collection, docs, replacedBy = {} }) {
 }
 
 /**
- * Path-collision preflight for the page seed (Codex review, seed a recap
- * page and a guidelines page: P1).
+ * Path-collision preflight for the page seed.
  *
  * `seedCollection`'s existing-document check only ever looks at
  * `cmsPages/{id}` — it decides purely by DOC ID. A page's route is its
@@ -411,8 +410,7 @@ async function findPagePathCollisions({ db, pages }) {
 }
 
 /**
- * Section-id collision preflight for the page seed (Codex review, seed a
- * city guide page: P2).
+ * Section-id collision preflight for the page seed.
  *
  * cmsContent is keyed globally by `${section}__${field}` (seed.cjs), not
  * scoped to a page — a page merely NAMES which section ids belong to it in

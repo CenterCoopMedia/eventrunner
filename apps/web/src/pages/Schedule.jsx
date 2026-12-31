@@ -1004,8 +1004,8 @@ export default function Schedule() {
           {/* The sheet the programme is drawn on (brief §4.6): a faint
               coordinate grid, below hairline contrast and inert to the
               pointer. It lives HERE and not on the shell, because a
-              coordinate grid is a device for reading a timetable (owner
-              review, 2026-08-27). --map-grid-size is zero in every preset
+              coordinate grid is a device for reading a timetable.
+              --map-grid-size is zero in every preset
               but Atlas, and a zero-size background paints nothing, so the
               sheet appears only where the story has one. */}
             <section

@@ -241,7 +241,7 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // component tokens. Applying the attributes from the live document while
   // the overlay still waited for the remaps showed the new palette under the
   // build style's faces — for a moment, or for good when the chunk never
-  // landed (adversarial review, 2026-09-24). So the attributes read this
+  // landed. So the attributes read this
   // state, which moves only when the overlay does, and the two change
   // together.
   const [appliedThemeDoc, setAppliedThemeDoc] = useState(snapshotTheme);

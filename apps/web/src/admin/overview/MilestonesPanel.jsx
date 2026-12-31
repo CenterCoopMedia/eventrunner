@@ -69,8 +69,7 @@ function GoalLine({ goal, approved, pending }) {
  */
 export default function MilestonesPanel({ milestones, goal, approved, timezone, pending = false, now }) {
   // The ticking event clock (one tick a minute), so a page left open across
-  // midnight on the event's clock moves "In 1 day" to "Today" by itself
-  // (connector review of PR 272).
+  // midnight on the event's clock moves "In 1 day" to "Today" by itself.
   const clock = useEventClock();
   const current = now ?? clock;
   const sorted = sortMilestones(milestones);

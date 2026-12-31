@@ -831,7 +831,7 @@ function buildEmailTemplateSeeds({ seededAt = new Date(0).toISOString(), ids = E
 
 /**
  * cmsContent documents an EARLIER release seeded and this one no longer
- * emits (Codex review of the configured registration action: P1).
+ * emits.
  *
  * Dropping a block from `defaultPages()` only stops new sites from getting
  * it. `seedCollection` writes and refreshes; it never deletes, and it
@@ -867,7 +867,7 @@ const OBSOLETE_CONTENT_IDS = Object.freeze([
 
 /**
  * Seeded documents that REPLACE documents an earlier release seeded, keyed
- * replacement → predecessors (adversarial review of the 2026-09-10 wave).
+ * replacement → predecessors.
  *
  * `OBSOLETE_CONTENT_IDS` removes a predecessor only while it is still the
  * seed's. On a launched site the predecessors are usually the client's —

@@ -48,7 +48,7 @@ const SEND_TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const MAX_OFFSET_DAYS = 365;
 /** Event-local hours in which nothing is due: from `start` until `end`. */
 const QUIET_HOURS = Object.freeze({ start: '20:00', end: '08:00' });
-/** Default offsets, in days before the anchor (owner decision, #518). */
+/** Default offsets, in days before the anchor. */
 const DEFAULT_OFFSETS = Object.freeze({
   speakers: Object.freeze([14, 7, 2]),
   attendees: Object.freeze([7, 1]),

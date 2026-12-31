@@ -23,9 +23,8 @@
 // A <figure> with a <blockquote> and a <figcaption>, which is the markup a
 // quotation with a source has.
 //
-// EVERY STYLE DRAWS THE MARKS (adversarial review of the 2026-09-10 wave: the
-// editor told operators not to type quotation marks while four of six styles
-// drew none). Two devices, one of which is always on: the LARGE OPENING MARK
+// EVERY STYLE DRAWS THE MARKS.
+// Two devices, one of which is always on: the LARGE OPENING MARK
 // above the sentence (`--pull-quote-mark-display`), which Newsroom and
 // Broadsheet set, and the INLINE PAIR around the sentence
 // (`--pull-quote-quotes-display`), which every other style and choice keeps.

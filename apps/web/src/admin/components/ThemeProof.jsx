@@ -16,7 +16,7 @@
 // glance where the client's work ends and the tooling begins, which is
 // precisely the point.
 //
-// WHAT THE PREVIEW ANSWERS (owner review, 2026-08-27). A picture of the home
+// WHAT THE PREVIEW ANSWERS. A picture of the home
 // page at one width in one mode is not enough to publish on. So:
 //
 //   • WIDTH. Desktop (1440px) and phone (390px) are the two the responsive
@@ -258,7 +258,7 @@ export { syncProofStyles };
 // only stops a stray viewport-sized element from growing the frame forever,
 // and the frame says so when it is reached.
 //
-// Review decision (#1451, coordinator-approved, Nov. 30, 2026): content
+// Content
 // past this limit is not made reachable. No real page reaches 100,000px,
 // the note shows if one does, and reaching it would need either a frame
 // that grows without bound or a non-inert, scrollable copy of the site

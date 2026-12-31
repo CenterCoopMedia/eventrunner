@@ -11,8 +11,8 @@
 //
 // Two listeners, not one: a single `orderBy(postedAt desc) limit(N)` query
 // can push an older PINNED entry off the page entirely once N newer unpinned
-// entries land, contradicting the "pinned entries always show" promise
-// (Codex P2 finding). So pinned rows are queried separately with no
+// entries land, contradicting the "pinned entries always show" promise.
+// So pinned rows are queried separately with no
 // practical cap and merged with the capped "recent" query;
 // LiveUpdatesCard still partitions pinned-first from the merged, id-deduped,
 // postedAt-sorted result this module hands it.

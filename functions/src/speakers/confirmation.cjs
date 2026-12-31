@@ -5,8 +5,8 @@
  * organizer has locked in for a speaker (ADR 0001, decision 9; phase 3, issue #22).
  *
  * Staff send it from the speaker editor with `sendSessionConfirmation`
- * (./sessionConfirmations.cjs), after a preview (owner decision,
- * 2026-11-08). That module owns the delivery record and the retry rule;
+ * (./sessionConfirmations.cjs), after a preview.
+ * That module owns the delivery record and the retry rule;
  * this one renders the email and sends one attempt.
  *
  * The send-once key is per attempt:

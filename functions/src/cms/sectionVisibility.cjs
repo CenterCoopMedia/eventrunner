@@ -11,9 +11,8 @@
  *
  * The live page document keeps the off section whole with `visible: false`,
  * so its label and description stay readable there, as every section's
- * description already is. Stripping those words from the live page was
- * considered and rejected (issue #1496 review, coordinator ruling Dec. 1,
- * 2026): readers that need the whole page, such as the event-template
+ * description already is. Stripping those words from the live page does
+ * not work: readers that need the whole page, such as the event-template
  * export, would have to rebuild the section from a draft that may no
  * longer hold it.
  *

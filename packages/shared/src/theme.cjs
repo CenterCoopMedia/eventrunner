@@ -179,7 +179,7 @@ const THEME_MOTIF_ART_SLOTS = Object.freeze(['nameplate-mark', 'divider', 'empty
  * carries the advanced per-mode token overrides, and `motifSet` names the
  * motif set the root element switches to.
  *
- * `brandColor` is the owner review's one colour decision: the client's main
+ * `brandColor` is the one colour decision: the client's main
  * brand colour, from which the supporting brand steps are DERIVED in both
  * modes (`deriveBrandSteps`). `adminAccent` is gone with the same change —
  * the admin position marker now derives from the resolved brand colour and
@@ -513,8 +513,7 @@ function deriveDarkColors(light) {
 }
 
 /* -------------------------------------------------------------------------
- * The brand colour and the supporting steps derived from it (owner review,
- * 2026-08-27).
+ * The brand colour and the supporting steps derived from it.
  * ---------------------------------------------------------------------- */
 
 /**

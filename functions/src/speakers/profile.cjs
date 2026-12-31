@@ -67,7 +67,7 @@ function isPlainObject(v) {
 
 /**
  * True when `path` is null, a Storage object path this speaker actually
- * owns (issue #22 review finding P2-4), or one of the bundled neutral
+ * owns, or one of the bundled neutral
  * default avatars (issue #175). Self-service headshotPath was previously
  * checked only for "is it a string" — a speaker could submit another
  * speaker's `speaker-photos/{otherId}/…` path (or an arbitrary bucket
@@ -534,8 +534,8 @@ function buildOwnSpeakerView(speaker, speakerId) {
       ? { ...speaker.socialHandles }
       : {},
     status: typeof speaker.status === 'string' ? speaker.status : 'draft',
-    // A queued self-service edit awaiting admin review (§4.3, issue #22
-    // review finding P1-1), or null when there is none. Cut to
+    // A queued self-service edit awaiting admin review (§4.3),
+    // or null when there is none. Cut to
     // SELF_EDITABLE_SPEAKER_FIELDS here: a staff import
     // (imports/speakerImport.cjs) also queues fields the speaker cannot
     // edit, `email` among them, and this view never carries an email.
@@ -636,11 +636,11 @@ async function applyGetOwnSpeakerProfile({ db, speakerId, uid, isAdmin }) {
  *     `status` — the two fields that branch reacts to — is reachable
  *     through this payload at all;
  *   - `headshotPath` must be null or under this speaker's own
- *     `speaker-photos/{speakerId}/` prefix (issue #22 review finding P2-4) —
+ *     `speaker-photos/{speakerId}/` prefix —
  *     otherwise a self-service save could point the public page at a
  *     DIFFERENT speaker's photo.
  *
- * STAGED EDITS (ADR 0001, decision 8; issue #22 review finding P1-1). Once a speaker
+ * STAGED EDITS (ADR 0001, decision 8). Once a speaker
  * is `approved`, onSpeakerWritten republishes `speakers_public` on every
  * write to the canonical doc — so a self-service save that landed straight
  * on the live fields would go public immediately, bypassing the review the
@@ -823,8 +823,8 @@ async function applyApplySpeakerPendingEdits({ db, speakerId, actor, now = Date.
 }
 
 /**
- * Admin: discard a speaker's queued `pendingEdits` without applying them
- * (issue #22 review finding P1-1) — "reject the changes". Live fields are
+ * Admin: discard a speaker's queued `pendingEdits` without applying them:
+ * "reject the changes". Live fields are
  * untouched; only the queue and its stamps are cleared. `updatedAt` is
  * deliberately NOT bumped: nothing about the published record changed, and
  * that timestamp exists to say when it last did.

@@ -120,11 +120,6 @@
       "count": 1
     }
   },
-  "apps/web/src/admin/components/AdminIconControl.jsx": {
-    "comments/no-history": {
-      "count": 2
-    }
-  },
   "apps/web/src/admin/components/AdminInvoiceTable.jsx": {
     "comments/no-history": {
       "count": 1
@@ -170,7 +165,7 @@
   },
   "apps/web/src/admin/components/ChangeRequestEmails.jsx": {
     "comments/no-history": {
-      "count": 5
+      "count": 1
     },
     "timers/no-raw-timer": {
       "count": 1
@@ -315,11 +310,6 @@
       "count": 1
     }
   },
-  "apps/web/src/admin/components/RegistrationAnswers.jsx": {
-    "comments/no-history": {
-      "count": 2
-    }
-  },
   "apps/web/src/admin/components/RegistrationFormPreview.jsx": {
     "comments/no-history": {
       "count": 2
@@ -378,11 +368,6 @@
       "count": 1
     }
   },
-  "apps/web/src/admin/components/SpeakerSessionConfirmations.jsx": {
-    "comments/no-history": {
-      "count": 2
-    }
-  },
   "apps/web/src/admin/components/StripeCatalogPanel.jsx": {
     "comments/no-history": {
       "count": 3
@@ -431,7 +416,7 @@
   },
   "apps/web/src/admin/components/ThemeProof.jsx": {
     "comments/no-history": {
-      "count": 12
+      "count": 6
     }
   },
   "apps/web/src/admin/components/TicketAccessPanel.jsx": {
@@ -525,7 +510,7 @@
   },
   "apps/web/src/admin/components/useControlTooltip.js": {
     "comments/no-history": {
-      "count": 5
+      "count": 1
     },
     "timers/no-raw-timer": {
       "count": 1
@@ -659,7 +644,7 @@
   },
   "apps/web/src/admin/overview/MilestonesPanel.jsx": {
     "comments/no-history": {
-      "count": 3
+      "count": 1
     }
   },
   "apps/web/src/admin/overview/ReadinessPanel.jsx": {
@@ -710,12 +695,12 @@
   },
   "apps/web/src/admin/pages/AdminBranding.jsx": {
     "comments/no-history": {
-      "count": 15
+      "count": 11
     }
   },
   "apps/web/src/admin/pages/AdminChangeRequests.jsx": {
     "comments/no-history": {
-      "count": 5
+      "count": 3
     },
     "timers/no-raw-timer": {
       "count": 1
@@ -841,7 +826,7 @@
   },
   "apps/web/src/admin/pages/AdminPageEditor.jsx": {
     "comments/no-history": {
-      "count": 11
+      "count": 7
     }
   },
   "apps/web/src/admin/pages/AdminPagesList.jsx": {
@@ -851,7 +836,7 @@
   },
   "apps/web/src/admin/pages/AdminReminderSchedules.jsx": {
     "comments/no-history": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/web/src/admin/pages/AdminSessionEditor.jsx": {
@@ -889,7 +874,7 @@
   },
   "apps/web/src/admin/pages/AdminSpeakerReminders.jsx": {
     "comments/no-history": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/web/src/admin/pages/AdminSpeakersList.jsx": {
@@ -899,7 +884,7 @@
   },
   "apps/web/src/admin/pages/AdminTicketing.jsx": {
     "comments/no-history": {
-      "count": 4
+      "count": 2
     }
   },
   "apps/web/src/admin/pages/AdminTimelineEditor.jsx": {
@@ -1040,11 +1025,6 @@
       "count": 1
     }
   },
-  "apps/web/src/admin/themePreview.js": {
-    "comments/no-history": {
-      "count": 2
-    }
-  },
   "apps/web/src/admin/timelineDoc.js": {
     "comments/no-history": {
       "count": 1
@@ -1092,7 +1072,7 @@
   },
   "apps/web/src/admin/useListenerFailureReport.js": {
     "comments/no-history": {
-      "count": 4
+      "count": 2
     },
     "timers/no-raw-timer": {
       "count": 1
@@ -1282,7 +1262,7 @@
   },
   "apps/web/src/components/Layout.jsx": {
     "comments/no-history": {
-      "count": 26
+      "count": 24
     }
   },
   "apps/web/src/components/LiveUpdatesCard.jsx": {
@@ -1297,7 +1277,7 @@
   },
   "apps/web/src/components/NoticeBar.jsx": {
     "comments/no-history": {
-      "count": 3
+      "count": 1
     }
   },
   "apps/web/src/components/OnNow.jsx": {
@@ -1322,7 +1302,7 @@
   },
   "apps/web/src/components/ProfileSetupRedirect.jsx": {
     "comments/no-history": {
-      "count": 3
+      "count": 1
     }
   },
   "apps/web/src/components/ProfileSidebar.jsx": {
@@ -1370,7 +1350,7 @@
   },
   "apps/web/src/components/SessionCard.jsx": {
     "comments/no-history": {
-      "count": 12
+      "count": 6
     }
   },
   "apps/web/src/components/SessionMaterialsList.jsx": {
@@ -1466,11 +1446,6 @@
       "count": 2
     }
   },
-  "apps/web/src/components/blocks/pullQuoteBudget.jsx": {
-    "comments/no-history": {
-      "count": 2
-    }
-  },
   "apps/web/src/components/blocks/registry.jsx": {
     "comments/no-history": {
       "count": 1
@@ -1478,7 +1453,7 @@
   },
   "apps/web/src/components/controlClasses.js": {
     "comments/no-history": {
-      "count": 6
+      "count": 4
     }
   },
   "apps/web/src/components/dashboard/MySessionsCard.jsx": {
@@ -1521,16 +1496,6 @@
       "count": 1
     }
   },
-  "apps/web/src/components/editorial/PullQuote.jsx": {
-    "comments/no-history": {
-      "count": 2
-    }
-  },
-  "apps/web/src/components/editorial/RuledTable.jsx": {
-    "comments/no-history": {
-      "count": 2
-    }
-  },
   "apps/web/src/components/editorial/SectionHead.jsx": {
     "comments/no-history": {
       "count": 4
@@ -1549,16 +1514,6 @@
   "apps/web/src/components/eventHeroNight.js": {
     "comments/no-history": {
       "count": 1
-    }
-  },
-  "apps/web/src/components/forms/SegmentedControl.jsx": {
-    "comments/no-history": {
-      "count": 2
-    }
-  },
-  "apps/web/src/components/forms/Tabs.jsx": {
-    "comments/no-history": {
-      "count": 2
     }
   },
   "apps/web/src/components/homeLook.js": {
@@ -1776,7 +1731,7 @@
   },
   "apps/web/src/contexts/EventConfigContext.jsx": {
     "comments/no-history": {
-      "count": 6
+      "count": 4
     },
     "timers/no-raw-timer": {
       "count": 1
@@ -1953,11 +1908,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/changeRequestMarker.js": {
-    "comments/no-history": {
-      "count": 3
-    }
-  },
   "apps/web/src/lib/chunkReload.js": {
     "comments/no-history": {
       "count": 2
@@ -2043,7 +1993,7 @@
   },
   "apps/web/src/lib/firebaseLoader.js": {
     "comments/no-history": {
-      "count": 7
+      "count": 5
     }
   },
   "apps/web/src/lib/firebaseSettings.js": {
@@ -2088,7 +2038,7 @@
   },
   "apps/web/src/lib/liveUpdatesSource.js": {
     "comments/no-history": {
-      "count": 4
+      "count": 3
     }
   },
   "apps/web/src/lib/materialsSource.js": {
@@ -2328,7 +2278,7 @@
   },
   "apps/web/src/lib/speakerProfileApi.js": {
     "comments/no-history": {
-      "count": 7
+      "count": 1
     }
   },
   "apps/web/src/lib/speakerSessions.js": {
@@ -2354,11 +2304,6 @@
   "apps/web/src/lib/themeCss.js": {
     "comments/no-history": {
       "count": 3
-    }
-  },
-  "apps/web/src/lib/themeRuntime.js": {
-    "comments/no-history": {
-      "count": 4
     }
   },
   "apps/web/src/lib/ticketAccess.js": {
@@ -2444,7 +2389,7 @@
   },
   "apps/web/src/lib/useRegistrationLink.js": {
     "comments/no-history": {
-      "count": 7
+      "count": 4
     },
     "timers/no-raw-timer": {
       "count": 1
@@ -2504,7 +2449,7 @@
   },
   "apps/web/src/pages/Home.jsx": {
     "comments/no-history": {
-      "count": 15
+      "count": 11
     }
   },
   "apps/web/src/pages/Login.jsx": {
@@ -2519,7 +2464,7 @@
   },
   "apps/web/src/pages/MySchedule.jsx": {
     "comments/no-history": {
-      "count": 10
+      "count": 8
     },
     "timers/no-raw-timer": {
       "count": 1
@@ -2540,7 +2485,7 @@
   },
   "apps/web/src/pages/Schedule.jsx": {
     "comments/no-history": {
-      "count": 23
+      "count": 21
     }
   },
   "apps/web/src/pages/SessionDetail.jsx": {
@@ -2576,12 +2521,12 @@
   },
   "apps/web/src/pages/SpeakerDetail.jsx": {
     "comments/no-history": {
-      "count": 7
+      "count": 1
     }
   },
   "apps/web/src/pages/SpeakerProfile.jsx": {
     "comments/no-history": {
-      "count": 16
+      "count": 1
     }
   },
   "apps/web/src/pages/Speakers.jsx": {
@@ -2952,7 +2897,7 @@
   },
   "functions/src/admin/eventStats.cjs": {
     "comments/no-history": {
-      "count": 7
+      "count": 5
     }
   },
   "functions/src/admin/exportFixture.cjs": {
@@ -2967,7 +2912,7 @@
   },
   "functions/src/admin/feedback.cjs": {
     "comments/no-history": {
-      "count": 3
+      "count": 2
     }
   },
   "functions/src/admin/invoiceEmail.cjs": {
@@ -3027,7 +2972,7 @@
   },
   "functions/src/announcements/sendRunner.cjs": {
     "comments/no-history": {
-      "count": 7
+      "count": 5
     }
   },
   "functions/src/announcements/sends.cjs": {
@@ -3052,7 +2997,7 @@
   },
   "functions/src/cms/content.cjs": {
     "comments/no-history": {
-      "count": 10
+      "count": 8
     }
   },
   "functions/src/cms/firestoreFake.cjs": {
@@ -3107,7 +3052,7 @@
   },
   "functions/src/cms/sectionVisibility.cjs": {
     "comments/no-history": {
-      "count": 4
+      "count": 1
     }
   },
   "functions/src/cms/shownRecordFake.cjs": {
@@ -3388,7 +3333,7 @@
   },
   "functions/src/media/upload.cjs": {
     "comments/no-history": {
-      "count": 13
+      "count": 7
     }
   },
   "functions/src/pdf/kit.cjs": {
@@ -3428,7 +3373,7 @@
   },
   "functions/src/reminders/attendeeSchedule.cjs": {
     "comments/no-history": {
-      "count": 5
+      "count": 3
     }
   },
   "functions/src/reminders/run.cjs": {
@@ -3453,7 +3398,7 @@
   },
   "functions/src/schedule/bookmarks.cjs": {
     "comments/no-history": {
-      "count": 4
+      "count": 2
     }
   },
   "functions/src/schedule/calendarAddress.cjs": {
@@ -3503,7 +3448,7 @@
   },
   "functions/src/speakers/confirmation.cjs": {
     "comments/no-history": {
-      "count": 3
+      "count": 1
     }
   },
   "functions/src/speakers/inviteTokens.cjs": {
@@ -3528,7 +3473,7 @@
   },
   "functions/src/speakers/profile.cjs": {
     "comments/no-history": {
-      "count": 31
+      "count": 16
     }
   },
   "functions/src/speakers/profileSteps.cjs": {
@@ -3558,7 +3503,7 @@
   },
   "functions/src/speakers/sessionConfirmations.cjs": {
     "comments/no-history": {
-      "count": 3
+      "count": 1
     }
   },
   "functions/src/telemetry/benignFilter.cjs": {
@@ -3568,7 +3513,7 @@
   },
   "functions/src/telemetry/clientErrors.cjs": {
     "comments/no-history": {
-      "count": 3
+      "count": 1
     }
   },
   "functions/src/telemetry/redact.cjs": {
@@ -3588,7 +3533,7 @@
   },
   "functions/src/telemetry/systemErrorsAdmin.cjs": {
     "comments/no-history": {
-      "count": 7
+      "count": 1
     }
   },
   "functions/src/telemetry/webVitals.cjs": {
@@ -3598,7 +3543,7 @@
   },
   "functions/src/ticketing/commerceAdmin.cjs": {
     "comments/no-history": {
-      "count": 9
+      "count": 7
     }
   },
   "functions/src/ticketing/commerceEmail.cjs": {
@@ -3608,7 +3553,7 @@
   },
   "functions/src/ticketing/csvImport.cjs": {
     "comments/no-history": {
-      "count": 3
+      "count": 1
     }
   },
   "functions/src/ticketing/entitlement.cjs": {
@@ -3663,7 +3608,7 @@
   },
   "functions/src/ticketing/stripeCommerce.cjs": {
     "comments/no-history": {
-      "count": 4
+      "count": 2
     }
   },
   "functions/src/ticketing/stripeReconnect.cjs": {
@@ -3703,7 +3648,7 @@
   },
   "functions/src/users/export.cjs": {
     "comments/no-history": {
-      "count": 7
+      "count": 3
     }
   },
   "functions/src/users/lifecycle.cjs": {
@@ -3798,7 +3743,7 @@
   },
   "packages/shared/src/config/schema.cjs": {
     "comments/no-history": {
-      "count": 26
+      "count": 24
     }
   },
   "packages/shared/src/config/socialAccounts.cjs": {
@@ -3809,11 +3754,6 @@
   "packages/shared/src/contentLanguages.cjs": {
     "comments/no-history": {
       "count": 1
-    }
-  },
-  "packages/shared/src/delivery.cjs": {
-    "comments/no-history": {
-      "count": 2
     }
   },
   "packages/shared/src/email.cjs": {
@@ -3911,7 +3851,7 @@
   },
   "packages/shared/src/registration.cjs": {
     "comments/no-history": {
-      "count": 5
+      "count": 4
     }
   },
   "packages/shared/src/registrationForm.cjs": {
@@ -3921,7 +3861,7 @@
   },
   "packages/shared/src/reminderSchedule.cjs": {
     "comments/no-history": {
-      "count": 3
+      "count": 1
     }
   },
   "packages/shared/src/requestIntent.cjs": {
@@ -3940,11 +3880,6 @@
   "packages/shared/src/screenshot-ui/ScreenshotViewer.jsx": {
     "timers/no-raw-timer": {
       "count": 1
-    }
-  },
-  "packages/shared/src/seed.cjs": {
-    "comments/no-history": {
-      "count": 2
     }
   },
   "packages/shared/src/seedCount.cjs": {
@@ -3979,7 +3914,7 @@
   },
   "packages/shared/src/speaker.cjs": {
     "comments/no-history": {
-      "count": 14
+      "count": 4
     }
   },
   "packages/shared/src/speakerReadiness.cjs": {
@@ -3989,12 +3924,12 @@
   },
   "packages/shared/src/theme.cjs": {
     "comments/no-history": {
-      "count": 9
+      "count": 6
     }
   },
   "packages/shared/src/themeAppearance.cjs": {
     "comments/no-history": {
-      "count": 19
+      "count": 13
     }
   },
   "packages/shared/src/ticketAccess.cjs": {
@@ -4044,7 +3979,7 @@
   },
   "scripts/build-preset-catalog.cjs": {
     "comments/no-history": {
-      "count": 8
+      "count": 3
     }
   },
   "scripts/check-docs.cjs": {
@@ -4130,7 +4065,7 @@
   },
   "scripts/dev/compare-public-site.mjs": {
     "comments/no-history": {
-      "count": 3
+      "count": 1
     }
   },
   "scripts/dev/emulator-worker-cap.cjs": {
@@ -4140,7 +4075,7 @@
   },
   "scripts/dev/emulators.cjs": {
     "comments/no-history": {
-      "count": 4
+      "count": 2
     }
   },
   "scripts/dev/invite-smoke.mjs": {
@@ -4193,7 +4128,7 @@
   },
   "scripts/init-event.cjs": {
     "comments/no-history": {
-      "count": 9
+      "count": 5
     }
   },
   "scripts/lib/app-icons.cjs": {
@@ -4203,7 +4138,7 @@
   },
   "scripts/lib/carry-assets.cjs": {
     "comments/no-history": {
-      "count": 4
+      "count": 1
     }
   },
   "scripts/lib/demo-event.cjs": {
@@ -4259,7 +4194,7 @@
   },
   "scripts/lib/idempotency.cjs": {
     "comments/no-history": {
-      "count": 6
+      "count": 4
     }
   },
   "scripts/lib/linear-time.cjs": {
@@ -4284,7 +4219,7 @@
   },
   "scripts/lib/seed.cjs": {
     "comments/no-history": {
-      "count": 14
+      "count": 11
     }
   },
   "scripts/lib/shared-theme.cjs": {
@@ -4299,7 +4234,7 @@
   },
   "scripts/lib/theme.cjs": {
     "comments/no-history": {
-      "count": 8
+      "count": 4
     }
   },
   "scripts/lib/tokens.cjs": {
@@ -4309,15 +4244,10 @@
   },
   "scripts/lib/write.cjs": {
     "comments/no-history": {
-      "count": 10
+      "count": 3
     }
   },
   "scripts/migrate-email-logos.cjs": {
-    "comments/no-history": {
-      "count": 2
-    }
-  },
-  "scripts/migrate-pitch-declined.cjs": {
     "comments/no-history": {
       "count": 2
     }
@@ -4337,7 +4267,7 @@
   },
   "scripts/publish-site.cjs": {
     "comments/no-history": {
-      "count": 7
+      "count": 5
     }
   },
   "scripts/register-ticketing-webhook.cjs": {
@@ -4380,7 +4310,7 @@
   },
   "scripts/ticket-grants.cjs": {
     "comments/no-history": {
-      "count": 5
+      "count": 2
     }
   },
   "scripts/vendor-winkfold-avatars.mjs": {

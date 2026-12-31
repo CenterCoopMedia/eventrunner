@@ -132,7 +132,7 @@ export function AttendeeAnswers({ form, records }) {
                     {/* The words the attendee answered, when they differ from the staff name. */}
                     {!wording.labelRecorded ? <span className="block font-normal text-admin-ink-secondary">Asked as: not recorded</span>
                       : wording.label !== (answered?.name ?? question.name) ? <span className="block font-normal text-admin-ink-secondary">Asked as “{wording.label}”</span> : null}
-                    {/* Saved help renders links the same as new help: no screen showed saved help before #1505, and the words are unchanged (review finding rejected). */}
+                    {/* Saved help renders links the same as new help: no screen showed saved help before, and the words are unchanged. */}
                     {wording.help ? <span className="block font-normal text-admin-ink-secondary">Help shown: “<QuestionHelp text={wording.help} />”</span> : null}
                     {wording.helpRecorded ? null : <span className="block font-normal text-admin-ink-secondary">Help shown: not recorded</span>}
                   </dt>

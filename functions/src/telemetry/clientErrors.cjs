@@ -65,7 +65,7 @@ function hashIp(ip) {
 }
 
 /**
- * Codex review finding (P1): the FIRST X-Forwarded-For entry is whatever
+ * The FIRST X-Forwarded-For entry is whatever
  * the caller sent — a direct (non-browser) POST to this unauthenticated
  * endpoint can set its own `X-Forwarded-For: 1.2.3.4` and mint a fresh
  * rate-limit bucket on every request, defeating the limiter entirely.

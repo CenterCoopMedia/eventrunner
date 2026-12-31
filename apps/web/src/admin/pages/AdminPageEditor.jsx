@@ -383,8 +383,7 @@ function PageEditor({ mode, block, onCreated }) {
   // Words only while the timeline has never loaded, so an empty timeline is
   // not taken for the published one. A read that fails after a good
   // snapshot keeps those entries and shows no text: nothing about our own
-  // background reads blocks or alarms the person (Joe's ruling for the
-  // redesign, relayed by the coordinator on Dec. 2 and 3, 2026). The
+  // background reads blocks or alarms the person. The
   // listener reports the failure once to the console and retries.
   if (previewHasTimeline && liveTimeline === null) {
     pagePreviewNotes.push('The timeline is still loading. Its entries appear here when it loads.');
@@ -1318,9 +1317,8 @@ function PageEditor({ mode, block, onCreated }) {
                     {/* Removing the section unmounts its block list, so an
                         unsaved block order or footer or hero edit would go
                         without the leave guard. Save it first. Keeping those
-                        edits alive across a removal was considered and
-                        rejected (#1153 review, coordinator ruling Nov. 30,
-                        2026): the guard loses nothing and costs one save. */}
+                        edits alive across a removal would gain little:
+                        the guard loses nothing and costs one save. */}
                     <AdminIconControl
                       label={`Remove section ${sectionIndex + 1}`}
                       icon="delete"

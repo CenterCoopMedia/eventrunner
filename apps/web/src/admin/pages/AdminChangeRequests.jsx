@@ -283,7 +283,7 @@ export default function AdminChangeRequests() {
   // The requester email settings (issue #330); null until the first snapshot.
   const [emailSettings, setEmailSettings] = useState(null);
   // A failed settings listener leaves the email state unknown; staff are
-  // told so until the next good snapshot (review finding 2 on #539).
+  // told so until the next good snapshot.
   const [settingsError, setSettingsError] = useState(null);
   const [lastServerRead, setLastServerRead] = useState(undefined);
   const listFailed = useListenerFailureReport('change-requests-listener', { error: listError, hasRows: rows !== null, lastServerRead });

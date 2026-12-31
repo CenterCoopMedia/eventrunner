@@ -57,10 +57,10 @@ const ADMIN_SETTABLE_STATUSES = Object.freeze(['draft', 'approved', 'removed']);
 const PUBLISHED_SPEAKER_STATUSES = Object.freeze(['approved']);
 
 /**
- * Every status move the code may make (owner decisions, 2026-11-08). Staff
+ * Every status move the code may make. Staff
  * may publish a draft with no account. A removed speaker goes back only to
  * draft, where staff choose to publish or invite again. A removed speaker
- * keeps `speakers.uid` (Joe, Dec. 17, 2026, #1815), so a staff "Draft" on one
+ * keeps `speakers.uid`, so a staff "Draft" on one
  * whose account still exists relinks it and stores `accepted` (profile.cjs);
  * that mapping is the only way into `accepted` from `removed`. `invited` and
  * `accepted` are otherwise entered only by the invite and acceptance
@@ -158,7 +158,7 @@ const SERVER_OWNED_SPEAKER_FIELDS = Object.freeze([
   'createdAt',
   'updatedAt',
   'updatedBy',
-  // Staged self-service edits (§4.3, issue #22 review finding P1-1). Once a
+  // Staged self-service edits (§4.3). Once a
   // speaker is `approved`, a self-service save must not write straight onto
   // the fields onSpeakerWritten republishes — the wizard's own copy tells
   // the speaker an organizer reviews changes, and a direct write would
@@ -196,7 +196,7 @@ const MAX_SHORT_TEXT_LENGTH = 200;
 const MAX_PRONOUNS_LENGTH = 80;
 const MAX_BIO_LENGTH = 4000;
 const MAX_SOCIAL_HANDLES = 12;
-// Per-entry caps (issue #22 review finding P2-5): MAX_SOCIAL_HANDLES bounds
+// Per-entry caps: MAX_SOCIAL_HANDLES bounds
 // the COUNT of entries, but nothing previously bounded any one entry's
 // length — a self-service payload (or an admin one) could carry an
 // arbitrarily long label or handle string straight into speakers_public,

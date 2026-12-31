@@ -1,5 +1,5 @@
 // Routes a freshly signed-in attendee into the profile setup flow once —
-// and only once (issue #17 review finding).
+// and only once.
 //
 // `needsProfileSetup` was computed but nothing acted on it, so a new account
 // only reached /profile by guessing the URL. The rules here keep it a nudge

@@ -1,8 +1,7 @@
 // The one pull quote a page may carry (expansion record §3.1).
 //
-// THE RECORD SAYS ONE PER PAGE AT MOST, AND THE PAGE ENFORCES IT (adversarial
-// review of the 2026-09-10 wave: the rule was stated in comments and docs and
-// held by nothing). A section's block cap and the operator held it between
+// THE RECORD SAYS ONE PER PAGE AT MOST, AND THE PAGE ENFORCES IT.
+// A section's block cap and the operator held it between
 // them, which is to say a second quote block rendered as a second pull
 // quote. Now the page decides: the FIRST quote block in reading order, with
 // a sentence in it, is the pull quote, and every quote block after it is

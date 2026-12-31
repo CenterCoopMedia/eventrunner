@@ -17,8 +17,8 @@
  *     `functions/vendor/shared.tgz`, and `npm pack` cannot reach a file
  *     outside the package directory.
  *
- * FOUR OUTPUTS, ONE SOURCE (owner review, 2026-08-27; split again for the
- * 2026-09-10 vocabulary expansion). The catalog used to be one file carrying
+ * FOUR OUTPUTS, ONE SOURCE.
+ * The catalog used to be one file carrying
  * both the values that render and the prose that explains them, which meant
  * every deploy shipped design rationale into Cloud Functions, where nothing
  * can read it.
@@ -75,7 +75,7 @@ const DOC_TARGET = path.join(ROOT, 'design', 'tokens', 'presets', 'README.md');
 /**
  * Preset ids, in the order the style picker offers them.
  *
- * ALL SEVEN ARE FIRST-CLASS (owner calibration, 2026-08-27). There is no
+ * ALL SEVEN ARE FIRST-CLASS. There is no
  * stability tier and no experimental group. Order is the only ranking the
  * catalog carries, and it is a RECOMMENDATION, not a verdict: Institutional
  * leads because it is what a fresh deployment starts on, the two broadly

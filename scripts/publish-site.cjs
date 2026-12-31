@@ -116,8 +116,7 @@ function usage() {
 
 /**
  * Validate the job's environment. The job is handed the same per-client
- * variables as deploy-client.yml's `build` step (the maintainer decision on
- * issue #36: publisher env is per-client env, with no subdomain coupling),
+ * variables as deploy-client.yml's `build` step (publisher env is per-client env, with no subdomain coupling),
  * so the same Tier A validator applies — one definition of "configured",
  * not a second one that can drift.
  *
