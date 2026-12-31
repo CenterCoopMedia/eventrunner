@@ -2248,7 +2248,9 @@ Stop separate `Deploy <name>` runs first.
   secrets, and connections. `purgeAfter` is exactly 168 hours after
   `archivedAt`. Background services and charges continue. Keep the project's
   billing on until purge finishes: purge reads and deletes Cloud Storage buckets,
-  and Google refuses those calls without billing. Allowed states are
+  and Google refuses those calls without billing. If the `CONSOLE_REPORT_PROJECTS`
+  variable names the project, remove it there and deploy the Console, or the
+  daily checks still ask the site. Allowed states are
   `ready`, `launched`, `draft`, or a failed build. Failed builds in this console
   usually have status `approved` or `building` with a failed build record.
 - **Restore:** Start before `purgeAfter`. It releases the saved Hosting version

@@ -143,7 +143,7 @@ first build finished and those in `CONSOLE_REPORT_PROJECTS` (see
 confirmation is a miss, and so is a site that did not answer the check
 (errorId `order-check:<project>`), for example one deployed before the
 check existed. An archived site is not asked, so archive a finished site
-(Deploy Runbook, section 12.6). A site that answers again clears that alert once every
+(deploy runbook, section 12.6). A site that answers again clears that alert once every
 recipient has it, so a later outage alerts again. Each site is called in the functions region its build
 recorded; sites from before the console use `us-central1`.
 
