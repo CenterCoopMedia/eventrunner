@@ -989,6 +989,7 @@ test('a protected Firestore database needs no write', async () => {
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.deepEqual(fake.state.firestore, original);
   assert.equal(fake.calls.filter((call) => new URL(call.url).pathname.endsWith('/databases/(default)') && call.method !== 'GET').length, 0);
+  assert.equal(fake.clientFirestore.read('config/content_versions'), undefined);
 });
 
 test('start every index after Firestore creation and wait for readiness before seeding', async () => {
@@ -1006,7 +1007,10 @@ test('start every index after Firestore creation and wait for readiness before s
   };
   const runCommand = fake.deps.runCommand;
   fake.deps.runCommand = (...args) => {
-    if (args[1][0] === 'scripts/init-event.cjs') assert.equal(waited, true);
+    if (args[1][0] === 'scripts/init-event.cjs') {
+      assert.equal(waited, true);
+      assert.deepEqual(fake.clientFirestore.read('config/content_versions'), { tracked: true });
+    }
     return runCommand(...args);
   };
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
@@ -1024,6 +1028,7 @@ test('a failed index stops seeding and a retry reuses existing indexes', async (
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   assert.equal(fake.db.read('console_builds/a1').failedStep, 'seed');
   assert.ok(!fake.commands.some(({ args }) => args[0] === 'scripts/init-event.cjs'));
+  assert.deepEqual(fake.clientFirestore.read('config/content_versions'), { tracked: true });
   for (const index of fake.state.indexes.values()) index.state = 'READY';
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.calls.filter(({ method, url }) => method === 'POST' && new URL(url).pathname.endsWith('/indexes')).length, INDEX_SPECS.length);

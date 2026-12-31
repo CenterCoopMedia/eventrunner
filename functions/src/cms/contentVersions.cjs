@@ -11,9 +11,10 @@
  * Tokens are compared for equality only, so a raise reads nothing and two
  * raises at the same time cannot lose one another.
  *
- * `tracked` says that every deployed function raises the tokens. Only the
- * deploy sets it, after the functions are live
- * (scripts/track-content-versions.cjs). Until then pages read every collection.
+ * `tracked` says that public content writes raise these tokens. The deploy
+ * sets it after upgrading the functions. The provisioner sets it on a new
+ * database before it builds the first public copy. Until then pages read
+ * every collection they use.
  */
 
 const { randomUUID } = require('node:crypto');
