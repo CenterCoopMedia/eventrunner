@@ -83,14 +83,14 @@ function BuildUnderway({ app, restarted }) {
   const elapsed = app.build?.elapsedMinutes;
   let update = 'If something goes wrong, the Event Runner team gets the details right away.';
   if (app.build?.waiting) update = 'Your web address needs more time. The Event Runner team will check it again.';
-  if (app.build?.delayed) update = 'We are still working on your site. Some builds take longer.';
+  if (app.build?.delayed) update = 'We are still working on your site.';
   if (app.build?.retrying) update = 'We hit a problem and are trying again automatically. The Event Runner team already has the details.';
   return (
     <aside className="note build-note" role="note">
       <WaitingBuddy />
       <div className="stack">
         <p className="note-title">You can close this page</p>
-        <p>Builds usually take about an hour. {app.myRole === 'owner' ? 'We will email you' : 'We will email your team owners'} when your site is ready.</p>
+        <p>A build can take about two hours. {app.myRole === 'owner' ? 'We will email you' : 'We will email your team owners'} when your site is ready.</p>
         {restarted ? <p>The build started again. Completed setup is being checked again, so the count starts again.</p> : null}
         <p role="status" aria-atomic="true">{step > 0 ? `Step ${step} of ${total}. ` : `0 of ${total} steps done. `}Now: {now}.{next ? ` Next: ${next}.` : ''}</p>
         <progress className="build-progress" aria-label="Build progress" value={done} max={total} />

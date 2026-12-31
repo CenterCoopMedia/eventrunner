@@ -1109,29 +1109,48 @@ async function servesHttps(ctx, domain) {
   }
 }
 
-/** ADR §6.3: the web address, its DNS records, and the wait for its certificate. */
+function customDomains(ctx) {
+  return `${HOSTING}/projects/${ctx.projectId}/sites/${ctx.site}/customDomains`;
+}
+
+function readWebAddress(ctx) {
+  return google(ctx, 'read the web address', `${customDomains(ctx)}/${ctx.domain}`, { allow: [404] });
+}
+
+async function writeVerificationRecords(ctx, custom, notes) {
+  for (const record of requiredRecords(custom)) {
+    // The site's own name uses an A and TXT pair so it can also carry an MX record.
+    if (record.type === 'CNAME' && record.name.replace(/\.$/, '').toLowerCase() === ctx.domain) continue;
+    if (await dnsRecord(ctx, record)) notes.push(`wrote ${record.type} ${record.name}`);
+  }
+}
+
+/** ADR §6.3: start custom-domain setup as soon as the Hosting site exists. */
 async function stepWebAddress(ctx) {
-  const { projectId, site, domain } = ctx;
   const notes = [];
-  const domains = `${HOSTING}/projects/${projectId}/sites/${site}/customDomains`;
-  let custom = await google(ctx, 'read the web address', `${domains}/${domain}`, { allow: [404] });
+  let custom = await readWebAddress(ctx);
   if (!custom) {
-    await google(ctx, 'add the web address', `${domains}?customDomainId=${domain}`, { method: 'POST', json: {} });
+    await google(ctx, 'add the web address', `${customDomains(ctx)}?customDomainId=${ctx.domain}`, { method: 'POST', json: {} });
     notes.push('added the web address');
   }
   if (await pointAtHosting(ctx)) notes.push('pointed the web address at Hosting');
+  custom ??= await readWebAddress(ctx);
+  if (custom) await writeVerificationRecords(ctx, custom, notes);
+  return summary(notes);
+}
+
+/** The full deploy checks pages over HTTPS at the custom address. */
+async function stepCertificate(ctx) {
+  const notes = [];
+  let custom;
   for (let poll = 0; poll < CERT_POLLS; poll += 1) {
-    custom = await google(ctx, 'read the web address', `${domains}/${domain}`, { allow: [404] });
+    custom = await readWebAddress(ctx);
     if (custom) {
-      for (const record of requiredRecords(custom)) {
-        // Hosting asks for a CNAME at the site's own name. pointAtHosting wrote what replaces it.
-        if (record.type === 'CNAME' && record.name.replace(/\.$/, '').toLowerCase() === domain) continue;
-        if (await dnsRecord(ctx, record)) notes.push(`wrote ${record.type} ${record.name}`);
-      }
+      await writeVerificationRecords(ctx, custom, notes);
       if (custom.hostState === 'HOST_ACTIVE') {
         if (custom.cert?.state === 'CERT_ACTIVE') return summary(notes);
         // Hosting can report this for an hour or more after it serves the certificate, while the site has no release.
-        if (custom.cert?.state === 'CERT_PROPAGATING' && await servesHttps(ctx, domain)) {
+        if (custom.cert?.state === 'CERT_PROPAGATING' && await servesHttps(ctx, ctx.domain)) {
           notes.push('the certificate is being served');
           return summary(notes);
         }
@@ -1863,8 +1882,12 @@ function deployInputsChangedAt(ctx) {
  * Reuse checks the original build revision and any changed deploy inputs.
  * New deploys must contain the current provisioning revision.
  */
-async function deploy(ctx, { bootstrap, after, sameVersion = false, fresh = Boolean(ctx.publicConfig?.mount && (!ctx.resuming || ctx.mountInputsChanged)) }) {
+async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fresh = Boolean(ctx.publicConfig?.mount && (!ctx.resuming || ctx.mountInputsChanged)) }) {
   const { deps: { env, sleep }, settings: { environment } } = ctx;
+  const waitForDeploy = async () => {
+    if (onWait) await quietly(ctx, 'the certificate check during deploy', onWait);
+    await sleep(DEPLOY_WAIT_MS);
+  };
   const applicationCreatedAt = toMillis(ctx.app.createdAt);
   if (!Number.isFinite(applicationCreatedAt)) throw new Error('the request has no valid creation time');
   const cutoff = Number.isFinite(after) ? Math.max(applicationCreatedAt, after) : applicationCreatedAt;
@@ -1887,7 +1910,7 @@ async function deploy(ctx, { bootstrap, after, sameVersion = false, fresh = Bool
       const afterInputs = Math.floor(Math.max(applicationCreatedAt, deployInputsChangedAt(ctx)) / 1000) * 1000;
       if (full && Date.parse(full.created_at) >= afterInputs && await deploymentHasRevision(ctx, full, wanted, headers)) {
         if (full.status !== 'completed') {
-          await sleep(DEPLOY_WAIT_MS);
+          await waitForDeploy();
           continue;
         }
         if (full.conclusion === 'success' && await matchesLiveDeployment(ctx, full, headers)) return 'verified the live site';
@@ -1903,7 +1926,7 @@ async function deploy(ctx, { bootstrap, after, sameVersion = false, fresh = Bool
     const counts = latest && current && containsRevision
       && (dispatches === 0 ? !fresh : latest.id !== previous);
     if (counts && latest.status !== 'completed') {
-      await sleep(DEPLOY_WAIT_MS);
+      await waitForDeploy();
     } else if (counts && latest.conclusion === 'success'
         && (bootstrap || !ctx.resuming || await matchesLiveDeployment(ctx, latest, headers))) {
       if (dispatches > 1 && progress) {
@@ -1913,7 +1936,7 @@ async function deploy(ctx, { bootstrap, after, sameVersion = false, fresh = Bool
       }
       return dispatches === 0 ? summary([]) : `succeeded on try ${dispatches}`;
     } else if (dispatches > 0 && !counts) {
-      await sleep(DEPLOY_WAIT_MS);
+      await waitForDeploy();
     } else {
       if (dispatches >= DEPLOY_ATTEMPTS) {
         throw Object.assign(new Error(`the deploy failed ${dispatches} times. Last run: ${latest.html_url}`), {
@@ -1938,7 +1961,7 @@ async function deploy(ctx, { bootstrap, after, sameVersion = false, fresh = Bool
         json: { ref: 'main', inputs: { client: environment, ...(env.GITHUB_RUN_ID ? { provision_run_id: env.GITHUB_RUN_ID } : {}), ...(bootstrap ? { provision: 'true', bootstrap: 'true' } : {}), ...(sameVersion ? { same_version: 'true' } : {}) } },
       });
       dispatches += 1;
-      await sleep(DEPLOY_WAIT_MS);
+      await waitForDeploy();
     }
   }
   throw Object.assign(new Error('the deploy did not finish in time. Retry the build later.'), {
@@ -2244,6 +2267,25 @@ async function stepReady(ctx) {
   return summary(notes);
 }
 
+async function stepFirstDeploy(ctx) {
+  let certificateIssued = false;
+  return deploy(ctx, {
+    bootstrap: true,
+    after: ctx.publicConfig?.mount ? deployInputsChangedAt(ctx) : undefined,
+    // Firebase can publish verification records after the first domain read.
+    // Apply them while the deploy runs, using the deploy's existing wait.
+    onWait: async () => {
+      if (certificateIssued) return;
+      const custom = await readWebAddress(ctx);
+      if (!custom) return;
+      const notes = [];
+      await writeVerificationRecords(ctx, custom, notes);
+      for (const note of notes) ctx.deps.log.log(`provision-client: ${note}`);
+      certificateIssued = ['CERT_PROPAGATING', 'CERT_ACTIVE'].includes(custom.cert?.state);
+    },
+  });
+}
+
 async function stepFullDeploy(ctx) {
   const result = await deploy(ctx, { bootstrap: false, after: deployInputsChangedAt(ctx) });
   if (ctx.eventMount?.publishedAt) {
@@ -2256,17 +2298,16 @@ async function stepFullDeploy(ctx) {
 const STEPS = Object.freeze([
   { id: 'project', label: 'Project, billing and APIs', run: stepProject },
   { id: 'firebase', label: 'Firebase, database, storage and web app', run: stepFirebase },
+  { id: 'web-address', label: 'Web address and DNS', run: stepWebAddress },
   { id: 'deploy-identity', label: 'Deploy account and permissions', run: stepDeployIdentity },
-  { id: 'web-address', label: 'Web address and certificate', run: stepWebAddress },
   { id: 'sign-in', label: 'Sign-in addresses', run: stepSignIn },
   { id: 'email', label: 'Email', run: stepEmail },
   { id: 'tickets', label: 'Tickets', run: stepTickets },
   { id: 'environment', label: 'Deploy settings', run: stepEnvironment },
-  { id: 'first-deploy', label: 'First deploy', run: (ctx) => deploy(ctx, {
-    bootstrap: true, after: ctx.publicConfig?.mount ? deployInputsChangedAt(ctx) : undefined,
-  }) },
+  { id: 'first-deploy', label: 'First deploy', run: stepFirstDeploy },
   { id: 'mail-webhooks', label: 'Email delivery updates', run: stepMailWebhooks },
   { id: 'seed', label: 'Site content and team', run: stepSeed },
+  { id: 'certificate', label: 'Web address certificate', run: stepCertificate },
   { id: 'full-deploy', label: 'Full deploy', run: stepFullDeploy },
   { id: 'ready', label: 'Tell the Owners', run: stepReady },
 ]);

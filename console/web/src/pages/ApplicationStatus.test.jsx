@@ -83,7 +83,7 @@ describe('ApplicationStatus', () => {
     } });
     page();
     expect(await screen.findByText('You can close this page')).toBeInTheDocument();
-    expect(screen.getByText('Builds usually take about an hour. We will email you when your site is ready.')).toBeInTheDocument();
+    expect(screen.getByText('A build can take about two hours. We will email you when your site is ready.')).toBeInTheDocument();
     expect(screen.getByText('Time since setup started: 38 minutes.')).toBeInTheDocument();
     expect(screen.getByText(/the Event Runner team gets the details right away/)).toBeInTheDocument();
     expect(screen.getByText('Step 2 of 7. Now: Setting up your web address. Next: Setting up email and tickets.')).toBeInTheDocument();
@@ -232,7 +232,7 @@ describe('ApplicationStatus', () => {
       await advanceClock(30_000);
       expect(reads).toBe(2);
       await act(async () => finishRead({ application: { ...running, build: { ...running.build, delayed: true } } }));
-      expect(screen.getByText('We are still working on your site. Some builds take longer.')).toBeInTheDocument();
+      expect(screen.getByText('We are still working on your site.')).toBeInTheDocument();
       expect(screen.getAllByRole('status').filter((node) => node.textContent.includes('Step 2 of 7'))).toHaveLength(1);
       await advanceClock(5000);
       await act(async () => finishRead({ application: { ...running, build: { failed: true, needsReconnect: false } } }));
