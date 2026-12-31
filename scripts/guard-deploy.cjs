@@ -209,6 +209,7 @@ async function readLiveState({ repository, environment, read }) {
   let successful = true;
   let wrote = false;
   let wroteLive = false;
+  let noProductionWrites = true;
   const partialSHAs = new Set();
   const attemptedSHAs = new Set();
   const finishGroup = () => {
@@ -225,6 +226,7 @@ async function readLiveState({ repository, environment, read }) {
       wroteLive = false;
     }
     if (job.status !== 'completed' || job.conclusion !== 'success') successful = false;
+    noProductionWrites &&= finishedWithoutWriting(job);
     // A console rollout or a functions migration can fail after firebase deploy.
     if (wroteProduction(job)) {
       wrote = true;
@@ -233,7 +235,7 @@ async function readLiveState({ repository, environment, read }) {
   }
   const liveSHA = finishGroup() ? sha : '';
   if (liveSHA) attemptedSHAs.delete(liveSHA);
-  return { liveSHA, partialSHAs, attemptedSHAs };
+  return { liveSHA, partialSHAs, attemptedSHAs, noProductionWrites };
 }
 
 /** Whether the site runs this commit, or a deploy of it stopped after its first production write. */
@@ -341,7 +343,10 @@ async function main({ env = process.env, fetch = globalThis.fetch, sleep, runGit
     // With no complete deploy on record (a new or partly built environment),
     // no SHA proves the deployed functions are whole, so none is passed on.
     const deployed = liveSHA ? [liveSHA, ...live.attemptedSHAs] : [];
-    if (env.GITHUB_OUTPUT) writeOutput(env.GITHUB_OUTPUT, `deployed-shas=${deployed.join(' ')}\n`);
+    if (env.GITHUB_OUTPUT) {
+      writeOutput(env.GITHUB_OUTPUT, `deployed-shas=${deployed.join(' ')}\n`);
+      if (live.noProductionWrites) writeOutput(env.GITHUB_OUTPUT, 'no-production-writes=true\n');
+    }
     log.log(`Deploy guard passed; ${context()}`);
     return 0;
   } catch (error) {

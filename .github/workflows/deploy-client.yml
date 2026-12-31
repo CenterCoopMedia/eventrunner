@@ -74,6 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       deployed-shas: ${{ steps.guard.outputs.deployed-shas }}
+      no-production-writes: ${{ steps.guard.outputs.no-production-writes }}
     steps:
       - name: Refuse to run on a forked repository
         run: |
@@ -125,8 +126,8 @@ jobs:
   changes:
     name: Detect functions-affecting changes
     needs: [guard, shared]
-    # A bootstrap always deploys its functions.
-    if: inputs.bootstrap != true
+    # Both comparisons choose to deploy when the guard has no complete deploy.
+    if: inputs.bootstrap != true && needs.guard.outputs.deployed-shas != ''
     # Reads settings and the deployed functions only; no deployment record.
     environment:
       name: ${{ inputs.client }}
@@ -459,12 +460,13 @@ jobs:
           DEPLOY_FUNCTIONS_SHARED_PREPARED: '1'
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_BOOTSTRAP: ${{ inputs.bootstrap || (inputs.provision && inputs.provision_run_id != '') }}
+          EVENT_NO_PRODUCTION_WRITES: ${{ needs.guard.outputs.no-production-writes }}
           EVENT_RETIRE_FUNCTIONS: ${{ inputs.retire_functions }}
           EVENT_ALLOW_OLDER_SHA: ${{ inputs.allow_older_sha }}
         run: node scripts/deploy-functions.cjs
 
       - name: Remove persisted security exposure from earlier releases
-        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success'
+        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success' && steps.write-functions.outputs.first-deploy != 'true'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}
@@ -473,7 +475,7 @@ jobs:
       # Runs after the functions deploy, so the code that reads both
       # spellings is live before stored values change. Runs once (marker).
       - name: Rewrite pitch declines stored as rejected
-        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success'
+        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success' && steps.write-functions.outputs.first-deploy != 'true'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/migrate-pitch-declined.cjs
@@ -481,7 +483,7 @@ jobs:
       # Runs after the functions deploy, so the fixed CSV import is live
       # before stored dates change. Runs once (marker).
       - name: Rewrite numeric ticket dates as timestamps
-        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success'
+        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success' && steps.write-functions.outputs.first-deploy != 'true'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/migrate-ticket-dates.cjs
@@ -489,7 +491,7 @@ jobs:
       # Runs after the functions deploy, so no profile copy is written in the
       # old form again. Runs once (marker).
       - name: Apply the public profiles setting to stored directory copies
-        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success'
+        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success' && steps.write-functions.outputs.first-deploy != 'true'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/migrate-directory-visibility.cjs
@@ -497,7 +499,7 @@ jobs:
       # Runs after the functions deploy, so the email code that reads the copy
       # is live. Additive; it skips an upload that has its copies (#2091, #2343).
       - name: Add the email copies of logos and pictures
-        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success'
+        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success' && steps.write-functions.outputs.first-deploy != 'true'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}

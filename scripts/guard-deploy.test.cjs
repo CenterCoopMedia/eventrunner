@@ -162,7 +162,7 @@ test('a passing guard outputs the live SHA and every newer attempt for the funct
   assert.equal(result.code, 0, result.messages);
   assert.deepEqual(result.outputs, [`deployed-shas=${OLDER} ${NEWER}\n`]);
   const first = await guard({ envValues: { GITHUB_OUTPUT: '/test-output' } });
-  assert.deepEqual(first.outputs, ['deployed-shas=\n']);
+  assert.deepEqual(first.outputs, ['deployed-shas=\n', 'no-production-writes=true\n']);
   // A retry of a partial first deploy has attempts but no complete deploy, so
   // no SHA proves its functions are whole.
   const retry = await guard({ runs: [run(1, RUN, [{ conclusion: 'failure' }])], envValues: { GITHUB_OUTPUT: '/test-output' } });
@@ -389,10 +389,11 @@ test('retry a first deploy when every environment record points to a job that wr
   const logUrl = `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/300/job/300001`;
   const statuses = { 1: [{ log_url: logUrl, state: 'failure' }] };
   for (const history of [[], records]) {
-    const retry = await guard({ runs, records: history, statuses, environment });
+    const retry = await guard({ runs, records: history, statuses, environment, envValues: { GITHUB_OUTPUT: '/test-output' } });
     assert.equal(retry.code, 0, retry.messages);
     assert.match(retry.messages, /live_sha=none/);
     assert.deepEqual(retry.git, []);
+    assert.deepEqual(retry.outputs, ['deployed-shas=\n', 'no-production-writes=true\n']);
   }
   const unknownRecord = await guard({
     runs, records, environment, statuses: { 1: [{ log_url: logUrl.replace('/300/', '/1/') }] },

@@ -2,7 +2,7 @@
 
 const { contentVersionsRef } = require('../functions/src/cms/contentVersions.cjs');
 
-/** Let builds trust the content versions. Run only when the deployed functions raise them. */
+/** Let builds trust the content versions after upgrading the writers or while seeding a new database. */
 async function trackContentVersions({ db }) {
   await contentVersionsRef(db).set({ tracked: true }, { merge: true });
 }

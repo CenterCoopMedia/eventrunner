@@ -353,7 +353,9 @@ live SHA or from any newer attempted deploy, and every deployed function
 already has this deploy's `EVENT_*` env and the latest version of each secret
 it reads. A settings-only redeploy (a new public address, a moved Stripe
 secret) therefore still deploys functions, and anything it cannot read deploys
-them too. The function deploy scripts belong to the `functions` surface. The
+them too. When the guard finds no complete deploy, both comparisons would
+choose to deploy, so the workflow skips the comparison job and attempts both
+writes. The function deploy scripts belong to the `functions` surface. The
 index steps use their own comparison in the same job. The fleet
 CLI (Oathgate, `eventrunner needs-deploy`) reads the same file to say whether
 the commits since an environment's last deploy touch it. Pages deploys itself
@@ -368,6 +370,12 @@ The Console seeds `config/event` before it dispatches `deploy.yml` once. It pass
 enable first-create batches after the deploy verifies an empty function inventory. They also
 select the revision check at the native Firebase Hosting address. The provisioner verifies the
 final public pages after the certificate is ready and before it sends the ready email.
+
+The seed marks content versions as tracked when the build has just created the Firestore
+database. The first public copy can then check its content against one shared Firestore
+document. The deploy skips the legacy data migrations only when the guard verifies that
+no earlier job wrote production and Functions confirms an empty inventory before its
+first write. A build with prior writes still runs the migrations after a Functions deploy.
 
 To provision a project manually, use the bootstrap workflow below before seeding the site.
 The `content` job requires `config/event` (ADR 0001, decision 4).

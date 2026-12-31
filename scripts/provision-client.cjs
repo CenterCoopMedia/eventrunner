@@ -67,6 +67,7 @@ const { internals: { WEBHOOK_EVENTS } } = require('../functions/src/ticketing/pr
 const { internals: { stampVerification } } = require('./verify-sender-domain.cjs');
 const { internals: { stampWebhookRegistration } } = require('./register-ticketing-webhook.cjs');
 const { start: startIndexes, wait: waitForIndexes } = require('./firestore-indexes.cjs');
+const { trackContentVersions } = require('./track-content-versions.cjs');
 const { EMAIL_ADDRESS_RE } = require('shared/email');
 const { readLiveSiteSHA, readLiveState, siteHasSHA, sourceSHA } = require('./guard-deploy.cjs');
 const { checkLivePages } = require('./lib/live-pages.cjs');
@@ -924,6 +925,7 @@ async function stepFirebase(ctx) {
       });
       await finish(ctx, 'create Firestore', FIRESTORE, op);
     }, () => google(ctx, 'confirm Firestore', defaultDatabase, { visibleAfterCreate: true }));
+    ctx.createdFirestore = true;
     notes.push('created Firestore');
   }
   if (current.deleteProtectionState !== 'DELETE_PROTECTION_ENABLED') {
@@ -2351,6 +2353,9 @@ async function stepSeed(ctx) {
   const notes = [];
   const team = await consoleTeam(ctx.deps.db, ctx.app.orgId, ctx.deps.now);
   const event = await db.collection('config').doc('event').get();
+  // A new database has no content from older functions. The full deploy
+  // installs the version-aware writers before Hosting can serve the copy.
+  if (ctx.createdFirestore && !event.exists) await trackContentVersions({ db });
   if (event.data()?.sender?.domainVerified !== true) {
     const indexes = await waitForIndexes({
       projectId: ctx.projectId, request: firestoreIndexRequest(ctx), sleep: ctx.deps.sleep, log: ctx.deps.log,

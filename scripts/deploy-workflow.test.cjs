@@ -210,6 +210,7 @@ test('new functions and hosting wait for the Firestore indexes, and an unchanged
   const functions = job('functions');
   assert.match(step('Compare the Firestore indexes with the deployed ones'), /run: node scripts\/firestore-indexes\.cjs changed/);
   assert.match(job('changes'), /indexes: \$\{\{ steps\.indexes\.outputs\.indexes \}\}/);
+  assert.match(job('changes'), /if: inputs\.bootstrap != true && needs\.guard\.outputs\.deployed-shas != ''/);
   assert.match(step('Deploy Firestore indexes'), /needs\.changes\.outputs\.indexes != 'false'/);
   assert.match(functions, /\n {4}needs: \[guard, shared, validate-env, changes\]\n/);
   assert.ok(functions.indexOf('--only firestore:indexes') < functions.indexOf('node scripts/firestore-indexes.cjs wait'));
@@ -445,20 +446,24 @@ test('no continue-on-error key anywhere, publisher included', () => {
   assert.doesNotMatch(workflow, /^\s*continue-on-error:/m);
 });
 
-test('the one-time data rewrites run after the functions deploy, never on a bootstrap', () => {
-  const order = [
-    'Deploy functions',
+test('legacy data migrations require a successful functions deploy with possible earlier writes', () => {
+  const migrations = [
     'Remove persisted security exposure from earlier releases',
     'Rewrite pitch declines stored as rejected',
     'Rewrite numeric ticket dates as timestamps',
     'Apply the public profiles setting to stored directory copies',
-  ].map((name) => workflow.indexOf(`      - name: ${name}\n`));
-  assert.ok(order.every((at, i) => at !== -1 && (i === 0 || at > order[i - 1])), 'steps missing or out of order');
+    'Add the email copies of logos and pictures',
+  ];
+  const deploy = workflow.indexOf('      - name: Deploy functions\n');
+  assert.ok(deploy !== -1);
+  assert.match(step('Deploy functions'), /EVENT_NO_PRODUCTION_WRITES: \$\{\{ needs\.guard\.outputs\.no-production-writes \}\}/);
+  for (const name of migrations) {
+    assert.ok(workflow.indexOf(`      - name: ${name}\n`) > deploy, `${name} runs before functions`);
+    assert.match(step(name), /if: inputs\.bootstrap != true && steps\.write-functions\.outcome == 'success' && steps\.write-functions\.outputs\.first-deploy != 'true'/);
+  }
   const tickets = step('Rewrite numeric ticket dates as timestamps');
-  assert.match(tickets, /if: inputs\.bootstrap != true/);
   assert.match(tickets, /run: node scripts\/migrate-ticket-dates\.cjs$/m);
   const directory = step('Apply the public profiles setting to stored directory copies');
-  assert.match(directory, /if: inputs\.bootstrap != true/);
   assert.match(directory, /run: node scripts\/migrate-directory-visibility\.cjs$/m);
 });
 
