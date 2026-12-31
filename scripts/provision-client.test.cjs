@@ -1137,6 +1137,24 @@ test('Hosting records that appear late are written while the first deploy runs',
   assert.equal(fake.db.read('applications/a1').status, 'ready');
 });
 
+test('a Hosting read failure during the first deploy leaves the certificate check for later', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  let refused = false;
+  fake.deps.fetch = async (url, init) => {
+    if (url.includes('/customDomains/') && fake.state.runs.length === 1 && !refused) {
+      refused = true;
+      return answer({}, 403);
+    }
+    return fetch(url, init);
+  };
+
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(refused, true);
+  assert.deepEqual(fake.state.runs.map((run) => run.inputs.bootstrap), ['true', undefined]);
+  assert.equal(fake.db.read('console_builds/a1').steps.find((step) => step.id === 'certificate').state, 'done');
+});
+
 test('a new sender gets one owned DMARC monitoring record in its own subdomain', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);

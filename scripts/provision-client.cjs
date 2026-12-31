@@ -1885,7 +1885,7 @@ function deployInputsChangedAt(ctx) {
 async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fresh = Boolean(ctx.publicConfig?.mount && (!ctx.resuming || ctx.mountInputsChanged)) }) {
   const { deps: { env, sleep }, settings: { environment } } = ctx;
   const waitForDeploy = async () => {
-    await onWait?.();
+    if (onWait) await quietly(ctx, 'the certificate check during deploy', onWait);
     await sleep(DEPLOY_WAIT_MS);
   };
   const applicationCreatedAt = toMillis(ctx.app.createdAt);
