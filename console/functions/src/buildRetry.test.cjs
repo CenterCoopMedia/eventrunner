@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { CONSOLE_BUILD_PHASES } = require('shared/consoleRequest');
 const { canRetryBuild, reportSilentBuilds, retryBuild } = require('./buildRetry.cjs');
 const { buildForClient } = require('./buildState.cjs');
 const { getApplicationForReview } = require('./reviewQueue.cjs');
@@ -10,6 +11,7 @@ const { fakeMailer } = require('./testData.cjs');
 
 const ben = { uid: 'ben', email: 'ben@example.org' };
 const zed = { uid: 'zed', email: 'zed@example.org' };
+const buildStepCount = CONSOLE_BUILD_PHASES.flatMap(({ steps }) => steps).length;
 
 const FAILED_RECORD = {
   state: 'failed',
@@ -336,9 +338,9 @@ test('a client hears only that the build failed and whether the ticket account i
   assert.deepEqual(buildForClient(failedDispatch, { ...ticketsRun, state: 'queued' }, NOW),
     { failed: true, needsReconnect: false, needsHelp: true }, 'a failed dispatch after reconnection belongs to the hosting team');
   assert.deepEqual(buildForClient(failed, { state: 'running', failedStep: 'tickets' }, NOW), { failed: false, needsReconnect: false,
-    current: null, done: 0, total: 14, step: 0, phrase: 'Starting the build', startedAt: null, delayed: false });
+    current: null, done: 0, total: buildStepCount, step: 0, phrase: 'Starting the build', startedAt: null, delayed: false });
   assert.deepEqual(buildForClient(failed, { state: 'running', steps: [{ id: 'email', detail: 'secret', state: 'done' }, { id: 'tickets', detail: null, state: 'running' }] }, NOW), {
-    failed: false, needsReconnect: false, current: 'tickets', done: 1, total: 14, step: 7,
+    failed: false, needsReconnect: false, current: 'tickets', done: 1, total: buildStepCount, step: 7,
     phrase: 'Setting up email and tickets', startedAt: null, delayed: false,
   });
   assert.deepEqual(buildForClient({ status: 'approved', buildStart: { state: 'failed', at: new Date(NOW) } }, null, NOW), { failed: true, needsReconnect: false, needsHelp: true });
@@ -363,7 +365,7 @@ test('client progress counts known completed steps once and distinguishes a dela
   ] };
   const progress = buildForClient(app, build, NOW);
   assert.equal(progress.done, 1);
-  assert.equal(progress.total, 14);
+  assert.equal(progress.total, buildStepCount);
   assert.equal(progress.step, 3);
   assert.equal(progress.elapsedMinutes, 120);
   assert.equal(progress.delayed, true);
@@ -380,7 +382,7 @@ test('a queued retry has no completed work from the old run and a new safe obser
   const progress = buildForClient({ status: 'building', buildStart: { state: 'pending', at, retrying: true } }, {
     state: 'queued', startedAt: new Date(NOW - 60_000), steps: [{ id: 'project', state: 'done' }],
   }, NOW);
-  assert.deepEqual(progress, { failed: false, needsReconnect: false, current: null, done: 0, total: 14, step: 0,
+  assert.deepEqual(progress, { failed: false, needsReconnect: false, current: null, done: 0, total: buildStepCount, step: 0,
     phrase: 'Starting the build', startedAt: at.toISOString(), elapsedMinutes: 0, retrying: true, delayed: false });
 });
 

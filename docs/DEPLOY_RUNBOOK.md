@@ -495,9 +495,9 @@ Before each Functions deploy, the script reads the complete Functions inventory 
 `firebase-tools` backend used by `functions:list`. It rejects missing regional availability or any
 unreachable region. A failed or partial inventory stops the deploy.
 
-**Case 1: First deployment.** When a bootstrap inventory reports no Functions, the script discovers
-all local Functions before any deployment. It creates them in the same batches as every
-other deploy (see **Batches** above), each after the one before is ready. The write pacing alone
+**Create the first Functions.** When the Console build or manual bootstrap verifies an empty
+inventory, the script discovers all local Functions before deployment. It chooses the initial
+batch size described above and waits for each batch before starting the next. The write pacing
 stays below Google's write quotas: 60 per 60 seconds per region for second-generation Functions,
 and 80 per 100 seconds per project for first-generation Functions. See
 [Google's Functions quotas](https://docs.cloud.google.com/functions/quotas).
@@ -558,10 +558,10 @@ inactive targeted retry policies, and a nonzero exit with only transient causes,
 recovery below. Do not start another deploy while that recovery is active. If the step fails, read
 the failed Functions and causes at the end of its log, and repair the API, permission, quota, or
 provider-configuration failure.
-Keep the commit, `EVENT_FIREBASE_REGION`, and GitHub Environment provider settings unchanged,
-and rerun the same `bootstrap: true` dispatch. Each new attempt reads a complete inventory. A
-nonempty inventory forbids full-deploy force; Case 2 creates the absent retry handlers first,
-then the batches run without `--force`.
+Keep the commit, `EVENT_FIREBASE_REGION`, and GitHub Environment provider settings unchanged.
+Retry the Console build or rerun the same manual bootstrap dispatch. Each new attempt reads a
+complete inventory. A nonempty inventory forbids full-deploy force. Case 2 creates the absent
+retry handlers first, then the batches run without `--force`.
 
 **Check after the batches.** After the last batch exits 0, the script discovers the local
 Functions, if it has not yet, and reads the complete inventory again. Each local Function must be
@@ -644,9 +644,8 @@ node scripts/init-event.cjs --answers client-answers.json --admin ops@example.or
 node scripts/init-event.cjs --check
 ```
 
-`init-event.cjs` runs from an operator's machine (or a follow-up dispatch of a future
-provisioning workflow), not from `deploy-client.yml` — it is the one-time content bootstrap, not a
-repeatable deploy step. See `scripts/README.md`. `--admin` seeds the operator tier; `--staff`
+The Console provisioner runs `init-event.cjs` before dispatching `deploy-client.yml`. In this
+manual procedure, run it from the operator's machine. See `scripts/README.md`. `--admin` seeds the operator tier. `--staff`
 (repeatable) seeds staff, who run content, schedule, speakers, and attendees but not branding,
 features, access, or deployment settings. Both can be granted later from admin Settings → Access.
 A re-run of init never removes a grant made there, and it never puts back an address removed there:
@@ -2085,7 +2084,7 @@ Nothing needs to be open during a build. Operators get an email when a build fai
 | Recover paid sales after a built site's Stripe disconnect | Follow [Stripe disconnect and recovery](#1251-stripe-disconnect-and-recovery) with the Owner's authorization |
 | Check a live site answers | `curl -sI https://<name>.eventrunner.org/` and `curl -sI https://<name>.eventrunner.org/admin` |
 
-Stopping a build also leaves any `Deploy <name>` run it started going, so cancel that too. A retry won't redeploy a code fix on its own, because an earlier successful deploy of the same kind still counts. Run the deploy yourself and wait for it, then retry. For a failure before the full deploy, use `gh workflow run deploy.yml --ref main -f client=<name> -f provision=true -f bootstrap=true`. For a failure after it, use the plain redeploy in the table.
+Cancel any `Deploy <name>` run that continues after you stop its parent build. Fix the reported problem and select **Retry the build**. A retry can reuse a deployment if its revision and live release still match. If a code fix requires a new deployment after the content step has finished, dispatch **Deploy** on `main` with the client name, `provision: true`, and `provision_run_id` from the parent build. The deployment checks the native Hosting release while the certificate is still pending. When it finishes, retry the build to check the certificate and the public site. Use the plain redeploy in the table for a live site with a verified public address.
 
 ### 12.5.1 Stripe disconnect and recovery
 

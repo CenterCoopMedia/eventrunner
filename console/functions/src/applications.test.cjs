@@ -2,10 +2,12 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { CONSOLE_BUILD_PHASES } = require('shared/consoleRequest');
 const { getApplication, listApplications, newApplicationData } = require('./applications.cjs');
 const { NOW, ana, applicationDoc, ben, cy, ops, seededDb, signupTerms, smallEventsAnswers, zed } = require('./testData.cjs');
 
 const deps = (db) => ({ db, now: () => NOW, mailProblem: async () => null });
+const buildStepCount = CONSOLE_BUILD_PHASES.flatMap(({ steps }) => steps).length;
 
 test('a new draft has the organization name and the browser time zone preset', () => {
   const at = new Date(NOW);
@@ -131,7 +133,7 @@ test('a failed build says only that: never the error, the run or the step detail
     'console_builds/a1': { state: 'running' },
   });
   const quiet = await read(running);
-  assert.deepEqual(quiet.build, { failed: false, needsReconnect: false, current: null, done: 0, total: 14, step: 0,
+  assert.deepEqual(quiet.build, { failed: false, needsReconnect: false, current: null, done: 0, total: buildStepCount, step: 0,
     phrase: 'Starting the build', startedAt: null, delayed: false });
   assert.equal(quiet.connections.canChange, false);
 });
@@ -160,7 +162,7 @@ test('a running build exposes factual client progress without operator metadata 
   for (const user of [ana, ben, ops]) {
     const app = (await getApplication(deps(db), { body: { orgId: 'o1', appId: 'a1' }, user })).body.application;
     assert.deepEqual(app.build, {
-      failed: false, needsReconnect: false, current: 'web-address', done: 2, total: 14, step: 3,
+      failed: false, needsReconnect: false, current: 'web-address', done: 2, total: buildStepCount, step: 3,
       phrase: 'Setting up your web address', startedAt: startedAt.toISOString(), elapsedMinutes: 1, delayed: false,
     });
     const text = JSON.stringify(app);
