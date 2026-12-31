@@ -313,10 +313,9 @@ test('the Console asks every known client site for unconfirmed orders and alerts
   assert.deepEqual(noToken.misses.map((m) => m.state), ['the site did not answer (the workflow sent no order check token)']);
 });
 
-test('a site in skipOrderCheck is not asked, and every other site still is', async () => {
+test('an archived site is not asked, and every other site still is', async () => {
   const { deps } = setup({
-    'console_config/alerts': { skipOrderCheck: ['er-retired-site'] },
-    'applications/app-1': { status: 'ready' },
+    'applications/app-1': { status: 'archived' },
     'console_builds/app-1': { state: 'done', resources: { projectId: 'er-retired-site' } },
     'applications/app-2': { status: 'ready' },
     'console_builds/app-2': { state: 'done', resources: { projectId: 'er-live-site' } },

@@ -19,9 +19,7 @@
  * project it knows (the projects it built and CONSOLE_REPORT_PROJECTS, the
  * same set whose reports it accepts) for paid orders without a sent
  * confirmation. Each such order is a miss, and so is a site that could not
- * be checked, so every alert takes the same route. A project listed in
- * `console_config/alerts` `skipOrderCheck` is not asked: a site that is never
- * deployed to again cannot have the check. Its problem reports still count.
+ * be checked, so every alert takes the same route. An archived site is not asked.
  * Each miss has a stable `errorId`. Each recipient (the `agentEmails` in
  * `console_config/alerts`, or every Console operator when none is set) gets
  * one alert that names the record and the errorId. `email_reconcile_alerts/<errorId>`

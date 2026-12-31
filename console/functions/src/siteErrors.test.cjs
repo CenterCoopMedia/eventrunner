@@ -110,13 +110,12 @@ test('runs in between answer from the last read, and the third run reads again',
   assert.equal(kit.calls.length, 6);
 });
 
-test('a site that is gone or in skipOrderCheck is not asked and leaves the page', async () => {
+test('an archived site is not asked and leaves the page', async () => {
   const kit = setup();
   await readSiteErrors(kit.deps, 't');
-  await kit.db.doc('applications/a2').delete();
-  await kit.db.doc('console_config/alerts').set({ skipOrderCheck: ['er-old'] });
+  await kit.db.doc('applications/a2').update({ status: 'archived' });
   await readSiteErrors(kit.deps, 't');
-  assert.deepEqual((await list(kit)).sites.map(({ id }) => id), ['event-one']);
+  assert.deepEqual((await list(kit)).sites.map(({ id }) => id), ['er-old', 'event-one']);
 });
 
 test('Check now marks every site as due and starts one run, however often it is pressed', async () => {

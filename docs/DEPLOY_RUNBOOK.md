@@ -1771,7 +1771,7 @@ It deploys Firestore rules and indexes and waits until every index is ready, the
 
 A deploy does not delete a function that left the code. It finishes, and the log has a warning with the name and region of each one. A removed public function keeps answering at its direct address until it is deleted. This workflow has no `retire_functions` input, so check when the function was last called (**Removed Functions**, step 1), then run `npx firebase functions:delete <name> --region <region> --project <console-project-id>` from `console/`. Read the list it shows before you confirm.
 
-Two optional values in the `console` Environment fill `console_config/alerts` on each deploy (`scripts/set-console-alerts.cjs`): the secret `CONSOLE_AGENT_ALERT_EMAILS` (comma-separated addresses for `agentEmails`) and the variable `CONSOLE_SKIP_ORDER_CHECK` (comma-separated project IDs for `skipOrderCheck`). The address list is a secret because the Actions log is public. An unset value leaves its field as it is, so clear a field in the Firebase console.
+The optional secret `CONSOLE_AGENT_ALERT_EMAILS` in the `console` Environment (comma-separated addresses) fills `agentEmails` in `console_config/alerts` on each deploy (`scripts/set-console-alerts.cjs`). The address list is a secret because the Actions log is public. An unset value leaves its field as it is, so clear a field in the Firebase console.
 
 Every other secret stays in the console project's Secret Manager: `CONSOLE_POSTMARK_TOKEN`, `CONSOLE_STRIPE_SECRET_KEY`, `CONSOLE_STRIPE_WEBHOOK_SECRET`, `CONSOLE_EVENTBRITE_CLIENT_SECRET`, `CONSOLE_GITHUB_APP_PRIVATE_KEY`. A function that names a secret will not deploy without it, so until a provider is ready store a placeholder. The functions' runtime account needs read access to each one. Only `stripeConnectWebhook` binds the platform webhook signing secret; grant it read access to the `stripe-webhook-` prefix for site signing secrets. The provisioner needs `roles/secretmanager.viewer` on `CONSOLE_STRIPE_WEBHOOK_SECRET` to confirm setup from version metadata.
 
@@ -2246,7 +2246,11 @@ Stop separate `Deploy <name>` runs first.
 - **Archive:** Disables Firebase Hosting and saves the serving version and
   previous application status. It keeps the project, data, buckets, DNS,
   secrets, and connections. `purgeAfter` is exactly 168 hours after
-  `archivedAt`. Background services and charges continue. Allowed states are
+  `archivedAt`. Background services and charges continue. Keep the project's
+  billing on until purge finishes: purge reads and deletes Cloud Storage buckets,
+  and Google refuses those calls without billing. If the `CONSOLE_REPORT_PROJECTS`
+  variable names the project, remove it there and deploy the Console, or the
+  daily checks still ask the site. Allowed states are
   `ready`, `launched`, `draft`, or a failed build. Failed builds in this console
   usually have status `approved` or `building` with a failed build record.
 - **Restore:** Start before `purgeAfter`. It releases the saved Hosting version
