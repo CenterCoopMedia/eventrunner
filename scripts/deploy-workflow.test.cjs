@@ -235,7 +235,7 @@ test('new functions and hosting wait for the Firestore indexes, and an unchanged
   assert.match(functions, /\n {4}needs: \[guard, shared, validate-env, changes\]\n/);
   assert.ok(functions.indexOf('--only firestore:indexes') < functions.indexOf('node scripts/firestore-indexes.cjs wait'));
   assert.ok(functions.indexOf('node scripts/firestore-indexes.cjs wait') < functions.indexOf('node scripts/deploy-functions.cjs'));
-  assert.match(step('Wait until every index is ready'), /if: inputs\.bootstrap != true && needs\.changes\.outputs\.indexes != 'false'/);
+  assert.match(step('Wait until every index is ready'), /if: inputs\.bootstrap != true\n/);
   assert.equal(workflow.match(/--only [^\n]*firestore:indexes/g).length, 1);
   assert.match(job('hosting'), /\(needs\.functions\.result == 'success' \|\| needs\.functions\.result == 'skipped'\)/);
 });
