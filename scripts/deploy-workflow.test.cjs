@@ -89,6 +89,14 @@ test('the settings check uses the function list produced by the same job as the 
   assert.equal(changes.env.FUNCTION_DEPLOY_IDS, '${{ needs.shared.outputs.function-ids }}');
 });
 
+test('only the site changes job can pass code-only paths to the deployment runner', () => {
+  const { jobs } = require('js-yaml').load(workflow);
+  const deploy = jobs.functions.steps.find(({ id }) => id === 'write-functions');
+  assert.equal(jobs.changes.outputs['changed-function-files'], '${{ steps.changed.outputs.changed-function-files }}');
+  assert.equal(deploy.env.FUNCTION_CHANGED_FILES, '${{ needs.changes.outputs.changed-function-files }}');
+  assert.equal(deploy.env.EVENT_HTTP_LAYOUT, '${{ vars.EVENT_HTTP_LAYOUT }}');
+});
+
 test('deploy validation receives the selected client, not a project id', () => {
   const validation = step('Validate Tier A environment (ADR 0001, decision 2) before touching GCP');
   assert.match(validation, /EVENT_DEPLOY_CLIENT: \$\{\{ inputs\.client \}\}/);

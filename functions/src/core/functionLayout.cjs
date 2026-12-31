@@ -6,10 +6,9 @@ const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const { loadFunctionExports } = require('./functionExports.cjs');
 const functionModules = require('./functionModules.json');
 const { onRequestGroup } = require('./onRequest.cjs');
-const { apiPath, callbackEndpoints, routesFile: ROUTES_FILE } = require('./httpLayout.json');
+const { apiPath, callbackEndpoints, groupPrefix, routesFile: ROUTES_FILE } = require('./httpLayout.json');
 
-const GROUP_PREFIX = 'siteHttp';
-const GROUP_TARGET = new RegExp(`^${GROUP_PREFIX}[a-f0-9]{16}$`);
+const GROUP_TARGET = new RegExp(`^${groupPrefix}[a-f0-9]{16}$`);
 const GROUP_CONCURRENCY = 16;
 const API_PATH = `${apiPath}/`;
 
@@ -55,7 +54,7 @@ function buildFunctionLayout(exports, { grouped = true } = {}) {
     if (members.length === 1) continue;
     // Keep the address when the pool's settings change. A split or merge
     // gets a new address so the old service can finish serving open tabs.
-    const id = GROUP_PREFIX + createHash('sha256').update(members.join(',')).digest('hex').slice(0, 16);
+    const id = groupPrefix + createHash('sha256').update(members.join(',')).digest('hex').slice(0, 16);
     if (Object.hasOwn(exports, id)) throw new Error(`Grouped function ID collides with export ${id}`);
     for (const member of members) routes[member] = id;
   }

@@ -9,12 +9,8 @@
  *      REQUIRED_ALWAYS key (packages/shared/src/config/deploy.cjs), and
  *      `none` is already the safe, fully functional value — so an unset
  *      variable is a misconfiguration to surface, not a hole to paper over.
- *   2. The eventbrite (#30) and manual (#31) adapters were separate issues,
- *      both now landed. They are wired here by NAME rather than by an
- *      explicit map entry — adding `providers/<name>.cjs` exporting
- *      `create<Name>Provider` is the whole registration (loadAdapterFactory,
- *      below). A future name not yet backed by a file still fails with a
- *      message that says so, rather than with a raw MODULE_NOT_FOUND.
+ *   2. Each adapter loads on demand. Literal imports let the release planner
+ *      include each adapter in the handlers that can load it.
  *
  * `externalEventId` is read once, at construction, from
  * EVENT_TICKETING_EVENT_ID (§3.3) — one field, so the two-name duplication
@@ -22,9 +18,6 @@
  */
 
 const { createNoneProvider } = require('./none.cjs');
-
-/** Valid EVENT_TICKETING_PROVIDER values (shared/config/deploy.cjs). */
-const PROVIDER_NAMES = ['eventbrite', 'manual', 'none', 'stripe'];
 
 /**
  * Providers that implement `registerWebhook` (§3.3). This is a static
@@ -43,6 +36,14 @@ const REQUIRED_METHODS = ['verifyWebhook', 'fetchOrder', 'listTickets', 'getRegi
 /** Methods a provider MAY implement; absence is a capability answer, not a fault (§3.3). */
 const OPTIONAL_METHODS = ['lookupByOrderNumber', 'registerWebhook'];
 
+const ADAPTERS = {
+  eventbrite: () => require('./eventbrite.cjs'),
+  manual: () => require('./manual.cjs'),
+  stripe: () => require('./stripe.cjs'),
+};
+/** Valid EVENT_TICKETING_PROVIDER values (shared/config/deploy.cjs). */
+const PROVIDER_NAMES = ['none', ...Object.keys(ADAPTERS)].sort();
+
 /**
  * Adapter modules by provider name. Required lazily so that a deployment
  * running `none` never loads an adapter's dependencies, and so a missing
@@ -55,7 +56,7 @@ function loadAdapterFactory(name) {
   const factoryName = `create${name[0].toUpperCase()}${name.slice(1)}Provider`;
   let mod = null;
   try {
-    mod = require(file);
+    mod = ADAPTERS[name]();
   } catch (err) {
     if (err?.code === 'MODULE_NOT_FOUND' && String(err.message).includes(file)) {
       throw new Error(
@@ -72,15 +73,6 @@ function loadAdapterFactory(name) {
   return mod[factoryName];
 }
 
-/**
- * Built-in factories. `none` is the only one: it must work with no adapter
- * file present (ADR 0001, decision 6; the safe default). `manual` and `eventbrite` are
- * both resolved lazily by loadAdapterFactory below — providers/manual.cjs
- * and providers/eventbrite.cjs existing and exporting `createManualProvider`
- * / `createEventbriteProvider` was the whole registration for issues #31
- * and #30, exactly as the module doc above promises. This registry needed
- * no edit for either to land.
- */
 const BUILT_IN_FACTORIES = { none: createNoneProvider };
 
 /**

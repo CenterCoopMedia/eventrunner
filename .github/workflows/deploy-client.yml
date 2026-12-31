@@ -136,6 +136,7 @@ jobs:
     outputs:
       functions: ${{ steps.changed.outputs.functions }}
       indexes: ${{ steps.indexes.outputs.indexes }}
+      changed-function-files: ${{ steps.changed.outputs.changed-function-files }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -464,6 +465,8 @@ jobs:
           DEPLOY_FUNCTIONS_SHARED_PREPARED: '1'
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_BOOTSTRAP: ${{ inputs.bootstrap || (inputs.provision && inputs.provision_run_id != '') }}
+          EVENT_HTTP_LAYOUT: ${{ vars.EVENT_HTTP_LAYOUT }}
+          FUNCTION_CHANGED_FILES: ${{ needs.changes.outputs.changed-function-files }}
           EVENT_NO_PRODUCTION_WRITES: ${{ needs.guard.outputs.no-production-writes }}
           EVENT_RETIRE_FUNCTIONS: ${{ inputs.retire_functions }}
           EVENT_ALLOW_OLDER_SHA: ${{ inputs.allow_older_sha }}

@@ -17,11 +17,12 @@ const { spawnSync } = require('node:child_process');
 const { appendFileSync, readFileSync } = require('node:fs');
 const path = require('node:path');
 const { functionsEnv, projectNumber } = require('./functions-env.cjs');
+const { isFunctionModulePath } = require('./lib/function-deploy-scope.cjs');
 
 const SHA = /^[0-9a-f]{40}$/;
 
 /** @returns {string} why the code changed, or '' */
-function codeChange({ deployedSHAs, runSHA, globs, run = spawnSync }) {
+function codeChange({ deployedSHAs, runSHA, globs, run = spawnSync, onFiles }) {
   if (!SHA.test(runSHA || '')) throw new Error('invalid run SHA');
   if (deployedSHAs.length === 0) return 'no complete deploy of this environment is on record';
   for (const sha of deployedSHAs) {
@@ -30,7 +31,10 @@ function codeChange({ deployedSHAs, runSHA, globs, run = spawnSync }) {
     const result = run('git', ['diff', '--name-only', sha, runSHA, '--', ...globs.map((glob) => `:(glob)${glob}`)], { encoding: 'utf8' });
     if (result.error || result.status !== 0) throw new Error(`cannot compare ${sha} with the run SHA`);
     const files = result.stdout.split('\n').filter(Boolean);
-    if (files.length) return `${files[0]}${files.length > 1 ? ` and ${files.length - 1} more` : ''} changed since ${sha}`;
+    if (files.length) {
+      onFiles?.(files);
+      return `${files[0]}${files.length > 1 ? ` and ${files.length - 1} more` : ''} changed since ${sha}`;
+    }
   }
   return '';
 }
@@ -86,13 +90,28 @@ function activeFunctionIds(env) {
   return new Set(ids);
 }
 
+function candidates({ deployedSHAs, runSHA, files, run }) {
+  // firebase.json excludes these tests from the Functions source archive.
+  const sourceFiles = files?.filter((file) => !(file.startsWith('functions/') && file.endsWith('.test.cjs')));
+  if (deployedSHAs.length !== 1 || !sourceFiles?.length || !sourceFiles.every(isFunctionModulePath)) return null;
+  // A deleted, added or moved module can change the import graph in a way
+  // that the new tree alone cannot explain.
+  const diff = run('git', ['diff', '--no-renames', '--name-status', deployedSHAs[0], runSHA, '--', ...sourceFiles], { encoding: 'utf8' });
+  if (diff.error || diff.status !== 0) return null;
+  const changes = new Set(diff.stdout.trimEnd().split('\n'));
+  return changes.size === sourceFiles.length && sourceFiles.every((file) => changes.has(`M\t${file}`)) ? sourceFiles : null;
+}
+
 async function main({ env = process.env, run = spawnSync, fetch = globalThis.fetch, writeOutput = appendFileSync, log = console } = {}) {
   let reason;
+  let scopedFiles;
   try {
     const globs = JSON.parse(readFileSync(path.join(__dirname, '..', '.github', 'deploy-surfaces.json'), 'utf8')).functions;
     const deployedSHAs = (env.EVENT_DEPLOYED_SHAS || '').split(/\s+/).filter(Boolean);
-    reason = codeChange({ deployedSHAs, runSHA: env.EVENT_DEPLOY_SHA, globs, run });
-    if (!reason) {
+    let files;
+    reason = codeChange({ deployedSHAs, runSHA: env.EVENT_DEPLOY_SHA, globs, run, onFiles: (changed) => { files = changed; } });
+    const potentialScope = env.EVENT_HTTP_LAYOUT && candidates({ deployedSHAs, runSHA: env.EVENT_DEPLOY_SHA, files, run });
+    if (!reason || potentialScope) {
       const projectId = env.EVENT_FIREBASE_PROJECT_ID;
       const activeIds = activeFunctionIds(env);
       const token = run('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8' });
@@ -103,13 +122,16 @@ async function main({ env = process.env, run = spawnSync, fetch = globalThis.fet
         if (!response.ok) throw new Error(`HTTP ${response.status} from ${new URL(url).pathname}`);
         return response.json();
       };
-      reason = await configChange({ projectId, wanted: functionsEnv(env, projectNumber(projectId, run)), activeIds, readJson });
+      const settings = await configChange({ projectId, wanted: functionsEnv(env, projectNumber(projectId, run)), activeIds, readJson });
+      if (settings) reason = settings;
+      else scopedFiles = potentialScope;
     }
   } catch (error) {
     reason = `cannot verify (${error.message})`;
   }
   log.log(reason ? `Deploy functions: ${reason}` : 'Skip functions: code and deployed settings are unchanged');
   writeOutput(env.GITHUB_OUTPUT, `functions=${Boolean(reason)}\n`);
+  if (scopedFiles) writeOutput(env.GITHUB_OUTPUT, `changed-function-files=${JSON.stringify(scopedFiles)}\n`);
 }
 
 if (require.main === module) {
