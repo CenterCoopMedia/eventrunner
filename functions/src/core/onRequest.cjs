@@ -12,6 +12,9 @@ const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const { isSiteReadCall } = require('shared/siteReadCalls');
 const { checkIdToken, internals: { extractBearerToken } } = require('./auth.cjs');
 const { applyCors, eventAllowedOrigins } = require('./http.cjs');
+const { notFound } = require('./errors.cjs');
+
+const groupedTargets = new WeakMap();
 
 // Firebase Auth's answers that a token is not valid, as opposed to a failure
 // to check it.
@@ -64,8 +67,8 @@ async function warmup({ getDb, getAuth }) {
 }
 
 /**
- * One line for each request to a function that Google's request log leaves
- * out (shared/privateAddresses). It never holds the address, which has a code.
+ * Name the endpoint when the Cloud Run log omits it. Keep the address out of
+ * this line because some endpoints accept private codes in their URLs.
  */
 function logOutcome(name, res, log) {
   const startedAt = Date.now();
@@ -85,11 +88,12 @@ function idempotentHandler(handler, {
   log = console,
   admit = (gated) => gated,
 } = {}) {
+  const endpoint = (req) => groupedTargets.get(req) ?? target();
   const once = withIdempotency({
     getDb,
     scopeOf: scopeOf(getAuth),
-    endpoint: target,
-    isRead: (req) => isSiteReadCall(target(), req.body),
+    endpoint,
+    isRead: (req) => isSiteReadCall(endpoint(req), req.body),
     log,
   }, handler);
   // `admit` (an App Check gate) runs before the claim, so a request the
@@ -104,7 +108,8 @@ function idempotentHandler(handler, {
   });
   let warmed = null;
   return async (req, res) => {
-    if (PRIVATE_ADDRESS_FUNCTIONS.includes(target())) logOutcome(target(), res, log);
+    const name = endpoint(req);
+    if (PRIVATE_ADDRESS_FUNCTIONS.includes(name)) logOutcome(name, res, log);
     if (!isWarmup(req)) return admitted(req, res);
     warmed ||= warmup({ getDb, getAuth }).catch(() => {});
     await warmed;
@@ -122,4 +127,15 @@ function onRequest(optsOrHandler, maybeHandler, { admit } = {}) {
   return firebaseOnRequest(optsOrHandler, idempotentHandler(maybeHandler, { admit }));
 }
 
-module.exports = { onRequest, idempotentHandler };
+function onRequestGroup(resolve, { log = console } = {}) {
+  return firebaseOnRequest(async (req, res) => {
+    const route = resolve(req.path);
+    if (!route) return notFound(res, 'Endpoint not found.');
+    const { name, load } = route;
+    groupedTargets.set(req, name);
+    logOutcome(name, res, log);
+    return load()(req, res);
+  });
+}
+
+module.exports = { onRequest, onRequestGroup, idempotentHandler };

@@ -113,4 +113,11 @@ const MODULES = [
   './src/admin/webAddress.cjs',
 ];
 
-module.exports = require('./src/core/functionExports.cjs').loadFunctionExports(MODULES, require);
+const { loadFunctionExports } = require('./src/core/functionExports.cjs');
+
+if (process.env.EVENT_HTTP_LAYOUT === 'grouped-v1') {
+  const { loadGroupedExports } = require('./src/core/functionLayout.cjs');
+  module.exports = loadGroupedExports(MODULES, require);
+} else {
+  module.exports = loadFunctionExports(MODULES, require);
+}
