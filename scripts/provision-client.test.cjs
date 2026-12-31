@@ -1680,6 +1680,7 @@ for (const certState of ['CERT_PREPARING', 'CERT_VALIDATING']) {
     ]);
     assert.deepEqual(statusMail(fake.mailer), []);
     assert.ok(!statusMail(fake.mailer).includes('build-failed'));
+    assert.deepEqual(fake.calls.filter(({ url }) => new URL(url).host === DOMAIN), []);
     assert.deepEqual(fake.state.runs.map((run) => run.inputs.provision), ['true']);
     assert.equal(fake.clientFirestore.read('config/event').sender.domainVerified, true);
     assert.equal(fake.state.webhooks.length, 2);
@@ -1702,6 +1703,11 @@ test('a certificate that Hosting still calls propagating does not stop the build
   const fake = setup({ cloud: { certPropagating: true } });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.db.read('applications/a1').status, 'ready');
+  const reads = fake.calls.filter(({ url }) => new URL(url).host === DOMAIN);
+  assert.equal(reads[0].method, 'HEAD');
+  assert.match(reads[0].url, /\/\.well-known\/eventrunner-build-probe\?check=\d+$/);
+  assert.equal(reads.filter(({ method }) => method === 'HEAD').length, 1);
+  assert.ok(reads.some(({ url }) => new URL(url).pathname === '/'));
 });
 
 test('a propagating certificate that is not served yet waits for another check', async () => {
@@ -1711,6 +1717,31 @@ test('a propagating certificate that is not served yet waits for another check',
   assert.equal(fake.db.read('applications/a1').status, 'building');
   assert.deepEqual(notices(fake.mailer).map((notice) => notice.noticeKind), ['build-waiting', 'build-waiting']);
   assert.deepEqual(statusMail(fake.mailer), []);
+});
+
+test('a Firebase missing-site page alerts the operator and leaves the build ready to retry', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  let missing = true;
+  fake.deps.fetch = (address, options) => {
+    if (missing && address === `https://${DOMAIN}/` && options?.headers?.['cache-control'] === 'no-cache') {
+      return Promise.resolve(new Response('<title>Site Not Found</title>', { status: 404 }));
+    }
+    return fetch(address, options);
+  };
+
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const waiting = fake.db.read('console_builds/a1');
+  assert.equal(waiting.state, 'waiting');
+  assert.equal(waiting.steps.at(-1).id, 'public-site');
+  assert.match(waiting.steps.at(-1).detail, /Site Not Found/);
+  assert.deepEqual(notices(fake.mailer).map(({ noticeKind }) => noticeKind), ['build-waiting', 'build-waiting']);
+  assert.deepEqual(statusMail(fake.mailer), []);
+
+  missing = false;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.db.read('applications/a1').status, 'ready');
+  assert.deepEqual(fake.state.runs.map((run) => run.inputs.provision), ['true']);
 });
 
 test('a pending certificate still fails for host, ownership or reported provider errors', async () => {

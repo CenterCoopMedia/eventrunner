@@ -11,7 +11,7 @@ const app = (head = '') => `<html><head>${head}<link rel="modulepreload" crossor
 const LIGHT = '<meta name="light-view" content="https://summit.example.org/conference/low-bandwidth">';
 
 /** Each path's answers in order; the last one repeats. */
-async function check(t, changes = {}) {
+async function check(t, changes = {}, onHostingPending) {
   const site = {
     '/version.json': [JSON.stringify({ commit: COMMIT })],
     '/': [app()], '/schedule': [app()], '/speakers': [app()], '/admin': [app()],
@@ -27,9 +27,10 @@ async function check(t, changes = {}) {
     const answer = answers[Math.min(reads.filter((read) => read === path).length, answers.length - 1)];
     reads.push(path);
     if (answer instanceof Error) throw answer;
+    if (answer instanceof Response) return answer.clone();
     return typeof answer === 'number' ? new Response('', { status: answer }) : new Response(answer);
   });
-  const problem = await checkLivePages({ publicUrl: `${BASE}/`, commit: COMMIT, wait: async (ms) => { waits.push(ms); } });
+  const problem = await checkLivePages({ publicUrl: `${BASE}/`, commit: COMMIT, onHostingPending, wait: async (ms) => { waits.push(ms); } });
   return { problem, reads, waits };
 }
 
@@ -51,6 +52,19 @@ test('an edge that still serves the previous release gets time to change', async
   const { problem, waits } = await check(t, { '/version.json': [JSON.stringify({ commit: OLD }), JSON.stringify({ commit: COMMIT })] });
   assert.equal(problem, '');
   assert.deepEqual(waits, [10_000]);
+});
+
+test('provision detects the Firebase missing-site response without retrying it', async (t) => {
+  const missingSite = new Response('<title>Site Not Found</title>', { status: 404 });
+  const pending = [];
+  const result = await check(t, { '/': [missingSite] }, (problem) => { pending.push(problem); });
+  assert.match(result.problem, /Firebase Hosting still serves its Site Not Found page/);
+  assert.deepEqual(pending, [result.problem]);
+  assert.deepEqual(result.reads, ['/version.json', '/']);
+  assert.deepEqual(result.waits, []);
+
+  const broken = await check(t, { '/': [500] }, () => assert.fail('An app error is not a pending Hosting response'));
+  assert.equal(broken.problem, '/ did not answer 200 (500)');
 });
 
 for (const [name, changes, expected] of [

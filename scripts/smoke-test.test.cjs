@@ -409,23 +409,29 @@ test('grouped smoke probes use the browser path and keep provider URLs direct', 
   }), ['https://event-demo-site.web.app/_api/bookmarkSession']);
 });
 
-test('with --commit, a site that serves another build fails the smoke test', async (t) => {
+test('first-deploy smoke checks the native app pages when the custom host is unavailable', async (t) => {
   t.mock.method(console, 'log', () => {});
   t.mock.method(console, 'error', () => {});
   const commit = 'a'.repeat(40);
+  const native = 'https://demo-run-of-show.web.app';
   const reads = [];
+  let homeStatus = 200;
   const page = '<link href="/assets/index-a.js" data-app-entry><div id="root"></div>';
-  t.mock.method(globalThis, 'fetch', async (url) => {
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
     const google = googleAnswer(url);
     if (google) return google;
-    if (new URL(url).origin === PUBLIC_URL) reads.push(url);
-    if (url.endsWith('/version.json')) return Response.json({ commit });
-    return new Response(url.endsWith('.js') ? 'export {}' : page);
+    if (options?.method === 'OPTIONS') return new Response(null, { status: CALLED.get(new URL(url).pathname.slice(1)) || 204 });
+    const { origin, pathname } = new URL(url);
+    assert.equal(origin, native);
+    reads.push(pathname);
+    if (pathname === '/version.json') return Response.json({ commit });
+    return new Response(pathname.endsWith('.js') ? 'export {}' : page, { status: pathname === '/' ? homeStatus : 200 });
   });
-  const run = (sha, extra = []) => main(['--region', 'us-central1', '--project-id', 'demo-run-of-show', '--public-url', PUBLIC_URL, '--commit', sha, ...extra], SIGNED_IN);
+  const run = (sha) => main(['--region', 'us-central1', '--project-id', 'demo-run-of-show', '--public-url', native, '--commit', sha],
+    { ...SIGNED_IN, wait: async () => {} });
   assert.equal(await run(commit), 0);
+  assert.deepEqual(reads, ['/version.json', '/', '/assets/index-a.js', '/schedule', '/speakers', '/admin']);
   assert.equal(await run('main'), 2);
-  reads.length = 0;
-  assert.equal(await run(commit, ['--version-only']), 0);
-  assert.deepEqual(reads, [`${PUBLIC_URL}/version.json`]);
+  homeStatus = 500;
+  assert.equal(await run(commit), 1);
 });

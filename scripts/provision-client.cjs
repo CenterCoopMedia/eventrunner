@@ -120,7 +120,7 @@ const REVISION_RE = /^[a-f0-9]{40}$/;
 const BY = 'build';
 const TIMEOUT_MS = 60_000;
 
-class CertificateWaiting extends Error {}
+class WebAddressWaiting extends Error {}
 class ProvisionWorkRequired extends Error {}
 
 function requireProvisionWork(ctx) {
@@ -1257,10 +1257,16 @@ function requiredRecords(custom) {
     .map(({ type, domainName: name, rdata: content }) => ({ type, name, content }));
 }
 
-/** Any answer over HTTPS, a 404 included, means the certificate is being served. */
-async function servesHttps(ctx, domain) {
+function hostingCanServe(custom) {
+  return custom?.hostState === 'HOST_ACTIVE' && custom.ownershipState === 'OWNERSHIP_ACTIVE'
+    && ['CERT_ACTIVE', 'CERT_PROPAGATING'].includes(custom.cert?.state);
+}
+
+/** Test TLS on an isolated cache key after Hosting attaches the name. */
+async function servesHttps(ctx) {
   try {
-    await ctx.deps.fetch(`https://${domain}/`, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(HTTPS_PROBE_MS) });
+    const url = `https://${ctx.domain}/.well-known/eventrunner-build-probe?check=${ctx.deps.now()}`;
+    await ctx.deps.fetch(url, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(HTTPS_PROBE_MS) });
     if (!ctx.hostingHttpsObserved) {
       logHosting(ctx, 'first valid HTTPS response');
       ctx.hostingHttpsObserved = true;
@@ -1423,13 +1429,11 @@ async function stepCertificate(ctx) {
     if (custom) {
       await writeVerificationRecords(ctx, custom, notes);
       const certificate = custom.cert?.state;
-      if (custom.hostState === 'HOST_ACTIVE' && ['CERT_ACTIVE', 'CERT_PROPAGATING'].includes(certificate)) {
-        const firstProbeNeeded = !ctx.hostingHttpsObserved && (!ctx.readback || ctx.resources.pendingHostingDns);
-        const served = (certificate === 'CERT_PROPAGATING' || firstProbeNeeded) && await servesHttps(ctx, ctx.domain);
+      if (hostingCanServe(custom)) {
         // Hosting can report this for an hour or more after it serves the certificate, while the site has no release.
-        if (certificate === 'CERT_ACTIVE' || served) {
+        if (certificate === 'CERT_ACTIVE' || await servesHttps(ctx)) {
           if (ctx.resources.pendingHostingDns) await rememberResources(ctx, { pendingHostingDns: null });
-          if (served && certificate === 'CERT_PROPAGATING') notes.push('the certificate is being served');
+          if (certificate === 'CERT_PROPAGATING') notes.push('the certificate is being served');
           return summary(notes);
         }
       }
@@ -1441,8 +1445,8 @@ async function stepCertificate(ctx) {
   if (['HOST_ACTIVE', 'HOST_UNHOSTED'].includes(custom?.hostState)
     && ['OWNERSHIP_ACTIVE', 'OWNERSHIP_MISSING', 'OWNERSHIP_PENDING'].includes(custom?.ownershipState)
     && !custom?.issues?.length
-    && ['CERT_PREPARING', 'CERT_VALIDATING', 'CERT_PROPAGATING'].includes(custom?.cert?.state)) {
-    throw new CertificateWaiting(`the web address is still being set up (${detail}). Check again later.`);
+    && ['CERT_PREPARING', 'CERT_VALIDATING', 'CERT_PROPAGATING', 'CERT_ACTIVE'].includes(custom?.cert?.state)) {
+    throw new WebAddressWaiting(`the web address is still being set up (${detail}). Check again later.`);
   }
   throw new Error(`the certificate is not active yet (${detail}). Retry the build later.`);
 }
@@ -2558,20 +2562,18 @@ async function stepReady(ctx) {
 }
 
 async function stepFullDeploy(ctx) {
-  let certificateIssued = false;
+  let hostingReady = false;
   const { revision, detail } = await deploy(ctx, {
     provision: true,
     after: deployInputsChangedAt(ctx),
     // Firebase can publish verification records after the first domain read.
     // Apply them while the deploy runs, using the deploy's existing wait.
     onWait: async () => {
-      if (certificateIssued || ctx.webAddressRefusal) return;
+      if (hostingReady || ctx.webAddressRefusal) return;
       const custom = await readWebAddress(ctx);
       if (!custom) return;
       await writeVerificationRecords(ctx, custom);
-      certificateIssued = custom.hostState === 'HOST_ACTIVE'
-        && ['CERT_PROPAGATING', 'CERT_ACTIVE'].includes(custom.cert?.state)
-        && await servesHttps(ctx, ctx.domain);
+      hostingReady = hostingCanServe(custom);
     },
   });
   ctx.deployedRevision = revision;
@@ -2584,6 +2586,10 @@ async function stepPublicSite(ctx) {
     commit: ctx.deployedRevision,
     fetch: ctx.deps.fetch,
     wait: ctx.deps.sleep,
+    onHostingPending: (problem) => {
+      requireProvisionWork(ctx);
+      throw new WebAddressWaiting(`${problem}. Check the custom address before retrying.`);
+    },
   });
   if (problem) throw new Error(problem);
   if (ctx.eventMount?.publishedAt) {
@@ -2964,7 +2970,7 @@ async function runSteps(ctx, previous) {
       row.at = new Date(now());
       await save();
     } catch (err) {
-      row.state = err instanceof CertificateWaiting ? 'waiting' : 'failed';
+      row.state = err instanceof WebAddressWaiting ? 'waiting' : 'failed';
       row.at = new Date(now());
       row.detail = err.message;
       err.step = step;
@@ -3110,10 +3116,10 @@ async function provision({ appId, testMode = false, deps }) {
     await moveStatus(ctx, 'approved', 'building');
     await runSteps(ctx, previous.data());
   } catch (err) {
-    if (err instanceof CertificateWaiting) {
+    if (err instanceof WebAddressWaiting) {
       const finishedAt = new Date(now());
       await recordRef.update({ state: 'waiting', failedStep: null, error: null, steps: ctx.steps, finishedAt, updatedAt: finishedAt });
-      await notifyBuildOperator(ctx, 'build-waiting', { failedStep: err.step?.id });
+      await notifyBuildOperator(ctx, 'build-waiting', { failedStep: err.step?.id, problem: err.message });
       log.log('provision-client: waiting for the web address. The hosting team can check again.');
       return 0;
     }

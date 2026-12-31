@@ -806,9 +806,8 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   answers non-2xx serves the held template, and a config read that fails — or an unset
   `EVENT_PUBLIC_URL` — serves that template with the event-level tags and no `noindex`, because a
   read that failed is not a page that does not exist. Only a container that has never fetched a
-  template at all answers 500. A run of 500s from this function therefore means the very first
-  self-fetch is failing: check `EVENT_PUBLIC_URL` and that hosting is actually serving
-  `/index.html`.
+  template at all answers 500. If the first template fetch fails, check `EVENT_HOSTING_SITE`
+  and confirm that `https://<site>.web.app/index.html` serves the app shell.
 - The Hosting predeploy hook renames the built `index.html` to `app-shell.html`. This lets `/`
   reach `routeMeta` and preserves the exact shell bytes. The metadata functions still fetch
   `/index.html`, which Hosting rewrites to `/app-shell.html` ahead of the catch-all. The
@@ -1882,7 +1881,7 @@ Each step reads the current state and does nothing when it is already right, so 
 | `full-deploy` | `deploy.yml`, up to three tries. Check the release at the Firebase Hosting address. Apply new Hosting verification records while the deploy runs |
 | `mail-webhooks` | Register Postmark delivery webhooks after the deploy provides the endpoint |
 | `ticket-webhook` | Record the Stripe webhook or register the Eventbrite webhook against the deployed endpoint |
-| `certificate` | Check the certificate before testing the public site. After up to an hour, pending preparation, validation or propagation records `waiting` for a later check. If Hosting reports `CERT_PROPAGATING`, a successful HTTPS probe lets the build continue |
+| `certificate` | Wait until Firebase reports active routing and ownership. If it reports `CERT_PROPAGATING`, verify TLS at a dedicated probe URL with a unique query. Pending preparation, validation or propagation can record `waiting` for a later check |
 | `public-site` | Verify the deployed revision and pages at the public address |
 | `ready` | Emails the Owners their admin panel link, sets `ready` |
 
@@ -2029,6 +2028,8 @@ Certificate preparation, validation or propagation can outlast the initial check
 
 The review page shows each step, the failed step, its error and a link to the run. Build alerts include the request record, step, attempt and run link when available. A **BUILD_RETRYING** alert tells the hosting team the system will try again. A **BUILD_RECOVERED** alert reports a successful retry. For **BUILD_NEEDS_AGENT**, read the error, fix the cause and select **Retry the build**.
 
+If the public check receives Firebase's **Site Not Found** page, the build records **Waiting** and alerts the hosting team. For a confirmed cached 404, use an authorized Hosting operator session. Confirm active routing and ownership, the expected commit at the native address, and a cached 404 at an ordinary public path. Confirm that the same path with a unique query serves the expected page. With the site's deploy work idle, read the current live version and clone that exact version on the same Hosting site with `finalize` enabled. After the clone finishes, verify that the source version is still live. Create a live release of the clone and check the ordinary public pages and `/version.json`. Then select **Retry the build**. [Clone a Hosting version](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/sites.versions/clone) [Create a live release](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/sites.releases/create)
+
 The client tracker shows the stage, next stage and elapsed time. It tells the client when an automatic retry is running. A platform failure stays with the hosting team. The Owner gets an email when setup needs a valid ticket account or an Eventbrite event. The email links to the request, where the Owner can reconnect or select the event and retry. The daily limit applies to Owner retries.
 
 | Error | Meaning |
@@ -2141,7 +2142,7 @@ Nothing needs to be open during a build. Operators get an email when a build fai
 | Recover paid sales after a built site's Stripe disconnect | Follow [Stripe disconnect and recovery](#1251-stripe-disconnect-and-recovery) with the Owner's authorization |
 | Check a live site answers | `curl -sI https://<name>.eventrunner.org/` and `curl -sI https://<name>.eventrunner.org/admin` |
 
-Cancel any `Deploy <name>` run that continues after you stop its parent build. Fix the reported problem and select **Retry the build**. A retry can reuse a deployment if its revision and live release still match. If a code fix requires a new deployment after the content step has finished, dispatch **Deploy** on `main` with the client name, `provision: true`, and `provision_run_id` from the parent build. The deployment checks the native Hosting release while the certificate is still pending. When it finishes, retry the build to check the certificate and the public site. Use the plain redeploy in the table for a live site with a verified public address.
+Cancel any `Deploy <name>` run that continues after you stop its parent build. Fix the reported problem and select **Retry the build**. A retry can reuse a deployment if its revision and live release still match. If a code fix requires a new deployment after the content step has finished, dispatch **Deploy** on `main` with the client name, `provision: true`, and `provision_run_id` from the parent build. The deployment runs the full page check on the native Hosting address while the certificate is pending. When it finishes, retry the build to check the certificate and the public site. Use the plain redeploy in the table for a live site with a verified public address.
 
 ### 12.5.1 Stripe disconnect and recovery
 

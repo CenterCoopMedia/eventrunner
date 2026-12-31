@@ -1011,15 +1011,13 @@ jobs:
           EVENT_HTTP_LAYOUT: ${{ vars.EVENT_HTTP_LAYOUT }}
           EVENT_SITE_BUILD: ${{ inputs.provision && inputs.provision_run_id != '' }}
         run: |
-          smoke_args=()
           public_url="$EVENT_PUBLIC_URL"
           if [ "$EVENT_SITE_BUILD" = "true" ]; then
             # The builder checks the public address after the certificate is ready.
             public_url="https://${EVENT_HOSTING_SITE:-$EVENT_FIREBASE_PROJECT_ID}.web.app"
-            smoke_args+=(--version-only)
           fi
           node scripts/smoke-test.cjs \
             --region "${EVENT_FIREBASE_REGION:-us-central1}" \
             --project-id "$EVENT_FIREBASE_PROJECT_ID" \
             --public-url "$public_url" \
-            --commit "$EVENT_DEPLOY_SHA" "${smoke_args[@]}"
+            --commit "$EVENT_DEPLOY_SHA"

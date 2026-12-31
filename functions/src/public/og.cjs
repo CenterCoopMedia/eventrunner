@@ -33,7 +33,7 @@ const { hasDayLeft } = require('../ticketing/ticketArrivals.cjs');
  * Self-fetch-template mechanism (ports as-is): rather than bundling a copy
  * of `index.html` into the function — which would drift the moment a
  * frontend deploy changes a Vite-hashed asset filename — this fetches the
- * REAL deployed `index.html` from hosting at `EVENT_PUBLIC_URL` and treats
+ * deployed `index.html` from the site's native Hosting origin and treats
  * that as the template. The copy is held per container and REVALIDATED
  * against hosting's ETag rather than trusted for a fixed span, so a
  * deploy is noticed within seconds and a hot container still does no
@@ -318,13 +318,14 @@ const {
 } = require('./oldCopy.cjs');
 
 /**
- * @param {{ db: FirebaseFirestore.Firestore, getConfig: () => Promise<object>,
+ * @param {{ db: FirebaseFirestore.Firestore, getConfig: () => Promise<object>, hostingBase?: string,
  *           fetchTemplateFn?: typeof fetchTemplate, now?: () => number,
  *           log?: Pick<Console, 'error'> }} deps
  */
 function createUpdatesMetaHandler({
   db,
   getConfig,
+  hostingBase,
   fetchTemplateFn = fetchTemplate,
   now = Date.now,
   log = console,
@@ -370,7 +371,7 @@ function createUpdatesMetaHandler({
       meta.canonical = Boolean(update);
       meta.icon = resolveIcon({ config, publicBase });
 
-      const template = withLoadingScreen(await fetchTemplateFn({ publicBase, now }), { config, mount });
+      const template = withLoadingScreen(await fetchTemplateFn({ publicBase: hostingBase || publicBase, now }), { config, mount });
       const oldCopy = readOldCopy({ db, template, log });
       [meta.oldCopy, meta.contentVersions, meta.pitchCall, meta.ticketButton, meta.hasLiveUpdates] = await Promise.all([
         oldCopy, oldCopy.then((mark) => readContentVersions({ db, oldCopy: mark, log })), readNewerPitchCall({ db, template, log }),
@@ -1551,13 +1552,14 @@ async function readEventJsonLdContext({ db, config, log }) {
 }
 
 /**
- * @param {{ db: FirebaseFirestore.Firestore, getConfig: () => Promise<object>,
+ * @param {{ db: FirebaseFirestore.Firestore, getConfig: () => Promise<object>, hostingBase?: string,
  *           fetchTemplateFn?: typeof fetchTemplate, now?: () => number,
  *           log?: Pick<Console, 'error'> }} deps
  */
 function createRouteMetaHandler({
   db,
   getConfig,
+  hostingBase,
   fetchTemplateFn = fetchTemplate,
   lastTemplateFn = lastKnownTemplate,
   now = Date.now,
@@ -1597,10 +1599,11 @@ function createRouteMetaHandler({
       }
 
       const publicBase = address?.publicBase;
+      const templateBase = hostingBase || publicBase;
       let template = null;
-      if (publicBase) {
+      if (templateBase) {
         try {
-          template = await fetchTemplateFn({ publicBase, now });
+          template = await fetchTemplateFn({ publicBase: templateBase, now });
         } catch (err) {
           log.error('routeMeta could not fetch the template', err);
         }
@@ -1688,12 +1691,14 @@ function createRouteMetaHandler({
 function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
+  const site = process.env.EVENT_HOSTING_SITE || process.env.EVENT_FIREBASE_PROJECT_ID;
+  const hostingBase = site ? `https://${site}.web.app/` : undefined;
 
   const buildDeps = () => {
     const { getDb } = require('../core/firestore.cjs');
     const { getEventConfig } = require('../core/config.cjs');
     const db = getDb();
-    return { db, getConfig: () => getEventConfig({ db }) };
+    return { db, getConfig: () => getEventConfig({ db }), hostingBase };
   };
 
   const { withEventCors } = require('../core/http.cjs');

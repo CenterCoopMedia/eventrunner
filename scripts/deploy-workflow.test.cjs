@@ -268,7 +268,7 @@ test('functions deployment writes both OTP abuse-control variables with safe def
   assert.equal(written.get('EVENT_OTP_SEND_CEILING_PER_HOUR'), '500');
 });
 
-test('the new build uses initial function creation and checks the native Hosting version', () => {
+test('the new build uses initial function creation and checks the native Hosting pages', () => {
   const deploy = step('Deploy functions');
   assert.match(deploy, /EVENT_BOOTSTRAP: \$\{\{ inputs\.bootstrap \|\| \(inputs\.provision && inputs\.provision_run_id != ''\) \}\}/);
   assert.match(deploy, /run: node scripts\/deploy-functions\.cjs/);
@@ -277,7 +277,8 @@ test('the new build uses initial function creation and checks the native Hosting
   assert.deepEqual([results.functions, results.hosting, results.smoke], ['success', 'success', 'success']);
   const smoke = step('Check the state of every function, the live commit and the main pages');
   assert.match(smoke, /EVENT_SITE_BUILD: \$\{\{ inputs\.provision && inputs\.provision_run_id != '' \}\}/);
-  assert.match(smoke, /if \[ "\$EVENT_SITE_BUILD" = "true" \]; then[\s\S]*\.web\.app"\n\s+smoke_args\+=\(--version-only\)/);
+  assert.match(smoke, /if \[ "\$EVENT_SITE_BUILD" = "true" \]; then[\s\S]*public_url="https:\/\/\$\{EVENT_HOSTING_SITE:-\$EVENT_FIREBASE_PROJECT_ID\}\.web\.app"\n\s+fi/);
+  assert.match(smoke, /--public-url "\$public_url" \\\n\s+--commit "\$EVENT_DEPLOY_SHA"\n/);
 });
 
 test('the first new-site cloud read retries permissions before the writers can start', () => {
