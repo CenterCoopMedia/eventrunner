@@ -1223,15 +1223,17 @@ test('an existing DNS record prevents writes before Firebase accepts the address
   assert.equal(fake.calls.some((call) => call.url.includes('/dns_records') && call.method !== 'GET'), false);
 });
 
-test('an existing challenge record keeps its value and never acquires a placeholder or second TXT', async () => {
+test('an existing challenge record keeps its value and receives no placeholder', async () => {
   const fake = setup();
   const operator = { id: 'operator-challenge', type: 'TXT', name: ACME_CHALLENGE, content: 'operator-record', ttl: 300 };
   fake.state.dns.push({ ...operator });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const build = fake.db.read('console_builds/a1');
-  assert.equal(build.state, 'waiting');
-  assert.deepEqual(fake.state.dns.filter(({ name }) => name === ACME_CHALLENGE), [operator]);
-  assert.ok(!build.resources.dnsRecords.some(({ name }) => name === ACME_CHALLENGE));
+  assert.equal(build.state, 'done');
+  const records = fake.state.dns.filter(({ name }) => name === ACME_CHALLENGE);
+  assert.deepEqual(records[0], operator);
+  assert.deepEqual(records.map(({ content }) => content), ['operator-record', 'cert-proof']);
+  assert.deepEqual(build.resources.dnsRecords.filter(({ name }) => name === ACME_CHALLENGE).map(({ content }) => content), ['cert-proof']);
 });
 
 test('a lost challenge edit response keeps the same DNS record and its deletion proof', async () => {
@@ -1253,6 +1255,20 @@ test('a lost challenge edit response keeps the same DNS record and its deletion 
   assert.deepEqual(fake.db.read('console_builds/a1').resources.dnsRecords.filter(({ name }) => name === ACME_CHALLENGE), [
     { id: lostId, type: 'TXT', name: ACME_CHALLENGE, content: 'cert-proof' },
   ]);
+});
+
+test('a confirmed build-owned challenge can change its value without creating another TXT', async () => {
+  const fake = setup({ initCode: 1 });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  const build = fake.db.read('console_builds/a1');
+  const current = fake.state.dns.find(({ name }) => name === ACME_CHALLENGE);
+  current.content = 'prior-cert-proof';
+  const dnsRecords = build.resources.dnsRecords.map((record) => record.id === current.id
+    ? { ...record, content: current.content } : record);
+  await fake.db.doc('console_builds/a1').update({ resources: { ...build.resources, dnsRecords, pendingHostingDns: null } });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  assert.equal(fake.db.read('console_builds/a1').failedStep, 'seed');
+  assert.deepEqual(fake.state.dns.filter(({ name }) => name === ACME_CHALLENGE).map(({ id, content }) => [id, content]), [[current.id, 'cert-proof']]);
 });
 
 test('a failed DNS cleanup preserves the Hosting refusal and the record IDs', async () => {
@@ -4428,6 +4444,7 @@ for (const host of [DOMAIN, `_dmarc.${DOMAIN}`]) {
     assert.equal(saved.id, fake.state.dns.find((r) => r.type === intent.type && r.name === intent.name && r.content === intent.content).id);
     assert.equal(fake.state.dns.filter((record) => record.name === host && record.type === intent.type && record.content === intent.content).length, 1);
     assert.equal(fake.db.read('console_builds/a1').failedStep, 'seed');
+    assert.deepEqual(fake.state.dns.filter(({ name }) => name === ACME_CHALLENGE).map(({ content }) => content), ['cert-proof']);
   });
 }
 

@@ -621,27 +621,25 @@ async function dnsRecord(ctx, { type, name, content, priority }) {
     }
     return false;
   }
-  const challenge = acme && records.length === 1 && records[0];
-  const prepared = challenge && challenge.type === 'TXT' && challenge.name === host && owned.some((record) => challenge.id && record.id === challenge.id
-    && record.type === 'TXT' && record.name === host && record.content === plainContent(challenge)
-    && (record.content === acmePlaceholder(ctx) || ctx.resources.pendingHostingDns?.ids.includes(challenge.id)));
-  // An operator's record may serve a different certificate. Keep it intact.
-  if (acme && records.length && !prepared) return false;
-  const json = { type, name: host, content: value, ttl: prepared ? 60 : 300, proxied: false, ...(priority === undefined ? {} : { priority }) };
-  if (!owned.some((record) => matches(record) && (!prepared || record.id === challenge.id))) {
+  // Edit only a TXT that matches the build's receipt. A different TXT can
+  // serve another certificate, so leave it and add Firebase's proof beside it.
+  const challenge = acme && records.find((row) => row.id && row.type === type && row.name === host
+    && owned.some((record) => record.id === row.id && record.type === type && record.name === host && record.content === plainContent(row)));
+  const json = { type, name: host, content: value, ttl: challenge?.ttl ?? 300, proxied: false, ...(priority === undefined ? {} : { priority }) };
+  if (!owned.some((record) => matches(record) && (!challenge || record.id === challenge.id))) {
     // Keep both values until a read confirms the edit, so a purge can still find the same record.
-    await rememberResources(ctx, { dnsRecords: [...owned, { type, name: host, content: value, ...(prepared && { id: challenge.id }) }] });
+    await rememberResources(ctx, { dnsRecords: [...owned, { type, name: host, content: value, ...(challenge && { id: challenge.id }) }] });
   }
   // A name holds one CNAME, and other types can hold several values.
-  const replace = prepared ? challenge : type === 'CNAME' && records[0];
-  const method = prepared ? 'PATCH' : replace ? 'PUT' : 'POST';
+  const replace = challenge || (type === 'CNAME' && records[0]);
+  const method = challenge ? 'PATCH' : replace ? 'PUT' : 'POST';
   const result = await createAndRead(
     () => call(ctx, `dns: ${replace ? 'replace' : 'add'} ${type} ${host}`, replace ? `${base}/${encodeURIComponent(replace.id)}` : base, { method, headers, json }),
     read,
   );
-  const id = (result.result || []).find((record) => holdsValue(record) && (!prepared || record.id === challenge.id))?.id;
+  const id = (result.result || []).find((record) => holdsValue(record) && (!challenge || record.id === challenge.id))?.id;
   if (!id) throw new Error(`dns: could not confirm ${type} ${host}`);
-  const dnsRecords = ctx.resources.dnsRecords.filter((record) => !(prepared && record.id === id && !matches(record)))
+  const dnsRecords = ctx.resources.dnsRecords.filter((record) => !(challenge && record.id === id && !matches(record)))
     .map((record) => matches(record) ? { ...record, id } : record);
   await rememberResources(ctx, { dnsRecords });
   return true;
@@ -695,11 +693,30 @@ async function swapRecords(ctx, remove, add, { beforeHostingRequest = false } = 
   // The challenge placeholder is specific to this build and had no prior record.
   const createdIds = confirmed.filter((record) => posted?.some(({ id }) => id === record.id)
     || (record.name === acmeChallengeName(ctx) && plainContent(record) === acmePlaceholder(ctx))).map(({ id }) => id);
+  const pending = ctx.resources.pendingHostingDns;
   await rememberResources(ctx, {
     dnsRecords,
-    ...(beforeHostingRequest && createdIds.length > 0 && { pendingHostingDns: { ids: createdIds } }),
+    ...(beforeHostingRequest && createdIds.length > 0 && {
+      pendingHostingDns: { ...pending, ids: [...new Set([...(pending?.ids || []), ...createdIds])] },
+    }),
   });
   return confirmed;
+}
+
+/** Recover a batch that wrote the build's placeholder before its receipt was saved. */
+async function recoverAcmePlaceholder(ctx) {
+  const name = acmeChallengeName(ctx);
+  const content = acmePlaceholder(ctx);
+  const dnsRecords = ctx.resources.dnsRecords || [];
+  const intent = dnsRecords.find((record) => !record.id && record.type === 'TXT' && record.name === name && record.content === content);
+  if (!intent) return;
+  const found = (await hostRecords(ctx, name)).find((record) => record.id && record.type === 'TXT' && plainContent(record) === content);
+  if (!found) return;
+  const pending = ctx.resources.pendingHostingDns;
+  await rememberResources(ctx, {
+    dnsRecords: dnsRecords.map((record) => record === intent ? { ...record, id: found.id } : record),
+    pendingHostingDns: { ...pending, ids: [...new Set([...(pending?.ids || []), found.id])] },
+  });
 }
 
 /**
@@ -1262,6 +1279,7 @@ async function requestWebAddress(ctx) {
 /** ADR §6.3: start custom-domain setup as soon as the Hosting site exists. */
 async function stepWebAddress(ctx) {
   const notes = [];
+  await recoverAcmePlaceholder(ctx);
   const unusedName = (await hostRecords(ctx)).length === 0;
   if (unusedName) {
     // A resolver can cache a missing name before Hosting sees the new records.

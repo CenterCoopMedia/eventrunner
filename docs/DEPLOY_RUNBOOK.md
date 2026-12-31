@@ -1833,7 +1833,7 @@ Each step reads the current state and does nothing when it is already right, so 
 
 Hosting can prepare the certificate while the builder installs the site. The seed writes `config/event` for the deploy's content snapshot. The deploy provides the function endpoints for the mail and ticket webhooks. A certificate retry can reuse the verified deploy and finish the public site check before the ready email.
 
-The placeholder gives DNS resolvers an answer at `_acme-challenge.<name>` before Firebase checks that name. The short TTL lets a resolver refresh it soon after the builder updates it. The builder keeps an existing challenge record and records the identity of the TXT it creates for later removal.
+The placeholder gives DNS resolvers an answer at `_acme-challenge.<name>` before Firebase checks that name. The short TTL lets a resolver refresh it soon after the builder updates it. The builder preserves an operator's challenge TXT and adds Firebase's proof alongside it when needed. It records the ID of any TXT it creates for later removal.
 
 Read the `provision-client: Hosting` log lines to time a new address. They record the address and verification writes, the request to Hosting, changes in the provider's DNS check times and certificate state, and the first successful HTTPS probe. Compare the record writes with the provider's first new check time to see how long DNS discovery took.
 
