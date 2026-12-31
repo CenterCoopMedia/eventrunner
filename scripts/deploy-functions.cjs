@@ -857,6 +857,7 @@ async function main({
   wait = defaultWait,
   now = Date.now,
   log = console,
+  writeOutput = fs.appendFileSync,
   refuse = refuseRetirement,
   retire = retireFunctions,
 } = {}) {
@@ -878,6 +879,11 @@ async function main({
   } catch (error) {
     log.error(diagnosticFailure('deploy-functions: could not verify a complete functions inventory', 'pre-deploy-inventory', error));
     return 1;
+  }
+  // Skip legacy data work only for a provision deploy that starts with no
+  // recorded production writes and a complete, empty Functions inventory.
+  if (env.GITHUB_OUTPUT && bootstrap === 'true' && env.EVENT_NO_PRODUCTION_WRITES === 'true' && inventory.length === 0) {
+    writeOutput(env.GITHUB_OUTPUT, 'first-deploy=true\n');
   }
 
   const names = requestedNames(env.EVENT_RETIRE_FUNCTIONS);

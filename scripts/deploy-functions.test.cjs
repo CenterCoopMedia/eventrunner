@@ -96,6 +96,7 @@ async function runDeploy({
   bootstrap,
   completeInventory = [],
   localFunctions = [],
+  envValues = {},
   discover,
   readConfig,
   readLimit = LOW_LIMIT,
@@ -112,6 +113,7 @@ async function runDeploy({
   const messages = [];
   const errors = [];
   const waits = [];
+  const outputs = [];
   const discoveredAfter = [];
   let inventoryRead = 0;
   let clock = 0;
@@ -119,7 +121,9 @@ async function runDeploy({
     env: {
       EVENT_FIREBASE_PROJECT_ID: PROJECT,
       EVENT_BOOTSTRAP: String(bootstrap),
+      ...envValues,
     },
+    writeOutput: (_file, output) => outputs.push(output),
     log: { log: (message) => messages.push(message), error: (message) => errors.push(message) },
     verifyCompleteInventory: async () => {
       if (inventoryReads) {
@@ -146,7 +150,7 @@ async function runDeploy({
     now: () => clock,
     ...(readConfig ? { readConfig } : {}),
   });
-  return { calls, code, messages, errors, waits, discoveredAfter, inventoryRead };
+  return { calls, code, messages, errors, waits, outputs, discoveredAfter, inventoryRead };
 }
 
 // Every forced deploy uses isolated selectors; broad force could approve deletions and migrations.
@@ -158,6 +162,22 @@ function assertNoBareForce(calls) {
     for (const selector of only.split(',')) assert.match(selector, /^functions:(?:[a-z0-9_-]+:)?[A-Za-z0-9_-]+$/);
   }
 }
+
+test('legacy data steps can skip only for an initial deploy with clean history and an empty inventory', async () => {
+  const envValues = { GITHUB_OUTPUT: '/test-output', EVENT_NO_PRODUCTION_WRITES: 'true' };
+  const localFunctions = [local('existingHttp', false)];
+  const result = await runDeploy({ bootstrap: true, localFunctions, envValues });
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.outputs, ['first-deploy=true\n']);
+
+  const existing = await runDeploy({ bootstrap: true, localFunctions, envValues, completeInventory: [deployed('existingHttp')] });
+  assert.equal(existing.code, 0);
+  assert.deepEqual(existing.outputs, []);
+
+  const history = await runDeploy({ bootstrap: true, localFunctions, envValues: { GITHUB_OUTPUT: '/test-output' } });
+  assert.equal(history.code, 0);
+  assert.deepEqual(history.outputs, []);
+});
 
 test('ordinary deploys with no new retry functions use one plain full deploy', async () => {
   const { calls, code } = await runDeploy({
