@@ -75,6 +75,7 @@ test('start requests only missing indexes and accepts an index created after the
   assert.deepEqual(calls[1].options, {
     method: 'POST',
     allow: [409],
+    replay: true,
     json: { queryScope: TWO.queryScope, fields: TWO.fields },
   });
 });
@@ -113,15 +114,15 @@ test('the wait ends when the last index is ready, and says once what is still bu
 test('a failed build stops the wait and names the index', async () => {
   const result = await runCommand(wait, [[live(ONE, 'CREATING'), live(TWO, 'CREATING')], [live(ONE, 'CREATING'), live(TWO, 'NEEDS_REPAIR')]]);
   assert.equal(result.code, 1);
-  assert.match(result.text, /::error::The functions were not deployed: the index mail \(tags CONTAINS, sentAt DESCENDING\) did not build \(NEEDS_REPAIR\)\./);
-  assert.ok(!result.text.includes('::error::The functions were not deployed: the index mail (status'));
+  assert.match(result.text, /::error::The Firestore index mail \(tags CONTAINS, sentAt DESCENDING\) did not build \(NEEDS_REPAIR\)\./);
+  assert.ok(!result.text.includes('::error::The Firestore index mail (status'));
 });
 
 test('an index that is late in the list is waited for; one that never comes stops the wait', async () => {
   assert.equal((await runCommand(wait, [[live(ONE, 'READY')], [live(ONE, 'READY')], READY])).code, 0);
   const never = await runCommand(wait, [[live(ONE, 'READY')]]);
   assert.deepEqual([never.code, never.reads], [1, 3]);
-  assert.match(never.text, /the index mail \(tags CONTAINS, sentAt DESCENDING\) is not in the project/);
+  assert.match(never.text, /::error::The Firestore index mail \(tags CONTAINS, sentAt DESCENDING\) is not in the project/);
 });
 
 test('an outage is tried again, a refusal stops the wait, and every page of the list is read', async () => {
@@ -129,8 +130,8 @@ test('an outage is tried again, a refusal stops the wait, and every page of the 
   const refused = await runCommand(wait, [403]);
   assert.equal(refused.code, 1);
   // Google's reason is in the line, on one line.
-  assert.match(refused.text, /cannot be read \(HTTP 403 from the Firestore index list: The caller does not have permission\)/);
-  assert.match((await runCommand(wait, ['no JSON'])).text, /cannot be read \(HTTP 400 from the Firestore index list\)/);
+  assert.match(refused.text, /::error::Cannot read the Firestore index state \(HTTP 403 from the Firestore index list: The caller does not have permission\)/);
+  assert.match((await runCommand(wait, ['no JSON'])).text, /::error::Cannot read the Firestore index state \(HTTP 400 from the Firestore index list\)/);
   const paged = await runCommand(wait, [{ indexes: [READY[0]], nextPageToken: 'n&1' }, { indexes: [READY[1]] }]);
   assert.deepEqual([paged.code, paged.sleeps, paged.pageTokens], [0, 0, [null, 'n&1']]);
 });

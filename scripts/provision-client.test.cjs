@@ -1029,6 +1029,26 @@ test('a failed index stops seeding and a retry reuses existing indexes', async (
   assert.equal(fake.calls.filter(({ method, url }) => method === 'POST' && new URL(url).pathname.endsWith('/indexes')).length, INDEX_SPECS.length);
 });
 
+test('a transient error after index creation can be retried without creating a duplicate', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  const statuses = [];
+  fake.deps.fetch = async (address, init) => {
+    const response = await fetch(address, init);
+    const url = new URL(address);
+    if (init?.method === 'POST' && url.hostname === 'firestore.googleapis.com' && url.pathname.endsWith('/indexes')) {
+      statuses.push(response.status);
+      if (statuses.length === 1) return answer({}, 503);
+    }
+    return response;
+  };
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(statuses.slice(0, 2), [200, 409]);
+  assert.equal(statuses.length, INDEX_SPECS.length + 1);
+  assert.deepEqual([...fake.state.indexes.keys()].sort(), INDEX_SPECS.map(indexName).sort());
+  assert.ok(fake.commands.some(({ args }) => args[0] === 'scripts/init-event.cjs'));
+});
+
 test('a rejected Firestore protection update stops the build and remains retryable', async () => {
   const fake = setup();
   const original = { type: 'FIRESTORE_NATIVE', locationId: 'nam5', deleteProtectionState: 'DELETE_PROTECTION_DISABLED' };

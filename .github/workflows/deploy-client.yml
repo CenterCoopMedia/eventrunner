@@ -8,9 +8,8 @@ name: Deploy client
 # environment: `vars.WIF_PROVIDER`, `vars.WIF_SERVICE_ACCOUNT` (see
 # docs/DEPLOY_RUNBOOK.md for the one-time GCP/GitHub setup).
 #
-# No `continue-on-error` anywhere in this file, on purpose: the
-# workflow this replaces carried it on the functions deploy step, which is
-# how a Cloud Billing API 403 went unnoticed for weeks.
+# A failed deploy write must fail its job. This workflow makes every step
+# failure visible after a Cloud Billing API 403 went unnoticed for weeks.
 
 on:
   workflow_call:
@@ -125,7 +124,7 @@ jobs:
 
   changes:
     name: Detect functions-affecting changes
-    needs: guard
+    needs: [guard, shared]
     # A bootstrap always deploys its functions.
     if: inputs.bootstrap != true
     # Reads settings and the deployed functions only; no deployment record.
@@ -202,6 +201,20 @@ jobs:
           cache: npm
       - name: Pack packages/shared into functions/vendor/shared.tgz
         run: npm run prepare:functions
+      # Run setup before auth so its eager credential check cannot run first.
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        if: inputs.provision && inputs.provision_run_id != ''
+      - name: Prepare the new site's workload identity credentials
+        if: inputs.provision && inputs.provision_run_id != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+      - name: Wait for the new site's deploy account permissions
+        if: inputs.provision && inputs.provision_run_id != ''
+        env:
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+        run: node scripts/check-deploy-identity.cjs
       - name: Generate the grouped HTTP route map
         if: vars.EVENT_HTTP_LAYOUT != ''
         env:

@@ -35,7 +35,7 @@ function run(id, sha, jobs = [{}], { environment, ...fields } = {}) {
   };
 }
 
-async function guard({ runs = [], records, ancestry = [], fetchError, status = 200, jsonError, environment, envValues = {}, summaryError, failJobs } = {}) {
+async function guard({ runs = [], records, statuses = {}, ancestry = [], fetchError, status = 200, jsonError, environment, envValues = {}, summaryError, failJobs } = {}) {
   const calls = [];
   const messages = [];
   const git = [];
@@ -55,12 +55,16 @@ async function guard({ runs = [], records, ancestry = [], fetchError, status = 2
       const page = Number(api.searchParams.get('page'));
       const slice = (rows) => rows.slice((page - 1) * 100, page * 100);
       const jobs = api.pathname.match(/^\/repos\/CenterCoopMedia\/eventrunner\/actions\/runs\/(\d+)\/jobs$/);
+      const deploymentStatus = api.pathname.match(/^\/repos\/CenterCoopMedia\/eventrunner\/deployments\/(\d+)\/statuses$/);
       let body;
       if (api.pathname === '/repos/CenterCoopMedia/eventrunner/deployments') {
         assert.ok(records, 'unexpected deployment record read');
         assert.equal(api.searchParams.get('environment'), target);
         assert.ok(['1', '100'].includes(api.searchParams.get('per_page')));
         body = records;
+      } else if (deploymentStatus) {
+        assert.equal(api.searchParams.get('per_page'), '1');
+        body = statuses[deploymentStatus[1]];
       } else if (jobs) {
         assert.equal(api.searchParams.get('filter'), 'all');
         assert.equal(api.searchParams.get('per_page'), '100');
@@ -362,9 +366,39 @@ test('jobs span API pages and an exhausted run history fails closed', async () =
   assert.equal(result.calls.filter((url) => new URL(url).pathname.endsWith('/jobs')).length, 2);
 
   const failed = [{ name: named('Deploy functions'), conclusion: 'failure' }];
-  const exhausted = await guard({ runs: Array.from({ length: 300 }, (_, i) => run(300 - i, NEWER, failed)) });
+  const exhausted = await guard({ runs: Array.from({ length: 300 }, (_, i) => run(300 - i, NEWER, failed)), records: [] });
   assert.equal(exhausted.code, 1);
   assert.match(exhausted.messages, /Cannot verify live SHA within the last 300 deploy\.yml runs/);
+});
+
+test('retry a first deploy when every environment record points to a job that wrote nothing', async () => {
+  const environment = 'new-site';
+  const runs = [
+    run(300, RUN, [
+      { name: named('Pack shared workspace', environment), conclusion: 'failure' },
+      {
+        name: named('Provision Firestore rules/indexes and Storage rules', environment), conclusion: 'failure',
+        steps: [{ name: 'Deploy Firestore rules, Firestore indexes, and Storage rules', conclusion: 'skipped' }],
+      },
+    ], { environment }),
+    ...Array.from({ length: 299 }, (_, index) => run(299 - index, NEWER, [{ name: hosting('other') }], {
+      event: 'workflow_dispatch', display_title: 'Deploy other',
+    })),
+  ];
+  const records = [{ id: 1, sha: RUN }];
+  const logUrl = `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/300/job/300001`;
+  const statuses = { 1: [{ log_url: logUrl, state: 'failure' }] };
+  for (const history of [[], records]) {
+    const retry = await guard({ runs, records: history, statuses, environment });
+    assert.equal(retry.code, 0, retry.messages);
+    assert.match(retry.messages, /live_sha=none/);
+    assert.deepEqual(retry.git, []);
+  }
+  const unknownRecord = await guard({
+    runs, records, environment, statuses: { 1: [{ log_url: logUrl.replace('/300/', '/1/') }] },
+  });
+  assert.equal(unknownRecord.code, 1);
+  assert.match(unknownRecord.messages, /Cannot verify live SHA/);
 });
 
 test('a full run window without this environment passes only when it has no deployment record', async () => {

@@ -86,6 +86,15 @@ function initArgs(overrides = {}) {
   return { answers: answersFile(), admin: ['ops@example.org'], ...overrides };
 }
 
+test('the starter pages require their version-history index on a new database', async () => {
+  const db = makeFakeDb({}, { indexes: [] });
+  await assert.rejects(quietly(() =>
+    runInit({ db, store, bucket: noBucket, args: initArgs(), tierA: TIER_A, env: ENV, now: () => 0 })), {
+    code: 9,
+    message: 'Missing Firestore composite index for cmsVersionHistory (docPath, revision)',
+  });
+});
+
 test('init seeds config, pages, and content, and exits 0 despite unmet readiness rows', async () => {
   const db = makeFakeDb();
   const { value, output } = await quietly(() =>
