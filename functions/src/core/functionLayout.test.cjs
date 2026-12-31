@@ -63,6 +63,18 @@ test('only compatible HTTP exports share a service', () => {
   }
 });
 
+test('grouped discovery refuses a generated map that differs from the source manifest', () => {
+  const mapped = (routeMap) => (name) => name === `./${ROUTES_FILE}` ? routeMap : load(name);
+  assert.equal(manifest(loadGroupedExports(modules, mapped(routes))), manifest(grouped));
+  const stale = { ...routes, updatesMeta: 'updatesMeta' };
+  assert.throws(() => loadGroupedExports(modules, mapped(stale)), /do not match the function manifest/);
+  const absent = (name) => {
+    if (name === `./${ROUTES_FILE}`) throw new Error('Missing generated routes.');
+    return load(name);
+  };
+  assert.throws(() => loadGroupedExports(modules, absent), /Missing generated routes/);
+});
+
 test('a grouped instance loads each original handler on demand and accepts only its own routes', async () => {
   const target = routes.updatesMeta;
   const reads = [];

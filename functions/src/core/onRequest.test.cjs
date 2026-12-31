@@ -107,6 +107,28 @@ test('grouped writes keep independent replay keys and share them with the same d
   assert.equal((await call(direct, request)).sent.error.code, 'already-done');
 });
 
+test('a route whose module fails returns 500 and records the endpoint while the others serve', async () => {
+  const errors = [];
+  const recorded = [];
+  const routes = new Map([
+    ['/_api/broken', { name: 'broken', load() { throw new Error('synthetic-private-data'); } }],
+    ['/_api/ready', { name: 'ready', load: () => (req, res) => res.json({ ok: true }) }],
+  ]);
+  const grouped = onRequestGroup((path) => routes.get(path), {
+    log: { info() {}, error: (line) => errors.push(line) },
+    recordFailure: async (name) => { recorded.push(name); },
+  });
+  const [first, second, good] = await Promise.all(['/broken', '/broken', '/ready']
+    .map((suffix) => call(grouped, { path: `/_api${suffix}` })));
+  assert.equal(first.statusCode, 500);
+  assert.equal(second.statusCode, 500);
+  assert.deepEqual(good.sent, { ok: true });
+  assert.deepEqual(recorded, ['broken']);
+  assert.equal(errors.length, 1);
+  assert.equal(JSON.parse(errors[0]).function, 'broken');
+  assert.ok(!errors[0].includes('synthetic-private-data'));
+});
+
 test('the replay scope never stands in for an endpoint\'s own, stricter token check', async () => {
   const { verifyAuthToken } = require('./auth.cjs');
   const db = fakeDb();

@@ -37,6 +37,7 @@ const { parseArgv, unknownFlags } = require('./lib/args.cjs');
 const { checkFunctionsState } = require('./lib/functions-state.cjs');
 const { checkLivePages } = require('./lib/live-pages.cjs');
 const { MAX_ATTEMPTS, FIRST_BACKOFF_MS } = require('./lib/google-fetch.cjs');
+const { browserAddress, httpRoutesFromFile } = require('./lib/http-layout.cjs');
 
 /** @param {*} v @returns {boolean} */
 function present(v) {
@@ -51,20 +52,21 @@ function present(v) {
  * @param {{ region: string, projectId: string, endpoints: string[] }} opts
  * @returns {string[]}
  */
-function buildSmokeUrls({ region, projectId, endpoints }) {
+function buildSmokeUrls({ region, projectId, endpoints, publicUrl, hostingSite, routes }) {
   if (!present(region)) throw new Error('buildSmokeUrls: region is required');
   if (!present(projectId)) throw new Error('buildSmokeUrls: projectId is required');
   if (!Array.isArray(endpoints) || endpoints.length === 0) {
     throw new Error('buildSmokeUrls: endpoints must be a non-empty array');
   }
-  const base = `https://${region.trim()}-${projectId.trim()}.cloudfunctions.net`;
   return endpoints.map((name) => {
     if (!present(name)) throw new Error('buildSmokeUrls: endpoint names must be non-empty strings');
-    return `${base}/${name.trim()}`;
+    return browserAddress({
+      region: region.trim(), projectId: projectId.trim(), name: name.trim(), publicUrl, hostingSite, routes,
+    });
   });
 }
 
-const FLAGS = ['region', 'project-id', 'public-url', 'commit', 'version-only', 'endpoints-file', 'help'];
+const FLAGS = ['region', 'project-id', 'public-url', 'commit', 'version-only', 'endpoints-file', 'http-routes-file', 'help'];
 const ROOT = path.resolve(__dirname, '..');
 
 // The functions this check really calls, each with its answer to OPTIONS. Keep
@@ -85,7 +87,7 @@ const READINESS_INTERVAL_MS = 2_000;
 function usage() {
   return [
     'Usage: node scripts/smoke-test.cjs --region <region> --project-id <id>',
-    '         --public-url <url> [--commit <full sha>] [--endpoints-file <path>]',
+    '         --public-url <url> [--commit <full sha>] [--endpoints-file <path>] [--http-routes-file <path>]',
     '         --version-only checks functions and the Hosting version. The builder checks the public pages.',
   ].join('\n');
 }
@@ -241,9 +243,9 @@ function gcloudToken() {
   return token;
 }
 
-async function main(argv, { readToken = gcloudToken, wait, now } = {}) {
+async function main(argv, { readToken = gcloudToken, wait, now, env = process.env } = {}) {
   const args = parseArgv(argv, {
-    withValue: ['region', 'project-id', 'public-url', 'commit', 'endpoints-file'],
+    withValue: ['region', 'project-id', 'public-url', 'commit', 'endpoints-file', 'http-routes-file'],
   });
   const unknown = unknownFlags(args, FLAGS);
   if (args.help) {
@@ -271,7 +273,13 @@ async function main(argv, { readToken = gcloudToken, wait, now } = {}) {
     ROOT,
     typeof args['endpoints-file'] === 'string' ? args['endpoints-file'] : '.github/smoke-endpoints.json',
   );
-  const { endpoints } = JSON.parse(fs.readFileSync(endpointsFile, 'utf8'));
+  const routesFile = args['http-routes-file'];
+  const routes = httpRoutesFromFile(env.EVENT_HTTP_LAYOUT, routesFile && path.resolve(ROOT, routesFile));
+  const { endpoints: endpointNames } = JSON.parse(fs.readFileSync(endpointsFile, 'utf8'));
+  const endpoints = routes ? [...new Set(endpointNames.map((name) => {
+    if (!Object.hasOwn(routes, name)) throw new Error(`No route for smoke endpoint ${name}.`);
+    return routes[name];
+  }))] : endpointNames;
   const state = await checkFunctionsState({
     projectId: args['project-id'].trim(), region: args.region.trim(), endpoints, token: readToken(), wait, now,
   });
@@ -283,7 +291,10 @@ async function main(argv, { readToken = gcloudToken, wait, now } = {}) {
   console.log(`smoke-test: all ${state.count} functions are ready; the public may call ${endpoints.length} of them`);
 
   const called = [...CALLED.keys()];
-  const functionUrls = buildSmokeUrls({ region: args.region, projectId: args['project-id'], endpoints: called });
+  const functionUrls = buildSmokeUrls({
+    region: args.region, projectId: args['project-id'], endpoints: called,
+    publicUrl: args['public-url'], hostingSite: env.EVENT_HOSTING_SITE, routes,
+  });
   const checks = [
     ...(versionOnly ? [] : [{ url: args['public-url'], method: 'GET' }]),
     ...functionUrls.map((url, index) => ({ url, method: 'OPTIONS', expectedStatus: CALLED.get(called[index]) })),

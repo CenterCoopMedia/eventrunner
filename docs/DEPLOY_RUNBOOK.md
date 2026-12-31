@@ -467,6 +467,11 @@ A batch names only Functions in the code, so the CLI plans no deletion of a remo
 (`scripts/lib/firebase-keep-removed.cjs`), so any other planned deletion still stops the deploy. After each Functions deploy, the log has a warning with the
 name of each one and of its Cloud Run service. The deploy deletes nothing by default.
 
+Grouped HTTP functions keep their addresses when their members stay the same.
+A split or merge gets a new address. Keep the old service through the release
+so open tabs can finish file transfers and form submissions. Carry out the
+retirement in a later deploy after the checks below.
+
 To delete them:
 
 1. Check when each one was last called. The deploy does not check this. With an account that can
@@ -681,9 +686,10 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   its newest revision gets all requests, and that the public may call each name in
   `.github/smoke-endpoints.json`. This read starts no function. A `FAIL state` line names each
   function with a problem and the reason. The job then calls only the four functions in `CALLED`
-  (`scripts/smoke-test.cjs`) at
-  `https://<EVENT_FIREBASE_REGION>-<EVENT_FIREBASE_PROJECT_ID>.cloudfunctions.net`: one each for
-  sign-in, the ticket list, the schedule and mail reports. Do not make that list long: each call
+  (`scripts/smoke-test.cjs`) for sign-in, the ticket list, the schedule and mail reports.
+  On grouped sites it uses the browser's `/_api/` paths or the event's own
+  Hosting origin for a mounted site. Mail reports and sites on the original
+  layout use the direct `cloudfunctions.net` addresses. Do not make that list long: each call
   starts a copy that holds its CPU for about 15 minutes, and calling every function took a site to
   198 of its 200 CPUs (#2294). It also GETs
   `EVENT_PUBLIC_URL` and reads the live site: `version.json` must name the commit of the run,
@@ -778,8 +784,8 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   Hosting, not from the function). Region is per-client (`EVENT_FIREBASE_REGION`), while
   `firebase.json` is one file shared by every client's deploy — the same shape of problem
   `EVENT_HOSTING_SITE` is (target names, not literal site ids), and the same fix: the `hosting`
-  job's "Set the function rewrite regions for this project" step patches the **working copy** of
-  `firebase.json` with `jq` immediately before `firebase deploy --only hosting:site` reads it,
+  job's "Set the function rewrite regions and routes for this project" step patches the **working copy** of
+  `firebase.json` immediately before `firebase deploy --only hosting:site` reads it,
   defaulting to `us-central1` when `EVENT_FIREBASE_REGION` is unset (matching every other region
   default in this pipeline). It patches every object-form rewrite, so a rewrite added later cannot
   be left behind on the placeholder. Nothing is committed back — the committed file keeps

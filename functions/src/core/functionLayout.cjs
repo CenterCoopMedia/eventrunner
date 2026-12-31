@@ -6,11 +6,11 @@ const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const { loadFunctionExports } = require('./functionExports.cjs');
 const functionModules = require('./functionModules.json');
 const { onRequestGroup } = require('./onRequest.cjs');
-const { layout: GROUPED_HTTP_LAYOUT, apiPath } = require('./httpLayout.json');
+const { apiPath, callbackEndpoints, routesFile: ROUTES_FILE } = require('./httpLayout.json');
 
 const GROUP_PREFIX = 'siteHttp';
+const GROUP_TARGET = new RegExp(`^${GROUP_PREFIX}[a-f0-9]{16}$`);
 const GROUP_CONCURRENCY = 16;
-const ROUTES_FILE = 'function-layout.generated.json';
 const API_PATH = `${apiPath}/`;
 
 const DEDICATED = new Set([
@@ -19,7 +19,7 @@ const DEDICATED = new Set([
   // Keep the service identities used by address-log exclusions.
   ...PRIVATE_ADDRESS_FUNCTIONS,
   // Keep the provider and Console callbacks at their registered addresses.
-  'emailDeliveryWebhook', 'receiveSiteMail', 'orderEmailCheck', 'siteErrorCheck',
+  ...callbackEndpoints,
   // Serve the original request path and retain separate renderer capacity.
   'appIcon', 'routeMeta',
 ]);
@@ -51,9 +51,11 @@ function buildFunctionLayout(exports) {
     pools.get(key).push(name);
   }
 
-  for (const [key, members] of pools) {
+  for (const members of pools.values()) {
     if (members.length === 1) continue;
-    const id = GROUP_PREFIX + createHash('sha256').update(key).digest('hex').slice(0, 16);
+    // Keep the address when the pool's settings change. A split or merge
+    // gets a new address so the old service can finish serving open tabs.
+    const id = GROUP_PREFIX + createHash('sha256').update(members.join(',')).digest('hex').slice(0, 16);
     if (Object.hasOwn(exports, id)) throw new Error(`Grouped function ID collides with export ${id}`);
     for (const member of members) routes[member] = id;
   }
@@ -100,7 +102,7 @@ function groupFunctionExports(exports, routes) {
 }
 
 function loadGroupedExports(modules, load, { target = process.env.FUNCTION_TARGET } = {}) {
-  if (target?.startsWith(GROUP_PREFIX)) {
+  if (GROUP_TARGET.test(target)) {
     const routes = load(`./${ROUTES_FILE}`);
     const members = Object.keys(routes).filter((name) => routes[name] === target);
     if (!members.length) throw new Error(`No routes for grouped function ${target}`);
@@ -114,7 +116,13 @@ function loadGroupedExports(modules, load, { target = process.env.FUNCTION_TARGE
     }) };
   }
   const exports = loadFunctionExports(modules, load, { target });
-  return target ? exports : groupFunctionExports(exports, buildFunctionLayout(exports));
+  if (target) return exports;
+  const expected = buildFunctionLayout(exports);
+  const routes = load(`./${ROUTES_FILE}`);
+  if (JSON.stringify(routes) !== JSON.stringify(expected)) {
+    throw new Error('The generated HTTP routes do not match the function manifest.');
+  }
+  return groupFunctionExports(exports, routes);
 }
 
-module.exports = { API_PATH, GROUPED_HTTP_LAYOUT, ROUTES_FILE, buildFunctionLayout, groupFunctionExports, loadGroupedExports };
+module.exports = { API_PATH, ROUTES_FILE, buildFunctionLayout, groupFunctionExports, loadGroupedExports };

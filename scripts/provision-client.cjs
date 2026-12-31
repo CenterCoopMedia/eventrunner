@@ -53,6 +53,8 @@ const { markTeamChange, readChange, recordTeamSync } = require('../console/funct
 const { ConsoleError } = require('../console/functions/src/http.cjs');
 const { CONSOLE_REQUEST_GROUPS } = require('shared/consoleRequest');
 const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
+const { layout: GROUPED_HTTP_LAYOUT } = require('../functions/src/core/httpLayout.json');
+const { callbackAddress } = require('./lib/http-layout.cjs');
 const { BUILD_COLLECTION } = require('../console/functions/src/buildRetry.cjs');
 const { GITHUB_HEADERS, installationToken } = require('../console/functions/src/buildDispatch.cjs');
 const { retryHttp, transientStatus, transportError } = require('../console/functions/src/retryHttp.cjs');
@@ -455,7 +457,9 @@ const accountResource = (ctx, email) => `${IAM}/projects/${ctx.projectId}/servic
 const serviceAccount = (email) => `serviceAccount:${email}`;
 const computeAccount = (ctx) => `${ctx.projectNumber}-compute@developer.gserviceaccount.com`;
 const summary = (notes) => (notes.length > 0 ? notes.join('; ') : 'already right');
-const functionUrl = (ctx, name) => `https://${ctx.region}-${ctx.projectId}.cloudfunctions.net/${name}`;
+const functionUrl = (ctx, name) => callbackAddress({
+  projectId: ctx.projectId, region: ctx.region, name, httpLayout: ctx.resources?.httpLayout,
+});
 
 const policyHolds = (bindings, { role, member }) => bindings.some((binding) => (
   binding.role === role && !binding.condition && binding.members?.includes(member)
@@ -1754,6 +1758,7 @@ function deployVariables(ctx) {
     EVENT_APP_CHECK_ENFORCED: 'false',
     EVENT_OTP_SEND_CEILING_PER_HOUR: '500',
     EVENT_SITE_PUBLISHER_ENABLED: 'false',
+    ...(ctx.resources?.httpLayout ? { EVENT_HTTP_LAYOUT: ctx.resources.httpLayout } : {}),
     ...ctx.ticketVars,
     VITE_FIREBASE_API_KEY: web.apiKey,
     VITE_FIREBASE_AUTH_DOMAIN: web.authDomain,
@@ -2800,6 +2805,11 @@ async function guardProvisionAttempt({ appId, attemptId, db }) {
   return isProvisionAttemptOpen(app.data(), build.data(), attemptId);
 }
 
+function hasStartedBuild(build) {
+  // The capacity preflight can write a queued record before any work starts.
+  return Boolean(build && (build.state !== 'queued' || build.startedAt || build.steps?.length));
+}
+
 /**
  * Build one request.
  * @param {{ appId: string, testMode?: boolean, deps: object }} input
@@ -2828,8 +2838,6 @@ async function provision({ appId, testMode = false, deps }) {
   const recordRef = db.collection(BUILD_COLLECTION).doc(appId);
   const previous = await recordRef.get();
   const previousBuild = previous.data();
-  // The capacity preflight creates a queued record before the first attempt owns any resources.
-  const capacityOnly = previousBuild?.state === 'queued' && !previousBuild.startedAt && !previousBuild.steps?.length;
   const at = new Date(now());
   const frozen = reviewedAnswers(app);
   const ctx = {
@@ -2848,12 +2856,11 @@ async function provision({ appId, testMode = false, deps }) {
     ticketsChangedAt: previous.exists ? previous.data().ticketsChangedAt || null : null,
     deployInputsChangedAt: previous.data()?.deployInputsChangedAt ?? null,
     deploymentSource: deploymentSource(env, previous.data()),
-    resuming: previous.exists && !capacityOnly,
+    resuming: hasStartedBuild(previousBuild),
     stripeEndpointId: previous.exists ? previous.data().stripeEndpointId || null : null,
     stripeEndpointOwner: previous.exists ? previous.data().stripeEndpointOwner || null : null,
     stripeEnvironmentBinding: previous.exists ? previous.data().stripeEnvironmentBinding || null : null,
     stripeRouteAccountId: previous.exists ? previous.data().stripeRouteAccountId || null : null,
-    resources: previous.exists ? previous.data().resources || {} : {},
   };
   // One transaction with closeApplication's check: a request closed since the read above stays closed, and one
   // closed after this sees a live run and is refused.
@@ -2863,6 +2870,10 @@ async function provision({ appId, testMode = false, deps }) {
     const build = buildSnap.data();
     if (!CONSOLE_REQUEST_GROUPS.building.includes(current?.status)) return 'changed';
     if (!isProvisionAttemptOpen(current, build, attemptId)) return 'duplicate';
+    const resources = build?.resources || {};
+    ctx.resources = hasStartedBuild(build) || resources.projectId
+      ? resources
+      : { ...resources, httpLayout: resources.httpLayout || GROUPED_HTTP_LAYOUT };
     tx.set(recordRef, {
       appId,
       ...(attemptId ? { attemptId } : {}),

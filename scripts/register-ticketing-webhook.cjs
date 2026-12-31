@@ -48,6 +48,7 @@
  */
 
 const { parseArgv, unknownFlags } = require('./lib/args.cjs');
+const { callbackAddress } = require('./lib/http-layout.cjs');
 
 const FLAGS = ['callback-url', 'no-write', 'help'];
 
@@ -66,8 +67,8 @@ function webhookEventsFor(provider) {
  * the ADR's `emailDeliveryWebhook` example (ADR 0001, decision 6).
  * @param {{ projectId: string, region: string }} args
  */
-function defaultCallbackUrl({ projectId, region }) {
-  return `https://${region}-${projectId}.cloudfunctions.net/ticketingWebhook`;
+function defaultCallbackUrl({ projectId, region, httpLayout }) {
+  return callbackAddress({ projectId, region, httpLayout, name: 'ticketingWebhook' });
 }
 
 /**
@@ -139,7 +140,7 @@ async function run({ args, env = process.env, deps = {} }) {
   const projectId = (env.EVENT_FIREBASE_PROJECT_ID || '').trim();
   const region = (env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   const callbackUrl = (typeof args['callback-url'] === 'string' && args['callback-url'].trim())
-    || (projectId ? defaultCallbackUrl({ projectId, region }) : '');
+    || (projectId ? defaultCallbackUrl({ projectId, region, httpLayout: env.EVENT_HTTP_LAYOUT }) : '');
   if (!callbackUrl) {
     console.error(
       'No callback URL: pass --callback-url, or set EVENT_FIREBASE_PROJECT_ID so the default ' +
