@@ -142,6 +142,7 @@ async function acceptAgreement(deps, { body, user }) {
   refuseIncomplete(await addMailErrors(checked, first.data.answers, mailProblem));
 
   let capacity;
+  let billingReadFailed = false;
   if (firstTerms.billingProjectLimit) {
     try {
       capacity = await deps.billingCapacity?.({
@@ -150,6 +151,7 @@ async function acceptAgreement(deps, { body, user }) {
         projectId: projectIdFor(first.data.answers.webAddress.name, appId),
       });
     } catch {
+      billingReadFailed = true;
       log.error('Cloud Billing project usage is unavailable. Agreement acceptance can continue.');
     }
   }
@@ -182,8 +184,9 @@ async function acceptAgreement(deps, { body, user }) {
     }
     const answers = await answersToFreeze(tx, db, appId, data, { testMode });
     // A check for the previous hosting settings cannot block this request.
-    const billing = capacity?.needed && terms.billingAccount === firstTerms.billingAccount
-      && terms.billingProjectLimit === firstTerms.billingProjectLimit ? capacity : null;
+    const sameBillingSettings = terms.billingAccount === firstTerms.billingAccount
+      && terms.billingProjectLimit === firstTerms.billingProjectLimit;
+    const billing = capacity?.needed && sameBillingSettings ? capacity : null;
     const remaining = billing ? billing.limit - billing.used : Infinity;
     if (terms.billingProjectLimit && remaining <= 0) {
       // Repeated submissions can retry the agreement without sending the same alert.
@@ -194,6 +197,9 @@ async function acceptAgreement(deps, { body, user }) {
     }
     // Last read, first write: every refusal above has charged nothing.
     await takeSubmitSlot(tx, db, user, now);
+    if (billingReadFailed && sameBillingSettings) {
+      tx.set(billingNoticeRef, { agreementBillingReadFailed: true }, { merge: true });
+    }
     const { version, sha256 } = terms.agreement;
     tx.create(recordRef, { kind, version, sha256, typedName: name, legalName, title, email: user.email, uid: user.uid, orgId, appId, at });
     tx.update(ref, {

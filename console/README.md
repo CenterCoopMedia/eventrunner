@@ -314,7 +314,7 @@ The console does not hear about a client who removes the app from their provider
 
 ### Check the billing account’s project slots
 
-Set **Projects per billing account** in Console settings to the confirmed account limit. A blank setting uses 5 to calculate warnings. The Console Functions runtime and the provisioner service accounts need `billing.resourceAssociations.list` on that billing account for an exact count. **Billing Account Viewer** includes that permission. Enable the Cloud Billing API in the Console project.
+Set **Projects per billing account** in Console settings to the confirmed account limit. The build preflight reports a blank limit to operators. The Console Functions runtime and the provisioner service accounts need `billing.resourceAssociations.list` on that billing account for an exact count. **Billing Account Viewer** includes that permission. Enable the Cloud Billing API in the Console project.
 
 When an owner submits an agreement with a confirmed billing limit, the Console reads the current project list. At one slot left, it emails the operators and starts the build. A full account leaves the request in draft and records one alert for that request and limit in the server-only rate-limit collection. The build preflight emails the operators once for each new or changed unknown Postmark, Cloud Billing or DNS condition. It uses the same private notice record. The build can continue when a shared limit is unknown. The provisioner reports the linked count after a refused billing link. [View the linked projects and required permissions](https://docs.cloud.google.com/billing/docs/how-to/view-linked)
 

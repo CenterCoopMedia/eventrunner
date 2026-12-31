@@ -82,7 +82,7 @@ export const SETTING_FIELDS = Object.freeze({
   },
   billingProjectLimit: {
     label: 'Projects per billing account',
-    hint: 'Enter the confirmed limit to pause agreements when the account is full. Leaving this blank warns operators at 4 or more linked projects.',
+    hint: 'Enter the confirmed limit to pause agreements when the account is full. If you leave it blank, the build preflight alerts operators that the limit is unknown.',
     error: 'Enter a positive whole number or leave the field blank.',
     valid: (v) => !v.trim() || (/^\d+$/.test(v.trim()) && Number.isSafeInteger(Number(v)) && Number(v) > 0),
   },

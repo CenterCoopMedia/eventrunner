@@ -145,6 +145,7 @@ test('warn after dispatch about a confirmed last slot and leave unknowns to the 
     assert.equal(result.body.buildStarted, true);
     assert.equal(records(db).length, 1);
     assert.equal(reads, limit === undefined ? 0 : 1);
+    assert.equal(db.read('console_rate_limits/billing-capacity-a1')?.agreementBillingReadFailed ?? false, used === null);
     const billingNotices = mailer.sent.filter((mail) => mail.noticeKind?.startsWith('billing-capacity'));
     assert.deepEqual(billingNotices.map(({ to }) => to), notice ? ['ops@ccm.example', 'two@ccm.example'] : []);
     assert.ok(billingNotices.every(({ noticeKind }) => noticeKind === notice));

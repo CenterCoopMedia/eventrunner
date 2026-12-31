@@ -45,7 +45,7 @@ const { recordAppliedPublicBase } = require('../console/functions/src/clientHost
 const { APPROVAL_FIELDS, approvalDefaults, checkSettings, normalizeBilling, normalizeProjectId, readConsoleSettings } = require('../console/functions/src/consoleSettings.cjs');
 const { reviewedAnswers, siteNameOf } = require('../console/functions/src/reviewAccess.cjs');
 const { notifyOperators, notifyOwners } = require('../console/functions/src/applicationStatus.cjs');
-const { capacityNoticeRef, readBillingCapacity } = require('../console/functions/src/billingCapacity.cjs');
+const { AGREEMENT_BILLING_WARNING, capacityNoticeRef, readBillingCapacity } = require('../console/functions/src/billingCapacity.cjs');
 const { stripeErrorDetails } = require('../functions/src/ticketing/stripeErrors.cjs');
 const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { historyEntry } = require('../console/functions/src/applications.cjs');
@@ -2767,11 +2767,15 @@ async function googleInventory(ctx, label, url, field) {
 async function warnUnknownCapacity(ctx, checks) {
   const { db } = ctx.deps;
   const ref = capacityNoticeRef(db, ctx.appId);
-  const unknown = checks.filter((check) => check.unknown);
-  const conditions = unknown.map(({ resource, unknown: reason }) => `${resource}: ${reason}`);
   const claim = randomBytes(16).toString('hex');
   const notice = await db.runTransaction(async (tx) => {
-    const previous = (await tx.get(ref)).data()?.preflightNotice?.conditions ?? [];
+    const marker = (await tx.get(ref)).data();
+    const unknown = checks.filter((check) => check.unknown);
+    if (marker?.agreementBillingReadFailed) {
+      unknown.push({ resource: 'Cloud Billing agreement check', unknown: AGREEMENT_BILLING_WARNING });
+    }
+    const conditions = unknown.map(({ resource, unknown: reason }) => `${resource}: ${reason}`);
+    const previous = marker?.preflightNotice?.conditions ?? [];
     if (isDeepStrictEqual(previous, conditions)) return null;
     tx.set(ref, { preflightNotice: { claim, conditions } }, { merge: true });
     return {
@@ -2845,7 +2849,9 @@ async function checkProvisionCapacity({ appId, deps }) {
     return 0;
   }
   const reason = exhausted.map(({ resource, used, limit, blocked }) => blocked || `${resource} (${used} of ${limit} in use)`).join(', ');
-  await recordFailure(ctx, null, `Capacity must be cleared before provisioning. ${reason}.`, { needsHelp: true, reason: 'capacity' });
+  const marker = await quietly(ctx, 'the agreement capacity notice', () => capacityNoticeRef(db, appId).get());
+  const agreementWarning = marker?.data?.()?.agreementBillingReadFailed ? ` ${AGREEMENT_BILLING_WARNING}` : '';
+  await recordFailure(ctx, null, `Capacity must be cleared before provisioning. ${reason}.${agreementWarning}`, { needsHelp: true, reason: 'capacity' });
   return 1;
 }
 
