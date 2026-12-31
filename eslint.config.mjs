@@ -1,14 +1,25 @@
 // ESLint flat config for the workspace (ADR 0001, decision 10).
 //
-// Two repo-specific enforcement points, both from the CJS2026 postmortem:
+// Three repo-specific enforcement points. The first two are from the CJS2026
+// postmortem:
 //   1. The hex sweep — no hex color literals outside the allowlisted
 //      paths. Ported code converts hex to theme tokens; a new literal fails CI.
 //   2. react-hooks/rules-of-hooks — the incident class the frontend port
 //      must not reintroduce.
+//   3. timers/no-raw-timer — a wait checks a signal, not a guessed time.
 import js from "@eslint/js";
 import globals from "globals";
 import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
+import timers from "./scripts/lib/raw-timers.cjs";
+
+// The only files that may own a plain timer. One line each, with the reason.
+const TIMER_HELPERS = {
+  "packages/shared/src/waitForSignal.cjs": "pauses between two checks of a signal, and ends a hung check",
+  "apps/web/src/lib/timeLimit.js": "ends one request that never answers, and restarts the limit as data arrives",
+  "apps/web/src/lib/retrySubscription.js": "pauses before it attaches a failed listener again",
+  "console/functions/src/retryHttp.cjs": "pauses between two tries of a failed request",
+};
 
 // Matches #rgb, #rgba, #rrggbb, #rrggbbaa in string literals, template
 // strings, and JSX attribute values (JSX attribute values are Literals).
@@ -146,6 +157,21 @@ export default [
     },
     rules: { ...noHexLiterals },
   },
+
+  // Product code and scripts. Tests may use a raw timer.
+  {
+    files: ["**/*.{js,jsx,cjs,mjs}"],
+    ignores: [
+      "**/*.{test,spec}.*",
+      "**/{test,tests,test-fixtures}/**",
+      "e2e/**",
+      "apps/web/src/admin/testListeners.js",
+    ],
+    plugins: { timers },
+    processor: "timers/refuse-comments",
+    rules: { "timers/no-raw-timer": "error" },
+  },
+  { files: Object.keys(TIMER_HELPERS), rules: { "timers/no-raw-timer": "off" } },
 
   // Spec §7.6 allowlist: mail clients need literal hex, and the PDF helpers
   // build numeric RGB (values still come from config). The schedule PDF's

@@ -1,0 +1,557 @@
+{
+  "apps/web/src/admin/AdminApp.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/PendingChangesContext.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/components/AnnouncementEmailComposer.jsx": {
+    "timers/no-raw-timer": {
+      "count": 4
+    }
+  },
+  "apps/web/src/admin/components/ChangeRequestEmails.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/components/DoorCamera.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/components/MilestonesEditor.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/components/PitchFormOptions.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/web/src/admin/components/PublishRunProgress.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/web/src/admin/components/SocialHandlesEditor.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/components/StripeFirstConnection.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/components/StripeReconnect.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/components/VenueReferenceEditor.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/components/formControls.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/components/listItemControls.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/components/media/WideCrop.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/components/useControlTooltip.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/deletionUndo.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/doorQueue.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/editHold.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/pages/AdminAccess.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/pages/AdminAnnouncements.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/pages/AdminChangeRequests.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/pages/AdminEmailDesign.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/pages/AdminSessionPitches.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/pages/InvoiceOnlinePayment.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/useListenerFailureReport.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/admin/useLocalDraft.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/AreaMap.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/BusyLabel.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/ChangeRequestModal.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/ContactForm.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/EventCountdown.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/FeedbackModal.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/web/src/components/SavedPublicNotice.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/web/src/components/ScrollReset.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/web/src/components/SignInPanel.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/contexts/AuthContext.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/web/src/contexts/EventConfigContext.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/contexts/ToastContext.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/hooks/useAnnouncements.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/hooks/useEventClock.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/hooks/useSessionAccessRefusal.js": {
+    "timers/no-raw-timer": {
+      "count": 3
+    }
+  },
+  "apps/web/src/hooks/useSessionMaterials.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/hooks/useSessionNote.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/adminFont.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/appCheckProvider.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/busyControlFigures.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/changeRequestApi.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/customBadgeReportSource.js": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/feedbackApi.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/materialsSource.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/mediaSource.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/oldCopy.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/routePrefetch.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/schedulePdf.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/signInRequests.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/useImageRetry.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/useLoadingStage.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/usePitchCallOpen.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/useRegistrationLink.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/venueData.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pages/AttendeeProfile.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pages/Attendees.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/web/src/pages/ContentPage.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pages/MySchedule.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pages/Profile.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pages/SessionDetail.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pages/SessionPitch.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pages/TicketStatus.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pages/organizer/EventEmails.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/web/src/pages/organizer/EventSignup.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pages/organizer/OrganizerSite.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/web/src/utils/calendar.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "console/functions/src/clientHostRouter.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "console/functions/src/deploymentRuns.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "console/functions/src/problemReports.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "console/web/src/BusyButton.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "console/web/src/LoadingState.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "console/web/src/ReportProblem.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "console/web/src/RouteBoundary.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "console/web/src/api.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "console/web/src/pages/ApplicationStatus.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "console/web/src/pages/SignIn.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "console/web/src/pages/review/Deployments.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "console/web/src/pages/review/SignupLinks.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "console/web/src/pages/review/SiteErrors.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "console/web/src/pages/setup/EventStep.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "console/web/src/pages/setup/WebAddressStep.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "console/web/src/setup/ConnectionPanel.jsx": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "console/web/src/setup/useAutosave.js": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/src/cms/store.cjs": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "functions/src/email/send.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/src/events/signup.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/src/media/imageManifest.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/src/telemetry/webVitals.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/githubActionsToken.cjs": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/pasteLimit.mjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/requestIntent.cjs": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/screenshot-ui/ScreenshotViewer.jsx": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/client-host-worker-version.cjs": {
+    "timers/no-raw-timer": {
+      "count": 3
+    }
+  },
+  "scripts/decommission-client.cjs": {
+    "timers/no-raw-timer": {
+      "count": 4
+    }
+  },
+  "scripts/deploy-functions.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/dev/invite-smoke.mjs": {
+    "timers/no-raw-timer": {
+      "count": 4
+    }
+  },
+  "scripts/dev/login-smoke.mjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/dispatch-security-rollout.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/firestore-indexes.cjs": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "scripts/lib/functions-state.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/lib/google-fetch.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/lib/live-pages.cjs": {
+    "timers/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/provision-client.cjs": {
+    "timers/no-raw-timer": {
+      "count": 13
+    }
+  },
+  "scripts/smoke-test.cjs": {
+    "timers/no-raw-timer": {
+      "count": 2
+    }
+  }
+}

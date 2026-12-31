@@ -109,7 +109,7 @@ The full interface bar — accessibility, typography, color tokens, motion, and 
 
 | Command | What it covers |
 |---|---|
-| `npm run lint` | ESLint over every workspace, including the hex-literal ban (ADR 0001, decision 10) and `react-hooks/rules-of-hooks` |
+| `npm run lint` | ESLint over every workspace, including the hex-literal ban (ADR 0001, decision 10) and `react-hooks/rules-of-hooks`. It refuses a new raw timer. `eslint-suppressions.json` holds the number of old ones in each file; after you remove one, run `npx eslint . --prune-suppressions` |
 | `npm test` | `packages/shared`, `functions`, `console/functions` and `scripts` unit tests (Node `--test`, fakes — no emulator) |
 | `npm run test:rules` | Firestore and Storage security rules on the Firebase emulators |
 | `npm run test -w apps/web` | `apps/web` component/context/lib unit tests (vitest + Testing Library, jsdom — no emulator) |

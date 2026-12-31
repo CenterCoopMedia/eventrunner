@@ -98,6 +98,7 @@
     "./png": { "require": "./src/png.cjs", "import": "./src/png.mjs" },
     "./idempotency": { "require": "./src/idempotency.cjs", "import": "./src/idempotency.mjs" },
     "./requestIntent": { "require": "./src/requestIntent.cjs", "import": "./src/requestIntent.mjs" },
-    "./siteReadCalls": { "require": "./src/siteReadCalls.cjs", "import": "./src/siteReadCalls.mjs" }
+    "./siteReadCalls": { "require": "./src/siteReadCalls.cjs", "import": "./src/siteReadCalls.mjs" },
+    "./waitForSignal": { "require": "./src/waitForSignal.cjs", "import": "./src/waitForSignal.mjs" }
   }
 }
