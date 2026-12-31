@@ -22,8 +22,9 @@
  * of them at once used up the project's Cloud Run CPU limit, so visitors got
  * 503s (#2294). So the first attempt reads that limit. When it is at least
  * neededCpus(), the deploy goes in one batch for each deployOrder. When it is
- * lower or cannot be read, and in every recovery, it goes BATCH_FUNCTIONS
- * functions at a time. Each batch is one CLI child, which returns only when
+ * lower, a verified-empty bootstrap can create up to 40 at a time with half
+ * the CPU limit free. Other deploys use BATCH_FUNCTIONS when the limit is too
+ * low, cannot be read, or recovery is running. Each batch is one CLI child, which returns only when
  * its functions' new revisions are ready, and the next batch starts then.
  * Background functions go first, then scheduled and queued work, then the
  * functions people call, so a document a new caller writes is read by new
@@ -100,6 +101,9 @@ const RECOVERY_DEADLINE_MS = 30 * 60_000;
 // in a child and across children (createDeployRunner), so at most 40 land in
 // any 60 s and 67 in any 100 s, under v2's 60/60 s per region and v1's 80/100 s.
 const BATCH_FUNCTIONS = 10;
+// A first create starts one copy. Cap the group at one minute's worth of
+// paced writes to leave room for instances from earlier groups.
+const INITIAL_BATCH_FUNCTIONS = 40;
 // For a moment each function runs its new copy beside the old one, one CPU
 // each, and copies stay for about 15 minutes. The deploy may use half of the
 // limit; the other half stays free for visitors.
@@ -299,7 +303,7 @@ async function readCpuLimit(projectId, region, {
 }
 
 /** @returns {Promise<number>} how many functions one batch may hold on this site */
-async function batchSize({ projectId, localFunctions, targets, readLimit, log }) {
+async function batchSize({ projectId, localFunctions, targets, readLimit, log, emptyBootstrap = false }) {
   if (targets) return BATCH_FUNCTIONS;
   const needed = neededCpus(localFunctions.length);
   const small = `deploying ${BATCH_FUNCTIONS} functions at a time`;
@@ -308,6 +312,13 @@ async function batchSize({ projectId, localFunctions, targets, readLimit, log })
     const limits = await Promise.all(regions.map((region) => readLimit(projectId, region)));
     const limit = Math.min(...limits);
     const wide = regions.length > 0 && limit >= needed;
+    if (emptyBootstrap && regions.length > 0 && !wide) {
+      const size = Math.min(INITIAL_BATCH_FUNCTIONS, Math.floor(limit / LIMIT_MARGIN));
+      if (size > BATCH_FUNCTIONS) {
+        log.log(`deploy-functions: the empty site's CPU limit is ${limit}; creating up to ${size} functions at a time`);
+        return size;
+      }
+    }
     log.log(`deploy-functions: the site's CPU limit is ${limit}, and ${localFunctions.length} functions in large batches need ${needed}; `
       + (wide ? 'deploying in one batch for each kind of function' : small));
     return wide ? Infinity : BATCH_FUNCTIONS;
@@ -776,7 +787,7 @@ async function deployInitialFunctions({ projectId, targets, discoverFunctions, r
   let batches;
   try {
     localFunctions = await discoverFunctions(projectId);
-    batches = planFunctionBatches(localFunctions, readConfig(), await batchSize({ projectId, localFunctions, targets, readLimit, log }));
+    batches = planFunctionBatches(localFunctions, readConfig(), await batchSize({ projectId, localFunctions, targets, readLimit, log, emptyBootstrap: true }));
   } catch (error) {
     log.error(diagnosticFailure('deploy-functions: could not plan the initial functions', 'pre-deploy-discovery', error));
     return { code: 1 };

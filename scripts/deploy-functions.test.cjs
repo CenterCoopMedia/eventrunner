@@ -517,14 +517,14 @@ test('a fresh deploy stays within every rolling v1 and v2 write-quota window', a
   const writes = [];
   const calls = [];
   const code = await main({
-    readLimit: LOW_LIMIT,
+    readLimit: async () => 200,
     env: { EVENT_FIREBASE_PROJECT_ID: PROJECT, EVENT_BOOTSTRAP: 'true' }, log: quiet,
     readConfig: () => config, discoverFunctions: async () => localFunctions,
     verifyCompleteInventory: async () => inventory,
     wait: async (milliseconds) => { clock += milliseconds; },
     run: async (args) => {
       calls.push(args);
-      assert.ok(args[args.indexOf('--only') + 1].split(',').length <= 10);
+      assert.ok(args[args.indexOf('--only') + 1].split(',').length <= 40);
       const { regionalChangesets: plan } = await createDeploymentPlan({
         wantBackend: backendOf(desired), haveBackend: backendOf(inventory), codebase: 'default',
         filters: getEndpointFilters({ only: args[args.indexOf('--only') + 1] }, config), deleteAll: false,
@@ -550,7 +550,7 @@ test('a fresh deploy stays within every rolling v1 and v2 write-quota window', a
       && other.at >= write.at && other.at < write.at + window);
     assert.ok(inWindow.length <= limit, `${write.platform} ${write.region}: ${inWindow.length} writes in ${window} ms`);
   }
-  assert.ok(calls.length > 1, 'a fresh site must not create all functions in one burst');
+  assert.deepEqual(calls.map((args) => args[args.indexOf('--only') + 1].split(',').length), [40, 40, 40, 20]);
   assert.ok(calls.every((args) => args[args.indexOf('--only') + 1] !== 'functions'));
 });
 
@@ -1494,10 +1494,12 @@ for (const bootstrap of [false, true]) {
     assert.equal(code, 0);
     assert.deepEqual(calls.map(({ args }) => args[2].split(',').length), [1, 1, 214]);
     assert.ok(messages.includes("deploy-functions: the site's CPU limit is 864, and 216 functions in large batches need 864; deploying in one batch for each kind of function"));
-    const low = await deploy(863, 22);
+    const low = await deploy(bootstrap ? 200 : 863, bootstrap ? 8 : 22);
     assert.equal(low.code, 0);
-    assert.deepEqual(low.calls.map(({ args }) => args[2].split(',').length), [...Array(21).fill(10), 6]);
-    assert.ok(low.messages.includes("deploy-functions: the site's CPU limit is 863, and 216 functions in large batches need 864; deploying 10 functions at a time"));
+    assert.deepEqual(low.calls.map(({ args }) => args[2].split(',').length), bootstrap ? [1, 1, 40, 40, 40, 40, 40, 14] : [...Array(21).fill(10), 6]);
+    assert.ok(low.messages.includes(bootstrap
+      ? "deploy-functions: the empty site's CPU limit is 200; creating up to 40 functions at a time"
+      : "deploy-functions: the site's CPU limit is 863, and 216 functions in large batches need 864; deploying 10 functions at a time"));
   });
 }
 
