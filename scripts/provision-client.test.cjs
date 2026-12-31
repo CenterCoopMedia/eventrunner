@@ -798,6 +798,17 @@ test('a build started before grouped HTTP keeps its original layout on a retry',
   assert.ok(!Object.hasOwn(fake.state.variables, 'EVENT_HTTP_LAYOUT'));
 });
 
+test('capacity counts every GitHub Environment variable the grouped build writes', async () => {
+  const fake = setup();
+  assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 0);
+  const capacity = fake.db.read('console_builds/a1').capacityPreflight.checks
+    .find(({ resource }) => resource === 'GitHub environment variables');
+  assert.equal(capacity.used, 0);
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.variables.EVENT_HTTP_LAYOUT, 'grouped-v1');
+  assert.equal(capacity.needed, Object.keys(fake.state.variables).length);
+});
+
 test('rate limits, transient reads and a lost bucket create response converge on one bucket', async () => {
   const fake = setup();
   const fetch = fake.deps.fetch;
