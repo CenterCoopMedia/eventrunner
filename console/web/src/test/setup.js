@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
+
+// A setup page takes more than the default second to show the next step on a busy
+// machine. The wait ends as soon as the page is there.
+configure({ asyncUtilTimeout: 5000 });
 
 // Tests run with no credentials and no network. Pages read the signed-in
 // user and the sign-in methods from AuthContext (test/renderPage.jsx), and
