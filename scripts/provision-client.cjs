@@ -2943,9 +2943,9 @@ async function readStepDurations(db) {
       const finished = toMillis(step.at);
       // Older records only have end times. Use adjacent ends in the same
       // attempt so a retry gap never becomes the usual duration of a step.
-      const duration = step.durationMs ?? (previous >= start ? finished - previous : 0);
+      const duration = step.durationMs ?? (step.detail !== 'already right' && previous >= start ? finished - previous : 0);
       previous = finished;
-      if (step.state === 'done' && step.detail !== 'already right' && Number.isFinite(duration)
+      if (step.state === 'done' && step.detail !== 'no account to move' && Number.isFinite(duration)
         && duration > (longest.get(step.id) || 0)) longest.set(step.id, duration);
     }
   }

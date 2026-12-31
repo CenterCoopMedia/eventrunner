@@ -132,7 +132,7 @@ const BUILD_NOTICE_WORDS = Object.freeze({
     'The build goes on without it, and nobody can use the address for replies. Fix the cause, then run Provision client with site_mail: apply for this request.'],
   'build-retrying': ['BUILD_RETRYING', 'Retrying setup', 'The system is trying again. Watch the run for the result.'],
   'build-recovered': ['BUILD_RECOVERED', 'Setup resumed', 'The retry succeeded and setup can continue.'],
-  'build-step-slow': ['BUILD_NEEDS_AGENT', 'Check the running build step', 'The build keeps running. Open the run to follow its progress.'],
+  'build-step-slow': ['BUILD_STEP_SLOW', 'Check the running build step', 'The build keeps running. Open the run to follow its progress.'],
 });
 
 const BILLING_NOTICE_WORDS = Object.freeze({

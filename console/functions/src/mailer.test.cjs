@@ -176,6 +176,7 @@ test('operatorNoticeMessage says what happened to a build, and nothing about a p
   assert.doesNotMatch(waiting.text.split('\n')[0], /failed|did not finish/);
   const slow = operatorNoticeMessage({ ...notice, kind: 'build-step-slow', failedStep: 'Site content and team',
     problem: 'The step has run for 11 seconds. Its longest completed time was 5 seconds.' });
+  assert.equal(slow.subject, '[test-site] BUILD_STEP_SLOW: Check the running build step');
   assert.match(slow.text, /step: Site content and team/);
   assert.match(slow.text, /11 seconds.*5 seconds/);
   assert.doesNotMatch(slow.text, /failed step:|attempt:|Retry the build/);

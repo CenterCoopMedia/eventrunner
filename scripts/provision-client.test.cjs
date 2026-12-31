@@ -1144,9 +1144,10 @@ test('send one operator notice for a slow step while the build continues', async
   const setBuild = (id, state, seedMs, legacy = false) => {
     let at = startedAt;
     const steps = STEPS.map((step) => {
-      const durationMs = step.id === 'seed' ? seedMs : step.id === 'email' ? 1_000 : 0;
+      const durationMs = step.id === 'seed' ? seedMs : step.id === 'email' && !legacy ? 1_000 : 0;
       at += durationMs;
-      return { id: step.id, state: 'done', at: new Date(at), ...(!legacy && { durationMs }) };
+      const detail = step.id === 'email' ? 'already right' : step.id === 'tickets' ? 'no account to move' : 'completed';
+      return { id: step.id, state: 'done', at: new Date(at), detail, ...(!legacy && { durationMs: step.id === 'tickets' ? 50 : durationMs }) };
     });
     return fake.db.collection('console_builds').doc(id).set({ state, startedAt: new Date(startedAt), steps });
   };
@@ -1174,6 +1175,7 @@ test('send one operator notice for a slow step while the build continues', async
     return runCommand(...args);
   };
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(timers.length, 2, 'tickets with no provider work do not set a baseline');
   assert.ok(timers.every(({ cancelled }) => cancelled));
   const record = fake.db.read('console_builds/a1');
   assert.equal(record.state, 'done');
