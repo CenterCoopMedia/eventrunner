@@ -1633,10 +1633,16 @@ test('keep schedules and ticket webhooks behind the first batch on a proven new 
     [...schedules, callback].map(({ id }) => `functions:${id}`).sort(),
   ]);
 
-  const incomplete = await deploy({ history: proof, limit: 200, inventoryReads: [[], []] });
-  assert.equal(incomplete.code, 1);
-  assert.equal(incomplete.calls.length, 1, 'leave schedules and ticket webhooks undeployed if a reader is absent');
-  assert.ok(incomplete.errors.some((message) => message.includes('not deployed') && message.includes('onWrite0')));
+  const ready = inventory.filter(({ id }) => firstIds.has(id));
+  const partial = ready.filter(({ id }) => id !== 'onWrite0');
+  const recovered = await deploy({ history: proof, limit: 200, inventoryReads: [[], partial, partial, ready, inventory] });
+  assert.equal(recovered.code, 0, recovered.errors.join('\n'));
+  assert.deepEqual(recovered.waits, [105_000]);
+  assert.deepEqual(recovered.calls.slice(1).map(({ args }) => args), [
+    SCOPED_DEPLOY('onWrite0'),
+    SCOPED_DEPLOY(...schedules.map(({ id }) => id), callback.id),
+  ]);
+  assert.ok(recovered.errors.some((message) => message.includes('not deployed') && message.includes('onWrite0')));
 
   for (const { sizes, ...options } of [
     { history: {}, limit: 200, sizes: [25, 8, 30] },

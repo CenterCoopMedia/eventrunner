@@ -637,6 +637,21 @@ function reportIncompleteDeployment(log, result, suffix) {
   log.error(`deploy-functions: Firebase deploy exited 0, but ${details.join('; ')}.${suffix}`);
 }
 
+function checkFirstStage(inventory, firstStage, localFunctions, log) {
+  const retries = firstStage.filter((fn) => fn.retry).flatMap((fn) => fn.regions.map((region) => ({ id: fn.id, region })));
+  const result = incompleteDeployment(inventory, firstStage, pendingRetryPolicies(inventory, retries));
+  if (result.absent.length || result.pendingRetry.length) {
+    reportIncompleteDeployment(log, result, ' Schedules and ticket webhooks have not started.');
+    return { ...incompleteDeployment(inventory, localFunctions, result.pendingRetry), owed: [] };
+  }
+  const unbound = missingSecrets(inventory, firstStage);
+  if (unbound.length) {
+    log.error(`deploy-functions: schedules and ticket webhooks need a complete first batch: ${unbound.join('; ')}.`);
+    return { code: 1 };
+  }
+  return null;
+}
+
 async function deployRetryPolicies({
   projectId,
   plan,
@@ -700,7 +715,7 @@ async function deployAttempt({
     const initial = await deployInitialFunctions({
       projectId, targets, discoverFunctions, readConfig, readLimit, verifyCompleteInventory, run, log, firstDeploy,
     });
-    if (initial.code !== undefined) return initial;
+    if (initial.code !== undefined || initial.absent) return initial;
     localFunctions = initial.localFunctions;
   } else {
     if (bootstrap === 'true' && !targets) {
@@ -745,9 +760,11 @@ async function deployAttempt({
     const kind = targets ? 'recovery group' : 'batch';
     const kinds = targets ? 'recovery groups' : 'batches';
     const limits = await batchLimits({ projectId, localFunctions, targets: targetIds, readLimit, log });
+    const firstStage = firstDeploy && targets ? localFunctions.filter((fn) => firstSiteOrder(fn) === 0) : null;
+    const deferredIds = new Set(firstStage ? remaining.filter((fn) => firstSiteOrder(fn) === 1).map(({ id }) => id) : []);
     let batches;
     try {
-      batches = planFunctionBatches(remaining, config, limits, localFunctions);
+      batches = planFunctionBatches(remaining, config, firstStage ? { ...limits, order: firstSiteOrder } : limits, localFunctions);
     } catch (error) {
       log.error(diagnosticFailure(`deploy-functions: could not plan the ${kinds}`, targets ? 'recovery-plan' : 'batch-plan', error));
       return { code: 1 };
@@ -755,6 +772,18 @@ async function deployAttempt({
     const keep = removedFunctions(inventory, localFunctions, config[0].codebase).map(label);
     for (let index = 0; index < batches.length; index += 1) {
       const batch = batches[index];
+      if (deferredIds.has(batch.ids[0])) {
+        let current;
+        try {
+          current = await verifyCompleteInventory(projectId);
+        } catch (error) {
+          log.error(diagnosticFailure('deploy-functions: could not verify the first stage', 'recovery-first-stage-inventory', error));
+          return { code: 1 };
+        }
+        const result = checkFirstStage(current, firstStage, localFunctions, log);
+        if (result) return result;
+        deferredIds.clear();
+      }
       log.log(`deploy-functions: ${kind} ${index + 1}/${batches.length}: ${batch.ids.join(', ')}`);
       // A recovery target can carry the new hash with its setup unfinished:
       // the CLI labels a create before it sets the invoker policy or the
@@ -815,7 +844,7 @@ function planFunctionBatches(localFunctions, config, {
     }
     // Inside one batch the CLI updates functions side by side, so a large
     // batch must end where the order changes.
-    const orderChanged = size > BATCH_FUNCTIONS && previous && order(previous) !== order(fn);
+    const orderChanged = (size > BATCH_FUNCTIONS || order === firstSiteOrder) && previous && order(previous) !== order(fn);
     previous = fn;
     if (batch.ids.length >= maxSize || orderChanged) {
       batches.push(batch);
@@ -855,17 +884,8 @@ async function deployInitialFunctions({ projectId, targets, discoverFunctions, r
       try {
         inventory = await verifyCompleteInventory(projectId);
         if (firstStage) {
-          const retries = firstStage.filter((fn) => fn.retry).flatMap((fn) => fn.regions.map((region) => ({ id: fn.id, region })));
-          const result = incompleteDeployment(inventory, firstStage, pendingRetryPolicies(inventory, retries));
-          if (result.absent.length || result.pendingRetry.length) {
-            reportIncompleteDeployment(log, result, ' Schedules and ticket webhooks have not started.');
-            return { code: 1 };
-          }
-          const unbound = missingSecrets(inventory, firstStage);
-          if (unbound.length) {
-            log.error(`deploy-functions: schedules and ticket webhooks need a complete first batch: ${unbound.join('; ')}.`);
-            return { code: 1 };
-          }
+          const result = checkFirstStage(inventory, firstStage, localFunctions, log);
+          if (result) return result;
         }
         const existing = inventory.find((fn) => batch.filters.some((filter) => endpointMatchesFilter(fn, filter)));
         if (existing) {
