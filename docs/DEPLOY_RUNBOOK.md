@@ -430,23 +430,18 @@ lockfiles. Outside the workflow, the batch runner prepares it before its first d
 **Batches.** Every updated Function starts a new copy, with one CPU, beside the old one,
 and the project's Cloud Run CPU limit is shared by all of them. Copies stay for about 15 minutes.
 An ordinary deploy that updated about 200 Functions at once used the limit up, and the site returned
-503s (#2294). So the script first reads the limit of the project and compares it with what the deploy
-needs: Functions × 2 copies (the new one beside the old one) × 2 (half of the limit stays free for
-visitors). For 216 Functions that is 864 CPUs. Google's default is 200.
+503s (#2294). So the script first reads the limit of the project and compares it with two copies of
+every Function in the code. Google's default limit is 200 CPUs.
 
-- The limit is high enough: one batch for each kind of Function, so three batches.
-- A first deploy with a complete empty inventory and no earlier production writes uses two
-  batches when one copy of every Function fits in 90% of the quota and at least 20 CPUs
-  remain outside that allowance. The first batch installs event functions and browser
-  handlers. The script checks the deployed inventory and the first batch's retry policies
+- Both copies fit: one batch for each kind of Function, so three batches. The 66 Functions of the
+  grouped layout need 132 CPUs. A change of up to 10 Functions goes in one batch.
+- The first deploy of a new site then uses two batches. The first batch installs event functions
+  and browser handlers. The script checks the deployed inventory and the first batch's retry policies
   and secret bindings before it starts schedules, queues and ticket webhooks.
-- Other first attempts on verified empty projects go in one batch per kind when the limit
-  is at least 250 CPUs and one copy of every Function fits in 90% of the limit.
-- For other empty projects, the first attempt can use batches of up to 40 for the first 90% of its
-  CPU quota when at least 20 CPUs remain after that allowance. At 200 CPUs, that is the first 180
-  Functions. It then uses batches of 10 while earlier copies can still be warm.
-- Ordinary deploys with a lower limit and deploys that cannot read it use 10 Functions at a time
-  (`BATCH_FUNCTIONS`). Recovery always goes 10 at a time. The log reports the batch size.
+- They do not fit, or the script cannot read the limit: 10 Functions at a time (`BATCH_FUNCTIONS`).
+  The 222 Functions of the direct layout need 444 CPUs. Switch such a site to grouped HTTP
+  functions (below) to make its releases faster.
+- Recovery always goes 10 at a time. The log reports the batch size.
 
 To raise the limit, the project owner asks Google in the console: **IAM & Admin → Quotas & System
 Limits**, service **Cloud Run Admin API**, **Total CPU allocation, in milli vCPU, per project per

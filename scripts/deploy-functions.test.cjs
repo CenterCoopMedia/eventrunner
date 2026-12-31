@@ -25,6 +25,7 @@ const {
   readCpuLimit,
 } = require('./deploy-functions.cjs');
 const { WRITE_INTERVAL_MS } = require('./lib/google-fetch.cjs');
+const { groupPrefix } = require('../functions/src/core/httpLayout.json');
 const { SHARED_PREPARED_ENV } = require('./prepare-functions.cjs');
 
 const PROJECT = 'demo-project';
@@ -551,7 +552,7 @@ test('a fresh deploy stays within every rolling v1 and v2 write-quota window', a
     wait: async (milliseconds) => { clock += milliseconds; },
     run: async (args) => {
       calls.push(args);
-      assert.ok(args[args.indexOf('--only') + 1].split(',').length <= 40);
+      assert.ok(args[args.indexOf('--only') + 1].split(',').length <= 10);
       const { regionalChangesets: plan } = await createDeploymentPlan({
         wantBackend: backendOf(desired), haveBackend: backendOf(inventory), codebase: 'default',
         filters: getEndpointFilters({ only: args[args.indexOf('--only') + 1] }, config), deleteAll: false,
@@ -577,7 +578,7 @@ test('a fresh deploy stays within every rolling v1 and v2 write-quota window', a
       && other.at >= write.at && other.at < write.at + window);
     assert.ok(inWindow.length <= limit, `${write.platform} ${write.region}: ${inWindow.length} writes in ${window} ms`);
   }
-  assert.deepEqual(calls.map((args) => args[args.indexOf('--only') + 1].split(',').length), [40, 40, 40, 40, 20, 10, 10, 10, 10, 2]);
+  assert.deepEqual(calls.map((args) => args[args.indexOf('--only') + 1].split(',').length), [...Array(22).fill(10), 2]);
   assert.ok(calls.every((args) => args[args.indexOf('--only') + 1] !== 'functions'));
 });
 
@@ -1277,7 +1278,7 @@ test('only an unforced batch asks the CLI child to skip unchanged functions', as
   ]);
 });
 
-test('a normal grouped release targets 66 functions and leaves all 164 retained direct functions alone', async () => {
+test('grouped releases of a site with 200 CPUs, the first one included, target 66 functions in one round and leave all 164 retained direct functions alone', async () => {
   const source = [
     'const { generateHttpRoutes } = require("./scripts/prepare-http-layout.cjs");',
     'console.log(JSON.stringify(generateHttpRoutes(process.env.EVENT_FIREBASE_PROJECT_ID)));',
@@ -1294,16 +1295,19 @@ test('a normal grouped release targets 66 functions and leaves all 164 retained 
   const retained = deploymentFunctionIds().filter((id) => !active.includes(id));
   assert.equal(active.length, 66);
   assert.equal(retained.length, 164);
-  const completeInventory = [...active, ...retained].map((id) => deployed(id));
-  const result = await runDeploy({
-    bootstrap: false, completeInventory, deployedInventory: completeInventory,
-    localFunctions: active.map((id) => local(id, false)),
-  });
-  assert.equal(result.code, 0, result.errors.join('\n'));
-  const written = result.calls.flatMap(({ args }) => args[args.indexOf('--only') + 1].split(',')
-    .map((selector) => selector.split(':').at(-1)));
-  assert.deepEqual(written.sort(), active);
-  assert.ok(result.calls.every(({ options }) => options.keep.length === retained.length));
+  const deployedInventory = [...active, ...retained].map((id) => deployed(id));
+  // The release that switches the layout finds 58 of the 66 and creates the eight groups.
+  const direct = deployedInventory.filter(({ id }) => !id.startsWith(groupPrefix));
+  assert.equal(direct.length, 222);
+  for (const completeInventory of [direct, deployedInventory]) {
+    const result = await runDeploy({
+      bootstrap: false, completeInventory, deployedInventory, readLimit: async () => 200,
+      localFunctions: active.map((id) => local(id, false)),
+    });
+    assert.equal(result.code, 0, result.errors.join('\n'));
+    assert.deepEqual(result.calls.map(({ args }) => args), [SCOPED_DEPLOY(...active)]);
+    assert.equal(result.calls[0].options.keep.length, retained.length);
+  }
 });
 
 test('code-only deploys can select one service and recover across the complete active set', async () => {
@@ -1458,13 +1462,13 @@ test('a late create refused by the CPU quota retries only the unfinished functio
     bootstrap: true,
     readLimit: async () => 200,
     localFunctions: ids.map((id) => local(id, false)),
-    inventoryReads: [0, 40, 80, 120, 160, 180, 190, 200, 200, 222].map((count) => complete.slice(0, count)),
-    status: (args, call) => call === 8 ? 2 : 0,
+    inventoryReads: [...Array.from({ length: 21 }, (_, index) => index * 10), 200, 222].map((count) => complete.slice(0, count)),
+    status: (args, call) => call === 21 ? 2 : 0,
     debugLog: () => log,
   });
   assert.equal(code, 0);
   assert.deepEqual(waits, [105_000]);
-  assert.deepEqual(calls.slice(8).map(({ args }) => args), [
+  assert.deepEqual(calls.slice(21).map(({ args }) => args), [
     SCOPED_DEPLOY(...ids.slice(200, 210)), SCOPED_DEPLOY(...ids.slice(210, 220)), SCOPED_DEPLOY(...ids.slice(220)),
   ]);
 });
@@ -1646,7 +1650,7 @@ test('keep schedules and ticket webhooks behind the first batch on a proven new 
 
   for (const { sizes, ...options } of [
     { history: {}, limit: 200, sizes: [25, 8, 30] },
-    { history: proof, limit: 189, sizes: [10, 10, 10, 10, 10, 10, 3] },
+    { history: proof, limit: 125, sizes: [10, 10, 10, 10, 10, 10, 3] },
   ]) {
     const original = await deploy({ ...options, inventoryReads: [...sizes.map(() => []), inventory] });
     assert.equal(original.code, 0, original.errors.join('\n'));
@@ -1665,7 +1669,7 @@ test('recover setup for an existing schedule after the first stage stalls', asyn
     bootstrap: true,
     envValues: { EVENT_NO_PRODUCTION_WRITES: 'true' },
     localFunctions: [event, schedule, browser],
-    readLimit: async () => 189,
+    readLimit: async () => 5,
     inventoryReads: [[], partial, partial, partial, all, all],
     status: (_args, count) => count === 1 ? 2 : 0,
     debugLog: () => debugLog,
@@ -1682,28 +1686,36 @@ test('recover setup for an existing schedule after the first stage stalls', asyn
 
 for (const bootstrap of [false, true]) {
   const kind = bootstrap ? 'a new site' : 'an update';
-  test(`${kind} goes in one batch for each kind of function when the CPU limit leaves room`, async () => {
-    const localFunctions = siteOf(216);
+  test(`${kind} goes in one batch for each kind of function when two copies of each fit in the CPU limit`, async () => {
+    const localFunctions = siteOf(66);
     const all = localFunctions.map((fn) => deployed(fn.id));
-    // 216 functions, a new copy beside the old one, and half of the limit left free.
-    const deploy = (limit, batches) => runDeploy({
-      bootstrap, localFunctions, readLimit: async () => limit,
-      inventoryReads: bootstrap ? [...Array(batches).fill([]), all] : [all, all],
-    });
-    const { code, calls, messages } = await deploy(bootstrap ? 250 : 864, 3);
-    assert.equal(code, 0);
-    assert.deepEqual(calls.map(({ args }) => args[2].split(',').length), [1, 1, 214]);
-    assert.ok(messages.includes(bootstrap
-      ? "deploy-functions: the empty site's CPU limit is 250; creating one batch for each kind of function"
-      : "deploy-functions: the site's CPU limit is 864, and 216 functions in large batches need 864; deploying in one batch for each kind of function"));
-    const low = await deploy(bootstrap ? 200 : 863, bootstrap ? 11 : 22);
-    assert.equal(low.code, 0);
-    assert.deepEqual(low.calls.map(({ args }) => args[2].split(',').length), bootstrap ? [1, 1, 40, 40, 40, 40, 18, 10, 10, 10, 6] : [...Array(21).fill(10), 6]);
-    assert.ok(low.messages.includes(bootstrap
-      ? "deploy-functions: the empty site's CPU limit is 200; creating the first 180 in batches of up to 40, then up to 10 at a time"
-      : "deploy-functions: the site's CPU limit is 863, and 216 functions in large batches need 864; deploying 10 functions at a time"));
+    for (const { limit, sizes, how } of [
+      { limit: 132, sizes: [1, 1, 64], how: 'deploying in large batches' },
+      { limit: 131, sizes: [10, 10, 10, 10, 10, 10, 6], how: 'deploying 10 functions at a time' },
+    ]) {
+      const { code, calls, messages } = await runDeploy({
+        bootstrap, localFunctions, readLimit: async () => limit,
+        inventoryReads: bootstrap ? [...sizes.map(() => []), all] : [all, all],
+      });
+      assert.equal(code, 0);
+      assert.deepEqual(calls.map(({ args }) => args[2].split(',').length), sizes);
+      assert.ok(messages.includes(`deploy-functions: the site's CPU limit is ${limit}, and two copies of 66 functions need 132; ${how}`));
+    }
   });
 }
+
+test('a change of up to ten functions goes in one batch, and a larger one in a batch for each kind', async () => {
+  const localFunctions = siteOf(66);
+  for (const [count, sizes] of [[10, [10]], [11, [1, 1, 9]]]) {
+    const { code, calls } = await runDeploy({
+      bootstrap: false, localFunctions, completeInventory: localFunctions.map((fn) => deployed(fn.id)),
+      readLimit: async () => 200, envValues: { FUNCTION_CHANGED_FILES: 'changed' },
+      selectScope: () => new Set(localFunctions.slice(0, count).map((fn) => fn.id)),
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(calls.map(({ args }) => args[2].split(',').length), sizes);
+  }
+});
 
 test('a CPU limit that cannot be read keeps ten functions at a time, with one line in the log', async () => {
   const localFunctions = siteOf(25);

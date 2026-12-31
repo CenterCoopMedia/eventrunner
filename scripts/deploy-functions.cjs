@@ -18,16 +18,14 @@
  * A function whose export left the code stays as it is (lib/firebase-keep-removed.cjs).
  * After the deploy, retire-functions.cjs names it, and deletes it only when asked by name.
  *
- * Every created or updated function starts a copy of one CPU, and starting all
- * of them at once used up the project's Cloud Run CPU limit, so visitors got
- * 503s (#2294). So the first attempt reads that limit. When it is at least
- * neededCpus(), the deploy goes in one batch for each deployOrder. When it is
- * lower, a verified-empty bootstrap can use larger batches for its first
- * 90% of the CPU limit, or one batch per kind if that fits and the limit is
- * at least 250 CPUs. It then returns to BATCH_FUNCTIONS if work remains. Other deploys
- * use BATCH_FUNCTIONS when the limit is too low, cannot be read, or recovery
- * is running. Each batch is one CLI child, which returns only when
- * its functions' new revisions are ready, and the next batch starts then.
+ * Every created or updated function starts a copy of one CPU beside its old
+ * copy, and starting about 200 at once used up the project's Cloud Run CPU
+ * limit, so visitors got 503s (#2294). So the first attempt reads that limit.
+ * When both copies of every function fit, the deploy goes in one batch for each
+ * deployOrder. When they do not, when the limit cannot be read, and in
+ * recovery, it goes BATCH_FUNCTIONS at a time. Each batch is one CLI child,
+ * which returns only when its functions' new revisions are ready, and the next
+ * batch starts then.
  * Background functions go first, then scheduled and queued work, then the
  * functions people call, so a document a new caller writes is read by new
  * code. With proof of a first deployment, Hosting still has no release.
@@ -105,22 +103,13 @@ const PROPAGATION_MAX_WAIT_MS = 480_000;
 //   minutes later.
 // 30 minutes is more than three times the longest recovery seen.
 const RECOVERY_DEADLINE_MS = 30 * 60_000;
-// Joe's ruling on #2294: 5 to 10 functions at a time, not all at once, while
-// the CPU limit is too low for more. Writes need no batch budget or
-// wait of their own: each child paces its writes and createDeployRunner
-// preserves the gap between children. At most 33 Functions requests start
-// in 60 seconds and 55 in 100, within the measured v1 and v2 limits.
+// The batch size when two copies of every function do not fit in the CPU limit.
+// It starts at most 12 copies a minute, because each batch waits for its CLI
+// child. A cap on running updates does not slow the starts: 40 a minute used up
+// a limit of 200. Each child paces its own writes.
 const BATCH_FUNCTIONS = 10;
-// A first create starts one copy. Limit the larger groups to 90% of the CPU
-// quota, then use normal groups while earlier copies are still warm.
-const INITIAL_BATCH_FUNCTIONS = 40;
-const INITIAL_WIDE_CPU_LIMIT = 250;
-// For a moment each function runs its new copy beside the old one, one CPU
-// each, and copies stay for about 15 minutes. The deploy may use half of the
-// limit; the other half stays free for visitors.
+// The new copy of a function and its old copy, one CPU each, both warm for about 15 minutes.
 const COPIES_PER_FUNCTION = 2;
-const LIMIT_MARGIN = 2;
-const neededCpus = (functions) => functions * COPIES_PER_FUNCTION * LIMIT_MARGIN;
 
 function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), wait = defaultWait, prepare = prepareFunctions } = {}) {
   let finishedAt = null;
@@ -318,36 +307,21 @@ async function readCpuLimit(projectId, region, {
   return milliCpus / 1000;
 }
 
-/** @returns {Promise<{ size: number, initialCreates?: number, order?: Function }>} the batch limits for this attempt */
-async function batchLimits({ projectId, localFunctions, targets, readLimit, log, emptyBootstrap = false, firstDeploy = false }) {
-  if (targets) return { size: BATCH_FUNCTIONS };
-  const needed = neededCpus(localFunctions.length);
-  const small = `deploying ${BATCH_FUNCTIONS} functions at a time`;
+/** @returns {Promise<{ size: number, order?: Function }>} the batch limits for this attempt */
+async function batchLimits({ projectId, localFunctions, small, readLimit, log, firstDeploy = false }) {
+  if (small) return { size: BATCH_FUNCTIONS };
+  const needed = localFunctions.length * COPIES_PER_FUNCTION;
+  const tens = `deploying ${BATCH_FUNCTIONS} functions at a time`;
   const regions = [...new Set(localFunctions.flatMap((fn) => fn.regions ?? []))];
   try {
-    const limits = await Promise.all(regions.map((region) => readLimit(projectId, region)));
-    const limit = Math.min(...limits);
+    const limit = Math.min(...await Promise.all(regions.map((region) => readLimit(projectId, region))));
     const wide = regions.length > 0 && limit >= needed;
-    const initialCreates = Math.floor(limit * 0.9);
-    if (firstDeploy && regions.length > 0 && initialCreates >= localFunctions.length && limit - initialCreates >= 2 * BATCH_FUNCTIONS) {
-      log.log(`deploy-functions: the empty site's CPU limit is ${limit}; installing browser handlers with event functions before schedules and ticket webhooks`);
-      return { size: initialCreates, order: firstSiteOrder };
-    }
-    if (emptyBootstrap && regions.length > 0 && !wide) {
-      if (limit >= INITIAL_WIDE_CPU_LIMIT && initialCreates >= localFunctions.length) {
-        log.log(`deploy-functions: the empty site's CPU limit is ${limit}; creating one batch for each kind of function`);
-        return { size: Infinity };
-      }
-      if (limit - initialCreates >= 2 * BATCH_FUNCTIONS) {
-        log.log(`deploy-functions: the empty site's CPU limit is ${limit}; creating the first ${initialCreates} in batches of up to ${INITIAL_BATCH_FUNCTIONS}, then up to ${BATCH_FUNCTIONS} at a time`);
-        return { size: INITIAL_BATCH_FUNCTIONS, initialCreates };
-      }
-    }
-    log.log(`deploy-functions: the site's CPU limit is ${limit}, and ${localFunctions.length} functions in large batches need ${needed}; `
-      + (wide ? 'deploying in one batch for each kind of function' : small));
-    return { size: wide ? Infinity : BATCH_FUNCTIONS };
+    log.log(`deploy-functions: the site's CPU limit is ${limit}, and two copies of ${localFunctions.length} functions need ${needed}; `
+      + (wide ? 'deploying in large batches' : tens));
+    if (!wide) return { size: BATCH_FUNCTIONS };
+    return { size: Infinity, ...(firstDeploy && { order: firstSiteOrder }) };
   } catch (error) {
-    log.log(`deploy-functions: could not read the site's CPU limit (${error.status ?? error.name}); ${small}`);
+    log.log(`deploy-functions: could not read the site's CPU limit (${error.status ?? error.name}); ${tens}`);
     return { size: BATCH_FUNCTIONS };
   }
 }
@@ -759,7 +733,10 @@ async function deployAttempt({
     const remaining = localFunctions.filter((fn) => (!targetIds || targetIds.has(fn.id)) && !planned.has(fn.id));
     const kind = targets ? 'recovery group' : 'batch';
     const kinds = targets ? 'recovery groups' : 'batches';
-    const limits = await batchLimits({ projectId, localFunctions, targets: targetIds, readLimit, log });
+    // Recovery can start a third copy of a function while its first two are warm.
+    // A change of a few functions fits in one batch of mixed kinds.
+    const small = Boolean(targets) || selected?.size <= BATCH_FUNCTIONS;
+    const limits = await batchLimits({ projectId, localFunctions, small, readLimit, log });
     const firstStage = firstDeploy && targets ? localFunctions.filter((fn) => firstSiteOrder(fn) === 0) : null;
     const deferredIds = new Set(firstStage ? remaining.filter((fn) => firstSiteOrder(fn) === 1).map(({ id }) => id) : []);
     let batches;
@@ -825,15 +802,12 @@ async function deployAttempt({
  * functions, and reject a selector that would also reach another
  * function in `allFunctions` and so leave its batch.
  */
-function planFunctionBatches(localFunctions, config, {
-  size, initialCreates = Infinity, order = (fn) => fn.deployOrder ?? 2,
-}, allFunctions = localFunctions) {
+function planFunctionBatches(localFunctions, config, { size, order = (fn) => fn.deployOrder ?? 2 }, allFunctions = localFunctions) {
   const batches = [];
   let batch = { selectors: [], filters: [], ids: [] };
   const sorted = [...localFunctions].sort((a, b) => (order(a) - order(b)) || a.id.localeCompare(b.id));
   let previous;
-  let maxSize = Math.min(size, initialCreates);
-  for (const [index, fn] of sorted.entries()) {
+  for (const fn of sorted) {
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,62}$/.test(fn.id) || !fn.regions?.length) {
       throw Object.assign(new Error('every initial function must have a valid id and literal regions'), {
         code: 'FUNCTIONS_INITIAL_REGIONS', functionId: fn.id,
@@ -850,10 +824,9 @@ function planFunctionBatches(localFunctions, config, {
     // batch must end where the order changes.
     const orderChanged = (size > BATCH_FUNCTIONS || order === firstSiteOrder) && previous && order(previous) !== order(fn);
     previous = fn;
-    if (batch.ids.length >= maxSize || orderChanged) {
+    if (batch.ids.length >= size || orderChanged) {
       batches.push(batch);
       batch = { selectors: [], filters: [], ids: [] };
-      maxSize = index < initialCreates ? Math.min(size, initialCreates - index) : BATCH_FUNCTIONS;
     }
     batch.selectors.push(`functions:${functionSelector(fn.id, config)}`);
     batch.filters.push(...filters);
@@ -874,7 +847,7 @@ async function deployInitialFunctions({ projectId, targets, discoverFunctions, r
   let firstStage;
   try {
     localFunctions = await discoverFunctions(projectId);
-    const limits = await batchLimits({ projectId, localFunctions, targets, readLimit, log, emptyBootstrap: true, firstDeploy });
+    const limits = await batchLimits({ projectId, localFunctions, small: Boolean(targets), readLimit, log, firstDeploy });
     batches = planFunctionBatches(localFunctions, readConfig(), limits);
     if (limits.order === firstSiteOrder && batches.length > 1) firstStage = localFunctions.filter((fn) => firstSiteOrder(fn) === 0);
   } catch (error) {
