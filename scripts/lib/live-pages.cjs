@@ -17,16 +17,17 @@ const REQUEST_TIMEOUT_MS = 15_000;
 // An edge can answer from the previous release for a moment after a deploy.
 const TRIES = 3;
 const PAUSE_MS = 10_000;
+const HOSTING_PENDING = Symbol('Hosting is still serving its missing-site page');
 
 /**
  * @param {string} base The site's public address.
  * @param {string} commit The commit this deploy built.
  * @param {(ms: number) => Promise<void>} wait
- * @param {boolean} versionOnly
+ * @param {boolean} waitForHosting
  * @param {typeof globalThis.fetch} fetch
- * @returns {Promise<string>} What is wrong, or ''.
+ * @returns {Promise<string | symbol>} A problem, a pending Hosting response, or ''.
  */
-async function readPages(base, commit, wait, versionOnly, fetch) {
+async function readPages(base, commit, wait, waitForHosting, fetch) {
   async function read(url) {
     try {
       const response = await retryHttp(
@@ -38,14 +39,15 @@ async function readPages(base, commit, wait, versionOnly, fetch) {
       return { url, status: 0, error: err.message, body: '' };
     }
   }
-  const unanswered = (page, { status, error }) => `${page} did not answer 200 (${status || error})`;
+  const hostingPending = ({ status, body }) => waitForHosting && status === 404 && /<title>\s*Site Not Found\s*<\/title>/i.test(body);
+  const unanswered = (page, response) => hostingPending(response)
+    ? HOSTING_PENDING : `${page} did not answer 200 (${response.status || response.error})`;
 
   const version = await read(`${base}/version.json`);
   if (version.status !== 200) return unanswered('/version.json', version);
   let served;
   try { served = JSON.parse(version.body).commit; } catch { /* the app's HTML, or an empty file */ }
   if (served !== commit) return `/version.json names ${/^[0-9a-f]{40}$/.test(served) ? served : 'no commit'}, not ${commit}`;
-  if (versionOnly) return '';
 
   const scripts = new Set();
   let light = false;
@@ -57,6 +59,7 @@ async function readPages(base, commit, wait, versionOnly, fetch) {
     const url = new URL(entry, page.url).href;
     if (!scripts.has(url)) {
       const script = await read(url);
+      if (hostingPending(script)) return HOSTING_PENDING;
       // Hosting answers an unknown path with the app's HTML.
       if (script.status !== 200 || !script.body.trim() || script.body.trimStart().startsWith('<')) return `${path} names an entry script that is not served`;
       scripts.add(url);
@@ -71,12 +74,15 @@ async function readPages(base, commit, wait, versionOnly, fetch) {
   return '';
 }
 
-/** @param {{ publicUrl: string, commit: string, versionOnly?: boolean, fetch?: typeof globalThis.fetch, wait?: (ms: number) => Promise<void> }} opts */
-async function checkLivePages({ publicUrl, commit, versionOnly = false, fetch = globalThis.fetch, wait = sleep }) {
+/** @param {{ publicUrl: string, commit: string, onHostingPending?: () => void, fetch?: typeof globalThis.fetch, wait?: (ms: number) => Promise<void> }} opts */
+async function checkLivePages({ publicUrl, commit, onHostingPending, fetch = globalThis.fetch, wait = sleep }) {
   const base = publicUrl.trim().replace(/\/+$/, '');
-  for (let attempt = 1; ; attempt += 1) {
-    const problem = await readPages(base, commit, wait, versionOnly, fetch);
-    if (!problem || attempt === TRIES) return problem;
+  let failures = 0;
+  for (;;) {
+    const problem = await readPages(base, commit, wait, Boolean(onHostingPending), fetch);
+    if (!problem) return '';
+    if (problem === HOSTING_PENDING) onHostingPending();
+    else if (++failures === TRIES) return problem;
     await wait(PAUSE_MS);
   }
 }

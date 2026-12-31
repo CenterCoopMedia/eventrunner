@@ -1569,6 +1569,7 @@ for (const certState of ['CERT_PREPARING', 'CERT_VALIDATING']) {
     ]);
     assert.deepEqual(statusMail(fake.mailer), []);
     assert.ok(!statusMail(fake.mailer).includes('build-failed'));
+    assert.deepEqual(fake.calls.filter(({ url }) => new URL(url).host === DOMAIN), []);
     assert.deepEqual(fake.state.runs.map((run) => run.inputs.provision), ['true']);
     assert.equal(fake.clientFirestore.read('config/event').sender.domainVerified, true);
     assert.equal(fake.state.webhooks.length, 2);
@@ -1591,6 +1592,11 @@ test('a certificate that Hosting still calls propagating does not stop the build
   const fake = setup({ cloud: { certPropagating: true } });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.db.read('applications/a1').status, 'ready');
+  const reads = fake.calls.filter(({ url }) => new URL(url).host === DOMAIN);
+  assert.equal(reads[0].method, 'HEAD');
+  assert.match(reads[0].url, /\/\.well-known\/eventrunner-build-probe\?check=\d+$/);
+  assert.equal(reads.filter(({ method }) => method === 'HEAD').length, 1);
+  assert.ok(reads.some(({ url }) => new URL(url).pathname === '/'));
 });
 
 test('a propagating certificate that is not served yet waits for another check', async () => {

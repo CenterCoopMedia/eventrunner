@@ -585,7 +585,7 @@ async function getRoute(handler, path) {
   return res;
 }
 
-test('mounted Hosting routes resolve app paths and publish public URLs with one mount', async () => {
+test('mounted Hosting routes fetch the native template and publish public URLs with one mount', async () => {
   // A mount that also names an app route catches accidental stripping inside
   // Hosting or the function, after the client router already did it.
   const mount = '/schedule';
@@ -599,17 +599,21 @@ test('mounted Hosting routes resolve app paths and publish public URLs with one 
     'cmsUpdates/news': { title: 'Mounted news', body: 'A public update.', visible: true },
   });
   const fetched = [];
+  const hostingBase = 'https://event-example.web.app/';
   const deps = {
     db,
     getConfig: async () => config,
-    fetchTemplateFn: (args) => fetchTemplate({
-      ...args,
-      fetchImpl: async (url) => {
-        fetched.push(url);
-        assert.equal(stripEventMount(new URL(url).pathname, mount), '/index.html');
-        return etagRes('"mounted"', TEMPLATE);
-      },
-    }),
+    hostingBase,
+    fetchTemplateFn: (args) => {
+      assert.equal(args.publicBase, hostingBase);
+      return fetchTemplate({
+        ...args,
+        fetchImpl: async (url) => {
+          fetched.push(url);
+          return etagRes('"mounted"', TEMPLATE);
+        },
+      });
+    },
   };
   resetTemplateCacheForTest();
   try {
@@ -649,7 +653,7 @@ test('mounted Hosting routes resolve app paths and publish public URLs with one 
     const shell = await request(routeMeta, `${mount}/admin`);
     assert.match(shell.sent, /<meta name="robots" content="noindex">/);
     assert.doesNotMatch(shell.sent, /rel="canonical"/);
-    assert.deepEqual(fetched, [`${publicBase}index.html`]);
+    assert.deepEqual(fetched, [`${hostingBase}index.html`]);
   } finally {
     resetTemplateCacheForTest();
   }

@@ -14,8 +14,8 @@
  *    its answers and the time it took.
  * 3. With --commit, reads the live pages (lib/live-pages.cjs): the site must
  *    serve that commit.
- * A new-site build can check the Hosting version while the certificate is
- * pending. The builder checks the public pages before marking the site ready.
+ * A new-site build checks the pages on its native Hosting address while the
+ * custom address is pending. The builder checks the custom address before marking the site ready.
  *
  * Fails loudly (no `continue-on-error` anywhere) so a bad deploy is caught
  * before an operator finds out from a client. Needs a signed-in gcloud.
@@ -67,7 +67,7 @@ function buildSmokeUrls({ region, projectId, endpoints, publicUrl, hostingSite, 
   });
 }
 
-const FLAGS = ['region', 'project-id', 'public-url', 'commit', 'version-only', 'endpoints-file', 'http-routes-file', 'help'];
+const FLAGS = ['region', 'project-id', 'public-url', 'commit', 'endpoints-file', 'http-routes-file', 'help'];
 const ROOT = path.resolve(__dirname, '..');
 
 // The functions this check really calls, each with its answer to OPTIONS. Keep
@@ -89,7 +89,6 @@ function usage() {
   return [
     'Usage: node scripts/smoke-test.cjs --region <region> --project-id <id>',
     '         --public-url <url> [--commit <full sha>] [--endpoints-file <path>] [--http-routes-file <path>]',
-    '         --version-only checks functions and the Hosting version. The builder checks the public pages.',
   ].join('\n');
 }
 
@@ -264,8 +263,7 @@ async function main(argv, { readToken = gcloudToken, wait, now, env = process.en
     }
   }
 
-  const versionOnly = args['version-only'] === true;
-  if ((versionOnly || 'commit' in args) && !/^[0-9a-f]{40}$/.test(args.commit)) {
+  if ('commit' in args && !/^[0-9a-f]{40}$/.test(args.commit)) {
     console.error(`--commit must be a full commit SHA\n\n${usage()}`);
     return 2;
   }
@@ -306,18 +304,18 @@ async function main(argv, { readToken = gcloudToken, wait, now, env = process.en
     called.push('bookmarkSession');
   }
   const checks = [
-    ...(versionOnly ? [] : [{ url: args['public-url'], method: 'GET' }]),
+    ...(args.commit ? [] : [{ url: args['public-url'], method: 'GET' }]),
     ...functionUrls.map((url, index) => ({ url, method: 'OPTIONS', expectedStatus: CALLED.get(called[index]) })),
   ];
 
   const code = await runChecks(checks);
   if (code !== 0 || !args.commit) return code;
-  const problem = await checkLivePages({ publicUrl: args['public-url'], commit: args.commit, versionOnly });
+  const problem = await checkLivePages({ publicUrl: args['public-url'], commit: args.commit, wait });
   if (problem) {
     console.error(`smoke-test: live pages: ${problem}`);
     return 1;
   }
-  console.log(versionOnly ? 'smoke-test: Hosting serves this commit' : 'smoke-test: the site serves this commit and its main pages load');
+  console.log('smoke-test: the site serves this commit and its main pages load');
   return 0;
 }
 
