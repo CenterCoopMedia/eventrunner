@@ -133,10 +133,14 @@ const CNAME_TTL_MS = 5 * MINUTE;
 const WEBSITE_POLLS = 10;
 const COMMAND_TIMEOUT_MS = 15 * 60 * 1000;
 const HTTPS_PROBE_MS = 15_000;
-const POSTMARK_WAIT_MS = MINUTE;
-const POSTMARK_POLLS = 30;
+// Fit four Postmark retries into the first minute and keep the last check at minute 29.
+const POSTMARK_INITIAL_WAITS = [5_000, 10_000, 15_000, 30_000];
+const POSTMARK_POLLS = 29 + POSTMARK_INITIAL_WAITS.length;
 const DEPLOY_WAIT_MS = MINUTE;
 const DEPLOY_POLLS = 240;
+const BUILD_DEPLOY_CHECKS_PER_MINUTE = 4;
+const BUILD_DEPLOY_WAIT_MS = DEPLOY_WAIT_MS / BUILD_DEPLOY_CHECKS_PER_MINUTE;
+const BUILD_DEPLOY_POLLS = DEPLOY_POLLS * BUILD_DEPLOY_CHECKS_PER_MINUTE;
 // A first functions deploy can hit quota 429s, and Eventarc agent propagation
 // failures on a few Firestore triggers. Both clear on a rerun.
 const DEPLOY_ATTEMPTS = 3;
@@ -728,13 +732,13 @@ async function receiveMail(ctx, { serverToken, basicAuth }) {
 
   try {
     await dnsRecord(ctx, { type: 'MX', name: domain, content: MAIL_SERVER, priority: 10 });
-    for (let poll = 1; ; poll += 1) {
+    for (let poll = 0; ; poll += 1) {
       try {
         await postmarkServer(ctx, serverToken, 'turn on receiving', '/server', { method: 'PUT', json: wanted, quiet: true });
         break;
       } catch (err) {
-        if (err.providerCode !== MX_NOT_FOUND || poll >= POSTMARK_POLLS) throw err;
-        await ctx.deps.sleep(POSTMARK_WAIT_MS);
+        if (err.providerCode !== MX_NOT_FOUND || poll + 1 >= POSTMARK_POLLS) throw err;
+        await ctx.deps.sleep(POSTMARK_INITIAL_WAITS[poll] ?? MINUTE);
       }
     }
     const saved = await read();
@@ -1382,9 +1386,10 @@ async function stepEmail(ctx) {
     const dkimValue = detail.DKIMPendingTextValue || detail.DKIMTextValue;
     if (dkimHost && dkimValue && await dnsRecord(ctx, { type: 'TXT', name: dkimHost, content: dkimValue })) notes.push('wrote the DKIM record');
     if (await dnsRecord(ctx, { type: 'CNAME', name: detail.ReturnPathDomain, content: detail.ReturnPathDomainCNAMEValue })) notes.push('wrote the return-path record');
-    await postmarkAccount(ctx, 'check DKIM', `/domains/${id}/verifyDkim`, { method: 'PUT' });
-    await postmarkAccount(ctx, 'check the return path', `/domains/${id}/verifyReturnPath`, { method: 'PUT' });
-    await ctx.deps.sleep(POSTMARK_WAIT_MS);
+    const dkim = await postmarkAccount(ctx, 'check DKIM', `/domains/${id}/verifyDkim`, { method: 'PUT' });
+    const returnPath = await postmarkAccount(ctx, 'check the return path', `/domains/${id}/verifyReturnPath`, { method: 'PUT' });
+    if (dkim.DKIMVerified && returnPath.ReturnPathDomainVerified) return summary(notes);
+    if (poll + 1 < POSTMARK_POLLS) await ctx.deps.sleep(POSTMARK_INITIAL_WAITS[poll] ?? MINUTE);
   }
   throw new Error(`the mail service has not verified ${domain} yet. Retry the build later.`);
 }
@@ -2003,9 +2008,12 @@ function deployInputsChangedAt(ctx) {
  */
 async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fresh = Boolean(ctx.publicConfig?.mount && (!ctx.resuming || ctx.mountInputsChanged)) }) {
   const { deps: { env, sleep }, settings: { environment } } = ctx;
+  let waits = 0;
   const waitForDeploy = async () => {
-    if (onWait) await quietly(ctx, 'the certificate check during deploy', onWait);
-    await sleep(DEPLOY_WAIT_MS);
+    // Hosting still gets one check a minute while GitHub gets four.
+    if (onWait && waits % BUILD_DEPLOY_CHECKS_PER_MINUTE === 0) await quietly(ctx, 'the certificate check during deploy', onWait);
+    waits += 1;
+    await sleep(BUILD_DEPLOY_WAIT_MS);
   };
   const applicationCreatedAt = toMillis(ctx.app.createdAt);
   if (!Number.isFinite(applicationCreatedAt)) throw new Error('the request has no valid creation time');
@@ -2020,7 +2028,7 @@ async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fres
   const progress = ctx.steps?.at(-1);
   let dispatches = 0;
   let previous = null;
-  for (let poll = 0; poll < DEPLOY_POLLS; poll += 1) {
+  for (let poll = 0; poll < BUILD_DEPLOY_POLLS; poll += 1) {
     const listed = await call(ctx, 'read the deploy runs', `${workflow}/runs?event=workflow_dispatch&branch=main&per_page=50`, { headers });
     const resuming = ctx.resuming && !fresh && dispatches === 0;
     const wanted = resuming ? await resumeDeploymentRevision(ctx, headers) : null;
@@ -2758,6 +2766,9 @@ async function provision({ appId, testMode = false, deps }) {
 
   const recordRef = db.collection(BUILD_COLLECTION).doc(appId);
   const previous = await recordRef.get();
+  const previousBuild = previous.data();
+  // The capacity preflight creates a queued record before the first attempt owns any resources.
+  const capacityOnly = previousBuild?.state === 'queued' && !previousBuild.startedAt && !previousBuild.steps?.length;
   const at = new Date(now());
   const frozen = reviewedAnswers(app);
   const ctx = {
@@ -2776,7 +2787,7 @@ async function provision({ appId, testMode = false, deps }) {
     ticketsChangedAt: previous.exists ? previous.data().ticketsChangedAt || null : null,
     deployInputsChangedAt: previous.data()?.deployInputsChangedAt ?? null,
     deploymentSource: deploymentSource(env, previous.data()),
-    resuming: previous.exists,
+    resuming: previous.exists && !capacityOnly,
     stripeEndpointId: previous.exists ? previous.data().stripeEndpointId || null : null,
     stripeEndpointOwner: previous.exists ? previous.data().stripeEndpointOwner || null : null,
     stripeEnvironmentBinding: previous.exists ? previous.data().stripeEnvironmentBinding || null : null,

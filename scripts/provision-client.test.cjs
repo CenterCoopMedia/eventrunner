@@ -475,7 +475,6 @@ function fakeCloud(options = {}) {
       }
       return answer({ Domains: state.mailDomain ? [state.mailDomain] : [] });
     }
-    if (p.endsWith('/verifyDkim') || p.endsWith('/verifyReturnPath')) return answer({});
     const dkimHost = `pm._domainkey.${DOMAIN}`;
     return answer({
       ...state.mailDomain,
@@ -870,6 +869,8 @@ test('a second GitHub dispatch of the same attempt cannot provision after the fi
 
 test('the project is in the client folder, on the billing account, with every API, in small batches', async () => {
   const fake = setup({ cloud: { projectPermissionReadbacks: [403, []] } });
+  assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.db.read('console_builds/a1').state, 'queued');
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0, fake.deps.log.errors.at(-1));
   assert.equal(fake.state.project.projectId, PROJECT);
   assert.equal(fake.state.project.parent, 'folders/123456789012');
@@ -1204,6 +1205,7 @@ test('Hosting records that appear late are written while the first deploy runs',
   const fetch = fake.deps.fetch;
   let bootstrap;
   let recordsReady = false;
+  let deployWaits = 0;
   fake.deps.fetch = async (url, init) => {
     const response = await fetch(url, init);
     if (url.includes('/customDomains/') && !recordsReady) return answer({}, 404);
@@ -1214,18 +1216,28 @@ test('Hosting records that appear late are written while the first deploy runs',
     }
     return response;
   };
-  fake.deps.sleep = async () => {
+  fake.deps.sleep = async (duration) => {
     if (bootstrap?.status !== 'in_progress') return;
-    if (!recordsReady) {
-      recordsReady = true;
-      return;
-    }
+    assert.equal(duration, 15_000);
+    recordsReady = true;
+    deployWaits += 1;
+    if (deployWaits < 5) return;
     assert.ok(fake.state.dns.some((record) => record.name === `_acme-challenge.${DOMAIN}`));
     bootstrap.status = 'completed';
   };
 
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.db.read('applications/a1').status, 'ready');
+});
+
+test('successful Postmark verification replies finish the email step without another wait or read', async () => {
+  const fake = setup();
+  const waits = [];
+  fake.deps.sleep = async (duration) => { waits.push(duration); };
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const postmarkDomain = fake.calls.filter(({ url }) => url.startsWith('https://api.postmarkapp.com/domains/5'));
+  assert.deepEqual(postmarkDomain.map(({ method }) => method), ['GET', 'PUT', 'PUT']);
+  assert.deepEqual(waits, [15_000, 15_000]);
 });
 
 test('a Hosting read failure during the first deploy leaves the certificate check for later', async () => {
@@ -4309,9 +4321,12 @@ test("a new site's own address receives mail through its Postmark server, and th
 
 test('Postmark that does not see the MX record yet is asked again', async () => {
   const fake = setup();
+  const waits = [];
+  fake.deps.sleep = async (duration) => { waits.push(duration); };
   fake.state.inboundRefusals = [610, 610];
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(inventory(fake).mailReceiving, 'done');
+  assert.deepEqual(waits, [15_000, 5_000, 10_000, 15_000]);
 });
 
 test('a refused inbound domain leaves no MX record, finishes the site and alerts the operators', async () => {
