@@ -2922,6 +2922,22 @@ test('a retry on newer code can reuse the already live site at the original buil
   assert.equal(fake.db.read('applications/a1').status, 'ready');
 });
 
+test('a new build attempt can retry a cancelled full deploy at the current main revision', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.runs[1].inputs.sha, ENV.GITHUB_SHA);
+  fake.state.runs[1].conclusion = 'cancelled';
+  fake.deps.env.GITHUB_RUN_ID = '43';
+  fake.deps.env.GITHUB_SHA = fake.state.sourceRevision = 'b'.repeat(40);
+  fake.state.compareStatus = 'ahead';
+  fake.state.clock += 3600000;
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.runs.length, 3);
+  assert.equal(fake.state.runs[2].head_sha, fake.deps.env.GITHUB_SHA);
+  assert.equal(fake.state.runs[2].inputs.sha, undefined);
+});
+
 test('a retry cannot reuse deployment runs from before the original build revision', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
