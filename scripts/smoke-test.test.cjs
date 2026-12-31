@@ -3,6 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const path = require('node:path');
 const { once } = require('node:events');
 const { CALLED, buildSmokeUrls, main, probe, runChecks } = require('./smoke-test.cjs');
 const { MAX_ATTEMPTS } = require('./lib/google-fetch.cjs');
@@ -18,7 +21,7 @@ const PUBLIC_URL = 'https://summit.example.org';
 const SIGNED_IN = { readToken: () => 'token', now: () => 0, wait: async () => { throw new Error('a ready site needs no wait'); } };
 
 // Google's answers for a site where every reviewed function is ready.
-function googleAnswer(address, { broken } = {}) {
+function googleAnswer(address, { broken, deployed = endpoints } = {}) {
   const url = new URL(address);
   if (!url.hostname.endsWith('.googleapis.com')) return null;
   if (url.pathname.endsWith(':getIamPolicy')) {
@@ -26,13 +29,13 @@ function googleAnswer(address, { broken } = {}) {
   }
   if (url.pathname.endsWith('/functions')) {
     return Response.json({
-      functions: endpoints.map((name) => ({
+      functions: deployed.map((name) => ({
         name: `f/${name}`, state: name === broken ? 'FAILED' : 'ACTIVE', serviceConfig: { service: `s/${name}` },
       })),
     });
   }
   return Response.json({
-    services: endpoints.map((name) => ({
+    services: deployed.map((name) => ({
       name: `s/${name}`, terminalCondition: { state: 'CONDITION_SUCCEEDED' },
       latestReadyRevision: 'r', latestCreatedRevision: 'r',
       trafficStatuses: [{ type: 'TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST', percent: 100 }],
@@ -100,6 +103,38 @@ async function runSmoke(t, { failedEndpoint, status, networkError, publicStatus 
 
 test('smoke calls only the short list, and accepts the real POST-only guard', async (t) => {
   assert.equal(await runSmoke(t), 0);
+});
+
+test('grouped smoke checks deployed service IDs and calls their browser routes', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'smoke-route-map-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const file = path.join(dir, 'routes.json');
+  const routes = Object.fromEntries(endpoints.map((name) => [name, name]));
+  routes.bookmarkSession = 'siteHttpShared';
+  routes.ticketingCatalog = 'siteHttpShared';
+  writeFileSync(file, JSON.stringify(routes));
+  const deployed = [...new Set(Object.values(routes))];
+  const requests = [];
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const google = googleAnswer(url, { deployed });
+    if (google) return google;
+    requests.push(url);
+    if (url === PUBLIC_URL) return new Response(null, { status: 200 });
+    assert.equal(options.method, 'OPTIONS');
+    return new Response(null, { status: url.endsWith('/emailDeliveryWebhook') ? 405 : 204 });
+  });
+  assert.equal(await main([
+    '--region', 'us-central1', '--project-id', 'demo-run-of-show',
+    '--public-url', PUBLIC_URL, '--http-routes-file', file,
+  ], { ...SIGNED_IN, env: { EVENT_HTTP_LAYOUT: 'grouped-v1' } }), 0);
+  assert.deepEqual([...new Set(requests)].sort(), [
+    PUBLIC_URL,
+    `${PUBLIC_URL}/_api/bookmarkSession`,
+    `${PUBLIC_URL}/_api/sendOtpCode`,
+    `${PUBLIC_URL}/_api/ticketingCatalog`,
+    'https://us-central1-demo-run-of-show.cloudfunctions.net/emailDeliveryWebhook',
+  ].sort());
 });
 
 test('the called functions are few, and all on the reviewed list', () => {
