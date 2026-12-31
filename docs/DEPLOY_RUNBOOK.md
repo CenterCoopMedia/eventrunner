@@ -1759,7 +1759,7 @@ Dispatch `.github/workflows/deploy-console.yml` from `main`. It runs in the GitH
 
 To deploy one exact commit, set `sha` to its full SHA. Leave it empty to deploy the head of `main`. The guard refuses a commit that is not on `main`, and a commit older than the live console unless `allow_older_sha` is on. The run's title names the commit, because GitHub records the head of `main` as the run's own commit.
 
-It deploys Firestore rules and indexes and waits until every index is ready, then the functions with `scripts/deploy-functions.cjs` from `console/` in the same batches as a client site, then hosting, whose rewrites name the functions. After hosting it reads `/version.json` from `CONSOLE_PUBLIC_URL`, which must name the deployed commit. A rollback skips this check, because an older commit can have no version file.
+It deploys Firestore rules and indexes and waits until every index is ready, then the functions with `scripts/deploy-functions.cjs` from `console/` in the same batches as a client site, then hosting, whose rewrites name the functions. After hosting it reads `/version.json` from `CONSOLE_PUBLIC_URL`, which must name the deployed commit. A requested commit from before the Console published this file skips the check.
 
 | Environment variable | Holds |
 |---|---|

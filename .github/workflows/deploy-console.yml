@@ -179,9 +179,9 @@ jobs:
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
         run: node ../scripts/firebase-deploy.cjs --only hosting --project "$CONSOLE_PROJECT_ID"
 
-      # An older commit can come from before the Console published its version.
+      # A requested commit without this script does not publish its version.
       - name: Check that the Console serves this commit
-        if: ${{ !inputs.allow_older_sha }}
+        if: hashFiles('scripts/check-console-version.cjs') != ''
         env:
           CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
           CONSOLE_COMMIT: ${{ inputs.sha || github.sha }}
