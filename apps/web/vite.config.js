@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { resolveGeneratedDir } from './generatedDir.js';
-import { buildVersion } from './buildVersion.js';
+import { buildVersion } from 'shared/buildVersion';
 import { criticalFontTags } from './criticalFonts.js';
 import { siteLookTags } from './siteLookTags.js';
 import { storagePreconnectTags } from './storagePreconnect.js';
