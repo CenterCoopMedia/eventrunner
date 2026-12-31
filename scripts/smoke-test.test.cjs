@@ -360,14 +360,19 @@ test('with --commit, a site that serves another build fails the smoke test', asy
   t.mock.method(console, 'log', () => {});
   t.mock.method(console, 'error', () => {});
   const commit = 'a'.repeat(40);
+  const reads = [];
   const page = '<link href="/assets/index-a.js" data-app-entry><div id="root"></div>';
   t.mock.method(globalThis, 'fetch', async (url) => {
     const google = googleAnswer(url);
     if (google) return google;
+    if (new URL(url).origin === PUBLIC_URL) reads.push(url);
     if (url.endsWith('/version.json')) return Response.json({ commit });
     return new Response(url.endsWith('.js') ? 'export {}' : page);
   });
-  const run = (sha) => main(['--region', 'us-central1', '--project-id', 'demo-run-of-show', '--public-url', PUBLIC_URL, '--commit', sha], SIGNED_IN);
+  const run = (sha, extra = []) => main(['--region', 'us-central1', '--project-id', 'demo-run-of-show', '--public-url', PUBLIC_URL, '--commit', sha, ...extra], SIGNED_IN);
   assert.equal(await run(commit), 0);
   assert.equal(await run('main'), 2);
+  reads.length = 0;
+  assert.equal(await run(commit, ['--version-only']), 0);
+  assert.deepEqual(reads, [`${PUBLIC_URL}/version.json`]);
 });

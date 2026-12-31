@@ -10,6 +10,8 @@ const read = (name) => fs.readFileSync(path.join(__dirname, '..', '.github/workf
 const workflow = read('provision-client.yml');
 const deletion = read('decommission-client.yml');
 const application = read('decommission-client-application.yml');
+const guard = workflow.slice(workflow.indexOf('\n  guard:'), workflow.indexOf('\n  provision:'));
+const guardCommand = guard.match(/- name: Check the application id[\s\S]*?run: \|\n([\s\S]*)/)[1];
 
 test('a team_sync dispatch runs only the team sync, in its own concurrency group', () => {
   assert.match(workflow, /team_sync:\s+description: [^\n]+\s+required: false\s+type: boolean\s+default: false/);
@@ -21,13 +23,13 @@ test('a team_sync dispatch runs only the team sync, in its own concurrency group
   assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
 });
 
-test('the capacity check runs in the trusted guard before the job that creates site resources', () => {
-  const guard = workflow.slice(workflow.indexOf('\n  guard:'), workflow.indexOf('\n  provision:'));
-  assert.match(guard, /environment: provisioning/);
-  assert.match(guard, /Refuse to run outside refs\/heads\/main[\s\S]*Authenticate the capacity check[\s\S]*--check-capacity/);
-  assert.match(guard, /prepare-functions\.cjs --copy[\s\S]*Install capacity check dependencies/);
-  assert.match(guard, /name: Check capacity before provisioning\n\s+if: \$\{\{ !inputs\.sync_access && !inputs\.sync_event_mount && !inputs\.sync_publisher && !inputs\.publisher_cleanup && !inputs\.editor_removal && !inputs\.address_log_rule && !inputs\.site_mail \}\}/);
-  assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
+test('the build reuses its dependencies for the capacity check before creating site resources', () => {
+  const build = workflow.slice(workflow.indexOf('\n  provision:'), workflow.indexOf('\n  connect-stripe:'));
+  assert.match(guard, /Refuse to run outside refs\/heads\/main/);
+  assert.doesNotMatch(guard, /actions\/checkout|npm ci|--check-capacity/);
+  assert.match(build, /needs: guard[\s\S]*environment: provisioning[\s\S]*run: npm ci[\s\S]*Authenticate to Google Cloud[\s\S]*Guard the provision attempt/);
+  assert.match(build, /else\n\s+node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --check-capacity\n\s+if \[ "\$TEST_MODE" = "true" \]; then/);
+  assert.equal((build.match(/npm ci/g) || []).length, 1);
 });
 
 test('existing-site access sync uses the provisioner identity without build finalization', () => {
@@ -52,8 +54,7 @@ test('publisher image cleanup runs alone, with one of three known actions', () =
   assert.match(workflow, /elif \[ -n "\$PUBLISHER_CLEANUP" \]; then\s+node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --publisher-cleanup "\$PUBLISHER_CLEANUP"/);
   const stopped = workflow.match(/- name: Record a run that stopped([\s\S]*?)(?=\n\n {2}sync-owners:)/)?.[1] || '';
   assert.ok(stopped.includes('!inputs.publisher_cleanup'));
-  const guard = workflow.match(/- name: Check the application id[\s\S]*?run: \|\n([\s\S]*?)\n {6}- uses:/)[1];
-  const run = (env) => spawnSync('bash', ['-c', guard], { env: { PATH: process.env.PATH, APPLICATION_ID: 'a1', ...env } }).status;
+  const run = (env) => spawnSync('bash', ['-c', guardCommand], { env: { PATH: process.env.PATH, APPLICATION_ID: 'a1', ...env } }).status;
   for (const action of ['', 'check', 'prepare', 'apply']) assert.equal(run({ PUBLISHER_CLEANUP: action }), 0, action);
   assert.equal(run({ PUBLISHER_CLEANUP: 'delete' }), 1);
   for (const other of [{ TEST_MODE: 'true' }, { SYNC_ACCESS: 'true' }, { SYNC_EVENT_MOUNT: 'true' }, { SYNC_PUBLISHER: 'true' }, { PROVISION_ATTEMPT_ID: 'x' }]) {
@@ -66,8 +67,7 @@ test('the Editor role removal runs alone, with one of two known actions', () => 
   assert.match(workflow, /elif \[ -n "\$EDITOR_REMOVAL" \]; then\s+node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --editor-removal "\$EDITOR_REMOVAL"/);
   const stopped = workflow.match(/- name: Record a run that stopped([\s\S]*?)(?=\n\n {2}sync-owners:)/)?.[1] || '';
   assert.ok(stopped.includes('!inputs.editor_removal'));
-  const guard = workflow.match(/- name: Check the application id[\s\S]*?run: \|\n([\s\S]*?)\n {6}- uses:/)[1];
-  const run = (env) => spawnSync('bash', ['-c', guard], { env: { PATH: process.env.PATH, APPLICATION_ID: 'a1', ...env } }).status;
+  const run = (env) => spawnSync('bash', ['-c', guardCommand], { env: { PATH: process.env.PATH, APPLICATION_ID: 'a1', ...env } }).status;
   for (const action of ['', 'check', 'apply']) assert.equal(run({ EDITOR_REMOVAL: action }), 0, action);
   assert.equal(run({ EDITOR_REMOVAL: 'delete' }), 1);
   for (const other of [{ TEST_MODE: 'true' }, { SYNC_ACCESS: 'true' }, { SYNC_EVENT_MOUNT: 'true' }, { SYNC_PUBLISHER: 'true' }, { PUBLISHER_CLEANUP: 'check' }, { PROVISION_ATTEMPT_ID: 'x' }]) {
@@ -80,8 +80,7 @@ test('the address log rule runs alone, with one of two known actions', () => {
   assert.match(workflow, /elif \[ -n "\$ADDRESS_LOG_RULE" \]; then\s+node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --address-log-rule "\$ADDRESS_LOG_RULE"/);
   const stopped = workflow.match(/- name: Record a run that stopped([\s\S]*?)(?=\n\n {2}sync-owners:)/)?.[1] || '';
   assert.ok(stopped.includes('!inputs.address_log_rule'));
-  const guard = workflow.match(/- name: Check the application id[\s\S]*?run: \|\n([\s\S]*?)\n {6}- uses:/)[1];
-  const run = (env) => spawnSync('bash', ['-c', guard], { env: { PATH: process.env.PATH, APPLICATION_ID: 'a1', ...env } }).status;
+  const run = (env) => spawnSync('bash', ['-c', guardCommand], { env: { PATH: process.env.PATH, APPLICATION_ID: 'a1', ...env } }).status;
   for (const action of ['', 'check', 'apply']) assert.equal(run({ ADDRESS_LOG_RULE: action }), 0, action);
   assert.equal(run({ ADDRESS_LOG_RULE: 'delete' }), 1);
   for (const other of [{ TEST_MODE: 'true' }, { SYNC_ACCESS: 'true' }, { SYNC_EVENT_MOUNT: 'true' }, { SYNC_PUBLISHER: 'true' }, { PUBLISHER_CLEANUP: 'check' }, { EDITOR_REMOVAL: 'check' }, { PROVISION_ATTEMPT_ID: 'x' }]) {
@@ -94,8 +93,7 @@ test('site mail runs alone, with one of two known actions', () => {
   assert.match(workflow, /elif \[ -n "\$SITE_MAIL" \]; then\s+node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --site-mail "\$SITE_MAIL"/);
   const stopped = workflow.match(/- name: Record a run that stopped([\s\S]*?)(?=\n\n {2}sync-owners:)/)?.[1] || '';
   assert.ok(stopped.includes('!inputs.site_mail'));
-  const guard = workflow.match(/- name: Check the application id[\s\S]*?run: \|\n([\s\S]*?)\n {6}- uses:/)[1];
-  const run = (env) => spawnSync('bash', ['-c', guard], { env: { PATH: process.env.PATH, APPLICATION_ID: 'a1', ...env } }).status;
+  const run = (env) => spawnSync('bash', ['-c', guardCommand], { env: { PATH: process.env.PATH, APPLICATION_ID: 'a1', ...env } }).status;
   for (const action of ['', 'check', 'apply']) assert.equal(run({ SITE_MAIL: action }), 0, action);
   assert.equal(run({ SITE_MAIL: 'delete' }), 1);
   for (const other of [{ TEST_MODE: 'true' }, { SYNC_ACCESS: 'true' }, { SYNC_EVENT_MOUNT: 'true' }, { SYNC_PUBLISHER: 'true' }, { PUBLISHER_CLEANUP: 'check' }, { EDITOR_REMOVAL: 'check' }, { ADDRESS_LOG_RULE: 'check' }, { PROVISION_ATTEMPT_ID: 'x' }]) {

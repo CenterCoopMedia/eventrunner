@@ -24,7 +24,7 @@ const PAUSE_MS = 10_000;
  * @param {(ms: number) => Promise<void>} wait
  * @returns {Promise<string>} What is wrong, or ''.
  */
-async function readPages(base, commit, wait) {
+async function readPages(base, commit, wait, versionOnly) {
   async function read(url) {
     try {
       const response = await retryHttp(
@@ -43,6 +43,7 @@ async function readPages(base, commit, wait) {
   let served;
   try { served = JSON.parse(version.body).commit; } catch { /* the app's HTML, or an empty file */ }
   if (served !== commit) return `/version.json names ${/^[0-9a-f]{40}$/.test(served) ? served : 'no commit'}, not ${commit}`;
+  if (versionOnly) return '';
 
   const scripts = new Set();
   let light = false;
@@ -68,11 +69,11 @@ async function readPages(base, commit, wait) {
   return '';
 }
 
-/** @param {{ publicUrl: string, commit: string, wait?: (ms: number) => Promise<void> }} opts */
-async function checkLivePages({ publicUrl, commit, wait = sleep }) {
+/** @param {{ publicUrl: string, commit: string, versionOnly?: boolean, wait?: (ms: number) => Promise<void> }} opts */
+async function checkLivePages({ publicUrl, commit, versionOnly = false, wait = sleep }) {
   const base = publicUrl.trim().replace(/\/+$/, '');
   for (let attempt = 1; ; attempt += 1) {
-    const problem = await readPages(base, commit, wait);
+    const problem = await readPages(base, commit, wait, versionOnly);
     if (!problem || attempt === TRIES) return problem;
     await wait(PAUSE_MS);
   }
