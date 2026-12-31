@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const { toMillis } = require('../console/functions/src/access.cjs');
 const { changeMountForApplication, clientHostRef, eventMountRef, purgeEventMount } = require('../console/functions/src/clientHostRecords.cjs');
 const { createRouteMapStore } = require('../console/functions/src/clientHostMapStore.cjs');
-const { refreshApplicationRouteMap } = require('../console/functions/src/clientHostPublish.cjs');
+const { checkApplicationRouteMapStore, refreshApplicationRouteMap } = require('../console/functions/src/clientHostPublish.cjs');
 const { historyEntry } = require('../console/functions/src/applications.cjs');
 const { BUILD_COLLECTION, canRetryBuild } = require('../console/functions/src/buildState.cjs');
 const { approvalDefaults, readConsoleSettings, normalizeProjectId } = require('../console/functions/src/consoleSettings.cjs');
@@ -318,6 +318,7 @@ async function archive(ctx) {
   if (!ctx.app) throw new Error('archive: the application was purged');
   if (ctx.tomb) throw new Error('archive: purge has started');
   if (ctx.app.status === 'archived' && !ctx.app.archive?.pending) return refreshApplicationRouteMap(ctx.deps, ctx.appId);
+  await checkApplicationRouteMapStore(ctx.deps, ctx.appId);
   if (ctx.resources.projectId) {
     const p = await project(ctx);
     if (!p || p.state !== 'ACTIVE') throw new Error('archive: the project is not active');
@@ -972,6 +973,7 @@ async function purge(ctx, now, confirmSite) {
   ctx.confirmedNow = now;
   if (!ctx.tomb) {
     checkPurge(ctx, ctx.app, ctx.build, now, confirmSite);
+    await checkApplicationRouteMapStore(ctx.deps, ctx.appId);
     // Discover with reads only. An ownership or legacy inventory failure must
     // leave the recovery option available and the build record repairable.
     if (ctx.resources.projectId) await discover(ctx);
