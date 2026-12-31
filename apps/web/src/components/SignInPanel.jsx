@@ -14,7 +14,7 @@
 //     endpoint fetches and the custom-token exchange).
 //
 // Interface guidelines applied here: real labels with correct
-// type/inputmode, paste never blocked on the code field, submit enabled
+// input types, clipboard access on the code field, submit enabled
 // until the request starts, validation on submit with aria-invalid and focus
 // moved to the error, 429 surfaced as friendly role="status" copy with a
 // countdown, tabular numerals on timers, 44px touch targets.
@@ -442,7 +442,7 @@ function SignInForm({ onSignedIn, initialEmail = '', allowEmailCode = true, allo
               name="code"
               ref={codeInputRef}
               type="text"
-              inputMode="numeric"
+              // Keep the Android keyboard's Clipboard button available.
               pattern="[0-9]*"
               autoComplete="one-time-code"
               maxLength={6}

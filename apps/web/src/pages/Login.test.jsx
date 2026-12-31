@@ -186,8 +186,9 @@ describe('emailed-code sign-in', () => {
       }),
     );
 
-    // The code field follows the interface guidelines to the letter.
-    expect(codeInput).toHaveAttribute('inputmode', 'numeric');
+    // Android's letter keyboard gives access to its Clipboard panel.
+    expect(codeInput).not.toHaveAttribute('inputmode');
+    expect(codeInput).toHaveAttribute('pattern', '[0-9]*');
     expect(codeInput).toHaveAttribute('autocomplete', 'one-time-code');
     // Expiry countdown from expiresInMinutes is visible.
     expect(screen.getByText(/Your code expires in/)).toBeInTheDocument();
