@@ -547,6 +547,7 @@ jobs:
       !cancelled() &&
       needs.guard.result == 'success' &&
       needs.shared.result == 'success' &&
+      needs.validate-env.result == 'success' &&
       needs.validate-env.outputs.publisher-enabled == 'true' &&
       (needs.functions.result == 'success' || needs.functions.result == 'skipped') &&
       inputs.bootstrap != true

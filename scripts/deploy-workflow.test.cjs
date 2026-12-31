@@ -415,6 +415,16 @@ test('the publisher job is opt-in per client and skipped on a bootstrap run', ()
   assert.equal(jobResults('deploy-client.yml', { failed: ['functions'] }).publisher, 'skipped');
 });
 
+test('a failed deploy validation blocks every client writer even after publisher opt-in', () => {
+  const results = jobResults('deploy-client.yml', {
+    failed: ['validate-env'],
+    inputs: { provision: true, provision_run_id: '123' },
+  });
+  for (const name of ['provision', 'functions', 'publisher', 'content', 'hosting']) {
+    assert.equal(results[name], 'skipped', name);
+  }
+});
+
 test('the publisher image is built into the client\'s own Artifact Registry, tagged by commit', () => {
   const build = step('Build and push the site-publisher image');
   assert.match(build, /\$\{region\}-docker\.pkg\.dev\/\$\{EVENT_FIREBASE_PROJECT_ID\}\/run-of-show\/site-publisher:\$\{EVENT_DEPLOY_SHA\}/);
