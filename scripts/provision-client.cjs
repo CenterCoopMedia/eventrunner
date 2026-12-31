@@ -2692,10 +2692,12 @@ async function recordFailure(ctx, step, message, { needsHelp = false, needsRecon
   const appRef = db.collection('applications').doc(ctx.appId);
   const recorded = await quietly(ctx, 'the failure record', () => db.runTransaction(async (tx) => {
     const current = (await tx.get(appRef)).data()?.buildStart;
-    if (ctx.attemptId && current?.attemptId !== ctx.attemptId) return 'superseded';
+    const runId = ctx.deps.env?.GITHUB_RUN_ID || current?.runId;
+    if (ctx.attemptId && (current?.attemptId !== ctx.attemptId || (current.runId && current.runId !== runId))) return 'superseded';
     tx.set(ctx.recordRef, { state: 'failed', failedStep: step?.id || null, needsReconnect, error, steps: ctx.steps,
       finishedAt: at, updatedAt: at, ...(ctx.attemptId ? { attemptId: ctx.attemptId } : {}) }, { merge: true });
-    tx.update(appRef, { buildStart: { state: 'failed', at, ...(ctx.attemptId ? { attemptId: ctx.attemptId } : {}),
+    tx.update(appRef, { buildStart: { state: 'failed', at: current?.at ?? at,
+      ...(ctx.attemptId ? { attemptId: ctx.attemptId } : {}), ...(runId ? { runId } : {}),
       ...(needsHelp ? { needsHelp } : {}), ...(reason ? { reason } : {}) } });
     return true;
   }));
@@ -3079,7 +3081,8 @@ async function provision({ appId, testMode = false, deps }) {
       environmentClaim: previous.exists ? previous.data().environmentClaim || null : null,
       resources: ctx.resources,
     });
-    tx.update(ref, { buildStart: { state: 'started', at, ...(attemptId ? { attemptId } : {}) } });
+    tx.update(ref, { buildStart: { state: 'started', at: current.buildStart?.at ?? at,
+      ...(attemptId ? { attemptId } : {}), ...(env.GITHUB_RUN_ID ? { runId: env.GITHUB_RUN_ID } : {}) } });
     return 'claimed';
   });
   if (claimed === 'duplicate') {

@@ -1026,12 +1026,15 @@ test('a second GitHub dispatch of the same attempt cannot provision after the fi
   delete env.CONSOLE_PUBLIC_URL;
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   const initialFailure = fake.db.read('console_builds/a1');
+  const firstRunId = env.GITHUB_RUN_ID;
+  assert.equal(fake.db.read('applications/a1').buildStart.runId, firstRunId);
 
   env.CONSOLE_PUBLIC_URL = originalUrl;
   env.GITHUB_RUN_ID = '43';
   assert.equal(await guard(), false);
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.deepEqual(fake.db.read('console_builds/a1'), initialFailure);
+  assert.equal(fake.db.read('applications/a1').buildStart.runId, firstRunId);
   assert.equal(fake.state.project, null);
 });
 

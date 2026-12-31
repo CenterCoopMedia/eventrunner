@@ -63,7 +63,9 @@ async function githubFetch(fetch, label, path, options, retry) {
     throw Object.assign(new Error(`github ${label}: no answer`), { transient: transportError(error) });
   }
   if (!response.ok) {
-    throw Object.assign(new Error(`github ${label}: HTTP ${response.status}`), { transient: transientStatus(response.status) || rateLimitWait(response) !== null });
+    throw Object.assign(new Error(`github ${label}: HTTP ${response.status}`), {
+      status: response.status, transient: transientStatus(response.status) || rateLimitWait(response) !== null,
+    });
   }
   return response;
 }
@@ -90,10 +92,10 @@ async function installationToken({ appId, installationId, privateKey, repository
 /**
  * @param {{ env: Record<string, string|undefined>, privateKey: string,
  *           fetch: typeof globalThis.fetch, now?: () => number }} input
- * @returns {({ appId: string }) => Promise<void>} throws when it did not dispatch
+ * @returns {({ appId: string, attemptId?: string }) => Promise<string|null>}
  */
 function createStartBuild({ env, privateKey, fetch, now = Date.now, sleep }) {
-  return async function startBuild({ appId, attemptId, onRetry, onDispatched }) {
+  return async function startBuild({ appId, attemptId }) {
     const githubAppId = (env.CONSOLE_GITHUB_APP_ID || '').trim();
     const installationId = (env.CONSOLE_GITHUB_INSTALLATION_ID || '').trim();
     const repository = (env.CONSOLE_GITHUB_REPOSITORY || '').trim();
@@ -104,21 +106,23 @@ function createStartBuild({ env, privateKey, fetch, now = Date.now, sleep }) {
       appId: githubAppId, installationId, privateKey, repository, permissions: { actions: 'write' }, fetch, now, retry: { sleep },
     });
     const workflow = `/repos/${repository}/actions/workflows/${WORKFLOW}`;
-    const response = await githubFetch(fetch, 'dispatch', `${workflow}/dispatches`, {
-      method: 'POST',
-      headers: { ...GITHUB_HEADERS, 'X-GitHub-Api-Version': '2026-03-10', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({
-        ref: 'main',
-        inputs: { application_id: appId, ...(attemptId ? { attempt_id: attemptId } : {}), ...(env.CONSOLE_TEST_MODE === 'true' ? { test_mode: 'true' } : {}) },
-      }),
-    }, attemptId ? { sleep, onRetry } : undefined);
-    let runId = null;
-    if (response.status === 200) {
-      const id = (await response.json().catch(() => ({}))).workflow_run_id;
-      if (Number.isSafeInteger(id) && id > 0) runId = String(id);
+    let response;
+    try {
+      response = await githubFetch(fetch, 'dispatch', `${workflow}/dispatches`, {
+        method: 'POST',
+        headers: { ...GITHUB_HEADERS, 'X-GitHub-Api-Version': '2026-03-10', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          ref: 'main',
+          inputs: { application_id: appId, ...(attemptId ? { attempt_id: attemptId } : {}), ...(env.CONSOLE_TEST_MODE === 'true' ? { test_mode: 'true' } : {}) },
+        }),
+      });
+    } catch (err) {
+      if (err.status >= 400 && err.status < 500 && err.status !== 408) throw err;
+      return null;
     }
-    if (onDispatched) onDispatched(runId && `https://github.com/${repository}/actions/runs/${runId}`);
-    return runId;
+    if (response.status !== 200) return null;
+    const id = (await response.json().catch(() => null))?.workflow_run_id;
+    return Number.isSafeInteger(id) && id > 0 ? String(id) : null;
   };
 }
 
@@ -132,9 +136,8 @@ async function afterStart(log, what, step) {
 }
 
 /**
- * Start the build and record the outcome on the request. A failed start never
- * throws: it is flagged for the review queue, audited and sent to operators,
- * and an operator can then retry (buildRetry.cjs).
+ * A rejected start is audited and sent to operators. An unresolved start
+ * keeps its attempt ID for the workflow run lookup.
  *
  * @param {object} deps needs db, startBuild, now, log, and what notifyOperators needs
  * @param {{ orgId: string, appId: string, eventName: string, by?: string, attemptId?: string }} input
@@ -143,20 +146,11 @@ async function afterStart(log, what, step) {
 async function runStartBuild(deps, { orgId, appId, eventName, by = 'console', attemptId }) {
   const { db, startBuild, now, log } = deps;
   const ref = db.collection('applications').doc(appId);
-  let retry;
-  let runUrl;
-  const alert = (kind, problem, runUrl) => afterStart(log, 'the build alert', async () => {
-    const app = (await ref.get()).data();
-    await notifyOperators(deps, {
-      orgId, appId, eventName, site: app && siteNameOf(app), kind, failedStep: 'dispatch', problem, runUrl,
-      attempt: retry?.attempt, attempts: retry?.attempts,
-    });
-  });
   const recordStart = (buildStart) => {
     if (!attemptId) return ref.update({ buildStart }).then(() => true);
     return db.runTransaction(async (tx) => {
       const current = (await tx.get(ref)).data()?.buildStart;
-      if (current?.attemptId !== attemptId || !['pending', 'started'].includes(current.state) || current.runId) return false;
+      if (current?.attemptId !== attemptId || current.state === 'failed' || current.runId) return false;
       const build = await tx.get(db.collection(BUILD_COLLECTION).doc(appId));
       if (build.data()?.attemptId === attemptId) return false;
       tx.update(ref, { buildStart: { ...buildStart, at: current.at, attemptId } });
@@ -170,32 +164,32 @@ async function runStartBuild(deps, { orgId, appId, eventName, by = 'console', at
     // Clear buildsPaused when the incident is repaired; absent means enabled.
     const settings = await db.collection('console_config').doc('settings').get();
     if (settings.data()?.buildsPaused === true) throw new Error('New builds are paused. Retry after the operator resumes builds.');
-    runId = await startBuild({
-      orgId, appId, ...(attemptId ? { attemptId } : {}),
-      onRetry: async (progress) => {
-        retry = progress;
-        await afterStart(log, 'recording retry progress', () => recordStart({ state: 'pending', at: new Date(now()), retrying: true }));
-        await alert('build-retrying', progress.reason);
-      },
-      onDispatched: (url) => { runUrl = url; },
-    });
+    runId = await startBuild({ orgId, appId, ...(attemptId ? { attemptId } : {}) });
   } catch (err) {
     log.error('console build start: the build did not start', appId, err);
     const at = new Date(now());
     let recorded = true;
     await afterStart(log, 'recording the failure', async () => {
-      recorded = await recordStart({ state: 'failed', at, needsHelp: true });
+      recorded = await recordStart({ state: 'failed', at, needsHelp: true, rejected: true });
     });
     if (!recorded) return true;
     await afterStart(log, 'auditing the failure', () => db.collection('console_audit').doc().create({
       action: 'build-start-failed', appId, by, at,
     }));
-    await alert('build-failed', err.message);
+    await afterStart(log, 'the build alert', async () => {
+      const app = (await ref.get()).data();
+      await notifyOperators(deps, {
+        orgId, appId, eventName, site: app && siteNameOf(app), kind: 'build-failed', failedStep: 'dispatch', problem: err.message,
+      });
+    });
+    return false;
+  }
+  if (runId === null) {
+    await afterStart(log, 'recording the unresolved start', () => recordStart({ state: 'unresolved', at: new Date(now()) }));
     return false;
   }
   await afterStart(log, 'recording the start', () => recordStart({ state: 'started', at: new Date(now()),
     ...(typeof runId === 'string' && /^\d+$/.test(runId) ? { runId } : {}) }));
-  if (retry) await alert('build-recovered', '', runUrl);
   return true;
 }
 

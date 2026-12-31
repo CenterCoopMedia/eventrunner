@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { CONSOLE_BUILD_PHASES } = require('shared/consoleRequest');
-const { canRetryBuild, reportSilentBuilds, retryBuild } = require('./buildRetry.cjs');
+const { canRetryBuild, reconcileBuildRuns, retryBuild } = require('./buildRetry.cjs');
 const { buildForClient } = require('./buildState.cjs');
 const { getApplicationForReview } = require('./reviewQueue.cjs');
 const { NOW, ana, application, deps, ops, seeded } = require('./fakeReview.cjs');
@@ -58,20 +58,6 @@ test('a paused build saves a failed start without dispatch, and can retry after 
   assert.equal(started.length, 1);
 });
 
-test('a run that never reported can be retried after an hour, and not before', () => {
-  const at = Date.parse('2026-11-04T12:00:00Z');
-  const started = (ago) => ({ status: 'approved', buildStart: { state: 'started', at: new Date(at - ago) } });
-  const hour = 60 * 60 * 1000;
-  assert.equal(canRetryBuild(started(hour - 1), null, at), false);
-  assert.equal(canRetryBuild(started(hour + 1), null, at), true);
-  assert.equal(canRetryBuild(started(hour + 1), { state: 'queued' }, at), true);
-  // A function that died between the commit and the start leaves it pending.
-  const pending = (ago) => ({ status: 'approved', buildStart: { state: 'pending', at: new Date(at - ago) } });
-  assert.equal(canRetryBuild(pending(hour - 1), null, at), false);
-  assert.equal(canRetryBuild(pending(hour + 1), null, at), true);
-  assert.equal(canRetryBuild(started(hour + 1), { state: 'running' }, at), false);
-});
-
 test('an operator can retry a build that did not start', async () => {
   const { db, deps: d, started } = setup();
   const result = await retryBuild(d, { body: { appId: 'a1' }, user: ops });
@@ -82,16 +68,23 @@ test('an operator can retry a build that did not start', async () => {
   assert.deepEqual(audit.map((a) => [a.action, a.by]), [['build-retried', 'ops']]);
 });
 
-test('an operator can retry a run that failed while building, and a second click does nothing', async () => {
+test('two simultaneous retry requests claim one new attempt', async () => {
   const { db, deps: d, started } = setup({
     app: { status: 'building', buildStart: { state: 'started', at: new Date(NOW - 1000) } },
     record: FAILED_RECORD,
   });
-  await retryBuild(d, { body: { appId: 'a1' }, user: ops });
+  const originalTransaction = db.runTransaction.bind(db);
+  let previousTransaction = Promise.resolve();
+  db.runTransaction = (fn) => {
+    const result = previousTransaction.then(() => originalTransaction(fn));
+    previousTransaction = result.catch(() => {});
+    return result;
+  };
+  const request = { body: { appId: 'a1' }, user: ops };
+  const results = await Promise.all([retryBuild(d, request), retryBuild(d, request)]);
+  assert.deepEqual(results.map(({ body }) => body), [{ started: true }, { started: false, stillBuilding: true }]);
   assert.equal(started.length, 1);
   assert.equal(db.read('console_builds/a1').state, 'queued');
-  assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ops })).body, { started: false, stillBuilding: true });
-  assert.equal(started.length, 1);
 });
 
 test('waiting preserves safe progress without failure or silent-run notices', async () => {
@@ -105,7 +98,7 @@ test('waiting preserves safe progress without failure or silent-run notices', as
   assert.ok(!JSON.stringify(client).includes('private certificate detail'));
   assert.ok(!JSON.stringify(client).includes('github.example'));
   const { deps: d } = setup({ app, record: WAITING_RECORD });
-  assert.deepEqual(await reportSilentBuilds({ ...d, now: () => NOW + 7 * 60 * 60 * 1000 }), { flagged: [], failed: [] });
+  assert.deepEqual(await reconcileBuildRuns(d), { flagged: [], failed: [] });
   assert.ok(!d.mailer.sent.some((mail) => mail.status === 'build-failed'));
 });
 
@@ -176,37 +169,59 @@ test('exhausted automatic dispatch retries alert hosting and stop offering Owner
   assert.equal(d.mailer.sent.filter((mail) => mail.noticeKind === 'build-failed').length, 1);
 });
 
-test('a stale-looking run keeps its claim until GitHub confirms that run ended', async () => {
-  const hour = 60 * 60 * 1000;
-  const at = new Date(NOW - 7 * hour);
+const provisionRun = (overrides = {}) => ({ id: 123, status: 'completed', conclusion: 'failure', event: 'workflow_dispatch',
+  path: '.github/workflows/provision-client.yml', display_title: 'Provision a1 [attempt attempt-1]', head_branch: 'main',
+  html_url: 'https://github.com/owner/repo/actions/runs/123', ...overrides });
+
+test('a saved run ends on the first terminal result even while still queued', async () => {
+  const at = new Date(NOW);
   const { db, deps: d } = setup({
-    app: { status: 'building', buildStart: { state: 'started', attemptId: 'attempt-1', at } },
-    record: { state: 'running', runUrl: 'https://github.example/actions/runs/123', startedAt: at },
+    app: { buildStart: { state: 'started', attemptId: 'attempt-1', runId: '123', at } },
+    record: { state: 'queued', runUrl: 'https://github.com/owner/repo/actions/runs/99', attemptId: 'old' },
   });
-  const report = (status) => reportSilentBuilds({ ...d, provisionRuns: { get: async (id) => {
+  d.mailer = fakeMailer();
+  const report = (overrides) => reconcileBuildRuns({ ...d, provisionRuns: { repository: 'owner/repo', get: async (id) => {
     assert.equal(id, '123');
-    return { status, path: '.github/workflows/provision-client.yml', display_title: 'Provision a1 [attempt attempt-1]', head_branch: 'main' };
+    return provisionRun(overrides);
   } } });
-  assert.deepEqual((await report('in_progress')).flagged, []);
+  assert.deepEqual(await report({ status: 'queued', conclusion: null }), { flagged: [], failed: [] });
   assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ana })).body, { started: false, stillBuilding: true });
-  assert.deepEqual((await report('completed')).flagged, ['a1']);
-  assert.equal(db.read('console_builds/a1').state, 'failed');
+  assert.deepEqual(await report(), { flagged: ['a1'], failed: [] });
+  assert.deepEqual(await report(), { flagged: [], failed: [] });
+  assert.equal(d.mailer.sent.filter((mail) => mail.problem?.includes('recorded failure')).length, 2);
+  assert.equal(db.read('applications/a1').status, 'approved');
   assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ana })).body, { started: true });
 });
 
-test('a pending attempt with no recorded run is recovered by its exact GitHub title', async () => {
+test('an unanswered start remains unresolved until its matching run appears', async () => {
   const attemptId = 'attempt-1';
   const { db, deps: d, started } = setup({ app: { buildStart: { state: 'pending', at: new Date(NOW), attemptId } } });
-  const reconcile = (runs) => reportSilentBuilds({ ...d, provisionRuns: { async findProvisionRuns(title, since) {
+  const reconcile = (runs) => reconcileBuildRuns({ ...d, provisionRuns: { async findProvisionRuns(title, since) {
     assert.equal(title, 'Provision a1 [attempt attempt-1]');
     assert.equal(since, new Date(NOW).toISOString());
     return runs;
   } } });
-  assert.deepEqual((await reconcile([{ status: 'queued' }])).flagged, []);
-  assert.deepEqual(started, []);
   assert.deepEqual((await reconcile([])).flagged, []);
-  assert.deepEqual(started, [{ orgId: 'o1', appId: 'a1', attemptId }]);
-  assert.equal(db.read('applications/a1').buildStart.attemptId, attemptId);
+  assert.equal(db.read('applications/a1').buildStart.state, 'unresolved');
+  assert.deepEqual((await reconcile([provisionRun(), provisionRun({ id: 124 })])).flagged, []);
+  assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ops })).body, { started: false, stillBuilding: true });
+  assert.deepEqual(started, []);
+  assert.deepEqual(await reconcile([provisionRun({ status: 'queued', conclusion: null })]), { flagged: [], failed: [] });
+  assert.deepEqual(db.read('applications/a1').buildStart, { state: 'started', at: new Date(NOW), attemptId, runId: '123' });
+});
+
+test('a late GitHub result cannot finish a newer attempt', async () => {
+  const at = new Date(NOW);
+  const { db, deps: d } = setup({ app: { buildStart: { state: 'started', at, attemptId: 'attempt-1', runId: '123' } } });
+  const newer = { state: 'started', attemptId: 'attempt-2', at, runId: '456' };
+  const result = await reconcileBuildRuns({ ...d, provisionRuns: { async get(id) {
+    assert.equal(id, '123');
+    await db.doc('applications/a1').update({ buildStart: newer });
+    return provisionRun();
+  } } });
+  assert.deepEqual(result, { flagged: [], failed: [] });
+  assert.deepEqual(db.read('applications/a1').buildStart, newer);
+  assert.deepEqual(db.paths('console_audit/'), []);
 });
 
 for (const [name, setting] of [
@@ -275,52 +290,21 @@ test('a retry on a connection that can only fail again asks to reconnect first',
   }
 });
 
-test('a record stuck at running can be retried once no run can still be alive', async () => {
-  const at = NOW;
-  const hour = 60 * 60 * 1000;
-  const app = { status: 'building', buildStart: { state: 'started', at: new Date(at - 7 * hour) } };
-  const running = (ago) => ({ state: 'running', startedAt: new Date(at - ago) });
-  assert.equal(canRetryBuild(app, running(5.5 * hour), at), false);
-  assert.equal(canRetryBuild(app, running(6 * hour + 1), at), true);
-
-  const { deps: d, started } = setup({ app: { status: 'building', buildStart: app.buildStart }, record: running(7 * hour) });
-  assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ana })).body, { started: true });
-  assert.equal(started.length, 1);
-});
-
-test('the watch job alerts operators once about a run that went silent, and leaves the rest', async () => {
-  const hour = 60 * 60 * 1000;
-  const silent = { status: 'approved', buildStart: { state: 'started', at: new Date(NOW - 2 * hour) } };
+test('the workflow claim identifies the running build and a missing GitHub result leaves it running', async () => {
+  const at = new Date(NOW);
   const { db, deps: d } = setup({
-    app: silent,
-    extra: {
-      'applications/a2': application({ status: 'approved', buildStart: { state: 'started', at: new Date(NOW - 1000) } }),
-      'applications/a3': application({ status: 'building', buildStart: { state: 'started', at: new Date(NOW - 7 * hour) } }),
-      'console_builds/a3': { state: 'running', startedAt: new Date(NOW - 7 * hour) },
-      'applications/a4': application({ status: 'building', buildStart: { state: 'failed', at: new Date(NOW - 7 * hour) } }),
-      'applications/a5': application({ status: 'ready', buildStart: { state: 'started', at: new Date(NOW - 7 * hour) } }),
-    },
+    app: { status: 'building', buildStart: { state: 'started', at, attemptId: 'attempt-1' } },
+    record: { state: 'running', attemptId: 'attempt-1', runUrl: provisionRun().html_url, startedAt: at },
   });
-  d.mailer = fakeMailer();
-  const first = await reportSilentBuilds(d);
-  assert.deepEqual(first, { flagged: ['a1', 'a3'], failed: [] });
-  assert.equal(db.read('applications/a1').buildStart.state, 'failed');
-  assert.equal(db.read('applications/a2').buildStart.state, 'started');
-  assert.equal(d.mailer.sent.filter((m) => m.kind === 'status').length, 0);
-  assert.equal(d.mailer.sent.filter((m) => m.problem?.includes('without reporting')).length, 4);
-  const sent = d.mailer.sent.length;
-  assert.ok(db.paths('console_audit/').some((p) => db.read(p).action === 'build-went-silent'));
-
-  assert.deepEqual(await reportSilentBuilds(d), { flagged: [], failed: [] });
-  assert.equal(d.mailer.sent.length, sent);
-});
-
-test('an acceptance whose function died can be retried after an hour', () => {
-  const at = Date.parse('2026-11-04T12:00:00Z');
-  const pending = (ago) => ({ status: 'approved', buildStart: { state: 'pending', at: new Date(at - ago) } });
-  const hour = 60 * 60 * 1000;
-  assert.equal(canRetryBuild(pending(hour - 1), null, at), false);
-  assert.equal(canRetryBuild(pending(hour + 1), null, at), true);
+  const report = (get) => reconcileBuildRuns({ ...d, provisionRuns: { repository: 'owner/repo', get } });
+  assert.deepEqual(await report(async () => { throw new Error('HTTP 404'); }), { flagged: [], failed: ['a1'] });
+  assert.equal(db.read('console_builds/a1').state, 'running');
+  assert.deepEqual(await report(async (id) => {
+    assert.equal(id, '123');
+    return provisionRun({ conclusion: 'success' });
+  }), { flagged: ['a1'], failed: [] });
+  assert.equal(db.read('console_builds/a1').state, 'failed');
+  assert.equal(db.read('applications/a1').status, 'building');
 });
 
 test('a client hears only that the build failed and whether the ticket account is why', () => {
@@ -379,11 +363,11 @@ test('client progress counts known completed steps once and distinguishes a dela
 
 test('a queued retry has no completed work from the old run and a new safe observation time', () => {
   const at = new Date(NOW);
-  const progress = buildForClient({ status: 'building', buildStart: { state: 'pending', at, retrying: true } }, {
+  const progress = buildForClient({ status: 'building', buildStart: { state: 'pending', at } }, {
     state: 'queued', startedAt: new Date(NOW - 60_000), steps: [{ id: 'project', state: 'done' }],
   }, NOW);
   assert.deepEqual(progress, { failed: false, needsReconnect: false, current: null, done: 0, total: buildStepCount, step: 0,
-    phrase: 'Starting the build', startedAt: at.toISOString(), elapsedMinutes: 0, retrying: true, delayed: false });
+    phrase: 'Starting the build', startedAt: at.toISOString(), elapsedMinutes: 0, delayed: false });
 });
 
 test('the review page gets the record and whether it can be retried', async () => {
@@ -401,5 +385,5 @@ test('the review page gets the record and whether it can be retried', async () =
 test('a live run wins over a failed start flag', () => {
   const app = { status: 'approved', buildStart: { state: 'failed', at: new Date(NOW - 1000) } };
   assert.equal(canRetryBuild(app, { state: 'running', startedAt: new Date(NOW - 1000) }, NOW), false);
-  assert.equal(canRetryBuild(app, { state: 'running', startedAt: new Date(NOW - 7 * 60 * 60 * 1000) }, NOW), true, 'a run this old is gone');
+  assert.equal(canRetryBuild(app, { state: 'running', startedAt: new Date(NOW - 7 * 60 * 60 * 1000) }), false);
 });

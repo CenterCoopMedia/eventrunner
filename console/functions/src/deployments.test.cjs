@@ -13,7 +13,7 @@ function setup(status = 'building') {
   });
   const deployments = { repository: 'owner/repo',
     list: async (page = 1) => { calls.push(['list', page]); return { runs: [{ id: '9', status: 'completed', conclusion: 'success', clients: ['nclocal'] }], nextPage: 2 }; },
-    get: async () => ({ path: '.github/workflows/provision-client.yml', display_title: 'Provision a1', head_branch: 'main', created_at: new Date(NOW).toISOString() }),
+    get: async (id) => ({ id, event: 'workflow_dispatch', path: '.github/workflows/provision-client.yml', display_title: 'Provision a1', head_branch: 'main', created_at: new Date(NOW).toISOString() }),
     stop: async (id) => { calls.push(['stop', id]); },
     stopChildren: async (options) => { calls.push(['children', options]); },
     redeploy: async (environment) => { calls.push(['redeploy', environment]); },
@@ -84,14 +84,29 @@ test('stop requires confirmation and the exact recorded parent, then stops paren
 
 test('an unrelated workflow or incomplete cancellation never reports success or cancels children', async () => {
   const d = setup();
+  const parent = d.deployments.get;
   d.deployments.get = async () => ({ path: '.github/workflows/deploy.yml', display_title: 'Provision a1', head_branch: 'main' });
   await assert.rejects(stopBuild(d, { user: ops, body: { appId: 'a1', confirm: true, runId: '42' } }), { status: 409 });
   assert.deepEqual(d.calls, []);
-  d.deployments.get = async () => ({ path: '.github/workflows/provision-client.yml', display_title: 'Provision a1', head_branch: 'main' });
+  d.deployments.get = parent;
   d.deployments.stop = async () => { throw new Error('still stopping'); };
   await assert.rejects(stopBuild(d, { user: ops, body: { appId: 'a1', confirm: true, runId: '42' } }), /still stopping/);
   assert.deepEqual(d.calls, []);
   assert.equal(d.db.paths('console_audit/').length, 0);
+});
+
+test('a queued build can be stopped by its saved run ID before it writes progress', async () => {
+  const d = setup();
+  await d.db.doc('applications/a1').update({ buildStart: { state: 'started', attemptId: 'new-attempt', runId: '84' } });
+  await d.db.doc('console_builds/a1').update({ state: 'queued', attemptId: 'old-attempt' });
+  const parent = d.deployments.get;
+  d.deployments.get = async (id) => ({ ...await parent(id), display_title: 'Provision a1 [attempt new-attempt]' });
+  const { body } = await listDeployments(d, { user: ops });
+  assert.equal(body.sites[0].canStop, true);
+  assert.equal(body.sites[0].build.runUrl, 'https://github.com/owner/repo/actions/runs/84');
+  await assert.rejects(stopBuild(d, { user: ops, body: { appId: 'a1', confirm: true, runId: '42' } }), { status: 409 });
+  await stopBuild(d, { user: ops, body: { appId: 'a1', confirm: true, runId: '84' } });
+  assert.deepEqual(d.calls.slice(1), [['stop', '84'], ['children', { environment: 'nclocal', parentId: '84', after: new Date(NOW).toISOString() }]]);
 });
 
 test('redeploy targets the recorded environment of a built site, suppresses duplicate dispatch and refuses stale controls', async () => {

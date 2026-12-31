@@ -12,7 +12,7 @@ const { requestTitle } = require('./answers.cjs');
 const { ConsoleError } = require('./http.cjs');
 const { randomUUID } = require('node:crypto');
 const { isOperator, readMember, toIso } = require('./access.cjs');
-const { BUILD_COLLECTION, RETRY_STATUSES, buildWentSilent, canRetryBuild, readBuild } = require('./buildState.cjs');
+const { BUILD_COLLECTION, RETRY_STATUSES, canRetryBuild, currentBuildRunId, readBuild } = require('./buildState.cjs');
 const { notifyOperators } = require('./applicationStatus.cjs');
 const { connectionProblem } = require('./connectionState.cjs');
 const { takeSlotIn } = require('./rateLimit.cjs');
@@ -56,8 +56,8 @@ async function requireRetrier(db, app, user) {
 }
 
 /** @throws {ConsoleError} 409 when this request cannot be built again now */
-function refuseRetry(app, build, at, testMode) {
-  if (!canRetryBuild(app, build, at)) {
+function refuseRetry(app, build, testMode) {
+  if (!canRetryBuild(app, build)) {
     throw new ConsoleError(409, 'not-retryable', 'This build has not failed. Reload the page to see it.');
   }
   // A run on this connection can only fail again: the account is gone, in test mode, or being changed.
@@ -88,12 +88,12 @@ async function retryBuild(deps, { body, user }) {
     const data = snap.data();
     const build = buildSnap.data();
     if (RETRY_STATUSES.includes(data.status)) {
-      if (!canRetryBuild(data, build, now()) && (build?.state === 'running' || ['pending', 'started'].includes(data.buildStart?.state))) {
+      if (!canRetryBuild(data, build) && (build?.state === 'running' || data.buildStart)) {
         return { body: { started: false, stillBuilding: true } };
       }
       if (!operator && data.buildStart?.needsHelp) return { body: { started: false, needsHelp: true } };
     }
-    refuseRetry(data, build, now(), testMode);
+    refuseRetry(data, build, testMode);
     if (!operator) {
       await takeSlotIn(tx, db, {
         key: `retry-build-${user.uid}`,
@@ -115,42 +115,42 @@ async function retryBuild(deps, { body, user }) {
     { log: console, now, ...deps },
     { orgId: app.orgId, appId, eventName: requestTitle(reviewedAnswers(app)), by: user.uid, attemptId },
   );
-  const needsHelp = !started && (await ref.get()).data()?.buildStart?.needsHelp === true;
-  return { body: { started, ...(needsHelp ? { needsHelp } : {}) } };
+  if (started) return { body: { started } };
+  const start = (await ref.get()).data()?.buildStart;
+  return { body: { started, ...(start && start.state !== 'failed' ? { stillBuilding: true } : {}), ...(start?.needsHelp ? { needsHelp: true } : {}) } };
 }
 
-/** Flag one silent request in a transaction, so two runs of the job tell people once. @returns {Promise<boolean>} whether this call flagged it */
-function runIdentity(app, build) {
-  return build?.state === 'running' ? build.runUrl?.match(/\/actions\/runs\/(\d+)$/)?.[1] : app.buildStart?.runId;
-}
-
-async function flagSilentBuild(db, appId, at, observed) {
+async function saveRunObservation(db, appId, at, { attemptId, previousRunId, run, repository }) {
   const ref = applicationRef(db, appId);
   const buildRef = db.collection(BUILD_COLLECTION).doc(appId);
   return db.runTransaction(async (tx) => {
     const [snap, buildSnap] = await Promise.all([tx.get(ref), tx.get(buildRef)]);
     const app = snap.data();
     const build = buildSnap.data();
-    if (!app || !RETRY_STATUSES.includes(app.status) || app.buildStart?.state === 'failed'
-      || ['failed', 'waiting', 'done'].includes(build?.state)) return false;
-    if (!observed.attemptId && !buildWentSilent(app, build, at)) return false;
-    if (app.buildStart?.attemptId !== observed.attemptId || runIdentity(app, build) !== observed.runId) return false;
+    if (!app || !RETRY_STATUSES.includes(app.status) || canRetryBuild(app, build)) return false;
+    if (app.buildStart?.attemptId !== attemptId || currentBuildRunId(app, build, repository) !== previousRunId) return false;
+    if (!run && app.buildStart?.state === 'unresolved') return false;
+    const ended = run?.status === 'completed' && Boolean(run.conclusion);
+    const state = ended ? 'failed' : run ? 'started' : 'unresolved';
+    const startedAt = app.buildStart?.at ?? build?.startedAt ?? new Date(at);
+    tx.update(ref, { buildStart: { state, at: startedAt, ...(attemptId ? { attemptId } : {}), ...(run ? { runId: String(run.id) } : {}) } });
+    if (!ended) return false;
     const when = new Date(at);
-    tx.update(ref, { buildStart: { ...app.buildStart, state: 'failed', at: when } });
     if (build?.state === 'running') tx.update(buildRef, { state: 'failed', finishedAt: when, updatedAt: when });
-    tx.create(db.collection('console_audit').doc(), { action: 'build-went-silent', appId, by: 'build-watch', at: when });
+    tx.create(db.collection('console_audit').doc(), {
+      action: 'build-run-ended', appId, by: 'build-watch', at: when, runId: String(run.id), conclusion: run.conclusion,
+    });
     return true;
   });
 }
 
 /**
- * The scheduled job for runs that cannot report: one that fails before it signs
- * in to Google Cloud writes nothing, and a lost runner stays `running`.
- * Flag the request and alert the hosting team once per attempt.
+ * Recover the run ID after a lost reply, and accept GitHub's result when the
+ * workflow ended without writing its own result to Firestore.
  *
  * @returns {Promise<{ flagged: string[], failed: string[] }>}
  */
-async function reportSilentBuilds(deps) {
+async function reconcileBuildRuns(deps) {
   const { db, provisionRuns, now = Date.now, log = console } = deps;
   const at = now();
   const flagged = [];
@@ -161,41 +161,41 @@ async function reportSilentBuilds(deps) {
       try {
         const app = doc.data();
         const build = await readBuild((r) => r.get(), db, doc.id);
+        if (canRetryBuild(app, build)) continue;
         const attemptId = app.buildStart?.attemptId;
-        const runId = runIdentity(app, build);
-        let observedRunUrl;
-        const notice = { orgId: app.orgId, appId: doc.id, eventName: requestTitle(reviewedAnswers(app)) };
-        if (attemptId && !runId && ['pending', 'started'].includes(app.buildStart.state) && (!build || build.state === 'queued')) {
-          const runs = await provisionRuns.findProvisionRuns(provisionRunTitle(doc.id, attemptId), toIso(app.buildStart.at));
-          if (runs.length === 0) {
-            await runStartBuild({ log, now, ...deps }, { ...notice, attemptId, by: 'build-watch' });
-            continue;
-          }
-          if (runs.some((run) => run.status !== 'completed')) continue;
-          observedRunUrl = runs[0].html_url;
+        const repository = provisionRuns?.repository;
+        const runId = currentBuildRunId(app, build, repository);
+        if (!runId && !attemptId) continue;
+        const title = provisionRunTitle(doc.id, attemptId);
+        const since = toIso(app.buildStart?.at);
+        let run;
+        if (runId) {
+          run = await provisionRuns.get(runId);
+          if (String(run.id) !== runId || !matchesProvisionRun(run, title) || run.status !== 'completed' || !run.conclusion) continue;
         } else {
-          if (!buildWentSilent(app, build, at)) continue;
-          if (attemptId) {
-            if (!runId) continue;
-            const run = await provisionRuns.get(runId);
-            if (run.status !== 'completed' || run.path !== '.github/workflows/provision-client.yml'
-              || run.display_title !== provisionRunTitle(doc.id, attemptId) || run.head_branch !== 'main') continue;
-            observedRunUrl = run.html_url;
-          }
+          if (!since) continue;
+          const runs = await provisionRuns.findProvisionRuns(title, since);
+          if (runs.length === 1 && matchesProvisionRun(runs[0], title) && Number.isSafeInteger(runs[0].id) && runs[0].id > 0) run = runs[0];
         }
-        if (!(await flagSilentBuild(db, doc.id, at, { attemptId, runId }))) continue;
+        if (!(await saveRunObservation(db, doc.id, at, { attemptId, previousRunId: runId, run, repository }))) continue;
+        const notice = { orgId: app.orgId, appId: doc.id, eventName: requestTitle(reviewedAnswers(app)) };
         flagged.push(doc.id);
         await notifyOperators({ log, ...deps }, { ...notice, site: siteNameOf(app), kind: 'build-run-failed',
           failedStep: build?.state === 'running' ? build.steps?.at(-1)?.id : 'dispatch',
-          runUrl: observedRunUrl || (build?.state === 'running' ? build.runUrl : null),
-          problem: 'The run stopped without reporting. Read the run log.' });
+          runUrl: run.html_url,
+          problem: `GitHub recorded ${run.conclusion} before the build reported its result. Read the run log.` });
       } catch (err) {
         failed.push(doc.id);
-        log.error('console could not report a silent build', doc.id, err);
+        log.error('console could not reconcile the build run', doc.id, err);
       }
     }
   }
   return { flagged, failed };
 }
 
-module.exports = { BUILD_COLLECTION, canRetryBuild, readBuild, readableBuild, reportSilentBuilds, retryBuild };
+function matchesProvisionRun(run, title) {
+  return run?.path?.split('@')[0] === '.github/workflows/provision-client.yml'
+    && run.display_title === title && run.head_branch === 'main' && run.event === 'workflow_dispatch';
+}
+
+module.exports = { BUILD_COLLECTION, canRetryBuild, matchesProvisionRun, readBuild, readableBuild, reconcileBuildRuns, retryBuild };

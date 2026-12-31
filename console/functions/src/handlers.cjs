@@ -51,7 +51,7 @@ const {
   createSignupLink, getSignupLink, listSignupLinks, redeemSignupLink, revokeSignupLink,
 } = require('./signupLinks.cjs');
 const { createStartBuild } = require('./buildDispatch.cjs');
-const { reportSilentBuilds, retryBuild } = require('./buildRetry.cjs');
+const { reconcileBuildRuns, retryBuild } = require('./buildRetry.cjs');
 const { deploymentHistory, listDeployments, redeploySite, stopBuild } = require('./deployments.cjs');
 const { createDeploymentRuns } = require('./deploymentRuns.cjs');
 const { checkSiteHealth } = require('./siteHealth.cjs');
@@ -152,7 +152,7 @@ const SITE_ENDPOINTS = Object.freeze({
 /** Scheduled jobs: not HTTP, so no Hosting rewrite. */
 const SCHEDULED = Object.freeze({
   runApplicationRetention: { job: runRetention, schedule: RETENTION_SCHEDULE, connect: true },
-  runBuildWatch: { job: reportSilentBuilds, schedule: BUILD_WATCH_SCHEDULE, mail: true, inspectRun: true },
+  runBuildWatch: { job: reconcileBuildRuns, schedule: BUILD_WATCH_SCHEDULE, mail: true, inspectRun: true },
   runSiteHealth: { job: checkSiteHealth, schedule: 'every 15 minutes', mail: true, timeoutSeconds: 540 },
   // GitHub's cron drops most frequent runs, so Cloud Scheduler starts these (workflowDispatch.cjs).
   runEmailReconcileDispatch: { job: startEmailReconcile, schedule: 'every 10 minutes', github: true },
@@ -432,7 +432,6 @@ function buildHandlers({ startBuild } = {}) {
         ...(spec.github ? { dispatchWorkflow: workflowDispatcher() } : {}),
         ...(spec.inspectRun ? {
           provisionRuns: createDeploymentRuns({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch, permissions: { actions: 'read' } }),
-          startBuild: buildStarter(),
         } : {}),
       });
     });
