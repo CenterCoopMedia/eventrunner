@@ -276,6 +276,22 @@ test('a transient copy failure retries the accepted version without another acce
   assert.equal(mailer.sent.filter((mail) => mail.kind === 'operator').length, 2);
 });
 
+test('an operator who is an Owner of the site gets one email when the build starts', async () => {
+  const db = ready({ 'console_config/operators': { emails: ['Ana@Example.org', 'ops@ccm.example'] } });
+  const mailer = fakeMailer();
+  await accept(deps(db, { mailer }));
+  assert.ok(mailer.sent.some((m) => m.kind === 'status' && m.to === 'ana@example.org'));
+  assert.deepEqual(mailer.sent.filter((m) => m.noticeKind === 'started').map((m) => m.to), ['ops@ccm.example']);
+});
+
+test('an operator whose Owners email failed still gets the operators email', async () => {
+  const db = ready({ 'console_config/operators': { emails: ['ana@example.org', 'ops@ccm.example'] } });
+  const mailer = fakeMailer();
+  mailer.sendStatusChange = async () => { throw new Error('provider down'); };
+  await accept(deps(db, { mailer }));
+  assert.deepEqual(mailer.sent.filter((m) => m.noticeKind === 'started').map((m) => m.to), ['ana@example.org', 'ops@ccm.example']);
+});
+
 test('a failed start still accepts: the client is told through the status, not an error', async () => {
   const db = ready();
   const mailer = fakeMailer();

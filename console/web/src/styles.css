@@ -372,6 +372,11 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
 .decision h3 { margin-top: 0; }
 
 .console-loading { display: flex; align-items: flex-start; gap: var(--space-sm); color: rgb(var(--ink-muted)); }
+/* What follows a part that is still loading shows once its place is known. A
+   slow load shows it anyway, so a reader who waits can ask for help. */
+.page > .help-line:only-child,
+:is(.page, .step-body):has(.console-loading:is([data-loading-stage="initial"], [data-loading-stage="active"])) > :is(.help-line, .console-feedback-actions) { visibility: hidden; }
+.step-body form > .console-loading { margin-top: 0; }
 .console-loading-indicator { display: inline-flex; flex: none; }
 .console-loading[data-loading-stage="initial"] .console-loading-indicator { visibility: hidden; }
 .console-loading-copy { display: grid; gap: 0.25rem; min-width: 0; }

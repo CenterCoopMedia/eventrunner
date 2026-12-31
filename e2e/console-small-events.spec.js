@@ -206,3 +206,29 @@ test('a phone keeps the tapped field during a save and takes a pasted address wh
   expect(await paste(`${'c'.repeat(1100)}@example.org`)).toBe(true);
   await context.close();
 });
+
+test('loading a setup step moves nothing on the page', async ({ page }) => {
+  await page.addInitScript(() => {
+    globalThis.shifts = 0;
+    new globalThis.PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) globalThis.shifts += entry.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await page.setViewportSize({ width: 390, height: 780 });
+  await serve(page);
+  await page.goto(`${origin}${SETUP}/site`);
+  await page.getByRole('radio', { name: /^A conference/ }).check();
+  await expect(page.getByRole('status')).toHaveText('Saved.');
+  // Slow enough that the loading line paints before each answer.
+  await page.route('**/api/**', async (route) => {
+    await new Promise((resolve) => { setTimeout(resolve, 500); });
+    await route.fallback();
+  });
+  for (const [step, ready] of [['event', 'Event name'], ['web-address', 'Name'], ['team', 'Email address']]) {
+    await page.goto(`${origin}${SETUP}/${step}`);
+    await expect(page.getByLabel(ready, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Next:/ })).toBeVisible();
+    await expect(page.getByText('Need a hand?')).toBeVisible();
+    expect(await page.evaluate(() => globalThis.shifts), step).toBe(0);
+  }
+});

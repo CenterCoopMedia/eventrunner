@@ -68,14 +68,15 @@ async function sendAll(log, sends) {
   return allSent;
 }
 
-/** Email the Owners that the status changed. */
-async function notifyOwners({ db, mailer, log, publicUrl }, { orgId, appId, status, eventName, note = null, adminLink = null }) {
+/** Email the Owners that the status changed. `onSent` hears each address whose email went out. */
+async function notifyOwners({ db, mailer, log, publicUrl }, { orgId, appId, status, eventName, note = null, adminLink = null, onSent }) {
   const organizationName = (await db.collection('organizations').doc(orgId).get()).data().name;
   const link = statusLink(publicUrl, orgId, appId);
   const owners = await ownerEmails(db, orgId);
-  return sendAll(log, owners.map((to) => () => mailer.sendStatusChange({
-    to, organizationName, eventName, status, link, note, ...(adminLink ? { adminLink } : {}),
-  })));
+  return sendAll(log, owners.map((to) => async () => {
+    await mailer.sendStatusChange({ to, organizationName, eventName, status, link, note, ...(adminLink ? { adminLink } : {}) });
+    onSent?.(to);
+  }));
 }
 
 /**

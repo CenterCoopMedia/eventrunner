@@ -64,6 +64,20 @@ function describedBy(id, hint, error) {
 }
 
 /**
+ * The Next key of a touch keyboard goes to the next field, and sends the form
+ * from the last one. Android does this itself; an iPhone sends a plain Enter,
+ * which would send the form from any field. A desktop Enter still sends it.
+ */
+function nextKey(event) {
+  if (event.key !== 'Enter' || event.nativeEvent.isComposing || !window.matchMedia('(pointer: coarse)').matches) return;
+  const fields = [...event.target.form?.elements ?? []].filter((el) => el.matches('input, select, textarea') && !el.matches(':disabled'));
+  const next = fields[fields.indexOf(event.target) + 1];
+  if (!next) return;
+  event.preventDefault();
+  next.focus();
+}
+
+/**
  * A field leaves the visitor's keyboard alone unless its caller says so:
  * Android reads autocomplete="off" as "no suggestions", and some keyboards
  * then drop autocorrect and voice typing too.
@@ -95,7 +109,7 @@ export function TextField({
   return (
     <div className={`field ${className}`.trim()}>
       <label htmlFor={id}>{label}</label>
-      {multiline ? <textarea rows={3} {...common} /> : <input type={type} inputMode={inputMode} {...common} />}
+      {multiline ? <textarea rows={3} {...common} /> : <input type={type} inputMode={inputMode} onKeyDown={enterKeyHint === 'next' ? nextKey : undefined} {...common} />}
       {hint ? <p id={`${id}-hint`} className="hint">{hint}</p> : null}
       {error ? <p id={`${id}-error`} className="field-error">{error}</p> : null}
     </div>
