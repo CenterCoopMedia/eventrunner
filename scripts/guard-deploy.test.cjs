@@ -312,12 +312,16 @@ test('jobs of other clients, pre-deploy jobs and skipped jobs are not deploys of
   assert.match(result.messages, new RegExp(`live_sha=${RUN}`));
 });
 
-test('many newer runs that skip this environment cost one jobs read each and never touch deployment records', async () => {
-  const runs = Array.from({ length: 150 }, (_, i) => run(151 - i, NEWER, [{ name: hosting('demo') }]));
-  runs.push(run(1, RUN));
+test('the guard reads jobs only for the target and runs without a recognized client title', async () => {
+  const runs = Array.from({ length: 150 }, (_, i) => run(152 - i, NEWER, [{ name: hosting('demo') }], {
+    event: 'workflow_dispatch', display_title: `Deploy demo (bootstrap) [build 123] ${NEWER}`,
+  }));
+  runs.push(run(2, NEWER, [{ name: hosting('demo') }], { event: 'workflow_dispatch', display_title: 'Deploy' }));
+  runs.push(run(1, RUN, [{}], { event: 'workflow_dispatch', display_title: 'Deploy ncsummit' }));
   const result = await guard({ runs });
   assert.equal(result.code, 0, result.messages);
-  assert.equal(result.calls.length, 2 + runs.length);
+  assert.equal(result.calls.length, 4);
+  assert.deepEqual(result.calls.filter((url) => new URL(url).pathname.endsWith('/jobs')).map((url) => new URL(url).pathname.split('/').at(-2)), ['2', '1']);
   assert.ok(result.calls.every((url) => !new URL(url).pathname.includes('/deployments')));
 });
 
@@ -364,10 +368,13 @@ test('jobs span API pages and an exhausted run history fails closed', async () =
 });
 
 test('a full run window without this environment passes only when it has no deployment record', async () => {
-  const runs = Array.from({ length: 300 }, (_, i) => run(300 - i, NEWER, [{ name: hosting('demo') }]));
+  const runs = Array.from({ length: 300 }, (_, i) => run(300 - i, NEWER, [{ name: hosting('demo') }], {
+    event: 'workflow_dispatch', display_title: 'Deploy demo',
+  }));
   const first = await guard({ runs, records: [] });
   assert.equal(first.code, 0, first.messages);
   assert.match(first.messages, /live_sha=none/);
+  assert.equal(first.calls.length, 4);
 
   const deployed = await guard({ runs, records: [{ id: 8412278244, creator: { login: 'event-runner-console[bot]' } }] });
   assert.equal(deployed.code, 1);
