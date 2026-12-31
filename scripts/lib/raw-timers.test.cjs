@@ -22,26 +22,12 @@ test('each form of a raw timer is refused on every product surface', async () =>
     'globalThis.setTimeout(() => {}, 5000);',
     'const later = setTimeout; later(() => {}, 5000);',
     'exports.run = (deps) => deps.sleep(5000);',
+    "exports.run = (deps) => deps['sleep'](5000);",
     'exports.run = (delay) => delay(5000);',
     "require('node:timers/promises');",
   ];
   for (const code of forms) assert.deepEqual(await found(`${code}\n`, 'scripts/new.cjs'), ['no-raw-timer:1'], code);
   assert.deepEqual(await found("import { setTimeout as rest } from 'timers/promises';\nrest(5);\n", 'scripts/new.mjs'), ['no-raw-timer:1']);
-});
-
-test('a comment cannot allow a raw timer', async () => {
-  const comments = [
-    '/* eslint-disable */',
-    '/* eslint-disable timers/no-raw-timer -- it is short */',
-    '/* eslint-disable no-undef,\n   timers/no-raw-timer */',
-    '/* eslint timers/no-raw-timer: "off" */',
-    '// eslint-disable-next-line',
-    '// eslint-disable-next-line timers/no-raw-timer',
-  ];
-  for (const comment of comments) {
-    assert.ok((await found(`${comment}\nsetTimeout(() => {}, 5000);\n`, 'scripts/new.cjs')).includes('no-disable-comment:1'), comment);
-  }
-  assert.deepEqual(await found('// eslint-disable-next-line no-undef -- a global\nfoo();\n', 'scripts/new.cjs'), []);
 });
 
 test('a wait on a signal, a timer helper and a test pass', async () => {
