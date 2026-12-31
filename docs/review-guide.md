@@ -35,6 +35,10 @@ for the coordinator, not a code finding.
 - Public input: registration forms, report forms and public endpoints.
 - Deletion of client data or saved organizer work.
 - A deleted or weakened test with no other coverage.
+- A step that waits for a guessed amount of time, or trusts a provider's
+  "ready", when a signal it could monitor exists. It is a finding unless the
+  pull request names the signals it looked for and why time is the fallback
+  (owner rule, Dec. 31, 2026).
 - Work without an event. A new timer, polling loop or always-on instance, or a
   full read of a collection for one changed item, is a finding unless the pull
   request names the real event or person that needs it.

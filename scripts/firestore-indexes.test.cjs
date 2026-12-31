@@ -11,7 +11,6 @@ const RUN = 'a'.repeat(40);
 const LIVE = 'b'.repeat(40);
 const ONE = { collectionGroup: 'mail', queryScope: 'COLLECTION', fields: [{ fieldPath: 'status', order: 'ASCENDING' }, { fieldPath: 'sentAt', order: 'DESCENDING' }] };
 const TWO = { collectionGroup: 'mail', queryScope: 'COLLECTION', fields: [{ fieldPath: 'tags', arrayConfig: 'CONTAINS' }, { fieldPath: 'sentAt', order: 'DESCENDING' }] };
-const declared = [ONE, TWO].map(indexName);
 
 // As Google lists an index: the collection is in its name, and `__name__` is the last field.
 const live = ({ collectionGroup, queryScope, fields }, state) => ({
@@ -22,15 +21,17 @@ const live = ({ collectionGroup, queryScope, fields }, state) => ({
 const refusal = (status, message) => ({ ok: false, status, json: async () => ({ error: { code: status, message } }) });
 
 /** Runs one command; each entry of `lists` is one answer of Google's index list, and the last one repeats. */
-async function runCommand(command, lists, { files = '', shas = LIVE, gcloud = 0 } = {}) {
+async function runCommand(command, lists, { files = '', shas = LIVE, gcloud = 0, specs = [ONE, TWO], queryReplies = [] } = {}) {
   const lines = [];
   const outputs = [];
   let reads = 0;
   let sleeps = 0;
   const pageTokens = [];
+  const queries = [];
   const code = await command({
     env: { EVENT_FIREBASE_PROJECT_ID: 'client-prod', EVENT_DEPLOY_SHA: RUN, EVENT_DEPLOYED_SHAS: shas, GITHUB_OUTPUT: '/out' },
-    declared,
+    declared: specs.map(indexName),
+    specs,
     run: (name, args) => {
       if (name === 'git') {
         assert.deepEqual(args.slice(-2), ['--', ':(glob)firestore.indexes.json']);
@@ -38,8 +39,14 @@ async function runCommand(command, lists, { files = '', shas = LIVE, gcloud = 0 
       }
       return { status: gcloud, stdout: 'gcloud-secret\n' };
     },
-    fetch: async (url, { headers }) => {
+    fetch: async (url, { headers, method, body }) => {
       assert.equal(headers.Authorization, 'Bearer gcloud-secret');
+      if (method === 'POST') {
+        assert.equal(url, 'https://firestore.googleapis.com/v1/projects/client-prod/databases/(default)/documents:runQuery');
+        const reply = queryReplies[queries.length] ?? { ok: true, json: async () => [{ readTime: '2026-12-31T00:00:00Z' }] };
+        queries.push(JSON.parse(body).structuredQuery);
+        return reply;
+      }
       assert.match(url, /^https:\/\/firestore\.googleapis\.com\/v1\/projects\/client-prod\/databases\/\(default\)\/collectionGroups\/-\/indexes(\?|$)/);
       const query = new URL(url).searchParams;
       // Google's own answer to any page size on this list (Dec. 23, 2026).
@@ -55,7 +62,7 @@ async function runCommand(command, lists, { files = '', shas = LIVE, gcloud = 0 
     writeOutput: (file, text) => outputs.push(text),
     log: { log: (line) => lines.push(line), error: (line) => lines.push(line) },
   });
-  return { code, reads, sleeps, outputs, pageTokens, text: lines.join('\n') };
+  return { code, reads, sleeps, outputs, pageTokens, queries, text: lines.join('\n') };
 }
 
 const READY = [live(ONE, 'READY'), live(TWO, 'READY')];
@@ -111,6 +118,36 @@ test('the wait ends when the last index is ready, and says once what is still bu
   assert.equal((await runCommand(wait, [READY])).sleeps, 0);
 });
 
+test('the wait reads each ready index and repeats only the query that is still building', async () => {
+  const group = { ...TWO, queryScope: 'COLLECTION_GROUP' };
+  const result = await runCommand(wait, [[live(ONE, 'READY'), live(group, 'READY')]], {
+    specs: [ONE, group],
+    queryReplies: [undefined, refusal(400, 'The query requires an index. That index is currently building and cannot be used yet.')],
+  });
+  const projection = { select: { fields: [{ fieldPath: '__name__' }] }, limit: 1 };
+  const arrayQuery = {
+    ...projection,
+    from: [{ collectionId: 'mail', allDescendants: true }],
+    orderBy: [{ field: { fieldPath: 'sentAt' }, direction: 'DESCENDING' }],
+    where: { fieldFilter: { field: { fieldPath: 'tags' }, op: 'ARRAY_CONTAINS', value: { stringValue: '__index_readiness__' } } },
+  };
+  assert.deepEqual(result.queries, [{
+    ...projection,
+    from: [{ collectionId: 'mail', allDescendants: false }],
+    orderBy: [{ field: { fieldPath: 'status' }, direction: 'ASCENDING' }, { field: { fieldPath: 'sentAt' }, direction: 'DESCENDING' }],
+  }, arrayQuery, arrayQuery]);
+  assert.deepEqual([result.code, result.reads, result.sleeps], [0, 1, 1]);
+  assert.match(result.text, /Waiting for Firestore index queries: mail \(tags CONTAINS, sentAt DESCENDING\) COLLECTION_GROUP/);
+});
+
+test('the query wait stops on a permission refusal or missing index and gives Firestore’s reason', async () => {
+  for (const [status, reason] of [[403, 'The caller does not have permission'], [400, 'The query requires an index.']]) {
+    const result = await runCommand(wait, [READY], { queryReplies: [refusal(status, reason)] });
+    assert.deepEqual([result.code, result.sleeps], [1, 0]);
+    assert.ok(result.text.includes(`HTTP ${status} from the Firestore index query: ${reason}`));
+  }
+});
+
 test('a failed build stops the wait and names the index', async () => {
   const result = await runCommand(wait, [[live(ONE, 'CREATING'), live(TWO, 'CREATING')], [live(ONE, 'CREATING'), live(TWO, 'NEEDS_REPAIR')]]);
   assert.equal(result.code, 1);
@@ -134,6 +171,16 @@ test('an outage is tried again, a refusal stops the wait, and every page of the 
   assert.match((await runCommand(wait, ['no JSON'])).text, /::error::Cannot read the Firestore index state \(HTTP 400 from the Firestore index list\)/);
   const paged = await runCommand(wait, [{ indexes: [READY[0]], nextPageToken: 'n&1' }, { indexes: [READY[1]] }]);
   assert.deepEqual([paged.code, paged.sleeps, paged.pageTokens], [0, 0, [null, 'n&1']]);
+});
+
+test('a rate limit, outage and interrupted query response are retried', async () => {
+  const result = await runCommand(wait, [[READY[0]]], { specs: [ONE], queryReplies: [
+    refusal(429, 'Too many requests'),
+    refusal(503, 'Service unavailable'),
+    { ok: true, json: async () => { throw new TypeError('Connection closed'); } },
+  ] });
+  assert.deepEqual([result.code, result.reads, result.queries.length, result.sleeps], [0, 1, 4, 3]);
+  for (const query of result.queries) assert.deepEqual(query, result.queries[0]);
 });
 
 test('the names tell the declared indexes apart, and no field override declares an index the wait would not see', () => {

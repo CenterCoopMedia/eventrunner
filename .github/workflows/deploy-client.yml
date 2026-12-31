@@ -442,9 +442,9 @@ jobs:
           --only firestore:indexes
           --project "$EVENT_FIREBASE_PROJECT_ID"
       # A bootstrap run has no visitors yet. The first full deploy after it
-      # finds an index that is not ready and waits.
+      # verifies that the declared indexes answer queries, even when index writes skip.
       - name: Wait until every index is ready
-        if: inputs.bootstrap != true && needs.changes.outputs.indexes != 'false'
+        if: inputs.bootstrap != true
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/firestore-indexes.cjs wait
