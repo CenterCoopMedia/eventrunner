@@ -155,7 +155,6 @@ test('sign-ups open only with every build setting and an agreement that matches 
   const db = seeded();
   assert.deepEqual(await readSignupTerms(get, db), {
     open: false, agreement: null, missing: ['the agreement'],
-    billingAccount: '012345-6789AB-CDEF01', billingProjectLimit: undefined,
   });
   await saveAgreement(dep(db), { body: { agreement: AGREEMENT, expectedAgreementVersion: 0 }, user: ops });
   const open = await readSignupTerms(get, db);
@@ -181,7 +180,6 @@ test('the small events agreement has its own text and versions, and the conferen
   const conference = db.read('console_config/agreement');
   assert.deepEqual(await readSignupTerms(get, db, 'smallEvents'), {
     open: false, agreement: null, missing: ['the agreement for small events'],
-    billingAccount: '012345-6789AB-CDEF01', billingProjectLimit: undefined,
   });
   assert.equal((await readSignupTerms(get, db)).open, true);
 

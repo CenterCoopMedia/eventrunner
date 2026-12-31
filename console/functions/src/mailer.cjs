@@ -135,8 +135,7 @@ const BUILD_NOTICE_WORDS = Object.freeze({
 });
 
 const BILLING_NOTICE_WORDS = Object.freeze({
-  'billing-capacity-full': ['Free a project slot in Cloud Billing', 'The client’s answers are saved. They can accept the agreement when a slot is free.'],
-  'billing-capacity-low': ['Cloud Billing has one project slot left', 'This site build can use the last slot.'],
+  'billing-capacity-low': ['Cloud Billing has one project slot left or none', 'Free a project slot, or ask Google for a higher limit and enter it in Console settings. Google refuses the build of a site without a slot.'],
   'billing-capacity-unreadable': ['Check the site build limits', 'The preflight could not confirm room with the providers below. Check those limits. The build can proceed.'],
 });
 

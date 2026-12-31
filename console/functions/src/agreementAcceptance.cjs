@@ -23,9 +23,9 @@ const { requestTitle } = require('./answers.cjs');
 const { addMailErrors, checkAnswers, mailAddresses } = require('./checks.cjs');
 const { runStartBuild } = require('./buildDispatch.cjs');
 const { historyEntry, readApplication } = require('./applications.cjs');
-const { agreementKind, projectIdFor, readAgreementVersion, readSignupTerms, signupsClosed } = require('./consoleSettings.cjs');
+const { agreementKind, readAgreementVersion, readSignupTerms, signupsClosed } = require('./consoleSettings.cjs');
 const { answersToFreeze, notifyOperators, notifyOwners, refuseIncomplete, statusLink, takeSubmitSlot } = require('./applicationStatus.cjs');
-const { capacityNoticeRef } = require('./billingCapacity.cjs');
+const { readBillingSlots } = require('./billingCapacity.cjs');
 
 const COLLECTION = 'agreement_acceptances';
 const NAME_MIN = 2;
@@ -141,25 +141,9 @@ async function acceptAgreement(deps, { body, user }) {
   const checked = checkAnswers(first.data.answers, first.data.connections, { testMode });
   refuseIncomplete(await addMailErrors(checked, first.data.answers, mailProblem));
 
-  let capacity;
-  let billingReadFailed = false;
-  if (firstTerms.billingProjectLimit) {
-    try {
-      capacity = await deps.billingCapacity?.({
-        billingAccount: firstTerms.billingAccount,
-        billingProjectLimit: firstTerms.billingProjectLimit,
-        projectId: projectIdFor(first.data.answers.webAddress.name, appId),
-      });
-    } catch {
-      billingReadFailed = true;
-      log.error('Cloud Billing project usage is unavailable. Agreement acceptance can continue.');
-    }
-  }
-
   const at = new Date(now());
   const recordRef = db.collection(COLLECTION).doc();
-  const billingNoticeRef = capacityNoticeRef(db, appId);
-  const { eventName, agreement, billingNotice, billingRefusal } = await db.runTransaction(async (tx) => {
+  const { eventName, agreement } = await db.runTransaction(async (tx) => {
     const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
     refuseStatus(data.status);
     // DNS was asked about the first read, and a teammate can save another address since.
@@ -183,23 +167,8 @@ async function acceptAgreement(deps, { body, user }) {
       throw new ConsoleError(409, 'agreement-changed', 'The agreement changed. Read the new version, then accept it.');
     }
     const answers = await answersToFreeze(tx, db, appId, data, { testMode });
-    // A check for the previous hosting settings cannot block this request.
-    const sameBillingSettings = terms.billingAccount === firstTerms.billingAccount
-      && terms.billingProjectLimit === firstTerms.billingProjectLimit;
-    const billing = capacity?.needed && sameBillingSettings ? capacity : null;
-    const remaining = billing ? billing.limit - billing.used : Infinity;
-    if (terms.billingProjectLimit && remaining <= 0) {
-      // Repeated submissions can retry the agreement without sending the same alert.
-      const billingRefusal = `${terms.billingAccount}/${billing.limit}`;
-      const alreadyNotified = (await tx.get(billingNoticeRef)).data()?.billingRefusal === billingRefusal;
-      if (!alreadyNotified) tx.set(billingNoticeRef, { billingRefusal }, { merge: true });
-      return { eventName: requestTitle(answers), billingRefusal, billingNotice: alreadyNotified ? null : 'billing-capacity-full' };
-    }
     // Last read, first write: every refusal above has charged nothing.
     await takeSubmitSlot(tx, db, user, now);
-    if (billingReadFailed && sameBillingSettings) {
-      tx.set(billingNoticeRef, { agreementBillingReadFailed: true }, { merge: true });
-    }
     const { version, sha256 } = terms.agreement;
     tx.create(recordRef, { kind, version, sha256, typedName: name, legalName, title, email: user.email, uid: user.uid, orgId, appId, at });
     tx.update(ref, {
@@ -213,31 +182,20 @@ async function acceptAgreement(deps, { body, user }) {
       updatedBy: user.uid,
       history: [...(Array.isArray(data.history) ? data.history : []), historyEntry('approved', at, user.uid)],
     });
-    const billingNotice = remaining <= 1 ? 'billing-capacity-low' : null;
-    return { eventName: requestTitle(answers), agreement: terms.agreement, billingNotice };
+    return { eventName: requestTitle(answers), agreement: terms.agreement };
   });
 
   const after = { ...deps, now, log };
-  const sendBillingNotice = (onSent) => isolated(log, 'the billing capacity email', () => notifyOperators(after, {
-    orgId, appId, eventName, kind: billingNotice, onSent,
-    problem: `Cloud Billing lists ${capacity.used} linked projects. The configured limit is ${capacity.limit}.`,
-  }));
-  if (billingRefusal) {
-    if (billingNotice) {
-      let delivered = false;
-      await sendBillingNotice(() => { delivered = true; });
-      if (!delivered) {
-        await isolated(log, 'the failed billing notice reset', () => db.runTransaction(async (tx) => {
-          const marker = (await tx.get(billingNoticeRef)).data();
-          if (marker?.billingRefusal === billingRefusal) tx.update(billingNoticeRef, { billingRefusal: null });
-        }));
-      }
-    }
-    throw new ConsoleError(409, 'billing-capacity', 'We saved your answers. Site setup is temporarily unavailable. Try again later.');
-  }
   const buildStart = await isolated(log, 'the build start', () => runStartBuild(after, { orgId, appId, eventName, by: user.uid, attemptId: recordRef.id, testMode }));
   const buildStarted = buildStart === true;
-  if (billingNotice) await sendBillingNotice();
+  await isolated(log, 'the billing slots email', async () => {
+    const { used, limit } = await readBillingSlots(db);
+    if (limit - used > 1) return;
+    await notifyOperators(after, {
+      orgId, appId, eventName, kind: 'billing-capacity-low',
+      problem: `${used} client sites are live or in setup. Projects per billing account in Console settings is ${limit}.`,
+    });
+  });
   const told = [];
   const emailed = buildStart !== false && await isolated(log, 'the Owners email', () => notifyOwners(after, {
     orgId, appId, status: 'approved', eventName, onSent: (to) => told.push(to.trim().toLowerCase()),

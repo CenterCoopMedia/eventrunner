@@ -845,33 +845,20 @@ test('rate limits, transient reads and a lost bucket create response converge on
   assert.deepEqual(fake.db.read('console_builds/a1').resources.buckets, [`${PROJECT}.firebasestorage.app`]);
 });
 
-test('warn about exhausted billing slots before the build and identify a later billing refusal', async () => {
+test('a refused billing link tells the operators about the project slots', async () => {
   const fake = setup();
   const fetch = fake.deps.fetch;
-  fake.deps.fetch = async (url, init) => {
-    const { hostname, pathname } = new URL(url);
-    if (hostname === 'cloudbilling.googleapis.com' && pathname.startsWith('/v1/billingAccounts/') && pathname.endsWith('/projects')) {
-      return answer({ projectBillingInfo: ['a', 'b', 'c', 'd', 'e'].map((projectId) => ({ projectId })) });
-    }
-    if (hostname === 'cloudbilling.googleapis.com' && init.method === 'PUT') {
-      return answer({ error: { status: 'FAILED_PRECONDITION', message: 'Precondition check failed.' } }, 400);
-    }
-    return fetch(url, init);
-  };
+  fake.deps.fetch = async (url, init) => new URL(url).hostname === 'cloudbilling.googleapis.com' && init.method === 'PUT'
+    ? answer({ error: { status: 'FAILED_PRECONDITION', message: 'Precondition check failed.' } }, 400) : fetch(url, init);
   assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 0);
-  await fake.db.doc('console_config/settings').update({ billingProjectLimit: 5 });
-  assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 1);
-  assert.equal(fake.state.project, null);
-  assert.match(fake.db.read('console_builds/a1').error, /Cloud Billing \(5 of 5 in use\)/);
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   assert.ok(fake.mailer.sent.some(({ noticeKind, problem }) => noticeKind === 'build-run-failed'
-    && /lists 5 linked projects\. The configured limit is 5/.test(problem)));
+    && /refused to link the project\. The account can be out of project slots/.test(problem)));
 });
 
 test('capacity check blocks a full Postmark plan before any provider resource is created', async () => {
   const fake = setup();
   await fake.db.doc('console_config/settings').update({ postmarkServerLimit: 5 });
-  await fake.db.doc('console_rate_limits/billing-capacity-a1').set({ agreementBillingReadFailed: true });
   fake.state.servers.push(...Array.from({ length: 5 }, (_, index) => ({ ID: index + 1, Name: `used-${index}` })));
   assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 1);
   assert.equal(fake.state.project, null);
@@ -883,8 +870,6 @@ test('capacity check blocks a full Postmark plan before any provider resource is
   assert.match(build.error, /Postmark servers \(5 of 5 in use\)/);
   assert.equal(fake.db.read('applications/a1').buildStart.reason, 'capacity');
   assert.equal(fake.db.read('applications/a1').buildStart.needsHelp, true);
-  assert.ok(fake.mailer.sent.some(({ noticeKind, problem }) => noticeKind === 'build-run-failed'
-    && /Console could not list linked projects when the owner accepted/.test(problem)));
   assert.ok(fake.mailer.sent.every(({ noticeKind }) => noticeKind !== 'billing-capacity-unreadable'));
 });
 
@@ -908,9 +893,6 @@ test('reusing a Postmark server or confirming an unlimited plan needs no free se
 
 test('warn once about the shared capacity conditions that the preflight cannot compare', async () => {
   const fake = setup();
-  const marker = fake.db.doc('console_rate_limits/billing-capacity-a1');
-  await marker.set({ billingRefusal: 'existing-refusal', agreementBillingReadFailed: true });
-  await fake.db.doc('console_config/settings').update({ billingProjectLimit: 5 });
   await fake.db.doc('console_config/alerts').set({ agentEmails: ['agent@ccm.example'] });
   const fetch = fake.deps.fetch;
   let dnsLimit = null;
@@ -936,9 +918,6 @@ test('warn once about the shared capacity conditions that the preflight cannot c
   assert.equal(domainCheck.used, 7);
   assert.equal(domainCheck.needed, 0);
   assert.match(notices()[0].problem, /Cloudflare DNS records\. Used 58\. Needed unknown\./);
-  assert.match(notices()[0].problem, /Cloud Billing agreement check\..*Console could not list linked projects/);
-  assert.doesNotMatch(notices()[0].problem, /Confirm the Cloud Billing project limit/);
-  assert.equal((await marker.get()).data().billingRefusal, 'existing-refusal');
   assert.equal(await check(), 0);
   assert.equal(notices().length, 1);
 
@@ -961,7 +940,7 @@ test('allow provisioning to continue when the capacity email fails', async () =>
   fake.mailer.sendOperatorNotice = send;
   assert.equal(await check(), 0);
   assert.ok(fake.mailer.sent.some(({ noticeKind, problem }) => noticeKind === 'billing-capacity-unreadable'
-    && /Cloud Billing\..*Confirm the Cloud Billing project limit/.test(problem)));
+    && /Postmark servers\. Used 0/.test(problem)));
 });
 
 test('keep sending-domain usage in the build record when the shared limits are known', async () => {
@@ -969,7 +948,7 @@ test('keep sending-domain usage in the build record when the shared limits are k
   const fetch = fake.deps.fetch;
   fake.deps.fetch = (url, init) => url.endsWith('/dns_records/usage')
     ? Promise.resolve(answer({ result: { record_usage: 58, record_quota: 200 } })) : fetch(url, init);
-  await fake.db.doc('console_config/settings').update({ billingProjectLimit: 5, postmarkServerLimit: 'unlimited' });
+  await fake.db.doc('console_config/settings').update({ postmarkServerLimit: 'unlimited' });
 
   assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.mailer.sent.length, 0);

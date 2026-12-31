@@ -80,7 +80,7 @@ async function notifyOwners({ db, mailer, log, publicUrl }, { orgId, appId, stat
 }
 
 /**
- * Started builds and confirmed billing limits go to every operator.
+ * Started builds and used billing slots go to every operator.
  * Build faults and unknown capacity go to the agent mailboxes when they are set.
  */
 async function notifyOperators({ db, mailer, log, publicUrl }, {
@@ -89,11 +89,10 @@ async function notifyOperators({ db, mailer, log, publicUrl }, {
   const org = validOrgId(orgId) ? await db.collection('organizations').doc(orgId).get() : null;
   const organizationName = org?.exists ? org.data().name : '';
   const billingNotice = kind.startsWith('billing-capacity-');
-  const confirmedBillingNotice = kind === 'billing-capacity-full' || kind === 'billing-capacity-low';
   const deploymentsNotice = kind.startsWith('build-') || kind === 'site-unavailable';
   const link = billingNotice || deploymentsNotice
     ? (publicUrl ? `${publicUrl}/review/${billingNotice ? 'settings' : 'deployments'}` : '') : reviewLink(publicUrl, appId);
-  const recipients = await (kind === 'started' || confirmedBillingNotice ? operatorEmails(db) : agentAlertEmails(db));
+  const recipients = await (kind === 'started' || kind === 'billing-capacity-low' ? operatorEmails(db) : agentAlertEmails(db));
   return sendAll(log, recipients.filter((to) => !skip.includes(to)).map((to) => async () => {
     await mailer.sendOperatorNotice({
       to, organizationName, eventName, link, kind, appId, site, failedStep, attempt, attempts, runUrl, ...(problem ? { problem } : {}),
