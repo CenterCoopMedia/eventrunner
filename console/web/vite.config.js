@@ -34,5 +34,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],
     css: false,
+    // Longer than the wait for a page in src/test/setup.js, so a missing page names itself.
+    testTimeout: 20000,
   },
 });
