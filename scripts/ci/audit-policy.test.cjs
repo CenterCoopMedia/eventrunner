@@ -7,11 +7,13 @@ const os = require('node:os');
 const path = require('node:path');
 
 const {
+  auditTargets,
   checkAuditPolicy,
   collectAdvisoryUrls,
   evaluateReport,
   isExcepted,
   loadExceptions,
+  runAudit,
 } = require('./audit-policy.cjs');
 
 function writeExceptions(dir, exceptions) {
@@ -294,4 +296,18 @@ test('the committed exceptions file is well-formed and matches the current audit
     assert.equal(typeof entry.rationale, 'string');
     assert.match(entry.reviewDate, /^\d{4}-\d{2}-\d{2}$/);
   }
+});
+
+test('each deployed functions package is audited on its own lock', () => {
+  assert.deepEqual(auditTargets(), ['.', 'functions', 'console/functions']);
+  const calls = ['.', 'functions', 'console/functions'].map((target) => {
+    let call;
+    runAudit(target, '/repo', (command, args, { cwd }) => {
+      call = [cwd, args.includes('--workspaces=false')];
+      return JSON.stringify(cleanReport());
+    });
+    return call;
+  });
+  // Without the flag, npm in a workspace directory audits the root lock.
+  assert.deepEqual(calls, [['/repo', false], ['/repo/functions', true], ['/repo/console/functions', true]]);
 });
