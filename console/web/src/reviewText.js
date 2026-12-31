@@ -80,6 +80,12 @@ export const SETTING_FIELDS = Object.freeze({
     error: 'Enter a Google Cloud region, for example us-central1.',
     valid: (v) => /^[a-z]+-[a-z]+\d{1,2}$/.test(v.trim().toLowerCase()),
   },
+  billingProjectLimit: {
+    label: 'Projects per billing account',
+    hint: 'Use the limit confirmed for this account. Leave blank to use 5.',
+    error: 'Enter a positive whole number or leave the field blank to use 5.',
+    valid: (v) => !v.trim() || (/^\d+$/.test(v.trim()) && Number.isSafeInteger(Number(v)) && Number(v) > 0),
+  },
   postmarkServerLimit: {
     label: 'Postmark server limit',
     hint: 'Enter the limit or unlimited from the Postmark plan. Update it when the plan changes.',

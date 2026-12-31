@@ -277,6 +277,14 @@ function buildHandlers({ startBuild } = {}) {
       if (spec.connect) Object.assign(deps, connectDeps());
       if (spec.mail) deps.mailer = lazyMailer();
       if (spec.build) deps.startBuild = buildStarter();
+      if (spec.action === acceptAgreement) {
+        const { applicationDefault } = require('firebase-admin/app');
+        const { readBillingCapacity } = require('./billingCapacity.cjs');
+        deps.billingCapacity = (settings) => readBillingCapacity({
+          getAccessToken: () => applicationDefault().getAccessToken(),
+          fetch: globalThis.fetch,
+        }, settings);
+      }
       if (spec.deployments) deps.deployments = createDeploymentRuns({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch });
       if (spec.github) deps.dispatchWorkflow = workflowDispatcher();
       if (spec.action === manageEventMount) {

@@ -283,6 +283,12 @@ The console does not hear about a client who removes the app from their provider
 
 ## Settings
 
+### Check the billing account’s project slots
+
+Set **Projects per billing account** in Console settings to the confirmed account limit. The Console uses 5 when the field is blank. Give the Console Functions runtime service account `billing.resourceAssociations.list` on that billing account. **Billing Account Viewer** includes that permission. Enable the Cloud Billing API in the Console project.
+
+When an owner submits an agreement, the Console reads the current project list. At one slot left, it emails the operators and starts the build. When the account is full, it emails the operators and keeps the client’s request in draft. If the permission or provider read fails, agreement acceptance can proceed. The provisioner also checks the configured limit in its existing capacity check and reports a full account if it confirms that cause after a refused billing link. [View the linked projects and required permissions](https://docs.cloud.google.com/billing/docs/how-to/view-linked)
+
 | Name | Where | What it is |
 |---|---|---|
 | `CONSOLE_POSTMARK_TOKEN` | Secret Manager in the console project | The Postmark server token for invite and status email |

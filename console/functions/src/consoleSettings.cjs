@@ -29,6 +29,7 @@ const { ConsoleError } = require('./http.cjs');
 const { toIso } = require('./access.cjs');
 const { isSmallEventsSite } = require('./answers.cjs');
 const { requireOperator } = require('./reviewAccess.cjs');
+const { DEFAULT_BILLING_PROJECT_LIMIT } = require('./billingCapacity.cjs');
 
 const FOLDER_RE = /^(?:folders\/)?(\d{6,20})$/;
 const BILLING_RE = /^(?:billingAccounts\/)?([0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6})$/i;
@@ -106,6 +107,7 @@ function settingsValues(snap) {
   const data = snap.exists ? snap.data() : {};
   const limit = data.postmarkServerLimit;
   return { gcpFolder: text(data.gcpFolder), billingAccount: text(data.billingAccount), region: text(data.region),
+    ...(Number.isSafeInteger(data.billingProjectLimit) && data.billingProjectLimit > 0 ? { billingProjectLimit: data.billingProjectLimit } : {}),
     ...(limit === 'unlimited' || (Number.isSafeInteger(limit) && limit > 0) ? { postmarkServerLimit: limit } : {}) };
 }
 
@@ -209,7 +211,6 @@ const CONSOLE_FIELD_WORDS = Object.freeze({
  * that cannot build. `missing` names what is not set, for an operator. A small
  * events request never falls back to the conference text.
  *
- * @returns {Promise<{ open: boolean, agreement: object|null, missing: string[] }>}
  */
 async function readSignupTerms(get, db, kind = 'conference') {
   const settings = await get(db.collection('console_config').doc('settings'));
@@ -220,7 +221,8 @@ async function readSignupTerms(get, db, kind = 'conference') {
     ...CONSOLE_FIELDS.filter((field) => !NORMALIZERS[field](values[field])).map((field) => CONSOLE_FIELD_WORDS[field]),
     ...(agreement ? [] : [AGREEMENT_WORDS[kind]]),
   ];
-  return { open: missing.length === 0, agreement, missing };
+  const { billingProjectLimit = DEFAULT_BILLING_PROJECT_LIMIT } = settingsValues(settings);
+  return { open: missing.length === 0, agreement, missing, billingAccount: normalizeBilling(values.billingAccount), billingProjectLimit };
 }
 
 /** One saved version, checked as above, or null. */
@@ -247,6 +249,13 @@ async function saveConsoleSettings({ db, now = Date.now }, { body, user }) {
   await requireOperator(db, user);
   const input = body.settings && typeof body.settings === 'object' ? body.settings : {};
   const settings = checkSettings(CONSOLE_FIELDS, {}, input);
+  if (Object.hasOwn(input, 'billingProjectLimit')) {
+    const given = input.billingProjectLimit;
+    const value = typeof given === 'number' ? String(given) : text(given);
+    if (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0) settings.billingProjectLimit = Number(value);
+    else if (given === null || (typeof given === 'string' && value === '')) settings.billingProjectLimit = null;
+    else throw fieldError('billingProjectLimit', 'Enter a positive whole number or leave the field blank to use 5.');
+  }
   if (Object.hasOwn(input, 'postmarkServerLimit')) {
     const given = input.postmarkServerLimit;
     const value = typeof given === 'number' ? String(given) : text(given).toLowerCase();

@@ -140,6 +140,13 @@ function operatorNoticeMessage({
   site, appId, failedStep, attempt = 1, attempts = 1, runUrl,
 }) {
   const who = `${eventName} from ${organizationName}`;
+  if (kind === 'billing-capacity-full' || kind === 'billing-capacity-low') {
+    const full = kind === 'billing-capacity-full';
+    const title = full ? 'Free a project slot in Cloud Billing' : 'Cloud Billing has one project slot left';
+    const next = full ? 'The client’s answers are saved. They can accept the agreement when a slot is free.'
+      : 'This site build can use the last slot.';
+    return compose(title, [problem, next, 'Check the linked projects and the confirmed account limit.'], link, 'Open Console settings', { title, context: who });
+  }
   if (Object.hasOwn(BUILD_NOTICE_WORDS, kind)) {
     const [severity, title, next] = BUILD_NOTICE_WORDS[kind];
     return renderOperatorMail({

@@ -23,7 +23,7 @@ const { requestTitle } = require('./answers.cjs');
 const { addMailErrors, checkAnswers, mailAddresses } = require('./checks.cjs');
 const { runStartBuild } = require('./buildDispatch.cjs');
 const { historyEntry, readApplication } = require('./applications.cjs');
-const { agreementKind, readAgreementVersion, readSignupTerms, signupsClosed } = require('./consoleSettings.cjs');
+const { agreementKind, projectIdFor, readAgreementVersion, readSignupTerms, signupsClosed } = require('./consoleSettings.cjs');
 const { answersToFreeze, notifyOperators, notifyOwners, refuseIncomplete, statusLink, takeSubmitSlot } = require('./applicationStatus.cjs');
 
 const COLLECTION = 'agreement_acceptances';
@@ -135,13 +135,25 @@ async function acceptAgreement(deps, { body, user }) {
   refuseStatus(first.data.status);
   if (body.accept !== true) throw new ConsoleError(400, 'accept-required', 'Select Accept the agreement to continue.');
   const { name, legalName, title } = signer(body);
-  if (!(await readSignupTerms((r) => r.get(), db, agreementKind(first.data.answers))).open) throw signupsClosed();
+  const firstTerms = await readSignupTerms((r) => r.get(), db, agreementKind(first.data.answers));
+  if (!firstTerms.open) throw signupsClosed();
   const checked = checkAnswers(first.data.answers, first.data.connections, { testMode });
   refuseIncomplete(await addMailErrors(checked, first.data.answers, mailProblem));
 
+  let capacity;
+  try {
+    capacity = await deps.billingCapacity?.({
+      billingAccount: firstTerms.billingAccount,
+      billingProjectLimit: firstTerms.billingProjectLimit,
+      projectId: projectIdFor(first.data.answers.webAddress.name, appId),
+    });
+  } catch {
+    log.error('Cloud Billing project usage is unavailable. Agreement acceptance can continue.');
+  }
+
   const at = new Date(now());
   const recordRef = db.collection(COLLECTION).doc();
-  const { eventName, agreement } = await db.runTransaction(async (tx) => {
+  const { eventName, agreement, billingNotice } = await db.runTransaction(async (tx) => {
     const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
     refuseStatus(data.status);
     // DNS was asked about the first read, and a teammate can save another address since.
@@ -165,6 +177,12 @@ async function acceptAgreement(deps, { body, user }) {
       throw new ConsoleError(409, 'agreement-changed', 'The agreement changed. Read the new version, then accept it.');
     }
     const answers = await answersToFreeze(tx, db, appId, data, { testMode });
+    // A check for the previous hosting settings cannot block this request.
+    const billing = capacity?.needed && terms.billingAccount === firstTerms.billingAccount
+      && terms.billingProjectLimit === firstTerms.billingProjectLimit ? capacity : null;
+    const remaining = billing ? billing.limit - billing.used : Infinity;
+    const billingNotice = remaining <= 0 ? 'billing-capacity-full' : remaining === 1 ? 'billing-capacity-low' : null;
+    if (remaining <= 0) return { eventName: requestTitle(answers), billingNotice };
     // Last read, first write: every refusal above has charged nothing.
     await takeSubmitSlot(tx, db, user, now);
     const { version, sha256 } = terms.agreement;
@@ -180,11 +198,20 @@ async function acceptAgreement(deps, { body, user }) {
       updatedBy: user.uid,
       history: [...(Array.isArray(data.history) ? data.history : []), historyEntry('approved', at, user.uid)],
     });
-    return { eventName: requestTitle(answers), agreement: terms.agreement };
+    return { eventName: requestTitle(answers), agreement: terms.agreement, billingNotice };
   });
 
   const after = { ...deps, now, log };
+  const sendBillingNotice = () => isolated(log, 'the billing capacity email', () => notifyOperators(after, {
+    orgId, appId, eventName, kind: billingNotice,
+    problem: `Cloud Billing lists ${capacity.used} linked projects. The configured limit is ${capacity.limit}.`,
+  }));
+  if (billingNotice === 'billing-capacity-full') {
+    await sendBillingNotice();
+    throw new ConsoleError(409, 'billing-capacity', 'We saved your answers. Site setup is temporarily unavailable. Try again later.');
+  }
   const buildStarted = await isolated(log, 'the build start', () => runStartBuild(after, { orgId, appId, eventName, by: user.uid, attemptId: recordRef.id }));
+  if (billingNotice) await sendBillingNotice();
   const told = [];
   const emailed = buildStarted && await isolated(log, 'the Owners email', () => notifyOwners(after, {
     orgId, appId, status: 'approved', eventName, onSent: (to) => told.push(to.trim().toLowerCase()),

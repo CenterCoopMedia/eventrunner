@@ -80,18 +80,19 @@ async function notifyOwners({ db, mailer, log, publicUrl }, { orgId, appId, stat
 }
 
 /**
- * `kind` and `problem` choose the words (mailer.cjs). A started build goes to
- * every operator. Every other kind is a fault that agents act on, so it goes
- * to the agent mailboxes when they are set.
+ * Started builds and billing capacity notices go to every operator.
+ * Build faults go to the agent mailboxes when they are set.
  */
 async function notifyOperators({ db, mailer, log, publicUrl }, {
   orgId, appId, eventName, kind = 'started', problem, site, failedStep, attempt, attempts, runUrl, skip = [], onSent,
 }) {
   const org = validOrgId(orgId) ? await db.collection('organizations').doc(orgId).get() : null;
   const organizationName = org?.exists ? org.data().name : '';
-  const link = kind.startsWith('build-') || kind === 'site-unavailable'
-    ? (publicUrl ? `${publicUrl}/review/deployments` : '') : reviewLink(publicUrl, appId);
-  const recipients = await (kind === 'started' ? operatorEmails(db) : agentAlertEmails(db));
+  const billingNotice = kind === 'billing-capacity-full' || kind === 'billing-capacity-low';
+  const deploymentsNotice = kind.startsWith('build-') || kind === 'site-unavailable';
+  const link = billingNotice || deploymentsNotice
+    ? (publicUrl ? `${publicUrl}/review/${billingNotice ? 'settings' : 'deployments'}` : '') : reviewLink(publicUrl, appId);
+  const recipients = await (kind === 'started' || billingNotice ? operatorEmails(db) : agentAlertEmails(db));
   return sendAll(log, recipients.filter((to) => !skip.includes(to)).map((to) => async () => {
     await mailer.sendOperatorNotice({
       to, organizationName, eventName, link, kind, appId, site, failedStep, attempt, attempts, runUrl, ...(problem ? { problem } : {}),
