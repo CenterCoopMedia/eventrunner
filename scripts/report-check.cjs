@@ -27,6 +27,8 @@
  * Any failure exits 1, so the deploy run is red.
  */
 
+const { waitForSignal } = require('shared/waitForSignal');
+
 const RECEIVED_WAIT_MS = 3 * 60 * 1000;
 const POLL_MS = 10 * 1000;
 const REQUEST_TIMEOUT_MS = 20 * 1000;
@@ -53,7 +55,7 @@ function syntheticReporter(raw) {
 
 /**
  * @param {{ env: object, fetch: typeof fetch, getAccessToken: () => Promise<string>,
- *   oidcToken: (audience: string) => Promise<string>, sleep: (ms: number) => Promise<void>,
+ *   oidcToken: (audience: string) => Promise<string>, sleep?: (ms: number) => Promise<void>,
  *   now: () => number, log: (line: string) => void }} deps
  */
 async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, now, log }) {
@@ -123,20 +125,18 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
     });
     return json(response, `reportCheck ${body.action}`);
   };
-  const deadline = now() + RECEIVED_WAIT_MS;
   let received = null;
   let alert = null;
-  for (;;) {
+  await waitForSignal(async () => {
     ({ received, operatorAlert: alert } = await check({ action: 'status', id }));
     if (received?.state === 'failed') fail(`the received email for er_${id} failed`);
     if (alert?.state === 'failed') fail(`the operator alert for er_${id} was not sent`);
-    if (received?.state === 'sent' && received.messageId && alert?.state === 'sent') break;
-    if (now() >= deadline) {
-      fail(`the emails for er_${id} were not accepted in ${RECEIVED_WAIT_MS / 60000} minutes `
-        + `(received ${received?.state || 'never attempted'}, operator alert ${alert?.state || 'never attempted'})`);
-    }
-    await sleep(POLL_MS);
-  }
+    return received?.state === 'sent' && received.messageId && alert?.state === 'sent';
+  }, {
+    everyMs: POLL_MS, limitMs: RECEIVED_WAIT_MS, sleep, now,
+    limitError: () => new CheckFailure(`the emails for er_${id} were not accepted in ${RECEIVED_WAIT_MS / 60000} minutes `
+      + `(received ${received?.state || 'never attempted'}, operator alert ${alert?.state || 'never attempted'})`),
+  });
   log(`received email accepted: ${received.messageId}; operator alert sent`);
   const closed = await check({ action: 'close', id });
   if (closed?.status !== 'sent' || !closed.messageId) fail(`the outcome email for er_${id} was not sent (${JSON.stringify(closed)})`);
@@ -169,7 +169,6 @@ async function main() {
       ),
       getAccessToken: async () => (await auth.getAccessToken()),
       oidcToken,
-      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       now: Date.now,
       log: (line) => console.log(line),
     });
