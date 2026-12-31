@@ -1230,12 +1230,17 @@ test('Hosting records that appear late are written while the first deploy runs',
   assert.equal(fake.db.read('applications/a1').status, 'ready');
 });
 
+function isPostmarkDomainRequest(url) {
+  const { origin, pathname } = new URL(url);
+  return origin === 'https://api.postmarkapp.com' && /^\/domains\/5(?:\/|$)/.test(pathname);
+}
+
 test('successful Postmark verification replies finish the email step without another wait or read', async () => {
   const fake = setup();
   const waits = [];
   fake.deps.sleep = async (duration) => { waits.push(duration); };
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  const postmarkDomain = fake.calls.filter(({ url }) => url.startsWith('https://api.postmarkapp.com/domains/5'));
+  const postmarkDomain = fake.calls.filter(({ url }) => isPostmarkDomainRequest(url));
   assert.deepEqual(postmarkDomain.map(({ method }) => method), ['GET', 'PUT', 'PUT']);
   assert.deepEqual(waits, [15_000, 15_000]);
 });
@@ -1249,7 +1254,7 @@ test('the email step checks again while Postmark still needs to verify the retur
   fake.deps.fetch = async (url, init) => {
     const response = await fetch(url, init);
     if (url.endsWith('/verifyReturnPath')) checks += 1;
-    if (checks < 2 && url.includes('api.postmarkapp.com/domains/5')) {
+    if (checks < 2 && isPostmarkDomainRequest(url)) {
       return answer({ ...await response.json(), ReturnPathDomainVerified: false });
     }
     return response;
