@@ -15,7 +15,6 @@ const path = require('node:path');
 const {
   main,
   buildPlan,
-  patchHostingRegion,
   resolvePublisherEnv,
   publisherStatusPatch,
   writeQueueStatus,
@@ -24,6 +23,7 @@ const {
   EXIT,
   internals: { defaultRunStep },
 } = require('./publish-site.cjs');
+const { patchHostingRoutes } = require('./lib/http-layout.cjs');
 const { readPlaceholderIcons } = require('./lib/app-icons.cjs');
 const { decodePng, encodePng } = require('shared/png');
 
@@ -300,7 +300,7 @@ test('the hosting region patch is applied before the deploy stages run', async (
   assert.equal(written[0].hosting.rewrites[1].destination, '/index.html');
 });
 
-test('patchHostingRegion leaves non-function rewrites alone and does not mutate its input', () => {
+test('patchHostingRoutes leaves non-function rewrites alone and does not mutate its input', () => {
   const config = {
     hosting: {
       rewrites: [
@@ -309,15 +309,15 @@ test('patchHostingRegion leaves non-function rewrites alone and does not mutate 
       ],
     },
   };
-  const patched = patchHostingRegion(config, 'europe-west1');
+  const patched = patchHostingRoutes(config, 'europe-west1');
   assert.equal(patched.hosting.rewrites[0].function.region, 'europe-west1');
   assert.equal(config.hosting.rewrites[0].function.region, 'us-central1');
   assert.deepEqual(patched.hosting.rewrites[1], { source: '**', destination: '/index.html' });
 });
 
-test('patchHostingRegion is total on a config with no hosting rewrites', () => {
-  assert.deepEqual(patchHostingRegion({}, 'us-east4'), {});
-  assert.deepEqual(patchHostingRegion({ hosting: {} }, 'us-east4'), { hosting: {} });
+test('patchHostingRoutes is total on a config with no hosting rewrites', () => {
+  assert.deepEqual(patchHostingRoutes({}, 'us-east4'), {});
+  assert.deepEqual(patchHostingRoutes({ hosting: {} }, 'us-east4'), { hosting: {} });
 });
 
 // --- cmsPublishQueue status ---------------------------------------------------

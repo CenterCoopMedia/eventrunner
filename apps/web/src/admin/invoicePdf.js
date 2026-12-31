@@ -35,7 +35,7 @@ export async function downloadInvoicePdf({ getIdToken, invoiceId, number }) {
 
   let response;
   try {
-    response = await fetch(`${functionsOrigin()}/invoicePdf`, {
+    response = await fetch(`${functionsOrigin('invoicePdf')}/invoicePdf`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ invoiceId }),

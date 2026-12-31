@@ -6,12 +6,12 @@ const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const { loadFunctionExports } = require('./functionExports.cjs');
 const functionModules = require('./functionModules.json');
 const { onRequestGroup } = require('./onRequest.cjs');
+const { layout: GROUPED_HTTP_LAYOUT, apiPath } = require('./httpLayout.json');
 
 const GROUP_PREFIX = 'siteHttp';
 const GROUP_CONCURRENCY = 16;
-const GROUPED_HTTP_LAYOUT = 'grouped-v1';
 const ROUTES_FILE = 'function-layout.generated.json';
-const API_PATH = '/_api/';
+const API_PATH = `${apiPath}/`;
 
 const DEDICATED = new Set([
   // Keep sign-in and ticket purchase and recovery capacity independent.

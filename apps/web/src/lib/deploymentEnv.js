@@ -14,6 +14,7 @@ export const DEPLOYMENT_ENV = Object.freeze({
   get PROD() { return import.meta.env.PROD; },
   get VITE_DEMO_MODE() { return import.meta.env.VITE_DEMO_MODE; },
   get VITE_ENABLE_CLIENT_ERROR_REPORTING() { return import.meta.env.VITE_ENABLE_CLIENT_ERROR_REPORTING; },
+  get VITE_DIRECT_HTTP_ROUTES() { return import.meta.env.VITE_DIRECT_HTTP_ROUTES; },
   get VITE_FIREBASE_PROJECT_ID() { return import.meta.env.VITE_FIREBASE_PROJECT_ID; },
   get VITE_FIREBASE_REGION() { return import.meta.env.VITE_FIREBASE_REGION; },
   get VITE_FUNCTIONS_ORIGIN() { return import.meta.env.VITE_FUNCTIONS_ORIGIN; },

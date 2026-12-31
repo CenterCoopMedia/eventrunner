@@ -1,0 +1,64 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { directBrowserEndpoints, layout } = require('../../functions/src/core/httpLayout.json');
+const { buildFunctionLayout } = require('../../functions/src/core/functionLayout.cjs');
+const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
+const { functionAddress, patchHostingRoutes, readHttpRoutes, webRoutingEnv } = require('./http-layout.cjs');
+const firebase = require('../../firebase.json');
+
+process.env.GCLOUD_PROJECT = 'http-layout-test';
+process.env.FIREBASE_CONFIG = JSON.stringify({ projectId: 'http-layout-test', storageBucket: 'http-layout-test.appspot.com' });
+process.env.EVENT_EMAIL_PROVIDER = 'postmark';
+process.env.EVENT_TICKETING_PROVIDER = 'stripe';
+delete process.env.EVENT_HTTP_LAYOUT;
+delete process.env.FUNCTION_TARGET;
+const functions = require('../../functions/index.js');
+const routes = buildFunctionLayout(functions);
+
+test('sites without a layout retain the same Hosting paths and direct addresses', () => {
+  assert.equal(readHttpRoutes('', 'bad map'), null);
+  assert.deepEqual(webRoutingEnv(null), {});
+  assert.deepEqual(patchHostingRoutes(firebase, 'us-central1'), firebase);
+  assert.equal(functionAddress({ projectId: 'event-demo', name: 'mediaUpload' }),
+    'https://us-central1-event-demo.cloudfunctions.net/mediaUpload');
+});
+
+test('use stable browser paths and preserve existing Hosting rewrites on grouped sites', () => {
+  const region = 'us-east1';
+  const { hosting: { rewrites } } = patchHostingRoutes(firebase, region, routes);
+  assert.deepEqual(rewrites.at(-1), { source: '**', function: { functionId: 'routeMeta', region } });
+  assert.deepEqual(rewrites.find(({ source }) => source === '/updates/**').function,
+    { functionId: routes.updatesMeta, region });
+  assert.deepEqual(rewrites.find(({ source }) => source === '/_api/bookmarkSession').function,
+    { functionId: routes.bookmarkSession, region });
+  assert.deepEqual(rewrites.find(({ source }) => source === '/_api/sendOtpCode').function,
+    { functionId: 'sendOtpCode', region });
+  for (const name of PRIVATE_ADDRESS_FUNCTIONS) {
+    assert.equal(routes[name], name);
+    assert.ok(!rewrites.some(({ source }) => source === `/_api/${name}`), name);
+  }
+});
+
+test('keep file and long browser requests on direct HTTP endpoints', () => {
+  const routeEnv = JSON.parse(webRoutingEnv(routes).VITE_DIRECT_HTTP_ROUTES);
+  const { hosting: { rewrites } } = patchHostingRoutes(firebase, 'us-central1', routes);
+  for (const name of directBrowserEndpoints) {
+    assert.equal(routeEnv[name], routes[name]);
+    assert.ok(!rewrites.some(({ source }) => source === `/_api/${name}`), name);
+  }
+  for (const [name, handler] of Object.entries(functions)) {
+    if (!handler.__endpoint.httpsTrigger || !(handler.__endpoint.timeoutSeconds > 60)) continue;
+    assert.ok(!rewrites.some(({ source }) => source === `/_api/${name}`), name);
+  }
+  assert.equal(functionAddress({ projectId: 'event-demo', name: 'mediaUpload', routes }),
+    `https://us-central1-event-demo.cloudfunctions.net/${routes.mediaUpload}/_api/mediaUpload`);
+});
+
+test('require the route map when the site selects the grouped layout', () => {
+  assert.deepEqual(readHttpRoutes(layout, JSON.stringify(routes)), routes);
+  assert.throws(() => readHttpRoutes(layout), /needs its generated route map/);
+  assert.throws(() => readHttpRoutes(layout, '{"sendOtpCode":"//other-host"}'), /invalid function names/);
+  assert.throws(() => readHttpRoutes('other-layout', '{}'), /Unknown site HTTP layout/);
+});

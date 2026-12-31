@@ -114,8 +114,9 @@ const MODULES = [
 ];
 
 const { loadFunctionExports } = require('./src/core/functionExports.cjs');
+const { layout } = require('./src/core/httpLayout.json');
 
-if (process.env.EVENT_HTTP_LAYOUT === 'grouped-v1') {
+if (process.env.EVENT_HTTP_LAYOUT === layout) {
   const { loadGroupedExports } = require('./src/core/functionLayout.cjs');
   module.exports = loadGroupedExports(MODULES, require);
 } else {

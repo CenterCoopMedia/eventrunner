@@ -56,7 +56,7 @@ export async function downloadEventPackage({ getIdToken, sections, includeStaffN
 
   let response;
   try {
-    response = await fetch(`${functionsOrigin()}/downloadEventPackage`, {
+    response = await fetch(`${functionsOrigin('downloadEventPackage')}/downloadEventPackage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ sections, includeStaffNotes }),

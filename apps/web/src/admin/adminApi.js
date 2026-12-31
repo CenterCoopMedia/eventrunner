@@ -125,7 +125,7 @@ export async function callAdminEndpoint(name, body, getIdToken, { alreadyDone, s
   }
 
   noteEndpointContact(name);
-  const { outcome, status, body: payload } = await postAuthed(`${functionsOrigin()}/${name}`, {
+  const { outcome, status, body: payload } = await postAuthed(`${functionsOrigin(name)}/${name}`, {
     token,
     body,
     idempotent: !isReadCall(name, body),
