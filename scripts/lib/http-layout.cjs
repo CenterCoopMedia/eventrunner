@@ -1,13 +1,14 @@
 'use strict';
 
-const { apiPath, directBrowserEndpoints, layout } = require('../../functions/src/core/httpLayout.json');
-const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
+const { apiPath, callbackEndpoints, directBrowserEndpoints, layout } = require('../../functions/src/core/httpLayout.json');
+const { PRIVATE_ADDRESS_FUNCTIONS } = require('../../packages/shared/src/privateAddresses.cjs');
 
 const functionId = /^[a-z][a-z0-9_-]{0,62}$/i;
 const directOnly = new Set([
   ...PRIVATE_ADDRESS_FUNCTIONS,
+  ...callbackEndpoints,
   ...directBrowserEndpoints,
-  'appIcon', 'routeMeta', 'emailDeliveryWebhook', 'receiveSiteMail', 'orderEmailCheck', 'siteErrorCheck',
+  'appIcon', 'routeMeta',
 ]);
 
 function readHttpRoutes(setting, serialized) {
@@ -31,6 +32,22 @@ function functionAddress({ projectId, region = 'us-central1', name, routes }) {
   const id = routes?.[name] ?? name;
   const base = `https://${region}-${projectId}.cloudfunctions.net/${id}`;
   return name === id ? base : `${base}${apiPath}/${name}`;
+}
+
+function callbackAddress({ projectId, region, name, httpLayout }) {
+  if (httpLayout && (httpLayout !== layout || !callbackEndpoints.includes(name))) {
+    throw new Error(`No registered callback address for ${name} in this HTTP layout.`);
+  }
+  return functionAddress({ projectId, region, name });
+}
+
+function browserAddress({ publicUrl, hostingSite, routes, name, region, projectId }) {
+  if (routes && publicUrl && !directOnly.has(name)) {
+    const url = new URL(publicUrl);
+    const origin = url.pathname === '/' ? url.origin : `https://${hostingSite}.web.app`;
+    return `${origin}${apiPath}/${name}`;
+  }
+  return functionAddress({ projectId, region, name, routes });
 }
 
 function webRoutingEnv(routes, hostingSite) {
@@ -66,4 +83,4 @@ function patchHostingRoutes(config, region, routes) {
   };
 }
 
-module.exports = { functionAddress, patchHostingRoutes, readHttpRoutes, webRoutingEnv };
+module.exports = { browserAddress, callbackAddress, functionAddress, patchHostingRoutes, readHttpRoutes, webRoutingEnv };

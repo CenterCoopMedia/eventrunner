@@ -6,7 +6,7 @@ const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const { loadFunctionExports } = require('./functionExports.cjs');
 const functionModules = require('./functionModules.json');
 const { onRequestGroup } = require('./onRequest.cjs');
-const { layout: GROUPED_HTTP_LAYOUT, apiPath } = require('./httpLayout.json');
+const { apiPath, callbackEndpoints } = require('./httpLayout.json');
 
 const GROUP_PREFIX = 'siteHttp';
 const GROUP_CONCURRENCY = 16;
@@ -19,7 +19,7 @@ const DEDICATED = new Set([
   // Keep the service identities used by address-log exclusions.
   ...PRIVATE_ADDRESS_FUNCTIONS,
   // Keep the provider and Console callbacks at their registered addresses.
-  'emailDeliveryWebhook', 'receiveSiteMail', 'orderEmailCheck', 'siteErrorCheck',
+  ...callbackEndpoints,
   // Serve the original request path and retain separate renderer capacity.
   'appIcon', 'routeMeta',
 ]);
@@ -114,7 +114,13 @@ function loadGroupedExports(modules, load, { target = process.env.FUNCTION_TARGE
     }) };
   }
   const exports = loadFunctionExports(modules, load, { target });
-  return target ? exports : groupFunctionExports(exports, buildFunctionLayout(exports));
+  if (target) return exports;
+  const expected = buildFunctionLayout(exports);
+  const routes = load(`./${ROUTES_FILE}`);
+  if (JSON.stringify(routes) !== JSON.stringify(expected)) {
+    throw new Error('The generated HTTP routes do not match the function manifest.');
+  }
+  return groupFunctionExports(exports, routes);
 }
 
-module.exports = { API_PATH, GROUPED_HTTP_LAYOUT, ROUTES_FILE, buildFunctionLayout, groupFunctionExports, loadGroupedExports };
+module.exports = { API_PATH, ROUTES_FILE, buildFunctionLayout, groupFunctionExports, loadGroupedExports };

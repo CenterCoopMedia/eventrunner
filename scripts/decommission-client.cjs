@@ -34,6 +34,7 @@ const EVENTBRITE = 'https://www.eventbriteapi.com/v3';
 const APP_ID_RE = /^[A-Za-z0-9_-]{1,200}$/;
 const encode = encodeURIComponent;
 const { CONSOLE_REQUEST_GROUPS } = require('shared/consoleRequest');
+const { callbackAddress } = require('./lib/http-layout.cjs');
 const ownerLabel = (id) => createHash('sha256').update(id, 'utf8').digest('hex').slice(0, 32);
 const hostName = (name) => String(name || '').replace(/\.$/, '').toLowerCase();
 const dnsValue = (value) => String(value || '').replace(/\.$/, '').replaceAll('"', '');
@@ -44,7 +45,7 @@ const tombRef = (ctx) => ctx.deps.db.collection(DELETED_COLLECTION).doc(ctx.appI
 const siteUrl = (ctx) => `${HOSTING}/projects/${ctx.resources.projectId}/sites/${ctx.resources.site}`;
 // hosting:disable uses the site's releases API, not the custom-domain parent.
 const releasesUrl = (ctx) => `${HOSTING}/sites/${ctx.resources.site}/releases`;
-const callback = (ctx, name) => `https://${ctx.resources.region}-${ctx.resources.projectId}.cloudfunctions.net/${name}`;
+const callback = (ctx, name) => callbackAddress({ ...ctx.resources, name });
 
 async function call(ctx, label, url, { method = 'GET', headers = {}, json, allow = [] } = {}) {
   // A POST that failed after it reached the provider may have run; only a rate limit repeats it.

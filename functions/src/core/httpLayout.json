@@ -1,6 +1,13 @@
 {
   "layout": "grouped-v1",
   "apiPath": "/_api",
+  "callbackEndpoints": [
+    "emailDeliveryWebhook",
+    "orderEmailCheck",
+    "receiveSiteMail",
+    "siteErrorCheck",
+    "ticketingWebhook"
+  ],
   "directBrowserEndpoints": [
     "buildMySchedulePdf",
     "buildSchedulePdf",

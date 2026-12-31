@@ -356,6 +356,24 @@ test('buildSmokeUrls rejects missing region, project, or endpoints', () => {
   assert.throws(() => buildSmokeUrls({ region: 'r', projectId: 'p', endpoints: [''] }));
 });
 
+test('grouped smoke probes use the browser path and keep provider URLs direct', () => {
+  const routes = { bookmarkSession: 'siteHttpCore', emailDeliveryWebhook: 'emailDeliveryWebhook' };
+  assert.deepEqual(buildSmokeUrls({
+    region: 'us-east1',
+    projectId: 'event-demo',
+    publicUrl: 'https://event-demo.web.app',
+    endpoints: Object.keys(routes),
+    routes,
+  }), [
+    'https://event-demo.web.app/_api/bookmarkSession',
+    'https://us-east1-event-demo.cloudfunctions.net/emailDeliveryWebhook',
+  ]);
+  assert.deepEqual(buildSmokeUrls({
+    region: 'us-east1', projectId: 'event-demo', publicUrl: 'https://events.example.org/demo/',
+    hostingSite: 'event-demo-site', endpoints: ['bookmarkSession'], routes,
+  }), ['https://event-demo-site.web.app/_api/bookmarkSession']);
+});
+
 test('with --commit, a site that serves another build fails the smoke test', async (t) => {
   t.mock.method(console, 'log', () => {});
   t.mock.method(console, 'error', () => {});

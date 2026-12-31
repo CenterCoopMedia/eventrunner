@@ -12,7 +12,7 @@ const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const { isSiteReadCall } = require('shared/siteReadCalls');
 const { checkIdToken, internals: { extractBearerToken } } = require('./auth.cjs');
 const { applyCors, eventAllowedOrigins } = require('./http.cjs');
-const { notFound } = require('./errors.cjs');
+const { internal, notFound } = require('./errors.cjs');
 
 const groupedTargets = new WeakMap();
 
@@ -127,14 +127,35 @@ function onRequest(optsOrHandler, maybeHandler, { admit } = {}) {
   return firebaseOnRequest(optsOrHandler, idempotentHandler(maybeHandler, { admit }));
 }
 
-function onRequestGroup(resolve, { log = console } = {}) {
+function recordLoadFailure(name) {
+  const { getDb } = require('./firestore.cjs');
+  const { logError } = require('../telemetry/systemErrors.cjs');
+  return logError({ db: getDb(), kind: 'function-load', message: `Could not load ${name}.`, context: name });
+}
+
+function onRequestGroup(resolve, { log = console, recordFailure = recordLoadFailure } = {}) {
+  const failures = new Map();
   return firebaseOnRequest(async (req, res) => {
     const route = resolve(req.path);
     if (!route) return notFound(res, 'Endpoint not found.');
     const { name, load } = route;
     groupedTargets.set(req, name);
     logOutcome(name, res, log);
-    return load()(req, res);
+    let handler;
+    try {
+      handler = load();
+      if (typeof handler !== 'function') throw new TypeError('Missing HTTP handler');
+    } catch {
+      if (!failures.has(name)) {
+        log.error(JSON.stringify({ severity: 'ERROR', message: 'Could not load HTTP handler.', function: name }));
+        failures.set(name, Promise.resolve().then(() => recordFailure(name)).catch(() => {
+          log.error(JSON.stringify({ severity: 'ERROR', message: 'Could not record HTTP handler failure.', function: name }));
+        }));
+      }
+      await failures.get(name);
+      return internal(res);
+    }
+    return handler(req, res);
   });
 }
 
