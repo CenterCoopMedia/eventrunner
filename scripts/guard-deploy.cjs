@@ -9,6 +9,7 @@ const PAGE = 100;
 const RUN_PAGES = 3;
 const JOB_PAGES = 10;
 const CLIENT_WORKFLOW = '.github/workflows/deploy-client.yml';
+const CLIENT_RUN_TITLE = /^Deploy ([A-Za-z0-9_-]+)(?: \(bootstrap\))?(?: \[build \d+\])?(?: [0-9a-f]{40})?$/;
 
 // The deploy workflow's own jobs for one environment. Each maps to the deploy
 // step (or steps) whose success is a production write, or '' when the job
@@ -73,6 +74,7 @@ async function* environmentJobs({ repository, environment, read, candidateRunId 
   const runs = [];
   const seen = new Set();
   let complete = false;
+  let oldest = Infinity;
   for (let page = 1; page <= RUN_PAGES && !complete; page += 1) {
     const body = await read(`/repos/${repository}/actions/workflows/${workflow}/runs?branch=main&per_page=${PAGE}&page=${page}`);
     const rows = body?.workflow_runs;
@@ -85,13 +87,19 @@ async function* environmentJobs({ repository, environment, read, candidateRunId 
         throw new Error('Cannot verify deploy run identity');
       }
       seen.add(run.id);
-      runs.push({ id: run.id, sha: run.head_sha, source: sourceSHA(run), created, latest: run.status === 'completed' ? updated : Infinity });
+      oldest = Math.min(oldest, created);
+      // deploy.yml uses the same client input for the run title and the
+      // reusable workflow. Older or unfamiliar titles still need job reads.
+      const client = workflow === 'deploy.yml' && run.event === 'workflow_dispatch'
+        ? CLIENT_RUN_TITLE.exec(run.display_title)?.[1] : null;
+      if (client && client.toLowerCase() !== environment.toLowerCase()) continue;
+      runs.push({ id: run.id, sha: run.head_sha, source: sourceSHA(run), latest: run.status === 'completed' ? updated : Infinity });
     }
     complete = rows.length < PAGE;
   }
   // A caller proving one deploy can rule it out without reading other jobs.
   if (candidateRunId !== undefined && !seen.has(candidateRunId)) return;
-  const floor = complete ? -Infinity : Math.min(...runs.map((run) => run.created));
+  const floor = complete ? -Infinity : oldest;
   runs.sort((a, b) => b.latest - a.latest || b.id - a.id);
 
   const pending = [];
@@ -132,7 +140,7 @@ async function* environmentJobs({ repository, environment, read, candidateRunId 
   }
   yield* pending;
   if (complete || candidateRunId !== undefined) return;
-  const window = `${runs.length} ${workflow} runs`;
+  const window = `${seen.size} ${workflow} runs`;
   const deployments = `/repos/${repository}/deployments?environment=${encodeURIComponent(environment)}`;
   if (!matched) {
     // Production-writing jobs keep their deployment records, so an environment
