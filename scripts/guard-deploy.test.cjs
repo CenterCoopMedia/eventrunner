@@ -571,11 +571,23 @@ test('the guard reads every job of the deploy workflows that uses the deploy env
   const client = jobsOf(workflow('deploy-client.yml')).filter((job) => job.environment === '${{ inputs.client }}');
   const consoleJobs = jobsOf(workflow('deploy-console.yml')).filter((job) => job.environment === 'console');
   const history = new Set([named('Deploy Firestore indexes'), named('Deploy functions')]);
-  assert.deepEqual(new Set(client.map((job) => named(job.name))), new Set([...deployJobs('ncsummit').jobs.keys()].filter((name) => !history.has(name))));
+  // The local pack can run before the guard. Its consumers all wait for
+  // it to succeed, and the pack itself never writes to the deployment.
+  const pack = client.find(({ id }) => id === 'shared');
+  assert.equal(pack.deployment, false);
+  assert.deepEqual(new Set(client.filter((job) => job !== pack).map((job) => named(job.name))),
+    new Set([...deployJobs('ncsummit').jobs.keys()].filter((name) => !history.has(name))));
   assert.deepEqual(new Set(consoleJobs.map((job) => job.name)), new Set(deployJobs('console').jobs.keys()));
   // The never-deployed check reads deployment records, so every production write keeps one.
   for (const job of client.filter((item) => deployJobs('ncsummit').jobs.get(named(item.name)))) assert.ok(job.deployment, job.id);
   for (const job of consoleJobs.filter((item) => deployJobs('console').jobs.get(item.name))) assert.ok(job.deployment, job.id);
+});
+
+test('allow the first deploy while its shared artifacts are still being packed', async () => {
+  const pack = run(1234, RUN, [{ name: named('Pack shared workspace'), status: 'in_progress', conclusion: null }], { status: 'in_progress' });
+  const result = await guard({ runs: [pack], envValues: { GITHUB_OUTPUT: '/test-output' } });
+  assert.equal(result.code, 0, result.messages);
+  assert.deepEqual(result.outputs, ['deployed-shas=\n', 'no-production-writes=true\n']);
 });
 
 test('a successful combined deploy job with only an index write does not advance the live code SHA', async () => {
@@ -610,10 +622,13 @@ test('workflow guards execute before production writes with read-only Actions an
   assert.match(guardJob, /EVENT_DEPLOY_ENVIRONMENT: \$\{\{ inputs\.client \}\}/);
   assert.match(guardJob, /run: node scripts\/guard-deploy\.cjs/);
   assert.match(guardJob, /fetch-depth: 0/);
-  for (const name of ['provision', 'functions', 'publisher', 'hosting']) {
+  for (const name of ['provision', 'functions', 'publisher-image', 'hosting']) {
     const body = client.split(`\n  ${name}:\n`)[1].split(/\n {2}[a-z-]+:\n/)[0];
     assert.match(body, /needs: \[[^\]\n]*guard[^\]\n]*\]/);
   }
+  const publisher = client.split('\n  publisher:\n')[1].split(/\n {2}[a-z-]+:\n/)[0];
+  assert.match(publisher, /needs: \[publisher-image, functions\]/);
+  assert.match(publisher, /needs\.publisher-image\.result == 'success'/);
   assert.match(client, /needs\.guard\.result == 'success'/);
   for (const text of [client, caller, consoleWorkflow]) assert.match(text, /deployments: read/);
   for (const text of [client, caller]) assert.match(text, /\n {2}actions: read\n/);

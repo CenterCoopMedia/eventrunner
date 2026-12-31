@@ -188,7 +188,11 @@ jobs:
 
   shared:
     name: Pack shared workspace
-    needs: guard
+    # Prepare public source artifacts while the guard checks deploy history.
+    # Consumers wait for the guard before using these artifacts.
+    if: github.ref == 'refs/heads/main' && github.event.repository.fork != true
+    permissions:
+      contents: read
     environment:
       name: ${{ inputs.client }}
       deployment: false
@@ -198,27 +202,24 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.EVENT_DEPLOY_SHA }}
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ inputs.sha != '' && inputs.sha != github.sha && '0' || '1' }}
+          persist-credentials: false
+      - name: Check out the requested main revision
+        if: inputs.sha != '' && inputs.sha != github.sha
+        run: |
+          set -euo pipefail
+          if ! [[ "$EVENT_DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$EVENT_DEPLOY_SHA" "$GITHUB_SHA"; then
+            echo '::error::The requested revision is not on main.' >&2
+            exit 1
+          fi
+          git checkout --detach "$EVENT_DEPLOY_SHA"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - name: Pack packages/shared into functions/vendor/shared.tgz
         run: npm run prepare:functions
-      # Run setup before auth so its eager credential check cannot run first.
-      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-        if: inputs.provision && inputs.provision_run_id != ''
-      - name: Prepare the new site's workload identity credentials
-        if: inputs.provision && inputs.provision_run_id != ''
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
-      - name: Wait for the new site's deploy account permissions
-        if: inputs.provision && inputs.provision_run_id != ''
-        env:
-          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
-        run: node scripts/check-deploy-identity.cjs
       - name: Generate the grouped HTTP route map
         id: http-layout
         if: vars.EVENT_HTTP_LAYOUT != ''
@@ -314,6 +315,20 @@ jobs:
             enabled=true
           fi
           echo "publisher-enabled=$enabled" >> "$GITHUB_OUTPUT"
+      # Run setup before auth so its eager credential check cannot run first.
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        if: inputs.provision && inputs.provision_run_id != ''
+      - name: Prepare the new site's workload identity credentials
+        if: inputs.provision && inputs.provision_run_id != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+      - name: Wait for the new site's deploy account permissions
+        if: inputs.provision && inputs.provision_run_id != ''
+        env:
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+        run: node scripts/check-deploy-identity.cjs
 
   # The job and its deploy step keep "indexes" in their names although the
   # functions job deploys them. guard-deploy.cjs finds this job by name in the
@@ -517,9 +532,9 @@ jobs:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/track-content-versions.cjs
 
-  publisher:
-    name: Update the site-publisher Cloud Run job
-    needs: [guard, shared, validate-env, functions]
+  publisher-image:
+    name: Build the site-publisher image
+    needs: [guard, shared, validate-env]
     # Off unless the client's Environment opts in. The job needs an
     # Artifact Registry repository and a pre-provisioned job with a dedicated
     # runtime service account (docs/DEPLOY_RUNBOOK.md §9.1).
@@ -531,10 +546,13 @@ jobs:
       needs.guard.result == 'success' &&
       needs.shared.result == 'success' &&
       needs.validate-env.outputs.publisher-enabled == 'true' &&
-      (needs.functions.result == 'success' || needs.functions.result == 'skipped') &&
       inputs.bootstrap != true
-    environment: ${{ inputs.client }}
+    environment:
+      name: ${{ inputs.client }}
+      deployment: false
     runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.image.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -582,6 +600,7 @@ jobs:
             exit 1
           fi
       - name: Build and push the site-publisher image
+        id: image
         # Built on the runner and pushed straight to Artifact Registry
         # rather than through Cloud Build: the deploy service account then
         # needs artifactregistry.writer and nothing more, instead of the
@@ -603,7 +622,29 @@ jobs:
           # Publish one image version per commit so the registry keeps four rollback images.
           docker build --provenance=false --sbom=false -f publisher/Dockerfile --build-arg EVENT_BUILD_COMMIT="$EVENT_DEPLOY_SHA" -t "$image" .
           docker push "$image"
-          echo "PUBLISHER_IMAGE=$image" >> "$GITHUB_ENV"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+  publisher:
+    name: Update the site-publisher Cloud Run job
+    needs: [publisher-image, functions]
+    # Activate the image only after its function routes are available.
+    if: >-
+      !cancelled() &&
+      needs.publisher-image.result == 'success' &&
+      (needs.functions.result == 'success' || needs.functions.result == 'skipped')
+    environment: ${{ inputs.client }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shared-workspace-${{ inputs.client }}
+          path: .
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Write the Cloud Run job environment
         # jq emits the env file rather than `--set-env-vars`, because
         # EVENT_ALLOWED_ORIGINS is comma-separated and gcloud's flag parser
@@ -724,6 +765,7 @@ jobs:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_FIREBASE_REGION: ${{ vars.EVENT_FIREBASE_REGION }}
           EVENT_PUBLISHER_SERVICE_ACCOUNT: ${{ vars.EVENT_PUBLISHER_SERVICE_ACCOUNT }}
+          PUBLISHER_IMAGE: ${{ needs.publisher-image.outputs.image }}
         run: |
           set -euo pipefail
           region="${EVENT_FIREBASE_REGION:-us-central1}"
