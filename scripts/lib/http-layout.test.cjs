@@ -42,7 +42,9 @@ test('use stable browser paths and preserve existing Hosting rewrites on grouped
 });
 
 test('keep file and long browser requests on direct HTTP endpoints', () => {
-  const routeEnv = JSON.parse(webRoutingEnv(routes).VITE_DIRECT_HTTP_ROUTES);
+  const webEnv = webRoutingEnv(routes, 'event-demo');
+  const routeEnv = JSON.parse(webEnv.VITE_DIRECT_HTTP_ROUTES);
+  assert.equal(webEnv.VITE_HTTP_HOSTING_ORIGIN, 'https://event-demo.web.app');
   const { hosting: { rewrites } } = patchHostingRoutes(firebase, 'us-central1', routes);
   for (const name of directBrowserEndpoints) {
     assert.equal(routeEnv[name], routes[name]);

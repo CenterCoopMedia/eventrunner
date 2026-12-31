@@ -85,7 +85,7 @@ export function queueClientError(report, deps = {}) {
     if (isBenignClientError(report)) return null;
     if (!fetchImpl) return null;
 
-    const origin = resolveFunctionsOrigin(env);
+    const origin = resolveFunctionsOrigin(env, 'logClientError');
     if (!origin) return null;
 
     const nowMs = now();

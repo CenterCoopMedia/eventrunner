@@ -57,7 +57,7 @@ export async function postPublicForm(endpoint, payload, messages, deps = {}) {
   // client build.
   if (IS_DEMO) return { ok: false, error: messages.demo };
   if (!fetchImpl) return { ok: false, error: messages.noFetch };
-  const origin = resolveFunctionsOrigin(env);
+  const origin = resolveFunctionsOrigin(env, endpoint);
   if (!origin) return { ok: false, error: messages.noOrigin };
 
   const unconfirmed = { ok: false, error: messages.unconfirmed };

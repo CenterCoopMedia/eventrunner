@@ -10,6 +10,9 @@ export function siteFunctionOrigin(env, endpoint) {
 
   const routes = JSON.parse(env.VITE_DIRECT_HTTP_ROUTES);
   const service = Object.hasOwn(routes, endpoint) ? routes[endpoint] : null;
-  if (!service) return apiPath;
+  if (!service) {
+    const mounted = env.BASE_URL && env.BASE_URL !== '/';
+    return mounted ? `${env.VITE_HTTP_HOSTING_ORIGIN}${apiPath}` : apiPath;
+  }
   return service === endpoint ? origin : `${origin}/${service}${apiPath}`;
 }

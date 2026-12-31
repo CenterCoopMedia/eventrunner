@@ -770,8 +770,8 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   default in this pipeline). It patches every object-form rewrite, so a rewrite added later cannot
   be left behind on the placeholder. Nothing is committed back — the committed file keeps
   `us-central1` as its placeholder, correct for that value and every client that doesn't override
-  the region. The site publisher applies the same patch in code (`patchHostingRegion`,
-  `scripts/publish-site.cjs`).
+  the region. The site publisher uses `patchHostingRoutes` in `scripts/lib/http-layout.cjs`
+  to apply the region and the site's HTTP route map.
 - **The staff end-time job exists.** After the first deploy that includes `endExpiredStaffAccess`,
   the same listing shows `firebase-schedule-endExpiredStaffAccess-<EVENT_FIREBASE_REGION>`, set to
   `every 1 minutes`, and it must be `ENABLED`. A paused job does not reopen an ended grant: the

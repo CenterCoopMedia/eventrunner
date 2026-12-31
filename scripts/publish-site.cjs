@@ -185,7 +185,7 @@ function buildPlan({ env, generatedDir, routes }) {
         VITE_FIREBASE_APP_CHECK_SITE_KEY: env.VITE_FIREBASE_APP_CHECK_SITE_KEY,
         VITE_ENABLE_CLIENT_ERROR_REPORTING: env.VITE_ENABLE_CLIENT_ERROR_REPORTING,
         VITE_EVENT_PUBLIC_URL: env.EVENT_PUBLIC_URL,
-        ...webRoutingEnv(routes),
+        ...webRoutingEnv(routes, env.EVENT_HOSTING_SITE),
       },
     },
     {

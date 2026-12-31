@@ -33,13 +33,17 @@ function functionAddress({ projectId, region = 'us-central1', name, routes }) {
   return name === id ? base : `${base}${apiPath}/${name}`;
 }
 
-function webRoutingEnv(routes) {
+function webRoutingEnv(routes, hostingSite) {
   if (!routes) return {};
+  if (!/^[a-z0-9-]+$/.test(hostingSite || '')) throw new Error('A Hosting site is required for the grouped HTTP layout.');
   const direct = Object.fromEntries(directBrowserEndpoints.map((name) => {
     if (!Object.hasOwn(routes, name)) throw new Error(`No route for ${name}.`);
     return [name, routes[name]];
   }));
-  return { VITE_DIRECT_HTTP_ROUTES: JSON.stringify(direct) };
+  return {
+    VITE_DIRECT_HTTP_ROUTES: JSON.stringify(direct),
+    VITE_HTTP_HOSTING_ORIGIN: `https://${hostingSite}.web.app`,
+  };
 }
 
 function patchHostingRoutes(config, region, routes) {

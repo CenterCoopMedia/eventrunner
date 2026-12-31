@@ -56,8 +56,8 @@ export function loadClientErrorReport() {
  * @param {Record<string, string|boolean|undefined>} [env]
  * @returns {string|null}
  */
-export function resolveFunctionsOrigin(env = DEPLOYMENT_ENV) {
-  return siteFunctionOrigin(env);
+export function resolveFunctionsOrigin(env = DEPLOYMENT_ENV, endpoint) {
+  return siteFunctionOrigin(env, endpoint);
 }
 
 /**

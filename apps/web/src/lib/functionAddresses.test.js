@@ -14,6 +14,18 @@ describe('site function addresses', () => {
     expect(siteFunctionOrigin({ ...env, VITE_DIRECT_HTTP_ROUTES: '{}' }, 'sendOtpCode')).toBe('/_api');
   });
 
+  it('calls Firebase Hosting directly when a site is mounted under another host', () => {
+    const mounted = { ...env, BASE_URL: '/events/conference/', VITE_DIRECT_HTTP_ROUTES: '{}',
+      VITE_HTTP_HOSTING_ORIGIN: 'https://event-demo.web.app' };
+    expect(siteFunctionOrigin(mounted, 'sendOtpCode')).toBe('https://event-demo.web.app/_api');
+  });
+
+  it('keeps the direct visitor address for IP rate limits', () => {
+    const grouped = { ...env, VITE_DIRECT_HTTP_ROUTES: '{"submitFeedback":"siteHttpFeedback","logClientError":"siteHttpLogs"}' };
+    expect(siteFunctionOrigin(grouped, 'submitFeedback')).toBe(`${direct}/siteHttpFeedback/_api`);
+    expect(siteFunctionOrigin(grouped, 'logClientError')).toBe(`${direct}/siteHttpLogs/_api`);
+  });
+
   it('uses direct addresses for downloads and long requests with and without a group', () => {
     const grouped = { ...env, VITE_DIRECT_HTTP_ROUTES: '{"mediaUpload":"siteHttpFiles","downloadEventPackage":"downloadEventPackage"}' };
     expect(siteFunctionOrigin(grouped, 'mediaUpload')).toBe(`${direct}/siteHttpFiles/_api`);
