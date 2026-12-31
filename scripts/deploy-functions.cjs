@@ -82,7 +82,8 @@ const { main: prepareFunctions, SHARED_PREPARED_ENV } = require('./prepare-funct
 // The directory of firebase.json, which is also each CLI child's working
 // directory: the repository root for a client site, console/ for the Console.
 const PROJECT_DIR = process.cwd();
-// The v1 write quota uses a 100-second window; v2 uses a 60-second window.
+// The documented v1 write quota uses a 100-second window. The project can
+// also enforce a shorter window, as v2 does.
 // Google sends no Retry-After that reaches this process (the CLI exits), so a
 // quota failure waits one full window.
 const QUOTA_RECOVERY_WAIT_MS = 105_000;
@@ -100,9 +101,9 @@ const PROPAGATION_MAX_WAIT_MS = 480_000;
 const RECOVERY_DEADLINE_MS = 30 * 60_000;
 // Joe's ruling on #2294: 5 to 10 functions at a time, not all at once, while
 // the CPU limit is too low for more. Writes need no batch budget or
-// wait of their own: every write starts WRITE_INTERVAL_MS after the one before,
-// in a child and across children (createDeployRunner), so at most 40 land in
-// any 60 s and 67 in any 100 s, under v2's 60/60 s per region and v1's 80/100 s.
+// wait of their own: each child paces its writes and createDeployRunner
+// preserves the gap between children. At most 33 Functions requests start
+// in 60 seconds and 55 in 100, within the measured v1 and v2 limits.
 const BATCH_FUNCTIONS = 10;
 // A first create starts one copy. Limit the larger groups to 90% of the CPU
 // quota, then use normal groups while earlier copies are still warm.
@@ -126,9 +127,8 @@ function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), 
     }
     // A child owns its request clock and starts its writes WRITE_INTERVAL_MS
     // apart. After a successful child, the same gap before the next one keeps
-    // every write that far apart: 40 a minute, under both write quotas (60 per
-    // 60 s on v2, 80 per 100 s on v1). A failed child may have stopped on a
-    // quota refusal, so its window must expire first.
+    // the same API's writes that far apart across children. A failed child may
+    // have stopped on a quota refusal, so its window must expire first.
     if (finishedAt !== null) {
       const gap = lastFailed ? QUOTA_RECOVERY_WAIT_MS : WRITE_INTERVAL_MS;
       const remaining = gap - (now() - finishedAt);

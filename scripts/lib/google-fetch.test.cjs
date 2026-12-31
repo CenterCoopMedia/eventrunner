@@ -9,7 +9,7 @@ const RUN = 'https://run.googleapis.com';
 const PACING = { functionsOrigins: [FUNCTIONS], runOrigin: RUN };
 const quiet = { warn() {} };
 
-test('concurrent function and invoker writes fit every rolling provider quota window', async () => {
+test('function lifecycle writes and invoker writes share one Cloud Run budget', async () => {
   let clock = 0;
   const writes = [];
   const paced = createGoogleFetch(async (url, options) => {
@@ -17,22 +17,25 @@ test('concurrent function and invoker writes fit every rolling provider quota wi
     return new Response('{}');
   }, { ...PACING, now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
   const requests = Array.from({ length: 140 }, (_, index) => [
-    paced(`${FUNCTIONS}/v2/projects/demo/locations/us-central1/functions/handler${index}`, { method: 'PATCH' }),
+    paced(index % 2
+      ? `${FUNCTIONS}/v2/projects/demo/locations/us-central1/functions`
+      : `${FUNCTIONS}/v1/projects/demo/locations/us-central1/functions:generateUploadUrl`, { method: 'POST' }),
     paced(`${RUN}/v1/projects/demo/locations/us-central1/services/handler${index}:setIamPolicy`, { method: 'POST', body: '{}' }),
   ]).flat();
   await Promise.all(requests);
   assert.equal(writes.length, 280);
-  const [functions, invokers] = [FUNCTIONS, RUN].map((origin) => writes.filter(({ url }) => url.startsWith(origin)));
-  for (const [group, interval, minuteLimit] of [[functions, 1500, 40], [invokers, 500, 120]]) {
+  const functions = writes.filter(({ url }) => url.startsWith(FUNCTIONS));
+  const run = writes.filter(({ url }) => url.startsWith(RUN) || url.startsWith(`${FUNCTIONS}/v2/`));
+  for (const [group, spacing, minuteLimit] of [[functions, 1850, 33], [run, 1500, 40]]) {
     for (let index = 1; index < group.length; index += 1) {
-      assert.ok(group[index].at - group[index - 1].at >= interval);
+      assert.ok(group[index].at - group[index - 1].at >= spacing);
     }
     for (const write of group) {
       assert.ok(group.filter((other) => other.at >= write.at && other.at < write.at + 60_000).length <= minuteLimit);
     }
   }
   for (const write of functions) {
-    assert.ok(functions.filter((other) => other.at >= write.at && other.at < write.at + 100_000).length <= 67);
+    assert.ok(functions.filter((other) => other.at >= write.at && other.at < write.at + 100_000).length <= 55);
   }
 });
 
@@ -80,8 +83,8 @@ test('a function quota response pauses its waiting writes without holding up Clo
     return starts.length === 1 ? pending : new Response('{}');
   }, { ...PACING, now: () => clock,
     wait: (delay) => new Promise((resolve) => timers.push({ delay, resolve })), log: quiet });
-  const first = paced(`${FUNCTIONS}/v2/functions/first`, { method: 'PATCH' });
-  const second = paced(`${FUNCTIONS}/v2/functions/second`, { method: 'POST' });
+  const first = paced(`${FUNCTIONS}/v2/projects/demo/locations/us-central1/functions:generateUploadUrl`, { method: 'POST' });
+  const second = paced(`${FUNCTIONS}/v1/projects/demo/locations/us-central1/functions:generateUploadUrl`, { method: 'POST' });
   await new Promise(setImmediate);
   assert.deepEqual(starts, [0]);
   rejectQuota(new Response('{}', { status: 429 }));
@@ -90,13 +93,13 @@ test('a function quota response pauses its waiting writes without holding up Clo
   assert.equal((await invoker).status, 200);
   assert.equal(clock, 0);
   const initialTimer = timers.shift();
-  assert.equal(initialTimer.delay, 1500);
+  assert.equal(initialTimer.delay, 1850);
   clock += initialTimer.delay;
   initialTimer.resolve();
   await new Promise(setImmediate);
   assert.deepEqual(starts, [0], 'an old spacing timer cannot bypass the new quota cooldown');
   const cooldown = timers.shift();
-  assert.equal(cooldown.delay, QUOTA_WAIT_MS - 1500);
+  assert.equal(cooldown.delay, QUOTA_WAIT_MS - 1850);
   clock += cooldown.delay;
   cooldown.resolve();
   await new Promise(setImmediate);
@@ -106,6 +109,19 @@ test('a function quota response pauses its waiting writes without holding up Clo
   retrySpacing.resolve();
   await Promise.all([first, second]);
   assert.equal(starts.length, 3);
+});
+
+test('a function creation quota refusal pauses direct Cloud Run writes', async () => {
+  let clock = 0;
+  const starts = [];
+  const paced = createGoogleFetch(async (url) => {
+    starts.push(clock);
+    return new Response('{}', { status: url.startsWith(FUNCTIONS) ? 429 : 200 });
+  }, { ...PACING, now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
+  const refused = await paced(`${FUNCTIONS}/v2/projects/demo/locations/us-central1/functions`, { method: 'POST' });
+  assert.equal(refused.status, 429);
+  await paced(`${RUN}/v1/projects/demo/locations/us-central1/services/handler:setIamPolicy`, { method: 'POST', body: '{}' });
+  assert.deepEqual(starts, [0, QUOTA_WAIT_MS, 2 * QUOTA_WAIT_MS, 3 * QUOTA_WAIT_MS]);
 });
 
 test('the pinned SDK routes Functions mutations and actual invoker policies through the paced fetch', async (t) => {
@@ -128,7 +144,7 @@ test('the pinned SDK routes Functions mutations and actual invoker policies thro
     setInvokerCreate('demo', 'projects/demo/locations/us-central1/services/handler', ['public'], run),
   ]);
   assert.deepEqual(calls.map(({ method, at }) => ({ method, at })), [
-    { method: 'PATCH', at: 0 }, { method: 'POST', at: 0 },
+    { method: 'PATCH', at: 0 }, { method: 'POST', at: 1500 },
   ]);
   assert.match(calls[1].url, /:setIamPolicy$/);
 });

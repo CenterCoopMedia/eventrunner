@@ -397,16 +397,18 @@ explicit acceptance for a new retry policy, even in non-interactive mode. `--for
 acceptance, but it also accepts function deletion and unsafe trigger migration. So
 `scripts/deploy-functions.cjs` passes `--force` in two narrow cases only.
 
-Each Functions deploy paces API writes and retries in two queues. Functions writes start at least
-1.5 seconds apart, at most 40 in 60 seconds and 67 in 100 seconds. Cloud Run writes, including
-invoker policies, start at least 0.5 seconds apart, at most 120 in 60 seconds. Reads continue
-while the write queues wait.
+Each Functions deploy paces API writes and retries. The Functions budget allows at most 33 starts
+in 60 seconds and 55 in 100 seconds across both generations. A new site's measured limits were 50
+writes per minute for v1 and 60 for v2. The Cloud Run budget allows 40 starts per minute, below the
+measured limit of 60. Each function create, update or delete reserves one slot in both budgets.
+Direct Cloud Run writes such as invoker policies use the same Cloud Run budget. Upload URL
+requests use the Functions budget. Reads continue while writes wait.
 
-An HTTP 429 pauses writes to that API for 105 seconds and retries that request up to three total
+An HTTP 429 pauses every budget the request uses for 105 seconds and retries that request up to three total
 attempts. If the last attempt still fails, the original response reaches Firebase's error
 handling. Other HTTP failures retain Firebase's error handling. Logs contain only fixed
-retry counts and wait times. The next CLI child starts at least 1.5 seconds after a successful
-one, the same gap as between writes, and 105 seconds after a failed one, so a child that
+retry counts and wait times. The next CLI child starts at least 1.85 seconds after a successful
+one and 105 seconds after a failed one, so a child that
 stopped on a quota refusal cannot pass its window to the next. Existing initial-group and
 inventory-recovery waits count toward that gap.
 

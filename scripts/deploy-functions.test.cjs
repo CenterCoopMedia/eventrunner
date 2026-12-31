@@ -85,10 +85,10 @@ test('CLI children reuse one shared package and cannot reset the quota window be
   // A failed child may have stopped on a quota refusal: its window expires first.
   assert.equal((await run(FULL_DEPLOY, { stdio: 'inherit' })).status, 1);
   await run(FULL_DEPLOY, { stdio: 'inherit' });
-  clock += 1500; // an existing initial-group or recovery wait already covers the gap
+  clock += 1850; // an existing initial-group or recovery wait already covers the gap
   await run(FULL_DEPLOY, { stdio: 'inherit' });
-  assert.deepEqual(waits, [1500, 1500, 105_000]);
-  assert.deepEqual(starts, [0, 3500, 7000, 114_000, 117_500]);
+  assert.deepEqual(waits, [1850, 1850, 105_000]);
+  assert.deepEqual(starts, [0, 3850, 7700, 114_700, 118_550]);
   assert.equal(preparations, 1);
 });
 
