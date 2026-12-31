@@ -4112,7 +4112,7 @@
   },
   "scripts/deploy-functions.cjs": {
     "comments/no-history": {
-      "count": 9
+      "count": 7
     },
     "timers/no-raw-timer": {
       "count": 1
