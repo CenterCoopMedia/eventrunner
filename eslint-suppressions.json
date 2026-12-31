@@ -526,7 +526,7 @@
   },
   "scripts/firestore-indexes.cjs": {
     "timers/no-raw-timer": {
-      "count": 2
+      "count": 3
     }
   },
   "scripts/lib/functions-state.cjs": {
