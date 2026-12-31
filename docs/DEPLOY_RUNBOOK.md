@@ -2028,7 +2028,7 @@ The owner sync makes the same request, build record and owner-label checks as th
 
 ### 12.2 When a build fails
 
-Certificate preparation, validation or propagation can outlast the initial check. The run records **Waiting** and ends successfully. The request stays **Building**. The build-failure recipients (§12.1) get a notice with a link to Deployments. When the address is ready to check, select **Retry the build** in Deployments or **Check again** on the operator's request page. The run preserves its completed steps. The Owner sees that the Event Runner team will check the address again. The silent-build watch leaves this run alone.
+Certificate preparation, validation or propagation can outlast the initial check. The run records **Waiting** and ends successfully. The request stays **Building**. The build-failure recipients (§12.1) get a notice with a link to Deployments. When the address is ready to check, select **Retry the build** in Deployments or **Check again** on the operator's request page. The run preserves its completed steps. The Owner sees that the Event Runner team will check the address again. The build watch leaves this run alone.
 
 The review page shows each step, the failed step, its error and a link to the run. Build alerts include the request record, step, attempt and run link when available. A **BUILD_RETRYING** alert tells the hosting team the system will try again. A **BUILD_RECOVERED** alert reports a successful retry. For **BUILD_NEEDS_AGENT**, read the error, fix the cause and select **Retry the build**.
 
