@@ -8,10 +8,11 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 
 const adminSubscriptions = new Map();
 const adminRows = new Map();
+const heldCollections = new Set();
 vi.mock('../adminSource.js', () => ({
   subscribeAdminCollection: (name, onNext) => {
     adminSubscriptions.set(name, onNext);
-    onNext(adminRows.get(name) ?? []);
+    if (!heldCollections.has(name)) onNext(adminRows.get(name) ?? []);
     return () => adminSubscriptions.delete(name);
   },
 }));
@@ -109,6 +110,7 @@ beforeEach(() => {
   markTourDone('admin-1');
   adminSubscriptions.clear();
   adminRows.clear();
+  heldCollections.clear();
   currentPath = null;
   answers = { settings: SETTINGS, list: { invoices: [], nextCursor: null } };
   savedFiles.length = 0;
@@ -217,6 +219,8 @@ describe('the invoice editor', () => {
     await renderAt('/admin/invoices/new/invoice');
     expect(await screen.findByRole('heading', { level: 1, name: 'New invoice' }, { timeout: 5000 })).toBeInTheDocument();
 
+    // The organizations and packages load apart from the settings that draw the heading.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Organization', exact: true })).toBeEnabled());
     fireEvent.change(screen.getByRole('combobox', { name: 'Organization', exact: true }), { target: { value: 'example-press' } });
     expect(screen.getByLabelText('Name to bill')).toHaveValue('Example Press');
     expect(screen.getByLabelText('Line 1 description')).toHaveValue('Presenting');
@@ -245,6 +249,20 @@ describe('the invoice editor', () => {
     await waitFor(() => expect(currentPath).toBe(`/admin/invoices/${sent.invoiceId}`));
     // The status line states it; the toast repeats it without a live role.
     expect((await screen.findAllByText('Draft saved. It has no number until it is issued.'))[0]).toHaveAttribute('role', 'status');
+  });
+
+  it('opens the organization list only after the packages load', async () => {
+    adminRows.set('cmsOrganizations', [{ id: 'example-press', name: 'Example Press', tier: 'Presenting', order: 1 }]);
+    heldCollections.add('cmsContent');
+    await renderAt('/admin/invoices/new/invoice');
+    await screen.findByRole('option', { name: 'Example Press (Presenting)' }, { timeout: 5000 });
+    const picker = screen.getByRole('combobox', { name: 'Organization', exact: true });
+    expect(picker).toBeDisabled();
+    expect(picker).toHaveAccessibleDescription('Loading organizations…');
+    act(() => adminSubscriptions.get('cmsContent')([{ id: 'pkg', blockType: 'sponsor_package', section: 'packages', values: { name: 'Presenting', price: '$5,000' } }]));
+    expect(picker).toBeEnabled();
+    fireEvent.change(picker, { target: { value: 'example-press' } });
+    expect(screen.getByLabelText('Line 1 description')).toHaveValue('Presenting');
   });
 
   it('marks a price it cannot read, moves focus there and sends nothing', async () => {
