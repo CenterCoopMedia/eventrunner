@@ -12,7 +12,8 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  *   Pass `signal` to a request, so that the limit can end it.
  * @param {object} opts
  * @param {number} opts.everyMs the pause between two checks
- * @param {number} opts.limitMs the time after which the wait counts as hung
+ * @param {number} opts.limitMs the time after which the wait counts as hung. The
+ *   last check starts at the limit, and gets everyMs to answer.
  * @param {() => Error} opts.limitError the error for a hung wait. Say what the last check saw.
  * @param {(ms: number) => Promise<void>} [opts.sleep]
  * @param {() => number} [opts.now]
@@ -30,7 +31,7 @@ async function waitForSignal(check, { everyMs, limitMs, limitError, sleep = paus
       timer = setTimeout(() => {
         reject(limitError());
         controller.abort();
-      }, deadline - now());
+      }, deadline + everyMs - now());
     });
     let answer;
     try {
@@ -39,8 +40,9 @@ async function waitForSignal(check, { everyMs, limitMs, limitError, sleep = paus
       clearTimeout(timer);
     }
     if (answer) return answer;
-    if (now() + everyMs >= deadline) throw limitError();
-    await sleep(everyMs);
+    const left = deadline - now();
+    if (left <= 0) throw limitError();
+    await sleep(Math.min(everyMs, left));
   }
 }
 

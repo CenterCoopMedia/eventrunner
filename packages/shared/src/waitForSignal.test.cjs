@@ -18,6 +18,13 @@ test('the wait returns the first answer, and pauses only between checks', async 
   assert.equal(time.now(), 20);
 });
 
+test('the last check runs at the limit', async () => {
+  const time = clock();
+  const answer = await waitForSignal(() => time.now() >= 25 && 'ready', { everyMs: 10, limitMs: 25, limitError, ...time });
+  assert.equal(answer, 'ready');
+  assert.equal(time.now(), 25);
+});
+
 test('the limit is an error, for a signal that never answers and for a check that hangs', async () => {
   await assert.rejects(waitForSignal(() => false, { everyMs: 10, limitMs: 100, limitError, ...clock() }), /did not answer/);
   let ended;
