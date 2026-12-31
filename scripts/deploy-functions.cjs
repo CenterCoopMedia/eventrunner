@@ -453,7 +453,9 @@ async function discoverLocalFunctions(projectId, {
  * Batch order: 0 for background functions (document, storage and other event
  * triggers, and blocking auth triggers), 1 for scheduled and queued work, 2
  * for HTTP and callable functions, which people and pages call. Readers of
- * stored documents get new code before the callers that write them.
+ * stored documents get new code before the callers that write them. Scheduled
+ * work writes too: processTicketSyncQueue writes the tickets that onTicketWritten
+ * reads, and endExpiredStaffAccess the staff list that syncSiteTeamRoles reads.
  */
 function deployOrder(endpoint) {
   if (functionsBuild.isEventTriggered(endpoint) || endpoint.blockingTrigger) return 0;
@@ -1052,7 +1054,10 @@ if (require.main === module) {
     .catch((error) => {
       console.error(`deploy-functions: unexpected failure: ${error.message}`);
       process.exitCode = 1;
-    });
+    })
+    // Each sign-in of firebase-tools (requireAuth.js, autoAuth) leaves a 15-second
+    // timer open. An exit drops unwritten output, so both streams finish first.
+    .finally(() => process.stderr.write('', () => process.stdout.write('', () => process.exit())));
 }
 
 module.exports = {
