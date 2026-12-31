@@ -55,6 +55,7 @@ function operationFailure(id, op, code, message) {
 
 const failures = {
   quota: (id, op = 'create') => httpFailure(id, op, 429, 'RESOURCE_EXHAUSTED', MESSAGES.quota),
+  cpuQuota: (id) => operationFailure(id, 'create', 13, 'Container Healthcheck failed. Quota exceeded for total allowable CPU per project per region.'),
   eventarc: (id) => operationFailure(id, 'create', 9, MESSAGES.eventarc),
   permission: (id, op = 'create') => httpFailure(id, op, 403, 'PERMISSION_DENIED', MESSAGES.permission),
   build: (id) => operationFailure(id, 'create', 3, MESSAGES.build),
