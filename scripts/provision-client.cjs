@@ -42,9 +42,10 @@ const {
 } = require('../console/functions/src/clientHostRecords.cjs');
 const { createRouteMapStore } = require('../console/functions/src/clientHostMapStore.cjs');
 const { recordAppliedPublicBase } = require('../console/functions/src/clientHostPublish.cjs');
-const { APPROVAL_FIELDS, approvalDefaults, checkSettings, normalizeProjectId, readConsoleSettings } = require('../console/functions/src/consoleSettings.cjs');
+const { APPROVAL_FIELDS, approvalDefaults, checkSettings, normalizeBilling, normalizeProjectId, readConsoleSettings } = require('../console/functions/src/consoleSettings.cjs');
 const { reviewedAnswers, siteNameOf } = require('../console/functions/src/reviewAccess.cjs');
 const { notifyOperators, notifyOwners } = require('../console/functions/src/applicationStatus.cjs');
+const { readBillingCapacity } = require('../console/functions/src/billingCapacity.cjs');
 const { stripeErrorDetails } = require('../functions/src/ticketing/stripeErrors.cjs');
 const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { historyEntry } = require('../console/functions/src/applications.cjs');
@@ -348,6 +349,7 @@ async function call(ctx, label, url, {
   }
   const err = new Error(`${label}: HTTP ${response.status}${diagnostic}${said ? ` ${String(said).slice(0, 300)}` : ''}`);
   err.status = response.status;
+  err.googleStatus = body.error?.status;
   err.providerCode = body.ErrorCode;
   err.needsHelp = transientStatus(response.status) || (visibleAfterCreate && response.status === 404);
   throw err;
@@ -849,7 +851,26 @@ async function stepProject(ctx) {
     const linked = await createAndRead(
       () => google(ctx, 'link billing', billingUrl, { method: 'PUT', json: { billingAccountName: billingName } }),
       () => google(ctx, 'confirm billing', billingUrl, { visibleAfterCreate: true }),
-    );
+    ).catch(async (error) => {
+      if (error.status === 400 && (error.googleStatus === 'FAILED_PRECONDITION' || /precondition check failed/i.test(error.message))) {
+        const consoleSettings = await readConsoleSettings(ctx.deps.db).catch(() => ({}));
+        const confirmedLimit = settings.billingAccount === normalizeBilling(consoleSettings.billingAccount) ? consoleSettings.billingProjectLimit : undefined;
+        const capacity = await readBillingCapacity(ctx.deps, {
+          billingAccount: settings.billingAccount,
+          billingProjectLimit: confirmedLimit,
+          projectId,
+        }).catch((readError) => {
+          const status = readError.status ? ` (HTTP ${readError.status})` : '';
+          ctx.deps.log.warn(`provision-client: could not list billing projects after the refused link${status}`);
+          return null;
+        });
+        if (capacity?.needed && capacity.used >= capacity.limit) {
+          const limit = confirmedLimit ? ` The configured limit is ${confirmedLimit}.` : ' The account limit has not been confirmed in Console settings.';
+          throw capacityError(`Cloud Billing refused to link the project. It lists ${capacity.used} linked projects.${limit} Check the account limit or free a project slot, then retry.`);
+        }
+      }
+      throw error;
+    });
     if (linked.billingAccountName !== billingName || linked.billingEnabled === false) throw new Error('the billing link could not be confirmed');
     notes.push('linked billing');
   }
@@ -2689,7 +2710,7 @@ async function dnsCapacity(ctx) {
   return { used, limit, needed };
 }
 
-async function googleCapacity(ctx) {
+async function googleCapacity(ctx, billingProjectLimit) {
   const settings = ctx.settings;
   const project = await google(ctx, 'read the existing project', projectResource(ctx), { allow: [403, 404] }).catch(() => null);
   const projectCheck = await capacityCheck('Google Cloud projects', async () => {
@@ -2707,8 +2728,11 @@ async function googleCapacity(ctx) {
     const accountUrl = `${BILLING}/billingAccounts/${settings.billingAccount}`;
     const account = await google(ctx, 'read the billing account', accountUrl, { quiet: true });
     if (account.open === false) return { blocked: 'The selected Cloud Billing account is closed.' };
-    const projects = await googleInventory(ctx, 'read the billing account projects', `${accountUrl}/projects`, 'projectBillingInfo');
-    return { used: projects?.length ?? null, unknown: 'Cloud Billing does not return an account project ceiling.' };
+    const capacity = await readBillingCapacity(ctx.deps, {
+      billingAccount: settings.billingAccount, billingProjectLimit, projectId: settings.projectId,
+    });
+    if (billingProjectLimit) return capacity;
+    return { used: capacity.used, needed: capacity.needed, unknown: 'Confirm the Cloud Billing project limit in Console settings.' };
   });
   const hosting = `${HOSTING}/projects/${ctx.projectId}/sites`;
   const apps = `${FIREBASE}/projects/${ctx.projectId}:searchApps`;
@@ -2755,7 +2779,7 @@ async function checkProvisionCapacity({ appId, deps }) {
     capacityCheck('Postmark servers', () => postmarkCapacity(ctx, settings.postmarkServerLimit)),
     capacityCheck('Postmark sending domains', () => postmarkDomainCapacity(ctx)),
     capacityCheck('Cloudflare DNS records', () => dnsCapacity(ctx)),
-    googleCapacity(ctx),
+    googleCapacity(ctx, siteSettings.billingAccount === normalizeBilling(settings.billingAccount) ? settings.billingProjectLimit : undefined),
     capacityCheck('GitHub environment variables', async () => {
       const { stored } = await readEnvironment(ctx, siteSettings.environment, { actions: 'read', environments: 'read' });
       // The guard needs the variable names before the providers return their values.

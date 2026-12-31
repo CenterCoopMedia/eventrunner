@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { acceptAgreement, getAgreement } = require('./agreementAcceptance.cjs');
+const { readBillingCapacity } = require('./billingCapacity.cjs');
 const { agreementHash, saveAgreement } = require('./consoleSettings.cjs');
 const { createPostmarkMailer } = require('./mailer.cjs');
 const { NOW, ana, applicationDoc, ben, fakeMailer, ops, quietLog, seededDb, signupTerms, smallEventsAnswers, stripeConnection, validAnswers, zed } = require('./testData.cjs');
@@ -70,6 +71,81 @@ test('an Owner accepts: the answers freeze, the record is written and the build 
   assert.equal(notice.noticeKind, 'started');
   assert.equal(notice.organizationName, 'NC Local');
   assert.equal(notice.eventName, 'NC Local News Summit');
+});
+
+test('a full billing account leaves the request in draft and alerts the operators', async () => {
+  const db = ready();
+  await db.collection('console_config').doc('settings').update({ billingProjectLimit: 5 });
+  const mailer = fakeMailer();
+  const reads = [];
+  let dispatched = false;
+  const billingCapacity = (settings) => readBillingCapacity({
+    getAccessToken: async () => ({ access_token: 'fixture-token' }),
+    fetch: async (url) => {
+      const page = new URL(url).searchParams.get('pageToken');
+      reads.push(page);
+      const projectBillingInfo = (page ? ['d', 'e'] : ['a', 'b', 'c']).map((projectId) => ({ projectId }));
+      return Response.json({ projectBillingInfo, ...(page ? {} : { nextPageToken: 'second' }) });
+    },
+  }, settings);
+  const attempt = deps(db, {
+    mailer,
+    billingCapacity,
+    startBuild: async () => { dispatched = true; },
+  });
+  await assert.rejects(accept(attempt), { status: 409, code: 'billing-capacity' });
+  await assert.rejects(accept(attempt), { status: 409, code: 'billing-capacity' });
+  assert.deepEqual(reads, [null, 'second', null, 'second']);
+  assert.equal(db.read('applications/a1').status, 'draft');
+  assert.equal(db.read('applications/a1').billingCapacityNotice, undefined);
+  assert.equal(db.read('console_rate_limits/billing-capacity-a1').billingRefusal, '012345-6789AB-CDEF01/5');
+  assert.deepEqual(records(db), []);
+  assert.equal(db.read('console_rate_limits/submit-app-ana'), undefined);
+  assert.equal(dispatched, false);
+  assert.deepEqual(mailer.sent.map(({ to }) => to), ['ops@ccm.example', 'two@ccm.example']);
+  assert.ok(mailer.sent.every((mail) => mail.noticeKind === 'billing-capacity-full'
+    && /5 linked projects.*limit is 5/.test(mail.problem)));
+});
+
+test('a successful billing notice remains recorded when another recipient fails', async () => {
+  const db = ready();
+  await db.collection('console_config').doc('settings').update({ billingProjectLimit: 5 });
+  const mailer = fakeMailer();
+  const send = mailer.sendOperatorNotice.bind(mailer);
+  mailer.sendOperatorNotice = async (notice) => {
+    if (notice.to === 'two@ccm.example') throw new Error('recipient unavailable');
+    await send(notice);
+  };
+  const attempt = deps(db, { mailer, billingCapacity: async () => ({ used: 5, limit: 5, needed: 1 }) });
+  await assert.rejects(accept(attempt), { code: 'billing-capacity' });
+  await assert.rejects(accept(attempt), { code: 'billing-capacity' });
+  assert.deepEqual(mailer.sent.map(({ to }) => to), ['ops@ccm.example']);
+});
+
+test('warn the operators after dispatch when capacity is low, unconfirmed or unreadable', async () => {
+  for (const [used, limit, notice] of [
+    [6, 7, 'billing-capacity-low'],
+    [5, undefined, 'billing-capacity-estimate'],
+    [null, 7, 'billing-capacity-unreadable'],
+  ]) {
+    const db = ready();
+    if (limit !== undefined) await db.collection('console_config').doc('settings').update({ billingProjectLimit: limit });
+    const mailer = fakeMailer();
+    const result = await accept(deps(db, {
+      mailer,
+      billingCapacity: async ({ billingProjectLimit }) => {
+        assert.equal(billingProjectLimit, limit);
+        if (used === null) throw new Error('billing list unavailable');
+        return { used, limit: billingProjectLimit ?? 5, needed: 1 };
+      },
+      startBuild: async () => assert.equal(mailer.sent.length, 0),
+    }));
+    assert.equal(result.body.buildStarted, true);
+    assert.equal(records(db).length, 1);
+    const billingNotices = mailer.sent.filter((mail) => mail.noticeKind?.startsWith('billing-capacity'));
+    assert.deepEqual(billingNotices.map(({ to }) => to), ['ops@ccm.example', 'two@ccm.example']);
+    assert.ok(billingNotices.every(({ noticeKind }) => noticeKind === notice));
+  }
 });
 
 test('the email on the record comes from the sign-in, not the request', async () => {

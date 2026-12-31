@@ -65,7 +65,7 @@ The console uses plain words. It never says Firebase, project, tenant, environme
 | `site_names/{name}` | `appId`, `orgId`, `reservedAt` | `saveApplicationStep` (web-address step), `withdrawApplication`; review frees a name on decline, spam delete and retention. |
 | `console_config/operators` | `emails` (lowercase) of the operators, and optional `viewers` (lowercase) of the view-only people | A CCM operator, by hand in the Firebase console |
 | `console_config/alerts` | `agentEmails` (the mailboxes that get the email-miss digests and the build and site fault notices; unset, every operator gets them) and `skipOrderCheck` (project IDs the order email check does not ask). It gives no Console access. | `scripts/set-console-alerts.cjs` on each console deploy, or a CCM operator by hand in the Firebase console |
-| `console_config/settings` | `gcpFolder`, `billingAccount`, `region` | `saveConsoleSettings`. The site builder reads them for every build. |
+| `console_config/settings` | `gcpFolder`, `billingAccount`, `region`, optional `billingProjectLimit` | `saveConsoleSettings`. The site builder reads them for every build. |
 | `console_config/agreement` | `version`, `title`, `body`, `sha256`, `savedAt`, `savedBy`: the current agreement for a conference site | `saveAgreement` |
 | `console_config/agreement/versions/{version}` | The same fields. Each version is created once and never changes. | `saveAgreement` |
 | `console_config/agreementSmallEvents`, and its `versions/{version}` | The same fields, for a small events site. It counts its own versions. | `saveAgreement` with `kind: 'smallEvents'` |
@@ -311,6 +311,12 @@ The console does not hear about a client who removes the app from their provider
 | `CONSOLE_REPORT_E2E_ORIGIN` | the `report-check` deploy job | The client site the post-deploy check reports from |
 | `CONSOLE_REPORT_INTAKE_SECRET` | Secret Manager in the console project | The triage service's intake key |
 | `CONSOLE_REPORT_ACCESS_ID`, `CONSOLE_REPORT_ACCESS_SECRET` | Secret Manager in the console project | The access-gate service token for that intake path: its id and its secret |
+
+### Check the billing account’s project slots
+
+Set **Projects per billing account** in Console settings to the confirmed account limit. A blank setting uses 5 to calculate warnings. The Console Functions runtime and the provisioner service accounts need `billing.resourceAssociations.list` on that billing account for an exact count. **Billing Account Viewer** includes that permission. Enable the Cloud Billing API in the Console project.
+
+When an owner submits an agreement, the Console reads the current project list. At one slot left, it emails the operators and starts the build. A full account with a confirmed limit leaves the request in draft and records one alert for that request and limit in the server-only rate-limit collection. A failed read or an unconfirmed limit still lets the owner accept. The provisioner uses the confirmed limit in its existing capacity check and reports the linked count after a refused billing link. [View the linked projects and required permissions](https://docs.cloud.google.com/billing/docs/how-to/view-linked)
 
 ## The guided setup in the web app
 

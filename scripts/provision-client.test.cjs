@@ -835,6 +835,29 @@ test('rate limits, transient reads and a lost bucket create response converge on
   assert.deepEqual(fake.db.read('console_builds/a1').resources.buckets, [`${PROJECT}.firebasestorage.app`]);
 });
 
+test('warn about exhausted billing slots before the build and identify a later billing refusal', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  fake.deps.fetch = async (url, init) => {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === 'cloudbilling.googleapis.com' && pathname.startsWith('/v1/billingAccounts/') && pathname.endsWith('/projects')) {
+      return answer({ projectBillingInfo: ['a', 'b', 'c', 'd', 'e'].map((projectId) => ({ projectId })) });
+    }
+    if (hostname === 'cloudbilling.googleapis.com' && init.method === 'PUT') {
+      return answer({ error: { status: 'FAILED_PRECONDITION', message: 'Precondition check failed.' } }, 400);
+    }
+    return fetch(url, init);
+  };
+  assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 0);
+  await fake.db.doc('console_config/settings').update({ billingProjectLimit: 5 });
+  assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 1);
+  assert.equal(fake.state.project, null);
+  assert.match(fake.db.read('console_builds/a1').error, /Cloud Billing \(5 of 5 in use\)/);
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  assert.ok(fake.mailer.sent.some(({ noticeKind, problem }) => noticeKind === 'build-run-failed'
+    && /lists 5 linked projects\. The configured limit is 5/.test(problem)));
+});
+
 test('capacity check blocks a full Postmark plan before any provider resource is created', async () => {
   const fake = setup();
   await fake.db.doc('console_config/settings').update({ postmarkServerLimit: 5 });

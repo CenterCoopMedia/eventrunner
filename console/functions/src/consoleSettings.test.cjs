@@ -153,7 +153,10 @@ test('an agreement needs a title and a text, and only an operator saves one', as
 test('sign-ups open only with every build setting and an agreement that matches its hash', async () => {
   const get = (r) => r.get();
   const db = seeded();
-  assert.deepEqual(await readSignupTerms(get, db), { open: false, agreement: null, missing: ['the agreement'] });
+  assert.deepEqual(await readSignupTerms(get, db), {
+    open: false, agreement: null, missing: ['the agreement'],
+    billingAccount: '012345-6789AB-CDEF01', billingProjectLimit: undefined,
+  });
   await saveAgreement(dep(db), { body: { agreement: AGREEMENT, expectedAgreementVersion: 0 }, user: ops });
   const open = await readSignupTerms(get, db);
   assert.equal(open.open, true);
@@ -176,7 +179,10 @@ test('the small events agreement has its own text and versions, and the conferen
   const save = (body, user = ops) => saveAgreement(dep(db), { body, user });
   await save({ agreement: AGREEMENT, expectedAgreementVersion: 0 });
   const conference = db.read('console_config/agreement');
-  assert.deepEqual(await readSignupTerms(get, db, 'smallEvents'), { open: false, agreement: null, missing: ['the agreement for small events'] });
+  assert.deepEqual(await readSignupTerms(get, db, 'smallEvents'), {
+    open: false, agreement: null, missing: ['the agreement for small events'],
+    billingAccount: '012345-6789AB-CDEF01', billingProjectLimit: undefined,
+  });
   assert.equal((await readSignupTerms(get, db)).open, true);
 
   const small = { title: 'Small events', body: 'Small events text.' };

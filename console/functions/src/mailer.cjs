@@ -134,12 +134,23 @@ const BUILD_NOTICE_WORDS = Object.freeze({
   'build-recovered': ['BUILD_RECOVERED', 'Setup resumed', 'The retry succeeded and setup can continue.'],
 });
 
+const BILLING_NOTICE_WORDS = Object.freeze({
+  'billing-capacity-full': ['Free a project slot in Cloud Billing', 'The client’s answers are saved. They can accept the agreement when a slot is free.'],
+  'billing-capacity-low': ['Cloud Billing has one project slot left', 'This site build can use the last slot.'],
+  'billing-capacity-estimate': ['Confirm the Cloud Billing project limit', 'The linked count has reached the warning range. Confirm the limit and save it in Console settings.'],
+  'billing-capacity-unreadable': ['Check access to the Cloud Billing project list', 'The agreement could proceed. Check that the Console Functions runtime account can list linked projects.'],
+});
+
 /** @returns {{ subject: string, text: string, html: string }} */
 function operatorNoticeMessage({
   organizationName, eventName, link, kind = 'started', problem = '',
   site, appId, failedStep, attempt = 1, attempts = 1, runUrl,
 }) {
   const who = `${eventName} from ${organizationName}`;
+  if (Object.hasOwn(BILLING_NOTICE_WORDS, kind)) {
+    const [title, next] = BILLING_NOTICE_WORDS[kind];
+    return compose(title, [problem, next], link, 'Open Console settings', { title, context: who });
+  }
   if (Object.hasOwn(BUILD_NOTICE_WORDS, kind)) {
     const [severity, title, next] = BUILD_NOTICE_WORDS[kind];
     return renderOperatorMail({

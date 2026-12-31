@@ -12,7 +12,7 @@ import SettingsFields from './SettingsFields.jsx';
 import BusyButton from '../../BusyButton.jsx';
 
 const REQUIRED_FIELDS = ['gcpFolder', 'billingAccount', 'region'];
-const FIELDS = [...REQUIRED_FIELDS, 'postmarkServerLimit'];
+const FIELDS = [...REQUIRED_FIELDS, 'billingProjectLimit', 'postmarkServerLimit'];
 
 /** The settings every build uses, and the agreements. Hosting team only. */
 export default function ConsoleSettings() {
