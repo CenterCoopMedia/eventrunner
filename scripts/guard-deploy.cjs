@@ -13,8 +13,8 @@ const CLIENT_RUN_TITLE = /^Deploy ([A-Za-z0-9_-]+)(?: \(bootstrap\))?(?: \[build
 const CLIENT_INDEXES_AND_FUNCTIONS = 'Deploy Firestore indexes and functions';
 
 // The deploy workflow's own jobs for one environment. Each maps to the deploy
-// step (or steps) whose success changes the running site, or '' when the
-// job does not change it.
+// step (or steps) whose success is a production write, or '' when the job
+// writes none.
 // guard-deploy.test.cjs checks these names against every job in the deploy
 // workflows that uses the environment. A job that only reads an environment's
 // settings (email-reconcile.yml) never appears in these runs (issue #1766).
@@ -35,7 +35,6 @@ function deployJobs(environment) {
       ['Provision Firestore rules/indexes and Storage rules', 'Deploy Firestore rules, Firestore indexes, and Storage rules'],
       ['Deploy Firestore indexes', 'Deploy Firestore indexes'],
       ['Deploy functions', 'Deploy functions'], ['Update the site-publisher Cloud Run job', 'Update the Cloud Run job'],
-      ['Build the site-publisher image', ''],
       [CLIENT_INDEXES_AND_FUNCTIONS, ['Deploy Firestore indexes', 'Deploy functions']],
       ['Generate content snapshot', ''], ['Build web app', ''], ['Deploy hosting', 'Deploy hosting'],
       ['Detect functions-affecting changes', ''], ['Post-deploy smoke test', ''],

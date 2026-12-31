@@ -622,13 +622,10 @@ test('workflow guards execute before production writes with read-only Actions an
   assert.match(guardJob, /EVENT_DEPLOY_ENVIRONMENT: \$\{\{ inputs\.client \}\}/);
   assert.match(guardJob, /run: node scripts\/guard-deploy\.cjs/);
   assert.match(guardJob, /fetch-depth: 0/);
-  for (const name of ['provision', 'functions', 'publisher-image', 'hosting']) {
+  for (const name of ['provision', 'functions', 'publisher', 'hosting']) {
     const body = client.split(`\n  ${name}:\n`)[1].split(/\n {2}[a-z-]+:\n/)[0];
     assert.match(body, /needs: \[[^\]\n]*guard[^\]\n]*\]/);
   }
-  const publisher = client.split('\n  publisher:\n')[1].split(/\n {2}[a-z-]+:\n/)[0];
-  assert.match(publisher, /needs: \[publisher-image, functions\]/);
-  assert.match(publisher, /needs\.publisher-image\.result == 'success'/);
   assert.match(client, /needs\.guard\.result == 'success'/);
   for (const text of [client, caller, consoleWorkflow]) assert.match(text, /deployments: read/);
   for (const text of [client, caller]) assert.match(text, /\n {2}actions: read\n/);

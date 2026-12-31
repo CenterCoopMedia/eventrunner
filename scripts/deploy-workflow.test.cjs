@@ -281,7 +281,7 @@ test('the first new-site cloud read retries permissions before the writers can s
   assert.ok(setup >= 0 && setup < auth && auth < read);
   for (const index of [setup, auth, read]) assert.equal(validation[index].if, "inputs.provision && inputs.provision_run_id != ''");
   assert.equal(jobs['validate-env'].needs, 'guard');
-  for (const name of ['provision', 'functions', 'publisher-image', 'content']) assert.ok(jobs[name].needs.includes('validate-env'), name);
+  for (const name of ['provision', 'functions', 'publisher', 'content']) assert.ok(jobs[name].needs.includes('validate-env'), name);
   assert.match(jobs.changes.if, /needs\.guard\.outputs\.deployed-shas != ''/);
   const first = jobResults('deploy-client.yml', { deployed: false, inputs: { provision: true, provision_run_id: '123' } });
   assert.equal(first.changes, 'skipped');
@@ -299,7 +299,7 @@ test('Prepare artifacts in parallel without granting cloud access or executing a
   assert.deepEqual(changes.needs, ['guard', 'shared']);
   const refused = jobResults('deploy-client.yml', { failed: ['guard'] });
   assert.equal(refused.shared, 'success');
-  for (const name of ['changes', 'functions', 'publisher-image', 'publisher', 'hosting']) assert.equal(refused[name], 'skipped');
+  for (const name of ['changes', 'functions', 'publisher', 'hosting']) assert.equal(refused[name], 'skipped');
 });
 
 test('web deployment passes the App Check site key and excludes the debug token', () => {
@@ -399,22 +399,17 @@ test('the publisher job is opt-in per client and skipped on a bootstrap run', ()
   assert.match(validationStep, /id: validate\n/);
   assert.match(validationStep, /if \[ "\$EVENT_SITE_PUBLISHER_ENABLED" = "true" \]; then/);
   assert.match(validationStep, /echo "publisher-enabled=\$enabled" >> "\$GITHUB_OUTPUT"/);
-  const image = job('publisher-image');
-  assert.match(image, /needs\.validate-env\.outputs\.publisher-enabled == 'true'/);
-  assert.match(image, /inputs\.bootstrap != true/);
-  assert.match(image, /needs: \[guard, shared, validate-env\]/);
-  const failed = jobResults('deploy-client.yml', { failed: ['functions'] });
-  assert.equal(failed['publisher-image'], 'success', 'building the image can overlap Functions');
-  assert.equal(failed.publisher, 'skipped', 'activation must wait for the routes');
-  assert.equal(jobResults('deploy-client.yml', { failed: ['publisher-image'] }).publisher, 'skipped');
-  assert.match(step('Update the Cloud Run job'), /PUBLISHER_IMAGE: \$\{\{ needs\.publisher-image\.outputs\.image \}\}/);
+  const publisher = job('publisher');
+  assert.match(publisher, /needs\.validate-env\.outputs\.publisher-enabled == 'true'/);
+  assert.match(publisher, /inputs\.bootstrap != true/);
+  assert.match(publisher, /needs: \[[^\]\n]*validate-env[^\]\n]*functions[^\]\n]*\]/);
+  assert.equal(jobResults('deploy-client.yml', { failed: ['functions'] }).publisher, 'skipped');
 });
 
 test('the publisher image is built into the client\'s own Artifact Registry, tagged by commit', () => {
   const build = step('Build and push the site-publisher image');
   assert.match(build, /\$\{region\}-docker\.pkg\.dev\/\$\{EVENT_FIREBASE_PROJECT_ID\}\/run-of-show\/site-publisher:\$\{EVENT_DEPLOY_SHA\}/);
   assert.match(build, /docker build --provenance=false --sbom=false -f publisher\/Dockerfile/);
-  assert.match(build, /echo "image=\$image" >> "\$GITHUB_OUTPUT"/);
   // A floating tag would make "what is this client running" unanswerable.
   assert.doesNotMatch(build, /site-publisher:latest/);
 });
@@ -452,7 +447,7 @@ for (const name of ['EVENT_GOOGLE_SITE_VERIFICATION_FILES', 'EVENT_OFFLINE_COPY'
 });
 
 test('publisher deployment checks the pre-provisioned registry and job executor grant before pushing', () => {
-  const publisher = job('publisher-image');
+  const publisher = job('publisher');
   const check = step('Check site-publisher provisioning');
   assert.match(check, /gcloud artifacts repositories describe run-of-show/);
   assert.match(check, /gcloud run jobs get-iam-policy site-publisher/);

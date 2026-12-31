@@ -64,7 +64,7 @@ test('deployment artifacts carry archive and matching lockfiles before npm ci', 
     assert.ok(!paths.some((pattern) => pattern.startsWith('!') && path.matchesGlob(file, pattern.slice(1))), `${file} is not excluded`);
   }
   const smoke = jobs.find((job) => /^\s*smoke:/.test(job));
-  const consumers = jobs.filter((job) => job.includes('actions/download-artifact') && (job.includes('npm ci') || job.includes('docker build')));
+  const consumers = jobs.filter((job) => job.includes('actions/download-artifact') && job !== smoke);
   assert.ok(consumers.length >= 3);
   for (const job of consumers) {
     const download = job.indexOf('actions/download-artifact');
