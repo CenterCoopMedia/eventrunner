@@ -54,13 +54,14 @@ test('an edge that still serves the previous release gets time to change', async
   assert.deepEqual(waits, [10_000]);
 });
 
-test('provision waits for the Firebase missing-site response to clear', async (t) => {
+test('provision detects the Firebase missing-site response without retrying it', async (t) => {
   const missingSite = new Response('<title>Site Not Found</title>', { status: 404 });
-  let pending = 0;
-  const result = await check(t, { '/': [...Array(4).fill(missingSite), app()] }, () => { pending++; });
-  assert.equal(result.problem, '');
-  assert.equal(pending, 4);
-  assert.equal(result.reads.filter((path) => path === '/').length, 5);
+  const pending = [];
+  const result = await check(t, { '/': [missingSite] }, (problem) => { pending.push(problem); });
+  assert.match(result.problem, /Firebase Hosting still serves its Site Not Found page/);
+  assert.deepEqual(pending, [result.problem]);
+  assert.deepEqual(result.reads, ['/version.json', '/']);
+  assert.deepEqual(result.waits, []);
 
   const broken = await check(t, { '/': [500] }, () => assert.fail('An app error is not a pending Hosting response'));
   assert.equal(broken.problem, '/ did not answer 200 (500)');

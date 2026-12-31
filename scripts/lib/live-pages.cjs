@@ -17,7 +17,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
 // An edge can answer from the previous release for a moment after a deploy.
 const TRIES = 3;
 const PAUSE_MS = 10_000;
-const HOSTING_PENDING = Symbol('Hosting is still serving its missing-site page');
+const HOSTING_PENDING = 'Firebase Hosting still serves its Site Not Found page';
 
 /**
  * @param {string} base The site's public address.
@@ -25,7 +25,7 @@ const HOSTING_PENDING = Symbol('Hosting is still serving its missing-site page')
  * @param {(ms: number) => Promise<void>} wait
  * @param {boolean} waitForHosting
  * @param {typeof globalThis.fetch} fetch
- * @returns {Promise<string | symbol>} A problem, a pending Hosting response, or ''.
+ * @returns {Promise<string>} A problem or ''.
  */
 async function readPages(base, commit, wait, waitForHosting, fetch) {
   async function read(url) {
@@ -74,15 +74,16 @@ async function readPages(base, commit, wait, waitForHosting, fetch) {
   return '';
 }
 
-/** @param {{ publicUrl: string, commit: string, onHostingPending?: () => void, fetch?: typeof globalThis.fetch, wait?: (ms: number) => Promise<void> }} opts */
+/** @param {{ publicUrl: string, commit: string, onHostingPending?: (problem: string) => void, fetch?: typeof globalThis.fetch, wait?: (ms: number) => Promise<void> }} opts */
 async function checkLivePages({ publicUrl, commit, onHostingPending, fetch = globalThis.fetch, wait = sleep }) {
   const base = publicUrl.trim().replace(/\/+$/, '');
-  let failures = 0;
-  for (;;) {
+  for (let attempt = 1; ; attempt += 1) {
     const problem = await readPages(base, commit, wait, Boolean(onHostingPending), fetch);
-    if (!problem) return '';
-    if (problem === HOSTING_PENDING) onHostingPending();
-    else if (++failures === TRIES) return problem;
+    if (problem === HOSTING_PENDING) {
+      onHostingPending(problem);
+      return problem;
+    }
+    if (!problem || attempt === TRIES) return problem;
     await wait(PAUSE_MS);
   }
 }

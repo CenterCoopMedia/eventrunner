@@ -120,7 +120,7 @@ const REVISION_RE = /^[a-f0-9]{40}$/;
 const BY = 'build';
 const TIMEOUT_MS = 60_000;
 
-class CertificateWaiting extends Error {}
+class WebAddressWaiting extends Error {}
 class ProvisionWorkRequired extends Error {}
 
 function requireProvisionWork(ctx) {
@@ -1375,7 +1375,7 @@ async function stepCertificate(ctx) {
     && ['OWNERSHIP_ACTIVE', 'OWNERSHIP_MISSING', 'OWNERSHIP_PENDING'].includes(custom?.ownershipState)
     && !custom?.issues?.length
     && ['CERT_PREPARING', 'CERT_VALIDATING', 'CERT_PROPAGATING', 'CERT_ACTIVE'].includes(custom?.cert?.state)) {
-    throw new CertificateWaiting(`the web address is still being set up (${detail}). Check again later.`);
+    throw new WebAddressWaiting(`the web address is still being set up (${detail}). Check again later.`);
   }
   throw new Error(`the certificate is not active yet (${detail}). Retry the build later.`);
 }
@@ -2507,17 +2507,14 @@ async function stepFullDeploy(ctx) {
 }
 
 async function stepPublicSite(ctx) {
-  let reportedHostingWait = false;
   const problem = await checkLivePages({
     publicUrl: ctx.vars.EVENT_PUBLIC_URL,
     commit: ctx.deployedRevision,
     fetch: ctx.deps.fetch,
     wait: ctx.deps.sleep,
-    onHostingPending: () => {
+    onHostingPending: (problem) => {
       requireProvisionWork(ctx);
-      if (reportedHostingWait) return;
-      ctx.deps.log.log('provision-client: waiting for the Firebase Hosting missing-site response to clear');
-      reportedHostingWait = true;
+      throw new WebAddressWaiting(`${problem}. Check the custom address before retrying.`);
     },
   });
   if (problem) throw new Error(problem);
@@ -2855,7 +2852,7 @@ async function runSteps(ctx, previous) {
       row.at = new Date(now());
       await save();
     } catch (err) {
-      row.state = err instanceof CertificateWaiting ? 'waiting' : 'failed';
+      row.state = err instanceof WebAddressWaiting ? 'waiting' : 'failed';
       row.at = new Date(now());
       row.detail = err.message;
       err.step = step;
@@ -3001,10 +2998,10 @@ async function provision({ appId, testMode = false, deps }) {
     await moveStatus(ctx, 'approved', 'building');
     await runSteps(ctx, previous.data());
   } catch (err) {
-    if (err instanceof CertificateWaiting) {
+    if (err instanceof WebAddressWaiting) {
       const finishedAt = new Date(now());
       await recordRef.update({ state: 'waiting', failedStep: null, error: null, steps: ctx.steps, finishedAt, updatedAt: finishedAt });
-      await notifyBuildOperator(ctx, 'build-waiting', { failedStep: err.step?.id });
+      await notifyBuildOperator(ctx, 'build-waiting', { failedStep: err.step?.id, problem: err.message });
       log.log('provision-client: waiting for the web address. The hosting team can check again.');
       return 0;
     }

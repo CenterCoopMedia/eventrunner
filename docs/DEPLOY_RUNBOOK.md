@@ -806,9 +806,8 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   answers non-2xx serves the held template, and a config read that fails — or an unset
   `EVENT_PUBLIC_URL` — serves that template with the event-level tags and no `noindex`, because a
   read that failed is not a page that does not exist. Only a container that has never fetched a
-  template at all answers 500. A run of 500s from this function therefore means the very first
-  self-fetch is failing: check `EVENT_PUBLIC_URL` and that hosting is actually serving
-  `/index.html`.
+  template at all answers 500. If the first template fetch fails, check `EVENT_HOSTING_SITE`
+  and confirm that `https://<site>.web.app/index.html` serves the app shell.
 - The Hosting predeploy hook renames the built `index.html` to `app-shell.html`. This lets `/`
   reach `routeMeta` and preserves the exact shell bytes. The metadata functions still fetch
   `/index.html`, which Hosting rewrites to `/app-shell.html` ahead of the catch-all. The
@@ -2029,7 +2028,7 @@ Certificate preparation, validation or propagation can outlast the initial check
 
 The review page shows each step, the failed step, its error and a link to the run. Build alerts include the request record, step, attempt and run link when available. A **BUILD_RETRYING** alert tells the hosting team the system will try again. A **BUILD_RECOVERED** alert reports a successful retry. For **BUILD_NEEDS_AGENT**, read the error, fix the cause and select **Retry the build**.
 
-Recover a cached Firebase **Site Not Found** response from an authorized Hosting operator session. Confirm active routing and ownership, an exact expected commit at the native address, and a cached 404 at an ordinary public path. Confirm that the same path with a unique query serves the expected page. With the site's deploy work idle, read the current live version and clone that exact version on the same Hosting site with `finalize` enabled. After the clone operation finishes, verify that the source version is still live. Create a live release of the clone and check the ordinary public pages and `/version.json`. Then select **Retry the build**. [Clone a Hosting version](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/sites.versions/clone) [Create a live release](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/sites.releases/create)
+If the public check receives Firebase's **Site Not Found** page, the build records **Waiting** and alerts the hosting team. For a confirmed cached 404, use an authorized Hosting operator session. Confirm active routing and ownership, the expected commit at the native address, and a cached 404 at an ordinary public path. Confirm that the same path with a unique query serves the expected page. With the site's deploy work idle, read the current live version and clone that exact version on the same Hosting site with `finalize` enabled. After the clone finishes, verify that the source version is still live. Create a live release of the clone and check the ordinary public pages and `/version.json`. Then select **Retry the build**. [Clone a Hosting version](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/sites.versions/clone) [Create a live release](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/sites.releases/create)
 
 The client tracker shows the stage, next stage and elapsed time. It tells the client when an automatic retry is running. A platform failure stays with the hosting team. The Owner gets an email when setup needs a valid ticket account or an Eventbrite event. The email links to the request, where the Owner can reconnect or select the event and retry. The daily limit applies to Owner retries.
 

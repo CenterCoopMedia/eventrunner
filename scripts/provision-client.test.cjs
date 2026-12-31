@@ -1608,6 +1608,31 @@ test('a propagating certificate that is not served yet waits for another check',
   assert.deepEqual(statusMail(fake.mailer), []);
 });
 
+test('a Firebase missing-site page alerts the operator and leaves the build ready to retry', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  let missing = true;
+  fake.deps.fetch = (address, options) => {
+    if (missing && address === `https://${DOMAIN}/` && options?.headers?.['cache-control'] === 'no-cache') {
+      return Promise.resolve(new Response('<title>Site Not Found</title>', { status: 404 }));
+    }
+    return fetch(address, options);
+  };
+
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const waiting = fake.db.read('console_builds/a1');
+  assert.equal(waiting.state, 'waiting');
+  assert.equal(waiting.steps.at(-1).id, 'public-site');
+  assert.match(waiting.steps.at(-1).detail, /Site Not Found/);
+  assert.deepEqual(notices(fake.mailer).map(({ noticeKind }) => noticeKind), ['build-waiting', 'build-waiting']);
+  assert.deepEqual(statusMail(fake.mailer), []);
+
+  missing = false;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.db.read('applications/a1').status, 'ready');
+  assert.deepEqual(fake.state.runs.map((run) => run.inputs.provision), ['true']);
+});
+
 test('a pending certificate still fails for host, ownership or reported provider errors', async () => {
   for (const cloud of [
     { hostState: 'HOST_MISMATCH' },
