@@ -476,6 +476,9 @@ The deploy uses every active function when a dependency is unresolved,
 shared inputs or startup code change, settings differ, or the inventory is
 incomplete. It also uses the full active set to recover from a partial
 selective deployment. Retirement and rollback keep the normal deploy path.
+When an earlier grouped service remains deployed, a later release uses the
+full active set. A service that returns to its old address must get current
+code before Hosting routes traffic to it again.
 Look for `backing modules changed` in the Functions job to see the scope.
 
 ### Switch an existing site to grouped HTTP functions

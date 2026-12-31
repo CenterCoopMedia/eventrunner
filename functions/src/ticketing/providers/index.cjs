@@ -19,9 +19,6 @@
 
 const { createNoneProvider } = require('./none.cjs');
 
-/** Valid EVENT_TICKETING_PROVIDER values (shared/config/deploy.cjs). */
-const PROVIDER_NAMES = ['eventbrite', 'manual', 'none', 'stripe'];
-
 /**
  * Providers that implement `registerWebhook` (§3.3). This is a static
  * capability table because it is consulted at DEPLOY-ANALYSIS time, to
@@ -44,6 +41,8 @@ const ADAPTERS = {
   manual: () => require('./manual.cjs'),
   stripe: () => require('./stripe.cjs'),
 };
+/** Valid EVENT_TICKETING_PROVIDER values (shared/config/deploy.cjs). */
+const PROVIDER_NAMES = ['none', ...Object.keys(ADAPTERS)].sort();
 
 /**
  * Adapter modules by provider name. Required lazily so that a deployment

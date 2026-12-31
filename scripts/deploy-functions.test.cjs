@@ -1339,6 +1339,20 @@ test('a missing installed target forces a full release before narrowing', async 
   assert.deepEqual(result.calls.map(({ args }) => args), [SCOPED_DEPLOY('edited', 'missing')]);
 });
 
+test('a retained group forces a full release so a reactivated service gets current code', async () => {
+  const returning = 'siteHttp0000000000000001';
+  const previous = 'siteHttp0000000000000002';
+  const result = await runDeploy({
+    bootstrap: false, localFunctions: [local('edited', false), local(returning, false)],
+    completeInventory: [deployed('edited'), deployed(returning), deployed(previous)],
+    envValues: { EVENT_HTTP_LAYOUT: 'grouped-v1', FUNCTION_CHANGED_FILES: '["functions/src/edited.cjs"]' },
+    selectScope: () => assert.fail('the inventory cannot identify the previously active group'),
+  });
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.calls.map(({ args }) => args), [SCOPED_DEPLOY('edited', returning)]);
+  assert.deepEqual(result.calls[0].options.keep, [`${previous}(${REGION})`]);
+});
+
 test('the pinned Firebase planner sees only creates under the targeted selectors', async () => {
   const config = [{ codebase: 'default', source: 'functions' }];
   const endpoint = (id, retry) => ({

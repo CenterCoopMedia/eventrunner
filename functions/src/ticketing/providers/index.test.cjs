@@ -53,16 +53,13 @@ test('an unknown provider names the valid set', () => {
 });
 
 test('selecting an adapter that is not in the build says so, not MODULE_NOT_FOUND', () => {
-  // manual (#31) and eventbrite (#30) have both landed; only their file
-  // naming convention is exercised here now, against a name that will
-  // never be a real adapter.
   assert.throws(
     () => getTicketingProvider({ env: { EVENT_TICKETING_PROVIDER: 'ticketmaster', factories: undefined } }),
     /Unknown EVENT_TICKETING_PROVIDER/,
   );
 });
 
-test('manual is resolved by convention — adding providers/manual.cjs was the whole registration', () => {
+test('the registry loads the manual adapter without webhook support', () => {
   const { makeFakeDb } = require('../../cms/firestoreFake.cjs');
   const db = makeFakeDb();
   const provider = getTicketingProvider({ env: { EVENT_TICKETING_PROVIDER: 'manual' }, db });
@@ -76,7 +73,7 @@ test('manual is resolved by convention — adding providers/manual.cjs was the w
   assert.equal(typeof provider.registerWebhook, 'undefined');
 });
 
-test('eventbrite is resolved by convention — adding providers/eventbrite.cjs was the whole registration (issue #30)', () => {
+test('the registry loads the Eventbrite adapter with webhook support', () => {
   const provider = getTicketingProvider({
     env: {
       EVENT_TICKETING_PROVIDER: 'eventbrite',

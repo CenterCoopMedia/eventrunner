@@ -79,6 +79,8 @@ const { KEEP_ENV } = require('./lib/firebase-keep-removed.cjs');
 const { removedFunctions, requestedNames, refuseRetirement, retireFunctions } = require('./retire-functions.cjs');
 const { main: prepareFunctions, SHARED_PREPARED_ENV } = require('./prepare-functions.cjs');
 const { scopedFunctionIds } = require('./lib/function-deploy-scope.cjs');
+const { groupPrefix } = require('../functions/src/core/httpLayout.json');
+const GROUP_ID = new RegExp(`^${groupPrefix}[a-f0-9]{16}$`);
 
 // The directory of firebase.json, which is also each CLI child's working
 // directory: the repository root for a client site, console/ for the Console.
@@ -711,7 +713,11 @@ async function deployAttempt({
     if (scopeInputs && !targets && !plan.functions.length && !unfinishedIds(inventory, localFunctions).length
       && !missingSecrets(inventory, localFunctions).length) {
       const localIds = new Set(localFunctions.map((fn) => fn.id));
-      const scope = selectScope({ projectDir: PROJECT_DIR, ...scopeInputs, localIds });
+      // A group can return to a previous membership and reuse a retained ID.
+      // While an inactive group is present, inventory alone cannot prove which
+      // groups belonged to the prior release. Refresh the full active set.
+      const inactiveGroup = inventory.some(({ id }) => GROUP_ID.test(id) && !localIds.has(id));
+      const scope = inactiveGroup ? null : selectScope({ projectDir: PROJECT_DIR, ...scopeInputs, localIds });
       if (scope?.size && scope.size < localIds.size) {
         selected = scope;
         log.log(`deploy-functions: backing modules changed for ${selected.size} of ${localIds.size} functions`);
