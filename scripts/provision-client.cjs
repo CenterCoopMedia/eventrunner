@@ -45,7 +45,7 @@ const { recordAppliedPublicBase } = require('../console/functions/src/clientHost
 const { APPROVAL_FIELDS, approvalDefaults, checkSettings, normalizeBilling, normalizeProjectId, readConsoleSettings } = require('../console/functions/src/consoleSettings.cjs');
 const { reviewedAnswers, siteNameOf } = require('../console/functions/src/reviewAccess.cjs');
 const { notifyOperators, notifyOwners } = require('../console/functions/src/applicationStatus.cjs');
-const { readBillingCapacity } = require('../console/functions/src/billingCapacity.cjs');
+const { capacityNoticeRef, readBillingCapacity } = require('../console/functions/src/billingCapacity.cjs');
 const { stripeErrorDetails } = require('../functions/src/ticketing/stripeErrors.cjs');
 const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { historyEntry } = require('../console/functions/src/applications.cjs');
@@ -2572,10 +2572,10 @@ function provisionRunUrl(env) {
   return env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL || 'https://github.com'}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : null;
 }
 
-function notifyBuildOperator(ctx, kind, { failedStep, problem, attempt, attempts, runUrl } = {}) {
+function notifyBuildOperator(ctx, kind, { failedStep, problem, attempt, attempts, runUrl, onSent } = {}) {
   return quietly(ctx, 'the build alert', () => notifyOperators(consoleDeps(ctx), {
     orgId: ctx.app.orgId, appId: ctx.appId, eventName: ctx.eventName, site: ctx.name || siteNameOf(ctx.app),
-    kind, failedStep, problem, attempt, attempts, runUrl: runUrl || provisionRunUrl(ctx.deps.env),
+    kind, failedStep, problem, attempt, attempts, runUrl: runUrl || provisionRunUrl(ctx.deps.env), onSent,
   }));
 }
 
@@ -2684,8 +2684,11 @@ async function postmarkCapacity(ctx, limit) {
 
 async function postmarkDomainCapacity(ctx) {
   const page = await postmarkAccount(ctx, 'read account domain usage', '/domains?count=500&offset=0');
-  const used = capacityCount(page.TotalCount) ?? (Array.isArray(page.Domains) && page.Domains.length < 500 ? page.Domains.length : null);
-  return { used, unknown: 'The Postmark Domains API reports usage without a plan limit.' };
+  const domains = Array.isArray(page.Domains) ? page.Domains : [];
+  const used = capacityCount(page.TotalCount) ?? (Array.isArray(page.Domains) && domains.length < 500 ? domains.length : null);
+  const found = domains.some(({ Name }) => Name?.toLowerCase() === ctx.domain.toLowerCase());
+  const needed = found ? 0 : used === domains.length ? 1 : null;
+  return { used, needed, unknown: 'The Postmark Domains API does not report a plan limit.' };
 }
 
 async function dnsCapacity(ctx) {
@@ -2701,10 +2704,10 @@ async function dnsCapacity(ctx) {
   }
   const used = capacityCount(usage?.record_usage);
   const limit = capacityCount(usage?.record_quota);
-  if (used === null || limit === null) return { unknown: 'Cloudflare did not return a DNS usage count and limit.' };
+  if (used === null || limit === null) return { used, limit, unknown: 'Cloudflare did not return a DNS usage count and limit.' };
   const query = new URLSearchParams({ type: 'TXT', name: `_dmarc.${ctx.domain}`, per_page: '100' });
-  const found = await get('read the event DMARC record', `${zoneUrl}/dns_records?${query}`);
-  if (!Array.isArray(found.result)) return { used, limit, unknown: 'Cloudflare did not return the requested DNS record list.' };
+  const found = await get('read the event DMARC record', `${zoneUrl}/dns_records?${query}`).catch(() => null);
+  if (!Array.isArray(found?.result)) return { used, limit, unknown: 'Cloudflare did not return the requested DNS record list.' };
   // Firebase and Postmark supply the exact remaining validation records later.
   const needed = found.result.some((row) => /^\s*v=DMARC1\s*(?:;|$)/i.test(row.content.replaceAll('"', ''))) ? 0 : 1;
   return { used, limit, needed };
@@ -2761,6 +2764,38 @@ async function googleInventory(ctx, label, url, field) {
   }
 }
 
+async function warnUnknownCapacity(ctx, checks) {
+  const { db } = ctx.deps;
+  const ref = capacityNoticeRef(db, ctx.appId);
+  const unknown = checks.filter((check) => check.unknown);
+  const conditions = unknown.map(({ resource, unknown: reason }) => `${resource}: ${reason}`);
+  const claim = randomBytes(16).toString('hex');
+  const notice = await db.runTransaction(async (tx) => {
+    const previous = (await tx.get(ref)).data()?.preflightNotice?.conditions ?? [];
+    if (isDeepStrictEqual(previous, conditions)) return null;
+    tx.set(ref, { preflightNotice: { claim, conditions } }, { merge: true });
+    return {
+      changed: unknown.filter((_, index) => !previous.includes(conditions[index])),
+      retained: conditions.filter((condition) => previous.includes(condition)),
+    };
+  });
+  if (!notice?.changed.length) return;
+
+  const counts = ({ used, needed }) => `Used ${used ?? 'unknown'}. Needed ${needed ?? 'unknown'}.`;
+  let delivered = false;
+  await notifyBuildOperator(ctx, 'billing-capacity-unreadable', {
+    problem: notice.changed.map((check) => `${check.resource}. ${counts(check)} ${check.unknown}`).join(' '),
+    onSent: () => { delivered = true; },
+  });
+  if (delivered) return;
+  await db.runTransaction(async (tx) => {
+    const current = (await tx.get(ref)).data()?.preflightNotice;
+    if (current?.claim === claim) {
+      tx.set(ref, { preflightNotice: { claim, conditions: notice.retained } }, { merge: true });
+    }
+  });
+}
+
 async function checkProvisionCapacity({ appId, deps }) {
   const { db, env, now } = deps;
   const attemptId = env.PROVISION_ATTEMPT_ID || '';
@@ -2775,7 +2810,7 @@ async function checkProvisionCapacity({ appId, deps }) {
   const name = siteNameOf(app);
   const ctx = { deps, app, appId, attemptId, recordRef, settings: siteSettings, projectId: siteSettings.projectId,
     name, domain: siteAddress(name), eventName: requestTitle(frozen), steps: [] };
-  const [postmark, postmarkDomains, dns, googleChecks, github] = await Promise.all([
+  const [postmark, postmarkDomains, dns, [project, billing, ...firebase], github] = await Promise.all([
     capacityCheck('Postmark servers', () => postmarkCapacity(ctx, settings.postmarkServerLimit)),
     capacityCheck('Postmark sending domains', () => postmarkDomainCapacity(ctx)),
     capacityCheck('Cloudflare DNS records', () => dnsCapacity(ctx)),
@@ -2791,7 +2826,8 @@ async function checkProvisionCapacity({ appId, deps }) {
       return { used: stored.size, limit: 100, needed };
     }),
   ]);
-  const checks = [postmark, postmarkDomains, dns, ...googleChecks, github];
+  const sharedChecks = [postmark, postmarkDomains, dns, billing];
+  const checks = [...sharedChecks, project, ...firebase, github];
   const confirmed = await db.runTransaction(async (tx) => {
     const [latest, record] = await Promise.all([tx.get(appRef), tx.get(recordRef)]);
     if (!isProvisionAttemptOpen(latest.data(), record.data(), attemptId)) return false;
@@ -2804,7 +2840,10 @@ async function checkProvisionCapacity({ appId, deps }) {
   if (!confirmed) return 0;
   const exhausted = checks.filter(({ used, limit, needed, blocked }) => blocked
     || (Number.isSafeInteger(used) && Number.isSafeInteger(limit) && needed > 0 && used + needed > limit));
-  if (exhausted.length === 0) return 0;
+  if (exhausted.length === 0) {
+    await quietly(ctx, 'the capacity notice', () => warnUnknownCapacity(ctx, sharedChecks));
+    return 0;
+  }
   const reason = exhausted.map(({ resource, used, limit, blocked }) => blocked || `${resource} (${used} of ${limit} in use)`).join(', ');
   await recordFailure(ctx, null, `Capacity must be cleared before provisioning. ${reason}.`, { needsHelp: true, reason: 'capacity' });
   return 1;

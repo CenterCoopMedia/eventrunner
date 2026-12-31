@@ -25,6 +25,7 @@ const { runStartBuild } = require('./buildDispatch.cjs');
 const { historyEntry, readApplication } = require('./applications.cjs');
 const { agreementKind, projectIdFor, readAgreementVersion, readSignupTerms, signupsClosed } = require('./consoleSettings.cjs');
 const { answersToFreeze, notifyOperators, notifyOwners, refuseIncomplete, statusLink, takeSubmitSlot } = require('./applicationStatus.cjs');
+const { capacityNoticeRef } = require('./billingCapacity.cjs');
 
 const COLLECTION = 'agreement_acceptances';
 const NAME_MIN = 2;
@@ -141,21 +142,21 @@ async function acceptAgreement(deps, { body, user }) {
   refuseIncomplete(await addMailErrors(checked, first.data.answers, mailProblem));
 
   let capacity;
-  let billingReadFailed = false;
-  try {
-    capacity = await deps.billingCapacity?.({
-      billingAccount: firstTerms.billingAccount,
-      billingProjectLimit: firstTerms.billingProjectLimit,
-      projectId: projectIdFor(first.data.answers.webAddress.name, appId),
-    });
-  } catch {
-    billingReadFailed = true;
-    log.error('Cloud Billing project usage is unavailable. Agreement acceptance can continue.');
+  if (firstTerms.billingProjectLimit) {
+    try {
+      capacity = await deps.billingCapacity?.({
+        billingAccount: firstTerms.billingAccount,
+        billingProjectLimit: firstTerms.billingProjectLimit,
+        projectId: projectIdFor(first.data.answers.webAddress.name, appId),
+      });
+    } catch {
+      log.error('Cloud Billing project usage is unavailable. Agreement acceptance can continue.');
+    }
   }
 
   const at = new Date(now());
   const recordRef = db.collection(COLLECTION).doc();
-  const billingNoticeRef = db.collection('console_rate_limits').doc(`billing-capacity-${appId}`);
+  const billingNoticeRef = capacityNoticeRef(db, appId);
   const { eventName, agreement, billingNotice, billingRefusal } = await db.runTransaction(async (tx) => {
     const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
     refuseStatus(data.status);
@@ -188,7 +189,7 @@ async function acceptAgreement(deps, { body, user }) {
       // Repeated submissions can retry the agreement without sending the same alert.
       const billingRefusal = `${terms.billingAccount}/${billing.limit}`;
       const alreadyNotified = (await tx.get(billingNoticeRef)).data()?.billingRefusal === billingRefusal;
-      if (!alreadyNotified) tx.set(billingNoticeRef, { billingRefusal });
+      if (!alreadyNotified) tx.set(billingNoticeRef, { billingRefusal }, { merge: true });
       return { eventName: requestTitle(answers), billingRefusal, billingNotice: alreadyNotified ? null : 'billing-capacity-full' };
     }
     // Last read, first write: every refusal above has charged nothing.
@@ -206,17 +207,14 @@ async function acceptAgreement(deps, { body, user }) {
       updatedBy: user.uid,
       history: [...(Array.isArray(data.history) ? data.history : []), historyEntry('approved', at, user.uid)],
     });
-    let billingNotice = null;
-    if (billingReadFailed) billingNotice = 'billing-capacity-unreadable';
-    else if (remaining <= 1) billingNotice = terms.billingProjectLimit ? 'billing-capacity-low' : 'billing-capacity-estimate';
+    const billingNotice = remaining <= 1 ? 'billing-capacity-low' : null;
     return { eventName: requestTitle(answers), agreement: terms.agreement, billingNotice };
   });
 
   const after = { ...deps, now, log };
   const sendBillingNotice = (onSent) => isolated(log, 'the billing capacity email', () => notifyOperators(after, {
     orgId, appId, eventName, kind: billingNotice, onSent,
-    problem: capacity ? `Cloud Billing lists ${capacity.used} linked projects.`
-      + (firstTerms.billingProjectLimit ? ` The configured limit is ${capacity.limit}.` : '') : 'The Console could not read the linked project list.',
+    problem: `Cloud Billing lists ${capacity.used} linked projects. The configured limit is ${capacity.limit}.`,
   }));
   if (billingRefusal) {
     if (billingNotice) {
@@ -225,7 +223,7 @@ async function acceptAgreement(deps, { body, user }) {
       if (!delivered) {
         await isolated(log, 'the failed billing notice reset', () => db.runTransaction(async (tx) => {
           const marker = (await tx.get(billingNoticeRef)).data();
-          if (marker?.billingRefusal === billingRefusal) tx.delete(billingNoticeRef);
+          if (marker?.billingRefusal === billingRefusal) tx.update(billingNoticeRef, { billingRefusal: null });
         }));
       }
     }

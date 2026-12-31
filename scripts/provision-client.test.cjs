@@ -873,6 +873,7 @@ test('capacity check blocks a full Postmark plan before any provider resource is
   assert.equal(fake.db.read('applications/a1').buildStart.reason, 'capacity');
   assert.equal(fake.db.read('applications/a1').buildStart.needsHelp, true);
   assert.ok(fake.mailer.sent.some((mail) => mail.kind === 'operator' || mail.noticeKind === 'build-run-failed'));
+  assert.ok(fake.mailer.sent.every(({ noticeKind }) => noticeKind !== 'billing-capacity-unreadable'));
 });
 
 test('reusing a Postmark server or confirming an unlimited plan needs no free server slot', async () => {
@@ -891,6 +892,56 @@ test('reusing a Postmark server or confirming an unlimited plan needs no free se
     if (limit === null) assert.match(capacity.unknown, /current Postmark plan/);
     assert.equal(fake.state.project, null);
   }
+});
+
+test('warn once about the shared capacity conditions that the preflight cannot compare', async () => {
+  const fake = setup();
+  const marker = fake.db.doc('console_rate_limits/billing-capacity-a1');
+  await marker.set({ billingRefusal: 'existing-refusal' });
+  const fetch = fake.deps.fetch;
+  let dnsLimit = null;
+  fake.deps.fetch = (url, init) => {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === 'api.postmarkapp.com' && pathname === '/domains') {
+      return Promise.resolve(answer({ TotalCount: 7, Domains: [{ Name: DOMAIN }] }));
+    }
+    if (pathname.endsWith('/dns_records/usage')) {
+      return Promise.resolve(answer({ result: { record_usage: 58, ...(dnsLimit && { record_quota: dnsLimit }) } }));
+    }
+    return fetch(url, init);
+  };
+  const check = () => checkProvisionCapacity({ appId: 'a1', deps: fake.deps });
+  const notices = () => fake.mailer.sent.filter(({ noticeKind, to }) => noticeKind === 'billing-capacity-unreadable' && to === 'ops@ccm.example');
+
+  assert.equal(await check(), 0);
+  assert.equal(notices().length, 1);
+  assert.match(notices()[0].problem, /Postmark servers\. Used 0\. Needed 1\./);
+  assert.match(notices()[0].problem, /Postmark sending domains\. Used 7\. Needed 0\./);
+  assert.match(notices()[0].problem, /Cloudflare DNS records\. Used 58\. Needed unknown\./);
+  assert.match(notices()[0].problem, /Cloud Billing\..*Confirm the Cloud Billing project limit/);
+  assert.equal((await marker.get()).data().billingRefusal, 'existing-refusal');
+  assert.equal(await check(), 0);
+  assert.equal(notices().length, 1);
+
+  dnsLimit = 200;
+  assert.equal(await check(), 0);
+  assert.equal(notices().length, 1);
+  dnsLimit = null;
+  assert.equal(await check(), 0);
+  assert.equal(notices().length, 2);
+  assert.match(notices()[1].problem, /^Cloudflare DNS records\./);
+  assert.equal(fake.state.project, null);
+});
+
+test('allow provisioning to continue when the capacity email fails', async () => {
+  const fake = setup();
+  const send = fake.mailer.sendOperatorNotice;
+  fake.mailer.sendOperatorNotice = async () => { throw new Error('mail unavailable'); };
+  const check = () => checkProvisionCapacity({ appId: 'a1', deps: fake.deps });
+  assert.equal(await check(), 0);
+  fake.mailer.sendOperatorNotice = send;
+  assert.equal(await check(), 0);
+  assert.ok(fake.mailer.sent.some(({ noticeKind }) => noticeKind === 'billing-capacity-unreadable'));
 });
 
 test('a full Cloudflare zone blocks a new site when its DMARC record needs a slot', async () => {
