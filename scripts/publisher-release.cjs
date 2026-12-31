@@ -47,8 +47,10 @@ function matchesJob(job, { key, wanted, serviceAccount }) {
   const variables = container.env;
   if (container.command?.length || container.args?.length || container.resources?.limits?.cpu !== LIMITS.cpu
     || container.resources?.limits?.memory !== LIMITS.memory || !Array.isArray(variables)
-    || variables.length !== Object.keys(wanted).length || variables.some(({ value }) => typeof value !== 'string')) return false;
-  return envHash(Object.fromEntries(variables.map(({ name, value }) => [name, value]))) === envHash(wanted);
+    || variables.length !== Object.keys(wanted).length
+    || variables.some(({ value, valueFrom }) => valueFrom !== undefined || (value !== undefined && typeof value !== 'string'))) return false;
+  // Cloud Run may omit the value field for a literal empty string.
+  return envHash(Object.fromEntries(variables.map(({ name, value = '' }) => [name, value]))) === envHash(wanted);
 }
 
 function gcloudJson(args) {

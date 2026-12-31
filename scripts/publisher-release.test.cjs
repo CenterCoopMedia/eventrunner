@@ -15,7 +15,7 @@ const imageBase = `${region}-docker.pkg.dev/${project}/run-of-show/site-publishe
 const tag = `${imageBase}:${commit}`;
 const digest = `sha256:${'b'.repeat(64)}`;
 const image = `${imageBase}@${digest}`;
-const wanted = { EVENT_PUBLIC_URL: 'https://example.test', EVENT_HTTP_ROUTES: '{"page":"siteHttpExample"}' };
+const wanted = { EVENT_PUBLIC_URL: 'https://example.test', EVENT_HTTP_ROUTES: '{"page":"siteHttpExample"}', EVENT_OFFLINE_COPY: '' };
 
 function fixture(t) {
   const artifactDir = mkdtempSync(path.join(os.tmpdir(), 'publisher-workspace-'));
@@ -27,7 +27,7 @@ function fixture(t) {
     spec: { template: { spec: { taskCount: 1, parallelism: 1, template: { spec: {
       maxRetries: 0, timeoutSeconds: '1800', serviceAccountName: serviceAccount,
       containers: [{ image, resources: { limits: { cpu: '2', memory: '4Gi' } },
-        env: Object.entries(wanted).reverse().map(([name, value]) => ({ name, value })) }],
+        env: Object.entries(wanted).reverse().map(([name, value]) => (value === '' ? { name } : { name, value })) }],
     } } } } },
   };
   const calls = [];
@@ -72,9 +72,14 @@ test('rebuild after a version, generated file, setting or job template change', 
   assert.equal(compare({ commit: 'c'.repeat(40) }).update, true);
   assert.equal(compare({ readWanted: () => ({ ...wanted, EVENT_HTTP_ROUTES: '{}' }) }).update, true);
   const [container] = job.spec.template.spec.template.spec.containers;
-  container.env[0].value = '{}';
+  const routes = container.env.find(({ name }) => name === 'EVENT_HTTP_ROUTES');
+  routes.value = '{}';
   assert.equal(compare().update, true);
-  container.env[0].value = wanted.EVENT_HTTP_ROUTES;
+  routes.value = wanted.EVENT_HTTP_ROUTES;
+  const blank = container.env.find(({ name }) => name === 'EVENT_OFFLINE_COPY');
+  blank.valueFrom = { secretKeyRef: { name: 'placeholder', key: 'latest' } };
+  assert.equal(compare().update, true);
+  delete blank.valueFrom;
   container.resources.limits.memory = '2Gi';
   assert.equal(compare().update, true);
   container.resources.limits.memory = '4Gi';
