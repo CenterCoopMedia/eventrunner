@@ -29,7 +29,7 @@ const noRawTimer = {
       },
       CallExpression({ callee }) {
         const name = callee.type === 'MemberExpression' ? callee.property : callee;
-        if (PAUSE.test(name.name)) report(name);
+        if (PAUSE.test(name.name ?? name.value)) report(name);
       },
       'Literal[value=/^(node:)?timers(\\u002Fpromises)?$/]': report,
     };

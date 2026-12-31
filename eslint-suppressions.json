@@ -3483,7 +3483,7 @@
   },
   "functions/src/schedule/share.cjs": {
     "comments/no-history": {
-      "count": 1
+      "count": 2
     }
   },
   "functions/src/sessions/pitchNotices.cjs": {
@@ -3708,7 +3708,7 @@
   },
   "functions/src/users/export.cjs": {
     "comments/no-history": {
-      "count": 6
+      "count": 7
     }
   },
   "functions/src/users/lifecycle.cjs": {
@@ -4208,7 +4208,7 @@
   },
   "scripts/lib/carry-assets.cjs": {
     "comments/no-history": {
-      "count": 3
+      "count": 4
     }
   },
   "scripts/lib/demo-event.cjs": {

@@ -18,6 +18,7 @@ test('a comment with the history of a decision is refused, once for each part', 
     ['// Keep the old order (#17).', ['1 #17']],
     ['// Keep the old order (issue 2935).', ['1 issue 2935']],
     ['// Owner decision: keep the old order.', ['1 Owner decision']],
+    ['// Keep "" as the fallback (#17). The other choice is "yes".', ['1 #17']],
     ['/*\n * Keep the old order\n * (owner\n * decision, Dec. 2, 2026).\n */', ['3 owner decision', '4 Dec. 2, 2026']],
     ['// The coordinator approved this on review: a review\n// finding, 2026-12-02.', ['1 coordinator approved', '1 review finding', '2 2026-12-02']],
   ];

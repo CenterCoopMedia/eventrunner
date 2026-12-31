@@ -22,6 +22,7 @@ test('each form of a raw timer is refused on every product surface', async () =>
     'globalThis.setTimeout(() => {}, 5000);',
     'const later = setTimeout; later(() => {}, 5000);',
     'exports.run = (deps) => deps.sleep(5000);',
+    "exports.run = (deps) => deps['sleep'](5000);",
     'exports.run = (delay) => delay(5000);',
     "require('node:timers/promises');",
   ];
