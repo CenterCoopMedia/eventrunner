@@ -483,6 +483,28 @@ describe('the event editor', () => {
     expect(bodyOf(0).expected).toEqual({ people: [] });
   });
 
+  it('marks a row added after a refused save only once a person typed in it or the next save is refused', async () => {
+    await renderAt('/admin/events/Clinic');
+    await pushEvents([event('Clinic')], []);
+    const press = (name) => fireEvent.click(screen.getByRole('button', { name, exact: true }));
+    await screen.findByRole('button', { name: 'Add a person' });
+    press('Add a person');
+    press('Save');
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true'));
+    press('Add a person');
+    press('Add a co-organizer');
+    const [first, second] = screen.getAllByLabelText('Name');
+    const organization = screen.getByLabelText('Organization name');
+    expect(first).toHaveAttribute('aria-invalid', 'true');
+    expect(second).not.toHaveAttribute('aria-invalid', 'true');
+    expect(organization).not.toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(screen.getAllByLabelText('Role')[1], { target: { value: 'Editor' } });
+    expect(second).toHaveAttribute('aria-invalid', 'true');
+    press('Save');
+    await waitFor(() => expect(organization).toHaveAttribute('aria-invalid', 'true'));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('adds a co-organizer with the focus on the name, and gives the focus back when it is removed', async () => {
     await renderAt('/admin/events/Clinic');
     await pushEvents([event('Clinic')], []);

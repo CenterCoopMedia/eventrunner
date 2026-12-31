@@ -4,8 +4,7 @@ import { TextField, fieldHintClass } from './formControls.jsx';
 import { AddItemButton, RemoveItemButton, afterRender } from './listItemControls.jsx';
 import { panelSectionTitleClass } from './DraftRecordPanel.jsx';
 import ImagePicker from './media/ImagePicker.jsx';
-
-const NEW_CO_ORGANIZER = { name: '', website: '', logo: '' };
+import { NEW_CO_ORGANIZER } from '../newRows.js';
 
 const SMALL_EVENT_HINT = 'Other organizations that run this event with you. The event page and the emails to people who sign up name your organization first, so add only the others.';
 

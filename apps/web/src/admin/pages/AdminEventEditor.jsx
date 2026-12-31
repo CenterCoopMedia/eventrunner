@@ -12,6 +12,7 @@ import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useComingSoon } from '../../lib/launchSource.js';
 import { useAdminApi } from '../adminApi.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
+import { inNewRow } from '../newRows.js';
 import { contentError, isFieldRefusal } from '../contentError.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
@@ -196,7 +197,7 @@ export default function AdminEventEditor({ mode, eventId, events }) {
   };
   const localErrors = errorsFor(attempted === 'publish');
   const serverErrors = useMemo(() => new Map((error?.fieldErrors ?? []).map((item) => [item.field, item.message])), [error]);
-  const errorFor = (field) => (attempted ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
+  const errorFor = (field) => (attempted && !inNewRow(form, field) ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
   const editedFields = changedSmallEventFields(form, savedForm);
   // While a new address is saved, or its answer is lost, the list can lose the old one first.
   const copying = mode === 'create' && Boolean(from) && !copy;
@@ -232,6 +233,8 @@ export default function AdminEventEditor({ mode, eventId, events }) {
     if (saving) return;
     if (errorsFor(publish).size > 0) {
       setAttempted(publish ? 'publish' : 'draft');
+      // The copy ends the grace of new rows, so this refusal marks them too.
+      setEditor((current) => ({ ...current, form: structuredClone(current.form) }));
       // The page's own list replaces the server's list of fields. A notice of what was stored stays.
       if (isFieldRefusal(error) && !errorTitle) setError(null);
       setFocusRequest((count) => count + 1);
