@@ -364,7 +364,7 @@ The redesign is at least as fast as the admin it replaces. Loading the admin and
 - Only `tabindex="0"` and `tabindex="-1"` — positive values break tab order.
 - Icon-only buttons get a descriptive `aria-label`; never `aria-hidden="true"` on a focusable element.
 - Alt text describes purpose ("Search", not "magnifying glass"); decorative images get `alt=""`.
-- Every input has a real label, correct `type`, and `inputmode`. (The OTP input is the first test of this: `inputmode="numeric"`, `autocomplete="one-time-code"`.)
+- Give every input a real label and the appropriate `type`. Use `inputmode` when it helps people enter the value. For sign-in codes, use `autocomplete="one-time-code"` and `pattern="[0-9]*"`. Leave `inputmode` unset so Android's Gboard offers its Clipboard button.
 - Never block paste — especially not on the OTP code field.
 - Tooltips on disabled controls don't open via keyboard or touch; use visible text or `aria-disabled="true"`.
 - Keep submit buttons enabled until the request starts; validate on submit with `aria-invalid="true"` and move focus to the error.
