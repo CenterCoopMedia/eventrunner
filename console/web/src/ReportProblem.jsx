@@ -79,7 +79,7 @@ export default function ReportProblem() {
             </div>
             <div className="report-actions">
               <button type="button" className="button" onClick={close}>Cancel</button>
-              {failed ? <BusyButton className="button primary" busy={loading} pending="Try again" onClick={load}>Try again</BusyButton> : null}
+              {failed ? <BusyButton className="button primary" busy={loading} pending="Trying again…" onClick={load}>Try again</BusyButton> : null}
             </div>
           </>
         ) : null}
