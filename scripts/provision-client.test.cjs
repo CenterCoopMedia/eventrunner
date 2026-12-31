@@ -763,6 +763,8 @@ test('one approved request becomes a built site, and the record and the status s
 
   const record = fake.db.read('console_builds/a1');
   assert.equal(record.state, 'done');
+  assert.equal(record.resources.httpLayout, 'grouped-v1');
+  assert.equal(fake.state.variables.EVENT_HTTP_LAYOUT, 'grouped-v1');
   assert.equal(record.runUrl, 'https://github.com/owner/repo/actions/runs/42');
   assert.deepEqual(record.steps.map((s) => [s.id, s.state]), STEPS.map((s) => [s.id, 'done']));
 
@@ -770,6 +772,30 @@ test('one approved request becomes a built site, and the record and the status s
   assert.deepEqual([...new Set(statusMail(fake.mailer))], ['ready']);
   const ready = fake.mailer.sent.find((m) => m.status === 'ready');
   assert.equal(ready.adminLink, `https://${DOMAIN}/admin`);
+});
+
+test('the layout applies to a queued new build and keeps its value on a retry', async () => {
+  const fake = setup();
+  const record = fake.db.doc('console_builds/a1');
+  await record.set({ state: 'queued', resources: { dnsInventoryComplete: true } });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.db.read('console_builds/a1').resources.httpLayout, 'grouped-v1');
+
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  await record.update({ state: 'failed' });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.db.read('console_builds/a1').resources.httpLayout, 'grouped-v1');
+  assert.equal(fake.state.variables.EVENT_HTTP_LAYOUT, 'grouped-v1');
+});
+
+test('a build started before grouped HTTP keeps its original layout on a retry', async () => {
+  const fake = setup();
+  await fake.db.doc('console_builds/a1').set({
+    state: 'failed', startedAt: new Date(0), resources: { dnsInventoryComplete: true },
+  });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.ok(!Object.hasOwn(fake.db.read('console_builds/a1').resources, 'httpLayout'));
+  assert.ok(!Object.hasOwn(fake.state.variables, 'EVENT_HTTP_LAYOUT'));
 });
 
 test('rate limits, transient reads and a lost bucket create response converge on one bucket', async () => {
