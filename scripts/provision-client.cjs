@@ -2830,8 +2830,7 @@ async function checkProvisionCapacity({ appId, deps }) {
       return { used: stored.size, limit: 100, needed };
     }),
   ]);
-  const sharedChecks = [postmark, postmarkDomains, dns, billing];
-  const checks = [...sharedChecks, project, ...firebase, github];
+  const checks = [postmark, postmarkDomains, dns, billing, project, ...firebase, github];
   const confirmed = await db.runTransaction(async (tx) => {
     const [latest, record] = await Promise.all([tx.get(appRef), tx.get(recordRef)]);
     if (!isProvisionAttemptOpen(latest.data(), record.data(), attemptId)) return false;
@@ -2845,7 +2844,7 @@ async function checkProvisionCapacity({ appId, deps }) {
   const exhausted = checks.filter(({ used, limit, needed, blocked }) => blocked
     || (Number.isSafeInteger(used) && Number.isSafeInteger(limit) && needed > 0 && used + needed > limit));
   if (exhausted.length === 0) {
-    await quietly(ctx, 'the capacity notice', () => warnUnknownCapacity(ctx, sharedChecks));
+    await quietly(ctx, 'the capacity notice', () => warnUnknownCapacity(ctx, [postmark, dns, billing]));
     return 0;
   }
   const reason = exhausted.map(({ resource, used, limit, blocked }) => blocked || `${resource} (${used} of ${limit} in use)`).join(', ');

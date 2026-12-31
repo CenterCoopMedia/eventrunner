@@ -901,6 +901,7 @@ test('warn once about the shared capacity conditions that the preflight cannot c
   const marker = fake.db.doc('console_rate_limits/billing-capacity-a1');
   await marker.set({ billingRefusal: 'existing-refusal', agreementBillingReadFailed: true });
   await fake.db.doc('console_config/settings').update({ billingProjectLimit: 5 });
+  await fake.db.doc('console_config/alerts').set({ agentEmails: ['agent@ccm.example'] });
   const fetch = fake.deps.fetch;
   let dnsLimit = null;
   fake.deps.fetch = (url, init) => {
@@ -914,12 +915,16 @@ test('warn once about the shared capacity conditions that the preflight cannot c
     return fetch(url, init);
   };
   const check = () => checkProvisionCapacity({ appId: 'a1', deps: fake.deps });
-  const notices = () => fake.mailer.sent.filter(({ noticeKind, to }) => noticeKind === 'billing-capacity-unreadable' && to === 'ops@ccm.example');
+  const notices = () => fake.mailer.sent.filter(({ noticeKind }) => noticeKind === 'billing-capacity-unreadable');
 
   assert.equal(await check(), 0);
   assert.equal(notices().length, 1);
+  assert.equal(notices()[0].to, 'agent@ccm.example');
   assert.match(notices()[0].problem, /Postmark servers\. Used 0\. Needed 1\./);
-  assert.match(notices()[0].problem, /Postmark sending domains\. Used 7\. Needed 0\./);
+  assert.doesNotMatch(notices()[0].problem, /Postmark sending domains/);
+  const domainCheck = fake.db.read('console_builds/a1').capacityPreflight.checks.find(({ resource }) => resource === 'Postmark sending domains');
+  assert.equal(domainCheck.used, 7);
+  assert.equal(domainCheck.needed, 0);
   assert.match(notices()[0].problem, /Cloudflare DNS records\. Used 58\. Needed unknown\./);
   assert.match(notices()[0].problem, /Cloud Billing agreement check\..*Console could not list linked projects/);
   assert.doesNotMatch(notices()[0].problem, /Confirm the Cloud Billing project limit/);
@@ -947,6 +952,19 @@ test('allow provisioning to continue when the capacity email fails', async () =>
   assert.equal(await check(), 0);
   assert.ok(fake.mailer.sent.some(({ noticeKind, problem }) => noticeKind === 'billing-capacity-unreadable'
     && /Cloud Billing\..*Confirm the Cloud Billing project limit/.test(problem)));
+});
+
+test('keep sending-domain usage in the build record when the shared limits are known', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  fake.deps.fetch = (url, init) => url.endsWith('/dns_records/usage')
+    ? Promise.resolve(answer({ result: { record_usage: 58, record_quota: 200 } })) : fetch(url, init);
+  await fake.db.doc('console_config/settings').update({ billingProjectLimit: 5, postmarkServerLimit: 'unlimited' });
+
+  assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.mailer.sent.length, 0);
+  const domainCheck = fake.db.read('console_builds/a1').capacityPreflight.checks.find(({ resource }) => resource === 'Postmark sending domains');
+  assert.match(domainCheck.unknown, /does not report a plan limit/);
 });
 
 test('a full Cloudflare zone blocks a new site when its DMARC record needs a slot', async () => {
