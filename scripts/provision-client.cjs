@@ -2930,14 +2930,71 @@ async function checkProvisionCapacity({ appId, deps }) {
   return 1;
 }
 
-async function runSteps(ctx, previous) {
+/** Read the comparable completed build records once, at build start. */
+async function readStepDurations(db) {
+  const snapshot = await db.collection(BUILD_COLLECTION).where('state', '==', 'done').get();
+  const longest = new Map();
+  for (const doc of snapshot.docs) {
+    const { steps, startedAt } = doc.data();
+    if (!Array.isArray(steps) || steps.length !== STEPS.length || steps.some((step, index) => step?.id !== STEPS[index].id)) continue;
+    const start = toMillis(startedAt);
+    let previous = start;
+    for (const step of steps) {
+      const finished = toMillis(step.at);
+      // Older records only have end times. Use adjacent ends in the same
+      // attempt so a retry gap never becomes the usual duration of a step.
+      const duration = step.durationMs ?? (previous >= start ? finished - previous : 0);
+      previous = finished;
+      if (step.state === 'done' && step.detail !== 'already right' && Number.isFinite(duration)
+        && duration > (longest.get(step.id) || 0)) longest.set(step.id, duration);
+    }
+  }
+  return longest;
+}
+
+function scheduleStepNotice(ms, send) {
+  const timer = setTimeout(send, ms);
+  timer.unref();
+  return () => clearTimeout(timer);
+}
+
+function watchSlowStep(ctx, row, started, history, notices) {
+  const { now, scheduleStepNotice: schedule = scheduleStepNotice } = ctx.deps;
+  let finished = false;
+  let cancel;
+  // A completion or failure ends the watch. A step can stall without either
+  // signal, so the notice alone uses elapsed time from completed builds.
+  void quietly(ctx, 'scheduling the slow-step notice', async () => {
+    const durations = await history;
+    if (finished || !durations) return;
+    const usual = durations.get(row.id);
+    if (!usual) return;
+    cancel = schedule(Math.max(0, 2 * usual - (now() - started)), () => {
+      if (finished || row.state !== 'running') return;
+      const seconds = (ms) => `${Math.ceil(ms / 1000)} ${ms <= 1000 ? 'second' : 'seconds'}`;
+      notices.push(notifyBuildOperator(ctx, 'build-step-slow', {
+        failedStep: row.label,
+        problem: `The step has run for ${seconds(now() - started)}. Its longest completed time was ${seconds(usual)}.`,
+      }));
+    });
+  });
+  return () => {
+    finished = true;
+    cancel?.();
+  };
+}
+
+async function runSteps(ctx, previous, notices) {
   const { log, now } = ctx.deps;
   const completed = new Map((Array.isArray(previous?.steps) ? previous.steps : [])
     .filter((step) => step.state === 'done').map((step) => [step.id, step]));
   const save = () => ctx.recordRef.update({ steps: ctx.steps, updatedAt: new Date(now()) });
+  const history = quietly(ctx, 'reading completed build timings', () => readStepDurations(ctx.deps.db));
   for (const step of STEPS) {
-    const row = { id: step.id, label: step.label, state: 'running', at: new Date(now()), detail: null };
+    const started = now();
+    const row = { id: step.id, label: step.label, state: 'running', at: new Date(started), detail: null };
     ctx.steps.push(row);
+    const stopWatching = watchSlowStep(ctx, row, started, history, notices);
     try {
       const saved = completed.get(step.id);
       if (ctx.resuming) {
@@ -2947,6 +3004,7 @@ async function runSteps(ctx, previous) {
           row.state = 'done';
           row.at = saved?.at ?? row.at;
           row.detail = saved?.detail ?? detail;
+          if (Number.isFinite(saved?.durationMs)) row.durationMs = saved.durationMs;
           log.log(`provision-client: skipped ${step.id} after live readback`);
           continue;
         } catch (error) {
@@ -2960,6 +3018,7 @@ async function runSteps(ctx, previous) {
       row.detail = await step.run(ctx);
       row.state = 'done';
       row.at = new Date(now());
+      row.durationMs = row.at.getTime() - started;
       await save();
     } catch (err) {
       row.state = err instanceof WebAddressWaiting ? 'waiting' : 'failed';
@@ -2967,6 +3026,8 @@ async function runSteps(ctx, previous) {
       row.detail = err.message;
       err.step = step;
       throw err;
+    } finally {
+      stopWatching();
     }
   }
 }
@@ -3091,6 +3152,11 @@ async function provision({ appId, testMode = false, deps }) {
     return 2;
   }
 
+  const slowStepNotices = [];
+  const finish = async (code) => {
+    await Promise.all(slowStepNotices);
+    return code;
+  };
   try {
     const missing = REQUIRED_ENV.filter((name) => !(env[name] || '').trim());
     if (missing.length > 0) throw new Error(`the run has no value for ${missing.join(', ')}`);
@@ -3106,14 +3172,14 @@ async function provision({ appId, testMode = false, deps }) {
     ctx.clientSecrets = deps.clientSecrets(ctx.projectId);
     // The acceptance email already said we are building, so this move sends none.
     await moveStatus(ctx, 'approved', 'building');
-    await runSteps(ctx, previous.data());
+    await runSteps(ctx, previous.data(), slowStepNotices);
   } catch (err) {
     if (err instanceof WebAddressWaiting) {
       const finishedAt = new Date(now());
       await recordRef.update({ state: 'waiting', failedStep: null, error: null, steps: ctx.steps, finishedAt, updatedAt: finishedAt });
       await notifyBuildOperator(ctx, 'build-waiting', { failedStep: err.step?.id, problem: err.message });
       log.log('provision-client: waiting for the web address. The hosting team can check again.');
-      return 0;
+      return finish(0);
     }
     log.error(`provision-client: ${err.step?.id || 'setup'} failed:`, err.message);
     await recordFailure(ctx, err.step, err.message, {
@@ -3121,11 +3187,11 @@ async function provision({ appId, testMode = false, deps }) {
       needsReconnect: err.step?.id === 'tickets' && err instanceof ConsoleError && err.code === 'connection-needed',
       reason: err.reason, attempt: err.attempt, attempts: err.attempts, runUrl: err.runUrl,
     });
-    return 1;
+    return finish(1);
   }
   const finished = new Date(now());
   await recordRef.update({ state: 'done', steps: ctx.steps, finishedAt: finished, updatedAt: finished });
-  return 0;
+  return finish(0);
 }
 
 /**

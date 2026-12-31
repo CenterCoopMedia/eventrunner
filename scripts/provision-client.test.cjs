@@ -1138,6 +1138,55 @@ test('a failed seed leaves the started indexes for the retry', async () => {
   assert.equal(fake.calls.filter(({ method, url }) => method === 'POST' && new URL(url).pathname.endsWith('/indexes')).length, INDEX_SPECS.length);
 });
 
+test('send one operator notice for a slow step while the build continues', async () => {
+  const fake = setup();
+  const startedAt = NOW - 60_000;
+  const setBuild = (id, state, seedMs, legacy = false) => {
+    let at = startedAt;
+    const steps = STEPS.map((step) => {
+      const durationMs = step.id === 'seed' ? seedMs : step.id === 'email' ? 1_000 : 0;
+      at += durationMs;
+      return { id: step.id, state: 'done', at: new Date(at), ...(!legacy && { durationMs }) };
+    });
+    return fake.db.collection('console_builds').doc(id).set({ state, startedAt: new Date(startedAt), steps });
+  };
+  await setBuild('completed-legacy', 'done', 5_000, true);
+  await setBuild('completed', 'done', 4_000);
+  await setBuild('failed', 'failed', 60_000);
+  const timers = [];
+  fake.deps.scheduleStepNotice = (ms, send) => {
+    const timer = { ms, send, cancelled: false };
+    timers.push(timer);
+    return () => { timer.cancelled = true; };
+  };
+  const runCommand = fake.deps.runCommand;
+  fake.deps.runCommand = (...args) => {
+    if (args[1][0] === 'scripts/init-event.cjs') {
+      const [email, seed] = timers;
+      assert.equal(email.ms, 2_000);
+      assert.equal(email.cancelled, true);
+      email.send();
+      assert.equal(seed.ms, 10_000);
+      assert.equal(seed.cancelled, false);
+      fake.state.clock += 11_000;
+      seed.send();
+    }
+    return runCommand(...args);
+  };
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.ok(timers.every(({ cancelled }) => cancelled));
+  const record = fake.db.read('console_builds/a1');
+  assert.equal(record.state, 'done');
+  assert.equal(record.steps.find(({ id }) => id === 'seed').durationMs, 11_000);
+  const slow = fake.mailer.sent.filter(({ noticeKind }) => noticeKind === 'build-step-slow');
+  assert.deepEqual(slow.map(({ to }) => to).sort(), ['ops2@ccm.example', 'ops@ccm.example'].sort());
+  for (const notice of slow) {
+    assert.equal(notice.failedStep, 'Site content and team');
+    assert.match(notice.problem, /11 seconds.*5 seconds/);
+    assert.match(notice.runUrl, /\/actions\/runs\/42$/);
+  }
+});
+
 test('a transient error after index creation can be retried without creating a duplicate', async () => {
   const fake = setup();
   const fetch = fake.deps.fetch;

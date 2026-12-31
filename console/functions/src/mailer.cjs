@@ -132,6 +132,7 @@ const BUILD_NOTICE_WORDS = Object.freeze({
     'The build goes on without it, and nobody can use the address for replies. Fix the cause, then run Provision client with site_mail: apply for this request.'],
   'build-retrying': ['BUILD_RETRYING', 'Retrying setup', 'The system is trying again. Watch the run for the result.'],
   'build-recovered': ['BUILD_RECOVERED', 'Setup resumed', 'The retry succeeded and setup can continue.'],
+  'build-step-slow': ['BUILD_NEEDS_AGENT', 'Check the running build step', 'The build keeps running. Open the run to follow its progress.'],
 });
 
 const BILLING_NOTICE_WORDS = Object.freeze({
@@ -152,13 +153,16 @@ function operatorNoticeMessage({
   }
   if (Object.hasOwn(BUILD_NOTICE_WORDS, kind)) {
     const [severity, title, next] = BUILD_NOTICE_WORDS[kind];
+    const slow = kind === 'build-step-slow';
     return renderOperatorMail({
       deployment: /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(site || '') ? site : 'console',
       kind: severity,
       title,
       summary: [problem.replace(/\s+/g, ' ').trim(), next].filter(Boolean).join('\n'),
       fields: {
-        record: appId || 'Unavailable', 'failed step': failedStep || 'setup', attempt: `${attempt} of ${attempts}`,
+        record: appId || 'Unavailable',
+        [slow ? 'step' : 'failed step']: failedStep || 'setup',
+        ...(!slow && { attempt: `${attempt} of ${attempts}` }),
         'run URL': runUrl || 'Unavailable', ...(link ? { Deployments: link } : {}),
       },
       url: runUrl || link,
