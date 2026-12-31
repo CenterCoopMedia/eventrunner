@@ -2246,7 +2246,9 @@ Stop separate `Deploy <name>` runs first.
 - **Archive:** Disables Firebase Hosting and saves the serving version and
   previous application status. It keeps the project, data, buckets, DNS,
   secrets, and connections. `purgeAfter` is exactly 168 hours after
-  `archivedAt`. Background services and charges continue. Allowed states are
+  `archivedAt`. Background services and charges continue. Keep the project's
+  billing on until purge finishes: purge reads and deletes Cloud Storage buckets,
+  and Google refuses those calls without billing. Allowed states are
   `ready`, `launched`, `draft`, or a failed build. Failed builds in this console
   usually have status `approved` or `building` with a failed build record.
 - **Restore:** Start before `purgeAfter`. It releases the saved Hosting version
