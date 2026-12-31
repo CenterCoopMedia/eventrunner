@@ -1654,6 +1654,32 @@ test('keep schedules and ticket webhooks behind the first batch on a proven new 
   }
 });
 
+test('recover setup for an existing schedule after the first stage stalls', async () => {
+  const debugLog = await firebaseDebugLog([failures.quota('scheduledDigest', 'create')]);
+  const event = { ...local('onWrite', false), deployOrder: 0 };
+  const schedule = { ...local('scheduledDigest', false), deployOrder: 1 };
+  const browser = { ...local('browserPage', false), deployOrder: 2 };
+  const partial = [deployed(event.id), deployed(schedule.id)];
+  const all = [...partial, deployed(browser.id)];
+  const result = await runDeploy({
+    bootstrap: true,
+    envValues: { EVENT_NO_PRODUCTION_WRITES: 'true' },
+    localFunctions: [event, schedule, browser],
+    readLimit: async () => 189,
+    inventoryReads: [[], partial, partial, partial, all, all],
+    status: (_args, count) => count === 1 ? 2 : 0,
+    debugLog: () => debugLog,
+  });
+  assert.equal(result.code, 0, result.errors.join('\n'));
+  assert.deepEqual(result.waits, [105_000, 105_000]);
+  assert.deepEqual(result.calls.slice(1).map(({ args }) => args), [
+    SCOPED_DEPLOY(browser.id),
+    SCOPED_DEPLOY(browser.id),
+    SCOPED_DEPLOY(schedule.id),
+  ]);
+  assert.equal(result.calls.at(-1).options.skipUnchanged, false);
+});
+
 for (const bootstrap of [false, true]) {
   const kind = bootstrap ? 'a new site' : 'an update';
   test(`${kind} goes in one batch for each kind of function when the CPU limit leaves room`, async () => {

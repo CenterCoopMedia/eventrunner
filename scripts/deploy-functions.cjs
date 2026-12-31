@@ -781,7 +781,11 @@ async function deployAttempt({
           return { code: 1 };
         }
         const result = checkFirstStage(current, firstStage, localFunctions, log);
-        if (result) return result;
+        if (result) {
+          return result.code === undefined
+            ? { ...result, owed: batches.slice(index).flatMap(({ ids }) => ids) }
+            : result;
+        }
         deferredIds.clear();
       }
       log.log(`deploy-functions: ${kind} ${index + 1}/${batches.length}: ${batch.ids.join(', ')}`);
