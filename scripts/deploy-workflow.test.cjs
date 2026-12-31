@@ -327,8 +327,10 @@ test('the publisher job is opt-in per client and skipped on a bootstrap run', ()
   assert.match(validationStep, /if \[ "\$EVENT_SITE_PUBLISHER_ENABLED" = "true" \]; then/);
   assert.match(validationStep, /echo "publisher-enabled=\$enabled" >> "\$GITHUB_OUTPUT"/);
   const publisher = job('publisher');
-  assert.match(publisher, /if: needs\.validate-env\.outputs\.publisher-enabled == 'true' && inputs\.bootstrap != true/);
-  assert.match(publisher, /needs: \[[^\]\n]*validate-env[^\]\n]*\]/);
+  assert.match(publisher, /needs\.validate-env\.outputs\.publisher-enabled == 'true'/);
+  assert.match(publisher, /inputs\.bootstrap != true/);
+  assert.match(publisher, /needs: \[[^\]\n]*validate-env[^\]\n]*functions[^\]\n]*\]/);
+  assert.equal(jobResults('deploy-client.yml', { failed: ['functions'] }).publisher, 'skipped');
 });
 
 test('the publisher image is built into the client\'s own Artifact Registry, tagged by commit', () => {
@@ -516,9 +518,10 @@ test('both function rewrites name their region in object form, and the deploy pa
     }
   }
 
-  const patch = step('Set the function rewrite regions for this project');
-  assert.match(patch, /\(\.function \| type\) == "object"/);
-  assert.doesNotMatch(patch, /functionId == "/, 'the patch must not name one function by id');
+  const patch = step('Set the function rewrite regions and routes for this project');
+  assert.match(patch, /EVENT_FIREBASE_REGION: \$\{\{ vars\.EVENT_FIREBASE_REGION \}\}/);
+  assert.match(patch, /EVENT_HTTP_LAYOUT: \$\{\{ vars\.EVENT_HTTP_LAYOUT \}\}/);
+  assert.match(patch, /node scripts\/apply-http-layout\.cjs hosting firebase\.json/);
 });
 
 test('every function rewrite names a function on the smoke list', () => {

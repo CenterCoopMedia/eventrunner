@@ -454,7 +454,7 @@ test('purge of a shared Stripe site removes only its route and signing secret wi
 });
 
 test('immediate purge disables a live site and removes only its Eventbrite webhooks', async () => {
-  const s = setup({ provider: 'eventbrite' });
+  const s = setup({ provider: 'eventbrite', build: { resources: { ...RESOURCES, httpLayout: 'grouped-v1' } } });
   assert.equal(await s.run('purge', true), 0, s.logs.join('\n'));
   assert.deepEqual(s.state.ebHooks.map((h) => h.id), ['eb_other']);
   assert.equal(s.state.release.type, 'SITE_DISABLE');

@@ -783,8 +783,8 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   Hosting, not from the function). Region is per-client (`EVENT_FIREBASE_REGION`), while
   `firebase.json` is one file shared by every client's deploy — the same shape of problem
   `EVENT_HOSTING_SITE` is (target names, not literal site ids), and the same fix: the `hosting`
-  job's "Set the function rewrite regions for this project" step patches the **working copy** of
-  `firebase.json` with `jq` immediately before `firebase deploy --only hosting:site` reads it,
+  job's "Set the function rewrite regions and routes for this project" step patches the **working copy** of
+  `firebase.json` immediately before `firebase deploy --only hosting:site` reads it,
   defaulting to `us-central1` when `EVENT_FIREBASE_REGION` is unset (matching every other region
   default in this pipeline). It patches every object-form rewrite, so a rewrite added later cannot
   be left behind on the placeholder. Nothing is committed back — the committed file keeps

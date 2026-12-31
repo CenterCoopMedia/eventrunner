@@ -26,6 +26,8 @@ test('the functions deploy derives the Auth compute runtime from the target proj
     return { status: 0, stdout: '555000111\n' };
   });
   assert.equal(functionsEnv({}, number).get('EVENT_COMPUTE_SERVICE_ACCOUNT'), '555000111-compute@developer.gserviceaccount.com');
+  assert.equal(functionsEnv({}, number).has('EVENT_HTTP_LAYOUT'), false);
+  assert.equal(functionsEnv({ EVENT_HTTP_LAYOUT: 'grouped-v1' }, number).get('EVENT_HTTP_LAYOUT'), 'grouped-v1');
   assert.throws(() => projectNumber('demo-runtime-contract', () => ({ status: 1, stdout: '' })), /Cannot read the project number/);
 });
 
@@ -56,12 +58,13 @@ test('deployment artifacts carry archive and matching lockfiles before npm ci', 
   const paths = producer.match(/path: \|\n((?: +[^\n]+\n)+?)(?= +retention-days:)/)?.[1]
     .trim().split('\n').map((entry) => entry.trim());
   assert.ok(paths, 'the artifact preserves paths from the repository root');
-  for (const file of ['functions/vendor/shared.tgz', 'package-lock.json',
+  for (const file of ['functions/vendor/shared.tgz', 'functions/function-layout.generated.json', 'package-lock.json',
     ...FUNCTION_DIRS.map((dir) => `${dir.split(path.sep).join('/')}/package-lock.json`)]) {
     assert.ok(paths.some((pattern) => !pattern.startsWith('!') && path.matchesGlob(file, pattern)), `${file} is shipped`);
     assert.ok(!paths.some((pattern) => pattern.startsWith('!') && path.matchesGlob(file, pattern.slice(1))), `${file} is not excluded`);
   }
-  const consumers = jobs.filter((job) => job.includes('actions/download-artifact'));
+  const smoke = jobs.find((job) => /^\s*smoke:/.test(job));
+  const consumers = jobs.filter((job) => job.includes('actions/download-artifact') && job !== smoke);
   assert.ok(consumers.length >= 3);
   for (const job of consumers) {
     const download = job.indexOf('actions/download-artifact');
@@ -71,4 +74,5 @@ test('deployment artifacts carry archive and matching lockfiles before npm ci', 
     const install = job.indexOf('run: npm ci');
     if (install !== -1) assert.ok(copy < install, `${job.split('\n')[0]} copies before npm ci`);
   }
+  assert.match(smoke, /actions\/download-artifact[^\n]*\n\s+if: vars\.EVENT_HTTP_LAYOUT != ''/);
 });

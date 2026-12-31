@@ -41,6 +41,7 @@ function functionsEnv(env, projectNumber) {
   // cms/publisher.cjs treats an unset EVENT_SITE_PUBLISHER_JOB as "this
   // deployment has no publisher" (ADR 0001, decision 4).
   if ((env.EVENT_SITE_PUBLISHER_ENABLED || 'false') === 'true') entries.push(['EVENT_SITE_PUBLISHER_JOB', SITE_PUBLISHER_JOB_NAME]);
+  if (env.EVENT_HTTP_LAYOUT) entries.push(['EVENT_HTTP_LAYOUT', env.EVENT_HTTP_LAYOUT]);
   return new Map(entries.map(([key, value]) => [key, value ?? '']));
 }
 

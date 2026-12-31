@@ -227,4 +227,8 @@ test('internals.defaultCallbackUrl matches the ADR-shaped email-webhook example 
     internals.defaultCallbackUrl({ projectId: 'demo-event', region: 'us-central1' }),
     'https://us-central1-demo-event.cloudfunctions.net/ticketingWebhook',
   );
+  assert.equal(
+    internals.defaultCallbackUrl({ projectId: 'demo-event', region: 'us-central1', httpLayout: 'grouped-v1' }),
+    'https://us-central1-demo-event.cloudfunctions.net/ticketingWebhook',
+  );
 });
