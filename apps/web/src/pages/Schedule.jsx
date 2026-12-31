@@ -366,7 +366,7 @@ export default function Schedule() {
     pdfRequest.current = controller;
     setPdfState({ status: 'loading', message: '' });
     try {
-      await downloadSchedulePdf({ origin: functionsOrigin(), language, text, signal: controller.signal });
+      await downloadSchedulePdf({ origin: functionsOrigin('buildSchedulePdf'), language, text, signal: controller.signal });
       if (!controller.signal.aborted) setPdfState({ status: 'idle', message: '' });
     } catch (err) {
       if (!controller.signal.aborted) setPdfState({ status: 'error', message: err.message || text('The schedule PDF could not be generated.', 'No se pudo generar el PDF del programa.') });

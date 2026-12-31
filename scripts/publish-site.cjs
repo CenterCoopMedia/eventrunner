@@ -80,6 +80,7 @@ const { contentLanguages } = require('shared/contentLanguages');
 const { SMALL_EVENTS_COLLECTION } = require('shared/smallEvent');
 const { buildSiteArtifacts } = require('./lib/site-manifest.cjs');
 const { writeAppIcons } = require('./lib/app-icons.cjs');
+const { patchHostingRoutes, readHttpRoutes, webRoutingEnv } = require('./lib/http-layout.cjs');
 const { npmCommand } = require('./prepare-functions.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -146,7 +147,7 @@ function resolvePublisherEnv(env) {
  * @returns {Array<{ stage: string, label: string, command: string,
  *                   args: string[], env: Record<string, string> }>}
  */
-function buildPlan({ env, generatedDir }) {
+function buildPlan({ env, generatedDir, routes }) {
   const projectId = env.EVENT_FIREBASE_PROJECT_ID;
   const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   return [
@@ -184,6 +185,7 @@ function buildPlan({ env, generatedDir }) {
         VITE_FIREBASE_APP_CHECK_SITE_KEY: env.VITE_FIREBASE_APP_CHECK_SITE_KEY,
         VITE_ENABLE_CLIENT_ERROR_REPORTING: env.VITE_ENABLE_CLIENT_ERROR_REPORTING,
         VITE_EVENT_PUBLIC_URL: env.EVENT_PUBLIC_URL,
+        ...webRoutingEnv(routes, env.EVENT_HOSTING_SITE),
       },
     },
     {
@@ -216,41 +218,6 @@ function buildPlan({ env, generatedDir }) {
       env: {},
     },
   ];
-}
-
-/**
- * Point every `updatesMeta` hosting rewrite at this project's region.
- *
- * The same patch deploy-client.yml applies with jq, for the same reason:
- * `firebase.json` is one committed file shared by every client's deploy,
- * while the function's region is per-client. The bare-string rewrite form
- * silently defaults to us-central1, so a client outside that region would
- * have /updates/** routed at a backend that does not exist. Pure, so the
- * rule is testable without a deploy.
- *
- * Every object-form function rewrite is patched, not just `updatesMeta`:
- * one client deploys all of its functions to one region, so a rewrite that
- * appears later needs the same treatment and must not have to remember to
- * add itself here.
- *
- * @param {object} config parsed firebase.json
- * @param {string} region
- * @returns {object} a new config; the input is not mutated
- */
-function patchHostingRegion(config, region) {
-  const rewrites = config?.hosting?.rewrites;
-  if (!Array.isArray(rewrites)) return config;
-  return {
-    ...config,
-    hosting: {
-      ...config.hosting,
-      rewrites: rewrites.map((rewrite) => (
-        rewrite && typeof rewrite.function === 'object' && rewrite.function !== null
-          ? { ...rewrite, function: { ...rewrite.function, region } }
-          : rewrite
-      )),
-    },
-  };
 }
 
 /**
@@ -453,7 +420,15 @@ async function main({
     ? path.resolve(parsed.out)
     : path.join(os.tmpdir(), 'run-of-show-publisher', 'generated');
 
-  const plan = buildPlan({ env: resolved, generatedDir });
+  let routes;
+  let plan;
+  try {
+    routes = readHttpRoutes(env.EVENT_HTTP_LAYOUT, env.EVENT_HTTP_ROUTES);
+    plan = buildPlan({ env: resolved, generatedDir, routes });
+  } catch (error) {
+    log.error(`publish-site: ${error.message}`);
+    return EXIT.CONFIG;
+  }
   if (parsed['dry-run']) {
     log.log('publish-site: plan (dry run, nothing executed)');
     for (const step of plan) {
@@ -496,14 +471,12 @@ async function main({
     return code;
   };
 
-  // The region patch happens once, before the deploy stages read
-  // firebase.json. Never committed — the container's copy is discarded
-  // with the execution.
+  // Use the same routes for the rebuilt bundle and the Hosting release.
   try {
     const firebaseJson = readFirebaseJson
       ? readFirebaseJson()
       : JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase.json'), 'utf8'));
-    const patched = patchHostingRegion(firebaseJson, resolved.EVENT_FIREBASE_REGION);
+    const patched = patchHostingRoutes(firebaseJson, resolved.EVENT_FIREBASE_REGION, routes);
     if (writeFirebaseJson) writeFirebaseJson(patched);
     else fs.writeFileSync(path.join(ROOT, 'firebase.json'), `${JSON.stringify(patched, null, 2)}\n`);
   } catch (err) {
@@ -575,7 +548,6 @@ if (require.main === module) {
 module.exports = {
   main,
   buildPlan,
-  patchHostingRegion,
   resolvePublisherEnv,
   publisherStatusPatch,
   writeQueueStatus,

@@ -1,0 +1,25 @@
+{
+  "layout": "grouped-v1",
+  "apiPath": "/_api",
+  "directBrowserEndpoints": [
+    "buildMySchedulePdf",
+    "buildSchedulePdf",
+    "deleteAttendee",
+    "downloadEventPackage",
+    "downloadSessionMaterialsArchive",
+    "exportEventData",
+    "importRecordsCsv",
+    "invoicePdf",
+    "logClientError",
+    "mediaUpload",
+    "profilePhotoUpload",
+    "requestEventEmails",
+    "sendAnnouncementEmail",
+    "speakerPhotoUpload",
+    "speakerReminders",
+    "submitContactMessage",
+    "submitEventSignup",
+    "submitFeedback",
+    "ticketingSync"
+  ]
+}

@@ -29,6 +29,7 @@
 import { IS_DEMO } from './demoMode.js';
 import { afterPagesShown, routePage } from './routePage.jsx';
 import { DEPLOYMENT_ENV } from './deploymentEnv.js';
+import { siteFunctionOrigin } from './functionAddresses.js';
 
 const importSender = () => import('./clientErrorReport.js');
 let senderLoad = null;
@@ -55,13 +56,8 @@ export function loadClientErrorReport() {
  * @param {Record<string, string|boolean|undefined>} [env]
  * @returns {string|null}
  */
-export function resolveFunctionsOrigin(env = DEPLOYMENT_ENV) {
-  const override = env.VITE_FUNCTIONS_ORIGIN;
-  if (override) return String(override).replace(/\/+$/, '');
-  const project = env.VITE_FIREBASE_PROJECT_ID;
-  if (!project) return null;
-  const region = env.VITE_FIREBASE_REGION || 'us-central1';
-  return `https://${region}-${project}.cloudfunctions.net`;
+export function resolveFunctionsOrigin(env = DEPLOYMENT_ENV, endpoint) {
+  return siteFunctionOrigin(env, endpoint);
 }
 
 /**
