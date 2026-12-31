@@ -375,6 +375,18 @@ test('a full run window without this environment passes only when it has no depl
   for (const records of [{}, [{}, {}]]) assert.equal((await guard({ runs, records })).code, 1);
 });
 
+test('a bootstrap and full deploy at the same source match deployment records by dispatch SHA', async () => {
+  const environment = env.EVENT_DEPLOY_ENVIRONMENT;
+  const runs = [
+    run(300, NEWER, [{}], { environment, display_title: `Deploy ${environment} [build 123] ${RUN}` }),
+    run(299, RUN, [{ name: named('Deploy functions', environment) }], { environment }),
+    ...Array.from({ length: 298 }, (_, i) => run(298 - i, OLDER, [{ name: hosting('demo') }])),
+  ];
+  const result = await guard({ runs, records: [{ sha: NEWER }, { sha: RUN }], envValues: { GITHUB_OUTPUT: '/test-output' } });
+  assert.equal(result.code, 0, result.messages);
+  assert.deepEqual(result.outputs, [`deployed-shas=${RUN}\n`]);
+});
+
 test('a partial first deploy permits equal and newer SHAs while protecting the rules already written', async () => {
   const environment = 'localnewsday';
   const runs = [

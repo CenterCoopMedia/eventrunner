@@ -83,11 +83,13 @@ function createDeploymentRuns({ env, privateKey, fetch, now = Date.now, wait = p
   async function stopChildren({ environment, parentId, after }) {
     if (!Number.isFinite(Date.parse(after))) throw new ConsoleError(409, 'build-time-missing', 'The build has no start time; its deploy runs could not be checked.');
     const created = encodeURIComponent(`>=${after}`);
+    const titles = new Set([`Deploy ${environment} [build ${parentId}]`, `Deploy ${environment} (bootstrap) [build ${parentId}]`]);
     const ids = [];
     for (let page = 1; ; page += 1) {
       const data = await api(`workflows/deploy.yml/runs?event=workflow_dispatch&branch=main&created=${created}&per_page=100&page=${page}`);
       for (const run of data.workflow_runs) {
-        if (live(run) && [`Deploy ${environment} [build ${parentId}]`, `Deploy ${environment} (bootstrap) [build ${parentId}]`].includes(run.display_title)) ids.push(String(run.id));
+        const title = String(run.display_title || '').replace(/ [0-9a-f]{40}$/, '');
+        if (live(run) && titles.has(title)) ids.push(String(run.id));
       }
       if (data.workflow_runs.length < 100) break;
     }

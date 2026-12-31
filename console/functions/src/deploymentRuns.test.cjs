@@ -38,15 +38,16 @@ test('history maps manual, provisioned and automatic deploys to their actual cli
 
 test('stopping waits for a completed parent and cancels only child runs bearing that parent id across pages', async () => {
   const cancelled = new Set();
+  const sha = 'a'.repeat(40);
   const { client, calls } = setup((path) => {
     const cancel = /\/runs\/(\d+)\/cancel$/.exec(path);
     if (cancel) { cancelled.add(cancel[1]); return null; }
     const get = /\/runs\/(\d+)$/.exec(path);
     if (get) return { status: cancelled.has(get[1]) ? 'completed' : 'in_progress' };
-    if (path.includes('page=2')) return { workflow_runs: [{ id: 3, status: 'queued', display_title: 'Deploy nclocal [build 42]' }] };
+    if (path.includes('page=2')) return { workflow_runs: [{ id: 3, status: 'queued', display_title: `Deploy nclocal [build 42] ${sha}` }] };
     return { workflow_runs: [
       { id: 1, status: 'in_progress', display_title: 'Deploy nclocal (bootstrap) [build 42]' },
-      { id: 2, status: 'in_progress', display_title: 'Deploy nclocal [build 43]' },
+      { id: 2, status: 'in_progress', display_title: `Deploy nclocal [build 43] ${sha}` },
       ...Array.from({ length: 98 }, (_, i) => ({ id: 100 + i, status: 'completed', display_title: 'Deploy nclocal [build 42]' })),
     ] };
   });

@@ -1856,6 +1856,18 @@ function matchesDeployment(name, title) {
   return Boolean(name?.startsWith(title)) && /^(?: \[build \d+\])?(?: [0-9a-f]{40})?$/.test(name.slice(title.length));
 }
 
+async function reusableBootstrapRevision(ctx, headers) {
+  const sha = ctx.bootstrapRevision;
+  const repo = ctx.deps.env.GITHUB_REPOSITORY;
+  const compared = await call(ctx, 'compare the bootstrap deploy workflow with main',
+    `${GITHUB}/repos/${repo}/compare/${sha}...main?per_page=1`, { headers, allow: [404], quiet: true }).catch(() => null);
+  // GitHub caps the file list at 300. The deploy guard checks the workflow
+  // again against the main revision that GitHub actually dispatches.
+  if (!['ahead', 'identical'].includes(compared?.status) || !Array.isArray(compared.files) || compared.files.length >= 300) return null;
+  const workflow = '.github/workflows/deploy-client.yml';
+  return compared.files.some(({ filename, previous_filename }) => filename === workflow || previous_filename === workflow) ? null : sha;
+}
+
 async function matchesLiveDeployment(ctx, run, headers) {
   if (!Number.isSafeInteger(run.id) || run.id <= 0) return false;
   if (ctx.liveDeployment?.id !== run.id || ctx.liveDeployment.attempt !== run.run_attempt) {
@@ -1916,9 +1928,7 @@ async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fres
         if (full.conclusion === 'success' && await matchesLiveDeployment(ctx, full, headers)) return 'verified the live site';
       }
     }
-    const latest = (listed.workflow_runs || []).find(({ display_title: name }) => fresh
-      ? name === runTitle
-      : matchesDeployment(name, title)) || null;
+    const latest = (listed.workflow_runs || []).find(({ display_title: name }) => matchesDeployment(name, fresh ? runTitle : title)) || null;
     const createdAt = Date.parse(latest?.created_at);
     const current = Number.isFinite(createdAt) && createdAt >= earliest;
     const containsRevision = await deploymentHasRevision(ctx, latest, wanted, headers);
@@ -1929,6 +1939,9 @@ async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fres
       await waitForDeploy();
     } else if (counts && latest.conclusion === 'success'
         && (bootstrap || !ctx.resuming || await matchesLiveDeployment(ctx, latest, headers))) {
+      if (bootstrap && env.GITHUB_RUN_ID && matchesDeployment(latest.display_title, runTitle)) {
+        ctx.bootstrapRevision = sourceSHA(latest);
+      }
       if (dispatches > 1 && progress) {
         await notifyBuildOperator(ctx, 'build-recovered', {
           failedStep, attempt: dispatches, attempts: DEPLOY_ATTEMPTS, runUrl: latest.html_url,
@@ -1955,10 +1968,11 @@ async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fres
         await sleep(DEPLOY_RETRY_WAIT_MS);
       }
       previous = latest?.id ?? null;
+      const sha = !bootstrap && !sameVersion && ctx.bootstrapRevision ? await reusableBootstrapRevision(ctx, headers) : null;
       await call(ctx, 'start the deploy', `${workflow}/dispatches`, {
         method: 'POST',
         headers,
-        json: { ref: 'main', inputs: { client: environment, ...(env.GITHUB_RUN_ID ? { provision_run_id: env.GITHUB_RUN_ID } : {}), ...(bootstrap ? { provision: 'true', bootstrap: 'true' } : {}), ...(sameVersion ? { same_version: 'true' } : {}) } },
+        json: { ref: 'main', inputs: { client: environment, ...(sha ? { sha } : {}), ...(env.GITHUB_RUN_ID ? { provision_run_id: env.GITHUB_RUN_ID } : {}), ...(bootstrap ? { provision: 'true', bootstrap: 'true' } : {}), ...(sameVersion ? { same_version: 'true' } : {}) } },
       });
       dispatches += 1;
       await waitForDeploy();
