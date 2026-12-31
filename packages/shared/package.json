@@ -65,6 +65,7 @@
     "./blockTypes": { "require": "./src/blockTypes.cjs", "import": "./src/blockTypes.mjs" },
     "./pageMetadata": { "require": "./src/pageMetadata.cjs", "import": "./src/pageMetadata.mjs" },
     "./homepageMetadata": { "require": "./src/homepageMetadata.mjs", "import": "./src/homepageMetadata.mjs" },
+    "./buildVersion": { "require": "./src/buildVersion.mjs", "import": "./src/buildVersion.mjs" },
     "./homepageTitle": { "require": "./src/homepageTitle.mjs", "import": "./src/homepageTitle.mjs" },
     "./venue": { "require": "./src/venue.cjs", "import": "./src/venue.mjs" },
     "./venueFields": { "require": "./src/venueFields.cjs", "import": "./src/venueFields.mjs" },

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { buildVersion } = require('../apps/web/buildVersion.js');
+const { buildVersion } = require('shared/buildVersion');
 const { functionsEnv } = require('./functions-env.cjs');
 
 // Normalized to LF: every marker and pattern below matches on literal
@@ -352,9 +352,12 @@ test('the public build version contains only the full commit and is served witho
   };
   buildVersion(commit).generateBundle.call(context);
   assert.deepEqual(assets, [{ type: 'asset', fileName: 'version.json', source: `${JSON.stringify({ commit })}\n` }]);
-  const config = require('../firebase.json');
-  assert.deepEqual(config.hosting.headers.find(({ source }) => source === '/version.json')?.headers,
-    [{ key: 'Cache-Control', value: 'no-store' }]);
+  for (const config of [require('../firebase.json'), require('../console/firebase.json')]) {
+    // The last matching rule sets the header.
+    const caching = config.hosting.headers.filter(({ source, headers }) => ['/version.json', '**', '!/@(assets|api)/**'].includes(source)
+      && headers.some(({ key }) => key === 'Cache-Control'));
+    assert.deepEqual(caching.at(-1), { source: '/version.json', headers: [{ key: 'Cache-Control', value: 'no-store' }] });
+  }
 
   assets.length = 0;
   buildVersion(undefined).generateBundle.call(context);

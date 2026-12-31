@@ -3,9 +3,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
+import { buildVersion } from 'shared/buildVersion';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), buildVersion(process.env.VITE_BUILD_ID)],
   resolve: {
     alias: { '@screenshot-ui': fileURLToPath(new URL('../../packages/shared/src/screenshot-ui', import.meta.url)) },
   },

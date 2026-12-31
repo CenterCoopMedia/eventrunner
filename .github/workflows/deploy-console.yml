@@ -179,6 +179,14 @@ jobs:
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
         run: node ../scripts/firebase-deploy.cjs --only hosting --project "$CONSOLE_PROJECT_ID"
 
+      # A requested commit without this script does not publish its version.
+      - name: Check that the Console serves this commit
+        if: hashFiles('scripts/check-console-version.cjs') != ''
+        env:
+          CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
+          CONSOLE_COMMIT: ${{ inputs.sha || github.sha }}
+        run: node scripts/check-console-version.cjs
+
       - name: Deploy security fixes to configured active clients and wait for results
         if: github.event_name == 'push' || inputs.rollout_clients
         env:

@@ -87,6 +87,10 @@
         ]
       },
       {
+        "source": "/version.json",
+        "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+      },
+      {
         "source": "**",
         "headers": [
           { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'" },
