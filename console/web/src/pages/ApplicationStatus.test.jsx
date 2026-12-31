@@ -83,7 +83,7 @@ describe('ApplicationStatus', () => {
     } });
     page();
     expect(await screen.findByText('You can close this page')).toBeInTheDocument();
-    expect(screen.getByText('A build can take about two hours. We will email you when your site is ready.')).toBeInTheDocument();
+    expect(screen.getByText('A build usually takes about 20 minutes. We will email you when your site is ready.')).toBeInTheDocument();
     expect(screen.getByText('Time since setup started: 38 minutes.')).toBeInTheDocument();
     expect(screen.getByText(/the Event Runner team gets the details right away/)).toBeInTheDocument();
     expect(screen.getByText('Step 2 of 7. Now: Setting up your web address. Next: Setting up email and tickets.')).toBeInTheDocument();
