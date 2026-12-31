@@ -2693,11 +2693,6 @@
       "count": 2
     }
   },
-  "console/functions/src/billingCapacity.cjs": {
-    "comments/no-history": {
-      "count": 1
-    }
-  },
   "console/functions/src/buildDispatch.cjs": {
     "comments/no-history": {
       "count": 1

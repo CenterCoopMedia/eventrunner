@@ -42,10 +42,9 @@ const {
 } = require('../console/functions/src/clientHostRecords.cjs');
 const { createRouteMapStore } = require('../console/functions/src/clientHostMapStore.cjs');
 const { recordAppliedPublicBase } = require('../console/functions/src/clientHostPublish.cjs');
-const { APPROVAL_FIELDS, approvalDefaults, checkSettings, normalizeBilling, normalizeProjectId, readConsoleSettings } = require('../console/functions/src/consoleSettings.cjs');
+const { APPROVAL_FIELDS, approvalDefaults, checkSettings, normalizeProjectId, readConsoleSettings } = require('../console/functions/src/consoleSettings.cjs');
 const { reviewedAnswers, siteNameOf } = require('../console/functions/src/reviewAccess.cjs');
 const { notifyOperators, notifyOwners } = require('../console/functions/src/applicationStatus.cjs');
-const { AGREEMENT_BILLING_WARNING, capacityNoticeRef, readBillingCapacity } = require('../console/functions/src/billingCapacity.cjs');
 const { stripeErrorDetails } = require('../functions/src/ticketing/stripeErrors.cjs');
 const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { historyEntry } = require('../console/functions/src/applications.cjs');
@@ -911,23 +910,9 @@ async function stepProject(ctx) {
     const linked = await createAndRead(
       () => google(ctx, 'link billing', billingUrl, { method: 'PUT', json: { billingAccountName: billingName } }),
       () => google(ctx, 'confirm billing', billingUrl, { visibleAfterCreate: true }),
-    ).catch(async (error) => {
+    ).catch((error) => {
       if (error.status === 400 && (error.googleStatus === 'FAILED_PRECONDITION' || /precondition check failed/i.test(error.message))) {
-        const consoleSettings = await readConsoleSettings(ctx.deps.db).catch(() => ({}));
-        const confirmedLimit = settings.billingAccount === normalizeBilling(consoleSettings.billingAccount) ? consoleSettings.billingProjectLimit : undefined;
-        const capacity = await readBillingCapacity(ctx.deps, {
-          billingAccount: settings.billingAccount,
-          billingProjectLimit: confirmedLimit,
-          projectId,
-        }).catch((readError) => {
-          const status = readError.status ? ` (HTTP ${readError.status})` : '';
-          ctx.deps.log.warn(`provision-client: could not list billing projects after the refused link${status}`);
-          return null;
-        });
-        if (capacity?.needed && capacity.used >= capacity.limit) {
-          const limit = confirmedLimit ? ` The configured limit is ${confirmedLimit}.` : ' The account limit has not been confirmed in Console settings.';
-          throw capacityError(`Cloud Billing refused to link the project. It lists ${capacity.used} linked projects.${limit} Check the account limit or free a project slot, then retry.`);
-        }
+        throw capacityError('Cloud Billing refused to link the project. The account can be out of project slots. Free a slot or ask Google for a higher limit, then retry.');
       }
       throw error;
     });
@@ -2792,7 +2777,7 @@ async function dnsCapacity(ctx) {
   return { used, limit, needed };
 }
 
-async function googleCapacity(ctx, billingProjectLimit) {
+async function googleCapacity(ctx) {
   const settings = ctx.settings;
   const project = await google(ctx, 'read the existing project', projectResource(ctx), { allow: [403, 404] }).catch(() => null);
   const projectCheck = await capacityCheck('Google Cloud projects', async () => {
@@ -2810,11 +2795,7 @@ async function googleCapacity(ctx, billingProjectLimit) {
     const accountUrl = `${BILLING}/billingAccounts/${settings.billingAccount}`;
     const account = await google(ctx, 'read the billing account', accountUrl, { quiet: true });
     if (account.open === false) return { blocked: 'The selected Cloud Billing account is closed.' };
-    const capacity = await readBillingCapacity(ctx.deps, {
-      billingAccount: settings.billingAccount, billingProjectLimit, projectId: settings.projectId,
-    });
-    if (billingProjectLimit) return capacity;
-    return { used: capacity.used, needed: capacity.needed, unknown: 'Confirm the Cloud Billing project limit in Console settings.' };
+    return {};
   });
   const hosting = `${HOSTING}/projects/${ctx.projectId}/sites`;
   const apps = `${FIREBASE}/projects/${ctx.projectId}:searchApps`;
@@ -2845,14 +2826,11 @@ async function googleInventory(ctx, label, url, field) {
 
 async function warnUnknownCapacity(ctx, checks) {
   const { db } = ctx.deps;
-  const ref = capacityNoticeRef(db, ctx.appId);
+  const ref = db.collection('console_rate_limits').doc(`billing-capacity-${ctx.appId}`);
   const claim = randomBytes(16).toString('hex');
   const notice = await db.runTransaction(async (tx) => {
     const marker = (await tx.get(ref)).data();
     const unknown = checks.filter((check) => check.unknown);
-    if (marker?.agreementBillingReadFailed) {
-      unknown.push({ resource: 'Cloud Billing agreement check', unknown: AGREEMENT_BILLING_WARNING });
-    }
     const conditions = unknown.map(({ resource, unknown: reason }) => `${resource}: ${reason}`);
     const previous = marker?.preflightNotice?.conditions ?? [];
     if (isDeepStrictEqual(previous, conditions)) return null;
@@ -2897,7 +2875,7 @@ async function checkProvisionCapacity({ appId, deps }) {
     capacityCheck('Postmark servers', () => postmarkCapacity(ctx, settings.postmarkServerLimit)),
     capacityCheck('Postmark sending domains', () => postmarkDomainCapacity(ctx)),
     capacityCheck('Cloudflare DNS records', () => dnsCapacity(ctx)),
-    googleCapacity(ctx, siteSettings.billingAccount === normalizeBilling(settings.billingAccount) ? settings.billingProjectLimit : undefined),
+    googleCapacity(ctx),
     capacityCheck('GitHub environment variables', async () => {
       const { stored } = await readEnvironment(ctx, siteSettings.environment, { actions: 'read', environments: 'read' });
       // The guard needs the variable names before the providers return their values.
@@ -2927,9 +2905,7 @@ async function checkProvisionCapacity({ appId, deps }) {
     return 0;
   }
   const reason = exhausted.map(({ resource, used, limit, blocked }) => blocked || `${resource} (${used} of ${limit} in use)`).join(', ');
-  const marker = await quietly(ctx, 'the agreement capacity notice', () => capacityNoticeRef(db, appId).get());
-  const agreementWarning = marker?.data?.()?.agreementBillingReadFailed ? ` ${AGREEMENT_BILLING_WARNING}` : '';
-  await recordFailure(ctx, null, `Capacity must be cleared before provisioning. ${reason}.${agreementWarning}`, { needsHelp: true, reason: 'capacity' });
+  await recordFailure(ctx, null, `Capacity must be cleared before provisioning. ${reason}.`, { needsHelp: true, reason: 'capacity' });
   return 1;
 }
 

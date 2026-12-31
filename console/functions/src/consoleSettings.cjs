@@ -220,8 +220,7 @@ async function readSignupTerms(get, db, kind = 'conference') {
     ...CONSOLE_FIELDS.filter((field) => !NORMALIZERS[field](values[field])).map((field) => CONSOLE_FIELD_WORDS[field]),
     ...(agreement ? [] : [AGREEMENT_WORDS[kind]]),
   ];
-  const { billingProjectLimit } = settingsValues(settings);
-  return { open: missing.length === 0, agreement, missing, billingAccount: normalizeBilling(values.billingAccount), billingProjectLimit };
+  return { open: missing.length === 0, agreement, missing };
 }
 
 /** One saved version, checked as above, or null. */
