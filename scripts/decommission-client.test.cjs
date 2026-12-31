@@ -832,6 +832,21 @@ test('cancel-purge refuses a site without an open purge of an empty site', async
   assert.match(gone.logs.at(-1), /the database is already deleted/);
 });
 
+test('archive and purge refuse a published mount before they write when no route map store is set', async () => {
+  for (const [mode, now] of [['archive', false], ['purge', true]]) {
+    const s = setup({ seed: {
+      'console_event_mounts/a1': { host: DOMAIN, mount: '/first', appId: 'a1', publicBase: `https://${DOMAIN}/first/`,
+        projectId: PROJECT, hostingOrigin: `https://${SITE}.web.app`, state: 'removed', publishedAt: new Date(NOW) },
+    } });
+    const before = s.db.read('applications/a1');
+    assert.equal(await s.run(mode, now), 1, mode);
+    assert.equal(s.logs.at(-1), `decommission-client: CONSOLE_CLIENT_ROUTE_MAP_BUCKET is not set. The route map of ${DOMAIN} needs it.`, mode);
+    assert.deepEqual(s.db.read('applications/a1'), before, mode);
+    assert.equal(s.db.read('console_deleted_sites/a1'), undefined, mode);
+    assert.equal(s.state.release.type, 'DEPLOY', mode);
+  }
+});
+
 test('cancel-purge retires the route that the purge removed, and only such a route', async () => {
   for (const [before, after] of [['published', 'retired'], ['retired', 'retired'], ['removed', 'removed']]) {
     const { routeMaps } = fakeRouteMap();

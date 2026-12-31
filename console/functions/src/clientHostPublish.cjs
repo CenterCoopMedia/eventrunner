@@ -28,8 +28,13 @@ async function readApprovedProjection(db, host, exportedAt) {
   }
 }
 
-async function publishClientHostMap({ db, routeMaps, now = Date.now }, expected) {
-  if (!routeMaps) throw new RouteMapError('The client route map store is not configured.');
+function requireRouteMapStore({ routeMaps }, { host }) {
+  if (!routeMaps) throw new RouteMapError(`CONSOLE_CLIENT_ROUTE_MAP_BUCKET is not set. The route map of ${host} needs it.`);
+}
+
+async function publishClientHostMap(deps, expected) {
+  requireRouteMapStore(deps, expected);
+  const { db, routeMaps, now = Date.now } = deps;
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt += 1) {
     const map = await readApprovedProjection(db, expected.host, new Date(now()).toISOString());
     const route = map.routes.find(({ mount }) => mount === expected.mount);
@@ -60,6 +65,12 @@ async function recordAppliedPublicBase(deps, identity, publicBase) {
   if (applied.state === 'published') return publishClientHostMap(deps, applied);
 }
 
+/** Refuse an archive or a purge that could not update the public route map, before its first write. */
+async function checkApplicationRouteMapStore(deps, appId) {
+  const route = (await eventMountRef(deps.db, appId).get()).data();
+  if (route?.publishedAt) requireRouteMapStore(deps, route);
+}
+
 async function refreshApplicationRouteMap(deps, appId) {
   try {
     const route = (await eventMountRef(deps.db, appId).get()).data();
@@ -69,4 +80,4 @@ async function refreshApplicationRouteMap(deps, appId) {
   }
 }
 
-module.exports = { publishClientHostMap, recordAppliedPublicBase, refreshApplicationRouteMap };
+module.exports = { checkApplicationRouteMapStore, publishClientHostMap, recordAppliedPublicBase, refreshApplicationRouteMap };
