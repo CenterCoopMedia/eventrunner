@@ -1877,7 +1877,7 @@ Each step reads the current state and does nothing when it is already right, so 
 | `email` | Postmark server, streams, sender domain, its DNS records, the wait for verification (up to 30 minutes) |
 | `tickets` | Tests the chosen token, moves it to the client project, deletes the console's copy and any leftover, sets up the Stripe webhook endpoint |
 | `environment` | The client's GitHub Environment, its `main`-only rule and its variables |
-| `seed` | Wait for the composite indexes used to publish starter pages. Run `init-event.cjs` with the frozen answers and team, record sender verification, and sync the team |
+| `seed` | Run `init-event.cjs` with the frozen answers and team. A first seed can publish while the history index builds. A retry that needs a prior revision waits for its history query to answer. Record sender verification and sync the team |
 | `full-deploy` | `deploy.yml`, up to three tries. Check the release at the Firebase Hosting address. Apply new Hosting verification records while the deploy runs |
 | `mail-webhooks` | Register Postmark delivery webhooks after the deploy provides the endpoint |
 | `ticket-webhook` | Record the Stripe webhook or register the Eventbrite webhook against the deployed endpoint |

@@ -22,6 +22,7 @@
  * a thrown error, not a silent write to an unprotected collection.
  */
 
+const { setTimeout: delay } = require('node:timers/promises');
 const { draftCollectionFor } = require('./blockTypes.cjs');
 const { ConfirmationConflict, requireSeen } = require('../core/confirmation.cjs');
 const { pageEditRevision } = require('shared/pageEditing');
@@ -382,6 +383,38 @@ async function maxHistoryRevision({ db, tx, docPath }) {
   return typeof rev === 'number' ? rev : 0;
 }
 
+/** Set up history reads for one initializer run, before it publishes either collection. */
+async function createSeedHistoryReader({ db, force, sleep = delay }) {
+  if (!force && (await db.collection('cmsVersionHistory').limit(1).get()).empty) {
+    return () => 0;
+  }
+
+  // Use one real query to wait for serving readiness before starting the other
+  // lookups. An administrative READY state can precede a successful query.
+  let waiting = false;
+  async function read(args) {
+    for (;;) {
+      try {
+        return await maxHistoryRevision(args);
+      } catch (error) {
+        if (error?.code !== 9 || !/that index is currently building/i.test(error.message)) throw error;
+        if (!waiting) console.log('init-event: Waiting for the cmsVersionHistory index to answer a query.');
+        waiting = true;
+        await sleep(5_000);
+      }
+    }
+  }
+  let firstRead;
+  return async (args) => {
+    if (!firstRead) {
+      firstRead = read(args);
+      return firstRead;
+    }
+    await firstRead;
+    return read(args);
+  };
+}
+
 /**
  * The live document and history row for one publish. `held` (a cmsContent
  * block in a switched-off page section, sectionVisibility.cjs) stores it
@@ -496,13 +529,17 @@ function remainingPublishIds(docIds, progress) {
  * @param {{ db: FirebaseFirestore.Firestore, collection: string,
  *           docIds: string[], actor: { uid: string, email: string },
  *           now?: () => number, queueRef?: FirebaseFirestore.DocumentReference,
- *           emailSignups?: boolean, starterOnly?: boolean }} args starterOnly
+ *           emailSignups?: boolean, starterOnly?: boolean,
+ *           readHistoryRevision?: typeof maxHistoryRevision }} args starterOnly
  *   skips a page (`has-content`) that holds a block with words of its own, and
  *   takes its draft back to the live page, so no later publish hides it
  * @returns {Promise<{ published: string[], skipped: Array<{docId: string, reason: string}>,
  *                     chunksCommitted: number }>}
  */
-async function publishDocs({ db, collection, docIds, actor, now = Date.now, queueRef, reviewedAt, emailSignups, starterOnly, meetingRevision }) {
+async function publishDocs({
+  db, collection, docIds, actor, now = Date.now, queueRef, reviewedAt, emailSignups, starterOnly, meetingRevision,
+  readHistoryRevision = maxHistoryRevision,
+}) {
   const draftCol = draftCollectionFor(collection);
   await ensurePendingCounts({ db, now });
   const metaRef = pendingCountsRef(db);
@@ -580,7 +617,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       const historyRevisions = new Map(await Promise.all(chunkIds
         .filter((docId, j) => draftSnaps[j].exists && !alreadyLive.includes(docId) && !conflicted(docId, j)
           && !(liveSnaps[j].exists && typeof liveSnaps[j].data()?.revision === 'number'))
-        .map(async (docId) => [docId, await maxHistoryRevision({ db, docPath: `${collection}/${docId}` })])));
+        .map(async (docId) => [docId, await readHistoryRevision({ db, docPath: `${collection}/${docId}` })])));
       for (let j = 0; j < chunkIds.length; j += 1) {
         const docId = chunkIds[j];
         if (!draftSnaps[j].exists) {
@@ -797,6 +834,7 @@ module.exports = {
   isAlreadyLive,
   DRAFTS_CHANGED,
   ensurePendingCounts,
+  createSeedHistoryReader,
   logAdminAction,
   contentFieldsOf,
   writeConfigVersion,

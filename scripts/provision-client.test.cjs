@@ -1099,26 +1099,12 @@ test('a protected Firestore database needs no write', async () => {
   assert.equal(fake.clientFirestore.read('config/content_versions'), undefined);
 });
 
-test('start every index and seed as soon as the publication history index is ready', async () => {
+test('start every index and seed while the indexes build', async () => {
   const fake = setup({ cloud: { indexState: 'CREATING' } });
-  const sleep = fake.deps.sleep;
-  const history = 'cmsVersionHistory (docPath ASCENDING, revision DESCENDING)';
-  let waited = false;
-  fake.deps.sleep = async (ms) => {
-    if (new URL(fake.calls.at(-1).url).pathname.endsWith('/collectionGroups/-/indexes')) {
-      assert.equal(waited, false, 'the seed does not wait for other indexes');
-      assert.ok(!fake.commands.some(({ args }) => args[0] === 'scripts/init-event.cjs'));
-      assert.equal(fake.state.indexes.size, INDEX_SPECS.length);
-      fake.state.indexes.get(history).state = 'READY';
-      waited = true;
-    }
-    await sleep(ms);
-  };
   const runCommand = fake.deps.runCommand;
   fake.deps.runCommand = (...args) => {
     if (args[1][0] === 'scripts/init-event.cjs') {
-      assert.equal(waited, true);
-      assert.equal([...fake.state.indexes.values()].filter((index) => index.state === 'CREATING').length, INDEX_SPECS.length - 1);
+      assert.equal([...fake.state.indexes.values()].filter((index) => index.state === 'CREATING').length, INDEX_SPECS.length);
       assert.deepEqual(fake.clientFirestore.read('config/content_versions'), { tracked: true });
     }
     return runCommand(...args);
@@ -1133,11 +1119,19 @@ test('start every index and seed as soon as the publication history index is rea
   assert.ok(fake.calls.findLastIndex(posted) < bucketEntered);
 });
 
-test('a failed index stops seeding and a retry reuses existing indexes', async () => {
-  const fake = setup({ cloud: { indexState: 'NEEDS_REPAIR' } });
+test('a failed seed leaves the started indexes for the retry', async () => {
+  const fake = setup({ cloud: { indexState: 'CREATING' } });
+  const runCommand = fake.deps.runCommand;
+  let failSeed = true;
+  fake.deps.runCommand = (...args) => {
+    if (args[1][0] === 'scripts/init-event.cjs' && failSeed) {
+      failSeed = false;
+      return { code: 1, output: '' };
+    }
+    return runCommand(...args);
+  };
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   assert.equal(fake.db.read('console_builds/a1').failedStep, 'seed');
-  assert.ok(!fake.commands.some(({ args }) => args[0] === 'scripts/init-event.cjs'));
   assert.deepEqual(fake.clientFirestore.read('config/content_versions'), { tracked: true });
   for (const index of fake.state.indexes.values()) index.state = 'READY';
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);

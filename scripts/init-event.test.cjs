@@ -7,7 +7,6 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { runInit, runCheck, runAttestAuth } = require('./init-event.cjs');
-const { indexName } = require('./firestore-indexes.cjs');
 const { indexes: declaredIndexes } = require('../firestore.indexes.json');
 const { makeFakeDb } = require('../functions/src/cms/firestoreFake.cjs');
 const store = require('../functions/src/cms/store.cjs');
@@ -88,19 +87,38 @@ function initArgs(overrides = {}) {
   return { answers: answersFile(), admin: ['ops@example.org'], ...overrides };
 }
 
-test('the starter pages require their version-history index on a new database', async () => {
-  const db = makeFakeDb({}, { indexes: [] });
-  await assert.rejects(quietly(() =>
-    runInit({ db, store, bucket: noBucket, args: initArgs(), tierA: TIER_A, env: ENV, now: () => 0 })), {
-    code: 9,
-    message: 'Missing Firestore composite index for cmsVersionHistory (docPath, revision)',
+test('a forced seed waits for the actual history query and keeps the next revision', async () => {
+  let serving = false;
+  let waits = 0;
+  const db = makeFakeDb({
+    'cmsVersionHistory/deleted-privacy': { docPath: 'cmsPages/privacy', revision: 7 },
+  }, {
+    indexes: {
+      some(predicate) {
+        if (!serving) {
+          throw Object.assign(new Error('The query requires an index. That index is currently building and cannot be used yet.'), {
+            code: 9,
+          });
+        }
+        return declaredIndexes.some(predicate);
+      },
+    },
   });
+  const sleep = async () => {
+    waits += 1;
+    assert.equal(db.read('cmsPages', 'privacy'), undefined);
+    serving = true;
+  };
+  const { value, output } = await quietly(() =>
+    runInit({ db, store, bucket: noBucket, args: initArgs({ force: true }), tierA: TIER_A, env: ENV, now: () => 0, sleep }));
+  assert.equal(value, 0);
+  assert.equal(waits, 1);
+  assert.equal(output.match(/Waiting for the cmsVersionHistory index/g)?.length, 1);
+  assert.equal(db.read('cmsPages', 'privacy').revision, 8);
 });
 
-test('init seeds config, pages, and content, and exits 0 despite unmet readiness rows', async () => {
-  const index = declaredIndexes.find((spec) => indexName(spec) === 'cmsVersionHistory (docPath ASCENDING, revision DESCENDING)');
-  assert.ok(index);
-  const db = makeFakeDb({}, { indexes: [index] });
+test('init seeds config, pages, and content before any composite index is ready', async () => {
+  const db = makeFakeDb({}, { indexes: [] });
   const { value, output } = await quietly(() =>
     runInit({ db, store, bucket: noBucket, args: initArgs(), tierA: TIER_A, env: ENV, now: () => 0 }));
 
@@ -111,8 +129,9 @@ test('init seeds config, pages, and content, and exits 0 despite unmet readiness
   }
   assert.equal(db.read('config', 'features').customBadges, false, 'customBadges starts off (ADR 0011)');
   assert.equal((await db.collection('config').doc('bootstrap').get()).data().adminEmails[0], 'ops@example.org');
-  assert.equal((await db.collection('cmsPages').doc('privacy').get()).exists, true);
+  assert.equal(db.read('cmsPages', 'privacy').revision, 1);
   assert.equal((await db.collection('cmsContent').doc('hero__title').get()).data().value, 'Test Gathering');
+  assert.equal(db.read('cmsContent', 'hero__title').revision, 1);
   assert.deepEqual(db.read('cmsMeta', 'pending').counts, {
     cmsContent: 0,
     cmsSchedule: 0,

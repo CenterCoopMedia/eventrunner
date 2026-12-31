@@ -406,7 +406,7 @@ async function loadTemplateForTarget({ db, file, force, tierA, listAuthUsers }) 
 }
 
 async function runInit({
-  db, store, bucket, args, tierA, env = process.env, now = Date.now, listAuthUsers = null,
+  db, store, bucket, args, tierA, env = process.env, now = Date.now, listAuthUsers = null, sleep,
 }) {
   const dryRun = Boolean(args['dry-run']);
   const userForce = Boolean(args.force);
@@ -531,6 +531,7 @@ async function runInit({
     return 2;
   }
   const pageDocs = pages.map((page) => ({ ...page, seededAt }));
+  const readHistoryRevision = dryRun ? undefined : await store.createSeedHistoryReader({ db, force, sleep });
 
   console.log(`\ninit-event: ${dryRun ? 'DRY RUN — ' : ''}seeding ${tierA.projectId}\n`);
 
@@ -679,7 +680,7 @@ async function runInit({
   // keepStored): pages this release seeds hidden stay visible on a site an
   // earlier release seeded them visible on.
   const pageResult = await seedCollection({
-    db, store, collection: 'cmsPages', docs: seedablePages, dryRun, now, force, keepStored: ['visible', 'showNow'],
+    db, store, collection: 'cmsPages', docs: seedablePages, dryRun, now, force, readHistoryRevision, keepStored: ['visible', 'showNow'],
   });
   pageResult.skipped = [...collisionSkips, ...pageResult.skipped];
   console.log(
@@ -698,7 +699,7 @@ async function runInit({
     db, collection: 'cmsContent', docs: content, replacedBy: REPLACED_CONTENT_IDS,
   });
   const contentResult = await seedCollection({
-    db, store, collection: 'cmsContent', docs: upgrade.docs, dryRun, now, force,
+    db, store, collection: 'cmsContent', docs: upgrade.docs, dryRun, now, force, readHistoryRevision,
   });
   console.log(
     `  cmsContent        ${contentResult.created.length} created, ${contentResult.refreshed.length} refreshed, ` +
