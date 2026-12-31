@@ -1,12 +1,16 @@
 // Registry contract tests: every BLOCK_TYPES id in shared/blockTypes has a
 // frontend renderer, and unknown ids hit the
 // UnknownBlock fallback (labeled box in dev, nothing in production).
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { BLOCK_TYPES } from 'shared/blockTypes';
 import BlockRenderer, { BLOCK_RENDERERS, loadBlockRenderers, rendererFor, UnknownBlock } from './registry.jsx';
 import ContentContext from '../../contexts/ContentContext.jsx';
+import { stubManifests } from '../../test/imageSizeManifests.js';
+
+// No picture here has a size manifest.
+beforeEach(() => { stubManifests({}); });
 
 const venue = {
   name: 'Test Hall & Annex',
