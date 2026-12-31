@@ -59,7 +59,7 @@ export function pageName(relativePath, search = '') {
 }
 
 // Pages to capture, in sitemap order, on the target site. Sitemap pages
-// only (operator ruling, Dec. 2, 2026): a page published since the last
+// only: a page published since the last
 // deploy has no baseline capture and is reported as a new page. Two pages with one
 // name would overwrite each other's capture, so that is refused.
 export function sitemapPages(xml, baseUrl) {

@@ -87,7 +87,7 @@ export function updateOwnSpeakerProfile({ user, speakerId, fields }) {
 
 /**
  * Upload a speaker headshot to a FRESH versioned path under
- * `speaker-photos/{speakerId}/` (issue #22 review finding P1-2). Unlike the
+ * `speaker-photos/{speakerId}/`. Unlike the
  * attendee profile photo, this namespace is server-authorized (storage.rules
  * `write: if false`), so the bytes travel through speakerPhotoUpload as
  * base64 rather than a direct client SDK PUT — the same shape mediaUpload
@@ -117,7 +117,7 @@ export async function uploadSpeakerPhoto({ user, speakerId, file }) {
 
 /**
  * Delete a speaker photo object — the deferred-cleanup half of the upload
- * above (issue #22 review finding P2-3), mirroring ProfilePhotoField's
+ * above, mirroring ProfilePhotoField's
  * "never delete on click, delete once a save no longer points at it" rule.
  * Best-effort by design: the caller decides whether a failure here matters
  * enough to surface, and typically it does not — an orphaned object costs

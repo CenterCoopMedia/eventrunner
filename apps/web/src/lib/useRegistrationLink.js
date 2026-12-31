@@ -157,8 +157,7 @@ export function useRegistrationLink() {
     // A page that says no catalog is published waits for the answer or a
     // failure; only CATALOG_HANG_BACKSTOP_MS ends a hang. A failure draws the
     // fallback at once (the catch below), so a client that opened sales after
-    // its last deploy keeps the button in an outage (coordinator ruling on
-    // #1580, Dec. 12, 2026).
+    // its last deploy keeps the button in an outage.
     const wait = setTimeout(() => {
       // An earlier answer stands, except a Stripe "no published catalog":
       // staff may have published since, and only this stalled lookup could

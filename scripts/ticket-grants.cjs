@@ -198,7 +198,6 @@ async function inventoryTicketGrants({ db, env = process.env, policyInput }) {
     automaticApproval: { tickets: features?.autoApproveTicketHolders === true, freeTickets: features?.autoApproveFreeTickets === true },
     tickets,
     accounts: { ...accounts, missingApprovalSource: missing },
-    // Coordinator condition, Nov. 15, 2026 (#1008).
     activationReady: missing.unresolvedUids.length === 0,
   };
 }

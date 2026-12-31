@@ -36,7 +36,7 @@
  *      last-XFF-entry rule that keeps a direct caller from forging its own
  *      rate-limit bucket (see clientErrors.cjs for the full citation).
  *
- * Retry idempotency (Codex P2 finding): the feedback doc id used to be
+ * Retry idempotency: the feedback doc id used to be
  * server-random (`db.collection('feedback').doc()`), so a client retry after
  * a dropped response — the write landed, but the caller never saw the 201 —
  * created a second row AND, because onceKey was derived from that random id,

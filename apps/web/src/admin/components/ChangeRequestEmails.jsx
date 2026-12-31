@@ -181,8 +181,8 @@ function retryable(slot, record, row, settings, nowMs) {
 function DeliveryLine({ row, slot, record, settings, call }) {
   const [checkedLog, setCheckedLog] = useState(false);
   // A queued email turns stale while the page is open. Draw the line again
-  // at that moment, so its retry appears without a reload (review finding 3
-  // on #539). The timer goes with a new record or the line.
+  // at that moment, so its retry appears without a reload.
+  // The timer goes with a new record or the line.
   const [, setTick] = useState(0);
   const queuedAt = record.state === 'queued' ? toMillis(record.queuedAt) : null;
   useEffect(() => {
@@ -274,8 +274,8 @@ export function OutcomeDetails({ row, call }) {
   const done = row.status === 'done';
   const saved = row.outcome?.status === row.status ? row.outcome : null;
   // The outcome this form loaded. A save names it, and the server refuses
-  // the save when the request's outcome changed since (review finding 5 on
-  // #539). It follows the id the server answers after this form's own save.
+  // the save when the request's outcome changed since.
+  // It follows the id the server answers after this form's own save.
   const [loadedOutcomeId, setLoadedOutcomeId] = useState(saved?.id ?? null);
   const [open, setOpen] = useState(false);
   const [reply, setReply] = useState(saved?.reply ?? '');

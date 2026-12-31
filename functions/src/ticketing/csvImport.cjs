@@ -5,7 +5,7 @@
  * #31) — the admin surface the `manual` provider's ticket set is built and
  * read through.
  *
- * FLEXIBLE COLUMN MAPPING (maintainer decision, issue #31). A client's CSV
+ * FLEXIBLE COLUMN MAPPING. A client's CSV
  * export names its columns however it likes ("Email", "E-mail Address",
  * "Attendee Email"…), so this endpoint does not assume a header shape. The
  * browser parses the file and sends `{ mapping, rows }`: `mapping` maps our

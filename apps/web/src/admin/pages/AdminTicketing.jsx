@@ -12,7 +12,7 @@ import '../plannerFields.css';
 // than a live Firestore subscription: getTicketingStatus, ticketingImportCsv,
 // ticketingListTickets (functions/src/ticketing/{index,csvImport}.cjs).
 //
-// FLEXIBLE COLUMN MAPPING (maintainer decision, issue #31): a client's CSV
+// FLEXIBLE COLUMN MAPPING: a client's CSV
 // export names its own columns, so the browser parses the file and lets the
 // admin point our fixed vocabulary (email, id, ...) at whichever header
 // holds it, rather than assuming a fixed header shape.

@@ -1084,7 +1084,7 @@ function validateTheme(theme) {
     );
   }
 
-  // The client's main brand colour (owner review, 2026-08-27). It is the
+  // The client's main brand colour. It is the
   // ONE colour decision the normal workflow asks for: the supporting brand
   // steps are derived from it in both modes, contrast-safe by construction
   // (shared/theme deriveBrandSteps), and the admin position marker takes the

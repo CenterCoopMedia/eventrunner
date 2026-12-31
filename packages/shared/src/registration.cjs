@@ -144,8 +144,8 @@ function isWaitingRequest(account) {
  * with the same function, because a second opinion about what counts as a
  * safe destination is how the surfaces drift apart again.
  *
- * THE URL COMES BACK CANONICAL, not as the string that was stored (Codex
- * review: P2). The stored value is unvalidated Firestore data and may be
+ * THE URL COMES BACK CANONICAL, not as the string that was stored.
+ * The stored value is unvalidated Firestore data and may be
  * anything an older rule allowed, so what every surface renders is the
  * href `httpsUrlHref` parsed and approved — not the raw text beside it. A
  * value that validates as one URL and resolves as another is the whole

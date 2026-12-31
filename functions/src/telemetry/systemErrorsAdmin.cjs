@@ -28,8 +28,8 @@
  * createdAt), and reopening keeps bumping it — see the reopen-race note on
  * resolveOne below.
  *
- * Pagination cursor is `{ createdAt, id }`, not a bare `createdAt` (Codex
- * review finding, P2): `createdAt` alone is not unique — two rows created
+ * Pagination cursor is `{ createdAt, id }`, not a bare `createdAt`:
+ * `createdAt` alone is not unique — two rows created
  * in the same millisecond straddling a page boundary would have one of
  * them skipped by `startAfter(createdAt)` (whichever sorts second at that
  * timestamp never appears on either page). The query orderBy explicitly
@@ -41,7 +41,7 @@
  * createdAt DESC) declaration already covers this ordering.
  *
  * The whole-fault-class resolve (by `kind`) is bounded per call to
- * KIND_SWEEP_PAGE_SIZE rows (Codex review finding, P2: an unbounded sweep
+ * KIND_SWEEP_PAGE_SIZE rows (an unbounded sweep
  * is an unbounded number of sequential transactions in one HTTP request).
  * A class with more unresolved rows than that answers with `done: false`
  * and a `cursor` (the last processed row's id) the caller passes back to
@@ -324,8 +324,8 @@ function createResolveSystemErrorsHandler({ db, auth, getConfig, now = Date.now,
 
       let snap;
       try {
-        // One extra row decides `done` without a second query (Codex review
-        // finding, P2: an unbounded sweep is an unbounded number of
+        // One extra row decides `done` without a second query (an
+        // unbounded sweep is an unbounded number of
         // sequential transactions in one request).
         snap = await query.limit(KIND_SWEEP_PAGE_SIZE + 1).get();
       } catch (err) {

@@ -54,7 +54,7 @@ export { DEFAULT_MODE_POLICY };
 /**
  * The six style ids, in picker order (brief §4). `data-theme` carries one of
  * these. All six are first-class: the order is a recommendation and there is
- * no second tier (owner calibration, 2026-08-27).
+ * no second tier.
  */
 export const PRESET_IDS = Object.freeze([...THEME_PRESET_IDS]);
 /** The `config/theme` a style produces the moment it is picked. */
@@ -252,8 +252,7 @@ function combineFontState(documents, family) {
 }
 
 /**
- * What this document asks for that will NOT render as asked, in plain words
- * (owner review, 2026-08-27).
+ * What this document asks for that will NOT render as asked, in plain words.
  *
  * The page preview shows the truth about a candidate, and two kinds of
  * request fall back silently:

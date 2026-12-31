@@ -531,7 +531,7 @@ function createMediaDeleteHandler({ db, bucket, auth, getConfig, now = Date.now,
 /**
  * Write a speaker's headshot object at a FRESH versioned path —
  * `speaker-photos/{speakerId}/{assetId}/{name}`, the same shape mediaUpload
- * uses for cms-images/branding (issue #22 review finding P1-2).
+ * uses for cms-images/branding.
  *
  * NOT a fixed `speaker-photos/{speakerId}/photo.<ext>` path, on purpose:
  * that path IS `speakers.headshotPath` the moment it is approved and
@@ -701,7 +701,7 @@ function createSpeakerPhotoUploadHandler({
 
 /**
  * `speakerPhotoDelete`: remove one object under a speaker's own
- * `speaker-photos/{speakerId}/` prefix (issue #22 review finding P2-3).
+ * `speaker-photos/{speakerId}/` prefix.
  *
  * Exists because deferred deletion — "delete the OLD object once a save no
  * longer points at it", the same rule ProfilePhotoField follows for

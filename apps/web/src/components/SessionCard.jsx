@@ -61,15 +61,15 @@ export function useSessionSpeakerNames(speakerIds) {
 /**
  * The comma-joined speaker row SessionCard and SessionDetail share.
  *
- * Links only when `features.speakers` is on (issue #22 review finding
- * P2-7): the public speaker directory route itself gates on that flag
+ * Links only when `features.speakers` is on:
+ * the public speaker directory route itself gates on that flag
  * (Speakers.jsx, SpeakerDetail.jsx) and shows "this event doesn't have a
  * public speaker directory" for it, so a deployment with the feature off
  * must not send a schedule-card click into that dead end — plain,
  * unlinked names still tell the reader who is speaking.
  *
- * Carries the current query string into the link (issue #22 review finding
- * P2-8), the same fix SessionCard's title link already has for
+ * Carries the current query string into the link,
+ * the same fix SessionCard's title link already has for
  * `?preview=1`: without it, an admin previewing drafts who clicks a
  * speaker's name loses the preview the moment they land on the speaker
  * page.

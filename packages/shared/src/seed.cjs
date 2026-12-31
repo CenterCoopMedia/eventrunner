@@ -11,7 +11,7 @@ const { isSectionShown } = require('./page.cjs');
  * the launch-readiness count, the sample-content chips, and the home page's
  * live When fact (apps/web/src/pages/Home.jsx).
  *
- * THE FLAG ALONE IS NOT ENOUGH (adversarial review, 2026-09-24). The CMS
+ * THE FLAG ALONE IS NOT ENOUGH. The CMS
  * merged an edit onto the stored fields and carried `seeded: true` along
  * with them, so every block an operator had edited still read as the
  * seed's: a re-run of init overwrote it, and the home page replaced an

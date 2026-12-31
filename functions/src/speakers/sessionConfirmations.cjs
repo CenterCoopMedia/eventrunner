@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Staff-sent session confirmations (owner decision, 2026-11-08).
+ * Staff-sent session confirmations.
  *
  * `sendSessionConfirmation` sends `speaker.confirmation` to one speaker for
  * one session, after a preview. It reads the LIVE session

@@ -8,7 +8,7 @@ import './adminInteraction.css';
  * Names stay available to assistive technology and on hover or keyboard focus.
  * A tap on a touch screen acts at once, with no name shown first. That is the
  * standard editor and toolbar pattern, and every action these controls take
- * can be undone (coordinator ruling on sbx-iconbar review, Dec. 14, 2026).
+ * can be undone.
  */
 const AdminIconControl = forwardRef(function AdminIconControl({
   as: Control = 'button', label, tooltip, shortcut, placement = BESIDE, icon, busy = false, className = '', onClick, onKeyDown, ...props

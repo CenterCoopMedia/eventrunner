@@ -614,8 +614,8 @@ async function runInit({
     console.log(`  config/${r.docId.padEnd(9)} ${r.action} (${note})`);
   }
 
-  // Path-collision preflight (Codex review, seed a recap page and a
-  // guidelines page: P1): seedCollection decides purely by doc id, so it
+  // Path-collision preflight:
+  // seedCollection decides purely by doc id, so it
   // cannot see a DIFFERENT page id already sitting on the path a seeded
   // page wants — including under --force, which only relaxes the
   // already-initialized refusal, never this. Every seeded page is
@@ -624,8 +624,8 @@ async function runInit({
   // 'faq'. A colliding page is left out of the write entirely and
   // reported the same way every other skip already is.
   const pathCollisions = await findPagePathCollisions({ db, pages: pageDocs });
-  // Section-id collision preflight (Codex review, seed a city guide page:
-  // P2): cmsContent is keyed globally by section id, so a seeded page's
+  // Section-id collision preflight:
+  // cmsContent is keyed globally by section id, so a seeded page's
   // section ids can just as easily collide with a DIFFERENT page's own
   // sections, or with content orphaned by an earlier page's deletion, as a
   // path can. Same treatment as the path check: a colliding page is left
@@ -654,8 +654,8 @@ async function runInit({
   // exactly those. Building from `docs` would regenerate the privacy page
   // as if Google sign-in had never been enabled.
   //
-  // AND FROM THE PAGES ACTUALLY BEING SEEDED, not from every default page
-  // (Codex review, the sponsor strip). cmsContent is a separate write from
+  // AND FROM THE PAGES ACTUALLY BEING SEEDED, not from every default page.
+  // cmsContent is a separate write from
   // cmsPages, so content built from the full default set would still file
   // every block of a page the preflight just skipped — and the reason it
   // was skipped is precisely that somebody else owns those section ids,
@@ -689,8 +689,8 @@ async function runInit({
   );
   for (const s of pageResult.skipped) console.log(`    - ${s.id}: ${s.reason}`);
 
-  // THE UPGRADE RULE FOR NEW CONTENT (adversarial review of the 2026-09-10
-  // wave). A block this release seeds and the site does not have is not
+  // THE UPGRADE RULE FOR NEW CONTENT.
+  // A block this release seeds and the site does not have is not
   // simply created: a replacement for blocks the client has edited would
   // state the same thing twice, and a placeholder published into a section
   // the client has written is a "[Replace]" line on a live page. Both are

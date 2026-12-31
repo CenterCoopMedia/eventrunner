@@ -9,7 +9,7 @@
 // along the row, and Home and End reach the ends. Tab again leaves the row
 // and lands in the open panel. That is the pattern's own keyboard.
 //
-// THE STOP FOLLOWS FOCUS (adversarial review of the 2026-09-10 wave). An
+// THE STOP FOLLOWS FOCUS. An
 // unavailable tab can hold focus without being selected, and a stop pinned
 // to the selected tab would send Tab and Shift+Tab from that focused tab
 // back into the row. So the row remembers which tab holds focus and gives

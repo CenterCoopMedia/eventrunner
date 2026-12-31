@@ -6,11 +6,11 @@
 // table — the column head announced with every cell — and that reading is
 // what a table is for.
 //
-// THE REGION SCROLLS, SO THE HEAD DOES NOT STICK (adversarial review of the
-// 2026-09-10 wave). The region is the table's scroll container: it takes
+// THE REGION SCROLLS, SO THE HEAD DOES NOT STICK.
+// The region is the table's scroll container: it takes
 // `overflow-x-auto` here, not from the caller, because a region that can
-// become a focusable landmark and cannot scroll is the defect the review
-// found. A head pinned inside a container that scrolls only sideways never
+// become a focusable landmark and cannot scroll is a defect.
+// A head pinned inside a container that scrolls only sideways never
 // pins to anything the reader scrolls, and pinning it would mean bounding
 // the region's height and scrolling the table inside a box — a widget the
 // system does not draw. The tables on this site are short; the head is

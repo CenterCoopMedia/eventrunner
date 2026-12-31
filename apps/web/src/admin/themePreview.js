@@ -38,8 +38,8 @@ export const PREVIEW_STYLE_ID = 'admin-theme-preview';
 export const PREVIEW_SCOPE_ID = 'admin-theme-proof';
 
 /**
- * The second frame's id, used by the preview's light-and-dark comparison
- * (owner review, 2026-08-27). Two frames need two ids, because the scoped
+ * The second frame's id, used by the preview's light-and-dark comparison.
+ * Two frames need two ids, because the scoped
  * CSS is written against an id and an id may appear once in a document.
  */
 export const PREVIEW_COMPARE_SCOPE_ID = 'admin-theme-proof-compare';

@@ -103,12 +103,12 @@ export default function SpeakerDetail() {
   if (!speaker) return <NotFoundState />;
 
   const affiliation = [text(speaker.jobTitle), text(speaker.organization)].filter(Boolean).join(', ');
-  // Gated on features.schedule (issue #22 review finding P2-6): the
+  // Gated on features.schedule: the
   // schedule itself is a feature a deployment can turn off, and a session
   // list here would be a working cross-link into a part of the site that
   // does not otherwise exist for this event.
   //
-  // Day-major, then time-minor (issue #22 review finding P2-10): a
+  // Day-major, then time-minor: a
   // speaker's sessions can span multiple days, and sortSessions alone only
   // orders by start time — correct for one day's list (Schedule.jsx groups
   // by day first), wrong across days, where a later day's early-morning

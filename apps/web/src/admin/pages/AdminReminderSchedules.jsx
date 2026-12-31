@@ -563,8 +563,8 @@ export default function AdminReminderSchedules() {
   // depends on its data, so nothing drawn below it can keep its place. The
   // Attendees panel requests its data at once but draws only after the
   // Speakers panel has its data or its error, and stays drawn through a later
-  // Speakers retry. It can appear after its own data has arrived (coordinator
-  // ruling, Dec. 2). The request has no client timeout, so the wait is bounded:
+  // Speakers retry. It can appear after its own data has arrived.
+  // The request has no client timeout, so the wait is bounded:
   // at the one-minute loading stage the Attendees panel draws anyway.
   const [speakersSettled, setSpeakersSettled] = useState(false);
   const settleSpeakers = useCallback(() => setSpeakersSettled(true), []);

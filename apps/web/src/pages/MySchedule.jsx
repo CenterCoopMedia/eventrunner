@@ -416,8 +416,8 @@ export default function MySchedule() {
           const finished = over.length < list.length ? over : [];
           const backIssue = isBackIssue(day, eventConfig, now, scheduleData);
           return (
-            // The Atlas sheet, on the one surface that holds a programme
-            // (owner review, 2026-08-27). See Schedule.jsx for the rule.
+            // The Atlas sheet, on the one surface that holds a programme.
+            // See Schedule.jsx for the rule.
             <section key={day.id} aria-labelledby={`my-day-${day.id}`} className="map-grid mt-xl">
               {/* The same folio-on-a-rule day head Schedule.jsx uses (brief
                   §2.1): the standing head of the day, with the date sitting

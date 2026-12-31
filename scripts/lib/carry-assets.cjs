@@ -75,7 +75,7 @@ async function carryPreviousAssets(directory, {
   publicUrl, now = Date.now(), fetchImpl = fetch, log = console,
 } = {}) {
   const current = currentAssets(directory);
-  // Accepted limit (coordinator, Dec. 3, 2026, #1712): a publisher run and a
+  // Known limit: a publisher run and a
   // workflow deploy that overlap both read the same live list, so the later
   // release drops the earlier one's own files. Its tabs fall back to the
   // network recovery reload. Closing that needs a deploy lock shared by both.

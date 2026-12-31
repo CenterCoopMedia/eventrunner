@@ -9,7 +9,7 @@
 // inside it, and Home and End reach the ends. That is the radio group's own
 // keyboard, and a reader who has met one radio group has met this one.
 //
-// THE STOP FOLLOWS FOCUS (adversarial review of the 2026-09-10 wave). An
+// THE STOP FOLLOWS FOCUS. An
 // unavailable option can hold focus without being chosen, and a stop pinned
 // to the chosen option would send Tab and Shift+Tab from that focused option
 // back into the row. So the row remembers which option holds focus and gives

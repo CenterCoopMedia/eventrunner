@@ -57,7 +57,7 @@ function isSeedWork(doc) {
  * then publish the placeholder over it, destroying work that was never
  * visible to this script's live-doc check.
  *
- * THE FLAG AND THE WRITER (adversarial review, 2026-09-24). The CMS once
+ * THE FLAG AND THE WRITER. The CMS once
  * carried `seeded: true` through an edit, so a deployment from then holds
  * edited documents that still say seeded. `isSeedOwned` (shared/seed) asks
  * who wrote the revision as well: the seed's own actor, or nobody recorded,

@@ -5,7 +5,7 @@
  *
  * A PII egress point, so three rules hold here and nowhere else:
  *
- *   1. EXACTLY the owner-approved field set leaves the deployment:
+ *   1. EXACTLY this field set leaves the deployment:
  *      name, email, organization, role, registration status, badges,
  *      past attendance, social handles, profile visibility, whether a ticket
  *      waits for a claim, and the name on the ticket. The columns
@@ -60,7 +60,7 @@ const MAX_EXPORT_ROWS = 10000;
 /**
  * The largest file one export may carry, in bytes of CSV. The rules put no
  * length limit on profile fields, so the row cap alone does not bound the
- * file (connector review of PR 274); this keeps it well inside what a
+ * file; this keeps it well inside what a
  * function holds in memory and answers in one response.
  */
 const MAX_EXPORT_BYTES = 10 * 1024 * 1024;
@@ -140,8 +140,8 @@ function labelsFor(badgesConfig) {
  * The export's columns, in file order. Each reads one named field of the
  * account document (`user`) or of its public projection (`profile`, for the
  * configured badges and the flag-gated custom badges). Changing this list
- * changes what leaves the deployment: the field set is the owner's decision
- * (docs/plans/2026-09-09-cjs-parity-gap.md, M9 item 7).
+ * changes what leaves the deployment: the field set comes from
+ * docs/plans/2026-09-09-cjs-parity-gap.md, M9 item 7.
  */
 const EXPORT_COLUMNS = Object.freeze([
   { header: 'Name', value: ({ user, ticketName }) => asText(user.displayName).trim() ? user.displayName : ticketName },

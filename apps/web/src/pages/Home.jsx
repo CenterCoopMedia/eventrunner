@@ -156,7 +156,7 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
  * The seed writes the event's date range into `info__when` so the card is
  * right the moment init runs (scripts/lib/seed.cjs), and the Dates list
  * beside it reads config/event live — so the moment an operator moved a day,
- * the two disagreed (adversarial review of the 2026-09-10 wave). While the
+ * the two disagreed. While the
  * fact is still the SEED'S (`seeded: true`, the flag the CMS clears on the
  * first edit, §5.4), its value is the live range; once an operator has
  * edited it, it reads as they wrote it. Keyed on the seed's own field id,
@@ -172,7 +172,7 @@ export function withLiveDates(block, eventConfig, language) {
   if (live) return { ...block, value: live };
   // The settings state a day list that holds no date: the dates are not
   // set, so the card says what the seed would write now, never the range
-  // init copied in (connector review of PR 270). Settings with no day list
+  // init copied in. Settings with no day list
   // at all keep the stored value.
   return Array.isArray(eventConfig?.days) ? { ...block, value: SEED_WHEN_PLACEHOLDER } : block;
 }

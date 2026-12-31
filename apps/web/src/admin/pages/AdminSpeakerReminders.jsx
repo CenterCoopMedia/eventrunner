@@ -758,8 +758,8 @@ export default function AdminSpeakerReminders() {
           so nothing drawn below it can keep its place. The wording requests
           its data at once but draws only after the list has its rows or its
           error; the list never returns to loading, so a refresh does not hide
-          it again. It can appear after its own data has arrived (coordinator
-          ruling, Dec. 2). The list request has no client timeout, so the wait
+          it again. It can appear after its own data has arrived.
+          The list request has no client timeout, so the wait
           is bounded: at the one-minute loading stage the wording draws anyway. */}
       <WordingEditor call={call} timeZone={timeZone} hold={list.status === 'loading' && listStage !== 'prolonged'} />
     </div>

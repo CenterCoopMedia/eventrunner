@@ -52,7 +52,7 @@
  *
  * THE TICKET LINK goes to `/tickets/mine` when the deployment sells tickets
  * through Stripe (`EVENT_TICKETING_PROVIDER=stripe`, ADR 0004), and to
- * `/dashboard` otherwise (owner decision on #518).
+ * `/dashboard` otherwise.
  */
 
 const crypto = require('node:crypto');

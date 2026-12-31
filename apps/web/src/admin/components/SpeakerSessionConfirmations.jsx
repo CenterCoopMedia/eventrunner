@@ -1,6 +1,5 @@
 // The Sessions panel on the speaker editor: the published sessions that
-// name this speaker, and the confirmation email for each one (owner
-// decision, 2026-11-08).
+// name this speaker, and the confirmation email for each one.
 //
 // Staff preview a confirmation, then send it. The server sends one
 // confirmation per title, time and room. A new one can go only after the

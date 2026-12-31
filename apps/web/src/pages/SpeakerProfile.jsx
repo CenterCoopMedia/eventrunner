@@ -113,7 +113,7 @@ const STATUS_COPY = {
   },
 };
 
-// Staged edits (ADR 0001, decision 8; issue #22 review finding P1-1): once a speaker
+// Staged edits (ADR 0001, decision 8): once a speaker
 // is `approved`, a self-service save is queued in `pendingEdits` rather
 // than written onto the live fields, so speakers_public is untouched until
 // an organizer applies it (functions/src/speakers/profile.cjs). This is a
@@ -232,14 +232,14 @@ export default function SpeakerProfile() {
   const savedPayloadsRef = useRef({});
 
   // Guards against a stale response landing after the identity it was
-  // fetched for has changed (issue #22 review finding P2-9) — a signed-in
+  // fetched for has changed — a signed-in
   // speaker signing out and a different one signing in inside the same
   // mounted page, or the linked speakerId changing under it. Each call to
   // loadProfile (mount, retry) claims the next id; a response only applies
   // if it is still the most recent claim when it resolves.
   const requestIdRef = useRef(0);
 
-  // Photo cleanup bookkeeping (issue #22 review findings P1-2 / P2-3).
+  // Photo cleanup bookkeeping.
   // Every upload lands at a FRESH path (SpeakerPhotoField / speakerPhotoApi
   // .uploadSpeakerPhoto), so choosing a file never touches the live public
   // object — but that means a superseded upload needs an explicit deferred
@@ -318,8 +318,8 @@ export default function SpeakerProfile() {
   useRouteResult(Boolean(user) && accountStatus !== 'pending-account' && Boolean(speakerId) && load.status === 'ready' && form != null);
 
   if (!user) {
-    // SignInPanel mounts INLINE rather than navigating to /signin (issue
-    // #22 review finding P2-11): AuthContext's `user` flips truthy the
+    // SignInPanel mounts INLINE rather than navigating to /signin:
+    // AuthContext's `user` flips truthy the
     // moment sign-in completes, which re-renders this same component past
     // this branch — no redirect, no return-path state to lose.
     return (
@@ -456,7 +456,7 @@ export default function SpeakerProfile() {
     markSaved();
     const staged = result?.staged === true;
     if (slug === 'bio') {
-      // Deferred photo cleanup (issue #22 review findings P1-2 / P2-3): the
+      // Deferred photo cleanup: the
       // upload already landed at a fresh path, so the only object left to
       // remove is the one this save just SUPERSEDED — and only when it is
       // safe to. The server says whether this save is queued; the status

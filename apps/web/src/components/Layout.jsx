@@ -678,7 +678,7 @@ export default function Layout() {
 
   // Ordinary pages sit on a flat surface. The Atlas sheet — the faint
   // coordinate grid behind a section (brief §4.6) — is drawn on the SCHEDULE
-  // only (owner review, 2026-08-27): a grid is a device for reading a
+  // only: a grid is a device for reading a
   // timetable, and behind an about page or a speaker bio it is texture for
   // its own sake. Schedule.jsx and MySchedule.jsx carry the `map-grid` class
   // on the surface that holds the programme.

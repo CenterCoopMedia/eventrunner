@@ -99,8 +99,8 @@ export function useListenerFailureReport(source, { error, hasRows = false, lastS
   const stale = useListMayBeStale({ error, lastServerRead, stale: staleGiven });
 
   if (error && !hasRows) return 'blocked';
-  // A failure with no own write is reported, not shown (#1704 error
-  // standard, kept by ruling). An action that relies on the whole list
+  // A failure with no own write is reported, not shown.
+  // An action that relies on the whole list
   // reads useListMayBeStale itself.
   if (behind && (error || failedBehind || stale)) return 'behind';
   return false;

@@ -138,7 +138,7 @@ async function readEventStats({ db, now = Date.now }) {
   // One read-only transaction, so every count reads the same moment.
   // Separate queries could each see a different one: an account moving from
   // ticketed to approved between two counts was counted twice, and a funnel
-  // stage could exceed its total (connector review of PR 272). A read-only
+  // stage could exceed its total. A read-only
   // transaction takes no locks and never retries for contention.
   const [snapshots, unclaimed, removedSpeakers] = await db.runTransaction(
     (tx) => Promise.all([

@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * One-time rewrite of pitch declines stored before November 2026 (owner
- * decision, 2026-11-08): `session_pitches.status` `rejected` becomes
+ * One-time rewrite of pitch declines stored before November 2026:
+ * `session_pitches.status` `rejected` becomes
  * `declined`, and the decline email record `notices.rejected` moves to
  * `notices.declined`. The code already reads both (shared/pitch
  * pitchStatusOf and pitchNoticesOf), so this only lets that legacy read go.
