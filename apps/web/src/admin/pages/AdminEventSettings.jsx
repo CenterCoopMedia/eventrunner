@@ -1192,9 +1192,13 @@ export default function AdminEventSettings() {
                         optional={ticketing?.provider === 'stripe'}
                         width="lg"
                         type="url"
-                        hint={ticketing?.provider === 'stripe' ? 'This site sells tickets through Stripe, so it does not use this link. Its button opens the ticket page after you publish tickets.' : 'Starts with https://.'}
-                        value={form.registration.externalUrl}
-                        onChange={(value) => setGroup('registration', { externalUrl: value })}
+                        hint={ticketing?.provider === 'stripe' ? 'Starts with https://. The site shows this button until you publish tickets. Leave it empty for no button.' : 'Starts with https://.'}
+                        value={form.registration.registerAt === 'link' ? form.registration.externalUrl : ''}
+                        onChange={(value) => setGroup('registration', {
+                          externalUrl: value,
+                          // A Stripe site has no place to choose, so the link is the choice.
+                          ...(ticketing?.provider === 'stripe' ? { registerAt: value.trim() ? 'link' : 'none' } : {}),
+                        })}
                         error={errorFor('registration.externalUrl')}
                       />
                     </div>

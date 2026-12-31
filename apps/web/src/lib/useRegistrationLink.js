@@ -125,7 +125,7 @@ export function useRegistrationLink() {
   // appearing (and pushing the page down) when the catalog request returns.
   // A legacy provider needs no request at all.
   const deployedProvider = ticketing?.provider ?? null;
-  const [{ catalogPublished, homePrice }] = useState(ticketButtonCopy);
+  const [{ catalogPublished, homePrice, served }] = useState(ticketButtonCopy);
   const closed = registrationClosed(eventConfig, now);
   const enabled = !closed && Boolean(endpoint) && !isReadOnlyDemo(eventConfig) && !LEGACY_PROVIDERS.includes(deployedProvider);
   const key = catalogKey(eventConfig?.id);
@@ -192,22 +192,26 @@ export function useRegistrationLink() {
   // until the next one. At 390 px the button cannot share the logo and Menu
   // row without shrinking the logo.
   if (closed) return null;
+  const link = resolveRegistrationLink(eventConfig, now, features);
+  const external = link && { ...link, button: resolveTicketButtonStyle(eventConfig?.registration) };
   if (enabled && resolved?.key !== key) {
-    return deployedProvider === 'stripe' && catalogPublished !== false
-      ? { ...nativeAction(eventConfig), pending: true, price: homePrice ?? null } : null;
+    if (deployedProvider !== 'stripe') return null;
+    // The state of the deploy can be old, and the tickets published since.
+    if (catalogPublished === false) return served ? external : null;
+    return { ...nativeAction(eventConfig), pending: true, price: homePrice ?? null };
   }
-  // Only a confirmed legacy provider may use its external destination.
-  // An outage must not send a Stripe purchaser to an older checkout source;
+  // A Stripe site uses its external destination only while no catalog is
+  // published. An outage must not send a purchaser to an older checkout source;
   // the native page presents the catalog error and its retry control.
   if (enabled && !LEGACY_PROVIDERS.includes(resolved?.provider)) {
     // A native action needs a published catalog. Until staff publish one, the
-    // page could only say that tickets are not on sale yet, so no action shows.
+    // page could only say that tickets are not on sale yet, so the organizer's
+    // own link shows, or nothing.
     // A published catalog keeps the action while sales are paused or every
     // window is closed, so a visitor can read when sales open. An outage
     // (published is null) keeps it too: the page carries the retry control.
-    if (resolved?.published === false) return null;
+    if (resolved?.published === false) return external;
     return { ...nativeAction(eventConfig), price: livePrice(resolved?.catalog) };
   }
-  const external = resolveRegistrationLink(eventConfig, now, features);
-  return external && { ...external, button: resolveTicketButtonStyle(eventConfig?.registration) };
+  return external;
 }
