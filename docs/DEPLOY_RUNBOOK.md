@@ -686,9 +686,10 @@ dispatch this way again for any change. A merge to `main` deploys no client site
   its newest revision gets all requests, and that the public may call each name in
   `.github/smoke-endpoints.json`. This read starts no function. A `FAIL state` line names each
   function with a problem and the reason. The job then calls only the four functions in `CALLED`
-  (`scripts/smoke-test.cjs`) at
-  `https://<EVENT_FIREBASE_REGION>-<EVENT_FIREBASE_PROJECT_ID>.cloudfunctions.net`: one each for
-  sign-in, the ticket list, the schedule and mail reports. Do not make that list long: each call
+  (`scripts/smoke-test.cjs`) for sign-in, the ticket list, the schedule and mail reports.
+  On grouped sites it uses the browser's `/_api/` paths or the event's own
+  Hosting origin for a mounted site. Mail reports and sites on the original
+  layout use the direct `cloudfunctions.net` addresses. Do not make that list long: each call
   starts a copy that holds its CPU for about 15 minutes, and calling every function took a site to
   198 of its 200 CPUs (#2294). It also GETs
   `EVENT_PUBLIC_URL` and reads the live site: `version.json` must name the commit of the run,
