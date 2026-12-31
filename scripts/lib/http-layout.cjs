@@ -1,6 +1,8 @@
 'use strict';
 
-const { apiPath, callbackEndpoints, directBrowserEndpoints, layout } = require('../../functions/src/core/httpLayout.json');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const { apiPath, callbackEndpoints, directBrowserEndpoints, layout, routesFile } = require('../../functions/src/core/httpLayout.json');
 const { PRIVATE_ADDRESS_FUNCTIONS } = require('../../packages/shared/src/privateAddresses.cjs');
 
 const functionId = /^[a-z][a-z0-9_-]{0,62}$/i;
@@ -25,6 +27,10 @@ function readHttpRoutes(setting, serialized) {
     throw new Error('The grouped HTTP route map has invalid function names.');
   }
   return routes;
+}
+
+function httpRoutesFromFile(setting, file = path.join(__dirname, '..', '..', 'functions', routesFile)) {
+  return readHttpRoutes(setting, setting && readFileSync(file, 'utf8'));
 }
 
 function functionAddress({ projectId, region = 'us-central1', name, routes }) {
@@ -83,4 +89,4 @@ function patchHostingRoutes(config, region, routes) {
   };
 }
 
-module.exports = { browserAddress, callbackAddress, functionAddress, patchHostingRoutes, readHttpRoutes, webRoutingEnv };
+module.exports = { browserAddress, callbackAddress, functionAddress, httpRoutesFromFile, patchHostingRoutes, readHttpRoutes, webRoutingEnv };

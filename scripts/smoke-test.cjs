@@ -37,7 +37,7 @@ const { parseArgv, unknownFlags } = require('./lib/args.cjs');
 const { checkFunctionsState } = require('./lib/functions-state.cjs');
 const { checkLivePages } = require('./lib/live-pages.cjs');
 const { MAX_ATTEMPTS, FIRST_BACKOFF_MS } = require('./lib/google-fetch.cjs');
-const { browserAddress, readHttpRoutes } = require('./lib/http-layout.cjs');
+const { browserAddress, httpRoutesFromFile } = require('./lib/http-layout.cjs');
 
 /** @param {*} v @returns {boolean} */
 function present(v) {
@@ -273,9 +273,8 @@ async function main(argv, { readToken = gcloudToken, wait, now, env = process.en
     ROOT,
     typeof args['endpoints-file'] === 'string' ? args['endpoints-file'] : '.github/smoke-endpoints.json',
   );
-  const routesFile = args['http-routes-file'] || 'functions/function-layout.generated.json';
-  const routes = readHttpRoutes(env.EVENT_HTTP_LAYOUT,
-    env.EVENT_HTTP_LAYOUT && fs.readFileSync(path.resolve(ROOT, routesFile), 'utf8'));
+  const routesFile = args['http-routes-file'];
+  const routes = httpRoutesFromFile(env.EVENT_HTTP_LAYOUT, routesFile && path.resolve(ROOT, routesFile));
   const { endpoints: endpointNames } = JSON.parse(fs.readFileSync(endpointsFile, 'utf8'));
   const endpoints = routes ? [...new Set(endpointNames.map((name) => {
     if (!Object.hasOwn(routes, name)) throw new Error(`No route for smoke endpoint ${name}.`);

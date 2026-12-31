@@ -467,6 +467,11 @@ A batch names only Functions in the code, so the CLI plans no deletion of a remo
 (`scripts/lib/firebase-keep-removed.cjs`), so any other planned deletion still stops the deploy. After each Functions deploy, the log has a warning with the
 name of each one and of its Cloud Run service. The deploy deletes nothing by default.
 
+Grouped HTTP functions keep their addresses when their members stay the same.
+A split or merge gets a new address. Keep the old service through the release
+so open tabs can finish file transfers and form submissions. Carry out the
+retirement in a later deploy after the checks below.
+
 To delete them:
 
 1. Check when each one was last called. The deploy does not check this. With an account that can

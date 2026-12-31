@@ -1,6 +1,7 @@
 {
   "layout": "grouped-v1",
   "apiPath": "/_api",
+  "routesFile": "function-layout.generated.json",
   "callbackEndpoints": [
     "emailDeliveryWebhook",
     "orderEmailCheck",

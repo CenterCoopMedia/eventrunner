@@ -6,6 +6,7 @@ const { directBrowserEndpoints, layout } = require('../../functions/src/core/htt
 const { buildFunctionLayout } = require('../../functions/src/core/functionLayout.cjs');
 const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const { functionAddress, patchHostingRoutes, readHttpRoutes, webRoutingEnv } = require('./http-layout.cjs');
+const { retireFunctions } = require('../retire-functions.cjs');
 const firebase = require('../../firebase.json');
 
 process.env.GCLOUD_PROJECT = 'http-layout-test';
@@ -63,4 +64,35 @@ test('require the route map when the site selects the grouped layout', () => {
   assert.throws(() => readHttpRoutes(layout), /needs its generated route map/);
   assert.throws(() => readHttpRoutes(layout, '{"sendOtpCode":"//other-host"}'), /invalid function names/);
   assert.throws(() => readHttpRoutes('other-layout', '{}'), /Unknown site HTTP layout/);
+});
+
+test('an open tab keeps its direct address when a group changes settings or splits', async () => {
+  const oldId = routes.mediaUpload;
+  const changed = (names) => {
+    const updated = { ...functions };
+    for (const name of names) {
+      const original = functions[name];
+      updated[name] = Object.assign(() => {}, { __endpoint: { ...original.__endpoint, timeoutSeconds: 180 } });
+    }
+    return buildFunctionLayout(updated);
+  };
+  const sameMembers = changed(['mediaUpload', 'speakerPhotoUpload', 'exportEventData']);
+  assert.equal(sameMembers.mediaUpload, oldId);
+
+  const split = changed(['mediaUpload']);
+  assert.equal(split.mediaUpload, 'mediaUpload');
+  assert.notEqual(split.speakerPhotoUpload, oldId);
+  assert.ok(!Object.values(split).includes(oldId));
+  const lines = [];
+  assert.equal(await retireFunctions({
+    projectId: 'event-demo',
+    names: [],
+    inventory: [{ id: oldId, platform: 'gcfv2', region: 'us-central1' }],
+    localFunctions: [...new Set(Object.values(split))].map((id) => ({ id })),
+    codebase: 'default',
+    verifyCompleteInventory: async () => assert.fail('a normal release must not delete the old service'),
+    log: { log: (line) => lines.push(line) },
+    google: { deleteFunction: async () => assert.fail('the open tab still needs the old address') },
+  }), 0);
+  assert.ok(lines.some((line) => line.includes(oldId) && line.includes('still runs its old code')));
 });
