@@ -1015,25 +1015,34 @@ test('Postmark entitlement refusal after a capacity check uses the same hosting-
   assert.equal(fake.calls.filter((call) => call.method === 'POST' && call.url.endsWith('/v3/projects')).length, 1);
 });
 
-test('a second GitHub dispatch of the same attempt cannot provision after the first fails', async () => {
-  const fake = setup();
-  const { env } = fake.deps;
-  env.PROVISION_ATTEMPT_ID = 'attempt-1';
-  await fake.db.doc('applications/a1').update({ buildStart: { state: 'pending', attemptId: env.PROVISION_ATTEMPT_ID } });
-  const guard = () => guardProvisionAttempt({ appId: 'a1', attemptId: env.PROVISION_ATTEMPT_ID, db: fake.db });
-  assert.equal(await guard(), true);
-  const originalUrl = env.CONSOLE_PUBLIC_URL;
-  delete env.CONSOLE_PUBLIC_URL;
-  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
-  const initialFailure = fake.db.read('console_builds/a1');
+for (const [firstRun, secondRun, fails] of [['42', '43', true], ['43', '42', true], ['42', '43', false], ['43', '42', false]]) {
+  test(`one run can claim the shared attempt when run ${firstRun} arrives first and ${fails ? 'fails' : 'reaches Ready'}`, async () => {
+    const fake = setup();
+    const { env } = fake.deps;
+    const attemptId = 'attempt-1';
+    env.PROVISION_ATTEMPT_ID = attemptId;
+    await fake.db.doc('applications/a1').update({ buildStart: { state: 'started', attemptId, runId: '43' } });
+    const guard = (runId) => guardProvisionAttempt({ appId: 'a1', attemptId, runId, db: fake.db });
+    assert.equal(await guard(firstRun), true);
+    assert.equal(await guard(secondRun), false);
+    assert.equal(fake.db.read('applications/a1').buildStart.runId, firstRun);
 
-  env.CONSOLE_PUBLIC_URL = originalUrl;
-  env.GITHUB_RUN_ID = '43';
-  assert.equal(await guard(), false);
-  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.deepEqual(fake.db.read('console_builds/a1'), initialFailure);
-  assert.equal(fake.state.project, null);
-});
+    const originalUrl = env.CONSOLE_PUBLIC_URL;
+    env.GITHUB_RUN_ID = firstRun;
+    if (fails) delete env.CONSOLE_PUBLIC_URL;
+    assert.equal(await provision({ appId: 'a1', deps: fake.deps }), fails ? 1 : 0, fake.deps.log.errors.at(-1));
+    assert.equal(fake.db.read('console_builds/a1').state, fails ? 'failed' : 'done');
+    assert.equal(fake.db.read('applications/a1').buildStart.runId, firstRun);
+
+    const [writes, calls, mail] = [fake.db.writes.length, fake.calls.length, fake.mailer.sent.length];
+    env.CONSOLE_PUBLIC_URL = originalUrl;
+    env.GITHUB_RUN_ID = secondRun;
+    assert.equal(await guard(secondRun), false);
+    assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+    await markStopped({ appId: 'a1', runId: secondRun, deps: fake.deps });
+    assert.deepEqual([fake.db.writes.length, fake.calls.length, fake.mailer.sent.length], [writes, calls, mail]);
+  });
+}
 
 test('the project is in the client folder, on the billing account, with every API, in small batches', async () => {
   const fake = setup({ cloud: { projectPermissionReadbacks: [403, []] } });

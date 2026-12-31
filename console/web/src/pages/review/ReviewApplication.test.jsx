@@ -254,13 +254,20 @@ describe('ReviewApplication', () => {
       expect((await screen.findByText('Agreement text')).closest('.answer')).toHaveTextContent('Small events');
     });
 
-    it('says when the build did not start', async () => {
+    it('says when site setup needs attention', async () => {
       serve(request({ buildStart: { state: 'failed', at: '2026-11-04T15:00:00.000Z' } }));
       page();
       const note = await screen.findByRole('note');
-      expect(note).toHaveTextContent('Site setup did not start');
-      expect(note).toHaveTextContent('The request stays approved');
-      expect(note).toHaveTextContent('Read the function logs');
+      expect(note).toHaveTextContent('Site setup needs attention');
+      expect(note).toHaveTextContent('Check the build and function logs');
+    });
+
+    it('shows that an unresolved start is waiting for confirmation', async () => {
+      serve({ ...request({ buildStart: { state: 'unresolved', at: '2026-11-04T15:00:00.000Z' } }), canRetryBuild: false });
+      page();
+      const note = await screen.findByRole('note');
+      expect(note).toHaveTextContent('GitHub has yet to confirm this build');
+      expect(screen.queryByRole('link', { name: 'Open Deployments to retry the build' })).not.toBeInTheDocument();
     });
 
     it('links to Deployments to retry a build that did not start', async () => {

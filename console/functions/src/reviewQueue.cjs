@@ -46,7 +46,7 @@ async function listApplicationsForReview({ db }, { body, user }) {
       status: app.status,
       submittedAt: toIso(app.submittedAt),
       updatedAt: toIso(app.updatedAt),
-      buildStartFailed: app.buildStart?.state === 'failed',
+      buildStartFailed: ['failed', 'unresolved'].includes(app.buildStart?.state),
     };
   });
   return { body: { status, applications, viewOnly } };

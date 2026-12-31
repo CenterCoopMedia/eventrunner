@@ -118,8 +118,9 @@ export default function Deployments() {
     setNotice('');
     try {
       const result = await callApi(name, body);
-      if (result.started === false) throw new Error('The build did not start. Open the request to read its details.');
-      setNotice(name === 'stopBuild' ? 'The build and its active deploy runs stopped.' : 'The run was requested. It may take a minute to appear.');
+      if (result.started === false && !result.stillBuilding) throw new Error('The build did not start. Open the request to read its details.');
+      if (result.stillBuilding) setNotice('The console is checking this build with GitHub.');
+      else setNotice(name === 'stopBuild' ? 'The build and its active deploy runs stopped.' : 'The run was requested. It may take a minute to appear.');
       await load();
       return true;
     } catch (err) { setError(err); return false; }

@@ -226,7 +226,7 @@ test('hosting and its check stay behind a failed job and out of a bootstrap depl
   assert.deepEqual([bootstrap.functions, bootstrap.hosting, bootstrap.smoke], ['success', 'skipped', 'skipped']);
 });
 
-test('new functions and hosting wait for the Firestore indexes, and an unchanged file adds no wait', () => {
+test('full deploys verify Firestore queries even when index definitions match', () => {
   const functions = job('functions');
   assert.match(step('Compare the Firestore indexes with the deployed ones'), /run: node scripts\/firestore-indexes\.cjs changed/);
   assert.match(job('changes'), /indexes: \$\{\{ steps\.indexes\.outputs\.indexes \}\}/);

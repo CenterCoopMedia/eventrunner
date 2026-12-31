@@ -142,8 +142,7 @@ test('statusChangeMessage has words for every status after draft and refuses an 
   }
   const accepted = statusChangeMessage({ ...change, status: 'approved', note: null }).text;
   assert.match(accepted, /accepted the agreement/);
-  assert.match(accepted, /building your site/);
-  assert.match(accepted, /email you when it is ready/);
+  assert.match(accepted, /email you when your site is ready/);
   const reconnect = statusChangeMessage({ ...change, status: 'build-reconnect', note: null });
   assert.match(reconnect.subject, /^Reconnect your ticket account:/);
   assert.match(reconnect.text, /select Reconnect.*select Retry/);

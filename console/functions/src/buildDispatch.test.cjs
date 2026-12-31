@@ -86,14 +86,18 @@ test('a refused dispatch throws with the status and no token or body', async () 
   );
 });
 
-test('an ambiguous dispatch retries with the same attempt identity and alerts agents through recovery', async () => {
+test('a rate-limited dispatch leaves the attempt unresolved without resending in the same call', async () => {
+  const { fetch, calls } = fakeGithub({ dispatchStatus: 429 });
+  assert.equal(await createStartBuild({ env: ENV, privateKey, fetch })({ appId: 'a', attemptId: 'attempt-1' }), null);
+  assert.equal(calls.filter(({ url }) => url.endsWith('/dispatches')).length, 1);
+});
+
+test('a lost dispatch reply leaves one unresolved attempt', async () => {
   const { fetch, calls } = fakeGithub();
-  let dispatches = 0;
-  const startBuild = createStartBuild({ env: ENV, privateKey, sleep: async () => {}, fetch: async (url, init) => {
-    const response = await fetch(url, init);
-    if (url.endsWith('/dispatches') && ++dispatches === 1) return { ok: false, status: 502 };
-    if (url.endsWith('/dispatches')) return { ok: true, status: 200, json: async () => ({ workflow_run_id: 42 }) };
-    return response;
+  const startBuild = createStartBuild({ env: ENV, privateKey, fetch: async (url, init) => {
+    const result = await fetch(url, init);
+    if (url.endsWith('/dispatches')) throw new TypeError('connection closed after request');
+    return result;
   } });
   const db = seededDb({
     'applications/app_1': applicationDoc({ status: 'approved', buildStart: { state: 'pending', at: new Date(NOW), attemptId: 'attempt-1' } }),
@@ -102,16 +106,26 @@ test('an ambiguous dispatch retries with the same attempt identity and alerts ag
   const mailer = fakeMailer();
   const started = await runStartBuild({ db, startBuild, mailer, now: () => NOW, log: quietLog() },
     { orgId: 'o1', appId: 'app_1', attemptId: 'attempt-1' });
-  assert.equal(started, true);
-  assert.equal(db.read('applications/app_1').buildStart.runId, '42');
+  assert.equal(started, null);
+  assert.deepEqual(db.read('applications/app_1').buildStart, { state: 'unresolved', at: new Date(NOW), attemptId: 'attempt-1' });
   assert.deepEqual(calls.filter((call) => call.url.endsWith('/dispatches')).map((call) => call.body.inputs), [
     { application_id: 'app_1', attempt_id: 'attempt-1' },
-    { application_id: 'app_1', attempt_id: 'attempt-1' },
   ]);
-  assert.deepEqual(mailer.sent.map(({ to, noticeKind, attempt, attempts, runUrl }) => [to, noticeKind, attempt, attempts, runUrl]), [
-    ['agent@example.org', 'build-retrying', 2, 3, undefined],
-    ['agent@example.org', 'build-recovered', 2, 3, 'https://github.com/owner/repo/actions/runs/42'],
-  ]);
+  assert.deepEqual(mailer.sent, []);
+});
+
+test('the successful dispatch saves the run GitHub returned on the claimed attempt', async () => {
+  const { fetch } = fakeGithub();
+  const startBuild = createStartBuild({ env: ENV, privateKey, fetch: async (url, init) => {
+    if (url.endsWith('/dispatches')) return { ok: true, status: 200, json: async () => ({ workflow_run_id: 42 }) };
+    return fetch(url, init);
+  } });
+  const db = seededDb({
+    'applications/app_1': applicationDoc({ status: 'approved', buildStart: { state: 'pending', at: new Date(NOW), attemptId: 'attempt-1' } }),
+  });
+  assert.equal(await runStartBuild({ db, startBuild, now: () => NOW, log: quietLog() },
+    { orgId: 'o1', appId: 'app_1', attemptId: 'attempt-1' }), true);
+  assert.deepEqual(db.read('applications/app_1').buildStart, { state: 'started', at: new Date(NOW), attemptId: 'attempt-1', runId: '42' });
 });
 
 test('a refused token throws with the status and no body', async () => {

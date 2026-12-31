@@ -228,10 +228,16 @@ export default function ReviewApplication() {
       <p><span className="tag">{STATUS_LABELS[app.status] || 'In progress'}</span></p>
       {refreshError && !decisionResult ? <p className="message error" role="alert">{refreshError}</p> : null}
 
+      {app.buildStart?.state === 'unresolved' ? (
+        <aside className="note" role="note">
+          <p className="note-title">GitHub has yet to confirm this build</p>
+          <p>The console will look for the run. It can resend the same request while GitHub confirms the build.</p>
+        </aside>
+      ) : null}
       {app.buildStart?.state === 'failed' && data.build?.state !== 'failed' ? (
         <aside className="note" role="note">
-          <p className="note-title">Site setup did not start</p>
-          <p>The request stays approved.{data.viewOnly ? '' : ' Read the function logs and fix the cause, then retry the build.'}</p>
+          <p className="note-title">Site setup needs attention</p>
+          {data.viewOnly ? null : <p>Check the build and function logs, then retry after you fix the cause.</p>}
         </aside>
       ) : null}
       <BuildRecord build={data.build} canRetry={data.canRetryBuild} viewOnly={data.viewOnly} />

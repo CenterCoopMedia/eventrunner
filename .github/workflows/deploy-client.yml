@@ -441,8 +441,7 @@ jobs:
           node scripts/firebase-deploy.cjs
           --only firestore:indexes
           --project "$EVENT_FIREBASE_PROJECT_ID"
-      # A bootstrap run has no visitors yet. The first full deploy after it
-      # verifies that the declared indexes answer queries, even when index writes skip.
+      # Firestore can report an index ready before queries can use it.
       - name: Wait until every index is ready
         if: inputs.bootstrap != true
         env:
