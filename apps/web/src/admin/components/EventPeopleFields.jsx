@@ -5,8 +5,7 @@ import { AddItemButton, RemoveItemButton, afterRender } from './listItemControls
 import { panelSectionTitleClass } from './DraftRecordPanel.jsx';
 import ImagePicker from './media/ImagePicker.jsx';
 import LinkRows from './LinkRows.jsx';
-
-const NEW_PERSON = { name: '', role: '', organization: '', bio: '', photo: '', links: [] };
+import { NEW_PERSON } from '../newRows.js';
 
 /** The people who lead a small event. They need no speaker record. */
 export default function EventPeopleFields({ people, onChange, errorFor }) {

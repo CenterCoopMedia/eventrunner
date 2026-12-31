@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { TextField } from './formControls.jsx';
 import { AddItemButton, RemoveItemButton, afterRender } from './listItemControls.jsx';
+import { NEW_LINK } from '../newRows.js';
 
 /** Links with a label and an address each, for a person or the organizer. */
 export default function LinkRows({ of, at, links, onChange, errorFor, limit }) {
@@ -8,7 +9,7 @@ export default function LinkRows({ of, at, links, onChange, errorFor, limit }) {
   const addRef = useRef(null);
   const set = (index, patch) => onChange(links.map((link, i) => (i === index ? { ...link, ...patch } : link)));
   function add() {
-    onChange([...links, { label: '', url: '' }]);
+    onChange([...links, NEW_LINK]);
     afterRender(() => listRef.current?.querySelector('li:last-child input')?.focus());
   }
   function remove(index) {
