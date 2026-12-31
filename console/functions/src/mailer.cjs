@@ -137,8 +137,7 @@ const BUILD_NOTICE_WORDS = Object.freeze({
 const BILLING_NOTICE_WORDS = Object.freeze({
   'billing-capacity-full': ['Free a project slot in Cloud Billing', 'The client’s answers are saved. They can accept the agreement when a slot is free.'],
   'billing-capacity-low': ['Cloud Billing has one project slot left', 'This site build can use the last slot.'],
-  'billing-capacity-estimate': ['Confirm the Cloud Billing project limit', 'The linked count has reached the warning range. Confirm the limit and save it in Console settings.'],
-  'billing-capacity-unreadable': ['Check access to the Cloud Billing project list', 'The agreement could proceed. Check that the Console Functions runtime account can list linked projects.'],
+  'billing-capacity-unreadable': ['Check the site build limits', 'The preflight could not confirm room with the providers below. Check those limits. The build can proceed.'],
 });
 
 /** @returns {{ subject: string, text: string, html: string }} */

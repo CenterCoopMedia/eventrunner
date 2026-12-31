@@ -1,7 +1,12 @@
 'use strict';
 
 const DEFAULT_BILLING_PROJECT_LIMIT = 5;
+const AGREEMENT_BILLING_WARNING = 'The Console could not list linked projects when the owner accepted the agreement. Check the Console runtime account’s billing access.';
 const BILLING = 'https://cloudbilling.googleapis.com/v1';
+
+function capacityNoticeRef(db, appId) {
+  return db.collection('console_rate_limits').doc(`billing-capacity-${appId}`);
+}
 
 /** Count all linked projects, including projects outside the client folder. */
 async function readBillingCapacity({ getAccessToken, fetch }, { billingAccount, billingProjectLimit, projectId }) {
@@ -28,4 +33,4 @@ async function readBillingCapacity({ getAccessToken, fetch }, { billingAccount, 
   return { used: projects.size, limit: billingProjectLimit ?? DEFAULT_BILLING_PROJECT_LIMIT, needed: projects.has(projectId) ? 0 : 1 };
 }
 
-module.exports = { DEFAULT_BILLING_PROJECT_LIMIT, readBillingCapacity };
+module.exports = { AGREEMENT_BILLING_WARNING, DEFAULT_BILLING_PROJECT_LIMIT, capacityNoticeRef, readBillingCapacity };

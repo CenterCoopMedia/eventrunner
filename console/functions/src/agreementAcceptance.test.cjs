@@ -122,18 +122,20 @@ test('a successful billing notice remains recorded when another recipient fails'
   assert.deepEqual(mailer.sent.map(({ to }) => to), ['ops@ccm.example']);
 });
 
-test('warn the operators after dispatch when capacity is low, unconfirmed or unreadable', async () => {
+test('warn after dispatch about a confirmed last slot and leave unknowns to the preflight', async () => {
   for (const [used, limit, notice] of [
     [6, 7, 'billing-capacity-low'],
-    [5, undefined, 'billing-capacity-estimate'],
-    [null, 7, 'billing-capacity-unreadable'],
+    [5, undefined, null],
+    [null, 7, null],
   ]) {
     const db = ready();
     if (limit !== undefined) await db.collection('console_config').doc('settings').update({ billingProjectLimit: limit });
     const mailer = fakeMailer();
+    let reads = 0;
     const result = await accept(deps(db, {
       mailer,
       billingCapacity: async ({ billingProjectLimit }) => {
+        reads += 1;
         assert.equal(billingProjectLimit, limit);
         if (used === null) throw new Error('billing list unavailable');
         return { used, limit: billingProjectLimit ?? 5, needed: 1 };
@@ -142,8 +144,10 @@ test('warn the operators after dispatch when capacity is low, unconfirmed or unr
     }));
     assert.equal(result.body.buildStarted, true);
     assert.equal(records(db).length, 1);
+    assert.equal(reads, limit === undefined ? 0 : 1);
+    assert.equal(db.read('console_rate_limits/billing-capacity-a1')?.agreementBillingReadFailed ?? false, used === null);
     const billingNotices = mailer.sent.filter((mail) => mail.noticeKind?.startsWith('billing-capacity'));
-    assert.deepEqual(billingNotices.map(({ to }) => to), ['ops@ccm.example', 'two@ccm.example']);
+    assert.deepEqual(billingNotices.map(({ to }) => to), notice ? ['ops@ccm.example', 'two@ccm.example'] : []);
     assert.ok(billingNotices.every(({ noticeKind }) => noticeKind === notice));
   }
 });
