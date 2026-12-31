@@ -418,8 +418,13 @@ needs: Functions × 2 copies (the new one beside the old one) × 2 (half of the 
 visitors). For 216 Functions that is 864 CPUs. Google's default is 200.
 
 - The limit is high enough: one batch for each kind of Function, so three batches.
-- The limit is lower, or the script cannot read it: 10 Functions at a time (`BATCH_FUNCTIONS`). The
-  log says so in one line. Recovery always goes 10 at a time.
+- The first attempt on a verified empty project also goes in one batch per kind when the limit is
+  at least 250 CPUs and one copy of every Function fits in 90% of the limit.
+- For other empty projects, the first attempt can use batches of up to 40 for the first 90% of its
+  CPU quota when at least 20 CPUs remain after that allowance. At 200 CPUs, that is the first 180
+  Functions. It then uses batches of 10 while earlier copies can still be warm.
+- Ordinary deploys with a lower limit and deploys that cannot read it use 10 Functions at a time
+  (`BATCH_FUNCTIONS`). Recovery always goes 10 at a time. The log reports the batch size.
 
 To raise the limit, the project owner asks Google in the console: **IAM & Admin → Quotas & System
 Limits**, service **Cloud Run Admin API**, **Total CPU allocation, in milli vCPU, per project per

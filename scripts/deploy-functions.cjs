@@ -22,8 +22,11 @@
  * of them at once used up the project's Cloud Run CPU limit, so visitors got
  * 503s (#2294). So the first attempt reads that limit. When it is at least
  * neededCpus(), the deploy goes in one batch for each deployOrder. When it is
- * lower or cannot be read, and in every recovery, it goes BATCH_FUNCTIONS
- * functions at a time. Each batch is one CLI child, which returns only when
+ * lower, a verified-empty bootstrap can use larger batches for its first
+ * 90% of the CPU limit, or one batch per kind if that fits and the limit is
+ * at least 250 CPUs. It then returns to BATCH_FUNCTIONS if work remains. Other deploys
+ * use BATCH_FUNCTIONS when the limit is too low, cannot be read, or recovery
+ * is running. Each batch is one CLI child, which returns only when
  * its functions' new revisions are ready, and the next batch starts then.
  * Background functions go first, then scheduled and queued work, then the
  * functions people call, so a document a new caller writes is read by new
@@ -100,6 +103,10 @@ const RECOVERY_DEADLINE_MS = 30 * 60_000;
 // in a child and across children (createDeployRunner), so at most 40 land in
 // any 60 s and 67 in any 100 s, under v2's 60/60 s per region and v1's 80/100 s.
 const BATCH_FUNCTIONS = 10;
+// A first create starts one copy. Limit the larger groups to 90% of the CPU
+// quota, then use normal groups while earlier copies are still warm.
+const INITIAL_BATCH_FUNCTIONS = 40;
+const INITIAL_WIDE_CPU_LIMIT = 250;
 // For a moment each function runs its new copy beside the old one, one CPU
 // each, and copies stay for about 15 minutes. The deploy may use half of the
 // limit; the other half stays free for visitors.
@@ -298,9 +305,9 @@ async function readCpuLimit(projectId, region, {
   return milliCpus / 1000;
 }
 
-/** @returns {Promise<number>} how many functions one batch may hold on this site */
-async function batchSize({ projectId, localFunctions, targets, readLimit, log }) {
-  if (targets) return BATCH_FUNCTIONS;
+/** @returns {Promise<{ size: number, initialCreates?: number }>} the batch limits for this attempt */
+async function batchLimits({ projectId, localFunctions, targets, readLimit, log, emptyBootstrap = false }) {
+  if (targets) return { size: BATCH_FUNCTIONS };
   const needed = neededCpus(localFunctions.length);
   const small = `deploying ${BATCH_FUNCTIONS} functions at a time`;
   const regions = [...new Set(localFunctions.flatMap((fn) => fn.regions ?? []))];
@@ -308,12 +315,23 @@ async function batchSize({ projectId, localFunctions, targets, readLimit, log })
     const limits = await Promise.all(regions.map((region) => readLimit(projectId, region)));
     const limit = Math.min(...limits);
     const wide = regions.length > 0 && limit >= needed;
+    if (emptyBootstrap && regions.length > 0 && !wide) {
+      const initialCreates = Math.floor(limit * 0.9);
+      if (limit >= INITIAL_WIDE_CPU_LIMIT && initialCreates >= localFunctions.length) {
+        log.log(`deploy-functions: the empty site's CPU limit is ${limit}; creating one batch for each kind of function`);
+        return { size: Infinity };
+      }
+      if (limit - initialCreates >= 2 * BATCH_FUNCTIONS) {
+        log.log(`deploy-functions: the empty site's CPU limit is ${limit}; creating the first ${initialCreates} in batches of up to ${INITIAL_BATCH_FUNCTIONS}, then up to ${BATCH_FUNCTIONS} at a time`);
+        return { size: INITIAL_BATCH_FUNCTIONS, initialCreates };
+      }
+    }
     log.log(`deploy-functions: the site's CPU limit is ${limit}, and ${localFunctions.length} functions in large batches need ${needed}; `
       + (wide ? 'deploying in one batch for each kind of function' : small));
-    return wide ? Infinity : BATCH_FUNCTIONS;
+    return { size: wide ? Infinity : BATCH_FUNCTIONS };
   } catch (error) {
     log.log(`deploy-functions: could not read the site's CPU limit (${error.status ?? error.name}); ${small}`);
-    return BATCH_FUNCTIONS;
+    return { size: BATCH_FUNCTIONS };
   }
 }
 
@@ -683,10 +701,10 @@ async function deployAttempt({
     const remaining = localFunctions.filter((fn) => (!targets || targets.has(fn.id)) && !planned.has(fn.id));
     const kind = targets ? 'recovery group' : 'batch';
     const kinds = targets ? 'recovery groups' : 'batches';
-    const size = await batchSize({ projectId, localFunctions, targets, readLimit, log });
+    const limits = await batchLimits({ projectId, localFunctions, targets, readLimit, log });
     let batches;
     try {
-      batches = planFunctionBatches(remaining, config, size, localFunctions);
+      batches = planFunctionBatches(remaining, config, limits, localFunctions);
     } catch (error) {
       log.error(diagnosticFailure(`deploy-functions: could not plan the ${kinds}`, targets ? 'recovery-plan' : 'batch-plan', error));
       return { code: 1 };
@@ -731,13 +749,14 @@ async function deployAttempt({
  * functions, and reject a selector that would also reach another
  * function in `allFunctions` and so leave its batch.
  */
-function planFunctionBatches(localFunctions, config, size, allFunctions = localFunctions) {
+function planFunctionBatches(localFunctions, config, { size, initialCreates = Infinity }, allFunctions = localFunctions) {
   const batches = [];
   let batch = { selectors: [], filters: [], ids: [] };
   const order = (fn) => fn.deployOrder ?? 2;
   const sorted = [...localFunctions].sort((a, b) => (order(a) - order(b)) || a.id.localeCompare(b.id));
   let previous;
-  for (const fn of sorted) {
+  let maxSize = Math.min(size, initialCreates);
+  for (const [index, fn] of sorted.entries()) {
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,62}$/.test(fn.id) || !fn.regions?.length) {
       throw Object.assign(new Error('every initial function must have a valid id and literal regions'), {
         code: 'FUNCTIONS_INITIAL_REGIONS', functionId: fn.id,
@@ -754,9 +773,10 @@ function planFunctionBatches(localFunctions, config, size, allFunctions = localF
     // batch must end where the order changes.
     const orderChanged = size > BATCH_FUNCTIONS && previous && order(previous) !== order(fn);
     previous = fn;
-    if (batch.ids.length >= size || orderChanged) {
+    if (batch.ids.length >= maxSize || orderChanged) {
       batches.push(batch);
       batch = { selectors: [], filters: [], ids: [] };
+      maxSize = index < initialCreates ? Math.min(size, initialCreates - index) : BATCH_FUNCTIONS;
     }
     batch.selectors.push(`functions:${functionSelector(fn.id, config)}`);
     batch.filters.push(...filters);
@@ -767,7 +787,7 @@ function planFunctionBatches(localFunctions, config, size, allFunctions = localF
 }
 
 /**
- * A new site creates its functions in the same batches, with --force for
+ * A new site creates its functions in batches, with --force for
  * their new retry and cleanup policies. Before each later batch, the
  * inventory must show none of its targets, so force only ever creates.
  */
@@ -776,7 +796,8 @@ async function deployInitialFunctions({ projectId, targets, discoverFunctions, r
   let batches;
   try {
     localFunctions = await discoverFunctions(projectId);
-    batches = planFunctionBatches(localFunctions, readConfig(), await batchSize({ projectId, localFunctions, targets, readLimit, log }));
+    const limits = await batchLimits({ projectId, localFunctions, targets, readLimit, log, emptyBootstrap: true });
+    batches = planFunctionBatches(localFunctions, readConfig(), limits);
   } catch (error) {
     log.error(diagnosticFailure('deploy-functions: could not plan the initial functions', 'pre-deploy-discovery', error));
     return { code: 1 };
