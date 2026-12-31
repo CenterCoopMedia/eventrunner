@@ -72,16 +72,15 @@ function writeQueue(fetch, interval, now, wait) {
 }
 
 function createGoogleFetch(fetch, {
-  functionsOrigins,
+  functionsOrigins = [],
   runOrigin,
   now = () => performance.now(),
   wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
   log = console,
 } = {}) {
   const functionsWrites = writeQueue(fetch, WRITE_INTERVAL_MS, now, wait);
-  const runWrites = writeQueue(fetch, RUN_WRITE_INTERVAL_MS, now, wait);
   const queues = new Map(functionsOrigins.map((origin) => [new URL(origin).origin, functionsWrites]));
-  queues.set(new URL(runOrigin).origin, runWrites);
+  if (runOrigin) queues.set(new URL(runOrigin).origin, writeQueue(fetch, RUN_WRITE_INTERVAL_MS, now, wait));
 
   return async function googleFetch(resource, options) {
     const url = new URL(typeof resource === 'string' || resource instanceof URL ? resource : resource.url);

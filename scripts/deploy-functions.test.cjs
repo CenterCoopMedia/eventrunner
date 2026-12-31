@@ -1233,6 +1233,7 @@ test('a batch skips the unchanged functions its selectors name, as a full deploy
 test('only an unforced batch asks the CLI child to skip unchanged functions', async () => {
   const envs = [];
   const run = createDeployRunner({
+    prepare: () => {},
     now: () => 0,
     wait: async () => {},
     spawn: (executable, argv, options) => { envs.push(options.env); return { status: 0 }; },
