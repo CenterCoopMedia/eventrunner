@@ -12,8 +12,9 @@ const quiet = { warn() {} };
 test('function lifecycle writes and invoker writes share one Cloud Run budget', async () => {
   let clock = 0;
   const writes = [];
-  const paced = createGoogleFetch(async (url, options) => {
-    writes.push({ url, options, at: clock });
+  const paced = createGoogleFetch(async (url) => {
+    const { origin, pathname } = new URL(url);
+    writes.push({ origin, pathname, at: clock });
     return new Response('{}');
   }, { ...PACING, now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
   const requests = Array.from({ length: 140 }, (_, index) => [
@@ -24,8 +25,8 @@ test('function lifecycle writes and invoker writes share one Cloud Run budget', 
   ]).flat();
   await Promise.all(requests);
   assert.equal(writes.length, 280);
-  const functions = writes.filter(({ url }) => url.startsWith(FUNCTIONS));
-  const run = writes.filter(({ url }) => url.startsWith(RUN) || url.startsWith(`${FUNCTIONS}/v2/`));
+  const functions = writes.filter(({ origin }) => origin === FUNCTIONS);
+  const run = writes.filter(({ origin, pathname }) => origin === RUN || (origin === FUNCTIONS && pathname.startsWith('/v2/')));
   for (const [group, spacing, minuteLimit] of [[functions, 1850, 33], [run, 1500, 40]]) {
     for (let index = 1; index < group.length; index += 1) {
       assert.ok(group[index].at - group[index - 1].at >= spacing);
@@ -78,7 +79,7 @@ test('a function quota response pauses its waiting writes without holding up Clo
   let rejectQuota;
   const pending = new Promise((resolve) => { rejectQuota = resolve; });
   const paced = createGoogleFetch(async (url) => {
-    if (url.startsWith(RUN)) return new Response('{}');
+    if (new URL(url).origin === RUN) return new Response('{}');
     starts.push(clock);
     return starts.length === 1 ? pending : new Response('{}');
   }, { ...PACING, now: () => clock,
@@ -116,7 +117,7 @@ test('a function creation quota refusal pauses direct Cloud Run writes', async (
   const starts = [];
   const paced = createGoogleFetch(async (url) => {
     starts.push(clock);
-    return new Response('{}', { status: url.startsWith(FUNCTIONS) ? 429 : 200 });
+    return new Response('{}', { status: new URL(url).origin === FUNCTIONS ? 429 : 200 });
   }, { ...PACING, now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
   const refused = await paced(`${FUNCTIONS}/v2/projects/demo/locations/us-central1/functions`, { method: 'POST' });
   assert.equal(refused.status, 429);
