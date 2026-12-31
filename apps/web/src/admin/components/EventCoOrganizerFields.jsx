@@ -38,7 +38,7 @@ export default function EventCoOrganizerFields({ coOrganizers, onChange, errorFo
             return (
               <li key={index} className="flex flex-col gap-sm">
                 <div className="flex items-end gap-xs">
-                  <div className="min-w-0 flex-1"><TextField label="Organization name" {...field('name')} required /></div>
+                  <div className="min-w-0 flex-1"><TextField label="Organization name" autoCapitalize="words" {...field('name')} required /></div>
                   <span data-remove-co-organizer=""><RemoveItemButton name={`Remove ${entry.name.trim() || `co-organizer ${index + 1}`}`} onClick={() => remove(index)} /></span>
                 </div>
                 <TextField label="Website" inputMode="url" {...field('website')} />

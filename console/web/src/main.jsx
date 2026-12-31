@@ -11,3 +11,6 @@ createRoot(document.getElementById('root')).render(
     <App />
   </StrictMode>,
 );
+
+// Not part of the first load. A paste works without it; only the message is missing.
+import('shared/pasteLimit').then((paste) => paste.startPasteLimitMessages()).catch(() => {});

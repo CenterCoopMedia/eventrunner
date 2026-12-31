@@ -128,8 +128,8 @@ function ConvertToDrafts({ pitch, call, disabled, onConverted, onUnsaved, onBusy
                   <p className="text-admin-sm text-admin-ink-secondary">Already a speaker: {speaker.displayName}.</p>
                 ) : (
                   <div className="planner-fields grid gap-sm sm:grid-cols-2">
-                    <TextField label={`${label} first name`} value={names[index][0]} onChange={(value) => setName(index, 0, value)} required maxLength={100} />
-                    <TextField label={`${label} last name`} value={names[index][1]} onChange={(value) => setName(index, 1, value)} required maxLength={100} />
+                    <TextField label={`${label} first name`} autoCapitalize="words" value={names[index][0]} onChange={(value) => setName(index, 0, value)} required maxLength={100} />
+                    <TextField label={`${label} last name`} autoCapitalize="words" value={names[index][1]} onChange={(value) => setName(index, 1, value)} required maxLength={100} />
                   </div>
                 )}
               </li>

@@ -524,6 +524,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         <div className="grid gap-sm sm:grid-cols-2">
           <TextField
             label="First name"
+            autoCapitalize="words"
             value={form.firstName}
             onChange={(value) => set({ firstName: value })}
             error={errorFor('firstName')}
@@ -531,6 +532,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
           />
           <TextField
             label="Last name"
+            autoCapitalize="words"
             value={form.lastName}
             onChange={(value) => set({ lastName: value })}
             error={errorFor('lastName')}
@@ -555,17 +557,22 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
             value={form.slug}
             onChange={(value) => set({ slug: value })}
             error={errorFor('slug')}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
           />
         ) : null}
         <div className="planner-fields grid gap-sm sm:grid-cols-2">
           <TextField
             label="Job title"
+            autoCapitalize="words"
             value={form.jobTitle}
             onChange={(value) => set({ jobTitle: value })}
             error={errorFor('jobTitle')}
           />
           <TextField
             label="Organization"
+            autoCapitalize="words"
             value={form.organization}
             onChange={(value) => set({ organization: value })}
             error={errorFor('organization')}

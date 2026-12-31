@@ -64,6 +64,10 @@ function describedBy(id, hint, error) {
 }
 
 /**
+ * A field leaves the visitor's keyboard alone unless its caller says so:
+ * Android reads autocomplete="off" as "no suggestions", and some keyboards
+ * then drop autocorrect and voice typing too.
+ *
  * @param {{ path: string, label: string, value: string, onChange: (value: string) => void,
  *   error?: string, hint?: string, type?: string, multiline?: boolean,
  *   autoComplete?: string, inputMode?: string, maxLength?: number, enterKeyHint?: string,
@@ -71,7 +75,7 @@ function describedBy(id, hint, error) {
  */
 export function TextField({
   path, label, value, onChange, error, hint, type = 'text', multiline = false,
-  autoComplete = 'off', inputMode, maxLength = 1000, className = '',
+  autoComplete, inputMode, maxLength = 1000, className = '',
   enterKeyHint, autoCapitalize, spellCheck,
 }) {
   const id = fieldId(path);

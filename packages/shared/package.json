@@ -89,6 +89,7 @@
     "./consoleRequest": { "require": "./src/consoleRequest.cjs", "import": "./src/consoleRequest.mjs" },
     "./webVitals": { "require": "./src/webVitals.cjs", "import": "./src/webVitals.mjs" },
     "./recentMessages": { "require": "./src/recentMessages.mjs", "import": "./src/recentMessages.mjs" },
+    "./pasteLimit": { "require": "./src/pasteLimit.mjs", "import": "./src/pasteLimit.mjs" },
     "./contentLanguages": { "require": "./src/contentLanguages.cjs", "import": "./src/contentLanguages.mjs" },
     "./builtInSpanish": { "require": "./src/builtInSpanish.cjs", "import": "./src/builtInSpanish.mjs" },
     "./dayLabel": { "require": "./src/dayLabel.cjs", "import": "./src/dayLabel.mjs" },

@@ -265,6 +265,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       'shared/ticketCommerce',
       'shared/ticketDays',
       'shared/recentMessages',
+      'shared/pasteLimit',
       'shared/webVitals',
       'shared/contentLanguages',
       'shared/builtInSpanish',

@@ -460,6 +460,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
 
         <TextField
           label="Name"
+          autoCapitalize="words"
           value={form.name}
           onChange={(value) => {
             set('name', value);
@@ -480,6 +481,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
               set('slug', value);
             }}
             error={errorFor('slug')}
+            autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
             className="font-admin-data"

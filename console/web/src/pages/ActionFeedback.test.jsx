@@ -39,7 +39,7 @@ describe('Console action feedback and recovery', () => {
     const website = await screen.findByLabelText('Website (optional)');
     fireEvent.change(website, { target: { value: 'https://edited.example.test' } });
     fireEvent.click(screen.getByRole('link', { name: 'Close setup' }));
-    expect(website).toBeDisabled();
+    expect(website).toBeEnabled();
     expect(screen.queryByText('Status page')).not.toBeInTheDocument();
     await act(async () => save.reject(new Error('Connection interrupted. Try again.')));
     expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. Connection interrupted.');

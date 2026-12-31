@@ -83,10 +83,10 @@ export default function EventStep({ value, errors, onChange, answers }) {
     <div className="stack">
       <p className="lead">Add the event details your attendees will see.</p>
       <TextField path="event.name" label="Event name" hint="For example, 2027 Local News Summit"
-        enterKeyHint="next"
+        enterKeyHint="next" autoCapitalize="words"
         value={value.name} onChange={set('name')} error={errors['event.name']} />
       <TextField path="event.shortName" label="Short name" hint="Used in email subjects. For example, News Summit"
-        enterKeyHint="next"
+        enterKeyHint="next" autoCapitalize="words"
         value={value.shortName} onChange={set('shortName')} error={errors['event.shortName']} />
       <TextField path="event.tagline" label="One-line description (optional)"
         enterKeyHint="next"
@@ -113,11 +113,12 @@ export default function EventStep({ value, errors, onChange, answers }) {
       <section aria-labelledby="venue-title" className="stack">
         <h2 id="venue-title">Venue (optional)</h2>
         <TextField path="event.venue.name" label="Venue name" value={value.venue.name}
-          enterKeyHint="next"
+          enterKeyHint="next" autoCapitalize="words"
           onChange={setVenue('name')} error={errors['event.venue.name']} />
         {answers.organization.address.trim() ? <p><button type="button" className="button"
           onClick={() => setVenue('address')(answers.organization.address)}>Use organization mailing address</button></p> : null}
-        <TextField path="event.venue.address" label="Venue address" multiline value={value.venue.address}
+        <TextField path="event.venue.address" label="Venue address" multiline
+          autoComplete="section-venue street-address" autoCapitalize="words" value={value.venue.address}
           onChange={setVenue('address')} error={errors['event.venue.address']} />
       </section>
     </div>

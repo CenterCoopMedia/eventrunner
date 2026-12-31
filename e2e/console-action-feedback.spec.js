@@ -423,7 +423,7 @@ test('setup Leave retains a failed save and retries only the waiting answers', a
   await page.goto(`${origin}${APP_PATH}/organization`);
   await page.getByLabel('Website (optional)').fill('https://updated.example.test');
   await page.getByRole('link', { name: 'Close setup' }).click();
-  await expect(page.getByLabel('Website (optional)')).toBeDisabled();
+  await expect(page.getByLabel('Website (optional)')).toBeEnabled();
   await expect(page).toHaveURL(`${origin}${APP_PATH}/organization`);
   pending.resolve();
   await expect(page.getByRole('alert')).toContainText('Not saved. Your changes could not be saved.');

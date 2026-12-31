@@ -55,6 +55,7 @@ export default function InvoiceDetailsFields({
             </div>
             <TextField
               label="Name to bill"
+              autoCapitalize="words"
               value={form.billTo.name}
               onChange={(value) => setBillTo({ name: value })}
               error={errorFor('billTo.name')}
@@ -63,6 +64,7 @@ export default function InvoiceDetailsFields({
             />
             <TextField hint="Optional. The person at the billed organization who handles this invoice."
               label="Contact name"
+              autoCapitalize="words"
               value={form.billTo.contactName}
               onChange={(value) => setBillTo({ contactName: value })}
               error={errorFor('billTo.contactName')}

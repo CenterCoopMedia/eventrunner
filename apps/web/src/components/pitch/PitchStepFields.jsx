@@ -84,10 +84,10 @@ function PresenterFields({ draft, edit, errors, options, text, email }) {
             onRemove={(id) => edit('presenters')(draft.presenters.filter((row) => row.id !== id))}
             renderRow={(row, index) => (
               <div className="grid gap-md sm:grid-cols-2">
-                <TextField label={text(`Co-presenter ${index + 1} name`, `Nombre de ponente ${index + 1}`)} required maxLength={120} value={row.name} onChange={(name) => update(row.id, { name })} error={errors[`presenters.${index}.name`]} />
+                <TextField label={text(`Co-presenter ${index + 1} name`, `Nombre de ponente ${index + 1}`)} autoCapitalize="words" required maxLength={120} value={row.name} onChange={(name) => update(row.id, { name })} error={errors[`presenters.${index}.name`]} />
                 <TextField label={text(`Co-presenter ${index + 1} email`, `Correo electrónico de ponente ${index + 1}`)} required type="email" maxLength={254} value={row.email} onChange={(value) => update(row.id, { email: value })} error={errors[`presenters.${index}.email`]} />
-                <TextField label={text(`Co-presenter ${index + 1} organization (optional)`, `Organización de ponente ${index + 1} (opcional)`)} maxLength={200} value={row.organization} onChange={(organization) => update(row.id, { organization })} />
-                <TextField label={text(`Co-presenter ${index + 1} role (optional)`, `Cargo de ponente ${index + 1} (opcional)`)} maxLength={120} value={row.role} onChange={(role) => update(row.id, { role })} />
+                <TextField label={text(`Co-presenter ${index + 1} organization (optional)`, `Organización de ponente ${index + 1} (opcional)`)} autoCapitalize="words" maxLength={200} value={row.organization} onChange={(organization) => update(row.id, { organization })} />
+                <TextField label={text(`Co-presenter ${index + 1} role (optional)`, `Cargo de ponente ${index + 1} (opcional)`)} autoCapitalize="words" maxLength={120} value={row.role} onChange={(role) => update(row.id, { role })} />
               </div>
             )}
           />

@@ -105,7 +105,8 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
   const [preset, setPreset] = useState(null);
   const presetStep = useRef(null);
   const [navigating, setNavigating] = useState(false);
-  const navigationPending = useRef(false);
+  // The move that waits for a save, or null.
+  const pendingMove = useRef(null);
   const actionArea = useRef(null);
   const saveMessage = useRef(null);
   const recoveryPending = useRef(false);
@@ -202,15 +203,16 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
   // Next checks the latest server errors after saving. Returning to Review
   // skips validation but keeps an answer here until the server saves it.
   const go = useCallback(async (target, action = 'next') => {
-    if (navigationPending.current) return;
-    navigationPending.current = true;
+    if (pendingMove.current) return;
+    const move = {};
+    pendingMove.current = move;
     setNavigating(true);
     if (preset?.visit === location.key && preset.step === step?.id && (action === 'next' || action === 'review')) {
       onChange(preset.answers);
     }
-    setPreset(null);
     const saved = await flush();
-    navigationPending.current = false;
+    if (pendingMove.current !== move) return;
+    pendingMove.current = null;
     setNavigating(false);
     if (!saved) {
       // A top step link can be far from the save result on a long form.
@@ -232,6 +234,15 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
     }
     navigate(target);
   }, [flush, onChange, navigate, orgId, appId, step, preset, location.key]);
+
+  // The fields stay usable while a move waits for its save, because a disabled
+  // field drops the focus and a phone then opens no keyboard. Going back to a
+  // field means the reader is not done here, so the move is called off.
+  function stayHere(event) {
+    if (!pendingMove.current || !event.target.closest('input, textarea, select, button, a, label')) return;
+    pendingMove.current = null;
+    setNavigating(false);
+  }
 
   const stepErrors = useMemo(() => (app && step ? errorsOfStep(app.errors, step.id) : {}), [app, step]);
 
@@ -281,7 +292,8 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
         </div>
         {error ? <ActionFeedback kind="error"><p>{error}</p><IconControl icon="refresh" label="Reload setup" busy={reading} onClick={retryRead} /></ActionFeedback> : null}
         {View && showAll ? <Problems fields={shownErrors} orgId={orgId} appId={appId} fromReview={fromReview} here={step.id} /> : null}
-        <fieldset disabled={navigating || signingOut || recovering} className="console-feedback-fields">
+        <fieldset disabled={signingOut || recovering} className="console-feedback-fields"
+          onFocus={stayHere} onInput={stayHere} onClick={stayHere}>
         {View ? (
           <form id={formId} noValidate onSubmit={(event) => { event.preventDefault(); if (continueStep) continueSetup(); }}>
           <KeptAnswer key={`${user?.uid}/${orgId}/${appId}/${step.id}`} scope={scope} step={step.id}

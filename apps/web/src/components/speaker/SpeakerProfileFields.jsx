@@ -4,6 +4,7 @@
 import SpeakerPhotoField from '../media/SpeakerPhotoField.jsx';
 import { usePublicLanguage } from '../../contexts/PublicLanguageContext.jsx';
 import { inputClass } from '../controlClasses.js';
+import { capitalsFor } from '../forms/publicForm.jsx';
 
 export const SPEAKER_STEPS = Object.freeze([
   { slug: 'about', title: 'About you', titleEs: 'Sobre ti' },
@@ -31,6 +32,7 @@ function TextInput({ id, label, value, onChange, hint, inputRef, invalid, descri
         aria-invalid={invalid ? 'true' : undefined}
         aria-describedby={[hintId, describedBy].filter(Boolean).join(' ') || undefined}
         autoComplete={autoComplete}
+        autoCapitalize={capitalsFor(autoComplete)}
         maxLength={maxLength}
       />
     </div>

@@ -11,7 +11,7 @@ export default function OrganizationStep({ value, errors, onChange, answers }) {
         path="organization.name"
         label="Organization name"
         autoComplete="organization"
-        enterKeyHint="next"
+        enterKeyHint="next" autoCapitalize="words"
         value={value.name}
         onChange={set('name')}
         error={errors['organization.name']}
@@ -33,7 +33,7 @@ export default function OrganizationStep({ value, errors, onChange, answers }) {
         label="Mailing address"
         hint="This address appears at the bottom of your event emails."
         multiline
-        autoComplete="street-address"
+        autoComplete="street-address" autoCapitalize="words"
         value={value.address}
         onChange={set('address')}
         error={errors['organization.address']}

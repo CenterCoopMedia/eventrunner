@@ -14,6 +14,7 @@ import './styles/schedule.css';
 import { initErrorReporting } from './lib/errorReporting.js';
 import { installChunkReload } from './lib/chunkReload.js';
 import { isRoutePrefetchPending } from './lib/routePage.jsx';
+import { startPasteLimitMessages } from 'shared/pasteLimit';
 import { startRecentMessages } from 'shared/recentMessages';
 import { initFieldVitals } from './lib/fieldVitals.js';
 import { fieldVitalsRoute } from './lib/fieldVitalsRoute.js';
@@ -38,6 +39,7 @@ if (!IS_DEMO) {
 
 // Recent warnings and errors ride along with a "Report a problem" report.
 startRecentMessages();
+startPasteLimitMessages();
 
 // Client-error telemetry (issue #10): on in production builds by
 // default, off in dev/emulator unless VITE_ENABLE_CLIENT_ERROR_REPORTING=true.
