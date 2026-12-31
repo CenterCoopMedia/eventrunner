@@ -365,7 +365,7 @@ test('with --commit, a site that serves another build fails the smoke test', asy
   t.mock.method(globalThis, 'fetch', async (url) => {
     const google = googleAnswer(url);
     if (google) return google;
-    if (url.startsWith(PUBLIC_URL)) reads.push(url);
+    if (new URL(url).origin === PUBLIC_URL) reads.push(url);
     if (url.endsWith('/version.json')) return Response.json({ commit });
     return new Response(url.endsWith('.js') ? 'export {}' : page);
   });
