@@ -42,7 +42,7 @@
   },
   "overrides": {
     "@firebase/firestore": {
-      "@grpc/grpc-js": "1.13.6"
+      "@grpc/grpc-js": "1.13.7"
     }
   },
   "engines": {
