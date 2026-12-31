@@ -67,7 +67,7 @@ const { siteAddress } = require('../console/functions/src/siteNames.cjs');
 const { internals: { WEBHOOK_EVENTS } } = require('../functions/src/ticketing/providers/stripe.cjs');
 const { internals: { stampVerification } } = require('./verify-sender-domain.cjs');
 const { internals: { stampWebhookRegistration } } = require('./register-ticketing-webhook.cjs');
-const { start: startIndexes, wait: waitForIndexes } = require('./firestore-indexes.cjs');
+const { start: startIndexes } = require('./firestore-indexes.cjs');
 const { trackContentVersions } = require('./track-content-versions.cjs');
 const { EMAIL_ADDRESS_RE } = require('shared/email');
 const { readLiveSiteSHA, readLiveState, siteHasSHA, sourceSHA } = require('./guard-deploy.cjs');
@@ -2456,14 +2456,6 @@ async function stepSeed(ctx) {
   // installs the version-aware writers before Hosting can serve the copy.
   if (ctx.createdFirestore && !event.exists) await trackContentVersions({ db });
   if (event.data()?.sender?.domainVerified !== true) {
-    // Publishing starter content queries revision history even before its
-    // first version. The deploy workflow waits for the rest before Functions.
-    const indexes = await waitForIndexes({
-      projectId: ctx.projectId,
-      declared: ['cmsVersionHistory (docPath ASCENDING, revision DESCENDING)'],
-      request: firestoreIndexRequest(ctx), sleep: ctx.deps.sleep, log: ctx.deps.log,
-    });
-    if (indexes !== 0) throw new Error('the Firestore indexes needed for site content are not ready');
     await noteDeployInputChange(ctx);
     const answers = toInitAnswers(frozen);
     if (answers.event.sender.email !== senderAddress(name)) throw new Error('the sender address does not match the web address');
@@ -2614,7 +2606,7 @@ const STEPS = orderedSteps([
   { id: 'project', label: 'Project, billing and APIs', run: stepProject,
     needs: [], supplies: ['project'] },
   { id: 'firebase', label: 'Firebase, database, storage and web app', run: stepFirebase,
-    needs: ['project'], supplies: ['firebase', 'firestore-indexes'] },
+    needs: ['project'], supplies: ['firebase'] },
   { id: 'web-address', label: 'Web address and DNS', run: stepWebAddress,
     needs: ['firebase'], supplies: ['hosting-address'] },
   { id: 'deploy-identity', label: 'Deploy account and permissions', run: stepDeployIdentity,
@@ -2628,7 +2620,7 @@ const STEPS = orderedSteps([
   { id: 'environment', label: 'Deploy settings', run: stepEnvironment,
     needs: ['firebase', 'deploy-account', 'ticket-provider'], supplies: ['deploy-settings'] },
   { id: 'seed', label: 'Site content and team', run: stepSeed,
-    needs: ['firebase', 'firestore-indexes', 'mail-provider', 'deploy-settings'], supplies: ['site-content'] },
+    needs: ['firebase', 'mail-provider', 'deploy-settings'], supplies: ['site-content'] },
   { id: 'full-deploy', label: 'Full deploy', run: stepFullDeploy,
     needs: ['deploy-settings', 'hosting-address', 'sign-in', 'site-content'], supplies: ['deployed-revision'] },
   { id: 'mail-webhooks', label: 'Email delivery updates', run: stepMailWebhooks,

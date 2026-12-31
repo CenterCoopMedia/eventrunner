@@ -116,12 +116,12 @@ function addedAccounts(existing, merged) {
  *
  * @param {{ db: object, store: object, collection: string, docs: object[],
  *           dryRun?: boolean, now?: () => number, force?: boolean,
- *           keepStored?: readonly string[] }} args
+ *           keepStored?: readonly string[], readHistoryRevision?: Function }} args
  * @returns {Promise<{ created: string[], refreshed: string[],
  *                     skipped: Array<{ id: string, reason: string }>, legalReopened: boolean }>}
  */
 async function seedCollection({
-  db, store, collection, docs, dryRun = false, now = Date.now, force = false, keepStored = [],
+  db, store, collection, docs, dryRun = false, now = Date.now, force = false, keepStored = [], readHistoryRevision,
 }) {
   const created = [];
   const refreshed = [];
@@ -181,7 +181,7 @@ async function seedCollection({
     // Seeds are published immediately: a fresh deployment whose pages sit
     // unpublished renders an empty site, and the operator's next step
     // (§5.1 step 5) is generating the build snapshot from PUBLISHED docs.
-    await store.publishDocs({ db, collection, docIds: toPublish, actor: SEED_ACTOR, now });
+    await store.publishDocs({ db, collection, docIds: toPublish, actor: SEED_ACTOR, now, readHistoryRevision });
     // A page publish holds in its own batch; releasing blocks whose section
     // is on again follows it, as in the CMS publish (functions publish.cjs).
     if (collection === 'cmsPages') await syncSectionContent({ db });
