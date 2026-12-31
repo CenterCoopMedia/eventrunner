@@ -1240,6 +1240,26 @@ test('successful Postmark verification replies finish the email step without ano
   assert.deepEqual(waits, [15_000, 15_000]);
 });
 
+test('the email step checks again while Postmark still needs to verify the return path', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  const waits = [];
+  let checks = 0;
+  fake.deps.sleep = async (duration) => { waits.push(duration); };
+  fake.deps.fetch = async (url, init) => {
+    const response = await fetch(url, init);
+    if (url.endsWith('/verifyReturnPath')) checks += 1;
+    if (checks < 2 && url.includes('api.postmarkapp.com/domains/5')) {
+      return answer({ ...await response.json(), ReturnPathDomainVerified: false });
+    }
+    return response;
+  };
+
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(checks, 2);
+  assert.deepEqual(waits, [5_000, 15_000, 15_000]);
+});
+
 test('a Hosting read failure during the first deploy leaves the certificate check for later', async () => {
   const fake = setup();
   const fetch = fake.deps.fetch;
