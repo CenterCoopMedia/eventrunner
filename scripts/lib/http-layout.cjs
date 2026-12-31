@@ -2,7 +2,8 @@
 
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const { apiPath, callbackEndpoints, directBrowserEndpoints, layout, routesFile } = require('../../functions/src/core/httpLayout.json');
+const { apiPath, callbackEndpoints, directBrowserEndpoints, directLayout, layout, routesFile } = require('../../functions/src/core/httpLayout.json');
+const functionModules = require('../../functions/src/core/functionModules.json');
 const { PRIVATE_ADDRESS_FUNCTIONS } = require('../../packages/shared/src/privateAddresses.cjs');
 
 const functionId = /^[a-z][a-z0-9_-]{0,62}$/i;
@@ -15,18 +16,25 @@ const directOnly = new Set([
 
 function readHttpRoutes(setting, serialized) {
   if (!setting) return null;
-  if (setting !== layout) throw new Error('Unknown site HTTP layout.');
+  if (setting !== layout && setting !== directLayout) throw new Error('Unknown site HTTP layout.');
   let routes;
   try {
     routes = JSON.parse(serialized);
   } catch {
-    throw new Error('The grouped HTTP layout needs its generated route map.');
+    throw new Error('The HTTP layout needs its generated route map.');
   }
   if (!routes || Array.isArray(routes) || typeof routes !== 'object' || !Object.keys(routes).length
       || Object.entries(routes).some(([name, id]) => !functionId.test(name) || typeof id !== 'string' || !functionId.test(id))) {
     throw new Error('The grouped HTTP route map has invalid function names.');
   }
+  if (setting === directLayout && Object.entries(routes).some(([name, id]) => name !== id)) {
+    throw new Error('The direct HTTP layout needs direct service IDs.');
+  }
   return routes;
+}
+
+function deploymentFunctionIds(routes) {
+  return [...new Set(Object.keys(functionModules).map((name) => routes?.[name] ?? name))].sort();
 }
 
 function httpRoutesFromFile(setting, file = path.join(__dirname, '..', '..', 'functions', routesFile)) {
@@ -41,7 +49,7 @@ function functionAddress({ projectId, region = 'us-central1', name, routes }) {
 }
 
 function callbackAddress({ projectId, region, name, httpLayout }) {
-  if (httpLayout && (httpLayout !== layout || !callbackEndpoints.includes(name))) {
+  if (httpLayout && ((httpLayout !== layout && httpLayout !== directLayout) || !callbackEndpoints.includes(name))) {
     throw new Error(`No registered callback address for ${name} in this HTTP layout.`);
   }
   return functionAddress({ projectId, region, name });
@@ -56,8 +64,8 @@ function browserAddress({ publicUrl, hostingSite, routes, name, region, projectI
   return functionAddress({ projectId, region, name, routes });
 }
 
-function webRoutingEnv(routes, hostingSite) {
-  if (!routes) return {};
+function webRoutingEnv(routes, hostingSite, setting = layout) {
+  if (!routes || setting === directLayout) return {};
   if (!/^[a-z0-9-]+$/.test(hostingSite || '')) throw new Error('A Hosting site is required for the grouped HTTP layout.');
   const direct = Object.fromEntries(directBrowserEndpoints.map((name) => {
     if (!Object.hasOwn(routes, name)) throw new Error(`No route for ${name}.`);
@@ -89,4 +97,4 @@ function patchHostingRoutes(config, region, routes) {
   };
 }
 
-module.exports = { browserAddress, callbackAddress, functionAddress, httpRoutesFromFile, patchHostingRoutes, readHttpRoutes, webRoutingEnv };
+module.exports = { browserAddress, callbackAddress, deploymentFunctionIds, functionAddress, httpRoutesFromFile, patchHostingRoutes, readHttpRoutes, webRoutingEnv };

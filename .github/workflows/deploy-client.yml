@@ -177,6 +177,7 @@ jobs:
           EVENT_OTP_SEND_CEILING_PER_HOUR: ${{ vars.EVENT_OTP_SEND_CEILING_PER_HOUR }}
           EVENT_SITE_PUBLISHER_ENABLED: ${{ vars.EVENT_SITE_PUBLISHER_ENABLED }}
           EVENT_HTTP_LAYOUT: ${{ vars.EVENT_HTTP_LAYOUT }}
+          FUNCTION_DEPLOY_IDS: ${{ needs.shared.outputs.function-ids }}
         run: node scripts/functions-changed.cjs
       - name: Compare the Firestore indexes with the deployed ones
         id: indexes
@@ -191,6 +192,8 @@ jobs:
     environment:
       name: ${{ inputs.client }}
       deployment: false
+    outputs:
+      function-ids: ${{ steps.http-layout.outputs.function-ids }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -217,6 +220,7 @@ jobs:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/check-deploy-identity.cjs
       - name: Generate the grouped HTTP route map
+        id: http-layout
         if: vars.EVENT_HTTP_LAYOUT != ''
         env:
           EVENT_HTTP_LAYOUT: ${{ vars.EVENT_HTTP_LAYOUT }}

@@ -8,7 +8,7 @@ const { EVENT_FIREBASE_REGION, EVENT_HTTP_LAYOUT, EVENT_HOSTING_SITE } = process
 const routes = httpRoutesFromFile(EVENT_HTTP_LAYOUT);
 
 if (mode === 'web-env') {
-  const settings = webRoutingEnv(routes, EVENT_HOSTING_SITE);
+  const settings = webRoutingEnv(routes, EVENT_HOSTING_SITE, EVENT_HTTP_LAYOUT);
   for (const [key, value] of Object.entries(settings)) process.stdout.write(`${key}=${value}\n`);
 } else if (mode === 'hosting' && file) {
   const config = JSON.parse(readFileSync(file, 'utf8'));

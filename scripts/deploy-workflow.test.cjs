@@ -80,6 +80,15 @@ test('the shared and Functions jobs generate the same grouped route map from the
   assert.deepEqual(routes, routeMap(runtime));
 });
 
+test('the settings check uses the function list produced by the same job as the route map', () => {
+  const { jobs } = require('js-yaml').load(workflow);
+  const generation = jobs.shared.steps.find(({ name }) => name === 'Generate the grouped HTTP route map');
+  const changes = jobs.changes.steps.find(({ id }) => id === 'changed');
+  assert.ok(jobs.changes.needs.includes('shared'));
+  assert.equal(jobs.shared.outputs['function-ids'], `\${{ steps.${generation.id}.outputs.function-ids }}`);
+  assert.equal(changes.env.FUNCTION_DEPLOY_IDS, '${{ needs.shared.outputs.function-ids }}');
+});
+
 test('deploy validation receives the selected client, not a project id', () => {
   const validation = step('Validate Tier A environment (ADR 0001, decision 2) before touching GCP');
   assert.match(validation, /EVENT_DEPLOY_CLIENT: \$\{\{ inputs\.client \}\}/);

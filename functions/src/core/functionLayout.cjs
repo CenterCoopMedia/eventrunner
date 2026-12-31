@@ -38,14 +38,14 @@ function profile(endpoint) {
   return JSON.stringify(ordered({ ...settings, secretEnvironmentVariables: bindings }));
 }
 
-function buildFunctionLayout(exports) {
+function buildFunctionLayout(exports, { grouped = true } = {}) {
   const routes = {};
   const pools = new Map();
   for (const name of Object.keys(exports).sort()) {
     const endpoint = exports[name].__endpoint;
     if (endpoint?.platform !== 'gcfv2' || !endpoint.httpsTrigger) continue;
     routes[name] = name;
-    if (DEDICATED.has(name)) continue;
+    if (!grouped || DEDICATED.has(name)) continue;
     const key = profile(endpoint);
     if (!pools.has(key)) pools.set(key, []);
     pools.get(key).push(name);
