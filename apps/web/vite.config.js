@@ -335,7 +335,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
   },
   test: {
     environment: 'jsdom',
-    setupFiles: ['./src/test/setup.js'],
+    setupFiles: ['./src/test/stayLocal.js', './src/test/setup.js'],
     css: false,
     // Locally, half the cores. A worker per core left full-admin tests
     // about three times slower than alone, past their one-second waits and

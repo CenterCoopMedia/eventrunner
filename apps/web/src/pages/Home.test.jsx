@@ -82,6 +82,7 @@ vi.mock('../contexts/ContentContext.jsx', () => ({
 
 import Home from './Home.jsx';
 import AuthContext from '../contexts/AuthContext.jsx';
+import { stubManifests } from '../test/imageSizeManifests.js';
 
 describe('Latest updates on Home', () => {
   beforeEach(() => {
@@ -1314,6 +1315,7 @@ describe('Home in the centered look (issue 2055)', () => {
   });
 
   it('keeps no empty room for a logo in a card, and the plain wall keeps its frame', () => {
+    stubManifests({});
     organizationsData = [
       { id: 'one', name: 'First Supporter', tier: 'Gold', visible: true, logoPath: 'cms-images/a1/one.png' },
       { id: 'two', name: 'Second Supporter', tier: 'Gold', visible: true },

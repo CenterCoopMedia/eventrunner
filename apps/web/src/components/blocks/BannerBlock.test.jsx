@@ -1,8 +1,12 @@
 // BannerBlock draws the home hero's look inside any page section (#1453).
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import BannerBlock from './BannerBlock.jsx';
+import { stubManifests } from '../../test/imageSizeManifests.js';
+
+// No picture here has a size manifest.
+beforeEach(() => { stubManifests({}); });
 
 const BANNER = {
   blockType: 'banner',

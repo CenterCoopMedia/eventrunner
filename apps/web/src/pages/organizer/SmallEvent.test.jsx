@@ -14,6 +14,7 @@ vi.mock('../../contexts/ContentContext.jsx', () => ({ useContent: () => ({ getPu
 vi.mock('../../lib/organizerEvents.js', () => ({ subscribeSmallEvent, subscribeSmallEventDraft, fetchSignupState: vi.fn(async () => 'open') }));
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { name: 'Club site' }, features: {} }) }));
 import SmallEvent from './SmallEvent.jsx';
+import { stubManifests } from '../../test/imageSizeManifests.js';
 
 const EVENT = {
   title: 'Records clinic', subtitle: null, image: null, alt: null, description: null, people: [], cancelled: false, linkUrl: null,
@@ -26,7 +27,7 @@ function open(event = {}, organizer = CLUB) {
   return render(<MemoryRouter><SmallEvent id="clinic" organizer={organizer} /></MemoryRouter>);
 }
 
-beforeEach(() => { vi.useFakeTimers({ now: new Date('2027-01-01T12:00:00.000Z'), toFake: ['Date'] }); });
+beforeEach(() => { stubManifests({}); vi.useFakeTimers({ now: new Date('2027-01-01T12:00:00.000Z'), toFake: ['Date'] }); });
 afterEach(() => { vi.useRealTimers(); zone.reader = 'America/New_York'; });
 
 it('shows the reader\'s time beside the event\'s own only when the two differ', () => {

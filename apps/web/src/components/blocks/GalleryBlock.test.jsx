@@ -1,8 +1,12 @@
 // GalleryBlock (#1176): one block, three fixed layouts. The carousel and the
 // slideshow follow the WAI-ARIA carousel pattern; the grid is a plain list.
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import GalleryBlock from './GalleryBlock.jsx';
+import { stubManifests } from '../../test/imageSizeManifests.js';
+
+// No picture here has a size manifest.
+beforeEach(() => { stubManifests({}); });
 
 const IMAGES = [
   { url: 'cms-images/a1/hall.webp', alt: 'The main hall before the keynote' },
