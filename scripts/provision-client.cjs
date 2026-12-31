@@ -2728,7 +2728,9 @@ async function checkProvisionCapacity({ appId, deps }) {
     capacityCheck('GitHub environment variables', async () => {
       const { stored } = await readEnvironment(ctx, siteSettings.environment, { actions: 'read', environments: 'read' });
       // The guard needs the variable names before the providers return their values.
-      const deployInputs = deployVariables({ ...ctx, web: {}, ticketVars: ticketing(ctx, frozen?.tickets?.choice) });
+      const deployInputs = deployVariables({
+        ...ctx, resources: resourcesForBuild(build), web: {}, ticketVars: ticketing(ctx, frozen?.tickets?.choice),
+      });
       const { variables } = environmentInputs(deployInputs);
       const needed = Object.keys(variables).filter((name) => !stored.has(name)).length;
       return { used: stored.size, limit: 100, needed };
@@ -2810,6 +2812,12 @@ function hasStartedBuild(build) {
   return Boolean(build && (build.state !== 'queued' || build.startedAt || build.steps?.length));
 }
 
+function resourcesForBuild(build) {
+  const resources = build?.resources || {};
+  if (hasStartedBuild(build) || resources.projectId || resources.httpLayout) return resources;
+  return { ...resources, httpLayout: GROUPED_HTTP_LAYOUT };
+}
+
 /**
  * Build one request.
  * @param {{ appId: string, testMode?: boolean, deps: object }} input
@@ -2870,10 +2878,7 @@ async function provision({ appId, testMode = false, deps }) {
     const build = buildSnap.data();
     if (!CONSOLE_REQUEST_GROUPS.building.includes(current?.status)) return 'changed';
     if (!isProvisionAttemptOpen(current, build, attemptId)) return 'duplicate';
-    const resources = build?.resources || {};
-    ctx.resources = hasStartedBuild(build) || resources.projectId
-      ? resources
-      : { ...resources, httpLayout: resources.httpLayout || GROUPED_HTTP_LAYOUT };
+    ctx.resources = resourcesForBuild(build);
     tx.set(recordRef, {
       appId,
       ...(attemptId ? { attemptId } : {}),
