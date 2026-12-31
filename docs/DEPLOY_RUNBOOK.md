@@ -397,18 +397,21 @@ explicit acceptance for a new retry policy, even in non-interactive mode. `--for
 acceptance, but it also accepts function deletion and unsafe trigger migration. So
 `scripts/deploy-functions.cjs` passes `--force` in two narrow cases only.
 
-Every client Functions deploy paces its actual Functions and Cloud Run API writes, including
-invoker policies and the CLI's HTTP retries. Write requests start at least 1.5 seconds apart:
-at most 40 in a rolling 60 seconds and 67 in 100 seconds, below both Functions generations'
-write limits. Reads continue normally.
+Each Functions deploy paces API writes and retries in two queues. Functions writes start at least
+1.5 seconds apart, at most 40 in 60 seconds and 67 in 100 seconds. Cloud Run writes, including
+invoker policies, start at least 0.5 seconds apart, at most 120 in 60 seconds. Reads continue
+while the write queues wait.
 
-An HTTP 429 pauses queued writes for 105 seconds and retries that request up to three total
+An HTTP 429 pauses writes to that API for 105 seconds and retries that request up to three total
 attempts. If the last attempt still fails, the original response reaches Firebase's error
 handling. Other HTTP failures retain Firebase's error handling. Logs contain only fixed
 retry counts and wait times. The next CLI child starts at least 1.5 seconds after a successful
 one, the same gap as between writes, and 105 seconds after a failed one, so a child that
 stopped on a quota refusal cannot pass its window to the next. Existing initial-group and
 inventory-recovery waits count toward that gap.
+
+The workflow packs the shared package once. Each deploy batch verifies the archive against the
+lockfiles. Outside the workflow, the batch runner prepares it before its first deploy.
 
 **Batches.** Every updated Function starts a new copy, with one CPU, beside the old one,
 and the project's Cloud Run CPU limit is shared by all of them. Copies stay for about 15 minutes.

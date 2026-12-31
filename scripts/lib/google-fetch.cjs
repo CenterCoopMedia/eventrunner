@@ -9,11 +9,12 @@ const { transportError } = require('../../console/functions/src/retryHttp.cjs');
 // it in retryCodes, so without this a single temporary 503 ends a deploy (#1950).
 
 // #954: function updates and invoker policies exhausted write quotas in run 43486748816.
-// One shared start interval stays below both Functions generations' limits, even
-// when their writes and Cloud Run IAM writes arrive concurrently from the CLI.
+// Both Functions generations share a queue at 40 writes per minute or 67 per
+// 100 seconds. Cloud Run has its own quota of 180 per minute, so allow 120.
 const WRITE_INTERVAL_MS = 1500;
-// A write-quota 429 pauses every paced write for one full quota window (v1 uses
-// 100 seconds, v2 60) and gives up after the third answer, as measured in #954.
+const RUN_WRITE_INTERVAL_MS = 500;
+// A write-quota 429 pauses its queue for one full quota window (Functions v1
+// uses 100 seconds) and gives up after the third answer, as measured in #954.
 const QUOTA_WAIT_MS = 105_000;
 const MAX_QUOTA_ATTEMPTS = 3;
 // Any other 429 or 5xx from a Google API: five attempts with waits of 2, 4, 8 and
@@ -43,13 +44,7 @@ function replayable(options) {
   return body === undefined || body === null || typeof body === 'string' || Buffer.isBuffer(body);
 }
 
-function createGoogleFetch(fetch, {
-  pacedOrigins,
-  now = () => performance.now(),
-  wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
-  log = console,
-} = {}) {
-  const paced = new Set(pacedOrigins.map((origin) => new URL(origin).origin));
+function writeQueue(fetch, interval, now, wait) {
   let previousStart = -Infinity;
   let resumeAt = 0;
   let turn = Promise.resolve();
@@ -58,7 +53,7 @@ function createGoogleFetch(fetch, {
     let response;
     const next = turn.then(async () => {
       let remaining;
-      while ((remaining = Math.max(previousStart + WRITE_INTERVAL_MS, resumeAt) - now()) > 0) {
+      while ((remaining = Math.max(previousStart + interval, resumeAt) - now()) > 0) {
         await wait(remaining);
       }
       previousStart = now();
@@ -68,11 +63,31 @@ function createGoogleFetch(fetch, {
     return next.then(() => response);
   }
 
+  return {
+    dispatch: dispatchPaced,
+    pause() {
+      resumeAt = Math.max(resumeAt, now() + QUOTA_WAIT_MS);
+    },
+  };
+}
+
+function createGoogleFetch(fetch, {
+  functionsOrigins,
+  runOrigin,
+  now = () => performance.now(),
+  wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  log = console,
+} = {}) {
+  const functionsWrites = writeQueue(fetch, WRITE_INTERVAL_MS, now, wait);
+  const runWrites = writeQueue(fetch, RUN_WRITE_INTERVAL_MS, now, wait);
+  const queues = new Map(functionsOrigins.map((origin) => [new URL(origin).origin, functionsWrites]));
+  queues.set(new URL(runOrigin).origin, runWrites);
+
   return async function googleFetch(resource, options) {
     const url = new URL(typeof resource === 'string' || resource instanceof URL ? resource : resource.url);
     const method = (options?.method || resource.method || 'GET').toUpperCase();
-    const isPacedWrite = paced.has(url.origin) && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
-    const dispatch = isPacedWrite ? dispatchPaced : fetch;
+    const queue = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) ? queues.get(url.origin) : null;
+    const dispatch = queue?.dispatch || fetch;
     if (!GOOGLE_API_HOST.test(url.hostname) || !replayable(options)) return dispatch(resource, options);
 
     // Quota answers and other temporary answers each have their own count, so a
@@ -94,9 +109,9 @@ function createGoogleFetch(fetch, {
         await wait(backoff(attempt));
         continue;
       }
-      const quota = isPacedWrite && response.status === 429;
-      // Pause every queued write at once, before this caller retries or gives up.
-      if (quota) resumeAt = Math.max(resumeAt, now() + QUOTA_WAIT_MS);
+      const quota = queue && response.status === 429;
+      // Pause this provider's queued writes before the caller retries or gives up.
+      if (quota) queue.pause();
       if (!temporary(response.status) || options?.signal?.aborted) return response;
       const attempt = quota ? ++attempts.quota : ++attempts.other;
       const limit = quota ? MAX_QUOTA_ATTEMPTS : MAX_ATTEMPTS;
@@ -123,7 +138,8 @@ function installGoogleFetch() {
   const { functionsOrigin, functionsV2Origin, runOrigin } = firebaseRequire('./lib/api.js');
   // apiv2 calls the global fetch.
   globalThis.fetch = createGoogleFetch(globalThis.fetch, {
-    pacedOrigins: [functionsOrigin(), functionsV2Origin(), runOrigin()],
+    functionsOrigins: [functionsOrigin(), functionsV2Origin()],
+    runOrigin: runOrigin(),
   });
 }
 

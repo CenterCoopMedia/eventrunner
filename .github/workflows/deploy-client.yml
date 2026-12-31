@@ -456,6 +456,7 @@ jobs:
         run: node scripts/functions-env.cjs
       - name: Deploy functions
         env:
+          DEPLOY_FUNCTIONS_SHARED_PREPARED: '1'
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_BOOTSTRAP: ${{ inputs.bootstrap }}
           EVENT_RETIRE_FUNCTIONS: ${{ inputs.retire_functions }}

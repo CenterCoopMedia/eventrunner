@@ -77,6 +77,7 @@ const { WRITE_INTERVAL_MS } = require('./lib/google-fetch.cjs');
 const { SKIP_UNCHANGED_ENV } = require('./lib/firebase-skip-unchanged.cjs');
 const { KEEP_ENV } = require('./lib/firebase-keep-removed.cjs');
 const { removedFunctions, requestedNames, refuseRetirement, retireFunctions } = require('./retire-functions.cjs');
+const { main: prepareFunctions, SHARED_PREPARED_ENV } = require('./prepare-functions.cjs');
 
 // The directory of firebase.json, which is also each CLI child's working
 // directory: the repository root for a client site, console/ for the Console.
@@ -114,10 +115,15 @@ const COPIES_PER_FUNCTION = 2;
 const LIMIT_MARGIN = 2;
 const neededCpus = (functions) => functions * COPIES_PER_FUNCTION * LIMIT_MARGIN;
 
-function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), wait = defaultWait } = {}) {
+function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), wait = defaultWait, prepare = prepareFunctions } = {}) {
   let finishedAt = null;
   let lastFailed = false;
+  let sharedPrepared = process.env[SHARED_PREPARED_ENV] === '1';
   return async (args, options) => {
+    if (!sharedPrepared) {
+      prepare();
+      sharedPrepared = true;
+    }
     // A child owns its request clock and starts its writes WRITE_INTERVAL_MS
     // apart. After a successful child, the same gap before the next one keeps
     // every write that far apart: 40 a minute, under both write quotas (60 per
@@ -134,6 +140,7 @@ function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), 
     // of a removed one; the keep list answers its question if it ever asks.
     const env = {
       ...process.env,
+      [SHARED_PREPARED_ENV]: '1',
       [SKIP_UNCHANGED_ENV]: options?.skipUnchanged ? '1' : '',
       [KEEP_ENV]: (options?.keep || []).join(','),
     };
