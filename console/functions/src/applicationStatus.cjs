@@ -213,7 +213,6 @@ module.exports = {
   notifyProblemReport,
   agentAlertEmails,
   agentEmails,
-  configList,
   operatorEmails,
   notifyOwners,
   refuseIncomplete,

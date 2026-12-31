@@ -142,9 +142,8 @@ first build finished and those in `CONSOLE_REPORT_PROJECTS` (see
 [Stripe ticketing](stripe-ticketing.md)). Each paid order without a
 confirmation is a miss, and so is a site that did not answer the check
 (errorId `order-check:<project>`), for example one deployed before the
-check existed. A project ID in the `skipOrderCheck` list of
-`console_config/alerts` is not asked; use it only for a site that is never
-deployed to again. A site that answers again clears that alert once every
+check existed. An archived site is not asked, so archive a finished site
+before you turn its billing off. A site that answers again clears that alert once every
 recipient has it, so a later outage alerts again. Each site is called in the functions region its build
 recorded; sites from before the console use `us-central1`.
 
