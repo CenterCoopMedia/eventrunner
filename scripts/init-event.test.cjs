@@ -7,6 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { runInit, runCheck, runAttestAuth } = require('./init-event.cjs');
+const { indexName } = require('./firestore-indexes.cjs');
+const { indexes: declaredIndexes } = require('../firestore.indexes.json');
 const { makeFakeDb } = require('../functions/src/cms/firestoreFake.cjs');
 const store = require('../functions/src/cms/store.cjs');
 const { buildConfigDocs } = require('./lib/answers.cjs');
@@ -96,7 +98,9 @@ test('the starter pages require their version-history index on a new database', 
 });
 
 test('init seeds config, pages, and content, and exits 0 despite unmet readiness rows', async () => {
-  const db = makeFakeDb();
+  const index = declaredIndexes.find((spec) => indexName(spec) === 'cmsVersionHistory (docPath ASCENDING, revision DESCENDING)');
+  assert.ok(index);
+  const db = makeFakeDb({}, { indexes: [index] });
   const { value, output } = await quietly(() =>
     runInit({ db, store, bucket: noBucket, args: initArgs(), tierA: TIER_A, env: ENV, now: () => 0 }));
 
