@@ -585,7 +585,7 @@ async function putClientSecret(ctx, id, value) {
 }
 
 /** Write one record in CCM's zone, under this site's own name and nowhere else. */
-async function dnsRecord(ctx, { type, name, content, priority }) {
+async function dnsRecord(ctx, { type, name, content, priority }, desiredChallengeValues) {
   const host = name.replace(/\.$/, '').toLowerCase();
   const value = content.replace(/\.$/, '').replaceAll('"', '');
   if (host !== ctx.domain && !host.endsWith(`.${ctx.domain}`)) {
@@ -621,9 +621,10 @@ async function dnsRecord(ctx, { type, name, content, priority }) {
     }
     return false;
   }
-  // Edit only a TXT that matches the build's receipt. A different TXT can
-  // serve another certificate, so leave it and add Firebase's proof beside it.
-  const challenge = acme && records.find((row) => row.id && row.type === type && row.name === host
+  // Replace a build-owned placeholder or obsolete proof. Keep records
+  // Hosting still wants and records that belong to another certificate.
+  const challenge = acme && desiredChallengeValues && records.find((row) => row.id && row.type === type && row.name === host
+    && !desiredChallengeValues.has(plainContent(row))
     && owned.some((record) => record.id === row.id && record.type === type && record.name === host && record.content === plainContent(row)));
   const json = { type, name: host, content: value, ttl: challenge?.ttl ?? 300, proxied: false, ...(priority === undefined ? {} : { priority }) };
   if (!owned.some((record) => matches(record) && (!challenge || record.id === challenge.id))) {
@@ -1157,13 +1158,16 @@ async function identityPool(ctx, notes) {
   }
 }
 
-/** The DNS records a custom domain still asks for, its certificate's included. */
-function requiredRecords(custom) {
+/** The DNS records a custom domain wants, including its certificate proofs. */
+function desiredRecords(custom) {
   const groups = [...(custom.requiredDnsUpdates?.desired || []), ...(custom.cert?.verification?.dns?.desired || [])];
-  return groups
-    .flatMap((group) => group.records || [])
-    .filter((record) => record.requiredAction === 'ADD')
-    .map((record) => ({ type: record.type, name: record.domainName, content: record.rdata }));
+  return groups.flatMap((group) => group.records || []);
+}
+
+function requiredRecords(custom) {
+  return desiredRecords(custom)
+    .filter(({ requiredAction }) => requiredAction === 'ADD')
+    .map(({ type, domainName: name, rdata: content }) => ({ type, name, content }));
 }
 
 /** Any answer over HTTPS, a 404 included, means the certificate is being served. */
@@ -1214,10 +1218,16 @@ async function readWebAddress(ctx) {
 }
 
 async function writeVerificationRecords(ctx, custom, notes = []) {
+  const records = desiredRecords(custom);
+  const challengeName = acmeChallengeName(ctx);
+  const desiredChallengeValues = new Set(records
+    .filter(({ type, domainName, requiredAction }) => type === 'TXT' && requiredAction !== 'REMOVE'
+      && domainName.replace(/\.$/, '').toLowerCase() === challengeName)
+    .map(({ rdata }) => plainContent({ content: rdata })));
   for (const record of requiredRecords(custom)) {
     // The site's own name uses an A and TXT pair so it can also carry an MX record.
     if (record.type === 'CNAME' && record.name.replace(/\.$/, '').toLowerCase() === ctx.domain) continue;
-    if (await dnsRecord(ctx, record)) {
+    if (await dnsRecord(ctx, record, desiredChallengeValues)) {
       notes.push(`wrote ${record.type} ${record.name}`);
       logHosting(ctx, `wrote ${record.type} verification record`);
     }

@@ -139,21 +139,23 @@ function fakeCloud(options = {}) {
   const hasDns = (type, name) => state.dns.some((r) => r.type === type && r.name === name);
 
   function domainView() {
-    const need = [
-      { type: 'CNAME', domainName: `${DOMAIN}.`, rdata: `${PROJECT}.web.app.`, requiredAction: 'ADD' },
-      { type: 'TXT', domainName: `${ACME_CHALLENGE}.`, rdata: '"cert-proof"', requiredAction: 'ADD' },
-    ];
-    const hasProof = state.dns.some(({ type, name, content }) => type === 'TXT' && name === ACME_CHALLENGE && content === 'cert-proof');
-    const live = !state.certNever && (hasDns('A', DOMAIN) || hasDns('CNAME', DOMAIN)) && hasProof;
+    const address = { type: 'CNAME', domainName: `${DOMAIN}.`, rdata: `${PROJECT}.web.app.`, requiredAction: 'ADD' };
+    const proofs = (options.certProofs || ['cert-proof']).map((proof) => ({
+      type: 'TXT', domainName: `${ACME_CHALLENGE}.`, rdata: `"${proof}"`,
+      requiredAction: state.dns.some(({ type, name, content }) => type === 'TXT' && name === ACME_CHALLENGE && content === proof)
+        ? 'NONE' : 'ADD',
+    }));
+    const live = !state.certNever && (hasDns('A', DOMAIN) || hasDns('CNAME', DOMAIN))
+      && proofs.every(({ requiredAction }) => requiredAction === 'NONE');
     return {
       hostState: state.hostState || (live ? 'HOST_ACTIVE' : 'HOST_UNHOSTED'),
       ownershipState: state.ownershipState || 'OWNERSHIP_ACTIVE',
       issues: state.domainIssues,
       cert: {
         state: state.certState || (!live ? 'CERT_VALIDATING' : state.certPropagating ? 'CERT_PROPAGATING' : 'CERT_ACTIVE'),
-        verification: { dns: { desired: live ? [] : [{ records: [need[1]] }] } },
+        verification: { dns: { desired: live ? [] : [{ records: proofs }] } },
       },
-      requiredDnsUpdates: { desired: live ? [] : [{ records: [need[0]] }] },
+      requiredDnsUpdates: { desired: live ? [] : [{ records: [address] }] },
     };
   }
 
@@ -1189,6 +1191,26 @@ test('the web address goes through v1beta1 and the zone, and sign-in allows it',
     { id: challengeId, type: 'TXT', name: ACME_CHALLENGE, content: 'cert-proof' },
   ]);
   assert.deepEqual(fake.state.auth.authorizedDomains, ['localhost', DOMAIN, `${PROJECT}.web.app`, `${PROJECT}.firebaseapp.com`]);
+});
+
+test('keep both requested values at one certificate challenge name', async () => {
+  const certProofs = ['first-cert-proof', 'second-cert-proof'];
+  const fake = setup({ cloud: { certProofs }, initCode: 1 });
+  const liveProofs = () => fake.state.dns.filter(({ name }) => name === ACME_CHALLENGE)
+    .map(({ id, type, name, content }) => ({ id, type, name, content }));
+  const savedProofs = () => fake.db.read('console_builds/a1').resources.dnsRecords.filter(({ name }) => name === ACME_CHALLENGE);
+  const runToSeed = async () => {
+    assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+    assert.equal(fake.db.read('console_builds/a1').failedStep, 'seed');
+    assert.deepEqual(liveProofs().map(({ content }) => content), certProofs);
+    assert.deepEqual(savedProofs(), liveProofs());
+  };
+
+  await runToSeed();
+  const ids = liveProofs().map(({ id }) => id);
+  certProofs[1] = 'rotated-cert-proof';
+  await runToSeed();
+  assert.deepEqual(liveProofs().map(({ id }) => id), ids);
 });
 
 test('a refused domain request takes back only the records created for it', async () => {
