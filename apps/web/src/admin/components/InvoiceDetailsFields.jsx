@@ -25,7 +25,7 @@ function FieldErrorLine({ message }) {
 
 /** Invoice draft fields. The caller owns validation, focus and every save. */
 export default function InvoiceDetailsFields({
-  form, currency, organizations, prefillStatus, busy, preview, errorFor, chooseOrganization,
+  form, currency, organizations, prefillLoading, prefillStatus, busy, preview, errorFor, chooseOrganization,
   setBillTo, set, setLine, removeLine, addLine, setAdjustment, removeAdjustment, addAdjustment,
 }) {
   const money = (amount) => formatMoney(amount, currency);
@@ -38,9 +38,11 @@ export default function InvoiceDetailsFields({
           <div className="flex flex-col gap-sm">
             <SelectField
               label="Organization"
-              hint={organizations.loading ? 'Loading organizations…' : 'Optional. The name and the first line can still be edited.'}
+              hint={prefillLoading ? 'Loading organizations…' : 'Optional. The name and the first line can still be edited.'}
               value={form.organizationId}
               onChange={chooseOrganization}
+              // A choice also fills the package line, so it waits for the packages.
+              disabled={prefillLoading}
               options={[
                 { value: '', label: 'No organization' },
                 ...organizations.rows.map((row) => ({

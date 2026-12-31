@@ -657,7 +657,7 @@ export default function AdminInvoiceEditor({ mode }) {
       ) : null}
 
       {!locked ? <InvoiceDetailsFields
-        form={form} currency={currency} organizations={organizations} prefillStatus={prefillStatus}
+        form={form} currency={currency} organizations={organizations} prefillLoading={organizations.loading || content.loading} prefillStatus={prefillStatus}
         busy={busy} preview={preview} errorFor={errorFor} chooseOrganization={chooseOrganization}
         setBillTo={setBillTo} set={set} setLine={setLine} removeLine={removeLine} addLine={addLine}
         setAdjustment={setAdjustment} removeAdjustment={removeAdjustment} addAdjustment={addAdjustment}
