@@ -1138,8 +1138,8 @@ function logHosting(ctx, message) {
 async function readWebAddress(ctx) {
   const pending = ctx.resources.pendingHostingDns;
   if (pending?.operation) {
-    const operation = await google(ctx, 'check the custom domain request', `${HOSTING}/${pending.operation}`);
-    if (operation.done) await settleWebAddressRequest(ctx, operation);
+    const operation = await google(ctx, 'check the custom domain request', `${HOSTING}/${pending.operation}`, { allow: [404] });
+    if (!operation || operation.done) await settleWebAddressRequest(ctx, operation);
   }
   const custom = await google(ctx, 'read the web address', `${customDomains(ctx)}/${ctx.domain}`, { allow: [404] });
   if (!custom) return null;
@@ -1155,9 +1155,7 @@ async function readWebAddress(ctx) {
   }
   ctx.hostingObservations = observations;
   if (ctx.resources.pendingHostingDns && (custom.hostState === 'HOST_CONFLICT' || custom.ownershipState === 'OWNERSHIP_CONFLICT')) {
-    ctx.webAddressRefusal = new Error('Firebase Hosting reports a conflict for the web address');
-    await undoPendingHostingDns(ctx);
-    throw ctx.webAddressRefusal;
+    await refuseWebAddress(ctx, new Error('Firebase Hosting reports a conflict for the web address'));
   }
   return custom;
 }
@@ -1186,11 +1184,22 @@ async function undoPendingHostingDns(ctx) {
   await rememberResources(ctx, { dnsRecords: ctx.resources.dnsRecords.filter(({ id }) => !ids.includes(id)), pendingHostingDns: null });
 }
 
+async function refuseWebAddress(ctx, error) {
+  ctx.webAddressRefusal = error;
+  try {
+    if (ctx.resources.pendingHostingDns) await undoPendingHostingDns(ctx);
+  } catch (cleanup) {
+    if (cleanup instanceof ProvisionWorkRequired) throw cleanup;
+    throw Object.assign(new Error(`${error.message}. DNS cleanup failed: ${cleanup.message}`), {
+      needsHelp: error.needsHelp, reason: error.reason,
+    });
+  }
+  throw error;
+}
+
 async function settleWebAddressRequest(ctx, operation) {
-  if (operation.error) {
-    ctx.webAddressRefusal = new Error(`add the web address: ${String(operation.error.message).slice(0, 300)}`);
-    await undoPendingHostingDns(ctx);
-    throw ctx.webAddressRefusal;
+  if (operation?.error) {
+    await refuseWebAddress(ctx, new Error(`add the web address: ${String(operation.error.message).slice(0, 300)}`));
   }
   const pending = ctx.resources.pendingHostingDns;
   if (pending.operation) await rememberResources(ctx, { pendingHostingDns: { ids: pending.ids } });
@@ -1203,7 +1212,7 @@ async function requestWebAddress(ctx) {
     operation = await google(ctx, 'add the web address', `${customDomains(ctx)}?customDomainId=${ctx.domain}`, { method: 'POST', json: {} });
   } catch (error) {
     const refused = error.reason === 'capacity' || (error.status >= 400 && error.status < 500 && !transientStatus(error.status));
-    if (refused && ctx.resources.pendingHostingDns) await undoPendingHostingDns(ctx);
+    if (refused && ctx.resources.pendingHostingDns) await refuseWebAddress(ctx, error);
     throw error;
   }
   const pending = ctx.resources.pendingHostingDns;
@@ -1235,10 +1244,7 @@ async function stepWebAddress(ctx) {
 
 /** The full deploy checks pages over HTTPS at the custom address. */
 async function stepCertificate(ctx) {
-  if (ctx.webAddressRefusal) {
-    if (ctx.resources.pendingHostingDns) await undoPendingHostingDns(ctx);
-    throw ctx.webAddressRefusal;
-  }
+  if (ctx.webAddressRefusal) await refuseWebAddress(ctx, ctx.webAddressRefusal);
   const notes = [];
   let custom;
   for (let poll = 0; poll < CERT_POLLS; poll += 1) {

@@ -1147,6 +1147,23 @@ test('an existing DNS record prevents writes before Firebase accepts the address
   assert.equal(fake.calls.some((call) => call.url.includes('/dns_records') && call.method !== 'GET'), false);
 });
 
+test('a failed DNS cleanup preserves the Hosting refusal and the record IDs', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  fake.deps.fetch = (url, init) => {
+    if (url.includes('/customDomains?') && init.method === 'POST') {
+      return Promise.resolve(answer({ error: { message: 'domain already attached' } }, 409));
+    }
+    if (url.includes('/dns_records/') && init.method === 'DELETE') return Promise.resolve(answer({}, 403));
+    return fetch(url, init);
+  };
+
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  const build = fake.db.read('console_builds/a1');
+  assert.match(build.error, /domain already attached.*DNS cleanup failed/);
+  assert.deepEqual(build.resources.pendingHostingDns.ids, fake.state.dns.map(({ id }) => id));
+});
+
 test('a domain request that fails during the first deploy takes back the address records', async () => {
   const fake = setup();
   const fetch = fake.deps.fetch;
@@ -1164,6 +1181,21 @@ test('a domain request that fails during the first deploy takes back the address
   assert.deepEqual(fake.state.runs.map((run) => run.inputs.bootstrap), ['true']);
   assert.deepEqual(fake.state.dns.filter((record) => record.name === DOMAIN).map(({ type }) => type), ['MX']);
   assert.match(fake.db.read('console_builds/a1').error, /domain already attached/);
+  assert.equal(fake.db.read('console_builds/a1').resources.pendingHostingDns, null);
+});
+
+test('a missing Hosting operation still lets the builder use the domain it finds', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  const operation = 'operations/mock-custom-domain';
+  fake.deps.fetch = async (url, init) => {
+    if (url.endsWith(`/${operation}`)) return answer({}, 404);
+    const response = await fetch(url, init);
+    if (url.includes('/customDomains?') && init.method === 'POST') return answer({ name: operation });
+    return response;
+  };
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.calls.filter(({ url, method }) => url.includes('/customDomains?') && method === 'POST').length, 1);
   assert.equal(fake.db.read('console_builds/a1').resources.pendingHostingDns, null);
 });
 
