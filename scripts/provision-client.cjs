@@ -2378,8 +2378,12 @@ async function stepSeed(ctx) {
   // installs the version-aware writers before Hosting can serve the copy.
   if (ctx.createdFirestore && !event.exists) await trackContentVersions({ db });
   if (event.data()?.sender?.domainVerified !== true) {
+    // Publishing starter content queries revision history even before its
+    // first version. The deploy workflow waits for the rest before Functions.
     const indexes = await waitForIndexes({
-      projectId: ctx.projectId, request: firestoreIndexRequest(ctx), sleep: ctx.deps.sleep, log: ctx.deps.log,
+      projectId: ctx.projectId,
+      declared: ['cmsVersionHistory (docPath ASCENDING, revision DESCENDING)'],
+      request: firestoreIndexRequest(ctx), sleep: ctx.deps.sleep, log: ctx.deps.log,
     });
     if (indexes !== 0) throw new Error('the Firestore indexes needed for site content are not ready');
     await noteDeployInputChange(ctx);

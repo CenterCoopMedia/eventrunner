@@ -1015,15 +1015,17 @@ test('a protected Firestore database needs no write', async () => {
   assert.equal(fake.clientFirestore.read('config/content_versions'), undefined);
 });
 
-test('start every index after Firestore creation and wait for readiness before seeding', async () => {
+test('start every index and seed as soon as the publication history index is ready', async () => {
   const fake = setup({ cloud: { indexState: 'CREATING' } });
   const sleep = fake.deps.sleep;
+  const history = 'cmsVersionHistory (docPath ASCENDING, revision DESCENDING)';
   let waited = false;
   fake.deps.sleep = async (ms) => {
     if (new URL(fake.calls.at(-1).url).pathname.endsWith('/collectionGroups/-/indexes')) {
+      assert.equal(waited, false, 'the seed does not wait for other indexes');
       assert.ok(!fake.commands.some(({ args }) => args[0] === 'scripts/init-event.cjs'));
       assert.equal(fake.state.indexes.size, INDEX_SPECS.length);
-      for (const index of fake.state.indexes.values()) index.state = 'READY';
+      fake.state.indexes.get(history).state = 'READY';
       waited = true;
     }
     await sleep(ms);
@@ -1032,6 +1034,7 @@ test('start every index after Firestore creation and wait for readiness before s
   fake.deps.runCommand = (...args) => {
     if (args[1][0] === 'scripts/init-event.cjs') {
       assert.equal(waited, true);
+      assert.equal([...fake.state.indexes.values()].filter((index) => index.state === 'CREATING').length, INDEX_SPECS.length - 1);
       assert.deepEqual(fake.clientFirestore.read('config/content_versions'), { tracked: true });
     }
     return runCommand(...args);
