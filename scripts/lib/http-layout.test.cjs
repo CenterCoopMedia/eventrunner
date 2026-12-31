@@ -2,10 +2,10 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { directBrowserEndpoints, layout } = require('../../functions/src/core/httpLayout.json');
+const { callbackEndpoints, directBrowserEndpoints, directLayout, layout } = require('../../functions/src/core/httpLayout.json');
 const { buildFunctionLayout } = require('../../functions/src/core/functionLayout.cjs');
 const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
-const { functionAddress, patchHostingRoutes, readHttpRoutes, webRoutingEnv } = require('./http-layout.cjs');
+const { callbackAddress, deploymentFunctionIds, functionAddress, patchHostingRoutes, readHttpRoutes, webRoutingEnv } = require('./http-layout.cjs');
 const { retireFunctions } = require('../retire-functions.cjs');
 const firebase = require('../../firebase.json');
 
@@ -64,6 +64,31 @@ test('require the route map when the site selects the grouped layout', () => {
   assert.throws(() => readHttpRoutes(layout), /needs its generated route map/);
   assert.throws(() => readHttpRoutes(layout, '{"sendOtpCode":"//other-host"}'), /invalid function names/);
   assert.throws(() => readHttpRoutes('other-layout', '{}'), /Unknown site HTTP layout/);
+});
+
+test('switch an existing site in both directions without changing its callback and trigger identities', () => {
+  const projectId = 'event-demo';
+  const region = 'us-east1';
+  const directRoutes = readHttpRoutes(directLayout, JSON.stringify(buildFunctionLayout(functions, { grouped: false })));
+  const groupedIds = deploymentFunctionIds(routes);
+  const directIds = deploymentFunctionIds(directRoutes);
+  assert.deepEqual(directIds, Object.keys(functions).sort());
+  assert.equal(directIds.length, 222);
+  assert.equal(groupedIds.length, 66);
+  for (const name of directIds.filter((id) => !Object.hasOwn(routes, id))) {
+    assert.ok(groupedIds.includes(name), name);
+  }
+  for (const name of callbackEndpoints) {
+    assert.equal(routes[name], name);
+    assert.equal(callbackAddress({ projectId, region, name, httpLayout: layout }),
+      callbackAddress({ projectId, region, name, httpLayout: directLayout }));
+  }
+  const findBookmarkRewrite = (map) => patchHostingRoutes(firebase, region, map).hosting.rewrites
+    .find(({ source }) => source === '/_api/bookmarkSession').function;
+  assert.deepEqual(findBookmarkRewrite(routes), { functionId: routes.bookmarkSession, region });
+  assert.deepEqual(findBookmarkRewrite(directRoutes), { functionId: 'bookmarkSession', region });
+  assert.deepEqual(webRoutingEnv(directRoutes, projectId, directLayout), {});
+  assert.ok(Object.hasOwn(webRoutingEnv(routes, projectId, layout), 'VITE_DIRECT_HTTP_ROUTES'));
 });
 
 test('an open tab keeps its direct address when a group changes settings or splits', async () => {

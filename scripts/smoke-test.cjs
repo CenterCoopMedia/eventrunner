@@ -38,6 +38,7 @@ const { checkFunctionsState } = require('./lib/functions-state.cjs');
 const { checkLivePages } = require('./lib/live-pages.cjs');
 const { MAX_ATTEMPTS, FIRST_BACKOFF_MS } = require('./lib/google-fetch.cjs');
 const { browserAddress, httpRoutesFromFile } = require('./lib/http-layout.cjs');
+const { directLayout } = require('../functions/src/core/httpLayout.json');
 
 /** @param {*} v @returns {boolean} */
 function present(v) {
@@ -293,8 +294,17 @@ async function main(argv, { readToken = gcloudToken, wait, now, env = process.en
   const called = [...CALLED.keys()];
   const functionUrls = buildSmokeUrls({
     region: args.region, projectId: args['project-id'], endpoints: called,
-    publicUrl: args['public-url'], hostingSite: env.EVENT_HOSTING_SITE, routes,
+    publicUrl: args['public-url'], hostingSite: env.EVENT_HOSTING_SITE,
+    routes: env.EVENT_HTTP_LAYOUT === directLayout ? null : routes,
   });
+  if (env.EVENT_HTTP_LAYOUT === directLayout) {
+    // A tab open on the grouped release still uses the Hosting address.
+    functionUrls.push(browserAddress({
+      region: args.region, projectId: args['project-id'], name: 'bookmarkSession',
+      publicUrl: args['public-url'], hostingSite: env.EVENT_HOSTING_SITE, routes,
+    }));
+    called.push('bookmarkSession');
+  }
   const checks = [
     ...(versionOnly ? [] : [{ url: args['public-url'], method: 'GET' }]),
     ...functionUrls.map((url, index) => ({ url, method: 'OPTIONS', expectedStatus: CALLED.get(called[index]) })),

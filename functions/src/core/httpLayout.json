@@ -1,5 +1,6 @@
 {
   "layout": "grouped-v1",
+  "directLayout": "direct-v1",
   "apiPath": "/_api",
   "routesFile": "function-layout.generated.json",
   "callbackEndpoints": [

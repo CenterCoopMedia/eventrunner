@@ -7,7 +7,7 @@
  *   differs between the commit to deploy and every SHA that may have written the
  *   deployed functions (the live SHA and each newer attempted deploy, from
  *   guard-deploy.cjs);
- * - settings: every deployed function carries exactly the EVENT_* env this
+ * - settings: every active function carries exactly the EVENT_* env this
  *   deploy would write (functions-env.cjs) and the latest version of each
  *   secret it reads. A function keeps the secret version it was deployed with.
  * Anything that cannot be read or verified deploys.
@@ -36,7 +36,7 @@ function codeChange({ deployedSHAs, runSHA, globs, run = spawnSync }) {
 }
 
 /** @returns {Promise<string>} why the deployed settings differ, or '' */
-async function configChange({ projectId, wanted, readJson }) {
+async function configChange({ projectId, wanted, activeIds, readJson }) {
   const functions = [];
   let pageToken = '';
   do {
@@ -48,8 +48,11 @@ async function configChange({ projectId, wanted, readJson }) {
   if (functions.length === 0) return 'no functions are deployed';
 
   const latest = new Map();
+  const found = new Set();
   for (const fn of functions) {
     const name = String(fn.name).split('/').pop();
+    if (activeIds && !activeIds.has(name)) continue;
+    found.add(name);
     const config = fn.serviceConfig;
     if (fn.state !== 'ACTIVE' || !config) return `${name} is not active`;
     const deployed = config.environmentVariables || {};
@@ -68,7 +71,19 @@ async function configChange({ projectId, wanted, readJson }) {
       if (String(secret.version) !== latest.get(id)) return `${name} reads an older version of ${secret.secret}`;
     }
   }
+  for (const id of activeIds || []) {
+    if (!found.has(id)) return `${id} is missing`;
+  }
   return '';
+}
+
+function activeFunctionIds(env) {
+  if (!env.EVENT_HTTP_LAYOUT) return undefined;
+  const ids = JSON.parse(env.FUNCTION_DEPLOY_IDS || 'null');
+  if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,62}$/.test(id))) {
+    throw new Error('the HTTP layout has no generated function list');
+  }
+  return new Set(ids);
 }
 
 async function main({ env = process.env, run = spawnSync, fetch = globalThis.fetch, writeOutput = appendFileSync, log = console } = {}) {
@@ -79,6 +94,7 @@ async function main({ env = process.env, run = spawnSync, fetch = globalThis.fet
     reason = codeChange({ deployedSHAs, runSHA: env.EVENT_DEPLOY_SHA, globs, run });
     if (!reason) {
       const projectId = env.EVENT_FIREBASE_PROJECT_ID;
+      const activeIds = activeFunctionIds(env);
       const token = run('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8' });
       if (token.error || token.status !== 0 || !token.stdout.trim()) throw new Error('cannot get a Google access token');
       const readJson = async (url) => {
@@ -87,7 +103,7 @@ async function main({ env = process.env, run = spawnSync, fetch = globalThis.fet
         if (!response.ok) throw new Error(`HTTP ${response.status} from ${new URL(url).pathname}`);
         return response.json();
       };
-      reason = await configChange({ projectId, wanted: functionsEnv(env, projectNumber(projectId, run)), readJson });
+      reason = await configChange({ projectId, wanted: functionsEnv(env, projectNumber(projectId, run)), activeIds, readJson });
     }
   } catch (error) {
     reason = `cannot verify (${error.message})`;

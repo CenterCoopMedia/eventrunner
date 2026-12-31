@@ -57,6 +57,18 @@ test('settings: a deploy runs when any function has other EVENT_ env, a removed 
   await assert.rejects(configChange({ projectId: 'client-prod', wanted, readJson: async () => ({ unreachable: ['europe-west1'] }) }), /unreachable/);
 });
 
+test('compare only active functions after a layout switch and detect an absent group', async () => {
+  const activeIds = new Set(['siteHttpA', 'ticketingWebhook']);
+  const retained = {
+    name: 'projects/client-prod/locations/us-central1/functions/oldDirect',
+    get state() { throw new Error('a retained function must not be read'); },
+    get serviceConfig() { throw new Error('retained secrets must not be checked'); },
+  };
+  const active = [deployedFunction('siteHttpA'), deployedFunction('ticketingWebhook')];
+  assert.equal(await configChange({ projectId: 'client-prod', wanted, activeIds, readJson: reader([retained, ...active]) }), '');
+  assert.equal(await configChange({ projectId: 'client-prod', wanted, activeIds, readJson: reader([retained, active[1]]) }), 'siteHttpA is missing');
+});
+
 test('the decision skips only after both checks pass, and anything unreadable deploys', async () => {
   const decide = async ({ readStatus = 200, functions = [deployedFunction('a')] } = {}) => {
     const outputs = [];

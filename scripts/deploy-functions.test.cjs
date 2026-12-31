@@ -1275,6 +1275,35 @@ test('only an unforced batch asks the CLI child to skip unchanged functions', as
   ]);
 });
 
+test('a normal grouped release targets 66 functions and leaves all 164 retained direct functions alone', async () => {
+  const source = [
+    'const { generateHttpRoutes } = require("./scripts/prepare-http-layout.cjs");',
+    'console.log(JSON.stringify(generateHttpRoutes(process.env.EVENT_FIREBASE_PROJECT_ID)));',
+  ].join('\n');
+  const generated = spawnSync(process.execPath, ['-e', source], {
+    cwd: path.join(__dirname, '..'), encoding: 'utf8', env: {
+      NODE_PATH: process.env.NODE_PATH, EVENT_HTTP_LAYOUT: 'grouped-v1', EVENT_FIREBASE_PROJECT_ID: PROJECT,
+      EVENT_STORAGE_BUCKET: 'demo-project.firebasestorage.app', EVENT_EMAIL_PROVIDER: 'postmark', EVENT_TICKETING_PROVIDER: 'stripe',
+    },
+  });
+  assert.equal(generated.status, 0, generated.stderr);
+  const { deploymentFunctionIds } = require('./lib/http-layout.cjs');
+  const active = deploymentFunctionIds(JSON.parse(generated.stdout));
+  const retained = deploymentFunctionIds().filter((id) => !active.includes(id));
+  assert.equal(active.length, 66);
+  assert.equal(retained.length, 164);
+  const completeInventory = [...active, ...retained].map((id) => deployed(id));
+  const result = await runDeploy({
+    bootstrap: false, completeInventory, deployedInventory: completeInventory,
+    localFunctions: active.map((id) => local(id, false)),
+  });
+  assert.equal(result.code, 0, result.errors.join('\n'));
+  const written = result.calls.flatMap(({ args }) => args[args.indexOf('--only') + 1].split(',')
+    .map((selector) => selector.split(':').at(-1)));
+  assert.deepEqual(written.sort(), active);
+  assert.ok(result.calls.every(({ options }) => options.keep.length === retained.length));
+});
+
 test('the pinned Firebase planner sees only creates under the targeted selectors', async () => {
   const config = [{ codebase: 'default', source: 'functions' }];
   const endpoint = (id, retry) => ({

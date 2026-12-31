@@ -464,6 +464,30 @@ started about 40 new copies a minute and Cloud Run refused 63 for CPU quota (run
 Batches of 10 started 11 to 12 a minute with none refused, because each batch waits for its
 CLI child to start and finish.
 
+### Switch an existing site to grouped HTTP functions
+
+Use a rehearsal first. After the site owner approves the switch, set the
+site's GitHub Environment variable `EVENT_HTTP_LAYOUT` to `grouped-v1` and
+run one normal **Deploy**. The release creates and verifies the grouped
+services before Hosting serves the bundle that calls them. Scheduled and
+event functions keep their IDs. Stripe, Postmark and Eventbrite callbacks
+also keep their registered URLs.
+
+A Postmark and Stripe deployment of 222 direct functions keeps 58 IDs and
+creates eight grouped services. The active layout has 66 functions. It
+leaves 164 direct functions serving old tabs and links. A request that
+arrives during the switch can finish at its prior address. Later releases
+plan work for the 66 active IDs and skip settings and secret checks for
+retained IDs. The inventory read still lists the retained functions so the
+deploy can keep them. Keep their pinned secret versions active while old
+clients still need them.
+
+To switch back, set `EVENT_HTTP_LAYOUT` to `direct-v1` and run **Deploy**.
+New pages use direct addresses again. Hosting still answers `/_api` for old
+grouped tabs, and any retained group URL for an upload or download still
+answers. Retire the exact approved IDs in a later release. Review the query
+below, any old links and provider settings before approving deletion.
+
 **Secrets.** After a complete deploy the script compares, by name, the secrets of every deployed
 Function with the secrets that the code declares for this site's settings. A Function that lacks one
 fails the deploy, and the log names both. Such a Function is ready but returns errors when it runs:
