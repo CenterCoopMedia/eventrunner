@@ -5,9 +5,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
+const { EventEmitter } = require('node:events');
 const { PRIVATE_ADDRESS_FUNCTIONS } = require('shared/privateAddresses');
 const functionModules = require('./functionModules.json');
-const { idempotentHandler } = require('./onRequest.cjs');
+const { idempotentHandler, onRequestGroup } = require('./onRequest.cjs');
 
 const SRC = path.join(__dirname, '..');
 
@@ -50,17 +51,17 @@ function fakeDb() {
   };
 }
 
-function call(handler, { token, key, origin, body = { text: 'Doors open' } }) {
+function call(handler, { token, key, origin, path, body = { text: 'Doors open' } }) {
   const headers = { authorization: `Bearer ${token}`, 'idempotency-key': key, ...(origin ? { origin } : {}) };
-  const req = { method: 'POST', headers, body, get: (name) => headers[name.toLowerCase()] };
-  const res = {
+  const req = { method: 'POST', headers, body, path, get: (name) => headers[name.toLowerCase()] };
+  const res = Object.assign(new EventEmitter(), {
     statusCode: 200,
     sent: null,
     headers: {},
     status(code) { res.statusCode = code; return res; },
     set(name, value) { res.headers[name] = value; return res; },
-    json(body) { res.sent = body; return res; },
-  };
+    json(body) { res.sent = body; res.writableFinished = true; res.emit('close'); return res; },
+  });
   return handler(req, res).then(() => res);
 }
 
@@ -83,6 +84,27 @@ test('a site write repeated with its key runs once per signed-in user', async ()
   assert.equal((await call(handler, { token: 'u1', key })).sent.error.code, 'already-done');
   assert.deepEqual((await call(handler, { token: 'u2', key })).sent, { id: 'item-2' });
   assert.equal(runs, 2);
+});
+
+test('grouped writes keep independent replay keys and share them with the same direct endpoint', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async () => ({ uid: 'u1' }) };
+  const options = { getDb: () => db, getAuth: () => auth, target: () => 'siteHttpGroup' };
+  const handler = (name) => async (req, res) => res.json({ name });
+  const names = ['mediaUpload', 'speakerPhotoUpload', 'exportEventData'];
+  const routes = new Map(names.map((name) => [`/_api/${name}`, {
+    name,
+    load: () => idempotentHandler(handler(name), options),
+  }]));
+  const lines = [];
+  const grouped = onRequestGroup((path) => routes.get(path), { log: { info: (line) => lines.push(JSON.parse(line)) } });
+  const request = { token: 'u1', key: 'k-0123456789abcdef' };
+  const answers = await Promise.all(names.map((name) => call(grouped, { ...request, path: `/_api/${name}` })));
+  assert.deepEqual(answers.map((res) => res.sent.name), names);
+  assert.equal(db.stored().length, 2, 'export remains a read');
+  assert.deepEqual(lines.map((line) => line.function).sort(), [...names].sort());
+  const direct = idempotentHandler(handler('mediaUpload'), { ...options, target: () => 'mediaUpload' });
+  assert.equal((await call(direct, request)).sent.error.code, 'already-done');
 });
 
 test('the replay scope never stands in for an endpoint\'s own, stricter token check', async () => {
