@@ -521,7 +521,7 @@ function fakeCloud(options = {}) {
       state.runs.push({
         id: state.runs.length + 1,
         head_sha: state.sourceRevision,
-        display_title: `Deploy ${body.inputs.client}${body.inputs.bootstrap === 'true' ? ' (bootstrap)' : ''}${body.inputs.provision_run_id ? ` [build ${body.inputs.provision_run_id}]` : ''}`,
+        display_title: `Deploy ${body.inputs.client}${body.inputs.bootstrap === 'true' ? ' (bootstrap)' : ''}${body.inputs.provision_run_id ? ` [build ${body.inputs.provision_run_id}]` : ''}${body.inputs.sha ? ` ${body.inputs.sha}` : ''}`,
         status: 'completed',
         conclusion: failed ? 'failure' : 'success',
         html_url: `https://github.example/run/${state.runs.length + 1}`,
@@ -555,6 +555,9 @@ function fakeCloud(options = {}) {
       return answer({ object: { sha: state.sourceRevision } });
     }
     if (method === 'GET' && p.includes('/compare/')) {
+      if (p.endsWith('...main')) {
+        return answer({ status: 'ahead', files: options.changesSinceBootstrap || [] });
+      }
       return answer({ status: state.compareStatus });
     }
     if (!fromApp) return answer({ message: 'needs the App' }, 403);
@@ -2871,7 +2874,7 @@ test('it deploys in the bootstrap order, and seeds between the two deploys', asy
   await provision({ appId: 'a1', deps: fake.deps });
   assert.deepEqual(fake.state.runs.map((r) => [r.display_title, r.inputs.bootstrap]), [
     ['Deploy nclocal (bootstrap) [build 42]', 'true'],
-    ['Deploy nclocal [build 42]', undefined],
+    [`Deploy nclocal [build 42] ${ENV.GITHUB_SHA}`, undefined],
   ]);
   const init = fake.commands.find((c) => c.args[0] === 'scripts/init-event.cjs');
   assert.deepEqual(init.args, [
@@ -2883,6 +2886,26 @@ test('it deploys in the bootstrap order, and seeds between the two deploys', asy
     operatorEmail: 'alerts@example.org',
   });
   assert.equal(fake.answersWritten[0].event.sender.email.endsWith(`@${DOMAIN}`), true);
+});
+
+test('a build reuses its bootstrap revision unless main changed the deploy workflow', async () => {
+  for (const filename of ['packages/shared/package.json', '.github/workflows/deploy-client.yml']) {
+    const fake = setup({ cloud: { changesSinceBootstrap: [{ filename }] } });
+    const fetch = fake.deps.fetch;
+    fake.deps.fetch = async (url, init) => {
+      const response = await fetch(url, init);
+      if (String(url).endsWith('/dispatches') && fake.state.runs.length === 1) {
+        fake.state.sourceRevision = 'b'.repeat(40);
+        fake.state.compareStatus = 'ahead';
+      }
+      return response;
+    };
+    assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+    const [bootstrap, full] = fake.state.runs;
+    assert.equal(bootstrap.head_sha, ENV.GITHUB_SHA);
+    assert.equal(full.head_sha, 'b'.repeat(40));
+    assert.equal(full.inputs.sha, filename.startsWith('.github/') ? undefined : bootstrap.head_sha);
+  }
 });
 
 test('a retry on newer code can reuse the already live site at the original build revision', async () => {
@@ -2902,7 +2925,10 @@ test('a retry on newer code can reuse the already live site at the original buil
 test('a retry cannot reuse deployment runs from before the original build revision', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  for (const run of fake.state.runs) run.head_sha = 'b'.repeat(40);
+  for (const run of fake.state.runs) {
+    run.head_sha = 'b'.repeat(40);
+    run.display_title = run.display_title.replace(/ [a-f0-9]{40}$/, ` ${run.head_sha}`);
+  }
   fake.deps.env.GITHUB_SHA = fake.state.sourceRevision = 'c'.repeat(40);
   fake.state.clock += 3600000;
   await fake.db.doc('applications/a1').update({ status: 'building' });
@@ -3633,7 +3659,7 @@ test('a deployment from a newer main revision is accepted only with proven ances
   fake.state.compareStatus = 'ahead';
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.state.runs.length, 2);
-  assert.equal(fake.calls.filter((c) => c.url.includes('/compare/')).length, 1, 'one cached ancestry proof covers both deployments');
+  assert.equal(fake.calls.filter((c) => c.url.includes('/compare/') && !c.url.includes('...main?')).length, 1, 'one cached ancestry proof covers both deployments');
 });
 
 test('a local operator invocation resolves main when no Actions revision is present', async () => {
@@ -3829,7 +3855,7 @@ test('a retry on a replaced token deploys again, or the site keeps the old one',
     fake.state.clock += 3600000;
     return provision({ appId: 'a1', deps: fake.deps });
   };
-  const fullDeploys = () => fake.state.runs.filter((r) => r.display_title === 'Deploy nclocal [build 42]').length;
+  const fullDeploys = () => fake.state.runs.filter((r) => r.display_title.startsWith('Deploy nclocal [build 42]')).length;
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fullDeploys(), 1);
   assert.equal(await again(), 0);
@@ -3860,7 +3886,7 @@ test('a retry on another Eventbrite event registers its webhook and records the 
   const { ticketing } = (await fake.clientFirestore.collection('config').doc('providers').get()).data();
   assert.equal(ticketing.externalEventId, '666');
   assert.ok(ticketing.webhookRegisteredAt);
-  assert.equal(fake.state.runs.filter((r) => r.display_title === 'Deploy nclocal [build 42]').length, 2);
+  assert.equal(fake.state.runs.filter((r) => r.display_title.startsWith('Deploy nclocal [build 42]')).length, 2);
 });
 
 test('init-event gets no foreign quota project, and no credential it does not need', async () => {
