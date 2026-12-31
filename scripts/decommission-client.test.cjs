@@ -840,7 +840,7 @@ test('archive and purge refuse a published mount before they write when no route
     } });
     const before = s.db.read('applications/a1');
     assert.equal(await s.run(mode, now), 1, mode);
-    assert.match(s.logs.at(-1), new RegExp(`CONSOLE_CLIENT_ROUTE_MAP_BUCKET is not set.*${DOMAIN}`), mode);
+    assert.equal(s.logs.at(-1), `decommission-client: CONSOLE_CLIENT_ROUTE_MAP_BUCKET is not set. The route map of ${DOMAIN} needs it.`, mode);
     assert.deepEqual(s.db.read('applications/a1'), before, mode);
     assert.equal(s.db.read('console_deleted_sites/a1'), undefined, mode);
     assert.equal(s.state.release.type, 'DEPLOY', mode);
