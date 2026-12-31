@@ -24,6 +24,8 @@ const { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addre
 const { PUBLISHER_POLICIES } = require('./lib/release-retention.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
+const { indexName } = require('./firestore-indexes.cjs');
+const { indexes: INDEX_SPECS } = require('../firestore.indexes.json');
 
 const { privateKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -77,6 +79,7 @@ function fakeCloud(options = {}) {
     batches: [],
     firebase: false,
     firestore: null,
+    indexes: new Map(),
     bucket: null,
     hostingChannel: { retainedReleaseCount: 10, labels: { test: 'unchanged' } },
     webApp: null,
@@ -254,6 +257,17 @@ function fakeCloud(options = {}) {
       return state.firebase ? answer({ projectId: PROJECT }) : answer({}, 404);
     }
     if (url.host === 'firestore.googleapis.com') {
+      if (p.endsWith('/indexes')) {
+        if (!state.firestore) return answer({}, 404);
+        if (method === 'GET') return answer({ indexes: [...state.indexes.values()] });
+        const collectionGroup = decodeURIComponent(p.split('/').at(-2));
+        const key = indexName({ ...body, collectionGroup });
+        if (state.indexes.has(key)) return answer({}, 409);
+        state.indexes.set(key, {
+          ...body, name: `${p}/index-${state.indexes.size}`, state: options.indexState || 'READY',
+        });
+        return done();
+      }
       if (method === 'POST') {
         state.firestore = body;
         return done();
@@ -555,9 +569,6 @@ function fakeCloud(options = {}) {
       return answer({ object: { sha: state.sourceRevision } });
     }
     if (method === 'GET' && p.includes('/compare/')) {
-      if (p.endsWith('...main')) {
-        return answer({ status: 'ahead', files: options.changesSinceBootstrap || [] });
-      }
       return answer({ status: state.compareStatus });
     }
     if (!fromApp) return answer({ message: 'needs the App' }, 403);
@@ -611,8 +622,16 @@ function fakeCloud(options = {}) {
     if (needsClientQuota && headers['x-goog-user-project'] !== PROJECT) {
       return answer({ error: { message: 'requires a quota project' } }, 403);
     }
-    if (url.host === DOMAIN) {
+    const publicUrl = new URL(state.variables.EVENT_PUBLIC_URL || `https://${DOMAIN}`);
+    if (url.host === DOMAIN || url.host === publicUrl.host) {
       if (!state.httpsServing) throw new TypeError('fetch failed');
+      if (headers['cache-control'] === 'no-cache') {
+        const release = state.runs.findLast((run) => run.conclusion === 'success' && !run.display_title.includes('(bootstrap)'));
+        if (!release) return answer({}, 404);
+        if (url.pathname.endsWith('/version.json')) return answer({ commit: state.publicRevision ?? release.head_sha });
+        if (url.pathname.endsWith('/entry.js')) return new Response('export {};');
+        return new Response('<link href="entry.js" data-app-entry><div id="root"></div>');
+      }
       return answer({}, typeof state.website === 'function' ? state.website() : state.website);
     }
     if (url.host.endsWith('.cloudfunctions.net')) return answer({}, state.functionStatus);
@@ -695,6 +714,7 @@ function setup({ app = {}, cloud = {}, secrets, accounts, branding = '  branding
         return { code: 0, output: `init-event\n${branding}\n` };
       }
       // The real script merges field by field; this fake's merge stops at the top level.
+      assert.ok(fake.state.runs.some((run) => run.conclusion === 'success' && !run.display_title.includes('(bootstrap)')));
       const providers = clientFirestore.collection('config').doc('providers');
       const ticketing = (await providers.get()).data()?.ticketing;
       await providers.set({ ticketing: { ...ticketing, webhookRegisteredAt: 'now', webhookId: 'wh' } }, { merge: true });
@@ -914,7 +934,7 @@ test('existing Firestore databases gain delete protection without changing other
     fake.state.firestore = original;
     assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
     assert.deepEqual(fake.state.firestore, { ...original, deleteProtectionState: 'DELETE_PROTECTION_ENABLED' });
-    const writes = fake.calls.filter((call) => new URL(call.url).host === 'firestore.googleapis.com' && call.method !== 'GET');
+    const writes = fake.calls.filter((call) => new URL(call.url).pathname.endsWith('/databases/(default)') && call.method !== 'GET');
     assert.equal(writes.length, 1);
     assert.equal(writes[0].method, 'PATCH');
     assert.equal(writes[0].body.etag, original.etag);
@@ -927,7 +947,45 @@ test('a protected Firestore database needs no write', async () => {
   fake.state.firestore = original;
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.deepEqual(fake.state.firestore, original);
-  assert.equal(fake.calls.filter((call) => new URL(call.url).host === 'firestore.googleapis.com' && call.method !== 'GET').length, 0);
+  assert.equal(fake.calls.filter((call) => new URL(call.url).pathname.endsWith('/databases/(default)') && call.method !== 'GET').length, 0);
+});
+
+test('start every index after Firestore creation and wait for readiness before seeding', async () => {
+  const fake = setup({ cloud: { indexState: 'CREATING' } });
+  const sleep = fake.deps.sleep;
+  let waited = false;
+  fake.deps.sleep = async (ms) => {
+    if (new URL(fake.calls.at(-1).url).pathname.endsWith('/collectionGroups/-/indexes')) {
+      assert.ok(!fake.commands.some(({ args }) => args[0] === 'scripts/init-event.cjs'));
+      assert.equal(fake.state.indexes.size, INDEX_SPECS.length);
+      for (const index of fake.state.indexes.values()) index.state = 'READY';
+      waited = true;
+    }
+    await sleep(ms);
+  };
+  const runCommand = fake.deps.runCommand;
+  fake.deps.runCommand = (...args) => {
+    if (args[1][0] === 'scripts/init-event.cjs') assert.equal(waited, true);
+    return runCommand(...args);
+  };
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const posted = (call) => call.method === 'POST' && new URL(call.url).pathname.endsWith('/indexes');
+  assert.deepEqual([...fake.state.indexes.keys()].sort(), INDEX_SPECS.map(indexName).sort());
+  assert.equal(fake.calls.filter(posted).length, INDEX_SPECS.length);
+  const databaseCreated = fake.calls.findIndex(({ method, url }) => method === 'POST' && new URL(url).pathname.endsWith('/databases'));
+  const bucketEntered = fake.calls.findIndex(({ url }) => new URL(url).pathname.endsWith('/defaultBucket'));
+  assert.ok(databaseCreated >= 0 && databaseCreated < fake.calls.findIndex(posted));
+  assert.ok(fake.calls.findLastIndex(posted) < bucketEntered);
+});
+
+test('a failed index stops seeding and a retry reuses existing indexes', async () => {
+  const fake = setup({ cloud: { indexState: 'NEEDS_REPAIR' } });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  assert.equal(fake.db.read('console_builds/a1').failedStep, 'seed');
+  assert.ok(!fake.commands.some(({ args }) => args[0] === 'scripts/init-event.cjs'));
+  for (const index of fake.state.indexes.values()) index.state = 'READY';
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.calls.filter(({ method, url }) => method === 'POST' && new URL(url).pathname.endsWith('/indexes')).length, INDEX_SPECS.length);
 });
 
 test('a rejected Firestore protection update stops the build and remains retryable', async () => {
@@ -1111,8 +1169,8 @@ test('the web address goes through v1beta1 and the zone, and sign-in allows it',
   );
   assert.ok(fake.state.dns.every((r) => r.proxied === false));
   const verification = fake.calls.findIndex((c) => c.method === 'POST' && c.body?.name === `_acme-challenge.${DOMAIN}`);
-  const bootstrap = fake.calls.findIndex((c) => c.url.endsWith('/dispatches') && c.body?.inputs.bootstrap === 'true');
-  assert.ok(verification >= 0 && verification < bootstrap, 'the certificate can progress during bootstrap');
+  const deploy = fake.calls.findIndex((c) => c.url.endsWith('/dispatches') && c.body?.inputs.provision === 'true');
+  assert.ok(verification >= 0 && verification < deploy, 'the certificate can progress during the deploy');
   assert.deepEqual(fake.state.auth.authorizedDomains, ['localhost', DOMAIN, `${PROJECT}.web.app`, `${PROJECT}.firebaseapp.com`]);
 });
 
@@ -1165,7 +1223,7 @@ test('a failed DNS cleanup preserves the Hosting refusal and the record IDs', as
   assert.deepEqual(build.resources.pendingHostingDns.ids, fake.state.dns.map(({ id }) => id));
 });
 
-test('a domain request that fails during the first deploy takes back the address records', async () => {
+test('a domain request that fails during the deploy takes back the address records', async () => {
   const fake = setup();
   const fetch = fake.deps.fetch;
   const operation = 'operations/mock-custom-domain';
@@ -1179,7 +1237,7 @@ test('a domain request that fails during the first deploy takes back the address
   };
 
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
-  assert.deepEqual(fake.state.runs.map((run) => run.inputs.bootstrap), ['true']);
+  assert.deepEqual(fake.state.runs.map((run) => run.inputs.provision), ['true']);
   assert.deepEqual(fake.state.dns.filter((record) => record.name === DOMAIN).map(({ type }) => type), ['MX']);
   assert.match(fake.db.read('console_builds/a1').error, /domain already attached/);
   assert.equal(fake.db.read('console_builds/a1').resources.pendingHostingDns, null);
@@ -1200,30 +1258,30 @@ test('a missing Hosting operation still lets the builder use the domain it finds
   assert.equal(fake.db.read('console_builds/a1').resources.pendingHostingDns, null);
 });
 
-test('Hosting records that appear late are written while the first deploy runs', async () => {
+test('Hosting records that appear late are written while the deploy runs', async () => {
   const fake = setup();
   const fetch = fake.deps.fetch;
-  let bootstrap;
+  let deploy;
   let recordsReady = false;
   let deployWaits = 0;
   fake.deps.fetch = async (url, init) => {
     const response = await fetch(url, init);
     if (url.includes('/customDomains/') && !recordsReady) return answer({}, 404);
-    if (url.endsWith('/dispatches') && !bootstrap) {
-      [bootstrap] = fake.state.runs;
-      assert.equal(bootstrap.inputs.bootstrap, 'true');
-      bootstrap.status = 'in_progress';
+    if (url.endsWith('/dispatches') && !deploy) {
+      [deploy] = fake.state.runs;
+      assert.equal(deploy.inputs.provision, 'true');
+      deploy.status = 'in_progress';
     }
     return response;
   };
   fake.deps.sleep = async (duration) => {
-    if (bootstrap?.status !== 'in_progress') return;
+    if (deploy?.status !== 'in_progress') return;
     assert.equal(duration, 15_000);
     recordsReady = true;
     deployWaits += 1;
     if (deployWaits < 5) return;
     assert.ok(fake.state.dns.some((record) => record.name === `_acme-challenge.${DOMAIN}`));
-    bootstrap.status = 'completed';
+    deploy.status = 'completed';
   };
 
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
@@ -1242,7 +1300,7 @@ test('successful Postmark verification replies finish the email step without ano
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const postmarkDomain = fake.calls.filter(({ url }) => isPostmarkDomainRequest(url));
   assert.deepEqual(postmarkDomain.map(({ method }) => method), ['GET', 'PUT', 'PUT']);
-  assert.deepEqual(waits, [15_000, 15_000]);
+  assert.deepEqual(waits, [15_000]);
 });
 
 test('the email step checks again while Postmark still needs to verify the return path', async () => {
@@ -1262,10 +1320,10 @@ test('the email step checks again while Postmark still needs to verify the retur
 
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(checks, 2);
-  assert.deepEqual(waits, [5_000, 15_000, 15_000]);
+  assert.deepEqual(waits, [5_000, 15_000]);
 });
 
-test('a Hosting read failure during the first deploy leaves the certificate check for later', async () => {
+test('a Hosting read failure during the deploy leaves the certificate check for later', async () => {
   const fake = setup();
   const fetch = fake.deps.fetch;
   let refused = false;
@@ -1279,7 +1337,7 @@ test('a Hosting read failure during the first deploy leaves the certificate chec
 
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(refused, true);
-  assert.deepEqual(fake.state.runs.map((run) => run.inputs.bootstrap), ['true', undefined]);
+  assert.deepEqual(fake.state.runs.map((run) => run.inputs.provision), ['true']);
   assert.equal(fake.db.read('console_builds/a1').steps.find((step) => step.id === 'certificate').state, 'done');
 });
 
@@ -1335,7 +1393,7 @@ for (const certState of ['CERT_PREPARING', 'CERT_VALIDATING']) {
     ]);
     assert.deepEqual(statusMail(fake.mailer), []);
     assert.ok(!statusMail(fake.mailer).includes('build-failed'));
-    assert.deepEqual(fake.state.runs.map((run) => run.inputs.bootstrap), ['true']);
+    assert.deepEqual(fake.state.runs.map((run) => run.inputs.provision), ['true']);
     assert.equal(fake.clientFirestore.read('config/event').sender.domainVerified, true);
     assert.equal(fake.state.webhooks.length, 2);
     await markStopped({ appId: 'a1', runId: ENV.GITHUB_RUN_ID, deps: fake.deps });
@@ -1346,7 +1404,7 @@ for (const certState of ['CERT_PREPARING', 'CERT_VALIDATING']) {
     assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
     assert.equal(fake.db.read('applications/a1').status, 'ready');
     assert.equal(fake.db.read('console_builds/a1').state, 'done');
-    assert.deepEqual(fake.state.runs.map((run) => run.inputs.bootstrap), ['true', undefined]);
+    assert.deepEqual(fake.state.runs.map((run) => run.inputs.provision), ['true']);
     assert.equal(fake.state.webhooks.length, 2);
     assert.ok(statusMail(fake.mailer).includes('ready'));
     assert.ok(!statusMail(fake.mailer).includes('build-failed'));
@@ -2995,13 +3053,23 @@ test('a refused masked identifier write stops before deployment without logging 
   assert.doesNotMatch(record.error, /acct_1/);
 });
 
-test('it deploys in the bootstrap order, and seeds between the two deploys', async () => {
+test('it seeds before one deploy and verifies the public release before readiness', async () => {
   const fake = setup();
-  await provision({ appId: 'a1', deps: fake.deps });
-  assert.deepEqual(fake.state.runs.map((r) => [r.display_title, r.inputs.bootstrap]), [
-    ['Deploy nclocal (bootstrap) [build 42]', 'true'],
-    [`Deploy nclocal [build 42] ${ENV.GITHUB_SHA}`, undefined],
-  ]);
+  const fetch = fake.deps.fetch;
+  fake.deps.fetch = async (url, init) => {
+    if (url.endsWith('/dispatches')) {
+      assert.equal(fake.clientFirestore.read('config/event').sender.domainVerified, true);
+      assert.equal(fake.state.webhooks.length, 0);
+    }
+    if (url === `https://${DOMAIN}/version.json`) {
+      assert.equal(fake.state.webhooks.length, 2);
+      assert.deepEqual(statusMail(fake.mailer), []);
+    }
+    return fetch(url, init);
+  };
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(fake.state.runs.map((run) => run.inputs), [{ client: 'nclocal', provision_run_id: '42', provision: 'true' }]);
+  assert.ok(fake.calls.some(({ url }) => url === `https://${DOMAIN}/version.json`));
   const init = fake.commands.find((c) => c.args[0] === 'scripts/init-event.cjs');
   assert.deepEqual(init.args, [
     'scripts/init-event.cjs', '--answers', '/fake/answers.json',
@@ -3014,54 +3082,47 @@ test('it deploys in the bootstrap order, and seeds between the two deploys', asy
   assert.equal(fake.answersWritten[0].event.sender.email.endsWith(`@${DOMAIN}`), true);
 });
 
-test('a build reuses its bootstrap revision unless main changed the deploy workflow', async () => {
-  for (const filename of ['packages/shared/package.json', '.github/workflows/deploy-client.yml']) {
-    const fake = setup({ cloud: { changesSinceBootstrap: [{ filename }] } });
-    const fetch = fake.deps.fetch;
-    fake.deps.fetch = async (url, init) => {
-      const response = await fetch(url, init);
-      if (String(url).endsWith('/dispatches') && fake.state.runs.length === 1) {
-        fake.state.sourceRevision = 'b'.repeat(40);
-        fake.state.compareStatus = 'ahead';
-      }
-      return response;
-    };
-    assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-    const [bootstrap, full] = fake.state.runs;
-    assert.equal(bootstrap.head_sha, ENV.GITHUB_SHA);
-    assert.equal(full.head_sha, 'b'.repeat(40));
-    assert.equal(full.inputs.sha, filename.startsWith('.github/') ? undefined : bootstrap.head_sha);
-  }
+test('a wrong public release stops readiness and a retry reuses the successful deploy', async () => {
+  const fake = setup();
+  fake.state.publicRevision = 'b'.repeat(40);
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  assert.equal(fake.db.read('console_builds/a1').failedStep, 'public-site');
+  assert.equal(fake.db.read('applications/a1').status, 'building');
+  assert.deepEqual(statusMail(fake.mailer), []);
+  fake.state.publicRevision = null;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.runs.length, 1);
+  assert.equal(fake.db.read('applications/a1').status, 'ready');
 });
 
 test('a retry on newer code can reuse the already live site at the original build revision', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.state.runs.length, 1);
   const patched = 'b'.repeat(40);
   fake.deps.env.GITHUB_SHA = patched;
   fake.state.sourceRevision = patched;
   fake.state.clock += 3600000;
   await fake.db.doc('applications/a1').update({ status: 'building' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.state.runs.length, 1);
   assert.equal(fake.db.read('applications/a1').status, 'ready');
 });
 
 test('a new build attempt can retry a cancelled full deploy at the current main revision', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs[1].inputs.sha, ENV.GITHUB_SHA);
-  fake.state.runs[1].conclusion = 'cancelled';
+  assert.equal(fake.state.runs[0].head_sha, ENV.GITHUB_SHA);
+  fake.state.runs[0].conclusion = 'cancelled';
   fake.deps.env.GITHUB_RUN_ID = '43';
   fake.deps.env.GITHUB_SHA = fake.state.sourceRevision = 'b'.repeat(40);
   fake.state.compareStatus = 'ahead';
   fake.state.clock += 3600000;
   await fake.db.doc('applications/a1').update({ status: 'building' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, 3);
-  assert.equal(fake.state.runs[2].head_sha, fake.deps.env.GITHUB_SHA);
-  assert.equal(fake.state.runs[2].inputs.sha, undefined);
+  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.state.runs[1].head_sha, fake.deps.env.GITHUB_SHA);
+  assert.equal(fake.state.runs[1].inputs.sha, undefined);
 });
 
 test('a retry cannot reuse deployment runs from before the original build revision', async () => {
@@ -3075,8 +3136,8 @@ test('a retry cannot reuse deployment runs from before the original build revisi
   fake.state.clock += 3600000;
   await fake.db.doc('applications/a1').update({ status: 'building' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, 4);
-  assert.ok(fake.state.runs.slice(2).every((run) => run.head_sha === fake.deps.env.GITHUB_SHA));
+  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.state.runs[1].head_sha, fake.deps.env.GITHUB_SHA);
   assert.ok(fake.calls.filter((c) => c.url.endsWith('/dispatches')).every((c) => c.body.ref === 'main'));
 });
 
@@ -3095,7 +3156,7 @@ test('a legacy failed build can finish from an out-of-band live deploy with no r
   fake.deps.env.GITHUB_RUN_ID = '43';
   fake.state.compareStatus = 'ahead';
   fake.state.clock += 3600000;
-  Object.assign(fake.state.runs[1], {
+  Object.assign(fake.state.runs[0], {
     display_title: 'Deploy nclocal', head_sha: 'b'.repeat(40), created_at: new Date(fake.state.clock).toISOString(),
   });
   fake.calls.length = 0;
@@ -3105,7 +3166,7 @@ test('a legacy failed build can finish from an out-of-band live deploy with no r
   fake.deps.log.log = (line) => logs.push(line);
 
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.state.runs.length, 1);
   const build = fake.db.read('console_builds/a1');
   assert.deepEqual(build.deploymentSource, { runId: '42', sha: ENV.GITHUB_SHA });
   assert.deepEqual(build.steps.slice(0, -2), steps.slice(0, -2));
@@ -3138,19 +3199,19 @@ test('a retry can redeploy when the old deploy has aged out of the live history 
   };
   fake.calls.length = 0;
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, 3);
-  assert.equal(fake.state.runs.at(-1).inputs.bootstrap, undefined);
+  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.state.runs.at(-1).inputs.provision, 'true');
   assert.ok(!fake.calls.some(({ url }) => new URL(url).pathname.endsWith(`/runs/${oldRunId}/jobs`)));
 });
 
 test('a completed workflow without a site smoke check must deploy the unfinished site', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  fake.state.runs[1].smoke = false;
+  fake.state.runs[0].smoke = false;
   await fake.db.doc('applications/a1').update({ status: 'building' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, 3);
-  assert.equal(fake.state.runs[2].inputs.bootstrap, undefined);
+  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.state.runs[1].inputs.provision, 'true');
   assert.equal(fake.db.read('applications/a1').status, 'ready');
 });
 
@@ -3169,9 +3230,9 @@ const resumeRepairs = [
   ['tickets', (fake) => fake.consoleSecrets.store.set('connection-eventbrite-a1', EVENTBRITE_TOKEN),
     (fake) => !fake.consoleSecrets.store.has('connection-eventbrite-a1')],
   ['environment', (fake) => { fake.state.variables.EVENT_OTP_SEND_CEILING_PER_HOUR = '123'; },
-    (fake) => fake.state.variables.EVENT_OTP_SEND_CEILING_PER_HOUR === '500' && fake.state.runs.length === 3],
-  ['first-deploy', (fake) => { fake.state.runs = []; },
-    (fake) => fake.state.runs.length === 2 && fake.state.runs[0].inputs.bootstrap === 'true'],
+    (fake) => fake.state.variables.EVENT_OTP_SEND_CEILING_PER_HOUR === '500' && fake.state.runs.length === 2],
+  ['full-deploy', (fake) => { fake.state.runs = []; },
+    (fake) => fake.state.runs.length === 1 && fake.state.runs[0].inputs.provision === 'true'],
   ['mail-webhooks', (fake) => { fake.state.webhooks = []; },
     (fake) => mailHooks(fake) === 'announcements,outbound'],
   ['seed', (fake) => fake.clientFirestore.doc('config/event').delete(),
@@ -3218,8 +3279,8 @@ test('retry deploys environment input changes if a previous attempt lost its rea
 
   fake.deps.fetch = fetch;
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, 3);
-  assert.equal(fake.state.runs[2].inputs.bootstrap, undefined);
+  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.state.runs[1].inputs.provision, 'true');
 });
 
 const MOUNT = 'https://client.example.test/events/summit/';
@@ -3259,7 +3320,7 @@ test('provision retries keep the root while staged and preserve the published ba
   fake.mailer.sent.length = 0;
   const previousRuns = fake.state.runs.length;
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, previousRuns + 2);
+  assert.equal(fake.state.runs.length, previousRuns + 1);
   assert.equal(variables.EVENT_PUBLIC_URL, MOUNT);
   assert.equal(variables.VITE_EVENT_PUBLIC_URL, MOUNT);
   assert.equal(variables.VITE_FIREBASE_AUTH_DOMAIN, `${PROJECT}.firebaseapp.com`);
@@ -3278,7 +3339,7 @@ test('provision retries keep the root while staged and preserve the published ba
   await fake.db.doc('applications/a1').update({ status: 'building' });
   await fake.db.doc('console_builds/a1').update({ state: 'failed' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, previousRuns + 2);
+  assert.equal(fake.state.runs.length, previousRuns + 1);
   assert.equal(fake.db.read('applications/a1').status, 'ready');
 });
 
@@ -3744,22 +3805,18 @@ test('a newer main is not deployed for a new address, and a failed deploy keeps 
   assert.equal(fake.db.read('console_event_mounts/a1').standalonePublicBase, `https://${DOMAIN}`);
 });
 
-for (const bootstrap of [true, false]) {
-  for (const date of ['old', 'missing', 'invalid']) {
-    test(`${bootstrap ? 'bootstrap' : 'full'} deployment does not reuse a run with an ${date} creation time`, async () => {
-      const fake = setup();
-      const cutoff = bootstrap ? fake.db.read('applications/a1').createdAt.getTime() : NOW;
-      fake.state.runs.push({
-        id: 1, head_sha: ENV.GITHUB_SHA,
-        display_title: `Deploy nclocal${bootstrap ? ' (bootstrap)' : ''}`,
-        status: 'completed', conclusion: 'success',
-        ...(date !== 'missing' ? { created_at: date === 'old' ? new Date(cutoff - 1000).toISOString() : 'invalid' } : {}),
-      });
-      assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-      const dispatches = fake.calls.filter((call) => call.url.endsWith('/dispatches'));
-      assert.deepEqual(dispatches.map((call) => call.body.inputs.bootstrap || 'full'), ['true', 'full']);
+for (const date of ['old', 'missing', 'invalid']) {
+  test(`deployment does not reuse a run with ${date} creation time`, async () => {
+    const fake = setup();
+    fake.state.runs.push({
+      id: 1, head_sha: ENV.GITHUB_SHA, display_title: 'Deploy nclocal',
+      status: 'completed', conclusion: 'success',
+      ...(date !== 'missing' ? { created_at: date === 'old' ? new Date(NOW - 1000).toISOString() : 'invalid' } : {}),
     });
-  }
+    assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+    const dispatches = fake.calls.filter((call) => call.url.endsWith('/dispatches'));
+    assert.deepEqual(dispatches.map((call) => call.body.inputs.provision), ['true']);
+  });
 }
 
 test('deployment timestamps use provider precision and same-request successful runs stay reusable', async () => {
@@ -3769,7 +3826,7 @@ test('deployment timestamps use provider precision and same-request successful r
   assert.ok(fake.state.runs.every((run) => run.created_at === new Date(NOW).toISOString()));
   await fake.db.doc('applications/a1').update({ status: 'building' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, 2, 'a retry reuses both successful runs from this request');
+  assert.equal(fake.state.runs.length, 1, 'a retry reuses the successful deploy from this request');
 });
 
 test('a newly dispatched run still needs a valid creation time', async () => {
@@ -3784,7 +3841,7 @@ test('a newly dispatched run still needs a valid creation time', async () => {
     return response;
   };
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
-  assert.equal(fake.db.read('console_builds/a1').failedStep, 'first-deploy');
+  assert.equal(fake.db.read('console_builds/a1').failedStep, 'full-deploy');
   assert.equal(fake.state.runs.length, 1, 'a bad timestamp cannot prove dispatch completion or start another run');
 });
 
@@ -3800,8 +3857,8 @@ test('a deployment from a newer main revision is accepted only with proven ances
   fake.state.sourceRevision = 'b'.repeat(40);
   fake.state.compareStatus = 'ahead';
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  assert.equal(fake.state.runs.length, 2);
-  assert.equal(fake.calls.filter((c) => c.url.includes('/compare/') && !c.url.includes('...main?')).length, 1, 'one cached ancestry proof covers both deployments');
+  assert.equal(fake.state.runs.length, 1);
+  assert.equal(fake.calls.filter((c) => c.url.includes('/compare/')).length, 1);
 });
 
 test('a local operator invocation resolves main when no Actions revision is present', async () => {
@@ -3810,17 +3867,17 @@ test('a local operator invocation resolves main when no Actions revision is pres
   assert.equal(fake.calls.filter((c) => c.url.endsWith('/git/ref/heads/main')).length, 1);
 });
 
-test('a failed first deploy is run again, because its failures are usually transient', async () => {
+test('a deployment retries transient failures', async () => {
   const fake = setup({ cloud: { deployFailures: 2 } });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const titles = fake.state.runs.map((r) => r.display_title);
-  assert.deepEqual(titles.slice(0, 3), Array(3).fill('Deploy nclocal (bootstrap) [build 42]'));
+  assert.deepEqual(titles, Array(3).fill('Deploy nclocal [build 42]'));
   const alerts = notices(fake.mailer).filter((notice) => notice.to === 'ops@ccm.example');
   assert.deepEqual(alerts.map(({ noticeKind, attempt }) => [noticeKind, attempt]), [
     ['build-retrying', 2], ['build-retrying', 3], ['build-recovered', 3],
   ]);
-  assert.ok(alerts.every(({ appId, failedStep, attempts, runUrl }) => appId === 'a1' && failedStep === 'first-deploy' && attempts === 3 && runUrl));
-  assert.match(fake.db.read('console_builds/a1').steps.find((s) => s.id === 'first-deploy').detail, /try 3/);
+  assert.ok(alerts.every(({ appId, failedStep, attempts, runUrl }) => appId === 'a1' && failedStep === 'full-deploy' && attempts === 3 && runUrl));
+  assert.match(fake.db.read('console_builds/a1').steps.find((s) => s.id === 'full-deploy').detail, /try 3/);
 });
 
 test('a deploy that keeps failing leaves a readable record and tells operators, and a second run repairs it', async () => {
@@ -3831,8 +3888,8 @@ test('a deploy that keeps failing leaves a readable record and tells operators, 
   assert.equal(app.buildStart.state, 'failed');
   const record = fake.db.read('console_builds/a1');
   assert.equal(record.state, 'failed');
-  assert.equal(record.failedStep, 'first-deploy');
-  assert.match(record.error, /First deploy: the deploy failed 3 times\. Last run: https:\/\/github\.example\/run\/3/);
+  assert.equal(record.failedStep, 'full-deploy');
+  assert.match(record.error, /Full deploy: the deploy failed 3 times\. Last run: https:\/\/github\.example\/run\/3/);
   assert.equal(record.steps.at(-1).state, 'failed');
   const notice = notices(fake.mailer).find((item) => item.noticeKind === 'build-run-failed');
   assert.equal(notice.noticeKind, 'build-run-failed');
@@ -4006,7 +4063,7 @@ test('a retry on a replaced token deploys again, or the site keeps the old one',
   fake.consoleSecrets.store.set('connection-stripe-a1', fake.state.stripeToken);
   assert.equal(await again(), 0);
   assert.equal(fullDeploys(), 2);
-  assert.equal(fake.state.runs.filter((r) => r.display_title.includes('bootstrap')).length, 1);
+  assert.equal(fake.state.runs.length, 2);
   assert.equal(await again(), 0);
   assert.equal(fullDeploys(), 2, 'the new deploy counts for the next retry');
 });
@@ -4351,7 +4408,7 @@ test('Postmark that does not see the MX record yet is asked again', async () => 
   fake.state.inboundRefusals = [610, 610];
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(inventory(fake).mailReceiving, 'done');
-  assert.deepEqual(waits, [15_000, 5_000, 10_000, 15_000]);
+  assert.deepEqual(waits, [15_000, 5_000, 10_000]);
 });
 
 test('a refused inbound domain leaves no MX record, finishes the site and alerts the operators', async () => {

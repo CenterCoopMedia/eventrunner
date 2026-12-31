@@ -64,8 +64,10 @@ const { siteAddress } = require('../console/functions/src/siteNames.cjs');
 const { internals: { WEBHOOK_EVENTS } } = require('../functions/src/ticketing/providers/stripe.cjs');
 const { internals: { stampVerification } } = require('./verify-sender-domain.cjs');
 const { internals: { stampWebhookRegistration } } = require('./register-ticketing-webhook.cjs');
+const { start: startIndexes, wait: waitForIndexes } = require('./firestore-indexes.cjs');
 const { EMAIL_ADDRESS_RE } = require('shared/email');
 const { readLiveSiteSHA, readLiveState, siteHasSHA, sourceSHA } = require('./guard-deploy.cjs');
+const { checkLivePages } = require('./lib/live-pages.cjs');
 const {
   PUBLISHER_IMAGE, PUBLISHER_POLICIES, PUBLISHER_REPOSITORY, hasPublisherRetention, retainHostingReleases,
   retainPublisherImages, reviewPublisherCleanup,
@@ -361,6 +363,10 @@ async function google(ctx, label, url, { clientQuota = NEEDS_USER_PROJECT.test(u
       ...(clientQuota ? { 'x-goog-user-project': ctx.projectId } : {}),
     },
   });
+}
+
+function firestoreIndexRequest(ctx) {
+  return (url, options) => google(ctx, options?.method === 'POST' ? 'start a Firestore index' : 'read Firestore indexes', url, options);
 }
 
 /** An unknown create result can be settled by the next read of that resource. */
@@ -884,6 +890,9 @@ async function stepFirebase(ctx) {
     notes.push('enabled Firestore delete protection');
   }
 
+  const started = await startIndexes({ projectId, request: firestoreIndexRequest(ctx) });
+  if (started) notes.push(`started ${started} Firestore index builds`);
+
   const bucketUrl = `${FIREBASE_STORAGE}/projects/${projectId}/defaultBucket`;
   let bucket = await google(ctx, 'read the bucket', bucketUrl, { allow: [404] });
   if (!bucket) {
@@ -1246,7 +1255,7 @@ async function stepWebAddress(ctx) {
   return summary(notes);
 }
 
-/** The full deploy checks pages over HTTPS at the custom address. */
+/** Wait for the custom address before the public site check. */
 async function stepCertificate(ctx) {
   if (ctx.webAddressRefusal) await refuseWebAddress(ctx, ctx.webAddressRefusal);
   const notes = [];
@@ -1396,7 +1405,7 @@ async function stepEmail(ctx) {
 
 /**
  * ADR §6.5: Postmark tests a webhook's address when it is created, and saves
- * nothing if the address does not answer, so this waits for the first deploy.
+ * nothing if the address does not answer, so this waits for the deploy.
  */
 async function stepMailWebhooks(ctx) {
   const notes = [];
@@ -1905,7 +1914,7 @@ async function syncEventMount({ appId, deps }) {
   if (needsDeploy) await requireLiveMain(ctx);
   await recordStandalonePublicBase(db, appId, base);
   await writeEnvironmentVariables(ctx, target, variables);
-  if (needsDeploy) await deploy(ctx, { bootstrap: false, after: deps.now(), fresh: true, sameVersion: true });
+  if (needsDeploy) await deploy(ctx, { after: deps.now(), fresh: true, sameVersion: true });
   await recordAppliedPublicBase(deps, ctx, base.publicBase);
   log.log('provision-client: event public URL applied');
   return 0;
@@ -1968,18 +1977,6 @@ function matchesDeployment(name, title) {
   return Boolean(name?.startsWith(title)) && /^(?: \[build \d+\])?(?: [0-9a-f]{40})?$/.test(name.slice(title.length));
 }
 
-async function reusableBootstrapRevision(ctx, headers) {
-  const sha = ctx.bootstrapRevision;
-  const repo = ctx.deps.env.GITHUB_REPOSITORY;
-  const compared = await call(ctx, 'compare the bootstrap deploy workflow with main',
-    `${GITHUB}/repos/${repo}/compare/${sha}...main?per_page=1`, { headers, allow: [404], quiet: true }).catch(() => null);
-  // GitHub caps the file list at 300. The deploy guard checks the workflow
-  // again against the main revision that GitHub actually dispatches.
-  if (!['ahead', 'identical'].includes(compared?.status) || !Array.isArray(compared.files) || compared.files.length >= 300) return null;
-  const workflow = '.github/workflows/deploy-client.yml';
-  return compared.files.some(({ filename, previous_filename }) => filename === workflow || previous_filename === workflow) ? null : sha;
-}
-
 async function matchesLiveDeployment(ctx, run, headers) {
   if (!Number.isSafeInteger(run.id) || run.id <= 0) return false;
   if (ctx.liveDeployment?.id !== run.id || ctx.liveDeployment.attempt !== run.run_attempt) {
@@ -1999,14 +1996,14 @@ function deployInputsChangedAt(ctx) {
 }
 
 /**
- * One deploy, until it succeeds. deploy.yml names each run after its client
- * and mode, which is how a run is found again. A run that already succeeded
+ * One deploy, until it succeeds. deploy.yml names each run after its client,
+ * which is how a run is found again. A run that already succeeded
  * counts, a run in progress is waited for, and a failed one is run again a
- * bounded number of times, because a first deploy's failures are often transient.
+ * bounded number of times, because provisioning failures are often transient.
  * Reuse checks the original build revision and any changed deploy inputs.
  * New deploys must contain the current provisioning revision.
  */
-async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fresh = Boolean(ctx.publicConfig?.mount && (!ctx.resuming || ctx.mountInputsChanged)) }) {
+async function deploy(ctx, { after, onWait, provision = false, sameVersion = false, fresh = Boolean(ctx.publicConfig?.mount && (!ctx.resuming || ctx.mountInputsChanged)) }) {
   const { deps: { env, sleep }, settings: { environment } } = ctx;
   let waits = 0;
   const waitForDeploy = async () => {
@@ -2022,9 +2019,9 @@ async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fres
   const earliest = Math.floor(cutoff / 1000) * 1000;
   const headers = { ...GITHUB_HEADERS, Authorization: `Bearer ${env.GITHUB_TOKEN}` };
   const workflow = `${GITHUB}/repos/${env.GITHUB_REPOSITORY}/actions/workflows/deploy.yml`;
-  const title = `Deploy ${environment}${bootstrap ? ' (bootstrap)' : ''}`;
+  const title = `Deploy ${environment}`;
   const runTitle = env.GITHUB_RUN_ID ? `${title} [build ${env.GITHUB_RUN_ID}]` : title;
-  const failedStep = bootstrap ? 'first-deploy' : 'full-deploy';
+  const failedStep = 'full-deploy';
   const progress = ctx.steps?.at(-1);
   let dispatches = 0;
   let previous = null;
@@ -2032,17 +2029,6 @@ async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fres
     const listed = await call(ctx, 'read the deploy runs', `${workflow}/runs?event=workflow_dispatch&branch=main&per_page=50`, { headers });
     const resuming = ctx.resuming && !fresh && dispatches === 0;
     const wanted = resuming ? await resumeDeploymentRevision(ctx, headers) : null;
-    if (bootstrap && resuming) {
-      const full = (listed.workflow_runs || []).find(({ display_title: name }) => matchesDeployment(name, `Deploy ${environment}`));
-      const afterInputs = Math.floor(Math.max(applicationCreatedAt, deployInputsChangedAt(ctx)) / 1000) * 1000;
-      if (full && Date.parse(full.created_at) >= afterInputs && await deploymentHasRevision(ctx, full, wanted, headers)) {
-        if (full.status !== 'completed') {
-          await waitForDeploy();
-          continue;
-        }
-        if (full.conclusion === 'success' && await matchesLiveDeployment(ctx, full, headers)) return 'verified the live site';
-      }
-    }
     const latest = (listed.workflow_runs || []).find(({ display_title: name }) => matchesDeployment(name, fresh ? runTitle : title)) || null;
     const createdAt = Date.parse(latest?.created_at);
     const current = Number.isFinite(createdAt) && createdAt >= earliest;
@@ -2053,16 +2039,13 @@ async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fres
     if (counts && latest.status !== 'completed') {
       await waitForDeploy();
     } else if (counts && latest.conclusion === 'success'
-        && (bootstrap || !ctx.resuming || await matchesLiveDeployment(ctx, latest, headers))) {
-      if (bootstrap && env.GITHUB_RUN_ID && matchesDeployment(latest.display_title, runTitle)) {
-        ctx.bootstrapRevision = sourceSHA(latest);
-      }
+        && (!ctx.resuming || await matchesLiveDeployment(ctx, latest, headers))) {
       if (dispatches > 1 && progress) {
         await notifyBuildOperator(ctx, 'build-recovered', {
           failedStep, attempt: dispatches, attempts: DEPLOY_ATTEMPTS, runUrl: latest.html_url,
         });
       }
-      return dispatches === 0 ? summary([]) : `succeeded on try ${dispatches}`;
+      return { revision: sourceSHA(latest), detail: dispatches === 0 ? summary([]) : `succeeded on try ${dispatches}` };
     } else if (dispatches > 0 && !counts) {
       await waitForDeploy();
     } else {
@@ -2083,11 +2066,10 @@ async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fres
         await sleep(DEPLOY_RETRY_WAIT_MS);
       }
       previous = latest?.id ?? null;
-      const sha = !bootstrap && !sameVersion && ctx.bootstrapRevision ? await reusableBootstrapRevision(ctx, headers) : null;
       await call(ctx, 'start the deploy', `${workflow}/dispatches`, {
         method: 'POST',
         headers,
-        json: { ref: 'main', inputs: { client: environment, ...(sha ? { sha } : {}), ...(env.GITHUB_RUN_ID ? { provision_run_id: env.GITHUB_RUN_ID } : {}), ...(bootstrap ? { provision: 'true', bootstrap: 'true' } : {}), ...(sameVersion ? { same_version: 'true' } : {}) } },
+        json: { ref: 'main', inputs: { client: environment, ...(env.GITHUB_RUN_ID ? { provision_run_id: env.GITHUB_RUN_ID } : {}), ...(provision ? { provision: 'true' } : {}), ...(sameVersion ? { same_version: 'true' } : {}) } },
       });
       dispatches += 1;
       await waitForDeploy();
@@ -2294,10 +2276,9 @@ function logTeamReview(deps, appId, review) {
 }
 
 /**
- * ADR §6.8, the middle: seed the site. It needs config/event, so it records
- * the sender verification and registers the ticket webhook here, after the
- * order in ADR §6.5 and §6.6. The stamp is the last write, so a site without
- * it is seeded again, and init-event then needs --force.
+ * Seed the site before the deploy reads config/event. Stamp the verified
+ * sender after init-event succeeds. A site without the stamp is seeded
+ * again, using --force if the document already exists.
  */
 async function stepSeed(ctx) {
   const { frozen, name, domain, deps: { clientDb, runCommand, writeAnswers } } = ctx;
@@ -2306,6 +2287,10 @@ async function stepSeed(ctx) {
   const team = await consoleTeam(ctx.deps.db, ctx.app.orgId, ctx.deps.now);
   const event = await db.collection('config').doc('event').get();
   if (event.data()?.sender?.domainVerified !== true) {
+    const indexes = await waitForIndexes({
+      projectId: ctx.projectId, request: firestoreIndexRequest(ctx), sleep: ctx.deps.sleep, log: ctx.deps.log,
+    });
+    if (indexes !== 0) throw new Error('the Firestore indexes needed for site content are not ready');
     await noteDeployInputChange(ctx);
     const answers = toInitAnswers(frozen);
     if (answers.event.sender.email !== senderAddress(name)) throw new Error('the sender address does not match the web address');
@@ -2341,7 +2326,14 @@ async function stepSeed(ctx) {
   logTeamReview(ctx.deps, ctx.appId, review);
   if (synced === 'changed') notes.push('updated the site team');
   if (synced === 'last-operator') notes.push('kept the site operators, because the console team has no Owner');
+  return summary(notes);
+}
 
+/** Eventbrite verifies its callback at registration, after Functions deploy. */
+async function stepTicketWebhook(ctx) {
+  const { clientDb, runCommand } = ctx.deps;
+  const db = clientDb(ctx.projectId);
+  const notes = [];
   const provider = ctx.ticketVars.EVENT_TICKETING_PROVIDER;
   if (PROVIDERS.includes(provider)) {
     const providers = db.collection('config').doc('providers');
@@ -2396,11 +2388,11 @@ async function stepReady(ctx) {
   return summary(notes);
 }
 
-async function stepFirstDeploy(ctx) {
+async function stepFullDeploy(ctx) {
   let certificateIssued = false;
-  return deploy(ctx, {
-    bootstrap: true,
-    after: ctx.publicConfig?.mount ? deployInputsChangedAt(ctx) : undefined,
+  const { revision, detail } = await deploy(ctx, {
+    provision: true,
+    after: deployInputsChangedAt(ctx),
     // Firebase can publish verification records after the first domain read.
     // Apply them while the deploy runs, using the deploy's existing wait.
     onWait: async () => {
@@ -2413,15 +2405,23 @@ async function stepFirstDeploy(ctx) {
         && await servesHttps(ctx, ctx.domain);
     },
   });
+  ctx.deployedRevision = revision;
+  return detail;
 }
 
-async function stepFullDeploy(ctx) {
-  const result = await deploy(ctx, { bootstrap: false, after: deployInputsChangedAt(ctx) });
+async function stepPublicSite(ctx) {
+  const problem = await checkLivePages({
+    publicUrl: ctx.vars.EVENT_PUBLIC_URL,
+    commit: ctx.deployedRevision,
+    fetch: ctx.deps.fetch,
+    wait: ctx.deps.sleep,
+  });
+  if (problem) throw new Error(problem);
   if (ctx.eventMount?.publishedAt) {
     requireProvisionWork(ctx);
     await recordAppliedPublicBase(ctx.deps, ctx, ctx.publicConfig.publicBase);
   }
-  return result;
+  return 'verified the pages and deployed revision';
 }
 
 const STEPS = Object.freeze([
@@ -2433,11 +2433,12 @@ const STEPS = Object.freeze([
   { id: 'email', label: 'Email', run: stepEmail },
   { id: 'tickets', label: 'Tickets', run: stepTickets },
   { id: 'environment', label: 'Deploy settings', run: stepEnvironment },
-  { id: 'first-deploy', label: 'First deploy', run: stepFirstDeploy },
-  { id: 'mail-webhooks', label: 'Email delivery updates', run: stepMailWebhooks },
   { id: 'seed', label: 'Site content and team', run: stepSeed },
-  { id: 'certificate', label: 'Web address certificate', run: stepCertificate },
   { id: 'full-deploy', label: 'Full deploy', run: stepFullDeploy },
+  { id: 'mail-webhooks', label: 'Email delivery updates', run: stepMailWebhooks },
+  { id: 'ticket-webhook', label: 'Ticket delivery updates', run: stepTicketWebhook },
+  { id: 'certificate', label: 'Web address certificate', run: stepCertificate },
+  { id: 'public-site', label: 'Public site check', run: stepPublicSite },
   { id: 'ready', label: 'Tell the Owners', run: stepReady },
 ]);
 
@@ -3355,7 +3356,7 @@ async function startStripe(ctx, { target, connection, notes, label }) {
     return 0;
   }
   if (await noteStripeStart(ctx, 'changing') === 'replaced') return replaced();
-  await deploy(ctx, { bootstrap: false, after: now(), fresh: true, sameVersion: true });
+  await deploy(ctx, { after: now(), fresh: true, sameVersion: true });
   log.log(`${label}: request ${appId} was deployed at its own version. The site says when it sells with Stripe.`);
   return 0;
 }

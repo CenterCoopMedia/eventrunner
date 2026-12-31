@@ -56,8 +56,7 @@ Before you start provisioning:
 
 ## 1. Project provisioning
 
-This is entirely [`docs/DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md)'s job — do not duplicate it here.
-Work through, in order:
+Use the Console workflow for a managed build. The Console seeds the site and runs one deployment. For a manual build, follow the steps below. [Deploy runbook, §12](DEPLOY_RUNBOOK.md#12-site-builder)
 
 1. **§0–2** — name the project, set up Workload Identity Federation (once per GCP org/project if
    not already done), create the project, enable its APIs, create the per-client deploy service

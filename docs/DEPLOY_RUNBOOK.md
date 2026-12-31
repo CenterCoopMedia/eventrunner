@@ -363,10 +363,14 @@ else, because both readers must match a path the same way.
 
 ## 5. First deploy (provisioning a fresh project)
 
-A brand-new project has no `config/event` Firestore document yet — `generate-content.cjs` (the
-`content` job) throws "run scripts/init-event.cjs first" against one, on purpose (ADR 0001, decision 4). The
-`content` job runs before any operator has ever had the chance to run `init-event.cjs`, so the first
-dispatch against a fresh project has to skip it. Two dispatches, in order:
+The Console seeds `config/event` before it dispatches `deploy.yml` once. It passes both
+`provision: true` and `provision_run_id`, the ID of its own workflow run. Together these inputs
+enable first-create batches after the deploy verifies an empty function inventory. They also
+select the revision check at the native Firebase Hosting address. The provisioner verifies the
+final public pages after the certificate is ready and before it sends the ready email.
+
+To provision a project manually, use the bootstrap workflow below before seeding the site.
+The `content` job requires `config/event` (ADR 0001, decision 4).
 
 **Step 1 — bootstrap dispatch.** Deploys only rules/indexes/storage (`provision`) and `functions`;
 skips `content`/`build`/`hosting`/`smoke` entirely.
@@ -491,9 +495,9 @@ Before each Functions deploy, the script reads the complete Functions inventory 
 `firebase-tools` backend used by `functions:list`. It rejects missing regional availability or any
 unreachable region. A failed or partial inventory stops the deploy.
 
-**Case 1: First deployment.** When a bootstrap inventory reports no Functions, the script discovers
-all local Functions before any deployment. It creates them in the same batches as every
-other deploy (see **Batches** above), each after the one before is ready. The write pacing alone
+**Create the first Functions.** When the Console build or manual bootstrap verifies an empty
+inventory, the script discovers all local Functions before deployment. It chooses the initial
+batch size described above and waits for each batch before starting the next. The write pacing
 stays below Google's write quotas: 60 per 60 seconds per region for second-generation Functions,
 and 80 per 100 seconds per project for first-generation Functions. See
 [Google's Functions quotas](https://docs.cloud.google.com/functions/quotas).
@@ -554,10 +558,10 @@ inactive targeted retry policies, and a nonzero exit with only transient causes,
 recovery below. Do not start another deploy while that recovery is active. If the step fails, read
 the failed Functions and causes at the end of its log, and repair the API, permission, quota, or
 provider-configuration failure.
-Keep the commit, `EVENT_FIREBASE_REGION`, and GitHub Environment provider settings unchanged,
-and rerun the same `bootstrap: true` dispatch. Each new attempt reads a complete inventory. A
-nonempty inventory forbids full-deploy force; Case 2 creates the absent retry handlers first,
-then the batches run without `--force`.
+Keep the commit, `EVENT_FIREBASE_REGION`, and GitHub Environment provider settings unchanged.
+Retry the Console build or rerun the same manual bootstrap dispatch. Each new attempt reads a
+complete inventory. A nonempty inventory forbids full-deploy force. Case 2 creates the absent
+retry handlers first, then the batches run without `--force`.
 
 **Check after the batches.** After the last batch exits 0, the script discovers the local
 Functions, if it has not yet, and reads the complete inventory again. Each local Function must be
@@ -640,9 +644,8 @@ node scripts/init-event.cjs --answers client-answers.json --admin ops@example.or
 node scripts/init-event.cjs --check
 ```
 
-`init-event.cjs` runs from an operator's machine (or a follow-up dispatch of a future
-provisioning workflow), not from `deploy-client.yml` — it is the one-time content bootstrap, not a
-repeatable deploy step. See `scripts/README.md`. `--admin` seeds the operator tier; `--staff`
+The Console provisioner runs `init-event.cjs` before dispatching `deploy-client.yml`. In this
+manual procedure, run it from the operator's machine. See `scripts/README.md`. `--admin` seeds the operator tier. `--staff`
 (repeatable) seeds staff, who run content, schedule, speakers, and attendees but not branding,
 features, access, or deployment settings. Both can be granted later from admin Settings → Access.
 A re-run of init never removes a grant made there, and it never puts back an address removed there:
@@ -1820,14 +1823,15 @@ Each step reads the current state and does nothing when it is already right, so 
 | `email` | Postmark server, streams, sender domain, its DNS records, the wait for verification (up to 30 minutes) |
 | `tickets` | Tests the chosen token, moves it to the client project, deletes the console's copy and any leftover, sets up the Stripe webhook endpoint |
 | `environment` | The client's GitHub Environment, its `main`-only rule and its variables |
-| `first-deploy` | `deploy.yml` in bootstrap mode, up to three tries. Apply any new Hosting verification records while the deploy runs |
-| `mail-webhooks` | Postmark's delivery webhooks. Postmark tests the address when it creates one, so this follows the first deploy |
-| `seed` | `init-event.cjs` with the frozen answers and the team (the people who joined it), the sender record, the team sync, the ticket webhook |
-| `certificate` | Check the certificate before the full deploy tests the site over HTTPS. After up to an hour, pending preparation, validation or propagation records `waiting` for a later check. If Hosting reports `CERT_PROPAGATING`, a successful HTTPS probe lets the build continue |
-| `full-deploy` | `deploy.yml`, up to three tries |
+| `seed` | Wait for the composite indexes used to publish starter pages. Run `init-event.cjs` with the frozen answers and team, record sender verification, and sync the team |
+| `full-deploy` | `deploy.yml`, up to three tries. Check the release at the Firebase Hosting address. Apply new Hosting verification records while the deploy runs |
+| `mail-webhooks` | Register Postmark delivery webhooks after the deploy provides the endpoint |
+| `ticket-webhook` | Record the Stripe webhook or register the Eventbrite webhook against the deployed endpoint |
+| `certificate` | Check the certificate before testing the public site. After up to an hour, pending preparation, validation or propagation records `waiting` for a later check. If Hosting reports `CERT_PROPAGATING`, a successful HTTPS probe lets the build continue |
+| `public-site` | Verify the deployed revision and pages at the public address |
 | `ready` | Emails the Owners their admin panel link, sets `ready` |
 
-Hosting can prepare the certificate while the builder installs the site. The initial deploy provides the function endpoints for the mail and ticket webhooks. The seed writes `config/event` before recording sender verification and registering the ticket webhook.
+Hosting can prepare the certificate while the builder installs the site. The seed writes `config/event` for the deploy's content snapshot. The deploy provides the function endpoints for the mail and ticket webhooks. A certificate retry can reuse the verified deploy and finish the public site check before the ready email.
 
 Read the `provision-client: Hosting` log lines to time a new address. They record the address and verification writes, the request to Hosting, changes in the provider's DNS check times and certificate state, and the first successful HTTPS probe. Compare the record writes with the provider's first new check time to see how long DNS discovery took.
 
@@ -2080,7 +2084,7 @@ Nothing needs to be open during a build. Operators get an email when a build fai
 | Recover paid sales after a built site's Stripe disconnect | Follow [Stripe disconnect and recovery](#1251-stripe-disconnect-and-recovery) with the Owner's authorization |
 | Check a live site answers | `curl -sI https://<name>.eventrunner.org/` and `curl -sI https://<name>.eventrunner.org/admin` |
 
-Stopping a build also leaves any `Deploy <name>` run it started going, so cancel that too. A retry won't redeploy a code fix on its own, because an earlier successful deploy of the same kind still counts. Run the deploy yourself and wait for it, then retry. For a failure before the full deploy, use `gh workflow run deploy.yml --ref main -f client=<name> -f provision=true -f bootstrap=true`. For a failure after it, use the plain redeploy in the table.
+Cancel any `Deploy <name>` run that continues after you stop its parent build. Fix the reported problem and select **Retry the build**. A retry can reuse a deployment if its revision and live release still match. If a code fix requires a new deployment after the content step has finished, dispatch **Deploy** on `main` with the client name, `provision: true`, and `provision_run_id` from the parent build. The deployment checks the native Hosting release while the certificate is still pending. When it finishes, retry the build to check the certificate and the public site. Use the plain redeploy in the table for a live site with a verified public address.
 
 ### 12.5.1 Stripe disconnect and recovery
 

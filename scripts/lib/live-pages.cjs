@@ -22,9 +22,11 @@ const PAUSE_MS = 10_000;
  * @param {string} base The site's public address.
  * @param {string} commit The commit this deploy built.
  * @param {(ms: number) => Promise<void>} wait
+ * @param {boolean} versionOnly
+ * @param {typeof globalThis.fetch} fetch
  * @returns {Promise<string>} What is wrong, or ''.
  */
-async function readPages(base, commit, wait, versionOnly) {
+async function readPages(base, commit, wait, versionOnly, fetch) {
   async function read(url) {
     try {
       const response = await retryHttp(
@@ -69,11 +71,11 @@ async function readPages(base, commit, wait, versionOnly) {
   return '';
 }
 
-/** @param {{ publicUrl: string, commit: string, versionOnly?: boolean, wait?: (ms: number) => Promise<void> }} opts */
-async function checkLivePages({ publicUrl, commit, versionOnly = false, wait = sleep }) {
+/** @param {{ publicUrl: string, commit: string, versionOnly?: boolean, fetch?: typeof globalThis.fetch, wait?: (ms: number) => Promise<void> }} opts */
+async function checkLivePages({ publicUrl, commit, versionOnly = false, fetch = globalThis.fetch, wait = sleep }) {
   const base = publicUrl.trim().replace(/\/+$/, '');
   for (let attempt = 1; ; attempt += 1) {
-    const problem = await readPages(base, commit, wait, versionOnly);
+    const problem = await readPages(base, commit, wait, versionOnly, fetch);
     if (!problem || attempt === TRIES) return problem;
     await wait(PAUSE_MS);
   }
