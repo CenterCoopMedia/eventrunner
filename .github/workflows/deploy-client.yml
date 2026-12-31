@@ -619,8 +619,7 @@ jobs:
           image="${region}-docker.pkg.dev/${EVENT_FIREBASE_PROJECT_ID}/run-of-show/site-publisher:${EVENT_DEPLOY_SHA}"
           gcloud auth configure-docker "${region}-docker.pkg.dev" --quiet
           # Publish one image version per commit so the registry keeps four rollback images.
-          docker build --provenance=false --sbom=false -f publisher/Dockerfile --build-arg EVENT_BUILD_COMMIT="$EVENT_DEPLOY_SHA" -t "$image" .
-          docker push "$image"
+          docker build --provenance=false --sbom=false -f publisher/Dockerfile --build-arg EVENT_BUILD_COMMIT="$EVENT_DEPLOY_SHA" -t "$image" --push .
           echo "PUBLISHER_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Write the Cloud Run job environment
         # jq emits the env file rather than `--set-env-vars`, because

@@ -32,25 +32,26 @@ ENV NODE_ENV=development \
     # has run a 512Mi task out of memory before it runs out of time.
     NODE_OPTIONS=--max-old-space-size=1536
 
-WORKDIR /app
-
-# Manifests first, so a content change in the repo does not invalidate the
-# install layer.
-COPY package.json package-lock.json ./
-COPY apps/web/package.json apps/web/package.json
-COPY functions/package.json functions/package.json
-COPY packages/shared/package.json packages/shared/package.json
-COPY functions/vendor/shared.tgz functions/vendor/shared.tgz
-RUN npm ci
-
-COPY . .
-
 # The job writes inside the image: the vite build emits apps/web/dist,
 # `firebase target:apply` writes .firebaserc, and publish-site.cjs patches
 # firebase.json's hosting rewrite region for this client. All of it is
-# discarded when the execution ends.
-RUN chown -R node:node /app
+# discarded when the execution ends. The files get their owner as they are
+# written: a chown at the end stores each of them in a second layer.
+RUN install -d -o node -g node /app
+WORKDIR /app
 USER node
+
+# Manifests first, so a content change in the repo does not invalidate the
+# install layer.
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node apps/web/package.json apps/web/package.json
+COPY --chown=node:node functions/package.json functions/package.json
+COPY --chown=node:node packages/shared/package.json packages/shared/package.json
+COPY --chown=node:node functions/vendor/shared.tgz functions/vendor/shared.tgz
+# The download cache would add 168 MB to the layer.
+RUN npm ci --cache /tmp/npm-cache && rm -r /tmp/npm-cache
+
+COPY --chown=node:node . .
 
 # Keep the source commit with the image for later CMS-triggered builds.
 ARG EVENT_BUILD_COMMIT
