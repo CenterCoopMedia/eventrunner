@@ -97,12 +97,29 @@ test('a full billing account leaves the request in draft and alerts the operator
   await assert.rejects(accept(attempt), { status: 409, code: 'billing-capacity' });
   assert.deepEqual(reads, [null, 'second', null, 'second']);
   assert.equal(db.read('applications/a1').status, 'draft');
+  assert.equal(db.read('applications/a1').billingCapacityNotice, undefined);
+  assert.equal(db.read('console_rate_limits/billing-capacity-a1').billingRefusal, '012345-6789AB-CDEF01/5');
   assert.deepEqual(records(db), []);
   assert.equal(db.read('console_rate_limits/submit-app-ana'), undefined);
   assert.equal(dispatched, false);
   assert.deepEqual(mailer.sent.map(({ to }) => to), ['ops@ccm.example', 'two@ccm.example']);
   assert.ok(mailer.sent.every((mail) => mail.noticeKind === 'billing-capacity-full'
     && /5 linked projects.*limit is 5/.test(mail.problem)));
+});
+
+test('a successful billing notice remains recorded when another recipient fails', async () => {
+  const db = ready();
+  await db.collection('console_config').doc('settings').update({ billingProjectLimit: 5 });
+  const mailer = fakeMailer();
+  const send = mailer.sendOperatorNotice.bind(mailer);
+  mailer.sendOperatorNotice = async (notice) => {
+    if (notice.to === 'two@ccm.example') throw new Error('recipient unavailable');
+    await send(notice);
+  };
+  const attempt = deps(db, { mailer, billingCapacity: async () => ({ used: 5, limit: 5, needed: 1 }) });
+  await assert.rejects(accept(attempt), { code: 'billing-capacity' });
+  await assert.rejects(accept(attempt), { code: 'billing-capacity' });
+  assert.deepEqual(mailer.sent.map(({ to }) => to), ['ops@ccm.example']);
 });
 
 test('warn the operators after dispatch when capacity is low, unconfirmed or unreadable', async () => {

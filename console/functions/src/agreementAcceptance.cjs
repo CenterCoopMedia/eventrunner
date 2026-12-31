@@ -155,6 +155,7 @@ async function acceptAgreement(deps, { body, user }) {
 
   const at = new Date(now());
   const recordRef = db.collection(COLLECTION).doc();
+  const billingNoticeRef = db.collection('console_rate_limits').doc(`billing-capacity-${appId}`);
   const { eventName, agreement, billingNotice, billingRefusal } = await db.runTransaction(async (tx) => {
     const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
     refuseStatus(data.status);
@@ -186,8 +187,8 @@ async function acceptAgreement(deps, { body, user }) {
     if (terms.billingProjectLimit && remaining <= 0) {
       // Repeated submissions can retry the agreement without sending the same alert.
       const billingRefusal = `${terms.billingAccount}/${billing.limit}`;
-      const alreadyNotified = data.billingCapacityNotice === billingRefusal;
-      if (!alreadyNotified) tx.update(ref, { billingCapacityNotice: billingRefusal });
+      const alreadyNotified = (await tx.get(billingNoticeRef)).data()?.billingRefusal === billingRefusal;
+      if (!alreadyNotified) tx.set(billingNoticeRef, { billingRefusal });
       return { eventName: requestTitle(answers), billingRefusal, billingNotice: alreadyNotified ? null : 'billing-capacity-full' };
     }
     // Last read, first write: every refusal above has charged nothing.
@@ -212,17 +213,21 @@ async function acceptAgreement(deps, { body, user }) {
   });
 
   const after = { ...deps, now, log };
-  const sendBillingNotice = () => isolated(log, 'the billing capacity email', () => notifyOperators(after, {
-    orgId, appId, eventName, kind: billingNotice,
+  const sendBillingNotice = (onSent) => isolated(log, 'the billing capacity email', () => notifyOperators(after, {
+    orgId, appId, eventName, kind: billingNotice, onSent,
     problem: capacity ? `Cloud Billing lists ${capacity.used} linked projects.`
       + (firstTerms.billingProjectLimit ? ` The configured limit is ${capacity.limit}.` : '') : 'The Console could not read the linked project list.',
   }));
   if (billingRefusal) {
-    if (billingNotice && !await sendBillingNotice()) {
-      await isolated(log, 'the failed billing notice reset', () => db.runTransaction(async (tx) => {
-        const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
-        if (data.billingCapacityNotice === billingRefusal) tx.update(ref, { billingCapacityNotice: null });
-      }));
+    if (billingNotice) {
+      let delivered = false;
+      await sendBillingNotice(() => { delivered = true; });
+      if (!delivered) {
+        await isolated(log, 'the failed billing notice reset', () => db.runTransaction(async (tx) => {
+          const marker = (await tx.get(billingNoticeRef)).data();
+          if (marker?.billingRefusal === billingRefusal) tx.delete(billingNoticeRef);
+        }));
+      }
     }
     throw new ConsoleError(409, 'billing-capacity', 'We saved your answers. Site setup is temporarily unavailable. Try again later.');
   }
