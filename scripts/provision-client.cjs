@@ -3091,7 +3091,7 @@ async function provision({ appId, testMode = false, deps }) {
       environmentClaim: previous.exists ? previous.data().environmentClaim || null : null,
       resources: ctx.resources,
     });
-    tx.update(ref, { buildStart: { state: 'claimed', at: current.buildStart?.at ?? at, testMode,
+    tx.update(ref, { buildStart: { state: attemptId ? 'claimed' : 'started', at: current.buildStart?.at ?? at, testMode,
       ...(attemptId ? { attemptId } : {}), ...(env.GITHUB_RUN_ID ? { runId: env.GITHUB_RUN_ID } : {}) } });
     return 'claimed';
   });

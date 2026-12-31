@@ -104,7 +104,11 @@ function createStartBuild({ env, privateKey, fetch, now = Date.now, sleep }) {
     }
     const token = await installationToken({
       appId: githubAppId, installationId, privateKey, repository, permissions: { actions: 'write' }, fetch, now, retry: { sleep },
+    }).catch((err) => {
+      if (err.transient) return null;
+      throw err;
     });
+    if (!token) return null;
     const workflow = `/repos/${repository}/actions/workflows/${WORKFLOW}`;
     let response;
     try {
@@ -117,7 +121,7 @@ function createStartBuild({ env, privateKey, fetch, now = Date.now, sleep }) {
         }),
       });
     } catch (err) {
-      if (err.status >= 400 && err.status < 500 && err.status !== 408) throw err;
+      if (err.status >= 400 && err.status < 500 && !err.transient) throw err;
       return null;
     }
     if (response.status !== 200) return null;
@@ -146,10 +150,6 @@ async function afterStart(log, what, step) {
 async function runStartBuild(deps, { orgId, appId, eventName, by = 'console', attemptId, testMode }) {
   const { db, startBuild, now, log } = deps;
   const ref = db.collection('applications').doc(appId);
-  const alert = async (kind, problem) => {
-    const app = (await ref.get()).data();
-    await notifyOperators(deps, { orgId, appId, eventName, site: app && siteNameOf(app), kind, failedStep: 'dispatch', problem });
-  };
   const recordStart = (buildStart) => {
     if (!attemptId) return ref.update({ buildStart }).then(() => true);
     return db.runTransaction(async (tx) => {
@@ -157,7 +157,6 @@ async function runStartBuild(deps, { orgId, appId, eventName, by = 'console', at
       if (current?.attemptId !== attemptId || current.state === 'failed' || current.runId) return false;
       const build = await tx.get(db.collection(BUILD_COLLECTION).doc(appId));
       if (build.data()?.attemptId === attemptId) return false;
-      if (buildStart.state === 'failed' && current.state === 'unresolved') return false;
       if (buildStart.state === 'unresolved' && current.state === 'unresolved') return false;
       tx.update(ref, { buildStart: { ...current, ...buildStart, at: current.at } });
       return true;
@@ -182,7 +181,10 @@ async function runStartBuild(deps, { orgId, appId, eventName, by = 'console', at
     await afterStart(log, 'auditing the failure', () => db.collection('console_audit').doc().create({
       action: 'build-start-failed', appId, by, at,
     }));
-    await afterStart(log, 'the build alert', () => alert('build-failed', err.message));
+    await afterStart(log, 'the build alert', async () => {
+      const app = (await ref.get()).data();
+      await notifyOperators(deps, { orgId, appId, eventName, site: app && siteNameOf(app), kind: 'build-failed', failedStep: 'dispatch', problem: err.message });
+    });
     return false;
   }
   if (runId === null) {

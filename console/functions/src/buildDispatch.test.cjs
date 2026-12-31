@@ -86,6 +86,12 @@ test('a refused dispatch throws with the status and no token or body', async () 
   );
 });
 
+test('a rate-limited dispatch leaves the attempt unresolved without resending in the same call', async () => {
+  const { fetch, calls } = fakeGithub({ dispatchStatus: 429 });
+  assert.equal(await createStartBuild({ env: ENV, privateKey, fetch })({ appId: 'a', attemptId: 'attempt-1' }), null);
+  assert.equal(calls.filter(({ url }) => url.endsWith('/dispatches')).length, 1);
+});
+
 test('a lost dispatch reply leaves one unresolved attempt', async () => {
   const { fetch, calls } = fakeGithub();
   const startBuild = createStartBuild({ env: ENV, privateKey, fetch: async (url, init) => {

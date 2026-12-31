@@ -242,6 +242,21 @@ test('a failed start saved by the old dispatcher recovers the original attempt',
   assert.deepEqual(db.read('applications/a1').buildStart, { state: 'started', at, attemptId: 'attempt-1', runId: '123' });
 });
 
+test('a definitive resend refusal records the failure and permits a new retry', async () => {
+  const at = new Date(NOW);
+  const { db, deps: d } = setup({
+    app: { buildStart: { state: 'unresolved', attemptId: 'attempt-1', at } },
+    startBuild: async () => { throw new Error('github dispatch: HTTP 403'); },
+  });
+  d.mailer = fakeMailer();
+  const result = await reconcileBuildRuns({ ...d, provisionRuns: { findProvisionRuns: async () => [] } });
+  assert.deepEqual(result, { flagged: [], failed: [] });
+  const app = db.read('applications/a1');
+  assert.equal(app.buildStart.state, 'failed');
+  assert.equal(canRetryBuild(app, null), true);
+  assert.ok(d.mailer.sent.some((mail) => mail.noticeKind === 'build-failed'));
+});
+
 for (const [name, setting] of [
   ['a build that was never started', { app: { buildStart: null } }],
   ['a site that is ready', { app: { status: 'ready' }, record: FAILED_RECORD }],
