@@ -6,11 +6,16 @@ import { renderPage } from './test/renderPage.jsx';
 
 vi.mock('./api.js', () => ({ callApi: vi.fn() }));
 
-it('closes the report with its named icon and returns focus to the opener', () => {
-  renderPage(<ReportProblem />);
+const openForm = async () => {
   const opener = screen.getByRole('button', { name: 'Report a problem' });
   fireEvent.click(opener);
-  expect(screen.getByLabelText('What happened?')).toHaveFocus();
+  return { opener, field: await screen.findByLabelText('What happened?') };
+};
+
+it('closes the report with its named icon and returns focus to the opener', async () => {
+  renderPage(<ReportProblem />);
+  const { opener, field } = await openForm();
+  expect(field).toHaveFocus();
   const close = screen.getByRole('button', { name: 'Close report' });
   expect(close).toHaveAttribute('title', 'Close report');
   fireEvent.click(close);
@@ -19,12 +24,28 @@ it('closes the report with its named icon and returns focus to the opener', () =
   expect(callApi).not.toHaveBeenCalled();
 });
 
-it('keeps the report open after sending and returns focus when the success is closed', async () => {
+it('puts the focus in the text field inside the tap when the page was idle first', async () => {
+  const { container } = renderPage(<ReportProblem />);
+  // The closed dialog holds the form once it has loaded.
+  await waitFor(() => expect(container.querySelector('dialog textarea')).not.toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+  expect(screen.getByLabelText('What happened?')).toHaveFocus();
+});
+
+it('keeps text that was not sent when the report closes', async () => {
+  renderPage(<ReportProblem />);
+  const { opener, field } = await openForm();
+  fireEvent.change(field, { target: { value: 'The event name' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(opener);
+  expect(screen.getByLabelText('What happened?')).toHaveValue('The event name');
+});
+
+it('keeps the report open after sending, returns focus when the success is closed and then opens an empty form', async () => {
   callApi.mockResolvedValue({});
   renderPage(<ReportProblem />);
-  const opener = screen.getByRole('button', { name: 'Report a problem' });
-  fireEvent.click(opener);
-  fireEvent.change(screen.getByLabelText('What happened?'), { target: { value: 'The event name did not save.' } });
+  const { opener, field } = await openForm();
+  fireEvent.change(field, { target: { value: 'The event name did not save.' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Report sent.'));
   expect(callApi).toHaveBeenCalledWith('reportProblem', expect.objectContaining({
@@ -33,4 +54,6 @@ it('keeps the report open after sending and returns focus when the success is cl
   expect(callApi.mock.calls[0][1]).not.toHaveProperty('surface');
   fireEvent.click(screen.getByRole('button', { name: 'Close report' }));
   expect(opener).toHaveFocus();
+  fireEvent.click(opener);
+  expect(screen.getByLabelText('What happened?')).toHaveValue('');
 });

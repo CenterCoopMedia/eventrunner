@@ -1,126 +1,88 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { callApi } from './api.js';
-import { recentMessages } from 'shared/recentMessages';
-import IconControl from './IconControl.jsx';
-import ScreenshotField, { useScreenshotFiles } from '@screenshot-ui/ScreenshotField.jsx';
-import { encodeScreenshots, newReportSubmissionKey, SIGNED_IN_SCREENSHOT_MIB } from '@screenshot-ui/browser.mjs';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import BusyButton from './BusyButton.jsx';
+import LoadingState from './LoadingState.jsx';
 
-const KINDS = [
-  { value: 'bug', label: 'Something is broken' },
-  { value: 'suggestion', label: 'An idea or a change' },
-  { value: 'question', label: 'A question' },
-];
-
-/** "Report a problem": a short form that goes straight to the hosting team. */
+/**
+ * "Report a problem": a short form that goes straight to the hosting team.
+ * The form is not in the first load. It loads when the page is idle, so a tap
+ * opens it at once: an iPhone shows its keyboard only for a focus inside the tap.
+ */
 export default function ReportProblem() {
   const dialog = useRef(null);
-  const field = useRef(null);
   const trigger = useRef(null);
-  const id = useId();
+  const sent = useRef(false);
+  const titleId = useId();
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState('bug');
-  const [description, setDescription] = useState('');
-  const screenshots = useScreenshotFiles(SIGNED_IN_SCREENSHOT_MIB);
-  const [submissionKey, setSubmissionKey] = useState(newReportSubmissionKey);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const [sent, setSent] = useState(false);
+  const [Form, setForm] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [report, setReport] = useState(0);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    import('./ReportProblemForm.jsx').then((module) => setForm(() => module.default), () => setFailed(true))
+      .finally(() => setLoading(false));
+  }, []);
 
   useEffect(() => {
+    // Safari has no requestIdleCallback.
+    if (!window.requestIdleCallback) {
+      const timer = setTimeout(load, 2000);
+      return () => clearTimeout(timer);
+    }
+    const idle = window.requestIdleCallback(load);
+    return () => window.cancelIdleCallback(idle);
+  }, [load]);
+
+  useLayoutEffect(() => {
     const node = dialog.current;
-    if (!node) return;
-    if (open && !node.open) {
-      if (typeof node.showModal === 'function') node.showModal();
-      else node.setAttribute('open', '');
-      field.current?.focus();
-    } else if (!open && node.open) {
+    if (open) {
+      if (!node.open) {
+        if (typeof node.showModal === 'function') node.showModal();
+        else node.setAttribute('open', '');
+      }
+      node.querySelector('textarea')?.focus();
+    } else if (node.open) {
       if (typeof node.close === 'function') node.close();
       else node.removeAttribute('open');
       trigger.current?.focus();
     }
-  }, [open]);
+  }, [open, Form]);
 
   function start() {
-    setKind('bug');
-    setDescription('');
-    screenshots.reset();
-    setSubmissionKey(newReportSubmissionKey());
-    setError(null);
-    setSent(false);
+    if (!Form) {
+      setFailed(false);
+      load();
+    }
     setOpen(true);
   }
 
-  async function send(event) {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await callApi('reportProblem', {
-        category: kind,
-        description,
-        url: `${window.location.origin}${window.location.pathname}`,
-        version: import.meta.env.VITE_BUILD_ID || '',
-        consoleLogs: recentMessages(),
-        submissionKey,
-        ...(screenshots.files.length ? await encodeScreenshots(screenshots.files) : {}),
-      });
-      setSent(true);
-    } catch (err) {
-      setError({ message: err.message, field: err.field });
-    } finally {
-      setBusy(false);
-    }
+  /** Text that was not sent stays for the next opening. A sent report makes room for a new one. */
+  function close() {
+    setOpen(false);
+    if (!sent.current) return;
+    sent.current = false;
+    setReport((n) => n + 1);
   }
 
-  const descriptionError = error?.field === 'description' ? error.message : null;
   return (
     <>
       <button type="button" className="button quiet" ref={trigger} onClick={start}>Report a problem</button>
-      <dialog ref={dialog} className="report-dialog" aria-labelledby={`${id}-title`} onClose={() => setOpen(false)}>
-        <div className="directory-heading">
-          <h2 id={`${id}-title`}>Report a problem</h2>
-          <IconControl icon="close" label="Close report" onClick={() => setOpen(false)} disabled={busy} />
-        </div>
-        {sent ? (
+      <dialog ref={dialog} className="report-dialog" aria-labelledby={titleId} onClose={close}>
+        {Form ? <Form key={report} titleId={titleId} onClose={close} onSent={() => { sent.current = true; }} /> : null}
+        {open && !Form ? (
           <>
-            <p className="message success" role="status">Report sent. The hosting team will follow up by email.</p>
-          </>
-        ) : (
-          <form onSubmit={send} onPaste={busy ? undefined : screenshots.onPaste} noValidate>
-            <p className="muted">Tell us what happened and what you expected. This report includes the page address and recent error messages.</p>
-            <fieldset className="choices" disabled={busy}>
-              <legend>What is it?</legend>
-              {KINDS.map((option) => (
-                <label key={option.value} className="choice">
-                  <input type="radio" name={`${id}-kind`} value={option.value} checked={kind === option.value} onChange={() => setKind(option.value)} />
-                  <span>{option.label}</span>
-                </label>
-              ))}
-            </fieldset>
-            <div className="field">
-              <label htmlFor={`${id}-description`}>What happened?</label>
-              <textarea
-                id={`${id}-description`}
-                ref={field}
-                value={description}
-                maxLength={4000}
-                disabled={busy}
-                aria-invalid={descriptionError ? 'true' : undefined}
-                aria-describedby={descriptionError ? `${id}-description-error` : undefined}
-                onChange={(event) => setDescription(event.target.value)}
-              />
-              {descriptionError ? <p id={`${id}-description-error`} className="field-error" role="alert">{descriptionError}</p> : null}
+            <h2 id={titleId}>Report a problem</h2>
+            <div className="report-loading">
+              {failed && !loading ? <p className="message error" role="alert">The form did not load. Check your connection and try again. If it still does not load, save your work and reload the page.</p>
+                : <LoadingState>Loading the form.</LoadingState>}
             </div>
-            <ScreenshotField selection={screenshots} disabled={busy} className="report-screenshots" buttonClass="button quiet" />
-            {error && !descriptionError ? <p className="message error" role="alert">{error.message}</p> : null}
             <div className="report-actions">
-              <BusyButton type="submit" className="button primary" busy={busy} pending="Sending…">Send</BusyButton>
-              <button type="button" className="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+              <button type="button" className="button" onClick={close}>Cancel</button>
+              {failed ? <BusyButton className="button primary" busy={loading} pending="Trying again…" onClick={load}>Try again</BusyButton> : null}
             </div>
-          </form>
-        )}
+          </>
+        ) : null}
       </dialog>
     </>
   );
