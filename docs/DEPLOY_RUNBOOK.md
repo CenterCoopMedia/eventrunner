@@ -363,10 +363,14 @@ else, because both readers must match a path the same way.
 
 ## 5. First deploy (provisioning a fresh project)
 
-A brand-new project has no `config/event` Firestore document yet — `generate-content.cjs` (the
-`content` job) throws "run scripts/init-event.cjs first" against one, on purpose (ADR 0001, decision 4). The
-`content` job runs before any operator has ever had the chance to run `init-event.cjs`, so the first
-dispatch against a fresh project has to skip it. Two dispatches, in order:
+The Console seeds `config/event` before it dispatches `deploy.yml` once. It passes both
+`provision: true` and `provision_run_id`, the ID of its own workflow run. Together these inputs
+enable first-create batches after the deploy verifies an empty function inventory. They also
+select the revision check at the native Firebase Hosting address. The provisioner verifies the
+final public pages after the certificate is ready and before it sends the ready email.
+
+To provision a project manually, use the bootstrap workflow below before seeding the site.
+The `content` job requires `config/event` (ADR 0001, decision 4).
 
 **Step 1 — bootstrap dispatch.** Deploys only rules/indexes/storage (`provision`) and `functions`;
 skips `content`/`build`/`hosting`/`smoke` entirely.
@@ -1820,14 +1824,15 @@ Each step reads the current state and does nothing when it is already right, so 
 | `email` | Postmark server, streams, sender domain, its DNS records, the wait for verification (up to 30 minutes) |
 | `tickets` | Tests the chosen token, moves it to the client project, deletes the console's copy and any leftover, sets up the Stripe webhook endpoint |
 | `environment` | The client's GitHub Environment, its `main`-only rule and its variables |
-| `first-deploy` | `deploy.yml` in bootstrap mode, up to three tries. Apply any new Hosting verification records while the deploy runs |
-| `mail-webhooks` | Postmark's delivery webhooks. Postmark tests the address when it creates one, so this follows the first deploy |
-| `seed` | `init-event.cjs` with the frozen answers and the team (the people who joined it), the sender record, the team sync, the ticket webhook |
-| `certificate` | Check the certificate before the full deploy tests the site over HTTPS. After up to an hour, pending preparation, validation or propagation records `waiting` for a later check. If Hosting reports `CERT_PROPAGATING`, a successful HTTPS probe lets the build continue |
-| `full-deploy` | `deploy.yml`, up to three tries |
+| `seed` | `init-event.cjs` with the frozen answers and team, sender verification, and team sync |
+| `full-deploy` | `deploy.yml`, up to three tries. Check the release at the Firebase Hosting address. Apply new Hosting verification records while the deploy runs |
+| `mail-webhooks` | Register Postmark delivery webhooks after the deploy provides the endpoint |
+| `ticket-webhook` | Record the Stripe webhook or register the Eventbrite webhook against the deployed endpoint |
+| `certificate` | Check the certificate before testing the public site. After up to an hour, pending preparation, validation or propagation records `waiting` for a later check. If Hosting reports `CERT_PROPAGATING`, a successful HTTPS probe lets the build continue |
+| `public-site` | Verify the deployed revision and pages at the public address |
 | `ready` | Emails the Owners their admin panel link, sets `ready` |
 
-Hosting can prepare the certificate while the builder installs the site. The initial deploy provides the function endpoints for the mail and ticket webhooks. The seed writes `config/event` before recording sender verification and registering the ticket webhook.
+Hosting can prepare the certificate while the builder installs the site. The seed writes `config/event` for the deploy's content snapshot. The deploy provides the function endpoints for the mail and ticket webhooks. A certificate retry can reuse the verified deploy and finish the public site check before the ready email.
 
 Read the `provision-client: Hosting` log lines to time a new address. They record the address and verification writes, the request to Hosting, changes in the provider's DNS check times and certificate state, and the first successful HTTPS probe. Compare the record writes with the provider's first new check time to see how long DNS discovery took.
 

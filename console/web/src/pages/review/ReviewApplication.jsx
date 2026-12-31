@@ -74,9 +74,11 @@ const SETUP_STEP_LABELS = Object.freeze({
   environment: 'Site settings',
   'first-deploy': 'Initial site',
   'mail-webhooks': 'Email delivery',
+  'ticket-webhook': 'Ticket delivery',
   seed: 'Content and team',
   certificate: 'Web address certificate',
   'full-deploy': 'Complete site',
+  'public-site': 'Public site check',
   ready: 'Team notification',
 });
 
