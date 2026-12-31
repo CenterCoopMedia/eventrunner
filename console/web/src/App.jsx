@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, matchPath, useLocation, useSearchParams } from 'react-router';
 import { AuthProvider, forgetReturn, rememberReturn, signInErrorMessage, useAuth } from './auth.jsx';
 import SignIn from './pages/SignIn.jsx';
-import SignInFinish from './pages/SignInFinish.jsx';
 import LoadingState from './LoadingState.jsx';
 import ReportProblem from './ReportProblem.jsx';
 import RouteBoundary, { lazyPage } from './RouteBoundary.jsx';
@@ -24,6 +23,7 @@ const ConsoleSettings = lazyPage(() => import('./pages/review/ConsoleSettings.js
 const ReviewApplication = lazyPage(() => import('./pages/review/ReviewApplication.jsx'));
 const ReviewQueue = lazyPage(() => import('./pages/review/ReviewQueue.jsx'));
 const ProblemReportReceipts = lazyPage(() => import('./pages/review/ProblemReportReceipts.jsx'));
+const SignInFinish = lazyPage(() => import('./pages/SignInFinish.jsx'));
 const SiteConnectReturn = lazyPage(() => import('./pages/SiteConnectReturn.jsx'));
 const SignupLinks = lazyPage(() => import('./pages/review/SignupLinks.jsx'));
 const SiteErrors = lazyPage(() => import('./pages/review/SiteErrors.jsx'));

@@ -92,7 +92,7 @@ a { color: rgb(var(--accent)); text-underline-offset: 0.15em; }
 }
 .skip-link:focus { top: var(--space-xs); }
 
-.visually-hidden {
+.visually-hidden, .directory-mobile-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -234,7 +234,6 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 .message.error::before { content: "Error: "; font-weight: 700; }
 .message.success { border-color: rgb(var(--success)); }
 .message.success::before { content: "Done: "; font-weight: 700; }
-.live:empty { display: none; }
 .application-account-controls { border: 0; margin: 0; padding: 0; min-width: 0; }
 
 .note { margin: var(--space-lg) 0; padding: var(--space-md); border: 1px solid rgb(var(--rule)); border-radius: var(--radius); background: rgb(var(--surface-alt)); }
@@ -342,13 +341,11 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 .problems ul { margin: 0; padding-inline-start: 1.25rem; }
 .problems a { display: inline-block; min-height: 44px; padding-block: 0.6rem; }
 
-.stages { list-style: none; margin: var(--space-lg) 0; padding: 0; display: grid; gap: var(--space-xs); }
-.stage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs); padding: var(--space-sm) var(--space-md); border: 1px solid rgb(var(--rule)); border-radius: var(--radius); }
-.stage.now { border-inline-start: 4px solid rgb(var(--accent)); font-weight: 700; }
+.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
+.stage.now { font-weight: 700; }
 .stage.done .stage-label { color: rgb(var(--ink-muted)); }
 a.button { text-decoration: none; }
 a.button.primary { color: rgb(var(--on-accent)); }
-.summary > a, .step-body > p > a { display: inline-block; min-height: 44px; padding-block: 0.6rem; }
 
 /* Operator review (ADR 0007). */
 .break { overflow-wrap: anywhere; }
@@ -406,9 +403,8 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
    still with its confetti in place. */
 .console-loading:has(.wait-buddy) { align-items: center; }
 /* The build note gives the badge its own column, beside all of the note's text. */
-.build-note { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-lg); }
+.build-note { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-lg); }
 .build-note .wait-buddy { width: 6rem; height: 6.75rem; margin-inline: var(--space-xs); }
-.build-note { align-items: start; }
 .build-progress { display: block; width: 100%; height: 0.75rem; accent-color: rgb(var(--accent)); }
 .build-update { min-block-size: 3lh; }
 .build-steps { list-style: none; margin: var(--space-xs) 0 0; padding: 0; display: grid; gap: 0.35rem; }
@@ -536,7 +532,6 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
 .directory-name { min-width: 0; font-size: 1.0625rem; font-weight: 600; }
 .directory-detail { color: rgb(var(--ink-muted)); font-size: 0.9375rem; }
 .directory-arrow { color: rgb(var(--ink-muted)); font-size: 1.25rem; }
-.directory-mobile-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (hover: hover) {
   .directory-link:hover { background: rgb(var(--surface-alt)); }
   .directory-link:hover .directory-name { text-decoration: underline; text-underline-offset: 0.2em; }
@@ -556,7 +551,6 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
 }
 .directory-heading > div { flex: 1 1 24rem; }
 .directory-heading h2 { margin: 0 0 var(--space-xs); font-size: 1.5rem; }
-.directory-heading p { margin: 0; }
 .directory-heading .button { flex-shrink: 0; }
 .application-layout { display: grid; gap: var(--space-xl); }
 .application-summary, .application-details, .application-progress { min-width: 0; }
@@ -569,16 +563,13 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
 .application-actions p { margin: 0; }
 .application-progress { border-top: 1px solid rgb(var(--rule)); padding-top: var(--space-lg); }
 .application-progress h2 { margin: 0 0 var(--space-lg); font-size: 1.0625rem; }
-.application-progress .stages { margin: 0; gap: var(--space-xs); }
 .application-progress .stage {
   display: grid;
   grid-template-columns: 1.5rem minmax(0, 1fr);
   gap: 0.25rem var(--space-sm);
   align-items: start;
   padding: var(--space-sm);
-  border: 0;
   border-inline-start: 3px solid transparent;
-  border-radius: 0;
 }
 .application-progress .stage.now { border-inline-start-color: rgb(var(--accent)); background: rgb(var(--surface-alt)); }
 .application-progress .stage-label { line-height: 1.45; }
@@ -616,6 +607,9 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
 
 /* Report a problem */
 .report-dialog { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; padding: var(--space-md); border: 1px solid rgb(var(--rule)); border-radius: var(--radius); background: rgb(var(--surface)); color: rgb(var(--ink)); }
+/* The height of the form, so the dialog does not move when the form loads into it. */
+.report-dialog:not(:has(.success)) { min-height: min(50.75rem, calc(100dvh - 2rem)); }
+.report-loading { display: flow-root; min-height: 12rem; }
 .report-dialog::backdrop { background: rgb(0 0 0 / 0.55); }
 .report-dialog h2 { margin-top: 0; }
 .report-dialog form { display: grid; gap: var(--space-sm); }

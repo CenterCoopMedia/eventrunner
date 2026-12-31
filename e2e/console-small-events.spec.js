@@ -232,3 +232,40 @@ test('loading a setup step moves nothing on the page', async ({ page }) => {
     expect(await page.evaluate(() => globalThis.shifts), step).toBe(0);
   }
 });
+
+test('the report form says when it did not load, opens on a second try and keeps the text on the page', async ({ page }) => {
+  await page.addInitScript(() => {
+    globalThis.shifts = 0;
+    new globalThis.PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) globalThis.shifts += entry.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await page.setViewportSize({ width: 390, height: 780 });
+  await serve(page);
+  let blocked = 0;
+  await page.route('**/ReportProblemForm.jsx*', (route) => {
+    blocked += 1;
+    return route.abort();
+  });
+  await page.goto(`${origin}${SETUP}/site`);
+  await page.getByRole('radio', { name: /^A conference/ }).check();
+  await page.getByRole('button', { name: 'Next: Your organization' }).click();
+  await page.getByLabel('Organization name').fill('River News');
+  await expect(page.getByRole('status')).toHaveText('Saved.');
+  await page.evaluate(() => { globalThis.shifts = 0; });
+  // The page asked for the form by itself, before any tap.
+  await expect.poll(() => blocked).toBeGreaterThan(0);
+  const report = page.getByRole('dialog', { name: 'Report a problem' });
+  await page.getByRole('button', { name: 'Report a problem' }).click();
+  await expect(report.getByRole('alert')).toContainText('The form did not load.');
+  await page.unroute('**/ReportProblemForm.jsx*');
+  await report.getByRole('button', { name: 'Try again' }).click();
+  await expect(report.getByLabel('What happened?')).toBeFocused();
+  await page.keyboard.type('The date');
+  await report.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByLabel('Organization name')).toHaveValue('River News');
+  await page.getByRole('button', { name: 'Report a problem' }).click();
+  await expect(report.getByLabel('What happened?')).toHaveValue('The date');
+  await expect(report.getByLabel('What happened?')).toBeFocused();
+  expect(await page.evaluate(() => globalThis.shifts)).toBe(0);
+});
